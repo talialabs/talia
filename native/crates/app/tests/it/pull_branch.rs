@@ -1,0 +1,202 @@
+//! Bringing a branch up to its base and leaving the merging to the host.
+
+use rune::Runtime;
+use serde_json::{Value, json};
+use talia_native::app::App;
+use talia_native::issues_scenes;
+use talia_native::pull_branch_scenes::{armed, behind};
+use talia_native::pull_review_scenes::talk_activity;
+use talia_native_client::{NOT_CONNECTED, NOT_REACHED, Refusal};
+
+use crate::pulls::{asked, press, says};
+use crate::window::main_of;
+use crate::{scene_timed, settle};
+
+thread_local! {
+    static LATER: std::cell::Cell<i64> = const { std::cell::Cell::new(0) };
+}
+
+fn timed(name: &str) -> Runtime<App> {
+    scene_timed(name, || talia_native::scenes::NOW + LATER.get())
+}
+
+fn pass(runtime: &mut Runtime<App>, time: i64) {
+    LATER.set(LATER.get() + time);
+    runtime.update(|app, tx| {
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    settle(runtime);
+}
+
+fn reach(runtime: &mut Runtime<App>, key: &str) {
+    let found = runtime.find(key).unwrap_or_else(|| panic!("no {key}"));
+    if !(100.0..750.0).contains(&found.1) {
+        runtime.wheel(1100.0, 450.0, 450.0 - found.1);
+        settle(runtime);
+    }
+    press(runtime, key);
+}
+
+fn answered(runtime: &mut Runtime<App>, method: &str, value: Result<Value, Refusal>) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    issues_scenes::answer(main, method, value);
+    settle(runtime);
+}
+
+fn read(runtime: &mut Runtime<App>, detail: Value) {
+    answered(runtime, "pullRequests.invalidate", Ok(Value::Null));
+    answered(runtime, "pullRequests.detail", Ok(detail));
+    answered(runtime, "pullRequests.activity", Ok(talk_activity()));
+}
+
+fn newest(runtime: &Runtime<App>) -> (String, String) {
+    let (_, title, text) = main_of(runtime)
+        .notices_said()
+        .into_iter()
+        .next()
+        .expect("a notice");
+    (title, text.unwrap_or_default())
+}
+
+fn sent(runtime: &Runtime<App>) -> Vec<Value> {
+    asked(runtime, "pullRequests.runAction")
+}
+
+/// How often the pull request was asked of the host again; the list is asked too.
+fn rereads(runtime: &Runtime<App>) -> usize {
+    let asked = asked(runtime, "pullRequests.invalidate");
+    { asked.iter() }
+        .filter(|one| one.get("reference").is_some())
+        .count()
+}
+
+fn refusal(tag: &str, text: &str) -> Refusal {
+    Refusal {
+        tag: tag.to_owned(),
+        text: text.to_owned(),
+    }
+}
+
+fn reference(action: &str) -> Value {
+    json!({"projectId": "p1", "host": "github.com", "repository": "Harbour/Lighthouse",
+        "number": 44, "action": action})
+}
+
+#[test]
+fn the_page_says_how_far_behind_it_is_and_updates_once() {
+    let mut runtime = timed("pull-branch");
+    assert!(says(&runtime, "3 commits behind"));
+    reach(&mut runtime, "pull-update:rebase");
+    reach(&mut runtime, "pull-update:rebase");
+    reach(&mut runtime, "pull-update:merge");
+    let mut wanted = reference("update-branch");
+    wanted["updateMethod"] = "rebase".into();
+    assert_eq!(sent(&runtime), [wanted]);
+    let reads = rereads(&runtime);
+    answered(&mut runtime, "pullRequests.runAction", Ok(Value::Null));
+    assert_eq!(newest(&runtime).0, "Branch updated with the base branch");
+    assert_eq!(rereads(&runtime), reads + 1);
+}
+
+#[test]
+fn a_refused_rebase_says_what_may_still_work_and_a_lost_one_says_it_may_have_been_done() {
+    for (answer, title, words) in [
+        (
+            refusal("PullRequestOperationError", ""),
+            "Could not update this branch",
+            "updating with a merge commit may still work",
+        ),
+        (
+            refusal(NOT_REACHED, "The connection broke."),
+            "No answer came; it may have been done",
+            "look at it",
+        ),
+        (
+            refusal("PullRequestOperationError", "GitHub returned HTTP 502."),
+            "No answer came; it may have been done",
+            "look at it",
+        ),
+        (
+            refusal(NOT_REACHED, NOT_CONNECTED),
+            "Could not update this branch",
+            "Nothing was sent.",
+        ),
+    ] {
+        let mut runtime = timed("pull-branch");
+        reach(&mut runtime, "pull-update:rebase");
+        let reads = rereads(&runtime);
+        answered(&mut runtime, "pullRequests.runAction", Err(answer));
+        let (said, text) = newest(&runtime);
+        assert_eq!(said, title);
+        assert!(text.contains(words), "{text}");
+        assert_eq!(rereads(&runtime), reads + 1);
+    }
+}
+
+#[test]
+fn auto_merge_takes_a_second_press_and_names_the_head() {
+    let mut runtime = timed("pull-branch");
+    assert!(says(&runtime, "Merge now"));
+    reach(&mut runtime, "pull-auto");
+    assert!(says(&runtime, "Confirm auto-merge?"));
+    pass(&mut runtime, 100);
+    reach(&mut runtime, "pull-auto");
+    assert!(sent(&runtime).is_empty());
+    pass(&mut runtime, 500);
+    reach(&mut runtime, "pull-auto");
+    let mut wanted = reference("enable-auto-merge");
+    wanted["mergeMethod"] = "merge".into();
+    wanted["expectedHeadSha"] = behind()["headSha"].clone();
+    assert_eq!(sent(&runtime), [wanted]);
+    assert!(says(&runtime, "Enabling..."));
+    reach(&mut runtime, "pull-auto");
+    assert_eq!(sent(&runtime).len(), 1);
+}
+
+#[test]
+fn the_question_ends_by_itself_and_with_new_commits() {
+    let mut runtime = timed("pull-branch");
+    reach(&mut runtime, "pull-auto");
+    pass(&mut runtime, 4_000);
+    assert!(!says(&runtime, "Confirm auto-merge?"));
+    reach(&mut runtime, "pull-auto");
+    assert!(sent(&runtime).is_empty());
+
+    // A push between the two presses: the second one asks again, for the commits shown.
+    let mut pushed = behind();
+    pushed["headSha"] = "9999999".into();
+    runtime.state.main_mut().expect("main").refresh_pull();
+    read(&mut runtime, pushed);
+    assert!(!says(&runtime, "Confirm auto-merge?"));
+    pass(&mut runtime, 500);
+    reach(&mut runtime, "pull-auto");
+    assert!(sent(&runtime).is_empty());
+}
+
+#[test]
+fn what_is_on_is_switched_off_with_one_press() {
+    let mut runtime = timed("pull-armed");
+    assert!(says(&runtime, "Auto-merge (squash and merge)"));
+    assert!(runtime.find("pull-auto").is_none());
+    reach(&mut runtime, "pull-auto-off");
+    assert_eq!(sent(&runtime), [reference("disable-auto-merge")]);
+    answered(&mut runtime, "pullRequests.runAction", Ok(Value::Null));
+    assert_eq!(newest(&runtime).0, "Auto-merge disabled");
+    let mut off = armed();
+    off["autoMergeEnabled"] = false.into();
+    read(&mut runtime, off);
+    assert!(runtime.find("pull-auto").is_some());
+    assert!(runtime.find("pull-auto-off").is_none());
+}
+
+#[test]
+fn without_the_right_to_write_nothing_is_offered() {
+    let mut runtime = timed("pull-branch");
+    let main = runtime.state.main_mut().expect("main");
+    main.note_pull_session(&json!({"authenticated": true, "permissions": []}));
+    settle(&mut runtime);
+    assert!(says(&runtime, "3 commits behind"));
+    assert!(runtime.find("pull-update:merge").is_none());
+    assert!(runtime.find("pull-auto").is_none());
+    assert!(runtime.find("pull-merge").is_none());
+}

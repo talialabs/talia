@@ -795,6 +795,7 @@ impl Main {
         self.rewind.take_over(old.rewind);
         let talk_on_its_way = self.pull_talk.take_over(old.pull_talk);
         self.pull_edit.take_over(old.pull_edit);
+        let branch_on_its_way = self.pull_branch.take_over(&old.pull_branch);
         self.workflows.take_over(old.workflows);
         self.browser_extras.take_over(old.browser_extras);
         self.usage.take_over(old.usage);
@@ -805,6 +806,12 @@ impl Main {
         self.take_over_errors(&mut old.notices);
         if let Some(lost) = lost {
             self.notify(Notice::error(lost));
+        }
+        if branch_on_its_way {
+            self.notify(
+                Notice::warning("A change to a pull request was on its way")
+                    .text("It may have been done. Look at the pull request before trying again."),
+            );
         }
         if talk_on_its_way {
             self.notify(

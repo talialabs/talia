@@ -345,6 +345,13 @@ impl Main {
         }
     }
 
+    /// Something was written on it: no merge is offered until it has been read again.
+    pub(crate) fn doubt_pull_page(&mut self, key: &str) {
+        if let Some(page) = self.commits.pulls.pages.get_mut(key) {
+            page.fresh = false;
+        }
+    }
+
     /// The page of the tab that is shown.
     #[must_use]
     pub fn pull_page(&self) -> Option<&Page> {
@@ -355,6 +362,12 @@ impl Main {
     /// No page asks to be pressed again any more: what is in front of the user has changed, or
     /// the user looked elsewhere. True when one did.
     pub(crate) fn disarm_pulls(&mut self) -> bool {
+        self.disarm_pull_branch() | self.disarm_merge()
+    }
+
+    /// The same for the merge button alone: a press anywhere but on it, which another button
+    /// that asks must survive.
+    pub(crate) fn disarm_merge(&mut self) -> bool {
         let mut any = false;
         for page in self.commits.pulls.pages.values_mut() {
             any |= page.armed.take().is_some();
@@ -402,6 +415,8 @@ impl Main {
     /// `from_host`: past what the server keeps.
     fn read_pull(&mut self, shown: Shown, from_host: bool, then: Then) {
         self.commits.pulls.reads += 1;
+        // What a button asked about may not be so after this.
+        self.disarm_pull_branch();
         let number = self.commits.pulls.reads;
         let page = self
             .commits
@@ -636,7 +651,8 @@ impl Main {
         let allowed = page.detail.as_ref()?.merge_methods();
         let config = self.settings.config().value();
         let wanted = [
-            page.method.as_deref(),
+            // Where the host is already going to merge it, the way it was told.
+            { page.method.as_deref() }.or(page.detail.as_ref()?.auto_merge_method.as_deref()),
             pulls::default_method(config, &shown.project),
             self.commits.pulls.last_method.as_deref(),
         ];
@@ -652,6 +668,7 @@ impl Main {
             page.method = Some(method.to_owned());
             page.armed = None;
         }
+        self.disarm_pull_branch();
     }
 
     /// "Load new commits": from now on merges and reviews apply to `head`.
@@ -675,10 +692,12 @@ impl Main {
             return;
         };
         self.note_time(now);
+        let running = self.pull_branch_running().is_some();
+        self.disarm_pull_branch();
         let Some(page) = self.commits.pulls.pages.get_mut(&shown.key) else {
             return;
         };
-        if page.merging || page.reading || !page.offers_merge() {
+        if page.merging || page.reading || !page.offers_merge() || running {
             return;
         }
         let asking = { page.armed.as_ref() }.filter(|armed| now < armed.at + ASKS_FOR);
