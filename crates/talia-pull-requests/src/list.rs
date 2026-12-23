@@ -12,6 +12,7 @@ use serde_json::{Map, Value, json};
 use talia_app::Want;
 use talia_git::{GitDriver, Invoke};
 use talia_prims::Clock;
+use talia_prims::uuid::UuidSource;
 use talia_shell::ProjectShells;
 use tokio_util::task::TaskTracker;
 
@@ -642,8 +643,8 @@ impl Listing {
     }
 
     /// Also lists and shows the projects on GitCafe, over `api`.
-    pub fn with_gitcafe(mut self, api: Arc<Api>) -> Self {
-        self.gitcafe = Some(GitCafe::new(api));
+    pub fn with_gitcafe(mut self, api: Arc<Api>, ids: Arc<dyn UuidSource>) -> Self {
+        self.gitcafe = Some(GitCafe::new(api, ids));
         self
     }
 

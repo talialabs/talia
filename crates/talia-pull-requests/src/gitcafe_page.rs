@@ -826,29 +826,11 @@ impl Listing {
     ) -> Result<Value, Value> {
         let (host, name) = (repository.host.as_str(), repository.name.as_str());
         let read = async {
-            let path = pull_path(name, number_of(input))?;
-            let mut found = api.get(host, &format!("{path}/stack")).await?;
-            let mut stack = found["stack"].take();
-            if stack.is_null() {
-                return Ok(Value::Null);
-            }
-            let Some(members) = stack["members"].as_array_mut() else {
-                return Err(unreadable());
-            };
-            // A member that is not merged is at a head the stack does not say.
-            let open: Vec<(usize, u64)> = members
-                .iter()
-                .enumerate()
-                .filter(|(_, member)| member["state"] != "merged")
-                .filter_map(|(at, member)| Some((at, member["pullRequestNumber"].as_u64()?)))
-                .collect();
-            for some in open.chunks(STACK_READS) {
-                let reads = some.iter().map(|&(_, number)| api.pull(host, name, number));
-                for (&(at, _), pull) in some.iter().zip(join_all(reads).await) {
-                    members[at]["headOid"] = pull?["headOid"].clone();
-                }
-            }
-            Ok(said::stack(&stack, host, name))
+            let stack = stack_read(api, host, name, number_of(input)).await?;
+            Ok(match stack.is_null() {
+                true => Value::Null,
+                false => said::stack(&stack, host, name),
+            })
         };
         read.await
             .map_err(|error: ApiError| unavailable(&error, "stack"))
@@ -1054,4 +1036,36 @@ async fn sides(api: &GitCafe, repository: &Repository, input: &Value) -> Result<
     };
     let (old, new) = join(old, new).await;
     Ok(json!({ "oldContents": old?, "newContents": new? }))
+}
+
+/// The stack a pull request is in as the host says it, each member that is not
+/// merged with its head, which the stack does not say; null when in none.
+pub(crate) async fn stack_read(
+    api: &GitCafe,
+    host: &str,
+    name: &str,
+    number: u64,
+) -> Result<Value, ApiError> {
+    let path = pull_path(name, number)?;
+    let mut found = api.get(host, &format!("{path}/stack")).await?;
+    let mut stack = found["stack"].take();
+    if stack.is_null() {
+        return Ok(stack);
+    }
+    let Some(members) = stack["members"].as_array_mut() else {
+        return Err(unreadable());
+    };
+    let open: Vec<(usize, u64)> = members
+        .iter()
+        .enumerate()
+        .filter(|(_, member)| member["state"] != "merged")
+        .filter_map(|(at, member)| Some((at, member["pullRequestNumber"].as_u64()?)))
+        .collect();
+    for some in open.chunks(STACK_READS) {
+        let reads = some.iter().map(|&(_, number)| api.pull(host, name, number));
+        for (&(at, _), pull) in some.iter().zip(join_all(reads).await) {
+            members[at]["headOid"] = pull?["headOid"].clone();
+        }
+    }
+    Ok(stack)
 }
