@@ -353,15 +353,20 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
 - Not built, each with its web file under `apps/web/src/`: the repositories of a
   project of several (`hooks/useWorktreeRepositoryChoices.ts`,
   `workspace.listFolders`); the keyboard command `chat.newWithoutProject`.
-- Not built and needing a reviewer of its own, because it decides which commands
-  run on the machine: approving a project's worktree commands
-  (`WorktreeLayoutApprovalDialogHost.tsx`, `worktreeLayoutApproval.ts`,
-  `workspace.layoutCommands`, `workspace.approveLayoutCommands`). Read from the
-  server's code and not tried: a start into a new worktree of a project whose
-  command is not approved is refused, and the refusal says to approve it in the
-  web or desktop app.
-- The settings page "Projects" (row 73, area `project_setup`) is not begun: its
-  files are empty and `NOT_BUILT` hides it.
+- A project's worktree commands are approved on its settings page, not yet by a
+  dialog at the start (`WorktreeLayoutApprovalDialogHost.tsx`,
+  `worktreeLayoutApproval.ts`). Read from the server's code and not tried: a start
+  into a new worktree of a project whose command is not approved is refused, and
+  the refusal says to approve it in the web or desktop app.
+- The settings page "Projects" (row 73, `project_setup` in client, app and view):
+  the list, and a project's page with its name, icon (`project_setup_view::icon::of`
+  draws it in every list), what new threads start with, its folders, the approval
+  of its worktree commands and its removal. The sidebar's gear and the palette's
+  "Project settings" open it; the old dialog is only the question before a
+  removal. Missing: grouping checkouts of one repository (lists show each), pin
+  and archive of a project, the project's actions, the dialog that asks for an
+  approval when a start is refused, and thumbnails in the icon's file list. The
+  Lucide drawings are generated (`client/tests/upstream/project_icons.mjs`).
 - For tests: the folder of `Home::new()` is not a git repository until the test
   runs `git init`. A draft that holds an earlier worktree writes it into its row
   (`Draft::hold`), where the message field's lists read the folder.
