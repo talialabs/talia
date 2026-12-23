@@ -25,6 +25,9 @@ impl App {
         let running = Arc::clone(&self.capturing);
         // One at a time.
         if running.swap(true, Ordering::AcqRel) {
+            if let Some(main) = self.main_mut() {
+                main.notify(Notice::warning("A snapshot is already being taken."));
+            }
             return;
         }
         let asked = self.main_mut().is_some_and(|main| {

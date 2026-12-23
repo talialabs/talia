@@ -148,6 +148,14 @@ pub fn source(taken: &Taken, captured_at: &str) -> Value {
     source
 }
 
+struct Running<'a>(&'a AtomicBool);
+
+impl Drop for Running<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
 /// Takes a picture and says it as the answer of an [`Action::SnapShot`].
 ///
 /// # Errors
@@ -156,8 +164,11 @@ pub fn source(taken: &Taken, captured_at: &str) -> Value {
 ///
 /// [`Action::SnapShot`]: crate::client::Action::SnapShot
 pub fn answer(desktop: &dyn Desktop, ask: &Ask, captured_at: &str) -> Result<Value, Refusal> {
-    let taken = desktop.take(ask);
-    ask.running.store(false, Ordering::Release);
+    // Cleared however the capture ends, or no other one could ever begin.
+    let taken = {
+        let _running = Running(&ask.running);
+        desktop.take(ask)
+    };
     match taken {
         Ok(taken) => Ok(json!({
             "png": STANDARD.encode(&taken.png),

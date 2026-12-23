@@ -161,7 +161,11 @@ impl Main {
             return;
         }
         match ready(name, bytes, resize, source) {
-            Some(picture) => self.put_picture(thread, picture),
+            Some(picture) => {
+                // Added while a message waits: the person has not seen it go.
+                self.take_back_held(thread, ADDED_LATE);
+                self.put_picture(thread, picture);
+            }
             None => self.notice = Some(cannot(name)),
         }
     }
@@ -182,10 +186,10 @@ impl Main {
                 Some(picture) => {
                     // A message that waits for it goes with it, if the person had added it when
                     // they pressed. A snapshot is never taken along: they have not seen it.
-                    if picture.source.is_some() || self.added_since_sent(&thread, made.tag) {
-                        let why = "A picture was added after you pressed send. Look at it, then \
-                                   send again.";
-                        self.take_back_held(&thread, why);
+                    if picture.source.is_some() {
+                        self.take_back_held(&thread, SNAPSHOT_NOT_READY);
+                    } else if self.added_since_sent(&thread, made.tag) {
+                        self.take_back_held(&thread, ADDED_LATE);
                     } else {
                         self.held_gets(&thread, &picture);
                     }
@@ -201,6 +205,11 @@ impl Main {
         heard
     }
 }
+
+/// Why a message that waited was taken back.
+const ADDED_LATE: &str = "A picture was added after you pressed send. Look at it, then send again.";
+const SNAPSHOT_NOT_READY: &str =
+    "A snapshot was not ready when you pressed send. Look at it, then send again.";
 
 /// The longest edge of an attached picture that is resized (`IMAGE_ATTACHMENT_MAX_EDGE`).
 const EDGE: u32 = 2000;

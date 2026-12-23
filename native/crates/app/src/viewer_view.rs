@@ -81,7 +81,7 @@ fn snap_shot(look: &Look, main: &Main, open: &Open) -> Option<El> {
             .fill(look.panel)
             .on_press(|_: &mut App| {})
             .child(text(app).font(SMALL).color(look.text))
-            .child(text(title).font(SMALL).color(look.muted)),
+            .child(text(title).font(SMALL).color(look.muted).wrap()),
     )
 }
 

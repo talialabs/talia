@@ -18,7 +18,7 @@ use crate::many;
 use crate::palette::chord;
 use crate::server::{now, until};
 use crate::settings_chat::{attach_beside, large_picture, wait_for_pictures};
-use crate::window::{actions, main_of, toasted};
+use crate::window::{actions, main_of, toast, toasted};
 use crate::{FRAME, enter, scene, settle};
 
 #[derive(Debug, Default)]
@@ -27,6 +27,8 @@ struct Stood {
     fails: Option<fn() -> Failure>,
     /// The capture ends only when this says so.
     waits: Option<Mutex<Receiver<()>>>,
+    /// The window is so large that its picture is made smaller first.
+    large: bool,
 }
 
 impl Desktop for Stood {
@@ -39,6 +41,10 @@ impl Desktop for Stood {
         }
         let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
         png.extend([0, 0, 0, 4, 0, 0, 0, 3, 8, 6, 0, 0, 0]);
+        if self.large {
+            let rgba = vec![200; 3000 * 1500 * 4];
+            png = rune::image::encode_png_rgba8(3000, 1500, &rgba).expect("a PNG");
+        }
         Ok(Taken {
             png,
             app_name: "Notes".to_owned(),
@@ -200,6 +206,8 @@ fn one_capture_at_a_time_passes_over_this_app_and_goes_where_it_was_asked() {
         })
         .collect();
     assert_eq!(asked, [Some(std::process::id())]);
+    let notice = toasted(&runtime).expect("a notice").0;
+    assert_eq!(notice, "A snapshot is already being taken.");
     runtime.update(|app, _| app.main_mut().expect("main").open_thread("elsewhere"));
     answered(&mut runtime);
     assert!(main_of(&runtime).pictures().is_empty());
@@ -247,6 +255,31 @@ fn a_snapshot_that_arrives_after_the_press_takes_the_message_back() {
     assert!(!sent, "nothing went");
     assert_eq!(main_of(&runtime).pictures().len(), 2);
     assert_eq!(&*main_of(&runtime).draft.text, "The chart.");
+}
+
+#[test]
+fn a_snapshot_still_being_made_smaller_at_the_press_takes_the_message_back() {
+    let mut runtime = with(Stood {
+        large: true,
+        ..Stood::default()
+    });
+    let thread = main_of(&runtime).thread_id().expect("open").to_owned();
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.set_picture_waker(Some(Arc::new(|| {})));
+    });
+    choose(&mut runtime);
+    answered(&mut runtime);
+    assert_eq!(main_of(&runtime).pictures_coming(&thread), 1);
+    runtime.click("message");
+    enter(&mut runtime, "The chart.");
+    press(&mut runtime, "send");
+    assert!(main_of(&runtime).sending_is_held());
+    wait_for_pictures(&mut runtime, &thread);
+    assert!(!main_of(&runtime).sending_is_held());
+    let why = "A snapshot was not ready when you pressed send. Look at it, then send again.";
+    assert_eq!(toasted(&runtime), toast("Message not sent", why));
+    assert_eq!(main_of(&runtime).pictures().len(), 1);
 }
 
 #[test]
