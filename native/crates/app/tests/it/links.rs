@@ -256,3 +256,93 @@ fn an_archived_threads_title_is_asked_of_the_server() {
     drop(runtime);
     tokio.block_on(server.kill());
 }
+
+/// Parts open as they are written, close and open when pressed, one without the other.
+#[test]
+fn a_collapsible_part_opens_and_closes() {
+    let mut runtime = scene("links-details");
+    assert!(!says(&runtime, "The lamp went out at dusk."));
+    assert!(says(&runtime, "Write the state down"));
+    assert!(!says(&runtime, "Paint the door."));
+    assert!(says(&runtime, "That is all."));
+    let title = "The log of the first try";
+    let press = |runtime: &mut Runtime<App>, name: &str| {
+        runtime.click_by_role("button", name);
+        settle(runtime);
+    };
+    press(&mut runtime, title);
+    assert!(says(&runtime, "The lamp went out at dusk."));
+    assert!(!says(&runtime, "Paint the door."));
+    press(&mut runtime, "Later");
+    assert!(says(&runtime, "Paint the door."));
+    press(&mut runtime, "What is left");
+    assert!(!says(&runtime, "Write the state down") && !says(&runtime, "Paint the door."));
+    assert!(says(&runtime, "That is all."));
+}
+
+fn entries(runtime: &Runtime<App>) -> Vec<String> {
+    let entries = main_of(runtime).link_menu_entries(true).into_iter();
+    entries.map(|(_, words)| words).collect()
+}
+
+fn menu_of(address: &'static str) -> Runtime<App> {
+    let mut runtime = scene("links-details");
+    let (x, y) = runtime
+        .find(address)
+        .unwrap_or_else(|| panic!("no {address}"));
+    runtime.secondary_down(x, y);
+    runtime.secondary_up(x, y);
+    settle(&mut runtime);
+    runtime
+}
+
+/// The web app's entries in its order.
+#[test]
+fn a_right_press_on_a_link_and_on_a_file_link_lists_what_the_web_app_does() {
+    let runtime = menu_of(PAGE);
+    assert_eq!(
+        entries(&runtime),
+        [
+            "Open in integrated browser",
+            "Open in system browser",
+            "Copy Link"
+        ]
+    );
+    let runtime = menu_of("src/lamp.rs:12");
+    let listed = entries(&runtime);
+    let reveal = listed.iter().find(|words| words.starts_with("Reveal in"));
+    let reveal = reveal.cloned().unwrap_or_default();
+    assert_eq!(
+        listed,
+        [
+            "Open diff",
+            "Open in Zed",
+            &reveal,
+            "Download",
+            "Copy relative path",
+            "Copy full path"
+        ]
+    );
+    let runtime = menu_of("notes/chart.html");
+    assert!(
+        entries(&runtime)
+            .iter()
+            .any(|words| words == "Open in integrated browser")
+    );
+    let runtime = menu_of("notes/dusk.png");
+    assert_eq!(entries(&runtime)[0], "Preview media");
+}
+
+#[test]
+fn an_entry_of_the_menu_does_what_it_says() {
+    let mut runtime = menu_of(PAGE);
+    runtime.click_by_role("menuitem", "Open in system browser");
+    settle(&mut runtime);
+    assert_eq!(runtime.take_url_requests(), [PAGE]);
+    assert!(main_of(&runtime).link_menu().is_none());
+    let mut runtime = menu_of("src/lamp.rs:12");
+    runtime.click_by_role("menuitem", "Open diff");
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).surface().cloned(), Some(Surface::Diff));
+    assert_eq!(asked(&runtime, "orchestration.getTurnDiff").len(), 1);
+}

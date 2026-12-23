@@ -12,7 +12,7 @@ use talia_contracts::{
 };
 use talia_kernel::{
     DispatchError, DispatchOptions, EffectError, EffectHandler, EffectRequest, PendingEffect,
-    RecordFilter, cause,
+    RecordFilter, ThreadGuard, cause,
 };
 use talia_model::*;
 use talia_prims::clock::timeout;
@@ -147,11 +147,14 @@ fn is_unsettled(child: &ThreadRecords, task: &NodeId) -> bool {
 
 impl Delegation {
     /// Stops the children of a thread's tasks and theirs. Goes on after a
-    /// failure and reports the first.
-    pub(crate) fn stop_tasks<'a>(
+    /// failure and reports the first. `held` is the lock of the thread itself, if
+    /// the caller has it: its tasks in linked environments are ended by commands
+    /// to this thread, which would wait for it for ever.
+    fn stop_tasks<'a>(
         &'a self,
         thread_id: &'a ThreadId,
         stop: &'a Stop,
+        held: Option<&'a ThreadGuard>,
     ) -> BoxFuture<'a, Result<(), DispatchError>> {
         Box::pin(async move {
             let records = self.records();
@@ -171,7 +174,7 @@ impl Delegation {
             let mut result = Ok(());
             for task in own() {
                 let stopped = match &task.child_thread_id {
-                    None => self.stop_remote(task, stop).await,
+                    None => self.stop_remote(task, stop, held).await,
                     Some(child_id) if !seen.insert(child_id) => continue,
                     Some(child_id) => {
                         let is_active = active.contains(child_id);
@@ -194,7 +197,12 @@ impl Delegation {
 
     /// A task in a linked environment ends here, and its follower then stops it
     /// there. One with its result keeps it, but its thread there may have gone on.
-    async fn stop_remote(&self, task: &Subagent, stop: &Stop) -> Result<(), DispatchError> {
+    async fn stop_remote(
+        &self,
+        task: &Subagent,
+        stop: &Stop,
+        held: Option<&ThreadGuard>,
+    ) -> Result<(), DispatchError> {
         if value(&task.remote_child).is_none() {
             return Ok(());
         }
@@ -223,7 +231,10 @@ impl Delegation {
             },
         };
         let dispatcher = self.services().dispatcher.get();
-        let sent = dispatcher.dispatch(command.into(), DispatchOptions::default());
+        let sent = match held {
+            Some(lock) => dispatcher.dispatch_held(lock, command.into()),
+            None => dispatcher.dispatch(command.into(), DispatchOptions::default()),
+        };
         sent.await.map(drop)
     }
 
@@ -263,7 +274,7 @@ impl Delegation {
             dispatcher.dispatch(command, stop.options()).await?;
         }
         if has_tasks {
-            self.stop_tasks(child_id, stop).await?;
+            self.stop_tasks(child_id, stop, None).await?;
         }
         Ok(())
     }
@@ -297,7 +308,7 @@ impl Delegation {
             let task = task.filter(|_| is_unsettled(&child, task_id));
 
             let lock = dispatcher.lock_thread(child_id).await;
-            self.stop_tasks(child_id, stop).await?;
+            self.stop_tasks(child_id, stop, Some(&lock)).await?;
             let child = after_turn(child_controls(&records, child_id).await?);
             let run = follow_up_run(&child, task_id)
                 .or_else(|| {
@@ -366,7 +377,7 @@ impl EffectHandler for Delegation {
             mode_limit: None,
         };
         let clock = self.services().env.get().clock.clone();
-        let stopping = self.stop_tasks(&effect.thread_id, &stop);
+        let stopping = self.stop_tasks(&effect.thread_id, &stop, None);
         let stopping = timeout(clock.as_ref(), STOP_TIMEOUT, stopping);
         match cancelled.run_until_cancelled(stopping).await {
             None | Some(Some(Ok(()))) => Ok(()),

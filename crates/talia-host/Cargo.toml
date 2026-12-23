@@ -19,6 +19,8 @@ jsonc-parser.workspace = true
 regex.workspace = true
 rustix = { workspace = true, features = ["fs", "param", "process", "system"] }
 serde_json.workspace = true
+sysinfo.workspace = true
+talia-agent-scope = { path = "../talia-agent-scope" }
 talia-app = { path = "../talia-app" }
 talia-claude = { path = "../talia-claude" }
 talia-claude-cli = { path = "../talia-claude-cli" }
@@ -32,6 +34,7 @@ talia-providers = { path = "../talia-providers" }
 talia-json = { path = "../talia-json" }
 talia-settings = { path = "../talia-settings" }
 talia-store = { path = "../talia-store" }
+talia-telemetry = { path = "../talia-telemetry" }
 talia-tls = { path = "../talia-tls" }
 tokio.workspace = true
 tokio-util = { workspace = true, features = ["rt"] }

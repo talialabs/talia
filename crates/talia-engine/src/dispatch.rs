@@ -17,6 +17,7 @@ use talia_kernel::{
     StopListener, ThreadGuard, cause,
 };
 use talia_model::*;
+use talia_prims::meter;
 
 use crate::locks::{Held, Locks, find};
 use crate::policy::{self, set};
@@ -184,7 +185,22 @@ impl Inner {
         Ok(())
     }
 
+    /// `withCommandMetrics`: each command counted by how it ends and timed,
+    /// without the wait for its locks.
     async fn run(
+        &self,
+        held: Under<'_>,
+        command: &Command,
+        options: DispatchOptions,
+    ) -> Result<Dispatched, DispatchError> {
+        let labels = vec![("commandType", command.kind().to_owned())];
+        let run = self.decide_and_commit(held, command, options);
+        let counter = &meter::COMMANDS;
+        let timer = Some(&meter::COMMAND_DURATION);
+        meter::measured(counter, timer, labels, run).await
+    }
+
+    async fn decide_and_commit(
         &self,
         held: Under<'_>,
         command: &Command,

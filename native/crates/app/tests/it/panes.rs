@@ -507,13 +507,15 @@ fn a_mark_in_the_list_opens_beside_the_thread_it_is_of() {
     main.open_row_terminal("t3");
     settle(&mut runtime);
     let main = main_of(&runtime);
-    assert_eq!((main.pane(), main.thread_id()), (right, Some("t3")));
-    let shown = |pane| {
-        main.with_pane(pane, |main| main.surface().cloned())
-            .flatten()
-    };
-    assert_eq!(shown(right), Some(Surface::Terminal("term-1".to_owned())));
-    assert_eq!(shown(left), None);
+    // In a pane of its own below the conversation, which stays where it is.
+    assert_eq!(main.panes().len(), 3);
+    assert_eq!(main.pane_columns().len(), 2);
+    let below = main.pane();
+    assert!(below != left && below != right);
+    let shown = (main.thread_id(), main.held_terminal());
+    assert_eq!(shown, (Some("t3"), Some("term-1")));
+    let of = |pane| main.with_pane(pane, |main| main.thread_id().map(str::to_owned));
+    assert_eq!(of(right).flatten().as_deref(), Some("t3"));
 }
 
 /// Both panes with a page of the server's browser in their panel, and each one's socket.

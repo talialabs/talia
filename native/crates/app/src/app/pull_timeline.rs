@@ -99,7 +99,10 @@ impl App {
     /// Keeps when a timeline was looked at, as it comes onto the screen and as it goes. True
     /// when what is drawn changed with it.
     pub(crate) fn follow_pull_timeline(&mut self, now: Millis) -> bool {
-        let showing = self.main().and_then(Main::shown_timeline);
+        let showing = self
+            .main()
+            .and_then(|main| main.with_pane(main.panel_pane(), Main::shown_timeline))
+            .flatten();
         let Some(main) = self.main() else {
             return false;
         };

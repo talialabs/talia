@@ -72,28 +72,40 @@ pub fn turn_gateway_on() -> Call {
     update(json!({ "mcpGatewayEnabled": true }))
 }
 
+/// A server of the environment, or of `project`'s own.
+fn of(server: &str, project: Option<&str>) -> Value {
+    let mut payload = json!({ "server": server });
+    if let Some(project) = project {
+        payload["projectId"] = project.into();
+    }
+    payload
+}
+
 #[must_use]
-pub fn sign_in_start(server: &str) -> Call {
-    Call::change(SIGN_IN_START, json!({ "server": server })).within(Duration::from_secs(120))
+pub fn sign_in_start(server: &str, project: Option<&str>) -> Call {
+    Call::change(SIGN_IN_START, of(server, project)).within(Duration::from_secs(120))
 }
 
 /// `callback` is the address the browser ended on: it holds the code, once.
 #[must_use]
-pub fn sign_in_complete(server: &str, callback: &str) -> Call {
-    let payload = json!({ "server": server, "callbackUrl": callback });
+pub fn sign_in_complete(server: &str, project: Option<&str>, callback: &str) -> Call {
+    let mut payload = of(server, project);
+    payload["callbackUrl"] = callback.into();
     Call::change(SIGN_IN_COMPLETE, payload)
         .within(Duration::from_secs(120))
         .private()
 }
 
-/// Signs out. `removing` when the server is to be removed next, which keeps the sign-in if another
-/// configuration uses it.
 #[must_use]
-pub fn sign_out(server: &str, removing: bool) -> Call {
-    let mut payload = json!({ "server": server });
-    if removing {
-        payload["removingFrom"] = Value::Null;
-    }
+pub fn sign_out(server: &str, project: Option<&str>) -> Call {
+    Call::change(SIGN_OUT, of(server, project))
+}
+
+/// Before a server is removed, from the environment or from `project`: its sign-in is kept if
+/// another configuration uses it.
+#[must_use]
+pub fn sign_out_removing(server: &str, project: Option<&str>) -> Call {
+    let payload = json!({ "server": server, "removingFrom": project });
     Call::change(SIGN_OUT, payload)
 }
 
@@ -1019,6 +1031,10 @@ pub fn without_secrets(words: &str, form: &Form) -> String {
     }
     words
 }
+
+mod attention;
+
+pub use attention::*;
 
 #[cfg(test)]
 mod tests;
