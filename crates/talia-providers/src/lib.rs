@@ -30,14 +30,15 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 use talia_acp_registry::fetch::Https;
 use talia_app::{
-    ConfigParts, EnvironmentCapabilities, Feature, Phase, Registry, ServerOptions, Want,
+    ConfigParts, EnvironmentCapabilities, Feature, LimitSources, Phase, Registry, ServerOptions,
+    Want,
 };
 use talia_claude::ClaudeModels;
 use talia_contracts::{DateTimeUtc, ProviderInstanceId, RuntimeMode};
 use talia_kernel::{
-    AgentDownloads, CheckpointScopes, DriverList, Env, InstanceModes, InstanceUsage,
-    ProviderSnapshot, ProviderSnapshots, RateLimitReports, Sessions, SettingsReader, UsageReading,
-    WorktreeRestore,
+    AgentDownloads, BrokenRuntimes, CheckpointScopes, DriverList, Env, InstanceModes,
+    InstanceUsage, ProviderSnapshot, ProviderSnapshots, RateLimitReports, Sessions, SettingsReader,
+    UsageReading, WorktreeRestore,
 };
 use talia_maintenance::Maintenance;
 use talia_provider::{AdapterCatalog, McpSessions};
@@ -164,6 +165,15 @@ impl RateLimitReports for Reports {
     }
 }
 
+struct Refusals(Source);
+
+#[async_trait]
+impl BrokenRuntimes for Refusals {
+    async fn refusal(&self, instance: &ProviderInstanceId) -> Option<String> {
+        (self.0)().refusal(instance.as_str()).await
+    }
+}
+
 /// Registers the adapter catalog, the `providers` config part and
 /// `server.refreshProviders`.
 pub struct ProvidersFeature;
@@ -185,6 +195,7 @@ impl Feature for ProvidersFeature {
         let env = app.needs::<Env>();
         let options = app.needs::<ServerOptions>();
         let models = app.wants::<ClaudeModels>();
+        let sources = app.wants::<dyn LimitSources>();
         let downloads = app.wants::<dyn AgentDownloads>();
         let reader = app.wants::<dyn SettingsReader>();
         let worktrees = app.wants::<dyn WorktreeRestore>();
@@ -216,6 +227,9 @@ impl Feature for ProvidersFeature {
                 providers.keep_in(options.get().base_dir.join("caches"));
                 if let Some(worktrees) = worktrees.get() {
                     providers.know_worktrees(Arc::clone(worktrees));
+                }
+                if let Some(sources) = sources.get() {
+                    providers.use_limit_sources(Arc::clone(sources));
                 }
                 providers
             }))
@@ -262,6 +276,7 @@ fn serve(
     app.provides::<dyn ProviderSnapshots>(Arc::new(Snapshots(Arc::clone(&providers))));
     app.provides::<dyn InstanceModes>(Arc::new(Snapshots(Arc::clone(&providers))));
     app.provides::<dyn RateLimitReports>(Arc::new(Reports(Arc::clone(&providers))));
+    app.provides::<dyn BrokenRuntimes>(Arc::new(Refusals(Arc::clone(&providers))));
     let refresh = Refresh {
         providers: Arc::clone(&providers),
         checkpoints: app.wants::<dyn CheckpointScopes>(),

@@ -59,8 +59,15 @@ impl Spawner for Scripts {
         // What commands print is there from the start.
         let cwd = command.cwd.as_ref().map(|cwd| cwd.display().to_string());
         let root = talia_claude::tail::root(&command.env, cwd.as_deref(), false);
+        let home = command.env.get(std::ffi::OsStr::new("HOME"));
         script.steps.retain(|step| {
             let Step::Send(line) = step else { return true };
+            // `/compact` writes the summary to the transcript of the copy.
+            if let Some(rows) = line["rows"].as_array() {
+                let home = Path::new(home.unwrap());
+                add_rows(home, cwd.as_deref().unwrap(), &session, rows);
+                return false;
+            }
             let Some(output) = line["output"].as_str() else {
                 return true;
             };
@@ -84,6 +91,23 @@ impl Spawner for Scripts {
     }
 }
 
+/// Where Claude Code keeps the transcripts of `cwd`.
+fn project(home: &Path, cwd: &str) -> PathBuf {
+    let name = cwd.replace(|c: char| !c.is_ascii_alphanumeric(), "-");
+    home.join(".claude/projects").join(name)
+}
+
+fn add_rows(home: &Path, cwd: &str, session: &str, rows: &[Value]) {
+    use std::io::Write;
+    let file = project(home, cwd).join(format!("{session}.jsonl"));
+    let mut file = std::fs::File::options().append(true).open(file).unwrap();
+    for row in rows {
+        let mut row = row.clone();
+        row["sessionId"] = json!(session);
+        writeln!(file, "{row}").unwrap();
+    }
+}
+
 /// What a test wants of its session; the defaults are the web app's.
 pub struct Setup {
     pub config: Value,
@@ -96,6 +120,8 @@ pub struct Setup {
     pub imported: Option<Arc<dyn ImportedWork>>,
     /// The server's `promptSuggestionsEnabled`.
     pub suggestions: bool,
+    /// The server's `backgroundCompactionEnabled`.
+    pub background_compaction: bool,
     /// The server's models; `None` for those of the build.
     pub models: Option<Arc<ClaudeModels>>,
     pub scopes: AgentScopes,
@@ -111,8 +137,11 @@ impl SettingsReader for Settings {
     }
 }
 
-fn settings(suggestions: bool) -> Arc<dyn SettingsReader> {
-    let value = json!({ "promptSuggestionsEnabled": suggestions });
+fn settings(suggestions: bool, background_compaction: bool) -> Arc<dyn SettingsReader> {
+    let value = json!({
+        "promptSuggestionsEnabled": suggestions,
+        "backgroundCompactionEnabled": background_compaction,
+    });
     Arc::new(Settings(Arc::new(serde_json::from_value(value).unwrap())))
 }
 
@@ -127,6 +156,7 @@ impl Default for Setup {
             mcp: None,
             imported: None,
             suggestions: false,
+            background_compaction: false,
             models: None,
             scopes: AgentScopes::default(),
             reads: None,
@@ -275,7 +305,7 @@ impl Session {
             continuations,
             imported: setup.imported.clone(),
             rate_limits: None,
-            settings: Some(settings(setup.suggestions)),
+            settings: Some(settings(setup.suggestions, setup.background_compaction)),
             scopes: setup.scopes.clone(),
             reads: setup.reads.clone(),
             models: (setup.models.clone()).unwrap_or_else(|| Arc::new(ClaudeModels::bundled())),
@@ -350,14 +380,13 @@ impl Session {
         Ok(next)
     }
 
-    fn transcripts(&self) -> std::path::PathBuf {
+    pub fn transcripts(&self) -> PathBuf {
         let work = self.dir.join("work").display().to_string();
-        let project = work.replace(|c: char| !c.is_ascii_alphanumeric(), "-");
-        self.dir.join("home/.claude/projects").join(project)
+        project(&self.dir.join("home"), &work)
     }
 
     /// Saves the conversation as Claude Code does.
-    fn write_transcript(&self, rows: &[Value]) {
+    pub fn write_transcript(&self, rows: &[Value]) {
         let native = self.native_thread();
         let folder = self.transcripts();
         std::fs::create_dir_all(&folder).unwrap();

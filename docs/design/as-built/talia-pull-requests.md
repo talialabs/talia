@@ -99,6 +99,14 @@ Proof: `tests/upstream/guide.mjs` (the prompt and the shaping) and `guide_servic
 
 Missing: a provider that is still being installed is not waited for (upstream's installation gate). Codex reads it in its `read-only` sandbox with upstream's time limit, which no test holds against upstream, and no real agent has written a guide.
 
+## What the redesigned web app reads
+
+On GitHub only, as upstream's redesign (`docs/upstream/redesign-delta.md`): a check's `startedAt` and
+`completedAt`, a review thread's `snippet`, a commit's `checks`, the conversation's `reviewRequests`,
+and a reviewer candidate's `suggestion` and `requestedAt`. Their questions and answers are recorded
+from the merged tree, not the pin (`record.sh`, `$TALIA_REDESIGN`). Not copied: the redesign's retry
+of a shared lookup whose first reader gave up.
+
 ## Missing, against `PullRequestService.ts`
 
 - Rebasing a stack (`update-branch` with `stackNumber`, upstream's `cascadeRebaseStack`) is
