@@ -164,10 +164,25 @@ pub async fn spawn_with_scopes(home: &Home) -> (Server, talia_agent_scope::scrip
         let mut all = environ.split('\0').filter_map(|it| it.split_once('='));
         all.find(|(key, _)| *key == name).map(|(_, value)| value)
     };
-    assert_eq!(value("PATH"), systemd.bin().to_str());
+    let folders = value("PATH").map(|path| {
+        let real = path.split(':').filter(|folder| !is_name(folder));
+        real.collect::<Vec<_>>().join(":")
+    });
+    assert_eq!(
+        folders.as_deref(),
+        systemd.bin().to_str(),
+        "{:?}",
+        value("PATH")
+    );
     assert_eq!(value("XDG_RUNTIME_DIR"), home.path().to_str());
     assert_eq!(value("DBUS_SESSION_BUS_ADDRESS"), Some(&*bus(home)));
     (server, systemd)
+}
+
+/// One of the names in `PATH` that lead nowhere until a folder is found.
+#[cfg(target_os = "linux")]
+pub fn is_name(folder: &str) -> bool {
+    folder.contains("/talia-login-path/")
 }
 
 pub fn command(home: &Home) -> Command {

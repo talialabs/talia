@@ -1,17 +1,32 @@
 //! Threads: a new one, one that goes on, and their titles.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
 use talia_model::*;
-use talia_provider::{EnsureThread, McpSession, ResumeThread};
+use talia_provider::{EnsureThread, McpSession, ResumeThread, StartTurn};
 
 use super::{Failed, Shared, built, required_native_id};
 use crate::adapter::{DRIVER, driver, protocol};
 use crate::events::{Step, time_of};
 use crate::params::{self, Config, ThreadParams, load_permissions, thread_params};
 
+const RESUME: &str = "thread/resume";
 const IN_USE: &str = "This conversation is open in another Codex client, such as the Codex app, the Codex CLI, or an IDE extension. Codex lets one client write to a conversation at a time. Quit that client, then send your message again.";
+
+impl Load {
+    fn of(params: &Map<String, Value>, config: Option<&Config>) -> Self {
+        let background = |it: &Value| it.get("features.async_compaction").is_some();
+        Self {
+            servers: { config.iter() }
+                .flat_map(|config| config.servers.iter().cloned())
+                .collect(),
+            background_compaction: params.get("config").is_some_and(background),
+            own_mcp: params::has_own_mcp(params),
+        }
+    }
+}
 
 impl Failed {
     /// Codex lets one app-server write to a thread, for as long as the thread
@@ -31,6 +46,37 @@ impl Failed {
         );
         self.refusal()
             .is_some_and(|error| ARCHIVED.is_match(&error.message))
+    }
+}
+
+/// What a native thread was loaded with, which Codex keeps until it unloads it.
+pub(super) struct Load {
+    /// The MCP servers of the config then.
+    servers: HashSet<String>,
+    background_compaction: bool,
+    /// This server's own tools.
+    pub own_mcp: bool,
+}
+
+/// The thread the user sees waits for a resume, until this is dropped.
+struct Resuming {
+    shared: Arc<Shared>,
+    thread: ThreadId,
+}
+
+impl Drop for Resuming {
+    fn drop(&mut self) {
+        let Self { shared, thread } = self;
+        shared.update(|state, now| state.events.startup.resumed(thread, now));
+    }
+}
+
+/// Codex is resuming a thread, until this is dropped.
+struct Counted<'a>(&'a Shared);
+
+impl Drop for Counted<'_> {
+    fn drop(&mut self) {
+        self.0.lock().resumes -= 1;
     }
 }
 
@@ -66,14 +112,14 @@ impl Shared {
             "user"
         };
         params.insert("threadSource".into(), json!(source));
-        let own_mcp = params::has_own_mcp(&params);
+        let load = Load::of(&params, config.as_ref());
         let answer = self.request("thread/start", Value::Object(params)).await?;
         let native = &answer["thread"];
         let Some(id) = native["id"].as_str() else {
             return Err(protocol("Codex started a thread without an id").into());
         };
         self.update(|state, now| state.events.startup.belongs(id, &input.thread_id, now));
-        self.loaded(id, own_mcp);
+        self.loaded(id, load);
         let thread = json!(input.thread_id);
         Ok(self.record_of(thread, native, Value::Null, Value::Null)?)
     }
@@ -141,26 +187,23 @@ impl Shared {
         if let (Some(_), Some(policy)) = (&input.restart_continuation_run, policy) {
             params.extend(load_permissions(policy));
         }
-        if let Some(thread) = app_thread {
+        let resuming = app_thread.map(|thread| {
             self.update(|state, now| state.events.startup.resuming(thread, now));
-        }
+            Resuming {
+                shared: Arc::clone(self),
+                thread: thread.clone(),
+            }
+        });
         // What another server goes on with is only copied. The copy is then the
         // thread's own.
         let shared = self.adapter.host.is_shared(native);
-        let method = if shared {
-            "thread/fork"
-        } else {
-            "thread/resume"
-        };
+        let method = if shared { "thread/fork" } else { RESUME };
         // Codex goes on with an active goal right after its answer, so the
         // thread has to be known before.
         let run = input.restart_continuation_run.as_ref();
         let loading = (!shared).then(|| self.loads_goal(native, &input.provider_thread, run));
-        let resumed = self.load(method, native, &params).await;
-        if let Some(thread) = app_thread {
-            self.update(|state, now| state.events.startup.resumed(thread, now));
-        }
-        self.send_waiting_titles().await;
+        let resumed = self.load(method, native, &params, config.as_ref()).await;
+        drop(resuming);
         let answer = resumed?;
         let loaded = answer["thread"]["id"].as_str().unwrap_or_default();
         if shared && loaded == native {
@@ -227,60 +270,117 @@ impl Shared {
         });
         params.insert("threadId".into(), json!(native));
         params.insert("excludeTurns".into(), json!(true));
-        // A title sent meanwhile waits for the resume, as for any other.
-        if let Some(thread) = app_thread {
-            self.update(|state, now| state.events.startup.resuming(thread, now));
+        { self.load(RESUME, native, &params, config.as_ref()) }.await?;
+        Ok(())
+    }
+
+    /// Loads a thread anew before a turn when it was loaded with a server that
+    /// is gone from the config, or when the user turned the compaction beside
+    /// turns on or off: Codex changes neither of a thread that is loaded.
+    pub(super) async fn refresh(
+        self: &Arc<Self>,
+        native: &str,
+        turn: &StartTurn,
+        config: &Config,
+    ) -> Result<(), Failed> {
+        let compaction = self.compaction();
+        let is_old = |load: &Load| {
+            let mut servers = load.servers.iter();
+            load.background_compaction != compaction.background
+                || servers.any(|name| !config.servers.contains(name))
+        };
+        if !self.lock().loads.get(native).is_some_and(is_old) {
+            return Ok(());
         }
-        let resumed = self.load("thread/resume", native, &params).await;
-        if let Some(thread) = app_thread {
-            self.update(|state, now| state.events.startup.resumed(thread, now));
+        self.unsubscribe(native).await?;
+        self.lock().loads.remove(native);
+        // The thread keeps the model and the folder that Codex saved for it.
+        let mcp = self.mcp(Some(&turn.thread_id));
+        let effort = params::effort(&self.adapter.models(), &turn.model_selection);
+        let mut params = thread_params(&ThreadParams {
+            thread: Some(&turn.thread_id),
+            mcp: mcp.as_deref(),
+            config: Some(config),
+            model: None,
+            policy: None,
+            effort: effort.as_deref(),
+            compaction,
+        });
+        params.insert("threadId".into(), json!(native));
+        params.insert("excludeTurns".into(), json!(true));
+        let answer = self.load(RESUME, native, &params, Some(config)).await?;
+        if answer["thread"]["id"] == native {
+            self.update(|state, now| state.events.resumed_with(native, &answer, now));
         }
-        self.send_waiting_titles().await;
-        resumed?;
         Ok(())
     }
 
     /// `recordLoad`. A thread that is loaded already keeps what it was loaded
     /// with.
-    fn loaded(&self, native: &str, own_mcp: bool) {
+    fn loaded(&self, native: &str, load: Load) {
         let mut state = self.lock();
-        if state.loads.contains_key(native) {
-            return;
+        match state.loads.get_mut(native) {
+            Some(known) => known.servers.extend(load.servers),
+            None => {
+                state.loads.insert(native.to_owned(), load);
+            }
         }
-        state.loads.insert(native.to_owned(), own_mcp);
     }
 
     /// `thread/resume` or `thread/fork`, which an archived conversation refuses
-    /// and one that is being unloaded refuses for a moment.
+    /// and one that is being unloaded refuses for a moment. Titles wait for the
+    /// end of a resume.
     pub(super) async fn load(
         &self,
         method: &'static str,
         native: &str,
         params: &Map<String, Value>,
+        config: Option<&Config>,
     ) -> Result<Value, Failed> {
-        let own_mcp = params::has_own_mcp(params);
+        let load = Load::of(params, config);
+        let loading = async {
+            let _counted = (method == RESUME).then(|| {
+                self.lock().resumes += 1;
+                Counted(self)
+            });
+            self.load_at_last(method, native, params).await
+        };
+        let loaded = loading.await;
+        self.send_waiting_titles().await;
+        let answer = loaded?;
+        if method == RESUME {
+            self.lock().archived.remove(native);
+        }
+        if let Some(id) = answer["thread"]["id"].as_str() {
+            self.loaded(id, load);
+        }
+        Ok(answer)
+    }
+
+    async fn load_at_last(
+        &self,
+        method: &'static str,
+        native: &str,
+        params: &Map<String, Value>,
+    ) -> Result<Value, Failed> {
         let params = Value::Object(params.clone());
-        let resumed = self.request(method, params.clone()).await;
-        let answer = match resumed {
+        match self.request(method, params.clone()).await {
             Err(error) if error.is_archived() => {
                 let thread = json!({ "threadId": native });
                 self.request("thread/unarchive", thread).await?;
+                self.lock().archived.remove(native);
                 self.request(method, params).await
             }
             Err(error) if error.is_closing() => {
                 self.until_closed(native).await;
                 self.request(method, params).await
             }
-            resumed => resumed,
-        }?;
-        if let Some(id) = answer["thread"]["id"].as_str() {
-            self.loaded(id, own_mcp);
+            loaded => loaded,
         }
-        Ok(answer)
     }
 
     /// `applyThreadName`. Codex ignores a title it is sent during a resume.
-    pub(super) async fn retitle(self: &Arc<Self>, native: &str, title: &str) {
+    pub(super) async fn retitle(&self, native: &str, title: &str) {
         {
             let mut state = self.lock();
             state.waiting_titles.remove(native);
@@ -288,7 +388,7 @@ impl Shared {
                 return;
             }
             state.titles.remove(native);
-            if state.events.startup.is_resuming() {
+            if state.resumes > 0 {
                 state
                     .waiting_titles
                     .insert(native.to_owned(), title.to_owned());
@@ -302,10 +402,10 @@ impl Shared {
         }
     }
 
-    async fn send_waiting_titles(self: &Arc<Self>) {
+    async fn send_waiting_titles(&self) {
         let waiting = {
             let mut state = self.lock();
-            if state.events.startup.is_resuming() {
+            if state.resumes > 0 {
                 return;
             }
             std::mem::take(&mut state.waiting_titles)

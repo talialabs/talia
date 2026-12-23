@@ -321,6 +321,8 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
         row()
             .key("answers")
             .flex_wrap()
+            // In a narrow pane what does not fit goes on at the right.
+            .justify_end()
             .items_center()
             .gap(8.0)
             .children(review)

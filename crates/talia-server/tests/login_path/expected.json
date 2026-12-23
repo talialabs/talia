@@ -1,0 +1,43 @@
+{
+  "first, then another ahead of it": [
+    "/usr/bin:/bin",
+    "/p/one:/usr/bin:/bin",
+    "/p/two:/p/one:/usr/bin:/bin"
+  ],
+  "put last": [
+    "/p/profile:/usr/bin:/bin",
+    "/p/profile:/usr/bin:/bin:/p/go/bin"
+  ],
+  "ahead and last at once, with one that was there": [
+    "/p/own:/usr/bin:/bin",
+    "/p/a:/usr/bin:/p/own:/bin:/p/b"
+  ],
+  "a profile that sets PATH anew": [
+    "/usr/bin:/bin:/p/service",
+    "/usr/bin:/bin:/p/last:/p/service",
+    "/p/first:/usr/bin:/bin:/p/last:/p/service"
+  ],
+  "a folder that is no longer named stays": [
+    "/usr/bin:/bin",
+    "/p/gone:/usr/bin:/bin",
+    "/usr/bin:/bin:/p/gone"
+  ],
+  "a shell that says nothing": [
+    "/p/one:/usr/bin:/bin",
+    "/p/one:/usr/bin:/bin",
+    "/p/two:/p/one:/usr/bin:/bin"
+  ],
+  "a shell that fails after it has printed": [
+    "/usr/bin:/bin",
+    "/usr/bin:/bin"
+  ],
+  "fnm gives each shell a folder of its own": [
+    "/p/fnm/1/bin:/usr/bin:/bin",
+    "/p/fnm/2/bin:/usr/bin:/bin",
+    "/p/fnm/3/bin:/usr/bin:/bin"
+  ],
+  "between two folders that were there": [
+    "/usr/bin:/bin",
+    "/usr/bin:/p/between:/bin"
+  ]
+}

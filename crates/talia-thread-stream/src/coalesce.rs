@@ -65,29 +65,54 @@ impl Coalescer {
         self.held == 0
     }
 
-    /// Takes one event; returns those that must go out now.
-    pub fn offer(&mut self, live: Live) -> Vec<Live> {
+    pub fn len(&self) -> usize {
+        self.held
+    }
+
+    /// Takes one event; returns those that must go out now, and the sequence of
+    /// the one that it replaced.
+    pub fn offer(&mut self, live: Live) -> (Vec<Live>, Option<i64>) {
         let Some(key) = key(&live) else {
             self.pending.push(Some(live));
             self.held += 1;
-            return self.flush();
+            return (self.flush(), None);
         };
         let kind = live.event.body.kind();
         if self.last.get(kind).is_some_and(|last| *last != key) {
             self.latest.clear();
         }
         self.last.insert(kind, key.clone());
-        if let Some(previous) = self.latest.insert(key, self.pending.len())
-            && self.pending[previous].take().is_some()
-        {
+        let previous = self.latest.insert(key, self.pending.len());
+        let replaced = previous.and_then(|previous| self.pending[previous].take());
+        let replaced = replaced.map(|replaced| replaced.sequence);
+        if replaced.is_some() {
             self.held -= 1;
         }
         self.pending.push(Some(live));
         self.held += 1;
         if self.held >= MAX_PENDING {
-            return self.flush();
+            return (self.flush(), replaced);
         }
-        Vec::new()
+        // Without this a client that takes long would hold a place for each.
+        if self.pending.len() >= 2 * MAX_PENDING {
+            self.close_gaps();
+        }
+        (Vec::new(), replaced)
+    }
+
+    fn close_gaps(&mut self) {
+        let mut places = HashMap::new();
+        let old = std::mem::take(&mut self.pending);
+        for (place, live) in old.into_iter().enumerate() {
+            if live.is_some() {
+                places.insert(place, self.pending.len());
+                self.pending.push(live);
+            }
+        }
+        // Each place in `latest` has its event.
+        for place in self.latest.values_mut() {
+            *place = places.get(place).copied().unwrap_or(*place);
+        }
     }
 
     pub fn flush(&mut self) -> Vec<Live> {
@@ -104,7 +129,7 @@ pub(crate) fn coalesce(events: Vec<Live>) -> Vec<Live> {
     // Only the count bound differs: a replay is never longer than it.
     let mut out: Vec<Live> = events
         .into_iter()
-        .flat_map(|live| coalescer.offer(live))
+        .flat_map(|live| coalescer.offer(live).0)
         .collect();
     out.extend(coalescer.flush());
     out
