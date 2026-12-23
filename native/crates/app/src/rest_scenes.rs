@@ -38,3 +38,9 @@ pub(crate) fn peek(app: &mut App) {
         main.open_comment(&link, [520.0, 760.0]);
     }
 }
+
+/// The list while ⌘ or Control is held: each row's keys where its time stood.
+pub(crate) fn jump_keys(app: &mut App, dark: bool) {
+    sent(app, dark);
+    app.show_jump_hints();
+}

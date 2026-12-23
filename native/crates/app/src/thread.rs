@@ -1,6 +1,6 @@
 //! The open thread: its rows, and under them the message field.
 
-use rune::{El, GrowthSpec, ScrollSpec, col, el, memo, text};
+use rune::{El, GrowthSpec, ScrollSpec, col, el, memo, row, text};
 use talia_native_client::thread::Kind;
 use talia_native_client::timeline::Row;
 
@@ -33,6 +33,11 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                 .clip_rounded(12.0)
                 .child(navigate_view::edge(main, navigate_view::TOP))
                 .child(conversation(app, main, dark))
+                .children(
+                    { main.thread() }
+                        .filter(|thread| thread.loaded && thread.problem.is_some())
+                        .map(|_| not_synced(app.look(dark))),
+                )
                 .child(navigate_view::edge(main, navigate_view::BOTTOM))
                 .children(navigate_view::overlays(app, main, dark, details))
                 .children(
@@ -70,7 +75,8 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
         };
         return hint(look, words);
     };
-    if let Some(problem) = &thread.problem {
+    // Without its messages only what went wrong can be shown.
+    if let Some(problem) = thread.problem.as_ref().filter(|_| !thread.loaded) {
         return hint(look, problem);
     }
     if main.rows.is_empty() {
@@ -138,7 +144,13 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
     let next = main.rows.get(index + 1).map(|next| &next.row);
     let tight = next.is_some_and(|next| match next {
         // An approval's card brings its own room.
-        Row::Item(item) => rows::is_step(item) || matches!(item.kind, Kind::Approval(_)),
+        Row::Item(item) => {
+            rows::is_step(item)
+                || matches!(
+                    item.kind,
+                    Kind::Approval(_) | Kind::Secret(_) | Kind::Handoff(_) | Kind::Link(_)
+                )
+        }
         Row::Group { .. } | Row::Live { .. } => true,
         _ => false,
     });
@@ -152,6 +164,10 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         pictures: main.sent_pictures(),
         seen: main.seen(),
         code: &main.code_blocks,
+        pane: main.pane(),
+        secrets: &main.secrets,
+        handoffs: &main.handoff_cards,
+        link_cards: &main.link_cards,
         machines: &app.machines.known,
         links: main,
         beside: None,
@@ -242,6 +258,19 @@ pub(crate) fn estimate(row: &Row) -> f32 {
         },
         _ => 44.0,
     }
+}
+
+/// Above the message field while the stream of what is shown has failed and is asked for again.
+pub(crate) fn not_synced(look: &Look) -> El {
+    let words = "Could not sync messages";
+    row()
+        .key("sync-failed")
+        .role("alert")
+        .label(words)
+        .justify_center()
+        .px(COLUMN_PAD)
+        .py(4.0)
+        .child(text(words).font(SMALL).color(look.failed))
 }
 
 fn hint(look: &Look, words: &str) -> El {

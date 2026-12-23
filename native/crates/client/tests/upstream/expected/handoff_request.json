@@ -1,0 +1,223 @@
+{
+ "cards": [
+  {
+   "item": {
+    "handoffStatus": "pending"
+   },
+   "local": true,
+   "shown": {
+    "kind": "pending"
+   }
+  },
+  {
+   "item": {
+    "handoffStatus": "pending"
+   },
+   "local": false,
+   "shown": {
+    "kind": "pending-elsewhere",
+    "label": "Waiting in the original thread"
+   }
+  },
+  {
+   "item": {
+    "handoffStatus": "pending",
+    "acceptedLabel": "Studio"
+   },
+   "local": true,
+   "shown": {
+    "kind": "pending"
+   }
+  },
+  {
+   "item": {
+    "handoffStatus": "pending",
+    "acceptedLabel": "Studio"
+   },
+   "local": false,
+   "shown": {
+    "kind": "pending-elsewhere",
+    "label": "Waiting in the original thread"
+   }
+  },
+  {
+   "item": {
+    "handoffStatus": "accepted"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "accepted": true,
+    "label": "Accepted"
+   }
+  },
+  {
+   "item": {
+    "handoffStatus": "accepted"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "accepted": true,
+    "label": "Accepted"
+   }
+  },
+  {
+   "item": {
+    "handoffStatus": "accepted",
+    "acceptedLabel": "Studio"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "accepted": true,
+    "label": "Accepted for Studio"
+   }
+  },
+  {
+   "item": {
+    "handoffStatus": "accepted",
+    "acceptedLabel": "Studio"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "accepted": true,
+    "label": "Accepted for Studio"
+   }
+  },
+  {
+   "item": {
+    "handoffStatus": "declined"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "accepted": false,
+    "label": "Declined"
+   }
+  },
+  {
+   "item": {
+    "handoffStatus": "declined"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "accepted": false,
+    "label": "Declined"
+   }
+  },
+  {
+   "item": {
+    "handoffStatus": "declined",
+    "acceptedLabel": "Studio"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "accepted": false,
+    "label": "Declined"
+   }
+  },
+  {
+   "item": {
+    "handoffStatus": "declined",
+    "acceptedLabel": "Studio"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "accepted": false,
+    "label": "Declined"
+   }
+  },
+  {
+   "item": {
+    "handoffStatus": "cancelled"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "accepted": false,
+    "label": "Closed"
+   }
+  },
+  {
+   "item": {
+    "handoffStatus": "cancelled"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "accepted": false,
+    "label": "Closed"
+   }
+  },
+  {
+   "item": {
+    "handoffStatus": "cancelled",
+    "acceptedLabel": "Studio"
+   },
+   "local": true,
+   "shown": {
+    "kind": "answered",
+    "accepted": false,
+    "label": "Closed"
+   }
+  },
+  {
+   "item": {
+    "handoffStatus": "cancelled",
+    "acceptedLabel": "Studio"
+   },
+   "local": false,
+   "shown": {
+    "kind": "answered",
+    "accepted": false,
+    "label": "Closed"
+   }
+  }
+ ],
+ "options": [
+  {
+   "environmentId": "a",
+   "reason": null
+  },
+  {
+   "environmentId": "b",
+   "reason": "It is offline."
+  },
+  {
+   "environmentId": "c",
+   "reason": "No project here.",
+   "projectSelectionRequired": true
+  }
+ ],
+ "targets": [
+  [
+   "a",
+   "a"
+  ],
+  [
+   "b",
+   null
+  ],
+  [
+   "c",
+   "c"
+  ],
+  [
+   "d",
+   null
+  ],
+  [
+   null,
+   null
+  ],
+  [
+   null,
+   null
+  ]
+ ]
+}
