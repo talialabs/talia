@@ -8,6 +8,7 @@ use talia_native_client::Beside;
 use talia_native_client::tabs::Direction;
 
 use crate::app::App;
+use crate::link_scenes;
 use crate::scenes::{self, Scene};
 
 pub(crate) const ALL: &[(&str, Scene)] = &[
@@ -31,6 +32,9 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     }),
     ("beside-streaming-dark", |app| {
         beside(app, true, scenes::streaming, None);
+    }),
+    ("beside-cards", |app| {
+        beside(app, false, link_scenes::beside, None);
     }),
     ("beside-two", |app| {
         beside(app, false, scenes::approval, Some(scenes::streaming));

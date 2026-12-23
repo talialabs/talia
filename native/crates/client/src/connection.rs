@@ -45,8 +45,14 @@ pub enum Event {
     },
     /// The waiting time is over.
     Due,
-    /// The user asked, or the machine woke up.
+    /// The user asked, or a wake came while there was no connection.
     RetryNow,
+    /// A failed attempt during which a wake came: it waits as the first one did, this once.
+    FailedAfterWake {
+        reason: String,
+    },
+    /// A wake found the open socket dead: nothing is wrong that waiting would mend.
+    Stale,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,6 +81,17 @@ pub fn step(state: &mut State, event: Event, random: f64) -> Option<Effect> {
         Event::Refused { reason, pair_again } => {
             *state = State::Blocked { reason, pair_again };
             None
+        }
+        Event::FailedAfterWake { reason } => {
+            *state = State::Waiting {
+                failures: failures + 1,
+                reason,
+            };
+            Some(Effect::Wait((BASE * 2).mul_f64(0.5 + random / 2.0)))
+        }
+        Event::Stale => {
+            *state = State::START;
+            Some(Effect::Connect)
         }
         Event::Failed { reason, held } => {
             let failures = match held {
@@ -141,6 +158,26 @@ mod tests {
         step(&mut state, Event::Due, 1.0);
         step(&mut state, Event::Opened, 1.0);
         assert_eq!(wait(&mut state, failed(Some(30))).as_millis(), 250);
+    }
+
+    #[test]
+    fn a_wake_shortens_one_wait_and_a_dead_socket_is_not_waited_for() {
+        let mut state = State::START;
+        for _ in 0..5 {
+            wait(&mut state, failed(None));
+            step(&mut state, Event::Due, 1.0);
+        }
+        let woken = Event::FailedAfterWake {
+            reason: "gone".into(),
+        };
+        assert_eq!(wait(&mut state, woken).as_secs(), 2);
+        step(&mut state, Event::Due, 1.0);
+        // The ladder goes on where it was.
+        assert_eq!(wait(&mut state, failed(None)).as_secs(), 128);
+        step(&mut state, Event::Due, 1.0);
+        step(&mut state, Event::Opened, 1.0);
+        assert_eq!(step(&mut state, Event::Stale, 1.0), Some(Effect::Connect));
+        assert_eq!(state, State::START);
     }
 
     #[test]

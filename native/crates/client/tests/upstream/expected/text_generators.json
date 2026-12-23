@@ -1,0 +1,995 @@
+{
+ "presets": [
+  {
+   "id": "openai",
+   "label": "OpenAI",
+   "kind": "openaiCompatible",
+   "baseUrl": "https://api.openai.com/v1"
+  },
+  {
+   "id": "openrouter",
+   "label": "OpenRouter",
+   "kind": "openaiCompatible",
+   "baseUrl": "https://openrouter.ai/api/v1"
+  },
+  {
+   "id": "anthropic",
+   "label": "Anthropic",
+   "kind": "anthropic",
+   "baseUrl": "https://api.anthropic.com/v1"
+  },
+  {
+   "id": "custom",
+   "label": "Custom (OpenAI-compatible)",
+   "kind": "openaiCompatible",
+   "baseUrl": ""
+  }
+ ],
+ "tasks": [
+  {
+   "key": "textGenerationModelSelection",
+   "label": "Thread titles and other generated text"
+  },
+  {
+   "key": "sourceControlWriterModelSelection",
+   "label": "Commit messages, pull requests, and branch names"
+  },
+  {
+   "key": "speechPostProcessingModelSelection",
+   "label": "Voice transcript cleanup"
+  }
+ ],
+ "drivers": [
+  "codex",
+  "claudeAgent",
+  "cursor",
+  "fx",
+  "opencode",
+  "antigravity",
+  "kiro",
+  "muse",
+  "pi",
+  "acpRegistry"
+ ],
+ "saved": [
+  {
+   "config": {
+    "kind": "openaiCompatible",
+    "baseUrl": "https://api.openai.com/v1"
+   },
+   "name": "OpenAI",
+   "brand": "openai",
+   "asks": false,
+   "address": "api.openai.com/v1"
+  },
+  {
+   "config": {
+    "kind": "anthropic",
+    "baseUrl": "https://api.openai.com/v1"
+   },
+   "name": "api.openai.com",
+   "brand": "anthropic",
+   "asks": false,
+   "address": "api.openai.com/v1"
+  },
+  {
+   "config": {
+    "kind": "openaiCompatible",
+    "baseUrl": "https://openrouter.ai/api/v1"
+   },
+   "name": "OpenRouter",
+   "brand": "openrouter",
+   "asks": false,
+   "address": "openrouter.ai/api/v1"
+  },
+  {
+   "config": {
+    "kind": "anthropic",
+    "baseUrl": "https://openrouter.ai/api/v1"
+   },
+   "name": "openrouter.ai",
+   "brand": "anthropic",
+   "asks": false,
+   "address": "openrouter.ai/api/v1"
+  },
+  {
+   "config": {
+    "kind": "openaiCompatible",
+    "baseUrl": "https://eu.openrouter.ai/api/v1"
+   },
+   "name": "eu.openrouter.ai",
+   "brand": "openrouter",
+   "asks": false,
+   "address": "eu.openrouter.ai/api/v1"
+  },
+  {
+   "config": {
+    "kind": "anthropic",
+    "baseUrl": "https://eu.openrouter.ai/api/v1"
+   },
+   "name": "eu.openrouter.ai",
+   "brand": "anthropic",
+   "asks": false,
+   "address": "eu.openrouter.ai/api/v1"
+  },
+  {
+   "config": {
+    "kind": "openaiCompatible",
+    "baseUrl": "https://api.anthropic.com/v1"
+   },
+   "name": "api.anthropic.com",
+   "brand": "openaiCompatible",
+   "asks": true,
+   "address": "api.anthropic.com/v1"
+  },
+  {
+   "config": {
+    "kind": "anthropic",
+    "baseUrl": "https://api.anthropic.com/v1"
+   },
+   "name": "Anthropic",
+   "brand": "anthropic",
+   "asks": false,
+   "address": "api.anthropic.com/v1"
+  },
+  {
+   "config": {
+    "kind": "openaiCompatible",
+    "baseUrl": "http://localhost:11434/v1"
+   },
+   "name": "localhost:11434",
+   "brand": "ollama",
+   "asks": true,
+   "address": "localhost:11434/v1"
+  },
+  {
+   "config": {
+    "kind": "anthropic",
+    "baseUrl": "http://localhost:11434/v1"
+   },
+   "name": "localhost:11434",
+   "brand": "anthropic",
+   "asks": false,
+   "address": "localhost:11434/v1"
+  },
+  {
+   "config": {
+    "kind": "openaiCompatible",
+    "baseUrl": "http://ollama.lan/v1"
+   },
+   "name": "ollama.lan",
+   "brand": "ollama",
+   "asks": true,
+   "address": "ollama.lan/v1"
+  },
+  {
+   "config": {
+    "kind": "anthropic",
+    "baseUrl": "http://ollama.lan/v1"
+   },
+   "name": "ollama.lan",
+   "brand": "anthropic",
+   "asks": false,
+   "address": "ollama.lan/v1"
+  },
+  {
+   "config": {
+    "kind": "openaiCompatible",
+    "baseUrl": "http://127.0.0.1:1234/v1"
+   },
+   "name": "127.0.0.1:1234",
+   "brand": "openaiCompatible",
+   "asks": true,
+   "address": "127.0.0.1:1234/v1"
+  },
+  {
+   "config": {
+    "kind": "anthropic",
+    "baseUrl": "http://127.0.0.1:1234/v1"
+   },
+   "name": "127.0.0.1:1234",
+   "brand": "anthropic",
+   "asks": false,
+   "address": "127.0.0.1:1234/v1"
+  },
+  {
+   "config": {
+    "kind": "openaiCompatible",
+    "baseUrl": "https://models.example.com:443/v1"
+   },
+   "name": "models.example.com",
+   "brand": "openaiCompatible",
+   "asks": true,
+   "address": "models.example.com:443/v1"
+  },
+  {
+   "config": {
+    "kind": "anthropic",
+    "baseUrl": "https://models.example.com:443/v1"
+   },
+   "name": "models.example.com",
+   "brand": "anthropic",
+   "asks": false,
+   "address": "models.example.com:443/v1"
+  },
+  {
+   "config": {
+    "kind": "openaiCompatible",
+    "baseUrl": "http://models.example.com:80"
+   },
+   "name": "models.example.com",
+   "brand": "openaiCompatible",
+   "asks": true,
+   "address": "models.example.com:80"
+  },
+  {
+   "config": {
+    "kind": "anthropic",
+    "baseUrl": "http://models.example.com:80"
+   },
+   "name": "models.example.com",
+   "brand": "anthropic",
+   "asks": false,
+   "address": "models.example.com:80"
+  },
+  {
+   "config": {
+    "kind": "openaiCompatible",
+    "baseUrl": "HTTPS://Models.Example.COM/v1"
+   },
+   "name": "models.example.com",
+   "brand": "openaiCompatible",
+   "asks": true,
+   "address": "HTTPS://Models.Example.COM/v1"
+  },
+  {
+   "config": {
+    "kind": "anthropic",
+    "baseUrl": "HTTPS://Models.Example.COM/v1"
+   },
+   "name": "models.example.com",
+   "brand": "anthropic",
+   "asks": false,
+   "address": "HTTPS://Models.Example.COM/v1"
+  },
+  {
+   "config": {
+    "kind": "openaiCompatible",
+    "baseUrl": "http://[::1]:8080/v1"
+   },
+   "name": "[::1]:8080",
+   "brand": "openaiCompatible",
+   "asks": true,
+   "address": "[::1]:8080/v1"
+  },
+  {
+   "config": {
+    "kind": "anthropic",
+    "baseUrl": "http://[::1]:8080/v1"
+   },
+   "name": "[::1]:8080",
+   "brand": "anthropic",
+   "asks": false,
+   "address": "[::1]:8080/v1"
+  },
+  {
+   "config": {
+    "kind": "openaiCompatible",
+    "baseUrl": "https://bücher.example/v1"
+   },
+   "name": "xn--bcher-kva.example",
+   "brand": "openaiCompatible",
+   "asks": true,
+   "address": "bücher.example/v1"
+  },
+  {
+   "config": {
+    "kind": "anthropic",
+    "baseUrl": "https://bücher.example/v1"
+   },
+   "name": "xn--bcher-kva.example",
+   "brand": "anthropic",
+   "asks": false,
+   "address": "bücher.example/v1"
+  },
+  {
+   "config": {
+    "kind": "openaiCompatible",
+    "baseUrl": "not a url"
+   },
+   "name": "not a url",
+   "brand": "openaiCompatible",
+   "asks": true,
+   "address": "not a url"
+  },
+  {
+   "config": {
+    "kind": "anthropic",
+    "baseUrl": "not a url"
+   },
+   "name": "not a url",
+   "brand": "anthropic",
+   "asks": false,
+   "address": "not a url"
+  },
+  {
+   "config": {
+    "kind": "openaiCompatible",
+    "baseUrl": "http://localhost:11434/v1",
+    "label": "Mine"
+   },
+   "name": "Mine",
+   "brand": "ollama",
+   "asks": true,
+   "address": "localhost:11434/v1"
+  }
+ ],
+ "forms": [
+  {
+   "typed": {
+    "kind": "openaiCompatible",
+    "label": "",
+    "baseUrl": "https://api.openai.com/v1",
+    "apiKey": "",
+    "enabled": true
+   },
+   "entry": {
+    "kind": "openaiCompatible",
+    "baseUrl": "https://api.openai.com/v1",
+    "apiKey": "",
+    "enabled": true
+   }
+  },
+  {
+   "typed": {
+    "kind": "openaiCompatible",
+    "label": "",
+    "baseUrl": "https://openrouter.ai/api/v1",
+    "apiKey": "",
+    "enabled": true
+   },
+   "entry": {
+    "kind": "openaiCompatible",
+    "baseUrl": "https://openrouter.ai/api/v1",
+    "apiKey": "",
+    "enabled": true
+   }
+  },
+  {
+   "typed": {
+    "kind": "openaiCompatible",
+    "label": "",
+    "baseUrl": "https://eu.openrouter.ai/api/v1",
+    "apiKey": "",
+    "enabled": true
+   },
+   "entry": {
+    "kind": "openaiCompatible",
+    "baseUrl": "https://eu.openrouter.ai/api/v1",
+    "apiKey": "",
+    "enabled": true
+   }
+  },
+  {
+   "typed": {
+    "kind": "openaiCompatible",
+    "label": "",
+    "baseUrl": "https://api.anthropic.com/v1",
+    "apiKey": "",
+    "enabled": true
+   },
+   "entry": {
+    "kind": "openaiCompatible",
+    "baseUrl": "https://api.anthropic.com/v1",
+    "apiKey": "",
+    "enabled": true
+   }
+  },
+  {
+   "typed": {
+    "kind": "openaiCompatible",
+    "label": "",
+    "baseUrl": "http://localhost:11434/v1",
+    "apiKey": "",
+    "enabled": true
+   },
+   "entry": {
+    "kind": "openaiCompatible",
+    "baseUrl": "http://localhost:11434/v1",
+    "apiKey": "",
+    "enabled": true
+   }
+  },
+  {
+   "typed": {
+    "kind": "openaiCompatible",
+    "label": "",
+    "baseUrl": "http://ollama.lan/v1",
+    "apiKey": "",
+    "enabled": true
+   },
+   "entry": {
+    "kind": "openaiCompatible",
+    "baseUrl": "http://ollama.lan/v1",
+    "apiKey": "",
+    "enabled": true
+   }
+  },
+  {
+   "typed": {
+    "kind": "openaiCompatible",
+    "label": "",
+    "baseUrl": "http://127.0.0.1:1234/v1",
+    "apiKey": "",
+    "enabled": true
+   },
+   "entry": {
+    "kind": "openaiCompatible",
+    "baseUrl": "http://127.0.0.1:1234/v1",
+    "apiKey": "",
+    "enabled": true
+   }
+  },
+  {
+   "typed": {
+    "kind": "openaiCompatible",
+    "label": "",
+    "baseUrl": "https://models.example.com:443/v1",
+    "apiKey": "",
+    "enabled": true
+   },
+   "entry": {
+    "kind": "openaiCompatible",
+    "baseUrl": "https://models.example.com:443/v1",
+    "apiKey": "",
+    "enabled": true
+   }
+  },
+  {
+   "typed": {
+    "kind": "openaiCompatible",
+    "label": "",
+    "baseUrl": "http://models.example.com:80",
+    "apiKey": "",
+    "enabled": true
+   },
+   "entry": {
+    "kind": "openaiCompatible",
+    "baseUrl": "http://models.example.com:80",
+    "apiKey": "",
+    "enabled": true
+   }
+  },
+  {
+   "typed": {
+    "kind": "openaiCompatible",
+    "label": "",
+    "baseUrl": "HTTPS://Models.Example.COM/v1",
+    "apiKey": "",
+    "enabled": true
+   },
+   "entry": {
+    "kind": "openaiCompatible",
+    "baseUrl": "HTTPS://Models.Example.COM/v1",
+    "apiKey": "",
+    "enabled": true
+   }
+  },
+  {
+   "typed": {
+    "kind": "openaiCompatible",
+    "label": "",
+    "baseUrl": "http://[::1]:8080/v1",
+    "apiKey": "",
+    "enabled": true
+   },
+   "entry": {
+    "kind": "openaiCompatible",
+    "baseUrl": "http://[::1]:8080/v1",
+    "apiKey": "",
+    "enabled": true
+   }
+  },
+  {
+   "typed": {
+    "kind": "openaiCompatible",
+    "label": "",
+    "baseUrl": "https://bücher.example/v1",
+    "apiKey": "",
+    "enabled": true
+   },
+   "entry": {
+    "kind": "openaiCompatible",
+    "baseUrl": "https://bücher.example/v1",
+    "apiKey": "",
+    "enabled": true
+   }
+  },
+  {
+   "typed": {
+    "kind": "openaiCompatible",
+    "label": "",
+    "baseUrl": "not a url",
+    "apiKey": "",
+    "enabled": true
+   },
+   "entry": null
+  },
+  {
+   "typed": {
+    "kind": "openaiCompatible",
+    "label": "  Named  ",
+    "baseUrl": "  https://a.example/v1 \t",
+    "apiKey": "  word  ",
+    "enabled": true
+   },
+   "entry": {
+    "kind": "openaiCompatible",
+    "label": "Named",
+    "baseUrl": "https://a.example/v1",
+    "apiKey": "word",
+    "enabled": true
+   }
+  },
+  {
+   "typed": {
+    "kind": "openaiCompatible",
+    "label": "",
+    "baseUrl": "",
+    "apiKey": "",
+    "enabled": true
+   },
+   "entry": null
+  },
+  {
+   "typed": {
+    "kind": "openaiCompatible",
+    "label": "",
+    "baseUrl": "   ",
+    "apiKey": "",
+    "enabled": true
+   },
+   "entry": null
+  },
+  {
+   "typed": {
+    "kind": "openaiCompatible",
+    "label": "",
+    "baseUrl": "ftp://a.example/v1",
+    "apiKey": "",
+    "enabled": true
+   },
+   "entry": null
+  },
+  {
+   "typed": {
+    "kind": "openaiCompatible",
+    "label": "",
+    "baseUrl": "file:///tmp/a",
+    "apiKey": "",
+    "enabled": true
+   },
+   "entry": null
+  },
+  {
+   "typed": {
+    "kind": "openaiCompatible",
+    "label": "",
+    "baseUrl": "https://user@a.example",
+    "apiKey": "",
+    "enabled": true
+   },
+   "entry": null
+  },
+  {
+   "typed": {
+    "kind": "openaiCompatible",
+    "label": "",
+    "baseUrl": "https://:word@a.example",
+    "apiKey": "",
+    "enabled": true
+   },
+   "entry": null
+  },
+  {
+   "typed": {
+    "kind": "openaiCompatible",
+    "label": "",
+    "baseUrl": "https://a.example/v1?x=1",
+    "apiKey": "",
+    "enabled": true
+   },
+   "entry": null
+  },
+  {
+   "typed": {
+    "kind": "openaiCompatible",
+    "label": "",
+    "baseUrl": "https://a.example/v1?",
+    "apiKey": "",
+    "enabled": true
+   },
+   "entry": {
+    "kind": "openaiCompatible",
+    "baseUrl": "https://a.example/v1?",
+    "apiKey": "",
+    "enabled": true
+   }
+  },
+  {
+   "typed": {
+    "kind": "openaiCompatible",
+    "label": "",
+    "baseUrl": "https://a.example/v1#",
+    "apiKey": "",
+    "enabled": true
+   },
+   "entry": {
+    "kind": "openaiCompatible",
+    "baseUrl": "https://a.example/v1#",
+    "apiKey": "",
+    "enabled": true
+   }
+  },
+  {
+   "typed": {
+    "kind": "openaiCompatible",
+    "label": "",
+    "baseUrl": "https://a.example/v1#x",
+    "apiKey": "",
+    "enabled": true
+   },
+   "entry": null
+  },
+  {
+   "typed": {
+    "kind": "openaiCompatible",
+    "label": "",
+    "baseUrl": "https://a.example/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "apiKey": "",
+    "enabled": true
+   },
+   "entry": {
+    "kind": "openaiCompatible",
+    "baseUrl": "https://a.example/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "apiKey": "",
+    "enabled": true
+   }
+  },
+  {
+   "typed": {
+    "kind": "openaiCompatible",
+    "label": "",
+    "baseUrl": "https://a.example/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "apiKey": "",
+    "enabled": true
+   },
+   "entry": null
+  },
+  {
+   "typed": {
+    "kind": "openaiCompatible",
+    "label": "",
+    "baseUrl": "localhost:11434/v1",
+    "apiKey": "",
+    "enabled": true
+   },
+   "entry": null
+  },
+  {
+   "typed": {
+    "kind": "openaiCompatible",
+    "label": "   ",
+    "baseUrl": "https://a.example",
+    "apiKey": "",
+    "enabled": false
+   },
+   "entry": {
+    "kind": "openaiCompatible",
+    "baseUrl": "https://a.example",
+    "apiKey": "",
+    "enabled": false
+   }
+  },
+  {
+   "typed": {
+    "kind": "openaiCompatible",
+    "label": "",
+    "baseUrl": "https://a.example",
+    "apiKey": {
+     "provider": "vault",
+     "reference": "op://a/b"
+    },
+    "enabled": true
+   },
+   "entry": {
+    "kind": "openaiCompatible",
+    "baseUrl": "https://a.example",
+    "apiKey": {
+     "provider": "vault",
+     "reference": "op://a/b"
+    },
+    "enabled": true
+   }
+  }
+ ],
+ "ids": [
+  {
+   "base": "openai",
+   "settings": {},
+   "providers": [],
+   "id": "openai"
+  },
+  {
+   "base": "custom",
+   "settings": {
+    "textGenerators": {
+     "custom": {},
+     "custom-2": {}
+    }
+   },
+   "providers": [],
+   "id": "custom-3"
+  },
+  {
+   "base": "openai",
+   "settings": {
+    "providerInstances": {
+     "openai": {}
+    }
+   },
+   "providers": [
+    {
+     "instanceId": "openai-2"
+    }
+   ],
+   "id": "openai-3"
+  },
+  {
+   "base": "codex",
+   "settings": {},
+   "providers": [],
+   "id": "codex-2"
+  },
+  {
+   "base": "openrouter",
+   "settings": {
+    "textGenerators": {
+     "openrouter": {}
+    }
+   },
+   "providers": [],
+   "id": "openrouter-2"
+  }
+ ],
+ "models": [
+  {
+   "id": "gpt-mini",
+   "name": "GPT Mini"
+  },
+  {
+   "id": "qwen3:8b",
+   "name": "qwen3:8b"
+  },
+  {
+   "id": "vendor/large",
+   "name": "Vendor: Large"
+  }
+ ],
+ "searches": [
+  {
+   "query": "",
+   "left": [
+    "gpt-mini",
+    "qwen3:8b",
+    "vendor/large"
+   ]
+  },
+  {
+   "query": "  ",
+   "left": [
+    "gpt-mini",
+    "qwen3:8b",
+    "vendor/large"
+   ]
+  },
+  {
+   "query": "GPT",
+   "left": [
+    "gpt-mini"
+   ]
+  },
+  {
+   "query": " mini ",
+   "left": [
+    "gpt-mini"
+   ]
+  },
+  {
+   "query": "qwen3:",
+   "left": [
+    "qwen3:8b"
+   ]
+  },
+  {
+   "query": "Vendor:",
+   "left": [
+    "vendor/large"
+   ]
+  },
+  {
+   "query": "/LARGE",
+   "left": [
+    "vendor/large"
+   ]
+  },
+  {
+   "query": "none",
+   "left": []
+  }
+ ],
+ "picks": [
+  {
+   "own": {
+    "textGenerationModelSelection": {
+     "instanceId": "codex",
+     "model": "m",
+     "options": [
+      {
+       "id": "reasoningEffort",
+       "value": "low"
+      }
+     ]
+    }
+   },
+   "key": "textGenerationModelSelection",
+   "instance": "codex",
+   "model": "m",
+   "follows": false,
+   "patch": {
+    "textGenerationModelSelection": {
+     "instanceId": "codex",
+     "model": "m",
+     "options": [
+      {
+       "id": "reasoningEffort",
+       "value": "low"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "own": {
+    "textGenerationModelSelection": {
+     "instanceId": "codex",
+     "model": "m",
+     "options": [
+      {
+       "id": "reasoningEffort",
+       "value": "low"
+      }
+     ]
+    }
+   },
+   "key": "textGenerationModelSelection",
+   "instance": "codex",
+   "model": "n",
+   "follows": false,
+   "patch": {
+    "textGenerationModelSelection": {
+     "instanceId": "codex",
+     "model": "n"
+    }
+   }
+  },
+  {
+   "own": {
+    "textGenerationModelSelection": {
+     "instanceId": "codex",
+     "model": "m",
+     "options": [
+      {
+       "id": "reasoningEffort",
+       "value": "low"
+      }
+     ]
+    }
+   },
+   "key": "textGenerationModelSelection",
+   "instance": "openai",
+   "model": "m",
+   "follows": false,
+   "patch": {
+    "textGenerationModelSelection": {
+     "instanceId": "openai",
+     "model": "m"
+    }
+   }
+  },
+  {
+   "own": {
+    "textGenerationModelSelection": {
+     "instanceId": "codex",
+     "model": "m",
+     "options": [
+      {
+       "id": "reasoningEffort",
+       "value": "low"
+      }
+     ]
+    },
+    "sourceControlWriterModelSelection": null
+   },
+   "key": "sourceControlWriterModelSelection",
+   "instance": "codex",
+   "model": "m",
+   "follows": true,
+   "patch": {
+    "sourceControlWriterModelSelection": {
+     "instanceId": "codex",
+     "model": "m",
+     "options": [
+      {
+       "id": "reasoningEffort",
+       "value": "low"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "own": {
+    "textGenerationModelSelection": {
+     "instanceId": "codex",
+     "model": "m",
+     "options": [
+      {
+       "id": "reasoningEffort",
+       "value": "low"
+      }
+     ]
+    },
+    "speechPostProcessingModelSelection": null
+   },
+   "key": "speechPostProcessingModelSelection",
+   "instance": "openai",
+   "model": "x",
+   "follows": true,
+   "patch": {
+    "speechPostProcessingModelSelection": {
+     "instanceId": "openai",
+     "model": "x"
+    }
+   }
+  },
+  {
+   "own": {
+    "textGenerationModelSelection": {
+     "instanceId": "codex",
+     "model": "m",
+     "options": [
+      {
+       "id": "reasoningEffort",
+       "value": "low"
+      }
+     ]
+    },
+    "speechPostProcessingModelSelection": {
+     "instanceId": "openai",
+     "model": "x"
+    }
+   },
+   "key": "speechPostProcessingModelSelection",
+   "instance": "openai",
+   "model": "x",
+   "follows": false,
+   "patch": {
+    "speechPostProcessingModelSelection": {
+     "instanceId": "openai",
+     "model": "x"
+    }
+   }
+  }
+ ]
+}

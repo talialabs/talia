@@ -380,8 +380,19 @@ pub fn chips(text: &str) -> Vec<(Range<usize>, String)> {
     let quotes = quotes.map(|found| (found.range, found.quote.label()));
     let records = context_links(text).into_iter();
     let records = records.map(|link| (link.range.clone(), link.name()));
-    let mut chips: Vec<_> = quotes.chain(records).collect();
+    let saved = crate::pasted::references(text).into_iter();
+    let saved = saved.map(|one| (one.range, one.name.to_owned()));
+    let mut chips: Vec<_> = quotes.chain(records).chain(saved).collect();
     chips.sort_by_key(|(range, _)| range.start);
+    // Not one inside a link that is a chip already.
+    let mut end = 0;
+    chips.retain(|(range, _)| {
+        let apart = range.start >= end;
+        if apart {
+            end = range.end;
+        }
+        apart
+    });
     chips
 }
 
