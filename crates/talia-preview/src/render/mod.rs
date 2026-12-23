@@ -15,6 +15,7 @@
 //! - what it can make this process hold is bounded: one message of the browser
 //!   ([`LONGEST_MESSAGE`]) and the answers with the page ([`page`]).
 
+mod live;
 mod page;
 mod picture_route;
 mod proxy;
@@ -34,6 +35,7 @@ use talia_prims::UuidSource;
 use tokio::sync::Semaphore;
 use tokio::time::Instant;
 
+pub(crate) use self::live::{LivePages, PATH as LIVE_PATH};
 use self::page::{Page, PageError};
 pub(crate) use self::picture_route::{PATH as PICTURE_PATH, Pictures};
 use self::proxy::Proxy;
@@ -158,6 +160,16 @@ impl Drawing {
     }
 }
 
+/// The part of a page a picture shows: from `from` down, `most` pixels of it at most. With
+/// `whole`, what the page puts off until it is scrolled to is fetched first, and whether it moves
+/// is looked at.
+#[derive(Clone, Copy)]
+struct Part {
+    from: u32,
+    most: u32,
+    whole: bool,
+}
+
 pub(crate) struct Renderer {
     shared: Shared,
     browsers: Semaphore,
@@ -215,35 +227,45 @@ impl Renderer {
         })
     }
 
-    /// The picture is of the page from `from` down, `most` pixels of it at most.
+    /// The picture of a part of the page, and whether the page moves.
     async fn draw(
         drawing: &Drawing,
         page: &PageToDraw,
         width: u32,
         scale: u32,
         light: bool,
-        (from, most): (u32, u32),
-    ) -> Result<PagePicture, Failure> {
+        Part { from, most, whole }: Part,
+    ) -> Result<(PagePicture, bool), Failure> {
         let connection = &drawing.browser.connection;
         let context = page::context(connection).await?;
         let body = Encoded::of(page.html.as_bytes());
         let appearance = if light { "light" } else { "dark" };
         let mut shown = Page::open(connection, &context, body, width, scale, appearance).await?;
-        let content_height = shown.load(&page.fragment).await?;
+        let mut content_height = shown.load(&page.fragment).await?;
+        if whole {
+            content_height = shown.wake_lazy().await?;
+        }
         let captured_height = content_height.saturating_sub(from).clamp(1, most);
         let png = shown.screenshot(width, from, captured_height).await?;
+        // A picture that is not the same a moment later is of a page that moves, which a
+        // viewer may want to run without being pointed at.
+        let moves = whole && from == 0 && {
+            shown.later().await?;
+            shown.screenshot(width, from, captured_height).await? != png
+        };
         let mut console = shown.console();
         for (host, address) in drawing.proxy.fake_ip_hosts() {
             console.push(page::warning(format!(
                 "DNS returned blocked 198.18.0.0/15 addresses, which may come from Clash or Mihomo fake-IP DNS. Inline the resource, add its host to fake-ip-filter, or switch DNS to redir-host. Affected host: {host} ({address})"
             )));
         }
-        Ok(PagePicture {
+        let picture = PagePicture {
             png,
             content_height,
             captured_height,
             console,
-        })
+        };
+        Ok((picture, moves))
     }
 
     /// A fresh load for each width, since a page may lay itself out only then.
@@ -280,8 +302,8 @@ impl Renderer {
         width: u32,
         scale: u32,
         light: bool,
-        part: (u32, u32),
-    ) -> Result<PagePicture, Failure> {
+        part: Part,
+    ) -> Result<(PagePicture, bool), Failure> {
         let _turn = self.browsers.acquire().await;
         // Kept outside the limit, so that a picture that is there is not lost
         // to a browser that is slow to close.
@@ -332,8 +354,8 @@ impl Renderer {
         width: u32,
         scale: u32,
         light: bool,
-        part: (u32, u32),
-    ) -> Result<PagePicture, PageNotDrawn> {
+        part: Part,
+    ) -> Result<(PagePicture, bool), PageNotDrawn> {
         let stopping = self.shared.get().stopping.clone();
         let drawn = self.pictured(executable, page, width, scale, light, part);
         let drawn = stopping.run_until_cancelled(drawn);
@@ -361,9 +383,13 @@ impl PageRenderer for Renderer {
             .await
             .unwrap_or_else(|| Err(BrowserError::Failed("the server is stopping".to_owned())))
             .map_err(|error| PageNotDrawn(Failure::Host(error).to_string()))?;
-        let part = (0, MAX_CAPTURE_HEIGHT);
-        self.picture_at(&executable, page, width, 1, light, part)
-            .await
+        let part = Part {
+            from: 0,
+            most: MAX_CAPTURE_HEIGHT,
+            whole: false,
+        };
+        let drawn = self.picture_at(&executable, page, width, 1, light, part);
+        drawn.await.map(|(picture, _)| picture)
     }
 
     async fn heights(&self, page: PageToDraw, widths: &[u32]) -> Option<Vec<(u32, u32)>> {
