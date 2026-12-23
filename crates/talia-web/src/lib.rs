@@ -7,6 +7,7 @@
 //! route table itself, so a method upstream's router would pass to the static
 //! files does so here too.
 
+mod app_icons;
 mod assets;
 pub mod claims;
 mod cleanup;
@@ -66,6 +67,7 @@ pub use intake::IntakeFeature;
 pub use room::FreeDisk;
 pub use signer::Signer;
 
+use crate::app_icons::{AppIcons, Mac};
 use crate::environment::Descriptor;
 use crate::packed::Packer;
 use crate::reply::Reply;
@@ -151,6 +153,7 @@ struct Web {
     auth: Want<dyn SessionCheck>,
     dev: Want<DevWeb>,
     documents: std::sync::OnceLock<DocumentText>,
+    app_icons: std::sync::OnceLock<AppIcons>,
     /// What large uploads in progress hold of the disk.
     room: room::Room,
     uploads: upload::Uploads,
@@ -161,6 +164,19 @@ impl Web {
     fn documents(&self) -> &DocumentText {
         self.documents
             .get_or_init(|| DocumentText::new(self.env.get().clock.clone()))
+    }
+
+    /// The finder of native apps' icons.
+    fn app_icons(&self) -> &AppIcons {
+        self.app_icons.get_or_init(|| {
+            let mac = cfg!(target_os = "macos").then(|| Mac {
+                programs: "/usr/bin".into(),
+                home: std::env::home_dir().unwrap_or_default(),
+            });
+            let base = &self.options.get().base_dir;
+            let pictures = base.join("caches").join("native-app-icons");
+            AppIcons::new(mac, pictures, Env::clone(self.env.get()))
+        })
     }
 
     fn attachments_dir(&self) -> PathBuf {
@@ -408,6 +424,7 @@ impl Feature for WebFeature {
             auth: app.wants::<dyn SessionCheck>(),
             dev,
             documents: std::sync::OnceLock::new(),
+            app_icons: std::sync::OnceLock::new(),
             room: room::Room::new(self.free_disk.clone()),
             uploads: upload::Uploads::default(),
         });
