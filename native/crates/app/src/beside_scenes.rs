@@ -42,11 +42,7 @@ fn known(id: &str, label: &str) -> Machine {
 fn tower(app: &mut App, dark: bool, away: bool) -> Box<Main> {
     scenes::approval(app, dark);
     let now = app.now;
-    let screen = std::mem::replace(&mut app.screen, Screen::Pairing(Box::default()));
-    let Screen::Main(mut main) = screen else {
-        unreachable!("a scene has a main screen");
-    };
-    main.environment = "Tower".into();
+    let mut main = taken(app);
     let mut view = main.view.clone();
     view.connection = if away {
         Connection::Waiting {
@@ -59,9 +55,32 @@ fn tower(app: &mut App, dark: bool, away: bool) -> Box<Main> {
     main.show_at_once(view);
     main.offline_tick(now - 3_000);
     main.offline_tick(now);
+    main
+}
+
+/// Takes the screen that a scene has filled as that of "Tower".
+fn taken(app: &mut App) -> Box<Main> {
+    let screen = std::mem::replace(&mut app.screen, Screen::Pairing(Box::default()));
+    let Screen::Main(mut main) = screen else {
+        unreachable!("a scene has a main screen");
+    };
+    main.environment = "Tower".into();
     let open = main.thread_id().unwrap_or_default().to_owned();
     main.count_tabs_from(100, &open);
     main
+}
+
+/// Both servers with the same scene and then the same done to each, "Desk" with the keyboard.
+/// `then` comes after "Tower" has its own tabs, so what it opens stays.
+pub(crate) fn both(app: &mut App, scene: impl Fn(&mut App), then: impl Fn(&mut Main)) {
+    scene(app);
+    let mut other = taken(app);
+    then(&mut other);
+    scene(app);
+    if let Some(main) = app.main_mut() {
+        then(main);
+    }
+    lay_out(app, other, None);
 }
 
 /// "Desk" with the keyboard, right of it "Tower", and where one is named, a third that could not be
@@ -73,6 +92,10 @@ fn beside(app: &mut App, dark: bool, closed: Option<&str>) {
 fn beside_of(app: &mut App, dark: bool, closed: Option<&str>, desk: impl FnOnce(&mut App)) {
     let other = tower(app, dark, closed.is_some());
     desk(app);
+    lay_out(app, other, closed);
+}
+
+fn lay_out(app: &mut App, other: Box<Main>, closed: Option<&str>) {
     if let Some(main) = app.main_mut() {
         main.environment = "Desk".into();
     }

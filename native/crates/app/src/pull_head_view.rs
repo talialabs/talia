@@ -2,14 +2,16 @@
 //! is on the host, who wrote it and when, its branches, the threads it is linked from, and the
 //! short line that stays once the header is scrolled away.
 
-use rune::{El, ScrollPos, Tx, col, el, icon, row, text};
+use rune::{El, Icon, ScrollPos, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Menu, MenuItem};
 use talia_native_client::commits::pulls::Detail;
-use talia_native_client::{issues, pull_head, pull_review};
+use talia_native_client::{issues, pull_ask, pull_head, pull_review};
 
 use crate::app::commits::pulls::Page;
 use crate::app::notices::Notice;
-use crate::app::pull_head::{Approval, Threads};
+use crate::app::pages::Page as Pages;
+use crate::app::pull_ask::Ask;
+use crate::app::pull_head::{Approval, Findings, Threads};
 use crate::app::{App, Main};
 use crate::git_actions::pull::{button, colour, quiet, web};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
@@ -139,10 +141,7 @@ fn first(look: &Look, main: &Main, detail: &Detail) -> El {
                 .build(&look.kit)
                 .key("pull-browser"),
         )
-        .children(
-            (main.pull_maintainer_edits().is_some() || main.pull_guide_menu().is_some())
-                .then(|| more_button(look, main, detail)),
-        )
+        .child(more_button(look, main, detail))
 }
 
 /// "Approve", on a second press.
@@ -192,6 +191,9 @@ fn approval(look: &Look, main: &Main, detail: &Detail) -> Option<El> {
         _ => "Approve",
     };
     let head = main.pull_page()?.seen_head().map(str::to_owned);
+    // The question is that of one page of one server: the same button of a page beside it is
+    // elsewhere too, and leaves that page's own question.
+    let (pane, own) = (main.keyboard_pane(), page.clone());
     let button = Button::new(words)
         .variant(ButtonVariant::Neutral)
         .disabled(matches!(offered, Approval::Sending | Approval::Unsure))
@@ -204,11 +206,11 @@ fn approval(look: &Look, main: &Main, detail: &Detail) -> Option<El> {
         .min_w(140.0)
         .key("pull-head-approve")
         // The question ends with a press anywhere else.
-        .on_any_press(|app: &mut App, _, at, _| {
-            if at.x < 0.0 || at.y < 0.0 || at.x > at.w || at.y > at.h {
-                act(app, |main| {
-                    main.disarm_pull_approval();
-                });
+        .on_any_press(move |app: &mut App, _, at, _| {
+            if (at.x < 0.0 || at.y < 0.0 || at.x > at.w || at.y > at.h)
+                && let Some(main) = app.main_with_mut(pane)
+            {
+                main.disarm_pull_approval_of(&own);
             }
         });
     Some(helped(button))
@@ -242,13 +244,83 @@ fn more_button(look: &Look, main: &Main, detail: &Detail) -> El {
         .build_trigger(&look.kit)
 }
 
-/// The menu of more actions.
+/// A press on an item of the menu: the menu goes, and what it says is done.
+fn pick(change: impl Fn(&mut Main) + 'static) -> impl Fn(&mut App) + 'static {
+    does(move |main| {
+        main.show_pull_more(false);
+        change(main);
+    })
+}
+
+/// An item of the menu with a line under its words.
+fn item(key: &str, words: impl Into<String>, symbol: &'static Icon, line: &str) -> MenuItem {
+    let item = MenuItem::new(words.into()).key(key.to_owned()).icon(symbol);
+    if line.is_empty() {
+        item
+    } else {
+        item.description(line.to_owned()).wrap(true)
+    }
+}
+
+/// The menu of more actions (`PullRequestActionsMenu`).
 fn more(main: &Main) -> Option<Menu> {
     let page = main.pull_key()?;
+    let detail = main.pull_page()?.detail.as_ref()?;
+    let (short, term) = pull_ask::terms(&detail.url);
+    let here = main.hands_off();
+    let busy = main.pull_preparing();
+    let adds = if here {
+        format!("Adds the {term} to this thread's composer.")
+    } else {
+        format!("Opens a thread that knows which {term} you mean.")
+    };
+    let asks = |ask: Ask| {
+        let page = page.clone();
+        pick(move |main| main.ask_about_pull(&page, ask))
+    };
     let mut menu = Menu::new(pane_view::way_back(main, MORE))
         .label("More actions")
         .open(true)
-        .on_toggle(|app: &mut App| act(app, |main| main.show_pull_more(false)));
+        .on_toggle(|app: &mut App| act(app, |main| main.show_pull_more(false)))
+        .item(
+            item(
+                "pull-ask-question",
+                "Ask a question",
+                &icons::QUESTION,
+                &adds,
+            )
+            .aria_disabled(busy)
+            .on_select(asks(Ask::Question)),
+        )
+        .item(
+            item(
+                "pull-explain",
+                format!("Explain this {short}"),
+                &icons::LIGHTBULB,
+                "A walk through the diff and what to read closely.",
+            )
+            .aria_disabled(busy)
+            .on_select(asks(Ask::Explain)),
+        );
+    if let Some(findings) = main.pull_findings() {
+        let words = if here {
+            "Fix findings in this thread"
+        } else {
+            "Fix findings in a thread"
+        };
+        let line = match findings {
+            _ if busy => "Preparing...",
+            Findings::Ready => "",
+            Findings::Reading => "Reading the conversation...",
+            Findings::Unread => "Could not load pull request activity",
+        };
+        let page = page.clone();
+        menu = menu.item(
+            item("pull-fix-findings", words, &icons::HAMMER, line)
+                .aria_disabled(busy || findings != Findings::Ready)
+                .on_select(pick(move |main| main.fix_pull_findings(&page))),
+        );
+    }
     let guide = main.pull_guide_menu();
     if let Some((words, running)) = guide {
         let page = page.clone();
@@ -257,12 +329,38 @@ fn more(main: &Main) -> Option<Menu> {
                 .key("pull-write-guide")
                 .icon(&icons::SCROLL_TEXT)
                 .aria_disabled(running)
-                .on_select(does(move |main| {
-                    main.show_pull_more(false);
-                    main.choose_pull_guide_menu(&page);
-                })),
+                .on_select(pick(move |main| main.choose_pull_guide_menu(&page))),
         );
     }
+    if main.page() == Some(Pages::Pulls) {
+        let checks_out = |worktree: bool| {
+            let page = page.clone();
+            pick(move |main| main.check_out_pull_here(&page, worktree))
+        };
+        menu = menu
+            .separator()
+            .item(
+                item(
+                    "pull-checkout-worktree",
+                    "Check out in a worktree",
+                    &icons::BRANCH_PLUS,
+                    "Its own folder and thread. Nothing you have open moves.",
+                )
+                .aria_disabled(busy)
+                .on_select(checks_out(true)),
+            )
+            .item(
+                item(
+                    "pull-checkout-local",
+                    "Check out in this repository",
+                    &icons::BRANCH,
+                    "Switches the branch you are working in.",
+                )
+                .aria_disabled(busy)
+                .on_select(checks_out(false)),
+            );
+    }
+    menu = menu.separator();
     if let Some((on, saving)) = main.pull_maintainer_edits() {
         let words = if saving {
             "Saving…"
@@ -271,18 +369,34 @@ fn more(main: &Main) -> Option<Menu> {
              give access to its secrets."
         };
         let page = page.clone();
-        if guide.is_some() {
-            menu = menu.separator();
-        }
+        menu = menu
+            .item(
+                MenuItem::new("Allow edits from maintainers")
+                    .key("pull-maintainer-edits")
+                    .checked(on)
+                    .description(words)
+                    .wrap(true)
+                    .close_on_select(false)
+                    .aria_disabled(saving || !main.pull_may_write())
+                    .on_select(does(move |main| main.switch_maintainer_edits(&page, !on))),
+            )
+            .separator();
+    }
+    let host = issues::provider_name(&detail.provider);
+    menu = menu.item(
+        item(
+            "pull-open-host",
+            format!("Open on {host}"),
+            &icons::ARROW_UP_RIGHT,
+            "",
+        )
+        .on_select_tx(open(detail.url.clone())),
+    );
+    if let Some(repository) = pull_head::repository_url(&detail.url) {
+        let words = format!("Open {}", detail.repository);
         menu = menu.item(
-            MenuItem::new("Allow edits from maintainers")
-                .key("pull-maintainer-edits")
-                .checked(on)
-                .description(words)
-                .wrap(true)
-                .close_on_select(false)
-                .aria_disabled(saving || !main.pull_may_write())
-                .on_select(does(move |main| main.switch_maintainer_edits(&page, !on))),
+            item("pull-open-repository", words, &icons::FOLDER, "")
+                .on_select_tx(open(repository.to_owned())),
         );
     }
     Some(menu)
@@ -439,7 +553,6 @@ pub(crate) fn head(app: &App, look: &Look, main: &Main, page: &Page, detail: &De
             look,
             format!("+{} −{} · {files}", detail.additions, detail.deletions),
         ))
-        .children(crate::pull_ask_view::actions(look, main, detail))
         .children(crate::pull_branch_view::more(look, main, page, detail))
 }
 

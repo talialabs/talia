@@ -92,10 +92,21 @@ impl Choices {
     }
 }
 
+/// Whether the system still has to allow `desktop` to read a window's text.
+pub(crate) fn lacks_text_leave(desktop: &dyn Desktop) -> bool {
+    desktop.text_needs_leave() && !privacy::status(Permission::Accessibility).is_granted()
+}
+
 /// Why `chord` is not taken as the shortcut (`snapShotShortcutSystemConflict`,
 /// `snapShotKeybindingConflict`): the system holds a global one from every program.
 #[must_use]
 pub fn unfit(chord: &Shortcut, rules: &[Rule]) -> Option<String> {
+    unfit_on(cfg!(target_os = "macos"), chord, rules)
+}
+
+/// The same on a Mac or elsewhere, whichever this runs on.
+#[must_use]
+pub fn unfit_on(mac: bool, chord: &Shortcut, rules: &[Rule]) -> Option<String> {
     let held = chord.modifiers();
     // Super is ⌘ on the Mac; `cmd` is Ctrl elsewhere.
     let meta = held.logo;
@@ -161,7 +172,7 @@ pub fn unfit(chord: &Shortcut, rules: &[Rule]) -> Option<String> {
     };
     // The menu bar's own entries are no bindings, and the Mac's menus have theirs. On Linux there
     // is no such menu, and Super belongs to the desktop.
-    if cfg!(target_os = "macos") && meta && !held.alt && !held.shift {
+    if mac && meta && !held.alt && !held.shift {
         let entry = match (held.ctrl, plain(key).as_str()) {
             (false, ",") => "Settings",
             (false, "0") => "Actual Size",
@@ -177,7 +188,7 @@ pub fn unfit(chord: &Shortcut, rules: &[Rule]) -> Option<String> {
         }
     }
     // `mod` is ⌘ on the Mac; elsewhere it is Ctrl, and Super is kept clear as well.
-    let elsewhere = !cfg!(target_os = "macos");
+    let elsewhere = !mac;
     let taken = rules.iter().find(|rule| {
         let binding = &rule.shortcut;
         let as_super = (binding.meta || binding.primary) == meta && binding.ctrl == held.ctrl;
@@ -584,8 +595,9 @@ impl App {
     /// The switch of the window's text. Turning it on asks the system for the leave it needs.
     pub fn set_snapshot_text(&mut self, on: bool) {
         self.keep_snapshot(INCLUDE_TEXT, json!(on));
-        let reads = (self.snapshots.as_deref()).is_some_and(|desktop| desktop.can_read_text());
-        if on && reads && !privacy::status(Permission::Accessibility).is_granted() {
+        let lacks = (self.snapshots.as_deref())
+            .is_some_and(|desktop| desktop.can_read_text() && lacks_text_leave(desktop));
+        if on && lacks {
             // The system asks once; after that only its settings change the answer.
             privacy::request(Permission::Accessibility, |_| {});
             privacy::open_privacy_settings(Permission::Accessibility).ok();

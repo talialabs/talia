@@ -76,6 +76,9 @@ pub(crate) fn pill_sign(link: &str) -> Option<&'static Icon> {
     }
 }
 
+/// The least width of the message field beside its buttons.
+pub(crate) const FIELD_LEAST: f32 = 140.0;
+
 pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> El {
     let look = app.look(dark);
     let is_there = main.thread_id().is_some();
@@ -176,26 +179,36 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                 .py(8.0)
                 .gap(8.0)
                 .items_end()
+                // In a narrow pane the buttons go under the field, which keeps a width to type in.
+                .flex_wrap()
+                .justify_end()
                 .child(
                     col()
                         .key(pane_view::way_back(main, FIELD))
+                        // The basis after `grow`, which sets it to nothing.
                         .grow(1.0)
+                        .flex_basis(FIELD_LEAST)
                         .min_w(0.0)
                         .child(field),
                 )
-                .children(crate::ways_view::suggestion(look, main))
-                .children(compaction(look, main))
-                .children(
-                    main.editing_queued()
-                        .is_none()
-                        .then(|| attach(look, main, is_there)),
-                )
-                .children(dictation_view::button(
-                    look,
-                    main,
-                    is_there && takes_text(main),
-                ))
-                .child(action(look, main, app.now)),
+                .child(
+                    row()
+                        .gap(8.0)
+                        .items_end()
+                        .children(crate::ways_view::suggestion(look, main))
+                        .children(compaction(look, main))
+                        .children(
+                            main.editing_queued()
+                                .is_none()
+                                .then(|| attach(look, main, is_there)),
+                        )
+                        .children(dictation_view::button(
+                            look,
+                            main,
+                            is_there && takes_text(main),
+                        ))
+                        .child(action(look, main, app.now)),
+                ),
         )
         .children(choose::menu(look, main).filter(|_| !elsewhere && main.menu_of().is_none()));
     // The web app's field stands 4 points left of the conversation's words.

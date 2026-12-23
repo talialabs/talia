@@ -212,19 +212,16 @@ const DONE: &[(&str, Reach, Run)] = &[
     ("composer.sendBackground", Reach::Thread, |main, tx| {
         send_on(main, tx, Then::New)
     }),
-    ("composer.stash", Reach::Thread, |main, _| main.stash_key()),
+    // In another field, such as a file's editor, ⌘S is that field's, and the message stays.
+    ("composer.stash", Reach::Thread, |main, tx| {
+        let elsewhere = tx.text_focused() && !tx.focus_within(composer::FIELD);
+        !elsewhere && main.stash_key()
+    }),
     ("commandPalette.toggle", Reach::Everywhere, |_, _| false),
     // Done in [`press`]: which machines have the project is the whole app's.
     ("composer.cycleHost", Reach::Thread, |_, _| false),
     ("composer.host", Reach::Thread, |_, _| false),
-    ("composer.dictation", Reach::Thread, |main, tx| {
-        // On the page or in the annotation's panel over it, the keys are the annotation's, as
-        // in the web app, and the keyboard goes to the comment.
-        if tx.focus_within(PAGE) && main.mark_field_at().is_some() {
-            tx.focus_in(main.pane_key(), browser_mark_view::FIELD, false);
-            main.press_field_dictation(Field::Mark);
-            return true;
-        }
+    ("composer.dictation", Reach::Thread, |main, _| {
         main.dictation_by_key()
     }),
     // Its own keys close it: [`press`].
@@ -786,7 +783,7 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     if name == "composer.dictation" {
         // What the keys begin ends when they are let go, if they were held.
         let before = main.recordings_begun();
-        let taken = main.run_command(&command, now, tx);
+        let taken = main.dictate_into_annotation(tx) || main.run_command(&command, now, tx);
         if main.recordings_begun() != before {
             main.hold_dictation_keys(self::name(&event.key), event.mods, now);
         }
@@ -865,6 +862,18 @@ fn taken_from_program(command: &str, terminal: bool) -> bool {
 }
 
 impl Main {
+    /// On the page or in the annotation's panel over it, the dictation keys are the annotation's,
+    /// as in the web app, and the keyboard goes to the comment. Asked of the pane that has the
+    /// keyboard: a command of a thread goes to the conversation's pane, which has no page.
+    fn dictate_into_annotation(&mut self, tx: &mut Tx) -> bool {
+        if !tx.focus_within(PAGE) || self.mark_field_at().is_none() {
+            return false;
+        }
+        tx.focus_in(self.pane_key(), browser_mark_view::FIELD, false);
+        self.press_field_dictation(Field::Mark);
+        true
+    }
+
     /// Whether the settings are waiting for the keys of a binding.
     fn records(&self, tx: &Tx) -> bool {
         self.settings_page() == Some(SettingsPage::Keybindings)

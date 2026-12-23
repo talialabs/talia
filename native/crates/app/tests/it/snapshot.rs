@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::settings::Page;
 use talia_native::app::snapshot_settings::{
-    Bound, Choices, ENABLED, Hotkeys, INCLUDE_TEXT, RESUME, SHORTCUT, Sound, Step, unfit,
+    Bound, Choices, ENABLED, Hotkeys, INCLUDE_TEXT, RESUME, SHORTCUT, Sound, Step, unfit_on,
 };
 use talia_native::{SIZE, host_with};
 use talia_native_client::send::Picture;
@@ -810,6 +810,30 @@ fn named_under(runtime: &Runtime<App>, key: &str) -> String {
     words.join(" ")
 }
 
+/// Other tests draw the page's scenes at any moment, and the system's answers are one for the whole
+/// process: a scene that gave a leave would let this test's window be read.
+#[test]
+fn a_scene_drawn_beside_a_capture_gives_no_leave() {
+    let _turn = turn();
+    privacy::set_headless_status(Permission::Accessibility, PermissionStatus::Denied);
+    let mut runtime = with(Stood {
+        reads: true,
+        ..Stood::default()
+    });
+    for (name, _) in talia_native::scenes::ALL {
+        if name.starts_with("snapshot-") {
+            // Each is a screen of its own.
+            crate::still::forget();
+            scene(name);
+        }
+    }
+    crate::still::forget();
+    choose(&mut runtime);
+    answered(&mut runtime);
+    assert_eq!(source_of(&runtime).get("accessibleText"), None);
+    privacy::clear_headless_state();
+}
+
 #[test]
 fn the_window_s_text_goes_along_only_with_the_leave_to_read_it() {
     let _turn = turn();
@@ -1081,6 +1105,11 @@ fn the_tile_shows_the_app_s_icon_where_there_is_one() {
 #[test]
 fn a_chord_of_the_menus_is_named_for_what_it_does() {
     let rules = talia_native_client::shortcuts::defaults();
+    let said = |mac: bool, keys: &str| {
+        let chord: Shortcut = keys.parse().expect("a chord");
+        unfit_on(mac, &chord, rules)
+    };
+    let taken = |name: &str| Some(format!("talia already uses this for \"{name}\"."));
     for (keys, name) in [
         ("super+comma", "Settings"),
         ("super+0", "Actual Size"),
@@ -1089,11 +1118,14 @@ fn a_chord_of_the_menus_is_named_for_what_it_does() {
         ("super+m", "Minimize"),
         ("super+bracketleft", "Go back"),
     ] {
-        let chord: Shortcut = keys.parse().expect("a chord");
-        let said = unfit(&chord, rules);
-        let expected = format!("talia already uses this for \"{name}\".");
-        assert_eq!(said, Some(expected), "{keys}");
+        assert_eq!(said(true, keys), taken(name), "{keys}");
     }
+    // Elsewhere there is no menu bar, and Super belongs to the desktop.
+    for keys in ["super+comma", "ctrl+super+f", "super+h", "super+m"] {
+        assert_eq!(said(false, keys), None, "{keys}");
+    }
+    // What talia's own rules hold stays held there.
+    assert_eq!(said(false, "super+bracketleft"), taken("Go back"));
 }
 
 #[test]

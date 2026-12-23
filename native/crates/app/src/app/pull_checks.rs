@@ -119,7 +119,13 @@ impl Main {
         };
         let Some(thread) = thread else { return };
         let added = "The task is in the composer. Read it over, then send.";
-        self.write_for_thread(&thread, &prompt, vec![record], added);
+        self.write_for_thread(
+            &thread,
+            &prompt,
+            vec![record],
+            "Added to the composer",
+            added,
+        );
     }
 
     /// What a read of the list newer than the page's own says of the shown pull request's
