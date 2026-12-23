@@ -14,7 +14,7 @@ use crate::app::dictation::{Microphone, Pick};
 use crate::app::settings::Page;
 use crate::app::{App, Main, Server};
 use crate::microphone::{Opened, Recording};
-use crate::settings_scenes;
+use crate::{settings_scenes, usage_scenes};
 
 /// A second of a made-up voice, loud and soft by turns.
 #[must_use]
@@ -134,6 +134,18 @@ pub(crate) fn devices(app: &mut App, dark: bool) {
         .set_microphones(Rc::new(move || listed.clone()), chosen);
     main.open_settings(Page::Voice);
     main.pick_voice(Some(Pick::Microphone));
+}
+
+/// The dialog that saves a first key.
+pub(crate) fn key(app: &mut App, dark: bool) {
+    ready(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    main.open_settings(Page::Voice);
+    usage_scenes::session(main);
+    offered(main, false, vec![Provider::Openai]);
+    main.open_key_form(Provider::Xai, false);
 }
 
 /// The comment of a quote while it is dictated.

@@ -9,6 +9,7 @@ use talia_prims::DateTimeUtc;
 
 use super::azure::{NewPull as AzurePull, refused as of_azure};
 use super::head::{self, Forge, HeadContext, Query};
+use super::origin::refused as of_origin;
 use super::repo::Repo;
 use super::{BranchLookup, PAGE};
 use crate::forgejo::ForgejoError;
@@ -301,7 +302,23 @@ impl PullRequestCreation for BranchLookup {
         let azure = self
             .azure_forge(cwd, &repo, head.remote_name.as_deref())
             .await;
+        let origin = self
+            .origin_forge(cwd, &repo, head.remote_name.as_deref())
+            .await;
         for selector in super::selectors(&context, None) {
+            if let Some(forge) = &origin {
+                let listed = self
+                    .origin_list(&repo, forge, &selector, Wanted::Open, PAGE)
+                    .await
+                    .map_err(|error| of_origin(OPERATION, Some(&selector), &error))?;
+                let found = listed.into_iter().find(|pr| {
+                    head::matches(pr, &context) && base.is_none_or(|base| pr.base_ref == base)
+                });
+                if let Some(found) = found {
+                    return Ok(Some(opened(found)));
+                }
+                continue;
+            }
             if bitbucket {
                 let listed = self
                     .bitbucket_list(&repo, &selector, Wanted::Open, PAGE)
@@ -385,6 +402,9 @@ impl PullRequestCreation for BranchLookup {
         if self.azure_forge(cwd, &repo, None).await.is_some() {
             return self.azure_default_branch(cwd, &repo).await;
         }
+        if self.origin_forge(cwd, &repo, None).await.is_some() {
+            return self.origin_default_branch(cwd, &repo).await;
+        }
         if self.on_gitlab(cwd, &repo, None).await {
             let found = self.glab.default_branch(cwd).await;
             return found.map_err(|error| of_gitlab(OPERATION, None, error));
@@ -466,6 +486,16 @@ impl BranchLookup {
                 draft,
             };
             return self.azure_create(cwd, &repo, new).await;
+        }
+        if self.origin_forge(cwd, &repo, None).await.is_some() {
+            let new = AzurePull {
+                head: &selector,
+                base,
+                title,
+                body,
+                draft,
+            };
+            return self.origin_create(cwd, &repo, new).await;
         }
         if self.on_gitlab(cwd, &repo, None).await {
             let done = self.glab.create(cwd, head, base, title, body, draft).await;

@@ -5,7 +5,7 @@ use rune::{El, Tx, col, el, icon, row, text};
 use rune_kit::Spinner;
 use talia_native_client::shell::Asking;
 use talia_native_client::thread::Item;
-use talia_native_client::thread::agent::{Agent, State, elapsed};
+use talia_native_client::thread::agent::{Agent, Remote, State, elapsed};
 use talia_native_client::thread::agent_model;
 use talia_native_client::time::Millis;
 use talia_native_client::workflows::tool::Member;
@@ -155,6 +155,7 @@ pub fn line(item: &Item, agent: &Agent, shown: &Shown) -> El {
                 .min_w(0.0)
                 .truncate(),
         )
+        .children((agent.remote.as_ref()).map(|remote| small(format!("on {}", remote.label))))
         .child(
             text(second)
                 .font(SMALL)
@@ -177,7 +178,22 @@ pub fn line(item: &Item, agent: &Agent, shown: &Shown) -> El {
         None => line,
     };
     let Some(thread) = agent.thread.clone() else {
-        return col().child(line);
+        // A task on a linked machine opens there, if this app is paired with it too.
+        let paired = |id: &str| shown.machines.iter().any(|one| one.environment_id == id);
+        let there = { agent.remote.clone() }.filter(|remote| paired(&remote.environment_id));
+        return col().child(match there {
+            Some(remote) => line
+                .role("button")
+                .focusable(true)
+                .label(format!("Open {}", agent.title))
+                .help_row(format!("Open on {}", remote.label))
+                .hover_fill(look.hover)
+                .on_press(move |app: &mut App, tx: &mut Tx| {
+                    rows::hold(app, tx);
+                    open_on(app, tx, &remote);
+                }),
+            None => line,
+        });
     };
     let other = thread.clone();
     // The list gives a row its room below, which must not squeeze the line's fixed height.
@@ -198,6 +214,19 @@ pub fn line(item: &Item, agent: &Agent, shown: &Shown) -> El {
                 }
             }),
     )
+}
+
+/// Goes to the thread of a task on a linked machine, on that machine's screen.
+pub(crate) fn open_on(app: &mut App, tx: &mut Tx, remote: &Remote) {
+    if app.server_screen(&remote.environment_id).is_none() {
+        if let Some(main) = app.main_mut() {
+            let words = format!("Could not open: {} is not connected.", remote.label);
+            main.say(None, words);
+        }
+        return;
+    }
+    let thread = remote.thread_id.clone();
+    app.open_there(&remote.environment_id, tx, |main| main.open_thread(&thread));
 }
 
 /// "Show 4 more" under the first few subagents of a turn.

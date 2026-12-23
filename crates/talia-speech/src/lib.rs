@@ -34,3 +34,5 @@ mod upload;
 mod words;
 
 pub use feature::SpeechFeature;
+// Codex's audio attachments are measured the same way (`talia-codex`).
+pub use mp3::{Duration as Mp3Duration, frame_from as mp3_frame_at};

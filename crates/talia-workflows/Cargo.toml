@@ -22,7 +22,7 @@ serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 subtle.workspace = true
-sysinfo.workspace = true
+talia-mac = { path = "../talia-mac" }
 talia-app = { path = "../talia-app" }
 talia-auth = { path = "../talia-auth" }
 talia-cmd-delegation = { path = "../talia-cmd-delegation" }

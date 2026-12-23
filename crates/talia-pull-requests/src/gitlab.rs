@@ -62,7 +62,7 @@ impl GlabError {
         match error {
             Unrun::Missing => Self::Missing,
             Unrun::TooMuch => Self::Unreadable,
-            Unrun::Failed => Self::Failed,
+            Unrun::Unstarted | Unrun::Failed => Self::Failed,
         }
     }
 

@@ -21,6 +21,7 @@ use talia_provider::{OpenSession, RuntimePolicy};
 use crate::error::AcpError;
 use crate::js::Object;
 use crate::model::ToolCall;
+use crate::native::{Compaction, PromptStart, Steering, TurnFork};
 use crate::policy::{Disposition, Policy};
 use crate::runtime::{Runtime, Startup, model_option, offers};
 
@@ -132,6 +133,18 @@ pub trait Rewrite: Send {
     fn notified(&mut self, _method: &str, _params: &Value) -> Option<SubagentEnd> {
         None
     }
+}
+
+/// What a notification of the agent's own says of one of its sessions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionNotice {
+    /// It has summarised its history, which then holds the instructions no
+    /// more (`markSessionCompacted`).
+    Compacted,
+    /// It works on what it was asked (`reportForegroundWork`, "running").
+    Working,
+    /// It is done with that, whether or not it has answered the prompt.
+    Idle,
 }
 
 /// A subagent the agent says is over, apart from any tool call.
@@ -344,6 +357,16 @@ pub trait Flavor: Send + Sync {
     fn works_after_prompt(&self) -> bool {
         false
     }
+    /// Whether what the agent says once a turn is over asks for a turn of its
+    /// own (`enablePostSettleContinuation`). Those that work after their prompt
+    /// do; some only do this.
+    fn wakes_after_turn(&self) -> bool {
+        self.works_after_prompt()
+    }
+    /// The session a notification of the agent's own is about, and what it says.
+    fn session_notice(&self, _method: &str, _params: &Value) -> Option<(String, SessionNotice)> {
+        None
+    }
     /// Whether what the call started runs on after the prompt
     /// (`toolOutlivesPrompt`).
     fn outlives_prompt(&self, _call: &ToolCall) -> bool {
@@ -417,10 +440,33 @@ pub trait Flavor: Send + Sync {
     fn refusal(&self, _initialized: &Value, _command: &Command) -> Option<String> {
         None
     }
+    /// Why the agent must not work under this policy, in words for the user.
+    /// Asked before its process starts, when nothing is known of it but how it
+    /// is started (`initialized` is null), once it has greeted, and before
+    /// every turn.
+    fn policy_refusal(&self, _policy: &RuntimePolicy, _initialized: &Value) -> Option<String> {
+        None
+    }
     /// The agent changed what its session offers: a config option, its mode or
     /// its commands. `update` is the `update` of its notification.
     fn reconfigured(&self, _runtime: &Runtime, _update: &Value) {}
 
+    /// The agent's request that queues a message into the running turn.
+    fn steering(&self) -> Option<&dyn Steering> {
+        None
+    }
+    /// The agent's request that shortens its history.
+    fn compaction(&self) -> Option<&dyn Compaction> {
+        None
+    }
+    /// How the agent forks from an earlier turn.
+    fn turn_fork(&self) -> Option<&dyn TurnFork> {
+        None
+    }
+    /// Set where a cancel or a steer waits for the agent to start the prompt.
+    fn prompt_start(&self) -> Option<&dyn PromptStart> {
+        None
+    }
     /// Whether another message can be sent while a prompt runs.
     fn steers_with_prompt(&self, _initialized: &Value) -> bool {
         false
@@ -435,7 +481,7 @@ pub trait Flavor: Send + Sync {
     }
     /// Whether the agent shortens its history when it gets `/compact`.
     fn compacts(&self) -> bool {
-        self.compacts_by_command()
+        self.compacts_by_command() || self.compaction().is_some()
     }
     /// Whether `/compact` is a prompt that only a session which lists the
     /// command `compact` understands (`compactViaAdvertisedCommand`).

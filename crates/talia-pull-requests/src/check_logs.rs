@@ -119,6 +119,7 @@ impl Listing {
         if let Some((glab, repository)) = self.on_gitlab(input).await {
             return self.gitlab_check_logs(glab, &repository, input).await;
         }
+        self.origin_lacks("checkLogs", input).await?;
         let repository = self.addressed(input).await?;
         let target = Target::new("checkLogs", repository, input).map_err(|no| no.0)?;
         let named = input["check"].as_str();
@@ -340,6 +341,7 @@ impl Listing {
         if let Some((glab, repository)) = self.on_gitlab(input).await {
             return self.gitlab_rerun_checks(glab, &repository, input).await;
         }
+        self.origin_lacks("rerunChecks", input).await?;
         let repository = self.addressed(input).await?;
         let target = Target::new("rerunChecks", repository, input).map_err(|no| no.0)?;
         let chosen = selected(checks, input["check"].as_str(), "rerunChecks").map_err(|no| no.0)?;

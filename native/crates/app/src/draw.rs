@@ -245,7 +245,7 @@ fn drawing(width: u32, height: u32, marks: &[Mark]) -> String {
 }
 
 /// What the drawn picture is written as: its own kind where that can be written, else a PNG.
-fn encode(file: &[u8], width: u32, height: u32, rgba: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn encode(file: &[u8], width: u32, height: u32, rgba: &[u8]) -> Option<Vec<u8>> {
     match file {
         [0xFF, 0xD8, 0xFF, ..] => {
             let (pixels, _) = rgba.as_chunks::<4>();
