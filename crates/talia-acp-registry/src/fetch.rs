@@ -3,7 +3,7 @@
 //! HTTPS only. Plain HTTP is taken from this computer alone, which is how a
 //! test stands in for the registry, and a redirect never leaves HTTPS for it.
 
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
 
 use async_trait::async_trait;
 use http_body_util::{BodyExt as _, Empty};
@@ -62,16 +62,13 @@ type Pool = Client<HttpsConnector<HttpConnector>, Empty<Bytes>>;
 #[derive(Default)]
 pub struct Https(OnceLock<Option<Pool>>);
 
-#[allow(
-    deprecated,
-    reason = "ring: aws-lc-rs is a C library that takes minutes to build"
-)]
 fn connect() -> Option<Pool> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
     let connector = HttpsConnectorBuilder::new()
-        .with_provider_and_native_roots(provider)
-        .map_err(|error| tracing::warn!(%error, "no TLS for the ACP Registry"))
-        .ok()?
+        .with_tls_config(
+            talia_tls::client_config()
+                .map_err(|error| tracing::warn!(%error, "no TLS for the ACP Registry"))
+                .ok()?,
+        )
         .https_or_http()
         .enable_http1()
         .build();

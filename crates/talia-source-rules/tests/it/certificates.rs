@@ -1,0 +1,116 @@
+//! Upstream's server trusts the certificates of `NODE_EXTRA_CA_CERTS` on every
+//! connection it makes. talia has no one socket layer, so every client has to
+//! take its trust from `talia-tls`: this finds one that does not.
+
+use std::path::Path;
+
+/// What would give a client roots or a check of its own.
+const OWN_TRUST: &[&str] = &[
+    "ClientConfig::builder",
+    "RootCertStore",
+    "dangerous()",
+    "load_native_certs",
+    "with_custom_certificate_verifier",
+    "with_native_roots",
+    "with_provider_and_native_roots",
+    "with_provider_and_webpki_roots",
+    "with_root_certificates",
+    "with_platform_verifier",
+    "with_webpki_roots",
+];
+
+/// The file without its test modules, which may trust what they like.
+fn without_tests(text: &str) -> String {
+    let mut code = String::new();
+    let mut lines = text.lines().peekable();
+    while let Some(line) = lines.next() {
+        let module = |line: &&str| line.starts_with("mod ") && line.ends_with('{');
+        if line == "#[cfg(test)]" && lines.peek().is_some_and(module) {
+            // `rustfmt` closes a module of the file's top with a bare brace.
+            for inner in lines.by_ref() {
+                if inner == "}" {
+                    break;
+                }
+            }
+            continue;
+        }
+        code.push_str(line);
+        code.push('\n');
+    }
+    code
+}
+
+/// Each client is built with a configuration that was handed to it: what
+/// makes one itself is in [`OWN_TRUST`].
+fn clients(code: &str) -> impl Iterator<Item = bool> {
+    code.split("HttpsConnectorBuilder::new")
+        .skip(1)
+        .map(|after| {
+            let chain = after.split(".build()").next().unwrap_or_default();
+            chain.contains(".with_tls_config(")
+        })
+}
+
+#[test]
+fn every_client_takes_its_trust_from_talia_tls() {
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut found = Vec::new();
+    crate::defaults::sources(&crates, &mut found);
+    let mut wrong = Vec::new();
+    let mut built = 0;
+    for path in found {
+        let shown = path.strip_prefix(&crates).unwrap_or(&path);
+        let shown = shown.to_string_lossy();
+        if shown.starts_with("talia-tls/") || !shown.contains("/src/") {
+            continue;
+        }
+        let code = without_tests(&std::fs::read_to_string(&path).unwrap_or_default());
+        for word in OWN_TRUST {
+            if code.contains(word) {
+                wrong.push(format!("{shown}: {word}"));
+            }
+        }
+        for given in clients(&code) {
+            built += 1;
+            if !given {
+                wrong.push(format!("{shown}: a client with certificates of its own"));
+            } else if !code.contains("talia_tls::") {
+                wrong.push(format!("{shown}: a client without talia_tls"));
+            }
+        }
+    }
+    assert!(built > 10, "the clients were not found: {built}");
+    assert!(
+        wrong.is_empty(),
+        "take the certificates from talia_tls::client_config(): {wrong:#?}"
+    );
+}
+
+/// Clients that bring a trust of their own, whatever the source says.
+const OTHER_CLIENTS: &[&str] = &[
+    "attohttpc",
+    "curl",
+    "isahc",
+    "native-tls",
+    "openssl",
+    "reqwest",
+    "ureq",
+];
+
+#[test]
+fn no_client_with_a_trust_of_its_own_is_built_in() {
+    let lock = include_str!("../../../../Cargo.lock");
+    assert!(lock.contains("name = \"rustls\"\n"));
+    for name in OTHER_CLIENTS {
+        let named = lock.contains(&format!("name = \"{name}\"\n"));
+        assert!(!named, "{name} does not ask talia-tls whom to trust");
+    }
+}
+
+#[test]
+fn only_a_test_module_is_left_out() {
+    let text = "a\n#[cfg(test)]\nmod tests {\n    RootCertStore\n}\nb\n#[cfg(test)]\nuse x;\nc\n";
+    assert_eq!(without_tests(text), "a\nb\n#[cfg(test)]\nuse x;\nc\n");
+    let chains = "HttpsConnectorBuilder::new().with_tls_config(a).build() HttpsConnectorBuilder::new().x().build()";
+    assert_eq!(clients(chains).collect::<Vec<_>>(), [true, false]);
+}

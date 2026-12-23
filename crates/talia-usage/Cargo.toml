@@ -16,7 +16,6 @@ hyper-rustls.workspace = true
 hyper-util = { workspace = true, features = ["client-legacy", "http1"] }
 indexmap.workspace = true
 rusqlite.workspace = true
-rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
@@ -31,6 +30,7 @@ talia-prims = { path = "../talia-prims" }
 talia-rules = { path = "../talia-rules" }
 talia-settings = { path = "../talia-settings" }
 talia-store = { path = "../talia-store" }
+talia-tls = { path = "../talia-tls" }
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true

@@ -27,6 +27,7 @@ pub mod connection;
 pub mod details_card;
 pub mod devices;
 pub mod dictation;
+pub mod file_icons;
 pub mod file_link;
 pub mod file_tools;
 pub mod find;
@@ -36,6 +37,13 @@ pub mod forks;
 pub mod glance;
 pub mod http;
 pub mod issues;
+/// What the ranking of [`palette`] needs of JavaScript's strings: the server's file.
+#[path = "../../../../crates/talia-search/src/js.rs"]
+#[allow(
+    dead_code,
+    reason = "the server uses parts of it that a client does not"
+)]
+mod js;
 pub mod keyboard;
 pub mod limits;
 pub mod machines;
@@ -46,6 +54,7 @@ pub mod output;
 pub mod outside;
 pub mod pages;
 pub mod pairing;
+pub mod palette;
 pub mod places;
 pub mod preferences;
 pub mod project_setup;
@@ -53,9 +62,11 @@ pub mod providers;
 pub mod pull_list;
 pub mod pull_query;
 pub mod quotes;
+pub mod reactions;
 pub mod read_aloud;
 pub mod requests;
 pub mod retry;
+pub mod review;
 pub mod rewind;
 pub mod rpc;
 pub mod saved_views;
@@ -73,6 +84,7 @@ mod term;
 pub mod terminal;
 pub mod thread;
 pub mod thread_menu;
+pub mod thread_pulls;
 pub mod threads;
 pub mod tidy;
 pub mod time;
@@ -97,5 +109,5 @@ pub use client::{
 };
 pub use pairing::Pairing;
 pub use rpc::Refusal;
-pub use store::{Machine, Session, Store};
+pub use store::{Locked, Machine, Opened, Session, Store, Unopened, Vault};
 pub use transport::Trust;

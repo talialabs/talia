@@ -177,6 +177,22 @@ impl Match {
         self.source == "user"
     }
 
+    /// How well it matches, how many messages of the thread do, and when this one was written.
+    #[must_use]
+    pub fn quality(&self) -> f64 {
+        self.quality.unwrap_or(1.0)
+    }
+
+    #[must_use]
+    pub fn count(&self) -> usize {
+        usize::try_from(self.hits.unwrap_or(1)).unwrap_or(usize::MAX)
+    }
+
+    #[must_use]
+    pub fn created_at(&self) -> Option<&str> {
+        self.message_created_at.as_deref()
+    }
+
     /// Whole words written together before word starts before the rest (`rankMessageMatches`).
     fn tier(&self) -> u8 {
         match self.quality.unwrap_or(1.0) {

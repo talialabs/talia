@@ -12,7 +12,7 @@ use talia_app::{Feature, Need, Phase, Registry, ServerOptions, Want};
 use talia_claude::ClaudeModels;
 use talia_claude_cli::process_env;
 use talia_kernel::{
-    Cause, DriverFactory, DriverList, Env, ProviderSnapshots, ProviderStatus, TextGenerator,
+    Cause, DriverFactory, DriverList, Env, ProviderSnapshots, ProviderStatus, Reads, TextGenerator,
     TextQuestion,
 };
 use talia_model::ProviderInstanceId;
@@ -24,6 +24,7 @@ use crate::flavor::{Antigravity, DRIVER};
 use crate::launch::Instance;
 use crate::links::SignedIn;
 use crate::managed::{self, Runtimes};
+use crate::native_work;
 use crate::spawner::{Leasing, Marked};
 use crate::status::Status;
 use crate::storage::Diagnosed;
@@ -73,6 +74,12 @@ impl Feature for AntigravityFeature {
         });
         // `talia-install` asks what of the managed runtime is in use.
         app.provides::<Runtimes>(Arc::clone(&driver.runtimes));
+        // What the helpers of a subagent did is in `agy`'s records only.
+        let (reads, options) = (app.wants::<dyn Reads>(), app.needs::<ServerOptions>());
+        app.unary("orchestration.getNativeChildWork", move |request| {
+            let (reads, options) = (reads.get().map(Arc::clone), Arc::clone(options.get()));
+            async move { native_work::answer(reads, &options.state_dir, request).await }
+        });
         let driver = Arc::new_cyclic(|me| {
             driver.me = me.clone();
             driver

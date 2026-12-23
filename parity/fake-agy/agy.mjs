@@ -454,6 +454,12 @@ const methods = {
     keep(session, { prompts: 0 });
     return { sessionId: session, ...setup() };
   },
+  "session/fork": ({ sessionId }) => {
+    if (!existsSync(file(sessionId))) throw { code: -32602, message: `Session not found: ${sessionId}` };
+    session = `00000000-0000-4000-8000-${String(next("sessions")).padStart(12, "0")}`;
+    writeFileSync(file(session), readFileSync(file(sessionId)));
+    return { sessionId: session, ...setup() };
+  },
   "session/resume": async ({ sessionId }) => {
     // Held back while a scenario asks, so that it can watch what follows.
     while (existsSync(`${logFile}.hold-resume`)) await delay(10);

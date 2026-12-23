@@ -4,9 +4,10 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use talia_prims::descriptors;
+use talia_prims::{Clock as _, SystemClock, descriptors};
 use talia_server::DESCRIPTORS;
 use talia_server::TraceLines;
+use talia_server::launcher;
 use talia_server::logfile::LogFile;
 use talia_server::login_path;
 use talia_server::options::{Command, Options, Surroundings, USAGE, parse};
@@ -84,6 +85,12 @@ fn start_log(options: &Options, version: &str) {
 }
 
 fn main() -> ExitCode {
+    // Before anything that takes time: a desktop app may be gone by then.
+    let launcher = launcher::at_start(
+        std::env::var(launcher::NOTED).ok().as_deref(),
+        std::process::id(),
+        std::os::unix::process::parent_id(),
+    );
     // `codex` runs this program for its tokens, in an environment of its own.
     let mut args = std::env::args_os().skip(1);
     match args.next() {
@@ -107,9 +114,13 @@ fn main() -> ExitCode {
         .skip(1)
         .map(|word| word.into_string().ok())
         .collect::<Option<Vec<_>>>()
-        && talia_cli::claims(&words)
     {
-        return talia_server::commands::run(&words);
+        if talia_cli::wants_wizard(&words) {
+            return talia_server::commands::wizard(&words);
+        }
+        if talia_cli::claims(&words) {
+            return talia_server::commands::run(&words);
+        }
     }
     // Before anything else reads the environment.
     if let Err(error) =
@@ -175,14 +186,21 @@ fn main() -> ExitCode {
     }
     // Before anything looks for a program: the program runs again with what the
     // login shell adds to `PATH`.
-    let read = tracing::subscriber::with_default(
-        log(options.log_level, None, None, false),
-        login_path::take_up,
-    );
+    let read = tracing::subscriber::with_default(log(options.log_level, None, None, false), || {
+        login_path::take_up(|again| {
+            launcher::hand_to(again, launcher);
+            match &options.envelope {
+                Some(line) => line.hand_to(again),
+                None => Ok(()),
+            }
+        })
+    });
     // After the last time the program runs again, which would inherit it as if
     // it had been started with it, and before it starts any other.
     let open_files = descriptors::raise(DESCRIPTORS);
     start_log(&options, &version);
+    // As Node does: the certificates are those of the start.
+    talia_tls::load();
     if let Some(open_files) = open_files {
         tracing::info!("up to {open_files} files and connections may be open");
     }
@@ -199,7 +217,7 @@ fn main() -> ExitCode {
             return ExitCode::from(1);
         }
     };
-    let code = runtime.block_on(serve(options));
+    let code = runtime.block_on(serve(options, launcher));
     // What still blocks a thread now has nothing left to finish.
     runtime.shutdown_background();
     code
@@ -253,7 +271,8 @@ fn run_import(import: talia_import::Import) -> ExitCode {
     }
 }
 
-async fn serve(options: Options) -> ExitCode {
+/// `launcher` is the parent's id at start.
+async fn serve(options: Options, launcher: u32) -> ExitCode {
     let interrupted = Arc::new(AtomicBool::new(false));
     // A closed terminal or a lost SSH connection hangs up: that stops the
     // server as orderly as asking it to.
@@ -269,13 +288,26 @@ async fn serve(options: Options) -> ExitCode {
         }
     };
     let (stop, stopped) = tokio::sync::oneshot::channel();
+    let watch_parent = options.watch_parent;
     tokio::spawn({
         let interrupted = Arc::clone(&interrupted);
         async move {
+            let clock = SystemClock::new();
             tokio::select! {
                 _ = terminate.recv() => {}
                 _ = hangup.recv() => {}
                 _ = interrupt.recv() => interrupted.store(true, Ordering::Relaxed),
+                () = launcher::gone(&clock, launcher, std::os::unix::process::parent_id),
+                    if watch_parent =>
+                {
+                    tracing::warn!("the desktop app is gone: stopping");
+                    let grace = clock.sleep(launcher::GRACE);
+                    tokio::spawn(async {
+                        grace.await;
+                        tracing::warn!("stopping took too long after the app had gone");
+                        std::process::exit(1);
+                    });
+                }
             }
             let _ = stop.send(());
             // Whoever asks twice does not want to wait.
