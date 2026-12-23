@@ -235,7 +235,7 @@ const play = (scenario, dir, steps, outcome, state) =>
       modelSelection: selection(scenario.selection),
       runtimePolicy: policy(scenario.policy),
       promptSuggestions: Effect.succeed(scenario.suggestions === true),
-      backgroundCompaction: Effect.succeed(false),
+      backgroundCompaction: Effect.succeed(scenario.backgroundCompaction === true),
     });
     const opened = yield* Effect.result(harness.ensureThread({ title: scenario.title }));
     if (Result.isFailure(opened)) {
@@ -257,24 +257,53 @@ const play = (scenario, dir, steps, outcome, state) =>
           const used = event.providerThread?.nativeMetadata?.claudeAttachmentBudget;
           const notes = event.providerThread?.nativeMetadata?.claudeDeliveredAppContext;
           if (!scenario.budgets || !used) return [];
-          const paths = (scenario.pathsInBudget ?? 0) * dir.length;
+          const counted = [scenario.pathsInBudget ?? 0].flat();
+          const paths = (counted[outcome.length] ?? counted[0]) * dir.length;
           return [{ ...used, bytesUsed: Math.max(0, used.bytesUsed - paths), notes }];
         });
         const usage = events.flatMap((event) => event.providerTurn?.turnTokenUsage ?? []);
+        const commands = events.flatMap(({ turnItem: item }) =>
+          scenario.commands && item?.type === "command_execution"
+            ? [{ status: item.status, input: item.input, output: item.output, exitCode: item.exitCode }]
+            : [],
+        );
         outcome.push({
           events: settled(events.map(summary)),
           ...error,
           ...(cards.length > 0 && { cards }),
           ...(usage.length > 0 && { usage }),
           ...(budgets.length > 0 && { budgets }),
+          ...(commands.length > 0 && { commands }),
           ...(offer && { offer }),
           ...(result?.success?.providerThread && rolledBack(result.success.providerThread)),
           ...(result?.success?.copy && { copied: messagesOf(result.success.copy) }),
+          ...(result?.success && "prepared" in result.success && { prepared: result.success.prepared }),
+          ...(result?.success && "applied" in result.success && taken(result.success.applied)),
+          ...(scenario.backgroundCompaction && { copies: copies() }),
         });
         state.seen = seen;
-        state.thread = thread.currentProviderThread();
+        // A session that opens later resumes what a copy was applied to.
+        state.thread = result?.success?.applied ?? thread.currentProviderThread();
         state.before.push(...events);
       });
+    const projectFolder = () =>
+      path.join(dir, "home/.claude/projects", path.join(dir, "work").replace(/[^a-zA-Z0-9]/g, "-"));
+    /** How many transcripts there are. */
+    const copies = () =>
+      fs.existsSync(projectFolder())
+        ? fs.readdirSync(projectFolder()).filter((name) => name.endsWith(".jsonl")).length
+        : 0;
+    /** What an apply answered, and what the copy holds then. */
+    const taken = (applied) => ({
+      applied: timeless(applied),
+      rows: timeless(
+        fs
+          .readFileSync(path.join(projectFolder(), `${state.prepared.nativeThreadId}.jsonl`), "utf8")
+          .trim()
+          .split("\n")
+          .map((row) => JSON.parse(row)),
+      ),
+    });
     /** How many messages the transcript of a copy has. */
     const messagesOf = ({ nativeThreadRef }) => {
       const project = path.join(dir, "work").replace(/[^a-zA-Z0-9]/g, "-");
@@ -347,6 +376,11 @@ const play = (scenario, dir, steps, outcome, state) =>
       return Effect.ensuring(copied, Effect.sync(() => void (copying = undefined)));
     };
     const act = (step) => {
+      // What a terminal's `claude --resume` left in the session meanwhile.
+      if (step.transcript) {
+        const { nativeId } = thread.currentProviderThread().nativeThreadRef;
+        return Effect.sync(() => transcript(dir, nativeId, step.transcript));
+      }
       if (step.fork) return fork(step.fork);
       if (step.rollback) return rollback(step.rollback);
       if (step.interrupt) {
@@ -359,6 +393,31 @@ const play = (scenario, dir, steps, outcome, state) =>
         });
       }
       const providerThread = thread.currentProviderThread();
+      if (step.prepare) {
+        const { transcript: entries, select } = step.prepare;
+        if (entries) transcript(dir, providerThread.nativeThreadRef.nativeId, entries);
+        const modelSelection = selection(select ?? scenario.selection);
+        return live.prepareCompaction({ providerThread, modelSelection }).pipe(
+          Effect.scoped,
+          Effect.map((prepared) => {
+            state.prepared = prepared;
+            return { prepared };
+          }),
+        );
+      }
+      // A scenario that expects a copy and got none would show nothing below.
+      if ((step.apply || step.discard) && !state.prepared) throw new Error("nothing was prepared");
+      if (step.apply) {
+        const { transcript: entries } = step.apply;
+        if (entries) transcript(dir, providerThread.nativeThreadRef.nativeId, entries);
+        return Effect.map(
+          live.applyPreparedCompaction({ providerThread, prepared: state.prepared }),
+          (applied) => ({ applied }),
+        );
+      }
+      if (step.discard) {
+        return Effect.as(live.discardPreparedCompaction(state.prepared), {});
+      }
       if (step.select) {
         const modelSelection = selection(step.select);
         return live.applyModelSelection({ providerThread, modelSelection });

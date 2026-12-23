@@ -1,9 +1,11 @@
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use async_trait::async_trait;
 use futures_util::stream::BoxStream;
 use serde_json::{Map, Value};
+use tokio::sync::watch;
 
 use crate::lifecycle::HookError;
 use crate::rpc::{ClientSession, RpcError};
@@ -145,4 +147,19 @@ impl EnvironmentCapabilities {
 #[async_trait]
 pub trait WelcomeTargets: Send + Sync {
     async fn targets(&self) -> Map<String, Value>;
+}
+
+/// The usage limit sources of the settings (`usage/UsageLimitSources.ts`), for
+/// the methods of other features. `talia-limit-sources` provides it.
+#[async_trait]
+pub trait LimitSources: Send + Sync {
+    /// Reads every source again.
+    async fn refresh(&self);
+
+    /// The drivers the sources read limits of, and `*` once a hub that could
+    /// not be read may route any of them.
+    fn drivers(&self) -> watch::Receiver<BTreeSet<String>>;
+
+    /// `provider.consumeResetCredit` with a `sourceId`.
+    async fn consume_reset_credit(&self, payload: Value) -> Result<Value, RpcError>;
 }

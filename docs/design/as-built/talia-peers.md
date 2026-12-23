@@ -9,6 +9,7 @@ machines that hand work both ways have two links.
 - **Making links** (`links/`): `peerLinks.list`, `names`, `link`, `unlink`,
   `pairClient`, `pairLink`. The table is upstream's `peer_environment_links`; the
   token is `secrets/peer-link-<32 hex>.bin`, mode 600.
+  `PeerLinks::outside_a_server` is the same for `talia environment link|list|unlink`.
 - **Letting one in** (`accept/`), a link or an agent from outside: the two
   `/.well-known/oauth-*` documents, `GET /oauth/mcp/authorize` (on to the app's
   `/connect-agent`), `POST /oauth/mcp/register`, `approval`, `decision`, `token`,
