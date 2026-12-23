@@ -19,6 +19,7 @@ pub mod browser;
 pub mod browser_draw;
 pub mod browser_extras;
 pub mod browser_float;
+pub mod browser_record;
 mod calls;
 pub mod carry;
 pub mod changes;
@@ -71,6 +72,7 @@ pub mod navigate;
 pub mod notices;
 pub mod offline;
 pub(crate) mod one_list;
+pub mod outbox;
 pub mod outside;
 pub mod pages;
 pub mod palette;
@@ -414,6 +416,7 @@ pub struct Main {
     pub ways: ways::State,
     pub glance: glance::State,
     pub tidy: tidy::State,
+    pub(crate) outbox: outbox::Outbox,
     pub thread_menu: thread_menu::State,
     pub archive: archive::State,
     pub tabs: tabs::State,
@@ -795,6 +798,7 @@ impl App {
         let reading = self.store.read_aloud();
         main.read_aloud = read_aloud::State::of(self.speaker.clone(), self.waker.clone(), reading);
         main.keep_unsent_of(&self.store, &environment_id, restore);
+        main.load_outbox(&self.store, &environment_id, self.clock);
         main.watch_config();
         main.watch_clones();
         main.window_is(!self.away, self.time());
@@ -888,12 +892,14 @@ impl App {
                 .min()
         });
         let pages = main.of_all_panes(|main| main.browser_due());
+        let recordings = main.recordings_due();
         let git = main.git_changes_at(self.now);
         let tasks = main.scheduled_changes_at(self.now);
         let banners = main.of_panes(|main| main.banners_due(self.now));
         let note = main.dictation_changes_at();
         { ages.into_iter().chain(git).chain(tasks) }
             .chain(panes.into_iter().chain(pages).flatten())
+            .chain(recordings)
             .chain(main.side_advance_at())
             .chain(banners.into_iter().flatten())
             .chain(main.offline_changes_at(self.now))
@@ -1120,6 +1126,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
             // A file's page follows what was written, read or closed since.
             main.sync_file_page();
         });
+        changed |= main.tick_recordings(now);
     }
     changed |= app.follow_drops();
     app.reveal_across();
@@ -1360,6 +1367,7 @@ impl Main {
             ways: ways::State::default(),
             glance: glance::State::default(),
             tidy: tidy::State::default(),
+            outbox: outbox::Outbox::default(),
             thread_menu: thread_menu::State::default(),
             archive: archive::State::default(),
             tabs: tabs::State::default(),
@@ -1524,6 +1532,7 @@ impl Main {
         }
         let was = matches!(self.view.connection, Connection::Connected { .. });
         let before = std::mem::replace(&mut self.view, view).shell;
+        self.outbox_heard();
         self.settle_unanswered();
         self.field.settle(&self.view.shell);
         if !matches!(self.view.connection, Connection::Connected { .. }) {

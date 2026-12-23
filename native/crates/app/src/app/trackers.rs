@@ -16,6 +16,8 @@ use super::notices::Notice;
 use super::providers::{SourceAt, SourceDraft};
 use super::settings::Page;
 
+mod rules;
+
 const UNREADABLE: &str = "The server's answer could not be read.";
 
 /// The row whose form is open.
@@ -144,6 +146,12 @@ pub struct State {
     sending: Vec<(u64, String)>,
     /// A change was answered and the list from after it is not in: what is shown may be old.
     stale: bool,
+    /// The list of the account rules or of a project's scopes that is open.
+    chooser: Option<String>,
+    /// The settings may miss a change: the account rules wait for them.
+    unread: bool,
+    /// The newest asking for them.
+    reading: u64,
 }
 
 impl Main {
@@ -155,6 +163,7 @@ impl Main {
         }
         self.trackers.shown = shown;
         // What was typed or asked goes with the page.
+        self.trackers.chooser = None;
         self.trackers.form = None;
         self.trackers.asked = None;
         self.trackers.may_write = None;
@@ -163,6 +172,9 @@ impl Main {
             self.check_may_write_trackers();
             self.scan_tools();
             self.read_accounts();
+            if self.trackers.unread {
+                self.read_settings_again();
+            }
         }
     }
 
@@ -263,6 +275,7 @@ impl Main {
 
     /// Opens the form of `target`, or closes it when it is the open one.
     pub fn toggle_tracker_form(&mut self, target: Target) {
+        self.trackers.chooser = None;
         if self
             .trackers
             .form
@@ -399,6 +412,9 @@ impl Main {
             .as_ref()
             .is_some_and(|form| !matches!(form.of, Target::Host(_)));
         if self.forget_asked().is_some() || self.locked(account).is_some() {
+            return;
+        }
+        if self.form_managed().is_some() {
             return;
         }
         let adds = self.adds_accounts();
@@ -666,11 +682,15 @@ impl Main {
     /// The connection is back: what the page shows is asked for again.
     pub(super) fn trackers_reconnected(&mut self) {
         self.each_pane(|main| main.links.forget_trackers());
+        // Changes may have been made while the connection was down.
+        self.trackers.stale = true;
+        self.trackers.unread = true;
         if self.trackers.shown {
             // The session may be another one by now.
             self.check_may_write_trackers();
             self.scan_anew();
             self.read_accounts();
+            self.read_settings_again();
         }
     }
 
@@ -831,10 +851,27 @@ impl Main {
     }
 
     pub fn ask_forget(&mut self, removal: Removal) {
-        if self.locked(removal.is_account()).is_some() {
+        if self.locked(removal.is_account()).is_some() || self.removal_managed(&removal).is_some() {
             return;
         }
         self.trackers.asked = Some(removal);
+    }
+
+    /// Why the policy keeps what the open form of a host would save.
+    #[must_use]
+    pub fn form_managed(&self) -> Option<String> {
+        match &self.trackers.form.as_ref()?.of {
+            Target::Host(kind) => self.hosts_managed(kind),
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub fn removal_managed(&self, removal: &Removal) -> Option<String> {
+        match removal {
+            Removal::Token { kind, .. } | Removal::Fields { kind, .. } => self.hosts_managed(kind),
+            Removal::Account { .. } => None,
+        }
     }
 
     /// The open question, while what it names is still there.
@@ -852,6 +889,7 @@ impl Main {
     pub fn answer_forget(&mut self, about: &Removal, yes: bool) {
         if self.trackers.asked.as_ref() != Some(about)
             || (yes && self.locked(about.is_account()).is_some())
+            || (yes && self.removal_managed(about).is_some())
         {
             return;
         }
