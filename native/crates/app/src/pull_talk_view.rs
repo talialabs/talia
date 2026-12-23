@@ -320,6 +320,7 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
              reviews."
                     .to_owned(),
             )
+            .key("pull-advisory")
         });
     let send = Button::new(if busy {
         "Submitting..."
@@ -339,6 +340,6 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
             .children(choices)
             .child(field)
             .children(advisory)
-            .child(row().child(send)),
+            .child(row().key("pull-sending").child(send)),
     )
 }

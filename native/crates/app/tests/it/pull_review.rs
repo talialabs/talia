@@ -141,8 +141,18 @@ fn the_list_is_narrowed_to_one_forge_and_the_others_stay_offered() {
     assert_eq!(list.last().expect("a list").get("host"), None);
 }
 
-fn typed(runtime: &mut Runtime<App>, key: &str, words: &str) {
+/// Turns the panel until this control is in the window, and presses it.
+fn reach(runtime: &mut Runtime<App>, key: &str) {
+    let found = runtime.find(key).unwrap_or_else(|| panic!("no {key}"));
+    if !(100.0..750.0).contains(&found.1) {
+        runtime.wheel(1100.0, 450.0, 450.0 - found.1);
+        settle(runtime);
+    }
     press(runtime, key);
+}
+
+fn typed(runtime: &mut Runtime<App>, key: &str, words: &str) {
+    reach(runtime, key);
     enter(runtime, words);
     settle(runtime);
 }
@@ -164,9 +174,9 @@ fn lost() -> Refusal {
 #[test]
 fn an_approval_names_the_head_on_screen_and_goes_once() {
     let mut runtime = scene("pull-talk");
-    press(&mut runtime, "pull-mode:approve");
-    press(&mut runtime, "pull-send");
-    press(&mut runtime, "pull-send");
+    reach(&mut runtime, "pull-mode:approve");
+    reach(&mut runtime, "pull-send");
+    reach(&mut runtime, "pull-send");
     assert_eq!(
         asked(&runtime, "pullRequests.submitReview"),
         [
@@ -186,7 +196,7 @@ fn an_approval_names_the_head_on_screen_and_goes_once() {
 fn words_stay_after_a_lost_answer_and_leave_once_the_host_has_them() {
     let mut runtime = scene("pull-talk");
     typed(&mut runtime, "pull-draft", "Looks right");
-    press(&mut runtime, "pull-send");
+    reach(&mut runtime, "pull-send");
     let sent = asked(&runtime, "pullRequests.comment");
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0]["body"], "Looks right");
@@ -197,7 +207,7 @@ fn words_stay_after_a_lost_answer_and_leave_once_the_host_has_them() {
     );
     assert_eq!(main_of(&runtime).pull_draft().text, "Looks right");
     read_again(&mut runtime);
-    press(&mut runtime, "pull-send");
+    reach(&mut runtime, "pull-send");
     answered(&mut runtime, "pullRequests.comment", Ok(Value::Null));
     assert_eq!(main_of(&runtime).pull_draft().text, "");
 }
@@ -205,22 +215,22 @@ fn words_stay_after_a_lost_answer_and_leave_once_the_host_has_them() {
 #[test]
 fn a_thread_is_answered_and_resolved() {
     let mut runtime = scene("pull-talk");
-    press(&mut runtime, "pull-reply:t1");
+    reach(&mut runtime, "pull-reply:t1");
     typed(&mut runtime, "pull-reply", "It is checked first.");
-    press(&mut runtime, "pull-reply-send");
+    reach(&mut runtime, "pull-reply-send");
     let sent = asked(&runtime, "pullRequests.replyToThread");
     assert_eq!(sent[0]["threadId"], "t1");
     assert_eq!(sent[0]["body"], "It is checked first.");
     answered(&mut runtime, "pullRequests.replyToThread", Ok(Value::Null));
     assert!(runtime.find("pull-reply").is_none());
     read_again(&mut runtime);
-    press(&mut runtime, "pull-resolve:t1");
+    reach(&mut runtime, "pull-resolve:t1");
     let sent = asked(&runtime, "pullRequests.setThreadResolution");
     assert_eq!(sent[0]["resolved"], true);
     // The resolved one is folded, and can be opened and unresolved.
     assert!(runtime.find("pull-resolve:t2").is_none());
-    press(&mut runtime, "pull-unfold:t2");
-    press(&mut runtime, "pull-resolve:t2");
+    reach(&mut runtime, "pull-unfold:t2");
+    reach(&mut runtime, "pull-resolve:t2");
     let sent = asked(&runtime, "pullRequests.setThreadResolution");
     assert_eq!(sent.last().expect("sent")["resolved"], false);
 }
@@ -228,7 +238,7 @@ fn a_thread_is_answered_and_resolved() {
 #[test]
 fn a_reaction_shows_at_once_and_is_taken_back_when_refused() {
     let mut runtime = scene("pull-talk");
-    press(&mut runtime, "reaction::rocket");
+    reach(&mut runtime, "reaction::rocket");
     let sent = asked(&runtime, "pullRequests.setReaction");
     assert_eq!(sent[0]["content"], "rocket");
     assert_eq!(sent[0]["reacted"], false);
