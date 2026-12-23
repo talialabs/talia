@@ -444,6 +444,8 @@ fn the_panel_changes_a_real_page_and_cancel_gives_it_back() {
     assert_eq!(swatch(&runtime, Field::TextColor), "#0000ff");
 
     // Cancel gives the page back exactly as it was.
+    // The panel's buttons take no press just after it came.
+    crate::browser_pick::once_live(&mut runtime);
     runtime.click("browser-mark-cancel");
     until(&mut runtime, "the card as it was", |_| {
         card(&said).as_ref() == Some(&before)
@@ -451,6 +453,7 @@ fn the_panel_changes_a_real_page_and_cancel_gives_it_back() {
 
     // What is sent names each change, and the page is given back.
     change(&mut runtime);
+    crate::browser_pick::once_live(&mut runtime);
     runtime.click("browser-mark-add");
     until(&mut runtime, "the card as it was", |runtime| {
         runtime.find("browser-mark-add").is_none() && card(&said).as_ref() == Some(&before)

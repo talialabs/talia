@@ -120,7 +120,7 @@ pub fn page(app: &mut App, dark: bool) {
 }
 
 /// The watched socket is open, the page is the user's, and a picture of it has come.
-pub(crate) fn painted(main: &mut Main) {
+pub fn painted(main: &mut Main) {
     connected(main);
     let viewport = json!({"type": "viewport", "width": PAGE.0, "height": PAGE.1});
     seen(main, Seen::Said(viewport));
