@@ -381,6 +381,11 @@ fn a_theme_is_made_in_the_editor_from_two_colours() {
     };
     click(&mut runtime, "theme-new");
     assert_eq!(save_words(&runtime).as_deref(), Some("Create theme"));
+    let asks = |runtime: &Runtime<App>, words: &str| {
+        let mut fields = runtime.accessibility_tree().nodes.into_iter();
+        fields.any(|(_, node)| node.placeholder() == Some(words))
+    };
+    assert!(asks(&runtime, "e.g. Rosewood"));
     write(&mut runtime, "theme-name", "plum");
     click(&mut runtime, "theme-mode-dark");
     assert_eq!(save_words(&runtime).as_deref(), Some("Add dark palette"));
@@ -388,6 +393,7 @@ fn a_theme_is_made_in_the_editor_from_two_colours() {
     // An edit that is given up leaves the theme as it was.
     click(&mut runtime, "theme-edit-plum");
     assert_eq!(save_words(&runtime).as_deref(), Some("Save changes"));
+    assert!(asks(&runtime, "Theme name"));
     write(&mut runtime, "theme-color-light-canvas", "#000000");
     click(&mut runtime, "theme-editor-close");
     assert_eq!(

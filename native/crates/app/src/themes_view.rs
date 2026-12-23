@@ -658,7 +658,11 @@ pub(crate) fn editor(app: &App, dark: bool, height: f32) -> Option<El> {
     };
     let name = TextInput::new(&editor.name)
         .label("Theme name")
-        .placeholder("My theme")
+        .placeholder(if editor.editing.is_some() {
+            "Theme name"
+        } else {
+            "e.g. Rosewood"
+        })
         .width(None)
         .autofocus()
         .on_edit(name_field)
