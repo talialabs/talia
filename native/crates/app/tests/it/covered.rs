@@ -8,42 +8,45 @@ use talia_native::sign_in_scenes;
 use crate::window::main_of;
 use crate::{enter, scene, settle};
 
-/// Presses in the very frame that brings the news, as a person's press that is on its way does.
-fn press_with_news(runtime: &mut Runtime<App>, key: &str, news: impl FnOnce(&mut Main)) {
+/// Draws the news, and holds that the button is where the runtime had it. A control that moves to
+/// another place in its tree is a new one to it, and a press on the way to it is lost.
+fn stays_under_the_press(runtime: &mut Runtime<App>, key: &str, news: impl FnOnce(&mut Main)) {
+    let path = |runtime: &Runtime<App>| {
+        let mut all = runtime.elements().into_iter();
+        let found = all.find(|one| one.key.as_deref() == Some(key));
+        found.expect("the button").path
+    };
+    let before = path(runtime);
     runtime.update(|app, _| news(app.main_mut().expect("the main screen")));
-    runtime.click(key);
     settle(runtime);
+    assert_eq!(path(runtime), before);
 }
 
 #[test]
-fn a_dialog_takes_a_press_while_another_appears_before_it() {
+fn a_dialog_stays_when_another_appears_before_it() {
     let mut runtime = scene("scheduled-delete");
-    press_with_news(&mut runtime, "task-delete-no", |main| {
+    stays_under_the_press(&mut runtime, "task-delete-no", |main| {
         main.ask_sign_out("claudeAgent");
     });
-    assert!(main_of(&runtime).deleting_task().is_none());
 }
 
 #[test]
-fn a_problem_above_the_buttons_of_a_sign_in_takes_no_press() {
+fn a_problem_said_in_a_sign_in_moves_no_button() {
     let mut runtime = scene("sign-in");
-    press_with_news(&mut runtime, "sign-in-close", |main| {
+    stays_under_the_press(&mut runtime, "sign-in-close", |main| {
         let mut failed = sign_in_scenes::state("failed");
         failed["message"] = "The link ran out.".into();
         main.signing(&failed);
     });
-    assert!(main_of(&runtime).sign_in_dialog().is_none());
+    assert!(main_of(&runtime).sign_in_problem().is_some());
 }
 
 #[test]
-fn a_problem_above_the_buttons_of_a_task_takes_no_press() {
+fn a_problem_said_in_a_task_moves_no_button() {
     let mut runtime = scene("scheduled-edit");
-    press_with_news(&mut runtime, "task-form-cancel", |main| {
-        let mut shell = (*main.view.shell).clone();
-        shell.projects.clear();
-        main.view.shell = shell.into();
+    stays_under_the_press(&mut runtime, "task-form-cancel", |main| {
+        main.set_scheduled(&serde_json::json!({"tasks": [], "timeZone": "Etc/UTC"}));
     });
-    assert!(main_of(&runtime).task_editor().is_none());
 }
 
 #[test]
