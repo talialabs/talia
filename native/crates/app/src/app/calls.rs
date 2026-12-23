@@ -27,6 +27,8 @@ type Then = Box<dyn FnOnce(&mut Main, Result<Value, Refusal>)>;
 type Hear = Box<dyn FnMut(&mut Main, News)>;
 type Got = Box<dyn FnOnce(&mut Main, Result<File, Refusal>)>;
 type Known = Box<dyn FnOnce(&mut Main, Option<Value>)>;
+/// What runs over the next connection, in the pane it was put off in.
+type Later = (PaneId, fn(&mut Main));
 
 #[derive(Default)]
 pub(super) struct Waiting {
@@ -38,7 +40,7 @@ pub(super) struct Waiting {
     /// Who waits for the one question about the session that is under way.
     session: Vec<(Asker, Known)>,
     /// What is done over the next connection, for what is not asked again over this one.
-    reconnect: Vec<(PaneId, fn(&mut Main))>,
+    reconnect: Vec<Later>,
     ids: u64,
 }
 
