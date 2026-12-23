@@ -151,6 +151,22 @@ on the right (where the thread runs, its changed lines, the filled context).
 - The comparison reads no fill from the web for some elements (the approval
   card, for one): sample the picture there.
 
+## What runs beside a thread
+
+`client/src/background.rs` has what the web app derives from the thread and
+says of it; `app/src/background_view.rs` draws the lines over the message field
+with their details and the one Stop (`thread.stop`; there is no stop for one
+task).
+
+- The sidebar's row names the tasks only when no run is live; while one is, they
+  are derived from the thread's turn items, as the web app does it.
+- A backgrounded Claude command's item is "completed", so it prints nothing
+  here. Live output was tried with a stand-in scene only.
+- Several ending at once reach the web app's pattern as one, and read
+  `Background task finished: X" and monitor "Y`. Upstream does the same.
+- Missing: "Force stop" for an agent that does not answer Stop, opening a
+  subagent from the details, and the fetched output of an ended one.
+
 ## Threads in the list
 
 `app/src/app/threads.rs` and `threads/`, `client/src/threads/`,
@@ -159,10 +175,22 @@ on the right (where the thread runs, its changed lines, the filled context).
 - A new thread is launched with its first message
   (`orchestration.launchThread`), in the project's folder or a new worktree,
   whose setup is shown above the answer.
-- Right-click on a row: pin, settle, mark unread, rename, archive, delete.
+- Right-click on a row, or the Menu key on one: pin, snooze or wake, settle,
+  mark unread, rename, regenerate title, copy link, copy other (thread id,
+  branch, path), archive, delete. On the pointer's arrival a row has buttons:
+  "Snooze thread" and "Settle" on a card, "Un-settle thread" and "Wake thread
+  now" on a shelf.
+- Snoozed threads have a shelf; the window wakes them when their time comes,
+  which the server does not tell. "Custom…" takes a length, or a day and a time
+  typed as `YYYY-MM-DD` and `HH:MM` (the web app has a calendar).
+- "Copy link" copies `{server}/threads/{environment}/{thread}`, the form the web
+  app takes back as a link to the thread; the web app copies the same path under
+  its hosted address.
+- A thread whose subagent or side chat asks is not held by its snooze and
+  cannot be snoozed, for as long as it asks (`threadRaisedHandWhileSnoozed`).
 - Side chats, subagents and workflow steps are in no list
-  (`Section::Unlisted`), except while one waits for an approval or an answer:
-  the parent's row does not say it yet, as it does in the web app. A deletion
+  (`Section::Unlisted`), except a workflow's step while it waits for an approval
+  or an answer: for the others the parent's row says it. A deletion
   takes side chats and subagents along (`orchestration.getThreadFamily`, which
   does not name archived ones), and the question says so.
 - A worktree is removed only after its own question, and only if
@@ -171,8 +199,9 @@ on the right (where the thread runs, its changed lines, the filled context).
   until a double click would be over.
 - On the desktop, Return on a focused button does not press it unless it has
   `press_on_return`; the dialog's buttons do.
-- Not built: snooze, the hover button to settle, "Copy link" and the other
-  entries, the menu key.
+- Not built: the toast for a new title that fails later (only a refused command
+  is said), dismissing "Woke" from the clock button, the link to the settings of
+  the listed times, the menu's entries for groups, moving a thread and guests.
 
 ## Git, editors and pull requests
 
@@ -181,13 +210,14 @@ progress, recorded from the web's own code by `tests/upstream/commits.mjs`),
 `app/src/app/commits.rs` and `app/src/git_actions.rs` (the card's buttons, menu,
 commit dialog, default-branch question, list of editors), `…/pulls.rs` and
 `git_actions/pull.rs` (the card's pull request row and its page in the panel:
-reading only).
+reading and merging). The method that was chosen last is kept only while the
+app runs.
 
 - The web hides the card's git actions until they are switched on; the native
   app has no such switch and shows them.
 - Not built: publishing a repository, cancelling a push, keeping the preferred
-  editor across starts; merging, commenting and reviewing on a pull request,
-  its diff.
+  editor across starts, commenting and reviewing on a pull request, its diff,
+  auto-merge and stack merges.
 - Of several open links the web names the top of a stack; here the newest wins.
 
 ## Places: the message field's menus, attachments and projects

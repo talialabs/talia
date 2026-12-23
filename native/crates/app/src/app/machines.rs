@@ -227,7 +227,10 @@ impl App {
     /// What the servers that are not shown have said. True when the open list shows other words.
     pub(super) fn hear_parked(&mut self) -> bool {
         let mut changed = false;
+        let now = self.time();
         for (_, main) in &mut self.machines.parked {
+            // A merge that was confirmed there is not sent late either.
+            main.note_time(now);
             changed |= main.hear_while_away();
         }
         changed && self.machines.open

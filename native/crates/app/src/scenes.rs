@@ -28,6 +28,7 @@ use crate::app::right::Surface;
 use crate::app::settings::Page;
 use crate::app::usage::{Breakdown, Metric};
 use crate::app::{App, Main, Pairing, Screen, Server};
+use crate::background_scenes;
 use crate::browser_scenes;
 use crate::code_blocks_scenes;
 use crate::devices_scenes;
@@ -144,6 +145,7 @@ pub const ALL: &[(&str, Scene)] = &[
     ("issues-filter-labels", |app| {
         issues_scenes::filter_labels(app, false)
     }),
+    ("issues-views", |app| issues_scenes::views(app, false)),
     ("issue-labels", |app| issues_scenes::pick_labels(app, false)),
     ("issue-labels-dark", |app| {
         issues_scenes::pick_labels(app, true)
@@ -167,6 +169,13 @@ pub const ALL: &[(&str, Scene)] = &[
     ("limits-low-dark", |app| {
         settings_scenes::limits(app, true, 86)
     }),
+    ("background", |app| background_scenes::one(app, false)),
+    ("background-two", |app| background_scenes::two(app, false)),
+    ("background-open", |app| background_scenes::open(app, false)),
+    ("background-open-dark", |app| {
+        background_scenes::open(app, true)
+    }),
+    ("background-stopping", background_scenes::stopping),
     ("code", |app| code_blocks_scenes::code(app, false)),
     ("code-dark", |app| code_blocks_scenes::code(app, true)),
     ("code-unwrapped", |app| {
@@ -276,6 +285,14 @@ pub const ALL: &[(&str, Scene)] = &[
     ("new-thread-dark", |app| new_thread(app, true)),
     ("row-menu", |app| threads_scenes::row_menu(app, false)),
     ("row-menu-dark", |app| threads_scenes::row_menu(app, true)),
+    ("snooze", |app| threads_scenes::snooze(app, false)),
+    ("snooze-dark", |app| threads_scenes::snooze(app, true)),
+    ("custom-snooze", |app| {
+        threads_scenes::custom_snooze(app, false)
+    }),
+    ("custom-snooze-dark", |app| {
+        threads_scenes::custom_snooze(app, true);
+    }),
     ("delete-thread", |app| threads_scenes::delete(app, false)),
     ("delete-thread-dark", |app| {
         threads_scenes::delete(app, true)
@@ -593,6 +610,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
         problem: None,
         queued: Arc::default(),
         turns: Arc::default(),
+        work: Arc::default(),
         origins: Arc::default(),
     }
 }

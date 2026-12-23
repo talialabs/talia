@@ -49,8 +49,8 @@ impl EasHost {
     /// Each server signs in on its own, so one with no Expo credential answers
     /// for itself. Reading the credential is local; whether Expo accepts it is
     /// only known once a session starts.
-    fn availability(&self, platform: Platform) -> Availability {
-        let reason = match self.sessions.credential() {
+    async fn availability(&self, platform: Platform) -> Availability {
+        let reason = match self.sessions.credential().await {
             Ok(_) => None,
             Err(DeviceError::HostUnavailable { reason, .. }) => Some(reason),
             Err(error) => Some(error.message()),
@@ -119,10 +119,10 @@ impl DeviceOperations for Ops {
         let Some(session) = self.0.find(id) else {
             return Ok(());
         };
-        let credential = self
-            .0
-            .credential_to_stop()
-            .map_err(|error| operation_error("shutdown", defect(error.tag(), &error.message())))?;
+        let credential =
+            self.0.credential_to_stop().await.map_err(|error| {
+                operation_error("shutdown", defect(error.tag(), &error.message()))
+            })?;
         // A task of its own: a client that goes away does not give the stop up.
         let sessions = self.0.clone();
         let stopped =
@@ -293,14 +293,16 @@ impl DeviceHost for EasHost {
     }
 
     async fn summary(&self) -> HostSummary {
+        // One credential, so one read of it serves both platforms.
+        let mut platforms = Vec::new();
+        for platform in PLATFORMS {
+            platforms.push(self.availability(platform).await);
+        }
         HostSummary {
             id: self.sessions.id.clone(),
             label: self.sessions.label.clone(),
             kind: HostKind::Eas,
-            platforms: PLATFORMS
-                .iter()
-                .map(|&platform| self.availability(platform))
-                .collect(),
+            platforms,
             tools: None,
             tool_inspection_error: None,
             // Nothing to install: the hub and agent daemon run in each session.
@@ -310,7 +312,7 @@ impl DeviceHost for EasHost {
     }
 
     async fn platform_availability(&self, platform: Platform) -> Availability {
-        self.availability(platform)
+        self.availability(platform).await
     }
 
     /// Without a credential the host is still ready: opening a device then says
