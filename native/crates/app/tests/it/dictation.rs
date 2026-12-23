@@ -29,7 +29,7 @@ use crate::{FRAME, scene, scene_with, settle};
 
 /// How many recordings are open now, and how many there were.
 #[derive(Default, Clone)]
-struct Mic {
+pub(crate) struct Mic {
     open: Rc<Cell<u32>>,
     opened: Rc<Cell<u32>>,
     /// The input has gone away.
@@ -50,7 +50,7 @@ impl Drop for Guard {
 }
 
 impl Mic {
-    fn microphone(&self) -> Microphone {
+    pub(crate) fn microphone(&self) -> Microphone {
         let mic = self.clone();
         Rc::new(move |device, mut hear, _| {
             *mic.asked_for.borrow_mut() = device.map(str::to_owned);
