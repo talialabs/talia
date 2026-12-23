@@ -2,8 +2,11 @@
 //! Return, Escape, and where the keyboard goes then.
 
 use rune::{Key, KeyEvent, Mods, Runtime};
+use serde_json::json;
 use talia_native::app::App;
+use talia_native_client::{Action, Event};
 
+use crate::window::actions;
 use crate::{scene, settle};
 
 fn focused(runtime: &Runtime<App>) -> String {
@@ -96,6 +99,28 @@ fn work_in_is_chosen_with_the_keys() {
     in_the_field(&runtime);
 }
 
+/// The server answers the last request for the refs.
+fn refs_arrive(runtime: &mut Runtime<App>) {
+    let asked = actions(runtime)
+        .iter()
+        .rev()
+        .find_map(|action| match action {
+            Action::Call { number, call } if call.method == "vcs.listRefs" => Some(*number),
+            _ => None,
+        });
+    let number = asked.expect("the refs are asked for");
+    let answer = Ok(json!({"isRepo": true, "refs": [
+        {"name": "feat/fog-signal", "current": true},
+        {"name": "main", "isDefault": true},
+    ]}));
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            main.heard(Event::Answered { number, answer });
+        }
+    });
+    settle(runtime);
+}
+
 #[test]
 fn the_list_of_refs_that_a_shortcut_opens_takes_the_keys() {
     let mut runtime = scene("start-refs");
@@ -103,11 +128,17 @@ fn the_list_of_refs_that_a_shortcut_opens_takes_the_keys() {
     shortcut(&mut runtime, 'g');
     // The keyboard is in the field's own input.
     on(&runtime, "ref-search/value/input");
+    // The list asks for the refs anew.
+    refs_arrive(&mut runtime);
     // From the chosen ref to the one below it.
     stroke(&mut runtime, Key::Down);
     stroke(&mut runtime, Key::Enter);
     assert!(runtime.find("ref-search").is_none());
-    assert_eq!(label(&runtime, "base-branch"), "Base branch: From main");
+    // A worktree from the default branch starts from the server's copy of it.
+    assert_eq!(
+        label(&runtime, "base-branch"),
+        "Base branch: From main (remote)"
+    );
     in_the_field(&runtime);
 }
 
