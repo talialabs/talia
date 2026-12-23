@@ -246,6 +246,14 @@ impl Connection {
         ))
     }
 
+    /// Completes when Pi has ended and what carries its mark is killed.
+    pub fn gone(&self) -> impl Future<Output = ()> + Send + use<> {
+        let mut exit = self.exit.clone();
+        async move {
+            let _ = exit.wait_for(|exited| *exited).await;
+        }
+    }
+
     /// Writes one record.
     pub fn send(&self, record: &Value) -> Result<(), RpcError> {
         if let Some(down) = &self.shared.pending().down {

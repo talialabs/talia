@@ -4,75 +4,147 @@
   "flags": [
     [
       null,
-      false
+      false,
+      false,
+      null
     ],
     [
       "",
-      false
+      false,
+      false,
+      null
     ],
     [
       "home_widgets",
-      true
+      true,
+      false,
+      null
     ],
     [
       " home_widgets = on ",
-      true
+      true,
+      false,
+      null
     ],
     [
       "home_widgets=true",
-      true
+      true,
+      false,
+      null
     ],
     [
       "home_widgets=1",
-      true
+      true,
+      false,
+      null
     ],
     [
       "home_widgets=y",
-      true
+      true,
+      false,
+      null
     ],
     [
       "home_widgets=false",
-      false
+      false,
+      false,
+      null
     ],
     [
       "home_widgets=",
-      false
+      false,
+      false,
+      null
     ],
     [
       "home_widgets=maybe",
-      false
+      false,
+      false,
+      null
     ],
     [
       "home_widgets=ON",
-      false
+      false,
+      false,
+      null
     ],
     [
       "home_widgets=false,home_widgets",
-      true
+      true,
+      false,
+      null
     ],
     [
       "home_widgets,home_widgets=no",
-      false
+      false,
+      false,
+      null
     ],
     [
       "secret_providers,home_widgets",
-      true
+      true,
+      true,
+      null
     ],
     [
       "secret_providers=maybe,home_widgets",
-      false
+      false,
+      false,
+      null
     ],
     [
       "github_app_client_id=Iv23abc,home_widgets",
-      true
+      true,
+      false,
+      "Iv23abc"
     ],
     [
       "homeWidgets",
-      false
+      false,
+      false,
+      null
     ],
     [
       "other=maybe,home_widgets",
-      true
+      true,
+      false,
+      null
+    ],
+    [
+      "github_app_client_id=Iv23abc",
+      false,
+      false,
+      "Iv23abc"
+    ],
+    [
+      "github_app_client_id",
+      false,
+      false,
+      "true"
+    ],
+    [
+      "github_app_client_id=",
+      false,
+      false,
+      null
+    ],
+    [
+      "github_app_client_id=a,github_app_client_id= b ",
+      false,
+      false,
+      "b"
+    ],
+    [
+      "home_widgets=maybe,github_app_client_id=Iv23abc",
+      false,
+      false,
+      null
+    ],
+    [
+      "secret_providers,github_app_client_id=x=y",
+      false,
+      true,
+      "x=y"
     ]
   ],
   "environmentId": "environment-talia-mcp",
@@ -276,6 +348,141 @@
         "lastVisitedAt": null,
         "deletedAt": null
       }
+    },
+    {
+      "id": "seed:4",
+      "threadId": "t-linked",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "thread.created",
+      "payload": {
+        "createdBy": "user",
+        "creationSource": "web",
+        "id": "t-linked",
+        "projectId": "project:one",
+        "title": "Thread t-linked",
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "runtimeMode": "full-access",
+        "interactionMode": "default",
+        "branch": null,
+        "worktreePath": null,
+        "activeProviderThreadId": null,
+        "linkOrigin": {
+          "sessionId": "session-link",
+          "label": "Laptop",
+          "access": "approval-required"
+        },
+        "lineage": {
+          "parentThreadId": null,
+          "relationshipToParent": null,
+          "rootThreadId": "t-linked"
+        },
+        "forkedFrom": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": null,
+        "settledOverride": null,
+        "settledAt": null,
+        "lastVisitedAt": null,
+        "deletedAt": null
+      }
+    },
+    {
+      "id": "seed:5",
+      "threadId": "t-linked",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "run.created",
+      "payload": {
+        "id": "run:t-linked:1",
+        "threadId": "t-linked",
+        "ordinal": 1,
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "providerThreadId": null,
+        "userMessageId": "message:t-linked:1",
+        "rootNodeId": "node:t-linked:1",
+        "activeAttemptId": "attempt:t-linked:1",
+        "status": "running",
+        "requestedAt": "2026-01-01T00:00:00.000Z",
+        "startedAt": "2026-01-01T00:00:00.000Z",
+        "completedAt": null,
+        "checkpointId": null,
+        "contextHandoffId": null
+      }
+    },
+    {
+      "id": "seed:6",
+      "threadId": "t-adopted",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "thread.created",
+      "payload": {
+        "createdBy": "user",
+        "creationSource": "web",
+        "id": "t-adopted",
+        "projectId": "project:one",
+        "title": "Thread t-adopted",
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "runtimeMode": "full-access",
+        "interactionMode": "default",
+        "branch": null,
+        "worktreePath": null,
+        "activeProviderThreadId": null,
+        "linkOrigin": {
+          "sessionId": "session-link",
+          "label": "Laptop",
+          "access": "approval-required",
+          "adopted": true
+        },
+        "lineage": {
+          "parentThreadId": null,
+          "relationshipToParent": null,
+          "rootThreadId": "t-adopted"
+        },
+        "forkedFrom": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": null,
+        "settledOverride": null,
+        "settledAt": null,
+        "lastVisitedAt": null,
+        "deletedAt": null
+      }
+    },
+    {
+      "id": "seed:7",
+      "threadId": "t-adopted",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "run.created",
+      "payload": {
+        "id": "run:t-adopted:1",
+        "threadId": "t-adopted",
+        "ordinal": 1,
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "providerThreadId": null,
+        "userMessageId": "message:t-adopted:1",
+        "rootNodeId": "node:t-adopted:1",
+        "activeAttemptId": "attempt:t-adopted:1",
+        "status": "running",
+        "requestedAt": "2026-01-01T00:00:00.000Z",
+        "startedAt": "2026-01-01T00:00:00.000Z",
+        "completedAt": null,
+        "checkpointId": null,
+        "contextHandoffId": null
+      }
     }
   ],
   "calls": [
@@ -445,7 +652,7 @@
         "content": [
           {
             "type": "text",
-            "text": "{\"widget\":{\"id\":\"home-widget:$1\",\"title\":\"Build\",\"elements\":[{\"type\":\"text\",\"text\":\"42\",\"style\":\"metric\",\"tone\":\"success\"},{\"type\":\"gauge\",\"label\":\"Disk\",\"value\":0.5,\"valueText\":\"half\"},{\"type\":\"list\",\"items\":[{\"text\":\"Ship it\",\"detail\":\"today\",\"done\":false},{\"text\":\"Rest\"}],\"toggleable\":true},{\"type\":\"row\",\"items\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"button\",\"label\":\"Open\",\"action\":{\"type\":\"url\",\"url\":\"https://example.com/\"}}]},{\"type\":\"button\",\"label\":\"Again\",\"action\":{\"type\":\"prompt\",\"text\":\"Run the tests\"}},{\"type\":\"counter\",\"label\":\"Coffee\",\"value\":2,\"step\":1},{\"type\":\"button\",\"label\":\"Run\",\"action\":{\"type\":\"runTask\",\"scheduledTaskId\":\"task-1\"}}],\"threadId\":\"t-full\",\"createdAt\":\"2026-12-22T21:38:24.180Z\",\"updatedAt\":\"2026-12-22T21:38:24.180Z\"},\"placement\":\"Saved. On their phone, the user long-presses the Home Screen, adds the T3 Code widget, and picks this one by title. It updates when the T3 Code app syncs.\"}"
+            "text": "{\"widget\":{\"id\":\"home-widget:$1\",\"title\":\"Build\",\"elements\":[{\"type\":\"text\",\"text\":\"42\",\"style\":\"metric\",\"tone\":\"success\"},{\"type\":\"gauge\",\"label\":\"Disk\",\"value\":0.5,\"valueText\":\"half\"},{\"type\":\"list\",\"items\":[{\"text\":\"Ship it\",\"detail\":\"today\",\"done\":false},{\"text\":\"Rest\"}],\"toggleable\":true},{\"type\":\"row\",\"items\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"button\",\"label\":\"Open\",\"action\":{\"type\":\"url\",\"url\":\"https://example.com/\"}}]},{\"type\":\"button\",\"label\":\"Again\",\"action\":{\"type\":\"prompt\",\"text\":\"Run the tests\"}},{\"type\":\"counter\",\"label\":\"Coffee\",\"value\":2,\"step\":1},{\"type\":\"button\",\"label\":\"Run\",\"action\":{\"type\":\"runTask\",\"scheduledTaskId\":\"task-1\"}}],\"threadId\":\"t-full\",\"createdAt\":\"2026-12-22T23:33:31.051Z\",\"updatedAt\":\"2026-12-22T23:33:31.051Z\"},\"placement\":\"Saved. On their phone, the user long-presses the Home Screen, adds the T3 Code widget, and picks this one by title. It updates when the T3 Code app syncs.\"}"
           }
         ],
         "structuredContent": {
@@ -520,8 +727,8 @@
               }
             ],
             "threadId": "t-full",
-            "createdAt": "2026-12-22T21:38:24.180Z",
-            "updatedAt": "2026-12-22T21:38:24.180Z"
+            "createdAt": "2026-12-22T23:33:31.051Z",
+            "updatedAt": "2026-12-22T23:33:31.051Z"
           },
           "placement": "Saved. On their phone, the user long-presses the Home Screen, adds the T3 Code widget, and picks this one by title. It updates when the T3 Code app syncs."
         },
@@ -566,7 +773,7 @@
         "content": [
           {
             "type": "text",
-            "text": "{\"widget\":{\"id\":\"home-widget:$2\",\"title\":\"Second\",\"elements\":[{\"type\":\"text\",\"text\":\"Ready\"}],\"threadId\":\"t-full\",\"createdAt\":\"2026-12-22T21:38:24.220Z\",\"updatedAt\":\"2026-12-22T21:38:24.220Z\"},\"placement\":\"Saved. On their phone, the user long-presses the Home Screen, adds the T3 Code widget, and picks this one by title. It updates when the T3 Code app syncs.\"}"
+            "text": "{\"widget\":{\"id\":\"home-widget:$2\",\"title\":\"Second\",\"elements\":[{\"type\":\"text\",\"text\":\"Ready\"}],\"threadId\":\"t-full\",\"createdAt\":\"2026-12-22T23:33:31.098Z\",\"updatedAt\":\"2026-12-22T23:33:31.098Z\"},\"placement\":\"Saved. On their phone, the user long-presses the Home Screen, adds the T3 Code widget, and picks this one by title. It updates when the T3 Code app syncs.\"}"
           }
         ],
         "structuredContent": {
@@ -580,8 +787,8 @@
               }
             ],
             "threadId": "t-full",
-            "createdAt": "2026-12-22T21:38:24.220Z",
-            "updatedAt": "2026-12-22T21:38:24.220Z"
+            "createdAt": "2026-12-22T23:33:31.098Z",
+            "updatedAt": "2026-12-22T23:33:31.098Z"
           },
           "placement": "Saved. On their phone, the user long-presses the Home Screen, adds the T3 Code widget, and picks this one by title. It updates when the T3 Code app syncs."
         },
@@ -597,7 +804,7 @@
         "content": [
           {
             "type": "text",
-            "text": "{\"widgets\":[{\"id\":\"home-widget:$2\",\"title\":\"Second\",\"elements\":[{\"type\":\"text\",\"text\":\"Ready\"}],\"threadId\":\"t-full\",\"createdAt\":\"2026-12-22T21:38:24.220Z\",\"updatedAt\":\"2026-12-22T21:38:24.220Z\"},{\"id\":\"home-widget:$1\",\"title\":\"Build\",\"elements\":[{\"type\":\"text\",\"text\":\"42\",\"style\":\"metric\",\"tone\":\"success\"},{\"type\":\"gauge\",\"label\":\"Disk\",\"value\":0.5,\"valueText\":\"half\"},{\"type\":\"list\",\"items\":[{\"text\":\"Ship it\",\"detail\":\"today\",\"done\":false},{\"text\":\"Rest\"}],\"toggleable\":true},{\"type\":\"row\",\"items\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"button\",\"label\":\"Open\",\"action\":{\"type\":\"url\",\"url\":\"https://example.com/\"}}]},{\"type\":\"button\",\"label\":\"Again\",\"action\":{\"type\":\"prompt\",\"text\":\"Run the tests\"}},{\"type\":\"counter\",\"label\":\"Coffee\",\"value\":2,\"step\":1},{\"type\":\"button\",\"label\":\"Run\",\"action\":{\"type\":\"runTask\",\"scheduledTaskId\":\"task-1\"}}],\"threadId\":\"t-full\",\"createdAt\":\"2026-12-22T21:38:24.180Z\",\"updatedAt\":\"2026-12-22T21:38:24.180Z\"}]}"
+            "text": "{\"widgets\":[{\"id\":\"home-widget:$2\",\"title\":\"Second\",\"elements\":[{\"type\":\"text\",\"text\":\"Ready\"}],\"threadId\":\"t-full\",\"createdAt\":\"2026-12-22T23:33:31.098Z\",\"updatedAt\":\"2026-12-22T23:33:31.098Z\"},{\"id\":\"home-widget:$1\",\"title\":\"Build\",\"elements\":[{\"type\":\"text\",\"text\":\"42\",\"style\":\"metric\",\"tone\":\"success\"},{\"type\":\"gauge\",\"label\":\"Disk\",\"value\":0.5,\"valueText\":\"half\"},{\"type\":\"list\",\"items\":[{\"text\":\"Ship it\",\"detail\":\"today\",\"done\":false},{\"text\":\"Rest\"}],\"toggleable\":true},{\"type\":\"row\",\"items\":[{\"type\":\"text\",\"text\":\"a\"},{\"type\":\"button\",\"label\":\"Open\",\"action\":{\"type\":\"url\",\"url\":\"https://example.com/\"}}]},{\"type\":\"button\",\"label\":\"Again\",\"action\":{\"type\":\"prompt\",\"text\":\"Run the tests\"}},{\"type\":\"counter\",\"label\":\"Coffee\",\"value\":2,\"step\":1},{\"type\":\"button\",\"label\":\"Run\",\"action\":{\"type\":\"runTask\",\"scheduledTaskId\":\"task-1\"}}],\"threadId\":\"t-full\",\"createdAt\":\"2026-12-22T23:33:31.051Z\",\"updatedAt\":\"2026-12-22T23:33:31.051Z\"}]}"
           }
         ],
         "structuredContent": {
@@ -612,8 +819,8 @@
                 }
               ],
               "threadId": "t-full",
-              "createdAt": "2026-12-22T21:38:24.220Z",
-              "updatedAt": "2026-12-22T21:38:24.220Z"
+              "createdAt": "2026-12-22T23:33:31.098Z",
+              "updatedAt": "2026-12-22T23:33:31.098Z"
             },
             {
               "id": "home-widget:$1",
@@ -686,8 +893,8 @@
                 }
               ],
               "threadId": "t-full",
-              "createdAt": "2026-12-22T21:38:24.180Z",
-              "updatedAt": "2026-12-22T21:38:24.180Z"
+              "createdAt": "2026-12-22T23:33:31.051Z",
+              "updatedAt": "2026-12-22T23:33:31.051Z"
             }
           ]
         },
@@ -712,7 +919,7 @@
         "content": [
           {
             "type": "text",
-            "text": "{\"widget\":{\"id\":\"home-widget:$1\",\"title\":\"Build 2\",\"elements\":[{\"type\":\"text\",\"text\":\"Ready\"}],\"threadId\":\"t-full\",\"createdAt\":\"2026-12-22T21:38:24.180Z\",\"updatedAt\":\"2026-12-22T21:38:24.256Z\"},\"placement\":\"Saved. On their phone, the user long-presses the Home Screen, adds the T3 Code widget, and picks this one by title. It updates when the T3 Code app syncs.\"}"
+            "text": "{\"widget\":{\"id\":\"home-widget:$1\",\"title\":\"Build 2\",\"elements\":[{\"type\":\"text\",\"text\":\"Ready\"}],\"threadId\":\"t-full\",\"createdAt\":\"2026-12-22T23:33:31.051Z\",\"updatedAt\":\"2026-12-22T23:33:31.139Z\"},\"placement\":\"Saved. On their phone, the user long-presses the Home Screen, adds the T3 Code widget, and picks this one by title. It updates when the T3 Code app syncs.\"}"
           }
         ],
         "structuredContent": {
@@ -726,8 +933,8 @@
               }
             ],
             "threadId": "t-full",
-            "createdAt": "2026-12-22T21:38:24.180Z",
-            "updatedAt": "2026-12-22T21:38:24.256Z"
+            "createdAt": "2026-12-22T23:33:31.051Z",
+            "updatedAt": "2026-12-22T23:33:31.139Z"
           },
           "placement": "Saved. On their phone, the user long-presses the Home Screen, adds the T3 Code widget, and picks this one by title. It updates when the T3 Code app syncs."
         },
@@ -743,7 +950,7 @@
         "content": [
           {
             "type": "text",
-            "text": "{\"widgets\":[{\"id\":\"home-widget:$1\",\"title\":\"Build 2\",\"elements\":[{\"type\":\"text\",\"text\":\"Ready\"}],\"threadId\":\"t-full\",\"createdAt\":\"2026-12-22T21:38:24.180Z\",\"updatedAt\":\"2026-12-22T21:38:24.256Z\"},{\"id\":\"home-widget:$2\",\"title\":\"Second\",\"elements\":[{\"type\":\"text\",\"text\":\"Ready\"}],\"threadId\":\"t-full\",\"createdAt\":\"2026-12-22T21:38:24.220Z\",\"updatedAt\":\"2026-12-22T21:38:24.220Z\"}]}"
+            "text": "{\"widgets\":[{\"id\":\"home-widget:$1\",\"title\":\"Build 2\",\"elements\":[{\"type\":\"text\",\"text\":\"Ready\"}],\"threadId\":\"t-full\",\"createdAt\":\"2026-12-22T23:33:31.051Z\",\"updatedAt\":\"2026-12-22T23:33:31.139Z\"},{\"id\":\"home-widget:$2\",\"title\":\"Second\",\"elements\":[{\"type\":\"text\",\"text\":\"Ready\"}],\"threadId\":\"t-full\",\"createdAt\":\"2026-12-22T23:33:31.098Z\",\"updatedAt\":\"2026-12-22T23:33:31.098Z\"}]}"
           }
         ],
         "structuredContent": {
@@ -758,8 +965,8 @@
                 }
               ],
               "threadId": "t-full",
-              "createdAt": "2026-12-22T21:38:24.180Z",
-              "updatedAt": "2026-12-22T21:38:24.256Z"
+              "createdAt": "2026-12-22T23:33:31.051Z",
+              "updatedAt": "2026-12-22T23:33:31.139Z"
             },
             {
               "id": "home-widget:$2",
@@ -771,8 +978,8 @@
                 }
               ],
               "threadId": "t-full",
-              "createdAt": "2026-12-22T21:38:24.220Z",
-              "updatedAt": "2026-12-22T21:38:24.220Z"
+              "createdAt": "2026-12-22T23:33:31.098Z",
+              "updatedAt": "2026-12-22T23:33:31.098Z"
             }
           ]
         },
@@ -861,7 +1068,7 @@
         "content": [
           {
             "type": "text",
-            "text": "{\"widgets\":[{\"id\":\"home-widget:$1\",\"title\":\"Build 2\",\"elements\":[{\"type\":\"text\",\"text\":\"Ready\"}],\"threadId\":\"t-full\",\"createdAt\":\"2026-12-22T21:38:24.180Z\",\"updatedAt\":\"2026-12-22T21:38:24.256Z\"}]}"
+            "text": "{\"widgets\":[{\"id\":\"home-widget:$1\",\"title\":\"Build 2\",\"elements\":[{\"type\":\"text\",\"text\":\"Ready\"}],\"threadId\":\"t-full\",\"createdAt\":\"2026-12-22T23:33:31.051Z\",\"updatedAt\":\"2026-12-22T23:33:31.139Z\"}]}"
           }
         ],
         "structuredContent": {
@@ -876,8 +1083,8 @@
                 }
               ],
               "threadId": "t-full",
-              "createdAt": "2026-12-22T21:38:24.180Z",
-              "updatedAt": "2026-12-22T21:38:24.256Z"
+              "createdAt": "2026-12-22T23:33:31.051Z",
+              "updatedAt": "2026-12-22T23:33:31.139Z"
             }
           ]
         },
@@ -1125,7 +1332,7 @@
         "content": [
           {
             "type": "text",
-            "text": "{\"widget\":{\"id\":\"home-widget:$3\",\"title\":\"From a link\",\"elements\":[{\"type\":\"text\",\"text\":\"Ready\"}],\"createdAt\":\"2026-12-22T21:38:24.502Z\",\"updatedAt\":\"2026-12-22T21:38:24.502Z\"},\"placement\":\"Saved. On their phone, the user long-presses the Home Screen, adds the T3 Code widget, and picks this one by title. It updates when the T3 Code app syncs.\"}"
+            "text": "{\"widget\":{\"id\":\"home-widget:$3\",\"title\":\"From a link\",\"elements\":[{\"type\":\"text\",\"text\":\"Ready\"}],\"createdAt\":\"2026-12-22T23:33:31.374Z\",\"updatedAt\":\"2026-12-22T23:33:31.374Z\"},\"placement\":\"Saved. On their phone, the user long-presses the Home Screen, adds the T3 Code widget, and picks this one by title. It updates when the T3 Code app syncs.\"}"
           }
         ],
         "structuredContent": {
@@ -1138,8 +1345,8 @@
                 "text": "Ready"
               }
             ],
-            "createdAt": "2026-12-22T21:38:24.502Z",
-            "updatedAt": "2026-12-22T21:38:24.502Z"
+            "createdAt": "2026-12-22T23:33:31.374Z",
+            "updatedAt": "2026-12-22T23:33:31.374Z"
           },
           "placement": "Saved. On their phone, the user long-presses the Home Screen, adds the T3 Code widget, and picks this one by title. It updates when the T3 Code app syncs."
         },
@@ -1201,7 +1408,7 @@
         "content": [
           {
             "type": "text",
-            "text": "{\"widget\":{\"id\":\"home-widget:$1\",\"title\":\"Ask\",\"elements\":[{\"type\":\"button\",\"label\":\"Go\",\"action\":{\"type\":\"prompt\",\"text\":\"go\"}}],\"threadId\":\"t-full\",\"createdAt\":\"2026-12-22T21:38:24.180Z\",\"updatedAt\":\"2026-12-22T21:38:24.534Z\"},\"placement\":\"Saved. On their phone, the user long-presses the Home Screen, adds the T3 Code widget, and picks this one by title. It updates when the T3 Code app syncs.\"}"
+            "text": "{\"widget\":{\"id\":\"home-widget:$1\",\"title\":\"Ask\",\"elements\":[{\"type\":\"button\",\"label\":\"Go\",\"action\":{\"type\":\"prompt\",\"text\":\"go\"}}],\"threadId\":\"t-full\",\"createdAt\":\"2026-12-22T23:33:31.051Z\",\"updatedAt\":\"2026-12-22T23:33:31.405Z\"},\"placement\":\"Saved. On their phone, the user long-presses the Home Screen, adds the T3 Code widget, and picks this one by title. It updates when the T3 Code app syncs.\"}"
           }
         ],
         "structuredContent": {
@@ -1219,8 +1426,8 @@
               }
             ],
             "threadId": "t-full",
-            "createdAt": "2026-12-22T21:38:24.180Z",
-            "updatedAt": "2026-12-22T21:38:24.534Z"
+            "createdAt": "2026-12-22T23:33:31.051Z",
+            "updatedAt": "2026-12-22T23:33:31.405Z"
           },
           "placement": "Saved. On their phone, the user long-presses the Home Screen, adds the T3 Code widget, and picks this one by title. It updates when the T3 Code app syncs."
         },
@@ -1265,7 +1472,7 @@
         "content": [
           {
             "type": "text",
-            "text": "{\"widgets\":[{\"id\":\"home-widget:$1\",\"title\":\"Ask\",\"elements\":[{\"type\":\"button\",\"label\":\"Go\",\"action\":{\"type\":\"prompt\",\"text\":\"go\"}}],\"threadId\":\"t-full\",\"createdAt\":\"2026-12-22T21:38:24.180Z\",\"updatedAt\":\"2026-12-22T21:38:24.534Z\"},{\"id\":\"home-widget:$3\",\"title\":\"From a link\",\"elements\":[{\"type\":\"text\",\"text\":\"Ready\"}],\"createdAt\":\"2026-12-22T21:38:24.502Z\",\"updatedAt\":\"2026-12-22T21:38:24.502Z\"}]}"
+            "text": "{\"widgets\":[{\"id\":\"home-widget:$1\",\"title\":\"Ask\",\"elements\":[{\"type\":\"button\",\"label\":\"Go\",\"action\":{\"type\":\"prompt\",\"text\":\"go\"}}],\"threadId\":\"t-full\",\"createdAt\":\"2026-12-22T23:33:31.051Z\",\"updatedAt\":\"2026-12-22T23:33:31.405Z\"},{\"id\":\"home-widget:$3\",\"title\":\"From a link\",\"elements\":[{\"type\":\"text\",\"text\":\"Ready\"}],\"createdAt\":\"2026-12-22T23:33:31.374Z\",\"updatedAt\":\"2026-12-22T23:33:31.374Z\"}]}"
           }
         ],
         "structuredContent": {
@@ -1284,8 +1491,8 @@
                 }
               ],
               "threadId": "t-full",
-              "createdAt": "2026-12-22T21:38:24.180Z",
-              "updatedAt": "2026-12-22T21:38:24.534Z"
+              "createdAt": "2026-12-22T23:33:31.051Z",
+              "updatedAt": "2026-12-22T23:33:31.405Z"
             },
             {
               "id": "home-widget:$3",
@@ -1296,8 +1503,8 @@
                   "text": "Ready"
                 }
               ],
-              "createdAt": "2026-12-22T21:38:24.502Z",
-              "updatedAt": "2026-12-22T21:38:24.502Z"
+              "createdAt": "2026-12-22T23:33:31.374Z",
+              "updatedAt": "2026-12-22T23:33:31.374Z"
             }
           ]
         },
@@ -1365,7 +1572,7 @@
         "content": [
           {
             "type": "text",
-            "text": "{\"widgets\":[{\"id\":\"home-widget:$1\",\"title\":\"Ask\",\"elements\":[{\"type\":\"button\",\"label\":\"Go\",\"action\":{\"type\":\"prompt\",\"text\":\"go\"}}],\"threadId\":\"t-full\",\"createdAt\":\"2026-12-22T21:38:24.180Z\",\"updatedAt\":\"2026-12-22T21:38:24.534Z\"},{\"id\":\"home-widget:$3\",\"title\":\"From a link\",\"elements\":[{\"type\":\"text\",\"text\":\"Ready\"}],\"createdAt\":\"2026-12-22T21:38:24.502Z\",\"updatedAt\":\"2026-12-22T21:38:24.502Z\"}]}"
+            "text": "{\"widgets\":[{\"id\":\"home-widget:$1\",\"title\":\"Ask\",\"elements\":[{\"type\":\"button\",\"label\":\"Go\",\"action\":{\"type\":\"prompt\",\"text\":\"go\"}}],\"threadId\":\"t-full\",\"createdAt\":\"2026-12-22T23:33:31.051Z\",\"updatedAt\":\"2026-12-22T23:33:31.405Z\"},{\"id\":\"home-widget:$3\",\"title\":\"From a link\",\"elements\":[{\"type\":\"text\",\"text\":\"Ready\"}],\"createdAt\":\"2026-12-22T23:33:31.374Z\",\"updatedAt\":\"2026-12-22T23:33:31.374Z\"}]}"
           }
         ],
         "structuredContent": {
@@ -1384,8 +1591,8 @@
                 }
               ],
               "threadId": "t-full",
-              "createdAt": "2026-12-22T21:38:24.180Z",
-              "updatedAt": "2026-12-22T21:38:24.534Z"
+              "createdAt": "2026-12-22T23:33:31.051Z",
+              "updatedAt": "2026-12-22T23:33:31.405Z"
             },
             {
               "id": "home-widget:$3",
@@ -1396,8 +1603,8 @@
                   "text": "Ready"
                 }
               ],
-              "createdAt": "2026-12-22T21:38:24.502Z",
-              "updatedAt": "2026-12-22T21:38:24.502Z"
+              "createdAt": "2026-12-22T23:33:31.374Z",
+              "updatedAt": "2026-12-22T23:33:31.374Z"
             }
           ]
         },
@@ -1465,7 +1672,7 @@
         "content": [
           {
             "type": "text",
-            "text": "{\"widgets\":[{\"id\":\"home-widget:$1\",\"title\":\"Ask\",\"elements\":[{\"type\":\"button\",\"label\":\"Go\",\"action\":{\"type\":\"prompt\",\"text\":\"go\"}}],\"threadId\":\"t-full\",\"createdAt\":\"2026-12-22T21:38:24.180Z\",\"updatedAt\":\"2026-12-22T21:38:24.534Z\"},{\"id\":\"home-widget:$3\",\"title\":\"From a link\",\"elements\":[{\"type\":\"text\",\"text\":\"Ready\"}],\"createdAt\":\"2026-12-22T21:38:24.502Z\",\"updatedAt\":\"2026-12-22T21:38:24.502Z\"}]}"
+            "text": "{\"widgets\":[{\"id\":\"home-widget:$1\",\"title\":\"Ask\",\"elements\":[{\"type\":\"button\",\"label\":\"Go\",\"action\":{\"type\":\"prompt\",\"text\":\"go\"}}],\"threadId\":\"t-full\",\"createdAt\":\"2026-12-22T23:33:31.051Z\",\"updatedAt\":\"2026-12-22T23:33:31.405Z\"},{\"id\":\"home-widget:$3\",\"title\":\"From a link\",\"elements\":[{\"type\":\"text\",\"text\":\"Ready\"}],\"createdAt\":\"2026-12-22T23:33:31.374Z\",\"updatedAt\":\"2026-12-22T23:33:31.374Z\"}]}"
           }
         ],
         "structuredContent": {
@@ -1484,8 +1691,8 @@
                 }
               ],
               "threadId": "t-full",
-              "createdAt": "2026-12-22T21:38:24.180Z",
-              "updatedAt": "2026-12-22T21:38:24.534Z"
+              "createdAt": "2026-12-22T23:33:31.051Z",
+              "updatedAt": "2026-12-22T23:33:31.405Z"
             },
             {
               "id": "home-widget:$3",
@@ -1496,8 +1703,8 @@
                   "text": "Ready"
                 }
               ],
-              "createdAt": "2026-12-22T21:38:24.502Z",
-              "updatedAt": "2026-12-22T21:38:24.502Z"
+              "createdAt": "2026-12-22T23:33:31.374Z",
+              "updatedAt": "2026-12-22T23:33:31.374Z"
             }
           ]
         },
@@ -1565,7 +1772,7 @@
         "content": [
           {
             "type": "text",
-            "text": "{\"widgets\":[{\"id\":\"home-widget:$1\",\"title\":\"Ask\",\"elements\":[{\"type\":\"button\",\"label\":\"Go\",\"action\":{\"type\":\"prompt\",\"text\":\"go\"}}],\"threadId\":\"t-full\",\"createdAt\":\"2026-12-22T21:38:24.180Z\",\"updatedAt\":\"2026-12-22T21:38:24.534Z\"},{\"id\":\"home-widget:$3\",\"title\":\"From a link\",\"elements\":[{\"type\":\"text\",\"text\":\"Ready\"}],\"createdAt\":\"2026-12-22T21:38:24.502Z\",\"updatedAt\":\"2026-12-22T21:38:24.502Z\"}]}"
+            "text": "{\"widgets\":[{\"id\":\"home-widget:$1\",\"title\":\"Ask\",\"elements\":[{\"type\":\"button\",\"label\":\"Go\",\"action\":{\"type\":\"prompt\",\"text\":\"go\"}}],\"threadId\":\"t-full\",\"createdAt\":\"2026-12-22T23:33:31.051Z\",\"updatedAt\":\"2026-12-22T23:33:31.405Z\"},{\"id\":\"home-widget:$3\",\"title\":\"From a link\",\"elements\":[{\"type\":\"text\",\"text\":\"Ready\"}],\"createdAt\":\"2026-12-22T23:33:31.374Z\",\"updatedAt\":\"2026-12-22T23:33:31.374Z\"}]}"
           }
         ],
         "structuredContent": {
@@ -1584,8 +1791,8 @@
                 }
               ],
               "threadId": "t-full",
-              "createdAt": "2026-12-22T21:38:24.180Z",
-              "updatedAt": "2026-12-22T21:38:24.534Z"
+              "createdAt": "2026-12-22T23:33:31.051Z",
+              "updatedAt": "2026-12-22T23:33:31.405Z"
             },
             {
               "id": "home-widget:$3",
@@ -1596,8 +1803,8 @@
                   "text": "Ready"
                 }
               ],
-              "createdAt": "2026-12-22T21:38:24.502Z",
-              "updatedAt": "2026-12-22T21:38:24.502Z"
+              "createdAt": "2026-12-22T23:33:31.374Z",
+              "updatedAt": "2026-12-22T23:33:31.374Z"
             }
           ]
         },
@@ -1628,15 +1835,67 @@
       }
     },
     {
-      "label": "list at the end",
-      "caller": "full",
+      "label": "a thread a link started sets one",
+      "caller": "started-by-link",
+      "tool": "t3_widget_set",
+      "arguments": {
+        "title": "x",
+        "elements": [
+          {
+            "type": "text",
+            "text": "Ready"
+          }
+        ]
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This work was started from Laptop through a linked environment, so it cannot change this environment's Home Screen widgets. A link paired with full access is not limited this way.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "a thread a link started deletes one",
+      "caller": "started-by-link",
+      "tool": "t3_widget_delete",
+      "arguments": {
+        "id": "home-widget:$1"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"This work was started from Laptop through a linked environment, so it cannot change this environment's Home Screen widgets. A link paired with full access is not limited this way.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "a thread a link started lists",
+      "caller": "started-by-link",
       "tool": "t3_widget_list",
       "arguments": {},
       "result": {
         "content": [
           {
             "type": "text",
-            "text": "{\"widgets\":[{\"id\":\"home-widget:$1\",\"title\":\"Ask\",\"elements\":[{\"type\":\"button\",\"label\":\"Go\",\"action\":{\"type\":\"prompt\",\"text\":\"go\"}}],\"threadId\":\"t-full\",\"createdAt\":\"2026-12-22T21:38:24.180Z\",\"updatedAt\":\"2026-12-22T21:38:24.534Z\"},{\"id\":\"home-widget:$3\",\"title\":\"From a link\",\"elements\":[{\"type\":\"text\",\"text\":\"Ready\"}],\"createdAt\":\"2026-12-22T21:38:24.502Z\",\"updatedAt\":\"2026-12-22T21:38:24.502Z\"}]}"
+            "text": "{\"widgets\":[{\"id\":\"home-widget:$1\",\"title\":\"Ask\",\"elements\":[{\"type\":\"button\",\"label\":\"Go\",\"action\":{\"type\":\"prompt\",\"text\":\"go\"}}],\"threadId\":\"t-full\",\"createdAt\":\"2026-12-22T23:33:31.051Z\",\"updatedAt\":\"2026-12-22T23:33:31.405Z\"},{\"id\":\"home-widget:$3\",\"title\":\"From a link\",\"elements\":[{\"type\":\"text\",\"text\":\"Ready\"}],\"createdAt\":\"2026-12-22T23:33:31.374Z\",\"updatedAt\":\"2026-12-22T23:33:31.374Z\"}]}"
           }
         ],
         "structuredContent": {
@@ -1655,8 +1914,8 @@
                 }
               ],
               "threadId": "t-full",
-              "createdAt": "2026-12-22T21:38:24.180Z",
-              "updatedAt": "2026-12-22T21:38:24.534Z"
+              "createdAt": "2026-12-22T23:33:31.051Z",
+              "updatedAt": "2026-12-22T23:33:31.405Z"
             },
             {
               "id": "home-widget:$3",
@@ -1667,8 +1926,123 @@
                   "text": "Ready"
                 }
               ],
-              "createdAt": "2026-12-22T21:38:24.502Z",
-              "updatedAt": "2026-12-22T21:38:24.502Z"
+              "createdAt": "2026-12-22T23:33:31.374Z",
+              "updatedAt": "2026-12-22T23:33:31.374Z"
+            }
+          ]
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "an adopted thread sets one",
+      "caller": "adopted",
+      "tool": "t3_widget_set",
+      "arguments": {
+        "title": "Adopted",
+        "elements": [
+          {
+            "type": "text",
+            "text": "Ready"
+          }
+        ]
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"widget\":{\"id\":\"home-widget:$4\",\"title\":\"Adopted\",\"elements\":[{\"type\":\"text\",\"text\":\"Ready\"}],\"threadId\":\"t-adopted\",\"createdAt\":\"2026-12-22T23:33:31.641Z\",\"updatedAt\":\"2026-12-22T23:33:31.641Z\"},\"placement\":\"Saved. On their phone, the user long-presses the Home Screen, adds the T3 Code widget, and picks this one by title. It updates when the T3 Code app syncs.\"}"
+          }
+        ],
+        "structuredContent": {
+          "widget": {
+            "id": "home-widget:$4",
+            "title": "Adopted",
+            "elements": [
+              {
+                "type": "text",
+                "text": "Ready"
+              }
+            ],
+            "threadId": "t-adopted",
+            "createdAt": "2026-12-22T23:33:31.641Z",
+            "updatedAt": "2026-12-22T23:33:31.641Z"
+          },
+          "placement": "Saved. On their phone, the user long-presses the Home Screen, adds the T3 Code widget, and picks this one by title. It updates when the T3 Code app syncs."
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "delete a blank id",
+      "caller": "full",
+      "tool": "t3_widget_delete",
+      "arguments": {
+        "id": "  "
+      },
+      "error": {
+        "code": -32602,
+        "message": "Invalid parameters for tool 't3_widget_delete': Expected a non-blank string\n  at [\"id\"]"
+      }
+    },
+    {
+      "label": "delete an id with spaces around it",
+      "caller": "full",
+      "tool": "t3_widget_delete",
+      "arguments": {
+        "id": "  home-widget:$1  "
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"id\":\"home-widget:$1\"}"
+          }
+        ],
+        "structuredContent": {
+          "id": "home-widget:$1"
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "list at the end",
+      "caller": "full",
+      "tool": "t3_widget_list",
+      "arguments": {},
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"widgets\":[{\"id\":\"home-widget:$4\",\"title\":\"Adopted\",\"elements\":[{\"type\":\"text\",\"text\":\"Ready\"}],\"threadId\":\"t-adopted\",\"createdAt\":\"2026-12-22T23:33:31.641Z\",\"updatedAt\":\"2026-12-22T23:33:31.641Z\"},{\"id\":\"home-widget:$3\",\"title\":\"From a link\",\"elements\":[{\"type\":\"text\",\"text\":\"Ready\"}],\"createdAt\":\"2026-12-22T23:33:31.374Z\",\"updatedAt\":\"2026-12-22T23:33:31.374Z\"}]}"
+          }
+        ],
+        "structuredContent": {
+          "widgets": [
+            {
+              "id": "home-widget:$4",
+              "title": "Adopted",
+              "elements": [
+                {
+                  "type": "text",
+                  "text": "Ready"
+                }
+              ],
+              "threadId": "t-adopted",
+              "createdAt": "2026-12-22T23:33:31.641Z",
+              "updatedAt": "2026-12-22T23:33:31.641Z"
+            },
+            {
+              "id": "home-widget:$3",
+              "title": "From a link",
+              "elements": [
+                {
+                  "type": "text",
+                  "text": "Ready"
+                }
+              ],
+              "createdAt": "2026-12-22T23:33:31.374Z",
+              "updatedAt": "2026-12-22T23:33:31.374Z"
             }
           ]
         },

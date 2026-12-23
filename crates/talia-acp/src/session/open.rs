@@ -5,6 +5,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use indexmap::IndexMap;
 use serde_json::{Value, json};
+use talia_agent_scope::AgentScopes;
+use talia_claude_cli::handlers::StderrHandler;
+use talia_claude_cli::transport::Connection;
+use talia_claude_cli::{Command, Spawner};
 use talia_model::*;
 use talia_provider::failure::UserFacing;
 use talia_provider::{AdapterError, McpSession, OpenAdapterSession, OpenSession, RuntimePolicy};
@@ -219,6 +223,23 @@ impl Shared {
         }
         let (mcp_servers, bridges) = self.mcp_servers(session, program).await?;
         let workspace = self.input.runtime_policy.workspace.as_ref();
+        let own = start.command.clone();
+        let launched = host.scopes.wrap(talia_agent_scope::Launch {
+            command: &start.command.program,
+            args: &start.command.args,
+            name: "acp",
+            thread: Some(self.input.thread_id.as_str()),
+            env: &start.command.env,
+            survives_restart: false,
+            shared: false,
+        });
+        let launched = launched.await;
+        (start.command.program, start.command.args) = (launched.command, launched.args);
+        let spawner = InScope {
+            spawner: &*host.spawner,
+            scopes: &host.scopes,
+            unit: launched.unit,
+        };
         let launch = Launch {
             command: start.command,
             client_info: start.client_info,
@@ -232,13 +253,13 @@ impl Shared {
                 .map(|it| it.extra_roots.clone())
                 .unwrap_or_default(),
         };
-        let ear = Arc::new(Ear(Arc::downgrade(self)));
+        let ear = Arc::new(Ear(Arc::downgrade(self), own));
         let clock = Arc::clone(&host.env.clock);
         *self.rewrite.lock().unwrap_or_else(PoisonError::into_inner) = flavor.rewrite();
         let startup = flavor.startup(&launch.command);
         // Before the process is there: what it starts is its own.
         let launched = clock.now_millis();
-        let runtime = Runtime::start(&*host.spawner, launch, clock, ear).await?;
+        let runtime = Runtime::start(&spawner, launch, clock, ear).await?;
         if !flavor.accepts_http_mcp() {
             runtime.require_advertised_http_mcp();
         }
@@ -477,4 +498,26 @@ fn offered_value(value: &Value) -> Value {
 fn is_plan_mode(id: &str) -> bool {
     let name = id.rsplit('#').next().unwrap_or(id);
     matches!(name, "plan" | "architect")
+}
+
+/// Starts the agent and has its scope end after it, also when the handshake
+/// fails.
+struct InScope<'a> {
+    spawner: &'a dyn Spawner,
+    scopes: &'a AgentScopes,
+    unit: Option<String>,
+}
+
+impl Spawner for InScope<'_> {
+    fn spawn(
+        &self,
+        command: &Command,
+        stderr: Option<Arc<dyn StderrHandler>>,
+    ) -> Result<Connection, talia_claude_cli::error::Error> {
+        let agent = self.spawner.spawn(command, stderr)?;
+        if let Some(unit) = &self.unit {
+            self.scopes.stop_after(unit.clone(), agent.control.gone());
+        }
+        Ok(agent)
+    }
 }

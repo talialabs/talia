@@ -71,6 +71,12 @@ impl Events {
         Some(turn.input.runtime_policy.runtime_mode)
     }
 
+    /// The app thread the turn was started for.
+    pub fn thread_of(&self, turn: &str) -> Option<ThreadId> {
+        let turn = self.turns.get(turn)?;
+        Some(turn.input.thread_id.clone())
+    }
+
     pub fn project_of(&self, turn: &str) -> Option<ProjectId> {
         let turn = self.turns.get(turn)?;
         Some(turn.input.app_thread.project_id.clone())

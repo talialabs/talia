@@ -12,6 +12,7 @@ pub fn features(private_network_only: bool) -> Vec<Box<dyn Feature>> {
         Box::new(talia_agent_scope::AgentScopeFeature),
         Box::new(talia_auth::AuthFeature::default()),
         Box::new(talia_settings::Settings),
+        Box::new(talia_secrets::SecretsFeature::default()),
         Box::new(talia_fold::Fold),
         Box::new(talia_log::LogFeature),
         Box::new(talia_reads::ReadsFeature),

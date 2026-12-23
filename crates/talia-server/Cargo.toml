@@ -97,6 +97,7 @@ talia-run = { path = "../talia-run" }
 talia-schedules = { path = "../talia-schedules" }
 talia-schema = { path = "../talia-schema" }
 talia-search = { path = "../talia-search" }
+talia-secrets = { path = "../talia-secrets" }
 talia-service = { path = "../talia-service" }
 talia-session-effects = { path = "../talia-session-effects" }
 talia-sessions = { path = "../talia-sessions" }
