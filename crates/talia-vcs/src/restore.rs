@@ -11,7 +11,7 @@ use sha2::{Digest, Sha256};
 use talia_git::{
     GitDriver, NewWorktree, WorktreeEvent, WorktreeProgress, resolve_path, worktrees_directory,
 };
-use talia_kernel::{Cause, FolderLease, WorktreeRestore, cause};
+use talia_kernel::{Cause, FolderLease, MissingWorktree, ReplacedFolder, WorktreeRestore, cause};
 use talia_model::Thread;
 use tokio_util::sync::CancellationToken;
 
@@ -285,7 +285,7 @@ impl Services {
         }
     }
 
-    async fn is_task_folder(&self, worktree: &str) -> bool {
+    pub(crate) async fn is_task_folder(&self, worktree: &str) -> bool {
         let real = real_folder(worktree).await;
         for path in [worktree, &real] {
             match records::is_task_folder(&self.store, path).await {
@@ -523,6 +523,24 @@ impl WorktreeRestore for Shared {
 
     async fn restore_held(&self, thread: &Thread, lease: Arc<FolderLease>) -> Result<(), Cause> {
         self.restore_with(thread, Some(lease)).await
+    }
+
+    async fn missing_for_undo(
+        &self,
+        thread: &Thread,
+        restores_files: bool,
+    ) -> Option<MissingWorktree> {
+        let services = self.get();
+        services.missing_for_undo(thread, restores_files).await
+    }
+
+    async fn make_again_for_undo(
+        &self,
+        thread: &Thread,
+        missing: MissingWorktree,
+        lease: Option<Arc<FolderLease>>,
+    ) -> Result<Option<Box<dyn ReplacedFolder>>, Cause> {
+        self.make_again(thread, missing, lease).await
     }
 
     async fn needs_set_up(&self, thread: &Thread) -> bool {

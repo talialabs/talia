@@ -1,0 +1,46 @@
+//! Made-up linked issues, for pictures and tests.
+
+use std::sync::Arc;
+
+use serde_json::json;
+use talia_native_client::issues::Link;
+
+use crate::app::App;
+use crate::issues_scenes;
+
+/// The open thread with three issues: the first is read, the others stand by their links.
+pub(crate) fn cards(app: &mut App, dark: bool) {
+    issues_scenes::linked(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let more = |number: u64, title: &str| {
+        let link = json!({
+            "tracker": "github", "host": "github.com", "scope": "Harbour/Lighthouse",
+            "key": number.to_string(), "projectId": "p1",
+            "url": format!("https://github.com/Harbour/Lighthouse/issues/{number}"),
+            "displayKey": format!("#{number}"), "title": title,
+            "linkedAt": "2026-12-21T09:00:00.000Z"
+        });
+        serde_json::from_value::<Link>(link).ok()
+    };
+    let open = main.thread_id().map(str::to_owned);
+    let mut shell = (*main.view.shell).clone();
+    for row in &mut shell.threads {
+        if Some(&row.id) == open.as_ref() {
+            let mut links = row.issues.to_vec();
+            links.extend(more(38, "Tide tables are one day off in leap years"));
+            links.extend(more(33, "Say which buoy stopped answering"));
+            Arc::make_mut(row).issues = Arc::new(links);
+        }
+    }
+    main.view.shell = Arc::new(shell);
+}
+
+/// An issue on the issues page, asking which thread it is linked to.
+pub(crate) fn picker(app: &mut App, dark: bool) {
+    issues_scenes::open(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let selected = main.issues.selected().map(str::to_owned);
+    if let Some(issue) = selected {
+        main.pick_issue_thread(&issue);
+    }
+}

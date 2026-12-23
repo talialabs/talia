@@ -84,7 +84,9 @@ and, without a submodule, may use the repository's monitor and untracked cache
 - A turn that changes branch gets a second, turn-start commit, found through a
   `T3-Head-Moved-At` trailer.
 - Removing a worktree is not `git worktree remove`: upstream repeats git's
-  refusals, moves the folder aside whole, and only then lets git forget it.
+  refusals, moves the folder aside whole, and only then lets git forget it. When
+  that stops half-way the error's `cause` and the log say where the files are;
+  the detail, which is all that the app shows, is upstream's.
 - `t3.json` with one invalid field counts as no file at all.
 - The list of branches reads the current one on every call, because its cache
   outlives a checkout made in a terminal.

@@ -1752,6 +1752,7 @@ dependencies = [
  "rune-headless",
  "rune-highlights",
  "rune-markdown",
+ "rune-mermaid",
  "rune-motion",
  "rune-unicode",
 ]
@@ -1799,11 +1800,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "rune-mermaid"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=45b360cafadc85dfea7727e9eb6ed7bcc23b887c#45b360cafadc85dfea7727e9eb6ed7bcc23b887c"
+dependencies = [
+ "js-sys",
+ "procwatch",
+ "rune",
+ "rune-core",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
 name = "rune-motion"
 version = "0.1.0"
 source = "git+https://github.com/anomalyco/rune?rev=45b360cafadc85dfea7727e9eb6ed7bcc23b887c#45b360cafadc85dfea7727e9eb6ed7bcc23b887c"
 dependencies = [
  "rune-alloc",
+]
+
+[[package]]
+name = "rune-notify"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=45b360cafadc85dfea7727e9eb6ed7bcc23b887c#45b360cafadc85dfea7727e9eb6ed7bcc23b887c"
+dependencies = [
+ "js-sys",
+ "rune-core",
+ "rune-dbus",
+ "rune-objc",
+ "rune-win32",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -2579,6 +2606,7 @@ dependencies = [
  "png",
  "rune",
  "rune-kit-core",
+ "rune-notify",
  "serde_json",
  "talia-native-client",
  "talia-native-testing",
@@ -2599,6 +2627,7 @@ dependencies = [
  "hyper-util",
  "jiff",
  "rcgen",
+ "rune-markdown",
  "rustls",
  "rustls-platform-verifier",
  "serde",

@@ -39,6 +39,10 @@ impl Main {
         if text.is_empty() && !attached || !self.files_ready() {
             return;
         }
+        // Nothing works in a folder whose repository is not there yet.
+        if self.open_clone().is_some() {
+            return;
+        }
         if self.new_draft().is_some() {
             self.launch(tx);
             return;
