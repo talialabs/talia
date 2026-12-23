@@ -85,6 +85,25 @@ A tab of the panel: "+" → Terminal, or Ctrl/⌘ J. `alacritty_terminal`
   starts the shell again, but a closed terminal stays closed.
 - Not tried: a Mac, an input method, a screen reader over the grid.
 
+## The preview browser
+
+A tab of the panel: "+" → Browser, where the server has one. Rune has no web
+view, so the app does what the web app does in an ordinary browser: the server's
+headless Chrome draws the page and `/api/preview-stream/ws` sends pictures of it,
+with the pointer and the keys going back. `client/src/browser.rs` and
+`browser/stream.rs`, `app/src/app/browser.rs`, `app/src/browser_view.rs`, tests
+with a real page in `app/tests/it/browser.rs`.
+
+- A picture is read on the socket's task and put into the image (`rune::Pixels`),
+  which draws that image again and nothing else: a page that rests draws nothing.
+- Only the tab that is shown has a socket. A tab the agent opens gets a tab of
+  the panel, and opens the panel if it is put away.
+- The page takes its size from whoever moves it, so the size is said again when
+  control comes to you.
+- Missing: choosing files for the page, sound, input methods, the web app's
+  floating small player, its zoom and device sizes, screenshots and picking an
+  element for the agent.
+
 ## The frame around it
 
 `look.rs` has the web app's colours, taken from its pictures; `sidebar.rs` its

@@ -27,6 +27,8 @@ pub enum Surface {
     },
     /// An issue the thread is linked to: what it is known by here, and how the tracker writes it.
     Issue { id: String, key: String },
+    /// A tab of the thread's preview browser, by its id.
+    Browser(String),
 }
 
 impl Surface {
@@ -47,6 +49,7 @@ impl Surface {
                 format!("pull-request:{host}{repository}#{number}")
             }
             Self::Issue { id, .. } => format!("issue:{id}"),
+            Self::Browser(tab) => format!("browser:{tab}"),
         }
     }
 
@@ -59,6 +62,7 @@ impl Surface {
             Self::File(path) => path.rsplit(['/', '\\']).next().unwrap_or(path).to_owned(),
             Self::PullRequest { number, .. } => format!("#{number}"),
             Self::Issue { key, .. } => key.clone(),
+            Self::Browser(_) => "Browser".to_owned(),
         }
     }
 }
@@ -163,6 +167,20 @@ impl Main {
         self.shown_surface();
     }
 
+    /// Adds a tab to a thread's panel without showing it.
+    pub(super) fn add_surface(&mut self, thread: &str, surface: Surface) {
+        let tabs = self.right.threads.entry(thread.to_owned()).or_default();
+        if !tabs.surfaces.iter().any(|one| one.id() == surface.id()) {
+            tabs.surfaces.push(surface);
+        }
+    }
+
+    /// A thread's tabs.
+    pub(super) fn surfaces_of(&self, thread: &str) -> &[Surface] {
+        let tabs = self.right.threads.get(thread);
+        tabs.map_or(&[], |tabs| &tabs.surfaces)
+    }
+
     /// Hides the panel, or shows it as it was left.
     pub fn toggle_panel(&mut self) {
         self.right.adding = false;
@@ -176,6 +194,7 @@ impl Main {
         self.follow_diff();
         self.load_shown_file();
         self.load_shown_pull();
+        self.sync_browser();
     }
 
     /// A tab has gone.
@@ -185,6 +204,9 @@ impl Main {
         }
         if let Surface::File(path) = surface {
             self.forget_file(path);
+        }
+        if let Surface::Browser(tab) = surface {
+            self.closed_browser(thread, tab);
         }
     }
 

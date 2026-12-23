@@ -28,6 +28,7 @@ use crate::app::right::Surface;
 use crate::app::settings::Page;
 use crate::app::usage::{Breakdown, Metric};
 use crate::app::{App, Main, Pairing, Screen, Server};
+use crate::browser_scenes;
 use crate::code_blocks_scenes;
 use crate::diff_scenes;
 use crate::field::Menu;
@@ -206,6 +207,9 @@ pub const ALL: &[(&str, Scene)] = &[
     ("panel-dark", |app| panel(app, true)),
     ("terminal", |app| terminal_scenes::terminal(app, false)),
     ("terminal-dark", |app| terminal_scenes::terminal(app, true)),
+    ("browser", |app| browser_scenes::page(app, false)),
+    ("browser-dark", |app| browser_scenes::page(app, true)),
+    ("browser-empty", |app| browser_scenes::empty(app, false)),
     ("diff", |app| diff(app, false, diff_scenes::opened)),
     ("diff-dark", |app| diff(app, true, diff_scenes::opened)),
     ("diff-split", |app| diff(app, false, diff_scenes::split)),

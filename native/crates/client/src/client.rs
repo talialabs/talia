@@ -28,6 +28,7 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
 use tokio_tungstenite::tungstenite::{Error as SocketError, Message as Frame};
 
 use crate::attached::{Decoder, File, Source};
+use crate::browser::stream::{Seen, Watch, Watches};
 use crate::catalog::{self, Branch, Catalog};
 use crate::commands;
 use crate::connection::{self, Effect, State, step};
@@ -145,6 +146,19 @@ pub enum Action {
         mime: &'static str,
         bytes: Arc<[u8]>,
     },
+    /// Watches a tab of the preview browser. What it says are [`Event::Seen`] with the same number.
+    Watch {
+        number: u64,
+        watch: Watch,
+    },
+    /// Sends input to what an [`Action::Watch`] watches.
+    Tell {
+        number: u64,
+        message: String,
+    },
+    Unwatch {
+        number: u64,
+    },
 }
 
 /// What happened once, as opposed to what is.
@@ -173,6 +187,8 @@ pub enum Event {
     },
     /// Of an [`Action::Follow`].
     Streamed { number: u64, news: News },
+    /// Of an [`Action::Watch`].
+    Seen { number: u64, seen: Seen },
     /// The answer to an [`Action::Fetch`]. A refusal with [`NOT_REACHED`] can be tried again.
     Fetched {
         number: u64,
@@ -265,6 +281,7 @@ impl Client {
             run: None,
             commands: Vec::new(),
             followed: Vec::new(),
+            watches: Watches::default(),
         };
         // Nobody waits for the thread: it ends by itself once the client is gone, and whoever
         // drops the client may be the thread that draws.
@@ -379,6 +396,7 @@ struct Worker {
     run: Option<Run>,
     commands: Vec<Command>,
     followed: Vec<Followed>,
+    watches: Watches,
 }
 
 /// The app is gone.
@@ -509,6 +527,9 @@ impl Worker {
                         self.unfollow(number);
                     }
                     Action::Details { item, open } => self.want(item, open),
+                    action @ (Action::Watch { .. }
+                    | Action::Tell { .. }
+                    | Action::Unwatch { .. }) => self.watching(action),
                     action @ (Action::Decide { .. }
                     | Action::Answer { .. }
                     | Action::Dismiss { .. }) => self.refuse(action),
@@ -564,6 +585,9 @@ impl Worker {
                         self.unfollow(number);
                     }
                     Action::Details { item, open } => self.want(item, open),
+                    action @ (Action::Watch { .. }
+                    | Action::Tell { .. }
+                    | Action::Unwatch { .. }) => self.watching(action),
                     action @ (Action::Decide { .. }
                     | Action::Answer { .. }
                     | Action::Dismiss { .. }) => self.refuse(action),
@@ -788,6 +812,24 @@ impl Worker {
             let _ = events.send(Event::Answered { number, answer });
             wake();
         });
+    }
+
+    /// The sockets of the preview browser are beside this one, which they do not need.
+    fn watching(&mut self, action: Action) {
+        match action {
+            Action::Watch { number, watch } => {
+                let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
+                let tell = move |seen| {
+                    // Nobody listens when the app is closing.
+                    let _ = events.send(Event::Seen { number, seen });
+                    wake();
+                };
+                (self.watches).start(number, &self.session, &self.trust, watch, tell);
+            }
+            Action::Tell { number, message } => self.watches.send(number, message),
+            Action::Unwatch { number } => self.watches.stop(number),
+            _ => {}
+        }
     }
 
     fn publish(&self, change: impl FnOnce(&mut View)) {
