@@ -1,7 +1,7 @@
 //! The message being written: sent, taken back, stopped.
 
-use talia_native_client::turns::resume;
 use talia_native_client::thread::RunStatus;
+use talia_native_client::turns::resume;
 use talia_native_client::ways::{self, Files};
 use talia_native_client::{Call, background};
 

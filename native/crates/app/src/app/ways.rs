@@ -1,8 +1,8 @@
 //! The other ways a message leaves the field: once its files are up, with a step to another thread
 //! after it, and aside, to be taken up in any thread.
 
-use talia_native_client::turns::resume;
 use std::collections::HashSet;
+use talia_native_client::turns::resume;
 
 use rune::Tx;
 use serde_json::json;
@@ -102,9 +102,7 @@ impl Main {
             queue,
             then,
             message: self.written_for(thread),
-            compacts: self
-                .compaction_offer()
-                .is_some_and(|offer| !offer.keep),
+            compacts: self.compaction_offer().is_some_and(|offer| !offer.keep),
         };
         self.cancel_held(thread);
         self.ways.held.push(held);

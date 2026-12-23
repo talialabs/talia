@@ -7,8 +7,8 @@ use std::collections::HashMap;
 use serde_json::{Value, json};
 
 use crate::forks::lineage::Transfer;
-use crate::time::{Millis, millis};
 use crate::rewind::ThreadRecord;
+use crate::time::{Millis, millis};
 use crate::wire::{Attempt, ProviderThread, ProviderTurn, Run, RuntimeRequest, TurnItem};
 
 /// A smaller context is not worth a compaction.
@@ -103,10 +103,7 @@ pub fn tokens(value: u64) -> String {
 fn asks_compaction(text: &str) -> bool {
     let start = text.get(..8);
     start.is_some_and(|start| start.eq_ignore_ascii_case("/compact"))
-        && text[8..]
-            .chars()
-            .next()
-            .is_none_or(char::is_whitespace)
+        && text[8..].chars().next().is_none_or(char::is_whitespace)
 }
 
 /// Whether the message goes behind a compaction of its own, while one is offered and the user has
@@ -166,10 +163,7 @@ pub(crate) struct Compacted {
     pub agent: Option<String>,
 }
 
-pub(crate) fn facts(
-    source: &Source<'_>,
-    requests: &HashMap<String, RuntimeRequest>,
-) -> Facts {
+pub(crate) fn facts(source: &Source<'_>, requests: &HashMap<String, RuntimeRequest>) -> Facts {
     let last = source.runs.iter().rev().find(|run| {
         run.status != "rolled_back"
             && (run.started_at.is_some()
@@ -200,7 +194,9 @@ fn usage(source: &Source<'_>) -> Option<Usage> {
         .and_then(|id| source.agents.iter().find(|agent| agent.id == id));
     let of_turns = { source.turns.iter() }
         .filter(|turn| !turn.run_attempt_id.as_deref().is_some_and(rolled_back))
-        .filter(|turn| agent.is_none_or(|agent| turn.provider_thread_id.as_ref() == Some(&agent.id)))
+        .filter(|turn| {
+            agent.is_none_or(|agent| turn.provider_thread_id.as_ref() == Some(&agent.id))
+        })
         .filter_map(|turn| turn.token_usage.as_ref())
         .filter_map(|usage| Some((millis(&usage.updated_at)?, usage)))
         // Of equal ones the later.
@@ -230,7 +226,11 @@ fn usage(source: &Source<'_>) -> Option<Usage> {
     let ttl = live.and_then(|live| live.ttl);
     let active = agent.map(|agent| agent.id.as_str());
     let compaction = { source.compaction.iter() }
-        .filter(|one| one.agent.as_deref().is_none_or(|id| active.is_none_or(|active| id == active)))
+        .filter(|one| {
+            one.agent
+                .as_deref()
+                .is_none_or(|id| active.is_none_or(|active| id == active))
+        })
         .next_back();
     match compaction {
         Some(one) if said.is_none_or(|said| one.at > said.since) => Some(Usage {
@@ -255,8 +255,7 @@ fn forked<'a>(source: &Source<'a>) -> Option<(Millis, &'a crate::wire::TokenUsag
             && transfer.source_point["runId"].as_str() == from.run_id.as_deref()
             && transfer.source_provider_instance_id.as_deref()
                 == Some(&source.record.model_selection.instance_id)
-            && (transfer.status == "pending"
-                || transfer.resolution["strategy"] == "native_fork")
+            && (transfer.status == "pending" || transfer.resolution["strategy"] == "native_fork")
     })?;
     let usage = transfer.source_token_usage.as_ref()?;
     Some((millis(&usage.updated_at)?, usage))
@@ -282,7 +281,10 @@ fn is_question(words: &str) -> bool {
         let words = words.strip_prefix("This session is ")?;
         let (age, count) = words.split_once(" old and uses ")?;
         let count = count.strip_suffix(" tokens. Compact it before continuing?")?;
-        let minutes = |part: &str| part.strip_suffix('m').is_some_and(|m| digits(m, usize::MAX));
+        let minutes = |part: &str| {
+            part.strip_suffix('m')
+                .is_some_and(|m| digits(m, usize::MAX))
+        };
         let age_ok = match age.split_once(' ') {
             Some((hours, rest)) => {
                 let hours = hours.strip_suffix('h');
@@ -387,7 +389,11 @@ mod tests {
         for case in list(&upstream()["settings"]) {
             let settings = &case["settings"];
             assert_eq!(global_mode(settings).wire(), case["global"], "{settings}");
-            assert_eq!(mode(settings, "claude").wire(), case["claude"], "{settings}");
+            assert_eq!(
+                mode(settings, "claude").wire(),
+                case["claude"],
+                "{settings}"
+            );
             assert_eq!(reads_modes(settings), case["reads"], "{settings}");
             let patches = Mode::ALL.map(|mode| patch(settings, mode));
             assert_eq!(json!(patches), case["patches"], "{settings}");
@@ -412,7 +418,9 @@ mod tests {
                 .unwrap();
             let facts = fold.view().resume.clone();
 
-            let usage = facts.usage.map(|usage| (usage.used, usage.since, usage.ttl));
+            let usage = facts
+                .usage
+                .map(|usage| (usage.used, usage.since, usage.ttl));
             let expected = &case["usage"];
             let expected = expected.is_object().then(|| {
                 let since = millis(expected["since"].as_str().unwrap()).unwrap();
@@ -420,7 +428,9 @@ mod tests {
                 (used, since, expected["ttl"].as_i64())
             });
             assert_eq!(usage, expected, "{name}");
-            let at = facts.usage.and_then(|usage| available_at("claudeAgent", usage));
+            let at = facts
+                .usage
+                .and_then(|usage| available_at("claudeAgent", usage));
             assert_eq!(at, case["availableAt"].as_i64(), "{name}");
             assert_eq!(facts.dismissed, case["dismissed"], "{name}");
             for chosen in list(&case["handsOver"]) {

@@ -605,6 +605,7 @@ impl Main {
                 self.providers.checks.clear();
             }
             self.leave_generators();
+            self.leave_usage_sources();
             return;
         }
         let picked = self.picked_provider();

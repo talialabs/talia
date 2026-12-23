@@ -2,7 +2,8 @@
 //! unless there is something to send.
 
 use rune::{
-    El, TextDecoration, FileDialogOptions, Icon, Key, KeyEvent, PointerPress, Tx, col, el, icon, row, text,
+    El, FileDialogOptions, Icon, Key, KeyEvent, PointerPress, TextDecoration, Tx, col, el, icon,
+    row, text,
 };
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
@@ -403,9 +404,9 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
     // Into the turn that runs, or behind it: the "Follow-up behavior".
     let queues = main.follow_up_queues(false);
     // While the history is offered for compaction, Send does that first.
-    let offer = main.compaction_offer().filter(|offer| {
-        !editing && resume::compacts_first(offer.keep, main.draft_words().trim())
-    });
+    let offer = main
+        .compaction_offer()
+        .filter(|offer| !editing && resume::compacts_first(offer.keep, main.draft_words().trim()));
     let (name, sign) = if editing {
         ("Update queued message", &icons::CHECK)
     } else if offer.is_some() {
@@ -475,9 +476,7 @@ fn compaction(look: &Look, main: &Main) -> Option<El> {
         row()
             .key("compact-first")
             .role("button")
-            .label(format!(
-                "Compact {tokens} tokens of history before sending"
-            ))
+            .label(format!("Compact {tokens} tokens of history before sending"))
             .checked(!offer.keep)
             .help(format!("Compact {tokens} tokens\n{next}\n{press}"))
             .h(32.0)

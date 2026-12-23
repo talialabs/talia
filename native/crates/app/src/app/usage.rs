@@ -262,6 +262,18 @@ impl Main {
         self.usage.may_answer == Some(true)
     }
 
+    /// What the server said this session may do with the providers. Scenes give their own.
+    pub fn may_manage(&mut self, may: Option<bool>) {
+        self.usage.may_answer = may;
+    }
+
+    /// The server has said that the session does not have `providers:manage`: the providers are
+    /// then only shown.
+    #[must_use]
+    pub fn providers_read_only(&self) -> bool {
+        self.usage.may_answer == Some(false)
+    }
+
     /// The session has `settings:write`, as far as the server has said.
     #[must_use]
     pub fn may_write_settings(&self) -> bool {

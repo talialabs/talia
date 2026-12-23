@@ -3,6 +3,6 @@
 
 pub mod banners;
 pub mod compact;
-pub mod resume;
 pub mod plan;
 pub mod queue;
+pub mod resume;

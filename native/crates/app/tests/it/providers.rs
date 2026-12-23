@@ -11,7 +11,7 @@ use talia_native_client::{Action, Event, Refusal, Store};
 use talia_native_testing::{Home, PATIENCE, Server};
 
 use crate::window::{actions, main_of, toast, toasted};
-use crate::{FRAME, enter, settle};
+use crate::{FRAME, enter, scene, settle};
 
 /// Tall enough for a provider's whole card.
 const TALL: (f32, f32) = (1360.0, 1800.0);
@@ -962,4 +962,97 @@ fn a_session_without_the_right_is_told_it_cannot_check_a_secret() {
     let before = actions(&runtime).len();
     press(&mut runtime, &check);
     assert_eq!(actions(&runtime).len(), before);
+}
+
+#[test]
+fn a_session_without_the_right_is_shown_the_providers_and_may_press_none_of_them() {
+    let mut runtime = scene("settings-providers");
+    let picked = main_of(&runtime).picked_provider().expect("a provider");
+    let enable = format!("enable-{picked}");
+    let off = |runtime: &Runtime<App>, key: &str| {
+        let mut all = runtime.elements().into_iter();
+        let one = all.find(|one| one.key.as_deref() == Some(key));
+        one.map(|one| one.disabled)
+    };
+    assert_eq!(off(&runtime, &enable), Some(false));
+    assert_eq!(off(&runtime, "add-provider"), Some(false));
+    assert_eq!(off(&runtime, "providers-read-only"), None);
+
+    runtime.update(|app, _| {
+        app.main_mut()
+            .expect("the main screen")
+            .may_manage(Some(false));
+    });
+    settle(&mut runtime);
+    assert!(
+        off(&runtime, "providers-read-only").is_some(),
+        "it says why"
+    );
+    assert_eq!(off(&runtime, "add-provider"), None);
+    assert_eq!(off(&runtime, &enable), Some(true));
+    assert_eq!(off(&runtime, "provider-name"), Some(true));
+    assert_eq!(off(&runtime, "account-sign-in"), None);
+    let before = main_of(&runtime).server_config().settings().clone();
+    let count = actions(&runtime).len();
+    runtime.click(&enable);
+    settle(&mut runtime);
+    assert_eq!(actions(&runtime).len(), count, "nothing was asked");
+    assert_eq!(main_of(&runtime).server_config().settings(), &before);
+}
+
+#[test]
+fn a_hub_is_added_with_a_key_that_is_masked_and_sent_once_and_removed_after_a_question() {
+    let mut runtime = tall("settings-providers");
+    assert!(runtime.find("usage-sources-empty").is_some());
+
+    press(&mut runtime, "add-usage-hub");
+    let count = actions(&runtime).len();
+    press(&mut runtime, "usage-source-add");
+    assert_eq!(actions(&runtime).len(), count, "nothing to send yet");
+    type_in(&mut runtime, "usage-url", "https://hub.example.net:8318");
+    type_in(&mut runtime, "usage-key", TYPED);
+    assert!(!all_said(&runtime).contains(TYPED));
+    press(&mut runtime, "usage-source-add");
+    let (number, payload) = asked(&runtime);
+    let id = "cliproxy-hub.example.net-8318";
+    let entry = json!({"kind": "cliproxy", "url": "https://hub.example.net:8318",
+        "managementKey": TYPED, "enabled": true});
+    assert_eq!(
+        payload,
+        json!({"patch": {"usageLimitSources": {id: entry}}})
+    );
+    assert!(runtime.find("usage-source-dialog").is_none());
+    assert!(!all_said(&runtime).contains(TYPED));
+
+    // The server answers with all settings, and keeps only a marker of the key.
+    let mut saved = main_of(&runtime).server_config().settings().clone();
+    saved["usageLimitSources"] = json!({id: {"kind": "cliproxy",
+        "url": "https://hub.example.net:8318", "managementKey": "redacted", "enabled": true}});
+    answer(&mut runtime, number, Ok(saved));
+    assert!(runtime.find("usage-sources-empty").is_none());
+
+    let remove = format!("usage-source-remove-{id}");
+    press(&mut runtime, &remove);
+    assert!(runtime.find("usage-remove").is_some());
+    let count = actions(&runtime).len();
+    press(&mut runtime, "usage-remove-cancel");
+    assert_eq!(actions(&runtime).len(), count);
+    press(&mut runtime, &remove);
+    for _ in 0..8 {
+        runtime.frame(0.1);
+    }
+    press(&mut runtime, "usage-remove-confirm");
+    let (_, payload) = asked(&runtime);
+    assert_eq!(payload, json!({"patch": {"usageLimitSources": {id: null}}}));
+    assert!(runtime.find("usage-remove").is_none());
+
+    runtime.update(|app, _| {
+        app.main_mut()
+            .expect("the main screen")
+            .may_manage(Some(false));
+    });
+    settle(&mut runtime);
+    assert!(runtime.find(&format!("usage-source-{id}")).is_some());
+    assert!(runtime.find(&remove).is_none());
+    assert!(runtime.find("add-usage-hub").is_none());
 }

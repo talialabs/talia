@@ -1106,8 +1106,13 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   shows the download, cancels it, offers "Update Codex" and "Use existing CLI"; "Runtime" shows the three paths the
   server chose, read-only as in the web app. "Connect a ChatGPT account instead" in the add wizard adds an account.
   As in the web app, an instance on the existing CLI has no switch back: an account is added instead.
-  Not built: installing the CLI for the existing way (`ProviderSetupSection`, `provider.install` for other drivers),
-  and hiding the buttons from a session without `providers:manage` (the server refuses it).
+  Not built: installing the CLI for the existing way (`ProviderSetupSection`, `provider.install` for other drivers).
+- A session without `providers:manage` is told so ("Limited permissions"): "Add provider" and the sign-in card are
+  not drawn, the switches and the fields of an instance are shown and off, and "Usage providers" has no buttons.
+- "Usage providers": the hubs and HTTP sources of `usageLimitSources`, added in the web app's two dialogs and
+  removed after a question (`client/src/usage_sources.rs`, the ids compared with the web app's code;
+  `app/usage_sources.rs`, `usage_sources_view.rs`). The key is in a secure field, or read from a secret provider,
+  and goes with the dialog. As in the web app a source cannot be edited: add its address again.
 - "Text generators" under the providers: add and edit in two steps (check the
   service's model list, then pick it for titles, commit messages or voice
   cleanup and test it), switch, remove after a question, list and refresh the
@@ -2089,7 +2094,7 @@ A setting is offered only when what it sets exists here. Missing, with whose row
 - Diffs: opening panels by itself, pull requests opened here.
 - Threads: project defaults (73).
 - Appearance but light/dark and word wrap: 55; thread details: 65.
-- Providers, also compact idle threads and usage providers: 72. Source control, all rows: 74. Access, all rows: 75. Secrets: 76.
+- Providers: 72. Source control, all rows: 74. Access, all rows: 75. Secrets: 76.
   Worktree submodules, background activity, diagnostics, telemetry export: 77.
 - Maintenance: agent feedback, git fetch interval: no row, not built.
 - Browser but the agents' access: profiles, defaults, recording, link target (the browser's own

@@ -124,6 +124,7 @@ pub mod updates;
 pub mod upkeep;
 pub mod usage;
 pub mod usage_rest;
+pub mod usage_sources;
 pub mod viewer;
 mod waking;
 pub mod ways;
@@ -413,6 +414,7 @@ pub struct Main {
     pub snooze_options: snooze_options::State,
     pub providers: providers::State,
     pub generators: text_generators::State,
+    pub usage_sources: usage_sources::State,
     pub project_setup: project_setup::State,
     pub forges: forges::State,
     pub access: access::State,
@@ -1329,6 +1331,7 @@ impl Main {
             snooze_options: snooze_options::State::default(),
             providers: providers::State::default(),
             generators: text_generators::State::default(),
+            usage_sources: usage_sources::State::default(),
             project_setup: project_setup::State::default(),
             forges: forges::State::default(),
             access: access::State::default(),
