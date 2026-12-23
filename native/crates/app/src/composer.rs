@@ -56,9 +56,16 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
             }
         })
         .build(&look.kit)
-        .on_pill_press(|app: &mut App, link, press: PointerPress, _| {
-            app.main_mut()
-                .is_some_and(|main| main.open_comment(link, [press.x, press.y]))
+        .on_pill_press(|app: &mut App, link, press: PointerPress, tx: &mut Tx| {
+            let Some(main) = app.main_mut() else {
+                return false;
+            };
+            let opened = main.open_comment(link, [press.x, press.y]);
+            // Escape closes a comment's card.
+            if main.quotes.peek.is_some() {
+                tx.focus_when_shown(crate::diff_comments::PEEK, false);
+            }
+            opened
         })
         .key(FIELD);
     let notice = main.notice.as_ref().map(|notice| {
