@@ -159,6 +159,8 @@ pub(crate) fn source_id(dir: &Path, scope: &str, mounts: &str) -> Option<String>
 mod tests {
     use super::*;
 
+    // WSL's drives: a Mac has none, and its disk takes `a` and `A` for one name.
+    #[cfg(target_os = "linux")]
     #[test]
     fn folders_on_a_windows_drive_are_named_as_upstream_names_them() {
         let folder = tempfile::tempdir().expect("a folder");

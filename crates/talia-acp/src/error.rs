@@ -23,6 +23,9 @@ pub enum AcpError {
     Exited { how: String, stderr: String },
     #[error("ACP input stream ended.")]
     Ended,
+    /// The client does not run the agent like this, in words for the user.
+    #[error("{0}")]
+    Refused(String),
     #[error("The agent sent a protocol line that is too large.")]
     LineTooLong,
     /// The client gave up on the agent.
@@ -42,6 +45,9 @@ pub(crate) fn exited(how: &str, stderr: String) -> ProcessExited {
     }
 }
 
+/// A Mac numbers this one otherwise.
+const SIGBUS: i32 = if cfg!(target_os = "macos") { 10 } else { 7 };
+
 /// The name Node gives a signal; a number that has none here is left out.
 fn signal_name(signal: i32) -> String {
     match signal {
@@ -50,7 +56,7 @@ fn signal_name(signal: i32) -> String {
         3 => "SIGQUIT",
         4 => "SIGILL",
         6 => "SIGABRT",
-        7 => "SIGBUS",
+        SIGBUS => "SIGBUS",
         8 => "SIGFPE",
         9 => "SIGKILL",
         11 => "SIGSEGV",

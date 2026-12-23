@@ -87,12 +87,16 @@ fn laid_out(layout: &Value) -> Laid {
         std::fs::create_dir_all(link.parent().unwrap()).unwrap();
         std::os::unix::fs::symlink(root.join(target.as_str().unwrap()), link).unwrap();
     }
-    let path: Vec<String> = layout["path"]
+    let mut path: Vec<String> = layout["path"]
         .as_array()
         .unwrap()
         .iter()
         .map(|folder| root.join(folder.as_str().unwrap()).display().to_string())
         .collect();
+    // On a Mac `uname` says whether `fx upgrade` runs on it.
+    if cfg!(target_os = "macos") && layout["driver"] == "fx" {
+        path.push("/usr/bin".to_owned());
+    }
     let home = root.join("home");
     let mut env: talia_claude_cli::options::Env = [
         ("PATH".into(), path.join(":").into()),
