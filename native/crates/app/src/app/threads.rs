@@ -16,6 +16,7 @@ use std::sync::Arc;
 use rune::Tx;
 use serde_json::{Value, json};
 use talia_native_client::catalog;
+use talia_native_client::commits::refusal_words;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::places::files::File;
 use talia_native_client::send::Picture;
@@ -30,10 +31,10 @@ use talia_native_client::unsent::{Message, New, Unsent};
 use talia_native_client::wire::{ModelSelection, Project};
 use talia_native_client::{Action, Call, NOT_REACHED};
 
-use super::Main;
 use super::notices::Notice;
 use super::spread::Route;
 use super::ways::Then;
+use super::{Main, folders};
 
 #[derive(Default)]
 pub struct State {
@@ -320,19 +321,17 @@ impl Main {
     /// A new thread in the project of the open one, else of the newest, else the first there is.
     pub fn new_thread(&mut self) {
         let shell = &self.view.shell;
-        // A filter on one project starts the thread there (`resolveScopedNewThreadProjectRef`).
+        // A filter on one project starts the thread there (`resolveScopedNewThreadProjectRef`),
+        // except in the list by folders, where each folder has a button of its own.
         let only = match self.scoped_projects()[..] {
-            [one] => Some(one.id.clone()),
+            [one] if !folders::on(self) => Some(one.id.clone()),
             _ => None,
         };
         let project = only
             .or_else(|| self.thread_row().map(|row| row.project_id.clone()))
             .or_else(|| shell.threads.first().map(|row| row.project_id.clone()))
             .filter(|id| shell.projects.iter().any(|project| project.id == *id))
-            .or_else(|| {
-                let first = self.pickable_projects().first().copied();
-                first.map(|project| project.id.clone())
-            });
+            .or_else(|| self.first_project().map(|project| project.id.clone()));
         match project {
             Some(project) => self.new_thread_in(&project),
             None => self.open_add_project(),
@@ -550,7 +549,7 @@ impl Main {
             }
             match answer {
                 Ok(answer) => draft.refs = Some(Refs::read(&answer)),
-                Err(refusal) => main.say(None, refusal.text),
+                Err(refusal) => main.say(None, refusal_words(&refusal)),
             }
         });
     }

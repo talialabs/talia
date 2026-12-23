@@ -94,6 +94,10 @@ def ask(words):
     """As ssh asks: the script also gets a second end of the answer's pipe, which nothing may keep."""
     read, write = os.pipe()
     second = fcntl.fcntl(write, fcntl.F_DUPFD, 5)
+    # Where the askpass script keeps its pipe: beside it, which for a long temporary folder (a
+    # Mac's) is not the folder the test gave.
+    with open(os.path.join(here, "asked"), "w") as file:
+        file.write(os.path.dirname(os.environ["SSH_ASKPASS"]))
     script = subprocess.Popen(
         [os.environ["SSH_ASKPASS"], words], stdout=write, pass_fds=(second,)
     )

@@ -564,9 +564,20 @@ fn a_repository_is_looked_up_and_then_cloned() {
         looked[0].1,
         json!({"provider": "github", "repository": "acme/lamp"})
     );
-    let no = refused("There is no such repository.");
+    let no = Refusal {
+        tag: "SourceControlRepositoryError".to_owned(),
+        text: json!({"_tag": "SourceControlRepositoryError", "provider": "github",
+            "operation": "lookup", "detail": "There is no such repository."})
+        .to_string(),
+    };
     heard(&mut runtime, "sourceControl.lookupRepository", Err(no));
     assert_eq!(said(&runtime, "Repository lookup failed"), 1);
+    let words = runtime
+        .state
+        .main()
+        .expect("the main screen")
+        .notices_said();
+    assert!(!format!("{words:?}").contains("_tag"), "{words:?}");
 
     press(&mut runtime, "making-go");
     let found = json!({"provider": "github", "nameWithOwner": "acme/lamp",
@@ -744,6 +755,22 @@ fn the_buttons_of_the_dialog_of_commands_stay_in_the_smallest_window() {
         let [_, y, _, h] = element(&runtime, key).expect(key).rect;
         assert!(y >= 0.0 && y + h <= small.1, "{key}: {y} + {h}");
     }
+}
+
+/// The branches of a new thread's folder could not be read: git's words, not the error's JSON.
+#[test]
+fn a_look_at_the_branches_that_git_refuses_says_why() {
+    let mut runtime = scene("new-thread");
+    press(&mut runtime, "new-thread");
+    let no = Refusal {
+        tag: "GitCommandError".to_owned(),
+        text: json!({"_tag": "GitCommandError", "operation": "GitVcsDriver.listRefs",
+            "command": "git branch", "cwd": "/code/lamps", "detail": "git took too long."})
+        .to_string(),
+    };
+    heard(&mut runtime, "vcs.listRefs", Err(no));
+    let main = runtime.state.main().expect("the main screen");
+    assert_eq!(main.notice.as_deref(), Some("git took too long."));
 }
 
 #[test]
@@ -954,4 +981,94 @@ fn a_project_s_commands_run_only_after_a_yes_on_the_real_server() {
     assert_ne!(main_of(&runtime).thread_id(), Some(third.as_str()));
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+/// The lines of the open list of refs that stand out: the one Return takes.
+fn lit(runtime: &Runtime<App>) -> Vec<String> {
+    let lines = runtime.elements().into_iter().filter(|one| !one.exiting);
+    let lines = lines.filter(|one| one.fill.a > 0.0);
+    lines
+        .filter_map(|one| one.key)
+        .filter(|key| {
+            let prefixes = ["ref:", "pull:", "checkout-pull", "create-ref"];
+            prefixes.iter().any(|prefix| key.starts_with(prefix))
+        })
+        .collect()
+}
+
+/// The open list of refs with its requests, and the keys in its search.
+fn open_search() -> Runtime<App> {
+    let mut runtime = scene("start-pulls");
+    press(&mut runtime, "ref-search");
+    runtime
+}
+
+fn hit(runtime: &mut Runtime<App>, key: Key) {
+    runtime.key(KeyEvent::from(key));
+    settle(runtime);
+}
+
+fn switched(runtime: &Runtime<App>) -> Vec<String> {
+    let calls = sent(runtime, "vcs.switchRef").into_iter();
+    calls
+        .filter_map(|(_, payload)| payload["refName"].as_str().map(str::to_owned))
+        .collect()
+}
+
+/// `BranchPicker` with `autoHighlight`: the chosen ref is lit at first and the first match after
+/// typing, the arrows move and go round, Return takes and Escape closes.
+#[test]
+fn the_search_of_refs_takes_the_arrows_return_and_escape() {
+    let chosen = "ref:feat/fog-signal";
+    let mut runtime = open_search();
+    assert_eq!(lit(&runtime), [chosen]);
+    for next in ["ref:main", "pull:42", "pull:38", chosen] {
+        hit(&mut runtime, Key::Down);
+        assert_eq!(lit(&runtime), [next]);
+    }
+    hit(&mut runtime, Key::Up);
+    assert_eq!(lit(&runtime), ["pull:38"]);
+    hit(&mut runtime, Key::Escape);
+    assert!(element(&runtime, "ref-search").is_none());
+
+    // The page of before the words offers nothing they do not name, answered or not.
+    let mut runtime = open_search();
+    type_in(&mut runtime, "mai");
+    assert_eq!(lit(&runtime), ["ref:main"]);
+    hit(&mut runtime, Key::Enter);
+    assert_eq!(switched(&runtime), ["main"]);
+    assert!(element(&runtime, "ref-search").is_none());
+
+    // Typing takes the light back to the first; with the words gone it is on the chosen ref.
+    let mut runtime = open_search();
+    hit(&mut runtime, Key::Down);
+    type_in(&mut runtime, "a");
+    assert_eq!(lit(&runtime), [chosen]);
+    hit(&mut runtime, Key::Backspace);
+    assert_eq!(lit(&runtime), [chosen]);
+
+    // Nothing of that name: the new ref is the only line once the server has said so.
+    let mut runtime = open_search();
+    type_in(&mut runtime, "lamp-new");
+    hit(&mut runtime, Key::Enter);
+    assert!(element(&runtime, "ref-search").is_some());
+    heard(
+        &mut runtime,
+        "vcs.listRefs",
+        Ok(json!({"isRepo": true, "refs": []})),
+    );
+    assert_eq!(lit(&runtime), ["create-ref"]);
+    hit(&mut runtime, Key::Enter);
+    let made = sent(&runtime, "vcs.createRef");
+    assert_eq!(made.len(), 1);
+    assert_eq!(made[0].1["refName"], "lamp-new");
+
+    // A request is taken too.
+    let mut runtime = open_search();
+    type_in(&mut runtime, "bell");
+    assert_eq!(lit(&runtime), ["pull:38"]);
+    hit(&mut runtime, Key::Enter);
+    until(&mut runtime, "the dialog of the request", |runtime| {
+        element(runtime, "pull-reference").is_some()
+    });
 }

@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 const LABEL_MAX: usize = 200;
 const SECTION_MAX: usize = 255;
 const SHORT_MAX: usize = 2_048;
-const TEXT_MAX: usize = 16_000;
+pub(crate) const TEXT_MAX: usize = 16_000;
 const DIFF_MAX: usize = 32_000;
 const FENCE_MAX: usize = 64;
 /// `FILE_COMMENT_SECTION_TITLE`, and what a file's lines quoted with nothing said are under.
@@ -294,7 +294,7 @@ pub fn file_section(path: &str) -> Section {
 }
 
 /// The language a file's quoted lines are fenced with (`inferReviewCommentFenceLanguage`).
-fn fence_language(path: &str) -> String {
+pub(crate) fn fence_language(path: &str) -> String {
     let path = path.replace('\\', "/");
     let name = path.rsplit('/').next().unwrap_or_default().to_lowercase();
     let raw = match name.rfind('.') {
@@ -322,7 +322,7 @@ fn cut(text: &str, max: usize) -> &str {
 }
 
 /// `clampReviewCommentText`.
-fn clamped(text: &str, max: usize) -> String {
+pub(crate) fn clamped(text: &str, max: usize) -> String {
     if text.encode_utf16().count() <= max {
         return text.to_owned();
     }
