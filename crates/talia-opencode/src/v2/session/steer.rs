@@ -1,0 +1,218 @@
+//! Steering (`steerTurn`, `adapter.ts`): a message sent into a running turn
+//! waits in OpenCode's inbox until the model reads it. A turn whose execution
+//! ends before that stays open for the execution that reads it.
+
+use hyper::Method;
+use serde_json::{Value, json};
+use talia_model::*;
+use talia_prims::timeout;
+use talia_provider::{AdapterError, AdapterEvent, SteerStatus, SteerTurn};
+
+use super::turn::End;
+use super::{CLEAR_REJECTIONS, CONFIRM, Refused, Shared, State, cause, encoded};
+use crate::session::Out;
+use crate::v2::api::Failure;
+
+/// A message that waits to be read.
+#[derive(Clone)]
+pub(super) struct Steer {
+    thread: ThreadId,
+    run: RunId,
+    message: MessageId,
+}
+
+impl Steer {
+    fn event(&self, status: SteerStatus, at_prompt_start: bool) -> AdapterEvent {
+        AdapterEvent::SteerUpdated {
+            thread: self.thread.clone(),
+            run: self.run.clone(),
+            message: self.message.clone(),
+            status,
+            at_prompt_start,
+        }
+    }
+}
+
+impl State {
+    /// Whether the turn of `native` waits for the model to read a steer. One
+    /// whose submission's outcome is unknown does not hold it: it may never
+    /// have arrived (`shouldHoldTurn`).
+    fn holds_turn(&self, native: &str) -> bool {
+        let Some(thread) = self.threads.get(native) else {
+            return false;
+        };
+        let steers = thread.turn.iter().flat_map(|turn| turn.steers.keys());
+        steers.into_iter().any(|id| !thread.stranded.contains(id))
+    }
+
+    /// An execution of the turn ended. A steer that was not read starts another
+    /// one, which the turn owns too (`endExecution`).
+    pub(super) fn end_execution(&mut self, out: &mut Out, native: &str, end: End) {
+        if matches!(end, End::Completed)
+            && self.holds_turn(native)
+            && let Some(turn) = self.threads.get_mut(native).and_then(|it| it.turn.as_mut())
+        {
+            turn.held_end = Some(end);
+            return;
+        }
+        self.finish(out, native, end);
+    }
+
+    /// `endIfSettled`
+    fn end_if_settled(&mut self, out: &mut Out, native: &str) {
+        if self.holds_turn(native) {
+            return;
+        }
+        let turn = self.threads.get(native).and_then(|it| it.turn.as_ref());
+        if let Some(end) = turn.and_then(|it| it.held_end.clone()) {
+            self.finish(out, native, end);
+        }
+    }
+
+    /// OpenCode's inbox gave the message to the model, or dropped it.
+    pub(super) fn steer_left(&mut self, out: &mut Out, native: &str, id: &str, delivered: bool) {
+        let Some(thread) = self.threads.get_mut(native) else {
+            return;
+        };
+        let Some(turn) = thread.turn.as_mut() else {
+            return;
+        };
+        let Some(steer) = turn.steers.shift_remove(id) else {
+            return;
+        };
+        thread.stranded.shift_remove(id);
+        turn.settled_inbox.insert(id.to_owned());
+        if delivered {
+            out.push(steer.event(SteerStatus::Completed, true));
+            return;
+        }
+        // A Stop settles what was not read with the engine's own notice.
+        if !turn.interrupted {
+            out.push(steer.event(SteerStatus::Cancelled, false));
+        }
+        self.end_if_settled(out, native);
+    }
+}
+
+impl Shared {
+    pub(super) async fn steer(&self, input: &SteerTurn) -> Result<(), AdapterError> {
+        let native = self.native_id(&input.provider_thread)?;
+        let turn_id = &input.provider_turn_id;
+        let inactive = || self.protocol(format!("OpenCode turn {turn_id} is not active"));
+        // The same message asks for the same inbox entry, so a retry adds none.
+        let id = format!("msg_t3_steer_{native}:{}", input.message.message_id);
+        let steer = Steer {
+            thread: input.thread_id.clone(),
+            run: input.run_id.clone(),
+            message: input.message.message_id.clone(),
+        };
+        let retry = {
+            let mut state = self.lock();
+            let thread = state.threads.get_mut(&native).ok_or_else(inactive)?;
+            let turn = thread.turn.as_mut();
+            let turn = turn.filter(|it| it.id == *turn_id && !it.interrupted);
+            let turn = turn.ok_or_else(inactive)?;
+            if turn.settled_inbox.contains(&id) {
+                return Ok(());
+            }
+            turn.steers.insert(id.clone(), steer.clone());
+            thread.stranded.shift_remove(&id)
+        };
+        let (text, files) = self.prompt(&input.message).await;
+        // The turn may have gone, and an earlier attempt may have arrived,
+        // while the files were read.
+        let settled = self.update(|state, out| {
+            let thread = state.threads.get_mut(&native);
+            let Some(thread) = thread else {
+                return Err(inactive());
+            };
+            let turn = thread.turn.as_mut().filter(|it| it.id == *turn_id);
+            let Some(turn) = turn else {
+                return Err(inactive());
+            };
+            if turn.settled_inbox.contains(&id) {
+                return Ok(true);
+            }
+            if turn.interrupted {
+                release(state, out, &native, &id, retry);
+                return Err(inactive());
+            }
+            // OpenCode can deliver before the request returns.
+            if !retry {
+                out.push(steer.event(SteerStatus::Pending, false));
+            }
+            Ok(false)
+        })?;
+        if settled {
+            return Ok(());
+        }
+        let mut body = json!({ "id": id, "text": text, "delivery": "steer" });
+        if !files.is_empty() {
+            body["files"] = Value::Array(files);
+        }
+        let path = format!("/api/session/{}/prompt", encoded(&native));
+        let Err(error) = self.call(Method::POST, &path, Some(body)).await else {
+            return Ok(());
+        };
+        let refused = match &error {
+            Failure::Refused { body, .. } => body["_tag"]
+                .as_str()
+                .is_some_and(|tag| CLEAR_REJECTIONS.contains(&tag)),
+            Failure::Unauthorized => true,
+            _ => false,
+        };
+        // What may have been taken stays, for the worker's retry or Stop.
+        self.update(|state, out| release(state, out, &native, &id, retry || !refused));
+        Err(AdapterError::Steer {
+            driver: self.driver().clone(),
+            thread: input.provider_thread.id.clone(),
+            turn: turn_id.clone(),
+            cause: cause(Refused(error.to_string())),
+        })
+    }
+
+    /// Takes back what a turn that ended did not read: it would run before the
+    /// next prompt (`cancelStrandedSteers`).
+    pub(super) async fn cancel_stranded(&self, native: &str) {
+        let stranded: Vec<String> = {
+            let state = self.lock();
+            let thread = state.threads.get(native);
+            thread
+                .map(|it| it.stranded.iter().cloned().collect())
+                .unwrap_or_default()
+        };
+        for id in stranded {
+            let path = format!("/api/session/{}/inbox/{}", encoded(native), encoded(&id));
+            let cancel = self.call(Method::DELETE, &path, None);
+            match timeout(&*self.instance.host.env.clock, CONFIRM, cancel).await {
+                Some(Ok(_)) => {
+                    if let Some(thread) = self.lock().threads.get_mut(native) {
+                        thread.stranded.shift_remove(&id);
+                    }
+                }
+                _ => tracing::warn!("could not take back an OpenCode steer"),
+            }
+        }
+    }
+}
+
+/// A submission is given up. `uncertain`: it may have arrived, so it is kept
+/// to be taken back, without holding the turn.
+fn release(state: &mut State, out: &mut Out, native: &str, id: &str, uncertain: bool) {
+    let Some(thread) = state.threads.get_mut(native) else {
+        return;
+    };
+    let Some(turn) = thread.turn.as_mut() else {
+        return;
+    };
+    if !turn.steers.contains_key(id) {
+        return;
+    }
+    if uncertain {
+        thread.stranded.insert(id.to_owned());
+    } else {
+        turn.steers.shift_remove(id);
+        thread.stranded.shift_remove(id);
+    }
+    state.end_if_settled(out, native);
+}

@@ -153,6 +153,11 @@ const STORE = join(sandbox, "opencode2-sessions.json");
 const sessions = existsSync(STORE) ? JSON.parse(readFileSync(STORE, "utf8")) : {};
 const save = () => writeFileSync(STORE, JSON.stringify(sessions));
 const NO_TOKENS = { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } };
+/** A message of a session's history. */
+const keep = (session, message) => {
+  (session.history ??= []).push({ time: { created: Date.now() }, ...message });
+  save();
+};
 const agent = (id, name) => ({
   id,
   name,
@@ -162,6 +167,8 @@ const agent = (id, name) => ({
   permissions: [{ action: "*", resource: "*", effect: "allow" }],
 });
 
+/** The turns that wait to be steered, by the session. */
+const steered = new Map();
 /** Waiting turns: by the session for a Stop, by the request for an answer. */
 const held = new Map();
 const waiting = new Map();
@@ -194,6 +201,7 @@ async function turn(sessionID, inboxID, words) {
     }
     await delay(30);
     step("session.text.ended", { ordinal, text: parts.join("") });
+    keep(session, { id: assistantMessageID, type: "assistant", agent: session.agent ?? "build", model: session.model, content: [{ type: "text", text: parts.join("") }] });
   };
   const end = async (outcome = "succeeded") => {
     step("session.step.ended", {
@@ -224,6 +232,25 @@ async function turn(sessionID, inboxID, words) {
     step("session.text.delta", { ordinal: 0, delta: "Holding until interrupted." });
     await new Promise((resolve) => held.set(sessionID, resolve));
     tell(sessionID, "session.execution.interrupted", { reason: "user" });
+    return;
+  }
+  if (words.includes("WAIT")) {
+    const next = new Promise((resolve) => steered.set(sessionID, resolve));
+    await text(["Waiting for more."]);
+    const more = await next;
+    steered.delete(sessionID);
+    // LATE: the execution ends before the model has read it, so another one does.
+    if (words.includes("LATE")) {
+      await end();
+      await delay(100);
+      await turn(sessionID, more.id, "PARITY more");
+      return;
+    }
+    await delay(30);
+    tell(sessionID, "session.inbox.delivered", { inboxID: more.id });
+    await delay(30);
+    await text([`You said: ${more.text}`], 1);
+    await end();
     return;
   }
   if (words.includes("ASK")) {
@@ -393,8 +420,28 @@ async function script(calls) {
   return made;
 }
 
+/** One page of a history. A cursor keeps the order of the page it came from. */
+function page(history, query) {
+  const cursor = /^(next|previous)-(asc|desc)-(.*)$/.exec(query.get("cursor") ?? "");
+  const [, way, ordered, from] = cursor ?? [];
+  const order = ordered ?? query.get("order") ?? "desc";
+  const limit = Number(query.get("limit") ?? 50);
+  const type = query.get("type");
+  const all = history.filter((it) => !type || it.type === type);
+  if (order === "desc") all.reverse();
+  const at = all.findIndex((it) => it.id === from);
+  const start = way === "next" ? at + 1 : way === "previous" ? Math.max(0, at - limit) : 0;
+  const data = all.slice(start, way === "previous" ? at : start + limit);
+  const to = {};
+  if (data.length > 0) to.previous = `previous-${order}-${data[0].id}`;
+  if (data.length > 0 && data.at(-1) !== all.at(-1)) to.next = `next-${order}-${data.at(-1).id}`;
+  return { data, cursor: to };
+}
+
+const refused = (status, _tag) => ({ refused: status, body: { _tag, message: _tag } });
+
 /** What changes or reads a session; `undefined` for anything else. */
-function sessionRoute(method, path, body) {
+function sessionRoute(method, path, body, query) {
   if (method === "POST" && path === "/api/session") {
     const id = `ses_parity${Object.keys(sessions).length + 1}`;
     const now = Date.now();
@@ -434,7 +481,56 @@ function sessionRoute(method, path, body) {
     return null;
   }
   if (method === "GET" && (rest === "/permission" || rest === "/form")) return { data: [] };
-  if (method === "GET" && rest === "/message") return { data: [], cursor: {} };
+  // OpenCode runs an execution to clear a revert.
+  if (method === "DELETE" && rest === "/revert") {
+    delete session.revert;
+    save();
+    delay(30).then(async () => {
+      tell(sessionID, "session.execution.started", {});
+      await delay(30);
+      tell(sessionID, "session.execution.succeeded", {});
+    });
+    return null;
+  }
+  const history = session.history ?? [];
+  if (method === "GET" && rest === "/message") return page(history, query);
+  const one = /^\/message\/([^/]+)$/.exec(rest);
+  if (method === "GET" && one) {
+    const message = history.find((it) => it.id === decodeURIComponent(one[1]));
+    return message === undefined ? refused(404, "MessageNotFoundError") : { data: message };
+  }
+  if (method === "POST" && rest === "/revert/stage") {
+    if (!history.some((it) => it.id === body.messageID)) return refused(404, "MessageNotFoundError");
+    session.revert = { messageID: body.messageID };
+    save();
+    return { data: session.revert };
+  }
+  if (method === "POST" && rest === "/revert/commit") {
+    const from = history.findIndex((it) => it.id === session.revert?.messageID);
+    if (from >= 0) session.history = history.slice(0, from);
+    delete session.revert;
+    save();
+    return null;
+  }
+  if (method === "POST" && rest === "/fork") {
+    const id = `ses_parity${Object.keys(sessions).length + 1}`;
+    const now = Date.now();
+    const before = history.findIndex((it) => it.id === body.before);
+    const { history: _, revert: _staged, ...copied } = session;
+    const info = { ...copied, id, time: { created: now, updated: now } };
+    sessions[id] = { ...info, history: before < 0 ? history : history.slice(0, before) };
+    save();
+    return { data: info };
+  }
+  // A command of its own: its prompt is OpenCode's to name, and its reply
+  // waits for the whole execution.
+  if (method === "POST" && rest === "/command") {
+    messages += 1;
+    const words = `/${body.name} ${body.text ?? ""}`;
+    const id = `msg_parity_command${messages}`;
+    keep(session, { id, type: "user", text: words });
+    return turn(sessionID, id, words).then(() => null);
+  }
   if (method === "POST" && rest === "/move") {
     session.location = { ...session.location, directory: body.directory };
     save();
@@ -448,7 +544,16 @@ function sessionRoute(method, path, body) {
   const admitted = (type, payload) => ({
     data: { id: body.id ?? "msg_parity_admitted", sessionID, time: { created: Date.now() }, type, payload, delivery: "steer" },
   });
+  // A message into a turn that waits for it.
+  const steer = steered.get(sessionID);
+  if (method === "POST" && rest === "/prompt" && steer) {
+    keep(session, { id: body.id, type: "user", text: body.text });
+    delay(30).then(() => steer(body));
+    return { data: { id: body.id, sessionID, time: { created: Date.now() }, type: "user", payload: { text: body.text }, delivery: "steer" } };
+  }
+  if (method === "DELETE" && rest.startsWith("/inbox/")) return null;
   if (method === "POST" && rest === "/prompt") {
+    keep(session, { id: body.id, type: "user", text: body.text });
     turn(sessionID, body.id, body.text);
     return admitted("user", { text: body.text });
   }
@@ -507,7 +612,7 @@ const server = createServer((request, response) => {
   const url = new URL(request.url, `http://${hostname}:${port}`);
   const chunks = [];
   request.on("data", (chunk) => chunks.push(chunk));
-  request.on("end", () => {
+  request.on("end", async () => {
     const expected = `Basic ${Buffer.from(`opencode:${password}`).toString("base64")}`;
     if (password !== "" && request.headers.authorization !== expected) {
       response.writeHead(401).end();
@@ -530,9 +635,11 @@ const server = createServer((request, response) => {
       response.on("close", () => listeners.delete(response));
       return;
     }
-    let answer = sessionRoute(request.method, url.pathname, body ?? {});
+    let answer = await sessionRoute(request.method, url.pathname, body ?? {}, url.searchParams);
     if (answer === undefined) answer = route(request.method, url.pathname, directory);
-    if (answer === null) {
+    if (answer?.refused) {
+      response.writeHead(answer.refused, { "content-type": "application/json" }).end(JSON.stringify(answer.body));
+    } else if (answer === null) {
       response.writeHead(204).end();
     } else if (answer === undefined) {
       response.writeHead(404, { "content-type": "application/json" }).end(JSON.stringify({ _tag: "NotFoundError", message: `no ${url.pathname}` }));

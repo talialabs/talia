@@ -1,18 +1,20 @@
 //! A session on an OpenCode 2 server (`v2/adapter.ts`): threads, turns, what a
-//! turn streams and asks, Stop, and compaction. Steering, subagents, rollback,
-//! fork and background work are not here yet.
+//! turn streams and asks, Stop, compaction, foreground subagents, undo and
+//! fork. Steering and background work are not here yet.
 
+mod history;
+mod steer;
 mod subagents;
 mod submit;
 mod turn;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
 use hyper::Method;
-use indexmap::IndexMap;
+use indexmap::{IndexMap, IndexSet};
 use serde_json::{Map, Value, json};
 use talia_acp::prompt::{Harness, runtime_instructions};
 use talia_contracts::OrchestrationV2ProviderFailureClass as FailureClass;
@@ -20,12 +22,13 @@ use talia_model::*;
 use talia_prims::{js, timeout};
 use talia_provider::{
     AdapterError, AdapterEvent, Disposition, EnsureThread, ForkThread, InterruptTurn,
-    OpenAdapterSession, OpenSession, RequestResponse, ResumeThread, RollbackThread, RuntimePolicy,
-    SessionFeatures, SessionRuntime, StartTurn, SteerTurn, ThreadSnapshot,
+    OpenAdapterSession, OpenSession, RequestResponse, ResumeThread, RollbackTarget, RollbackThread,
+    RuntimePolicy, SessionFeatures, SessionRuntime, StartTurn, SteerTurn, ThreadSnapshot,
 };
 use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
 
+use self::history::HistoryError;
 use self::subagents::{Call, CallKey, Child};
 use self::turn::{End, Native, Pending, Turn};
 use super::api::{Api, Failure};
@@ -75,15 +78,7 @@ fn cause(
     Some(Arc::new(error))
 }
 
-const NOT_BUILT: [(&str, &str); 10] = [
-    ("turns", "supportsActiveSteering"),
-    ("threads", "canReadThreadSnapshot"),
-    ("threads", "canRollbackThread"),
-    ("threads", "canForkThread"),
-    ("threads", "canForkFromTurn"),
-    ("checkpointing", "providerCanRollbackConversation"),
-    ("checkpointing", "providerRollbackReturnsSnapshot"),
-    ("checkpointing", "providerCanReadConversationSnapshot"),
+const NOT_BUILT: [(&str, &str); 2] = [
     ("subagents", "canWaitForSubagents"),
     ("tools", "supportsBackgroundWait"),
 ];
@@ -143,6 +138,10 @@ struct Thread {
     unsettled: bool,
     /// Its start has been seen, so the next start is another execution.
     unsettled_started: bool,
+    /// How many executions began, to tell whether one did during a check.
+    starts: u64,
+    /// Steers of an ended turn that OpenCode may still hold.
+    stranded: IndexSet<String>,
     /// What it runs beside its turns was read from OpenCode rather than seen,
     /// until a turn begins (`sessionScopedBackground`).
     session_scoped: bool,
@@ -170,6 +169,8 @@ impl Thread {
             busy: false,
             unsettled: false,
             unsettled_started: false,
+            starts: 0,
+            stranded: IndexSet::new(),
             session_scoped: false,
             published: None,
             child: None,
@@ -188,11 +189,19 @@ struct State {
     owners: HashMap<String, String>,
     /// What OpenCode said of one that no call has named yet.
     announced: HashMap<String, Value>,
+    /// Sessions whose staged revert is being cleared, each with who is told
+    /// that the execution this runs has ended.
+    clearing: HashMap<String, Option<oneshot::Sender<()>>>,
+    /// Sessions that may still have a staged revert.
+    staged: HashSet<String>,
 }
 
 struct Shared {
     instance: Arc<Instance>,
     session_id: ProviderSessionId,
+    /// The thread the session was opened for, and its policy.
+    thread_id: ThreadId,
+    policy: RuntimePolicy,
     cwd: String,
     connection: Connection,
     opened: ProviderSession,
@@ -254,6 +263,8 @@ pub(crate) async fn open(
     });
     let shared = Arc::new(Shared {
         session_id: input.provider_session_id.clone(),
+        thread_id: input.thread_id.clone(),
+        policy: input.runtime_policy.clone(),
         cwd,
         connection,
         opened: session.clone(),
@@ -266,6 +277,8 @@ pub(crate) async fn open(
             calls: IndexMap::new(),
             owners: HashMap::new(),
             announced: HashMap::new(),
+            clearing: HashMap::new(),
+            staged: HashSet::new(),
         }),
         models: Mutex::default(),
         gates: Mutex::default(),
@@ -374,6 +387,7 @@ impl State {
                 pending.settle(out, "cancelled");
             }
         }
+        thread_stranded(&mut self.threads, native, &turn);
         turn.close_blocks(out, &end);
         let status = end.status();
         self.settle_calls_of(out, native, &turn.id, status);
@@ -462,6 +476,23 @@ impl Shared {
         }
     }
 
+    /// Why history could not be read or changed: a refusal says why in its
+    /// own words, anything else is `wrapped`.
+    fn history_error(
+        &self,
+        error: HistoryError,
+        wrapped: impl FnOnce(
+            ProviderDriverKind,
+            Option<Arc<dyn std::error::Error + Send + Sync>>,
+        ) -> AdapterError,
+    ) -> AdapterError {
+        match error {
+            HistoryError::Refused(detail) => self.protocol(detail),
+            HistoryError::Adapter(error) => error,
+            HistoryError::Failed(error) => wrapped(self.driver().clone(), cause(error)),
+        }
+    }
+
     /// The event stream ended: nothing more comes of this session.
     fn lose(&self) {
         self.update(|state, out| {
@@ -498,8 +529,21 @@ impl Shared {
             return;
         };
         let ended = execution_ended(kind);
+        // The execution that clears a revert is no turn's.
+        if let Some(waits) = self.lock().clearing.get_mut(native) {
+            if ended {
+                if let Some(waits) = waits.take() {
+                    let _ = waits.send(());
+                }
+                return;
+            }
+            if kind == "session.execution.started" {
+                return;
+            }
+        }
         if let Some(thread) = self.lock().threads.get_mut(native) {
             if kind == "session.execution.started" {
+                thread.starts += 1;
                 // Executions are serial: a second start proves that the one
                 // given up lost its end.
                 if thread.unsettled {
@@ -580,7 +624,17 @@ impl Shared {
                 }
                 return None;
             }
+            if matches!(kind, "session.inbox.delivered" | "session.inbox.cancelled")
+                && let Some(id) = data["inboxID"].as_str()
+            {
+                let delivered = kind == "session.inbox.delivered";
+                state.steer_left(out, native, id, delivered);
+                return None;
+            }
             let turn = thread.turn.as_mut()?;
+            if kind == "session.execution.started" {
+                turn.held_end = None;
+            }
             if turn.awaiting_start {
                 turn.awaiting_start = kind != "session.execution.started";
                 return None;
@@ -591,7 +645,7 @@ impl Shared {
                 return None;
             }
             if let Some(end) = turn.event(out, kind, data, created) {
-                state.finish(out, native, end);
+                state.end_execution(out, native, end);
             } else if kind == "session.compaction.ended" {
                 let used = state.threads.get(native).is_some_and(|it| {
                     serde_json::to_value(&it.record)
@@ -1079,17 +1133,15 @@ impl Shared {
         let read = self.call(Method::GET, &path, None).await;
         let read = read.map_err(|error| failed(error.to_string()))?;
         let info = read.get("data").unwrap_or(&read);
+        let loaded = self.lock().threads.get(&native).map(|it| it.policy.clone());
         let policy = input
             .runtime_policy
             .clone()
-            .unwrap_or_else(|| RuntimePolicy {
-                cwd: Some(self.cwd.clone()),
-                ..self.default_policy()
-            });
+            .or(loaded)
+            .unwrap_or_else(|| self.policy.clone());
         let there = info["location"]["directory"].as_str();
-        let directory = policy
-            .cwd
-            .clone()
+        let wanted = input.runtime_policy.as_ref().and_then(|it| it.cwd.clone());
+        let directory = wanted
             .or_else(|| there.map(str::to_owned))
             .unwrap_or_else(|| self.cwd.clone());
         if let Some(selection) = &input.model_selection {
@@ -1167,19 +1219,6 @@ impl Shared {
                 self.update(|state, out| put_goal(state, out, native, &goal));
             }
             _ => tracing::warn!("could not read an OpenCode goal"),
-        }
-    }
-
-    fn default_policy(&self) -> RuntimePolicy {
-        RuntimePolicy {
-            runtime_mode: RuntimeMode::FullAccess,
-            interaction_mode: ProviderInteractionMode::Default,
-            cwd: None,
-            approval_policy: None,
-            sandbox_policy: None,
-            max_runtime_mode: None,
-            workspace: None,
-            environment: Default::default(),
         }
     }
 
@@ -1436,6 +1475,13 @@ impl Shared {
                 thread.model = Some(model.clone());
             }
         }
+        // What was not read would run first.
+        self.cancel_stranded(&native).await;
+        // A rewind that failed would be committed by this prompt.
+        let staged = self.lock().staged.contains(&native);
+        if staged {
+            self.clear_revert(&native).await.map_err(asked)?;
+        }
         self.prepare(&native, input, model["variant"].as_str())
             .await
             .map_err(asked)?;
@@ -1586,6 +1632,7 @@ impl Shared {
                 Box::new(input.app_thread.clone()),
                 input.model_selection.model.to_string(),
             );
+            turn.provider_thread = thread.record.id.clone();
             if let Ok(plan) = PlanId::try_from(plan) {
                 turn.set_plan(plan);
             }
@@ -1630,6 +1677,8 @@ impl Shared {
             cause: cause(Refused(detail)),
         };
         let native = self.native_id(&input.provider_thread)?;
+        // Whether the turn's prompt is unsent, and whether it waits between
+        // two executions.
         let mark = |interrupted: bool| {
             let mut state = self.lock();
             let turn = state
@@ -1639,7 +1688,7 @@ impl Shared {
             match turn {
                 Some(turn) if turn.id == input.provider_turn_id => {
                     turn.interrupted = interrupted;
-                    Some(turn.unsent)
+                    Some((turn.unsent, turn.held_end.is_some()))
                 }
                 _ => None,
             }
@@ -1668,13 +1717,22 @@ impl Shared {
         if reply["interrupted"] == true {
             return Ok(());
         }
-        // Nothing ran: the prompt never went, or the turn has ended since.
+        // Nothing ran: the prompt never went, the turn waits for a steer to be
+        // read, or it has ended since.
         match mark(true) {
-            Some(true) => {
+            Some((_, true)) => {
+                self.update(|state, out| {
+                    state.mark_unsettled(&native);
+                    state.finish(out, &native, End::Interrupted);
+                });
+                self.cancel_stranded(&native).await;
+                Ok(())
+            }
+            Some((true, _)) => {
                 self.update(|state, out| state.finish(out, &native, End::Interrupted));
                 Ok(())
             }
-            Some(false) => {
+            Some((false, _)) => {
                 mark(false);
                 Err(self.protocol(format!(
                     "OpenCode session {native} had nothing running to stop"
@@ -1901,6 +1959,13 @@ fn with_model(
     patched(driver, &record, patch).unwrap_or(record)
 }
 
+/// What the turn that ends did not read may still be in OpenCode's inbox.
+fn thread_stranded(threads: &mut HashMap<String, Thread>, native: &str, turn: &Turn) {
+    if let Some(thread) = threads.get_mut(native) {
+        thread.stranded.extend(turn.steers.keys().cloned());
+    }
+}
+
 /// `updateGoal`: what OpenCode says the thread's goal is, on the thread. What
 /// it cannot mean is left out.
 fn put_goal(state: &mut State, out: &mut Out, native: &str, goal: &Value) {
@@ -2020,10 +2085,7 @@ impl SessionRuntime for Session {
     }
 
     async fn steer_turn(&self, input: SteerTurn) -> Result<(), AdapterError> {
-        Err(AdapterError::SteerUnsupported {
-            driver: self.shared.driver().clone(),
-            thread: input.provider_thread.id,
-        })
+        self.shared.steer(&input).await
     }
 
     async fn interrupt_turn(&self, input: InterruptTurn) -> Result<(), AdapterError> {
@@ -2036,26 +2098,46 @@ impl SessionRuntime for Session {
 
     async fn read_thread_snapshot(
         &self,
-        _thread: &ProviderThread,
+        thread: &ProviderThread,
     ) -> Result<ThreadSnapshot, AdapterError> {
-        Err(self
-            .shared
-            .protocol("Reading an OpenCode 2 thread is not supported yet"))
+        let read = self.shared.read_snapshot(thread).await;
+        read.map_err(|error| {
+            self.shared
+                .history_error(error, |driver, cause| AdapterError::ReadThreadSnapshot {
+                    driver,
+                    thread: thread.id.clone(),
+                    cause,
+                })
+        })
     }
 
-    async fn rollback_thread(
-        &self,
-        _input: RollbackThread,
-    ) -> Result<ThreadSnapshot, AdapterError> {
-        Err(self
-            .shared
-            .protocol("Rewind is not supported on OpenCode 2 yet"))
+    async fn rollback_thread(&self, input: RollbackThread) -> Result<ThreadSnapshot, AdapterError> {
+        let rolled = self.shared.roll_back(&input).await;
+        rolled.map_err(|error| {
+            let checkpoint = match &input.target {
+                RollbackTarget::ThreadStart { checkpoint }
+                | RollbackTarget::Turn { checkpoint, .. } => checkpoint.clone(),
+            };
+            self.shared
+                .history_error(error, |driver, cause| AdapterError::RollbackThread {
+                    driver,
+                    thread: input.provider_thread.id.clone(),
+                    checkpoint: Some(checkpoint),
+                    cause,
+                })
+        })
     }
 
-    async fn fork_thread(&self, _input: ForkThread) -> Result<ProviderThread, AdapterError> {
-        Err(self
-            .shared
-            .protocol("Fork is not supported on OpenCode 2 yet"))
+    async fn fork_thread(&self, input: ForkThread) -> Result<ProviderThread, AdapterError> {
+        let forked = self.shared.fork(&input).await;
+        forked.map_err(|error| {
+            self.shared
+                .history_error(error, |driver, cause| AdapterError::ForkThread {
+                    driver,
+                    thread: input.source.id.clone(),
+                    cause,
+                })
+        })
     }
 
     async fn close(&self) {

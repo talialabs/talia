@@ -14,8 +14,9 @@ use axum::response::{IntoResponse, Response};
 use serde_json::{Value, json};
 use talia_model::*;
 use talia_provider::{
-    AdapterEvent, AdapterEvents, Continuations, Disposition, EnsureThread, McpSession, McpSessions,
-    McpTools, RequestResponse, Secret, SessionRuntime, TerminalStatus,
+    AdapterEvent, AdapterEvents, Continuations, Disposition, EnsureThread, InterruptTurn,
+    McpSession, McpSessions, McpTools, RequestResponse, RollbackTarget, RollbackThread, Secret,
+    SessionRuntime, SteerStatus, SteerTurn, TerminalStatus,
 };
 use tokio::sync::{Notify, broadcast};
 
@@ -40,6 +41,10 @@ struct Server {
     release: Arc<Notify>,
     /// How many sessions were made.
     made: Arc<AtomicU16>,
+    /// A staged revert can be neither committed nor cleared.
+    reverts_fail: Arc<AtomicBool>,
+    /// Nothing runs that a Stop could interrupt.
+    idle: Arc<AtomicBool>,
 }
 
 async fn answer(State(server): State<Server>, method: Method, uri: Uri, body: Bytes) -> Response {
@@ -82,7 +87,17 @@ async fn answer(State(server): State<Server>, method: Method, uri: Uri, body: By
         let gone = json!({"_tag": "SessionNotFoundError", "message": "gone"});
         return json(StatusCode::NOT_FOUND, gone);
     }
+    let revert = path.ends_with("/revert/commit") || path.ends_with("/revert");
+    if revert && server.reverts_fail.load(Ordering::Relaxed) {
+        return json(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            json!({"_tag": "UnknownError"}),
+        );
+    }
     match (method.as_str(), path) {
+        ("GET", path) if path.contains("/message/") => {
+            json(StatusCode::OK, json!({"data": {"type": "user"}}))
+        }
         ("GET", "/api/info") => json(StatusCode::OK, json!({"version": "2.3.4", "pid": 1})),
         ("POST", "/api/session") => {
             let number = server.made.fetch_add(1, Ordering::Relaxed) + 1;
@@ -107,7 +122,8 @@ async fn answer(State(server): State<Server>, method: Method, uri: Uri, body: By
             json(StatusCode::CONFLICT, over)
         }
         ("POST", path) if path.ends_with("/interrupt") => {
-            json(StatusCode::OK, json!({"interrupted": true}))
+            let ran = !server.idle.load(Ordering::Relaxed);
+            json(StatusCode::OK, json!({"interrupted": ran}))
         }
         _ => StatusCode::NO_CONTENT.into_response(),
     }
@@ -141,6 +157,8 @@ impl Second {
             stalled: Arc::default(),
             release: Arc::default(),
             made: Arc::default(),
+            reverts_fail: Arc::default(),
+            idle: Arc::default(),
         };
         let app = Router::new().fallback(answer).with_state(server.clone());
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
@@ -453,4 +471,156 @@ async fn an_answer_to_a_question_already_over_does_not_fail_the_turn() {
         TerminalStatus::Completed { .. }
     ));
     assert_eq!(second.requests("/interrupt"), 0);
+}
+
+/// The rewind to before the first turn, whose record is what it left.
+async fn rewind(second: &Second, turn: ProviderTurn) -> Result<(), talia_provider::AdapterError> {
+    let checkpoint = CheckpointId::try_from("checkpoint".to_owned()).unwrap();
+    let input = RollbackThread {
+        provider_thread: second.thread.clone(),
+        target: RollbackTarget::ThreadStart { checkpoint },
+        turns: vec![turn],
+    };
+    second.runtime.rollback_thread(input).await.map(|_| ())
+}
+
+#[tokio::test]
+async fn a_rewind_that_fails_is_cleared_before_the_next_prompt() {
+    let mut second = Second::open().await;
+    second.start("one").await;
+    second.execution("session.execution.started");
+    second.execution("session.execution.succeeded");
+    let turn = second
+        .event(|event| match event {
+            AdapterEvent::TurnUpdated { turn, .. } => turn.completed_at.is_some().then_some(*turn),
+            _ => None,
+        })
+        .await;
+
+    second.server.reverts_fail.store(true, Ordering::Relaxed);
+    assert!(rewind(&second, turn).await.is_err());
+    assert_eq!(second.requests("/revert/stage"), 1);
+    assert_eq!(second.requests("DELETE /api/session/ses_1/revert"), 1);
+    second.server.reverts_fail.store(false, Ordering::Relaxed);
+
+    // The next prompt would commit what is staged: it is cleared first, and
+    // the execution that does that is waited for.
+    second.runs += 1;
+    let next = start_turn(&second.thread, second.runs, "two");
+    let runtime = Arc::clone(&second.runtime);
+    let cleared = async {
+        while second.requests("DELETE /api/session/ses_1/revert") < 2 {
+            tokio::task::yield_now().await;
+        }
+        assert_eq!(second.requests("/prompt"), 1);
+        second.execution("session.execution.started");
+        second.execution("session.execution.succeeded");
+    };
+    let both = async { tokio::join!(runtime.start_turn(next), cleared) };
+    let both = tokio::time::timeout(Duration::from_secs(20), both);
+    both.await.expect("the turn never started").0.unwrap();
+    assert_eq!(second.requests("/prompt"), 2);
+    second.execution("session.execution.started");
+    second.execution("session.execution.succeeded");
+    let ended = second.ended().await;
+    assert!(
+        matches!(ended, TerminalStatus::Completed { .. }),
+        "{ended:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_thread_that_still_works_is_not_rewound() {
+    let mut second = Second::open().await;
+    second.start("one").await;
+    let turn = second
+        .event(|event| match event {
+            AdapterEvent::TurnUpdated { turn, .. } => Some(*turn),
+            _ => None,
+        })
+        .await;
+    let refused = rewind(&second, turn).await.unwrap_err();
+    assert!(
+        format!("{refused:?}").contains("still working"),
+        "{refused:?}"
+    );
+    assert_eq!(second.requests("/revert/stage"), 0);
+}
+
+/// A turn whose execution ended before the model read what was steered into
+/// it, and the steer's inbox id.
+async fn steered(second: &mut Second) -> (ProviderTurnId, String) {
+    second.start("one").await;
+    let turn = second
+        .event(|event| match event {
+            AdapterEvent::TurnUpdated { turn, .. } => Some(*turn),
+            _ => None,
+        })
+        .await;
+    second.execution("session.execution.started");
+    second.said("first").await;
+    let mut message = start_turn(&second.thread, 1, "and be quick").message;
+    message.message_id = serde_json::from_value(json!("steer")).unwrap();
+    let inbox = format!("msg_t3_steer_{SESSION}:steer");
+    let input = SteerTurn {
+        thread_id: serde_json::from_value(json!("thread")).unwrap(),
+        run_id: serde_json::from_value(json!("run")).unwrap(),
+        provider_thread: second.thread.clone(),
+        provider_turn_id: turn.id.clone(),
+        message,
+        model_selection: None,
+        app_context: Vec::new(),
+        requeued_if_unread: false,
+    };
+    second.runtime.steer_turn(input).await.unwrap();
+    second.execution("session.execution.succeeded");
+    (turn.id, inbox)
+}
+
+#[tokio::test]
+async fn a_turn_stays_open_for_a_steer_that_was_not_read() {
+    let mut second = Second::open().await;
+    let (_, inbox) = steered(&mut second).await;
+    let read = json!({"sessionID": SESSION, "inboxID": inbox});
+    second.push("session.inbox.delivered", read);
+    // No end came before the steer was said to be read.
+    let status = second
+        .event(|event| match event {
+            AdapterEvent::SteerUpdated { status, .. } if status != SteerStatus::Pending => {
+                Some(status)
+            }
+            AdapterEvent::TurnTerminal { .. } => panic!("the turn ended too early"),
+            _ => None,
+        })
+        .await;
+    assert_eq!(status, SteerStatus::Completed);
+    second.execution("session.execution.started");
+    second.execution("session.execution.succeeded");
+    let ended = second.ended().await;
+    assert!(
+        matches!(ended, TerminalStatus::Completed { .. }),
+        "{ended:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_stop_between_two_executions_takes_the_steer_back() {
+    let mut second = Second::open().await;
+    let (turn, _) = steered(&mut second).await;
+    second.said("after").await;
+    second.server.idle.store(true, Ordering::Relaxed);
+    let input = InterruptTurn {
+        provider_thread: second.thread.clone(),
+        provider_turn_id: turn,
+        request_runtime_restart: false,
+    };
+    second.runtime.interrupt_turn(input).await.unwrap();
+    let ended = second.ended().await;
+    assert!(
+        matches!(ended, TerminalStatus::Interrupted { .. }),
+        "{ended:?}"
+    );
+    let cancelled = format!("DELETE /api/session/{SESSION}/inbox/");
+    let calls = second.calls();
+    assert!(calls.iter().any(|(call, _)| call.starts_with(&cancelled)));
 }
