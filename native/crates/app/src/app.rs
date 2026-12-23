@@ -140,6 +140,8 @@ const VISIT: WakeKey = WakeKey::new(2);
 const MARKS: WakeKey = WakeKey::new(90);
 /// When a rewind has taken too long.
 const REWIND: WakeKey = WakeKey::new(91);
+/// The load of the server's machine is asked again.
+const LOAD: WakeKey = WakeKey::new(94);
 /// How long a chosen answer is shown before the next question, as in the web app.
 const ADVANCE_AFTER: Millis = 200;
 
@@ -974,6 +976,11 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         if let Some(due) = due {
             tx.wake_at_unix_key(starts::pull::WAKE, due);
         }
+    }
+    if let Some(main) = app.main_mut()
+        && let Some(due) = main.load_tick(now)
+    {
+        tx.wake_at_unix_key(LOAD, due);
     }
     if let Some(main) = app.main_mut() {
         changed |= main.code_blocks.expire(now);

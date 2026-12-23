@@ -240,6 +240,9 @@ fn standing(look: &Look, main: &Main, now: Millis, block: &str) -> Vec<El> {
         "tasks" if main.card_shows("tasks") => {
             drawn.extend(crate::details_card_view::tasks(look, main));
         }
+        "machineLoad" if main.card_shows("machineLoad") => {
+            drawn.extend(crate::details_card_view::load(look, main));
+        }
         _ => {}
     }
     drawn

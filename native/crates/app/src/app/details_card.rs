@@ -1,17 +1,20 @@
 //! The parts of the details card: dev servers, automations, tasks, repositories, load, context: the state, and what changes it.
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 use talia_native_client::attached::Source;
 use talia_native_client::browser::stream::Seen;
 use talia_native_client::browser::{self, LocalServer};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::details_card::forward::{self, Forward, Told, Why};
+use talia_native_client::details_card::load::{self, Gauge};
 use talia_native_client::details_card::tasks::Step;
 use talia_native_client::details_card::{self, PREVIEW, TERMINAL, forwarded_url, items};
 use talia_native_client::places::actions::address;
-use talia_native_client::{Action, Refusal, usage};
+use talia_native_client::time::Millis;
+use talia_native_client::{Action, Call, Refusal, usage};
 
 use super::Main;
 use super::notices::Notice;
@@ -26,7 +29,11 @@ pub const SERVERS: &str = "Servers";
 const BREAKDOWN: &str = "thread-details:collapsed:Context breakdown";
 
 /// The items the web app has and this card does not have yet: the menu does not offer them.
-const UNBUILT: [&str; 3] = ["repositories", "automations", "machineLoad"];
+const UNBUILT: [&str; 2] = ["repositories", "automations"];
+/// How long the server has for the load of its machine.
+const LOAD_WITHIN: Duration = Duration::from_secs(5);
+/// Longer than this after it was due, the load was not being watched.
+const LOAD_LATE: Millis = 5_000;
 
 /// A port that is forwarded, or about to be.
 #[derive(Debug)]
@@ -71,6 +78,18 @@ pub struct State {
     drawn: BTreeMap<&'static str, [f32; 4]>,
     /// A block that is picked up, and the one it is over.
     carried: Option<(&'static str, &'static str)>,
+    load: Load,
+}
+
+/// The load of the server's machine, while the card shows it.
+#[derive(Default)]
+struct Load {
+    heard: Option<load::Resources>,
+    asking: bool,
+    /// When it is asked again.
+    due: Option<Millis>,
+    /// Counts up when it is no longer watched: an answer to an earlier question is none.
+    watch: u64,
 }
 
 impl Main {
@@ -207,6 +226,72 @@ impl Main {
         self.details_card.menu = None;
     }
 
+    /// The card has the load of the server's machine, so it is asked for.
+    fn wants_load(&self) -> bool {
+        !self.details_hidden
+            && self.card_shows("machineLoad")
+            && self.thread_row().is_some()
+            && matches!(self.view.connection, Connection::Connected { .. })
+    }
+
+    /// Asks for the load again when that is due, and says when it next is. A test gives its own time.
+    #[doc(hidden)]
+    pub fn load_tick(&mut self, now: Millis) -> Option<Millis> {
+        if !self.wants_load() {
+            self.forget_load();
+            return None;
+        }
+        let load = &mut self.details_card.load;
+        let first = load.due.is_none();
+        match load.due {
+            Some(due) if due > now => return Some(due),
+            // Nobody asked in the meantime, so what was heard is old.
+            Some(due) if now - due > LOAD_LATE => load.heard = None,
+            _ => {}
+        }
+        // The first time, what showed it may have asked and have its answer.
+        if !first || load.heard.is_none() {
+            self.ask_load();
+        }
+        let due = now + load::EVERY_MS;
+        self.details_card.load.due = Some(due);
+        Some(due)
+    }
+
+    fn forget_load(&mut self) {
+        let watch = self.details_card.load.watch + 1;
+        self.details_card.load = Load {
+            watch,
+            ..Load::default()
+        };
+    }
+
+    fn ask_load(&mut self) {
+        if std::mem::replace(&mut self.details_card.load.asking, true) {
+            return;
+        }
+        let watch = self.details_card.load.watch;
+        let call = Call::read(load::RESOURCES, json!({})).within(LOAD_WITHIN);
+        self.call(call, move |main, answer| {
+            let held = &mut main.details_card.load;
+            if held.watch == watch {
+                held.asking = false;
+                held.heard = answer
+                    .ok()
+                    .and_then(|answer| serde_json::from_value(answer).ok());
+            }
+        });
+    }
+
+    /// The gauges of the server's machine; none until it has said its load.
+    #[must_use]
+    pub fn load_gauges(&self) -> Option<Vec<Gauge>> {
+        let heard = self.details_card.load.heard.as_ref()?;
+        let pressure = &self.server_config().value()["hostPressure"];
+        let pressure = serde_json::from_value(pressure.clone()).unwrap_or_default();
+        Some(load::gauges(heard, &pressure))
+    }
+
     /// The steps of the agent's task list in the open thread.
     #[must_use]
     pub fn tasks(&self) -> Option<&[Step]> {
@@ -247,6 +332,7 @@ impl Main {
         }
         if !matches!(self.view.connection, Connection::Connected { .. }) {
             // Another connection answers these again.
+            self.forget_load();
             self.details_card.session_asked = false;
             self.details_card.shares = None;
             if let Some(number) = self.details_card.probe.take() {
@@ -256,6 +342,10 @@ impl Main {
         }
         if !self.thread_servers().is_empty() {
             self.ask_what_is_allowed();
+        }
+        // Shown just now: nothing else would ask before the next time something happens.
+        if self.wants_load() && self.details_card.load.heard.is_none() {
+            self.ask_load();
         }
     }
 

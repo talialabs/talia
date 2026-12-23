@@ -5,6 +5,7 @@ use rune::{
 };
 use rune_kit::{Menu, MenuItem, Spinner};
 use talia_native_client::browser::LocalServer;
+use talia_native_client::details_card::load::{Gauge, Level};
 use talia_native_client::details_card::tasks::{Progress, Step};
 use talia_native_client::details_card::{items, segments, tokens};
 use talia_native_client::time::duration;
@@ -575,6 +576,82 @@ fn stop_button(look: &Look, main: &Main, pid: u32, port: u16, address: &str) -> 
             }
         })
 }
+
+/// CPU, memory and disk of the machine the thread runs on; none until it has said.
+pub fn load(look: &Look, main: &Main) -> Option<El> {
+    let gauges = main.load_gauges()?;
+    let rows = gauges.iter().map(|one| gauge_row(look, one)).collect();
+    Some(section(
+        look,
+        main,
+        "Machine load",
+        String::new(),
+        None,
+        rows,
+    ))
+}
+
+fn gauge_row(look: &Look, gauge: &Gauge) -> El {
+    let (sign, key) = match gauge.name {
+        "CPU" => (&icons::CPU, "load-cpu"),
+        "Memory" => (&icons::MEMORY, "load-memory"),
+        "Disk" => (&icons::HARD_DRIVE, "load-disk"),
+        _ => (&icons::ARROWS_DOWN_UP, "load-io"),
+    };
+    let warns = match gauge.level {
+        Level::None => None,
+        Level::Elevated => Some(look.waiting),
+        Level::Severe => Some(look.failed),
+    };
+    let bar = gauge.fill.map(|fill| {
+        #[expect(clippy::cast_precision_loss, reason = "a percentage")]
+        let part = fill as f32 / 100.0;
+        row()
+            .grow(1.0)
+            .h(4.0)
+            .clip_rounded(2.0)
+            .fill(look.text.alpha(0.1))
+            .child(
+                el().w_frac(part)
+                    .h(4.0)
+                    .fill(warns.unwrap_or_else(|| look.text.alpha(0.6))),
+            )
+    });
+    let value = row().justify_end().child(
+        text(gauge.value.clone())
+            .font(TINY)
+            .color(warns.unwrap_or(look.muted)),
+    );
+    // Without a bar, what it says takes the bar's room too.
+    let value = if bar.is_some() {
+        value.w(VALUE)
+    } else {
+        value.grow(1.0)
+    };
+    row()
+        .key(key)
+        .role("group")
+        .label(format!("{}: {}", gauge.name, gauge.said))
+        .help(gauge.told.clone())
+        .focusable(true)
+        .h(28.0)
+        .px(10.0)
+        .gap(8.0)
+        .items_center()
+        .radius(7.0)
+        .hover_fill(look.hover)
+        .child(icon(sign, 16.0).color(look.muted))
+        .child(
+            row()
+                .w(52.0)
+                .child(text(gauge.name).font(SMALL_MEDIUM).color(look.title)),
+        )
+        .children(bar)
+        .child(value)
+}
+
+/// The width of what a gauge says, so the bars end on one edge.
+const VALUE: f32 = 104.0;
 
 /// How long the bar of a full context is.
 const BAR: f32 = 76.0;

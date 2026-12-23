@@ -691,3 +691,91 @@ fn a_part_is_moved_by_the_keys_and_put_back_by_escape() {
     settle(&mut runtime);
     assert_eq!(order(&runtime)[..2], ["workspace", "environment"]);
 }
+
+#[test]
+fn the_load_is_asked_while_shown_and_goes_when_the_server_cannot_say_it() {
+    const ASKED: &str = "server.getHostResources";
+    let mut runtime = scene("details-load");
+    for wanted in [
+        "Machine load",
+        "CPU: 42%",
+        "Memory: 18.0 GB / 64.0 GB",
+        "Disk: 300 GB of 400 GB used, 100 GB free",
+    ] {
+        assert!(has(&runtime, wanted), "{wanted}: {:?}", names(&runtime));
+    }
+    let asked = calls(&runtime, ASKED).len();
+    let tick = |runtime: &mut Runtime<App>, now: i64| {
+        let mut due = None;
+        runtime.update(|app, _| {
+            due = app.main_mut().expect("the main screen").load_tick(now);
+        });
+        settle(runtime);
+        due
+    };
+    let due = tick(&mut runtime, NOW).expect("a next time");
+    assert_eq!(tick(&mut runtime, due - 1), Some(due));
+    assert_eq!(calls(&runtime, ASKED).len(), asked, "not before it is due");
+    let next = tick(&mut runtime, due).expect("a next time");
+    assert_eq!(next, due + 15_000);
+    assert_eq!(calls(&runtime, ASKED).len(), asked + 1);
+    tick(&mut runtime, next);
+    assert_eq!(calls(&runtime, ASKED).len(), asked + 1, "one at a time");
+    let number = calls(&runtime, ASKED)[asked].0;
+    let refusal = Refusal {
+        tag: "Timeout".into(),
+        text: "no answer".into(),
+    };
+    let answer = Err(refusal);
+    hear(&mut runtime, Event::Answered { number, answer });
+    assert!(!has(&runtime, "CPU: 42%"), "{:?}", names(&runtime));
+    assert!(
+        runtime
+            .state
+            .main()
+            .expect("a screen")
+            .notices_said()
+            .is_empty()
+    );
+
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.show_on_card("machineLoad", false);
+    });
+    assert_eq!(tick(&mut runtime, next + 15_000), None);
+}
+
+#[test]
+fn a_real_servers_load_is_on_the_card_once_chosen() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (_server, link) = tokio.block_on(async {
+        let server = Talia::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the card", |runtime| {
+        runtime.find("details").is_some()
+            && runtime
+                .state
+                .main()
+                .is_some_and(|main| main.thread_id().is_some())
+    });
+    card_menu(&mut runtime);
+    press(&mut runtime, "card-item-machineLoad");
+    until(&mut runtime, "the load", |runtime| {
+        let names = names(runtime);
+        ["CPU: ", "Memory: ", "Disk: "]
+            .iter()
+            .all(|wanted| names.iter().any(|one| one.starts_with(wanted)))
+    });
+}

@@ -92,7 +92,7 @@ pub const UPDATE: &str = "server.updateSettings";
 
 #[must_use]
 pub fn subscribe() -> Value {
-    json!({ "usageLimitSources": true })
+    json!({ "usageLimitSources": true, "hostPressure": true })
 }
 
 /// The server's configuration as last heard.
@@ -115,6 +115,7 @@ impl Config {
             Some("keybindingsUpdated") => ("keybindings", &event["payload"]["keybindings"]),
             Some("settingsUpdated") => ("settings", &event["payload"]["settings"]),
             Some("usageLimitSourcesUpdated") => ("usageLimitSources", &event["payload"]["sources"]),
+            Some("hostPressureUpdated") => ("hostPressure", &event["payload"]),
             _ => return false,
         };
         self.set(part, new.clone())

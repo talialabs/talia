@@ -5,6 +5,7 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 use talia_native_client::attached::{File, Source};
 use talia_native_client::browser::stream::Seen;
+use talia_native_client::details_card::load;
 use talia_native_client::details_card::tasks::{Progress, Step};
 use talia_native_client::thread::RunStatus;
 use talia_native_client::wire::ContextUsage;
@@ -19,6 +20,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("details-servers-forwarded", |app| forwarded(app, false)),
     ("details-context", |app| context(app, false)),
     ("details-context-dark", |app| context(app, true)),
+    ("details-load", |app| load(app, false)),
+    ("details-load-dark", |app| load(app, true)),
     ("details-tasks", |app| tasks(app, false)),
     ("details-tasks-dark", |app| tasks(app, true)),
     ("details-menu", |app| menu(app, false)),
@@ -130,6 +133,32 @@ pub fn context(app: &mut App, dark: bool) {
     }
     if !main.breakdown_shown() {
         main.toggle_breakdown();
+    }
+}
+
+/// The load of the server's machine, turned on, where memory runs short and the disk is full.
+pub fn load(app: &mut App, dark: bool) {
+    scenes::actions(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    main.set_config(&json!({
+        "hostPressure": {"memory": "elevated", "cpu": "none", "io": "none", "disk": "severe",
+            "diskFreeBytes": 2_147_483_648_u64},
+    }));
+    main.show_on_card("machineLoad", true);
+    let asked = last(main, |action| match action {
+        Action::Call { number, call } if call.method == load::RESOURCES => Some(*number),
+        _ => None,
+    });
+    let gib = |count: u64| count << 30;
+    if let Some(number) = asked {
+        let answer = Ok(json!({
+            "cpuUtilization": 0.421, "cpuCount": 8,
+            "availableMemoryBytes": gib(46), "totalMemoryBytes": gib(64),
+            "diskFreeBytes": gib(100), "diskTotalBytes": gib(400),
+            "disks": [{"mount": "/", "label": null, "freeBytes": gib(100),
+                "totalBytes": gib(400), "isT3Storage": true, "isWslDrive": false}],
+        }));
+        main.heard(Event::Answered { number, answer });
     }
 }
 
