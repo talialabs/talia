@@ -98,14 +98,15 @@ fn detail(one: &pools::Segment, now: Millis) -> String {
         let how = if one.signed_in { "Signed in" } else { "Via" };
         lines.push(format!("{how}: {}", one.place));
     }
-    lines.push(format!("Left: {}%", one.remaining));
+    let word = if limits::shows_used() { "Used" } else { "Left" };
+    lines.push(format!("{word}: {}%", limits::share_shown(one.remaining)));
     if let Some(at) = one.resets_at {
         let when = usage::date_time_local(at);
         let in_time = (at > now).then(|| format!("in {}, ", limits::duration(at - now)));
         lines.push(format!("Resets: {}{when}", in_time.unwrap_or_default()));
     }
     if let Some(left) = one.time_left {
-        lines.push(format!("Even pace: {left}% left by now"));
+        lines.push(format!("Even pace: {} by now", limits::share_words(left)));
     }
     if one.restores > 0 {
         lines.push(format!("Restores: +{}% of pool", one.restores));
@@ -141,11 +142,21 @@ fn segment(look: &Look, bar: &Bar, one: &pools::Segment) -> El {
     } else {
         0.0
     };
-    let fill = layer()
-        .child(share(left).fill(ink.alpha(0.35)))
-        .child(share(100.0 - left - back))
-        .child(share(back).fill(ink.alpha(0.14)));
+    // Consumed: the bar fills, and what the reset gives back is a darker stretch at its end.
+    let fill = if limits::shows_used() {
+        let used = 100.0 - left;
+        layer()
+            .child(share(used - back).fill(ink.alpha(0.35)))
+            .child(share(back).fill(ink.alpha(0.55)))
+            .child(share(left))
+    } else {
+        layer()
+            .child(share(left).fill(ink.alpha(0.35)))
+            .child(share(100.0 - left - back))
+            .child(share(back).fill(ink.alpha(0.14)))
+    };
     let tick = one.time_left.map(|time| {
+        let time = limits::share_shown(time);
         layer()
             .items_center()
             .child(share(f64::from(time.clamp(2, 98))))
@@ -186,7 +197,7 @@ fn segment(look: &Look, bar: &Bar, one: &pools::Segment) -> El {
         .items_center()
         .child(text(who).font(TINY_MEDIUM).color(look.text).truncate())
         .children(bar.named.then(|| {
-            text(format!("{}%", one.remaining))
+            text(format!("{}%", limits::share_shown(one.remaining)))
                 .font(TINY_MEDIUM)
                 .color(look.title)
         }))
@@ -248,9 +259,9 @@ fn window_card(
         Pace::Under => ", under pace",
     });
     let spoken = format!(
-        "{}: {}% left{}",
+        "{}: {}{}",
         label.unwrap_or(limits::driver_name(&pool.driver)),
-        window.remaining,
+        limits::share_words(window.remaining),
         pace.unwrap_or_default()
     );
     let side = col()
@@ -261,11 +272,15 @@ fn window_card(
                 .gap(8.0)
                 .items_center()
                 .child(
-                    text(format!("{}%", window.remaining))
+                    text(format!("{}%", limits::share_shown(window.remaining)))
                         .font(PERCENT)
                         .color(look.title),
                 )
-                .child(text("left").font(SMALL).color(look.muted))
+                .child(
+                    text(if limits::shows_used() { "used" } else { "left" })
+                        .font(SMALL)
+                        .color(look.muted),
+                )
                 .children(window.pace.map(|pace| pace_icon(look, pace))),
         )
         .children(window.refill.as_ref().map(|(percent, within)| {
@@ -377,7 +392,7 @@ fn link_words(link: &pools::Link) -> String {
 fn quota_card(look: &Look, at: usize, source: &pools::Quotas) -> El {
     let accounts = source.accounts.iter().map(|(label, windows)| {
         let lines = windows.iter().map(|(name, left, resets)| {
-            let said = [Some(format!("{left}% left")), resets.clone()];
+            let said = [Some(limits::share_words(*left)), resets.clone()];
             let said: Vec<_> = said.into_iter().flatten().collect();
             row()
                 .justify_between()

@@ -104,10 +104,14 @@ pub fn sessions_asked(main: &Main) -> Vec<u64> {
 
 /// Answers what the page asked about this session: it may say what the agents may read.
 pub fn session(main: &mut Main) {
+    session_with(main, &["providers:manage", "settings:write"]);
+}
+
+/// The same for a session with these scopes.
+pub fn session_with(main: &mut Main, scopes: &[&str]) {
     for number in sessions_asked(main) {
         let session = json!({"authenticated": true, "auth": {},
-            "scopes": ["providers:manage", "settings:write"],
-            "permissions": ["providers:manage", "settings:write"]});
+            "scopes": scopes, "permissions": scopes});
         let file = Ok(File {
             bytes: session.to_string().into_bytes().into(),
             decoded: None,

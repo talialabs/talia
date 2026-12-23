@@ -140,6 +140,7 @@ pub struct Listed {
     pub project: String,
     pub title: String,
     pub path: String,
+    pub archived: bool,
 }
 
 /// The projects, by name (`useSettingsProjectGroups`).
@@ -151,6 +152,7 @@ pub fn listed<'a>(projects: impl IntoIterator<Item = &'a Project>) -> Vec<Listed
             project: one.id.clone(),
             title: one.title.clone(),
             path: one.workspace_root.clone(),
+            archived: one.archived,
         })
         .collect();
     all.sort_by_cached_key(|one| (one.title.to_lowercase(), one.title.clone()));
@@ -237,6 +239,7 @@ mod tests {
             project_icon: None,
             tracks_folders: false,
             pinned: false,
+            archived: false,
         };
         let all = [
             project("a", "quay"),

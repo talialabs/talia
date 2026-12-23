@@ -72,5 +72,5 @@ pub use rpc::{
 pub use server::{
     ConfigCompactor, ConfigPart, ConfigParts, Desktop, DevWeb, Environment,
     EnvironmentCapabilities, FixedConfig, LimitSources, LoginPath, PublicHost, Reason, Rescan,
-    ServedAddress, ServerOptions, ViaTunnel, WelcomeTargets,
+    ServedAddress, ServerOptions, ServerUpdates, UpdateOffer, ViaTunnel, WelcomeTargets,
 };

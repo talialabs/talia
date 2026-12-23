@@ -4,13 +4,15 @@
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
-use rune::{Color, El, Icon, TextStyle, col, el, icon, text};
+use rune::{Color, El, Icon, Pixels, TextStyle, col, el, icon, text};
 use talia_native_client::project_setup::icon::{self, Chosen};
 use talia_native_client::project_setup::offered::COLORS;
+use talia_native_client::wire;
 
 use super::lucide::{ALIASES, ICONS};
 use crate::app::Main;
 use crate::look::Look;
+use crate::project_mark;
 
 /// What stands for a name of `lucide` nobody drew.
 const UNKNOWN: &str = "folder-code";
@@ -99,6 +101,29 @@ pub(crate) fn of(look: &Look, main: &Main, project: &str, size: f32) -> El {
     }
 }
 
+/// A project's icon as a picture, for where only a picture can stand (the pill of a thread
+/// link). An emoji cannot be drawn into one, and stands as the project's letters.
+pub(crate) fn mark(look: &Look, main: &Main, project: &wire::Project) -> Option<Pixels> {
+    let chosen = project.project_icon.as_ref().and_then(Chosen::read);
+    match chosen {
+        Some(Chosen::Lucide { name, color }) => {
+            let drawn = drawing(&name).or_else(|| drawing(UNKNOWN))?;
+            return project_mark::drawing(drawn, shade(look, &color));
+        }
+        Some(Chosen::Monogram { text, color }) => {
+            return project_mark::mark(&text.to_uppercase(), shade(look, &color));
+        }
+        Some(Chosen::Emoji(_)) => {}
+        None => {
+            if let Some(pixels) = main.project_picture(project) {
+                return Some(pixels.clone());
+            }
+        }
+    }
+    let (letters, ink) = letters(look, &project.title);
+    project_mark::mark(&letters, ink)
+}
+
 /// The icon of the project of this name, for a place that has no more of it.
 pub(crate) fn named(look: &Look, main: &Main, title: &str, size: f32) -> El {
     let mut projects = main.view.shell.projects.iter();
@@ -120,13 +145,13 @@ pub(crate) fn of_thread(look: &Look, main: &Main, thread: &str, size: f32) -> El
 }
 
 /// What changes when the icon of a project does: for a row that is kept.
-pub(crate) fn version(main: &Main, project: &str) -> (Option<String>, String, bool) {
+pub(crate) fn version(main: &Main, project: &str) -> (Option<String>, String, Option<(u64, u64)>) {
     let mut projects = main.view.shell.projects.iter();
     projects.find(|one| one.id == project).map_or_else(
-        || (None, String::new(), false),
+        || (None, String::new(), None),
         |project| {
             let chosen = project.project_icon.as_ref().map(ToString::to_string);
-            let pictured = main.project_picture(project).is_some();
+            let pictured = main.project_picture(project).map(rune::Pixels::signature);
             (chosen, project.title.clone(), pictured)
         },
     )

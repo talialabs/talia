@@ -479,6 +479,9 @@ fn pair_a_second_client_with_a_link_made_here_and_revoke_it() {
     });
     let device = other(&runtime).expect("the second device");
 
+    let revoke = format!("revoke-{device}");
+    runtime.update(move |_, tx| tx.scroll_into_view(revoke));
+    crate::settle(&mut runtime);
     runtime.click(&format!("revoke-{device}"));
     until(&mut runtime, "the question", |runtime| {
         runtime.find("revoke-yes").is_some()

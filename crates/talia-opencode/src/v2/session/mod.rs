@@ -8,6 +8,7 @@ mod history;
 mod images;
 mod models;
 mod place;
+mod reconnect;
 mod shells;
 mod steer;
 mod subagents;
@@ -51,7 +52,6 @@ use super::api::{Api, Failure};
 use super::rules;
 use super::server::Connection;
 use crate::adapter::Instance;
-use crate::client::Events;
 use crate::session::{Out, patched, record};
 use crate::version;
 
@@ -59,7 +59,6 @@ use crate::version;
 const CONFIRM: Duration = Duration::from_secs(10);
 /// `ACTIVE_CHECK_TIMEOUT`
 const ACTIVE_CHECK: Duration = Duration::from_secs(5);
-const LOST: &str = "OpenCode's event stream ended.";
 const UNANSWERED: &str = "OpenCode is waiting on a request T3 Code couldn't answer.";
 /// `OPENCODE_2_STILL_STOPPING`
 const STILL_STOPPING: &str =
@@ -217,7 +216,8 @@ struct State {
     session: ProviderSession,
     threads: IndexMap<String, Thread>,
     pending: IndexMap<String, Pending>,
-    lost: bool,
+    /// Why the server is not heard (`streamFailure`).
+    stream_failure: Option<&'static str>,
     calls: IndexMap<CallKey, Call>,
     /// The sessions OpenCode made for a subagent, by the session at the top.
     owners: HashMap<String, String>,
@@ -249,7 +249,10 @@ struct Shared {
     thread_id: ThreadId,
     policy: RuntimePolicy,
     cwd: String,
-    connection: Connection,
+    /// Another one after a lost event stream.
+    connection: Mutex<Arc<Connection>>,
+    /// The server is not talia's to stop.
+    external: bool,
     opened: ProviderSession,
     state: Mutex<State>,
     models: Models,
@@ -261,6 +264,8 @@ struct Shared {
     order: tokio::sync::Mutex<()>,
     /// Told when a shell may have begun.
     shells_begun: tokio::sync::Notify,
+    /// Told when the server is heard again, or never will be.
+    reconnected: tokio::sync::Notify,
 }
 
 pub(crate) async fn open(
@@ -324,14 +329,15 @@ pub(crate) async fn open(
         thread_id: input.thread_id.clone(),
         policy: input.runtime_policy.clone(),
         cwd,
-        connection,
+        external: connection.external,
+        connection: Mutex::new(Arc::new(connection)),
         opened: session.clone(),
         state: Mutex::new(State {
             out: Some(out),
             session,
             threads: IndexMap::new(),
             pending: IndexMap::new(),
-            lost: false,
+            stream_failure: None,
             calls: IndexMap::new(),
             owners: HashMap::new(),
             announced: IndexMap::new(),
@@ -348,27 +354,15 @@ pub(crate) async fn open(
         ended: CancellationToken::new(),
         order: tokio::sync::Mutex::default(),
         shells_begun: tokio::sync::Notify::new(),
+        reconnected: tokio::sync::Notify::new(),
         instance,
     });
-    tokio::spawn(read(Arc::clone(&shared), events));
+    tokio::spawn(Arc::clone(&shared).follow(events));
     tokio::spawn(Arc::clone(&shared).follow_shells());
     Ok(OpenAdapterSession {
         runtime: Arc::new(Session { shared }),
         events: receiver,
     })
-}
-
-async fn read(shared: Arc<Shared>, mut events: Events) {
-    loop {
-        tokio::select! {
-            () = shared.ended.cancelled() => return,
-            event = events.next() => match event {
-                Some(Ok(event)) => shared.handle(&event).await,
-                _ => break,
-            },
-        }
-    }
-    shared.lose();
 }
 
 impl State {
@@ -411,6 +405,12 @@ impl State {
         thread
             .and_then(|it| it.turn.as_ref())
             .is_some_and(|it| it.id == *turn)
+    }
+
+    /// `turn` of `native`, if that is still the one it runs.
+    fn turn_mut(&mut self, native: &str, turn: &ProviderTurnId) -> Option<&mut Turn> {
+        let running = self.threads.get_mut(native)?.turn.as_mut();
+        running.filter(|it| it.id == *turn)
     }
 
     /// `markUnsettled`
@@ -620,8 +620,14 @@ impl Shared {
         Arc::clone(gates.entry(native.to_owned()).or_default())
     }
 
-    fn api(&self) -> &Api {
-        &self.connection.api
+    fn connection(&self) -> Arc<Connection> {
+        let connection = self.connection.lock();
+        Arc::clone(&connection.unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// The server as it is reached now: a request keeps the one it began with.
+    fn api(&self) -> Api {
+        self.connection().api.clone()
     }
 
     fn driver(&self) -> &ProviderDriverKind {
@@ -653,32 +659,6 @@ impl Shared {
             HistoryError::Adapter(error) => error,
             HistoryError::Failed(error) => wrapped(self.driver().clone(), cause(error)),
         }
-    }
-
-    /// The event stream ended: nothing more comes of this session.
-    fn lose(&self) {
-        self.update(|state, out| {
-            state.lost = true;
-            // What ran can no longer be heard to end.
-            for thread in state.threads.values_mut() {
-                thread.busy = false;
-            }
-            let running: Vec<String> = state
-                .threads
-                .iter()
-                .filter(|(_, thread)| thread.turn.is_some())
-                .map(|(native, _)| native.clone())
-                .collect();
-            for native in running {
-                let end = End::failed(LOST, FailureClass::TransportError);
-                state.finish_as(out, &native, end, Disposition::Broken);
-            }
-            state.lose_background(out);
-            state.status(out, "error", Some(LOST));
-        });
-        // Nothing more comes, so the session is opened anew for the next
-        // message (`failAll`).
-        self.lock().out = None;
     }
 
     /// Takes an event of the server (`handleEvent`).
@@ -755,6 +735,13 @@ impl Shared {
         {
             return;
         }
+        if kind == "session.inbox.enqueued"
+            && let Some(thread) = self.lock().threads.get_mut(native)
+            && let (None, Some(child)) = (&thread.turn, &mut thread.child)
+            && child.queued.is_none()
+        {
+            child.queued = data["inboxID"].as_str().map(str::to_owned);
+        }
         match kind {
             "permission.asked" => self.permission_asked(native, data),
             "form.created" => self.form_created(native, &data["form"]),
@@ -786,6 +773,10 @@ impl Shared {
         let offer = self.update(|state, out| {
             let (reports, stopped) = state.take_reports(native);
             if stopped {
+                let thread = state.threads.get_mut(native);
+                if let Some(child) = thread.and_then(|it| it.child.as_mut()) {
+                    child.queued = None;
+                }
                 return Err(());
             }
             let child = state
@@ -1100,7 +1091,7 @@ impl Shared {
     async fn model(&self, directory: &str, slug: &str) -> Option<Model> {
         let clock = &*self.instance.host.env.clock;
         let api = self.api();
-        self.models.model(api, clock, directory, slug).await
+        self.models.model(&api, clock, directory, slug).await
     }
 
     /// `model.updated`: what was read may be the older list.
@@ -1110,7 +1101,7 @@ impl Shared {
             tokio::spawn(async move {
                 let clock = &*shared.instance.host.env.clock;
                 let api = shared.api();
-                shared.models.refresh(api, clock, &directory).await;
+                shared.models.refresh(&api, clock, &directory).await;
                 // A turn that runs reports what its model takes by the newer list.
                 shared.update(|state, _| {
                     for thread in state.threads.values_mut() {
@@ -1140,7 +1131,8 @@ impl Shared {
         let paths = if policy.runtime_mode == RuntimeMode::FullAccess && !plan {
             Vec::new()
         } else {
-            let read = self.api().list("/api/agent", Some(directory));
+            let api = self.api();
+            let read = api.list("/api/agent", Some(directory));
             let read = timeout(&*self.instance.host.env.clock, INVENTORY, read).await;
             let agents = read.and_then(Result::ok).unwrap_or_default();
             let wanted: &[&str] = if plan { &[agent, "plan"] } else { &[agent] };
@@ -1444,12 +1436,8 @@ impl Shared {
         let clock = &*self.instance.host.env.clock;
         let list = |kind: &str| format!("/api/session/{session}/{kind}");
         let (permissions, forms) = (list("permission"), list("form"));
-        let read = async {
-            tokio::join!(
-                self.api().list(&permissions, None),
-                self.api().list(&forms, None)
-            )
-        };
+        let api = self.api();
+        let read = async { tokio::join!(api.list(&permissions, None), api.list(&forms, None)) };
         let Some((permissions_of, forms_of)) = timeout(clock, INVENTORY, read).await else {
             return;
         };
@@ -1490,16 +1478,13 @@ impl Shared {
         };
         let name = rules::mcp_server_name(input.thread_id.as_str());
         // A server somebody else runs may not reach T3's endpoint.
-        let wanted = mcp
-            .as_deref()
-            .filter(|_| !self.connection.external)
-            .map(|session| {
-                (
-                    name.clone(),
-                    directory.clone(),
-                    session.authorization.reveal().to_string(),
-                )
-            });
+        let wanted = mcp.as_deref().filter(|_| !self.external).map(|session| {
+            (
+                name.clone(),
+                directory.clone(),
+                session.authorization.reveal().to_string(),
+            )
+        });
         if let Some(old) = &held
             && wanted.as_ref() != Some(old)
         {
@@ -1597,15 +1582,14 @@ impl Shared {
             cause: cause(Refused(detail)),
         };
         let asked = |error: Failure| failed(error.to_string());
+        // Before the session's gate, so that undo and fork do not wait too.
+        self.heard_again().await?;
         let native = self.native_id(&input.provider_thread)?;
         let gate = self.gate(&native);
         let one = gate.lock().await;
         self.end_orphan(&native, input).await;
         let (directory, agent, current, unsettled) = {
             let state = self.lock();
-            if state.lost {
-                return Err(failed(LOST.to_owned()));
-            }
             let Some(thread) = state.threads.get(&native) else {
                 return Err(self.protocol(format!("OpenCode session {native} is not registered")));
             };
@@ -1745,7 +1729,8 @@ impl Shared {
 
     /// Whether OpenCode says the session runs something.
     async fn still_running(&self, native: &str) -> Result<bool, Failure> {
-        let read = self.api().get("/api/session/active");
+        let api = self.api();
+        let read = api.get("/api/session/active");
         let read = timeout(&*self.instance.host.env.clock, ACTIVE_CHECK, read).await;
         let read = read.ok_or(Failure::Slow)??;
         let running = read["data"].get(native).is_some();
@@ -1813,9 +1798,9 @@ impl Shared {
             Some(input.run_id.as_str()),
             &self.instance.host.env.uuids.v4(),
         );
-        let lost = self.update(|state, out| {
-            if state.lost {
-                return true;
+        let unheard = self.update(|state, out| {
+            if state.stream_failure.is_some() {
+                return state.stream_failure;
             }
             let started = out.now;
             let woken = wakes::is_continuation(input);
@@ -1836,11 +1821,9 @@ impl Shared {
                 "completedAt": null,
             });
             let Value::Object(record) = record else {
-                return false;
+                return None;
             };
-            let Some(thread) = state.threads.get_mut(native) else {
-                return false;
-            };
+            let thread = state.threads.get_mut(native)?;
             let place = Place::new(
                 input.thread_id.clone(),
                 Some(input.run_id.clone()),
@@ -1877,19 +1860,12 @@ impl Shared {
             });
             state.thread(out, native, patch);
             state.status(out, "running", None);
-            false
+            None
         });
-        if lost {
-            return Err(AdapterError::TurnStart {
-                driver: self.driver().clone(),
-                thread: input.thread_id.clone(),
-                provider_thread: input.provider_thread.id.clone(),
-                run: input.run_id.clone(),
-                refused_before_prompt: true,
-                cause: cause(Refused(LOST.to_owned())),
-            });
+        match unheard {
+            Some(why) => Err(self.unheard(why)),
+            None => Ok(id),
         }
-        Ok(id)
     }
 
     async fn interrupt(self: &Arc<Self>, input: &InterruptTurn) -> Result<(), AdapterError> {
@@ -1928,6 +1904,9 @@ impl Shared {
         let reply = match timeout(&*self.instance.host.env.clock, CONFIRM, ask).await {
             // The turn stays open: the user decides whether to force it.
             None => {
+                if mark(true).is_none() {
+                    return Ok(());
+                }
                 return Err(AdapterError::InterruptTimeout {
                     driver: self.driver().clone(),
                     thread: input.provider_thread.id.clone(),
@@ -1942,6 +1921,16 @@ impl Shared {
             Some(Ok(reply)) => reply,
         };
         if reply["interrupted"] == true {
+            // Its end may never be heard.
+            if self.lock().stream_failure.is_some() {
+                let _one = self.order.lock().await;
+                self.update(|state, out| {
+                    if state.runs(&native, &input.provider_turn_id) {
+                        state.mark_unsettled(&native);
+                        state.finish(out, &native, End::Interrupted);
+                    }
+                });
+            }
             return Ok(());
         }
         // Nothing ran: the prompt never went, the turn waits for a steer to be
@@ -2170,7 +2159,7 @@ impl Shared {
             (running, added)
         };
         // A server that stays has to stop working for this session.
-        if self.connection.external {
+        if self.external {
             for native in running {
                 let path = format!("/api/session/{}/interrupt", encoded(&native));
                 let stop = self.call(Method::POST, &path, None);

@@ -311,3 +311,52 @@ fn a_page_that_does_not_come_says_why() {
         }
     }
 }
+
+#[test]
+fn a_page_that_came_back_shorter_ends_there_and_its_strips_stop_counting() {
+    let mut runtime = scene("html-page");
+    let first = asked(&mut runtime);
+    arrive(&mut runtime, first[0].0, picture(72, 160, 30_000));
+    let waiting = asked(&mut runtime);
+    assert!(!waiting.is_empty());
+    for (number, _) in waiting {
+        refuse(
+            &mut runtime,
+            number,
+            "The server answered with 416 Range Not Satisfiable.",
+        );
+    }
+    while let Some((number, _)) = asked(&mut runtime).pop() {
+        refuse(
+            &mut runtime,
+            number,
+            "The server answered with 416 Range Not Satisfiable.",
+        );
+    }
+    assert!(!says(&runtime, "Unable to load Lamp hours"));
+    let (spot, _) = shown(&runtime);
+    let main = runtime.state.main().expect("the main screen");
+    let stack = main
+        .html
+        .stack(spot, html_scenes::ATTACHMENT)
+        .expect("shown");
+    assert_eq!(stack.strips.len(), 1);
+    // The elements of the strips that went were told to Rune as visible and are removed: they
+    // do not keep their pictures from the budget.
+    assert!(main.html.seen_strips(spot, html_scenes::ATTACHMENT) <= 1);
+}
+
+#[test]
+fn a_strip_whose_element_is_removed_no_longer_counts_as_seen() {
+    let mut runtime = scene("html-page");
+    assert_eq!(answer_all(&mut runtime, 260).len(), 1);
+    let (spot, _) = shown(&runtime);
+    let seen = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("the main screen");
+        main.html.seen_strips(spot, html_scenes::ATTACHMENT)
+    };
+    assert_eq!(seen(&runtime), 1);
+    html_scenes::without_page(&mut runtime.state);
+    settle(&mut runtime);
+    assert_eq!(seen(&runtime), 0);
+}

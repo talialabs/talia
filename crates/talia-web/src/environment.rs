@@ -10,7 +10,9 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
-use talia_app::{Environment, EnvironmentCapabilities, HookError, Need, ServerOptions, Want};
+use talia_app::{
+    Environment, EnvironmentCapabilities, HookError, Need, ServerOptions, ServerUpdates, Want,
+};
 use talia_contracts::{EnvironmentMachineKind, ExecutionEnvironmentDescriptor};
 use talia_kernel::{Env, SettingsReader};
 use tokio::sync::OnceCell;
@@ -254,6 +256,7 @@ pub(crate) struct Descriptor {
     pub env: Need<Env>,
     pub settings: Want<dyn SettingsReader>,
     pub capabilities: Need<EnvironmentCapabilities>,
+    pub updates: Want<dyn ServerUpdates>,
     /// `None` reads the real machine.
     pub host: Option<HostFacts>,
     fixed: OnceCell<Fixed>,
@@ -265,6 +268,7 @@ impl Descriptor {
         env: Need<Env>,
         settings: Want<dyn SettingsReader>,
         capabilities: Need<EnvironmentCapabilities>,
+        updates: Want<dyn ServerUpdates>,
         host: Option<HostFacts>,
     ) -> Arc<Self> {
         Arc::new(Self {
@@ -272,6 +276,7 @@ impl Descriptor {
             env,
             settings,
             capabilities,
+            updates,
             host,
             fixed: OnceCell::new(),
         })
@@ -345,11 +350,23 @@ impl Descriptor {
         let mut capabilities = Map::new();
         capabilities.insert("repositoryIdentity".to_owned(), Value::Bool(true));
         capabilities.extend(self.capabilities.get().0.clone());
+        // Upstream's web app offers an update when the version is not its own
+        // and is no older or newer one either. So while a newer talia waits, this
+        // says that instead (`crates/talia-service/tests/upstream/offer.mjs` has
+        // what every reader makes of it).
+        let offer = self.updates.get().and_then(|updates| updates.offer());
+        let version = match offer {
+            Some(offer) => {
+                capabilities.extend(offer.capabilities);
+                offer.server_version
+            }
+            None => SERVER_VERSION.to_owned(),
+        };
         let descriptor = json!({
             "environmentId": fixed.environment_id,
             "label": named.unwrap_or_else(|| fixed.label.clone()),
             "platform": fixed.platform,
-            "serverVersion": SERVER_VERSION,
+            "serverVersion": version,
             "orchestrationProtocolVersion": ORCHESTRATION_PROTOCOL_VERSION,
             // Upstream's `databaseMigrationHead`: this build's newest
             // migration, or a later one in the database, which the store
@@ -395,6 +412,7 @@ pub async fn environment_beside(
         Need::ready(Arc::new(env)),
         Want::absent(),
         Need::ready(Arc::new(EnvironmentCapabilities::default())),
+        Want::absent(),
         None,
     );
     let mut read = descriptor.read().await?;

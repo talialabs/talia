@@ -83,12 +83,14 @@ impl AgentPullRequests for Opener {
             creation,
         };
         let opened = checkout.open(&input).await;
-        // Reading the status can pull, and that waits for the checkout.
         drop(lease);
         // A push or a new request leaves the cached status stale, whatever
-        // came of the rest.
+        // came of the rest. It is only forgotten (`invalidateStatus`): read
+        // and told now, the app would see the branch's request before the
+        // thread is linked to it, and ask about it without its host.
         if let Some(host) = &host {
-            host.refresh_status(&checkout.cwd.to_string_lossy()).await;
+            host.invalidate_status(&checkout.cwd.to_string_lossy())
+                .await;
         }
         opened.map_err(|stopped| match stopped {
             Stopped::Failed(failed) => AgentPullRequestError::Failed(failed.message),

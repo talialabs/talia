@@ -8,7 +8,7 @@ use talia_native_client::reactions::Reaction;
 
 use crate::app::commits::pulls::Page;
 use crate::app::{App, Main, Screen};
-use crate::git_actions::pull::{card, heading, markdown, quiet, waiting};
+use crate::git_actions::pull::{card, heading, pulled, quiet, waiting};
 use crate::icons;
 use crate::issues_view::{Reacting, reaction_bar};
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
@@ -234,8 +234,10 @@ fn remark(look: &Look, main: &Main, detail: &Detail, one: &Remark, key: &str) ->
         )
         .children(match open {
             Some((_, field)) => Some(rewriting(look, main, one, field)),
-            None => (!one.body.trim().is_empty())
-                .then(|| markdown(look, format!("comment-body:{key}"), &one.body)),
+            None => (!one.body.trim().is_empty()).then(|| {
+                let key = format!("comment-body:{key}");
+                pulled(look, key, &one.body, &detail.provider)
+            }),
         })
         .children(reactions(look, main, &one.id, &one.reactions, can))
 }
@@ -252,7 +254,7 @@ fn small_button(look: &Look, key: String, words: &str, busy: bool) -> El {
         .key(key)
 }
 
-fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread) -> El {
+pub(crate) fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread) -> El {
     let id = one.id.clone();
     let place = match (&one.path, one.line) {
         (Some(path), Some(line)) => format!("{path}:{line}"),
@@ -471,9 +473,13 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
             }))
     });
     let plain = !main.pull_reviewing();
+    let held = if plain { 0 } else { main.pull_held().len() };
     let (label, placeholder) = match mode {
         _ if plain => ("Comment", "Leave a comment"),
         Some("approve") => ("Review summary", "Summarize your review (optional)"),
+        _ if pull_talk::can_send_review(mode.unwrap_or_default(), "", held, &detail.provider) => {
+            ("Review summary", "Summarize your review (optional)")
+        }
         _ => ("Review summary", "Summarize your review"),
     };
     let field = TextArea::new(main.pull_draft())
@@ -509,7 +515,12 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
         "Submit review"
     })
     .variant(ButtonVariant::Contrast)
-    .disabled(busy || !mode.is_some_and(|mode| pull_talk::can_send(mode, &main.pull_draft().text)))
+    .disabled(
+        busy || !mode.is_some_and(|mode| {
+            let body = &main.pull_draft().text;
+            pull_talk::can_send_review(mode, body, held, &detail.provider)
+        }) || (!plain && main.pull_review_held_back()),
+    )
     .on_press(send_with())
     .build(&look.kit)
     .key("pull-send");
@@ -535,9 +546,40 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
                 .min_w(170.0)
                 .key(format!("pull-comment-{action}"))
         });
+    let waiting = main.pull_held().len();
+    let waiting = (waiting > 0).then(|| {
+        let words = if waiting == 1 {
+            "1 line comment".to_owned()
+        } else {
+            format!("{waiting} line comments")
+        };
+        let page = page.clone();
+        row()
+            .key("pull-held")
+            .gap(6.0)
+            .items_center()
+            .child(quiet(look, words).key("count"))
+            .child(
+                row()
+                    .key("pull-held-discard")
+                    .role("button")
+                    .focusable(true)
+                    .label("Discard pending line comments")
+                    .size(20.0, 20.0)
+                    .radius(6.0)
+                    .center()
+                    .hover_fill(look.hover)
+                    .on_press(move |app: &mut App| {
+                        act(app, |main| main.discard_pull_held(&page, None));
+                    })
+                    .child(icon(&icons::CLOSE, 11.0).color(look.muted)),
+            )
+    });
     Some(
         card(look)
             .key("pull-composer")
+            .children(waiting)
+            .children(crate::pull_lines_view::stale(look, main).filter(|_| !plain))
             .children(choices)
             .child(field)
             .children(advisory)

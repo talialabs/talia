@@ -73,7 +73,7 @@ impl Segment {
     #[must_use]
     pub fn spoken(&self) -> String {
         let name = { self.name.as_deref().or(self.initials.as_deref()) }.unwrap_or(&self.driver);
-        let mut parts = vec![format!("{name}: {}% left", self.remaining)];
+        let mut parts = vec![format!("{name}: {}", limits::share_words(self.remaining))];
         parts.extend(self.resets.clone());
         if let Some(left) = self.time_left {
             parts.push(format!("{left}% of the window left"));
