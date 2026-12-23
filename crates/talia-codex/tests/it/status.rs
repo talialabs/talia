@@ -20,7 +20,7 @@ use crate::codex::{Codex, factory, factory_with, from};
 use crate::play::settle;
 
 /// Codex in the list of drivers, as its feature puts it there.
-struct Listed(CodexFactory);
+pub struct Listed(pub CodexFactory);
 
 impl DriverFactory for Listed {
     fn driver(&self) -> &'static str {

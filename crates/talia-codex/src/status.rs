@@ -4,7 +4,7 @@
 //! version is not looked up.
 
 use std::path::PathBuf;
-use std::sync::{Arc, PoisonError, RwLock};
+use std::sync::{Arc, OnceLock, PoisonError, RwLock};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -15,10 +15,12 @@ use talia_kernel::{FolderCatalog, ProviderStatus, RunningProgram};
 use talia_model::ProviderInstanceId;
 use talia_prims::clock::timeout;
 use talia_prims::js;
+use tokio::sync::mpsc;
 
 use crate::adapter::DRIVER;
 use crate::helper::Helper;
 use crate::host::Host;
+use crate::login::{self, Logins, Watch};
 use crate::session::initialize_params;
 use crate::settings::{Instance, NOT_YET};
 use crate::{catalog, exec, limits, routes};
@@ -63,7 +65,10 @@ pub(crate) struct Status {
     /// keeps: the settings name none.
     pub ran: RwLock<Option<RunningProgram>>,
     /// Answers for the skills of folders.
-    pub helper: Helper,
+    pub helper: Arc<Helper>,
+    pub logins: Logins,
+    /// Of `auth.json` in the home, once somebody has asked to be told.
+    pub watch: OnceLock<Watch>,
 }
 
 struct Found {
@@ -117,6 +122,32 @@ impl Handler for Deaf {
 
 #[async_trait]
 impl ProviderStatus for Status {
+    /// `codex login` and `codex logout` in a terminal. A login that the server
+    /// keeps is not in the home, and `talia-sign-ins` tells of its changes.
+    fn outside_changes(&self) -> Option<mpsc::Receiver<()>> {
+        let settings = &self.instance.settings;
+        if !settings.enabled || settings.managed || self.watch.get().is_some() {
+            return None;
+        }
+        let home = &self.instance.home;
+        let home = home.effective().unwrap_or(&home.shared).to_owned();
+        // A home that is made of links is watched once it is one. The check
+        // says why it could not be made.
+        let instance = self.instance.clone();
+        let first = async move {
+            let _ = instance.prepare().await;
+        };
+        let clock = Arc::clone(&self.host.env.clock);
+        let (watch, changes) = login::watch(
+            home,
+            first,
+            clock,
+            self.logins.clone(),
+            Arc::clone(&self.helper),
+        );
+        self.watch.set(watch).ok().map(|()| changes)
+    }
+
     fn program(&self) -> Option<RunningProgram> {
         let ran = self.ran.read().unwrap_or_else(PoisonError::into_inner);
         ran.clone()
@@ -218,10 +249,12 @@ impl Status {
             return self.pending(now);
         }
         let is_managed = self.instance.settings.managed;
+        let checked = self.logins.current();
         let mut snapshot = match self.host.managed.as_ref().filter(|_| is_managed) {
             Some(managed) => self.check_managed(managed, now).await,
             None => self.snapshot(self.probe(&iso(now)).await),
         };
+        self.logins.confirm(&checked, &snapshot["auth"]);
         let listed = snapshot["models"].as_array().cloned().unwrap_or_default();
         // A failure that is not shown leaves what the adapter reads alone.
         if !(defer

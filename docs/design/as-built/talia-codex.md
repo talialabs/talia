@@ -116,6 +116,29 @@ Codex (`archive`) is missing; they are only unloaded.
 
 `talia-terminal` gives a terminal of such an account the same two variables.
 
+## A login in a terminal
+
+`codex login` and `codex logout` rewrite `auth.json` behind the server's back.
+`login.rs` watches the home an account keeps it in (`CodexDriver.ts:480-560`),
+and the folder around it, so a home that is made or replaced later is watched
+too; a missing one is looked for every second. Reading the file does not count,
+so the check that follows does not set off another. After 250 ms without another
+rewrite the app-server that tells skills is stopped and the account is checked
+(`ProviderStatus::outside_changes`, which `talia-providers` follows). At once
+when the rewrite comes, as upstream:
+
+- a session opened before no longer reports limits, and says for waiting tasks
+  whether its login is still the account's (`is_usage_login_current`);
+- a person looking at one of its threads no longer keeps its process
+  (`SessionRuntime::viewed_idle_invalidated`, followed by `talia-sessions`).
+
+The watch starts with the first check of an enabled instance. An account whose
+login the server keeps has none. One difference: the folder around a home that
+could not be watched at first is tried again when the home turns up.
+
+Proof: `tests/it/login.rs`, on real folders with the clock in hand, after
+upstream's cases in `CodexDriver.test.ts`.
+
 ## Undo, forks and another server's threads
 
 `session/rollback.rs` is the only code that makes Codex forget something
@@ -285,8 +308,7 @@ Every case of upstream's tests, with the test that shows it, is in
   upstream does. `talia-mcp` asks for no approval of its own, so upstream's
   branch that lets such a card answer the elicitation is left out.
 - Whether there is a newer Codex, installing and updating it (`canInstall` is
-  false). Redeeming a reset credit. A `codex login` in a terminal is noticed at the
-  next check only. A check stops Codex at once, even while it still fetches plugins.
+  false). Redeeming a reset credit. A check stops Codex at once, even while it still fetches plugins.
   The skills of folders are read by one Codex that stays for thirty seconds
   (`helper.rs`).
 - Audio as audio. Embeds of generated images are simplified.
