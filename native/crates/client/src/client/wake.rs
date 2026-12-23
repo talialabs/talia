@@ -95,7 +95,7 @@ fn near(origin: &str) -> bool {
 impl Worker {
     /// Asks a connected server whether it still is one.
     pub(super) async fn probe(&mut self, link: &mut Link, wake: Wake) -> Result<(), Ended> {
-        let by = Instant::now() + answer_within(wake, &self.session.origin);
+        let by = Instant::now() + answer_within(wake, self.gate.keys().origin());
         // A ping from before the machine slept may never have left it.
         let ask = link.answer_by.is_none() || wake == Wake::Slept;
         link.answer_by = Some(link.answer_by.map_or(by, |old| old.min(by)));

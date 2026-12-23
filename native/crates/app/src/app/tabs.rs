@@ -65,6 +65,7 @@ pub struct Name<'a> {
     pub title: Cow<'a, str>,
     /// Its project, for a thread.
     pub project: Option<&'a str>,
+    pub project_id: Option<&'a str>,
     pub draft: bool,
 }
 
@@ -79,8 +80,14 @@ impl Main {
                 main.tabs.kept = true;
             }
         });
+        self.load_splits(&store, &environment);
         self.tabs.environment = environment;
         self.tabs.store = Some(store);
+    }
+
+    /// Where this server's things are kept on this device.
+    pub(super) fn kept_at(&self) -> Option<(&Store, &str)> {
+        Some((self.tabs.store.as_ref()?, &self.tabs.environment))
     }
 
     fn with_ids<T>(&mut self, run: impl FnOnce(&mut Self, Ids) -> T) -> T {
@@ -544,6 +551,7 @@ impl Main {
                 }
                 .into(),
                 project: row.map(|row| &*row.project),
+                project_id: row.map(|row| &*row.project_id),
                 draft: false,
             };
         }
@@ -551,6 +559,7 @@ impl Main {
             return Name {
                 title: "New tab".into(),
                 project: None,
+                project_id: None,
                 draft: false,
             };
         };
@@ -560,6 +569,7 @@ impl Main {
         Name {
             title: row.map_or("New thread", |row| &row.title).into(),
             project: { row.or(written) }.map(|row| &*row.project),
+            project_id: { row.or(written) }.map(|row| &*row.project_id),
             draft: row.is_none(),
         }
     }

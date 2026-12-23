@@ -28,6 +28,7 @@ const detectors = {
   github: await importFile("packages/source-control-github/src/server/gitHubChangeRequestTemplate.ts"),
   gitlab: await importFile("packages/source-control-gitlab/src/server/gitLabChangeRequestTemplate.ts"),
   "azure-devops": await importFile("packages/source-control-azure-devops/src/server/azureDevOpsChangeRequestTemplate.ts"),
+  forgejo: await importFile("packages/source-control-forgejo/src/server/forgejoChangeRequestTemplate.ts"),
 };
 
 const GITLAB = ".gitlab/merge_request_templates/default.md";
@@ -48,6 +49,9 @@ const cases = [
   { name: "docs before the root", files: { "docs/pull_request_template.txt": "Docs", "pull_request_template.txt": "No" } },
   { name: "one of another name", files: { ".azuredevops/pull_request_template/bug.md": "No", ".azuredevops/other.md": "No" } },
   { name: "azure's too long", files: { "pull_request_template.md": { long: 9000 } } },
+  { name: "forgejo's order", files: { ".forgejo/pull_request_template.md": "Lower", ".forgejo/PULL_REQUEST_TEMPLATE.md": "Upper", ".gitea/pull_request_template.md": "No", [GITHUB]: "No" } },
+  { name: "gitea's before github's", files: { ".gitea/PULL_REQUEST_TEMPLATE.md": " \n", ".gitea/pull_request_template.md": "Gitea's", [GITHUB]: "No" } },
+  { name: "forgejo takes no other letters", files: { ".forgejo/Pull_Request_Template.md": "No", "docs/pull_request_template.md": "Docs" } },
 ];
 
 const git = (cwd, ...args) =>

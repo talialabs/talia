@@ -26,12 +26,17 @@ tooling = ["rune/devtools", "rune/tooling"]
 serde_json.workspace = true
 arboard.workspace = true
 png.workspace = true
+hayro.workspace = true
+talia-json.workspace = true
 qrcodegen.workspace = true
 rune.workspace = true
 rune-kit.workspace = true
 rune-notify.workspace = true
 rune-text-fonts.workspace = true
 talia-native-client = { path = "../client" }
+
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true
 
 [dev-dependencies]
 rqrr.workspace = true

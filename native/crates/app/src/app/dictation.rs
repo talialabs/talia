@@ -42,6 +42,7 @@ pub enum Pick {
 
 const LEFT: &str = "Not sent: you left the thread. The words are in its message field.";
 const ASKED: &str = "Not sent: something new waits for your answer. The words were kept.";
+const LINKED: &str = "Not sent: a link wrote into the message field. The words were kept.";
 
 /// How long "No speech heard" stays.
 const QUIET: Millis = 2_500;
@@ -397,6 +398,12 @@ impl Main {
             self.watch_voice();
             self.ask_models();
         }
+    }
+
+    /// What was asked without a connection was answered "Not connected.", so it is asked again.
+    pub(super) fn voice_reconnected(&mut self) {
+        self.ask_voice_again();
+        self.ask_reader_catalog();
     }
 
     /// Asks for the server's speech models, while their settings are looked at.
@@ -1123,6 +1130,9 @@ impl Main {
                 || !now.approvals.iter().all(answered)
             {
                 self.notify(Notice::error(ASKED));
+            } else if self.holds_linked() {
+                // Nor are a link's words sent, which may have come while the person spoke.
+                self.notify(Notice::error(LINKED));
             } else {
                 self.send_as(tx, send.queue);
             }

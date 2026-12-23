@@ -12,7 +12,8 @@ use crate::app::palette::{Command, Entry, Page, Shape};
 use crate::app::threads::Menu;
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
-use crate::{browse_view, composer, find_view, icons, sidebar, surfaces, tabs_view};
+use crate::project_setup_view::icon;
+use crate::{browse_view, composer, find_view, icons, surfaces, tabs_view};
 
 pub(crate) const FIELD: &str = "palette-input";
 const WIDTH: f32 = 576.0;
@@ -119,7 +120,7 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         Command::Issues => main.open_page(Shown::Issues),
         Command::Usage => main.open_usage(now),
         Command::Settings(page) => main.open_settings(page),
-        Command::ProjectSettings(project) => main.edit_project(&project),
+        Command::ProjectSettings(project) => main.set_up_project(&project),
         Command::Copy { value, done } => {
             tx.copy(value.clone());
             main.copied_reference(done, &value);
@@ -424,7 +425,10 @@ fn line(look: &Look, main: &Main, entry: &Entry, query: &str, index: usize, lit:
                 .children(more.then(|| drawn(look, &icons::CHEVRON)))
         }
         Shape::Project { root } => line
-            .child(sidebar::badge(look, &entry.title))
+            .child(match &entry.command {
+                Command::Project(id) | Command::NewThread(id) => icon::of(look, main, id, 16.0),
+                _ => el(),
+            })
             .child(grow().child(title(look, entry)).child(dim(look, root))),
         Shape::Recent {
             provider,
@@ -449,7 +453,10 @@ fn line(look: &Look, main: &Main, entry: &Entry, query: &str, index: usize, lit:
                     row()
                         .gap(4.0)
                         .items_center()
-                        .child(sidebar::badge(look, project))
+                        .child(match &entry.command {
+                            Command::Thread(id, _) => icon::of_thread(look, main, id, 16.0),
+                            _ => el(),
+                        })
                         .child(dim(look, project)),
                 ),
             )

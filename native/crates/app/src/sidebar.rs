@@ -2,16 +2,19 @@
 //! the user or rests, and under them the shelves "Working" and "Settled". The web app's folder and
 //! new-thread buttons and its row of pages at the bottom are not here: this app has not got those.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use rune::{
-    Color, El, GrowthSpec, Icon, Key, KeyEvent, PayloadHover, PointerPress, ScrollSpec, TextEdit,
-    Tx, col, el, icon, memo, row, text,
+    El, GrowthSpec, Icon, Key, KeyEvent, PayloadHover, PointerPress, ScrollSpec, TextEdit, Tx, col,
+    el, icon, memo, row, text,
 };
 use rune_kit::TextInput;
+use serde_json::Value;
 use talia_native_client::glance::{self, Link, Mark, Shown};
 use talia_native_client::settings::Machine;
 use talia_native_client::shell::{Section, ThreadRow};
+use talia_native_client::thread_groups::Part;
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::wake_label;
 use talia_native_client::tidy;
@@ -20,6 +23,7 @@ use talia_native_client::time::{Millis, age, working};
 use crate::app::drag::{DISTANCE, Line, Over};
 use crate::app::glance::Marks;
 use crate::app::one_list::Listed;
+use crate::app::palette::Page;
 use crate::app::thread_groups::Entry;
 use crate::app::tidy as app_tidy;
 use crate::app::{App, Main, Screen};
@@ -28,11 +32,13 @@ use crate::drafts_view;
 use crate::environments;
 use crate::find_view;
 use crate::glance_view;
+use crate::group_icon_view;
 use crate::icons;
 use crate::keyboard_view;
-use crate::look::{BADGE, BODY, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::pages_view;
 use crate::palette_view::keycap;
+use crate::project_setup_view::icon;
 use crate::release_view;
 use crate::thread_groups_view;
 use crate::tidy_view;
@@ -80,7 +86,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
     let shelved = app_tidy::working_shelf(main);
     let listed: Threads = app_tidy::top_rows(&all, shelved).into();
     // What is written and not sent stands above the threads, and is not searched.
-    let drafts = if searching {
+    let drafts = if searching || main.hides(app.shown_server()) {
         Vec::new()
     } else {
         main.listed_drafts()
@@ -276,9 +282,17 @@ fn search(app: &App, look: &Look, main: &Main) -> El {
         "New thread",
         true,
         |app, tx| {
+            let now = app.time();
             if let Some(main) = app.main_mut() {
-                main.new_thread();
-                composer::focus(main, tx);
+                // With a machine filtered out, the open thread may be one of its own: the
+                // project is asked for.
+                if main.hidden_servers().is_empty() {
+                    main.new_thread();
+                    composer::focus(main, tx);
+                } else {
+                    main.open_palette(now);
+                    main.palette_enter(Page::NewThreadIn);
+                }
             }
         },
     );
@@ -300,6 +314,15 @@ fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -
         .iter()
         .all(|it| matches!(it.row.section, Section::Snoozed | Section::Settled));
     let pitch = if one_line { SLIM_PITCH } else { PITCH };
+    // The icon of each grouped row's group, by the row's place, for the colour behind it.
+    let behind: HashMap<usize, Value> = { lines.iter() }
+        .flat_map(|lines| lines.iter())
+        .filter_map(|line| match line {
+            Entry::Head(head) => head.group.icon.as_ref().map(|icon| (head, icon)),
+            Entry::Row(_) => None,
+        })
+        .flat_map(|(head, icon)| head.rows.iter().map(|&at| (at, icon.clone())))
+        .collect();
     let keys = Arc::clone(&threads);
     let (keyed, estimated) = (lines.clone(), lines.clone());
     let count = lines.as_ref().map_or(threads.len(), |lines| lines.len());
@@ -326,7 +349,6 @@ fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -
                 key.unwrap_or_default().into()
             },
             move |app: &App, index| {
-                // With headings a line is not a row's place, and no card is dragged.
                 let index = match lines.as_ref().map(|lines| lines.get(index)) {
                     Some(Some(Entry::Head(head))) => {
                         return thread_groups_view::heading(app, head, &threads, dark);
@@ -336,7 +358,6 @@ fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -
                     Some(None) => usize::MAX,
                     None => index,
                 };
-                let grouped = lines.is_some();
                 let Some(it) = threads.get(index) else {
                     let more = tidy_view::show_more(app.look(dark), hidden);
                     return more.unwrap_or_else(el);
@@ -366,14 +387,14 @@ fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -
                 let active = thread.section == Section::Active
                     && (app.main())
                         .is_some_and(|main| main.device().on("sidebarWorkingShelfEnabled"));
-                let (lifted, line) = if active && !grouped {
+                let (lifted, line) = if active {
                     app.dragged(server, &thread.id, index)
                 } else {
                     (false, None)
                 };
-                // Not with groups: the keys then go by the list as it is drawn.
                 let hint = app.row_hint(server, &thread.id);
-                let hint = hint.filter(|_| !app.lists_groups());
+                let tinted =
+                    (app.main()).is_some_and(|main| main.device().on("sidebarThreadGroupTint"));
                 let version = (
                     (
                         &thread.title,
@@ -383,6 +404,7 @@ fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -
                         &counted,
                         (&main.environment, main.server_config().machine()),
                         (&marks, thread.glance.subagents, &hint),
+                        icon::version(main, &thread.project_id),
                     ),
                     (
                         (shown.mark.map(|mark| mark as u8), shown.recedes),
@@ -404,10 +426,17 @@ fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -
                         chosen,
                         dark,
                     ),
-                    (lifted, line.map(|line| (line.after, line.verb))),
-                    it.group.is_some(),
+                    (lifted, line.as_ref().map(|line| (line.after, line.verb))),
+                    (
+                        it.group.is_some(),
+                        behind.get(&index).map(Value::to_string),
+                        tinted,
+                    ),
                 );
                 let member = it.group.is_some();
+                // A card that is dragged away goes without its group's colour.
+                let tint = { behind.get(&index).filter(|_| tinted && !lifted) }
+                    .and_then(|icon| group_icon_view::tint(look, icon));
                 // A title that is being written is drawn anew with each letter.
                 let renaming = { main.renaming() }.filter(|rename| rename.thread == thread.id);
                 let title = match renaming {
@@ -415,6 +444,7 @@ fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -
                     None => el(),
                 };
                 let draw = |title: Option<El>| {
+                    let sign = icon::of(look, main, &thread.project_id, 16.0);
                     let marked = |row| tidy_view::marked(look, row, main, server, &thread.id);
                     if one_line {
                         let row = Row {
@@ -425,9 +455,9 @@ fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -
                             hint: hint.as_deref(),
                             draft,
                         };
-                        let slim = slim(look, row, &when, &marks, title);
+                        let slim = slim(look, sign, row, &when, &marks, title);
                         let line = col().h(SLIM_PITCH).py(2.0).child(marked(slim));
-                        thread_groups_view::member(look, line, member)
+                        thread_groups_view::member(look, line, member, tint)
                     } else {
                         let row = Row {
                             thread,
@@ -440,6 +470,7 @@ fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -
                         let card = card(
                             look,
                             (&main.environment, main.server_config().machine()),
+                            sign,
                             row,
                             &when,
                             &marks,
@@ -454,10 +485,9 @@ fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -
                             .h(PITCH)
                             .pt(CARD_TOP)
                             .child(card)
-                            .children(line.map(|line| drop_line(look, line)));
-                        let place = thread_groups_view::member(look, place, member);
-                        // With headings a line is not a row's place.
-                        if active && !grouped {
+                            .children(line.as_ref().map(|line| drop_line(look, line, PITCH)));
+                        let place = thread_groups_view::member(look, place, member, tint);
+                        if active {
                             takes_row(place, server, &thread.id)
                         } else {
                             place
@@ -490,6 +520,7 @@ fn takes_row(place: El, server: &Arc<str>, thread: &str) -> El {
             let over = hover.point().map(|point| Over {
                 server: &over_server,
                 thread: &over_thread,
+                heading: None,
                 y: point.y,
             });
             app.aim_row(over);
@@ -498,14 +529,15 @@ fn takes_row(place: El, server: &Arc<str>, thread: &str) -> El {
             app.drop_row(Over {
                 server: &server,
                 thread: &thread,
+                heading: None,
                 y: point.y,
             });
         })
 }
 
 /// Between two cards, where the dragged one goes.
-fn drop_line(look: &Look, line: Line) -> El {
-    let top = if line.after { PITCH - 2.0 } else { 0.0 };
+pub(crate) fn drop_line(look: &Look, line: &Line, height: f32) -> El {
+    let top = if line.after { height - 2.0 } else { 0.0 };
     let verb = line.verb.map(|verb| {
         el().px(6.0)
             .radius(6.0)
@@ -694,6 +726,8 @@ fn surface(look: &Look, row: El, it: Row) -> El {
 pub(crate) struct ThreadDrag {
     pub(crate) server: Arc<str>,
     pub(crate) thread: String,
+    /// A group's heading is carried instead, with the whole group.
+    pub(crate) heading: Option<(Part, String)>,
 }
 
 /// What a press does on a row, on the screen of its server.
@@ -712,17 +746,9 @@ fn presses(row: El, server: &Arc<str>, thread: &str) -> El {
     let carried = ThreadDrag {
         server: Arc::clone(server),
         thread: thread.to_owned(),
+        heading: None,
     };
-    let row = row
-        .drag_payload(carried)
-        .drag_threshold(DISTANCE)
-        .click_slop(DISTANCE)
-        .on_payload_drag_start(|app: &mut App, payload, _: &mut Tx| {
-            if let Some(row) = payload.downcast_ref::<ThreadDrag>() {
-                app.lift_row(row);
-            }
-        })
-        .on_payload_drag_end(|app: &mut App, _, _: &mut Tx| app.end_drag());
+    let row = draggable(row, carried);
     let (of, id) = one();
     row.on_press(move |app: &mut App, tx: &mut Tx| {
         if tidy_view::pressed(app, &of, &id, tx.mods()) {
@@ -731,6 +757,19 @@ fn presses(row: El, server: &Arc<str>, thread: &str) -> El {
         app.open_there(&of, tx, |main| main.open_row(&id));
         composer::focus_shown(app, tx);
     })
+}
+
+/// A row or a heading that can be taken to another place.
+pub(crate) fn draggable(row: El, carried: ThreadDrag) -> El {
+    row.drag_payload(carried)
+        .drag_threshold(DISTANCE)
+        .click_slop(DISTANCE)
+        .on_payload_drag_start(|app: &mut App, payload, _: &mut Tx| {
+            if let Some(row) = payload.downcast_ref::<ThreadDrag>() {
+                app.lift_row(row);
+            }
+        })
+        .on_payload_drag_end(|app: &mut App, _, _: &mut Tx| app.end_drag())
 }
 
 /// Project and status, title, and where it runs with which agent.
@@ -789,6 +828,7 @@ struct Buttons {
 fn card(
     look: &Look,
     (environment, machine): (&str, Machine),
+    sign: El,
     it: Row,
     when: &str,
     marks: &Marks,
@@ -817,7 +857,7 @@ fn card(
         .h(20.0)
         .gap(6.0)
         .items_center()
-        .child(badge(look, &thread.project))
+        .child(sign)
         .child(
             text(thread.project.as_str())
                 .font(TINY)
@@ -1030,7 +1070,7 @@ fn unpin(look: &Look, server: &Arc<str>, thread: &str) -> El {
         .on_press(entry)
 }
 
-fn slim(look: &Look, it: Row, when: &str, marks: &Marks, field: Option<El>) -> El {
+fn slim(look: &Look, sign: El, it: Row, when: &str, marks: &Marks, field: Option<El>) -> El {
     let Row {
         thread,
         server,
@@ -1056,7 +1096,7 @@ fn slim(look: &Look, it: Row, when: &str, marks: &Marks, field: Option<El>) -> E
         .px(10.0)
         .gap(10.0)
         .items_center()
-        .child(badge(look, &thread.project))
+        .child(sign)
         .children(draft.then(|| unsent(look)))
         .child(match field {
             Some(field) => field,
@@ -1116,56 +1156,6 @@ pub(crate) fn jump_hint(look: &Look, slot: El, keys: &str) -> El {
     )
 }
 
-/// The letters and the colour that stand for a project.
-pub fn identity(look: &Look, project: &str) -> (String, Color) {
-    (monogram(project), look.project(colour(project)))
-}
-
-/// Two letters on a tile of the project's colour, the web app's both (`deriveProjectIdentity`).
-pub fn badge(look: &Look, project: &str) -> El {
-    let (letters, ink) = identity(look, project);
-    el().size(16.0, 16.0)
-        .radius(4.0)
-        .center()
-        .fill(ink.alpha(0.14))
-        .child(text(letters).font(BADGE.mono()).color(ink))
-}
-
-/// `projectMonogram`, but by characters, not by the clusters of the scripts that join them.
-fn monogram(name: &str) -> String {
-    let mut words = name
-        .split(|letter: char| !letter.is_alphanumeric())
-        .filter(|word| !word.is_empty());
-    let Some(first) = words.next() else {
-        return "PR".to_owned();
-    };
-    let mut letters = first.chars();
-    let one = letters.next().unwrap_or('P');
-    // One ideograph or syllable block already reads as a mark.
-    if matches!(one, '\u{1100}'..='\u{11ff}' | '\u{3040}'..='\u{30ff}' | '\u{3400}'..='\u{9fff}'
-        | '\u{ac00}'..='\u{d7af}' | '\u{f900}'..='\u{faff}' | '\u{20000}'..='\u{3ffff}')
-    {
-        return one.to_string();
-    }
-    let two = letters
-        .find(|letter| letter.is_numeric())
-        .or_else(|| words.next_back().and_then(|word| word.chars().next()))
-        .or_else(|| first.chars().next_back())
-        .unwrap_or(one);
-    [one, two]
-        .map(|letter| letter.to_uppercase().next().unwrap_or(letter))
-        .iter()
-        .collect()
-}
-
-/// Which of the web app's eighteen colours, by the name (`projectColor`).
-fn colour(name: &str) -> usize {
-    let name = name.trim().to_lowercase();
-    let seed = if name.is_empty() { "project" } else { &name };
-    seed.chars()
-        .fold(0, |index, letter| (index * 31 + letter as usize) % 18)
-}
-
 /// A plain button of this app.
 pub fn button(look: &Look, key: &str, words: &str, press: fn(&mut App, &mut Tx)) -> El {
     el().key(key)
@@ -1179,17 +1169,4 @@ pub fn button(look: &Look, key: &str, words: &str, press: fn(&mut App, &mut Tx))
         .hover(look.hover)
         .on_press(press)
         .child(text(words).font(SMALL_MEDIUM).color(look.text))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_project_has_the_web_apps_letters_and_colour() {
-        let names = ["Lighthouse", "Harbour map", "Keeper log", "go2", "x", ""];
-        assert_eq!(names.map(monogram), ["LE", "HM", "KL", "G2", "XX", "PR"]);
-        // Sky and red, as the web app paints these two.
-        assert_eq!([colour("Lighthouse"), colour("Harbour map")], [10, 1]);
-    }
 }

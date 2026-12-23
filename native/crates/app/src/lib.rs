@@ -92,7 +92,9 @@ mod forks_view;
 pub mod git_actions;
 mod glance_scenes;
 mod glance_view;
+mod group_icon_view;
 mod handoff_card;
+mod handoff_link_view;
 mod handoff_request_scenes;
 mod handoff_scenes;
 mod handoff_view;
@@ -106,6 +108,7 @@ pub mod issues_view;
 pub mod keyboard_view;
 pub mod keys;
 pub mod kit;
+mod labs_view;
 pub mod limits;
 mod link_card;
 mod link_menu_view;
@@ -143,6 +146,9 @@ mod pane_view;
 pub mod panel;
 mod pasted_scenes;
 mod pasted_view;
+pub mod pdf;
+pub mod pdf_scenes;
+mod pdf_view;
 pub mod plan;
 mod preferences_scenes;
 mod preferences_view;
@@ -189,6 +195,7 @@ pub mod scheduled_scenes;
 mod scheduled_view;
 mod secret_card;
 pub mod secret_scenes;
+mod secret_source_view;
 mod secrets_page_scenes;
 mod secrets_page_view;
 pub mod settings_page;
@@ -201,10 +208,13 @@ pub mod sidebar;
 pub mod sign_in_scenes;
 mod sign_in_view;
 mod snooze_dialog;
+mod snooze_options_view;
 pub mod speaker;
 mod speech_models_view;
 mod spread_scenes;
 mod spread_view;
+mod ssh_scenes;
+mod ssh_view;
 mod starts_scenes;
 mod starts_view;
 pub mod subagent;
@@ -543,6 +553,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
                 .child(page)
                 .children(file_tools_view::quit_dialog(app, dark))
                 .children(workflows_view::parting(app, look, cx.window_size()))
+                .children(ssh_view::question(app, look, cx.window_size()))
                 .children(quit);
         }
         Screen::Main(main) => main,
@@ -626,7 +637,6 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(html_view::dialog(app, main, dark, cx.window_size()))
         .children(add_project::overlay(look, main))
         .children(find_view::scope_menu(app, main, dark))
-        .children(project_menu::dialog(look, main))
         .children(shortcut_sheet_view::dialog(look, main, cx.window_size()))
         .children(rewind_view::overlay(look, main))
         .children(saved_views_view::dialog::<app::issues::IssueViews>(
@@ -643,6 +653,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(handoff_view::dialog(app, main, dark))
         .children(pasted_view::dialog(app, main, dark))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
+        .children(project_menu::dialog(look, app, main))
         .children(pages_view::overlay(app, main, dark, cx.window_size()))
         .children(browse_view::overlay(app, main, dark))
         .children(palette_view::overlay(app, main, dark))
@@ -653,6 +664,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(questions)
         .children(notices_view::view(app, main, dark, width))
         .children(recent_view::overlay(app, main, dark))
+        .children(ssh_view::question(app, look, cx.window_size()))
         // Last, so that it renames nothing when it comes and goes.
         .children(code_blocks_view::picture(look, main))
         .children(window_frame_view::quit_hint(app, dark))

@@ -617,6 +617,9 @@ fn step_models(main: &mut Main, next: bool) -> bool {
 
 /// Sends the message and goes where `then` says.
 fn send_on(main: &mut Main, tx: &mut Tx, then: Then) -> bool {
+    if main.holds_linked() {
+        return true;
+    }
     let queue = main.follow_up_queues(false);
     let taken = main.send_then(tx, queue, Some(then));
     if taken {

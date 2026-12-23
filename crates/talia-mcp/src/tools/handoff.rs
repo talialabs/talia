@@ -84,6 +84,8 @@ impl Handoff {
         }
         let calling = self.services.acting_caller(&call.caller).await?;
         let (runtime, interaction) = started_modes(&calling, &call.arguments)?;
+        // The agent's own mode is held to what the new thread is shown in.
+        let asked: RuntimeMode = serde_json::from_value(json!(runtime)).map_err(unavailable)?;
         let mut arguments = call.arguments.clone();
         let selection = arguments.get("modelSelection").cloned();
         let selection: ModelSelection = serde_json::from_value(selection.unwrap_or_default())
@@ -100,7 +102,7 @@ impl Handoff {
             .as_ref()
             .is_some_and(|it| !it.0.is_empty());
         // What the folder itself offers, if nothing has looked yet.
-        if calling.runtime_mode != RuntimeMode::FullAccess
+        if asked != RuntimeMode::FullAccess
             && picks
             && let Some(cwd) = cwd
             && !providers.iter().any(|provider| {
@@ -112,7 +114,7 @@ impl Handoff {
         {
             providers = service.refresh_folder(&selection.instance_id, cwd).await;
         }
-        refuse_agent_mode(&providers, cwd, calling.runtime_mode, None, &selection)?;
+        refuse_agent_mode(&providers, cwd, asked, None, &selection)?;
         // A mode this provider does not offer steps down, so the thread shows
         // what it runs in.
         let supported = match self.modes.get() {

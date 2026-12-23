@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
+use crate::providers::Reference;
 use crate::settings::UPDATE;
 use crate::{Call, Refusal};
 
@@ -208,6 +209,21 @@ pub fn host_name(typed: &str) -> String {
 #[must_use]
 pub fn set_token(kind: &str, host: &str, token: &str) -> Call {
     let patch = json!({ "sourceControlHosts": { kind: { "tokens": { host: token } } } });
+    Call::change(UPDATE, json!({ "patch": patch })).private()
+}
+
+/// The reference a host's token is read from, when it is read from a secret provider.
+#[must_use]
+pub fn saved_reference(settings: &Value, kind: &str, host: &str) -> Option<Reference> {
+    let held = &settings["sourceControlHosts"][kind]["tokens"][host];
+    held.get("provider").map(|_| Reference::read(held))
+}
+
+/// Saves where one host's token is read from. Other hosts keep theirs.
+#[must_use]
+pub fn set_token_reference(kind: &str, host: &str, from: &Reference) -> Call {
+    let held = from.value();
+    let patch = json!({ "sourceControlHosts": { kind: { "tokens": { host: held } } } });
     Call::change(UPDATE, json!({ "patch": patch })).private()
 }
 

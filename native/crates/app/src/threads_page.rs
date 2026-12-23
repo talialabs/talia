@@ -18,8 +18,9 @@ use crate::preferences_view::{marked, section, shared, source, way_back};
 use crate::settings_page::{
     Pick, card, heading, model_id, model_sign, models, pick, picked, setting_noted, switch,
 };
+use crate::snooze_options_view;
 
-pub(crate) fn threads(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
+pub(crate) fn threads(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
     if !main.server_config().loaded() {
         return text("Loading…").font(SMALL).color(look.muted);
     }
@@ -35,6 +36,7 @@ pub(crate) fn threads(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
         workspace_row(look, main, layer, &defaults),
         start_from_remote_row(look, main, &defaults),
     ];
+    let snoozing = snooze_options_view::section(look, app, main, layer);
     let limits = section(look, main, layer, "threads", "Usage limits", Vec::new());
     let settling = section(look, main, layer, "threads", "Auto-settle", Vec::new());
     let writer = vec![writer_row(look, main, layer, &config, catalog)];
@@ -50,6 +52,7 @@ pub(crate) fn threads(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
                 .child(heading(look, "New threads"))
                 .child(card(look, new_threads)),
         )
+        .children(snoozing)
         .child(limits)
         .child(settling)
         .child(writing)
@@ -273,7 +276,7 @@ fn fallback_row(
     )
 }
 
-fn mode_about(mode: &str) -> &'static str {
+pub(crate) fn mode_about(mode: &str) -> &'static str {
     match mode {
         "approval-required" => "Ask before commands and file changes.",
         "auto-accept-edits" => "Auto-approve edits, ask before other actions.",

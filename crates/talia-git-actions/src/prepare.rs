@@ -202,7 +202,10 @@ impl Checkouts {
         match &self.github {
             Some(github)
                 if forge.is_github()
-                    || matches!(forge.kind(), "gitlab" | "bitbucket" | "azure-devops") =>
+                    || matches!(
+                        forge.kind(),
+                        "gitlab" | "forgejo" | "bitbucket" | "azure-devops"
+                    ) =>
             {
                 Ok(github.as_ref())
             }
