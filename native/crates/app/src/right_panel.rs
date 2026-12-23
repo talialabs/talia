@@ -77,6 +77,7 @@ pub fn column(app: &App, main: &Main, dark: bool, wide: f32) -> El {
             !listing && Some(surface) == shown,
             preview,
         )
+        .children(crate::file_tools_view::mark(look, main, surface))
     });
     let adds = el()
         .key("add-surface")

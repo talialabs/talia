@@ -1,7 +1,7 @@
 //! The window itself: where it was, how large it draws, and holding ⌘Q to quit. The rules are in
 //! the client's `window_frame.rs`; this puts them to the window.
 
-use rune::{KeyEvent, QuitKeyEvent, QuitKeyResponse, Tx, WakeKey, WindowPlacement};
+use rune::{KeyEvent, QuitKeyEvent, QuitKeyResponse, QuitResponse, Tx, WakeKey, WindowPlacement};
 use talia_native_client::Store;
 use talia_native_client::time::Millis;
 use talia_native_client::window_frame::{Confirm, Did, Frame, Hint, Kept, Quit, Zoom};
@@ -112,7 +112,8 @@ pub fn quit_key(app: &mut App, event: QuitKeyEvent, tx: &mut Tx) -> QuitKeyRespo
 }
 
 fn follow(app: &mut App, did: Did, tx: &mut Tx) {
-    if did == Did::Quit {
+    // `Tx::quit` asks nobody, so the files with something unsaved are asked about here.
+    if did == Did::Quit && matches!(app.quit_asked(tx), QuitResponse::Quit) {
         app.keep_window();
         tx.quit();
     }

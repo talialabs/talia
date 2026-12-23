@@ -210,6 +210,7 @@ fn host_in(
         app
     })
     .on_key_capture(keyboard_view::capture)
+    .on_quit_request(|app: &mut App, tx: &mut Tx| app.quit_asked(tx))
     .on_quit(app::quit)
     .titlebar(Titlebar::new(44.0))
     .on_placement(app::window_frame::placed)
@@ -284,7 +285,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         Screen::Pairing(form) => {
             let page = pairing::view(app, form, dark).grow(1.0);
             let quit = window_frame_view::quit_hint(app, dark);
-            return col().w_full().h_full().child(page).children(quit);
+            return (col().w_full().h_full().child(page))
+                .children(file_tools_view::quit_dialog(app, dark))
+                .children(quit);
         }
         Screen::Main(main) => main,
     };
@@ -315,6 +318,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     actions::question(app, main, dark, &mut questions);
     snooze_dialog::view(app, main, dark, &mut questions);
     starts_view::dialog(app, main, dark, &mut questions);
+    questions.extend(file_tools_view::quit_dialog(app, dark));
     row()
         .on_window_focus(|app: &mut App, focused, _: &mut Tx| {
             let now = app.time();
