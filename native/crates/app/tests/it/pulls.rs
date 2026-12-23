@@ -393,7 +393,8 @@ fn a_size_says_what_was_changed_while_the_pointer_rests_on_it() {
     // A folded stack tells its layers apart, and asks for them when its card opens.
     let folded = "pull-size-stack:github.com:Harbour/Lighthouse#stack9";
     let place = runtime.find(folded).expect("the size of a stack");
-    rest_on(&mut runtime, (1.0, 1.0), 2_000);
+    rest_on(&mut runtime, (1.0, 1.0), 100);
+    rest_on(&mut runtime, (1.0, 1.0), 400);
     rest_on(&mut runtime, place, 599);
     assert_eq!(asked(&runtime, method).len(), 1);
     rest_on(&mut runtime, place, 1);
