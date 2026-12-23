@@ -43,8 +43,8 @@ out. "same" is from reading both, not from running them side by side.
 ## When the microphone is open
 
 From the press (or the allowed system question) until Finish, Cancel, the
-server being put aside, a locked screen, sleep or a user switch, or the app
-going. It shows as the message field's button while that field is on screen,
+server being put aside, the recording's thread, draft or project being
+deleted, a locked screen, sleep or a user switch, or the app going. It shows as the message field's button while that field is on screen,
 else as the pill at the top of the window (another thread, a page, Settings).
 Another application in front, or talia hidden or minimised: it stays open, and
 only the system's own sign shows it (the web app's tab does the same). Closing
