@@ -211,10 +211,12 @@ fn diffs(
     let list = apart(key, || view.build(app, &look.kit));
     let columns = f32::from(u16::try_from(drawn.columns).unwrap_or(u16::MAX));
     let wide = GUTTER + columns * ADVANCE * look.code_font.size;
-    col()
+    // As wide as the card even where every line is short, so that a line's colour reaches its edge.
+    // A row, as in a column that scrolls sideways a child is no wider than what it holds.
+    row()
         .key(scroll)
         .scroll_x()
-        .child(col().min_w(wide).child(list))
+        .child(col().grow(1.0).min_w(wide).child(list))
 }
 
 /// A file of a stop that no excerpt shows: its name, what changed in it, and unfolded its diff.
