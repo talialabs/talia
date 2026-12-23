@@ -149,6 +149,11 @@ const HANGS: [&str; 3] = [".anchored(", ".anchored_fit(", ".anchored_backdrop("]
 
 /// The files whose lists hang on a key without a pane, how often, and why that is there once.
 const HUNG: &[(&str, usize, &str)] = &[
+    (
+        "comment_help_view.rs",
+        1,
+        "the key was made with the pane when the field took the caret",
+    ),
     ("diff_panel.rs", 2, "the pane is in the key"),
     ("mentions.rs", 1, "the pane is in the key"),
     ("navigate_view.rs", 4, "the pane is in the key"),

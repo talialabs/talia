@@ -364,6 +364,21 @@ fn label_of(shortcut: &Shortcut, mac: bool) -> String {
     }
 }
 
+/// The keys bound to `command` while the list of models is open.
+pub(crate) fn keys_in_model_list(main: &Main, command: &str) -> Option<String> {
+    let all = rules(&main.server_config().value()["keybindings"]);
+    let mac = cfg!(target_os = "macos");
+    let context = shortcuts::Context {
+        mac,
+        model_picker_open: true,
+        ..shortcuts::Context::default()
+    };
+    Some(label_of(
+        shortcuts::shown_while(&all, command, context)?,
+        mac,
+    ))
+}
+
 /// The keys bound to `command`, the last rule winning.
 pub(crate) fn keys_of(main: &Main, command: &str) -> Option<String> {
     let all = rules(&main.server_config().value()["keybindings"]);
@@ -556,20 +571,24 @@ fn line(look: &Look, main: &Main, entry: &Entry, query: &str, index: usize, lit:
         Shape::Thread {
             project,
             time: when,
+            why,
         } => line
             .items_start()
             .child(drawn(look, sign_of(&entry.command)))
             .child(
-                stack().child(title(look, entry)).child(
-                    row()
-                        .gap(4.0)
-                        .items_center()
-                        .child(match &entry.command {
-                            Command::Thread(id, _) => icon::of_thread(look, main, id, 16.0),
-                            _ => el(),
-                        })
-                        .child(dim(look, project)),
-                ),
+                stack()
+                    .child(title(look, entry))
+                    .child(
+                        row()
+                            .gap(4.0)
+                            .items_center()
+                            .child(match &entry.command {
+                                Command::Thread(id, _) => icon::of_thread(look, main, id, 16.0),
+                                _ => el(),
+                            })
+                            .child(dim(look, project)),
+                    )
+                    .children(why.as_deref().map(|why| dim(look, why))),
             )
             .child(time(look, when)),
         Shape::Message {

@@ -271,6 +271,36 @@ impl Main {
         self.set_draft_words(&text);
     }
 
+    /// Changes the words of the open edit of the queued message `run`, wherever it is: in a
+    /// pane's field, beside it, or kept until the queue is here. False when it is open no more.
+    pub(super) fn change_queued_edit(
+        &mut self,
+        thread: &str,
+        run: &str,
+        change: impl Fn(&str) -> String,
+    ) -> bool {
+        let mut changed = false;
+        self.every_pane(|main| {
+            let open = main.turns.edits.get(thread);
+            if changed || !open.is_some_and(|edit| edit.run == run) {
+                return;
+            }
+            if main.selected.as_deref() == Some(thread) {
+                let words = change(&main.message_words());
+                main.set_message_words(words);
+            } else if let Some(edit) = main.turns.edits.get_mut(thread) {
+                edit.aside = change(&edit.aside);
+            }
+            changed = true;
+        });
+        let kept = self.unsent.edits.get_mut(thread);
+        if let Some(kept) = kept.filter(|kept| !changed && kept.run == run) {
+            kept.text = change(&kept.text);
+            changed = true;
+        }
+        changed
+    }
+
     /// Leaves the message as it was and puts the thread's own words back.
     pub fn cancel_queued_edit(&mut self) {
         if self.queued_edit().is_none_or(|edit| edit.saving) || self.is_saving_keys() {

@@ -91,7 +91,7 @@ pub mod outbox;
 pub mod outside;
 pub mod pages;
 pub mod palette;
-mod palette_rest;
+pub(crate) mod palette_rest;
 mod pane;
 pub mod pasted;
 pub mod pdf;
@@ -105,21 +105,26 @@ pub mod project_setup;
 pub mod provider_models;
 pub mod providers;
 pub mod publish;
+pub mod pull_artifacts;
 pub mod pull_ask;
 pub mod pull_branch;
 pub mod pull_checks;
 pub mod pull_code;
+pub mod pull_comment;
+pub mod pull_description;
 pub mod pull_edit;
 pub mod pull_guide;
 pub mod pull_guide_lines;
 pub mod pull_head;
 pub mod pull_lines;
 pub mod pull_media;
+pub mod pull_more;
 pub mod pull_review;
 pub(crate) mod pull_sharing;
 pub mod pull_stack;
 pub mod pull_stacks;
 pub mod pull_talk;
+pub mod pull_talk_list;
 pub mod pull_timeline;
 pub mod pulls;
 pub mod pullwork;
@@ -147,6 +152,7 @@ pub mod settings_chat;
 pub mod shortcuts;
 pub use shortcuts::MenuBar;
 pub mod group_icon;
+pub(crate) mod shift_guard;
 pub mod sign_in;
 pub mod small_menu;
 pub mod snapshot;
@@ -288,6 +294,8 @@ pub struct App {
     pub(crate) capturing: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// The About page's own state.
     pub about: about::State,
+    /// A row the list has just moved takes no press ([`shift_guard`]).
+    pub shift_guard: bool,
     pub local_env: local_env::State,
     /// Where a file that is downloaded goes. Without one there is nothing to download with.
     pub downloads: Option<PathBuf>,
@@ -329,6 +337,8 @@ pub struct App {
     pub(crate) groups: thread_groups::Groups,
     /// The window does not have the user's eyes.
     pub(crate) away: bool,
+    /// The system asks for less motion, as the last frame was told.
+    pub(crate) still: std::cell::Cell<bool>,
     /// What the system last said of the network.
     network: Option<rune::NetworkStatus>,
     /// Whether there is a newer release of this program.
@@ -489,6 +499,8 @@ pub struct Main {
     pub pull_checks: pull_checks::State,
     pub pull_stack: pull_stack::State,
     pub pull_guide: pull_guide::State,
+    pub pull_artifacts: pull_artifacts::State,
+    pub pull_more: pull_more::State,
     pub pull_edit: pull_edit::State,
     pub comment_help: comment_help::State,
     pub issue_links: issue_links::State,
@@ -712,6 +724,7 @@ impl App {
             recent: recent::Recent::default(),
             microphone: None,
             microphones: None,
+            shift_guard: false,
             speaker: None,
             looks: Look::both(&store.device()).map(|look| look.with_icons(&icons)),
             black: false,
@@ -752,6 +765,7 @@ impl App {
             outside: outside::Waiting::default(),
             tidy: tidy::Shared::default(),
             away: false,
+            still: std::cell::Cell::new(false),
             network: None,
             dragging: drag::State::default(),
             second: second_machine::State::default(),
@@ -1351,8 +1365,9 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     if let Some(due) = app.follow_list(now) {
         tx.wake_at_unix_key(find::WAKE, due);
     }
+    let still = app.still.get() || app.away;
     changed |= app.each_on_window(|app| {
-        { app.main_mut() }.is_some_and(|main| main.tick(now, &mut wakes, tx))
+        { app.main_mut() }.is_some_and(|main| main.tick(now, still, &mut wakes, tx))
     });
     changed |= app.about_tick();
     changed |= app.files_tick_all(now, tx);
@@ -1373,7 +1388,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     });
     changed |= app.each_on_window(|app| {
         app.main_mut().is_some_and(|main| {
-            let changed = main.tick_dictation(now, tx) | main.tick_read_aloud();
+            let changed = main.tick_dictation(now, tx) | main.tick_read_aloud(now, tx);
             main.send_marked(now, tx);
             changed
         })
@@ -1469,7 +1484,7 @@ impl Main {
     }
 
     /// And after it.
-    fn tick(&mut self, now: Millis, wakes: &mut Wakes, tx: &mut Tx) -> bool {
+    fn tick(&mut self, now: Millis, still: bool, wakes: &mut Wakes, tx: &mut Tx) -> bool {
         self.each_pane(|main| {
             wakes.at(navigate::WAKE, main.find_tick(now));
             crate::navigate_view::show(main, tx);
@@ -1523,6 +1538,11 @@ impl Main {
         changed |= self.access_tick(now);
         wakes.at(browse::WAKE, self.browse_tick(now));
         wakes.at(device_settings::WAKE, self.ask_rights_again(now));
+        self.every_pane(|main| {
+            let (drawn, due) = main.terminal_tick(now, still);
+            changed |= drawn;
+            wakes.at(crate::terminal_view::WAKE, due);
+        });
         self.close_loose_file_pages();
         let (ran, due) = self.rest_tick(now);
         wakes.at(live_html::REST_WAKE, due);
@@ -1612,6 +1632,8 @@ impl Main {
             pull_checks: pull_checks::State::default(),
             pull_stack: pull_stack::State::default(),
             pull_guide: pull_guide::State::default(),
+            pull_artifacts: pull_artifacts::State::default(),
+            pull_more: pull_more::State::default(),
             pull_edit: pull_edit::State::default(),
             comment_help: comment_help::State::default(),
             issue_links: issue_links::State::default(),
@@ -1822,6 +1844,9 @@ impl Main {
         }
         let was = matches!(self.view.connection, Connection::Connected { .. });
         let before = std::mem::replace(&mut self.view, view).shell;
+        if !Arc::ptr_eq(&before, &self.view.shell) {
+            self.list_news();
+        }
         self.outbox_heard();
         self.settle_unanswered();
         self.field.settle(&self.view.shell);

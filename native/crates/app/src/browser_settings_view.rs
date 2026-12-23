@@ -356,16 +356,26 @@ fn profile(look: &Look, main: &Main, one: &Profile, default: bool) -> El {
             move |app| app.ask_about_profile(&removed, true),
         )
     });
+    // What a default profile has and another lacks keeps its place, so no button moves in the
+    // tree when the default changes. Out of the flow, it takes no room.
+    let nothing = || el().absolute(0.0, 0.0);
+    let buttons = row()
+        .key(format!("browser-profile-buttons:{id}"))
+        .gap(8.0)
+        .items_center()
+        .child(choose.unwrap_or_else(nothing))
+        .child(clear)
+        .children(remove);
+    // In a narrow window the buttons go under the name: none is pushed off the page.
     row()
         .key(format!("browser-profile:{id}"))
+        .flex_wrap()
         .gap(8.0)
         .items_center()
         .child(name)
-        .children(badge)
+        .child(badge.unwrap_or_else(nothing))
         .child(el().grow(1.0))
-        .children(choose)
-        .child(clear)
-        .children(remove)
+        .child(buttons)
 }
 
 /// What is asked before a profile's data is deleted. Cancel has the keyboard, and no press

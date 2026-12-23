@@ -206,7 +206,7 @@ impl Main {
     }
 
     /// Everything that the server has not.
-    fn unsent_now(&self) -> Vec<Unsent> {
+    pub(super) fn unsent_now(&self) -> Vec<Unsent> {
         let mut all = BTreeMap::new();
         for (thread, text) in &self.drafts {
             text.clone_into(&mut of(&mut all, thread).written.text);
@@ -399,7 +399,7 @@ impl Main {
         self.field.forget(thread);
         self.field.take(thread);
         let files = self.take_files(thread);
-        self.release_recordings(&files);
+        self.release_uploads(&files);
         self.unsent.sending.retain(|(one, _)| one != thread);
     }
 

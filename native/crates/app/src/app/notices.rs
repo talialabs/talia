@@ -72,6 +72,8 @@ pub struct Notice {
     pub(crate) open: bool,
     /// Its words say whose it is.
     named: bool,
+    /// It stands under the tools of a page and a device, not over their record button.
+    pub(crate) below_tools: bool,
 }
 
 impl Notice {
@@ -89,6 +91,7 @@ impl Notice {
             line: false,
             open: false,
             named: false,
+            below_tools: false,
         }
     }
 
@@ -168,6 +171,12 @@ impl Notice {
     #[must_use]
     pub fn stays(mut self) -> Self {
         self.lasting = None;
+        self
+    }
+
+    #[must_use]
+    pub(crate) fn below_tools(mut self) -> Self {
+        self.below_tools = true;
         self
     }
 

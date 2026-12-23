@@ -1,7 +1,9 @@
 //! "Raw audio": the file of a recording, and which models are said to hear it.
 
 use serde_json::{Value, json};
-use talia_native_client::raw_audio::{MOST_SAMPLES, accepts_audio, is_recording, name, wav};
+use talia_native_client::raw_audio::{
+    MOST_SAMPLES, accepts_audio, is_recording, name, peaks, voice_duration, wav,
+};
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
@@ -17,6 +19,33 @@ fn the_file_is_the_web_apps() {
     for case in cases {
         let samples: Vec<f32> = serde_json::from_value(case["samples"].clone()).expect("samples");
         assert_eq!(hex(&wav(&samples)), case["wav"].as_str().expect("a file"));
+    }
+}
+
+/// `voiceMessageDuration` and `recordingPeaks`.
+#[test]
+fn a_voice_message_and_its_waveform_are_the_web_apps() {
+    let text = include_str!("../upstream/expected/raw_audio.json");
+    let expected: Value = serde_json::from_str(text).expect("JSON");
+    let files = expected["files"].as_array().expect("files");
+    assert_eq!(files.len(), 20);
+    for file in files {
+        let name = file["name"].as_str().expect("a name");
+        let mime = file["mimeType"].as_str().expect("a type");
+        let size = file["sizeBytes"].as_u64().expect("a size") as usize;
+        let seconds = file["seconds"].as_f64().map(|seconds| seconds as f32);
+        assert_eq!(voice_duration(name, mime, size), seconds, "{name} {mime}");
+    }
+    let waveforms = expected["waveforms"].as_array().expect("waveforms");
+    assert_eq!(waveforms.len(), 7);
+    for case in waveforms {
+        let samples: Vec<f32> = serde_json::from_value(case["samples"].clone()).expect("samples");
+        let theirs: Vec<f32> = serde_json::from_value(case["peaks"].clone()).expect("peaks");
+        let ours = peaks(&wav(&samples));
+        assert_eq!(ours.len(), theirs.len(), "{} samples", samples.len());
+        for (ours, theirs) in ours.iter().zip(theirs) {
+            assert!((ours - theirs).abs() < 1e-6, "{ours} {theirs}");
+        }
     }
 }
 
