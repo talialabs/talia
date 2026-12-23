@@ -208,3 +208,52 @@ fn a_stop_while_a_steer_is_prepared_is_not_a_completed_turn() {
         assert_eq!(second.requests("/prompt"), 1);
     });
 }
+
+/// Whoever sends a steer can stop waiting for it. One that was not sent yet is
+/// forgotten, and the turn ends with its execution.
+#[test]
+fn a_steer_given_up_while_it_is_prepared_does_not_hold_the_turn() {
+    with_one_reader(async {
+        let mut second = Second::open().await;
+        let turn = running(&mut second).await;
+        let files = hold_files();
+        let steers = Arc::clone(&second.runtime);
+        let mut steer = steers.steer_turn(quick(&second, &turn));
+        assert!(futures_util::poll!(&mut steer).is_pending());
+        drop(steer);
+        drop(files);
+        second.execution("session.execution.succeeded");
+        let ended = second.ended().await;
+        assert!(
+            matches!(ended, TerminalStatus::Completed { .. }),
+            "{ended:?}"
+        );
+        second.turn("two").await;
+        let calls = second.calls();
+        assert!(!calls.iter().any(|(call, _)| call.contains("/inbox/")));
+    });
+}
+
+/// One that was already sent may have arrived: it holds the turn no longer,
+/// and is taken back before the next prompt.
+#[tokio::test]
+async fn a_steer_given_up_while_it_is_sent_is_taken_back() {
+    let mut second = Second::open().await;
+    let turn = running(&mut second).await;
+    second.stall("/prompt");
+    let steers = Arc::clone(&second.runtime);
+    let input = quick(&second, &turn);
+    let steer = tokio::spawn(async move { steers.steer_turn(input).await });
+    second.reached_stall().await;
+    steer.abort();
+    assert!(steer.await.unwrap_err().is_cancelled());
+    second.execution("session.execution.succeeded");
+    let ended = second.ended().await;
+    assert!(
+        matches!(ended, TerminalStatus::Completed { .. }),
+        "{ended:?}"
+    );
+    second.turn("two").await;
+    let calls = second.calls();
+    assert!(calls.iter().any(|(call, _)| call.contains("/inbox/")));
+}

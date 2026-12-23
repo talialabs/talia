@@ -124,6 +124,14 @@ impl Shared {
             turn.steers.insert(id.clone(), steer.clone());
             thread.stranded.shift_remove(&id)
         };
+        let mut submission = Submission {
+            shared: self,
+            native: &native,
+            turn: turn_id,
+            id: &id,
+            uncertain: retry,
+            over: false,
+        };
         let (text, files) = self.prompt(&input.message).await;
         // The turn may have gone, and an earlier attempt may have arrived,
         // while the files were read.
@@ -140,7 +148,6 @@ impl Shared {
                 return Ok(true);
             }
             if turn.interrupted {
-                release(state, out, &native, &id, retry);
                 return Err(inactive());
             }
             // OpenCode can deliver before the request returns.
@@ -150,6 +157,7 @@ impl Shared {
             Ok(false)
         })?;
         if settled {
+            submission.over = true;
             return Ok(());
         }
         let mut body = json!({ "id": id, "text": text, "delivery": "steer" });
@@ -157,7 +165,10 @@ impl Shared {
             body["files"] = Value::Array(files);
         }
         let path = format!("/api/session/{}/prompt", encoded(&native));
+        // Given up from here on, it may have arrived.
+        submission.uncertain = true;
         let Err(error) = self.call(Method::POST, &path, Some(body)).await else {
+            submission.over = true;
             return Ok(());
         };
         let refused = match &error {
@@ -168,7 +179,8 @@ impl Shared {
             _ => false,
         };
         // What may have been taken stays, for the worker's retry or Stop.
-        self.update(|state, out| release(state, out, &native, &id, retry || !refused));
+        submission.uncertain = retry || !refused;
+        drop(submission);
         Err(AdapterError::Steer {
             driver: self.driver().clone(),
             thread: input.provider_thread.id.clone(),
@@ -220,23 +232,41 @@ impl Shared {
     }
 }
 
-/// A submission is given up. `uncertain`: it may have arrived, so it is kept
-/// to be taken back, without holding the turn.
-fn release(state: &mut State, out: &mut Out, native: &str, id: &str, uncertain: bool) {
-    let Some(thread) = state.threads.get_mut(native) else {
-        return;
-    };
-    let Some(turn) = thread.turn.as_mut() else {
-        return;
-    };
-    if !turn.steers.contains_key(id) {
-        return;
+/// A steer on its way to OpenCode. Whatever ends the way before it was taken
+/// gives it up (`releaseSubmission`), also when nobody waits for it any more:
+/// it would hold the turn open for ever.
+struct Submission<'a> {
+    shared: &'a Shared,
+    native: &'a str,
+    turn: &'a ProviderTurnId,
+    id: &'a str,
+    /// It may have arrived, so it is kept to be taken back, without holding
+    /// the turn.
+    uncertain: bool,
+    /// It was taken, or read already.
+    over: bool,
+}
+
+impl Drop for Submission<'_> {
+    fn drop(&mut self) {
+        if self.over {
+            return;
+        }
+        self.shared.update(|state, out| {
+            let Some(thread) = state.threads.get_mut(self.native) else {
+                return;
+            };
+            let turn = thread.turn.as_mut().filter(|it| it.id == *self.turn);
+            let Some(turn) = turn.filter(|it| it.steers.contains_key(self.id)) else {
+                return;
+            };
+            if self.uncertain {
+                thread.stranded.insert(self.id.to_owned());
+            } else {
+                turn.steers.shift_remove(self.id);
+                thread.stranded.shift_remove(self.id);
+            }
+            state.end_if_settled(out, self.native);
+        });
     }
-    if uncertain {
-        thread.stranded.insert(id.to_owned());
-    } else {
-        turn.steers.shift_remove(id);
-        thread.stranded.shift_remove(id);
-    }
-    state.end_if_settled(out, native);
 }
