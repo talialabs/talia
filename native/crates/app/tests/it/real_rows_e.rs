@@ -216,18 +216,21 @@ impl Speech {
 /// Waits for what is drawn under `key`, brings it into view and presses it.
 fn press(runtime: &mut Runtime<App>, key: &str) {
     until(runtime, key, |runtime| runtime.find(key).is_some());
-    // The Voice page is several screens long.
+    // The Voice page is several screens long, and it has a list of models that scrolls by
+    // itself where the middle of the window is: the wheel is turned in the page's left margin.
+    // Which way goes down is found by trying.
     let mut down = 1.0;
     for _ in 0..6 {
         let at = runtime.find(key).expect("seen").1;
         if (100.0..750.0).contains(&at) {
             break;
         }
-        runtime.wheel(1100.0, 450.0, down * (at - 450.0));
+        runtime.wheel(340.0, 450.0, down * (at - 450.0));
         runtime.frame(FRAME);
         runtime.frame(FRAME);
         let now = runtime.find(key).expect("seen").1;
-        if (now - 450.0).abs() > (at - 450.0).abs() {
+        // Farther than before, or not moved at all at an end of the page.
+        if (now - 450.0).abs() >= (at - 450.0).abs() {
             down = -down;
         }
     }
@@ -322,21 +325,21 @@ fn an_answer_is_read_aloud_by_the_servers_speech() {
             .is_some_and(|main| main.speech_models().is_some())
     });
     settle(&mut runtime);
-    reach(&mut runtime, "key-add-elevenlabs");
+    press(&mut runtime, "key-add-elevenlabs");
     until(&mut runtime, "the form", |runtime| {
         runtime.find("voice-key-field").is_some()
     });
     typed(&mut runtime, "voice-key-field", KEY);
-    reach(&mut runtime, "voice-key-save");
+    press(&mut runtime, "voice-key-save");
     until(&mut runtime, "the saved key", |runtime| {
         runtime.find("key-change-elevenlabs").is_some() && runtime.find("voice-key-field").is_none()
     });
 
     // The provider, after its consent; its models and voices come from the service.
-    reach(&mut runtime, "reader-elevenlabs");
-    reach(&mut runtime, "reader-use");
-    reach(&mut runtime, "model-eleven_flash_v2_5");
-    reach(&mut runtime, "voice-voice-bo");
+    press(&mut runtime, "reader-elevenlabs");
+    press(&mut runtime, "reader-use");
+    press(&mut runtime, "model-eleven_flash_v2_5");
+    press(&mut runtime, "voice-voice-bo");
     let settings = runtime.state.main().expect("main").read_aloud_settings();
     assert_eq!(
         (settings.model.as_str(), settings.voice.as_str()),
