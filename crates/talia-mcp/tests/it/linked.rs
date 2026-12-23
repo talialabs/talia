@@ -34,7 +34,7 @@ pub struct Links {
 }
 
 impl Links {
-    fn end(&self, session: &str) {
+    pub fn end(&self, session: &str) {
         self.ended
             .send_modify(|ended| ended.push(session.to_owned()));
     }

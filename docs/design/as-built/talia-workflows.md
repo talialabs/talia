@@ -96,8 +96,8 @@ in one sentence, and it is looked for again every 15 seconds. For a review befor
   cancel, replay after a restart.
 - What a run touched (`src/references.rs`): the item that started it, its subject, and each issue
   and pull request a step or a wait read or acted on, under one key however it was named.
-- `runs::milestone` is where a milestone hub is to be told of a run's start, pause, resume, end
-  and questions; it does nothing until there is a hub.
+- A run's start, pause, resume, end and questions go to the milestone hub once the write is in
+  (`runs::announce`), so clients outside a thread can follow them (`talia-milestones.md`).
 
 The host asks before anything that must happen once, and the server answers from the tables and
 `talia_workflow_journal` (upstream replays from Effect's `cluster_*` tables, which talia cannot
@@ -140,7 +140,6 @@ Agent steps have no events of their own: they are ordinary threads and turns.
 
 - `workflow start` with the session it would make, so only a webhook or `t3_workflow` starts
   a run.
-- The events upstream sends of a question (`workflow.needs_input`, `workflow.input_resolved`).
 - In a definition: the Issue and PullRequest payload schemas.
 - An agent step in a linked environment neither shows its issue there nor notes what its thread
   linked.
