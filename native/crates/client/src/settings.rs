@@ -195,6 +195,8 @@ pub struct Defaults {
     pub access: String,
     /// `local` or `worktree`; none lets the project or `t3.json` say.
     pub workspace: Option<String>,
+    /// A new worktree starts from the remote's branch (`newWorktreesStartFromOrigin`).
+    pub from_origin: bool,
 }
 
 /// The access mode of a server that was never told one.
@@ -248,6 +250,8 @@ pub fn defaults(config: &Config) -> Defaults {
             .unwrap_or(DEFAULT_ACCESS)
             .to_owned(),
         workspace: settings["defaultThreadEnvMode"].as_str().map(str::to_owned),
+        // On unless it was switched off.
+        from_origin: settings["newWorktreesStartFromOrigin"] != json!(false),
     }
 }
 
@@ -466,6 +470,10 @@ mod tests {
             ("claudeAgent", "opus")
         );
         assert_eq!(defaults.access, "auto");
+        assert!(defaults.from_origin);
+        let mut off = self::config();
+        off.saved(json!({"newWorktreesStartFromOrigin": false}));
+        assert!(!self::defaults(&off).from_origin);
     }
 
     #[test]

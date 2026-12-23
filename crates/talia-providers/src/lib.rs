@@ -32,8 +32,8 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 use talia_acp_registry::fetch::Https;
 use talia_app::{
-    ConfigParts, EnvironmentCapabilities, Feature, LimitSources, Phase, Registry, ServerOptions,
-    Want,
+    ConfigParts, EnvironmentCapabilities, Feature, LimitSources, LoginPath, Phase, Registry,
+    ServerOptions, Want,
 };
 use talia_claude::ClaudeModels;
 use talia_contracts::{DateTimeUtc, ProviderInstanceId, RuntimeMode, SecretReference};
@@ -139,6 +139,12 @@ impl ProviderSnapshots for Snapshots {
         tokio::spawn(async move { providers.rescan_workspace(&cwd).await });
     }
 
+    fn rescan_instance_workspace(&self, instance: &ProviderInstanceId, cwd: &str) {
+        let (providers, cwd) = ((self.0)(), cwd.to_owned());
+        let instance = instance.to_string();
+        tokio::spawn(async move { providers.rescan_instance_workspace(&instance, &cwd).await });
+    }
+
     async fn refresh_folder(
         &self,
         instance: &ProviderInstanceId,
@@ -202,6 +208,7 @@ impl Feature for ProvidersFeature {
         let options = app.needs::<ServerOptions>();
         let models = app.wants::<ClaudeModels>();
         let sources = app.wants::<dyn LimitSources>();
+        let login = app.wants::<dyn LoginPath>();
         let downloads = app.wants::<dyn AgentDownloads>();
         let reader = app.wants::<dyn SettingsReader>();
         let worktrees = app.wants::<dyn WorktreeRestore>();
@@ -244,6 +251,9 @@ impl Feature for ProvidersFeature {
                 }
                 if let Some(worktrees) = worktrees.get() {
                     providers.know_worktrees(Arc::clone(worktrees));
+                }
+                if let Some(login) = login.get() {
+                    providers.use_login_path(Arc::clone(login));
                 }
                 if let Some(sources) = sources.get() {
                     providers.use_limit_sources(Arc::clone(sources));

@@ -170,6 +170,20 @@ The browser is checked against upstream's size and SHA-256 before anything is un
 upstream's 15 minutes for it all, the server has 30 s to be reached and the download may stand
 still for 60 s. After an install, other versions go, but for the newest of them.
 
+## A machine that is not set up
+
+A browser that cannot start for a blocked sandbox or missing libraries names the command to run:
+`sudo … talia browser setup`, with `--base-dir` when the server's home is not `~/.talia` of its
+user (upstream always passes it). The panel is told as upstream tells it (a `hostSetup` message,
+then close code 4503), the agent and `html_render` get upstream's error text, and the server warns
+at its start when Ubuntu's restriction is on and no profile is there. The command is built by
+`talia_app::browser_setup_command`, which `talia browser setup` uses too.
+
+`tests/upstream/host_setup.record.ts` records upstream's messages, close reasons and error texts.
+A reason over 123 bytes is `sudo env "PATH=$PATH" talia browser setup`, where upstream has its
+`npx` command. The end-to-end tests use a script as the browser; no real blocked sandbox or missing
+library was tried.
+
 ## Missing
 
 Not built:
@@ -193,4 +207,4 @@ Less than upstream:
 - A crashed page's tab gets its new page when somebody next looks, not at once.
 - One lock serves all profiles, where upstream waits per profile: while one is cleared (a slow
   close, a large directory), a tab of another profile waits to open.
-- No smaller pictures during motion, no close code 4503, no badge for service workers.
+- No smaller pictures during motion, no badge for service workers.
