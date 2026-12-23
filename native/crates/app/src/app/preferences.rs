@@ -90,8 +90,18 @@ impl Main {
         }
     }
 
+    /// A choice of this device as the file has it now; none where nothing is kept.
+    pub(crate) fn kept_choice(&self, key: &str) -> Option<Value> {
+        let store = self.preferences.store.as_ref()?;
+        Some(store.device().value(key))
+    }
+
     /// Keeps a choice of this device, by its key in the web app's client settings.
     pub fn keep_preference(&mut self, key: &str, value: Value) {
+        // Another server's screen may have kept a choice since this one read the file.
+        if let Some(store) = &self.preferences.store {
+            self.preferences.device = store.device();
+        }
         self.preferences.device.set(key, value);
         if let Some(store) = &self.preferences.store
             && let Err(error) = store.keep_device(&self.preferences.device)

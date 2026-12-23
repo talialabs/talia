@@ -93,6 +93,7 @@ pub mod unsent;
 pub mod updates;
 pub mod upkeep;
 pub mod usage;
+pub mod usage_rest;
 pub mod viewer;
 pub mod ways;
 pub mod window_frame;
