@@ -15,6 +15,7 @@ mod alerts;
 mod annotation_card;
 mod app_sign_in;
 mod appearance;
+mod approval_text;
 mod archive;
 mod background;
 mod beside;
