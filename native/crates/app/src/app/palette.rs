@@ -17,6 +17,8 @@ use talia_native_client::settings::Appearance;
 use talia_native_client::shell::groups::{Group as Repository, Member};
 use talia_native_client::shell::{Section, ThreadRow};
 use talia_native_client::themes::{self, Mode};
+use talia_native_client::thread_groups::Group as ThreadGroup;
+use talia_native_client::thread_menu::{self as menu, Item};
 use talia_native_client::thread_pulls;
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::{self, Preset};
@@ -94,6 +96,9 @@ pub enum Page {
     Layout,
     Snooze,
     CopyOther,
+    /// The groups the thread can join.
+    Group,
+    AutoSettle,
     /// "Forwarded ports", and one forward of it, by its port of this machine.
     Forwards,
     Forwarded(u16),
@@ -142,6 +147,21 @@ pub enum Command {
     ContinueElsewhere(String),
     ChooseCopy,
     CopyOf(String, Copied),
+    /// An entry of the thread's own menu.
+    Menu(String, Item),
+    ChooseGroup,
+    /// A thread, and what to do about its group.
+    Group(String, GroupWay),
+    ChooseAutoSettle,
+    /// A thread, and whether it settles as the settings say.
+    AutoSettle(String, bool),
+    /// The panel with every subagent of the thread.
+    Subagents,
+    NewProject,
+    /// "Use talia in another app".
+    UseElsewhere,
+    /// A row that is greyed: what it would do.
+    Off(Box<Command>),
     PinProject(String, bool),
     /// A setting, by the web app's id.
     Setting(&'static str),
@@ -165,6 +185,24 @@ pub enum Command {
     Ports(PortAct),
     /// On the screen of another server, which is shown for it.
     There(String, Box<Command>),
+}
+
+/// What the palette does about a thread's group.
+#[derive(Clone, Debug, PartialEq)]
+pub enum GroupWay {
+    /// Asks which, or for the name of a new one.
+    Ask,
+    Join(ThreadGroup),
+    Leave,
+}
+
+/// What the rows depend on that a server's screen does not hold.
+#[derive(Clone, Copy, Default)]
+struct Around<'a> {
+    /// A picture of another window can be taken.
+    snaps: bool,
+    /// The groups the thread in front can join.
+    groups: &'a [ThreadGroup],
 }
 
 /// What a row is, and what stands in it beside its title.
@@ -292,6 +330,14 @@ impl Offer {
     fn keys(mut self, command: &'static str) -> Self {
         if let Shape::Action { keys, .. } = &mut self.entry.shape {
             *keys = Some(command);
+        }
+        self
+    }
+
+    /// Greyed where `off`: it stays in the list and does nothing.
+    fn off(mut self, off: bool) -> Self {
+        if off {
+            self.entry.command = Command::Off(Box::new(self.entry.command));
         }
         self
     }
@@ -521,50 +567,90 @@ impl Main {
         self.thread_id().filter(|_| !covered)
     }
 
-    /// What can be done with the thread in front.
-    fn thread_offers(&self, now: Millis) -> Vec<Offer> {
+    /// What can be done with the thread in front: the entries of its own menu
+    /// (`useCommandPaletteThreadActions`).
+    fn thread_offers(&self, now: Millis, groups: &[ThreadGroup]) -> Vec<Offer> {
         let Some(row) = self.thread_in_front().and_then(|id| self.listed(id)) else {
             return Vec::new();
         };
-        let act =
-            |kind: RowAction, title: &str| action(Command::Act(row.id.clone(), kind), title, &[]);
-        let mut offers = vec![
-            if row.pinned {
-                act(RowAction::Unpin, "Unpin thread")
-            } else {
-                act(RowAction::Pin, "Pin thread")
-            }
-            .keys("thread.pin"),
-            if row.settled {
-                act(RowAction::Unsettle, "Un-settle thread")
-            } else {
-                act(RowAction::Settle, "Settle thread")
-            }
-            .keys("thread.settle"),
-        ];
-        if row.section == Section::Snoozed {
-            offers.push(act(RowAction::Wake, "Wake thread"));
-        } else if row.can_snooze(now) {
-            offers.push(action(Command::ChooseSnooze, "Snooze", &[]).more());
+        let mut offers = Vec::new();
+        for entry in menu::header(row, now, self.menu_support(row)) {
+            let item = entry.item;
+            let words = menu::words(item, row);
+            let id = || row.id.clone();
+            let act = |kind: RowAction| action(Command::Act(id(), kind), &words, &[]);
+            let own = |command: Command| action(command, &words, &[]);
+            let offer = match item {
+                // The palette has its own rows for these, and no field for a title.
+                Item::NewSideChat
+                | Item::Find
+                | Item::Rename
+                | Item::CopyLink
+                | Item::ProjectSettings => continue,
+                Item::Pin => act(RowAction::Pin).keys("thread.pin"),
+                Item::Unpin => act(RowAction::Unpin).keys("thread.pin"),
+                Item::Settle => act(RowAction::Settle).keys("thread.settle"),
+                Item::Unsettle => act(RowAction::Unsettle).keys("thread.settle"),
+                Item::Snooze => own(Command::ChooseSnooze).more(),
+                Item::Wake => act(RowAction::Wake),
+                Item::Retitle => act(RowAction::RegenerateTitle).keys("thread.regenerateTitle"),
+                Item::MarkUnread => act(RowAction::MarkUnread),
+                Item::Archive => act(RowAction::Archive),
+                // The app asks before anything is deleted.
+                Item::Delete => act(RowAction::Delete),
+                Item::NewThread | Item::Move | Item::TurnIntoProject => {
+                    own(Command::Menu(id(), item))
+                }
+                Item::ContinueElsewhere => own(Command::ContinueElsewhere(id())),
+                Item::Group if groups.is_empty() => own(Command::Group(id(), GroupWay::Ask)),
+                Item::Group => {
+                    let words = words.trim_end_matches('\u{2026}');
+                    action(Command::ChooseGroup, words, &[]).more()
+                }
+                Item::Ungroup => own(Command::Group(id(), GroupWay::Leave)),
+                Item::AutoSettle => own(Command::ChooseAutoSettle).more(),
+                Item::CopyOther => own(Command::ChooseCopy).more(),
+            };
+            let gone = item == Item::Delete && self.is_deleting(&row.id);
+            offers.push(offer.off(!entry.enabled || gone));
         }
-        if self.offers().titles && !row.retitling {
-            let title = "Regenerate title";
-            offers.push(act(RowAction::RegenerateTitle, title).keys("thread.regenerateTitle"));
-        }
-        if row.can_mark_unread {
-            offers.push(act(RowAction::MarkUnread, "Mark unread"));
-        }
-        if self.continue_elsewhere(row) == Some(true) {
-            let command = Command::ContinueElsewhere(row.id.clone());
-            offers.push(action(command, "Continue on another machine\u{2026}", &[]));
-        }
-        offers.push(action(Command::ChooseCopy, "Copy other", &[]).more());
-        if row.can_archive {
-            offers.push(act(RowAction::Archive, "Archive thread"));
-        }
-        // The app asks before anything is deleted.
-        offers.push(act(RowAction::Delete, "Delete"));
         offers
+    }
+
+    /// What "Add to group" holds: the groups there are, then a new one.
+    fn group_offers(&self, groups: &[ThreadGroup]) -> Vec<Offer> {
+        let Some(row) = self.thread_in_front().and_then(|id| self.listed(id)) else {
+            return Vec::new();
+        };
+        if groups.is_empty() {
+            return Vec::new();
+        }
+        let offer =
+            |way: GroupWay, name: &str| action(Command::Group(row.id.clone(), way), name, &[]);
+        let join = groups
+            .iter()
+            .map(|group| offer(GroupWay::Join(group.clone()), &group.name));
+        join.chain([offer(GroupWay::Ask, "New group\u{2026}")])
+            .collect()
+    }
+
+    /// The two ways of "Auto-settle behavior", the one in use marked.
+    fn auto_settle_offers(&self) -> Vec<Offer> {
+        let Some(row) = self.thread_in_front().and_then(|id| self.listed(id)) else {
+            return Vec::new();
+        };
+        let support = self.menu_support(row);
+        if !support.auto_settle {
+            return Vec::new();
+        }
+        let way = |words: &str, enabled: bool| {
+            let mut offer = action(Command::AutoSettle(row.id.clone(), enabled), words, &[]);
+            if let Shape::Action { current, .. } = &mut offer.entry.shape {
+                *current = row.menu.never_settles != enabled;
+            }
+            offer.off(support.read_only)
+        };
+        vec![way("Follow settings", true), way("Never", false)]
     }
 
     /// The times of "Snooze", and the form for another one.
@@ -627,12 +713,23 @@ impl Main {
         there.map(offer).collect()
     }
 
+    /// "Add to group", or "Move to group" for a thread that is in one.
+    fn group_words(&self) -> &'static str {
+        let row = self.thread_in_front().and_then(|id| self.listed(id));
+        if row.is_some_and(|row| row.group.is_some()) {
+            "Move to group"
+        } else {
+            "Add to group"
+        }
+    }
+
     /// The lists that open from the first page: the name of each and what it holds.
     fn page_lists(
         &self,
         over: Option<&Over>,
         now: Millis,
         appearance: Appearance,
+        groups: &[ThreadGroup],
     ) -> Vec<(Page, &'static str, Vec<Offer>)> {
         let projects = match self.project_here() {
             Some(_) => self.project_offers(over, false),
@@ -655,6 +752,12 @@ impl Main {
             (Page::Theme, "Change theme", self.theme_offers(appearance)),
             (Page::Snooze, "Snooze", times),
             (Page::CopyOther, "Copy other", self.copy_offers()),
+            (Page::Group, self.group_words(), self.group_offers(groups)),
+            (
+                Page::AutoSettle,
+                "Auto-settle behavior",
+                self.auto_settle_offers(),
+            ),
             (
                 Page::OpenBeside,
                 "Open beside\u{2026}",
@@ -714,7 +817,7 @@ impl Main {
     }
 
     /// The commands of the first page.
-    fn action_offers(&self, over: Option<&Over>, now: Millis, snaps: bool) -> Vec<Offer> {
+    fn action_offers(&self, over: Option<&Over>, now: Millis, around: Around) -> Vec<Offer> {
         let mut offers = Vec::new();
         let mut here = self.project_here();
         if let (Some(over), Some((id, title))) = (over, &mut here) {
@@ -759,10 +862,6 @@ impl Main {
                 action(Command::WithoutProject, title, &terms).keys("chat.newWithoutProject"),
             );
         }
-        offers.extend(self.prompt_offers());
-        offers.extend(self.open_thread_offers());
-        offers.extend(self.thread_offers(now));
-        offers.extend(self.file_offers());
         if self.thread_in_front().is_some() && self.finds() {
             let terms = ["find", "search", "messages", "plans"];
             offers.push(action(Command::Find, "Find in current thread", &terms).keys("chat.find"));
@@ -778,6 +877,9 @@ impl Main {
             let list = Command::Ports(PortAct::List);
             offers.push(action(list, "Forwarded ports", &terms).more());
         }
+        offers.extend(self.prompt_offers());
+        offers.extend(self.open_thread_offers());
+        offers.extend(self.thread_offers(now, around.groups));
         offers.extend(self.split_offers());
         if !self.beside_offers().is_empty() {
             let terms = [
@@ -806,8 +908,20 @@ impl Main {
             ];
             offers.push(action(Command::ChooseLayout, "Layout\u{2026}", &terms).more());
         }
+        offers.extend(self.file_offers());
+        if self.new_projects_root().is_some() {
+            let terms = [
+                "new project",
+                "create project",
+                "empty",
+                "repository",
+                "repo",
+                "git init",
+            ];
+            offers.push(action(Command::NewProject, "New project", &terms));
+        }
         offers.push(add_project());
-        if snaps {
+        if around.snaps {
             let terms = [
                 "take snapshot",
                 "snapshot",
@@ -866,6 +980,21 @@ impl Main {
             "Open issues",
             &["issues", "issue", "bugs", "tracker", "github", "triage"],
         ));
+        let terms = [
+            "mcp",
+            "connector",
+            "another app",
+            "poke",
+            "claude",
+            "chatgpt",
+            "grok",
+            "muse",
+            "instinct",
+            "openclaw",
+            "hermes",
+        ];
+        let title = "Use talia in another app (MCP)";
+        offers.push(action(Command::UseElsewhere, title, &terms));
         if self.workflows_on() {
             let terms = [
                 "workflows",
@@ -963,6 +1092,19 @@ impl Main {
                 offers.push(action(Command::LinkedItems, "Show linked items", &terms));
             }
         }
+        // Of a thread of the list, not of a draft.
+        if self.listed(thread).is_some() {
+            let terms = [
+                "subagents",
+                "agents",
+                "lineage",
+                "delegated",
+                "children",
+                "panel",
+            ];
+            let show = action(Command::Subagents, "Show subagents", &terms);
+            offers.push(show.off(!self.has_subagents()));
+        }
         if self.can_restart() {
             let terms = [
                 "restart", "reset", "reload", "agent", "session", "skills", "plugins", "mcp",
@@ -975,12 +1117,14 @@ impl Main {
 
     /// Splitting the terminal that the panel shows, while it has room.
     fn split_offers(&self) -> Vec<Offer> {
-        if !self.can_split_terminal() {
+        if self.held_terminal().is_none() || self.terminal_place().is_none() {
             return Vec::new();
         }
+        let full = !self.can_split_terminal();
         let split = |vertical, title, way, keys| {
             let terms = ["split terminal", "terminal", "split", way];
-            action(Command::SplitTerminal(vertical), title, &terms).keys(keys)
+            let split = action(Command::SplitTerminal(vertical), title, &terms);
+            split.keys(keys).off(full)
         };
         vec![
             split(false, "Split terminal", "horizontal", "terminal.split"),
@@ -1213,15 +1357,20 @@ impl Main {
         typed: &str,
         appearance: Appearance,
         now: Millis,
-        snaps: bool,
+        around: Around,
     ) -> Listed {
-        let actions = self.action_offers(over, palette.opened, snaps);
+        let actions = self.action_offers(over, palette.opened, around);
         let mut nested = Vec::new();
-        for (page, name, offers) in self.page_lists(over, palette.opened, appearance) {
+        let lists = self.page_lists(over, palette.opened, appearance, around.groups);
+        for (page, name, offers) in lists {
             let stem = name.trim_end_matches("...").trim_end_matches('\u{2026}');
             // "New thread in X", "Layout X"; a list that has no dots names itself: "Snooze: X".
             let prefix = match page {
-                Page::Appearance | Page::Snooze | Page::CopyOther => format!("{stem}: "),
+                Page::Appearance
+                | Page::Snooze
+                | Page::CopyOther
+                | Page::Group
+                | Page::AutoSettle => format!("{stem}: "),
                 _ => format!("{stem} "),
             };
             nested.extend(nested_offers(stem, &prefix, typed, offers));
@@ -1343,7 +1492,7 @@ impl Main {
     /// in use.
     #[must_use]
     pub fn palette_listed(&self, appearance: Appearance, now: Millis) -> Listed {
-        self.listed_over(None, appearance, now, false)
+        self.listed_over(None, appearance, now, Around::default())
     }
 
     fn listed_over(
@@ -1351,7 +1500,7 @@ impl Main {
         over: Option<&Over>,
         appearance: Appearance,
         now: Millis,
-        snaps: bool,
+        around: Around,
     ) -> Listed {
         let Some(palette) = self.palette() else {
             return Listed::default();
@@ -1374,6 +1523,8 @@ impl Main {
                 Page::Theme => ("Change theme", self.theme_offers(appearance)),
                 Page::Snooze => ("Snooze", self.snooze_offers(palette.opened)),
                 Page::CopyOther => ("Copy other", self.copy_offers()),
+                Page::Group => (self.group_words(), self.group_offers(around.groups)),
+                Page::AutoSettle => ("Auto-settle behavior", self.auto_settle_offers()),
                 Page::OpenBeside => ("Open beside", self.beside_offers()),
                 Page::Layout => ("Layout", self.layout_offers()),
                 Page::Forwards => (
@@ -1395,7 +1546,7 @@ impl Main {
         } else if typed.is_empty() {
             let mut listed = one(
                 "Actions",
-                self.action_offers(over, palette.opened, snaps)
+                self.action_offers(over, palette.opened, around)
                     .into_iter()
                     .map(|one| one.entry)
                     .collect(),
@@ -1409,7 +1560,7 @@ impl Main {
             }
             return listed;
         }
-        self.palette_search(over, palette, &typed, appearance, now, snaps)
+        self.palette_search(over, palette, &typed, appearance, now, around)
     }
 
     /// Opens the newest thread of a project, or starts one.
@@ -1528,13 +1679,18 @@ impl App {
             groups: self.project_groups(main),
             names: self.project_names(main),
         });
-        main.listed_over(
-            over.as_ref(),
-            self.appearance(),
-            now,
-            self.snapshots.is_some()
+        let row = main.thread_in_front().and_then(|id| main.listed(id));
+        let row = row.filter(|_| main.palette().is_some());
+        let groups = row.map_or_else(Vec::new, |row| {
+            let has = row.group.as_deref().map(|member| member.group.id.as_str());
+            self.groups_to_join(main, has)
+        });
+        let around = Around {
+            snaps: self.snapshots.is_some()
                 && self.snapshot_device().on(super::snapshot_settings::ENABLED),
-        )
+            groups: &groups,
+        };
+        main.listed_over(over.as_ref(), self.appearance(), now, around)
     }
 }
 
