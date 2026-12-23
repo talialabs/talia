@@ -18,6 +18,15 @@ use crate::terminal_view::{self, PAD_X, PAD_Y, PROBE};
 /// The key of the grid. While it has the keyboard its keys are the program's.
 pub(crate) const KEY: &str = "sign-in-screen";
 
+/// Starts the sign-in. A terminal that comes of it, in the dialog that is open already, gets the
+/// keyboard.
+pub(crate) fn start(app: &mut App, tx: &mut Tx) {
+    if let Some(main) = app.main_mut() {
+        main.start_sign_in();
+        tx.focus_when_shown(KEY, false);
+    }
+}
+
 /// As high as the web app's (`h-64`) where the window has room for the dialog's buttons too.
 fn height(window: f32) -> f32 {
     (window - 320.0).clamp(100.0, 256.0)
