@@ -1890,6 +1890,9 @@ is drawn for each pane, `top` says which of them has the window's corner.
   side, or in a narrower window, the button and its key open it over the window
   (`panel::floating`). Which pane it is about: `Main::card_pane`. In a pane narrower than 500
   (`NARROW`) the choices under the field are signs without words.
+- The message field keeps 140 points (`composer::FIELD_LEAST`, the side chat's too): where
+  its buttons leave it less, they go under it, at the right (287). The web puts them over the
+  field's top right corner and lets the words run around them; there is no such flow here.
 
 - "Fill the window" (menu, or `layout.fill`) is kept by what the tab shows, so each tab of a
   pane fills or not by itself; "Show every pane" ends it. The keys between panes do

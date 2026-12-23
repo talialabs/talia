@@ -204,3 +204,38 @@ fn a_notice_over_a_narrow_field_is_read_whole() {
     settle(&mut runtime);
     words_wrap_over_the_field(&runtime, "The server did not take that");
 }
+
+/// In a narrow pane the buttons go under the message field instead of leaving it no width: what is
+/// typed there is seen.
+#[test]
+fn a_message_field_keeps_a_width_to_type_in() {
+    let runtime = three_side_by_side();
+    let all = runtime.elements();
+    let fields = all.iter().filter(|one| one.path.ends_with("/input"));
+    let fields: Vec<_> = fields.filter(|one| one.label.as_deref() == Some("Message")).collect();
+    assert_eq!(fields.len(), 3);
+    for field in fields {
+        assert!(field.rect[2] >= 100.0, "{} {:?}", field.path, field.rect);
+    }
+    for send in all.iter().filter(|one| one.label.as_deref() == Some("Send")) {
+        let composer = all.iter().find(|one| {
+            one.path.ends_with("/under/composer")
+                && send.path.starts_with(&format!("{}/", one.path))
+        });
+        let composer = composer.expect("its composer");
+        assert!(holds(composer.rect, send.rect), "{:?}", send.rect);
+    }
+}
+
+/// The side chat's field keeps its width the same way.
+#[test]
+fn a_side_chats_field_keeps_a_width_to_type_in() {
+    let mut runtime = crate::scene_in("turns", (900.0, 640.0), || scenes::NOW);
+    crate::forks::side_faults::open_aside(&mut runtime);
+    let all = runtime.elements();
+    let field = all.iter().find(|one| {
+        one.path.contains("side-field-thread-aside") && one.path.ends_with("/input")
+    });
+    let field = field.expect("the side chat's field");
+    assert!(field.rect[2] >= 100.0, "{} {:?}", field.path, field.rect);
+}
