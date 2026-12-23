@@ -147,6 +147,7 @@ pub mod settings_chat;
 pub mod shortcuts;
 pub use shortcuts::MenuBar;
 pub mod group_icon;
+pub(crate) mod shift_guard;
 pub mod sign_in;
 pub mod small_menu;
 pub mod snapshot;
@@ -281,6 +282,8 @@ pub struct App {
     pub(crate) capturing: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// The About page's own state.
     pub about: about::State,
+    /// A row the list has just moved takes no press ([`shift_guard`]).
+    pub shift_guard: bool,
     pub local_env: local_env::State,
     /// Where a file that is downloaded goes. Without one there is nothing to download with.
     pub downloads: Option<PathBuf>,
@@ -702,6 +705,7 @@ impl App {
             recent: recent::Recent::default(),
             microphone: None,
             microphones: None,
+            shift_guard: false,
             speaker: None,
             looks: Look::both(&store.device()).map(|look| look.with_icons(&icons)),
             black: false,
@@ -1784,6 +1788,9 @@ impl Main {
         }
         let was = matches!(self.view.connection, Connection::Connected { .. });
         let before = std::mem::replace(&mut self.view, view).shell;
+        if !Arc::ptr_eq(&before, &self.view.shell) {
+            self.list_news();
+        }
         self.outbox_heard();
         self.settle_unanswered();
         self.field.settle(&self.view.shell);
