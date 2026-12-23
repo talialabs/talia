@@ -286,12 +286,9 @@ impl Main {
     /// neither asked for nor blank for a moment.
     pub(super) fn hand_picture_on(&mut self, from: &str, to: String) {
         let pictures = &mut self.conversation.pictures;
-        match pictures.remove(from) {
-            Some(Loaded::Ready(picture)) => {
-                pictures.insert(to, Loaded::Ready(picture));
-                self.conversation.arrived += 1;
-            }
-            _ => (),
+        if let Some(Loaded::Ready(picture)) = pictures.remove(from) {
+            pictures.insert(to, Loaded::Ready(picture));
+            self.conversation.arrived += 1;
         }
     }
 
