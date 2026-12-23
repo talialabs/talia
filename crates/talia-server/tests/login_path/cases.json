@@ -1,0 +1,69 @@
+[
+  {
+    "name": "first, then another ahead of it",
+    "inherited": "/usr/bin:/bin",
+    "shells": [
+      "",
+      "PATH=\"/p/one:$PATH\"",
+      "PATH=\"/p/two:$PATH\""
+    ]
+  },
+  {
+    "name": "put last",
+    "inherited": "/usr/bin:/bin",
+    "shells": [
+      "PATH=\"/p/profile:$PATH\"",
+      "PATH=\"$PATH:/p/go/bin\""
+    ]
+  },
+  {
+    "name": "ahead and last at once, with one that was there",
+    "inherited": "/p/own:/usr/bin:/bin",
+    "shells": [
+      "",
+      "PATH=\"/p/a:/usr/bin:$PATH:/p/b\""
+    ]
+  },
+  {
+    "name": "a profile that sets PATH anew",
+    "inherited": "/p/service:/usr/bin:/bin",
+    "shells": [
+      "PATH=/usr/bin:/bin",
+      "PATH=/usr/bin:/bin:/p/last",
+      "PATH=/p/first:/usr/bin:/bin:/p/last"
+    ]
+  },
+  {
+    "name": "a folder that is no longer named stays",
+    "inherited": "/usr/bin:/bin",
+    "shells": [
+      "",
+      "PATH=\"/p/gone:$PATH\"",
+      "PATH=/usr/bin:/bin"
+    ]
+  },
+  {
+    "name": "a shell that says nothing",
+    "inherited": "/usr/bin:/bin",
+    "shells": ["PATH=\"/p/one:$PATH\"", "exit 0", "PATH=\"/p/two:$PATH\""]
+  },
+  {
+    "name": "a shell that fails after it has printed",
+    "inherited": "/usr/bin:/bin",
+    "shells": ["", "PATH=\"/p/one:$PATH\"; /bin/sh -c \"$2\"; exit 3"]
+  },
+  {
+    "name": "fnm gives each shell a folder of its own",
+    "inherited": "/usr/bin:/bin",
+    "shells": [
+      "export FNM_MULTISHELL_PATH=/p/fnm/1; PATH=\"/p/fnm/1/bin:$PATH\"",
+      "export FNM_MULTISHELL_PATH=/p/fnm/2; PATH=\"/p/fnm/2/bin:$PATH\"",
+      "export FNM_MULTISHELL_PATH=/p/fnm/3; PATH=\"/p/fnm/3/bin:$PATH\""
+    ]
+  },
+  {
+    "name": "between two folders that were there",
+    "inherited": "/usr/bin:/bin",
+    "shells": ["", "PATH=/usr/bin:/p/between:/bin"]
+  }
+]

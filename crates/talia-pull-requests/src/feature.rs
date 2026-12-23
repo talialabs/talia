@@ -14,8 +14,8 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use talia_app::{
-    EnvironmentCapabilities, Feature, Need, Phase, Registry, RpcError, RpcRequest, RpcSink,
-    ServerOptions, Streaming, Unary, Want,
+    EnvironmentCapabilities, Feature, LoginPath, Need, Phase, Registry, Rescan, RpcError,
+    RpcRequest, RpcSink, ServerOptions, Streaming, Unary, Want,
 };
 use talia_auth::SessionCheck;
 use talia_contracts::RepositoryIdentity;
@@ -1178,9 +1178,17 @@ fn register_methods(app: &mut Registry, services: &Shared) {
         },
     );
     let shared = services.clone();
+    let login = app.wants::<dyn LoginPath>();
     app.unary("server.discoverSourceControl", move |_: RpcRequest| {
-        let shared = shared.clone();
-        async move { Ok(shared.0.discovery.discover().await) }
+        let (shared, login) = (shared.clone(), login.clone());
+        async move {
+            // A tool installed since the start resolves here and in every
+            // later spawn (`SourceControlDiscovery.ts`).
+            if let Some(login) = login.get() {
+                login.reread(Rescan::SourceControl).await;
+            }
+            Ok(shared.0.discovery.discover().await)
+        }
     });
     let shared = services.clone();
     app.unary("pullRequests.list", move |request: RpcRequest| {
