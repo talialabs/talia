@@ -19,6 +19,7 @@ mod changes;
 mod code_blocks;
 mod commits;
 mod conversation;
+mod covered;
 mod day;
 mod details_card;
 mod devices;
@@ -31,6 +32,7 @@ mod first_run;
 mod forges;
 mod forks;
 mod glance;
+mod handoff;
 mod issue_links;
 mod issues;
 mod keyboard;
@@ -42,6 +44,7 @@ mod offline;
 mod outside;
 mod pages;
 mod palette;
+mod panes;
 mod places;
 mod preferences;
 mod project_setup;
@@ -57,6 +60,7 @@ mod settings;
 mod shortcuts;
 mod sign_in;
 mod starts;
+mod still;
 mod subagent;
 mod tabs;
 mod terminal;
@@ -101,6 +105,7 @@ fn settle(runtime: &mut Runtime<App>) {
     runtime.update(|_, _| ());
     for _ in 0..600 {
         if !runtime.frame(FRAME) {
+            still::watch(runtime);
             return;
         }
     }

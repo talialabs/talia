@@ -317,8 +317,9 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
         button.build(&kit).key("approve")
     });
 
-    col().gap(8.0).children(more).child(
+    col().key("decide").gap(8.0).children(more).child(
         row()
+            .key("answers")
             .flex_wrap()
             .items_center()
             .gap(8.0)

@@ -28,6 +28,7 @@ pub fn page(look: &Look, main: &Main, layer: &mut Vec<El>, now: Millis) -> El {
                 }
             });
             col()
+                .key("task-list")
                 .radius(12.0)
                 .border(1.0, look.line)
                 .fill(look.raised)

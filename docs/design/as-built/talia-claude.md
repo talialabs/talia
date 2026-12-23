@@ -177,6 +177,11 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
   upstream (`oracle/manifest.mjs`, `oracle/routes.mjs`).
 - **Agent feedback.** With the setting on and the server's tools there, the
   instructions say when to send `t3_feedback` (`mcp::feedback_line`).
+- **A session that starts** (`onSessionInit`): at the first `init` of each CLI
+  process the provider list is told the turn's folder, and reads it again if it
+  had read it, so that what session-start hooks and plugins bring shows. Nothing
+  waits. A thread without a folder tells nothing. `tests/oracle/session-init.mjs`
+  records when upstream does.
 - `tests/oracle/regenerate.sh` makes all expectations again. `upstream.mjs` can
   export upstream's private functions in memory (`exposing`).
 
