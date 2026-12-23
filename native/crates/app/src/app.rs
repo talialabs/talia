@@ -4,6 +4,7 @@
 
 pub mod about;
 pub mod access;
+mod access_extras;
 pub mod acp_registry;
 pub mod activity;
 pub mod alerts;
@@ -404,6 +405,7 @@ pub struct Main {
     pub trackers: trackers::State,
     pub secrets_page: secrets_page::State,
     pub upkeep: upkeep::State,
+    access_extras: access_extras::State,
 }
 
 /// What was done on an approval card.
@@ -1271,6 +1273,7 @@ impl Main {
             trackers: trackers::State::default(),
             secrets_page: secrets_page::State::default(),
             upkeep: upkeep::State::default(),
+            access_extras: access_extras::State::default(),
         }
     }
 

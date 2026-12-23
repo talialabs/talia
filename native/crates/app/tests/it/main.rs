@@ -7,6 +7,7 @@ use talia_native_client::Store;
 
 mod about;
 mod access;
+mod access_extras;
 mod acp_registry;
 mod actions;
 mod activity;

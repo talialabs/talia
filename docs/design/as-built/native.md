@@ -1898,7 +1898,7 @@ A setting is offered only when what it sets exists here. Missing, with whose row
   folders.
 - Appearance but light/dark and word wrap: 55; thread details: 65.
 - Providers, also compact idle threads, usage providers, text generators, automatic CLI updates,
-  health check interval: 72. Source control, all rows: 74. Access, all rows: 75. Secrets: 76.
+  health check interval: 72. Source control, all rows: 74. Secrets: 76.
   Worktree submodules, background activity, diagnostics, telemetry export: 77.
 - Maintenance: agent feedback is not drawn, the server offers agents none (it could send it
   nowhere). The git fetch interval is in the dialog of background activity.
@@ -1920,6 +1920,15 @@ A setting is offered only when what it sets exists here. Missing, with whose row
   files, Rune's notices and the server's compiled-in files. Run it after a dependency changes; a
   test fails on an entry whose version is in no lock file. The JavaScript libraries of the web app
   that a server serves are not in it (the web app's own page lists them).
+
+## Settings: this machine (Sharing & access)
+
+- `app/access_extras.rs`, `access_extras_view.rs`: the icon (`environmentIcon`, null for the one the
+  server found) and the preview tunnel (`enablePreviewTunnel`, closed by default; only for a server
+  that says `previewTunnelSetting`). A change of the tunnel that failed or whose answer was lost
+  shows as open until the server says how it is, and the next press closes it.
+- Not drawn, they are the hosted account service's: approval of new devices, webhooks while the
+  server is offline, agent activity.
 
 ## Settings: Worktrees, Maintenance and Diagnostics (`upkeep`)
 

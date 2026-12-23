@@ -16,6 +16,7 @@ use talia_native_client::time::Millis;
 use talia_native_client::{Store, Wake};
 
 mod about_view;
+mod access_extras_view;
 mod access_scenes;
 mod access_view;
 mod acp_registry_view;
