@@ -497,6 +497,7 @@ pub fn body(look: &Look, main: &Main, wide: bool) -> Vec<El> {
             .filter(|link| !placed(link))
             .map(|link| link_card(look, link)),
     );
+    parts.extend(crate::usage_credit_view::card(look, main));
     parts.extend(noticed);
     parts
 }

@@ -135,6 +135,7 @@ pub mod unsent;
 pub mod updates;
 pub mod upkeep;
 pub mod usage;
+pub mod usage_credit;
 pub mod usage_rest;
 pub mod viewer;
 mod waking;
@@ -374,6 +375,7 @@ pub struct Main {
     pub palette: palette::State,
     pub pasted: pasted::State,
     pub usage: usage::State,
+    pub(crate) credit: usage_credit::State,
     viewer: viewer::State,
     pub workflows: workflows::State,
     pub issues: issues::State,
@@ -1322,6 +1324,7 @@ impl Main {
             palette: palette::State::default(),
             pasted: pasted::State::default(),
             usage: usage::State::default(),
+            credit: usage_credit::State::default(),
             viewer: viewer::State::default(),
             workflows: workflows::State::default(),
             issues: issues::State::default(),
@@ -1531,6 +1534,7 @@ impl Main {
             self.forget_runs();
         } else if !was {
             self.trackers_reconnected();
+            self.credit_reconnected();
             self.handoff.connections += 1;
         }
         self.forget_started();
