@@ -163,7 +163,7 @@ fn sound_only_is_heard_wherever_the_user_is_and_posts_nothing() {
     a_turn_ends(&mut runtime, "t4");
     assert_eq!(orders(&mut runtime), [Order::Chime(Kind::Completion)]);
     away(&mut runtime, true);
-    a_turn_ends(&mut runtime, "t4");
+    a_turn_ends(&mut runtime, "t2");
     assert_eq!(orders(&mut runtime), [Order::Chime(Kind::Completion)]);
 }
 

@@ -239,7 +239,11 @@ fn a_key_commits_and_pushes() {
     let main = runtime.state.main().expect("the main screen");
     assert!(main.git_success().is_none());
     assert!(says(&runtime, "Pushed abc1234"));
-    // The message offers what comes next.
+    // The message offers what comes next, here from a branch that asks nothing first.
+    let mut feature = on_main(false, 0);
+    feature["local"]["refName"] = "lamp".into();
+    feature["local"]["isDefaultRef"] = false.into();
+    status(&mut runtime, feature);
     click(&mut runtime, "actions/action");
     let (_, payload) = started(&runtime);
     assert_eq!(payload["action"], "create_pr");
