@@ -88,6 +88,7 @@ impl Desktop for Stood {
         let read = ask.text.then(|| Context {
             text: Some("oat milk".to_owned()),
             tree: Some(tree),
+            icon: None,
         });
         let mut context = read.unwrap_or_default();
         context.icon.clone_from(&self.icon);
