@@ -225,7 +225,9 @@ fn action(look: &Look, main: &Main) -> El {
     let held = main.open_clone().and_then(ProjectClone::holds_back);
     let can = has_text && connected && main.files_ready() && held.is_none();
     // Into the turn that runs, as the web app sends by default.
-    let (name, sign) = if main.is_running() {
+    let (name, sign) = if editing {
+        ("Update queued message", &icons::CHECK)
+    } else if main.is_running() {
         ("Steer message", &icons::STEER)
     } else {
         ("Send", &icons::SEND)
@@ -233,7 +235,9 @@ fn action(look: &Look, main: &Main) -> El {
     let send = round(look, "send", name, sign, can);
     let send = match held {
         Some(why) => send.help(why),
-        None if main.is_running() => send.help("Ctrl or ⌘ with Return queues it instead"),
+        None if main.is_running() && !editing => {
+            send.help("Ctrl or ⌘ with Return queues it instead")
+        }
         None => send,
     };
     if can {

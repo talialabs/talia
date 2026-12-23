@@ -436,7 +436,6 @@ pub struct Run {
     pub completed_at: Option<String>,
     /// Whether the run waits for a word from the user, as after Stop.
     pub queue_held: Option<bool>,
-    pub ordinal: i64,
     /// Its place among the runs that wait, once one was moved.
     pub queue_position: Option<i64>,
 }
