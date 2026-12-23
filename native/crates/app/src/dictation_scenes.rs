@@ -282,7 +282,8 @@ fn measured(name: &str) -> (Vec<String>, Option<Benchmark>) {
     };
     let data = json!({
         "accuracy": languages.iter().map(score).collect::<serde_json::Map<_, _>>(),
-        "secondsPer30Seconds": {"cpu": seconds, "accelerated": seconds / 4.0},
+        "secondsPer30s": seconds / 4.0,
+        "cpuSecondsPer30s": seconds,
     });
     let codes = languages.iter().map(|code| (*code).to_owned()).collect();
     (codes, Some(Benchmark::from(data)))
