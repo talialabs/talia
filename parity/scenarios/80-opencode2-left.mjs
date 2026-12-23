@@ -1,11 +1,11 @@
 // What an OpenCode 2 agent leaves running after its turn, and what a person sees
 // of it: a shell whose row goes on and says how it ends, one that the agent waits
 // for and only a person can end, a subagent that asks a question after the turn
-// that called it, Stop, and what is found running after a restart, where the
-// scripts can at first not be listed.
+// that called it, and what is found running after a restart, where the scripts
+// can at first not be listed. Stop is 82-opencode2-stop.
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { openThread, runIs, sendMessage, threadPayload, turnIsKept, watchThread } from "./shared/flows.mjs";
+import { openThread, sendMessage, threadPayload, turnIsKept, watchThread } from "./shared/flows.mjs";
 import { recordOpencode2 } from "./shared/opencode2.mjs";
 
 const itemIs = (type, status) => (item) =>
@@ -36,16 +36,16 @@ export default {
       await turnIsKept(watched, status, runs);
       await t.settle();
     };
-    // The same without recording: what comes meanwhile has no order of its own.
-    const endedUnseen = async (status = "completed") => {
+    // The same for a run that may be over before anybody watches.
+    const endedUnseen = async () => {
       runs += 1;
       for (let tries = 0; ; tries += 1) {
         const stream = await t.subscribe("look", "orchestration.subscribeThread", threadPayload(threadId), { recorded: false });
         const { projection } = await stream.waitFor((item) => item.kind === "snapshot", "the thread");
         await stream.close();
         const run = projection.runs.find(({ ordinal }) => ordinal === runs);
-        if (run?.status === status && run.checkpointId) break;
-        if (tries === 60) throw new Error(`run ${runs} was not ${status}`);
+        if (run?.status === "completed" && run.checkpointId) break;
+        if (tries === 60) throw new Error(`run ${runs} did not complete`);
         await t.settle(500);
       }
       await t.settle();
@@ -83,30 +83,6 @@ export default {
       decision: "accept",
     });
     await ended();
-
-    // Stop ends what runs beside the turn, whoever left it there. Two writers
-    // tell of it, the session's and the run's, so upstream against itself has
-    // another order each time: what became of it is compared, not how.
-    await sendMessage(t, threadId, "left", "PARITY SHELL BACKGROUND");
-    await ended();
-    await sendMessage(t, threadId, "left too", "PARITY SCRIPT BACKGROUND");
-    await ended();
-    await sendMessage(t, threadId, "left also", "PARITY DELEGATE BACKGROUND");
-    await ended();
-    await sendMessage(t, threadId, "hold", "PARITY HOLD");
-    const holds = (item) => JSON.stringify(item).includes("Holding until interrupted.");
-    await watched.waitFor(holds, "the reply so far");
-    const run = await watched.waitFor(runIs("running", runs + 1), "the run to stop");
-    await t.settle();
-    await watched.close();
-    await t.dispatch("interrupt", {
-      type: "run.interrupt",
-      commandId: t.id("interrupt"),
-      threadId,
-      runId: run.event.payload.id,
-    });
-    await endedUnseen("interrupted");
-    watched = await watchThread(t, threadId, "thread after stop");
 
     await sendMessage(t, threadId, "shell again", "PARITY SHELL BACKGROUND");
     await ended();

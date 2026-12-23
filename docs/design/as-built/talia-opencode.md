@@ -168,7 +168,8 @@ Proof: `tests/fixtures/catalog2.json` (`tests/oracle/catalog2.mjs`) and
 `parity/scenarios/63-opencode2-providers.mjs`, `64-opencode2-thread.mjs`,
 `72-opencode2-subagents.mjs`, `73-opencode2-undo.mjs`,
 `78-opencode2-steer.mjs`, `79-opencode2-user-tools.mjs`,
-`79-opencode2-wakes.mjs`, `80-opencode2-left.mjs` and `81-opencode2-goals.mjs`
+`79-opencode2-wakes.mjs`, `80-opencode2-left.mjs`, `81-opencode2-goals.mjs` and
+`82-opencode2-stop.mjs`
 (all but the first compare every request OpenCode
 gets) against the scripted server
 `parity/fake-opencode2`; `tests/it/second.rs` and `orphan.rs`; for texts

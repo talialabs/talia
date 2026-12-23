@@ -446,7 +446,7 @@ async function turn(sessionID, inboxID, words, reply, reached) {
     // A model takes its time: the run that is asked for begins before it speaks.
     if (/_(synthetic|user)\d/.test(inboxID)) {
       const stopped = new Promise((resolve) => held.set(sessionID, () => resolve(true)));
-      const cut = await Promise.race([delay(1000), stopped]);
+      const cut = await Promise.race([delay(2500), stopped]);
       held.delete(sessionID);
       if (cut) {
         tell(sessionID, "session.execution.interrupted", { reason: "user" });
@@ -471,6 +471,9 @@ async function turn(sessionID, inboxID, words, reply, reached) {
       step("session.tool.success", { id, content: [{ type: "text", text: words }], metadata, executed: false }, 2);
   };
   if (words.includes("BACKGROUND")) {
+    // A busy server may still store the start of the run, and what comes
+    // meanwhile it writes together.
+    await delay(1500);
     if (words.includes("SHELL")) {
       const input = { command: "watch parity", description: "Watches", background: true };
       const launched = await called("shell", input);
