@@ -26,6 +26,7 @@ mod message;
 pub mod pages;
 pub mod places;
 pub mod project;
+pub mod pulls;
 pub mod quotes;
 pub mod read_aloud;
 pub mod rewind;
@@ -199,6 +200,7 @@ pub struct Main {
     pub usage: usage::State,
     pub workflows: workflows::State,
     pub issues: issues::State,
+    pub pulls: pulls::State,
     pub issue_links: issue_links::State,
     pub browser: browser::State,
     pub devices: devices::State,
@@ -399,6 +401,7 @@ impl App {
                 main.quotes.environment.clone_from(&environment_id);
                 main.load_scope(self.store.clone(), environment_id);
                 main.load_issue_views(self.store.clone());
+                main.load_pull_views(self.store.clone());
                 main.watch_config();
                 main.watch_clones();
                 Screen::Main(Box::new(main))
@@ -540,6 +543,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     if let Some(main) = app.main_mut() {
         changed |= main.code_blocks.expire(now);
         changed |= main.issues_tick(now);
+        changed |= main.pulls_tick(now);
         changed |= main.tick_git(now);
     }
     changed |= alerts::tick(app, now, tx);
@@ -610,6 +614,7 @@ impl Main {
             usage: usage::State::default(),
             workflows: workflows::State::default(),
             issues: issues::State::default(),
+            pulls: pulls::State::default(),
             issue_links: issue_links::State::default(),
             browser: browser::State::default(),
             devices: devices::State::default(),

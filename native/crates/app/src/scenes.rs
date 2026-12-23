@@ -39,6 +39,7 @@ use crate::find_scenes;
 use crate::forks_scenes;
 use crate::issue_links_scenes;
 use crate::issues_scenes;
+use crate::pulls_scenes;
 use crate::quotes_scenes;
 use crate::scheduled_scenes;
 use crate::settings_scenes;
@@ -136,6 +137,8 @@ pub const ALL: &[(&str, Scene)] = &[
         usage_scenes::page(app, false, Metric::Tokens, Breakdown::Time)
     }),
     ("usage-access", |app| usage_scenes::access(app, false)),
+    ("usage-model", |app| usage_scenes::model(app, false)),
+    ("usage-model-dark", |app| usage_scenes::model(app, true)),
     ("usage-limits", |app| usage_scenes::limits(app, false)),
     ("usage-limits-dark", |app| usage_scenes::limits(app, true)),
     ("issues", |app| issues_scenes::page(app, false)),
@@ -165,6 +168,13 @@ pub const ALL: &[(&str, Scene)] = &[
     ("issue-picker", |app| issue_links_scenes::picker(app, false)),
     ("issue-picker-dark", |app| {
         issue_links_scenes::picker(app, true)
+    }),
+    ("pulls", |app| pulls_scenes::page(app, false)),
+    ("pulls-dark", |app| pulls_scenes::page(app, true)),
+    ("pulls-chosen", |app| pulls_scenes::chosen(app, false)),
+    ("pulls-chosen-dark", |app| pulls_scenes::chosen(app, true)),
+    ("pulls-filter-labels", |app| {
+        pulls_scenes::filter_labels(app, false)
     }),
     ("limits-low", |app| settings_scenes::limits(app, false, 86)),
     ("limits-low-dark", |app| {
@@ -491,7 +501,11 @@ fn pull(app: &mut App, dark: bool) {
 }
 
 /// Answers the page's two reads, which a scene's server never does.
-fn answer_pull(main: &mut Main, detail: &serde_json::Value, activity: &serde_json::Value) {
+pub(crate) fn answer_pull(
+    main: &mut Main,
+    detail: &serde_json::Value,
+    activity: &serde_json::Value,
+) {
     let Server::Scripted(actions) = &main.server else {
         return;
     };

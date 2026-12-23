@@ -37,8 +37,11 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         })
         .on_key_preview(key)
         .on_input_selection(typed)
-        // A quoted answer is a chip in the field.
-        .pill_icon(|_| Some(&icons::QUOTE))
+        // A quoted answer, and another link to what goes with the words, is a chip in the field.
+        .pill_icon(|link| {
+            link.starts_with("[Assistant quote](")
+                .then_some(&icons::QUOTE)
+        })
         .pill_colors(look.link.alpha(0.0), Some(look.link))
         .pill_copy_text(|link| Some(link.to_owned()))
         .on_submit(|app: &mut App, tx: &mut Tx| {
@@ -48,10 +51,8 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         })
         .build(&look.kit)
         .on_pill_press(|app: &mut App, link, press: PointerPress, _| {
-            if let Some(main) = app.main_mut() {
-                main.open_comment(link, [press.x, press.y]);
-            }
-            true
+            app.main_mut()
+                .is_some_and(|main| main.open_comment(link, [press.x, press.y]))
         })
         .key(FIELD);
     let notice = main.notice.as_ref().map(|notice| {
