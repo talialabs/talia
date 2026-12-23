@@ -105,6 +105,11 @@ async fn a_linked_database_is_read_with_its_log() {
                  INSERT INTO kept VALUES ('only in the log');",
             )
             .unwrap();
+        // Within one process the reader shares this writer's memory file, and
+        // would set its read mark there: the writer's own is at the end now.
+        let read = "SELECT COUNT(*) FROM kept";
+        let count: i64 = writer.query_row(read, [], |row| row.get(0)).unwrap();
+        assert_eq!(count, 1);
         let before = contents(elsewhere.path());
         home.import().await.unwrap();
         assert!(contents(elsewhere.path()) == before, "the source changed");
