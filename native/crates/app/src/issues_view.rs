@@ -1516,7 +1516,7 @@ fn problems(look: &Look, opened: &Opened) -> Option<El> {
 
 /// What could not be done and has nowhere else to be said on this page: elsewhere it stands in
 /// the message field.
-fn page_notice(look: &Look, main: &Main) -> Option<El> {
+pub(crate) fn page_notice(look: &Look, main: &Main) -> Option<El> {
     let words = main.notice.clone()?;
     let close = tool(look, "issues-notice-close", &icons::CLOSE, "Dismiss")
         .on_press(|app: &mut App| act(app, |main| main.notice = None));

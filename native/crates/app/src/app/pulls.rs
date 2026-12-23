@@ -65,6 +65,32 @@ const EVERY: [Which; 5] = [
     Which::Facets,
 ];
 
+/// The pull request whose page stands beside the list.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Chosen {
+    pub project: String,
+    pub host: String,
+    pub repository: String,
+    pub number: u64,
+}
+
+impl Chosen {
+    /// As [`Entry::key`].
+    #[must_use]
+    pub fn key(&self) -> String {
+        format!("{}:{}#{}", self.host, self.repository, self.number)
+    }
+
+    /// Whether this is its row.
+    #[must_use]
+    pub fn is(&self, entry: &Entry) -> bool {
+        self.project == entry.project_id
+            && self.host == entry.host
+            && self.repository == entry.repository
+            && self.number == entry.number
+    }
+}
+
 /// One list as far as it has been read.
 #[derive(Debug, Default)]
 struct Read {
@@ -101,6 +127,7 @@ pub struct State {
     /// The search field of the authors or the labels.
     pub pick_search: TextEdit,
     pub views: SavedViews<Filter>,
+    chosen: Option<Chosen>,
     /// Where the filter of the last time is kept.
     store: Option<Store>,
 }
@@ -109,6 +136,11 @@ impl State {
     #[must_use]
     pub fn filter(&self) -> &Filter {
         &self.filter
+    }
+
+    #[must_use]
+    pub fn chosen(&self) -> Option<&Chosen> {
+        self.chosen.as_ref()
     }
 
     #[must_use]
@@ -399,6 +431,24 @@ impl ViewsPage for PullViews {
 }
 
 impl Main {
+    /// Shows one pull request beside the list.
+    pub fn select_pull(&mut self, entry: &Entry) {
+        // A merge that waits to be confirmed was asked about another one.
+        self.disarm_pulls();
+        self.pulls.chosen = Some(Chosen {
+            project: entry.project_id.clone(),
+            host: entry.host.clone(),
+            repository: entry.repository.clone(),
+            number: entry.number,
+        });
+        self.load_shown_pull();
+    }
+
+    pub fn close_chosen_pull(&mut self) {
+        self.disarm_pulls();
+        self.pulls.chosen = None;
+    }
+
     /// Takes up the saved views and the filter of the last time.
     pub fn load_pull_views(&mut self, store: Store) {
         self.pulls.filter = store.pull_filter();
@@ -427,6 +477,7 @@ impl Main {
             read.request = Value::Null;
         }
         self.sync_pulls();
+        self.load_shown_pull();
     }
 
     /// Reads every list again, past what was read a moment ago: the server forgets first.

@@ -168,6 +168,39 @@ pub fn page(app: &mut App, dark: bool) {
     }
 }
 
+/// The first of them as its page is answered.
+#[must_use]
+pub fn detail() -> Value {
+    json!({
+        "title": ROWS[0].title, "number": ROWS[0].number,
+        "body": "After a power cut the lamp stayed dark. Its state is now written on every change.",
+        "url": "https://github.com/Harbour/Lighthouse/pull/44",
+        "author": {"login": ROWS[0].author}, "state": "open", "isDraft": false,
+        "mergeability": "mergeable", "additions": ROWS[0].size.0, "deletions": ROWS[0].size.1,
+        "changedFiles": 3, "headBranch": "work/44", "headSha": "4f1c2ab", "baseBranch": "main",
+        "checks": [{"name": "build", "status": "success", "description": "Passed in 2m"},
+            {"name": "test", "status": "pending", "description": "Running"}],
+        "capabilities": {"actions": ["merge"], "mergeMethods": ["merge", "squash"]},
+        "viewerPermissions": {"actions": ["merge"]},
+        "mergeCapabilities": {"merge": true, "squash": true}
+    })
+}
+
+/// The page with the first pull request beside the list.
+pub fn chosen(app: &mut App, dark: bool) {
+    page(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let groups = main.pulls.groups();
+    let mut entries = groups.iter().flat_map(|group| &group.entries);
+    let first = entries.find(|one| one.number == ROWS[0].number).cloned();
+    let Some(first) = first else { return };
+    main.select_pull(&first);
+    let activity = json!({"comments": [{"author": {"login": "oskar"},
+        "body": "Seen again tonight.", "createdAt": "2026-12-21T11:40:00.000Z"}],
+        "reviewThreads": []});
+    scenes::answer_pull(main, &detail(), &activity);
+}
+
 /// The menu of the filters, with the labels beside it.
 pub fn filter_labels(app: &mut App, dark: bool) {
     page(app, dark);

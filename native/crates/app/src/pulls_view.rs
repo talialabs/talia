@@ -10,7 +10,7 @@ use talia_native_client::pull_query::Filters;
 use crate::app::pulls::{Dropdown, PullViews, Sub, WAKE};
 use crate::app::{App, Main, Screen};
 use crate::icons;
-use crate::issues_view::{button, chevron, dot, entry, scrolls, tab, tool};
+use crate::issues_view::{button, chevron, dot, entry, page_notice, scrolls, tab, tool};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::saved_views_view;
 
@@ -65,6 +65,7 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
                 .clip_rounded(12.0)
                 .items_center()
                 .child(controls(look, main))
+                .children(page_notice(look, main))
                 .child(
                     col()
                         .key("pull-list")
@@ -83,6 +84,42 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
                         ),
                 ),
         );
+    let beside = main.pulls.chosen().map(|one| {
+        let close = tool(look, "pulls-close", &icons::CLOSE, "Close pull request")
+            .mb(4.0)
+            .ml(6.0)
+            .on_press(|app: &mut App| act(app, Main::close_chosen_pull));
+        col()
+            .key("pulls-beside")
+            .w_frac(0.45)
+            .min_w(360.0)
+            .h_full()
+            .pl(8.0)
+            .child(
+                row()
+                    .h(44.0)
+                    .items_end()
+                    .window_drag()
+                    .child(tab(look, format!("#{}", one.number), &icons::PULL_REQUEST))
+                    .child(close),
+            )
+            .child(
+                col()
+                    .grow(1.0)
+                    .min_h(0.0)
+                    .corners([0.0, 12.0, 12.0, 12.0])
+                    .fill(look.panel)
+                    .clip_rounded(12.0)
+                    .child(
+                        // Another pull request is another page: nothing of the last one stays.
+                        col()
+                            .key(format!("pulls-page:{}", one.key()))
+                            .grow(1.0)
+                            .min_h(0.0)
+                            .child(crate::git_actions::pull::view(look, main)),
+                    ),
+            )
+    });
     let mut page = row()
         .key("pulls-page")
         .grow(1.0)
@@ -90,7 +127,8 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
         .h_full()
         .pr(8.0)
         .pb(8.0)
-        .child(list);
+        .child(list)
+        .children(beside);
     match main.pulls.menu() {
         Some(Dropdown::Sort) => page = page.children(sorts(look, main)),
         Some(Dropdown::Filters) => page = page.children(filters(look, main)),
@@ -145,8 +183,13 @@ fn controls(look: &Look, main: &Main) -> El {
         + shown.labels.len();
     let filters = button(look, "pull-filters", &icons::FILTER, "Filters")
         .children((count > 0).then(|| text(count.to_string()).font(TINY).color(look.muted)));
-    let refresh = tool(look, "pull-refresh", &icons::RESET, "Refresh pull requests")
-        .on_press(|app: &mut App| act(app, Main::refresh_pulls));
+    let refresh = tool(
+        look,
+        "pulls-refresh",
+        &icons::RESET,
+        "Refresh pull requests",
+    )
+    .on_press(|app: &mut App| act(app, Main::refresh_pulls));
     row()
         .w_full()
         .max_w(LIST)
@@ -594,7 +637,7 @@ fn listed(look: &Look, main: &Main, now: i64) -> Vec<El> {
     let groups = state.groups();
     let mut rows = Vec::new();
     if let Some(error) = state.error() {
-        let retry = secondary(look, "pull-retry", "Retry", Main::refresh_pulls);
+        let retry = secondary(look, "pulls-retry", "Retry", Main::refresh_pulls);
         if state.listing().is_none() {
             return vec![notice(
                 look,
@@ -659,7 +702,15 @@ fn listed(look: &Look, main: &Main, now: i64) -> Vec<El> {
     }
     for group in &groups {
         rows.extend(head(look, group));
-        rows.extend(group.entries.iter().map(|one| line(look, one, now)));
+        let chosen = main.pulls.chosen();
+        rows.extend(group.entries.iter().map(|one| {
+            let line = line(look, one, now);
+            if chosen.is_some_and(|chosen| chosen.is(one)) {
+                line.a11y_selected(true).fill(look.hover)
+            } else {
+                line
+            }
+        }));
     }
     if state.has_more() {
         rows.push(
@@ -767,7 +818,7 @@ fn line(look: &Look, one: &Entry, now: i64) -> El {
     let (glyph, color, words) = sign(look, one);
     let author = one.author.as_ref().map_or("ghost", |author| &author.login);
     let small = |words: String| text(words).font(TINY).color(look.muted).truncate();
-    let url = one.url.clone();
+    let pressed = one.clone();
     let labels = { one.labels.iter() }.take(3).map(|label| {
         row()
             .gap(4.0)
@@ -810,14 +861,7 @@ fn line(look: &Look, one: &Entry, now: i64) -> El {
         .gap(10.0)
         .radius(8.0)
         .hover_fill(look.hover)
-        .on_press(move |app: &mut App, tx: &mut Tx| {
-            // The page of one pull request cannot yet stand beside this list: GitHub shows it.
-            if tx.open_url(&url).is_err()
-                && let Some(main) = app.main_mut()
-            {
-                main.notice = Some(format!("This link cannot be opened here: {url}"));
-            }
-        })
+        .on_press(move |app: &mut App| act(app, |main| main.select_pull(&pressed)))
         .child(el().pt(2.0).child(icon(glyph, 16.0).color(color)))
         .child(
             col()
