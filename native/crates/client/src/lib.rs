@@ -44,6 +44,7 @@ pub mod first_run;
 pub mod forges;
 pub mod forks;
 pub mod glance;
+pub mod group_icon;
 pub mod handoff;
 pub mod handoff_request;
 pub mod html;

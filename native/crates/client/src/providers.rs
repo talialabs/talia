@@ -12,8 +12,8 @@ use serde_json::{Map, Value, json};
 
 use crate::settings::Config;
 pub use reference::{
-    Reference, Source, can_check, check, failure, invalid_words, parse, placeholder, set_reference,
-    sources,
+    CANNOT_CHECK, Reference, Source, can_check, check, config_reference, failure, invalid_words,
+    may_check, parse, placeholder, set_config_reference, set_reference, sources,
 };
 
 /// How a field of a driver's configuration is typed.
