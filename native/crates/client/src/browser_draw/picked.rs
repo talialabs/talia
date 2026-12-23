@@ -14,6 +14,126 @@ const TEXT_MOST: usize = 4_000;
 /// server is another machine's, which may be older and send the page's text uncut.
 const RAW_MOST: usize = 32_000;
 
+/// The longest words of a changed look (`COMPOSER_CONTEXT_ELEMENT_STYLES_MAX_CHARS`).
+const VALUE_MOST: usize = 8_000;
+/// A page cannot have more selected than this in one message.
+const SELECTED_MOST: usize = 200;
+
+/// One property of a selected element that was changed before sending.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StyleChange {
+    pub target: String,
+    pub selector: Option<String>,
+    pub property: String,
+    pub previous: String,
+    pub value: String,
+}
+
+/// A place in the page's view: left, top, width and height.
+pub type Place = (f64, f64, f64, f64);
+
+/// What the page told of the whole selection when it was to be sent.
+#[derive(Clone, Debug, Default)]
+pub struct Submitted {
+    /// The elements the record can hold, by id.
+    pub elements: Vec<(String, Value)>,
+    /// How many were selected.
+    pub selected: usize,
+    /// Where each one is in the view.
+    pub places: Vec<Place>,
+    pub changes: Vec<StyleChange>,
+    /// The width and height of the page's view.
+    pub view: Option<(f64, f64)>,
+}
+
+/// The message `picked` of the server, held to the limits. The page is not trusted.
+#[must_use]
+pub fn submitted(message: &Value) -> Submitted {
+    let short = |value: &Value| truncated(value.as_str().unwrap_or_default(), SHORT_MOST);
+    let many = |value: &Value| {
+        let list = value.as_array().map_or(&[][..], Vec::as_slice);
+        list.iter().take(SELECTED_MOST).cloned().collect::<Vec<_>>()
+    };
+    let number = |value: &Value| value.as_f64().filter(|one| one.is_finite());
+    let chosen = many(&message["elements"]);
+    let mut sent = Submitted {
+        selected: chosen.len(),
+        view: number(&message["view"][0])
+            .zip(number(&message["view"][1]))
+            .filter(|(width, height)| *width >= 1.0 && *height >= 1.0),
+        ..Submitted::default()
+    };
+    for one in &chosen {
+        let rect = &one["rect"];
+        let place = (number(&rect["x"]), number(&rect["y"]));
+        let size = (number(&rect["width"]), number(&rect["height"]));
+        if let ((Some(x), Some(y)), (Some(width), Some(height))) = (place, size) {
+            sent.places.push((x, y, width, height));
+        }
+        if let Some(record) = element(&one["element"]) {
+            sent.elements.push((short(&one["id"]), record));
+        }
+    }
+    for change in many(&message["styleChanges"]) {
+        let words = |name: &str| truncated(change[name].as_str().unwrap_or_default(), VALUE_MOST);
+        sent.changes.push(StyleChange {
+            target: short(&change["targetId"]),
+            selector: change["selector"].as_str().map(|one| {
+                let at = chosen
+                    .first()
+                    .and_then(|one| one["element"]["pageUrl"].as_str());
+                truncated(
+                    &without_asset_token(start(one), at.and_then(|at| origin(start(at).trim()))),
+                    SHORT_MOST,
+                )
+            }),
+            property: short(&change["property"]),
+            previous: words("previousValue"),
+            value: words("value"),
+        });
+    }
+    sent
+}
+
+/// The part of a picture of the page to keep: the box round all that is marked, with room round it,
+/// as upstream crops it. None where nothing marked is on the picture.
+#[must_use]
+pub fn crop(marked: &[Place], view: f64, (width, height): (u32, u32)) -> Option<[u32; 4]> {
+    const ROOM: f64 = 20.0;
+    let scale = f64::from(width) / view.max(1.0);
+    let (wide, high) = (f64::from(width), f64::from(height));
+    let seen = |&(x, y, w, h): &Place| {
+        (w > 0.0 || h > 0.0)
+            && x * scale < wide
+            && y * scale < high
+            && (if w == 0.0 { x >= 0.0 } else { x + w > 0.0 })
+            && (if h == 0.0 { y >= 0.0 } else { y + h > 0.0 })
+    };
+    if !marked.iter().any(seen) {
+        return None;
+    }
+    let edge = |start: f64, pick: fn(f64, f64) -> f64, of: fn(&Place) -> f64| {
+        marked.iter().map(of).fold(start, pick)
+    };
+    let left = edge(f64::INFINITY, f64::min, |one| one.0) - ROOM;
+    let top = edge(f64::INFINITY, f64::min, |one| one.1) - ROOM;
+    let right = edge(f64::NEG_INFINITY, f64::max, |one| one.0 + one.2) + ROOM;
+    let bottom = edge(f64::NEG_INFINITY, f64::max, |one| one.1 + one.3) + ROOM;
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "pixels of a picture"
+    )]
+    let pixel = |at: f64, most: f64| at.clamp(0.0, most) as u32;
+    let (x, y) = (
+        pixel((left * scale).floor(), wide),
+        pixel((top * scale).floor(), high),
+    );
+    let right = pixel((right * scale).ceil(), wide);
+    let bottom = pixel((bottom * scale).ceil(), high);
+    (right > x && bottom > y).then(|| [x, y, right - x, bottom - y])
+}
+
 /// The record's element; none where the page named no address or tag.
 #[must_use]
 pub fn element(raw: &Value) -> Option<Value> {
@@ -205,6 +325,21 @@ mod tests {
             let made = element(&case["input"]).unwrap_or(Value::Null);
             assert_eq!(made, case["element"], "{}", case["input"]);
         }
+    }
+
+    #[test]
+    fn the_picture_is_cut_to_what_is_marked_with_room_round_it() {
+        let size = (200, 100);
+        assert_eq!(
+            crop(&[(50.0, 20.0, 10.0, 10.0)], 100.0, size),
+            Some([60, 0, 100, 100])
+        );
+        // Two marks, one box; held inside the picture.
+        let two = [(1.0, 1.0, 2.0, 2.0), (90.0, 40.0, 30.0, 30.0)];
+        assert_eq!(crop(&two, 100.0, size), Some([0, 0, 200, 100]));
+        // Scrolled out of view: no picture.
+        assert_eq!(crop(&[(10.0, -80.0, 5.0, 5.0)], 100.0, size), None);
+        assert_eq!(crop(&[], 100.0, size), None);
     }
 
     #[test]

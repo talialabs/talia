@@ -313,6 +313,7 @@ impl Main {
                     self.place_browser_tabs(&thread);
                 }
                 self.sync_browser();
+                self.marked_page_moved();
             }
             News::Ended(_) => self.browser.following = false,
         }
@@ -803,14 +804,6 @@ impl Main {
                 }
                 if !control.yours() {
                     live.held = 0;
-                    // The server has ended picking with the hold of the page.
-                    let number = Some(live.number());
-                    if self.browser_draw.picking == number {
-                        self.browser_draw.picking = None;
-                    }
-                    if self.browser_draw.asked.map(|(one, _)| one) == number {
-                        self.browser_draw.asked = None;
-                    }
                 }
                 if control.controller == Controller::You {
                     live.pointer = None;
@@ -828,6 +821,7 @@ impl Main {
                     self.page.waiting = None;
                     self.tell_browser(&Input::Navigate(url));
                 }
+                self.marking_needs_control();
             }
             Said::Pointer { x, y, click, .. } => live.pointer = Some((x, y, click)),
             Said::Popup(tab) => {
@@ -849,8 +843,11 @@ impl Main {
             Said::SelectClosed => live.select = None,
             // Choosing files from here is not built.
             Said::Files(_) => {}
-            Said::Picking => self.element_picking(),
-            Said::Picked(element) => self.element_picked(element.as_ref()),
+            Said::Picking(many) => self.element_picking(many),
+            Said::Selection(message) => self.element_selection(&message),
+            Said::Picked(message) => self.element_picked(message.as_ref()),
+            Said::Boxed(message) => self.element_boxed(&message),
+            Said::Erased(message) => self.element_erased(&message),
             Said::Unavailable(why) => live.unavailable = Some(why),
         }
     }
@@ -896,6 +893,10 @@ impl Main {
         let Some(at) = self.browser_point(x, y) else {
             return;
         };
+        // While a box or a line is being marked, the page hears nothing of the pointer.
+        if self.mark_pointer(act, at, button) {
+            return;
+        }
         let Some(live) = &mut self.page.live else {
             return;
         };
@@ -987,10 +988,8 @@ impl Main {
 
     /// A key went down or up on the page.
     pub fn browser_key(&mut self, down: bool, event: &KeyEvent) -> Pressed {
-        // Escape ends picking, and the page does not hear it.
-        let picking = self.picking_element() || self.asked_to_pick();
-        if down && event.key == Key::Escape && picking {
-            self.end_element_pick();
+        // The keys of marking the page are not the page's.
+        if self.marking_key(down, event) {
             return Pressed::Done;
         }
         let (input, (key, code, key_code)) = match page_key(down, event) {

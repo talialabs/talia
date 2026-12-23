@@ -531,6 +531,11 @@ pub async fn site() -> anyhow::Result<String> {
         <input style='position:fixed;left:0;top:120px;width:200px;height:40px' \
           oninput=\"document.title='typed '+this.value\">";
     const SECOND: &str = "<!doctype html><title>second</title><p>second page</p>";
+    // Two buttons to select and restyle.
+    const PICK: &str = "<!doctype html><title>pick</title>\
+        <button style='position:fixed;left:0;top:0;width:200px;height:100px'>one</button>\
+        <button style='position:fixed;left:0;top:120px;width:200px;height:40px;color:blue'>\
+          two</button>";
     const OPENER: &str = "<!doctype html><title>opener</title>\
         <button style='position:fixed;left:0;top:0;width:200px;height:100px' \
           onclick=\"window.open('/second')\">pop</button>\
@@ -613,7 +618,8 @@ button.__reactFiber$made = owner.child;</script>"#;
         .route("/react", get(|| async { Html(REACT) }))
         .route("/deaf", get(|| async { Html(DEAF) }))
         .route("/later", get(|| async { Html(LATER) }))
-        .route("/lone", get(|| async { Html(LONE) }));
+        .route("/lone", get(|| async { Html(LONE) }))
+        .route("/pick", get(|| async { Html(PICK) }));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
     let address = listener.local_addr()?;
     tokio::spawn(async move {
