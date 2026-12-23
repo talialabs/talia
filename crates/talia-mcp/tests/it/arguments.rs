@@ -122,7 +122,9 @@ fn a_null_stays_where_any_json_may_stand() {
         "title": "Moved", "messages": [],
         "modelSelection": { "instanceId": null, "model": "m" },
     });
-    let kept = import.check(arguments.as_object().cloned().unwrap()).unwrap();
+    let kept = import
+        .check(arguments.as_object().cloned().unwrap())
+        .unwrap();
     assert_eq!(
         kept["modelSelection"].get("instanceId"),
         Some(&serde_json::Value::Null)
