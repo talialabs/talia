@@ -301,12 +301,12 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         })
         // "+" beside a line, while no comment is being written.
         .comment_filter({
-            let free = main.writing_comment().is_none();
+            let free = main.writing_line_comment().is_none();
             move |_, _| free
         })
         .on_comment(|app: &mut App, lines, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
-                main.start_comment(lines);
+                main.start_line_comment(lines);
                 tx.focus_when_shown(diff_comments::FIELD, false);
             }
         })

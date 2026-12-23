@@ -1,9 +1,13 @@
 //! The cards of comments under the lines of the diff, and the tray beneath it
 //! (`DiffCommentAnnotation`, `DiffReviewTray`).
 
+use std::borrow::Cow;
+
 use rune::{El, Key, KeyEvent, Tx, col, icon, row, text};
 use rune_kit::diff::Annotation;
 use rune_kit::{Button, ButtonVariant, ControlSize, TextArea};
+use serde_json::Value;
+use talia_native_client::review;
 
 use crate::app::review::{WRITING, Writing};
 use crate::app::{App, Main, Screen};
@@ -59,10 +63,10 @@ pub fn card(app: &App, mark: &Annotation, dark: bool) -> El {
     };
     if mark.id == WRITING {
         return main
-            .writing_comment()
+            .writing_line_comment()
             .map_or_else(col, |writing| field(look, writing));
     }
-    let Some(record) = main.comment(&mark.id) else {
+    let Some(record) = main.line_comment(&mark.id) else {
         return col();
     };
     let id = mark.id.clone();
@@ -77,7 +81,7 @@ pub fn card(app: &App, mark: &Annotation, dark: bool) -> El {
         .hover_fill(look.hover)
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
-                main.delete_comment(&id);
+                main.delete_line_comment(&id);
             }
         })
         .child(icon(&icons::TRASH, 13.0).color(look.muted));
@@ -99,9 +103,23 @@ fn field(look: &Look, writing: &Writing) -> El {
         .placeholder("Add a comment…")
         .width(None)
         .auto_grow(2, 8)
+        // Return begins a line; with ⌘ or Ctrl it is "Done".
+        .return_inserts_newline(true)
+        .on_submit(|app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.add_line_comment(false);
+            }
+        })
+        .on_key_preview(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
+            let escape = event.key == Key::Escape;
+            if let Some(main) = app.main_mut().filter(|_| escape) {
+                main.cancel_line_comment();
+            }
+            escape
+        })
         .on_edit(|app: &mut App| {
             match &mut app.screen {
-                Screen::Main(main) => main.comment_field(),
+                Screen::Main(main) => main.line_comment_field(),
                 Screen::Pairing(_) => None,
             }
             .unwrap_or(&mut app.nowhere)
@@ -111,7 +129,7 @@ fn field(look: &Look, writing: &Writing) -> El {
     let done = button("Done", ButtonVariant::Contrast, empty)
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
-                main.add_comment(false);
+                main.add_line_comment(false);
             }
         })
         .build(&look.kit)
@@ -134,7 +152,7 @@ fn field(look: &Look, writing: &Writing) -> El {
             "comment-cancel",
             "Cancel",
             ButtonVariant::Ghost,
-            Main::cancel_comment,
+            Main::cancel_line_comment,
         ))
         .child(action(
             look,
@@ -142,31 +160,61 @@ fn field(look: &Look, writing: &Writing) -> El {
             "Quote",
             ButtonVariant::Neutral,
             |main| {
-                main.add_comment(true);
+                main.add_line_comment(true);
             },
         ))
         .child(done);
     card_of(look)
         .key("diff-comment-new")
-        .on_key(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
-            let Some(main) = app.main_mut() else {
-                return false;
-            };
-            match event.key {
-                Key::Escape => main.cancel_comment(),
-                Key::Enter if event.mods.cmd || event.mods.ctrl => main.add_comment(false),
-                _ => return false,
-            }
-            true
-        })
         .child(head(look, range))
         .child(area)
         .child(foot)
 }
 
+/// The words of a sent message with each link to its context as the chip said it.
+#[must_use]
+pub fn labelled(words: &str) -> Cow<'_, str> {
+    let links = review::links(words);
+    if links.is_empty() {
+        return words.into();
+    }
+    let mut out = String::with_capacity(words.len());
+    let mut at = 0;
+    for link in links {
+        out.push_str(&words[at..link.range.start]);
+        out.push_str(&link.label);
+        at = link.range.end;
+    }
+    out.push_str(&words[at..]);
+    out.into()
+}
+
+/// The comments a sent message took along, each in a card of its own.
+pub fn sent(look: &Look, context: &Value) -> Vec<El> {
+    let cards = review::sent(context).into_iter().enumerate();
+    cards
+        .map(|(index, record)| {
+            let said = (!record.text.is_empty())
+                .then(|| text(record.text).font(SMALL).color(look.text).wrap());
+            col()
+                .key(format!("sent-comment:{index}"))
+                .role("article")
+                .label(format!("Comment on {}", record.label))
+                .max_w_frac(0.8)
+                .px(12.0)
+                .py(8.0)
+                .gap(4.0)
+                .radius(10.0)
+                .border(1.0, look.line)
+                .child(text(record.label).font(TINY).color(look.muted))
+                .children(said)
+        })
+        .collect()
+}
+
 /// "N comments added to the composer", with "Undo" and "Keep reviewing".
 pub fn tray(look: &Look, main: &Main) -> Option<El> {
-    let count = main.added_comments();
+    let count = main.added_line_comments();
     let words = match count {
         0 => return None,
         1 => "1 comment added to the composer".to_owned(),
@@ -179,7 +227,7 @@ pub fn tray(look: &Look, main: &Main) -> Option<El> {
             "comment-undo",
             "Undo",
             ButtonVariant::Neutral,
-            Main::undo_comments,
+            Main::undo_line_comments,
         ))
         .child(col().grow(1.0))
         .child(action(

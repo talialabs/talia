@@ -747,7 +747,7 @@ impl Main {
         for (index, open) in open.into_iter().enumerate() {
             diff.set_collapsed(index, !open);
         }
-        self.mark_comments();
+        self.mark_line_comments();
     }
 
     /// Gives the view a patch that has just been read, or waits for more of them: a draw copies

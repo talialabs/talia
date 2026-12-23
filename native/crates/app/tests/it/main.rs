@@ -17,6 +17,7 @@ mod conversation;
 mod day;
 mod devices;
 mod dictation;
+mod diff_comments;
 mod field;
 mod find;
 mod forks;

@@ -7,6 +7,7 @@
 
 use rune::{Mark, MarkRange, TextEdit, Tx};
 use talia_native_client::quotes::{self, Part, Quote};
+use talia_native_client::review;
 use talia_native_client::thread::{Item, Kind};
 
 use super::*;
@@ -130,13 +131,22 @@ pub fn put(edit: &mut TextEdit, words: &str) {
     let mut text = String::with_capacity(words.len());
     let mut chips = Vec::new();
     let mut at = 0;
-    for found in quotes::collect(words) {
-        text.push_str(&words[at..found.range.start]);
+    // Quotes, and the links to what goes beside the words, such as comments on a diff.
+    let quoted = quotes::collect(words)
+        .into_iter()
+        .map(|found| (found.range, chip(&found.quote)));
+    let pointed = review::links(words)
+        .into_iter()
+        .map(|link| (link.range, link.label));
+    let mut found: Vec<_> = quoted.chain(pointed).collect();
+    found.sort_by_key(|(range, _)| range.start);
+    for (range, label) in found {
+        text.push_str(&words[at..range.start]);
         let from = text.len();
-        text.push_str(&chip(&found.quote));
-        let link = words[found.range.clone()].to_owned();
+        text.push_str(&label);
+        let link = words[range.clone()].to_owned();
         chips.push(MarkRange::new(from..text.len(), Mark::Pill(link)));
-        at = found.range.end;
+        at = range.end;
     }
     text.push_str(&words[at..]);
     edit.replace_text(text);
@@ -369,8 +379,9 @@ impl Main {
 
     /// Links that were pasted into the field become chips, as in the web app's editor.
     pub(crate) fn chips_for_links(&mut self) {
-        let raw = |text: &str| !quotes::collect(text).is_empty();
-        if !self.draft.text.contains("](t3-citation:") || !raw(&self.draft.text) {
+        let text = &self.draft.text;
+        let quoting = text.contains("](t3-citation:") && !quotes::collect(text).is_empty();
+        if !quoting && review::links(text).is_empty() {
             return;
         }
         let (caret, _) = self.draft.range();

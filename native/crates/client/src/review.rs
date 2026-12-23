@@ -5,6 +5,8 @@
 //! The record goes beside the words of the message, which point at it with a link that the field
 //! shows as a chip.
 
+use std::ops::Range;
+
 use serde::{Deserialize, Serialize};
 
 const LABEL_MAX: usize = 200;
@@ -247,7 +249,7 @@ fn clamped(text: &str, max: usize) -> String {
 }
 
 /// `sanitizeComposerContextLabel`: one line, without what would end a Markdown link's words.
-fn one_line(label: &str) -> String {
+fn one_line(label: &str, otherwise: &str) -> String {
     let plain: String = label
         .chars()
         .map(|c| {
@@ -262,7 +264,7 @@ fn one_line(label: &str) -> String {
     let joined = words.join(" ");
     let kept = cut(&joined, LABEL_MAX).trim_end();
     if kept.is_empty() {
-        "review-comment".to_owned()
+        otherwise.to_owned()
     } else {
         kept.to_owned()
     }
@@ -301,9 +303,66 @@ fn lines_words(range: &str) -> String {
     words
 }
 
+/// A link of a message's words to a record of its context.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Link {
+    pub range: Range<usize>,
+    /// As its chip says it.
+    pub label: String,
+}
+
+const PREFIX: &str = "](t3-context://v1/";
+
+/// `CONTEXT_KIND_PATTERN` and `CONTEXT_ID_PATTERN`.
+fn names(kind: &str, id: &str) -> bool {
+    let letters = |text: &str, ok: fn(u8) -> bool| text.bytes().all(ok);
+    kind.starts_with(|c: char| c.is_ascii_lowercase())
+        && kind.len() <= 40
+        && letters(kind, |b| {
+            b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'
+        })
+        && (1..=128).contains(&id.len())
+        && letters(id, |b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
+/// The links to context records in the words of a message (`collectComposerContextReferences`,
+/// without its look for code fences).
+#[must_use]
+pub fn links(words: &str) -> Vec<Link> {
+    let mut found = Vec::new();
+    for (middle, _) in words.match_indices(PREFIX) {
+        let before = &words[..middle];
+        let Some(open) = before
+            .rfind(['[', ']', '\n'])
+            .filter(|at| before[*at..].starts_with('['))
+        else {
+            continue;
+        };
+        let rest = &words[middle + PREFIX.len()..];
+        let Some(end) = rest.find(|c: char| c.is_whitespace() || c == ')') else {
+            continue;
+        };
+        let label = &before[open + 1..];
+        let named = rest[..end].split_once('/');
+        let Some((kind, _)) = named.filter(|(kind, id)| names(kind, id)) else {
+            continue;
+        };
+        if !rest[end..].starts_with(')') || label.encode_utf16().count() > 512 {
+            continue;
+        }
+        // An image is written as one, with `!` before it.
+        let start = open - usize::from(words[..open].ends_with('!'));
+        found.push(Link {
+            range: start..middle + PREFIX.len() + end + 1,
+            label: one_line(label, kind),
+        });
+    }
+    found
+}
+
 /// A `review-comment` record of a message's `context`, also as a draft keeps it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct Record {
     pub version: u32,
     pub context_id: String,
@@ -336,7 +395,7 @@ impl Record {
             version: 1,
             context_id: format!("review-comment_{id}"),
             kind: "review-comment".to_owned(),
-            label: one_line(&label(path, &excerpt.range_label)),
+            label: one_line(&label(path, &excerpt.range_label), "review-comment"),
             section_id: cut(&section.id, SECTION_MAX).to_owned(),
             section_title: cut(&section.title, SHORT_MAX).to_owned(),
             file_path: cut(path, SHORT_MAX).to_owned(),
@@ -374,6 +433,16 @@ pub fn context<'a>(
         .take(RECORDS_MAX)
         .collect();
     (!named.is_empty()).then(|| serde_json::json!({"version": 1, "records": named}))
+}
+
+/// The comments a sent message took along.
+#[must_use]
+pub fn sent(context: &serde_json::Value) -> Vec<Record> {
+    let records = context["records"].as_array();
+    { records.into_iter().flatten() }
+        .filter(|record| record["kind"] == "review-comment")
+        .filter_map(|record| Record::deserialize(record).ok())
+        .collect()
 }
 
 #[cfg(test)]
@@ -468,5 +537,22 @@ mod tests {
         assert_eq!(label("a/b.rs", "-4"), "b.rs L4 (before)");
         assert_eq!(label("b.rs", "+3 to +9"), "b.rs L3 to L9");
         assert_eq!(label("b.rs", "4 lines"), "b.rs 4 lines");
+    }
+
+    #[test]
+    fn links_are_found_where_the_web_app_finds_them() {
+        for case in expected()["links"].as_array().expect("cases") {
+            let words = case["words"].as_str().expect("words");
+            let found: Vec<(&str, String)> = { links(words).into_iter() }
+                .map(|link| (&words[link.range.clone()], link.label))
+                .collect();
+            let webs: Vec<(&str, String)> = { case["links"].as_array().expect("links").iter() }
+                .map(|one| {
+                    let text = |value: &Value| value.as_str().expect("text").to_owned();
+                    (one[0].as_str().expect("a link"), text(&one[1]))
+                })
+                .collect();
+            assert_eq!(found, webs, "{words}");
+        }
     }
 }

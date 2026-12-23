@@ -255,6 +255,8 @@ impl Main {
             old.drafts.insert(open.clone(), words);
         }
         self.drafts = old.drafts;
+        // What the chips of those drafts point at.
+        self.review = old.review;
         self.field = old.field;
         self.places.take_over(old.places);
         self.threads.take_over(old.threads);

@@ -74,7 +74,7 @@ fn line(spot: Spot) -> LineRef {
 
 impl Main {
     /// The changes that are shown, as a comment names them.
-    fn comment_section(&self) -> Option<Section> {
+    fn line_comment_section(&self) -> Option<Section> {
         let section = |id: String, title: String| Some(Section { id, title });
         match self.diff_scope() {
             Scope::Branch => section("branch".to_owned(), "Branch changes".to_owned()),
@@ -99,17 +99,17 @@ impl Main {
 
     /// The comment that is being written on what is shown.
     #[must_use]
-    pub fn writing_comment(&self) -> Option<&Writing> {
+    pub fn writing_line_comment(&self) -> Option<&Writing> {
         let writing = self.review.writing.as_ref()?;
         // By its id: a commit's subject, its title, comes later than the changes.
-        let section = self.comment_section().map(|section| section.id);
+        let section = self.line_comment_section().map(|section| section.id);
         let here = Some(writing.thread.as_str()) == self.thread_id()
             && section.as_ref() == Some(&writing.section.id);
         here.then_some(writing)
     }
 
     /// The field of that comment, for what is typed.
-    pub(crate) fn comment_field(&mut self) -> Option<&mut TextEdit> {
+    pub(crate) fn line_comment_field(&mut self) -> Option<&mut TextEdit> {
         self.review
             .writing
             .as_mut()
@@ -117,11 +117,11 @@ impl Main {
     }
 
     /// "+" beside a line, or beside the last of the selected ones.
-    pub fn start_comment(&mut self, lines: LineRange) {
+    pub fn start_line_comment(&mut self, lines: LineRange) {
         let Some((thread, section)) = self
             .thread_id()
             .map(str::to_owned)
-            .zip(self.comment_section())
+            .zip(self.line_comment_section())
         else {
             return;
         };
@@ -143,17 +143,17 @@ impl Main {
             text: TextEdit::new(""),
         });
         self.changes.diff.set_selection(None);
-        self.mark_comments();
+        self.mark_line_comments();
     }
 
-    pub fn cancel_comment(&mut self) {
+    pub fn cancel_line_comment(&mut self) {
         self.review.writing = None;
-        self.mark_comments();
+        self.mark_line_comments();
     }
 
     /// "Done", or "Quote", which also takes the lines with nothing said about them.
-    pub fn add_comment(&mut self, quote: bool) {
-        let Some(writing) = self.writing_comment() else {
+    pub fn add_line_comment(&mut self, quote: bool) {
+        let Some(writing) = self.writing_line_comment() else {
             return;
         };
         if !quote && writing.text.text.trim().is_empty() {
@@ -176,7 +176,7 @@ impl Main {
         added.push(record.context_id.clone());
         let records = self.review.records.entry(writing.thread).or_default();
         records.push(record);
-        self.mark_comments();
+        self.mark_line_comments();
     }
 
     fn insert_chip(&mut self, record: &Record) {
@@ -203,19 +203,19 @@ impl Main {
     /// Whether the message of the open thread has this comment's chip.
     fn chip_is_there(&self, record: &Record) -> bool {
         let link = record.link();
-        self.draft.pills().any(|(_, id)| id == link) || self.draft.text.contains(&link)
+        self.draft.pills().any(|(_, id)| id == link)
     }
 
     /// A comment of the open thread whose chip is in the message.
     #[must_use]
-    pub fn comment(&self, id: &str) -> Option<&Record> {
+    pub fn line_comment(&self, id: &str) -> Option<&Record> {
         let records = self.review.records.get(self.thread_id()?)?;
         let record = records.iter().find(|record| record.context_id == id)?;
         self.chip_is_there(record).then_some(record)
     }
 
     /// The bin of a comment's card, and "Undo".
-    pub fn delete_comment(&mut self, id: &str) {
+    pub fn delete_line_comment(&mut self, id: &str) {
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return;
         };
@@ -227,28 +227,28 @@ impl Main {
         };
         let link = records.remove(at).link();
         self.remove_chip(&link);
-        self.mark_comments();
+        self.mark_line_comments();
     }
 
     /// Those the tray speaks of.
     fn tray(&self) -> Vec<String> {
         let added = self.thread_id().and_then(|id| self.review.added.get(id));
         { added.into_iter().flatten() }
-            .filter(|id| self.comment(id).is_some())
+            .filter(|id| self.line_comment(id).is_some())
             .cloned()
             .collect()
     }
 
     /// How many comments the tray says were added.
     #[must_use]
-    pub fn added_comments(&self) -> usize {
+    pub fn added_line_comments(&self) -> usize {
         self.tray().len()
     }
 
     /// "Undo" of the tray.
-    pub fn undo_comments(&mut self) {
+    pub fn undo_line_comments(&mut self) {
         for id in self.tray() {
-            self.delete_comment(&id);
+            self.delete_line_comment(&id);
         }
         self.keep_reviewing();
     }
@@ -261,8 +261,8 @@ impl Main {
     }
 
     /// Puts each comment on the shown changes under its last line, wherever its lines are now.
-    pub(crate) fn mark_comments(&mut self) {
-        let section = self.comment_section();
+    pub(crate) fn mark_line_comments(&mut self) {
+        let section = self.line_comment_section();
         let thread = self.thread_id().map(str::to_owned);
         let files = self.changes.files();
         let mut marks = Vec::new();
@@ -290,7 +290,7 @@ impl Main {
                 (record.range_label, record.diff) = (now.range_label, now.diff);
             }
         }
-        if let Some(writing) = self.writing_comment() {
+        if let Some(writing) = self.writing_line_comment() {
             let at = { files.iter() }.position(|file| file.entry.path == writing.path);
             if let Some(index) = at {
                 marks.push(Annotation::new(index, line(writing.excerpt.end), WRITING));
@@ -300,7 +300,7 @@ impl Main {
     }
 
     /// The records that a message with these words takes along.
-    pub(crate) fn comment_context(&self, thread: &str, words: &str) -> Option<Value> {
+    pub(crate) fn review_context(&self, thread: &str, words: &str) -> Option<Value> {
         review::context(words, self.review.records.get(thread)?)
     }
 }

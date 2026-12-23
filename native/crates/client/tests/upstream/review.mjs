@@ -66,6 +66,28 @@ try {
       ),
     ].join("\n"),
   );
+  const pattern = (name) => {
+    const found = references.match(new RegExp(`^const ${name}\\b[\\s\\S]*?;\\n`, "m"));
+    if (!found) throw new Error(`no ${name}`);
+    return found[0];
+  };
+  put(
+    "links.ts",
+    [
+      'const CONTEXT_PROTOCOL = "t3-context:";',
+      pattern("COMPOSER_CONTEXT_HREF_PREFIX"),
+      pattern("CONTEXT_KIND_PATTERN"),
+      pattern("CONTEXT_ID_PATTERN"),
+      pattern("MAX_LINK_LABEL_LENGTH"),
+      pattern("CONTEXT_LINK"),
+      "const COMPOSER_CONTEXT_LABEL_MAX_CHARS = 200;",
+      one(references, "parseComposerContextHref"),
+      one(references, "sanitizeComposerContextLabel"),
+      // No words here have a code fence, so `codeRanges` is never asked.
+      one(references, "collectComposerContextReferences"),
+    ].join("\n"),
+  );
+  const found = await import(join(dir, "links.ts"));
   const web = await import(join(dir, "web.ts"));
   const excerpts = await import(join(dir, "excerpt.ts"));
 
@@ -159,6 +181,23 @@ try {
     moved.push({ diff: built.diff, near: built.startIndex, found: found && [found.startIndex, found.endIndex] });
   }
 
+  const href = "t3-context://v1/review-comment/review-comment_c1";
+  const words = [
+    `Look at [lamp.rs L2 to L4](${href}) please`,
+    `[a](${href}) [b](t3-context://v1/terminal/t-1)`,
+    `![shot.png](t3-context://v1/image/i_1) and ünï [ö](${href})`,
+    `[[inner](${href}) [](${href}) [  two   words  ](${href})`,
+    `[bad](t3-context://v1/Review/x) [bad](t3-context://v1/review-comment/a.b)`,
+    `[bad](t3-context://v1/review-comment) [bad](t3-context://v1/a/b/c) [bad](${href} x)`,
+    `[broken](${href}`,
+    `[over\ntwo](${href}) words](${href})`,
+    "no link at all",
+  ];
+  const links = words.map((text) => ({
+    words: text,
+    links: found.collectComposerContextReferences(text).map((one) => [one.source, one.label]),
+  }));
+
   const inputs = Object.fromEntries(
     Object.entries({ ...PATCHES, moved: MOVED }).map(([name, text]) => [name, hunks(file(text))]),
   );
@@ -166,9 +205,9 @@ try {
   mkdirSync(new URL("expected/", import.meta.url), { recursive: true });
   writeFileSync(
     new URL("expected/review.json", import.meta.url),
-    `{"patches":${JSON.stringify(inputs)},\n"cases":[\n${rows(cases)}\n],\n"moved":[\n${rows(moved)}\n]}\n`,
+    `{"patches":${JSON.stringify(inputs)},\n"cases":[\n${rows(cases)}\n],\n"moved":[\n${rows(moved)}\n],\n"links":[\n${rows(links)}\n]}\n`,
   );
-  console.log(`${cases.length} cases, ${moved.length} moved`);
+  console.log(`${cases.length} cases, ${moved.length} moved, ${links.length} links`);
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

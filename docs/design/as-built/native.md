@@ -203,6 +203,23 @@ app runs.
   editor across starts, commenting and reviewing on a pull request, its diff,
   auto-merge and stack merges.
 - Of several open links the web names the top of a stack; here the newest wins.
+- No test commits, pushes and pulls through a real server and a bare repository.
+
+Comments on lines of the diff: `client/src/review.rs` (the excerpt, its label,
+where the lines are after the patch is read again, and the context records,
+checked against upstream's answers from `tests/upstream/review.mjs`),
+`app/src/app/review.rs` and `app/src/diff_comments.rs`.
+
+- "+" beside a line, then a comment or a quote of the lines. It is a chip in the
+  message field, the same pill as a quoted answer's, and goes as a
+  `review-comment` record beside the words. A sent message shows it as a card.
+- The records are kept in memory by thread (`Record`, which serde writes as the
+  wire has it). Whatever keeps drafts across a quit has to keep them with the
+  words, or the chips come back without their comments.
+- The new-thread screen has no diff, so a comment needs a thread that exists.
+- Not built: pressing a comment's chip (the web shows the comment and its
+  lines), the lines' excerpt on a sent message's card. A context link inside a
+  code fence is read as a link; the web skips it.
 
 ## Places: the message field's menus, attachments and projects
 
