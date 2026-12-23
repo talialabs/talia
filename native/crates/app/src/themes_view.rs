@@ -13,6 +13,7 @@ use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE, painted};
 use crate::settings_page::{CONTENT, card, heading, switch};
 use crate::theme_previews::{self, Half};
+use crate::theme_search_view;
 
 /// Cards side by side.
 const ACROSS: usize = 2;
@@ -309,6 +310,12 @@ fn drop_box(look: &Look, file: Option<&str>) -> El {
                 .child(text(words).font(TINY).color(look.muted).truncate()),
         )
         .child(choose)
+        .child(act(
+            look,
+            "theme-search-open".to_owned(),
+            "Search community themes",
+            App::open_theme_search,
+        ))
 }
 
 /// The theme of the dialog's field, as it will look (`StagedThemeRow`).
@@ -372,7 +379,9 @@ pub(crate) fn adding(app: &App, main: &Main, dark: bool) -> Option<El> {
             .key(key.to_owned())
     };
     let mut body = Vec::new();
-    if adding.conflicts.is_empty() {
+    if let Some(search) = &adding.search {
+        body = theme_search_view::body(look, main, search);
+    } else if adding.conflicts.is_empty() {
         let empty = adding.paste.text.trim().is_empty();
         let field = TextArea::new(&adding.paste)
             .label("Theme JSON")
@@ -532,6 +541,8 @@ pub(crate) fn section(look: &Look, main: &Main) -> El {
         .iter()
         .filter(|theme| theme.id != CLASSIC);
     cards.extend(built.map(|theme| entry(look, main, &theme.id, theme, false, width)));
+    let published = themes::published(main.device());
+    cards.extend((published.iter()).map(|theme| entry(look, main, &theme.id, theme, false, width)));
     cards.extend((installed.iter()).map(|theme| entry(look, main, &theme.id, theme, true, width)));
     let mut rows = Vec::new();
     let mut cards = cards.into_iter();
