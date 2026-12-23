@@ -490,6 +490,7 @@ impl State {
             if let Some(subagent) = known {
                 self.with_turn(out, now, |_, turn, emit| {
                     turn.resume_subagent(emit, subagent);
+                    turn.show_subagent_calls(emit, &task);
                 });
                 if let Some(child) = self.work.children.known.get_mut(session) {
                     child.owner = Some(turn.clone());

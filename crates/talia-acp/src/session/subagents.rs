@@ -389,6 +389,14 @@ impl Turn {
         self.keep_subagent(emit, subagent);
     }
 
+    /// Writes what the subagent of `task` has open once more.
+    pub(super) fn show_subagent_calls(&mut self, emit: &mut Emit<'_>, task: &str) {
+        if let Some(subagent) = self.subagents.get_mut(task) {
+            let (own, place) = subagent.words();
+            own.show_open_calls(emit, &place);
+        }
+    }
+
     /// The subagent of `task` begins anew: what it said is no longer of what
     /// it does now.
     pub(super) fn restart_subagent(&mut self, emit: &mut Emit<'_>, task: &str) {

@@ -735,3 +735,19 @@ async fn what_a_child_said_is_written_when_a_message_takes_the_place_of_the_turn
         items(&events, true)
     );
 }
+
+#[tokio::test]
+async fn a_child_that_changes_turns_has_its_open_call_written_again() {
+    let agent = second_version();
+    let mut session = open(&agent).await;
+    announced(&agent, "running");
+    delegated(&agent, "d1", "Look at it.");
+    opens_call(&agent);
+    settle().await;
+    replaced(&agent, &mut session).await;
+    let turn = session.next_turn("go");
+    let prompt = session.start(turn).await;
+    let events = session.rest().await;
+    assert_eq!(call_status(&events).as_deref(), Some("running"));
+    accept(&agent, &prompt);
+}

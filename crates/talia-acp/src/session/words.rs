@@ -280,6 +280,20 @@ impl Own {
         }
     }
 
+    /// Writes the calls that are still open once more, as its turn is now
+    /// another (`syncNativeChildren`).
+    pub fn show_open_calls(&mut self, emit: &mut Emit<'_>, place: &Place<'_>) {
+        let open: Vec<ToolCall> = self
+            .tools
+            .values()
+            .filter(|(call, _)| matches!(status_name(call.status), "running" | "pending"))
+            .map(|(call, _)| call.clone())
+            .collect();
+        for call in open {
+            self.write_call(emit, place, &call, status_name(call.status));
+        }
+    }
+
     /// One update of the subagent's own session. `commands` are those of the
     /// terminals that the call shows.
     pub fn update(
