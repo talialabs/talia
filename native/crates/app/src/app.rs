@@ -37,6 +37,7 @@ pub mod scheduled;
 pub mod settings;
 pub mod sign_in;
 pub mod terminal;
+pub mod thread_pulls;
 pub mod threads;
 mod trial;
 pub mod turns;
@@ -202,6 +203,7 @@ pub struct Main {
     pub issues: issues::State,
     pub pulls: pulls::State,
     pub issue_links: issue_links::State,
+    pub thread_pulls: thread_pulls::State,
     pub browser: browser::State,
     pub devices: devices::State,
     pub dictation: dictation::State,
@@ -616,6 +618,7 @@ impl Main {
             issues: issues::State::default(),
             pulls: pulls::State::default(),
             issue_links: issue_links::State::default(),
+            thread_pulls: thread_pulls::State::default(),
             browser: browser::State::default(),
             devices: devices::State::default(),
             dictation: dictation::State::default(),

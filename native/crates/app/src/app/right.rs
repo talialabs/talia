@@ -34,6 +34,8 @@ pub enum Surface {
     Browser(String),
     /// A phone, simulator or emulator. None: the list of them.
     Device(Option<DeviceTab>),
+    /// The pull requests the thread is linked to.
+    PullRequests,
 }
 
 impl Surface {
@@ -60,6 +62,7 @@ impl Surface {
                 format!("device:{}:{}", tab.target.host, tab.target.device)
             }
             Self::Issue { id, .. } => format!("issue:{id}"),
+            Self::PullRequests => "pull-requests".to_owned(),
         }
     }
 
@@ -76,6 +79,7 @@ impl Surface {
             Self::Device(None) => "Device".to_owned(),
             Self::Device(Some(tab)) => tab.name.clone(),
             Self::Issue { key, .. } => key.clone(),
+            Self::PullRequests => "Linked items".to_owned(),
         }
     }
 }

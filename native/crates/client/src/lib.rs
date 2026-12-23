@@ -54,6 +54,7 @@ pub mod store;
 mod term;
 pub mod terminal;
 pub mod thread;
+pub mod thread_pulls;
 pub mod threads;
 pub mod time;
 pub mod timeline;

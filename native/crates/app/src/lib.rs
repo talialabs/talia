@@ -94,6 +94,8 @@ mod tables;
 pub mod terminal_scenes;
 pub mod terminal_view;
 pub mod thread;
+mod thread_pulls_scenes;
+pub mod thread_pulls_view;
 mod threads_scenes;
 pub mod turns_scenes;
 mod usage_chart;
@@ -230,6 +232,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     });
     let mut menus = Vec::new();
     row_menu::view(app, main, dark, &mut menus);
+    thread_pulls_view::menus(app, main, dark, &mut menus);
     code_blocks_view::menu(app, main, dark, &mut menus);
     if details {
         issue_links_view::hover_card(app, main, dark, &mut menus);
@@ -277,6 +280,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             look, main,
         ))
         .children(issue_links_view::picker(app, main, dark))
+        .children(thread_pulls_view::dialog(app, main, dark))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
         .children(pages_view::overlay(app, main, dark, cx.window_size()))
         .children(menus)
