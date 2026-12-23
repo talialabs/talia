@@ -509,7 +509,7 @@ fn providers(look: &Look, main: &Main) -> El {
                     .min_w(0.0)
                     .gap(12.0)
                     .children(sign_in_view::account(look, main, &picked.instance))
-                    .child(detail(look, picked)),
+                    .child(detail(look, main, picked)),
             )
         }))
 }
@@ -533,7 +533,7 @@ pub(crate) fn switch(look: &Look, on: bool) -> El {
 }
 
 /// What the server says of one provider.
-fn detail(look: &Look, one: &Provider) -> El {
+fn detail(look: &Look, main: &Main, one: &Provider) -> El {
     let about = |title: &str, words: El| {
         col()
             .px(16.0)
@@ -554,6 +554,13 @@ fn detail(look: &Look, one: &Provider) -> El {
             text(version).font(SMALL).color(look.muted),
         ));
     }
+    rows.extend(crate::usage_view::access_setting(
+        look,
+        main,
+        &one.instance,
+        &one.driver,
+        &one.name,
+    ));
     col()
         .key("provider-detail")
         .gap(10.0)
