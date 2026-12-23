@@ -240,6 +240,23 @@ is enough to report a problem**; the times in the log are UTC.
   `talia tunnel setup --token-file <file> --address https://<host>` once. `talia tunnel status`
   says how it is, and `talia tunnel remove` ends it. talia needs a pairing link there too.
 
+## Downloads
+
+A release on GitHub holds talia for those who do not build it. A Linux file is unpacked with
+`tar -xzf <file>`; its folder's README says how to start it. With `SHA256SUMS` beside the file,
+`sha256sum -c SHA256SUMS --ignore-missing` checks it (on a Mac: `shasum -a 256 -c` in its place).
+
+## The Mac app
+
+The download `talia-mac-app-arm64.zip` is a window onto a talia server. It is not signed, unless the
+notes of its release say so. To open it the first time, in the folder with the zip:
+
+    ditto -x -k talia-mac-app-arm64.zip .
+    xattr -dr com.apple.quarantine talia-mac-app-arm64/talia.app
+    open talia-mac-app-arm64/talia.app
+
+If Safari has unpacked the zip already, leave out the first line.
+
 ## After an import
 
 The copy is of one moment. What either app does afterwards the other does not see, except
