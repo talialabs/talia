@@ -21,6 +21,8 @@ use talia_native_testing::{Home, PROJECT, Server};
 use crate::server::{now, until};
 use crate::{FRAME, enter, settle};
 
+mod review;
+
 fn open(runtime: &mut Runtime<App>, target: &str) {
     let target = target.to_owned();
     runtime.update(|app, tx| {

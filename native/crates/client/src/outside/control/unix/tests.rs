@@ -323,3 +323,52 @@ fn a_socket_put_in_a_gone_ones_place_is_not_replaced() {
     control.socket().close();
     assert!(address.socket.exists());
 }
+
+/// Review: callers that say nothing, or half of it, hold eight places for five seconds and no
+/// more; the rest is hung up on, and what is asked afterwards is heard.
+#[test]
+fn many_silent_callers_are_bounded_and_let_go() {
+    let folder = folder();
+    let address = in_folder(&folder);
+    let asked = serving(listen(address.clone()).expect("a socket"));
+    let silent: Vec<_> = (0..60)
+        .map(|n| send(&address, if n % 2 == 0 { "" } else { "{\"version\":1," }))
+        .collect();
+    std::thread::sleep(Duration::from_millis(500));
+    let hung_up = { silent.iter() }
+        .filter(|stream| {
+            stream.set_nonblocking(true).expect("set");
+            matches!((&mut &**stream).read(&mut [0; 8]), Ok(0))
+        })
+        .count();
+    assert_eq!(hung_up, 60 - CALLERS);
+    std::thread::sleep(REQUEST);
+    let caller = send(&address, &line(""));
+    asked.recv().expect("taken").1.done("p", "t");
+    assert!(reply(caller).contains("\"ok\":true"));
+}
+
+/// Review: a caller that ends its side after the line, as `nc -N` does, and as Node treats it.
+#[test]
+fn a_caller_that_closes_its_side_is_taken_for_gone() {
+    let folder = folder();
+    let address = in_folder(&folder);
+    let asked = serving(listen(address.clone()).expect("a socket"));
+    let caller = send(&address, &line(""));
+    let (_, answer) = asked.recv().expect("taken");
+    caller.shutdown(std::net::Shutdown::Write).expect("closed");
+    while !answer.gone() {
+        std::thread::yield_now();
+    }
+    assert_eq!(reply(caller), "");
+}
+
+/// Review: deep and odd JSON ends in an answer, not in a stack that overflows.
+#[test]
+fn json_that_never_ends_its_brackets_is_refused() {
+    let folder = folder();
+    let address = in_folder(&folder);
+    let _asked = serving(listen(address.clone()).expect("a socket"));
+    let deep = "[".repeat(60_000) + "\n";
+    assert!(reply(send(&address, &deep)).contains("not valid JSON"));
+}

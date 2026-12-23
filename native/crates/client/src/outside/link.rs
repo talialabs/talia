@@ -615,4 +615,63 @@ mod tests {
         assert_eq!(of("file:///pair#token=A"), None);
         assert_eq!(of("http://evil.example.test/pair"), None);
     }
+
+    /// Review: spellings that could make a question or the pairing screen name another place.
+    #[test]
+    fn no_spelling_hides_where_a_link_leads() {
+        let web = |text: &str| match link(text, &[]) {
+            Ok(Link::Web(address)) => Some((host_of(&address), address)),
+            _ => None,
+        };
+        for (text, host) in [
+            (
+                "https://good.example.test@evil.example.test/",
+                "evil.example.test",
+            ),
+            (
+                "https://good.example.test%2F@evil.example.test/",
+                "evil.example.test",
+            ),
+            (
+                "https://good.example.test\\@evil.example.test/",
+                "good.example.test",
+            ),
+            ("https://EVIL.example.test/", "evil.example.test"),
+            (
+                "https://g\u{43E}\u{43E}d.example.test/",
+                "xn--gd-fmca.example.test",
+            ),
+            ("http://2130706433/", "127.0.0.1"),
+            ("http:evil.example.test", "evil.example.test"),
+        ] {
+            let read = web(text).unwrap_or_else(|| panic!("{text}"));
+            assert_eq!(read.0, host, "{text}");
+            assert!(read.1.is_ascii(), "{text}");
+        }
+        // Right-to-left marks and invisible letters are written out or refused.
+        let (_, said) = web("https://evil.example.test/\u{202E}gnp.exe").expect("a page");
+        assert!(said.contains("%E2%80%AE"), "{said}");
+        for text in [
+            "https://a\u{0}b/",
+            "talia://pair?pairingUrl=http%3A%2F%2Fa%0Ab%2F%23token%3DA",
+        ] {
+            assert!(link(text, &[]).is_err(), "{text}");
+        }
+        // The first of two counts, for what is shown and for what is used.
+        let two = "talia://pair?pairingUrl=http%3A%2F%2Fa.test%2F%23token%3DA&pairingUrl=http%3A%2F%2Fb.test%2F%23token%3DB";
+        assert!(
+            matches!(link(two, &[]), Ok(Link::Pairing { origin, .. }) if origin == "http://a.test")
+        );
+        assert!(matches!(
+            link("TALIA://new?prompt=a", &[]),
+            Ok(Link::New(_))
+        ));
+        assert!(
+            link(
+                &format!("talia://new?prompt={}", "a".repeat(LONGEST_LINK)),
+                &[]
+            )
+            .is_err()
+        );
+    }
 }
