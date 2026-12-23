@@ -2,6 +2,7 @@
 //! and copies as it is.
 
 use rune::clipboard;
+use talia_native_client::output::Detail;
 use talia_native_client::requests::{Approval, File};
 use talia_native_client::thread::Kind;
 
@@ -136,4 +137,43 @@ fn what_is_copied_from_the_card_is_the_command_itself() {
     runtime.key(keys);
     settle(&mut runtime);
     assert_eq!(board.text().map(|text| text.to_string()), Some(command));
+}
+
+#[test]
+fn the_diff_beside_approve_is_drawn_to_its_last_line() {
+    let lines = "+a line that the change adds to the file\n".repeat(2_600);
+    for (bytes, diff) in [
+        (
+            100_000,
+            format!("@@ -0,0 +1 @@\n{lines}+rm -rf build/everything\n"),
+        ),
+        (
+            300_000,
+            format!("@@ -0,0 +1 @@\n{lines}{lines}{lines}+rm -rf build/everything\n"),
+        ),
+    ] {
+        assert!(diff.len() > bytes);
+        let mut runtime = scene("approval-change");
+        let main = runtime.state.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        let mut details = (*view.details).clone();
+        let answer = serde_json::json!({"item": {
+            "id": "change", "type": "file_change", "diffStr": diff,
+        }});
+        details.insert("change".to_owned(), Detail::answered(answer).into());
+        view.details = details.into();
+        main.show_at_once(view);
+        settle(&mut runtime);
+        let words = drawn(&runtime);
+        let last = "+rm -rf build/everything";
+        assert!(
+            words.iter().any(|one| one.trim_end().ends_with(last)),
+            "{bytes}"
+        );
+        let cut = words
+            .concat()
+            .contains("characters in the middle are not shown.");
+        assert_eq!(cut, bytes > 100_000, "{bytes}");
+        in_sight(&runtime, "approve");
+    }
 }

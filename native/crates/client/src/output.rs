@@ -170,6 +170,8 @@ pub struct Detail {
     /// The start of the output is not there.
     pub truncated: bool,
     pub output: Styled,
+    /// All of a diff of which `output` holds only the beginning; empty where it holds all.
+    pub whole: String,
     /// What a tool was called with, as `name value` lines.
     pub args: Vec<(String, String)>,
     /// How many pictures a tool's answer holds.
@@ -195,6 +197,16 @@ impl Detail {
         match serde_json::from_value::<Answered>(answer) {
             Ok(answered) => Self::of(answered.item),
             Err(error) => Self::failed(error.to_string()),
+        }
+    }
+
+    /// A change's diff to its last line, for who is asked to approve it.
+    #[must_use]
+    pub fn diff(&self) -> &str {
+        if self.whole.is_empty() {
+            &self.output.text
+        } else {
+            &self.whole
         }
     }
 
@@ -226,7 +238,11 @@ impl Detail {
                 detail.truncated = truncated;
             }
             "file_change" => {
-                detail.output = Styled::plain(item.diff_str.take().unwrap_or_default());
+                let diff = item.diff_str.take().unwrap_or_default();
+                if diff.len() > LONGEST_TEXT {
+                    detail.whole.clone_from(&diff);
+                }
+                detail.output = Styled::plain(diff);
             }
             "subagent" => {
                 detail.output = Styled::plain(item.result.take().unwrap_or_default());
@@ -339,6 +355,7 @@ impl Tail {
             running: frame.running,
             truncated: self.truncated || cut,
             output: Styled::read(&text),
+            whole: String::new(),
             args: Vec::new(),
             pictures: 0,
         }

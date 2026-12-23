@@ -122,6 +122,18 @@ fn copied(copies: &[Copy], selection: &TextSelection) -> String {
     words.collect::<Vec<_>>().join("\n")
 }
 
+/// A text that a person approves, all of it: what a screen would not draw by its name, and
+/// copied as the characters themselves.
+pub(crate) fn exact(look: &Look, words: &str) -> El {
+    let parts = approval_text::whole(words);
+    let drawn = marked(look, &parts);
+    let words = words.to_owned();
+    drawn.selection_copy(move |selection| {
+        let one = selection.texts().iter().find(|one| one.is_selected())?;
+        Some(approval_text::source(&words, &parts, one.range()).to_owned())
+    })
+}
+
 /// Words with what a screen would not draw by its name, the names marked.
 fn marked(look: &Look, parts: &[Part]) -> El {
     let mut words = String::new();
@@ -201,7 +213,8 @@ fn boxes(
     };
     let note = |words: String| row().child(text(words).font(TINY).color(look.waiting).wrap());
     let head = one(key.to_owned(), parts, false);
-    let column = col().gap(4.0).min_w(0.0).child(head);
+    let column = col().key(format!("{key}-column")).gap(4.0).min_w(0.0);
+    let column = column.child(head);
     if hidden == 0 {
         let more = past.then(|| note("Scroll to read all of it.".to_owned()));
         return column.children(more);
@@ -216,7 +229,9 @@ fn boxes(
 /// What is asked for: the command, the files, or the words of the request.
 fn well(approval: &Approval, shown: &Shown, copies: &mut Vec<Copy>) -> El {
     let look = shown.look;
-    let well = col().radius(8.0).fill(look.code);
+    // Keyed all the way down to the boxes: files that come later must not move them.
+    let well = col().key("approval-well").radius(8.0).fill(look.code);
+    let held = || col().key("approval-asked");
     if approval.files.is_empty() {
         let words = if approval.prompt.is_empty() {
             approval.title()
@@ -230,7 +245,7 @@ fn well(approval: &Approval, shown: &Shown, copies: &mut Vec<Copy>) -> El {
         };
         let label = Some(approval.detail_label());
         let words = boxes(look, "approval-words", words, label, style, copies);
-        return well.px(12.0).py(10.0).child(words);
+        return well.child(held().px(12.0).py(10.0).child(words));
     }
     let detail = (!approval.prompt.is_empty()).then(|| {
         let style = |words: El| words.font(SMALL).color(look.muted);
@@ -242,7 +257,7 @@ fn well(approval: &Approval, shown: &Shown, copies: &mut Vec<Copy>) -> El {
             style,
             copies,
         );
-        col().px(10.0).pt(8.0).child(words)
+        held().px(10.0).pt(8.0).child(words)
     });
     let files = col()
         .key("files")
@@ -322,16 +337,8 @@ fn diffs(approval: &Approval, shown: &Shown, copies: &mut Vec<Copy>) -> El {
             seen.push(&file.item);
             let detail = shown.aside.details.get(index).and_then(Option::as_deref);
             let body = match detail {
-                Some(Detail { output, .. }) if !output.text.is_empty() => {
-                    let key = format!("approval-diff-{index}");
-                    let parts = approval_text::whole(&output.text);
-                    let drawn: String = parts.iter().map(|part| part.text.as_str()).collect();
-                    copies.push(Copy {
-                        key: key.clone(),
-                        words: output.text.clone(),
-                        parts,
-                    });
-                    diff(look, &drawn).key(key)
+                Some(detail) if !detail.diff().is_empty() => {
+                    changes(look, index, detail.diff(), copies)
                 }
                 detail => {
                     let words = match detail.map(|detail| &detail.fetch) {
@@ -361,6 +368,36 @@ fn diffs(approval: &Approval, shown: &Shown, copies: &mut Vec<Copy>) -> El {
         .padding(10.0)
         .gap(8.0)
         .children(parts)
+}
+
+/// One file's diff: all of it, or of a very long one its beginning and its end.
+fn changes(look: &Look, index: usize, words: &str, copies: &mut Vec<Copy>) -> El {
+    let Text {
+        parts,
+        tail,
+        hidden,
+        ..
+    } = approval_text::parts(words);
+    let mut one = |key: String, parts: Vec<Part>| {
+        let drawn: String = parts.iter().map(|part| part.text.as_str()).collect();
+        copies.push(Copy {
+            key: key.clone(),
+            words: words.to_owned(),
+            parts,
+        });
+        diff(look, &drawn).key(key)
+    };
+    let head = one(format!("approval-diff-{index}"), parts);
+    if hidden == 0 {
+        return head;
+    }
+    let between = approval_text::hidden_words(hidden);
+    let end = one(format!("approval-diff-{index}-end"), tail);
+    col()
+        .gap(4.0)
+        .child(head)
+        .child(text(between).font(TINY).color(look.waiting).wrap())
+        .child(end)
 }
 
 /// Added lines green, removed ones red.
