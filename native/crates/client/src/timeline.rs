@@ -4,7 +4,7 @@
 mod times;
 pub mod turn_fold;
 
-pub use times::{Stamp, Stamps};
+pub use times::{Stamp, Stamps, Superseded};
 
 use std::collections::HashSet;
 use std::sync::Arc;

@@ -7,6 +7,8 @@ use std::sync::{Arc, LazyLock};
 
 use regex::Regex;
 
+mod attempts;
+
 use super::times::{Stamps, stamp};
 use super::{Calls, Row, edited, shown_state};
 use crate::changes;
@@ -160,7 +162,10 @@ pub(super) fn window(
             before_prompt = taken.len();
             continue;
         }
-        if !runs.contains(&item.run) || replies.contains(item.id.as_str()) {
+        if !runs.contains(&item.run)
+            || replies.contains(item.id.as_str())
+            || stamp(&thread.stamps, &item).attempt.is_some()
+        {
             continue;
         }
         let takes = match &item.kind {
@@ -203,10 +208,13 @@ pub(super) fn window(
     // Its line stands under the last word sent in, else at the head of the turn.
     let at = { rows.iter() }
         .rposition(|row| {
-            item_of(row).is_some_and(|item| {
-                let id = item.id.as_str();
-                begins.contains(id) || mid.contains(id)
-            })
+            matches!(row, Row::Fold { key, .. } if key.starts_with(attempts::KEY))
+                || item_of(row).is_some_and(|item| {
+                    let id = item.id.as_str();
+                    begins.contains(id)
+                        || mid.contains(id)
+                        || stamp(&thread.stamps, &item).attempt.is_some()
+                })
         })
         .map_or(0, |at| at + 1);
 
@@ -950,6 +958,7 @@ pub(super) fn rows(
         order.extend(moved.remove(&at).into_iter().flatten());
         order.push(at);
     }
+    let replaced = attempts::folds(thread, shown, (&kept, &live), open, asking);
     for at in order {
         if let Some(fold) = lines.get(&at) {
             rows.push(Row::Fold {
@@ -961,6 +970,12 @@ pub(super) fn rows(
             });
         }
         if collapsed.contains(&at) {
+            continue;
+        }
+        if let Some(line) = replaced.lines.get(&at) {
+            rows.push(line.clone());
+        }
+        if replaced.shut.contains(&at) {
             continue;
         }
         // What a retry sends again is above already, under the failed run.

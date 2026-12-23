@@ -667,6 +667,7 @@ pub struct Attempt {
     pub run_id: String,
     pub root_node_id: String,
     pub status: String,
+    pub completed_at: Option<String>,
 }
 
 /// Any item of a turn. Upstream has a type for each kind; they share the fields up to

@@ -11,7 +11,14 @@ use crate::time::{Millis, optional};
 use crate::wire::TurnItem;
 
 /// The times of one item as the web app's timeline has them.
-#[derive(Clone, Copy, Debug, Default)]
+/// An attempt that a later one of the same run replaced.
+#[derive(Debug)]
+pub struct Superseded {
+    pub id: String,
+    pub ended: Option<Millis>,
+}
+
+#[derive(Clone, Debug, Default)]
 pub struct Stamp {
     /// `startedAt`, else `updatedAt`.
     pub(super) created: Option<Millis>,
@@ -21,6 +28,8 @@ pub struct Stamp {
     pub(super) end: Option<Millis>,
     /// A message sent into a running turn.
     pub steer: bool,
+    /// The superseded attempt it was made in.
+    pub attempt: Option<Arc<Superseded>>,
 }
 
 /// By the id of the item.
@@ -44,17 +53,22 @@ impl Stamp {
                 item.input_intent.as_deref(),
                 Some("steer" | "promoted_queued_to_steer")
             ),
+            attempt: None,
         }
     }
 }
 
 pub(super) fn stamp(stamps: &Stamps, item: &Item) -> Stamp {
-    stamps.get(item.id.as_str()).copied().unwrap_or(Stamp {
-        created: item.started.or(item.completed),
-        updated: item.completed.or(item.started),
-        end: item.completed.or(item.started),
-        steer: false,
-    })
+    stamps
+        .get(item.id.as_str())
+        .cloned()
+        .unwrap_or_else(|| Stamp {
+            created: item.started.or(item.completed),
+            updated: item.completed.or(item.started),
+            end: item.completed.or(item.started),
+            steer: false,
+            attempt: None,
+        })
 }
 
 #[derive(Default)]
