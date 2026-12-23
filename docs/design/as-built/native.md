@@ -244,11 +244,16 @@ task).
   line, the lineage card, the background tray) comes up beside the thread, as
   a tab of its panel (`Main::open_related`); with Cmd or Ctrl down, by a middle
   press on the subagent's row, or by "Open in main view" in the tab, in its
-  place. A subagent's tab (`forks_view/side/agent.rs`) has its state, elapsed
-  time, "Stop subagent" and message field, or for one of the agent's own
-  program the read-only bar. Missing: the setting "Open subagents and side chats
-  in" (the panel is its default), "Back to subagents" (there is no subagents
-  panel), and stopping a provider's own subagent or a whole workflow there.
+  place. "Open subagents and side chats in" (Settings, Chat) set to "Main
+  view" turns a click and the key round. A subagent's tab
+  (`forks_view/side/agent.rs`) has its state, elapsed time, message field or,
+  for one of the agent's own program, the read-only bar, and a stop: "Stop
+  entire workflow" for a running workflow of Claude's, else "Stop subagent"
+  where one can be stopped by itself (`resolveSubagentStopTarget`). Missing:
+  "Back to subagents" (there is no subagents panel). The stop of a provider's
+  own subagent or workflow was not tried against a real agent.
+- A workspace's usage limit offers "Copy request for admin" under the
+  conversation (`banners_view.rs`).
 
 ## Threads in the list
 
