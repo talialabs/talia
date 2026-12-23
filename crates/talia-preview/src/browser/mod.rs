@@ -151,6 +151,8 @@ const SERVER_TAB_LIMIT: usize = 32;
 /// An agent's tab that nobody watches is closed this long after its last use.
 const AGENT_TAB_IDLE_MS: i64 = 30 * 60_000;
 const IDLE_SWEEP: Duration = Duration::from_secs(60);
+/// How long a tab a person holds out of sight lives with nobody watching it.
+const PRIVATE_TAB_IDLE_MS: i64 = 5 * 60_000;
 /// How far up a chain of windows that are no tabs a download looks.
 const OPENERS_FOLLOWED: usize = 8;
 
@@ -300,7 +302,7 @@ impl ServerBrowser {
         });
     }
 
-    /// Closes idle agent tabs, every minute, until the server stops.
+    /// Closes idle tabs, every minute, until the server stops.
     fn sweep(&self) {
         let (server, clock) = (self.me.clone(), Arc::clone(&self.clock));
         tokio::spawn(async move {
@@ -317,17 +319,29 @@ impl ServerBrowser {
         });
     }
 
-    /// Closes the agents' tabs that nobody watches and that were last used
-    /// too long before `now`.
+    /// Closes the agents' tabs, and those a person holds out of sight, that
+    /// nobody watches and that were last used too long before `now`.
     pub async fn close_idle(&self, now: i64) {
         let idle: Vec<Key> = self
             .tabs()
             .iter()
             .filter(|(_, slot)| {
                 slot.tab.get().is_some_and(|(tab, _)| {
-                    tab.control.agent_id().is_some()
-                        && tab.viewers().is_empty()
-                        && tab.used_at() < now - AGENT_TAB_IDLE_MS
+                    let limit = if tab.private() {
+                        PRIVATE_TAB_IDLE_MS
+                    } else if tab.control.agent_id().is_some() {
+                        AGENT_TAB_IDLE_MS
+                    } else {
+                        return false;
+                    };
+                    if !tab.viewers().is_empty() {
+                        // Its time runs from when it was last watched.
+                        if tab.private() {
+                            tab.mark_used();
+                        }
+                        return false;
+                    }
+                    tab.used_at() < now - limit
                 })
             })
             .map(|(key, _)| key.clone())
@@ -890,8 +904,10 @@ impl ServerBrowser {
         ) else {
             return;
         };
+        // A page held out of sight opens nothing: a tab of it would be listed,
+        // and live on after it.
         let opener = self.tab_of(&browser, opener);
-        let Some((opener, home)) = opener else {
+        let Some((opener, home)) = opener.filter(|(opener, _)| !opener.private()) else {
             Self::close_target(&browser, target).await;
             return;
         };

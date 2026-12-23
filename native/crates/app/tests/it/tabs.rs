@@ -250,7 +250,7 @@ fn a_thread_that_is_gone_from_the_list_takes_its_tab_along() {
 }
 
 #[test]
-fn a_side_chat_opens_in_its_threads_panel_and_never_as_a_tab() {
+fn a_side_chat_opens_beside_its_thread_and_never_as_a_thread_of_its_own() {
     let mut runtime = scene("tools");
     runtime.update(|app, _| {
         let main = app.main_mut().unwrap();
@@ -276,16 +276,16 @@ fn a_side_chat_opens_in_its_threads_panel_and_never_as_a_tab() {
     );
     runtime.update(|app, _| app.main_mut().unwrap().open_in_tab("t4"));
     settle(&mut runtime);
+    assert_eq!(tabs(&runtime), [format!("[{}]", title(&runtime, "t4"))]);
+    let side = Surface::Side("t4".to_owned());
+    assert_eq!(main_of(&runtime).surface(), Some(&side));
+    // It closes first, then the thread's tab.
+    press(&mut runtime, 'w', false);
+    assert_eq!(main_of(&runtime).surface(), None);
     assert_eq!(
         tabs(&runtime),
         [format!("[{}]", titles[0]), titles[1].clone()]
     );
-    let side = Surface::Side("t4".to_owned());
-    assert_eq!(main_of(&runtime).surface(), Some(&side));
-    // The panel's tab closes first, then the thread's.
-    press(&mut runtime, 'w', false);
-    assert_eq!(main_of(&runtime).surface(), None);
-    assert_eq!(tabs(&runtime).len(), 2);
     press(&mut runtime, 'w', false);
     assert_eq!(tabs(&runtime), [format!("[{}]", titles[1])]);
 }

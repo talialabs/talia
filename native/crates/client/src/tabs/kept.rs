@@ -1,7 +1,7 @@
 //! What this device keeps of its tabs over a restart: what is open, what was closed last, and what
 //! was put away with its thread.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 
 use serde_json::{Map, Value, json};
@@ -46,6 +46,10 @@ impl ClosedTabs {
         Some(self.0.remove(index))
     }
 
+    pub fn contents(&self) -> impl Iterator<Item = &Content> {
+        self.0.iter().map(|one| &one.content)
+    }
+
     fn json(&self) -> Value {
         let one = |one: &Closed| json!({"content": one.content.json(), "paneId": one.pane, "index": one.index});
         self.0.iter().map(one).collect()
@@ -64,34 +68,66 @@ impl ClosedTabs {
     }
 }
 
-/// What stood beside threads that are not shown now (`hiddenCompanionsByThreadKey`).
+/// What stood beside threads that are not shown now (`hiddenCompanionsByThreadKey`), and what is
+/// known of the surfaces besides their ids.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PutAway {
     /// The surfaces of each thread, by their ids.
     pub hidden: BTreeMap<String, Vec<String>>,
+    /// Those of them that were in front.
+    pub fronts: BTreeMap<String, Vec<String>>,
+    /// The threads whose side pane the user has closed: it does not come back with the thread.
+    pub folded: BTreeSet<String>,
     /// The share of a terminal under its conversation, as the user left it (`companionShares`).
     pub share: Option<f64>,
+    /// And that of what stands beside it.
+    pub panel_share: Option<f64>,
+    /// The file of each thread that the next one opened from the tree takes the place of.
+    pub previews: BTreeMap<String, String>,
+    /// What a surface's id does not say, such as a device's name.
+    pub names: BTreeMap<String, Value>,
 }
 
 impl PutAway {
     fn json(&self) -> Value {
-        let hidden = self.hidden.iter();
-        let hidden: Map<_, _> = hidden.map(|(id, all)| (id.clone(), json!(all))).collect();
-        json!({"hidden": hidden, "terminalShare": self.share})
+        let lists = |of: &BTreeMap<String, Vec<String>>| -> Value {
+            let lists = of.iter().map(|(id, all)| (id.clone(), json!(all)));
+            Value::Object(lists.collect())
+        };
+        json!({
+            "hidden": lists(&self.hidden), "fronts": lists(&self.fronts), "folded": self.folded,
+            "terminalShare": self.share, "panelShare": self.panel_share,
+            "previews": self.previews, "names": self.names,
+        })
     }
 
     fn read(value: &Value) -> Self {
-        let words = |list: &Value| -> Vec<String> {
+        fn by_name<T: FromIterator<(String, V)>, V>(
+            value: &Value,
+            read: impl Fn(&Value) -> Option<V>,
+        ) -> T {
+            let all = value.as_object().into_iter().flatten();
+            all.filter_map(|(id, one)| Some((id.clone(), read(one)?)))
+                .collect()
+        }
+        fn words<T: FromIterator<String>>(list: &Value) -> T {
             let list = list.as_array().into_iter().flatten();
             { list.filter_map(Value::as_str) }
                 .map(str::to_owned)
                 .collect()
+        }
+        let share = |of: &str| {
+            let share = value[of].as_f64();
+            share.filter(|share| (0.0..1.0).contains(share))
         };
-        let hidden = value["hidden"].as_object().into_iter().flatten();
-        let share = value["terminalShare"].as_f64();
         Self {
-            hidden: hidden.map(|(id, list)| (id.clone(), words(list))).collect(),
-            share: share.filter(|share| (0.0..1.0).contains(share)),
+            hidden: by_name(&value["hidden"], |list| Some(words(list))),
+            fronts: by_name(&value["fronts"], |list| Some(words(list))),
+            folded: words(&value["folded"]),
+            share: share("terminalShare"),
+            panel_share: share("panelShare"),
+            previews: by_name(&value["previews"], |one| one.as_str().map(str::to_owned)),
+            names: by_name(&value["names"], |one| Some(one.clone())),
         }
     }
 }
@@ -172,7 +208,12 @@ mod tests {
         gone.remember(closed("c"));
         let beside = PutAway {
             hidden: BTreeMap::from([("a".to_owned(), vec!["terminal:term-1".to_owned()])]),
+            fronts: BTreeMap::from([("a".to_owned(), vec!["diff".to_owned()])]),
+            folded: BTreeSet::from(["a".to_owned()]),
             share: Some(0.4),
+            panel_share: Some(0.3),
+            previews: BTreeMap::from([("a".to_owned(), "file:a.md".to_owned())]),
+            names: BTreeMap::from([("issue:1".to_owned(), json!({"key": "T-1"}))]),
         };
         store.keep_tabs("here", &layout, &gone, &beside).unwrap();
         // Another server's are its own.

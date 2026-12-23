@@ -99,8 +99,9 @@ impl Main {
     pub fn takes_drawing(&self) -> bool {
         self.thread_id().is_some()
             && self.new_draft().is_none()
-            && self.editing_queued().is_none()
-            && self.asking.is_none()
+            && self.with_pane(self.talk_pane(), |main| {
+                main.editing_queued().is_none() && main.asking.is_none()
+            }) == Some(true)
     }
 
     /// Takes the page as it looks, to draw on it.
@@ -189,6 +190,9 @@ impl Main {
         if !self.takes_drawing() || !self.page_drawing(tab).is_some_and(Sheet::filled) {
             return false;
         }
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return false;
+        };
         if !self.room_for_one() {
             return false;
         }
@@ -220,15 +224,17 @@ impl Main {
             return false;
         };
         let record = browser_draw::record(&annotation);
-        let words = self.draft_words();
-        let words = words.trim_end();
         let link = browser_draw::link(&record);
-        let words = if words.is_empty() {
-            format!("{link} ")
-        } else {
-            format!("{words} {link} ")
-        };
-        self.set_draft_words(&words);
+        self.in_message_of(&thread, |main| {
+            let words = main.draft_words();
+            let words = words.trim_end();
+            let words = if words.is_empty() {
+                format!("{link} ")
+            } else {
+                format!("{words} {link} ")
+            };
+            main.set_draft_words(&words);
+        });
         // Kept with the other records of what words link to: it goes with them and with the draft.
         self.keep_records(vec![record]);
         self.attach(picture);
@@ -238,8 +244,16 @@ impl Main {
 
     /// "Send": the drawing goes into the message and the message goes.
     pub fn send_drawing(&mut self, tab: &str, tx: &mut Tx) {
-        if self.add_drawing(tab) {
-            self.send(tx);
+        let thread = self.thread_id().map(str::to_owned);
+        let Some(thread) = thread.filter(|_| self.add_drawing(tab)) else {
+            return;
+        };
+        // A message goes from its conversation, which comes back where the page has its place.
+        if self.pane_of(&thread).is_none() {
+            self.open_thread(&thread);
+        }
+        if let Some(pane) = self.pane_of(&thread) {
+            self.in_pane(pane, |main| main.send(tx));
         }
     }
 }

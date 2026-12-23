@@ -2,7 +2,7 @@
 
 use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::json;
-use talia_native::app::App;
+use talia_native::app::{App, Main};
 use talia_native::{SIZE, host_with};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::thread::Kind;
@@ -12,7 +12,7 @@ use talia_native_testing::{Home, Server};
 
 use crate::server::{now, until};
 use crate::window::{actions, main_of};
-use crate::{FRAME, enter, scene, settle};
+use crate::{FRAME, beside, enter, scene, settle};
 
 const ASIDE: &str = "thread-aside";
 
@@ -121,7 +121,7 @@ fn a_side_chat_is_read_and_written_beside_its_thread_on_the_real_server() {
     until(&mut runtime, "the turn to go on", |runtime| {
         runtime.find("approve").is_none() && !main_of(runtime).side_running(ASIDE)
     });
-    assert_eq!(main_of(&runtime).notice, None);
+    assert_eq!(beside::notice(&runtime), None);
 
     // A link to it, such as a row or a search's find, opens it beside its thread.
     runtime.update(|app, _| {
@@ -136,12 +136,12 @@ fn a_side_chat_is_read_and_written_beside_its_thread_on_the_real_server() {
     // Its result goes back with the thread's next message, and the agent is told where to look.
     runtime.click("add-to-chat");
     settle(&mut runtime);
-    let words = main_of(&runtime).draft_words();
+    let words = beside::talk(&runtime, Main::draft_words);
     assert!(words.contains("](t3-context://v1/thread/"), "{words}");
     // A chip is there once, however often it is added.
     runtime.click("add-to-chat");
     settle(&mut runtime);
-    assert_eq!(main_of(&runtime).draft_words(), words);
+    assert_eq!(beside::talk(&runtime, Main::draft_words), words);
     runtime.click("message");
     runtime.key(KeyEvent::from(Key::Enter));
     until(&mut runtime, "an answer to it", |runtime| {
@@ -156,7 +156,7 @@ fn a_side_chat_is_read_and_written_beside_its_thread_on_the_real_server() {
         .next_back()
         .expect("an answer");
     assert!(heard.contains(ASIDE), "{heard}");
-    assert_eq!(main_of(&runtime).notice, None);
+    assert_eq!(beside::notice(&runtime), None);
     settle(&mut runtime);
     let elements = runtime.elements();
     assert!(
@@ -167,7 +167,8 @@ fn a_side_chat_is_read_and_written_beside_its_thread_on_the_real_server() {
     );
 
     // Closing its tab puts it away.
-    runtime.click(&format!("tab:side:{ASIDE}/close"));
+    let tab = beside::tab(&runtime, &format!("side:{ASIDE}")).expect("its tab");
+    runtime.click(&format!("{tab}/tab/close"));
     settle(&mut runtime);
     assert!(runtime.find(&field).is_none());
     drop(runtime);
@@ -203,12 +204,10 @@ fn a_side_chat_is_made_from_the_menu_and_from_a_selection_on_the_real_server() {
         |runtime| runtime.find("fork-answer").is_some(),
     );
 
-    // From the panel's list of what can be opened.
-    runtime.update(|app, _| app.main_mut().expect("the main screen").toggle_panel());
-    until(&mut runtime, "what can be opened", |runtime| {
-        runtime.find("open:side:").is_some()
-    });
-    runtime.click("open:side:");
+    // From a new tab.
+    settle(&mut runtime);
+    beside::new_tab(&mut runtime);
+    runtime.click("open:s");
     until(&mut runtime, "the side chat", |runtime| {
         main_of(runtime).side_chats().len() == 1 && main_of(runtime).surface().is_some()
     });
@@ -219,9 +218,11 @@ fn a_side_chat_is_made_from_the_menu_and_from_a_selection_on_the_real_server() {
         let chat = main_of(runtime).side_chat(&made);
         chat.is_some_and(|chat| chat.rows.iter().any(|row| matches!(row, Row::Answer(_))))
     });
-    assert_eq!(main_of(&runtime).notice, None);
+    assert_eq!(beside::notice(&runtime), None);
 
     // Of a selection, with the quote waiting in its field.
+    runtime.update(|app, _| app.main_mut().expect("main").open_thread("one"));
+    settle(&mut runtime);
     let answer = (main_of(&runtime).thread().expect("the thread").items.iter())
         .find(|item| matches!(item.kind, Kind::Assistant { .. }))
         .map(|item| format!("text:{}", item.id))
@@ -247,7 +248,7 @@ fn a_side_chat_is_made_from_the_menu_and_from_a_selection_on_the_real_server() {
         .side_chat(&second)
         .map(|chat| chat.field.text.clone());
     assert!(quoted.is_some_and(|words| !words.trim().is_empty()));
-    assert_eq!(main_of(&runtime).draft_words(), "");
+    assert_eq!(beside::talk(&runtime, Main::draft_words), "");
     drop(runtime);
     tokio.block_on(server.kill());
 }
@@ -280,18 +281,12 @@ fn set_up(tokio: &tokio::runtime::Runtime, home: &Home) -> (Runtime<App>, Server
     (runtime, server)
 }
 
-/// Makes a side chat from the panel's list, and gives its id.
+/// Makes a side chat from a new tab beside the thread, and gives its id.
 fn make(runtime: &mut Runtime<App>) -> String {
     let before = side_ids(runtime);
-    if main_of(runtime).surface().is_none() {
-        runtime.update(|app, _| app.main_mut().expect("the main screen").toggle_panel());
-    } else {
-        runtime.click("add-surface");
-    }
-    until(runtime, "what can be opened", |runtime| {
-        runtime.find("open:side:").is_some()
-    });
-    runtime.click("open:side:");
+    settle(runtime);
+    beside::new_tab(runtime);
+    runtime.click("open:s");
     until(runtime, "the side chat", |runtime| {
         side_ids(runtime).len() > before.len()
     });
@@ -347,7 +342,7 @@ fn a_side_chat_asks_shows_its_steps_and_is_deleted_on_the_real_server() {
         last(runtime) == r#"They said: {"Which colour?":"Blue"}"# && idle(runtime)
     });
     assert!(runtime.find("side-question").is_none());
-    assert_eq!(main_of(&runtime).draft_words(), "");
+    assert_eq!(beside::talk(&runtime, Main::draft_words), "");
 
     // A step opens with what it printed.
     settle(&mut runtime);
@@ -388,7 +383,8 @@ fn a_side_chat_asks_shows_its_steps_and_is_deleted_on_the_real_server() {
 
     // It was written to, so it stays when its tab goes. An unused one goes with its tab.
     let unused = make(&mut runtime);
-    runtime.click(&format!("tab:side:{unused}/close"));
+    let cross = beside::cross(&runtime, &format!("side:{unused}"));
+    runtime.click(&cross);
     until(&mut runtime, "the unused one gone", |runtime| {
         side_ids(runtime) == std::slice::from_ref(&made)
     });
@@ -406,7 +402,7 @@ fn a_side_chat_asks_shows_its_steps_and_is_deleted_on_the_real_server() {
     until(&mut runtime, "it gone", |runtime| {
         side_ids(runtime).is_empty() && runtime.find(&field).is_none()
     });
-    assert_eq!(main_of(&runtime).notice, None);
+    assert_eq!(beside::notice(&runtime), None);
     drop(runtime);
     tokio.block_on(server.kill());
 }
@@ -474,7 +470,7 @@ fn a_side_chat_the_list_never_got_does_not_bar_the_next_one() {
     });
     settle(&mut runtime);
     assert_eq!(
-        main_of(&runtime).notice.as_deref(),
+        beside::notice(&runtime).as_deref(),
         Some("It is not known whether the side chat was started. The connection broke.")
     );
     new(&mut runtime);
@@ -516,7 +512,7 @@ fn an_archived_fork_is_still_in_the_lineage_on_the_real_server() {
     // `/fork` with nothing to fork from says so and keeps the words.
     type_then_enter(&mut runtime, "/fork");
     assert_eq!(
-        main_of(&runtime).notice.as_deref(),
+        beside::notice(&runtime).as_deref(),
         Some("Cannot fork from the last response.")
     );
     for _ in 0.."/fork".len() {

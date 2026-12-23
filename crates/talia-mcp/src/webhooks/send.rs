@@ -1,7 +1,7 @@
 //! One POST to a webhook: signed as Standard Webhooks sign, to an address the
 //! guard admits, following no redirect, within [`REQUEST_TIMEOUT`], and what
 //! became of it. Nothing the endpoint says is kept, but for the answer to a
-//! challenge; nothing here is logged but that TLS could not be set up.
+//! challenge; nothing here is logged.
 
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -93,7 +93,7 @@ pub(crate) struct Post<'a> {
 pub(crate) struct Sender {
     pub guard: Guard,
     /// Made when first needed.
-    client: OnceLock<Option<Client>>,
+    client: OnceLock<Client>,
 }
 
 impl Sender {
@@ -104,14 +104,15 @@ impl Sender {
         }
     }
 
-    fn client(&self) -> Option<&Client> {
-        let connect = || {
-            let tls = talia_tls::client_config()
-                .map_err(|error| tracing::warn!(%error, "no TLS for webhooks"))
-                .ok()?;
-            Some(talia_net::direct_client(tls, self.guard.checked_lookup()))
-        };
-        self.client.get_or_init(connect).as_ref()
+    /// It must look names up with the guard: a name may answer differently
+    /// from when it was checked.
+    fn client(&self) -> &Client {
+        self.client.get_or_init(|| {
+            // A receiver the operator allows may speak plain HTTP on a machine
+            // without certificates.
+            let tls = talia_tls::client_config_or_none();
+            talia_net::direct_client(tls, self.guard.checked_lookup())
+        })
     }
 
     /// One attempt. `keys` gives what signs it at the time it is made.
@@ -135,13 +136,13 @@ impl Sender {
             .header("content-type", "application/json")
             .header("connection", "close")
             .body(Full::new(Bytes::from(post.body.to_owned())));
-        let (Ok(request), Some(client)) = (request, self.client()) else {
+        let Ok(request) = request else {
             return unreachable(Category::ConnectionRefused);
         };
         let exchanged = timeout(
             &**clock,
             REQUEST_TIMEOUT,
-            exchange(client, request, post.read),
+            exchange(self.client(), request, post.read),
         );
         exchanged
             .await
@@ -249,6 +250,27 @@ mod tests {
         match outcome {
             Outcome::Delivered(_) => None,
             Outcome::Failed { category, .. } => Some(category),
+        }
+    }
+
+    /// Past the check before the request, as a name that was public then.
+    #[tokio::test]
+    async fn the_client_itself_connects_to_no_private_address() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let here: talia_net::Lookup =
+            Arc::new(|_| Box::pin(async { Ok(vec!["127.0.0.1".parse().unwrap()]) }));
+        let sender = Sender::new(Guard::new(None, here));
+        let request = Request::post(format!("http://hooks.example:{port}/"));
+        let request = request.body(Full::new(Bytes::from("{}"))).unwrap();
+        // One that accepts and closes would end as a refused connection too.
+        tokio::select! {
+            biased;
+            _ = listener.accept() => panic!("it reached this machine"),
+            outcome = exchange(sender.client(), request, false) => assert!(matches!(
+                outcome,
+                Outcome::Failed { category: Category::ConnectionRefused, .. }
+            )),
         }
     }
 

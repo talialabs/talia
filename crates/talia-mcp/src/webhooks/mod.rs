@@ -190,19 +190,6 @@ impl Subscription {
             .collect()
     }
 
-    async fn expire(&self, clock: &dyn Clock) {
-        loop {
-            let left = self.live().expires_at - clock.now_millis();
-            let Ok(left @ 1..) = u64::try_from(left) else {
-                return;
-            };
-            tokio::select! {
-                () = clock.sleep(Duration::from_millis(left)) => {}
-                () = self.moved.notified() => {}
-            }
-        }
-    }
-
     /// A subscribe for a subscription that is there. `opening` when it was
     /// made while this subscribe was on its way.
     fn refresh(&self, asked: Asked, opening: bool) -> Granted {
@@ -348,10 +335,34 @@ impl Webhooks {
 
     /// Forgets the subscription, unless another has taken its id.
     fn forget(&self, subscription: &Arc<Subscription>) {
-        let mut state = self.state();
+        Self::remove(&mut self.state(), subscription);
+    }
+
+    fn remove(state: &mut State, subscription: &Arc<Subscription>) {
         let current = state.subscriptions.get(&subscription.id);
         if current.is_some_and(|current| Arc::ptr_eq(current, subscription)) {
             state.subscriptions.remove(&subscription.id);
+        }
+    }
+
+    /// Ends when the grant has run out, the subscription forgotten: in one
+    /// step under the lock a refresh takes, so that none is granted in between
+    /// and then lost.
+    async fn expire(&self, subscription: &Arc<Subscription>, clock: &dyn Clock) {
+        loop {
+            let left = {
+                let mut state = self.state();
+                let left = subscription.live().expires_at - clock.now_millis();
+                let Ok(left @ 1..) = u64::try_from(left) else {
+                    Self::remove(&mut state, subscription);
+                    return;
+                };
+                left
+            };
+            tokio::select! {
+                () = clock.sleep(Duration::from_millis(left)) => {}
+                () = subscription.moved.notified() => {}
+            }
         }
     }
 
@@ -608,7 +619,7 @@ impl Webhooks {
                 biased;
                 () = webhooks.stop.cancelled() => {}
                 () = subscription.ended.cancelled() => {}
-                () = subscription.expire(&*clock) => {}
+                () = webhooks.expire(&subscription, &*clock) => {}
                 () = webhooks.follow(&subscription, items, revoked, &clock) => {}
             }
             webhooks.forget(&subscription);

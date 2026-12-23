@@ -147,10 +147,10 @@ fn is_unsettled(child: &ThreadRecords, task: &NodeId) -> bool {
 
 impl Delegation {
     /// Stops the children of a thread's tasks and theirs. Goes on after a
-    /// failure and reports the first. `held` is the lock of the thread itself, if
+    /// failure and reports the first, or a refusal for the caller's modes. `held` is the lock of the thread itself, if
     /// the caller has it: its tasks in linked environments are ended by commands
     /// to this thread, which would wait for it for ever.
-    fn stop_tasks<'a>(
+    pub(crate) fn stop_tasks<'a>(
         &'a self,
         thread_id: &'a ThreadId,
         stop: &'a Stop,
@@ -188,7 +188,12 @@ impl Delegation {
                         error = &error as &dyn std::error::Error,
                         "could not stop a delegated task"
                     );
-                    result = result.and(Err(error));
+                    // A helper above the caller's modes is what the caller is
+                    // told of, whatever else failed (upstream's `refused`).
+                    let is_refusal = matches!(error, DispatchError::AboveModeLimit { .. });
+                    if is_refusal || result.is_ok() {
+                        result = Err(error);
+                    }
                 }
             }
             result
@@ -232,8 +237,8 @@ impl Delegation {
         };
         let dispatcher = self.services().dispatcher.get();
         let sent = match held {
-            Some(lock) => dispatcher.dispatch_held(lock, command.into()),
-            None => dispatcher.dispatch(command.into(), DispatchOptions::default()),
+            Some(lock) => dispatcher.dispatch_held_with(lock, command.into(), stop.options()),
+            None => dispatcher.dispatch(command.into(), stop.options()),
         };
         sent.await.map(drop)
     }

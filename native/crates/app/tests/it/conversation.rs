@@ -55,11 +55,12 @@ fn a_sent_picture_opens_over_the_window_and_closes_again() {
         .count();
     assert_eq!(asked, 4);
 
-    assert!(runtime.find("preview").is_none());
+    // Its close button: a file's card has a part named "preview" too.
+    assert!(runtime.find("close-preview").is_none());
     click(&mut runtime, "picture:chart");
-    assert!(runtime.find("preview").is_some());
+    assert!(runtime.find("close-preview").is_some());
     click(&mut runtime, "close-preview");
-    assert!(runtime.find("preview").is_none());
+    assert!(runtime.find("close-preview").is_none());
 }
 
 #[test]

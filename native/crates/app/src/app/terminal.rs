@@ -365,12 +365,18 @@ impl Main {
         )
     }
 
-    /// The view has measured a letter.
-    pub fn terminal_cell(&mut self, terminal: &str, wide: f32) {
+    /// The view has measured a letter; `line` is how high its font's lines are.
+    pub fn terminal_cell(&mut self, terminal: &str, wide: f32, line: f32) {
         if wide <= 0.0 {
             return;
         }
         self.terminal.cell = Some(wide);
+        // The font can change while the room stays as it is.
+        if let Some(id) = self.term_id(terminal)
+            && let Some(area) = self.terminal.areas.get_mut(&id)
+        {
+            area.2 = line;
+        }
         self.fit_terminal(terminal);
     }
 
@@ -930,7 +936,7 @@ impl Main {
             .find(|one| Some(one.thread_id.as_str()) == thread)
             .map(|one| one.terminal_id.clone());
         match listed {
-            Some(id) => self.open_terminal_tab(&id),
+            Some(id) => self.open_surface(Surface::Terminal(id)),
             None => self.new_terminal(),
         }
         true
@@ -955,6 +961,10 @@ impl Main {
         let terminals = self.parts_in(thread, &tab);
         if !terminals.iter().any(|one| self.ends_a_shell(thread, one)) {
             return false;
+        }
+        // Without the question the tab goes, and its shells with it.
+        if !self.device().on("confirmTerminalClose") {
+            return self.refuses_close();
         }
         self.ask_to_close(thread, terminals, Some(tab));
         true
@@ -982,9 +992,10 @@ impl Main {
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return;
         };
-        if self.ends_a_shell(&thread, terminal) {
+        let ends = self.ends_a_shell(&thread, terminal);
+        if ends && self.device().on("confirmTerminalClose") {
             self.ask_to_close(&thread, vec![terminal.to_owned()], None);
-        } else {
+        } else if !ends || !self.refuses_close() {
             self.drop_terminal(&thread, terminal);
         }
     }

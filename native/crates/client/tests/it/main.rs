@@ -2,6 +2,7 @@
 
 mod dictation;
 mod first_run;
+mod forward;
 mod glance;
 mod groups;
 mod keys;
