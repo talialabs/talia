@@ -126,6 +126,14 @@ fn a_new_tab_becomes_the_page_or_goes_to_it() {
     assert_eq!(tabs(&runtime).concat().len(), count);
 }
 
+/// Closes the tab that is shown, as its cross does.
+fn close_page_tab(runtime: &mut Runtime<App>) {
+    change(runtime, |main| {
+        let shown = main.tab_pane().and_then(|pane| pane.active.clone());
+        main.close_tab(&shown.expect("a tab"));
+    });
+}
+
 #[test]
 fn a_closed_page_comes_back_with_what_was_chosen_on_it() {
     let mut runtime = scene("issue");
@@ -133,7 +141,8 @@ fn a_closed_page_comes_back_with_what_was_chosen_on_it() {
     let issue = chosen(&runtime);
     assert!(issue.is_some());
     let read = asked(&runtime, "issues.detail").len();
-    command(&mut runtime, 'w', false);
+    // The key closes what is beside the list first, so the page's tab is closed itself.
+    close_page_tab(&mut runtime);
     assert_eq!(has(&runtime, "Issues"), 0);
     assert!(runtime.find("issues-page").is_none());
     command(&mut runtime, 't', true);
@@ -143,7 +152,7 @@ fn a_closed_page_comes_back_with_what_was_chosen_on_it() {
     // Its text is read anew.
     assert!(asked(&runtime, "issues.detail").len() > read);
     // The button opens the list alone, as a page that nothing was asked of.
-    command(&mut runtime, 'w', false);
+    close_page_tab(&mut runtime);
     press(&mut runtime, "open-issues");
     assert_eq!(chosen(&runtime), None);
 }

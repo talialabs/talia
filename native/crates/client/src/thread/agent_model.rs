@@ -3,7 +3,7 @@
 
 use serde_json::Value;
 
-use crate::catalog::{Model, Provider, Trait};
+use crate::catalog::{Choice, Model, Provider, Trait};
 use crate::thread::agent::{State, plain};
 use crate::wire::ModelSelection;
 
@@ -204,14 +204,74 @@ pub fn name(provider: Option<&Provider>, slug: &str) -> String {
     listed.map_or_else(|| slug_name(slug), |model| model.short.clone())
 }
 
-/// What the hover text says of the model (`resolveSubagentMetadata`, and the effort beside it).
+/// The sign of a faster answer.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Speed {
+    Fast,
+    Ultrafast,
+}
+
+/// `serviceTierSpeed`: providers give a faster tier an id of their own.
+fn tier_speed(choice: &Choice) -> Option<Speed> {
+    match choice.value.as_str()? {
+        "default" => None,
+        "ultrafast" => Some(Speed::Ultrafast),
+        "fast" | "priority" => Some(Speed::Fast),
+        _ if choice.label == "Fast" => Some(Speed::Fast),
+        _ if choice.label == "Ultrafast" => Some(Speed::Ultrafast),
+        _ => None,
+    }
+}
+
+/// The speed sign a selection has on a model (the hover card of `SubagentTooltipContent`): the
+/// first of its options that says one, in the model's order. Only what the selection states.
 #[must_use]
-pub fn hover_model(
+pub fn speed(model: &Model, selection: &ModelSelection) -> Option<Speed> {
+    for one in &model.traits {
+        let saved = { selection.options.iter() }.find(|option| option.id == one.id);
+        let Some(saved) = saved.map(|option| &option.value) else {
+            continue;
+        };
+        if one.id == "fastMode"
+            && !one.select
+            && let Some(on) = saved.as_bool()
+        {
+            return on.then_some(Speed::Fast);
+        }
+        if one.id == "serviceTier"
+            && one.select
+            && saved.is_string()
+            && let Some(choice) = one.choices.iter().find(|choice| choice.value == *saved)
+        {
+            if let Some(speed) = tier_speed(choice) {
+                return Some(speed);
+            }
+            // The normal tier beside a faster one is a speed too, so nothing after it is asked.
+            if saved == "default" && one.choices.iter().any(|one| tier_speed(one).is_some()) {
+                return None;
+            }
+        }
+    }
+    None
+}
+
+/// What the hover card says of the model.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Hover {
+    /// Its name, and the account's where that is needed.
+    pub model: String,
+    pub speed: Option<Speed>,
+    pub effort: Option<String>,
+}
+
+/// `resolveSubagentMetadata`, and the speed sign and effort beside it.
+#[must_use]
+pub fn hover(
     provider: Option<&Provider>,
     instance: &str,
     model: &str,
     selection: Option<&ModelSelection>,
-) -> String {
+) -> Hover {
     let meant = selection.map(|selection| selection.model.trim());
     let model = Some(model.trim())
         .filter(|model| !model.is_empty())
@@ -229,19 +289,32 @@ pub fn hover_model(
     if let Some(label) = provider.and_then(|provider| provider.badge.as_deref()) {
         words = format!("{words} · {label}");
     }
-    // The effort only of a selection that is about this model and this account.
+    // The sign and the effort only of a selection that is about this model and this account.
     let same = selection.filter(|selection| {
         let meant = provider.and_then(|provider| resolve(provider, &selection.model));
         let meant = meant.map_or(selection.model.trim(), |model| model.slug.as_str());
         Some(meant) == slug && selection.instance_id == instance
     });
-    let effort = same.and_then(|selection| {
-        let model = provider.and_then(|provider| provider.known(slug?));
-        stated_effort(selection, model)
-    });
-    match effort {
-        Some(effort) => format!("{words} · {effort}"),
-        None => words,
+    let known = provider.and_then(|provider| provider.known(slug?));
+    Hover {
+        model: words,
+        speed: same.and_then(|selection| speed(known?, selection)),
+        effort: same.and_then(|selection| stated_effort(selection, known)),
+    }
+}
+
+/// What the hover text says of the model, on one line.
+#[must_use]
+pub fn hover_model(
+    provider: Option<&Provider>,
+    instance: &str,
+    model: &str,
+    selection: Option<&ModelSelection>,
+) -> String {
+    let said = hover(provider, instance, model, selection);
+    match said.effort {
+        Some(effort) => format!("{} · {effort}", said.model),
+        None => said.model,
     }
 }
 
@@ -366,6 +439,7 @@ pub fn preview(over: bool, result: &str, progress: &str) -> Option<String> {
 mod tests {
     use super::*;
     use crate::catalog::Catalog;
+    use crate::wire::OptionValue;
     use serde_json::json;
 
     /// What the web app's own code gives (`tests/upstream/agent-model.mjs`).
@@ -456,6 +530,32 @@ mod tests {
             folder: worktree.unwrap_or(root),
             branch: thread["branch"].as_str(),
             worktree: worktree.is_some(),
+        }
+    }
+
+    #[test]
+    fn the_hover_cards_speed_sign_is_the_web_apps() {
+        for case in cases(&web(), "speeds") {
+            let catalog = Catalog::read(&json!({"providers": [{"instanceId": "one",
+                "driver": "codex", "enabled": true, "models": [{"slug": "any", "name": "Any",
+                "capabilities": {"optionDescriptors": case["descriptors"]}}]}]}));
+            let options = case["options"].as_object().unwrap();
+            let selection = ModelSelection {
+                instance_id: "one".into(),
+                model: "any".into(),
+                options: (options.iter())
+                    .map(|(id, value)| OptionValue {
+                        id: id.clone(),
+                        value: value.clone(),
+                    })
+                    .collect(),
+            };
+            let said = hover(catalog.provider("one"), "one", "any", Some(&selection)).speed;
+            let said = said.map(|speed| match speed {
+                Speed::Fast => "fast",
+                Speed::Ultrafast => "ultrafast",
+            });
+            assert_eq!(said, case["speed"].as_str(), "{case}");
         }
     }
 
