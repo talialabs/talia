@@ -136,6 +136,7 @@ pub mod pull_list_rest;
 pub mod pull_media;
 pub mod pull_query;
 pub mod pull_review;
+pub mod pull_reviews;
 pub mod pull_sharing;
 pub mod pull_shelf;
 pub mod pull_stack;
