@@ -160,7 +160,7 @@ async fn audio(speech: Arc<Speech>, call: Call) -> Answered {
         return Ok(StatusCode::NOT_FOUND.into_response());
     };
     // A player that is paused stops reading.
-    BodyDeadline::vouch_for(&call.parts.extensions);
+    BodyDeadline::allow_pauses_for(&call.parts.extensions);
     // `no-transform` keeps proxies from holding the live stream back.
     let headers = [
         (header::CONTENT_TYPE, "audio/mpeg"),
