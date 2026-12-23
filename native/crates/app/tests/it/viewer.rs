@@ -423,3 +423,94 @@ fn a_large_view_has_its_picture_in_the_middle() {
         }
     }
 }
+
+/// The answer of `answer-players` gets `more` words, and is said or not.
+fn said_more(main: &mut Main, more: &str, still: bool) {
+    let mut view = main.view.clone();
+    let mut thread = (**view.thread.as_ref().expect("a thread")).clone();
+    let mut items = thread.items.to_vec();
+    let said = items.iter_mut().find(|item| item.id == "said");
+    let said = said.expect("the answer");
+    let mut one: Item = (**said).clone();
+    if let Kind::Assistant { text, streaming } = &mut one.kind {
+        text.push_str(more);
+        *streaming = still;
+    }
+    *said = Arc::new(one);
+    thread.items = items.into();
+    view.thread = Some(Arc::new(thread));
+    main.show_at_once(view);
+}
+
+/// Where each player is: its path and its rectangle, in the order of the screen.
+fn players(runtime: &Runtime<App>) -> Vec<(String, [f32; 4])> {
+    let elements = runtime.elements().into_iter();
+    let mut found: Vec<(String, [f32; 4])> = elements
+        .filter(|one| {
+            let key = one.key.as_deref();
+            key.is_some_and(|key| key.starts_with("media-"))
+        })
+        .map(|one| (one.path, one.rect))
+        .collect();
+    found.sort_by(|a, b| a.1[1].total_cmp(&b.1[1]));
+    found
+}
+
+/// How high on the screen these words begin.
+fn height_of(runtime: &Runtime<App>, words: &str) -> f32 {
+    let mut elements = runtime.elements().into_iter();
+    let found = elements.find(|one| {
+        let text = one.text.as_deref();
+        text.is_some_and(|text| text.contains(words))
+    });
+    found.unwrap_or_else(|| panic!("no {words}")).rect[1]
+}
+
+#[test]
+fn a_player_stands_where_the_answer_has_it_also_while_it_is_said() {
+    let mut runtime = scene("answer-players");
+    let placed = |runtime: &Runtime<App>| {
+        let players = players(runtime);
+        assert_eq!(players.len(), 3, "{players:?}");
+        let words = [
+            "First the horn",
+            "Then the run",
+            "And from the quay",
+            "nothing at night",
+        ];
+        let [first, second, third, last] = words.map(|words| height_of(runtime, words));
+        let tops = [players[0].1[1], players[1].1[1], players[2].1[1]];
+        assert!(
+            first < tops[0] && tops[0] < second,
+            "{first} {tops:?} {second}"
+        );
+        assert!(
+            second < tops[1] && tops[1] < third,
+            "{second} {tops:?} {third}"
+        );
+        // The one in the list is in its item, above the next one.
+        assert!(third < tops[2] && tops[2] < last, "{third} {tops:?} {last}");
+        players
+    };
+    let before = placed(&runtime);
+    for (name, label) in [
+        ("horn.mp3", "Open audio horn.mp3"),
+        ("run.mp4", "Open video run.mp4"),
+        ("quay.mp4", "Open video quay.mp4"),
+    ] {
+        assert!(says(&runtime, label), "no {label}");
+        assert_eq!(times(&runtime, name), 1, "{name}");
+    }
+    // More comes in behind them: each is the same player where it was.
+    main_mut(&mut runtime, |main| {
+        said_more(main, "\n\nAnd more of it.", true);
+    });
+    assert_eq!(placed(&runtime), before);
+    main_mut(&mut runtime, |main| said_more(main, " Done.", false));
+    assert_eq!(
+        placed(&runtime),
+        before,
+        "nothing is added under the answer"
+    );
+    assert_eq!(times(&runtime, "horn.mp3"), 1);
+}

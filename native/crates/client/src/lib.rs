@@ -39,6 +39,7 @@ pub mod commits;
 pub mod connection;
 #[cfg(test)]
 mod contract_tests;
+pub mod deliveries;
 pub mod details;
 pub mod details_card;
 mod device;

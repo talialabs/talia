@@ -24,7 +24,7 @@ What `native/` does with a thread. The layout of the workspace is in
 | A Mermaid block | the diagram, a button for its code, copy, a press shows it large; its source while it arrives or if it cannot be drawn | `app/src/code_blocks_view.rs` (Rune draws it, no browser) |
 | A link to a page | no underline, a globe or the GitHub mark after it | `app/src/look.rs` |
 | Footnotes | superscript numbers, the notes small under a line at the end of the answer, numbered as the web's renderer does (`tests/upstream/footnotes.mjs`); no number is a link and there is no "↩" | `client/src/footnotes.rs`, `app/src/rows.rs` |
-| A video or sound in an answer's words | its player only, no picture's broken mark | `client/src/pictures.rs` |
+| A video or sound in an answer's words | its player where the words have it (in a paragraph or a list), also while the answer is said; a press opens the system's player | `app/src/media.rs` (`inline`: Rune draws an element in place of a picture, so a one-pixel picture stands for the file) |
 | Model, effort, access, branch | `server.getConfig`, `vcs.listRefs`, `vcs.switchRef` | `client/src/catalog.rs`, `app/src/choose.rs` |
 | `https` servers | the system's certificates, hosted pairing links | `client/src/transport.rs`, `pairing.rs` |
 | Several servers | a list at the foot of the sidebar: switch, "Add environment", remove | `client/src/store.rs` (all that keeps a token: a file for its owner, or the Keychain in an app signed with talia's Developer ID, of which there is none yet), `app/src/environments.rs`, `app/machines.rs`, `app/keeping.rs`, `app/one_list.rs` |
@@ -992,7 +992,9 @@ From a pull request into a thread (`pull-ask`): `client/src/pull_ask.rs`,
   says when more may exist. A remark goes without its HTML comments; those in
   indented code blocks are taken for comments too, and a long review is cut
   between letters, not graphemes.
-- Not built: the web's "Add to agent" of lines chosen in the diff.
+- "Add to agent" beside "Add to review" in the Code tab: what was written and
+  the chosen lines into the thread beside, else a new one. Not built: the same
+  where the person may not comment on lines, which has no "+" here.
 
 The Code and Timeline tabs (`pull-code`): `client/src/pull_code*`,
 `client/src/pull_timeline.rs` (order of files, test files, folds, rows of the
@@ -2284,6 +2286,14 @@ and browser.
 - Row 25 so far (`app/src/app/settings.rs`, `settings_page.rs`, `client/src/settings.rs`): the page and the way back,
   the theme, defaults for new threads, providers with their state, on/off and signing in again (`app/sign_in.rs`,
   `sign_in_view.rs`), scheduled tasks. Pages are one table (`Page`, `NOT_BUILT`).
+- Scheduled tasks started by a webhook: "On webhook" in the editor with upstream's fields (`client/webhook.rs`,
+  `app/webhook.rs`, `webhook_view.rs`), the address with copy and "Rotate" (asks first), and "Deliveries" in the
+  row's menu (`client/deliveries.rs`, `app/deliveries.rs`, `deliveries_view.rs`). What the form saves, the address,
+  and an outcome's name and colour are compared with the web app's code (`tests/upstream/webhook.mjs`). The address
+  and a signing secret are in no log; a delivery is plain text and in no `Debug`. Left out: the hosted service's
+  address setting and its notes, and an administrator's ban of webhooks.
+- A session without `orchestration:operate` (or one not heard of yet) finds New, the switch, the row's menu, Save
+  and "Rotate" locked.
 - Open from row 25: adding, renaming and removing a provider's account. `app/providers.rs` and `providers_view.rs` are
   empty places for it; ask the lead whose they are. Code there that deletes an account or stores a key is reviewed first.
 - Rune names an element without a key by its place among its siblings. Give a key to whatever holds a button or a field
@@ -3498,6 +3508,12 @@ UTF-16 units. Unlike the web app: a waiting size still goes after a refused inpu
 sentences go when the attempt ends, so that they do not hide the attempt's own. No talia server offered
 such a sign-in when this was written: tried with the scripted server only.
 
+## A field that a press opens
+
+Every field a press opens in place takes the keyboard through `app/src/opened.rs`
+(Rune's `autofocus` speaks to dialogs alone). A new such field goes through it,
+and into `tests/it/opened_fields.rs`.
+
 ## What is asked before the server is reached
 
 After a start the list and the opened threads come from the copy on this computer, and every request
@@ -3529,3 +3545,11 @@ Tried with the scripted server only.
 - The microphone while it works: "Finish voice input", "Cancel voice input".
 - A workflow file's title: "Copy path", and "Open", "Reveal in …" and "Open with" where the server can.
 - A thread that the sidebar's search found: the thread's menu, for that one alone and without "Rename".
+
+## The subagents in the card's "Lineage"
+
+As `ThreadRelationshipsControl.tsx`: those at work with their Stop, then "n previous agents", five at
+a time and twelve more (`app/forks/lineage/agents.rs`, `forks_view/lineage.rs`). The rows are those of
+the panel "Subagents" (`Main::subagent_lines`) plus the threads of the list whose parent is this one,
+so nothing is read a second time. Unlike the web app: an archived subagent's thread is not listed, a
+row has a tooltip and no hover card, and "Close right panel" closes the "Subagents" tab.

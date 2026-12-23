@@ -1,16 +1,20 @@
 //! "Lineage" in the card: the thread's relatives, each a way there, the button that merges a fork
 //! back, and "Disconnect agent session".
 
-use rune::{Color, El, Shadow, col, el, icon, row, text};
+use rune::{Color, El, Shadow, Tx, col, el, icon, row, text};
+use rune_kit::Spinner;
 use talia_native_client::forks::lineage::Relation;
+use talia_native_client::thread::agent::elapsed_compact;
+use talia_native_client::thread::panel::Target;
+use talia_native_client::time::Millis;
 
-use crate::app::forks::{Line, Merge, Section};
+use crate::app::forks::{Agent, Agents, Group, Line, Merge, Section};
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM, TINY};
 
-/// The section, which a thread with no relatives does not have.
-pub fn section(look: &Look, main: &Main) -> Option<El> {
+/// The section, which a thread with no relatives and no subagents does not have.
+pub fn section(look: &Look, main: &Main, now: Millis) -> Option<El> {
     let section = main.lineage()?;
     let column = col()
         .key("lineage")
@@ -18,11 +22,15 @@ pub fn section(look: &Look, main: &Main) -> Option<El> {
         .label("Lineage")
         .gap(4.0)
         .child(head(look, &section));
-    Some(column.children((!section.folded).then(|| body(look, &section))))
+    Some(column.children((!section.folded).then(|| body(look, &section, now))))
 }
 
 fn head(look: &Look, section: &Section) -> El {
-    let count = section.folded.then(|| section.lines.len().to_string());
+    let running = section.agents.running();
+    let count = match running {
+        0 => (section.folded).then(|| (section.lines.len() + section.agents.count()).to_string()),
+        running => Some(format!("{running} running")),
+    };
     let heading = row()
         .key("lineage-heading")
         .role("button")
@@ -65,10 +73,33 @@ fn head(look: &Look, section: &Section) -> El {
             })
             .child(icon(&icons::DOTS, 14.0).color(look.muted))
     });
-    row().child(heading).children(actions)
+    let panel = section.panel.map(|open| {
+        let words = if open {
+            "Close right panel"
+        } else {
+            "Open subagents in panel"
+        };
+        el().key("lineage-panel")
+            .role("button")
+            .focusable(true)
+            .label(words)
+            .help(words)
+            .expanded(open)
+            .size(28.0, 28.0)
+            .radius(7.0)
+            .center()
+            .hover_fill(look.hover)
+            .on_press(|app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.toggle_lineage_panel();
+                }
+            })
+            .child(icon(&icons::PANEL_RIGHT, 14.0).color(look.muted))
+    });
+    row().child(heading).children(panel).children(actions)
 }
 
-fn body(look: &Look, section: &Section) -> El {
+fn body(look: &Look, section: &Section, now: Millis) -> El {
     let dark = look.kit.dark;
     let alpha = if dark { 0.24 } else { 0.06 };
     let menu = section
@@ -79,7 +110,22 @@ fn body(look: &Look, section: &Section) -> El {
         let merge = { section.merge.as_ref() }.filter(|merge| merge.into == line.thread);
         relative(look, line, merge)
     });
-    let paged = section.lines.len() > section.shown || section.shown > 5;
+    let related = (section.lines.len(), section.shown);
+    let related = paged(look, "lineage-more", related, |main| main.more_lineage());
+    let agents = &section.agents;
+    let at_work = group(look, agents, &agents.active, now);
+    let at_work_more = (agents.active.rows.len(), agents.active.shown);
+    let at_work_more = paged(look, "lineage-more-agents", at_work_more, |main| {
+        main.more_agents(false);
+    });
+    let earlier = (!agents.previous.rows.is_empty()).then(|| previous(look, agents));
+    let open = agents.previous_open;
+    let gone = open.then(|| group(look, agents, &agents.previous, now));
+    let gone_more = (agents.previous.rows.len(), agents.previous.shown);
+    let gone_more = paged(look, "lineage-more-previous", gone_more, |main| {
+        main.more_agents(true);
+    });
+    let preparing = (agents.preparing > 0).then(|| preparing(look, agents.preparing));
     col()
         .padding(2.0)
         .radius(10.0)
@@ -92,7 +138,216 @@ fn body(look: &Look, section: &Section) -> El {
         })
         .children(menu)
         .children(lines)
-        .children(paged.then(|| more(look, section)))
+        .children(related)
+        .children(at_work)
+        .children(at_work_more)
+        .children(earlier)
+        .children(gone.into_iter().flatten())
+        .children(gone_more.filter(|_| open))
+        .children(preparing)
+}
+
+fn group<'a>(
+    look: &'a Look,
+    agents: &'a Agents,
+    group: &'a Group,
+    now: Millis,
+) -> impl Iterator<Item = El> + 'a {
+    let shown = group.rows.iter().take(group.shown);
+    shown.map(move |one| agent(look, agents, one, now))
+}
+
+/// A subagent's row: a press goes to it, and its Stop shows under the pointer.
+fn agent(look: &Look, agents: &Agents, one: &Agent, now: Millis) -> El {
+    let stopping = agents.stopping.is_some() && agents.stopping == one.thread;
+    let trail = if one.failed {
+        Some(
+            text("Failed")
+                .font(TINY)
+                .color(look.failed)
+                .key("agent-failed"),
+        )
+    } else if one.running {
+        let spin = Spinner::new().size(12.0).color(look.muted).build(&look.kit);
+        Some(el().key("agent-running").label("Running").child(spin))
+    } else {
+        None
+    };
+    let took = one
+        .times
+        .map(|(from, to)| elapsed_compact(to.unwrap_or(now) - from));
+    let when = (!one.failed)
+        .then(|| took.or_else(|| (!one.running).then(|| one.status.to_owned())))
+        .flatten();
+    let at = { one.remote.as_ref() }.map(|remote| format!("on {}", remote.label));
+    let second = { one.model.iter().chain(one.effort.iter()) }
+        .cloned()
+        .chain(at)
+        .chain(when)
+        .collect::<Vec<_>>()
+        .join("  ");
+    let hint = match &one.remote {
+        Some(remote) => format!("Open on {}", remote.label),
+        None => "Open subagent".to_owned(),
+    };
+    let open = row()
+        .key(format!("agent-open:{}", one.key))
+        .role("button")
+        .focusable(true)
+        .label(format!("{} {}", one.title, one.status))
+        .help(format!("{}. {hint}. {}", one.title, one.status))
+        .h(42.0)
+        .grow(1.0)
+        .min_w(0.0)
+        .pl(10.0)
+        .pr(8.0)
+        .gap(10.0)
+        .items_center()
+        .radius(7.0)
+        .child(crate::subagent::sign(look, &one.driver, 14.0))
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(2.0)
+                .child(
+                    row()
+                        .gap(6.0)
+                        .items_center()
+                        .child(
+                            text(one.title.as_str())
+                                .font(SMALL_MEDIUM)
+                                .color(look.title)
+                                .grow(1.0)
+                                .min_w(0.0)
+                                .truncate(),
+                        )
+                        .children(trail),
+                )
+                .child(text(second).font(TINY).color(look.muted).truncate()),
+        );
+    let thread = one.thread.clone();
+    let open = match one.remote.clone() {
+        Some(remote) => {
+            let title = one.title.clone();
+            open.on_press(move |app: &mut App, tx: &mut Tx| {
+                crate::subagent::open_on(app, tx, &remote, &title);
+            })
+        }
+        None => {
+            let menu = crate::small_menu_view::side(thread.as_deref().unwrap_or_default());
+            let open = open.on_secondary_press(menu);
+            open.on_press(move |app: &mut App| {
+                if let (Some(main), Some(thread)) = (app.main_mut(), &thread) {
+                    main.open_related(thread);
+                }
+            })
+        }
+    };
+    let stop = { one.stop.clone() }.map(|target| stop(look, agents, one, target, stopping));
+    row()
+        .key(format!("agent:{}", one.key))
+        .items_center()
+        .radius(7.0)
+        .hover_fill(look.hover)
+        .hover_group()
+        .child(open)
+        .children(stop)
+}
+
+fn stop(look: &Look, agents: &Agents, one: &Agent, target: Target, stopping: bool) -> El {
+    let (name, help) = match target {
+        Target::Workflow { .. } => ("Stop entire workflow".to_owned(), "Stop entire workflow"),
+        _ => (format!("Stop subagent {}", one.title), "Stop subagent"),
+    };
+    let sign = if stopping {
+        Spinner::new().size(12.0).color(look.muted).build(&look.kit)
+    } else {
+        icon(&icons::STOP, 12.0).color(look.muted)
+    };
+    let button = el()
+        .key(format!("agent-stop:{}", one.key))
+        .role("button")
+        .focusable(true)
+        .label(name)
+        .help(help)
+        .size(24.0, 24.0)
+        .radius(7.0)
+        .center()
+        .mr(4.0)
+        .child(sign);
+    if agents.busy {
+        return button.aria_disabled(true).opacity(0.45);
+    }
+    let thread = one.thread.clone().unwrap_or_default();
+    button
+        .group_opacity(0.0, 1.0)
+        .hover_fill(look.hover)
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.stop_agent(&thread, &target);
+            }
+        })
+}
+
+/// "2 previous agents", which opens and closes them.
+fn previous(look: &Look, agents: &Agents) -> El {
+    let count = agents.previous.rows.len();
+    let words = if count == 1 {
+        "1 previous agent".to_owned()
+    } else {
+        format!("{count} previous agents")
+    };
+    let sign = if agents.previous_open {
+        &icons::CHEVRON_DOWN
+    } else {
+        &icons::CHEVRON
+    };
+    let failed = (agents.failed > 0).then(|| {
+        text(format!("{} failed", agents.failed))
+            .font(TINY)
+            .color(look.failed)
+    });
+    row()
+        .key("lineage-previous")
+        .role("button")
+        .focusable(true)
+        .label(words.clone())
+        .expanded(agents.previous_open)
+        .h(32.0)
+        .pl(10.0)
+        .pr(8.0)
+        .gap(10.0)
+        .items_center()
+        .radius(7.0)
+        .hover_fill(look.hover)
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.toggle_previous_agents();
+            }
+        })
+        .child(icon(&icons::HISTORY, 14.0).color(look.muted))
+        .child(
+            text(words)
+                .font(SMALL_MEDIUM)
+                .color(look.title)
+                .grow(1.0)
+                .min_w(0.0)
+                .truncate(),
+        )
+        .children(failed)
+        .child(icon(sign, 12.0).color(look.muted))
+}
+
+fn preparing(look: &Look, count: usize) -> El {
+    let agents = if count == 1 { "agent" } else { "agents" };
+    let words = format!("{count} running {agents} preparing threads");
+    row()
+        .key("lineage-preparing")
+        .h(28.0)
+        .pl(10.0)
+        .items_center()
+        .child(text(words).font(TINY).color(look.muted))
 }
 
 fn relative(look: &Look, line: &Line, merge: Option<&Merge>) -> El {
@@ -241,32 +496,40 @@ fn disconnect(look: &Look, busy: bool) -> El {
     })
 }
 
-fn more(look: &Look, section: &Section) -> El {
-    let hidden = section.lines.len() - section.shown;
-    let (words, sign) = if hidden == 0 {
-        ("Show less".to_owned(), &icons::CHEVRON_DOWN)
-    } else {
-        (
-            format!("Show {} more", hidden.min(12)),
-            &icons::CHEVRON_DOWN,
-        )
-    };
-    row()
-        .key("lineage-more")
-        .role("button")
-        .focusable(true)
-        .label(words.clone())
-        .h(28.0)
-        .pl(10.0)
-        .gap(10.0)
-        .items_center()
-        .radius(7.0)
-        .hover_fill(look.hover)
-        .on_press(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.more_lineage();
-            }
-        })
-        .child(icon(sign, 14.0).color(look.muted))
-        .child(text(words).font(TINY).color(look.muted))
+/// "Show more" or "Show less" under a group of which not all are shown, or more than at first.
+fn paged(
+    look: &Look,
+    key: &str,
+    (all, shown): (usize, usize),
+    press: impl Fn(&mut Main) + 'static,
+) -> Option<El> {
+    (all > shown || shown > 5).then(|| {
+        let hidden = all - shown;
+        let (words, sign) = if hidden == 0 {
+            ("Show less".to_owned(), &icons::CHEVRON_UP)
+        } else {
+            (
+                format!("Show {} more", hidden.min(12)),
+                &icons::CHEVRON_DOWN,
+            )
+        };
+        row()
+            .key(key)
+            .role("button")
+            .focusable(true)
+            .label(words.clone())
+            .h(28.0)
+            .pl(10.0)
+            .gap(10.0)
+            .items_center()
+            .radius(7.0)
+            .hover_fill(look.hover)
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    press(main);
+                }
+            })
+            .child(icon(sign, 14.0).color(look.muted))
+            .child(text(words).font(TINY).color(look.muted))
+    })
 }
