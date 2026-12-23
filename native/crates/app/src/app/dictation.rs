@@ -387,6 +387,12 @@ impl Main {
         }
     }
 
+    /// What was asked without a connection was answered "Not connected.", so it is asked again.
+    pub(super) fn voice_reconnected(&mut self) {
+        self.ask_voice_again();
+        self.ask_reader_catalog();
+    }
+
     /// Asks for the server's speech models, while their settings are looked at.
     fn ask_models(&mut self) {
         let shown = self.settings_page() == Some(Page::Voice);
