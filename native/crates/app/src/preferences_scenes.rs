@@ -1,6 +1,8 @@
 //! The general, chat, thread and diff settings, for whom they hold, and finding one: made-up data
 //! for its pictures.
 
+use serde_json::json;
+
 use crate::app::App;
 use crate::app::settings::Page;
 use crate::scenes::Scene;
@@ -22,6 +24,26 @@ fn diffs_dark(app: &mut App) {
     settings_scenes::page(app, true, Page::Diffs);
 }
 
+/// The threads page about one project, which has its own permissions and no instructions yet.
+fn project(app: &mut App, dark: bool) {
+    settings_scenes::page(app, dark, Page::Threads);
+    if let Some(main) = app.main_mut() {
+        let mut config = settings_scenes::config(46);
+        config["settings"]["projectSettingsOverrides"] =
+            json!({"p1": {"defaultRuntimeMode": "auto"}});
+        main.set_config(&config);
+        main.set_settings_scope(Some("p1".to_owned()));
+    }
+}
+
+fn threads_project(app: &mut App) {
+    project(app, false);
+}
+
+fn threads_project_dark(app: &mut App) {
+    project(app, true);
+}
+
 fn search(app: &mut App) {
     settings_scenes::page(app, false, Page::Appearance);
     if let Some(main) = app.main_mut() {
@@ -35,4 +57,6 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("settings-diffs", diffs),
     ("settings-diffs-dark", diffs_dark),
     ("settings-search", search),
+    ("settings-threads-project", threads_project),
+    ("settings-threads-project-dark", threads_project_dark),
 ];

@@ -1,10 +1,15 @@
 //! The general, chat, thread and diff settings, for whom they hold, and finding one: the state, and
 //! what changes it.
 
+use std::collections::HashMap;
+
 use rune::{TextEdit, Tx};
 use serde_json::Value;
-use talia_native_client::Store;
-use talia_native_client::preferences::{self, Device, Held, Return, Setting};
+use talia_native_client::preferences::{
+    self, Control, Device, Held, Return, SCOPED, Setting, TABLE,
+};
+use talia_native_client::settings::Config;
+use talia_native_client::{Store, settings};
 
 use super::settings::Page;
 use super::{App, Main};
@@ -20,6 +25,29 @@ pub struct State {
     active: usize,
     /// The setting a search has led to.
     marked: Option<&'static str>,
+    /// The project the pages with the picker are about; none: all of them.
+    scope: Option<String>,
+    /// What the fields of the settings that are typed hold.
+    fields: HashMap<&'static str, Draft>,
+}
+
+#[derive(Default)]
+struct Draft {
+    edit: TextEdit,
+    /// Typed and not yet sent: what the server says does not go over it.
+    dirty: bool,
+}
+
+/// The pages that have the picker of a project in their head.
+pub const SCOPED_PAGES: &[Page] = &[Page::Threads];
+
+/// What a typed setting's value says in its field.
+fn words(value: &Value) -> String {
+    match value {
+        Value::String(words) => words.clone(),
+        Value::Null => String::new(),
+        other => other.to_string(),
+    }
 }
 
 /// The page of this app that holds a page of the web app.
@@ -76,17 +104,164 @@ impl Main {
         &self.preferences.device
     }
 
-    /// The value in force of a setting.
+    /// The project the page that is shown is about; none: all of them, or the page has no picker.
+    #[must_use]
+    pub fn settings_scope(&self) -> Option<&str> {
+        let scoped = self
+            .settings_page()
+            .is_some_and(|page| SCOPED_PAGES.contains(&page));
+        self.preferences.scope.as_deref().filter(|_| scoped)
+    }
+
+    pub fn set_settings_scope(&mut self, project: Option<String>) {
+        self.preferences.scope = project;
+        self.preferences.fields.clear();
+        self.sync_fields();
+    }
+
+    /// Forgets for whom the pages were and what was typed, when the settings close.
+    pub(super) fn leave_scope(&mut self) {
+        self.preferences.scope = None;
+        self.preferences.fields.clear();
+    }
+
+    /// The server's configuration with the settings that hold for the page's scope.
+    #[must_use]
+    pub fn scoped_config(&self) -> Config {
+        let config = self.server_config();
+        match self.settings_scope() {
+            Some(project) => {
+                config.with_settings(preferences::effective(config.settings(), Some(project)))
+            }
+            None => config.clone(),
+        }
+    }
+
+    /// The value in force of a setting, in the page's scope.
     #[must_use]
     pub fn setting_value(&self, setting: &Setting) -> Value {
-        preferences::value(setting, self.server_config().settings(), self.device())
+        self.value_of(setting.key)
+            .filter(|_| setting.held == Held::Server)
+            .unwrap_or_else(|| {
+                preferences::value(setting, self.server_config().settings(), self.device())
+            })
+    }
+
+    /// A key of the server's settings, in the page's scope.
+    #[must_use]
+    pub fn value_of(&self, key: &str) -> Option<Value> {
+        let settings = self.server_config().settings();
+        let own = self.settings_scope().filter(|_| SCOPED.contains(&key));
+        own.and_then(|project| settings["projectSettingsOverrides"][project].get(key))
+            .or_else(|| settings.get(key))
+            .cloned()
     }
 
     pub fn change_setting(&mut self, setting: &'static Setting, value: Value) {
         match setting.held {
-            Held::Server => self.change_settings(preferences::patch(setting, value)),
+            Held::Server => self.change_scoped(setting.key, value),
             Held::Device => self.keep_preference(setting.key, value),
         }
+    }
+
+    /// Changes a setting of the server for the page's scope.
+    pub fn change_scoped(&mut self, key: &str, value: Value) {
+        if SCOPED.contains(&key) && self.settings_scope().is_some() {
+            self.change_project(key, Some(value));
+        } else {
+            self.change_settings(settings::patch(key, value));
+        }
+    }
+
+    /// Has the project of the page's scope take over `key` again.
+    pub fn inherit(&mut self, key: &str) {
+        self.change_project(key, None);
+    }
+
+    fn change_project(&mut self, key: &str, value: Option<Value>) {
+        let Some(project) = self.settings_scope().map(str::to_owned) else {
+            return;
+        };
+        // What is gone is not widened to all projects.
+        if !self.view.shell.projects.iter().any(|one| one.id == project) {
+            self.settings_failed("This project is no longer available.".to_owned());
+            return;
+        }
+        let settings = self.server_config().settings();
+        let payload = preferences::project_patch(settings, &project, key, value);
+        self.change_settings(payload);
+    }
+
+    /// The arrow of a setting of the table: back to the default, or in a project to what it takes
+    /// over.
+    pub fn take_back(&mut self, setting: &'static Setting) {
+        if setting.held == Held::Server && self.settings_scope().is_some() {
+            self.inherit(setting.key);
+        } else {
+            self.change_setting(setting, setting.default.json());
+        }
+    }
+
+    /// What the field of a typed setting holds.
+    #[must_use]
+    pub fn setting_field(&self, id: &str) -> Option<&TextEdit> {
+        self.preferences.fields.get(id).map(|draft| &draft.edit)
+    }
+
+    pub(crate) fn setting_field_mut(&mut self, id: &'static str) -> &mut TextEdit {
+        &mut self.preferences.fields.entry(id).or_default().edit
+    }
+
+    pub fn setting_typed(&mut self, id: &'static str) {
+        self.preferences.fields.entry(id).or_default().dirty = true;
+    }
+
+    /// Gives every field what holds now, but for one that is being typed in.
+    pub(super) fn sync_fields(&mut self) {
+        let typed =
+            |one: &&Setting| matches!(one.control, Control::Number { .. } | Control::Text { .. });
+        for one in TABLE.iter().filter(typed) {
+            let said = words(&self.setting_value(one));
+            let draft = self.preferences.fields.entry(one.id).or_default();
+            if !draft.dirty && draft.edit.text != said {
+                draft.edit.replace_text(said);
+            }
+        }
+    }
+
+    /// Sends what was typed; what cannot be a value goes back.
+    pub fn commit_setting(&mut self, setting: &'static Setting) {
+        let Some(draft) = self.preferences.fields.get_mut(setting.id) else {
+            return;
+        };
+        if !std::mem::take(&mut draft.dirty) {
+            return;
+        }
+        let typed = draft.edit.text.trim();
+        let value = match setting.control {
+            Control::Number { min, max, .. } => typed
+                .parse::<i64>()
+                .ok()
+                .filter(|number| (min..=max).contains(number))
+                .map(Value::from),
+            _ => Some(typed.into()),
+        };
+        match value {
+            Some(value) if value != self.setting_value(setting) => {
+                self.change_setting(setting, value);
+            }
+            _ => self.sync_fields(),
+        }
+    }
+
+    /// Drops what was typed. False when nothing was.
+    pub fn revert_setting(&mut self, id: &str) -> bool {
+        let Some(draft) = self.preferences.fields.get_mut(id) else {
+            return false;
+        };
+        let dirty = std::mem::take(&mut draft.dirty);
+        self.sync_fields();
+        dirty
     }
 
     /// Keeps a choice of this device, by its key in the web app's client settings.

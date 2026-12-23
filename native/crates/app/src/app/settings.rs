@@ -117,6 +117,10 @@ pub enum Choice {
     FallbackEffort,
     Access,
     Workspace,
+    TextModel,
+    TextModelEffort,
+    /// For which project the page is.
+    Scope,
     /// A select of the settings' table, by the setting's id.
     Setting(&'static str),
 }
@@ -189,6 +193,7 @@ impl Main {
         self.settings.choosing = None;
         self.settings.problem = None;
         self.close_menu();
+        self.sync_fields();
         self.sync_sign_in();
         self.sync_scheduled();
     }
@@ -196,6 +201,7 @@ impl Main {
     pub fn close_settings(&mut self) {
         self.clear_search();
         self.unmark_setting();
+        self.leave_scope();
         self.settings.page = None;
         self.settings.choosing = None;
         self.close_sign_in();
@@ -254,14 +260,18 @@ impl Main {
     pub fn change_settings(&mut self, payload: Value) {
         self.settings.problem = None;
         let call = Call::change(settings::UPDATE, payload);
-        self.call(call, |main, answer| match answer {
-            Ok(settings) => {
-                if main.settings.config.saved(settings) {
-                    main.settings.reread();
-                    main.aim_drafts();
+        self.call(call, |main, answer| {
+            match answer {
+                Ok(settings) => {
+                    if main.settings.config.saved(settings) {
+                        main.settings.reread();
+                        main.aim_drafts();
+                    }
                 }
+                Err(refusal) => main.settings.problem = Some(refusal.text),
             }
-            Err(refusal) => main.settings.problem = Some(refusal.text),
+            // A field whose value was refused shows again what holds.
+            main.sync_fields();
         });
     }
 
@@ -293,6 +303,7 @@ impl Main {
             // Also when only the providers changed: a thread that is begun before the server has
             // looked at them has no model until then.
             self.aim_drafts();
+            self.sync_fields();
             self.sync_sign_in();
             self.sync_browser();
         }

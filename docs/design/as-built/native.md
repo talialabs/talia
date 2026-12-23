@@ -232,6 +232,25 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
 - `client/src/activity.rs` sends what the web app's activity reporter sends, so
   the server fetches the open folder while the window is looked at.
 
+## Settings: chat, threads and diffs (row 67)
+
+- `client/src/preferences.rs` holds the web app's list of settings (`preferences/items.json`,
+  recorded), the ids this app can find (`BUILT`), and the table of rows that draw themselves
+  (`TABLE`); how a page takes part is said at its head. `app/src/preferences_view.rs` draws them
+  and the search, `app/src/threads_page.rs` the model, permission and workspace rows.
+- A setting of the server is changed there and holds in the web app. A client setting, which the
+  web app keeps in the browser, is in `preferences.json` on this device and holds only here.
+- The threads page has the picker of a project (`app::preferences::SCOPED_PAGES`). There is none
+  of a machine: a window talks to one server. Projects are listed one by one, not grouped by
+  repository as the web app's picker groups them. A value that a project's `t3.json` gives is not
+  shown as such.
+- A change the server refuses is said under the page's head, and a typed field shows again what
+  holds.
+
+Not offered, since this app has no such function (with the row that would bring it): prompt
+suggestions (43), snooze presets (the snooze menu does not read them), "Clone into host folders"
+(the server has no such thing).
+
 ## What is missing
 
 See "Against the web app" in [`../native.md`](../native.md).

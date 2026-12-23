@@ -125,6 +125,7 @@ pub mod terminal_view;
 pub mod thread;
 mod thread_menu_scenes;
 mod thread_menu_view;
+mod threads_page;
 mod threads_scenes;
 mod tidy_scenes;
 mod tidy_view;
