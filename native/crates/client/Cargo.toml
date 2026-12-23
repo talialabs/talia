@@ -54,3 +54,4 @@ rcgen.workspace = true
 talia-native-testing = { path = "../testing" }
 talia-contracts-rpc.workspace = true
 tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
