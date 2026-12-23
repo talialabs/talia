@@ -185,7 +185,7 @@ impl Conversation {
     }
 }
 
-fn said(value: &Value) -> String {
+pub(crate) fn said(value: &Value) -> String {
     let text = value.as_str().or_else(|| value["message"].as_str());
     text.map_or_else(|| talia_json::stringify(value), str::to_owned)
 }
