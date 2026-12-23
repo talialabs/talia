@@ -679,8 +679,17 @@ impl Main {
         changed || back
     }
 
+    /// Something lies over the thread, or in its place: the settings, a page or a dialog. A
+    /// dialog that has the keyboard need not be named here.
+    fn covered(&self) -> bool {
+        self.settings_page().is_some()
+            || self.page().is_some()
+            || self.palette().is_some()
+            || self.places.adding.is_some()
+    }
+
     /// Draws another view from now on.
-    fn show(&mut self, view: View, tx: &mut Tx) {
+    pub fn show(&mut self, view: View, tx: &mut Tx) {
         let was_loaded = self.view.shell.loaded;
         let was_there = self.thread().is_some();
         self.show_at_once(view);
@@ -696,7 +705,10 @@ impl Main {
             let said = self.notice.take();
             self.switch(&first);
             self.notice = said.or(self.notice.take());
-            crate::composer::focus(tx);
+            // Not out of the hands of somebody who types elsewhere by now.
+            if !self.covered() && tx.focused().is_none() {
+                crate::composer::focus(tx);
+            }
         }
         self.tell_trial(was_loaded, was_there);
     }

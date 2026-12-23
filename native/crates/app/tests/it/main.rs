@@ -14,6 +14,7 @@ mod changes;
 mod code_blocks;
 mod commits;
 mod conversation;
+mod covered;
 mod day;
 mod devices;
 mod dictation;

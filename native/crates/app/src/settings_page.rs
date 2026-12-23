@@ -114,6 +114,9 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         );
     Some(
         col()
+            // By key: what appears beside the thread behind the page would else remake the page,
+            // and a press made at that moment would be lost.
+            .key("settings-overlay")
             .absolute(0.0, 0.0)
             .w_full()
             .h_full()
