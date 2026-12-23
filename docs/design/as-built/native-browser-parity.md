@@ -38,7 +38,7 @@ annotating of a tab it hosts itself) do not apply to a server's tab.
 | Tab favicon and title | same | `app/src/tabs_view.rs` |
 | Tab menu: Duplicate | same | `app/src/tabs_view.rs` |
 | Closed tab opened again | same | `app/src/app/tabs.rs:1069` |
-| Tab lost to a server restart | missing: web opens it again at its page, we drop it | `app/src/app/browser.rs:325` |
+| Tab lost to a server restart | same (opens again at its page, in its place) | `app/src/app/browser.rs` (`reopen_lost`) |
 | Frames paused while the window is hidden | missing (no visible effect) | |
 | Recording a server's tab | differs: we can, the web cannot; no list in either | `app/src/browser_view.rs:257` |
 | Floating page: move, size, dock, close, stop recording | same | `app/src/browser_float_view.rs:174` |

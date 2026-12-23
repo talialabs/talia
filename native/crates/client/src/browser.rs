@@ -112,6 +112,8 @@ pub struct Tabs {
     revision: u64,
     /// The list has arrived: a tab that is missing from it is gone.
     pub listed: bool,
+    /// The tabs of an earlier run of the server.
+    lost: Vec<Tab>,
 }
 
 impl Tabs {
@@ -125,6 +127,21 @@ impl Tabs {
         self.tabs.iter().find(|one| one.id == tab)
     }
 
+    /// A tab that a restart of the server took with it, once.
+    pub fn take_lost(&mut self, tab: &str) -> Option<Tab> {
+        let at = self.lost.iter().position(|one| one.id == tab)?;
+        Some(self.lost.remove(at))
+    }
+
+    /// The tabs from here on are those of the run `epoch` of the server.
+    fn run_of(&mut self, epoch: &str) {
+        if self.epoch != epoch {
+            // Another run of the server: its tabs are other tabs.
+            self.lost.append(&mut self.tabs);
+            epoch.clone_into(&mut self.epoch);
+        }
+    }
+
     /// The answer of `preview.list`.
     pub fn list(&mut self, answer: &Value) {
         let epoch = answer["serverEpoch"].as_str().unwrap_or_default();
@@ -135,8 +152,8 @@ impl Tabs {
             return;
         }
         let sessions = answer["sessions"].as_array().map_or(&[][..], Vec::as_slice);
+        self.run_of(epoch);
         self.tabs = sessions.iter().filter_map(Tab::read).collect();
-        epoch.clone_into(&mut self.epoch);
         self.revision = revision;
         self.listed = true;
     }
@@ -155,9 +172,7 @@ impl Tabs {
         let epoch = event["serverEpoch"].as_str().unwrap_or_default();
         let revision = event["revision"].as_u64().unwrap_or_default();
         if self.epoch != epoch {
-            // Another run of the server: its tabs are other tabs.
-            self.tabs.clear();
-            epoch.clone_into(&mut self.epoch);
+            self.run_of(epoch);
         } else if revision <= self.revision {
             return;
         }

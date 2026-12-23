@@ -113,6 +113,8 @@ pub struct State {
     asked: HashSet<String>,
     /// The tabs that have had their place in the panel, with the last request to be shown.
     seen: HashMap<String, Option<String>>,
+    /// Tabs lost to a restart of the server whose pages are being opened again.
+    reopening: HashSet<String>,
     /// Closed here, and not yet by the server.
     closing: HashSet<String>,
     /// Tabs being opened here.
@@ -345,6 +347,13 @@ impl Main {
             if tab.hidden || self.browser.closing.contains(&tab.id) {
                 continue;
             }
+            // One that opens a lost page again takes that tab's place, with the answer.
+            if !self.browser.reopening.is_empty()
+                && !self.browser.seen.contains_key(&tab.id)
+                && self.browser.opening == 0
+            {
+                continue;
+            }
             let before = self.browser.seen.insert(tab.id.clone(), tab.reveal.clone());
             let had = (self.surfaces_of(thread).iter())
                 .any(|one| matches!(one, Surface::Browser(id) if *id == tab.id));
@@ -359,16 +368,27 @@ impl Main {
             }
         }
         let is_gone = |surface: &Surface| match surface {
-            Surface::Browser(tab) => listed && tabs.get(tab).is_none(),
+            Surface::Browser(tab) => {
+                listed && tabs.get(tab).is_none() && !self.browser.reopening.contains(tab)
+            }
             _ => false,
         };
         let gone = self.surfaces_of(thread).into_iter();
-        let gone: Vec<_> = gone.filter(is_gone).map(|surface| surface.id()).collect();
+        let gone: Vec<_> = gone.filter(is_gone).collect();
         for tab in add {
             self.add_surface(thread, &Surface::Browser(tab));
         }
-        for id in gone {
-            self.drop_surface(thread, &id);
+        for surface in gone {
+            let lost = match &surface {
+                Surface::Browser(tab) => { self.browser.threads.get_mut(thread) }
+                    .and_then(|tabs| tabs.take_lost(tab))
+                    .filter(|tab| !tab.url.is_empty()),
+                _ => None,
+            };
+            match lost {
+                Some(lost) => self.reopen_lost(thread, lost),
+                None => self.drop_surface(thread, &surface.id()),
+            }
         }
         if let Some((tab, forced, had)) = shown {
             self.reveal_browser(thread, tab, forced, had);
@@ -413,13 +433,42 @@ impl Main {
         let Some(tab) = tabs.and_then(|tabs| tabs.get(tab)) else {
             return;
         };
-        let url = Some(tab.url.clone()).filter(|url| !url.is_empty());
-        let profile = match tab.shown.profile {
-            Some("Incognito") => Some("incognito".to_owned()),
-            Some(_) => None,
-            None => tab.shown.made_profile.clone(),
-        };
+        let (url, profile) = at_its_page(tab);
         self.reopen_browser_tab(thread.to_owned(), url, profile.as_deref());
+    }
+
+    /// A page lost to a restart of the server opens again, in its tab's place.
+    fn reopen_lost(&mut self, thread: &str, lost: Tab) {
+        self.browser.reopening.insert(lost.id.clone());
+        let (url, profile) = at_its_page(&lost);
+        let mut call = browser::open(thread, url.as_deref());
+        browser_settings::open_with(&mut call, self.device());
+        if let Some(profile) = profile {
+            call.payload["profileId"] = profile.into();
+        }
+        let thread = thread.to_owned();
+        self.call(call, move |main, answer| {
+            main.browser.reopening.remove(&lost.id);
+            let old = Surface::Browser(lost.id);
+            match answer {
+                Ok(snapshot) => {
+                    if let Some(tab) = snapshot["tabId"].as_str() {
+                        let tabs = main.browser.threads.entry(thread.clone()).or_default();
+                        tabs.opened(&snapshot);
+                        let reveal = snapshot["revealRequest"]["id"].as_str();
+                        let reveal = reveal.map(str::to_owned);
+                        main.browser.seen.insert(tab.to_owned(), reveal);
+                        let new = Surface::Browser(tab.to_owned());
+                        main.put_surface(&thread, &new, &old, false);
+                    }
+                }
+                Err(refusal) => {
+                    main.drop_surface(&thread, &old.id());
+                    main.notify(Notice::error(refused(&refusal)));
+                }
+            }
+            main.sync_browser();
+        });
     }
 
     /// A page that was closed opens again, as a new tab in the profile it had: never with other
@@ -1208,4 +1257,15 @@ fn refused(refusal: &Refusal) -> String {
     } else {
         format!("Unable to open browser. {}", refusal.text)
     }
+}
+
+/// What opens another tab at this one's page: the address and the profile.
+fn at_its_page(tab: &Tab) -> (Option<String>, Option<String>) {
+    let url = Some(tab.url.clone()).filter(|url| !url.is_empty());
+    let profile = match tab.shown.profile {
+        Some("Incognito") => Some("incognito".to_owned()),
+        Some(_) => None,
+        None => tab.shown.made_profile.clone(),
+    };
+    (url, profile)
 }

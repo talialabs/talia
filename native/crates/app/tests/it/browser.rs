@@ -11,7 +11,7 @@ use talia_native::app::{App, Server, poll};
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::browser::stream::{SET_UP_THE_HOST, Seen};
 use talia_native_client::browser_settings::address_for;
-use talia_native_client::{Action, Event, Store};
+use talia_native_client::{Action, Event, News, Store};
 use talia_native_testing::{Home, Server as Talia};
 
 use crate::server::{now, until};
@@ -222,6 +222,50 @@ fn a_pages_tab_is_duplicated_from_its_menu() {
         { opened["url"].as_str() }.is_some_and(|url| !url.is_empty()),
         "{opened}"
     );
+}
+
+#[test]
+fn a_page_lost_to_a_restart_of_the_server_opens_again_in_its_place() {
+    let mut runtime = scene("browser");
+    let followed = { actions(&runtime).iter().rev() }.find_map(|action| match action {
+        Action::Follow { number, follow } if follow.method == "subscribePreviewEvents" => {
+            Some(*number)
+        }
+        _ => None,
+    });
+    let number = followed.expect("the followed tabs");
+    let thread = runtime.state.main().expect("the main screen").thread_id();
+    let thread = thread.expect("a thread").to_owned();
+    // The first word of the server's next run.
+    let event = json!({"type": "closed", "threadId": thread, "tabId": "tab_0",
+        "serverEpoch": "two", "revision": 1});
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let news = News::Values(vec![event]);
+        main.heard(Event::Streamed { number, news });
+    });
+    settle(&mut runtime);
+    let opened = called(&runtime, "preview.open").expect("a call");
+    assert!(
+        { opened["url"].as_str() }.is_some_and(|url| !url.is_empty()),
+        "{opened}"
+    );
+    assert!(beside::tab(&runtime, "browser:tab-1").is_some());
+
+    let number = { actions(&runtime).iter().rev() }.find_map(|action| match action {
+        Action::Call { number, call, .. } if call.method == "preview.open" => Some(*number),
+        _ => None,
+    });
+    let number = number.expect("its number");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let answer = Ok(json!({"tabId": "tab_2", "runtime": "server",
+            "navStatus": {"_tag": "Loading", "url": "http://localhost:5173/", "title": ""}}));
+        main.heard(Event::Answered { number, answer });
+    });
+    settle(&mut runtime);
+    assert!(beside::tab(&runtime, "browser:tab_2").is_some());
+    assert!(beside::tab(&runtime, "browser:tab-1").is_none());
 }
 
 fn shows(runtime: &Runtime<App>, words: &str) -> bool {
