@@ -8,11 +8,13 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::device_settings::{
     self as hosts, SshHost, Standing, Tested, Tone, outdated, shown_version,
 };
+use talia_native_client::device_settings_clouds::{self as clouds, Kind};
 use talia_native_client::devices::{Availability, LOCAL_HOST, Service, Status};
 use talia_native_client::preferences;
 
 use crate::app::device_settings::{Check, Editor, Tool, Working};
 use crate::app::{App, Main, Screen};
+use crate::device_settings_clouds_view;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::preferences_view::marked;
 use crate::settings_page::{card, heading, switch};
@@ -64,10 +66,12 @@ pub(crate) fn page(look: &Look, main: &Main) -> El {
         .gap(8.0)
         .items_center()
         .child(heading(look, title_of("device-sources", "Device sources")).grow(1.0))
-        .child(add);
+        .child(add)
+        .children(device_settings_clouds_view::adds(look, main));
     let mut sources = vec![local_row(look, main)];
     let listed = main.device_hosts();
     sources.extend(listed.iter().map(|host| ssh_row(look, main, host)));
+    sources.extend(device_settings_clouds_view::rows(look, main));
     section
         .child(heading(look, "Devices"))
         .child(card(look, rows).key("devices-switches"))
@@ -78,9 +82,12 @@ pub(crate) fn page(look: &Look, main: &Main) -> El {
 }
 
 fn editable(main: &Main) -> bool {
-    main.changes_devices()
-        && main.device_lock(hosts::HOSTS).is_none()
-        && !main.device_settings.writing
+    editable_of(main, hosts::HOSTS)
+}
+
+/// Whether the list this setting holds can be changed now.
+pub(crate) fn editable_of(main: &Main, key: &str) -> bool {
+    main.changes_devices() && main.device_lock(key).is_none() && !main.device_settings.writing
 }
 
 /// Why the page offers no change.
@@ -89,6 +96,8 @@ fn refusing(main: &Main) -> Option<String> {
         "enableDeviceSupport",
         "enableAgentDeviceAccess",
         hosts::HOSTS,
+        Kind::Eas.setting(),
+        Kind::Simlock.setting(),
     ];
     let locked = locks.iter().find_map(|key| main.device_lock(key));
     let session = (!main.changes_devices()).then(|| {
@@ -376,16 +385,16 @@ fn standing_words(look: &Look, standing: &Standing) -> El {
         .wrap()
 }
 
-struct Source<'a> {
-    key: String,
-    name: &'a str,
-    kind: Option<&'a str>,
-    under: &'a str,
-    platforms: Option<&'a [Availability]>,
-    standing: Option<Standing>,
+pub(crate) struct Source<'a> {
+    pub key: String,
+    pub name: &'a str,
+    pub kind: Option<&'a str>,
+    pub under: &'a str,
+    pub platforms: Option<&'a [Availability]>,
+    pub standing: Option<Standing>,
 }
 
-fn source(look: &Look, one: &Source<'_>, controls: Vec<El>) -> El {
+pub(crate) fn source(look: &Look, one: &Source<'_>, controls: Vec<El>) -> El {
     let badge = one.kind.map(|kind| {
         row()
             .px(6.0)
@@ -434,7 +443,7 @@ fn source(look: &Look, one: &Source<'_>, controls: Vec<El>) -> El {
 }
 
 /// How a source stands and what it offers, while devices are on.
-fn seen<'a>(main: &'a Main, id: &str) -> (Option<Standing>, Option<&'a [Availability]>) {
+pub(crate) fn seen<'a>(main: &'a Main, id: &str) -> (Option<Standing>, Option<&'a [Availability]>) {
     if !main.device_hub_on() {
         return (None, None);
     }
@@ -751,9 +760,16 @@ fn editor_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
     ))
 }
 
-fn remove_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
-    let host = main.removing_device_host()?;
-    let title = format!("Remove {}?", host.label);
+/// Asks before a host is removed. The button is a plain one, so the question is what guards it.
+fn question(
+    look: &Look,
+    window: (f32, f32),
+    (name, under): (&str, String),
+    off: bool,
+    keep: fn(&mut Main),
+    remove: fn(&mut Main),
+) -> El {
+    let title = format!("Remove {name}?");
     let content = col()
         .gap(12.0)
         .child(
@@ -763,7 +779,7 @@ fn remove_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
                 .color(look.title)
                 .wrap(),
         )
-        .child(words(look, host.target.clone()))
+        .child(words(look, under))
         .child(
             row()
                 .key("buttons")
@@ -775,23 +791,41 @@ fn remove_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
                     "Cancel",
                     ButtonVariant::Neutral,
                     false,
-                    Main::keep_device_host,
+                    keep,
                 ))
                 .child(button(
                     look,
                     "device-remove-yes",
                     "Remove",
                     ButtonVariant::Contrast,
-                    !editable(main),
-                    Main::remove_device_host,
+                    off,
+                    remove,
                 )),
         );
-    Some(over_window(
+    over_window(look, &title, 400.0_f32.min(window.0 - 32.0), keep, content)
+}
+
+fn remove_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
+    if let Some(host) = main.removing_device_host() {
+        let off = !editable(main);
+        return Some(question(
+            look,
+            window,
+            (&host.label, host.target.clone()),
+            off,
+            Main::keep_device_host,
+            Main::remove_device_host,
+        ));
+    }
+    let (kind, host) = main.removing_cloud_host()?;
+    let label = host["label"].as_str().unwrap_or_default();
+    Some(question(
         look,
-        &title,
-        400.0_f32.min(window.0 - 32.0),
-        Main::keep_device_host,
-        content,
+        window,
+        (label, clouds::limits_words(kind, &host)),
+        !editable_of(main, kind.setting()),
+        Main::keep_cloud_host,
+        Main::remove_cloud_host,
     ))
 }
 

@@ -23,12 +23,19 @@ What `native/` does with a thread. The layout of the workspace is in
 | A table's button | a menu: Markdown, CSV, HTML, text for chat apps, written as the web writes them (`tests/upstream/tables.mjs`), and PNG (a second drawing of the table, off the window) | `client/src/code_blocks/table.rs`, `app/src/code_blocks_view.rs` |
 | A Mermaid block | the diagram, a button for its code, copy, a press shows it large; its source while it arrives or if it cannot be drawn | `app/src/code_blocks_view.rs` (Rune draws it, no browser) |
 | A link to a page | no underline, a globe or the GitHub mark after it | `app/src/look.rs` |
+| Footnotes | superscript numbers, the notes small under a line at the end of the answer, numbered as the web's renderer does (`tests/upstream/footnotes.mjs`); no number is a link and there is no "↩" | `client/src/footnotes.rs`, `app/src/rows.rs` |
+| A video or sound in an answer's words | its player only, no picture's broken mark | `client/src/pictures.rs` |
 | Model, effort, access, branch | `server.getConfig`, `vcs.listRefs`, `vcs.switchRef` | `client/src/catalog.rs`, `app/src/choose.rs` |
 | `https` servers | the system's certificates, hosted pairing links | `client/src/transport.rs`, `pairing.rs` |
 | Several servers | a list at the foot of the sidebar: switch, "Add environment", remove | `client/src/store.rs` (all that keeps a token: a file for its owner, or the Keychain in an app signed with talia's Developer ID, of which there is none yet), `app/src/environments.rs`, `app/machines.rs`, `app/keeping.rs`, `app/one_list.rs` |
 
 ## What surprised
 
+- What the server sends may hold a row newer than the app, or a `null` where
+  upstream writes `undefined`. The lists of the thread list and of a
+  conversation are read row by row (`client/src/wire.rs`): a row that cannot
+  be read is left out, never the list. An update of one such row of the thread
+  list keeps what was read of it before.
 - The server leaves the output of commands and tools, and every diff of an
   edit, out of a thread. A row asks for it when it is opened and stops when it
   is closed.
@@ -526,8 +533,9 @@ task).
   card grows with it. The editor draws the card being arranged and the web app's
   sample threads (`client/src/glance/preview.rs`, the same mixes by seed as
   upstream, with talia's own name in them; `row_samples_view.rs`), with
-  "Multiple environments" and "Randomize". Missing: the samples' width cannot be
-  dragged, and draft cards do not follow the layout.
+  "Multiple environments" and "Randomize". A draft's card is the same card with
+  what a draft has (project, server, title), its Draft mark where the time would
+  be (`draftCardLines`). Missing: the samples' width cannot be dragged.
 - Drafts (`app/src/app/threads/drafts.rs`, `drafts_view.rs`; the upstream file is
   `sidebar/SidebarDraftBlock.tsx`): a row for each new thread that something is
   written in, above the threads and not while searching; the latest begun first,
@@ -912,6 +920,16 @@ against the web's code by `tests/upstream/pull_branch.mjs`),
   again.
 - Not built: merging, arming or rebasing a whole stack. A layer offers only
   switching its auto-merge off, by the stack's number, and nothing while queued.
+
+The rest of the web's menu is a row on the page (`pull-branch`): copy link,
+number and checkout command (`tests/upstream/pull_checkout.mjs`; a Bitbucket
+clone's folder is `talia-pr-N`), draft, close, reopen, revert, delete branch,
+approve workflows. Close, revert, delete and approve take a second press under
+what they will do; a delete says when the pull request was not merged and names
+the open layer of a stack that stands on the branch. An approval names the head
+that was seen, which the server refuses once it moved, and is not offered past a
+newer head. A revert is sent once per head unless the host refused it.
+`tests/it/pull_real.rs` closes and reopens on a real server.
 
 From a pull request into a thread (`pull-ask`): `client/src/pull_ask.rs`,
 `app/src/app/pull_ask.rs` and `pull_ask_view.rs`.
