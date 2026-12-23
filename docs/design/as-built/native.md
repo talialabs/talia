@@ -859,8 +859,24 @@ Missing: the Help menu (all the web has in it is the update check).
 - A Markdown file has Preview and Source; the choice is kept on the device.
   Preview leaves front matter out, and links and pictures start from the file's
   own folder (`tests/upstream/file_markdown.mjs`).
-- Missing in Preview: ticking a task, `#heading` links, pictures from the web
-  and `data:` addresses, HTML such as `<img>`.
+- A box of a task in Preview is pressed (Rune's `on_task_tx`, the box's byte in
+  the source): the editor's text is rewritten (`Main::tick_task`) and saved as
+  typing is, with the same question when the disk changed. A file that is only
+  read has boxes that cannot be pressed. A `[~]` item is a box here and checks
+  to `[x]`; the web app shows it as text. The page of an editable file is drawn
+  from the editor's text.
+- A CSV or TSV file is a table or its source ("Table" / "Source", kept, table
+  first): `client/src/file_tools/table.rs` (the parser, the choice between `,`
+  and `;`, numbers and dates, recorded from upstream by
+  `tests/upstream/file_tables.mjs`), `app/src/file_tools_view/table.rs`. Head
+  and row numbers stay while it scrolls, rows are virtual, and a table of more
+  than 30 columns draws those in sight. No sorting (the web app has none).
+  Unlike the web app: a file over 1 MiB shows only its beginning (the web app
+  reads all of it), column widths are estimated from the count of letters, and
+  there is no "select all, copy" of the whole table (the header's copy button
+  does that).
+- Missing in Preview: `#heading` links, pictures from the web and `data:`
+  addresses, HTML such as `<img>`.
 - A text file of the project is edited where it is shown (`app/file_tools/
   edit.rs`, `client/src/file_tools/{save,text}.rs`): written 500 ms after the
   last letter, at once on ⌘S or when the tab is left, as the web app's save
@@ -869,27 +885,29 @@ Missing: the Help menu (all the web has in it is the update check).
   missing last one and a byte order mark stay.
 - Unlike the web app, autosave asks when the file changed on disk meanwhile
   ("Keep mine" / "Take the file's"): the file is read before each write and an
-  agent's change is never overwritten silently. The write also names what was
-  read (`expected`, talia's own field of `projects.writeFile`, server from
-  cbf148f38), so that server refuses a change made between the two, and it is
-  compared and asked. Known gap: an older or upstream server ignores the field,
-  and there a change within that one round trip is not seen.
+  agent's change is never overwritten silently. Under the question both texts
+  stand where they differ (`client/src/file_tools/diff.rs`: 2 lines around
+  each change, 200 rows at most). The write also names what was read
+  (`expected`, talia's own field of `projects.writeFile`), so talia's server
+  refuses a change made between the two, and it is compared and asked. Known
+  gap: an older or upstream server ignores the field, and there a change within
+  that one round trip is not seen.
 - Unsaved text stays in memory through a closed tab, another thread, a lost
   connection, another server and pairing again (`app/file_tools/edit.rs`,
   `take_over_files`). A server that is put aside is still written to
   (`files_tick_all`). A write the server did not answer is sent again after 5 s
   and said.
-- A quit with something unsaved is put off for up to 4 s while it is written;
-  what is then left is named, with "Stay" and "Quit and lose the changes"
-  (`app/file_tools/quit.rs`, Rune's `on_quit_request`). Unsaved text is not kept
-  on the device: a crash or a forced quit loses it. Removing a server says which
-  of its files are lost.
+- A quit, or closing the window, with something unsaved is put off for up to
+  4 s while it is written; what is then left is named, with "Stay" and "… and
+  lose the changes" (`app/file_tools/quit.rs`: `files_allow`, Rune's
+  `on_quit_request` and `on_close_request`). The question about workflow drafts
+  comes first. Unsaved text is not kept on the device: a crash or a forced quit
+  loses it. Removing a server says which of its files are lost.
 - Tab types a tab in a file that has lines indented with one, else four spaces.
 - An open file is read again when its tab is shown, not while it stays open.
-- Not built yet: CSV and TSV as a table (100,000 rows: `virtual_rows`, a pure
-  parser in `client/`), PDF (the decoder's name, licence and size go to the lead
+- Not built yet: PDF (the decoder's name, licence and size go to the lead
   before it is added), HTML as a page (the browser surface,
-  `Surface::Browser`), ticking a task.
+  `Surface::Browser`).
 - In a headless test a typed letter is in the field only after the next frame
   (`settle`). `tests/it/file_tools.rs` has the editing on a real server.
 
