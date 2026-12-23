@@ -9,6 +9,7 @@ use regress::Regex;
 use serde::Deserialize;
 use serde_json::Value;
 
+use crate::lenient;
 use crate::store::Store;
 use crate::time::{Millis, millis};
 
@@ -159,6 +160,7 @@ struct ReviewThread {
     path: String,
     line: Option<u64>,
     is_resolved: bool,
+    #[serde(deserialize_with = "lenient::rows")]
     comments: Vec<Comment>,
 }
 
@@ -168,6 +170,7 @@ struct Commit {
     oid: String,
     message_headline: String,
     committed_date: String,
+    #[serde(deserialize_with = "lenient::rows")]
     authors: Vec<Actor>,
     checks: Option<Checks>,
 }
@@ -183,9 +186,13 @@ struct Request {
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 struct Activity {
+    #[serde(deserialize_with = "lenient::rows")]
     comments: Vec<Comment>,
+    #[serde(deserialize_with = "lenient::rows")]
     review_threads: Vec<ReviewThread>,
+    #[serde(deserialize_with = "lenient::rows")]
     commits: Vec<Commit>,
+    #[serde(deserialize_with = "lenient::rows")]
     review_requests: Vec<Request>,
 }
 

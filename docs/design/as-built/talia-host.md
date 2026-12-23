@@ -55,7 +55,7 @@ The environment and home are handed in (`Machine`), so tests use a temporary one
   With agent scopes on (`talia-agent-scope`) each agent is read from its scope and
   the agents' slice counts for memory and disk, as upstream has it.
   An agent that systemd gave no scope is read by its process beside them, and the limit of the server's own group
-  then counts too. Scopes are off by default; then `pressure/agents.rs` follows the processes below the server and tells an agent
+  then counts too. Without scopes `pressure/agents.rs` follows the processes below the server and tells an agent
   by what talia put in its environment (`/proc/<pid>/task/*/children`, `stat`,
   `environ`; no command line). Memory is the sum of resident sets, without the
   page cache a cgroup counts; a shared Codex app-server has no thread.

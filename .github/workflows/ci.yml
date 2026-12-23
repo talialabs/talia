@@ -21,6 +21,8 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # No test or trial here asks the machine's own systemd for a scope.
+  TALIA_AGENT_SCOPES: ""
 
 # Eleven jobs a run, one of them short: the organisation has twenty at once, and a run and some slices are to fit.
 # On main only two: its commits passed all of it on a ci/ branch, so it runs what saves the caches.
@@ -67,6 +69,9 @@ jobs:
           path: ~/.cache/ms-playwright
           key: chromium-${{ runner.os }}-newest
           restore-keys: chromium-${{ runner.os }}-
+      # When a test's program crashes, Ubuntu's crash reporter (`apport`) works in its folder for some seconds, and nobody may
+      # look where. The folders of the storage tests are then rightly left alone, and the tests fail.
+      - run: sudo sysctl -w 'kernel.core_pattern=|/bin/false'
       - run: cargo nextest run --workspace --locked --profile ci --no-tests=pass --partition count:${{ matrix.part }}/4
         env:
           TALIA_NEEDS_BROWSER: "1"

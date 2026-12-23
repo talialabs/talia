@@ -15,7 +15,7 @@ use crate::app::{App, Main, Screen};
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::{
     composer, drag_view, file_tools_view, icons, pages_view, pane_view, project_setup_view,
-    surfaces,
+    strip_view, surfaces,
 };
 
 /// The list of a new tab, which has the keyboard when it opens.
@@ -88,24 +88,15 @@ fn strip(app: &App, main: &Main, dark: bool) -> Option<El> {
         }
         _ => None,
     };
-    let tabs = row()
-        .key("tabs")
-        .role("tablist")
-        .label("Open tabs")
+    let drawn = row()
+        .key("tab-strip")
+        .grow(1.0)
         .min_w(0.0)
-        .h(36.0)
-        .scroll_x()
-        .children(tabs);
-    Some(
-        row()
-            .key("tab-strip")
-            .grow(1.0)
-            .min_w(0.0)
-            .items_end()
-            .child(drag_view::strip(main, tabs))
-            .child(drag_view::plus(main, add))
-            .children(actions),
-    )
+        .items_end()
+        .child(strip_view::row_of(look, main, tabs.collect()))
+        .child(drag_view::plus(main, add))
+        .children(actions);
+    Some(strip_view::wheels(drawn))
 }
 
 /// What a tab shows before its title.
@@ -213,7 +204,7 @@ fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
         .children({ held.as_ref() }.and_then(|held| file_tools_view::mark(look, main, held)));
     let [show, keep, close, menu] = std::array::from_fn(|_| tab.id.clone());
     row()
-        .key(format!("thread-tab:{}", tab.id))
+        .key(strip_view::tab_key(&tab.id))
         .role("tab")
         .focusable(true)
         .label(name.title.clone().into_owned())
@@ -248,7 +239,11 @@ fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
             (_, Some(project)) => format!("{project} / {}", name.title),
             _ => name.title.clone().into_owned(),
         })
-        .child(if shown { face.fill(look.panel) } else { face })
+        .child(if shown {
+            strip_view::shown(&tab.id, face.fill(look.panel))
+        } else {
+            face
+        })
 }
 
 /// A device tab's name as a field: Return and leaving it keep the words, Escape drops them.
