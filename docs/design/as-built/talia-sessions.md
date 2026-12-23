@@ -77,8 +77,8 @@ failing store.
 - MCP credentials are prepared by `talia-session-effects`; here they are kept valid while a
   turn runs, and end with the session.
 - Live command output: these events are dropped.
-- `failure_message` knows the general error categories, not the texts single adapters mark as safe to
-  show. `talia-provider` is getting that list; then this function should go.
+- The thread's banner after a process died is `talia_provider::failure::provider_failure` of the
+  stream's error, as a failed turn is: it names the exit or the adapter's text, never the output.
 
 ## Tests
 

@@ -9,6 +9,7 @@ use talia_kiro::flavor::Kiro;
 use talia_kiro::settings::Instance;
 use talia_kiro::status::Defaults;
 use talia_prims::ManualClock;
+use talia_provider::failure::known_message;
 
 fn select(id: &str, current: &str, values: &[&str]) -> Value {
     let options: Vec<Value> = values
@@ -71,18 +72,21 @@ fn kiro() -> Agent {
     })
 }
 
-/// The options written when a thread with this permission level and model
-/// selection opens its session.
-async fn written(mode: &str, model: &str, picked: Value) -> Vec<(String, String)> {
-    let agent = kiro();
+fn flavor() -> Kiro {
     let instance = Instance::read(&Value::Null, &Default::default(), "/home/nobody".as_ref())
         .expect("the settings read");
-    let flavor = Kiro {
+    Kiro {
         id: "kiro".to_owned(),
         instance: Arc::new(instance),
         defaults: Arc::new(Defaults::default()),
         clock: Arc::new(ManualClock::default()),
-    };
+    }
+}
+
+/// The options written when a thread with this permission level and model
+/// selection opens its session.
+async fn written(mode: &str, model: &str, picked: Value) -> Vec<(String, String)> {
+    let agent = kiro();
     let mut input = open_input(mode, None);
     input.model_selection = serde_json::from_value(json!({
         "instanceId": "plain",
@@ -90,7 +94,7 @@ async fn written(mode: &str, model: &str, picked: Value) -> Vec<(String, String)
         "options": picked,
     }))
     .expect("a selection");
-    let _session = Session::open(&agent, flavor, input)
+    let _session = Session::open(&agent, flavor(), input)
         .await
         .expect("the session opens");
     let mut written = Vec::new();
@@ -144,4 +148,23 @@ async fn a_switch_of_agent_is_followed_by_the_default_model() {
     let picked = json!([{"id": "mode", "value": "planner"}]);
     let written = written("full-access", "default", picked).await;
     assert_eq!(written, pairs(&[("mode", "planner"), ("model", "auto")]));
+}
+
+/// Only a prompt's error is written for the user (`promptFailure`): what Kiro
+/// says when it cannot open a session is not shown.
+#[tokio::test]
+async fn a_refused_session_does_not_show_what_kiro_wrote() {
+    let shown = async |code: i64| {
+        let agent = Agent::new(move |method, _| match method {
+            "initialize" => Reply::Result(json!({"protocolVersion": 1, "agentCapabilities": {}})),
+            "session/new" => Reply::Error(code, "a private path".to_owned()),
+            _ => Reply::Result(json!({})),
+        });
+        let input = open_input("full-access", None);
+        let opened = Session::open(&agent, flavor(), input).await;
+        known_message(&opened.err().expect("Kiro refuses"))
+    };
+    assert_eq!(shown(-32603).await, None);
+    let signed_out = shown(-32000).await.expect("a text for the user");
+    assert!(signed_out.starts_with("The provider needs you to sign in."));
 }

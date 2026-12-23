@@ -16,6 +16,7 @@ use talia_store::{Options, StateDir, Store};
 
 use crate::fake::Fake;
 use crate::list::Projects;
+use crate::ticks::Ticks;
 
 const HOST: &str = "forgejo.example.test";
 
@@ -265,6 +266,23 @@ async fn the_pages_of_a_forgejo_project_answer_as_upstream_does() -> anyhow::Res
 }
 
 /// An HTTP failure, a `gt` of some other make, and no `gt` at all.
+#[tokio::test]
+async fn files_ticked_as_viewed_on_forgejo_are_kept_as_upstream_keeps_them() -> anyhow::Result<()> {
+    let cases: Vec<Value> =
+        serde_json::from_str(include_str!("../upstream/expected/forgejo_viewed.json"))?;
+    for case in &cases {
+        let ticks = Ticks::seeded(case).await?;
+        let fake = Fake::start().await?;
+        replay(fake.dir.path(), case)?;
+        let listing = Arc::into_inner(listing(&fake)?).unwrap();
+        ticks
+            .take(&listing.with_store(ticks.store.clone()), case)
+            .await?;
+        ticks.store.close().await;
+    }
+    Ok(())
+}
+
 #[tokio::test]
 async fn a_server_that_cannot_be_asked_is_said_so() -> anyhow::Result<()> {
     let signed_out = "#!/bin/sh\nif [ \"$1\" = auth ]; then echo '[]'; exit 0; fi\nexit 1\n";
@@ -518,7 +536,7 @@ async fn a_ticked_file_is_dismissed_when_the_head_of_it_changes() -> anyhow::Res
     let state = tempfile::tempdir()?;
     let store = Store::open(Options::new(StateDir::new(state.path()))).await?;
     let listing = Arc::into_inner(listing(&fake)?).expect("just made");
-    let listing = Arc::new(listing.with_ticks(store));
+    let listing = Arc::new(listing.with_store(store.clone()));
     let mut input = json!({
         "provider": "forgejo",
         "host": HOST,
@@ -530,6 +548,9 @@ async fn a_ticked_file_is_dismissed_when_the_head_of_it_changes() -> anyhow::Res
     listing.set_files_viewed(&input).await.expect("kept");
     // The head has moved on.
     std::fs::write(fake.dir.path().join("reply-0"), patch("333"))?;
+    // A head's blobs are held for a minute: a new listing reads them again.
+    let later = Arc::into_inner(self::listing(&fake)?).expect("just made");
+    let listing = later.with_store(store);
     let read = listing.files_viewed(&input).await.expect("read");
     assert_eq!(
         read["files"],

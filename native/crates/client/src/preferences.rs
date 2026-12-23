@@ -35,6 +35,7 @@ use crate::store::Store;
 pub const BUILT: &[&str] = &[
     // Appearance
     "color-scheme",
+    "math-rendering",
     "word-wrap",
     // General
     "thread-notifications",
@@ -67,6 +68,9 @@ pub const BUILT: &[&str] = &[
     "hide-whitespace-changes",
     "default-diff-file-state",
     "diff-color-scheme",
+    "pull-request-links-open-in-app",
+    // Browser
+    "browser-link-target",
     // Worktrees and Maintenance
     "storage-worktrees-location",
     "worktree-branch-naming",
@@ -287,6 +291,19 @@ macro_rules! choices {
 
 /// The settings that draw themselves, in the order of their pages.
 pub const TABLE: &[Setting] = &[
+    Setting {
+        id: "math-rendering",
+        page: "appearance",
+        section: "Interface",
+        key: "mathRenderingEnabled",
+        held: Held::Device,
+        about: "Typeset LaTeX math, such as $x^2$ or \\[x^2\\], in messages and Markdown previews.",
+        label: "Render math",
+        reset: "Reset math rendering to default",
+        control: Control::Switch,
+        default: Val::Bool(false),
+        with: None,
+    },
     Setting {
         id: "send-shortcut",
         page: "chat",
@@ -579,6 +596,35 @@ pub const TABLE: &[Setting] = &[
             Val::Text("blue-orange") => "Blue & orange",
         ]),
         default: Val::Text("red-green"),
+        with: None,
+    },
+    Setting {
+        id: "pull-request-links-open-in-app",
+        page: "diffs",
+        section: "Pull requests",
+        key: "pullRequestLinksOpenInApp",
+        held: Held::Device,
+        about: "Clicking a pull request link opens it in talia. Turn off to open pull request links like any other link, on your git host.",
+        label: "Open pull requests in talia",
+        reset: "Reset open pull requests in talia to default",
+        control: Control::Switch,
+        default: Val::Bool(true),
+        with: None,
+    },
+    Setting {
+        id: "browser-link-target",
+        page: "browser",
+        section: "Browser",
+        key: "browserLinkTarget",
+        held: Held::Device,
+        about: "Where links in the chat and terminal open.",
+        label: "Open links in",
+        reset: "Reset link target to default",
+        control: Control::Select(choices![
+            Val::Text("system") => "Your default browser",
+            Val::Text("app") => "talia",
+        ]),
+        default: Val::Text("system"),
         with: None,
     },
 ];

@@ -172,7 +172,26 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         // What a row asks for is named by its pane.
         main.pane(),
     );
-    let deps = (entry.version, dark, now, tight, drawn);
+    // An agent's ask to move changes with what is done at its card.
+    let asked = match &entry.row {
+        Row::Item(item) => match &item.kind {
+            Kind::HandoffRequest(asked) => Some((item, asked)),
+            _ => None,
+        },
+        _ => None,
+    };
+    let moving = asked.map(|(item, _)| {
+        let there = crate::handoff_card_view::projects_there(app, main, &item.id);
+        (main.move_cards_revision(), main.may_answer_move(), there)
+    });
+    let there = moving.as_ref().map(|(_, _, there)| there.clone());
+    let deps = (
+        entry.version,
+        (dark, shown.look.math),
+        now,
+        tight,
+        (drawn, moving),
+    );
     let card = (first_sent == Some(index))
         .then(|| main.setup_card())
         .flatten();
@@ -191,27 +210,37 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         found,
         words.map(str::to_owned),
         at,
+        // Moves when an equation the row drew as words has been typeset.
+        rune_kit::math::version(entry.row.key()),
     );
     memo(entry.row.key(), deps, || {
-        let row = rows::view(&entry.row, &shown);
-        let row = if found {
-            find_view::mark(shown.look, row)
-        } else {
-            row
-        };
-        // An answer and a plan are marked where their Markdown is made (`rows::said`).
-        let marks_itself = matches!(&entry.row, Row::Item(item) | Row::Answer(item)
-            if matches!(item.kind, Kind::Assistant { .. } | Kind::Plan { .. }));
-        let row = match words {
-            Some(words) if !marks_itself => navigate_view::mark(shown.look, row, words, at),
-            _ => row,
-        };
-        // With and without the card: its coming must not move the message's buttons.
-        let card =
-            card.map(|(setup, watch)| setup_card::view(shown.look, setup, &watch.open, app.now));
-        let row = col().child(row).children(card);
-        // It is built when it is scrolled to, so the walk over the pane misses it.
-        pane_view::own(main.pane(), row)
+        rune_kit::math::collect(entry.row.key(), || {
+            let row = match asked {
+                Some((item, asked)) => {
+                    let there = there.unwrap_or_default();
+                    crate::handoff_card_view::view(shown.look, main, item, asked, &there)
+                }
+                None => rows::view(&entry.row, &shown),
+            };
+            let row = if found {
+                find_view::mark(shown.look, row)
+            } else {
+                row
+            };
+            // An answer and a plan are marked where their Markdown is made (`rows::said`).
+            let marks_itself = matches!(&entry.row, Row::Item(item) | Row::Answer(item)
+                if matches!(item.kind, Kind::Assistant { .. } | Kind::Plan { .. }));
+            let row = match words {
+                Some(words) if !marks_itself => navigate_view::mark(shown.look, row, words, at),
+                _ => row,
+            };
+            // With and without the card: its coming must not move the message's buttons.
+            let card = card
+                .map(|(setup, watch)| setup_card::view(shown.look, setup, &watch.open, app.now));
+            let row = col().child(row).children(card);
+            // It is built when it is scrolled to, so the walk over the pane misses it.
+            pane_view::own(main.pane(), row)
+        })
     })
 }
 

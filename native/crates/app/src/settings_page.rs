@@ -53,6 +53,7 @@ const GROUPS: &[(&str, &[(Page, &Icon)])] = &[
             (Page::Providers, &icons::AGENT),
             (Page::Tools, &icons::PLUG),
             (Page::Threads, &icons::THREADS),
+            (Page::Browser, &icons::GLOBE),
             (Page::Scheduled, &icons::TIMER),
         ],
     ),
@@ -130,7 +131,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
     let mut layer = Vec::new();
     let body = match page {
         Page::General => preferences_view::general(look, app, main, &mut layer),
-        Page::Appearance => appearance(look, app, main),
+        Page::Appearance => appearance(look, app, main, &mut layer),
         Page::Voice => col()
             .gap(24.0)
             .children(
@@ -147,6 +148,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         Page::Chat => preferences_view::chat(look, app, main, &mut layer),
         Page::Diffs => preferences_view::diffs(look, app, main, &mut layer),
         Page::Keybindings => shortcuts_view::page(look, app, main, &mut layer),
+        Page::Browser => preferences_view::browser(look, main, &mut layer),
         Page::Tools => tools_view::tools(look, app, main, &mut layer),
         Page::Projects => project_setup_view::page(look, app, main, &mut layer),
         Page::SourceControl => trackers_view::page(look, main),
@@ -517,7 +519,7 @@ fn sketch(dark: bool, width: f32) -> El {
         )
 }
 
-fn appearance(look: &Look, app: &App, main: &Main) -> El {
+fn appearance(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
     let current = app.appearance();
     let width = (CONTENT - 2.0 * 16.0) / 3.0;
     let choice = |one: Appearance, name: &'static str| {
@@ -586,6 +588,7 @@ fn appearance(look: &Look, app: &App, main: &Main) -> El {
         .gap(10.0)
         .child(modes)
         .child(preferences_view::marked(look, main, "word-wrap", wrap))
+        .child(preferences_view::appearance(look, main, layer))
 }
 
 fn word_wrap(look: &Look, on: bool) -> El {

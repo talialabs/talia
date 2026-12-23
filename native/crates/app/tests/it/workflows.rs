@@ -590,10 +590,10 @@ fn another_servers_runs_are_picked_on_the_page() {
     });
     runtime.click("open-workflows");
     until(&mut runtime, "the picker of servers", |runtime| {
-        runtime.find("workflows-server").is_some()
+        runtime.find("workflows-server-trigger").is_some()
     });
     assert_eq!(runtime.state.machines.current.as_ref(), Some(&id_b));
-    click(&mut runtime, "workflows-server");
+    click(&mut runtime, "workflows-server-trigger");
     let other = (runtime.elements().into_iter())
         .find(|one| one.role == "option" && one.path.contains(&id_a))
         .expect("the other server");

@@ -26,12 +26,14 @@ const NOT_FOUND: i32 = -32023;
 const FORBIDDEN: i32 = -32024;
 const UNSUPPORTED: i32 = -32026;
 
-/// The types talia tells of. Guests' requests and watched pull requests are
-/// upstream's too, and are not offered while nothing publishes them.
-const SENT: [&str; 9] = [
+/// The types, in upstream's order.
+const SENT: [&str; 12] = [
     "thread.run_settled",
     "thread.needs_input",
     "thread.input_resolved",
+    "thread.guest_request",
+    "thread.guest_request_resolved",
+    "pr.watch_wake",
     "workflow.run_started",
     "workflow.needs_input",
     "workflow.input_resolved",

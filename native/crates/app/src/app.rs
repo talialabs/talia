@@ -68,8 +68,10 @@ pub mod project_setup;
 pub mod provider_models;
 pub mod providers;
 pub mod publish;
+pub mod pull_code;
 pub mod pull_review;
 pub mod pull_talk;
+pub mod pull_timeline;
 pub mod pulls;
 pub mod pullwork;
 pub mod quotes;
@@ -175,6 +177,7 @@ pub struct App {
     pub menu_bar: Option<MenuBar>,
     /// What dictation records with. Tests give their own, or none.
     pub microphone: Option<dictation::Microphone>,
+    pub microphones: Option<dictation::Microphones>,
     /// What reading aloud is heard with. Tests give their own, or none.
     pub speaker: Option<Rc<dyn Speaker>>,
     store: Store,
@@ -200,6 +203,8 @@ pub struct App {
     pub(crate) away: bool,
     /// Whether there is a newer release of this program.
     pub releases: releases::State,
+    /// Math is typeset aside; this window hears when an equation is ready.
+    math: rune_kit::math::Client,
     /// A row of the list on its way to another place.
     pub(crate) dragging: drag::State,
 }
@@ -311,6 +316,8 @@ pub struct Main {
     pub workflows: workflows::State,
     pub issues: issues::State,
     pub pulls: pulls::State,
+    pub pull_code: pull_code::State,
+    pub pull_timeline: pull_timeline::State,
     pub pull_review: pull_review::State,
     pub pull_talk: pull_talk::State,
     pub issue_links: issue_links::State,
@@ -490,6 +497,7 @@ impl App {
             downloads: None,
             menu_bar: None,
             microphone: None,
+            microphones: None,
             speaker: None,
             looks: Look::both(&store.device()),
             dark: store.appearance().dark(),
@@ -501,6 +509,7 @@ impl App {
             parting: None,
             parting_drafts: Vec::new(),
             releases: releases::State::new(store.dismissed_release()),
+            math: rune_kit::math::Client::default(),
             store,
             choices_seen: 0,
             keeper: None,
@@ -661,7 +670,14 @@ impl App {
         main.load_pull_drafts(self.store.clone(), environment_id.clone());
         let chosen = self.store.voice_choice(&session_of.environment_id);
         let microphone = self.microphone.clone();
-        main.dictation = dictation::State::of(&session_of, microphone, self.waker.clone(), chosen);
+        main.dictation = dictation::State::of(
+            &session_of,
+            microphone,
+            self.waker.clone(),
+            chosen,
+            self.microphones.clone(),
+            self.store.voice_device(),
+        );
         let reading = self.store.read_aloud();
         main.read_aloud = read_aloud::State::of(self.speaker.clone(), self.waker.clone(), reading);
         main.keep_unsent_of(&self.store, &environment_id, restore);
@@ -890,6 +906,7 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
 
 pub fn setup(app: &mut App, waker: Waker) {
     app.releases.set_waker(waker.clone());
+    app.math.set_waker(waker.clone());
     app.waker = Some(waker);
 }
 
@@ -910,6 +927,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         tx.wake_at_unix_key(releases::WAKE, due);
     }
     changed |= app.hear_parked();
+    changed |= app.math.changed();
     changed |= app.hear_here();
     let heard = app.time();
     if let Some(main) = app.main_mut() {
@@ -924,6 +942,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     app.follow_menu_keys();
     changed |= crate::sign_in_view::open_waiting(app, tx);
     let now = (app.clock)();
+    changed |= app.follow_pull_timeline(now);
     changed |= app.machines.wake_parked(now);
     // Nothing of the server says that a snooze is over.
     if let Some(main) = app.main_mut()
@@ -1101,6 +1120,8 @@ impl Main {
             workflows: workflows::State::default(),
             issues: issues::State::default(),
             pulls: pulls::State::default(),
+            pull_code: pull_code::State::default(),
+            pull_timeline: pull_timeline::State::default(),
             pull_review: pull_review::State::default(),
             pull_talk: pull_talk::State::default(),
             issue_links: issue_links::State::default(),
@@ -1287,6 +1308,7 @@ impl Main {
         self.find_target();
         self.reveal_thread();
         self.in_pane(self.panel_pane(), Self::follow_diff);
+        self.in_pane(self.panel_pane(), Self::follow_pull_code);
         self.sync_scheduled();
         self.open_added_project();
         self.open_scratch();

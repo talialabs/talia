@@ -180,6 +180,8 @@ pub struct Thread {
     pub pull_requests: Vec<crate::thread_pulls::Link>,
     pub linked_pull_request: Option<crate::commits::pulls::Linked>,
     pub handoff: Option<crate::handoff::Handoff>,
+    /// Set where an agent of a linked machine started it.
+    pub link_origin: Option<crate::handoff::LinkOrigin>,
     pub branch_pull_request: Option<crate::commits::pulls::Linked>,
     /// Where the user put it among the pinned ones.
     pub pin_order_key: Option<String>,
@@ -550,6 +552,12 @@ pub struct Attempt {
 #[serde(rename_all = "camelCase", default)]
 pub struct TurnItem {
     pub id: String,
+    // Of an agent's ask to move its thread (`handoff_request`).
+    pub handoff_status: Value,
+    pub environment_id: Value,
+    pub project_id: Value,
+    pub accepted_label: Value,
+    pub continuation_prompt: Value,
     pub updated_at: Option<String>,
     /// Of a Stop that the provider did not confirm in time.
     pub unresponsive_at: Option<String>,

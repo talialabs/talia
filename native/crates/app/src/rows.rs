@@ -278,6 +278,8 @@ fn item_row(item: &Item, shown: &Shown) -> El {
         Kind::Notice {
             words, info, count, ..
         } => warning(look, words, *info, *count),
+        // Drawn with what is done at it (`handoff_card_view`).
+        Kind::HandoffRequest(_) => el(),
         Kind::Created { .. } => events_view::created(look, item, false, shown.aside.events.opens),
         Kind::Unshown => unshown(look, item.status == Status::Running),
         Kind::Page(page) => {
@@ -532,11 +534,12 @@ pub fn copy_button(ink: Color, hover: Color, key: &str, label: &str, copies: &st
 }
 
 fn markdown(look: &Look, key: String, words: &str, streaming: bool) -> Markdown {
-    Markdown::new(words)
+    let markdown = Markdown::new(words)
         .key(key)
         .style(look.markdown.clone())
         .streaming(streaming)
-        .selectable(true)
+        .selectable(true);
+    look.typeset(markdown, words)
 }
 
 /// Whether the row is one step among the agent's work.

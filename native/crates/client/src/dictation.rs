@@ -7,6 +7,7 @@
 //! the key the server keeps. Dropping a recording ([`Ask::Cancel`]) ends what is under way.
 
 mod desk;
+mod device;
 mod insert;
 mod models;
 mod pcm;
@@ -16,6 +17,9 @@ use std::io;
 use std::sync::Arc;
 
 pub(crate) use desk::{Desk, Wires};
+pub use device::{
+    AUTO, CLOUD_LANGUAGES, ChosenMicrophone, VoiceDevice, effective_language, language_name,
+};
 pub use insert::{Change, Draft, change, commit};
 pub use models::{Change as ModelChange, Model, Models, NO_ANSWER};
 pub use pcm::{Capture, Heard as Captured, RATE, Resampler};
@@ -100,6 +104,16 @@ pub struct Offer {
     pub keys: Vec<Provider>,
     /// The server could write speech down, and has no model for it yet.
     pub no_model: bool,
+    /// What the engine's model speaks.
+    pub spoken: Option<Spoken>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Spoken {
+    pub model: String,
+    pub languages: Vec<String>,
+    /// It finds by itself which of them it hears.
+    pub detects: bool,
 }
 
 impl Offer {

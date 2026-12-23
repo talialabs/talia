@@ -100,6 +100,12 @@ pub(crate) fn failed(error: GlabError, operation: &str) -> Refused {
             "cli-unauthenticated",
             "GitLab CLI is not authenticated. Run `glab auth login` and retry.",
         ),
+        GlabError::RateLimited => Refused(json!({
+            "_tag": "PullRequestOperationError",
+            "operation": operation,
+            "detail": error.to_string(),
+            "reason": "rate-limited",
+        })),
         GlabError::Unreadable => Refused::say(
             operation,
             format!("GitLab CLI returned an unreadable {operation} response."),

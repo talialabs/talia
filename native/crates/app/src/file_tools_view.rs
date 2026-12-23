@@ -584,14 +584,15 @@ fn rendered(
     let words = markdown::masked(words);
     let from = path.to_owned();
     let pictures = main.page_pictures(path, &words);
-    let page = Markdown::new(&*words)
+    let page = look
+        .typeset(Markdown::new(&*words), &words)
         .key(key.clone())
         .style(look.markdown.clone())
         .selectable(true)
         .images(move |src| pictures.get(src).cloned())
         .on_link_tx(move |app: &mut App, url: &str, tx: &mut Tx| {
             let web = url.starts_with("http://") || url.starts_with("https://");
-            let opened = web && tx.open_url(url).is_ok();
+            let opened = web && crate::links_view::open_web(app, url, tx);
             if let (false, Some(main)) = (opened, app.main_mut())
                 && (web || !main.open_file_link(url, &from))
             {

@@ -5,7 +5,7 @@ use talia_model::*;
 pub type Cause = Arc<dyn std::error::Error + Send + Sync>;
 
 /// An error an adapter puts into a cause chain when its message is written for
-/// the user. Upstream recognises these by a list of tags
+/// the user ([`crate::failure::UserFacing`] is this type). Upstream recognises these by a list of tags
 /// (`curatedCauseMessages`, `failure.ts:114-250`); any other text in a chain
 /// may hold the agent's output and is not shown on purpose.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]

@@ -81,6 +81,7 @@ pub fn page_of(web: &str) -> Option<Page> {
         "voice" => Page::Voice,
         "providers" => Page::Providers,
         "tools" => Page::Tools,
+        "browser" => Page::Browser,
         "threads" => Page::Threads,
         "scheduled-tasks" => Page::Scheduled,
         "projects" => Page::Projects,
@@ -374,6 +375,7 @@ impl Main {
             #[expect(clippy::cast_possible_truncation, reason = "a width in pixels")]
             let width = width as f32;
             self.changes.tree_width = Some(width);
+            self.pull_code.tree_width = Some(width);
         }
         self.diff_defaults(split, spaces, expanded);
     }
