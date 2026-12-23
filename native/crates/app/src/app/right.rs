@@ -121,6 +121,11 @@ impl Main {
         Some(self.right.threads.entry(thread).or_default())
     }
 
+    /// What the open thread has tabs for, also while the panel is put away.
+    pub(super) fn tabs_of_thread(&self) -> &[Surface] {
+        self.tabs().map_or(&[], |tabs| &tabs.surfaces)
+    }
+
     /// The panel's tabs and which of them is shown, while the panel is there. None shown: the list
     /// of what can be opened.
     #[must_use]
