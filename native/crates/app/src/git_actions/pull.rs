@@ -115,6 +115,7 @@ fn linked(look: &Look, key: String, words: &str) -> Markdown {
         .style(look.markdown.clone())
         .selectable(true)
         .on_link_tx(follow)
+        .on_link_secondary(crate::links_view::secondary)
         .wrap_code(true)
 }
 
