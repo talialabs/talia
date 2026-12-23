@@ -43,6 +43,9 @@ pub struct State {
     reports: HashMap<String, Report>,
     /// By the stack's address: the head of each layer that was in front of the person.
     heads: HashMap<String, HashMap<u64, String>>,
+    /// By the stack's address: layers a rebase of the person's own pushed, with the head from
+    /// before, until a read shows another.
+    moved: HashMap<String, HashMap<u64, String>>,
     /// Where what was sent and not settled is kept over a quit.
     store: Option<Store>,
     environment: String,
@@ -81,6 +84,8 @@ pub struct Report {
     pub now: Option<Stack>,
     /// Reading it again did not work.
     pub failed: bool,
+    /// What the server said it stopped for.
+    pub why: Option<String>,
     /// The page it was sent from.
     page: String,
 }
@@ -93,6 +98,7 @@ impl Report {
             after,
             now: None,
             failed: false,
+            why: None,
             page,
         }
     }
@@ -118,6 +124,16 @@ impl State {
             self.reports.insert(stack, report);
         }
         lost
+    }
+
+    /// These layers' next heads are of the person's own rebase.
+    fn moves_own(&mut self, stack: &str, sent: &Sent, numbers: &[u64]) {
+        let moved = self.moved.entry(stack.to_owned()).or_default();
+        for (number, head, _) in &sent.layers {
+            if numbers.contains(number) {
+                moved.insert(*number, head.clone());
+            }
+        }
     }
 
     /// Keeps on disk what was sent and may have been done.
@@ -484,7 +500,10 @@ impl Main {
         let other = current.stack != asked.stack
             || current.method != asked.method
             || current.head != asked.head;
-        if other || !detail.is_some_and(|detail| no_new_trouble(&asked.troubled, detail)) {
+        // A rebase does not wait for checks.
+        let troubled = asked.act != Act::Rebase
+            && !detail.is_some_and(|detail| no_new_trouble(&asked.troubled, detail));
+        if other || troubled {
             self.pull_stack.question = Some(Question {
                 changed: asked.changed + 1,
                 checks_changed: !other,
@@ -591,7 +610,7 @@ impl Main {
             offers(detail, asked.act)
                 && held_back(stack, asked.act, asked.number).is_none()
                 && detail.head_sha == asked.head
-                && no_new_trouble(&asked.troubled, detail)
+                && (asked.act == Act::Rebase || no_new_trouble(&asked.troubled, detail))
                 && (asked.act == Act::Rebase
                     || detail.merge_methods().contains(&asked.method.as_str()))
         };
@@ -667,14 +686,15 @@ impl Main {
             }
             main.pull_stack.running.remove(&url);
             let which = format!("#{}", shown.number);
+            let mut why = None;
             let outcome = match answer {
                 Ok(_) => {
                     let (title, words) = pull_stack::done_words(act, shown.number, host);
                     let notice = Notice::success(title);
                     main.notify(notice.text(words.unwrap_or(which)));
                     if act == Act::Rebase {
-                        // The new heads are the person's own doing.
-                        main.pull_stack.heads.remove(&url);
+                        let all = sent.layers.iter().map(|layer| layer.0).collect::<Vec<_>>();
+                        main.pull_stack.moves_own(&url, &sent, &all);
                     }
                     Some(Outcome::Taken)
                 }
@@ -682,10 +702,15 @@ impl Main {
                     let words = refusal_words(&refusal);
                     let title = pull_stack::failed_words(act);
                     let under_way = pull_stack::may_be_under_way(&words);
+                    if act == Act::Rebase {
+                        let pushed = pull_stack::pushed(&words);
+                        main.pull_stack.moves_own(&url, &sent, &pushed);
+                    }
                     let (notice, outcome) = if refusal.never_sent() {
                         let words = format!("{which}: {words} Nothing was sent.");
                         (Notice::error(title).text(words), None)
                     } else if under_way {
+                        why = Some(words.clone());
                         let notice = Notice::warning("It may still be done").text(words);
                         (notice, Some(Outcome::Unsure))
                     } else if pull_review::unsure(&refusal) {
@@ -694,9 +719,10 @@ impl Main {
                             Notice::error("No answer came; it may have been done").text(words);
                         (notice, Some(Outcome::Unsure))
                     } else {
-                        let why =
+                        let said =
                             pull_review::readable_failure(&words, pull_stack::hint_words(act));
-                        let notice = Notice::error(title).text(format!("{which}: {why}"));
+                        let notice = Notice::error(title).text(format!("{which}: {said}"));
+                        why = Some(said);
                         (notice, Some(Outcome::Refused))
                     };
                     main.notify(notice);
@@ -707,7 +733,8 @@ impl Main {
                 let repository = sent.repository.clone();
                 let members = sent.members.clone();
                 let after = main.pull_reads();
-                let report = Report::new(sent, outcome, after, shown.key.clone());
+                let mut report = Report::new(sent, outcome, after, shown.key.clone());
+                report.why = why;
                 main.pull_stack.reports.insert(url.clone(), report);
                 // What was read of the other layers is from before it too.
                 main.forget_pull_pages_of(&repository, &members, &shown.key);
@@ -765,12 +792,17 @@ impl Main {
             let head = self.pull_page_of(page)?.seen_head()?;
             Some((shown.number, head.to_owned()))
         });
+        let moved = self.pull_stack.moved.entry(stack.url.clone()).or_default();
         let heads = self.pull_stack.heads.entry(stack.url.clone()).or_default();
         if let Some((number, head)) = here {
             heads.insert(number, head);
         }
         for layer in &stack.layers {
             if let Some(head) = &layer.head_sha {
+                if moved.get(&layer.number).is_some_and(|old| old != head) {
+                    moved.remove(&layer.number);
+                    heads.insert(layer.number, head.clone());
+                }
                 heads.entry(layer.number).or_insert_with(|| head.clone());
             }
         }

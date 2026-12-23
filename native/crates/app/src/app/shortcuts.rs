@@ -176,7 +176,8 @@ const DONE: &[(&str, Reach, Run)] = &[
         browse_view::find_in_file(main, tx) || navigate_view::find_in_thread(main, tx)
     }),
     ("thread.copyReference", Reach::Thread, |main, tx| {
-        let target = main.reference();
+        // The page of pull requests copies the one that stands beside its list.
+        let target = main.pull_beside_reference().or_else(|| main.reference());
         if let Some(target) = &target {
             tx.copy(target.value.clone());
             main.copied_reference(target.done, &target.value);
@@ -934,7 +935,11 @@ impl Main {
         match reach {
             Reach::Everywhere => true,
             Reach::List => list,
-            Reach::Thread => list && self.page().is_none(),
+            Reach::Thread => {
+                let beside =
+                    || name == "thread.copyReference" && self.pull_beside_reference().is_some();
+                list && (self.page().is_none() || beside())
+            }
         }
     }
 

@@ -292,7 +292,7 @@ fn split_hash(value: &str) -> (&str, &str) {
 }
 
 /// `decodeURIComponent`, or nothing where that throws.
-fn decode(text: &str) -> Option<String> {
+pub(crate) fn decode(text: &str) -> Option<String> {
     let mut out = Vec::with_capacity(text.len());
     let mut bytes = text.bytes();
     while let Some(byte) = bytes.next() {
@@ -312,7 +312,7 @@ fn decode_or_keep(text: &str) -> String {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-struct Position {
+pub(crate) struct Position {
     path: String,
     line: Option<u64>,
     column: Option<u64>,
@@ -429,6 +429,10 @@ fn file_url(href: &str) -> Option<(String, String)> {
 }
 
 /// A `sandbox:` address, which names a file of the thread's machine.
+pub(crate) fn is_sandbox(href: &str) -> bool {
+    sandbox(href).is_some()
+}
+
 fn sandbox(href: &str) -> Option<Position> {
     let (prefix, rest) = href.split_at_checked(8)?;
     if !prefix.eq_ignore_ascii_case("sandbox:") {
@@ -456,7 +460,7 @@ fn has_external_scheme(path: &str) -> bool {
 }
 
 /// The file a link's destination names (`parseMarkdownFileLink`).
-fn parse(href: &str) -> Option<Position> {
+pub(crate) fn parse(href: &str) -> Option<Position> {
     let ascii = [' ', '\t', '\r', '\n'];
     let mut href = href.trim_matches(ascii);
     if let Some(inner) = href.strip_prefix('<').and_then(|h| h.strip_suffix('>')) {

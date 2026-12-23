@@ -1059,6 +1059,13 @@ From a pull request into a thread (`pull-ask`): `client/src/pull_ask.rs`,
   Markdown reader says is raw HTML, as on the web, so one in code, after `\`, or
   left open inside a line is seen. A record's words are cut to 16,000 UTF-16
   units.
+- A host's raw HTML in descriptions, remarks, reviews, the guide's words and
+  issue bodies is written as Markdown before it is drawn (`client/pull_html.rs`),
+  and a chip is made of the same: scripts, styles, comments and tags go from
+  both, and a fold is drawn open. Of that Markdown a chip sends only what is
+  drawn: what no drawn part covers is dropped (link definitions, uncited
+  footnotes, extra cells, words after a fence's language, a link's title, a
+  picture's words), and the invisible, bidi and tag letters.
 - "Add to agent" beside "Add to review" in the Code tab: what was written and
   the chosen lines into the thread beside, else a new one. Not built: the same
   where the person may not comment on lines, which has no "+" here.
@@ -1108,6 +1115,13 @@ timeline and body previews are held against the web's code by
   app), and the pictures a text names, fetched by the server where the host asks
   for a sign-in. Videos stay links, and a picture's authored width is not kept.
   The web app has no upload into a comment, and no edit of a held one.
+  The addresses are a stranger's, so (`client/src/pull_shelf.rs`): a text's
+  pictures are got when it is on the screen (a whole text at once, where the web
+  app loads each picture), six at a time, at most 300 a page; 192 MiB of pixels
+  and files are kept, the oldest not on screen go first, and all of a pull
+  request's when its page is left. Each is scaled to 1600 points and refused
+  over 32 MB or 32 million pixels. A failed one stays failed until pressed.
+  AVIF, HEIC, BMP and TIFF cannot be drawn here and are links.
 - Left out of this version: completion of names in a comment's field.
 - Left out of this version: dictation in it.
 - Not built in Timeline: avatars, where it was scrolled to.
@@ -1676,10 +1690,19 @@ samples, where the transcript goes, the microphone), `app/src/app/dictation.rs`,
   named in a secret vault (a saved one is replaced, and the dialog says so),
   OpenRouter's sign-in and model picker. Tried against talia's server with
   made-up keys; the refusals and the policy only with stand-ins.
-- Not built: the rest of the web's voice settings (dictionary, cleanup,
-  translation to English), linking a model file, searching and sorting
-  the models, their benchmarks, the web's setup window, the level line over the
-  field, the shortcut, the button's context menu.
+- The server's engine (`app/dictation/engines.rs`, `voice_engines_view.rs`):
+  streaming, hardware, unloading, "Unload now", a model file already there, and
+  "Test model", which records, shows the words and stops by itself after a
+  minute. Leaving the page or the server closes its microphone.
+- The model browser (`client/src/dictation/browser.rs`, `voice_models_view.rs`)
+  is held to the web's own code over talia's catalog: search, languages, four
+  orders, "Downloaded only", badges, the server's benchmarks. The person's own
+  language is the system locale's. The choices are forgotten with the page.
+  Differs: a download is a line of percent, not a bar; badges have no icons.
+  "Model memory" is asked for while the page is open (no Advanced fold here).
+  All of it was tried against a scripted server only.
+- Not built: the web's setup window, the level line over the field, the
+  shortcut, the button's context menu.
 - A waiting send that is dropped says why. Pairing the server again keeps the
   words still being written: the old connection is held until they are there.
 
@@ -1694,7 +1717,7 @@ heard. The draft is the one of when the recording began, as are the consent, ins
 cue. A dictated comment on a quote is cleaned the same way. "Use a separate cleanup model" and
 its model and effort are a setting of the server, shown locked to a connection that may not change
 settings.
-Missing: raw audio, the model test and the engine rows.
+Missing: raw audio.
 
 Under it stands the "Shared dictionary" (the server's `speechProjectCustomWords`), and with a
 project picked in the page's head the "Project dictionary": it shows the server's list until the
@@ -3672,17 +3695,24 @@ What a person must try on a real Mac, in this order:
 
 ## Marking a page
 
-A button in the page's bar starts it, as the web app's annotation in its desktop
-window. The server runs talia's own script (`talia-preview/data/pick_element.js`,
-after upstream's `PickPreload.ts`) in an isolated world of the page: a press
-selects an element, Shift adds, a second press takes one away, and each has an
-outline and a label. The app draws the rest over the page: the tools (Select,
-Region, Draw, Erase; V R D E), boxes and lines, and the panel with the comment.
-"Add to message" (Return) and "Send" (⌘Return) ask the page for the selection;
-the chip, the record (`client/src/browser_draw/picked.rs`) and a picture cut to
-what is marked go into the message. Escape ends it and the page is as before.
-Everything the page says is text of an untrusted page: cut to upstream's limits,
-file-opening tokens cut out of its addresses, and only quoted.
+One button in the page's bar, "Annotate preview", as the web app's annotation in
+its desktop window. The server runs talia's own script
+(`talia-preview/data/pick_element.js`, after upstream's `PickPreload.ts`) in an
+isolated world of the page: a press selects an element, Shift adds, a second
+press takes one away, and each has an outline and a label. The app draws the
+rest over the page: the tools (Select, Region, Draw, Erase; V R D E), boxes and
+lines, and the panel with the comment, which stands beside what is marked
+(`client/src/browser_draw/place.rs`, checked against upstream's own code) and
+takes the keyboard as the first thing is chosen. "Add to message" (Return) and
+"Send" (⌘Return) ask the page for the selection; the chip, the record
+(`client/src/browser_draw/picked.rs`) and a picture cut to what is marked go
+into the message. Escape ends it and the page is as before. Where the page is not
+the person's (the agent or another viewer holds it), or the server cannot pick,
+only boxes and lines are marked, and taking control adds "Select". Where the
+page, the control of it or the connection goes, the marking ends and says so; the
+comment stays with the tab. Everything the page says is text of an untrusted
+page: cut to upstream's limits, file-opening tokens cut out of its addresses, and
+only quoted.
 
 The component's name and file and line come from react-grab
 (`data/react_grab.js`), which the top frame of a preview tab of this machine, its
@@ -3701,11 +3731,34 @@ Messages (talia's own): `pick` with `on` or an `op` (submit, erase, rect, style,
 look, calm) one way; `picking`, `selection`, `boxed`, `erased`, `picked` back. A
 server that does not say `picking` with `many` is called too old.
 
-Differs from upstream: the panel stands at the bottom of the page and not beside
-the selection, and the comment does not take the keyboard by itself; a box's
-selection and the styles and selectors of an element are computed by the script
-and not by react-grab. The older "Draw on the page" button, which draws on a
-still picture, is still there. Missing: speaking the comment.
+A chip's card, in the message field and under a sent message
+(`app/annotation_card.rs`, `client/browser_draw/card.rs`), shows the picture, the
+page, the comment and what was marked, and unfolds every word of the page that
+goes to the agent. The web app's popover has no such fold.
+
+Differs from upstream: a box's selection and the styles and selectors of an
+element are computed by the script and not by react-grab; the panel is not moved
+when only the page scrolls, and is not dragged. Missing: speaking the comment.
+
+**Its looks** (`client/src/browser_draw/styles.rs`, `app/src/app/browser_style.rs`,
+`browser_style_view.rs`). The sliders button of the marking's panel unfolds
+upstream's controls; each sends one `pick`/`op: style` message, the page's script
+sets it on every selected element and keeps what was there, and ending the
+picking puts it back. What the controls show and set is checked against
+upstream's own panel run under Node (`tests/upstream/browser_styles.mjs`). As
+upstream, there is no undo of one change: taking an element out of the selection
+restores it. A list that scrolls keeps its bar in sight. Differs: the colour
+picker is Rune's, not the system's; a swatch shows the colour its field names and
+the page has (upstream's stay black until one is set), a struck circle for none
+and "?" for one that cannot be read here (`lab()`); more than 200 changes are said
+to be left out; the earlier name of a font is quoted in the record; a component,
+function or file name of a picked element is held to one line. As upstream, a
+value the page refuses is still listed as a change. An untouched colour
+field follows the page (upstream's stays as read). After the first selected
+element is taken out, the colours show the next one while the other fields still
+show the old one. A typed value is cut at 200, and so is an earlier font name in
+the record. In a low pane the looks scroll and the buttons stay.
+
 
 ## The review guide of a pull request
 
@@ -3719,13 +3772,23 @@ A question of a stop is a button, and so is "Ask about this stop": the words and
 chips go into the composer of the thread beside, else of a new thread that keeps the guide
 beside it (`client::pull_ask::guide_stop`, checked against the web's own code).
 
+Excerpts are diffs (`app/pull_guide_lines.rs`, `pull_guide_lines_view.rs`): "+" or a choice of
+lines opens a field, for a comment of the review or a question to an agent with the lines quoted
+(`client::pull_guide::lines_asked`, checked against the web's own code); it completes `@`, `#`
+and `!`. A file of a stop that no excerpt shows unfolds to its diff, with the same.
+Unchanged lines around them are read and shown (`pullRequests.diffFileContents`). Each of these
+diffs is built in a memo of its own (`apart`): rune-kit caches rows by their place in a diff
+alone, so two diffs of one stop would otherwise share entries.
+
+By the width of the tab, as in the web app: below 896 points the list of stops is folded behind
+"Stop N of M", from 1440 the notes stand in a column beside, below 480 the keys and a folded
+file's note are left out.
+
 Missing, against the web:
 
 - "Write guide" and "Rewrite guide" in the menu of the page's header: the page has no such
   menu. Both are on the Guide tab.
-- Commenting on an excerpt's lines and asking about them.
-- "Also in this stop" opens a file on the Code tab; the web app folds it out in place.
-- At most 200 lines of one excerpt are drawn.
+- What differs line by line is in `native-pulls-guide.md`.
 
 ## A sign-in that asks in a terminal
 
