@@ -18,7 +18,7 @@ use talia_native_client::work::{self, Action as Did, Sign};
 
 use crate::app::code_blocks;
 use crate::app::conversation::Loaded;
-use crate::app::{App, Aside};
+use crate::app::{App, Aside, Main};
 use crate::look::{BODY, Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::{
     approval, ask, code_blocks_view, compaction, diff_stat, events_view, forks_view, icons, plan,
@@ -244,6 +244,91 @@ fn item_row(item: &Item, shown: &Shown) -> El {
         }
         Kind::Fork { thread, from } => forks_view::marker(look, thread, *from),
     }
+}
+
+/// Under a sent message, there on the pointer's arrival: what else it offers, when it was sent,
+/// and what can be done. The message takes the pointer's group.
+pub(crate) fn sent_actions(item: &Item, words: &str, shown: &Shown, first: Option<El>) -> El {
+    let look = shown.look;
+    let at = item.started.or(item.completed);
+    row()
+        .key("sent")
+        .h(24.0)
+        .gap(8.0)
+        .items_center()
+        .group_opacity(0.0, 1.0)
+        .children(first)
+        .children(at.map(|at| {
+            text(clock(at, shown.now))
+                .font(TINY)
+                .color(look.muted)
+                .font_features([(*b"tnum", 1)])
+        }))
+        // A moved thread's message can come without its time.
+        .child(
+            row()
+                .key("buttons")
+                .gap(2.0)
+                .children(user_buttons(item, words, shown)),
+        )
+}
+
+/// The buttons under a sent message, in this order: one line for each.
+fn user_buttons(item: &Item, words: &str, shown: &Shown) -> Vec<El> {
+    let look = shown.look;
+    let id = item.id.clone();
+    let edit = shown.aside.rewind.map(|off| {
+        let press = move |main: &mut Main, _: &mut Tx| main.ask_rewind(&id);
+        action_button(
+            look,
+            "edit-from-here",
+            "Edit from here",
+            &icons::PENCIL,
+            off,
+            press,
+        )
+    });
+    let copy = (!words.trim().is_empty()).then(|| {
+        let (ink, hover) = (look.muted, look.hover);
+        copy_button(ink, hover, "copy-message", "Copy message", words)
+    });
+    [edit, copy].into_iter().flatten().collect()
+}
+
+/// A small button of a row of actions; `off` shows it but takes no press.
+pub fn action_button(
+    look: &Look,
+    key: &str,
+    label: &str,
+    sign: &'static Icon,
+    off: bool,
+    press: impl Fn(&mut Main, &mut Tx) + 'static,
+) -> El {
+    let button = el()
+        .key(key)
+        .size(24.0, 24.0)
+        .radius(8.0)
+        .center()
+        .role("button")
+        .focusable(true)
+        .label(label)
+        .help(label)
+        .aria_disabled(off)
+        .child(icon(sign, 12.0).color(if off {
+            look.muted.alpha(0.45)
+        } else {
+            look.muted
+        }));
+    if off {
+        return button;
+    }
+    button
+        .hover_fill(look.hover)
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                press(main, tx);
+            }
+        })
 }
 
 /// What the agent said, with a button under each table that copies it, as in the web app.

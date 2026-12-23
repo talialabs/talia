@@ -2,8 +2,6 @@
 //! `TimelineWakeRow`, `V2LifecycleRow`): who sent a message and what it took along, what woke
 //! the agent, the threads it made, a new session and a move.
 
-use std::collections::HashMap;
-
 use rune::{El, Link, Span, Tx, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize};
 use serde_json::Value;
@@ -12,7 +10,6 @@ use talia_native_client::background::{PullNews, Wake};
 use talia_native_client::events::{self, Author, Opens};
 use talia_native_client::thread::{Item, Kind};
 
-use crate::app::conversation::Loaded;
 use crate::app::notices::Notice;
 use crate::app::settings::Page;
 use crate::app::{App, Main};
@@ -42,9 +39,8 @@ impl Main {
                 told.held = self.open.contains(&held_key(&item.id));
                 match author {
                     Author::Agent(sender) => {
-                        let here = self.address.as_ref().map(|(_, id)| id.as_str());
-                        let local =
-                            sender.environment.is_none() || sender.environment.as_deref() == here;
+                        let here = &self.quotes.environment;
+                        let local = sender.environment.as_ref().is_none_or(|from| from == here);
                         let thread = sender.thread.as_deref().filter(|_| local);
                         let thread = thread.and_then(known);
                         told.opens = thread.is_some();
@@ -124,15 +120,7 @@ pub fn user(item: &Item, shown: &Shown) -> El {
         Author::Agent(_) | Author::Automation(_) => folded(item, shown, words, context, author),
         _ => {
             let attached = attached::attached(attachments);
-            own(
-                item,
-                shown,
-                words,
-                context,
-                author,
-                &attached,
-                shown.pictures,
-            )
+            own(item, shown, words, context, author, &attached)
         }
     };
     match new {
@@ -177,7 +165,6 @@ fn own(
     context: &Value,
     author: &Author,
     attached: &[Attached],
-    pictures: &HashMap<String, Loaded>,
 ) -> El {
     let look = shown.look;
     let (above, name) = match author {
@@ -224,16 +211,18 @@ fn own(
             .child(body)
             .children(more)
     });
+    let (plain, _) = events::chips(words, context);
     col()
+        .hover_group()
         .pt(24.0)
-        .pb(28.0)
         .gap(8.0)
         .items_end()
         .children(above)
-        .children(media::above(look, attached, pictures))
+        .children(media::above(look, attached, shown.pictures))
         .children(bubble)
         .children(held(shown, context))
         .children(diff_comments::sent(look, context))
+        .child(rows::sent_actions(item, &plain, shown, None))
 }
 
 /// The words of a message, with its quotes as cards and its context as chips.
@@ -351,6 +340,7 @@ fn folded(item: &Item, shown: &Shown, words: &str, context: &Value, author: &Aut
     let (plain, _) = events::chips(words, context);
     let summary = plain.lines().map(str::trim).find(|line| !line.is_empty());
     let summary = summary.unwrap_or_default().to_owned();
+    let copied = plain.clone();
     let toggles = item.id.clone();
     let head = row()
         .key("fold-message")
@@ -398,7 +388,8 @@ fn folded(item: &Item, shown: &Shown, words: &str, context: &Value, author: &Aut
             .pb(12.0)
             .child(body(look, item, words, context))
     });
-    let open = shown.open.then(|| match author {
+    // What opens where the message came from stands with the buttons under it.
+    let origin = match author {
         Author::Automation(Some(_)) => Some(
             link_button(
                 look,
@@ -425,7 +416,10 @@ fn folded(item: &Item, shown: &Shown, words: &str, context: &Value, author: &Aut
             )
         }
         _ => None,
-    });
+    };
+    // A scheduled task's long prompt has them once it is open.
+    let actions = (shown.open || !matches!(author, Author::Automation(_)))
+        .then(|| rows::sent_actions(item, &copied, shown, origin));
     let bubble = col()
         .role("article")
         .label(name)
@@ -436,14 +430,15 @@ fn folded(item: &Item, shown: &Shown, words: &str, context: &Value, author: &Aut
         .child(head)
         .children(inside);
     col()
+        .hover_group()
         .pt(12.0)
-        .pb(16.0)
+        .pb(if actions.is_some() { 0.0 } else { 16.0 })
         .gap(8.0)
         .items_end()
         .child(bubble)
         .children(held(shown, context))
         .children(diff_comments::sent(look, context))
-        .children(open.flatten())
+        .children(actions)
 }
 
 /// A thread the agent made: a line among its work, and after the turn a card under the answer.

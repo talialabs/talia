@@ -1016,7 +1016,11 @@ fn what_was_on_its_way_at_a_kill_is_in_the_field_again() {
     day.restart();
     day.open("First thread");
     day.until("the message", |day| day.written() == "ring the bell");
-    day.sees("Not sent. talia was closed before the server answered.");
+    // The server may have had it.
+    day.sees(
+        "It is not known whether the message was sent. talia was closed before the server \
+         answered. Look at the thread before you send it again.",
+    );
     day.press("button", "New thread");
     day.until("the new thread's draft", |day| {
         day.written() == "count the boats"

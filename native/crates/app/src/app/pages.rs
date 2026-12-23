@@ -11,6 +11,7 @@ pub enum Page {
     Usage,
     Issues,
     Pulls,
+    Workflows,
 }
 
 #[derive(Default)]
@@ -37,7 +38,10 @@ impl Main {
             Page::Usage => {}
             Page::Issues => self.issues_opened(),
             Page::Pulls => self.pulls_opened(),
+            // Followed by `sync_workflows`, which also stops when it is left.
+            Page::Workflows => {}
         }
+        self.sync_workflows();
     }
 
     /// Back to the thread.
@@ -48,6 +52,7 @@ impl Main {
             self.disarm_pulls();
         }
         self.pages.open = None;
+        self.sync_workflows();
         if pulls {
             // The thread's own, in case it was chosen while the page was there.
             self.load_shown_pull();

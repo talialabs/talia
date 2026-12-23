@@ -171,15 +171,11 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
                     } else {
                         row
                     };
-                    match card {
-                        Some((setup, watch)) => col().child(row).child(setup_card::view(
-                            shown.look,
-                            setup,
-                            &watch.open,
-                            app.now,
-                        )),
-                        None => row,
-                    }
+                    let card = card.map(|(setup, watch)| {
+                        setup_card::view(shown.look, setup, &watch.open, app.now)
+                    });
+                    // With and without the card: its coming must not move the message's buttons.
+                    col().child(row).children(card)
                 })
             },
         )
