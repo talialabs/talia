@@ -1654,7 +1654,14 @@ grapheme. No real screen reader has heard any of it: the tests read Rune's queue
 of announcements.
 
 A keybindings file the server cannot read is warned of once, with "Open
-keybindings.json".
+keybindings.json". Also said, as in the web app: a queued message cannot take
+`/side` with it, a long paste became a file (and which key keeps it in the
+words), a switch of the checkout that failed.
+
+`tests/it/names.rs` goes over every scene: whatever can be pressed has a name, a
+field a name or a placeholder, a list its rows, and a dialog holds the keyboard.
+The hover card and what stands within one pane are no such dialogs: the window
+beside them stays in use. A backdrop is hidden from a reader.
 
 #### A try with VoiceOver (for a person with a Mac)
 

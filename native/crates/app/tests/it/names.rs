@@ -1,7 +1,7 @@
 //! What a screen reader is given on every screen there is a scene of: nothing that can be pressed
 //! or typed into goes without a name or a role, every dialog is named and holds the keyboard.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use rune::a11y::Role;
 use rune::{ElementInfo, Key, KeyEvent};
@@ -150,6 +150,43 @@ fn a_dialog_does_not_let_the_keyboard_out() {
                 let what = format!("outside its dialog {open:?}");
                 found(&mut faults, &what, name, on);
                 break;
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+#[test]
+fn a_list_of_every_scene_has_rows_a_reader_can_count() {
+    let mut faults = BTreeMap::new();
+    for (name, _) in scenes::ALL {
+        still::forget();
+        let runtime = scene(name);
+        let nodes: HashMap<_, _> = runtime.accessibility_tree().nodes.into_iter().collect();
+        let lists = { nodes.values() }
+            .filter(|node| matches!(node.role(), Role::List | Role::ListBox | Role::Menu));
+        for list in lists {
+            let mut within = list.children().to_vec();
+            let (mut rows, mut words) = (false, None);
+            while let Some(id) = within.pop() {
+                let Some(node) = nodes.get(&id) else {
+                    continue;
+                };
+                rows |= matches!(
+                    node.role(),
+                    Role::ListItem
+                        | Role::ListBoxOption
+                        | Role::MenuItem
+                        | Role::MenuItemCheckBox
+                        | Role::MenuItemRadio
+                        | Role::MenuListOption
+                );
+                words = words.or_else(|| node.label().or_else(|| node.value()));
+                within.extend_from_slice(node.children());
+            }
+            if let Some(words) = words.filter(|_| !rows) {
+                let key = format!("{:?} {:?} with {words:?}", list.role(), list.label());
+                faults.entry(key).or_insert(*name);
             }
         }
     }
