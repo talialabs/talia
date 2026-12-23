@@ -147,8 +147,6 @@ token in it). Not seen against GitHub itself.
 - Answers are not kept per credential, and a change of the login Settings choose does not drop
   them: after an account switch the old answers stand until their time is up.
 - A read routed to a second account can be answered from what was read under the first.
-- `reportState` forgets the summary and tells settling of a merge; there is no
-  `PullRequestSyncReactor` to refresh the links of threads from it.
 - A push from the git menu sends no `turn-pushed` refresh (a turn's end does send one).
 - A manual refresh of one pull request forgets every held answer, not that one's alone.
 - No Enterprise variant of the core query.
@@ -166,6 +164,18 @@ token in it). Not seen against GitHub itself.
   that names another is refused.
 - A read that reuses an `etag` under the app's sign-in is not asked again with the user's own
   credential when refused.
+
+## Keeping links current (`sync/`)
+
+`sync/reactor.rs` is `PullRequestSyncReactor.ts`: it reads the linked pull requests of every thread that is neither deleted, archived nor settled and writes what changed with `thread.pull-request-link.sync`, from which settling follows. Each minute; ones untouched for half an hour every 5 minutes; ones whose links lack a stack every 15; one closed for a day or merged no more. A failed read waits 1, 2, 4, 8, then 15 minutes, a rate limit pauses that host of that project until its time, and one the host does not know is not asked for again until someone asks. One pull request is one read however many threads link it, and a stack brings its layers along (`source: "stack"`).
+
+Read at once: a link that was never read, an unmerged link when a merge or close command of the agent's ends, again when that run ends, and once when the thread settles; what the page, the agent's tools or another device's page saw in a new state (`sync/notices.rs`, upstream's two `subscribeStateChanges`).
+
+When a shell command of the agent ends (`sync/shell.rs`, read as upstream's scanner reads it: quotes, comments, heredocs, Codex's `sh -lc`): a pull request that `gh pr create`, `glab mr create` or `src pr create` printed is linked (`source: "created"`, one command id per command, so an unlinked one stays unlinked), and a push (`git push`, `gh stack push`, `cafe stack submit`, `jj git push`) clears what the thread's watches knew of the checks. `tests/upstream/commands.mjs` records what upstream sends for 143 inputs written by hand and 2,500 put together by a seeded generator; `it::commands` compares them.
+
+GitHub is asked for up to 25 pull requests in one GraphQL request (`github/batch.rs`, upstream's request resolver): reads that start within 10 ms of each other under one login go together. The other hosts are asked one by one (`gitlab_summary`, `forgejo_summary`).
+
+Proof: `tests/upstream/sync.mjs` runs upstream's reactor over a scripted host, clock and threads; `it::sync` compares every read and command in 23 cases. `summary.mjs` records the batched requests, `gitlab.mjs` and `forgejo.mjs` their summaries. Scenario 69 merges and closes a linked merge request on both servers: the thread settles, and one taken back stays.
 
 ## The agent's GitHub login (`agent_env.rs`)
 

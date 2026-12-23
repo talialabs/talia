@@ -218,6 +218,19 @@ task).
   its hosted address.
 - A thread whose subagent or side chat asks is not held by its snooze and
   cannot be snoozed, for as long as it asks (`threadRaisedHandWhileSnoozed`).
+- A row's word, the time it counts, whether the row steps back and whether it
+  is on the "Working" shelf: `client/src/glance.rs`, compared with the web
+  app's own code (`client/tests/upstream/glance.mjs`, scenes `states*`). The
+  status itself is `alerts::list_status`, which the notifications use too: keep
+  one. The word is not stored in the row, because it depends on the connection
+  and on what a subagent asks (`glance::shown` at drawing time).
+  Missing: "Monitoring" (the web app has no such word in the row), pull
+  request, linked issue, terminal, worktree and machine marks, drafts.
+  Where the web app draws them, at 6deba9acf3 under `apps/web/src/components/`:
+  `ThreadStatusIndicators.tsx:451`, `sidebar/SidebarThreadRow.tsx`,
+  `sidebar/SidebarDraftBlock.tsx:209`. Pull request states also come from
+  `pullRequests.summary` and `subscribeLinkedThreadRefreshes`, terminals from
+  the terminal metadata stream. Take drafts from where the app keeps them.
 - Side chats, subagents and workflow steps are in no list
   (`Section::Unlisted`), except a workflow's step while it waits for an approval
   or an answer: for the others the parent's row says it. A deletion

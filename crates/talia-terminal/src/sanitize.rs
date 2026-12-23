@@ -322,12 +322,38 @@ impl Scan<'_> {
     }
 }
 
+/// The exit code of a shell integration's "command finished" mark
+/// (`readCommandFinishedExitCode`): `None` for any other command string,
+/// `Some(None)` for a mark without a code.
+fn command_finished(content: &str) -> Option<Option<i64>> {
+    let rest = ["133;D", "633;D"]
+        .iter()
+        .find_map(|mark| content.strip_prefix(mark))?;
+    if rest.is_empty() {
+        return Some(None);
+    }
+    let code = rest
+        .strip_prefix(';')?
+        .split(';')
+        .next()
+        .unwrap_or_default();
+    let digits = code.strip_prefix('-').unwrap_or(code);
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return Some(None);
+    }
+    // JavaScript's safe integers end at 2^53.
+    let code = code.parse().ok();
+    Some(code.filter(|code: &i64| code.unsigned_abs() < 1 << 53))
+}
+
 /// Takes the next chunk of output and gives what history keeps of it.
-/// `omitted` collects the whole sequences left out, such as queries.
+/// `omitted` collects the whole sequences left out, such as queries, and
+/// `finished` the last command the shell said it finished in this chunk.
 pub fn sanitize(
     pending: &mut Pending,
     data: &str,
     mut omitted: Option<&mut Vec<String>>,
+    finished: &mut Option<Option<i64>>,
 ) -> String {
     if pending.is_empty() && passes_whole(data) {
         return data.to_owned();
@@ -486,6 +512,12 @@ pub fn sanitize(
             );
             let body = without_terminator(&body);
             let sequence = &input[at..end];
+            if !oversized
+                && kind == b']'
+                && let Some(code) = command_finished(body)
+            {
+                *finished = Some(code);
+            }
             // ST ends what the query's ESC cut short, as the query does with a
             // terminator of its own.
             if !oversized && kind == b']' && is_palette_query(body) && terminated(sequence) {

@@ -21,6 +21,8 @@ pub enum Surface {
     Terminal(String),
     /// A file, by its path in the thread's folder.
     File(String),
+    /// The tree of the thread's folder.
+    Files,
     /// A pull request of the thread's project.
     PullRequest {
         /// Where it is, where that is known: one project may have repositories on several hosts.
@@ -45,6 +47,7 @@ impl Surface {
             Self::Diff => "diff".to_owned(),
             Self::Terminal(terminal) => format!("terminal:{terminal}"),
             Self::File(path) => format!("file:{path}"),
+            Self::Files => "files".to_owned(),
             Self::PullRequest {
                 host,
                 repository,
@@ -71,6 +74,7 @@ impl Surface {
             Self::Diff => "Diff".to_owned(),
             Self::Terminal(_) => "Terminal".to_owned(),
             Self::File(path) => path.rsplit(['/', '\\']).next().unwrap_or(path).to_owned(),
+            Self::Files => "Files".to_owned(),
             Self::PullRequest { number, .. } => format!("#{number}"),
             Self::Browser(_) => "Browser".to_owned(),
             Self::Device(None) => "Device".to_owned(),
@@ -85,6 +89,8 @@ struct Tabs {
     open: bool,
     surfaces: Vec<Surface>,
     active: usize,
+    /// The file tab that the next file opened from the tree takes the place of.
+    preview: Option<String>,
 }
 
 #[derive(Default)]
@@ -140,7 +146,63 @@ impl Main {
             tabs.surfaces.len() - 1
         };
         tabs.open = true;
+        if tabs.preview.as_ref() == Some(&id) {
+            tabs.preview = None;
+        }
         self.shown_surface();
+    }
+
+    /// Opens a file's tab. An opened file takes the place of the standalone tree; `preview` puts
+    /// it where the last file opened that way was.
+    pub(super) fn open_file_tab(&mut self, path: &str, preview: bool) {
+        self.right.adding = false;
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        let surface = Surface::File(path.to_owned());
+        let id = surface.id();
+        let Some(tabs) = self.tabs_mut() else { return };
+        tabs.surfaces.retain(|one| *one != Surface::Files);
+        let mut replaced = None;
+        if let Some(index) = tabs.surfaces.iter().position(|one| one.id() == id) {
+            tabs.active = index;
+            if !preview && tabs.preview.as_ref() == Some(&id) {
+                tabs.preview = None;
+            }
+        } else {
+            let old = preview.then(|| tabs.preview.take()).flatten();
+            let old = old.and_then(|old| tabs.surfaces.iter().position(|one| one.id() == old));
+            if let Some(index) = old {
+                replaced = Some(std::mem::replace(&mut tabs.surfaces[index], surface));
+                tabs.active = index;
+            } else {
+                tabs.surfaces.push(surface);
+                tabs.active = tabs.surfaces.len() - 1;
+            }
+            if preview {
+                tabs.preview = Some(id);
+            }
+        }
+        tabs.open = true;
+        if let Some(replaced) = replaced {
+            self.closed_surface(&thread, &replaced);
+        }
+        self.shown_surface();
+    }
+
+    /// The tab is not replaced by the next file opened.
+    pub fn keep_surface(&mut self, id: &str) {
+        if let Some(tabs) = self.tabs_mut()
+            && tabs.preview.as_deref() == Some(id)
+        {
+            tabs.preview = None;
+        }
+    }
+
+    #[must_use]
+    pub fn is_preview(&self, id: &str) -> bool {
+        self.tabs()
+            .is_some_and(|tabs| tabs.preview.as_deref() == Some(id))
     }
 
     pub fn show_surface(&mut self, id: &str) {
@@ -243,6 +305,7 @@ impl Main {
         self.sync_browser();
         self.sync_devices();
         self.load_shown_pull();
+        self.load_shown_tree();
         self.refold_side();
     }
 
