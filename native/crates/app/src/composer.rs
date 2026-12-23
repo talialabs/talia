@@ -5,6 +5,7 @@ use rune::{El, FileDialogOptions, Key, KeyEvent, PointerPress, Tx, col, el, icon
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::places::clones::ProjectClone;
+use talia_native_client::preferences::Return;
 use talia_native_client::quotes;
 use talia_native_client::thread::Queued;
 
@@ -134,19 +135,14 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     {
         return true;
     }
+    if event.key == Key::Enter {
+        return enter(app, event, tx);
+    }
     if !event.mods.cmd {
         return false;
     }
     let pasted = match &event.key {
         _ if keys::letter(event) == Some('v') => (app.clipboard)(),
-        Key::Enter => {
-            let running = app.main().is_some_and(Main::is_running);
-            if let Some(main) = app.main_mut().filter(|_| running) {
-                main.send_as(tx, true);
-                return true;
-            }
-            return false;
-        }
         _ => return false,
     };
     // Text on the clipboard is the field's to paste.
@@ -155,6 +151,27 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     };
     main.attach(picture);
     true
+}
+
+/// Return, as the "Send shortcut" says: a new line, or the message sent. True when the field is not
+/// to do its own thing with it, which is to send on Return and break the line on Shift.
+fn enter(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let Some(main) = app.main_mut() else {
+        return false;
+    };
+    let (command, shift) = (event.mods.cmd, event.mods.shift);
+    match main.return_does(command, shift) {
+        Return::Line if shift => false,
+        Return::Line => {
+            main.draft.insert("\n");
+            true
+        }
+        Return::Send { .. } if !command && !shift => false,
+        Return::Send { queue } => {
+            main.send_as(tx, queue);
+            true
+        }
+    }
 }
 
 /// The messages that wait for the running turn to end.
@@ -274,8 +291,11 @@ fn action(look: &Look, main: &Main) -> El {
     // A message waits until the server has its files, and the project its repository.
     let held = main.open_clone().and_then(ProjectClone::holds_back);
     let can = has_text && connected && main.files_ready() && held.is_none();
-    // Into the turn that runs, as the web app sends by default.
-    let (name, sign) = if main.is_running() {
+    // Into the turn that runs, or behind it: the "Follow-up behavior".
+    let queues = main.follow_up_queues(false);
+    let (name, sign) = if queues {
+        ("Queue message", &icons::SEND)
+    } else if main.is_running() {
         ("Steer message", &icons::STEER)
     } else {
         ("Send", &icons::SEND)
@@ -283,6 +303,7 @@ fn action(look: &Look, main: &Main) -> El {
     let send = round(look, "send", name, sign, can);
     let send = match held {
         Some(why) => send.help(why),
+        None if queues => send.help("Ctrl or ⌘ with Return steers instead"),
         None if main.is_running() => send.help("Ctrl or ⌘ with Return queues it instead"),
         None => send,
     };

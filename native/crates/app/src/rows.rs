@@ -481,8 +481,8 @@ fn tool_row(item: &Item, tool: &Tool, shown: &Shown) -> El {
                 .gap(6.0)
                 .items_center()
                 .justify_end()
-                .child(text(format!("+{added}")).font(TINY).color(look.done))
-                .child(text(format!("−{removed}")).font(TINY).color(look.failed)),
+                .child(text(format!("+{added}")).font(TINY).color(look.added))
+                .child(text(format!("−{removed}")).font(TINY).color(look.removed)),
         );
     }
     row
