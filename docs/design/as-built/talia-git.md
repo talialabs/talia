@@ -19,7 +19,7 @@ with its whole process group.
 | Branches of pull requests | `GitVcsDriverCore.ts`, `git/GitManager.ts` | `change_requests.rs`: fetches into a branch or as a commit, `ensure_remote`, `set_branch_upstream`, `refresh_checked_out_branch` (only what loses nothing) |
 | Branch names | `packages/shared/src/git.ts` | functions in `naming.rs` |
 | Status | `statusDetails*`, `saveIndexRefresh`, the upstream fetch | `status_details`, `status_details_local`, `status_details_remote`, `current_branch`; timings for the broadcaster in `refresh` |
-| Files of a moved thread that are as Git stores them | none | `as_stored.rs`: `list_as_stored`, `as_stored`, `index_as_stored`; a commit asks for them, see `talia-handoff.md` |
+| Files of a moved thread that are as Git stores them | none | `as_stored.rs`: `list_as_stored`, `as_stored_list`, `as_stored`, `all_but`, `index_as_stored`; see `talia-handoff.md`. A commit asks for the list with one `rev-parse` for each staging, and without one does what upstream does |
 | Refs | `listRefs`, `readRefSnapshot` | `list_refs`, `status_refresh_refs`, `ref_snapshot`, `refs_digest`, `invalidate_refs`, `refs_generation` |
 | Create, switch | `createRef`, `switchRef` | `create_ref`, `switch_ref`, `list_local_branch_names` |
 

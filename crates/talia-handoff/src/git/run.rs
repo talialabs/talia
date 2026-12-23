@@ -50,6 +50,10 @@ fn step(args: &[&str]) -> Refusal {
 
 fn filters_failed(error: &talia_git::Error) -> Refusal {
     tracing::warn!(%error, "the files under a git filter could not be looked after");
+    // Said for a person, about one file.
+    if let talia_git::Error::Git(error) = error {
+        return Refusal::refused(error.detail.clone());
+    }
     Refusal::refused("The files under a Git filter could not be read.")
 }
 
@@ -98,12 +102,7 @@ impl Repo {
         let config = self.config.iter().flat_map(|entry| ["-c", entry.as_str()]);
         let all: Vec<&str> = config.chain(args.iter().copied()).collect();
         let mut invoke = Invoke::new("HandoffGit", cwd, all).timeout(TIMEOUT);
-        let env: Env = self
-            .env
-            .iter()
-            .map(|(name, value)| ((*name).into(), value.clone()))
-            .collect();
-        invoke = invoke.env(&env);
+        invoke = invoke.env(&self.own_env());
         invoke
     }
 
@@ -271,26 +270,35 @@ impl Repo {
         repo
     }
 
+    fn own_env(&self) -> Env {
+        let env = self.env.iter();
+        env.map(|(name, value)| ((*name).into(), value.clone()))
+            .collect()
+    }
+
     /// The files at `top` that an earlier move brought and that still are as
-    /// Git stores them.
-    pub async fn as_stored(&self, top: &Path) -> Result<Vec<AsStored>, Refusal> {
-        let files = self.driver.as_stored(top).await;
-        files.map_err(|error| filters_failed(&error))
+    /// Git stores them, for the index this handle works on. See
+    /// [`GitDriver::as_stored`].
+    pub async fn as_stored(&self, top: &Path, forced: &[String]) -> Result<Vec<AsStored>, Refusal> {
+        let found = async {
+            match self.driver.as_stored_list(top).await? {
+                Some(list) => self.driver.as_stored(&list, &self.own_env(), forced).await,
+                None => Ok(Vec::new()),
+            }
+        };
+        found.await.map_err(|error| filters_failed(&error))
     }
 
     /// [`GitDriver::index_as_stored`], for the index this handle works on.
     pub async fn index_as_stored(&self, top: &Path, files: &[AsStored]) -> Result<(), Refusal> {
-        let env = self.env.iter();
-        let env: Env = env
-            .map(|(name, value)| ((*name).into(), value.clone()))
-            .collect();
+        let env = self.own_env();
         let done = self.driver.index_as_stored(top, files, &env, &self.config);
         done.await.map_err(|error| filters_failed(&error))
     }
 
     /// The objects of the files' bytes, without any filter.
     pub async fn object_ids(&self, top: &Path, paths: &[&Path]) -> Result<Vec<String>, Refusal> {
-        let ids = self.driver.object_ids(top, paths, false).await;
+        let ids = self.driver.object_ids(top, paths).await;
         ids.map_err(|error| filters_failed(&error))
     }
 

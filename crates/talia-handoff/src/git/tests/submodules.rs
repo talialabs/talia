@@ -624,4 +624,15 @@ async fn a_file_of_a_submodule_under_a_filter_is_named_from_the_top() {
         "stored\n"
     );
     assert_eq!(world.status(&module), "");
+    // Git runs the filter on it once its time changed, and finds it changed.
+    let file = fs::File::open(module.join("a.key")).unwrap();
+    let other = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+    file.set_modified(other).unwrap();
+    let back = world
+        .pack_back(std::path::Path::new(&applied.worktree_path))
+        .await;
+    assert_eq!(
+        back.err().unwrap().message,
+        "Submodule module has changes, or only seems to: a.key is still as Git stores it since the last move. Set up its Git filter git-crypt, delete the file and check it out again, commit and push what else changed there, then move again."
+    );
 }

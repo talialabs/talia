@@ -9,7 +9,7 @@ use std::sync::LazyLock;
 use futures_util::{StreamExt, TryStreamExt};
 use regex::Regex;
 
-use crate::as_stored::AsStored;
+use crate::as_stored::{AsStored, all_but, filters_off};
 use crate::core::Exec;
 use crate::driver::{GitDriver, real_path, resolve_path, split_nul, strip_newline};
 use crate::error::{Error, GitCommandError, Result};
@@ -287,18 +287,33 @@ impl GitDriver {
         let none = Env::new();
         let env_or_none = env.unwrap_or(&none);
         // Not of upstream, which runs the filters while a thread arrives.
-        let top = Exec::new(AS_STORED, cwd, ["rev-parse", "--show-toplevel"]);
-        let top = PathBuf::from(strip_newline(&self.stdout(top).await?));
-        let as_stored = self.as_stored(&top).await?;
+        let list = self.as_stored_list(cwd).await?;
+        let (top, as_stored) = match &list {
+            Some(list) => (
+                list.top.as_path(),
+                self.as_stored(list, env_or_none, &[]).await?,
+            ),
+            None => (cwd, Vec::new()),
+        };
         match files.filter(|files| !files.is_empty()) {
             Some(files) => {
-                self.refuse_as_stored(cwd, &top, &as_stored, files).await?;
+                self.refuse_as_stored(cwd, top, &as_stored, files).await?;
                 Ok(Some(self.stage_selected(cwd, files, env, config).await?))
             }
             None => {
-                self.refuse_conflict_markers(cwd, env_or_none).await?;
-                let args = [config, &["add", "-A"]].concat();
-                let exec = Exec::new("GitVcsDriver.commit.addAll", cwd, args).env(env_or_none);
+                let off = filters_off(&as_stored);
+                self.refuse_conflict_markers(cwd, env_or_none, &off).await?;
+                const ADD: &str = "GitVcsDriver.commit.addAll";
+                if as_stored.is_empty() {
+                    let args = [config, &["add", "-A"]].concat();
+                    let exec = Exec::new(ADD, cwd, args).env(env_or_none);
+                    self.run_git(exec).await?;
+                    return Ok(None);
+                }
+                let from = ["--pathspec-from-file=-", "--pathspec-file-nul"];
+                let args = [config, &["add", "-A"], &from].concat();
+                let others = all_but(&as_stored);
+                let exec = Exec::new(ADD, cwd, args).env(env_or_none).stdin(&others);
                 self.run_git(exec).await?;
                 let config: Vec<String> = config
                     .iter()
@@ -306,7 +321,7 @@ impl GitDriver {
                     .step_by(2)
                     .map(|it| (*it).to_owned())
                     .collect();
-                self.index_as_stored(&top, &as_stored, env_or_none, &config)
+                self.index_as_stored(top, &as_stored, env_or_none, &config)
                     .await?;
                 Ok(None)
             }
@@ -325,14 +340,22 @@ impl GitDriver {
         let chosen = |file: &&AsStored| files.iter().any(|it| file.path.starts_with(it));
         let chosen: Vec<&AsStored> = as_stored.iter().filter(chosen).collect();
         let paths: Vec<&Path> = chosen.iter().map(|file| file.path.as_path()).collect();
-        let would_be = self.object_ids(top, &paths, true).await?;
-        let mut both = chosen.iter().zip(&would_be);
-        let Some((wrong, _)) = both.find(|(file, id)| file.id != **id) else {
+        let wrong = match self.filtered_ids(top, &paths).await {
+            Ok(would_be) => {
+                let mut both = chosen.iter().zip(&would_be);
+                both.find(|(file, id)| file.id != **id)
+                    .map(|(file, _)| file)
+            }
+            // Some filters fail on what they have filtered before.
+            Err(Error::Exit(_)) => chosen.first(),
+            Err(error) => return Err(error),
+        };
+        let Some(wrong) = wrong else {
             return Ok(());
         };
         let path = wrong.path.display();
         let detail = format!(
-            "{path} came with a moved thread and is still as Git stores it, before its filter {}. Delete it and run git checkout -- '{path}', or commit all files.",
+            "{path} came with a moved thread and is still as Git stores it, before its filter {}. Commit all files, which keeps it as it is, or check it out again first, once the filter is set up.",
             wrong.filter
         );
         Err(refusal(AS_STORED, "git commit", cwd, detail).into())
@@ -415,22 +438,25 @@ impl GitDriver {
         Ok(selection)
     }
 
-    /// `add -A` would mark unmerged paths resolved.
-    async fn refuse_conflict_markers(&self, cwd: &Path, env: &Env) -> Result<()> {
+    /// `add -A` would mark unmerged paths resolved. `config` is for the first
+    /// look, which reads files that seem changed.
+    async fn refuse_conflict_markers(
+        &self,
+        cwd: &Path,
+        env: &Env,
+        config: &[String],
+    ) -> Result<()> {
         const OPERATION: &str = "GitVcsDriver.commit.conflictMarkers";
-        let exec = Exec::new(
-            "GitVcsDriver.commit.unmergedPaths",
-            cwd,
-            [
-                "-c",
-                "diff.relative=false",
-                "diff",
-                "--name-only",
-                "--diff-filter=U",
-                "-z",
-            ],
-        )
-        .env(env);
+        let config = config.iter().flat_map(|entry| ["-c", entry.as_str()]);
+        let args = config.chain([
+            "-c",
+            "diff.relative=false",
+            "diff",
+            "--name-only",
+            "--diff-filter=U",
+            "-z",
+        ]);
+        let exec = Exec::new("GitVcsDriver.commit.unmergedPaths", cwd, args).env(env);
         let unmerged: Vec<String> = split_nul(&self.stdout(exec).await?, false)
             .into_iter()
             .filter(|file| !file.is_empty())

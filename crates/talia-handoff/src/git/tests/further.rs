@@ -2,6 +2,7 @@
 //! project's own folder would leave behind.
 
 use std::fs;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 
 use talia_contracts::ProjectTrackedFolder;
@@ -142,9 +143,100 @@ async fn what_cannot_be_looked_at_is_not_taken_for_empty() {
     further(&world, "top", &[]);
     fs::write(world.source.join("top/.git/config"), "[broken\n").unwrap();
     let refused = check(&world, Vec::new()).await.unwrap_err();
-    assert!(
-        refused
-            .message
-            .starts_with("Git could not read the tracked repository top,")
+    assert_eq!(refused.message, unread("top"));
+}
+
+fn unread(name: &str) -> String {
+    format!(
+        "Git could not read the tracked repository {name}, so it is not known whether a move would leave uncommitted changes behind. Run git status there, or leave it out with ignoreRepositories in t3.json, then move again."
+    )
+}
+
+fn added(path: &Path, name: &str) -> Vec<ProjectTrackedFolder> {
+    let stored = serde_json::json!([{ "path": path, "name": name }]);
+    serde_json::from_value(stored).unwrap()
+}
+
+#[tokio::test]
+async fn a_git_file_whose_repository_git_cannot_read() {
+    let world = World::new();
+    let elsewhere = world.dir.path().join("elsewhere");
+    let option = format!("--separate-git-dir={}", elsewhere.display());
+    further(&world, "packages/apart", &[&option]);
+    let work = world.source.join("packages/apart/work.txt");
+    fs::write(&work, "not committed\n").unwrap();
+    fs::write(elsewhere.join("config"), "[broken\n").unwrap();
+    let refused = check(&world, Vec::new()).await.unwrap_err();
+    assert_eq!(refused.message, unread("apart"));
+    assert_eq!(fs::read_to_string(&work).unwrap(), "not committed\n");
+}
+
+#[tokio::test]
+async fn one_that_was_added_behind_a_closed_folder() {
+    let world = World::new();
+    let closed = world.dir.path().join("closed");
+    let folder = closed.join("work");
+    fs::create_dir_all(&folder).unwrap();
+    world.git(&folder, &["init", "--quiet"]);
+    let mode = |mode| fs::set_permissions(&closed, fs::Permissions::from_mode(mode)).unwrap();
+    mode(0o000);
+    if fs::read_dir(&closed).is_ok() {
+        // Nothing is closed to root.
+        return mode(0o755);
+    }
+    let refused = check(&world, added(&folder, "Work")).await;
+    mode(0o755);
+    assert_eq!(refused.unwrap_err().message, unread("Work"));
+    // One that is gone holds nothing.
+    let gone = closed.join("gone");
+    check(&world, added(&gone, "Gone")).await.unwrap();
+}
+
+/// `tools/.git` is bare and the worktrees lie beside it.
+#[tokio::test]
+async fn a_bare_repository_has_no_work_of_its_own() {
+    let world = World::new();
+    let tools = world.source.join("tools");
+    let git_dir = tools.join(".git");
+    let remote = world.dir.path().join("remote.git");
+    let paths = [&remote, &git_dir].map(|it| it.to_str().unwrap());
+    world.git(
+        &world.source,
+        &["clone", "--quiet", "--bare", paths[0], paths[1]],
+    );
+    let tree = tools.join("one");
+    let args = [
+        "--git-dir",
+        paths[1],
+        "worktree",
+        "add",
+        "--quiet",
+        "-b",
+        "one",
+    ];
+    world.git(
+        &world.source,
+        &[&args[..], &[tree.to_str().unwrap()]].concat(),
+    );
+    check(&world, Vec::new()).await.unwrap();
+    check(&world, added(&tree, "One")).await.unwrap();
+    write(&tree, "README.md", "not committed\n");
+    let refused = check(&world, added(&tree, "One")).await.unwrap_err();
+    assert_eq!(refused.message, left_behind("One"));
+}
+
+#[tokio::test]
+async fn one_whose_status_fails_is_named() {
+    let world = World::new();
+    further(&world, "top", &[]);
+    let top = world.source.join("top");
+    let head = world.git(&top, &["rev-parse", "HEAD"]);
+    let link = format!("160000,{head},module");
+    world.git(&top, &["update-index", "--add", "--cacheinfo", &link]);
+    write(&top, "module/.git", "gitdir: /nowhere\n");
+    let refused = check(&world, Vec::new()).await.unwrap_err();
+    assert_eq!(
+        refused.message,
+        "git status failed in the tracked repository top. Run it there to see why, then move again."
     );
 }

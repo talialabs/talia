@@ -45,17 +45,24 @@ and the receiving tools in `mcp/toolkits/{project,attachment,thread}`.
   change to such a file shows as staged, and deleting it and
   `git checkout -- <file>` gives the changed file. The list `talia-as-stored`
   in the worktree's Git directory (`talia-git`, `as_stored.rs`) knows them by
-  the object of their bytes: packing the thread again sends the very object
-  that came, a commit of everything from the panel keeps it, and a commit of
-  chosen files that would filter one twice is refused. A file checked out again
-  or changed is one like any other. A file that is staged in a third version is
-  refused on arrival, which takes the whole move back.
+  the object of their bytes, so also under a new name. Packing the thread again
+  and a commit of everything from the panel leave them out of `git add`, whose
+  filter may even fail on them, and put in the very object that came. That is
+  for the files `git add` would take (in the index, or not ignored; not behind a
+  link), with the mode they have now. So `git rm --cached`, `chmod` and a rename
+  stay done. A commit of chosen files that would filter one twice is refused,
+  and so is one that has a new name under another filter. A file checked out
+  again or changed is one like any other. A file that is staged in a third
+  version is refused on arrival, which takes the whole move back, also where the
+  filter is not set up; upstream moves it.
 - Further repositories of the project, when the thread moves from the project's
   own folder: `talia_vcs::every_project_folder`, the scan that the settings use
   (`scan.rs`), without its limit of 128. One with uncommitted changes refuses
   the move by its name, before anything is packed. A place that the scan cannot
   look at (other than missing, or closed to this user) refuses it too, and so
-  does a repository that Git cannot read; upstream passes over both.
+  does a folder with a `.git`, folder or file, that Git cannot read; upstream
+  passes over both. A bare repository has no files and passes. A folder that
+  someone added and that cannot be looked at refuses the move, as upstream.
 - A folder without a project (`scratch.rs`): a tar of what it does not ignore.
   Unpacking writes nothing outside the new folder.
 
@@ -93,9 +100,17 @@ The crates it connects are behind ports in `talia-kernel` (`moves.rs`).
   that are not pushed stay without a word, as upstream.
 - The repositories of a task folder are checked too; no test does.
 - Git run by hand can still filter a file twice that is as Git stores it:
-  `git commit <file>`, or `git add` after its time changed. The message says not
-  to edit them. Checkpoints hold such a file filtered twice, which a rewind
-  undoes when the filter works both ways.
+  `git commit <file>`, or `git add` after its time changed, a rename or
+  `git reset`. The message says not to.
+- Checkpoints (`talia-git`, `checkpoints/capture.rs`) do not know the list. They
+  hold such a file filtered twice once Git reads it again, which a rewind undoes
+  when the filter works both ways. With a `required` filter that fails on what
+  it has filtered before, the capture fails and that turn cannot be rewound.
+- An empty file with a new name goes through its filter: its bytes do not say
+  where it came from.
+- Folders that only a `.code-workspace` file lists are passed over when they
+  cannot be looked at, and so is one closed to this user, as upstream. The scan
+  has no time limit: a dead mount holds the move up, and does not let it go on.
 - Failures at each step of a move (a dropped connection, a restart, a full disk,
   a second request) are written after upstream but not compared with it.
 - The walk moves from the project's folder only.

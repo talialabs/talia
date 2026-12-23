@@ -202,12 +202,22 @@ async fn snapshot(
             repo.run(top, &["read-tree", tip]).await?;
         }
     }
-    // `:/` is the whole working tree, wherever in it the thread's folder sits.
-    repo.run(top, &["add", "--all", "--", ":/"]).await?;
+    // What an earlier move brought may not go through its filter once more.
+    let as_stored = repo.as_stored(top, &force_added).await?;
+    if as_stored.is_empty() {
+        // `:/` is the whole working tree, wherever in it the thread's folder sits.
+        repo.run(top, &["add", "--all", "--", ":/"]).await?;
+    } else {
+        let from = ["--pathspec-from-file=-", "--pathspec-file-nul"];
+        let args = [&["add", "--all"][..], &from].concat();
+        let others = talia_git::all_but(&as_stored);
+        repo.bytes(top, &args, Some(&others)).await?;
+    }
     // `add --all` skips ignored paths that HEAD lacks, even force-added ones. A
     // folder now at such a path would pull in every ignored file under it.
     let mut list = String::new();
-    for entry in &force_added {
+    let is_as_stored = |entry: &str| as_stored.iter().any(|it| it.path == Path::new(entry));
+    for entry in force_added.iter().filter(|entry| !is_as_stored(entry)) {
         if fs::metadata(top.join(entry)).is_ok_and(|it| !it.is_dir()) {
             list.push_str(entry);
             list.push('\0');
@@ -220,8 +230,6 @@ async fn snapshot(
             .run(top, &["add", "--force", &from, "--pathspec-file-nul"])
             .await?;
     }
-    // `add` ran the filter once more on what it was never undone for.
-    let as_stored = plain.as_stored(top).await?;
     repo.index_as_stored(top, &as_stored).await?;
     let tree = repo.out(top, &["write-tree"]).await?;
     // Without the private index: submodules are repositories of their own.
@@ -279,21 +287,30 @@ async fn require_clean(
     name: &str,
     packed: &str,
 ) -> Result<(), Refusal> {
-    if !folder.exists() {
+    let unread = || {
+        Refusal::refused(format!(
+            "Git could not read the tracked repository {name}, so it is not known whether a move would leave uncommitted changes behind. Run git status there, or leave it out with ignoreRepositories in t3.json, then move again."
+        ))
+    };
+    if !folder.try_exists().map_err(|_| unread())? {
         return Ok(());
     }
     let top = repo
         .answer(folder, &["rev-parse", "--show-toplevel"])
         .await?;
     if top.exit_code != 0 {
+        if !folder.join(".git").try_exists().map_err(|_| unread())? {
+            return Ok(());
+        }
+        // Worktrees often lie beside a bare repository, which has no files.
+        let bare = ["rev-parse", "--is-bare-repository"];
+        let bare = repo.answer(folder, &bare).await?;
+        if bare.exit_code == 0 && bare.stdout.trim() == "true" {
+            return Ok(());
+        }
         // Upstream passes over it. Git refuses a repository of another user,
         // for example, and that one can have changes.
-        return match folder.join(".git/HEAD").exists() {
-            true => Err(Refusal::refused(format!(
-                "Git could not read the tracked repository {name}, so it is not known whether a move would leave uncommitted changes behind. Run git status there, then move again."
-            ))),
-            false => Ok(()),
-        };
+        return Err(unread());
     }
     if top.stdout.trim_end_matches(['\r', '\n']) == packed {
         return Ok(());
@@ -312,7 +329,12 @@ async fn require_clean(
     let status = repo
         .var("GIT_OPTIONAL_LOCKS", "0")
         .run(folder, &args)
-        .await?;
+        .await
+        .map_err(|_| {
+            Refusal::refused(format!(
+                "git status failed in the tracked repository {name}. Run it there to see why, then move again."
+            ))
+        })?;
     if !status.stdout.is_empty() || status.stdout_truncated {
         return Err(Refusal::refused(format!(
             "Tracked repository {name} has uncommitted changes that a move would leave behind. Commit and push them there, then move again."

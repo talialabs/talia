@@ -235,7 +235,7 @@ pub(crate) fn notice(files: &[Arrived]) -> Option<String> {
         ),
     };
     let mut text = format!(
-        "{subject} here as Git stores {them}, for example encrypted: {names}. Git filters ({filters}) do not run while a thread moves. To get {them} as before, set up the filter on this machine, {how}. Do not edit {them} before that."
+        "{subject} here as Git stores {them}, for example encrypted: {names}. Git filters ({filters}) do not run while a thread moves. To get {them} as before, set up the filter on this machine, {how}. Before that, do not edit, rename, unstage or commit {them} by hand: a change to {them} is staged on purpose."
     );
     if files.iter().any(|it| it.in_submodule) {
         text.push_str(" For a file of a submodule, run it in the folder of the submodule.");
@@ -260,13 +260,13 @@ mod tests {
         assert_eq!(notice(&[]), None);
         assert_eq!(
             notice(&[arrived("a.env")]).unwrap(),
-            "1 file is here as Git stores it, for example encrypted: `a.env`. Git filters (`git-crypt`) do not run while a thread moves. To get it as before, set up the filter on this machine, delete the file and run `git checkout -- <file>`. Do not edit it before that."
+            "1 file is here as Git stores it, for example encrypted: `a.env`. Git filters (`git-crypt`) do not run while a thread moves. To get it as before, set up the filter on this machine, delete the file and run `git checkout -- <file>`. Before that, do not edit, rename, unstage or commit it by hand: a change to it is staged on purpose."
         );
         let mut many: Vec<_> = (1..=7).map(|n| arrived(&format!("{n}`\n.env"))).collect();
         many[6].in_submodule = true;
         assert_eq!(
             notice(&many).unwrap(),
-            "7 files are here as Git stores them, for example encrypted: `1' .env`, `2' .env`, `3' .env`, `4' .env`, `5' .env` and 2 more. Git filters (`git-crypt`) do not run while a thread moves. To get them as before, set up the filter on this machine, delete each file and run `git checkout -- <file>` for it. Do not edit them before that. For a file of a submodule, run it in the folder of the submodule."
+            "7 files are here as Git stores them, for example encrypted: `1' .env`, `2' .env`, `3' .env`, `4' .env`, `5' .env` and 2 more. Git filters (`git-crypt`) do not run while a thread moves. To get them as before, set up the filter on this machine, delete each file and run `git checkout -- <file>` for it. Before that, do not edit, rename, unstage or commit them by hand: a change to them is staged on purpose. For a file of a submodule, run it in the folder of the submodule."
         );
     }
 }

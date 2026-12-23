@@ -31,7 +31,7 @@ pub use actions::{
     ChangeRequestBase, CommitContext, CommitOptions, Committed, GitProgress, ProgressSink,
     Published, PushHooks, PushTarget, Pushed, PushedStatus, RangeContext, Refusal, Stage,
 };
-pub use as_stored::AsStored;
+pub use as_stored::{AsStored, AsStoredList, all_but};
 pub use change_requests::{Refresh, Refreshed};
 pub use checkpoints::{
     CHECKPOINT_DIFF_MAX_OUTPUT_BYTES, CHECKPOINT_REFS_PREFIX, Capture, CheckpointDiff,
