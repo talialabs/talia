@@ -14,12 +14,12 @@ use axum::response::{IntoResponse, Response};
 use serde_json::{Value, json};
 use talia_model::*;
 use talia_provider::{
-    AdapterEvent, AdapterEvents, Continuations, Disposition, McpSession, McpSessions, McpTools,
-    Secret, SessionRuntime, TerminalStatus,
+    AdapterEvent, AdapterEvents, Continuations, Disposition, EnsureThread, McpSession, McpSessions,
+    McpTools, RequestResponse, Secret, SessionRuntime, TerminalStatus,
 };
-use tokio::sync::broadcast;
+use tokio::sync::{Notify, broadcast};
 
-use super::fake::{open, start_turn};
+use super::fake::{open, policy, selection, start_turn};
 
 const SESSION: &str = "ses_1";
 
@@ -34,6 +34,12 @@ struct Server {
     hangs: Arc<AtomicBool>,
     /// The status a command is answered with, when not 0.
     command_fails: Arc<AtomicU16>,
+    /// The next request whose path ends so is answered only once released.
+    stalls: Arc<Mutex<Option<&'static str>>>,
+    stalled: Arc<AtomicBool>,
+    release: Arc<Notify>,
+    /// How many sessions were made.
+    made: Arc<AtomicU16>,
 }
 
 async fn answer(State(server): State<Server>, method: Method, uri: Uri, body: Bytes) -> Response {
@@ -42,6 +48,9 @@ async fn answer(State(server): State<Server>, method: Method, uri: Uri, body: By
         let events = server.events.subscribe();
         let stream = futures_util::stream::unfold(events, |mut events| async move {
             let event = events.recv().await.ok()?;
+            if event["type"] == "end-stream" {
+                return None;
+            }
             let frame = format!("data: {event}\n\n");
             Some((Ok::<_, std::convert::Infallible>(frame), events))
         });
@@ -57,6 +66,14 @@ async fn answer(State(server): State<Server>, method: Method, uri: Uri, body: By
         let kind = [(header::CONTENT_TYPE, "application/json")];
         (status, kind, value.to_string()).into_response()
     };
+    let stall = {
+        let mut stalls = server.stalls.lock().unwrap_or_else(PoisonError::into_inner);
+        stalls.take_if(|ending| path.ends_with(*ending)).is_some()
+    };
+    if stall {
+        server.stalled.store(true, Ordering::Relaxed);
+        server.release.notified().await;
+    }
     let deleted = server.deleted.load(Ordering::Relaxed);
     if path.ends_with("/prompt") && server.hangs.swap(false, Ordering::Relaxed) {
         std::future::pending::<()>().await;
@@ -68,7 +85,9 @@ async fn answer(State(server): State<Server>, method: Method, uri: Uri, body: By
     match (method.as_str(), path) {
         ("GET", "/api/info") => json(StatusCode::OK, json!({"version": "2.3.4", "pid": 1})),
         ("POST", "/api/session") => {
-            let session = json!({"id": SESSION, "location": {"directory": "/work"}});
+            let number = server.made.fetch_add(1, Ordering::Relaxed) + 1;
+            let id = format!("ses_{number}");
+            let session = json!({"id": id, "location": {"directory": "/work"}});
             json(StatusCode::OK, json!({"data": session}))
         }
         ("GET", "/api/session/active") => json(StatusCode::OK, json!({"data": {}})),
@@ -82,6 +101,10 @@ async fn answer(State(server): State<Server>, method: Method, uri: Uri, body: By
                     json(status, json!({"_tag": "InvalidRequestError"}))
                 }
             }
+        }
+        ("POST", path) if path.ends_with("/reply") && path.contains("/form/") => {
+            let over = json!({"_tag": "FormAlreadySettledError", "message": "over"});
+            json(StatusCode::CONFLICT, over)
         }
         ("POST", path) if path.ends_with("/interrupt") => {
             json(StatusCode::OK, json!({"interrupted": true}))
@@ -114,6 +137,10 @@ impl Second {
             deleted: Arc::default(),
             hangs: Arc::default(),
             command_fails: Arc::default(),
+            stalls: Arc::default(),
+            stalled: Arc::default(),
+            release: Arc::default(),
+            made: Arc::default(),
         };
         let app = Router::new().fallback(answer).with_state(server.clone());
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
@@ -129,6 +156,22 @@ impl Second {
             runs: 0,
             _home: home,
         }
+    }
+
+    /// Holds the answer to the next request whose path ends so.
+    fn stall(&self, ending: &'static str) {
+        let stalls = self.server.stalls.lock();
+        *stalls.unwrap_or_else(PoisonError::into_inner) = Some(ending);
+    }
+
+    async fn reached_stall(&self) {
+        let reached = async {
+            while !self.server.stalled.load(Ordering::Relaxed) {
+                tokio::task::yield_now().await;
+            }
+        };
+        let reached = tokio::time::timeout(Duration::from_secs(20), reached);
+        reached.await.expect("the request never came");
     }
 
     pub async fn start(&mut self, text: &str) {
@@ -324,4 +367,90 @@ async fn a_prompt_that_hangs_does_not_hold_up_the_next_turn() {
         TerminalStatus::Completed { .. }
     ));
     hanging.abort();
+}
+
+#[tokio::test]
+async fn a_broken_event_stream_ends_the_sessions_own() {
+    let mut second = Second::open().await;
+    second.start("one").await;
+    second.push("end-stream", json!({}));
+    assert!(matches!(second.ended().await, TerminalStatus::Failed(_)));
+    // Whoever holds the session hears that it is over, and opens another.
+    let over = async { while second.events.recv().await.is_some() {} };
+    let over = tokio::time::timeout(Duration::from_secs(20), over);
+    over.await.expect("the session never ended");
+}
+
+#[tokio::test]
+async fn a_stream_that_breaks_while_a_turn_is_set_up_starts_none() {
+    let mut second = Second::open().await;
+    second.stall("/model");
+    let turn = start_turn(&second.thread, 1, "one");
+    let runtime = Arc::clone(&second.runtime);
+    let started = tokio::spawn(async move { runtime.start_turn(turn).await });
+    second.reached_stall().await;
+    second.push("end-stream", json!({}));
+    let over = async { while second.events.recv().await.is_some() {} };
+    let over = tokio::time::timeout(Duration::from_secs(20), over);
+    over.await.expect("the session never ended");
+    second.server.release.notify_one();
+    let started = tokio::time::timeout(Duration::from_secs(20), started);
+    let started = started.await.expect("the start never returned").unwrap();
+    started.unwrap_err();
+    assert_eq!(second.requests("/prompt"), 0);
+}
+
+#[tokio::test]
+async fn a_thread_that_is_set_up_does_not_hold_up_another() {
+    let second = Second::open().await;
+    second.stall("/model");
+    let turn = start_turn(&second.thread, 1, "one");
+    let runtime = Arc::clone(&second.runtime);
+    let hanging = tokio::spawn(async move { runtime.start_turn(turn).await });
+    second.reached_stall().await;
+    let other = second.runtime.ensure_thread(EnsureThread {
+        thread_id: serde_json::from_value(json!("other")).unwrap(),
+        title: None,
+        model_selection: selection(),
+        runtime_policy: policy(),
+        provider_session_id: None,
+        existing: None,
+        force_new: false,
+    });
+    let other = tokio::time::timeout(Duration::from_secs(20), other);
+    other.await.expect("the other thread waited").unwrap();
+    hanging.abort();
+}
+
+#[tokio::test]
+async fn an_answer_to_a_question_already_over_does_not_fail_the_turn() {
+    let mut second = Second::open().await;
+    second.start("one").await;
+    second.execution("session.execution.started");
+    let form = json!({
+        "id": "frm_1", "sessionID": SESSION, "title": "Questions",
+        "metadata": {"kind": "question"},
+        "fields": [{"key": "q0", "title": "Color", "type": "string", "custom": true,
+            "options": [{"value": "Red", "label": "Red"}]}],
+    });
+    second.push("form.created", json!({ "form": form }));
+    let request = second
+        .event(|event| match event {
+            AdapterEvent::RuntimeRequestUpdated { request, .. } => Some(request.id.clone()),
+            _ => None,
+        })
+        .await;
+    let answer = RequestResponse {
+        request_id: request,
+        decision: None,
+        feedback: None,
+        answers: Some(json!({"q0": "Red"})),
+    };
+    second.runtime.respond_to_request(answer).await.unwrap();
+    second.execution("session.execution.succeeded");
+    assert!(matches!(
+        second.ended().await,
+        TerminalStatus::Completed { .. }
+    ));
+    assert_eq!(second.requests("/interrupt"), 0);
 }

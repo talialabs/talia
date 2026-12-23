@@ -38,6 +38,7 @@ use crate::version;
 const CONFIRM: Duration = Duration::from_secs(10);
 /// `ACTIVE_CHECK_TIMEOUT`
 const ACTIVE_CHECK: Duration = Duration::from_secs(5);
+const LOST: &str = "OpenCode's event stream ended.";
 const UNANSWERED: &str = "OpenCode is waiting on a request T3 Code couldn't answer.";
 /// `OPENCODE_2_STILL_STOPPING`
 const STILL_STOPPING: &str =
@@ -52,6 +53,8 @@ const CLEAR_REJECTIONS: [&str; 5] = [
     "CommandNotFoundError",
     "SkillNotFoundError",
 ];
+/// `MCP_TOOL_RELOAD_SETTLE`
+const TOOLS_SETTLE: Duration = Duration::from_millis(250);
 /// The reads that only decorate a turn.
 const INVENTORY: Duration = Duration::from_secs(5);
 const INSTRUCTIONS_KEY: &str = "t3-code";
@@ -147,7 +150,16 @@ struct Thread {
     session_scoped: bool,
 }
 
+/// A session OpenCode made for a subagent. They are not shown yet.
+struct Subagent {
+    /// The session of the thread it works for.
+    root: String,
+    agent: String,
+    busy: bool,
+}
+
 struct State {
+    subagents: HashMap<String, Subagent>,
     out: Option<Sender>,
     session: ProviderSession,
     threads: HashMap<String, Thread>,
@@ -163,8 +175,8 @@ struct Shared {
     opened: ProviderSession,
     state: Mutex<State>,
     models: Mutex<HashMap<String, HashMap<String, Model>>>,
-    /// One thread or turn is set up at a time.
-    starting: tokio::sync::Mutex<()>,
+    /// A session of OpenCode is set up by one at a time (`sessionGates`).
+    gates: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     ended: CancellationToken,
 }
 
@@ -223,6 +235,7 @@ pub(crate) async fn open(
         connection,
         opened: session.clone(),
         state: Mutex::new(State {
+            subagents: HashMap::new(),
             out: Some(out),
             session,
             threads: HashMap::new(),
@@ -230,7 +243,7 @@ pub(crate) async fn open(
             lost: false,
         }),
         models: Mutex::default(),
-        starting: Default::default(),
+        gates: Mutex::default(),
         ended: CancellationToken::new(),
         instance,
     });
@@ -292,6 +305,26 @@ impl State {
         thread
             .and_then(|it| it.turn.as_ref())
             .is_some_and(|it| it.id == *turn)
+    }
+
+    /// OpenCode names the sessions it makes under one of a thread.
+    fn session_created(&mut self, data: &Value) {
+        let (Some(id), Some(parent)) = (data["sessionID"].as_str(), data["parentID"].as_str())
+        else {
+            return;
+        };
+        let root = match self.subagents.get(parent) {
+            Some(above) => above.root.clone(),
+            None if self.threads.contains_key(parent) => parent.to_owned(),
+            None => return,
+        };
+        let agent = data["agent"].as_str().unwrap_or("build").to_owned();
+        let subagent = Subagent {
+            root,
+            agent,
+            busy: false,
+        };
+        self.subagents.insert(id.to_owned(), subagent);
     }
 
     /// `markUnsettled`
@@ -377,6 +410,11 @@ impl Shared {
         result
     }
 
+    fn gate(&self, native: &str) -> Arc<tokio::sync::Mutex<()>> {
+        let mut gates = self.gates.lock().unwrap_or_else(PoisonError::into_inner);
+        Arc::clone(gates.entry(native.to_owned()).or_default())
+    }
+
     fn api(&self) -> &Api {
         &self.connection.api
     }
@@ -406,14 +444,14 @@ impl Shared {
                 .map(|(native, _)| native.clone())
                 .collect();
             for native in running {
-                let end = End::failed(
-                    "OpenCode's event stream ended.",
-                    FailureClass::TransportError,
-                );
-                state.finish(out, &native, end);
+                let end = End::failed(LOST, FailureClass::TransportError);
+                state.finish_as(out, &native, end, Disposition::Broken);
             }
-            state.status(out, "error", Some("OpenCode's event stream ended."));
+            state.status(out, "error", Some(LOST));
         });
+        // Nothing more comes, so the session is opened anew for the next
+        // message (`failAll`).
+        self.lock().out = None;
     }
 
     fn handle(self: &Arc<Self>, event: &Value) {
@@ -432,6 +470,11 @@ impl Shared {
                 | "session.execution.failed"
                 | "session.execution.interrupted"
         );
+        if (ended || kind == "session.execution.started")
+            && let Some(subagent) = self.lock().subagents.get_mut(native)
+        {
+            subagent.busy = !ended;
+        }
         if let Some(thread) = self.lock().threads.get_mut(native) {
             if kind == "session.execution.started" {
                 // Executions are serial: a second start proves that the one
@@ -452,6 +495,7 @@ impl Shared {
             }
         }
         match kind {
+            "session.created" => self.update(|state, _| state.session_created(data)),
             "permission.asked" => self.permission_asked(native, data),
             "rpc.opencode.goal.changed" => {
                 self.update(|state, out| put_goal(state, out, native, &data["goal"]));
@@ -484,6 +528,12 @@ impl Shared {
                 });
             }
             _ => self.update(|state, out| {
+                if kind == "session.model.selected"
+                    && data["model"].is_object()
+                    && let Some(thread) = state.threads.get_mut(native)
+                {
+                    thread.model = Some(data["model"].clone());
+                }
                 if matches!(kind, "session.model.selected" | "session.step.started") {
                     self.report_model(state, out, native, &data["model"]);
                 }
@@ -496,6 +546,11 @@ impl Shared {
                 };
                 if turn.awaiting_start {
                     turn.awaiting_start = kind != "session.execution.started";
+                    return;
+                }
+                // An execution OpenCode began by itself can end before the
+                // prompt has gone: the turn still has to send it.
+                if turn.unsent && ended {
                     return;
                 }
                 let created = event["created"].as_i64().unwrap_or(0);
@@ -590,14 +645,17 @@ impl Shared {
     fn takes_questions(self: &Arc<Self>, session: &str, asked: Asked) -> bool {
         {
             let state = self.lock();
-            let Some(thread) = state.threads.get(session) else {
-                return false;
-            };
-            match &thread.turn {
-                Some(turn) if !turn.awaiting_start => return true,
-                Some(_) => {}
-                None if !thread.unsettled => return false,
-                None => {}
+            match state.threads.get(session) {
+                Some(thread) => match &thread.turn {
+                    Some(turn) if !turn.awaiting_start => return true,
+                    Some(_) => {}
+                    None if !thread.unsettled => return false,
+                    None => {}
+                },
+                // A subagent's question has nowhere to be shown yet, so it is
+                // refused: the parent would wait for it with nothing to see.
+                None if state.subagents.contains_key(session) => {}
+                None => return false,
             }
         }
         let shared = Arc::clone(self);
@@ -623,10 +681,7 @@ impl Shared {
         };
         let refuse = self.call(method, &path, body);
         let refused = timeout(&*self.instance.host.env.clock, CONFIRM, refuse).await;
-        if !matches!(
-            refused,
-            Some(Ok(_) | Err(Failure::Refused { status: 404, .. }))
-        ) {
+        if !matches!(&refused, Some(Ok(_))) && !matches!(&refused, Some(Err(e)) if gone(e)) {
             tracing::warn!("could not refuse what OpenCode asked");
         }
     }
@@ -790,6 +845,31 @@ impl Shared {
             thread.policy = policy.clone();
         }
         Ok(())
+    }
+
+    /// A subagent that still runs gets the rules of the turn that begins: the
+    /// mode may be tighter than the one it was made under. Best effort, as it
+    /// outlives the turn.
+    async fn write_subagent_rules(&self, root: &str, directory: &str, input: &StartTurn) {
+        let running: Vec<(String, String)> = {
+            let state = self.lock();
+            let below = state.subagents.iter();
+            below
+                .filter(|(_, it)| it.busy && it.root == root)
+                .map(|(native, it)| (native.clone(), it.agent.clone()))
+                .collect()
+        };
+        for (native, agent) in running {
+            let policy = &input.runtime_policy;
+            let rules = self.rules(directory, &agent, &[], policy, input.thread_id.as_str());
+            let body = json!({ "permissions": rules.await });
+            let path = format!("/api/session/{}", encoded(&native));
+            let write = self.call(Method::PATCH, &path, Some(body));
+            let written = timeout(&*self.instance.host.env.clock, CONFIRM, write).await;
+            if !matches!(written, Some(Ok(_))) {
+                tracing::warn!("could not write the rules of an OpenCode subagent");
+            }
+        }
     }
 
     /// Takes the session `info` describes as a thread of this process
@@ -1148,9 +1228,17 @@ impl Shared {
             if !available {
                 tracing::warn!("could not add T3 Code's MCP server to OpenCode");
             }
+            let probed = self.instance.probed_version().unwrap_or_default();
+            if available && held != wanted && version::slow_tools(&probed) {
+                self.instance.host.env.clock.sleep(TOOLS_SETTLE).await;
+            }
         }
         if let Some(thread) = self.lock().threads.get_mut(native) {
-            thread.mcp = available.then_some(wanted).flatten();
+            // One that could not be added again is still to be removed.
+            thread.mcp = match available {
+                true => wanted.clone(),
+                false => held.filter(|held| wanted.as_ref() == Some(held)),
+            };
         }
         let feedback = input
             .agent_feedback
@@ -1220,12 +1308,13 @@ impl Shared {
         };
         let asked = |error: Failure| failed(error.to_string());
         let native = self.native_id(&input.provider_thread)?;
-        let one = self.starting.lock().await;
+        let gate = self.gate(&native);
+        let one = gate.lock().await;
         self.end_orphan(&native, input).await;
         let (directory, agent, current, unsettled) = {
             let state = self.lock();
             if state.lost {
-                return Err(failed("OpenCode's event stream ended.".to_owned()));
+                return Err(failed(LOST.to_owned()));
             }
             let Some(thread) = state.threads.get(&native) else {
                 return Err(self.protocol(format!("OpenCode session {native} is not registered")));
@@ -1290,6 +1379,7 @@ impl Shared {
             .await
             .map_err(asked)?;
         self.write_title(&session, input).await;
+        self.write_subagent_rules(&native, &directory, input).await;
         if !current
             .as_ref()
             .is_some_and(|current| rules::same_model(&model, current))
@@ -1417,7 +1507,10 @@ impl Shared {
             Some(input.run_id.as_str()),
             &self.instance.host.env.uuids.v4(),
         );
-        self.update(|state, out| {
+        let lost = self.update(|state, out| {
+            if state.lost {
+                return true;
+            }
             let started = out.now;
             let record = json!({
                 "id": id,
@@ -1431,10 +1524,10 @@ impl Shared {
                 "completedAt": null,
             });
             let Value::Object(record) = record else {
-                return;
+                return false;
             };
             let Some(thread) = state.threads.get_mut(native) else {
-                return;
+                return false;
             };
             let mut turn = Turn::new(
                 input.thread_id.clone(),
@@ -1468,7 +1561,18 @@ impl Shared {
             });
             state.thread(out, native, patch);
             state.status(out, "running", None);
+            false
         });
+        if lost {
+            return Err(AdapterError::TurnStart {
+                driver: self.driver().clone(),
+                thread: input.thread_id.clone(),
+                provider_thread: input.provider_thread.id.clone(),
+                run: input.run_id.clone(),
+                refused_before_prompt: true,
+                cause: cause(Refused(LOST.to_owned())),
+            });
+        }
         Ok(id)
     }
 
@@ -1611,6 +1715,8 @@ impl Shared {
             (session, path, body, method, grants, note)
         };
         if !grants.is_empty() {
+            let gate = self.gate(&session);
+            let _one = gate.lock().await;
             let policy = {
                 let mut state = self.lock();
                 state.threads.get_mut(&session).map(|thread| {
@@ -1642,7 +1748,7 @@ impl Shared {
                 match self.call(method.clone(), &path, body.clone()).await {
                     Ok(_) => return true,
                     // Gone already.
-                    Err(Failure::Refused { status: 404, .. }) => return true,
+                    Err(error) if gone(&error) => return true,
                     Err(error) => tracing::warn!(%error, "could not answer OpenCode"),
                 }
             }
@@ -1656,6 +1762,16 @@ impl Shared {
             return Ok(());
         }
         // OpenCode waits for ever on it, so its turn ends.
+        let running = {
+            let state = self.lock();
+            state
+                .threads
+                .get(&session)
+                .is_some_and(|it| it.turn.is_some())
+        };
+        if !running {
+            return Ok(());
+        }
         self.update(|state, out| {
             state.mark_unsettled(&session);
             let end = End::failed(UNANSWERED, FailureClass::ProviderError);
@@ -1725,6 +1841,12 @@ fn put_goal(state: &mut State, out: &mut Out, native: &str, goal: &Value) {
     state.thread(out, native, json!({ "goal": goal, "updatedAt": out.now }));
 }
 
+/// Whether what was answered is over already (`permissionGone`, `formGone`).
+fn gone(error: &Failure) -> bool {
+    matches!(error, Failure::Refused { status, body, .. }
+        if *status == 404 || body["_tag"] == "FormAlreadySettledError")
+}
+
 fn encoded(part: &str) -> String {
     js::encode_uri_component(part).unwrap_or_default()
 }
@@ -1780,12 +1902,20 @@ impl SessionRuntime for Session {
     }
 
     async fn ensure_thread(&self, input: EnsureThread) -> Result<ProviderThread, AdapterError> {
-        let _one = self.shared.starting.lock().await;
+        let existing = input.existing.as_ref();
+        let native = existing.and_then(|it| self.shared.native_id(it).ok());
+        let gate = native.map(|native| self.shared.gate(&native));
+        let _one = match &gate {
+            Some(gate) => Some(gate.lock().await),
+            None => None,
+        };
         self.shared.ensure(input).await
     }
 
     async fn resume_thread(&self, input: ResumeThread) -> Result<ProviderThread, AdapterError> {
-        let _one = self.shared.starting.lock().await;
+        let native = self.shared.native_id(&input.provider_thread)?;
+        let gate = self.shared.gate(&native);
+        let _one = gate.lock().await;
         self.shared.resume(input).await
     }
 

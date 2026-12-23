@@ -942,6 +942,11 @@ impl State {
             let Some(turn) = self.threads.get(&state).and_then(|it| it.turn.as_ref()) else {
                 continue;
             };
+            // An abort that was asked before this prompt was taken is of the
+            // turn before, like its idle.
+            if aborted && turn.admission.pending && !turn.interrupted {
+                continue;
+            }
             let status = if turn.interrupted || aborted {
                 "interrupted"
             } else {
