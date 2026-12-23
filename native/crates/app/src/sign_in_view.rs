@@ -12,6 +12,7 @@ use crate::app::settings::Page;
 use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::sign_in_terminal_view;
 
 pub(crate) fn words(look: &Look, words: impl Into<String>) -> El {
     text(words.into())
@@ -445,21 +446,21 @@ fn open(app: &mut App, tx: &mut Tx, link: &str) {
     } else if main.sign_in_asks_consent() {
         main.accept_sign_in_page(Some(link.to_owned()));
     } else {
-        launch(app, tx, link);
+        launch(app, tx, link, NOT_OPENED);
     }
 }
 
 /// Hands the page to the system and says so if that does not work. The link holds secrets of the
 /// attempt, so Rune keeps it out of its logs.
-fn launch(app: &mut App, tx: &mut Tx, link: &str) {
+fn launch(app: &mut App, tx: &mut Tx, link: &str, failed: &'static str) {
     let asked_from = app.place();
     let asked = tx.open_url_redacted_then(link, move |app: &mut App, result, _| {
         if result.is_err() {
-            app.browser_did_not_open(&asked_from, NOT_OPENED);
+            app.browser_did_not_open(&asked_from, failed);
         }
     });
     if let (Err(_), Some(main)) = (asked, app.main_mut()) {
-        main.sign_in_failed_to(NOT_OPENED);
+        main.sign_in_failed_to(failed);
     }
 }
 
@@ -468,8 +469,13 @@ pub(crate) fn open_waiting(app: &mut App, tx: &mut Tx) -> bool {
     let Some(link) = app.main_mut().and_then(Main::take_page_to_open) else {
         return false;
     };
-    launch(app, tx, &link);
+    launch(app, tx, &link, NOT_OPENED);
     true
+}
+
+/// A web address a person clicked in the sign-in's terminal.
+pub(crate) fn open_from_terminal(app: &mut App, tx: &mut Tx, link: &str) {
+    launch(app, tx, link, "Could not open the provider link.");
 }
 
 /// "Open browser" and "Copy link".
@@ -667,22 +673,22 @@ fn steps(look: &Look, main: &Main, layer: &mut Vec<El>, account: &Account<'_>) -
         );
     }
     let waits = main.sign_in_pending() && !active;
+    // A login that asks in a terminal shows it whatever the attempt is called meanwhile.
+    let asks_in_terminal = main.sign_in_terminal().is_some();
     match auth {
         Some(auth)
             if active
-                && !matches!(
-                    auth.phase,
-                    sign_in::Phase::Starting | sign_in::Phase::Verifying
-                ) =>
+                && (asks_in_terminal
+                    || !matches!(
+                        auth.phase,
+                        sign_in::Phase::Starting | sign_in::Phase::Verifying
+                    )) =>
         {
             let body = framed(look);
             match (&auth.step, auth.link.as_deref()) {
-                (Some(Step::Terminal), link) => body
-                    .child(words(
-                        look,
-                        "This sign-in needs a terminal, which this app does not have yet. \
-                         Cancel it and sign in from the web app.",
-                    ))
+                (Some(Step::Terminal { .. }), link) => body
+                    .child(words(look, "Complete sign-in in the terminal below."))
+                    .children(sign_in_terminal_view::terminal(look, main, layer))
                     .children(link.map(|link| link_actions(look, main, link, false))),
                 (Some(Step::Credentials { fields, .. }), _) => {
                     credentials_step(look, main, auth, fields, body)
@@ -945,7 +951,13 @@ fn sign_in_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Vec<El> {
                 .child(el().grow(1.0))
                 .children(trailing),
         );
-    let width = 440.0_f32.min(window.0 - 32.0);
+    // A login program's screen wants more letters in a line.
+    let wanted = if main.sign_in_terminal().is_some() {
+        640.0_f32
+    } else {
+        440.0
+    };
+    let width = wanted.min(window.0 - 32.0);
     let mut all = vec![over_window(
         look,
         "sign-in",

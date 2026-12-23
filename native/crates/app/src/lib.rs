@@ -239,6 +239,7 @@ mod shortcuts_scenes;
 mod shortcuts_view;
 pub mod sidebar;
 pub mod sign_in_scenes;
+mod sign_in_terminal_view;
 mod sign_in_view;
 mod snooze_dialog;
 mod snooze_options_view;
