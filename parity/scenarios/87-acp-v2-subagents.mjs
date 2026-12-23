@@ -20,6 +20,11 @@ export default {
   priority: 2,
   model: { instanceId: "second", model: "default" },
   settings: { promptSuggestionsEnabled: false, providerInstances: { second: AGENT } },
+  // Both adapters report the session's `launch` after the last event of the turn
+  // that was stopped; upstream's own stream has it before some of them.
+  racing: {
+    "provider-session.updated": "written by the session's own writer beside the events of the turn",
+  },
   async run(t) {
     await t.connect();
     const { threadId, thread } = await openThread(t);
