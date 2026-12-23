@@ -265,6 +265,16 @@ impl Main {
         (written.unwrap_or(unknown).to_owned(), true)
     }
 
+    /// The title of the project of a linked thread, where both are known.
+    #[must_use]
+    pub fn chip_project(&self, link: &ThreadLink) -> Option<String> {
+        let (_, _, project) = self.linked_thread(link)?;
+        let project = project?;
+        let mut projects = self.view.shell.projects.iter();
+        let found = projects.find(|one| one.id == project)?;
+        Some(found.title.clone())
+    }
+
     /// The words of an answer with each thread link saying what the web app's chip says.
     #[must_use]
     pub fn relabelled<'a>(&self, words: &'a str) -> Cow<'a, str> {
@@ -420,6 +430,7 @@ impl Main {
                     }
                 }
                 self.thread_chip(link, None).hash(&mut stamp);
+                self.chip_project(link).hash(&mut stamp);
             }
             self.links.stamps.insert(key.to_owned(), stamp.finish());
         }
