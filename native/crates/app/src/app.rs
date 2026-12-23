@@ -385,14 +385,24 @@ impl App {
         }
         let turn = self.machines.turn;
         self.keep(None, Store::current, move |app, opened, tx| {
-            if let Some(opened) = opened
-                && app.machines.turn == turn
-            {
+            if app.machines.turn != turn {
+                return;
+            }
+            if let Some(opened) = opened {
                 app.show_opened(opened, tx);
+            } else if let Screen::Pairing(pairing) = &mut app.screen
+                && pairing.phase == Phase::Opening
+            {
+                pairing.phase = Phase::default();
             }
         });
         // One that cannot be moved now is tried again at the next start.
-        self.keep(None, Store::settle, |app, _, _| app.read_machines());
+        self.keep(None, Store::settle, |app, left, _| {
+            if matches!(left, Ok(true)) {
+                app.say("The Keychain did not take a token. It stays in a file that only you can read, and is tried again at the next start.".to_owned());
+            }
+            app.read_machines();
+        });
     }
 
     /// Shows a paired server, or why it cannot be opened.
@@ -458,6 +468,7 @@ impl App {
         };
         // A server that was being opened does not take the screen from this.
         self.machines.turn += 1;
+        self.machines.said = None;
         // While the question stands the code is used up: asking again would throw it away.
         if matches!(pairing.phase, Phase::Asking | Phase::Replace { .. }) {
             return;

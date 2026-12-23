@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::io;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use rune::{Env, Runtime};
@@ -11,7 +11,7 @@ use talia_native::{SIZE, host_with};
 use talia_native_client::{Store, Vault};
 use talia_native_testing::Home;
 
-use crate::machines::{open, serve_two, show};
+use crate::machines::{draft, open, serve_two, show, write};
 use crate::server::{now, until};
 use crate::{FRAME, enter};
 
@@ -22,6 +22,8 @@ struct Keychain {
     asking: Mutex<()>,
     refuses_get: AtomicBool,
     refuses_set: AtomicBool,
+    /// How many of the next `set`s are refused.
+    refusals: AtomicUsize,
 }
 
 impl Vault for Keychain {
@@ -35,7 +37,13 @@ impl Vault for Keychain {
     }
 
     fn set(&self, account: &str, token: &str) -> io::Result<()> {
-        if self.refuses_set.load(Ordering::SeqCst) {
+        drop(self.asking.lock());
+        let once = self
+            .refusals
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, |left| {
+                left.checked_sub(1)
+            });
+        if once.is_ok() || self.refuses_set.load(Ordering::SeqCst) {
             return Err(io::Error::other("Denied"));
         }
         let mut entries = self.entries.lock().expect("entries");
@@ -43,9 +51,10 @@ impl Vault for Keychain {
         Ok(())
     }
 
-    fn delete(&self, account: &str) -> io::Result<()> {
+    fn delete(&self, account: &str) -> io::Result<bool> {
+        drop(self.asking.lock());
         self.entries.lock().expect("entries").remove(account);
-        Ok(())
+        Ok(true)
     }
 }
 
@@ -158,15 +167,29 @@ fn a_token_the_keychain_did_not_take_can_be_saved_again() {
     runtime.click("link");
     enter(&mut runtime, &links[0]);
     until(&mut runtime, "what is said", |runtime| {
-        let notice = runtime.state.main().and_then(|main| main.notice.as_deref());
-        notice.is_some_and(|said| said.starts_with("You will have to pair again"))
+        said(runtime).is_some_and(|said| said.contains("was not saved: Denied"))
     });
     assert_eq!(store.machines(), []);
     runtime.frame(FRAME);
     runtime.click("environments");
-    let listed = runtime.state.machines.known[0].environment_id.clone();
-    assert!(runtime.find(&format!("environment:{listed}")).is_some());
+    let listed = runtime.state.machines.known[0].clone();
+    let id = &listed.environment_id;
+    assert!(runtime.find(&format!("environment:{id}")).is_some());
+    // The notice names it.
+    let named = format!("“{}”", listed.label);
+    assert!(said(&runtime).is_some_and(|said| said.starts_with(&named)));
 
+    // The pairing screen offers to save it, and leads back to it though the store has nothing.
+    runtime.click("add-environment");
+    assert!(runtime.find("unkept").is_some() && runtime.find("save-again").is_some());
+    runtime.click("cancel-pairing");
+    assert!(runtime.state.main().is_some());
+
+    runtime.click("environments");
+    if runtime.find("add-environment").is_none() {
+        runtime.click("environments");
+    }
+    runtime.click("add-environment");
     keychain.refuses_set.store(false, Ordering::SeqCst);
     runtime.click("save-again");
     until(&mut runtime, "the session saved", |runtime| {
@@ -179,6 +202,131 @@ fn a_token_the_keychain_did_not_take_can_be_saved_again() {
     );
     runtime.frame(FRAME);
     assert!(runtime.find("save-again").is_none());
+
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+fn said(runtime: &Runtime<App>) -> Option<&str> {
+    runtime.state.main().and_then(|main| main.notice.as_deref())
+}
+
+/// Pairs the server with `link` from wherever the app is, and waits for its screen.
+fn pair(runtime: &mut Runtime<App>, link: &str) {
+    if runtime.state.main().is_some() {
+        if runtime.find("add-environment").is_none() {
+            runtime.click("environments");
+        }
+        runtime.click("add-environment");
+    }
+    runtime.click("link");
+    enter(runtime, link);
+    until(runtime, "the server", |runtime| open(runtime).is_some());
+}
+
+#[test]
+fn a_removal_answered_late_leaves_the_server_paired_again_alone() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (home, own) = (Home::new(), Home::new());
+    let (server, links) = serve_two(&tokio, &home);
+    let keychain = Arc::new(Keychain::default());
+    let store = Store::in_home(&own.path().join("home")).kept_in(keychain.clone());
+
+    let mut runtime = start(&store);
+    pair(&mut runtime, &links[0]);
+    until(&mut runtime, "the server saved", |_| store.load().is_some());
+    let first = store.load().expect("a session");
+
+    let asking = keychain.asking.lock().expect("held");
+    runtime.click("environments");
+    runtime.click(&format!("remove-environment:{}", first.environment_id));
+    runtime.click("remove-confirm");
+    pair(&mut runtime, &links[1]);
+    show(&mut runtime, "one");
+    write(&mut runtime, "typed after pairing again");
+    drop(asking);
+    until(&mut runtime, "both answered", |_| {
+        store.load().is_some_and(|now| now.token != first.token)
+    });
+    for _ in 0..5 {
+        runtime.frame(FRAME);
+    }
+    assert_eq!(draft(&runtime), "typed after pairing again");
+
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+#[test]
+fn a_refusal_of_an_earlier_pairing_does_not_bring_its_token_back() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (home, own) = (Home::new(), Home::new());
+    let (server, links) = serve_two(&tokio, &home);
+    let keychain = Arc::new(Keychain::default());
+    keychain.refusals.store(1, Ordering::SeqCst);
+    let store = Store::in_home(&own.path().join("home")).kept_in(keychain.clone());
+
+    let mut runtime = start(&store);
+    let asking = keychain.asking.lock().expect("held");
+    pair(&mut runtime, &links[0]);
+    pair(&mut runtime, &links[1]);
+    drop(asking);
+    until(&mut runtime, "the second one saved", |_| {
+        store.load().is_some()
+    });
+    for _ in 0..5 {
+        runtime.frame(FRAME);
+    }
+    assert!(!runtime.state.machines.unsaved());
+    assert_eq!(said(&runtime), None);
+
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+#[test]
+fn the_window_does_not_wait_for_another_app_that_holds_the_lock() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (home, own) = (Home::new(), Home::new());
+    let (server, links) = serve_two(&tokio, &home);
+    let store = Store::in_home(&own.path().join("home"));
+
+    let mut runtime = start(&store);
+    pair(&mut runtime, &links[0]);
+    let id = store.load().expect("a session").environment_id;
+    let held = store.try_hold().expect("free");
+    runtime.click("environments");
+    runtime.click(&format!("remove-environment:{id}"));
+    runtime.click("remove-confirm");
+    runtime.frame(FRAME);
+    assert!(runtime.state.main().is_some());
+    assert_eq!(store.machines().len(), 1);
+    drop(held);
+    until(&mut runtime, "the removal", |runtime| {
+        runtime.state.main().is_none() && store.machines().is_empty()
+    });
+
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+#[test]
+fn a_token_that_stayed_in_the_file_is_told_of() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (home, own) = (Home::new(), Home::new());
+    let (server, links) = serve_two(&tokio, &home);
+    let plain = Store::in_home(&own.path().join("home"));
+    let mut runtime = start(&plain);
+    pair(&mut runtime, &links[0]);
+    drop(runtime);
+
+    let keychain = Arc::new(Keychain::default());
+    keychain.refuses_set.store(true, Ordering::SeqCst);
+    let mut runtime = start(&plain.clone().kept_in(keychain));
+    until(&mut runtime, "the server and what is said", |runtime| {
+        open(runtime).is_some()
+            && said(runtime).is_some_and(|said| said.contains("did not take a token"))
+    });
 
     drop(runtime);
     tokio.block_on(server.kill());

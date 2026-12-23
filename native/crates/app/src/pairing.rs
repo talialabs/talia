@@ -59,6 +59,20 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
         } => Some(unopened(app, dark, environment_id, label, words)),
         _ => None,
     };
+    let said = app.machines.said.as_deref().map(|words| alert(look, words));
+    let unsaved = app.machines.unsaved_words().map(|words| {
+        col()
+            .key("unkept")
+            .gap(8.0)
+            .child(alert(look, &words))
+            .child(
+                Button::new("Save again")
+                    .variant(ButtonVariant::Ghost)
+                    .on_press(|app: &mut App| app.save_again())
+                    .build(&look.kit)
+                    .key("save-again"),
+            )
+    });
     // A server that cannot be opened is not gone back to.
     let cancel = more && !matches!(pairing.phase, Phase::Unopened { .. });
     let question = match &pairing.phase {
@@ -94,6 +108,8 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
                 .child(text(title).role("heading").font(HEADING).color(look.text))
                 .child(text(words).font(SMALL.lh(19.0)).color(look.muted).wrap())
                 .children(saved)
+                .children(said)
+                .children(unsaved)
                 .child(field)
                 .children(problem)
                 .children(question)

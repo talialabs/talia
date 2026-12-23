@@ -2,6 +2,8 @@
 //! one. A server that was opened keeps its connection and what was written there, so that going back
 //! to it is at once and loses nothing.
 
+use std::collections::HashMap;
+
 use rune::Tx;
 use talia_native_client::client::{Action, Event};
 use talia_native_client::time::Millis;
@@ -34,7 +36,18 @@ pub struct State {
     pub(super) turn: u64,
     /// A server that was paired and not saved: its code is used up, so its session is held to be
     /// saved again.
-    unkept: Option<Session>,
+    unkept: Option<Unkept>,
+    /// How often each server was paired since the start: what was asked of the store for an
+    /// earlier pairing leaves a later one alone.
+    paired: HashMap<String, u64>,
+    /// What went wrong while the pairing screen is shown.
+    pub(crate) said: Option<String>,
+}
+
+struct Unkept {
+    session: Session,
+    /// Why it was not saved.
+    why: String,
 }
 
 impl State {
@@ -42,6 +55,20 @@ impl State {
     #[must_use]
     pub fn unsaved(&self) -> bool {
         self.unkept.is_some()
+    }
+
+    /// What the pairing screen says of the server that waits to be saved again.
+    #[must_use]
+    pub(crate) fn unsaved_words(&self) -> Option<String> {
+        let held = self.unkept.as_ref()?;
+        Some(format!(
+            "“{}” was not saved: {}. Save it again, or you will have to pair it again.",
+            held.session.label, held.why
+        ))
+    }
+
+    fn times_paired(&self, environment_id: &str) -> u64 {
+        self.paired.get(environment_id).copied().unwrap_or(0)
     }
 
     /// The screen of a server that is not shown, for what the list says of it.
@@ -66,7 +93,7 @@ impl App {
     pub(super) fn read_machines(&mut self) {
         let mut known = self.store.machines();
         // It is listed also while the store does not have it.
-        if let Some(session) = &self.machines.unkept
+        if let Some(Unkept { session, .. }) = &self.machines.unkept
             && !{ known.iter() }.any(|one| one.environment_id == session.environment_id)
         {
             known.push(Machine {
@@ -139,6 +166,7 @@ impl App {
     pub fn switch_machine(&mut self, environment_id: &str, tx: &mut Tx) {
         self.machines.open = false;
         self.machines.removing = None;
+        self.machines.said = None;
         self.machines.turn += 1;
         let turn = self.machines.turn;
         let id = environment_id.to_owned();
@@ -190,6 +218,7 @@ impl App {
         if let Screen::Pairing(pairing) = &mut self.screen {
             pairing.phase = Phase::Opening;
         }
+        self.machines.said = None;
         self.machines.turn += 1;
         let turn = self.machines.turn;
         let id = environment_id.to_owned();
@@ -215,6 +244,7 @@ impl App {
     pub fn add_machine(&mut self) {
         self.machines.open = false;
         self.machines.removing = None;
+        self.machines.said = None;
         self.machines.turn += 1;
         self.read_machines();
         self.park();
@@ -227,7 +257,17 @@ impl App {
         self.machines.turn += 1;
         let turn = self.machines.turn;
         let current = { self.store.machines().into_iter() }.find(|machine| machine.current);
-        if current.is_some_and(|one| self.show_parked(&one.environment_id, Some(&mut *tx))) {
+        let Some(current) = current else {
+            // The store names none: the one that waits to be saved, or the last that was shown.
+            if let Some(held) = &self.machines.unkept {
+                let session = held.session.clone();
+                self.show_machine(session, Some(tx));
+            } else if let Some(id) = { self.machines.parked.last() }.map(|(id, _)| id.clone()) {
+                self.show_parked(&id, Some(tx));
+            }
+            return;
+        };
+        if self.show_parked(&current.environment_id, Some(&mut *tx)) {
             return;
         }
         self.keep(Some(tx), Store::current, move |app, opened, tx| {
@@ -246,6 +286,8 @@ impl App {
         let id = session.environment_id.clone();
         let old = self.machines.take(&id);
         self.machines.turn += 1;
+        self.machines.said = None;
+        *self.machines.paired.entry(id.clone()).or_default() += 1;
         self.enter(session.clone());
         match (self.main_mut(), old) {
             (Some(main), Some(old)) => {
@@ -263,11 +305,11 @@ impl App {
 
     /// Keeps a session. One that is not taken is held, to be saved again.
     fn save(&mut self, session: Session) {
-        if { self.machines.unkept.as_ref() }
-            .is_some_and(|held| held.environment_id == session.environment_id)
-        {
+        let id = session.environment_id.clone();
+        if { self.machines.unkept.as_ref() }.is_some_and(|held| held.session.environment_id == id) {
             self.machines.unkept = None;
         }
+        let made = self.machines.times_paired(&id);
         // The one that is shown stays the current one, also when another was saved.
         let shown = { self.machines.current.clone() }.filter(|id| *id != session.environment_id);
         let held = session.clone();
@@ -281,9 +323,20 @@ impl App {
                 Ok::<_, std::io::Error>(())
             },
             move |app, kept, _| {
-                if let Err(error) = kept {
-                    app.machines.unkept = Some(held);
-                    app.say(format!("You will have to pair again: {error}"));
+                if let Err(error) = kept
+                    && app.machines.times_paired(&id) == made
+                {
+                    // The pairing screen says it by itself, for as long as it is so.
+                    if let Some(main) = app.main_mut() {
+                        main.notice = Some(format!(
+                            "“{}” was not saved: {error}. Choose “Save again” in the list of environments, or you will have to pair it again.",
+                            held.label
+                        ));
+                    }
+                    app.machines.unkept = Some(Unkept {
+                        session: held,
+                        why: error.to_string(),
+                    });
                 }
                 app.read_machines();
             },
@@ -291,8 +344,8 @@ impl App {
     }
 
     pub fn save_again(&mut self) {
-        if let Some(session) = self.machines.unkept.take() {
-            self.save(session);
+        if let Some(held) = self.machines.unkept.take() {
+            self.save(held.session);
         }
     }
 
@@ -337,14 +390,25 @@ impl App {
     /// Forgets the server and its token on this device.
     pub fn remove_machine(&mut self, environment_id: &str, tx: &mut Tx) {
         self.machines.removing = None;
+        self.machines.said = None;
         let id = environment_id.to_owned();
         let removed = id.clone();
+        let made = self.machines.times_paired(&id);
+        let mut known = self.machines.known.iter();
+        let label = known
+            .find(|one| one.environment_id == id)
+            .map_or_else(|| "it".to_owned(), |one| format!("“{}”", one.label));
         self.keep(
             Some(tx),
             move |store| store.remove(&removed),
             move |app, result, tx| {
+                // Paired again meanwhile: the removal was of what there was before.
+                if app.machines.times_paired(&id) != made {
+                    app.read_machines();
+                    return;
+                }
                 if let Err(error) = result {
-                    app.say(format!("Could not remove it: {error}"));
+                    app.say(format!("Could not remove {label}: {error}"));
                     app.read_machines();
                     return;
                 }
@@ -356,7 +420,7 @@ impl App {
     /// Lets go of a server that was removed.
     fn forget(&mut self, environment_id: &str, tx: Option<&mut Tx>) {
         if { self.machines.unkept.as_ref() }
-            .is_some_and(|held| held.environment_id == environment_id)
+            .is_some_and(|held| held.session.environment_id == environment_id)
         {
             self.machines.unkept = None;
         }
@@ -375,16 +439,11 @@ impl App {
         self.read_machines();
     }
 
-    /// Where something went wrong: on the thread's screen, or under the reason a server could not
-    /// be opened.
-    fn say(&mut self, notice: String) {
+    /// Where something went wrong: on the thread's screen, or on the pairing screen.
+    pub(super) fn say(&mut self, notice: String) {
         match &mut self.screen {
             Screen::Main(main) => main.notice = Some(notice),
-            Screen::Pairing(pairing) => {
-                if let Phase::Unopened { words, .. } = &mut pairing.phase {
-                    *words = notice;
-                }
-            }
+            Screen::Pairing(_) => self.machines.said = Some(notice),
         }
     }
 

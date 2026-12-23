@@ -1,6 +1,7 @@
-//! Calls of the store that may wait for the user to answer the system: made on a thread of their
-//! own, one at a time and in the order they were asked for, so that the window goes on drawing. A
-//! store that asks nobody is called at once.
+//! Calls of the store that may wait, for the user to answer the system or for another app that
+//! holds the lock: made on a thread of their own, one at a time and in the order they were asked
+//! for, so that the window goes on drawing. A store that asks nobody is called at once while the
+//! lock is free.
 
 use std::sync::mpsc::{self, Receiver, Sender};
 
@@ -16,6 +17,8 @@ type Job = Box<dyn FnOnce(&Store) -> Done + Send>;
 pub(super) struct Keeper {
     jobs: Sender<Job>,
     done: Receiver<Done>,
+    /// The calls that are not answered yet: what comes later goes behind them.
+    waiting: usize,
 }
 
 impl Keeper {
@@ -32,7 +35,11 @@ impl Keeper {
                 }
             }
         });
-        Self { jobs, done }
+        Self {
+            jobs,
+            done,
+            waiting: 0,
+        }
     }
 }
 
@@ -44,14 +51,20 @@ impl App {
         work: impl FnOnce(&Store) -> T + Send + 'static,
         then: impl FnOnce(&mut App, T, Option<&mut Tx>) + Send + 'static,
     ) {
-        if !self.store.asks() {
-            let result = work(&self.store);
+        let idle = { self.keeper.as_ref() }.is_none_or(|keeper| keeper.waiting == 0);
+        if !self.store.asks()
+            && idle
+            && let Some(store) = self.store.try_hold()
+        {
+            let result = work(&store);
+            drop(store);
             then(self, result, tx);
             return;
         }
         let keeper = self
             .keeper
             .get_or_insert_with(|| Keeper::start(self.store.clone(), self.waker.clone()));
+        keeper.waiting += 1;
         // The thread ends only with the app.
         let _ = keeper.jobs.send(Box::new(move |store: &Store| {
             let result = work(store);
@@ -62,9 +75,11 @@ impl App {
     /// Takes the answers that have come. True when there was one.
     pub(super) fn hear_keeper(&mut self, tx: &mut Tx) -> bool {
         let mut heard = false;
-        while let Some(done) =
-            { self.keeper.as_ref() }.and_then(|keeper| keeper.done.try_recv().ok())
-        {
+        while let Some(done) = { self.keeper.as_mut() }.and_then(|keeper| {
+            let done = keeper.done.try_recv().ok()?;
+            keeper.waiting -= 1;
+            Some(done)
+        }) {
             done(self, Some(&mut *tx));
             heard = true;
         }

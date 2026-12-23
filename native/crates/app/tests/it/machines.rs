@@ -23,7 +23,7 @@ pub(crate) fn open(runtime: &Runtime<App>) -> Option<&str> {
     main.thread().map(|thread| thread.id.as_str())
 }
 
-fn write(runtime: &mut Runtime<App>, text: &str) {
+pub(crate) fn write(runtime: &mut Runtime<App>, text: &str) {
     runtime.click("message");
     for letter in text.chars() {
         runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
@@ -56,7 +56,7 @@ fn show_new(runtime: &mut Runtime<App>, thread: &str) {
     runtime.frame(FRAME);
 }
 
-fn draft(runtime: &Runtime<App>) -> String {
+pub(crate) fn draft(runtime: &Runtime<App>) -> String {
     let main = runtime.state.main().expect("a server is shown");
     main.draft.text.to_string()
 }
@@ -613,7 +613,7 @@ fn what_is_said_of_a_pairing_that_was_not_kept_stays() {
     });
     let main = runtime.state.main().expect("a server is shown");
     let said = main.notice.clone().unwrap_or_default();
-    assert!(said.starts_with("You will have to pair again"), "{said:?}");
+    assert!(said.contains("was not saved: "), "{said:?}");
     drop(runtime);
     tokio.block_on(server.kill());
 }

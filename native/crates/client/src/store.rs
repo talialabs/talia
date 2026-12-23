@@ -9,7 +9,8 @@
 //! folder is written down before each is made, so that one left over is found, and nothing else is
 //! ever removed. Every change holds a lock on the folder, so that two running apps take turns.
 //!
-//! A call of a store with a Keychain ([`Store::asks`]) may wait for the user to answer the system.
+//! A call of a store with a Keychain ([`Store::asks`]) may wait for the user to answer the system,
+//! and a call that changes something for another app that holds the lock ([`Store::try_hold`]).
 
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
@@ -75,11 +76,12 @@ pub trait Vault: std::fmt::Debug + Send + Sync {
     /// # Errors
     /// When it is not taken.
     fn set(&self, account: &str, token: &str) -> io::Result<()>;
-    /// Nothing to delete is no error.
+    /// Nothing to delete is no error. False when there was nowhere to look, so that the entry may
+    /// still be there later.
     ///
     /// # Errors
     /// When what is there is not given up.
-    fn delete(&self, account: &str) -> io::Result<()>;
+    fn delete(&self, account: &str) -> io::Result<bool>;
 }
 
 /// The name a server's token is kept under.
@@ -115,6 +117,8 @@ pub struct Store {
     folder: PathBuf,
     /// Where the tokens are, if not in the file.
     vault: Option<Arc<dyn Vault>>,
+    /// Set in what [`Store::try_hold`] gave: the lock it holds, none where there are no locks.
+    held: Option<Arc<std::fs::File>>,
 }
 
 impl Store {
@@ -123,6 +127,7 @@ impl Store {
         Self {
             folder: folder.into(),
             vault: None,
+            held: None,
         }
     }
 
@@ -169,23 +174,52 @@ impl Store {
 
     /// Held while something is changed, against another running app. Freed when dropped. Never
     /// taken twice by one call: the second would wait for the first.
-    fn lock(&self) -> io::Result<std::fs::File> {
+    fn lock(&self) -> io::Result<Option<std::fs::File>> {
         self.make_folder()?;
+        if self.held.is_some() {
+            return Ok(None);
+        }
+        let file = self.lock_file()?;
+        // Where there are no locks the change is made without one, as before there was one.
+        let _ = file.lock();
+        Ok(Some(file))
+    }
+
+    fn lock_file(&self) -> io::Result<std::fs::File> {
         let mut options = std::fs::File::options();
         options.create(true).truncate(false).write(true);
         #[cfg(unix)]
         std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-        let file = options.open(self.folder.join("lock"))?;
-        file.lock()?;
-        Ok(file)
+        options.open(self.folder.join("lock"))
+    }
+
+    /// The same store with the lock taken, for a thread that must not wait for it. None while
+    /// another holds it. Dropped, it lets go.
+    #[must_use]
+    pub fn try_hold(&self) -> Option<Self> {
+        let mut store = self.clone();
+        // With no folder nobody holds a lock in it, and where the lock cannot be opened or taken
+        // the call finds that out itself.
+        if self.folder.exists()
+            && let Ok(file) = self.lock_file()
+        {
+            match file.try_lock() {
+                Ok(()) => store.held = Some(Arc::new(file)),
+                Err(std::fs::TryLockError::WouldBlock) => return None,
+                Err(std::fs::TryLockError::Error(_)) => {}
+            }
+        }
+        Some(store)
     }
 
     /// The accounts of the vault entries that were made from this folder.
-    fn made(&self) -> Vec<String> {
-        let bytes = std::fs::read(self.folder.join(MADE)).ok();
-        bytes
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default()
+    fn made(&self) -> io::Result<Vec<String>> {
+        let Some(bytes) = bytes_of(&self.folder.join(MADE))? else {
+            return Ok(Vec::new());
+        };
+        // Not taken for empty: what is written anew would forget entries.
+        serde_json::from_slice(&bytes)
+            .map_err(|error| io::Error::other(format!("{MADE} cannot be understood: {error}")))
     }
 
     fn write_made(&self, made: &[String]) -> io::Result<()> {
@@ -201,7 +235,7 @@ impl Store {
 
     /// Writes down that there may be an entry, then makes it.
     fn put(&self, vault: &dyn Vault, account: &str, token: &str) -> io::Result<()> {
-        let mut made = self.made();
+        let mut made = self.made()?;
         if !made.iter().any(|one| one == account) {
             made.push(account.to_owned());
             self.write_made(&made)?;
@@ -211,12 +245,16 @@ impl Store {
 
     /// Removes an entry, and then the note of it.
     fn drop_entry(&self, vault: &dyn Vault, account: &str) -> io::Result<()> {
-        vault.delete(account)?;
-        let mut made = self.made();
-        let before = made.len();
-        made.retain(|one| one != account);
-        if made.len() < before {
-            self.write_made(&made)?;
+        if !vault.delete(account)? {
+            return Ok(());
+        }
+        // The token is gone, whatever becomes of the note: one that stays is dropped later.
+        if let Ok(mut made) = self.made() {
+            let before = made.len();
+            made.retain(|one| one != account);
+            if made.len() < before {
+                let _ = self.write_made(&made);
+            }
         }
         Ok(())
     }
@@ -232,22 +270,28 @@ impl Store {
     }
 
     /// Every account a file names, also in an entry that cannot be read as a session. None when a
-    /// file cannot be taken apart: then nothing is known to be left over.
+    /// file is not of a shape known here, as a later version's may be: then nothing is known to be
+    /// left over.
     fn named(&self) -> io::Result<Option<Vec<String>>> {
         let mut named = Vec::new();
+        let older = [self.old_file(), beside(&self.old_file(), "bad")];
         for file in self.files() {
             let Some(bytes) = bytes_of(&file)? else {
                 continue;
             };
-            if serde_json::from_slice::<serde_json::Value>(&bytes).is_err() {
+            let Ok(value) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
+                return Ok(None);
+            };
+            if !older.contains(&file) && !value["sessions"].is_array() {
                 return Ok(None);
             }
             for entry in entries(&bytes) {
-                if let (Some(id), Some(origin)) =
+                let (Some(id), Some(origin)) =
                     (entry["environmentId"].as_str(), entry["origin"].as_str())
-                {
-                    named.push(account(id, origin));
-                }
+                else {
+                    return Ok(None);
+                };
+                named.push(account(id, origin));
             }
         }
         Ok(Some(named))
@@ -431,7 +475,7 @@ impl Store {
     }
 
     /// Adds a server, or replaces what there was of it, and makes it the current one. When that
-    /// fails, what was kept of the server before is as it was.
+    /// fails, what the file names still has its token.
     ///
     /// # Errors
     /// When the file cannot be read or written, or the vault does not take the token.
@@ -444,10 +488,7 @@ impl Store {
             .map(|known| account(&known.environment_id, &known.origin));
         let new = account(&session.environment_id, &session.origin);
         let mut kept = session.clone();
-        // What was under the new name, to put back if the file is not written.
-        let mut was = None;
         if let Some(vault) = &self.vault {
-            was = Some(vault.get(&new));
             self.put(&**vault, &new, &session.token)?;
             kept.token.clear();
         }
@@ -459,22 +500,18 @@ impl Store {
         all.current.clone_from(&session.environment_id);
         let written = self.write(&mut all, true);
         if let Some(vault) = &self.vault {
-            match (&written, was) {
+            if written.is_ok() {
                 // The old address goes once the file names the new one. One that is not given up
                 // now is left over, and goes at a later start.
-                (Ok(()), _) => {
-                    if let Some(before) = before.filter(|before| *before != new) {
-                        let _ = self.drop_entry(&**vault, &before);
-                    }
+                if let Some(before) = before.filter(|before| *before != new) {
+                    let _ = self.drop_entry(&**vault, &before);
                 }
-                (Err(_), Some(Ok(Some(was)))) => {
-                    let _ = vault.set(&new, &was);
-                }
-                (Err(_), Some(Ok(None))) => {
-                    let _ = self.drop_entry(&**vault, &new);
-                }
-                // What was there is not known: the new token, which is good, stays.
-                (Err(_), _) => {}
+            } else if let Ok(Some(named)) = self.named()
+                && !named.contains(&new)
+            {
+                // Only what no file names: a write can fail also after the new file is in place,
+                // and a server paired again at its address keeps the new token, which is good.
+                let _ = self.drop_entry(&**vault, &new);
             }
         }
         written
@@ -509,26 +546,48 @@ impl Store {
         })
     }
 
-    /// After a start: moves what is still in the file to the vault, and removes the entries made
-    /// from this folder that no file names any more.
+    /// After a start: clears what an interrupted write left, moves what is still in the file to the
+    /// vault, and removes the entries made from this folder that no file names any more. True when
+    /// the vault did not take a token, which stays in its file.
     ///
     /// # Errors
     /// When the files cannot be read or written.
-    pub fn settle(&self) -> io::Result<()> {
-        let Some(vault) = &self.vault else {
-            return Ok(());
-        };
+    pub fn settle(&self) -> io::Result<bool> {
+        if !self.folder.exists() {
+            return Ok(false);
+        }
         let _lock = self.lock()?;
+        self.clear_left()?;
+        let Some(vault) = &self.vault else {
+            return Ok(false);
+        };
         let mut all = self.read()?;
-        if { all.sessions.iter() }.any(|session| !session.token.is_empty()) {
+        let in_file = |all: &Sessions| all.sessions.iter().any(|one| !one.token.is_empty());
+        if in_file(&all) {
             self.write(&mut all, true)?;
         }
         if let Some(named) = self.named()? {
-            for account in self.made() {
+            for account in self.made()? {
                 if !named.contains(&account) {
                     let _ = self.drop_entry(&**vault, &account);
                 }
             }
+        }
+        Ok(in_file(&all))
+    }
+
+    /// What an interrupted write left, which may hold tokens.
+    fn clear_left(&self) -> io::Result<()> {
+        for file in [self.file(), self.old_file(), beside(&self.file(), "bad")] {
+            remove(&beside(&file, "new"))?;
+        }
+        // The older file counts only while there is no new one.
+        let listed = bytes_of(&self.file())?.is_some_and(|bytes| {
+            serde_json::from_slice::<serde_json::Value>(&bytes)
+                .is_ok_and(|value| value["sessions"].is_array())
+        });
+        if listed {
+            remove(&self.old_file())?;
         }
         Ok(())
     }
@@ -758,14 +817,18 @@ fn requirement(team: &str) -> Option<String> {
     })
 }
 
-/// The system's codes after which there is nothing to delete: no such entry, no such keychain, no
-/// default one.
+/// What a delete that the system refused with this code still comes to: true when there is no such
+/// entry, false when there is no such keychain or no default one, none for any other refusal.
 #[cfg_attr(
     not(any(test, target_os = "macos")),
     expect(dead_code, reason = "a Mac's")
 )]
-const fn nothing_there(code: i32) -> bool {
-    matches!(code, -25_300 | -25_294 | -25_307)
+const fn nothing_there(code: i32) -> Option<bool> {
+    match code {
+        -25_300 => Some(true),
+        -25_294 | -25_307 => Some(false),
+        _ => None,
+    }
 }
 
 /// Any failure counts as no: then the Keychain is not called at all.
@@ -827,10 +890,10 @@ mod keychain {
             set_generic_password(SERVICE, account, token.as_bytes()).map_err(|error| failed(&error))
         }
 
-        fn delete(&self, account: &str) -> io::Result<()> {
+        fn delete(&self, account: &str) -> io::Result<bool> {
             match delete_generic_password(SERVICE, account) {
-                Err(error) if !nothing_there(error.code()) => Err(failed(&error)),
-                _ => Ok(()),
+                Ok(()) => Ok(true),
+                Err(error) => nothing_there(error.code()).ok_or_else(|| failed(&error)),
             }
         }
     }
@@ -1146,11 +1209,15 @@ mod tests {
             Ok(())
         }
 
-        fn delete(&self, account: &str) -> io::Result<()> {
+        fn delete(&self, account: &str) -> io::Result<bool> {
             self.changes();
             self.asked("delete")?;
+            // As where there is no keychain: nothing is looked at.
+            if self.refused.lock().unwrap().contains(&"keychain") {
+                return Ok(false);
+            }
             self.entries.lock().unwrap().remove(account);
-            Ok(())
+            Ok(true)
         }
     }
 
@@ -1247,7 +1314,7 @@ mod tests {
     }
 
     #[test]
-    fn a_pairing_that_is_not_written_puts_the_vault_back() {
+    fn a_failed_pairing_drops_only_what_no_file_names() {
         let (_home, store, _, memory) = with_vault();
         let way = block(&store);
         assert!(store.save(&session("a")).is_err());
@@ -1258,14 +1325,28 @@ mod tests {
         again.token = "a second made-up token".into();
         let way = block(&store);
         assert!(store.save(&again).is_err());
-        assert_eq!(memory.entries(), [entry(&session("a"))]);
+        // The file names it: the new token, which is good, stays.
+        assert_eq!(memory.entries(), [entry(&again)]);
         std::fs::remove_dir_all(way).unwrap();
         // One that the vault does not take changes nothing.
         let kept = text(&store);
         memory.refuse("set");
         assert!(store.save(&session("b")).is_err());
         assert_eq!(text(&store), kept);
-        assert_eq!(memory.entries(), [entry(&session("a"))]);
+        assert_eq!(memory.entries(), [entry(&again)]);
+    }
+
+    #[test]
+    fn a_write_that_fails_after_the_new_file_is_in_place_keeps_its_token() {
+        let (_home, store, _, memory) = with_vault();
+        store.save(&session("a")).unwrap();
+        // A folder where the older file was: it is removed after the new one is in place.
+        std::fs::create_dir_all(store.old_file().join("in the way")).unwrap();
+        let mut moved = session("a");
+        moved.origin = "https://moved.example".into();
+        assert!(store.save(&moved).is_err());
+        assert!(text(&store).contains("moved.example"));
+        assert!(memory.entries().contains(&entry(&moved)));
     }
 
     #[test]
@@ -1318,11 +1399,11 @@ mod tests {
         std::fs::write(plain.old_file(), old).unwrap();
         // One the vault does not take stays where it is.
         memory.refuse("set");
-        store.settle().unwrap();
+        assert!(store.settle().unwrap());
         assert!(text(&store).contains("token of a"));
         assert_eq!(store.load(), Some(session("a")));
         memory.allow();
-        store.settle().unwrap();
+        assert!(!store.settle().unwrap());
         assert!(!text(&store).contains("made-up"), "{}", text(&store));
         assert_eq!(files(&store), ["keychain-entries", "sessions.json"]);
         assert_eq!(store.load(), Some(session("a")));
@@ -1372,15 +1453,81 @@ mod tests {
         let other = ("environment-z https://z.example".to_owned(), "z".to_owned());
         { memory.entries.lock().unwrap() }.insert(other.0.clone(), other.1.clone());
         // While a file cannot be taken apart, nothing is known to be left over.
-        std::fs::write(beside(&store.file(), "bad"), "{").unwrap();
-        store.settle().unwrap();
-        assert_eq!(memory.entries().len(), 4);
+        // The same for a file of a shape that is not known here, as a later version's may be.
+        for unknown in [
+            "{",
+            "{}",
+            r#"{"sessions":[{"environmentId":"environment-a"}]}"#,
+            r#"{"version":2,"servers":[]}"#,
+        ] {
+            std::fs::write(beside(&store.file(), "bad"), unknown).unwrap();
+            store.settle().unwrap();
+            assert_eq!(memory.entries().len(), 4, "{unknown}");
+        }
         std::fs::remove_file(beside(&store.file(), "bad")).unwrap();
         store.settle().unwrap();
         assert_eq!(
             memory.entries(),
             [entry(&moved), entry(&session("b")), other]
         );
+    }
+
+    #[test]
+    fn what_an_interrupted_write_left_is_cleared_at_the_start() {
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::in_home(home.path());
+        assert!(!store.settle().unwrap());
+        assert!(!store.folder.exists());
+        std::fs::create_dir_all(&store.folder).unwrap();
+        let old = serde_json::to_string(&session("a")).unwrap();
+        // Alone, the older file is what counts.
+        std::fs::write(store.old_file(), &old).unwrap();
+        store.settle().unwrap();
+        assert_eq!(files(&store), ["session.json"]);
+        store.save(&session("b")).unwrap();
+        for left in ["session.json", "sessions.json.new", "session.json.new"] {
+            std::fs::write(store.folder.join(left), &old).unwrap();
+        }
+        store.settle().unwrap();
+        assert_eq!(files(&store), ["sessions.json"]);
+        assert_eq!(store.machines().len(), 2);
+    }
+
+    #[test]
+    fn an_entry_stays_written_down_until_it_is_looked_for() {
+        let (_home, store, _, memory) = with_vault();
+        store.save(&session("a")).unwrap();
+        memory.refuse("keychain");
+        store.remove("environment-a").unwrap();
+        assert_eq!(files(&store), ["keychain-entries"]);
+        memory.allow();
+        store.settle().unwrap();
+        assert_eq!(memory.entries(), []);
+        assert_eq!(files(&store), Vec::<String>::new());
+        // A note that cannot be understood is not written over.
+        std::fs::write(store.folder.join(MADE), "{").unwrap();
+        assert!(store.save(&session("b")).is_err());
+        assert_eq!(
+            std::fs::read_to_string(store.folder.join(MADE)).unwrap(),
+            "{"
+        );
+        assert_eq!(memory.entries(), []);
+    }
+
+    #[test]
+    fn a_thread_that_must_not_wait_is_told_that_another_holds_the_lock() {
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::in_home(home.path());
+        // Nobody can hold a lock in a folder that is not there, and none is made for the question.
+        assert!(store.try_hold().is_some() && !store.folder.exists());
+        store.save(&session("a")).unwrap();
+        let held = store.try_hold().unwrap();
+        assert!(store.try_hold().is_none());
+        // What holds it does not wait for itself.
+        held.save(&session("b")).unwrap();
+        drop(held);
+        assert!(store.try_hold().is_some());
+        assert_eq!(store.load(), Some(session("b")));
     }
 
     #[test]
@@ -1407,8 +1554,9 @@ mod tests {
 
     #[test]
     fn no_keychain_is_nothing_to_delete() {
-        assert!([-25_300, -25_294, -25_307].into_iter().all(nothing_there));
+        assert_eq!(nothing_there(-25_300), Some(true));
+        assert_eq!([-25_294, -25_307].map(nothing_there), [Some(false); 2]);
         // Cancelled, not allowed, locked.
-        assert!(![-128, -25_293, -25_308].into_iter().any(nothing_there));
+        assert_eq!([-128, -25_293, -25_308].map(nothing_there), [None; 3]);
     }
 }
