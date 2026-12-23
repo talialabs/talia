@@ -7,7 +7,7 @@ use talia_native_client::timeline::Row;
 use crate::app::{App, Main};
 use crate::look::{COLUMN, COLUMN_PAD, Look, SMALL};
 use crate::rows::{self, Shown};
-use crate::{composer, find_view, pane_view, setup_card, subagent, tabs_view};
+use crate::{composer, find_view, navigate_view, pane_view, setup_card, subagent, tabs_view};
 
 /// The key of the scrolled rows.
 pub const SCROLL: &str = "timeline";
@@ -31,10 +31,15 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                 .corners(tabs_view::corners(main))
                 .fill(look.panel)
                 .clip_rounded(12.0)
+                .child(navigate_view::edge(main, navigate_view::TOP))
                 .child(conversation(app, main, dark))
+                .child(navigate_view::edge(main, navigate_view::BOTTOM))
+                .children(navigate_view::overlays(app, main, dark))
                 .children(
                     { main.thread_row() }
                         .and_then(|row| row.asking.as_ref())
+                        // An approval is answered on its card in this conversation.
+                        .filter(|asking| !asking.approval)
                         .map(|asking| subagent::asks(app.look(dark), asking)),
                 )
                 .child(under(app, main, dark, details, narrow)),
@@ -52,7 +57,7 @@ fn under(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> El 
     };
     let listed = main.catalog().model(&row.selection);
     let model = listed.map_or(row.model.as_str(), |model| model.short.as_str());
-    subagent::bar(app.look(dark), model, &row.provider, parent)
+    subagent::bar(app.look(dark), model, &row.provider, Some(parent))
 }
 
 fn conversation(app: &App, main: &Main, dark: bool) -> El {
@@ -110,7 +115,9 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
         })
         .on_visible_rows(|app: &mut App, visible| {
             visible.start == 0 && app.main_mut().is_some_and(Main::load_older)
-        });
+        })
+        .visible_rows_inset(navigate_view::INSET, 0.0)
+        .on_visible_rows_detail(move |app: &mut App, rows| navigate_view::seen(app, pane, rows));
     col()
         .key(SCROLL)
         .grow(1.0)
@@ -118,6 +125,8 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
         .items_center()
         .scroll(ScrollSpec { stick_bottom: true })
         .scroll_anchor_off_top()
+        .on_layout(navigate_view::laid_out)
+        .on_at_bottom_if(move |app: &mut App, end| navigate_view::at_end(app, pane, end))
         .child(rows)
 }
 
@@ -147,6 +156,7 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         root: main.thread_row().map(|row| &*row.root),
         tight,
         pictures: main.sent_pictures(),
+        seen: main.seen(),
         code: &main.code_blocks,
         pane: main.pane(),
         secrets: &main.secrets,
@@ -161,6 +171,7 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
     let drawn = (
         main.pictures_arrived(),
         main.code_blocks.version(),
+        main.viewer_version(),
         main.links.stamp(entry.row.key()),
     );
     let deps = (entry.version, dark, now, tight, drawn);
@@ -169,11 +180,19 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         .flatten();
     // Versions count by themselves in each server's thread.
     let found = main.found_row() == Some(entry.row.key());
+    // The find in the thread marks its words, and the hit it is at.
+    let find = main.navigate.find.as_ref();
+    let words = find.and_then(|find| find.marked());
+    let at = find
+        .filter(|find| find.row.as_deref() == Some(entry.row.key()))
+        .and_then(|find| find.hit.as_ref().map(|hit| hit.occurrence));
     let deps = (
         app.place(),
         deps,
         card.map(|(_, watch)| (watch.revision, app.now / 1_000)),
         found,
+        words.map(str::to_owned),
+        at,
     );
     memo(entry.row.key(), deps, || {
         let row = rows::view(&entry.row, &shown);
@@ -181,6 +200,10 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
             find_view::mark(shown.look, row)
         } else {
             row
+        };
+        let row = match words {
+            Some(words) => navigate_view::mark(shown.look, row, words, at),
+            None => row,
         };
         // With and without the card: its coming must not move the message's buttons.
         let card =

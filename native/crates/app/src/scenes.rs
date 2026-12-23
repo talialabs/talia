@@ -36,6 +36,7 @@ use crate::browser_extras_scenes;
 use crate::browser_scenes;
 use crate::code_blocks_scenes;
 use crate::devices_scenes;
+use crate::devices_tools_scenes;
 use crate::dictation_scenes;
 use crate::diff_scenes;
 use crate::environments;
@@ -54,6 +55,8 @@ use crate::palette_scenes;
 use crate::pulls_scenes;
 use crate::pullwork_scenes;
 use crate::quotes_scenes;
+use crate::release_scenes;
+use crate::rest_scenes;
 use crate::rewind_scenes;
 use crate::scheduled_scenes;
 use crate::secret_scenes;
@@ -96,6 +99,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::starts_scenes::ALL,
     crate::browse_scenes::ALL,
     crate::file_tools_scenes::ALL,
+    crate::viewer_scenes::ALL,
     crate::details_card_scenes::ALL,
     crate::preferences_scenes::ALL,
     crate::providers_scenes::ALL,
@@ -108,6 +112,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::secrets_page_scenes::ALL,
     crate::upkeep_scenes::ALL,
     crate::pull_review_scenes::ALL,
+    crate::navigate_scenes::ALL,
 ];
 
 pub const ALL: &[(&str, Scene)] = &joined::<{ count() }>();
@@ -198,6 +203,24 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("workflows-question-dark", |app| {
         workflows_scenes::question(app, true)
+    }),
+    ("workflows-linked", |app| {
+        workflows_scenes::linked(app, false)
+    }),
+    ("workflows-linked-dark", |app| {
+        workflows_scenes::linked(app, true)
+    }),
+    ("workflows-problem", |app| {
+        workflows_scenes::problem(app, false)
+    }),
+    ("workflows-problem-dark", |app| {
+        workflows_scenes::problem(app, true)
+    }),
+    ("workflows-opening", |app| {
+        workflows_scenes::opening(app, false)
+    }),
+    ("workflows-opening-dark", |app| {
+        workflows_scenes::opening(app, true)
     }),
     ("workflows-thread", |app| {
         workflows_scenes::in_thread(app, false)
@@ -446,9 +469,19 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("events", |app| events_scenes::happened(app, false)),
     ("events-dark", |app| events_scenes::happened(app, true)),
+    ("events-running", |app| events_scenes::running(app, false)),
+    ("events-running-dark", |app| {
+        events_scenes::running(app, true)
+    }),
     ("events-senders", |app| events_scenes::senders(app, false)),
     ("events-senders-dark", |app| {
         events_scenes::senders(app, true)
+    }),
+    ("sent-comment", |app| rest_scenes::sent(app, false)),
+    ("sent-comment-dark", |app| rest_scenes::sent(app, true)),
+    ("comment-peek", |app| diff(app, false, rest_scenes::peek)),
+    ("comment-peek-dark", |app| {
+        diff(app, true, rest_scenes::peek)
     }),
     ("cite", |app| quotes_scenes::cite(app, false)),
     ("cite-dark", |app| quotes_scenes::cite(app, true)),
@@ -510,6 +543,15 @@ const FIRST: &[(&str, Scene)] = &[
     ("devices-none", |app| devices_scenes::none(app, false)),
     ("device", |app| devices_scenes::screen(app, false)),
     ("device-dark", |app| devices_scenes::screen(app, true)),
+    ("device-tools", |app| {
+        devices_tools_scenes::tools(app, false)
+    }),
+    ("device-tools-dark", |app| {
+        devices_tools_scenes::tools(app, true)
+    }),
+    ("device-tools-phone", |app| {
+        devices_tools_scenes::phone(app, false)
+    }),
     ("device-slow", |app| devices_scenes::slow(app, false)),
     ("diff", |app| diff(app, false, diff_scenes::opened)),
     ("diff-dark", |app| diff(app, true, diff_scenes::opened)),
@@ -539,6 +581,16 @@ const FIRST: &[(&str, Scene)] = &[
     ("subagents", |app| subagent_scenes::rows(app, false)),
     ("subagents-dark", |app| subagent_scenes::rows(app, true)),
     ("subagent-asks", |app| subagent_scenes::asking(app, false)),
+    ("subagent-approvals", |app| {
+        subagent_scenes::approvals(app, false)
+    }),
+    ("subagent-approvals-dark", |app| {
+        subagent_scenes::approvals(app, true)
+    }),
+    ("subagent-beside", |app| subagent_scenes::beside(app, false)),
+    ("subagent-beside-dark", |app| {
+        subagent_scenes::beside(app, true)
+    }),
     ("subagent-thread", |app| subagent_scenes::child(app, false)),
     ("tools", |app| {
         let mut items = work("r1");
@@ -583,6 +635,17 @@ const FIRST: &[(&str, Scene)] = &[
         find_scenes::projects(app, true)
     }),
     ("new-thread", |app| new_thread(app, false)),
+    ("release", |app| release_scenes::notice(app, false)),
+    ("release-dark", |app| release_scenes::notice(app, true)),
+    ("release-about", |app| {
+        release_scenes::about(app, false, false)
+    }),
+    ("release-about-newer", |app| {
+        release_scenes::about(app, false, true)
+    }),
+    ("release-about-newer-dark", |app| {
+        release_scenes::about(app, true, true)
+    }),
     ("clone", |app| cloning(app, false, "running")),
     ("clone-dark", |app| cloning(app, true, "running")),
     ("clone-failed", |app| cloning(app, false, "failed")),
@@ -883,9 +946,12 @@ fn shell(first: ThreadState) -> ShellView {
         Arc::new(wire::Project {
             id: id.into(),
             title: title.into(),
+            has_custom_title: false,
+            updated_at: String::new(),
             scripts: Vec::new(),
             repository_identity: None,
             tracks_folders: false,
+            pinned: false,
             workspace_root: format!("/work/{}", title.to_lowercase().replace(' ', "-")),
         })
     };
@@ -932,6 +998,7 @@ fn shell(first: ThreadState) -> ShellView {
         loaded: true,
         copied: false,
         removals: 0,
+        approving: Default::default(),
         sequence: Some(40),
     }
 }
@@ -952,6 +1019,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
                 status: *status,
                 started: Some(NOW - 83_000),
                 completed: (*status != RunStatus::Running).then_some(NOW - 2_000),
+                retry_preparation: false,
             })
             .collect(),
         older: Older::None,
@@ -986,6 +1054,7 @@ pub(crate) fn user(id: &str, run: &str, text: &str) -> Arc<Item> {
         retried: false,
         author: Default::default(),
         fresh: false,
+        script: None,
     };
     item(id, run, Status::Done, kind)
 }
@@ -998,7 +1067,7 @@ pub(crate) fn answer(id: &str, run: &str, text: &str) -> Arc<Item> {
     item(id, run, Status::Done, kind)
 }
 
-fn tool(kind: ToolKind, title: &str, subject: &str) -> Tool {
+pub(crate) fn tool(kind: ToolKind, title: &str, subject: &str) -> Tool {
     Tool {
         kind,
         title: title.into(),
@@ -1010,6 +1079,8 @@ fn tool(kind: ToolKind, title: &str, subject: &str) -> Tool {
         exit_code: None,
         args: Vec::new(),
         omitted: false,
+        pictures: 0,
+        viewed: None,
         changes: Vec::new(),
     }
 }
@@ -1473,6 +1544,7 @@ fn sent_pictures(app: &mut App, dark: bool) {
             retried: false,
             author: Default::default(),
             fresh: false,
+            script: None,
         };
         item(id, run, Status::Done, kind)
     };

@@ -367,6 +367,8 @@ mod tests {
             omitted: false,
             description: String::new(),
             declined: false,
+            pictures: 0,
+            viewed: None,
             changes: Vec::new(),
         };
         Arc::new(Item {
@@ -441,6 +443,8 @@ mod tests {
                 omitted: false,
                 description: String::new(),
                 declined: false,
+                pictures: 0,
+                viewed: None,
                 changes: serde_json::from_value(case["changes"].clone()).unwrap(),
             };
             let (path, lines) = changed(&tool, case["root"].as_str());

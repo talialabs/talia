@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 
 use futures_util::StreamExt;
-use futures_util::future::join_all;
+use futures_util::future::{BoxFuture, join_all};
 use serde_json::Value;
 use talia_app::{LimitSources, LoginPath, Rescan, Want};
 use talia_claude::compatibility;
@@ -24,7 +24,7 @@ use talia_kernel::{
 use talia_maintenance::{Maintenance, Program, installed_version};
 use talia_prims::{Clock, collate};
 use talia_provider::Secret;
-use tokio::sync::watch;
+use tokio::sync::{mpsc, watch};
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 
@@ -946,6 +946,9 @@ impl Providers {
         };
         self.retire_rotated(slot).await;
         if let Some(status) = status {
+            if let Some(changes) = status.outside_changes() {
+                self.follow(slot.instance.id.to_string(), changes);
+            }
             let now = self.now();
             let reports = lock(&slot.usage).reports();
             let over_ready = defer && {
@@ -1168,6 +1171,22 @@ impl Providers {
             let _checking = slot.checking.lock().await;
             self.check_now(slot, false).await;
         }
+    }
+
+    /// Checks `instance` at each of its `changes`, until whoever tells of them
+    /// is gone.
+    fn follow(&self, instance: String, mut changes: mpsc::Receiver<()>) {
+        let me = self.me.clone();
+        // Boxed, as a check is what leads here.
+        let follow: BoxFuture<'static, ()> = Box::pin(async move {
+            while changes.recv().await.is_some() {
+                let Some(providers) = me.upgrade() else {
+                    break;
+                };
+                providers.account_changed(&instance).await;
+            }
+        });
+        tokio::spawn(follow);
     }
 
     /// Finds out what `instance` offers in a folder, unless that is known

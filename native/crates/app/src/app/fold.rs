@@ -20,12 +20,14 @@ fn place(row: &ThreadRow) -> Place<'_> {
 
 impl Main {
     pub(super) fn refold(&mut self) {
+        self.follow_opening();
         self.keep_cards();
         let asks = { self.thread_row() }.is_some_and(|row| row.state == ThreadState::NeedsInput);
         let thread = self.thread().filter(|_| self.held.is_none());
         let mut rows = thread.map_or_else(Vec::new, |thread| {
             rows_with(thread, &self.open, asks, &self.asking_subagents(thread))
         });
+        self.add_child_cards(&mut rows);
         // Without a connection nobody knows how long a turn has run, or whether it still does.
         if !matches!(self.view.connection, Connection::Connected { .. }) {
             for row in &mut rows {
@@ -64,6 +66,8 @@ impl Main {
         });
         self.rows = entries.collect();
         self.refold_side();
+        self.follow_children();
+        self.navigate_refold();
     }
 
     /// Makes and drops what the cards that wait for an answer need.
@@ -89,7 +93,10 @@ impl Main {
             Kind::McpSignIn(asked) => aside.mcp = Some(self.mcp_card(asked)),
             Kind::Handoff(_) => aside.handoff = self.handoff_cards.revision(&item.id),
             Kind::Link(_) => aside.link = self.link_cards.revision(&item.id),
-            Kind::User { .. } => aside.rewind = self.rewind_button(&item.id),
+            Kind::User { .. } => {
+                aside.rewind = self.rewind_button(&item.id);
+                aside.opening = self.opening_of(item);
+            }
             Kind::Agent(agent) => aside.agent = Some(self.told(agent)),
             Kind::Plan { .. } => aside.said = self.turns.plan_said.get(&item.id).cloned(),
             Kind::Tool(_) if self.open.contains(&item.id) => {
@@ -106,14 +113,30 @@ impl Main {
                 aside.card = { self.cards.get(&approval.request) }
                     .cloned()
                     .unwrap_or_default();
+                aside.child = self.child_of(&item.id);
                 if aside.card.diff {
                     let files = approval.files.iter();
-                    aside.details = files.map(|file| detail(&file.item)).collect();
+                    aside.details = match &aside.child {
+                        Some(child) => files
+                            .map(|file| self.child_step(&child.thread, &file.item))
+                            .collect(),
+                        None => files.map(|file| detail(&file.item)).collect(),
+                    };
                 }
             }
             _ => {}
         }
         aside
+    }
+
+    /// How many of this thread's subagents wait for an approval.
+    pub(super) fn approvals_below(&self, thread: &ThreadView) -> usize {
+        let below = self.asking_subagents(thread);
+        let approving = |thread: &&String| {
+            let row = self.view.shell.thread(thread);
+            row.is_some_and(|row| row.shown_state() == ThreadState::NeedsApproval)
+        };
+        below.iter().filter(approving).count()
     }
 
     /// The threads of this thread's subagents that wait for the user.
