@@ -116,6 +116,7 @@ pub(crate) fn parse(line: &[u8], names: &mut Names, records: &mut Vec<Record>) {
         cost: None,
         speed: Speed::Standard,
         calls: 0,
+        unresolved: None,
         key: Some(json!(["muse", source]).to_string().into()),
     });
 }

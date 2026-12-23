@@ -1,6 +1,6 @@
 //! Quoting a part of an answer into a reply.
 
-use rune::{Env, Key, KeyEvent, Runtime};
+use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use talia_native::app::App;
 use talia_native::{SIZE, host_with};
 use talia_native_client::thread::Kind;
@@ -77,6 +77,27 @@ fn a_selection_is_cited_commented_and_sent() {
     };
     assert_eq!(message.text, format!("{words}Please."));
     assert_eq!(written(&runtime), "");
+}
+
+#[test]
+fn the_shortcut_cites_what_is_selected() {
+    let mut runtime = scene("cite");
+    select(&mut runtime, "text:source");
+    let mac = cfg!(target_os = "macos");
+    let mods = Mods {
+        cmd: true,
+        ctrl: !mac,
+        logo: mac,
+        shift: true,
+        ..Mods::default()
+    };
+    runtime.key(KeyEvent {
+        key: Key::Command('l'),
+        mods,
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("citation").is_some());
+    assert!(written(&runtime).starts_with(QUOTE));
 }
 
 #[test]

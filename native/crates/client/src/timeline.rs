@@ -368,12 +368,12 @@ mod tests {
     fn item(id: &str, run: &str, kind: Kind) -> Arc<Item> {
         Arc::new(Item {
             id: id.into(),
-            message: None,
             run: Some(run.into()),
             status: Status::Done,
             started: Some(1_000),
             completed: Some(3_000),
             kind,
+            message: None,
         })
     }
 

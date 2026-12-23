@@ -84,13 +84,13 @@ pub enum Status {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Item {
     pub id: String,
-    /// The id of its message, for what was said.
-    pub message: Option<String>,
     pub run: Option<String>,
     pub status: Status,
     pub started: Option<Millis>,
     pub completed: Option<Millis>,
     pub kind: Kind,
+    /// Of a user's or the agent's message.
+    pub message: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -473,6 +473,7 @@ impl Entry {
     fn new(mut item: TurnItem, local: bool) -> Self {
         let (native, files) = (Native::of(&item), files(&item));
         let kind = kind(&mut item);
+        let message = item.message_id.take();
         let wire = Wire {
             id: item.id.clone(),
             kind: item.kind,
@@ -491,12 +492,12 @@ impl Entry {
             item: kind.map(|kind| {
                 Arc::new(Item {
                     id: item.id,
-                    message: item.message_id,
                     run: wire.run.clone(),
                     status: Status::read(&wire.status),
                     started: optional(item.started_at.as_ref()),
                     completed: optional(item.completed_at.as_ref()),
                     kind,
+                    message,
                 })
             }),
             wire,

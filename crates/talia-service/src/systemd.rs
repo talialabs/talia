@@ -37,14 +37,14 @@ case $duration in "" | infinity | "[not set]") ;; *) set -- "$@" "ManagedOOMMemo
 exec systemctl --user set-property --runtime -- -.slice "$@"
 "#;
 
-struct Ran {
-    ok: bool,
-    said: String,
-    complained: String,
+pub struct Ran {
+    pub ok: bool,
+    pub said: String,
+    pub complained: String,
 }
 
 /// None when there is no such program.
-async fn run(
+pub async fn run(
     around: &Around,
     program: &str,
     arguments: &[&str],
@@ -94,7 +94,7 @@ fn properties(text: &str) -> HashMap<String, String> {
 /// The user's service manager, which answered.
 pub struct Manager<'a> {
     around: &'a Around,
-    units: PathBuf,
+    unit: PathBuf,
 }
 
 /// What the manager says of the unit.
@@ -128,45 +128,94 @@ impl State {
 
 /// The folder the manager reads the user's own units from: the shell's
 /// `XDG_CONFIG_HOME` can be another one than the manager was started with.
-fn units_of(unit_path: &str) -> Option<PathBuf> {
-    let folders: Vec<&str> = unit_path.split_whitespace().collect();
+fn units_of(unit_path: &str, runtime: Option<&Path>) -> Option<PathBuf> {
+    let folders = paths(unit_path)?;
+    let has = |folder: &str| folders.iter().any(|one| one == folder);
     let control = folders
         .iter()
         .filter_map(|folder| folder.strip_suffix(".control"))
-        .find(|folder| folder.ends_with("/systemd/user") && folders.contains(folder))?;
+        // What is below the runtime folder is gone with the next boot.
+        .filter(|folder| !folder.starts_with("/run/"))
+        .filter(|folder| runtime.is_none_or(|runtime| !Path::new(folder).starts_with(runtime)))
+        .find(|folder| folder.ends_with("/systemd/user") && has(folder))?;
     Some(PathBuf::from(control))
 }
 
+/// A list as `systemctl show` prints it: one with a space or a sign that a
+/// shell reads is in `"`, with `\` before some of the signs.
+fn paths(list: &str) -> Option<Vec<String>> {
+    let mut all = Vec::new();
+    let mut characters = list.chars().peekable();
+    loop {
+        while characters.next_if(|next| next.is_whitespace()).is_some() {}
+        let Some(first) = characters.next() else {
+            return Some(all);
+        };
+        let mut path = String::new();
+        if first == '"' {
+            loop {
+                match characters.next()? {
+                    '"' => break,
+                    '\\' => path.push(characters.next()?),
+                    other => path.push(other),
+                }
+            }
+        } else {
+            path.push(first);
+            while let Some(next) = characters.next_if(|next| !next.is_whitespace()) {
+                path.push(next);
+            }
+        }
+        all.push(path);
+    }
+}
+
+/// Where the units of the user are when the manager does not say.
+pub fn usual_unit(around: &Around) -> PathBuf {
+    let config = around.config_home.clone();
+    let config = config.unwrap_or_else(|| around.home.join(".config"));
+    config.join("systemd/user").join(UNIT)
+}
+
+/// The user's manager cannot be asked.
+pub struct Unreachable {
+    pub why: Refused,
+    /// False on a machine without systemd.
+    pub has_systemd: bool,
+}
+
 impl<'a> Manager<'a> {
-    pub async fn reach(around: &'a Around) -> Result<Self, Refused> {
+    pub async fn reach(around: &'a Around) -> Result<Self, Unreachable> {
+        let because = |why, has_systemd| Unreachable { why, has_systemd };
         let ask = ["--user", "show", "--property=UnitPath"];
-        let Some(ran) = run(around, "systemctl", &ask, SHORT).await? else {
-            return Err(Refused(
+        let ran = run(around, "systemctl", &ask, SHORT).await;
+        let Some(ran) = ran.map_err(|why| because(why, true))? else {
+            return Err(because(Refused(
                 "This machine has no systemd, and `talia service` needs it. Start talia by hand \
                  instead, in tmux."
                     .to_owned(),
-            ));
+            ), false));
         };
         if !ran.ok {
-            return Err(Refused(format!(
-                "systemd does not manage services for this user here ({}). `talia service` needs \
+            return Err(because(
+                Refused(format!(
+                    "systemd does not manage services for this user here ({}). `talia service` needs \
                  that. Sign in to the machine as yourself, not with sudo or su, and try again; if \
                  `systemctl --user status` fails there too, start talia by hand, in tmux.",
-                ran.complained
-            )));
+                    ran.complained
+                )),
+                true,
+            ));
         }
-        let default = || {
-            let config = around.config_home.clone();
-            let config = config.unwrap_or_else(|| around.home.join(".config"));
-            config.join("systemd/user")
-        };
         let asked = properties(&ran.said).remove("UnitPath");
-        let units = asked.as_deref().and_then(units_of).unwrap_or_else(default);
-        Ok(Self { around, units })
+        let runtime = around.runtime_dir.as_deref();
+        let units = asked.and_then(|asked| units_of(&asked, runtime));
+        let unit = units.map_or_else(|| usual_unit(around), |units| units.join(UNIT));
+        Ok(Self { around, unit })
     }
 
     pub fn unit(&self) -> PathBuf {
-        self.units.join(UNIT)
+        self.unit.clone()
     }
 
     /// Whether the user's services run while the user is not signed in.
@@ -322,8 +371,18 @@ mod tests {
     fn units_go_where_the_manager_looks() {
         let said = "/x/cfg/systemd/user.control /run/user/1/systemd/user.control \
                     /run/user/1/systemd/transient /x/cfg/systemd/user /etc/systemd/user";
-        assert_eq!(units_of(said), Some("/x/cfg/systemd/user".into()));
-        assert_eq!(units_of("/etc/systemd/user"), None);
+        assert_eq!(units_of(said, None), Some("/x/cfg/systemd/user".into()));
+        assert_eq!(units_of("/etc/systemd/user", None), None);
+        // As systemd writes a home with a space and a `$`.
+        let said = r#""/home/a b\$c/.config/systemd/user.control" /run/user/1/systemd/user.control
+            /run/user/1/systemd/user "/home/a b\$c/.config/systemd/user" /etc/systemd/user"#;
+        let units = Some("/home/a b$c/.config/systemd/user".into());
+        assert_eq!(units_of(said, None), units);
+        // Gone with the next boot, wherever it is.
+        let said = "/run/user/1/systemd/user.control /run/user/1/systemd/user \
+                    /tmp/run/systemd/user.control /tmp/run/systemd/user";
+        assert_eq!(units_of(said, Some(Path::new("/tmp/run"))), None);
+        assert_eq!(units_of("\"/not closed", None), None);
     }
 
     #[test]

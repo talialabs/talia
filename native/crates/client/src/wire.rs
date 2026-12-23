@@ -105,6 +105,8 @@ pub struct Thread {
     pub latest_run_requested_at: Option<String>,
     pub latest_run_started_at: Option<String>,
     pub latest_run_completed_at: Option<String>,
+    /// The issues it is linked to.
+    pub issues: Vec<crate::issues::Link>,
     pub unsettled_at: Option<String>,
     pub last_visited_at: Option<String>,
     pub created_at: String,
@@ -114,6 +116,9 @@ pub struct Thread {
     pub archived_at: Option<String>,
     pub deleted_at: Option<String>,
     pub pinned_at: Option<String>,
+    pub pull_requests: Vec<crate::commits::pulls::Link>,
+    pub linked_pull_request: Option<crate::commits::pulls::Linked>,
+    pub branch_pull_request: Option<crate::commits::pulls::Linked>,
     /// Where the user put it among the pinned ones.
     pub pin_order_key: Option<String>,
 }
@@ -136,9 +141,21 @@ pub struct OptionValue {
 #[serde(rename_all = "camelCase", default)]
 pub struct Lineage {
     pub parent_thread_id: Option<String>,
+    /// `subagent`, `fork` and the like.
     pub relationship_to_parent: Option<String>,
     pub side_chat: Option<bool>,
     pub workflow_step: Option<bool>,
+}
+
+impl Lineage {
+    /// Whether thread lists show the thread. Subagents and side chats live inside their parent's
+    /// view, a workflow's steps inside the run's (`isListedThreadLineage`).
+    #[must_use]
+    pub fn is_listed(&self) -> bool {
+        self.relationship_to_parent.as_deref() != Some("subagent")
+            && self.side_chat != Some(true)
+            && self.workflow_step != Some(true)
+    }
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -388,8 +405,6 @@ pub struct TurnItem {
     pub node_id: Option<String>,
     pub ordinal: i64,
     pub status: String,
-    /// The message an item of a message is the row of.
-    pub message_id: Option<String>,
     pub title: Option<String>,
     /// `declined` for a call the user refused.
     pub tool_non_execution_kind: Option<String>,
@@ -397,6 +412,8 @@ pub struct TurnItem {
     pub completed_at: Option<String>,
 
     // Messages, reasoning and plans.
+    /// The message this item shows, by which a search names it.
+    pub message_id: Option<String>,
     pub text: Option<String>,
     pub markdown: Option<String>,
     pub streaming: bool,

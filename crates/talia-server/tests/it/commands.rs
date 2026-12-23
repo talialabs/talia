@@ -41,7 +41,7 @@ fn opener(home: &Home) -> PathBuf {
     bin
 }
 
-fn command(home: &Home, cwd: &Path, args: &[&str]) -> Command {
+pub(crate) fn command(home: &Home, cwd: &Path, args: &[&str]) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_talia"));
     command
         .env_clear()
@@ -130,7 +130,19 @@ fn worktree_container(container: &Path) {
 /// A server with real sign-in, the scripted `claude` and one project; and the
 /// cookie of who signed in.
 async fn server(home: &Home) -> (Server, String) {
+    server_with(home, json!({})).await
+}
+
+/// [`server`] with more in its settings.
+async fn server_with(home: &Home, more: Value) -> (Server, String) {
     use_fake_claude(home);
+    let file = home.state_dir().join("settings.json");
+    let mut settings: Value =
+        serde_json::from_slice(&std::fs::read(&file).expect("the settings")).expect("JSON");
+    for (key, value) in more.as_object().expect("keys") {
+        settings[key] = value.clone();
+    }
+    std::fs::write(&file, settings.to_string()).expect("the settings");
     started(home).await
 }
 
@@ -184,9 +196,15 @@ fn normalize(home: &Home, text: &str) -> String {
         ),
         (r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z", "<time>"),
         (r"trace [0-9a-f]{32}", "trace <id>"),
+        // A workflow run's id.
+        (r"\b[0-9a-f]{32}\b", "<run>"),
         (r#""(hostId|volumeId|revision)":"[^"]*""#, r#""$1":"<$1>""#),
         (r#""scanDurationMs":\d+"#, r#""scanDurationMs":0"#),
         (r"\d+(\.\d+)? (KiB|MiB|GiB)", "<size>"),
+        (
+            r"(?m)^.+ \(the machine name\)$",
+            "<machine> (the machine name)",
+        ),
         (r"127\.0\.0\.1:\d+", "<address>"),
     ];
     let mut text = text.replace(&home.path().display().to_string(), "<TOP>");
@@ -195,6 +213,35 @@ fn normalize(home: &Home, text: &str) -> String {
         text = pattern.replace_all(&text, name).into_owned();
     }
     text
+}
+
+/// What `doctor` finds, as `record.mjs` makes it.
+fn prepare(home: &Home, what: &str) {
+    let state = StateDir::new(home.state_dir());
+    if what == "bad-settings" {
+        let settings = home.state_dir().join("settings.json");
+        std::fs::write(settings, r#"{"providers":5}"#).expect("settings");
+        return;
+    }
+    Connection::open(state.database())
+        .expect("the database")
+        .execute_batch("PRAGMA auto_vacuum = NONE; VACUUM")
+        .expect("a rewrite");
+    let _ = std::fs::remove_file(state.legacy_database());
+    let legacy = Connection::open(state.legacy_database()).expect("a database");
+    legacy
+        .execute_batch(
+            "CREATE TABLE projection_projects (project_id TEXT, deleted_at TEXT);\
+             CREATE TABLE projection_threads (thread_id TEXT, deleted_at TEXT);\
+             CREATE TABLE projection_thread_messages \
+             (message_id TEXT, thread_id TEXT, updated_at TEXT)",
+        )
+        .expect("the old tables");
+    if what == "legacy-behind" {
+        legacy
+            .execute_batch("INSERT INTO projection_projects VALUES ('only-old', NULL)")
+            .expect("a project");
+    }
 }
 
 /// One answer of Claude's in a transcript, a price list saved just now and the
@@ -268,6 +315,10 @@ async fn compare(home: &Home, server: Option<&(Server, String)>, scenario: &str,
             Some(name) => String::clone(&saved[name]),
             None => arg.to_owned(),
         };
+        if let Some(what) = step.get("prepare") {
+            prepare(home, what.as_str().expect("a name"));
+            continue;
+        }
         if let Some(mutation) = step.get("mutate") {
             if let Some((server, cookie)) = server {
                 let mut mutation = mutation.clone();
@@ -275,6 +326,35 @@ async fn compare(home: &Home, server: Option<&(Server, String)>, scenario: &str,
                 mutation["projectId"] = id.into();
                 mutate(server, cookie, &mutation).await;
             }
+            continue;
+        }
+        let file = ["write", "read", "list"]
+            .iter()
+            .find_map(|kind| Some((*kind, step.get(*kind)?.as_str()?)));
+        if let Some((kind, named)) = file {
+            let path = match named.strip_prefix("base:") {
+                Some(rest) => home.base_dir().join(rest),
+                None => home.project().join(named),
+            };
+            if kind == "write" {
+                std::fs::create_dir_all(path.parent().expect("a folder")).expect("a folder");
+                std::fs::write(path, step["text"].as_str().expect("a text")).expect("a file");
+                continue;
+            }
+            let found = if kind == "read" {
+                std::fs::read_to_string(&path).expect("a file")
+            } else {
+                let entries = std::fs::read_dir(&path).expect("a folder");
+                let mut names: Vec<String> = entries
+                    .map(|entry| entry.expect("an entry").file_name())
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .collect();
+                names.sort();
+                names.join("\n")
+            };
+            let expected = expected.next().expect("record.mjs was not run");
+            assert_eq!(expected["found"], named, "record.mjs was not run");
+            assert_eq!(expected["is"], normalize(home, &found), "{named}");
             continue;
         }
         let expected = expected.next().expect("record.mjs was not run");
@@ -308,7 +388,10 @@ async fn compare(home: &Home, server: Option<&(Server, String)>, scenario: &str,
         } else {
             normalize(home, &ran.stdout)
         };
-        assert_eq!(stdout, expected["stdout"], "{told}");
+        // A run that has just started may or may not have got to its step.
+        if step["unsettled"] != true {
+            assert_eq!(stdout, expected["stdout"], "{told}");
+        }
         assert_eq!(normalize(home, &ran.stderr), expected["stderr"], "{told}");
 
         for (name, from) in step["save"].as_object().into_iter().flatten() {
@@ -320,9 +403,12 @@ async fn compare(home: &Home, server: Option<&(Server, String)>, scenario: &str,
             let value = match from.as_str() {
                 Some("stderr-thread") => after(&ran.stderr, "Thread "),
                 Some("added") => after(&ran.stdout, "Added project "),
-                Some(field) => serde_json::from_str::<Value>(&ran.stdout)
+                Some(path) => serde_json::from_str::<Value>(&ran.stdout)
                     .ok()
-                    .and_then(|printed| Some(printed.get(field)?.as_str()?.to_owned())),
+                    .and_then(|printed| {
+                        let pointer = format!("/{}", path.replace('.', "/"));
+                        Some(printed.pointer(&pointer)?.as_str()?.to_owned())
+                    }),
                 None => None,
             };
             saved.insert(name.clone(), value.expect("what the step saves"));
@@ -335,7 +421,7 @@ async fn compare(home: &Home, server: Option<&(Server, String)>, scenario: &str,
     }
 }
 
-fn database(home: &Home) -> Connection {
+pub(crate) fn database(home: &Home) -> Connection {
     Connection::open_with_flags(
         home.state_dir().join("statev2.sqlite"),
         OpenFlags::SQLITE_OPEN_READ_ONLY,
@@ -358,7 +444,7 @@ fn open_sessions(home: &Home) -> Vec<String> {
         .collect()
 }
 
-fn count(home: &Home, query: &str) -> i64 {
+pub(crate) fn count(home: &Home, query: &str) -> i64 {
     database(home)
         .query_row(query, [], |row| row.get(0))
         .expect("a count")
@@ -375,6 +461,43 @@ async fn thread_and_browser_commands_print_what_upstreams_print() {
         opened.contains("https://example.test/page BROWSER=\n"),
         "{opened}"
     );
+    server.0.stop().await;
+}
+
+#[tokio::test]
+async fn workflow_commands_print_what_upstreams_print() {
+    let home = Home::new();
+    folders(&home);
+    let definitions = home.base_dir().join("workflows");
+    std::fs::create_dir_all(&definitions).expect("a folder");
+    std::fs::write(
+        definitions.join("idle.ts"),
+        include_str!("../commands/workflow.ts"),
+    )
+    .expect("the definition");
+    let server = server_with(&home, json!({ "workflowsEnabled": true })).await;
+    // The definitions are read beside the start.
+    let read = async {
+        while talia(&home, &["workflow", "store", "set", "ready", "1"])
+            .await
+            .code
+            != 0
+        {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+    };
+    tokio::time::timeout(crate::server::PATIENCE, read)
+        .await
+        .expect("the workflow is read");
+    let deleted = talia(&home, &["workflow", "store", "delete", "ready"]).await;
+    assert_eq!(deleted.code, 0, "{}", deleted.stderr);
+    compare(
+        &home,
+        Some(&server),
+        "workflow.json",
+        "workflow.expected.json",
+    )
+    .await;
     server.0.stop().await;
 }
 
@@ -410,6 +533,103 @@ async fn usage_commands_print_what_upstreams_print() {
     let server = started(&home).await;
     compare(&home, Some(&server), "usage.json", "usage.expected.json").await;
     server.0.stop().await;
+}
+
+#[tokio::test]
+async fn doctor_prints_what_upstreams_prints() {
+    let home = Home::new();
+    folders(&home);
+    compare(&home, None, "doctor.json", "doctor.expected.json").await;
+}
+
+#[tokio::test]
+async fn doctor_repairs_the_database_and_deletes_the_old_one_only_when_asked() {
+    let home = Home::new();
+    folders(&home);
+    let added = talia(&home, &["project", "add", "."]).await;
+    assert_eq!(added.code, 0, "{}", added.stderr);
+    let state = StateDir::new(home.state_dir());
+    let shrinks = || count(&home, "SELECT auto_vacuum FROM pragma_auto_vacuum");
+
+    prepare(&home, "legacy-complete");
+    let fixed = talia(&home, &["doctor", "--fix"]).await;
+    assert_eq!(fixed.code, 0, "{}", fixed.stderr);
+    assert!(fixed.stdout.contains("Done in 0:0"), "{}", fixed.stdout);
+    assert_eq!(shrinks(), 2);
+    // Not recommended, so `--fix` keeps it.
+    assert!(state.legacy_database().exists());
+
+    let store = talia_store::inspect(&state).expect("an inspection");
+    assert!(store.legacy_bytes.is_some());
+
+    talia_store::remove_legacy_database(&state).expect("nothing is missing from the new one");
+    assert!(!state.legacy_database().exists());
+
+    prepare(&home, "legacy-behind");
+    let refused = talia_store::remove_legacy_database(&state);
+    assert!(
+        matches!(
+            refused,
+            Err(talia_store::DoctorError::Unmigrated(
+                talia_store::LegacyOnly { projects: 1, .. }
+            ))
+        ),
+        "{refused:?}"
+    );
+    assert!(state.legacy_database().exists());
+}
+
+#[tokio::test]
+async fn doctor_does_not_rewrite_under_a_running_server() {
+    let home = Home::new();
+    folders(&home);
+    let (running, _) = server(&home).await;
+    let state = StateDir::new(home.state_dir());
+    Connection::open(state.legacy_database())
+        .expect("a database")
+        .execute_batch(
+            "CREATE TABLE projection_projects (project_id TEXT, deleted_at TEXT);\
+             CREATE TABLE projection_threads (thread_id TEXT, deleted_at TEXT);\
+             CREATE TABLE projection_thread_messages \
+             (message_id TEXT, thread_id TEXT, updated_at TEXT)",
+        )
+        .expect("the old tables");
+    let refused = talia_store::compact(&state);
+    assert!(
+        matches!(refused, Err(talia_store::DoctorError::InUse)),
+        "{refused:?}"
+    );
+    // Something else has the old database open, in the mode a server leaves it.
+    let held = Connection::open(state.legacy_database()).expect("a database");
+    held.execute_batch("PRAGMA journal_mode = WAL; SELECT COUNT(*) FROM projection_projects")
+        .expect("a read");
+    let refused = talia_store::remove_legacy_database(&state);
+    assert!(
+        matches!(refused, Err(talia_store::DoctorError::LegacyInUse)),
+        "{refused:?}"
+    );
+    assert!(state.legacy_database().exists());
+    drop(held);
+    // As upstream, the current database may stay in use.
+    talia_store::remove_legacy_database(&state).expect("nobody has the old one open");
+    assert!(!state.legacy_database().exists());
+    let looked = talia(&home, &["doctor", "--dry-run"]).await;
+    assert_eq!(looked.code, 0, "{}", looked.stderr);
+    running.stop().await;
+}
+
+#[tokio::test]
+async fn theme_commands_print_and_write_what_upstreams_do() {
+    let home = Home::new();
+    folders(&home);
+    compare(&home, None, "theme.json", "theme.expected.json").await;
+}
+
+#[tokio::test]
+async fn environment_name_prints_and_writes_what_upstreams_does() {
+    let home = Home::new();
+    folders(&home);
+    compare(&home, None, "environment.json", "environment.expected.json").await;
 }
 
 #[tokio::test]

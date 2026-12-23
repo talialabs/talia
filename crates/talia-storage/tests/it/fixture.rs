@@ -20,8 +20,9 @@ use talia_app::{
 use talia_git::checkpoint_ref;
 use talia_kernel::testing::CountingUuids;
 use talia_kernel::{
-    Cause, Dispatcher, Env, ImportedWork, Reactor, ReactorList, ReleaseReason, SessionError,
-    Sessions, SettingsReader, TerminalActivity, ThreadShells, TurnHold, cause,
+    BranchHead, BranchPullRequest, BranchPullRequests, Cause, Dispatcher, Env, ImportedWork,
+    Reactor, ReactorList, ReleaseReason, SessionError, Sessions, SettingsReader, TerminalActivity,
+    ThreadShells, TurnHold, cause,
 };
 use talia_model::{ProviderSessionId, ProviderThreadId, ServerSettings, ThreadId, ThreadShell};
 use talia_prims::clock::Sleep;
@@ -153,6 +154,37 @@ impl TerminalActivity for Terminal {
     }
 }
 
+/// What the forge knows of branches: `{state, baseRef, headSha}`.
+#[derive(Default)]
+pub struct Forge(pub Mutex<HashMap<String, Value>>);
+
+struct PullRequests(Arc<Forge>);
+
+#[async_trait]
+impl BranchPullRequests for PullRequests {
+    /// As `talia-pull-requests` does, which has its own tests.
+    async fn branch_pull_request(&self, head: BranchHead<'_>, _: bool) -> BranchPullRequest {
+        let known = self.0.0.lock().expect("lock").get(head.branch).cloned();
+        let Some(pr) = known else {
+            return BranchPullRequest::default();
+        };
+        let args = ["-C", head.cwd, "rev-parse", "HEAD"];
+        let here = Command::new("git").args(args).output().expect("git");
+        let here = String::from_utf8_lossy(&here.stdout);
+        let sha = pr["headSha"].as_str().unwrap_or_default().to_owned();
+        BranchPullRequest {
+            shipped: pr["state"] == "merged"
+                && pr["baseRef"].as_str() == head.default_branch
+                && here.trim() == sha,
+            head_sha: Some(sha),
+            pr: Some(pr),
+            failed: false,
+        }
+    }
+
+    fn forget(&self, _: &str) {}
+}
+
 /// The session `live` runs, the others are only stored.
 struct Agents;
 
@@ -226,6 +258,7 @@ struct Around {
     settings: Mutex<Option<Settings>>,
     time: Arc<Time>,
     terminals: Arc<Terminals>,
+    forge: Arc<Forge>,
     reactors: OnceLock<Need<ReactorList>>,
 }
 
@@ -247,6 +280,7 @@ impl Feature for Around {
         app.provides::<dyn ThreadShells>(Arc::new(Shells(self.store.clone())));
         app.provides::<dyn TerminalActivity>(Arc::new(Terminal(Arc::clone(&self.terminals))));
         app.provides::<dyn Sessions>(Arc::new(Agents));
+        app.provides::<dyn BranchPullRequests>(Arc::new(PullRequests(Arc::clone(&self.forge))));
         app.provides::<dyn Dispatcher>(Arc::new(Locks(Arc::default())));
         let other = self.options.cwd.join("other");
         app.provides::<dyn ImportedWork>(Arc::new(Imported(other)));
@@ -267,6 +301,7 @@ pub struct Server {
     pub app: Arc<App>,
     pub time: Arc<Time>,
     pub terminals: Arc<Terminals>,
+    pub forge: Arc<Forge>,
     settings: watch::Sender<Arc<ServerSettings>>,
     pub reactors: Vec<Arc<dyn Reactor>>,
     environment: HashMap<OsString, OsString>,
@@ -338,6 +373,7 @@ impl Server {
             settings: Mutex::new(Some(Settings(settings.clone()))),
             time: Arc::clone(&time),
             terminals: Arc::default(),
+            forge: Arc::default(),
             reactors: OnceLock::new(),
         };
         let git = VcsFeature::new(environment.clone());
@@ -359,6 +395,7 @@ impl Server {
             app: Arc::new(app),
             time,
             terminals: around.terminals,
+            forge: around.forge,
             settings,
             reactors,
             environment,
@@ -519,6 +556,10 @@ impl Server {
     }
 
     pub fn sh(&self, line: &str) -> Result<()> {
+        self.output(line).map(drop)
+    }
+
+    pub fn output(&self, line: &str) -> Result<String> {
         let output = Command::new("/bin/bash")
             .args(["-euc", line])
             .current_dir(&self.root)
@@ -529,7 +570,7 @@ impl Server {
             .output()?;
         let said = String::from_utf8_lossy(&output.stderr);
         ensure!(output.status.success(), "{line}: {said}");
-        Ok(())
+        Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
     }
 
     /// "Delete now".
@@ -539,16 +580,27 @@ impl Server {
         report.map_err(|error| anyhow::anyhow!("{error:?}"))
     }
 
-    /// The outcome and reason per thread or, without one, per path.
+    /// The outcome and reason per thread or, without one, per path. Of a task in
+    /// several repositories each checkout below the thread's folder has its own.
     pub async fn outcomes(&self) -> Result<HashMap<String, String>> {
         let report = self.run().await?;
         let entries = report["entries"].as_array().context("no entries")?;
         let said = |entry: &Value| {
             let named = ["threadId", "path", "kind"].map(|key| entry[key].as_str());
-            let name = named.into_iter().flatten().next().unwrap_or_default();
+            let mut name = named
+                .into_iter()
+                .flatten()
+                .next()
+                .unwrap_or_default()
+                .to_owned();
+            if let (Some(_), Some(path)) = (named[0], named[1])
+                && path.ends_with("/api")
+            {
+                name.push_str("/api");
+            }
             let [outcome, reason] =
                 ["outcome", "reason"].map(|key| entry[key].as_str().unwrap_or_default());
-            (name.to_owned(), format!("{outcome}: {reason}"))
+            (name, format!("{outcome}: {reason}"))
         };
         let names: HashSet<_> = entries.iter().map(|entry| said(entry).0).collect();
         ensure!(

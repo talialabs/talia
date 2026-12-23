@@ -216,7 +216,7 @@ pub fn parse(href: &str) -> Option<Quote> {
         let digits = value(wanted)?;
         let plain = (1..=16).contains(&digits.len()) && digits.bytes().all(|b| b.is_ascii_digit());
         let number: u64 = plain.then(|| digits.parse().ok()).flatten()?;
-        (number <= (1 << 53) - 1)
+        (number < (1 << 53))
             .then(|| usize::try_from(number).ok())
             .flatten()
     };

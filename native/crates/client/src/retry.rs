@@ -109,7 +109,6 @@ mod tests {
     fn thread(status: RunStatus) -> ThreadView {
         let message = Item {
             id: "ask".into(),
-            message: None,
             run: Some("run:1".into()),
             status: Status::Done,
             started: None,
@@ -120,6 +119,7 @@ mod tests {
                 context: json!([{"type": "quote", "text": "line 4182"}]),
                 retried: false,
             },
+            message: None,
         };
         ThreadView {
             context: None,

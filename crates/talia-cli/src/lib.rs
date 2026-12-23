@@ -2,10 +2,13 @@
 //! `cli/*.ts`). Each is a client of the running server with the rights of the
 //! user who owns its data, and no more; [`server`] says how it gets in.
 
+mod access_text;
 mod auth;
 mod browser;
 mod change;
 mod commands;
+mod doctor;
+mod environment;
 mod failure;
 mod http;
 mod mcp;
@@ -17,9 +20,11 @@ pub mod qr;
 mod rpc;
 mod server;
 mod spec;
+mod theme;
 mod thread;
 mod trace;
 mod usage;
+mod workflow;
 
 use std::io::Write as _;
 use std::path::PathBuf;
@@ -76,6 +81,13 @@ fn print(text: &str) {
     let _ = writeln!(std::io::stdout(), "{text}");
 }
 
+/// [`print`] for what must not be lost unseen.
+fn written(text: &str) -> std::io::Result<()> {
+    let mut out = std::io::stdout().lock();
+    writeln!(out, "{text}")?;
+    out.flush()
+}
+
 fn complain(text: &str) {
     let _ = writeln!(std::io::stderr(), "{text}");
 }
@@ -106,13 +118,18 @@ pub async fn run(arguments: &[String], around: Around) -> u8 {
 
 async fn command(line: &Line, around: &Around) -> Result<(), Failure> {
     match line.path.first().copied() {
+        Some("auth") => auth::run(line, around).await,
         Some("pair") => pair::run(line, around).await,
         Some("thread") => thread::run(line, around).await,
+        Some("workflow") => workflow::run(line, around).await,
         Some("project") => project::run(line, around).await,
         Some("browser") => browser::run(line, around).await,
         Some("trace") => trace::run(line, around),
         Some("mcp") => mcp_url::run(line, around).await,
         Some("usage") => usage::run(line, around).await,
+        Some("doctor") => doctor::run(line, around).await,
+        Some("theme") => theme::run(line, around),
+        Some("environment") => environment::run(line, around).await,
         _ => Err(Failure::new("This command is not available yet.")),
     }
 }

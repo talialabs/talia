@@ -9,7 +9,7 @@ use serde::Deserialize;
 use talia_prims::timeout;
 use talia_store::{StateDir, is_owner_lock_held};
 
-use crate::{Around, Refused};
+use crate::{Around, Install, Refused};
 
 /// `server-runtime.json`, as far as it is needed here.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -19,6 +19,62 @@ pub struct Running {
     pub port: u16,
     pub origin: String,
     pub started_at: String,
+    /// Missing for the usual one, which is this machine alone.
+    host: Option<String>,
+    /// `--lan`.
+    #[serde(default)]
+    pub private_network_only: bool,
+}
+
+/// Whether others than this machine reach a server with this `--host`.
+pub fn is_open(host: &str) -> bool {
+    let address = host.parse::<std::net::IpAddr>();
+    host != "localhost" && !address.is_ok_and(|address| address.is_loopback())
+}
+
+impl Running {
+    pub fn host(&self) -> &str {
+        self.host.as_deref().unwrap_or("127.0.0.1")
+    }
+
+    pub fn is_open(&self) -> bool {
+        self.private_network_only || is_open(self.host())
+    }
+
+    /// Whether it lets those in that `options` say.
+    pub fn serves(&self, options: &Install) -> bool {
+        self.private_network_only == options.lan && (options.lan || self.host() == options.host)
+    }
+
+    /// Who can connect to it, as a sentence.
+    pub fn access(&self) -> String {
+        if self.private_network_only {
+            "Other devices on your local network and tailnet can connect to it (--lan).".to_owned()
+        } else if self.is_open() {
+            format!("Other devices can connect to it (--host {}).", self.host())
+        } else {
+            "Only this machine can connect to it.".to_owned()
+        }
+    }
+
+    /// One that is not the service's.
+    pub fn by_hand(&self) -> String {
+        format!(
+            "One that was started by hand runs: process {}, {}, since {}. {}\n",
+            self.pid,
+            self.origin,
+            self.started_at,
+            self.access()
+        )
+    }
+}
+
+/// The server that has this folder now, whoever started it.
+pub fn running(base_dir: &Path) -> Result<Option<Running>, Refused> {
+    let Some(running) = record(base_dir) else {
+        return Ok(None);
+    };
+    Ok(has_owner(base_dir)?.then_some(running))
 }
 
 fn state_dir(base_dir: &Path) -> PathBuf {

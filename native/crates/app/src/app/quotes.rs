@@ -77,7 +77,7 @@ fn place(path: &str, item: &str, text: &str) -> Vec<usize> {
     };
     // An answer with tables is drawn in parts that count their blocks anew.
     let before: usize = match rest.strip_prefix(':').and_then(|part| part.parse().ok()) {
-        Some(part) => { crate::tables::parts(text).iter().take(part) }
+        Some(part) => (crate::tables::parts(text).iter().take(part))
             .map(|one| quotes::blocks(one.words))
             .sum(),
         None => 0,
