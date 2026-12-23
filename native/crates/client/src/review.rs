@@ -5,6 +5,7 @@
 //! The record goes beside the words of the message, which point at it with a link that the field
 //! shows as a chip.
 
+use crate::outside::link::visible;
 use serde::{Deserialize, Serialize};
 
 const LABEL_MAX: usize = 200;
@@ -478,9 +479,16 @@ pub fn context<'a>(
     words: &str,
     records: impl IntoIterator<Item = &'a Record>,
 ) -> Option<serde_json::Value> {
-    let named: Vec<&Record> = { records.into_iter() }
+    let named: Vec<Record> = { records.into_iter() }
         .filter(|record| words.contains(&format!("]({})", record.href())))
         .take(RECORDS_MAX)
+        // Lines and names out of a checkout can be a stranger's: what shows as nothing in them
+        // does not go. The record kept here stays as it is, to find its lines again.
+        .map(|record| Record {
+            diff: visible(&record.diff),
+            file_path: visible(&record.file_path),
+            ..record.clone()
+        })
         .collect();
     (!named.is_empty()).then(|| serde_json::json!({"version": 1, "records": named}))
 }
@@ -614,6 +622,21 @@ mod tests {
             id: "unstaged".to_owned(),
             title: "Working tree".to_owned(),
         }
+    }
+
+    #[test]
+    fn what_is_sent_of_lines_and_names_keeps_no_hidden_letters() {
+        let record = Record {
+            context_id: "review-comment_c1".to_owned(),
+            kind: "review-comment".to_owned(),
+            file_path: "src/la\u{E0052}mp.rs".to_owned(),
+            diff: "+lit\u{E0055}".to_owned(),
+            ..Record::default()
+        };
+        let words = format!("Look [x]({})", record.href());
+        let sent = context(&words, [&record]).expect("one record");
+        assert_eq!(sent["records"][0]["filePath"], "src/lamp.rs");
+        assert_eq!(sent["records"][0]["diff"], "+lit");
     }
 
     #[test]
