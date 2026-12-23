@@ -33,7 +33,6 @@ use crate::app::settings::Page;
 use crate::app::usage::{Breakdown, Metric};
 use crate::app::{App, Main, Pairing, Screen, Server};
 use crate::background_scenes;
-use crate::browser_draw_scenes;
 use crate::browser_extras_scenes;
 use crate::browser_float_scenes;
 use crate::browser_mark_scenes;
@@ -658,12 +657,6 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("browser-style-dark", |app| {
         browser_style_scenes::styling(app, true)
-    }),
-    ("browser-draw", |app| {
-        browser_draw_scenes::drawing(app, false)
-    }),
-    ("browser-draw-dark", |app| {
-        browser_draw_scenes::drawing(app, true)
     }),
     ("browser-mark", |app| {
         browser_mark_scenes::marking(app, false)

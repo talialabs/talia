@@ -30,7 +30,7 @@ fn asked(runtime: &Runtime<App>) -> Vec<Value> {
     actions.iter().filter_map(pick).collect()
 }
 
-fn say(runtime: &mut Runtime<App>, message: Value) {
+pub(crate) fn say(runtime: &mut Runtime<App>, message: Value) {
     let main = runtime.state.main().expect("the main screen");
     let Server::Scripted(actions) = &main.server else {
         panic!("a scripted server");
@@ -71,7 +71,7 @@ fn shows(runtime: &Runtime<App>, words: &str) -> bool {
     })
 }
 
-fn press(runtime: &mut Runtime<App>, key: &str) {
+pub(crate) fn press(runtime: &mut Runtime<App>, key: &str) {
     runtime.click(key);
     settle(runtime);
 }
@@ -86,7 +86,7 @@ fn tick(runtime: &mut Runtime<App>) {
 }
 
 /// The button is on only once the server has begun.
-fn start(runtime: &mut Runtime<App>) {
+pub(crate) fn start(runtime: &mut Runtime<App>) {
     press(runtime, "browser-pick");
     assert!(!picking(runtime));
     say(runtime, json!({"type": "picking", "many": true}));
@@ -152,7 +152,7 @@ fn enter_comment(runtime: &mut Runtime<App>, words: &str) {
 }
 
 /// Drags over the page from one point of its room to another, as parts of the room.
-fn drag(runtime: &mut Runtime<App>, from: (f32, f32), to: (f32, f32)) {
+pub(crate) fn drag(runtime: &mut Runtime<App>, from: (f32, f32), to: (f32, f32)) {
     let mut elements = runtime.elements().into_iter();
     let page = elements.find(|one| one.path.ends_with("browser-page"));
     let [x, y, width, height] = page.expect("the page").rect;
@@ -284,8 +284,12 @@ fn a_server_that_picks_one_element_only_is_said_to_be_too_old() {
     settle(&mut runtime);
     press(&mut runtime, "browser-pick");
     say(&mut runtime, json!({"type": "picking"}));
-    assert!(!picking(&runtime));
+    assert_eq!(last(&runtime), json!({"type": "pick", "on": false}));
     assert!(shows(&runtime, "cannot pick elements"));
+    // Boxes and lines can still be marked.
+    assert!(picking(&runtime));
+    assert!(runtime.find("browser-mark-tool:Select").is_none());
+    assert!(runtime.find("browser-mark-tool:Draw").is_some());
 }
 
 #[test]
@@ -304,7 +308,8 @@ fn a_server_that_says_nothing_is_said_to_be_too_old_to_pick() {
         asked(&runtime).last(),
         Some(&json!({"type": "pick", "on": false}))
     );
-    assert!(!picking(&runtime));
+    assert!(picking(&runtime));
+    assert!(runtime.find("browser-mark-tool:Select").is_none());
     assert!(shows(&runtime, "cannot pick elements"));
 }
 
