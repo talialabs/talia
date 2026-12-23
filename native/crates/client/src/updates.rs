@@ -243,12 +243,20 @@ fn by_hand(target: &str, installation: &Value) -> Way {
     }
 }
 
+/// The newer version of talia that waits, by what the server says in place of its version
+/// meanwhile: `talia 0.4.0 (0.5.0 is ready)`.
+fn waits(said: &str) -> Option<&str> {
+    let (_, newer) = said.strip_prefix("talia ")?.split_once(" (")?;
+    newer.strip_suffix(" is ready)")
+}
+
 /// What the configuration says about an old server, for an app of version `app`.
 #[must_use]
 pub fn offer(config: &Value, app: &str) -> Option<Offer> {
     let environment = &config["environment"];
     let (from, to) = behind(environment["serverVersion"].as_str()?, app)?;
     let capabilities = &environment["capabilities"];
+    let waits = waits(&from).map(str::to_owned);
     let method = match capabilities["serverSelfUpdate"].as_str() {
         Some("boot-service") => Some(Method::BootService),
         Some("respawn") => Some(Method::Respawn),
@@ -264,7 +272,7 @@ pub fn offer(config: &Value, app: &str) -> Option<Offer> {
         Some(Method::Desktop) if capabilities["desktopAppUpdate"] != true => {
             Way::Note("Update the desktop app on that machine to update this server.")
         }
-        Some(_) if crosses_track(&from, &to) => Way::Note(
+        Some(_) if waits.is_none() && crosses_track(&from, &to) => Way::Note(
             "Switching between Stable and Nightly is done in the web app or on that machine.",
         ),
         Some(method) => Way::Run {
@@ -276,8 +284,8 @@ pub fn offer(config: &Value, app: &str) -> Option<Offer> {
     let continues = capabilities["serverUpdateThreadContinuation"] == true
         && config["settings"]["continueThreadsAfterServerUpdate"] != false;
     Some(Offer {
+        to: waits.unwrap_or(to),
         from,
-        to,
         way,
         denial,
         continues,
@@ -328,6 +336,8 @@ pub struct Accepted {
     pub update_id: Option<String>,
     /// To be given back, so that the desktop app installs what it prepared.
     pub token: Option<String>,
+    /// The connection broke before the answer, so whether the server took it on is not known.
+    pub unheard: bool,
 }
 
 impl Accepted {
@@ -339,7 +349,23 @@ impl Accepted {
             desktop: result["method"] == "desktop-app",
             update_id: text("updateId"),
             token: text("desktopUpdateToken"),
+            unheard: false,
         })
+    }
+
+    /// What stands for an answer that was lost. `progress` is the last event before that, or
+    /// null: talia says in each which update it is and what version it will say, which can be
+    /// another one than `asked`.
+    #[must_use]
+    pub fn unheard(asked: &str, progress: &Value) -> Self {
+        let text = |key: &str| progress[key].as_str().map(str::to_owned);
+        Self {
+            target: text("targetVersion").unwrap_or_else(|| asked.to_owned()),
+            desktop: false,
+            update_id: text("updateId"),
+            token: None,
+            unheard: true,
+        }
     }
 }
 
@@ -382,7 +408,8 @@ impl Ready {
 
     /// Whether this is the server the update was to bring, or the end of the wait for it
     /// (`matchesServerUpdateResumeEvent`). `accepted_at`: when the process that took the update
-    /// on said it was ready.
+    /// on said it was ready. After a lost answer another process alone ends nothing: only the word
+    /// on this very update does.
     #[must_use]
     pub fn ends(&self, accepted: &Accepted, accepted_at: Option<&str>) -> bool {
         if accepted.desktop && accepted.token.is_some() {
@@ -392,7 +419,7 @@ impl Ready {
             None => self.version == accepted.target,
             Some(id) => {
                 self.outcome.as_ref().is_some_and(|one| one.id == *id)
-                    || accepted_at.is_some_and(|at| at != self.at)
+                    || (!accepted.unheard && accepted_at.is_some_and(|at| at != self.at))
             }
         }
     }
@@ -1203,6 +1230,31 @@ mod tests {
         for one in list(&expected, "commands") {
             let said = manual_command(str(one, "target"), &one["installation"]);
             assert_eq!(said, str(one, "command"), "{one}");
+        }
+    }
+
+    /// The sentences are the ones that the web app's code was asked about, too.
+    #[test]
+    fn a_newer_talia_that_waits_is_offered_by_its_own_version() {
+        let all = include_str!("../../../../crates/talia-service/tests/upstream/offer.json");
+        let all: Value = serde_json::from_str(all).expect("recorded answers");
+        let mut offers = Vec::new();
+        for one in list(&all, "cases") {
+            let config = json!({"environment": {
+                "serverVersion": one["version"], "capabilities": one["capabilities"],
+            }});
+            let offer = offer(&config, APP_VERSION);
+            assert_eq!(offer.is_some(), one["button"] != "none", "{one}");
+            offers.extend(offer);
+        }
+        let to: Vec<&str> = offers.iter().map(|offer| offer.to.as_str()).collect();
+        assert_eq!(to, ["0.5.0", "0.5.0-nightly.20261223.1"]);
+        for offer in offers {
+            let runs = Way::Run {
+                method: Method::BootService,
+                progress: true,
+            };
+            assert_eq!(offer.way, runs, "{}", offer.from);
         }
     }
 

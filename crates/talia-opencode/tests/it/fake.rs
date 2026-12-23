@@ -13,9 +13,10 @@ use axum::extract::State;
 use axum::http::{Method, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use serde_json::{Value, json};
-use talia_kernel::DriverFactory as _;
+use talia_kernel::{DriverFactory as _, testing::CountingUuids};
 use talia_model::*;
 use talia_opencode::{Host, OpenCodeFactory};
+use talia_prims::ManualClock;
 use talia_provider::{
     AdapterEvent, AdapterEvents, ContinuationRequest, Continuations, EnsureThread, McpSessions,
     OpenSession, RuntimePolicy, SessionRuntime, StartTurn, TurnMessage,
@@ -296,18 +297,29 @@ pub fn policy() -> RuntimePolicy {
     }
 }
 
-/// A session of the driver on the configured server at `url`.
+/// Where a session of the driver runs.
+pub struct Place<'a> {
+    /// The configured server, or the program that starts one.
+    pub config: Value,
+    pub home: &'a std::path::Path,
+    pub clock: &'a ManualClock,
+}
+
+/// A session of the driver there.
 pub async fn open_session(
-    url: &str,
-    home: &std::path::Path,
+    place: &Place<'_>,
     switch: &Arc<AtomicBool>,
     continuations: Arc<Continuations>,
     mcp: Arc<McpSessions>,
 ) -> (Arc<dyn SessionRuntime>, AdapterEvents) {
     let compacts = switch.load(Ordering::Relaxed);
+    let home = place.home;
     let read = Arc::clone(switch);
     let factory = OpenCodeFactory::new(Host {
-        env: talia_kernel::testing::env(),
+        env: talia_kernel::Env {
+            clock: Arc::new(place.clock.clone()),
+            uuids: Arc::new(CountingUuids::default()),
+        },
         process_env: Default::default(),
         home: home.to_owned(),
         cwd: home.to_owned(),
@@ -319,7 +331,7 @@ pub async fn open_session(
         scopes: Default::default(),
         snapshots: talia_app::Want::absent(),
     });
-    let config = json!({"driver": "opencode", "config": {"serverUrl": url}});
+    let config = json!({"driver": "opencode", "config": place.config});
     let adapter = factory.adapter(&from(json!("opencode")), &config).unwrap();
     let opened = adapter
         .open_session(OpenSession {
@@ -340,13 +352,12 @@ pub async fn open_session(
 
 /// The same with one thread.
 pub async fn open(
-    url: &str,
-    home: &std::path::Path,
+    place: &Place<'_>,
     switch: &Arc<AtomicBool>,
     continuations: Arc<Continuations>,
     mcp: Arc<McpSessions>,
 ) -> (Arc<dyn SessionRuntime>, AdapterEvents, ProviderThread) {
-    let (runtime, events) = open_session(url, home, switch, continuations, mcp).await;
+    let (runtime, events) = open_session(place, switch, continuations, mcp).await;
     let thread = runtime
         .ensure_thread(EnsureThread {
             thread_id: from(json!("thread")),
@@ -431,8 +442,13 @@ impl Opened {
         let switch = Arc::new(AtomicBool::new(compacts));
         let continuations = Arc::new(Continuations::default());
         let offers = continuations.requests();
-        let (url, mcp) = (fake.url.clone(), Default::default());
-        let (runtime, events, thread) = open(&url, home.path(), &switch, continuations, mcp).await;
+        let place = Place {
+            config: json!({ "serverUrl": fake.url }),
+            home: home.path(),
+            clock: &ManualClock::at(0),
+        };
+        let (runtime, events, thread) =
+            open(&place, &switch, continuations, Default::default()).await;
         Self {
             fake,
             runtime,

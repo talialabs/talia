@@ -10,6 +10,13 @@ pub const UNIT: &str = "talia.service";
 /// The same for launchd.
 pub const LABEL: &str = "dev.talialabs.talia.service";
 
+/// The unit that installs an update somebody has pressed for, outside the
+/// service. It is in no file of systemd's, and gone when it is done.
+pub const UPDATER: &str = "talia-update.service";
+
+/// The same for launchd.
+pub const UPDATER_LABEL: &str = "dev.talialabs.talia.update";
+
 /// Where launchd puts what the server prints, which is little: the rest goes
 /// to its log.
 pub fn output_file(base_dir: &Path) -> PathBuf {
@@ -173,6 +180,51 @@ pub fn render_plist(program: &Path, options: &Install, home: &Path) -> Result<St
   <key>KeepAlive</key> <true/>
   <key>ThrottleInterval</key> <integer>5</integer>
   <key>ExitTimeOut</key> <integer>90</integer>
+  <key>ProcessType</key> <string>Interactive</string>
+  <key>StandardOutPath</key> <string>{output}</string>
+  <key>StandardErrorPath</key> <string>{output}</string>
+</dict>
+</plist>
+"
+    ))
+}
+
+/// The job of [`UPDATER_LABEL`]: once, and again when it was killed.
+pub fn render_updater(
+    program: &str,
+    words: &[&str],
+    path: &str,
+    output: &Path,
+    home: &Path,
+) -> Result<String, Refused> {
+    let words: String = std::iter::once(&program)
+        .chain(words)
+        .map(|word| format!("    <string>{}</string>\n", escaped(word)))
+        .collect();
+    let output = escaped(text_of(output)?);
+    let home = escaped(text_of(home)?);
+    let path = escaped(text_of(Path::new(path))?);
+    Ok(format!(
+        "\
+<?xml version=\"1.0\" encoding=\"UTF-8\"?>
+<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">
+<!-- Written by talia for one update of itself. It does nothing afterwards. -->
+<plist version=\"1.0\">
+<dict>
+  <key>Label</key> <string>{UPDATER_LABEL}</string>
+  <key>ProgramArguments</key>
+  <array>
+{words}  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key> <string>{path}</string>
+  </dict>
+  <key>WorkingDirectory</key> <string>{home}</string>
+  <key>RunAtLoad</key> <true/>
+  <key>KeepAlive</key>
+  <dict>
+    <key>SuccessfulExit</key> <false/>
+  </dict>
   <key>ProcessType</key> <string>Interactive</string>
   <key>StandardOutPath</key> <string>{output}</string>
   <key>StandardErrorPath</key> <string>{output}</string>

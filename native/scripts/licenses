@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""Writes crates/client/data/licenses.json.gz: what the app (talia-native) and its server
+(talia-server) really contain, for the About page's list of open-source notices.
+
+  . scripts/upstream-env.sh && native/scripts/licenses
+
+The crates and their licence files are read from the two lock files by scripts/release/third-party,
+which also writes the THIRD-PARTY file of a release; the systems are those a release is built for.
+Run it after a dependency changes. `cargo test` of the client says when an entry is out of date.
+It needs the upstream checkout (`$TALIA_UPSTREAM`) for the licence of T3 Code, and no network.
+"""
+import gzip, importlib.machinery, importlib.util, json, os, subprocess, sys
+
+NATIVE = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+ROOT = os.path.dirname(NATIVE)
+OUT = os.path.join(NATIVE, "crates/client/data/licenses.json.gz")
+
+sys.dont_write_bytecode = True
+loader = importlib.machinery.SourceFileLoader("third_party", os.path.join(ROOT, "scripts/release/third-party"))
+third_party = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+loader.exec_module(third_party)
+
+TARGETS = {
+    "linux": ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"],
+    "macos": ["aarch64-apple-darwin"],
+}
+# Files of others that are compiled into the server without being crates (scripts/release/assemble).
+SERVER_FILES = [
+    ("Playwright page engine", "Apache-2.0", "https://github.com/microsoft/playwright",
+     ["crates/talia-preview/data/playwright/LICENSE", "crates/talia-preview/data/playwright/NOTICE"]),
+    ("Workflow host libraries", "see the text", "",
+     ["crates/talia-workflows/host/LICENSE-vendor"]),
+]
+
+
+def main():
+    texts, entries = [], {}
+
+    def text(words):
+        if words not in texts:
+            texts.append(words)
+        return texts.index(words)
+
+    def add(name, version, license, source, of, system, notices):
+        entry = entries.setdefault((name, version), {
+            "name": name, "version": version, "license": license, "source": source,
+            "of": set(), "systems": set(), "texts": notices})
+        entry["of"].add(of)
+        entry["systems"].add(system)
+
+    for of, workspace, package in (("app", NATIVE, "talia-native"), ("server", ROOT, "talia-server")):
+        for system, targets in TARGETS.items():
+            for target in targets:
+                for found in third_party.linked(workspace, package, target):
+                    notices = [text(third_party.read(path)) for path in third_party.licence_files(found)]
+                    add(found["name"], found["version"], found["license"] or "see the text",
+                        found["repository"] or "", of, system, notices)
+
+    def extra(name, license, source, of, paths):
+        notices = [text(third_party.read(path)) for path in paths]
+        for system in TARGETS:
+            add(name, "", license, source, of, system, notices)
+
+    for name, license, source, paths in SERVER_FILES:
+        extra(name, license, source, "server", [os.path.join(ROOT, path) for path in paths])
+
+    # Rune brings fonts and grammars, which are no crates.
+    metadata = json.loads(subprocess.run(
+        ["cargo", "metadata", "--format-version", "1", "--locked"], cwd=NATIVE, check=True,
+        capture_output=True, text=True).stdout)
+    rune = next(os.path.dirname(os.path.dirname(os.path.dirname(package["manifest_path"])))
+                for package in metadata["packages"] if package["name"] in ("rune-kit-core", "rune-ui-kit-core"))
+    extra("Rune, its notices", "MIT", "https://github.com/anomalyco/rune", "app",
+          [os.path.join(rune, "LICENSE"), os.path.join(rune, "THIRD_PARTY_NOTICES.md")])
+    fonts = []
+    for at, folders, files in os.walk(os.path.join(rune, "crates")):
+        folders.sort()
+        parts = os.path.relpath(at, os.path.join(rune, "crates")).split(os.sep)
+        if not (len(parts) > 1 and (parts[1] == "assets" or parts[:2] == ["rune-highlights", "vendor"])):
+            continue
+        fonts += [os.path.join(at, file) for file in sorted(files)
+                  if any(word in file.lower() for word in ("licen", "ofl", "notice", "copying"))]
+    extra("Fonts and grammars that Rune brings", "see the texts", "https://github.com/anomalyco/rune", "app", fonts)
+
+    upstream = os.environ.get("TALIA_UPSTREAM")
+    if not upstream:
+        sys.exit("licenses: run `. scripts/upstream-env.sh` first")
+    for of in ("app", "server"):
+        extra("T3 Code", "MIT", "https://github.com/pingdotgg/t3code", of, [os.path.join(upstream, "LICENSE")])
+
+    ordered = sorted(entries.values(), key=lambda entry: (entry["name"].lower(), entry["version"]))
+    for entry in ordered:
+        entry["of"] = sorted(entry["of"])
+        entry["systems"] = sorted(entry["systems"])
+    data = json.dumps({"texts": texts, "entries": ordered}, separators=(",", ":"), ensure_ascii=False)
+    os.makedirs(os.path.dirname(OUT), exist_ok=True)
+    # No time and no name in the header: the same input gives the same file.
+    with open(OUT, "wb") as raw, gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0, compresslevel=9) as file:
+        file.write(data.encode())
+    print(f"{OUT}: {len(ordered)} entries, {len(texts)} texts, {os.path.getsize(OUT)} bytes")
+
+
+if __name__ == "__main__":
+    main()

@@ -128,6 +128,26 @@ impl Main {
         });
     }
 
+    /// Reads the open project's commands once more, as Retry does after a read that failed.
+    pub fn read_commands_again(&mut self) {
+        let project = self.project_setup.places.project.clone();
+        if !project.is_empty() && self.project_page().is_some() {
+            self.read_commands(&project);
+        }
+    }
+
+    /// The connection is new: what the open page shows of the folder is asked for again, so that
+    /// an approval given elsewhere is seen.
+    pub(crate) fn project_page_reconnected(&mut self) {
+        let project = self.project_setup.places.project.clone();
+        if project.is_empty() || self.project_page().is_none() {
+            return;
+        }
+        self.list_project_folders(&project);
+        self.read_commands(&project);
+        self.read_offered(true);
+    }
+
     /// Takes what the server says of the commands; true where the page has some to show. After an
     /// error there are none: what stood there may not hold.
     fn commands_came(&mut self, project: &str, answer: Result<Value, Refusal>) -> bool {

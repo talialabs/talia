@@ -3038,6 +3038,7 @@ dependencies = [
  "serde",
  "serde_json",
  "talia-json",
+ "talia-mac",
  "talia-prims",
  "tempfile",
  "thiserror 2.0.21",
@@ -3302,6 +3303,7 @@ dependencies = [
  "rustix",
  "serde_json",
  "talia-json",
+ "talia-mac",
  "talia-prims",
  "tempfile",
  "thiserror 2.0.21",
@@ -3321,6 +3323,7 @@ dependencies = [
  "talia-contracts",
  "talia-json",
  "talia-kernel",
+ "talia-mac",
  "talia-prims",
  "talia-web",
  "tempfile",
@@ -3471,6 +3474,7 @@ dependencies = [
  "talia-json",
  "talia-kernel",
  "talia-log",
+ "talia-mac",
  "talia-model",
  "talia-prims",
  "talia-reads",
@@ -3990,6 +3994,17 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "talia-mac"
+version = "0.0.0"
+dependencies = [
+ "jiff",
+ "rustix",
+ "sysinfo",
+ "tempfile",
 ]
 
 [[package]]
@@ -4858,6 +4873,7 @@ dependencies = [
 name = "talia-service"
 version = "0.0.0"
 dependencies = [
+ "async-trait",
  "flate2",
  "http-body-util",
  "hyper",
@@ -4865,7 +4881,9 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "talia-app",
  "talia-json",
+ "talia-kernel",
  "talia-net",
  "talia-prims",
  "talia-store",
@@ -4874,6 +4892,8 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tokio-util",
+ "tracing",
  "url",
 ]
 
@@ -5419,6 +5439,7 @@ dependencies = [
  "talia-contracts-rpc",
  "talia-json",
  "talia-kernel",
+ "talia-mac",
  "talia-net",
  "talia-prims",
  "talia-rules",
@@ -5452,6 +5473,7 @@ dependencies = [
  "talia-git",
  "talia-json",
  "talia-kernel",
+ "talia-mac",
  "talia-model",
  "talia-prims",
  "talia-provider",
@@ -5541,7 +5563,6 @@ dependencies = [
  "serde_json",
  "sha2",
  "subtle",
- "sysinfo",
  "talia-app",
  "talia-auth",
  "talia-cmd-delegation",
@@ -5550,6 +5571,7 @@ dependencies = [
  "talia-fold",
  "talia-json",
  "talia-kernel",
+ "talia-mac",
  "talia-milestones",
  "talia-model",
  "talia-prims",

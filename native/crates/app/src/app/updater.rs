@@ -95,7 +95,6 @@ pub fn no_app(installed: Option<&Installed>) -> Option<ExitCode> {
 /// this process as the version under the app's name, with what it was given.
 ///
 /// Answers only when that version cannot be started.
-#[must_use]
 pub fn after_the_update(installed: &Installed, given: Vec<OsString>) -> ExitCode {
     let decided = swap::wait_for_watcher(&installed.app, swap::DECIDES);
     // Not waited for a second time.

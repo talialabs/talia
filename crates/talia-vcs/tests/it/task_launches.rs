@@ -164,7 +164,9 @@ async fn four_repositories_are_checked_out_at_once() -> Result<()> {
     for number in 1..=4 {
         let wait = "until [ -e \"$0/1\" ] && [ -e \"$0/2\" ] && [ -e \"$0/3\" ] \
             && [ -e \"$0/4\" ]; do sleep 0.02; done";
-        let script = format!(": > '{begun}/{number}'\nexec timeout 10 sh -c '{wait}' '{begun}'");
+        let script = format!(
+            ": > '{begun}/{number}'\nexec perl -e 'alarm 10; exec @ARGV' sh -c '{wait}' '{begun}'"
+        );
         after_checkout(&format!("{shop}/r{number}"), &script)?;
     }
     let project = ProjectId::new(PROJECT)?;

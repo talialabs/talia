@@ -11,7 +11,7 @@ use std::time::Duration;
 use talia_prims::timeout;
 
 use crate::manager::{SHORT, STOP, State, Unreachable, last_sentences, run, usual_unit};
-use crate::unit::{self, LABEL};
+use crate::unit::{self, LABEL, UPDATER_LABEL};
 use crate::{Around, Install, Refused};
 
 /// How often it is looked at whether the job is gone, and how many times.
@@ -321,6 +321,58 @@ impl<'a> Launchd<'a> {
             plist.display(),
             said.trim()
         )))
+    }
+
+    /// Runs `program` outside the service, once, as a job whose file is in
+    /// `folder`, where launchd does not find it at the next sign-in. When it is
+    /// killed launchd starts it again.
+    pub async fn hand_over(
+        &self,
+        program: &str,
+        words: &[&str],
+        folder: &Path,
+    ) -> Result<(), Refused> {
+        let path = self
+            .around
+            .path
+            .clone()
+            .or_else(|| std::env::var_os("PATH"));
+        let path = path.unwrap_or_default();
+        let plist = folder.join("update.plist");
+        let text = unit::render_updater(
+            program,
+            words,
+            &path.to_string_lossy(),
+            &folder.join("update.log"),
+            &self.around.home,
+        )?;
+        std::fs::create_dir_all(folder)
+            .and_then(|()| std::fs::write(&plist, text))
+            .map_err(|error| Refused(format!("Could not write {}: {error}", plist.display())))?;
+        let plist = plist.to_string_lossy().into_owned();
+        // The one of the last update, which is over.
+        let job = format!("{}/{UPDATER_LABEL}", self.domain);
+        let _ = run(self.around, "launchctl", &["bootout", &job], STOP).await?;
+        let mut told = Ok(());
+        // 5 also stands for a job that is not quite gone.
+        for _ in 0..DOUBT {
+            told = self.tell(&["bootstrap", &self.domain, &plist]).await;
+            if !told.as_ref().is_err_and(|why| why.0.contains(": 5:")) {
+                break;
+            }
+            self.around.clock.sleep(LOOK).await;
+        }
+        told
+    }
+
+    /// Whether that program runs, or is about to be started again.
+    pub async fn has_handed_over(&self) -> Result<bool, Refused> {
+        let job = format!("{}/{UPDATER_LABEL}", self.domain);
+        let Some(ran) = run(self.around, "launchctl", &["print", &job], SHORT).await? else {
+            return Ok(false);
+        };
+        let state = state_of(&ran.said);
+        Ok(ran.ok && (state.pid.is_some() || state.exit_status != "0"))
     }
 
     /// It is gone when it is so twice: a restart that was left alone can have

@@ -576,6 +576,12 @@ pub struct Trouble {
 }
 
 impl Here {
+    /// What was heard of a server that was stopped is no longer so.
+    pub(crate) fn forget(&mut self) {
+        self.heard = None;
+        self.status = None;
+    }
+
     /// Whether it is looked after.
     #[must_use]
     pub fn looked_after(&self) -> bool {
@@ -852,7 +858,8 @@ impl App {
         if self.updater.proving() {
             return;
         }
-        if self.here.looked_after() || !first_run::wanted(&self.store) {
+        let off = self.store.local_off();
+        if off || self.here.looked_after() || !first_run::wanted(&self.store) {
             return;
         }
         let Some(config) = self.here.config.clone() else {
