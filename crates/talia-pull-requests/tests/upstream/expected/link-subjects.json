@@ -1,0 +1,401 @@
+[
+ {
+  "url": "https://github.com/owner/repo/pull/42",
+  "answer": "{\"title\":\"Pairing expiry\",\"body\":\"Preserve remote access\",\"number\":42}",
+  "reads": true,
+  "asked": {
+   "account": {
+    "host": "github.com",
+    "repository": "owner/repo"
+   },
+   "rest": {
+    "host": "github.com",
+    "operation": "resolveLink",
+    "path": "repos/owner/repo/issues/42",
+    "maxResponseBytes": 1000000
+   }
+  },
+  "subject": {
+   "title": "Pairing expiry",
+   "body": "Preserve remote access"
+  }
+ },
+ {
+  "url": "https://github.com/owner/repo/issues/42",
+  "answer": "{\"title\":\"An issue\",\"body\":null}",
+  "reads": true,
+  "asked": {
+   "account": {
+    "host": "github.com",
+    "repository": "owner/repo"
+   },
+   "rest": {
+    "host": "github.com",
+    "operation": "resolveLink",
+    "path": "repos/owner/repo/issues/42",
+    "maxResponseBytes": 1000000
+   }
+  },
+  "subject": {
+   "title": "An issue",
+   "body": null
+  }
+ },
+ {
+  "url": "https://github.com/own-er/re.po_2/pull/1/files",
+  "answer": "{\"title\":\"No body key\"}",
+  "reads": true,
+  "asked": {
+   "account": {
+    "host": "github.com",
+    "repository": "own-er/re.po_2"
+   },
+   "rest": {
+    "host": "github.com",
+    "operation": "resolveLink",
+    "path": "repos/own-er/re.po_2/issues/1",
+    "maxResponseBytes": 1000000
+   }
+  },
+  "subject": {
+   "title": "No body key",
+   "body": null
+  }
+ },
+ {
+  "url": "https://github.com/owner/repo/pull/42/",
+  "answer": "{\"title\":7,\"body\":\"x\"}",
+  "reads": true,
+  "asked": {
+   "account": {
+    "host": "github.com",
+    "repository": "owner/repo"
+   },
+   "rest": {
+    "host": "github.com",
+    "operation": "resolveLink",
+    "path": "repos/owner/repo/issues/42",
+    "maxResponseBytes": 1000000
+   }
+  },
+  "subject": null
+ },
+ {
+  "url": "https://github.com/owner/repo/pull/43",
+  "answer": "{\"body\":\"no title\"}",
+  "reads": true,
+  "asked": {
+   "account": {
+    "host": "github.com",
+    "repository": "owner/repo"
+   },
+   "rest": {
+    "host": "github.com",
+    "operation": "resolveLink",
+    "path": "repos/owner/repo/issues/43",
+    "maxResponseBytes": 1000000
+   }
+  },
+  "subject": null
+ },
+ {
+  "url": "https://github.com/owner/repo/pull/44",
+  "answer": "{\"title\":\"t\",\"body\":7}",
+  "reads": true,
+  "asked": {
+   "account": {
+    "host": "github.com",
+    "repository": "owner/repo"
+   },
+   "rest": {
+    "host": "github.com",
+    "operation": "resolveLink",
+    "path": "repos/owner/repo/issues/44",
+    "maxResponseBytes": 1000000
+   }
+  },
+  "subject": null
+ },
+ {
+  "url": "https://github.com/owner/repo/pull/45",
+  "answer": "not json",
+  "reads": true,
+  "asked": {
+   "account": {
+    "host": "github.com",
+    "repository": "owner/repo"
+   },
+   "rest": {
+    "host": "github.com",
+    "operation": "resolveLink",
+    "path": "repos/owner/repo/issues/45",
+    "maxResponseBytes": 1000000
+   }
+  },
+  "subject": null
+ },
+ {
+  "url": "https://github.com/owner/repo/pull/46",
+  "answer": null,
+  "reads": true,
+  "asked": {
+   "account": {
+    "host": "github.com",
+    "repository": "owner/repo"
+   },
+   "rest": {
+    "host": "github.com",
+    "operation": "resolveLink",
+    "path": "repos/owner/repo/issues/46",
+    "maxResponseBytes": 1000000
+   }
+  },
+  "subject": null
+ },
+ {
+  "url": "https://github.com/owner/repo",
+  "answer": "{\"title\":\"Pairing expiry\",\"body\":\"Preserve remote access\",\"number\":42}",
+  "reads": false,
+  "asked": null,
+  "subject": null
+ },
+ {
+  "url": "https://github.com/owner/repo/pull/0",
+  "answer": "{\"title\":\"Pairing expiry\",\"body\":\"Preserve remote access\",\"number\":42}",
+  "reads": false,
+  "asked": null,
+  "subject": null
+ },
+ {
+  "url": "https://github.com/owner/repo/pull/042",
+  "answer": "{\"title\":\"Pairing expiry\",\"body\":\"Preserve remote access\",\"number\":42}",
+  "reads": false,
+  "asked": null,
+  "subject": null
+ },
+ {
+  "url": "https://github.com/owner/repo/pull/42x",
+  "answer": "{\"title\":\"Pairing expiry\",\"body\":\"Preserve remote access\",\"number\":42}",
+  "reads": false,
+  "asked": null,
+  "subject": null
+ },
+ {
+  "url": "https://github.com/owner/repo/pulls/42",
+  "answer": "{\"title\":\"Pairing expiry\",\"body\":\"Preserve remote access\",\"number\":42}",
+  "reads": false,
+  "asked": null,
+  "subject": null
+ },
+ {
+  "url": "https://github.com/owner/repo/discussions/42",
+  "answer": "{\"title\":\"Pairing expiry\",\"body\":\"Preserve remote access\",\"number\":42}",
+  "reads": false,
+  "asked": null,
+  "subject": null
+ },
+ {
+  "url": "https://github.com/owner/%C3%A9/pull/42",
+  "answer": "{\"title\":\"Pairing expiry\",\"body\":\"Preserve remote access\",\"number\":42}",
+  "reads": false,
+  "asked": null,
+  "subject": null
+ },
+ {
+  "url": "https://github.com:8443/owner/repo/pull/42",
+  "answer": "{\"title\":\"Pairing expiry\",\"body\":\"Preserve remote access\",\"number\":42}",
+  "reads": false,
+  "asked": null,
+  "subject": null
+ },
+ {
+  "url": "https://www.github.com/owner/repo/pull/42",
+  "answer": "{\"title\":\"Pairing expiry\",\"body\":\"Preserve remote access\",\"number\":42}",
+  "reads": false,
+  "asked": null,
+  "subject": null
+ },
+ {
+  "url": "https://github.attacker.test/owner/repo/pull/42",
+  "answer": "{\"title\":\"Pairing expiry\",\"body\":\"Preserve remote access\",\"number\":42}",
+  "reads": false,
+  "asked": null,
+  "subject": null
+ },
+ {
+  "url": "https://github.com.attacker.test/owner/repo/pull/42",
+  "answer": "{\"title\":\"Pairing expiry\",\"body\":\"Preserve remote access\",\"number\":42}",
+  "reads": false,
+  "asked": null,
+  "subject": null
+ },
+ {
+  "url": "https://user:secret@github.com/owner/repo/pull/42",
+  "answer": "{\"title\":\"Pairing expiry\",\"body\":\"Preserve remote access\",\"number\":42}",
+  "reads": false,
+  "asked": null,
+  "subject": null
+ },
+ {
+  "url": "https://user@github.com/owner/repo/pull/42",
+  "answer": "{\"title\":\"Pairing expiry\",\"body\":\"Preserve remote access\",\"number\":42}",
+  "reads": false,
+  "asked": null,
+  "subject": null
+ },
+ {
+  "url": "https://github.acme.test/owner/repo/pull/42",
+  "answer": "{\"title\":\"Pairing expiry\",\"body\":\"Preserve remote access\",\"number\":42}",
+  "reads": false,
+  "asked": null,
+  "subject": null
+ },
+ {
+  "url": "https://gitlab.com/group/app/-/merge_requests/7",
+  "answer": "{\"title\":\"Widen the gate\",\"description\":\"It sticks.\",\"iid\":7}",
+  "reads": true,
+  "asked": {
+   "cwd": "/work",
+   "callerNamedHost": "gitlab.com",
+   "args": [
+    "api",
+    "--hostname",
+    "gitlab.com",
+    "projects/group%2Fapp/merge_requests/7"
+   ],
+   "timeoutMs": 3000,
+   "maxOutputBytes": 32000
+  },
+  "subject": {
+   "title": "Widen the gate",
+   "body": "It sticks."
+  }
+ },
+ {
+  "url": "https://gitlab.com/group/sub/app/-/issues/7/designs",
+  "answer": "{\"title\":\"An issue\",\"description\":null}",
+  "reads": true,
+  "asked": {
+   "cwd": "/work",
+   "callerNamedHost": "gitlab.com",
+   "args": [
+    "api",
+    "--hostname",
+    "gitlab.com",
+    "projects/group%2Fsub%2Fapp/issues/7"
+   ],
+   "timeoutMs": 3000,
+   "maxOutputBytes": 32000
+  },
+  "subject": {
+   "title": "An issue",
+   "body": null
+  }
+ },
+ {
+  "url": "https://gitlab.com/group/~a!'()*b%20c/-/issues/8",
+  "answer": "{\"title\":\"Widen the gate\",\"description\":\"It sticks.\",\"iid\":7}",
+  "reads": true,
+  "asked": {
+   "cwd": "/work",
+   "callerNamedHost": "gitlab.com",
+   "args": [
+    "api",
+    "--hostname",
+    "gitlab.com",
+    "projects/group%2F~a!'()*b%2520c/issues/8"
+   ],
+   "timeoutMs": 3000,
+   "maxOutputBytes": 32000
+  },
+  "subject": {
+   "title": "Widen the gate",
+   "body": "It sticks."
+  }
+ },
+ {
+  "url": "https://gitlab.com/group/app/-/merge_requests/9",
+  "answer": "{\"title\":\"No description key\"}",
+  "reads": true,
+  "asked": {
+   "cwd": "/work",
+   "callerNamedHost": "gitlab.com",
+   "args": [
+    "api",
+    "--hostname",
+    "gitlab.com",
+    "projects/group%2Fapp/merge_requests/9"
+   ],
+   "timeoutMs": 3000,
+   "maxOutputBytes": 32000
+  },
+  "subject": null
+ },
+ {
+  "url": "https://gitlab.com/group/app/-/merge_requests/10",
+  "answer": null,
+  "reads": true,
+  "asked": {
+   "cwd": "/work",
+   "callerNamedHost": "gitlab.com",
+   "args": [
+    "api",
+    "--hostname",
+    "gitlab.com",
+    "projects/group%2Fapp/merge_requests/10"
+   ],
+   "timeoutMs": 3000,
+   "maxOutputBytes": 32000
+  },
+  "subject": null
+ },
+ {
+  "url": "https://gitlab.com/group/app/merge_requests/7",
+  "answer": "{\"title\":\"Widen the gate\",\"description\":\"It sticks.\",\"iid\":7}",
+  "reads": false,
+  "asked": null,
+  "subject": null
+ },
+ {
+  "url": "https://gitlab.com/group/app/-/work_items/7",
+  "answer": "{\"title\":\"Widen the gate\",\"description\":\"It sticks.\",\"iid\":7}",
+  "reads": false,
+  "asked": null,
+  "subject": null
+ },
+ {
+  "url": "https://altssh.gitlab.com/group/app/-/issues/7",
+  "answer": "{\"title\":\"Widen the gate\",\"description\":\"It sticks.\",\"iid\":7}",
+  "reads": false,
+  "asked": null,
+  "subject": null
+ },
+ {
+  "url": "https://gitlab.acme.test/group/app/-/issues/7",
+  "answer": "{\"title\":\"Widen the gate\",\"description\":\"It sticks.\",\"iid\":7}",
+  "reads": false,
+  "asked": null,
+  "subject": null
+ },
+ {
+  "url": "https://bitbucket.org/owner/repo/pull-requests/1",
+  "answer": "{\"title\":\"Pairing expiry\",\"body\":\"Preserve remote access\",\"number\":42}",
+  "reads": false,
+  "asked": null,
+  "subject": null
+ },
+ {
+  "url": "https://dev.azure.com/org/project/_git/repo/pullrequest/1",
+  "answer": "{\"title\":\"Pairing expiry\",\"body\":\"Preserve remote access\",\"number\":42}",
+  "reads": false,
+  "asked": null,
+  "subject": null
+ },
+ {
+  "url": "https://codeberg.org/owner/repo/pulls/1",
+  "answer": "{\"title\":\"Pairing expiry\",\"body\":\"Preserve remote access\",\"number\":42}",
+  "reads": false,
+  "asked": null,
+  "subject": null
+ }
+]

@@ -335,6 +335,13 @@ impl Glab {
         serde_json::from_str(&printed).map_err(|_| GlabError::Unreadable)
     }
 
+    /// What `glab` printed for `path` of the API of `host`, which a message
+    /// named: the environment's token stays with its own host.
+    pub(crate) async fn linked(&self, cwd: &str, host: &str, path: &str) -> Option<String> {
+        let args = ["api", "--hostname", host, path];
+        self.spawn(cwd, None, Some(host), &args, None).await.ok()
+    }
+
     /// What GitLab says at `path` of `host`'s API.
     pub(crate) async fn api(&self, cwd: &str, host: &str, path: &str) -> Result<Value, GlabError> {
         let args = ["api", path];

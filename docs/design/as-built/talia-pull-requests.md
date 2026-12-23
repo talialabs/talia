@@ -78,6 +78,10 @@ merge that was sent and fails in any way but GitHub's own refusal says that it m
 running; writes and `linkStack` run in a task of their own, so that a caller who gives up does
 not leave readers with what was held before.
 
+## Linked pull requests and issues (`link_subjects.rs`)
+
+`LinkReader` is the kernel's `LinkSubjects`, upstream's `resolveLink`: of an address out of a message, a pull request or issue of github.com (one `GET repos/o/r/issues/n` under the repository's login) or gitlab.com (`glab api`, the environment's token kept from another host). No other host is asked. `tests/upstream/link-subjects.mjs` records upstream's providers.
+
 ## Pictures and films (`media.rs`)
 
 `gitHubMediaFetch.ts`, behind `talia_kernel::HostMedia`. A login goes only to
