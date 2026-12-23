@@ -6,7 +6,6 @@
 #![allow(clippy::result_large_err)]
 
 mod exposed;
-mod failure;
 mod feature;
 mod holds;
 mod idle;
@@ -20,6 +19,5 @@ mod subscribers;
 mod suggestions;
 mod work;
 
-pub use failure::failure_message;
 pub use feature::SessionsFeature;
 pub use manager::{SessionDeps, SessionManager};

@@ -438,6 +438,12 @@ impl Agent {
         events.send(Ok(event)).await.expect("somebody reads");
     }
 
+    /// The stream ends with an error, as when the process is gone.
+    pub async fn fail(&self, error: AdapterError) {
+        let events = locked(&self.events).clone().expect("the stream is open");
+        events.send(Err(error)).await.expect("somebody reads");
+    }
+
     /// The process is gone: its stream ends without a word.
     pub fn die(&self) {
         locked(&self.events).take();
