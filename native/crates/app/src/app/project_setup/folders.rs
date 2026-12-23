@@ -192,7 +192,7 @@ impl Main {
         let beside = root.rsplit_once('/').map_or(root, |(parent, _)| parent);
         let adding = Adding {
             project: project.id.clone(),
-            path: TextEdit::new(&format!("{beside}/")),
+            path: TextEdit::new(format!("{beside}/")),
             listed: None,
             asked: String::new(),
             problem: None,
