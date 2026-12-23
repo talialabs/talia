@@ -20,6 +20,8 @@ pub fn page(look: &Look, main: &Main) -> El {
 
 fn title(look: &Look, name: &str, actions: Vec<El>) -> El {
     row()
+        // A problem that comes above it moves none of its buttons.
+        .key(format!("title:{name}"))
         .gap(8.0)
         .items_center()
         .child(heading(look, name))

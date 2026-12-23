@@ -1,7 +1,10 @@
 //! Settings → Source control: tokens of a host and accounts of the trackers.
 
+use std::io::{BufRead as _, BufReader, Write as _};
+use std::net::TcpListener;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
+use std::sync::{Arc, Mutex};
 
 use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
@@ -426,13 +429,58 @@ fn holding(folder: &Path, words: &str) -> Vec<String> {
     found
 }
 
+/// A proxy that only notes what it is asked for, and refuses it. A server sends through it every
+/// request that is not for this machine.
+struct Wall {
+    url: String,
+    asked: Arc<Mutex<Vec<String>>>,
+}
+
+impl Wall {
+    fn new() -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
+        let url = format!("http://{}", listener.local_addr().expect("its address"));
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let noted = Arc::clone(&asked);
+        std::thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                let mut line = String::new();
+                if BufReader::new(&stream).read_line(&mut line).is_err() {
+                    continue;
+                }
+                let target = line.split_whitespace().nth(1).unwrap_or_default();
+                noted.lock().expect("the notes").push(target.to_owned());
+                // One that has gone does not hear it, and need not.
+                let _ = stream.write_all(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n");
+            }
+        });
+        Self { url, asked }
+    }
+
+    fn variables(&self) -> [(&str, &str); 3] {
+        [
+            ("NODE_USE_ENV_PROXY", "1"),
+            ("http_proxy", &self.url),
+            ("https_proxy", &self.url),
+        ]
+    }
+
+    fn asked(&self) -> Vec<String> {
+        self.asked.lock().expect("the notes").clone()
+    }
+}
+
+/// What every server downloads for itself when it starts: lists of models and their prices.
+const ITS_OWN: &str = "raw.githubusercontent.com:443";
+
 #[test]
 fn a_token_is_kept_by_a_real_server_and_taken_away_again() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
     let home = Home::new();
     quiet_gh(&home);
+    let wall = Wall::new();
     let (server, link) = tokio.block_on(async {
-        let server = Server::start(&home, 0).await;
+        let server = Server::start_with(&home, 0, &wall.variables()).await;
         let session = server.pair().await;
         server.create_project(&home, &session).await;
         server.create_thread(&session, "one", "First thread").await;
@@ -490,6 +538,46 @@ fn a_token_is_kept_by_a_real_server_and_taken_away_again() {
         runtime.find(saved).is_none()
     });
     assert!(holding(&base, SECRET).is_empty());
+    drop(runtime);
+    tokio.block_on(server.kill());
+    // No host, tracker or anything else was asked for.
+    let asked = wall.asked();
+    assert!(asked.iter().all(|one| one == ITS_OWN), "{asked:?}");
+}
+
+/// What the test above rests on: what a server asks GitHub goes to the wall and no further.
+#[test]
+fn a_server_in_a_test_asks_the_wall_and_not_github() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    quiet_gh(&home);
+    let wall = Wall::new();
+    // A token in the environment, which the server checks with GitHub when it is asked what it
+    // finds.
+    let mut variables = wall.variables().to_vec();
+    variables.push(("GH_TOKEN", SECRET));
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start_with(&home, 0, &variables).await;
+        let link = server.pairing_url.clone();
+        (server, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the settings", |runtime| {
+        runtime.find("open-settings").is_some()
+    });
+    runtime.click("open-settings");
+    until(&mut runtime, "the sections", |runtime| {
+        runtime.find("nav-source-control").is_some()
+    });
+    runtime.click("nav-source-control");
+    until(&mut runtime, "GitHub to be asked", |_| {
+        wall.asked().iter().any(|one| one == "api.github.com:443")
+    });
     drop(runtime);
     tokio.block_on(server.kill());
 }
