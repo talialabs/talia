@@ -336,6 +336,24 @@ impl World {
                 requires_sign_in: name == "sign-in",
                 cause,
             },
+            "signed-out" => AdapterError::OpenSession {
+                driver,
+                session,
+                requires_sign_in: true,
+                cause: Some(Arc::new(failure::SignInRequired(Arc::new(Said(
+                    "token=abc123",
+                ))))),
+            },
+            "exited" => AdapterError::OpenSession {
+                driver,
+                session,
+                requires_sign_in: false,
+                cause: Some(Arc::new(failure::ProcessExited {
+                    code: Some(1),
+                    signal: None,
+                    stderr: Some("Bearer abc123 of a private project".into()),
+                })),
+            },
             "explained" => AdapterError::OpenSession {
                 driver,
                 session,

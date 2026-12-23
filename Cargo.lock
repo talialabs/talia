@@ -5395,8 +5395,6 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
- "unicode-segmentation",
- "url",
 ]
 
 [[package]]

@@ -21,6 +21,7 @@ use talia_contracts::{
 use talia_kernel::{Cause, SinkError, Write, cause};
 use talia_model::*;
 use talia_prims::js;
+use talia_provider::failure::{HANDOFF_BUDGET, HandoffDeliveryUncertain};
 use talia_provider::*;
 use talia_rules::history::{self, Omitted, Selection};
 
@@ -86,7 +87,7 @@ pub(crate) struct NoRoom;
 
 impl NoRoom {
     fn failure(self) -> KnownFailure {
-        KnownFailure("The request leaves too little context for a provider handoff. Shorten the request or use a larger-context model; the current request has not been truncated.".into())
+        KnownFailure(HANDOFF_BUDGET.into())
     }
 }
 
@@ -343,8 +344,7 @@ impl Start {
             stored.map_err(|error| fails(cause(error)))
         };
         if injects && native.is_some() && parcel.is_uncertain() {
-            let error = "Historical context delivery is uncertain; replace the native thread before retrying.";
-            return Err(fails(cause(KnownFailure(error.into()))));
+            return Err(fails(cause(HandoffDeliveryUncertain)));
         }
         store(parcel.marked(DeliveryStatus::Pending)).await?;
         if injects && native.is_some() {

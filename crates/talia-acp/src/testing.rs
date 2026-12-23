@@ -103,6 +103,8 @@ pub struct Agent {
     requests: Arc<AtomicUsize>,
     /// Its processes go on when they are asked to end.
     deaf: bool,
+    /// What its processes wrote to stderr.
+    stderr: &'static str,
 }
 
 /// An agent that can reopen, fork and close sessions, and names new ones
@@ -134,7 +136,14 @@ impl Agent {
             changed: Arc::default(),
             requests: Arc::default(),
             deaf: false,
+            stderr: "",
         }
+    }
+
+    /// The same agent, which writes this to stderr.
+    #[must_use]
+    pub fn writing(self, stderr: &'static str) -> Self {
+        Self { stderr, ..self }
     }
 
     /// The same agent, ignoring `SIGTERM`.
@@ -276,6 +285,7 @@ struct Control {
     left: CancellationToken,
     terminated: CancellationToken,
     deaf: bool,
+    stderr: &'static str,
 }
 
 #[async_trait]
@@ -317,7 +327,7 @@ impl ProcessControl for Control {
     }
 
     async fn stderr_tail(&self) -> String {
-        String::new()
+        self.stderr.to_owned()
     }
 }
 
@@ -403,6 +413,7 @@ impl Spawner for Agent {
                 left,
                 terminated,
                 deaf: self.deaf,
+                stderr: self.stderr,
             }),
         })
     }
