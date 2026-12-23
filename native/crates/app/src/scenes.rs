@@ -34,6 +34,7 @@ use crate::browser_scenes;
 use crate::code_blocks_scenes;
 use crate::devices_scenes;
 use crate::devices_tools_scenes;
+use crate::dictation_scenes;
 use crate::diff_scenes;
 use crate::environments;
 use crate::field::Menu;
@@ -42,6 +43,7 @@ use crate::forks_scenes;
 use crate::handoff_scenes;
 use crate::issue_links_scenes;
 use crate::issues_scenes;
+use crate::links_scenes;
 use crate::palette_scenes;
 use crate::pulls_scenes;
 use crate::pullwork_scenes;
@@ -92,6 +94,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::access_scenes::ALL,
     crate::tools_scenes::ALL,
     crate::upkeep_scenes::ALL,
+    crate::pull_review_scenes::ALL,
 ];
 
 pub const ALL: &[(&str, Scene)] = &joined::<{ count() }>();
@@ -211,6 +214,20 @@ const FIRST: &[(&str, Scene)] = &[
     ("settings-general", |app| {
         alerts_scenes::settings(app, false)
     }),
+    ("dictation", |app| dictation_scenes::recording(app, false)),
+    ("dictation-dark", |app| {
+        dictation_scenes::recording(app, true)
+    }),
+    ("dictation-failed", |app| {
+        dictation_scenes::failed(app, false)
+    }),
+    ("voice-settings", |app| {
+        dictation_scenes::settings(app, false)
+    }),
+    ("voice-settings-dark", |app| {
+        dictation_scenes::settings(app, true)
+    }),
+    ("voice-consent", |app| dictation_scenes::consent(app, false)),
     ("settings", |app| {
         settings_scenes::page(app, false, Page::Appearance)
     }),
@@ -258,6 +275,11 @@ const FIRST: &[(&str, Scene)] = &[
     ("issue-linked", |app| issues_scenes::linked(app, false)),
     ("issue-beside", |app| issues_scenes::beside(app, false)),
     ("issue-beside-dark", |app| issues_scenes::beside(app, true)),
+    ("links", |app| links_scenes::answered(app, false)),
+    ("links-dark", |app| links_scenes::answered(app, true)),
+    ("links-pull", |app| links_scenes::pull(app, false)),
+    ("links-issue", |app| links_scenes::issue(app, false)),
+    ("links-thread", |app| links_scenes::thread(app, true)),
     ("issue-cards", |app| issue_links_scenes::cards(app, false)),
     ("issue-cards-dark", |app| {
         issue_links_scenes::cards(app, true)

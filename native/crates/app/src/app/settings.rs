@@ -17,6 +17,7 @@ use super::{App, Main};
 pub enum Page {
     General,
     Appearance,
+    Voice,
     Providers,
     Threads,
     Scheduled,
@@ -58,6 +59,7 @@ impl Page {
         match self {
             Self::General => "general",
             Self::Appearance => "appearance",
+            Self::Voice => "voice",
             Self::Providers => "providers",
             Self::Threads => "threads",
             Self::Scheduled => "scheduled",
@@ -83,6 +85,7 @@ impl Page {
         match self {
             Self::General => "General",
             Self::Appearance => "Appearance",
+            Self::Voice => "Voice",
             Self::Providers => "Providers",
             Self::Threads => "Threads",
             Self::Scheduled => "Scheduled tasks",
@@ -212,6 +215,9 @@ impl Main {
         self.close_menu();
         self.sync_sign_in();
         self.sync_scheduled();
+        if page == Page::Voice {
+            self.ask_voice_again();
+        }
         self.sync_archive();
     }
 
@@ -323,6 +329,7 @@ impl Main {
             self.sync_sign_in();
             // What a provider can do decides which messages have the button to edit them.
             self.refold();
+            self.watch_voice();
             self.sync_browser();
             self.usage_settings_arrived();
             if event["type"] == "snapshot" {

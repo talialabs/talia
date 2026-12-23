@@ -373,6 +373,31 @@ checked against upstream's answers from `tests/upstream/review.mjs`),
 - Not built: pressing a comment's chip (the web shows the comment and its
   lines), the lines' excerpt on a sent message's card.
 
+## The pull requests page and its page of one (rows 62, 63)
+
+What was there before this area (`pull-review`): the list with search, filters and
+saved views; in the page of one the checks, the comments to read and merging.
+Of the rest, in the web app's order:
+
+- quick actions on a row, the menu of forges: built here (below);
+- approve or ask for changes, reply and resolve: not there;
+- reactions: not there (the issues page has them, `reactions.rs`);
+- labels: shown on rows, not changed; reviewers: not there;
+- title and text: shown, not edited; close and reopen in the page: not there;
+- update the branch: not there; auto-merge: its state is said, not switched;
+- code with "viewed": not there (the diff panel is a thread's);
+- timeline: comments only; a thread from a pull request: not there.
+
+`client/src/pull_review.rs` (what a row offers, what a forge is called, what
+is said of a refusal; held against the web's code by
+`tests/upstream/pull_review.mjs`), `app/src/app/pull_review.rs`,
+`app/src/pull_review_view.rs`, scenes `pulls-quick*`, `pulls-forges*`.
+
+- Shift shows a row's buttons, which act at once, as in the web app. "Merge"
+  reads the pull request and its stack first and sends the head it read.
+- Not built: the web's drag over "Close" to close several rows, and a forge that
+  a project has but that no list has named yet is not in the menu.
+
 ## Project actions
 
 Every row says the command a press would start, all of it, also for what
@@ -493,6 +518,35 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   person at it.
 - `client/src/activity.rs` sends what the web app's activity reporter sends, so
   the server fetches the open folder while the window is looked at.
+
+## Dictation
+
+`client/src/dictation.rs` and `dictation/` (the calls, the live stream, the
+samples, where the transcript goes, the microphone), `app/src/app/dictation.rs`,
+`app/src/dictation_view.rs` (the button, the live words, Settings → Voice).
+`client/tests/upstream/dictation.mjs` records the web app's own code.
+
+- The microphone is open exactly while the button says "Finish voice input".
+  Stopping, sending, another thread or server, a settings page and a closed window
+  close it, and the tick closes it for anything else the open screen does not show.
+  On macOS the system's question comes first; nothing is open until it is allowed.
+- Words stay with what they were said for. If an agent has asked or a question
+  has gone meanwhile, they are kept there or with the message, and not sent. A
+  send that waits for them is dropped if an approval has appeared since. Return
+  while recording never approves anything.
+- `app/src/microphone.rs` records through Rune's live input stream
+  (`AudioInputStream`; its `Recorder` only writes files). macOS: AudioQueue.
+  Linux: PulseAudio or ALSA, loaded when first used, so the build needs no sound
+  libraries.
+- The web app asks for consent once. Here too: the server's own engine on this
+  machine needs none; a provider is chosen on Settings → Voice.
+- Only `host()` gives the app a microphone. Tests and pictures have made-up ones.
+- talia's server has no speech engine and cannot be pointed at a stand-in
+  provider, so a transcript has only come from a stand-in in the client's test.
+- Not tried: a real microphone on either system, macOS's permission question.
+- Not built: entering a provider's key, the rest of the web's voice settings
+  (language, dictionary, cleanup, local models), the level line over the field,
+  the shortcut, the button's context menu.
 
 ## A thread's linked pull requests
 
@@ -619,3 +673,31 @@ it worked); `app/src/app/rewind.rs` acts, `app/src/rewind_view.rs` asks.
   reference.
 - The message is only in memory until the thread shows the rewind: quitting in
   between loses it.
+
+## Links of answers
+
+What a link names is decided in `client/src/links.rs`, held against the web
+app's own functions under Node (`client/tests/upstream/links.mjs`). The screen
+is `app/src/links_view.rs`, its state and requests `app/src/app/links.rs`.
+
+- A press on a link to a pull request or an issue of a project opens it beside
+  the thread, a thread link opens the thread, any other web page the browser.
+  With ⌘, Ctrl, Shift or Alt everything on the web goes to the browser.
+- A thread link is a chip with the thread's title, as in the web app. The words
+  of the answer are rewritten for that before they are drawn. A thread the list
+  does not hold (archived) is asked for once with
+  `orchestration.getThreadLinkMetadata`; the last answer of a turn counts too.
+- A card opens after 350 ms under the pointer and closes 120 ms after it left.
+  A pull request or an issue is read when its card opens, once, and kept.
+- As in the web app a pull request or issue link carries no state of its own:
+  the state is in the card.
+
+Missing:
+
+- A forge's sign other than GitHub's (the rest get the globe), and a project's
+  picture on a thread chip.
+- A card for a link to one comment or commit shows the pull request only.
+- Issues of a tracker that is not the repository's forge (Linear).
+- The settings that send these links to the browser or open pages inside the app.
+- Quoting a passage of an answer with a thread link may mark the wrong words:
+  positions are counted in the rewritten words.

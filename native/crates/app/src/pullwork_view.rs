@@ -72,16 +72,14 @@ pub fn card(look: &Look, main: &Main, pull: El) -> El {
         )),
         _ => None,
     };
-    let Some(action) = action else {
-        return pull;
-    };
+    // Always so: a button that comes must not move the row under a press.
     row()
         .key("thread-pull-line")
         .items_center()
         .gap(6.0)
-        .pr(4.0)
+        .pr(if action.is_some() { 4.0 } else { 0.0 })
         .child(pull.grow(1.0).min_w(0.0))
-        .child(action)
+        .children(action)
 }
 
 /// What the page's card about merging offers besides.

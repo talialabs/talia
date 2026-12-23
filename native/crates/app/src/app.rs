@@ -34,6 +34,7 @@ pub mod issue_links;
 pub mod issues;
 mod keeping;
 pub mod keyboard;
+pub mod links;
 pub mod machines;
 mod message;
 pub mod notices;
@@ -46,6 +47,7 @@ pub mod preferences;
 pub mod project;
 pub mod project_setup;
 pub mod providers;
+pub mod pull_review;
 pub mod pulls;
 pub mod pullwork;
 pub mod quotes;
@@ -133,6 +135,8 @@ pub struct App {
     pub downloads: Option<PathBuf>,
     /// Told whether there is a server whenever the screen changes: the menu bar of a Mac.
     pub menu_bar: Option<Box<dyn Fn(bool)>>,
+    /// What dictation records with. Tests give their own, or none.
+    pub microphone: Option<dictation::Microphone>,
     store: Store,
     /// Where the store is called when it may wait for the user. None until it first is.
     keeper: Option<keeping::Keeper>,
@@ -258,7 +262,9 @@ pub struct Main {
     pub workflows: workflows::State,
     pub issues: issues::State,
     pub pulls: pulls::State,
+    pub pull_review: pull_review::State,
     pub issue_links: issue_links::State,
+    pub links: links::State,
     pub thread_pulls: thread_pulls::State,
     pub handoff: handoff::State,
     pub browser: browser::State,
@@ -411,6 +417,7 @@ impl App {
             clipboard: crate::clipboard::picture,
             downloads: None,
             menu_bar: None,
+            microphone: None,
             looks: Look::both(&store.device()),
             dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
@@ -537,6 +544,7 @@ impl App {
         let environment = session.label.clone();
         self.machines.current = Some(session.environment_id.clone());
         let origin = session.origin.clone();
+        let session_of = session.clone();
         let environment_id = session.environment_id.clone();
         let client = Client::start_keeping(session, self.store.clone(), move || {
             if let Some(waker) = &waker {
@@ -560,6 +568,10 @@ impl App {
                 main.apply_word_wrap(self.store.word_wrap());
                 main.load_issue_views(self.store.clone());
                 main.load_pull_views(self.store.clone());
+                let chosen = self.store.voice_choice(&session_of.environment_id);
+                let microphone = self.microphone.clone();
+                main.dictation =
+                    dictation::State::of(&session_of, microphone, self.waker.clone(), chosen);
                 main.keep_unsent_of(&self.store, &environment_id, restore);
                 main.watch_config();
                 main.watch_clones();
@@ -579,6 +591,8 @@ impl App {
             // The question of a merge ends where the window is left.
             if !focused {
                 main.disarm_pulls();
+                // A key let go elsewhere is not heard of here.
+                main.set_pull_speed(false);
             }
             main.window_is(focused, now);
             main.visit(now);
@@ -642,13 +656,16 @@ impl App {
         let runs = main.workflows_changes_at(self.now);
         let background = main.background_due(self.now);
         let banners = main.banners_due(self.now);
+        let note = main.dictation_changes_at();
         { ages.into_iter().chain(second).chain(git).chain(tasks) }
             .chain(runs)
             .chain(main.advance_at)
+            .chain(main.side_advance_at())
             .chain(background)
             .chain(banners)
             .chain(main.offline_changes_at(self.now))
             .chain(main.browser_due())
+            .chain(note)
             .min()
     }
 
@@ -802,6 +819,9 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed = true;
     }
     if let Some(main) = app.main_mut() {
+        changed |= main.side_advance_due(now);
+    }
+    if let Some(main) = app.main_mut() {
         main.send_due_size(now);
     }
     if let Some(main) = app.main_mut()
@@ -832,6 +852,13 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         }
     }
     if let Some(main) = app.main_mut() {
+        let (turned, due) = main.link_card_tick(now);
+        changed |= turned;
+        if let Some(due) = due {
+            tx.wake_at_unix_key(links::WAKE, due);
+        }
+    }
+    if let Some(main) = app.main_mut() {
         let (turned, due) = main.checkout_tick(now);
         changed |= turned;
         if let Some(due) = due {
@@ -852,6 +879,9 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= alerts::tick(app, now, tx);
     changed |= notices::poll(app, now, tx);
     activity::tick(app, now, tx);
+    if let Some(main) = app.main_mut() {
+        changed |= main.tick_dictation(now, tx);
+    }
     changed |= app.next_change().is_some_and(|due| due <= now);
     // After whatever changed: it looks for itself whether there is something to write.
     if let Some(main) = app.main_mut() {
@@ -926,7 +956,9 @@ impl Main {
             workflows: workflows::State::default(),
             issues: issues::State::default(),
             pulls: pulls::State::default(),
+            pull_review: pull_review::State::default(),
             issue_links: issue_links::State::default(),
+            links: links::State::default(),
             thread_pulls: thread_pulls::State::default(),
             handoff: handoff::State::default(),
             browser: browser::State::default(),
@@ -1096,6 +1128,7 @@ impl Main {
         self.watch_workspace();
         self.sync_browser();
         self.sync_devices();
+        self.follow_links();
         self.follow_action_form();
         self.settle_moves();
     }
@@ -1135,6 +1168,7 @@ impl Main {
             Event::Failed { reason } => {
                 self.notify(Notice::error(reason));
             }
+            Event::Voice { number, heard } => self.voice_heard(number, heard),
             Event::Answered { number, answer } => self.answered(number, answer),
             Event::Streamed { number, news } => self.streamed(number, news),
             Event::Fetched { number, file } => self.fetched(number, file),
@@ -1157,6 +1191,7 @@ impl Main {
                     ask.responding = false;
                     ask.error = Some(reason.clone());
                 }
+                self.side_not_answered(&request, &reason);
                 if let Some(text) = feedback {
                     self.say_not_sent(&thread, &reason, maybe_arrived);
                     self.put_back(&thread, text);

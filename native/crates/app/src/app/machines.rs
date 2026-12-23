@@ -147,6 +147,8 @@ impl App {
             return;
         };
         if let Some(main) = self.main_mut() {
+            // A server put aside is not polled: its microphone would stay open, unseen.
+            main.dictation_leaves();
             main.keep_unsent();
         }
         match std::mem::replace(&mut self.screen, Screen::Pairing(Box::default())) {
