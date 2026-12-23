@@ -62,10 +62,18 @@ fn leave(runtime: &mut Runtime<App>, with_keys: bool) {
             settle(runtime);
         }
     } else {
-        // A press on empty ground near the right edge of the window.
-        runtime.pointer_down(1270.0, 400.0);
+        // A press in Tower's message field, where a person goes to write to it. (A press on
+        // empty ground there leaves the caret, and so the keyboard, in Desk's field.)
+        let fields = runtime.elements().into_iter();
+        let mut fields = fields.filter(|one| one.label.as_deref() == Some("Message"));
+        let [x, y, width, height] = fields.next().expect("Tower's field").rect;
+        let (x, y) = (x + width / 2.0, y + height / 2.0);
+        assert!(x > 800.0, "the field of the pane on the right");
+        runtime.pointer_move(x, y);
         settle(runtime);
-        runtime.pointer_up(1270.0, 400.0);
+        runtime.pointer_down(x, y);
+        settle(runtime);
+        runtime.pointer_up(x, y);
         settle(runtime);
     }
     poll(runtime);
@@ -101,11 +109,13 @@ fn words(main: &mut Main, field: Field) -> String {
 }
 
 fn record(runtime: &mut Runtime<App>, key: &str) {
+    // Desk's page is in the left half.
     for _ in 0..40 {
-        if runtime.find(key).is_some() {
-            break;
+        match runtime.find(key) {
+            Some(found) if (150.0..800.0).contains(&found.1) => break,
+            Some(found) => runtime.wheel(500.0, 450.0, 450.0 - found.1),
+            None => runtime.wheel(500.0, 450.0, -300.0),
         }
-        runtime.wheel(400.0, 450.0, -300.0);
         settle(runtime);
     }
     press(runtime, key);
