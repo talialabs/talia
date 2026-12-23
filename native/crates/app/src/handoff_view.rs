@@ -355,7 +355,9 @@ pub fn banner(app: &App, look: &Look, main: &Main) -> Option<El> {
                 format!("handoff-dismiss:{id}"),
                 Box::new(move |app, tx| {
                     act(app, |main| main.dismiss_failed_move(&thread, &gone));
-                    composer::focus(tx);
+                    if let Some(main) = app.main() {
+                        composer::focus(main, tx);
+                    }
                 }),
             ));
         }

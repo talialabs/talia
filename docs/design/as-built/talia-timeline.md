@@ -23,8 +23,15 @@ One thread as a client reads it. Upstream: `ProjectionStore.ts` (reads),
   commands printed is most of a long thread's bytes, and reading it all from a
   disk that no longer had it cached took 1.5 s on a shared machine. A jump more
   than 1,000 rows up (`detach=1`) gets the page around its target alone
-  (`readDetachedHistoryPage`). Upstream also keeps a shortcut over the newest
-  rows, which is not built.
+  (`readDetachedHistoryPage`). A page of a thread that is no fork indexes the
+  rows from its cursor down alone (`history/window.rs`, upstream's
+  `selectHistoryPageInWindow`): 1,002 of them, then twice as many, until the
+  page stops by itself; the rows further down are counted by upstream's
+  ordinal buckets and asked three questions. A fork, a jump and a cursor whose
+  row is gone read the whole index, and the `/history` route keeps the last
+  eight until a thread they came from has a new event (`history/cache.rs`).
+  `history::tests` cuts the pages of made-up threads both ways. Upstream also
+  takes the window for some forks' pages; talia reads those whole.
 - `detail.rs`: one item as it is when opened (`getTurnItem`): bodies bounded
   at 256 KiB, and the command of an old background notice found again.
 - `transcript.rs`: the whole thread as a file for another one
