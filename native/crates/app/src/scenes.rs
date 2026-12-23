@@ -356,6 +356,7 @@ const FIRST: &[(&str, Scene)] = &[
         usage_rest_scenes::prices(app, true)
     }),
     ("usage-limits", |app| usage_scenes::limits(app, false)),
+    ("usage-credit", usage_scenes::credit),
     ("usage-limits-dark", |app| usage_scenes::limits(app, true)),
     ("issues", |app| issues_scenes::page(app, false)),
     ("issues-dark", |app| issues_scenes::page(app, true)),
