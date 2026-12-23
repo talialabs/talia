@@ -84,7 +84,7 @@ pub(crate) fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El>
                 format!("icon-file-{}", path.unwrap_or_default()).into()
             },
             move |app: &App, index| match app.main() {
-                Some(main) => file_row(&app.look(dark), main, index),
+                Some(main) => file_row(app.look(dark), main, index),
                 None => el(),
             },
         )
