@@ -606,11 +606,15 @@ impl Main {
         self.write_all_files();
         self.drop_opens();
         self.close_row_menu();
+        // What waits to be confirmed named this server; it is asked again, not kept.
+        self.drop_upkeep_questions();
         self.leave_file_pages();
         // What is typed into a card of this server is not kept while another is shown.
         // The forms are made anew when it is shown again.
         self.each_pane(|main| {
             main.secrets.clear();
+            main.leave_usage_sources();
+            main.leave_generators();
             main.close_agent_sign_in();
             main.handoff_cards.clear();
             main.link_cards.clear();
@@ -647,6 +651,8 @@ impl Main {
     fn leave_front(&mut self) {
         self.beside.behind = true;
         self.commit_typed();
+        // What waits to be confirmed is asked over the window, and this one has it no longer.
+        self.drop_upkeep_questions();
         self.close_page();
         self.close_palette();
         self.close_row_menu();

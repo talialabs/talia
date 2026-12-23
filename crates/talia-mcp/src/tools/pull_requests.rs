@@ -16,7 +16,9 @@ use talia_contracts::{
     OrchestrationProjectShell, OrchestrationV2AppThreadLineageRelationshipToParent as Relationship,
     PullRequestState, RepositoryIdentity, SourceControlProviderKind,
 };
-use talia_fold::{PullRequestKey, change_request_key, pull_request_key, pull_request_links};
+use talia_fold::{
+    PullRequestKey, azure_key, change_request_key, pull_request_key, pull_request_links,
+};
 use talia_kernel::PullRequestActions;
 use talia_model::{PullRequestLink, Thread, ThreadId};
 use talia_prims::js;
@@ -146,6 +148,9 @@ enum Forge {
     Forgejo,
     Bitbucket,
     CursorOrigin,
+    AzureDevOps,
+    TanStack,
+    GitCafe,
     /// A forge whose pull request URLs this does not write.
     Other,
 }
@@ -184,7 +189,8 @@ fn forge_of_public_host(host: &str) -> Option<Forge> {
         "codeberg.org" => Some(Forge::Forgejo),
         "bitbucket.org" => Some(Forge::Bitbucket),
         "origin.cursor.com" => Some(Forge::CursorOrigin),
-        "git.cafe" | "source.tanstack.com" => Some(Forge::Other),
+        "git.cafe" => Some(Forge::GitCafe),
+        "source.tanstack.com" => Some(Forge::TanStack),
         _ => None,
     }
 }
@@ -206,6 +212,9 @@ pub(super) fn remote(project: Option<&OrchestrationProjectShell>) -> Option<Remo
             "forgejo" => Some(Forge::Forgejo),
             "bitbucket" => Some(Forge::Bitbucket),
             "cursor-origin" => Some(Forge::CursorOrigin),
+            "azure-devops" => Some(Forge::AzureDevOps),
+            "tanstack-source" => Some(Forge::TanStack),
+            "gitcafe" => Some(Forge::GitCafe),
             "unknown" => None,
             _ => Some(Forge::Other),
         }
@@ -220,6 +229,73 @@ pub(super) fn remote(project: Option<&OrchestrationProjectShell>) -> Option<Remo
         forge,
         host,
     })
+}
+
+impl Remote<'_> {
+    /// `repositorySelector`: what the host's tools take to name the project's
+    /// repository.
+    fn selector(&self) -> Option<String> {
+        let identity = self.identity;
+        let filled = |text: &&str| !text.is_empty();
+        let display = identity.display_name.as_deref().filter(filled);
+        let path = || {
+            display.map(str::to_owned).or_else(|| {
+                let owner = identity.owner.as_deref().filter(filled)?;
+                let name = identity.name.as_deref().filter(filled)?;
+                Some(format!("{owner}/{name}"))
+            })
+        };
+        match self.forge {
+            // `az` takes a name; the checkout says the organization and project.
+            Some(Forge::AzureDevOps) => {
+                let last = || display?.split('/').rfind(|part| *part != "_git");
+                let name = identity.name.as_deref().filter(filled).or_else(last);
+                let name = name.filter(filled)?;
+                Some(js::decode_uri_component(name).unwrap_or_else(|_| name.to_owned()))
+            }
+            Some(Forge::GitCafe) => {
+                let decoded = path()?
+                    .split('/')
+                    .map(|part| {
+                        let part = js::decode_uri_component(part).ok()?;
+                        let split = |c: char| c == '/' || js::is_js_whitespace(c);
+                        (!part.contains(split)).then_some(part)
+                    })
+                    .collect::<Option<Vec<_>>>()?
+                    .join("/");
+                let name = decoded.strip_suffix(".git").unwrap_or(&decoded);
+                (!name.is_empty()).then(|| name.to_owned())
+            }
+            _ => path(),
+        }
+    }
+
+    /// `pullRequestSyncKey`, for a host whose tools name a repository by
+    /// something other than its path: a name with no `/` that is the project's
+    /// own stands for that path.
+    fn own_path(&self, host: Option<&str>, repository: &str) -> Option<(&str, &str)> {
+        if !matches!(self.forge, Some(Forge::AzureDevOps | Forge::GitCafe))
+            || repository.contains('/')
+            || js::to_lower_case(repository) != js::to_lower_case(&self.selector()?)
+        {
+            return None;
+        }
+        let (own_host, path) = self.identity.canonical_key.split_once('/')?;
+        // `isProjectHost`: Azure serves one organization under two hosts.
+        let serves = |host: &str| {
+            let host = js::to_lower_case(host);
+            let own = pull_request_key(own_host, path, 1, None);
+            let full = own.repository.as_str();
+            let below = full.split_once('/').map(|(_, below)| below);
+            self.host.as_deref() == Some(host.as_str())
+                || !host.contains('/')
+                    && [Some(full), below]
+                        .into_iter()
+                        .flatten()
+                        .any(|path| pull_request_key(&host, path, 1, None) == own)
+        };
+        host.is_none_or(serves).then_some((own_host, path))
+    }
 }
 
 fn hostname(host: &str) -> Option<String> {
@@ -262,9 +338,60 @@ fn written_url(forge: Forge, origin: &str, repository: &str, number: u64) -> Opt
         Forge::GitLab => "-/merge_requests",
         Forge::Forgejo => "pulls",
         Forge::Bitbucket => "pull-requests",
-        Forge::Other => return None,
+        Forge::AzureDevOps | Forge::TanStack | Forge::GitCafe | Forge::Other => return None,
     };
     fits(forge, repository).then(|| format!("{origin}/{repository}/{route}/{number}"))
+}
+
+/// `canonicalizeGitCafePullRequestUrl`: GitCafe's own hosts have one spelling.
+fn gitcafe_url(key: &PullRequestKey) -> Option<String> {
+    matches!(key.host.as_str(), "git.cafe" | "staging.git.cafe").then(|| {
+        format!(
+            "https://{}/{}/pulls/{}",
+            key.host, key.repository, key.number
+        )
+    })
+}
+
+/// `changeRequestUrl` of the definition of each forge.
+fn change_request_url(
+    forge: Forge,
+    host: &str,
+    repository: &str,
+    number: u64,
+    remote_url: Option<&str>,
+) -> Option<String> {
+    match forge {
+        // Every spelling of a repository is written as `dev.azure.com`'s.
+        Forge::AzureDevOps => {
+            let written = format!("{host}/{repository}");
+            let key = azure_key(&written).unwrap_or(written);
+            let (host, path) = key.split_once('/')?;
+            let origin = web_origin(host, remote_url);
+            Some(format!("{origin}/{path}/pullrequest/{number}"))
+        }
+        // The owner is written with an `@`, and a private companion is not named.
+        Forge::TanStack => {
+            let repository = repository
+                .strip_prefix('@')
+                .or_else(|| repository.strip_prefix("%40"))
+                .unwrap_or(repository);
+            let repository = repository.strip_suffix(".private").unwrap_or(repository);
+            (1..=(1 << 53) - 1)
+                .contains(&number)
+                .then(|| format!("https://{host}/@{repository}/pull/{number}"))
+        }
+        Forge::GitCafe => {
+            let url = format!("https://{host}/{repository}/pulls/{number}");
+            let canonical = change_request_key(&url).and_then(|key| gitcafe_url(&key));
+            Some(canonical.unwrap_or(url))
+        }
+        // Its pages are not on its git host.
+        Forge::CursorOrigin => {
+            written_url(forge, "https://cursor.com/codebase", repository, number)
+        }
+        _ => written_url(forge, &web_origin(host, remote_url), repository, number),
+    }
 }
 
 pub(super) struct Target {
@@ -282,14 +409,7 @@ pub(super) fn resolve(
     let remote = remote(project);
     if let Some(url) = id_argument(input, "url") {
         if let Some(key) = change_request_key(url) {
-            // `canonicalizeGitCafePullRequestUrl`
-            let url = match key.host.as_str() {
-                "git.cafe" | "staging.git.cafe" => format!(
-                    "https://{}/{}/pulls/{}",
-                    key.host, key.repository, key.number
-                ),
-                _ => url.to_owned(),
-            };
+            let url = gitcafe_url(&key).unwrap_or_else(|| url.to_owned());
             return Ok(Target { key, url });
         }
         // Any other page, if the pull request is named beside it.
@@ -321,43 +441,39 @@ pub(super) fn resolve(
         _ => true,
     };
     // A bare number names a pull request of the project's own repository.
-    let own = remote
+    let default = remote
         .as_ref()
         .filter(|_| on_project_host)
-        .and_then(|remote| {
-            let identity = remote.identity;
-            identity
-                .display_name
-                .as_deref()
-                .map(str::to_owned)
-                .or_else(|| {
-                    let owner = identity.owner.as_deref()?;
-                    let name = identity.name.as_deref()?;
-                    Some(format!("{owner}/{name}"))
-                })
-        });
-    let repository = given.map(str::to_owned).or(own);
+        .and_then(Remote::selector);
+    let repository = given.map(str::to_owned).or(default);
     let (Some(repository), Some(number)) = (repository, number) else {
         return Err(TargetError::Incomplete);
     };
-    let host = host.or(project_host).ok_or(TargetError::HostRequired)?;
-    let host = js::to_lower_case(host);
-    let repository = js::to_lower_case(&repository);
-    let forge =
-        forge_of_public_host(&host).or_else(|| remote.as_ref().and_then(|remote| remote.forge));
-    let forge = forge
+    let own = remote
+        .as_ref()
+        .and_then(|remote| remote.own_path(host, &repository))
+        .map(|(host, path)| pull_request_key(host, path, number, None));
+    let (host, repository) = match own {
+        Some(key) => (key.host, key.repository),
+        None => {
+            let host = host.or(project_host).ok_or(TargetError::HostRequired)?;
+            (js::to_lower_case(host), js::to_lower_case(&repository))
+        }
+    };
+    let on_gitcafe = || {
+        let name = hostname(&host);
+        matches!(name.as_deref(), Some("git.cafe" | "staging.git.cafe")).then_some(Forge::GitCafe)
+    };
+    let forge = forge_of_public_host(&host)
+        .or_else(on_gitcafe)
+        .or_else(|| remote.as_ref().and_then(|remote| remote.forge))
         .filter(|forge| *forge != Forge::Other)
         .ok_or(TargetError::UrlUnavailable)?;
     let remote_url = remote
         .as_ref()
         .map(|remote| remote.identity.locator.remote_url.as_str());
-    let origin = match forge {
-        // Its pages are not on its git host.
-        Forge::CursorOrigin => "https://cursor.com/codebase".to_owned(),
-        _ => web_origin(&host, remote_url),
-    };
-    let url =
-        written_url(forge, &origin, &repository, number).ok_or(TargetError::RepositoryInvalid)?;
+    let url = change_request_url(forge, &host, &repository, number, remote_url)
+        .ok_or(TargetError::RepositoryInvalid)?;
     Ok(Target {
         key: pull_request_key(&host, &repository, number, Some(&url)),
         url,
@@ -907,7 +1023,7 @@ impl Tool for PullRequestTool {
 mod tests {
     use serde_json::{Value, json};
 
-    use super::resolve;
+    use super::{ToolError, resolve};
 
     #[test]
     fn a_pull_request_on_origin_is_named_by_its_page() {
@@ -924,5 +1040,34 @@ mod tests {
         );
         assert_eq!(named(host), wanted);
         assert_eq!(named(json!({ "url": page })), wanted);
+    }
+
+    #[test]
+    fn a_number_names_the_pull_request_upstream_says_it_does() {
+        let cases: Vec<Value> =
+            serde_json::from_str(include_str!("../../tests/fixtures/pull_request_urls.json"))
+                .unwrap();
+        for case in cases {
+            let at = "2026-01-01T00:00:00.000Z";
+            let project = serde_json::from_value(json!({
+                "id": "project-1", "title": "web", "workspaceRoot": "/work/project",
+                "repositoryIdentity": case["repositoryIdentity"], "defaultModelSelection": null,
+                "scripts": [], "createdAt": at, "updatedAt": at,
+            }))
+            .unwrap();
+            let target = resolve(case["input"].as_object().unwrap(), Some(&project));
+            let answer = match target {
+                Ok(target) => json!({
+                    "host": target.key.host, "repository": target.key.repository,
+                    "number": target.key.number, "url": target.url,
+                }),
+                Err(error) => match ToolError::from(error) {
+                    ToolError::Failure { tag, .. } => json!({ "error": tag }),
+                    other => panic!("{other:?}"),
+                },
+            };
+            let remote = &case["repositoryIdentity"]["locator"]["remoteUrl"];
+            assert_eq!(answer, case["answer"], "{remote} {}", case["input"]);
+        }
     }
 }

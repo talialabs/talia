@@ -923,6 +923,64 @@ fn an_item_of_a_row_says_its_looks_and_the_layout_goes_back() {
     assert!(layout(&runtime).is_default());
 }
 
+/// What the sample rows of the editor say of themselves, in their order.
+fn samples(runtime: &Runtime<App>) -> Vec<String> {
+    let elements = runtime.elements();
+    let rows = elements.iter().filter(|one| {
+        let last = one.path.rsplit('/').next().unwrap_or_default();
+        one.path.contains("row-samples") && last.starts_with("preview-thread-")
+    });
+    rows.filter_map(|one| one.accessible_name.as_deref().map(str::to_owned))
+        .collect()
+}
+
+/// Whether a sample row draws this name of a machine.
+fn drawn_on(runtime: &Runtime<App>, machine: &str) -> bool {
+    runtime.elements().iter().any(|one| {
+        one.path.contains("row-samples")
+            && [&one.text, &one.label, &one.accessible_name]
+                .into_iter()
+                .any(|said| said.as_deref() == Some(machine))
+    })
+}
+
+/// A long name in a sample card gives way to the marks: nothing of the card leaves it.
+fn each_card_holds_its_marks(runtime: &Runtime<App>) {
+    let elements = runtime.elements();
+    let cards = elements.iter().filter(|one| {
+        let last = one.path.rsplit('/').next().unwrap_or_default();
+        last.starts_with("preview-thread-")
+    });
+    for card in cards {
+        let within = format!("{}/", card.path);
+        for one in elements.iter().filter(|one| one.path.starts_with(&within)) {
+            let [x, _, w, _] = one.rect;
+            assert!(x + w <= card.rect[0] + card.rect[2] + 0.5, "{}", one.path);
+        }
+    }
+}
+
+#[test]
+fn the_editor_draws_sample_threads_and_a_new_mix_of_them_when_asked() {
+    let mut runtime = editor();
+    let fixed = samples(&runtime);
+    assert_eq!(fixed.len(), 8);
+    assert_eq!(fixed[0], "Add dynamic workflows to mobile, working");
+    assert_eq!(fixed[5], "Speed up the build cache, waiting");
+    // One server: the samples are on it, until a second machine is asked for.
+    assert!(!drawn_on(&runtime, "Studio Mac"));
+    runtime.click("row-several");
+    settle(&mut runtime);
+    assert!(drawn_on(&runtime, "Studio Mac"));
+    each_card_holds_its_marks(&runtime);
+    runtime.click("row-shuffle");
+    settle(&mut runtime);
+    let mixed = samples(&runtime);
+    assert_eq!(mixed.len(), 8);
+    assert_ne!(mixed, fixed);
+    each_card_holds_its_marks(&runtime);
+}
+
 #[test]
 fn a_layout_an_agent_set_is_taken_once_and_an_edit_here_wins_over_it() {
     let mut runtime = scene("marks");

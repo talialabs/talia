@@ -250,6 +250,7 @@ impl Serve {
             through_start: false,
             conversation_only: false,
             detach: false,
+            work: talia_timeline::Work::Whole,
         };
         let wire = WireOptions {
             compact_ids: admitted.flag("compactIds"),

@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::app::notices::Notice;
+use crate::app::settings::Page;
 use rune::Tx;
 use talia_native_client::client::{Action, Event};
 use talia_native_client::offline::sweep_later as sweep_copies;
@@ -337,7 +338,20 @@ impl App {
         self.show_parked(&id, Some(tx));
     }
 
+    /// The picker of the maintenance pages: shows that machine, with the same page open.
+    pub fn settings_of_machine(&mut self, environment_id: &str, page: Page, tx: &mut Tx) {
+        if self.machines.current.as_deref() != Some(environment_id) {
+            self.switch_showing(environment_id, Some(page), tx);
+        }
+    }
+
     pub fn switch_machine(&mut self, environment_id: &str, tx: &mut Tx) {
+        self.switch_showing(environment_id, None, tx);
+    }
+
+    /// Switches, and opens this page of the settings there; the page is then closed on the server
+    /// that is left.
+    fn switch_showing(&mut self, environment_id: &str, page: Option<Page>, tx: &mut Tx) {
         self.machines.open = false;
         self.machines.removing = None;
         self.machines.said = None;
@@ -358,16 +372,22 @@ impl App {
             && matches!(self.screen, Screen::Main(_))
         {
             // It is on the window already.
+            self.leave_settings_for(page);
             self.front_server(environment_id, Some(&mut *tx));
-            if let Some(main) = self.main() {
+            self.open_settings_for(page);
+            if page.is_none()
+                && let Some(main) = self.main()
+            {
                 crate::composer::focus(main, tx);
             }
             return;
         }
         if self.machines.parked(environment_id).is_some() {
             self.carry_view(environment_id);
+            self.leave_settings_for(page);
             self.park();
             self.show_parked(environment_id, Some(&mut *tx));
+            self.open_settings_for(page);
             self.seen_as_it_was();
             // Which one is shown is remembered for the next start.
             self.keep(
@@ -391,8 +411,10 @@ impl App {
                 }
                 match opened {
                     Ok(Some(opened)) => {
+                        app.leave_settings_for(page);
                         app.park();
                         app.show_opened(opened, tx);
+                        app.open_settings_for(page);
                         app.read_machines();
                     }
                     Ok(None) => app.read_machines(),
@@ -400,6 +422,22 @@ impl App {
                 }
             },
         );
+    }
+
+    fn leave_settings_for(&mut self, page: Option<Page>) {
+        if page.is_some()
+            && let Some(main) = self.main_mut()
+        {
+            main.close_settings();
+        }
+    }
+
+    fn open_settings_for(&mut self, page: Option<Page>) {
+        if let Some(page) = page
+            && let Some(main) = self.main_mut()
+        {
+            main.open_settings(page);
+        }
     }
 
     /// Asks once more for the token of a server that could not be opened.
@@ -841,6 +879,7 @@ impl Main {
         self.rewind.take_over(old.rewind);
         let talk_on_its_way = self.pull_talk.take_over(old.pull_talk);
         self.pull_edit.take_over(old.pull_edit);
+        self.pull_guide.take_over(old.pull_guide);
         let branch_on_its_way = self.pull_branch.take_over(&old.pull_branch);
         self.pull_code.take_over(old.pull_code);
         self.workflows.take_over(old.workflows);
@@ -1079,6 +1118,21 @@ mod tests {
         let parked = app.machines.parked("one").expect("put aside");
         assert_eq!(reads(parked).len(), before + 1);
         assert_eq!(app.unsaved_files_of("one"), ["notes.txt"]);
+    }
+
+    #[test]
+    fn a_form_with_a_key_is_gone_when_another_machine_was_shown() {
+        let folder = std::env::temp_dir().join("talia-native-review-no-session");
+        let mut app = App::new(Store::new(folder), || 0);
+        crate::scenes::tools(&mut app, false);
+        app.machines.current = Some("one".into());
+        let main = app.main_mut().expect("the main screen");
+        main.open_usage_source(talia_native_client::usage_sources::Kind::Hub);
+        main.open_generator_form(None);
+        assert!(main.usage_sources.form.is_some() && main.generators.wizard.is_some());
+        app.add_machine();
+        let parked = app.machines.parked("one").expect("put aside");
+        assert!(parked.usage_sources.form.is_none() && parked.generators.wizard.is_none());
     }
 
     #[test]
