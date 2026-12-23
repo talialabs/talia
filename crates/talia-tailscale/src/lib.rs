@@ -20,7 +20,7 @@ use std::time::Duration;
 use talia_prims::Clock;
 
 pub use command::{Diagnostic, Error};
-pub use probe::answers_as;
+pub use probe::{Answerer, answers_as, who_answers};
 pub use serving::Serving;
 
 /// `DEFAULT_TAILSCALE_SERVE_PORT`.
@@ -110,16 +110,17 @@ impl Tailscale {
         self.output("serve", &arguments, SERVE_TIMEOUT).await
     }
 
-    /// The routes that lead to the server at `target` on this machine.
-    pub async fn serve_routes_to(
-        &self,
-        target: &parse::Target,
-    ) -> Result<Vec<parse::Route>, Error> {
+    /// Whether Funnel puts `name`'s https port `serve_port` on the public
+    /// internet. talia never switches Funnel on; a person may have.
+    pub async fn funnel_on(&self, name: &str, serve_port: u16) -> Result<bool, Error> {
         let text = self.serve_status().await?;
-        parse::routes_to(&text, target).ok_or(Error::Status)
+        parse::funnel_on(&text, &format!("{name}:{serve_port}")).ok_or(Error::Status)
     }
 
-    /// `readTailscaleServeRootHolder`.
+    /// `readTailscaleServeRootHolder`; but where a route of ours and another, live
+    /// or dead, hold the port, as after the machine got a new name, ours counts
+    /// only under the current name. Upstream takes the port for ours and
+    /// overwrites a live one. [`Error::Unnamed`] if that name cannot be asked.
     pub async fn root_holder(
         &self,
         serve_port: u16,
@@ -130,15 +131,16 @@ impl Tailscale {
         if holders.is_empty() {
             return Ok(RootHolder::Nobody);
         }
-        if holders.contains(&parse::Holder::Ours) {
-            return Ok(RootHolder::Ours);
-        }
         let mut dead = Vec::new();
+        let (mut ours, mut taken) = (false, false);
         for holder in &holders {
             match holder {
+                parse::Holder::Ours => ours = true,
+                parse::Holder::Other => taken = true,
                 parse::Holder::Loopback { host, port } => {
                     if self.listens(host, *port).await {
-                        return Ok(RootHolder::Other);
+                        taken = true;
+                        continue;
                     }
                     let host = if host.contains(':') {
                         format!("[{host}]")
@@ -147,10 +149,41 @@ impl Tailscale {
                     };
                     dead.push(format!("{host}:{port}"));
                 }
-                _ => return Ok(RootHolder::Other),
             }
         }
-        Ok(RootHolder::Dead(dead.join(", ")))
+        let mixed = taken || !dead.is_empty();
+        if ours && (!mixed || self.ours_by_name(&text, serve_port, target).await?) {
+            return Ok(RootHolder::Ours);
+        }
+        Ok(if taken {
+            RootHolder::Other
+        } else {
+            RootHolder::Dead(dead.join(", "))
+        })
+    }
+
+    /// Whether a route of ours sits under the name the machine has now, which
+    /// is the one a visitor uses.
+    async fn ours_by_name(
+        &self,
+        routes: &str,
+        serve_port: u16,
+        target: &parse::Target,
+    ) -> Result<bool, Error> {
+        let status = self.status().await.map_err(|_| Error::Unnamed)?;
+        let (Some(name), Some(routes)) = (status.magic_dns_name, parse::routes_to(routes, target))
+        else {
+            return Ok(false);
+        };
+        Ok(routes.iter().any(|route| {
+            route.serve_port == i64::from(serve_port)
+                && route.mount.as_deref() == Some("/")
+                && route.owner.is_none()
+                && route
+                    .host
+                    .as_deref()
+                    .is_some_and(|host| host.eq_ignore_ascii_case(&name))
+        }))
     }
 
     /// `NetService.hasListenerOnHost`.

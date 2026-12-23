@@ -98,7 +98,8 @@ impl Service {
             .is_some_and(|settings| settings.current().workflows_enabled)
     }
 
-    /// What agent steps act through, when the server has all of it.
+    /// Where opened issues and pull requests are looked for, when the server
+    /// has all of it.
     fn forge(&self) -> Option<Forge> {
         let ports = &self.ports;
         Some(Forge {
@@ -108,6 +109,7 @@ impl Service {
         })
     }
 
+    /// What agent steps act through, when the server has all of it.
     fn agents(&self) -> Option<Agents> {
         let ports = &self.ports;
         let env = ports.env.get();

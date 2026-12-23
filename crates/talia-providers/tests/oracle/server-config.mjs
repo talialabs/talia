@@ -9,7 +9,6 @@
 import { spawn, execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { pathToFileURL } from "node:url";
 
 const upstream = process.env.TALIA_UPSTREAM;
 const [root, port] = process.argv.slice(2);
@@ -145,7 +144,7 @@ async function main() {
 }
 
 /** What talia embeds: the other drivers as upstream lists them while they are
- * off, and the Claude Code versions upstream rates. */
+ * off. */
 async function writeData(settled) {
   const data = (name, value) =>
     fs.writeFileSync(path.join(here, "../../data", name), `${JSON.stringify(value, null, 2)}\n`);
@@ -161,17 +160,6 @@ async function writeData(settled) {
     drivers[found.driver] = template;
   }
   data("disabled.json", drivers);
-
-  const { satisfiesSemverRange } = await import(
-    pathToFileURL(path.join(upstream, "packages/shared/src/semver.ts")).href
-  );
-  const read = (file) => JSON.parse(fs.readFileSync(path.join(upstream, file), "utf8"));
-  const release = read("apps/server/package.json").version;
-  const policy = read("apps/server/src/provider/model-manifest.json").compatibility.find(
-    (entry) => entry.driver === "claudeAgent" && satisfiesSemverRange(release, entry.t3CodeRange),
-  );
-  const { recommendedRange, recommendedVersion, ranges } = policy;
-  data("claude-policy.json", { recommendedVersion, recommendedRange, ranges });
 }
 
 try {

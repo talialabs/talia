@@ -25,10 +25,11 @@ fn json<T: Serialize>(value: &T) -> String {
     text
 }
 
-/// What a device or the maker of an entry wrote, safe for a terminal: a control
+/// What a device, another environment, an agent, a workflow or the maker of an
+/// entry wrote, safe for a terminal: a control
 /// character could clear it, or draw entries that are not there. (Upstream
 /// prints them as they are; `--json` escapes them.)
-fn plain(text: &str) -> String {
+pub(crate) fn plain(text: &str) -> String {
     text.replace(char::is_control, "\u{fffd}")
 }
 

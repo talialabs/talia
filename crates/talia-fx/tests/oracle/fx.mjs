@@ -21,12 +21,6 @@ const support = await load("packages/provider-fx/src/server/acpSupport.ts");
 const skills = await load("packages/provider-fx/src/server/skills.ts");
 const constants = await load("packages/provider-fx/src/server/constants.ts");
 const settings = await load("packages/provider-fx/src/settings.ts");
-const compatibility = await load("apps/server/src/provider/providerCompatibility.ts");
-const manifest = JSON.parse(fs.readFileSync(`${process.env.TALIA_UPSTREAM}/apps/server/src/provider/model-manifest.json`, "utf8"));
-const rated = ["0.0.13", "0.0.18", "v0.0.20", "1.0.0", "0.0.12", "0.0.13-dev", "nightly", null].map((version) => ({
-  version,
-  advisory: compatibility.resolveProviderCompatibility(manifest.compatibility, "fx", version),
-}));
 
 const json = (value) => `${JSON.stringify(value, null, 1)}\n`;
 fs.writeFileSync(path.join(crate, "data/capabilities.json"), json(constants.FxProviderCapabilities));
@@ -372,7 +366,6 @@ fs.writeFileSync(
     permissions,
     subagents: calls,
     cancelled: payloads,
-    compatibility: rated,
   }),
 );
 fs.rmSync(work, { recursive: true, force: true });

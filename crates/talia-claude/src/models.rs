@@ -15,8 +15,10 @@ use talia_prims::{Clock, SystemClock, timeout};
 use tokio::sync::watch;
 
 use crate::catalog::{Catalog, Listed};
+use crate::compatibility;
 use crate::manifest::{self, Manifest};
 use crate::online::{self, ManifestSource, Nobody, Online};
+use crate::provider_catalog::ProviderCatalog;
 use crate::settings;
 
 const TTL: i64 = 60 * 60 * 1000;
@@ -144,6 +146,30 @@ impl ClaudeModels {
     /// The manifest as it is. Never waits for the network.
     pub fn manifest(&self) -> Arc<Manifest> {
         Arc::clone(&lock(&self.book().state).manifest)
+    }
+
+    /// What [`Self::manifest`] says of the models that `driver` lists itself.
+    /// `None` when it says nothing of them.
+    pub fn provider_catalog(&self, driver: &str) -> Option<ProviderCatalog> {
+        let now = self.book().place.clock.now_millis();
+        self.manifest()
+            .drivers
+            .get(driver)
+            .map(|models| models.at(now))
+    }
+
+    /// `providerCompatibility`: what [`Self::manifest`], or this build's where
+    /// it says nothing, says of a version of `driver`'s program.
+    pub fn compatibility(&self, driver: &str, version: Option<&str>) -> Option<Value> {
+        compatibility::resolve(&self.manifest().policies, driver, version)
+            .or_else(|| compatibility::resolve(&manifest::bundled().policies, driver, version))
+    }
+
+    /// `applyProviderCompatibility`: writes the rating into a snapshot.
+    pub fn rate(&self, snapshot: &mut Value) {
+        compatibility::apply(snapshot, |driver, version| {
+            self.compatibility(driver, version)
+        });
     }
 
     /// Claude's models in [`Self::manifest`].

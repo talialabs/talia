@@ -7,6 +7,14 @@ Upstream's `apps/server/src/cli/`. `talia-server` gives it the clock, the data f
 
 - `thread list, start, send, show, configure`: an MCP client of the running server, as
   upstream's. Exit 2 when the thread waits for an answer, 130 or 129 after a signal.
+- `workflow start, list, show, resume, cancel, signal, withdraw, questions, hooks, store`:
+  an MCP client of the server's `t3_workflow`, in the same session as `thread`. `signal`
+  names its answer after the calling thread. **`signal` and `withdraw` are refused by the
+  server's tool ("not built on this server yet")**, though `talia-workflows/src/signals.rs`
+  has both: the tool and the kernel's `WorkflowRuns` still need to call it.
+  In the text output, what a workflow or an agent wrote goes through `access_text::plain`
+  (JSON keeps its value: DEL and C1 are escaped); upstream prints it as it is. No flag of
+  `workflow` may be given twice, as upstream's.
 - `project add, remove, rename`: the server's `/api/projects`, or with no server the same routes
   in this process while it holds the data's owner lock. No worker or provider starts then; what a
   removal leaves to do, the next server does. A refusal or failure there is said in words, since
@@ -26,11 +34,27 @@ Upstream's `apps/server/src/cli/`. `talia-server` gives it the clock, the data f
   check cannot be made. talia installs
   no service, so doctor stops none. talia prunes no old events yet (`talia-log.md`), so the repair
   only rewrites the file. In a terminal it asks about each repair; upstream shows one list to pick from.
+- `environment name`, `link`, `list`, `unlink` (`links.rs`): the links are `talia-peers`', run on
+  the database itself as upstream's commands do: beside a running server, else holding the data's
+  owner lock. The id and name they sign in with are `talia_web::environment_beside`'s. Unlike
+  upstream's they refuse a data folder that is not there, print what the other machine said of
+  itself without its control characters, and on a failure to save say the cause and whether a
+  session is left over there.
 - `browser open`: `/api/preview/open` of the server, else this machine's `xdg-open` or `open`.
   The opener gets a process group of its own, not a session of its own (that takes `setsid`, and
   so `unsafe` or a helper): a browser it starts survives Ctrl+C and a closed terminal, but not
   what ends the whole session.
 - `pair`: a new pairing code for the running server, as QR code, address and app link.
+  `--tailscale` first publishes the server with Tailscale Serve (`src/pair/tailscale.rs`, what
+  it gives is in its head); no code is made when that fails. The data is opened before, so no
+  route is left for a code that cannot be made. Unlike upstream: the route and the command that
+  removes it are named on standard error as soon as it is there; no code is made when something
+  else answers at the address afterwards, or when the server has stopped and the address says
+  nothing; a server with a test session is not published; a route that is on Funnel is said to
+  be public. Not proved: that the server that answers is the one of this data folder
+  (`userdata/environment-id` is not read). Its `origin` answering twice with the same id is
+  what counts, as upstream. No managed policy is read, which upstream asks first. Tried only
+  against a scripted `tailscale`.
   The link, the app link, the QR code and the durations of `--ttl` are compared with
   upstream's own code (`tests/upstream/record.sh`).
 - `auth pairing create, list, revoke` and `auth session issue, list, revoke`. A code or token is
@@ -48,9 +72,11 @@ process lives. It then writes itself a session into that database with the serve
 
 ## Missing
 
-- `thread`'s workflow commands, `project`'s other subcommands, `browser setup`, and the other
+- Ctrl+C while `environment link` or `unlink` waits for the other machine ends the command without
+  a word, and may leave a session there; it can be revoked in that machine's settings.
+- `project`'s other subcommands, `browser setup`, and the other
   command groups. `--completions` and `--wizard`. WSL's browser.
-- `pair --tailscale` is refused; `auth connect-device` needs T3 Connect, which talia has not.
+- `auth connect-device` needs T3 Connect, which talia has not.
 - Where upstream prints a thrown error with its stack, talia prints the message.
 - A server that stops between the check and the request: talia says it refused the connection
   and changes nothing, where upstream takes the lock and makes the change itself.

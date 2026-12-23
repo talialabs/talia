@@ -88,11 +88,14 @@ async fn the_folder_belongs_to_one_server_and_survives_it() {
     let written = std::fs::read_to_string(&runtime).unwrap();
     let written = talia_json::parse(&written).unwrap();
     assert_eq!(written["origin"], json!(server.origin));
+    // `testSession` is talia's own, and this server has one.
+    assert_eq!(written["testSession"], json!(true));
     let keys: Vec<&str> = written
         .as_object()
         .unwrap()
         .keys()
         .map(|key| &**key)
+        .filter(|key| *key != "testSession")
         .collect();
     // `host` is written only when it was given. talia has no managed policy.
     let upstream_keys: Vec<&str> = texts(&recorded["runtimeState"]["keys"])
