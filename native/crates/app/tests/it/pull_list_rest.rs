@@ -62,7 +62,7 @@ fn a_number_is_searched_for() {
 
 #[test]
 fn labels_past_three_fold_into_a_number_that_names_them() {
-    let mut runtime = scene("pulls-labels-folded");
+    let runtime = scene("pulls-labels-folded");
     assert!(runtime.find(&row(44)).is_some());
     assert!(shown(&runtime, "2 more labels: docs, stale"));
 }
