@@ -107,6 +107,7 @@ pub mod window_frame;
 pub mod wire;
 pub mod work;
 pub mod workflows;
+pub mod writing;
 
 pub use client::{
     Action, Beside, Call, Client, Event, Follow, NOT_CONNECTED, NOT_REACHED, News, RunView, Script,
