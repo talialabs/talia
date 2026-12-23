@@ -283,6 +283,12 @@ const PREVIEW_MAX: usize = 1_500;
 pub fn preview(markdown: &str) -> Option<String> {
     let cut = markdown.char_indices().nth(PREVIEW_MAX);
     let markdown = cut.map_or(markdown, |(end, _)| &markdown[..end]);
+    Some(plain_text(markdown)).filter(|line| !line.is_empty())
+}
+
+/// The words Markdown shows, on one line (`markdownPlainText`).
+#[must_use]
+pub fn plain_text(markdown: &str) -> String {
     let options = Options::ENABLE_STRIKETHROUGH
         | Options::ENABLE_TABLES
         | Options::ENABLE_TASKLISTS
@@ -307,9 +313,7 @@ pub fn preview(markdown: &str) -> Option<String> {
             _ => {}
         }
     }
-    let words: Vec<&str> = words.split_whitespace().collect();
-    let line = words.join(" ");
-    (!line.is_empty()).then_some(line)
+    words.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// A user's message in the overview: quotes and chips as their words, then as one line.

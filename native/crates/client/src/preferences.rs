@@ -33,6 +33,12 @@ use crate::store::Store;
 
 /// The ids of the settings this app can find. Each page has its own block.
 pub const BUILT: &[&str] = &[
+    // Layout
+    "layout-template",
+    "layout-terminal-placement",
+    "layout-side-pane-placement",
+    "layout-side-pane-opens-on",
+    "layout-new-tab-position",
     // Appearance
     "color-scheme",
     "theme",
@@ -65,6 +71,8 @@ pub const BUILT: &[&str] = &[
     "resize-image-attachments",
     "open-threads-at-last-user-message",
     "tool-call-visibility",
+    "screen-reader-announcements",
+    "screen-reader-window-title",
     // Threads
     "add-project-starts-in",
     "ghq-clone-layout",
@@ -90,6 +98,7 @@ pub const BUILT: &[&str] = &[
     "default-diff-file-state",
     "diff-color-scheme",
     "pull-request-links-open-in-app",
+    "proactive-panels",
     // Browser
     "browser-profiles",
     "browser-default-profile",
@@ -141,6 +150,7 @@ pub const BUILT: &[&str] = &[
     "text-generators",
     "provider-auto-update",
     "provider-health-check-interval",
+    "compact-idle-threads",
     "mcp-servers",
     "scheduled-tasks",
     "source-control",
@@ -753,6 +763,40 @@ pub const TABLE: &[Setting] = &[
         with: None,
     },
     Setting {
+        id: "screen-reader-announcements",
+        page: "chat",
+        section: "Screen reader",
+        key: "screenReaderAnnouncements",
+        held: Held::Device,
+        about: "What a screen reader hears from the open thread: a turn starting, needing you, \
+                and ending. Status and messages adds what the agent writes before its last \
+                message. Everything adds each step.",
+        label: "Screen reader announcements",
+        reset: "Reset screen reader announcements to default",
+        control: Control::Select(choices![
+            Val::Text("status") => "Status only",
+            Val::Text("messages") => "Status and messages",
+            Val::Text("everything") => "Everything",
+        ]),
+        default: Val::Text("status"),
+        with: None,
+    },
+    Setting {
+        id: "screen-reader-window-title",
+        page: "chat",
+        section: "Screen reader",
+        key: "screenReaderWindowTitle",
+        held: Held::Device,
+        about: "Start the window title with the thread's status, like Needs approval, and its \
+                name, so screen readers read them first when you switch apps. Taskbars, shared \
+                screens, and time trackers see it too.",
+        label: "Screen reader window title",
+        reset: "Reset screen reader window title to default",
+        control: Control::Switch,
+        default: Val::Bool(false),
+        with: None,
+    },
+    Setting {
         id: "diff-layout",
         page: "diffs",
         section: "Diffs",
@@ -900,6 +944,19 @@ pub const TABLE: &[Setting] = &[
         about: "Share a thread with a guest who watches it live in a browser and sends messages you approve. The server needs its public tunnel for this (`talia tunnel setup`).",
         label: "Guest links",
         reset: "Reset guest links to default",
+        control: Control::Switch,
+        default: Val::Bool(false),
+        with: None,
+    },
+    Setting {
+        id: "proactive-panels",
+        page: "diffs",
+        section: "Pull requests",
+        key: crate::proactive::KEY,
+        held: Held::Device,
+        about: "Open active subagents and linked pull requests first. Otherwise, open Changes for edits to at least 3 files or 50 lines.",
+        label: "Open subagents, pull requests, and changes panels proactively",
+        reset: "Reset proactive panels to default",
         control: Control::Switch,
         default: Val::Bool(false),
         with: None,

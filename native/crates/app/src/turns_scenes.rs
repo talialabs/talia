@@ -80,6 +80,7 @@ pub(crate) fn compact(app: &mut App, dark: bool) {
             words: words.into(),
             failure: failure.map(Into::into),
             running,
+            ahead: false,
         };
         item(id, run, Status::Done, kind)
     };

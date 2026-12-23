@@ -288,7 +288,14 @@ impl App {
 impl App {
     /// The language and microphones of this device, for every server.
     pub fn choose_voice_device(&mut self, change: impl FnOnce(&mut VoiceDevice)) {
-        let (device, kept) = self.store.change_voice_device(change);
+        // What is on the screen holds the microphones found here; the kept one may not yet.
+        let found = self.main_mut().map(|main| main.dictation.found.clone());
+        let (device, kept) = self.store.change_voice_device(|device| {
+            if let Some(order) = remember(&device.order(), &found.unwrap_or_default()) {
+                device.set_order(order);
+            }
+            change(device);
+        });
         let Some(main) = self.main_mut() else {
             return;
         };

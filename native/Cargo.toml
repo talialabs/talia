@@ -41,13 +41,17 @@ ring = "0.17"
 # compiler that links, on macOS and on Linux.
 rustls = { version = "0.23.48", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-platform-verifier = "0.7"
-# Opens the list of licences that is kept compressed; already there for the pictures (MIT or Apache-2.0).
+# Opens the list of licences that is kept compressed, and a release that the updater fetched; already there for the
+# pictures (MIT or Apache-2.0).
 flate2 = "1.1"
 # The Keychain of a Mac. Already compiled there for the certificates.
 security-framework = "3"
-# The user's own id and waiting on a socket with a limit (the socket `talia app` asks on), and the
-# limits the PDF worker puts on itself (MIT or Apache-2.0). Already compiled for the terminal.
-rustix = { version = "1.1.7", features = ["event", "process"] }
+# The user's own id and waiting on a socket with a limit (the socket `talia app` asks on), the
+# limits the PDF worker puts on itself, and swapping the app for its next version in one step (MIT
+# or Apache-2.0). Already compiled for the terminal.
+rustix = { version = "1.1.7", features = ["event", "fs", "process"] }
+# As the server unpacks its releases.
+tar = { version = "0.4.44", default-features = false }
 rune-markdown = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c" }
 base64 = "0.22.1"
 futures-util = { version = "0.3.34", default-features = false, features = ["std", "sink"] }
