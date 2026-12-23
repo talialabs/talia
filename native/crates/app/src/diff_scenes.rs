@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use rune_kit::diff::{LineRange, LineRef, Side};
 use serde_json::{Value, json};
 use talia_native_client::Action;
 use talia_native_client::Event;
@@ -105,6 +106,27 @@ pub fn opened(app: &mut App) {
     if let Some(main) = app.main_mut() {
         open(main, "README.md", README);
         open(main, "src/signal.rs", PATCH);
+    }
+}
+
+/// A comment on one line, in the message already, and another being written.
+pub fn commented(app: &mut App) {
+    opened(app);
+    let Some(main) = app.main_mut() else { return };
+    let line = |main: &Main, path: &str, line| {
+        let files = main.diff_files();
+        let file = files.iter().position(|file| file.entry.path == path)?;
+        Some(LineRange::line(file, LineRef::new(Side::New, line)))
+    };
+    if let Some(lines) = line(main, "src/signal.rs", 2) {
+        main.start_line_comment(lines);
+        if let Some(field) = main.line_comment_field() {
+            field.insert("Why 900 metres? Make it a setting.");
+        }
+        main.add_line_comment(false);
+    }
+    if let Some(lines) = line(main, "README.md", 3) {
+        main.start_line_comment(lines);
     }
 }
 

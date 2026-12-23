@@ -9,13 +9,14 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use self::agent::Agent;
-use crate::background::{self, Halt, Piece, RunState, Wake, Work};
+use crate::background::{self, Piece, RunState, Wake, Work};
 use crate::changes::{self, Checkpoint};
 use crate::forks;
 use crate::forks::lineage;
 use crate::output::arguments;
 use crate::requests::{Approval, Asked, Decision, File, Reply, Waiting, given};
 use crate::time::{Millis, optional};
+use crate::turns::banners::{self, Interrupt, RunStop};
 use crate::turns::compact;
 use crate::wire::{
     Attempt, ContextUsage, DeltaTarget, HistoryPage, ProviderThread, ProviderTurn, Run,
@@ -44,6 +45,8 @@ pub struct ThreadView {
     pub work: Arc<Work>,
     /// What a fork from an answer needs to know beside it. See [`crate::forks::point`].
     pub origins: Arc<forks::Origins>,
+    /// The Stop the provider has not finished yet.
+    pub stop: Option<RunStop>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -454,7 +457,6 @@ struct Entry {
     item: Option<Arc<Item>>,
     /// Of an item that can go on after its turn.
     piece: Option<Arc<Piece>>,
-    halt: Option<Halt>,
 }
 
 /// What upstream's rules of visibility look at.
@@ -472,6 +474,9 @@ struct Wire {
     native: Option<Native>,
     /// What a file change changes.
     files: Vec<File>,
+    /// Of a request to stop: when it was asked, and whether it went unanswered.
+    asked: Option<Millis>,
+    unresponsive: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -525,10 +530,15 @@ impl Entry {
     fn new(mut item: TurnItem, local: bool) -> Self {
         let (native, files) = (Native::of(&item), files(&item));
         let piece = Piece::of(&item).map(Arc::new);
-        let halt = Halt::of(&item);
         let kind = kind(&mut item);
         let message = item.message_id.take();
+        let interrupt = item.kind == "run_interrupt_request";
+        let asked = item.started_at.as_ref().or(item.updated_at.as_ref());
         let wire = Wire {
+            asked: asked
+                .filter(|_| interrupt)
+                .and_then(|at| crate::time::millis(at)),
+            unresponsive: interrupt && item.unresponsive_at.is_some(),
             id: item.id.clone(),
             kind: item.kind,
             status: item.status,
@@ -556,7 +566,6 @@ impl Entry {
             }),
             wire,
             piece,
-            halt,
         }
     }
 }
@@ -1248,6 +1257,7 @@ impl ThreadFold {
             turns: changes::turns(&self.checkpoints).into(),
             work: Arc::new(self.work()),
             origins: Arc::new(self.origins()),
+            stop: self.run_stop(),
         }
     }
 
@@ -1267,6 +1277,20 @@ impl ThreadFold {
         Arc::clone(item)
     }
 
+    fn run_stop(&self) -> Option<RunStop> {
+        let items = self.entries.iter().filter(|entry| entry.local);
+        banners::run_stop(
+            &self.runs,
+            items.map(|entry| Interrupt {
+                kind: &entry.wire.kind,
+                status: &entry.wire.status,
+                run: entry.wire.run.as_deref(),
+                asked: entry.wire.asked,
+                unresponsive: entry.wire.unresponsive,
+            }),
+        )
+    }
+
     fn work(&self) -> Work {
         let agents = self.agents.iter().filter_map(|agent| {
             let tasks = background::roster(&agent.pending_background_tasks);
@@ -1278,10 +1302,6 @@ impl ThreadFold {
                 .filter_map(|entry| entry.piece.clone())
                 .collect(),
             agents: agents.collect(),
-            halts: { self.entries.iter() }
-                .filter(|entry| entry.local)
-                .filter_map(|entry| entry.halt.clone())
-                .collect(),
             active_agent: self.active_agent.clone(),
             runs: { self.runs.iter() }
                 .map(|run| RunState {

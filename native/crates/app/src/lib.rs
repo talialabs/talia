@@ -16,6 +16,7 @@ use talia_native_client::time::Millis;
 mod access_scenes;
 mod access_view;
 pub mod actions;
+pub mod actions_scenes;
 pub mod add_project;
 mod alerts_scenes;
 mod alerts_view;
@@ -29,6 +30,7 @@ pub mod ask;
 pub mod attachments;
 pub mod background_scenes;
 pub mod background_view;
+mod banners_view;
 mod browse_scenes;
 mod browse_view;
 pub mod browser_scenes;
@@ -46,6 +48,7 @@ mod details_card_view;
 pub mod devices_scenes;
 mod devices_view;
 mod diff_base;
+mod diff_comments;
 mod diff_panel;
 pub mod diff_scenes;
 mod diff_stat;
@@ -176,7 +179,7 @@ const FAMILIES: (&str, &str) = if cfg!(target_os = "macos") {
 pub fn host() -> Host<App> {
     let home = home();
     let downloads = Some(home.join("Downloads"));
-    host_in(Store::in_home(&home), clock, downloads, true)
+    host_in(Store::of_user(&home), clock, downloads, true)
 }
 
 /// The app with another home and another clock.
@@ -295,6 +298,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     }
     let mut questions = Vec::new();
     delete_dialog::view(app, main, dark, &mut questions);
+    actions::question(app, main, dark, &mut questions);
     snooze_dialog::view(app, main, dark, &mut questions);
     row()
         .on_window_focus(|app: &mut App, focused, _: &mut Tx| {

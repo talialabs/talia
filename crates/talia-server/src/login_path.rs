@@ -34,8 +34,9 @@ const SLOW_LIMIT: Duration = Duration::from_secs(20);
 const READ_BY: &str = "TALIA_LOGIN_PATH_READ";
 
 /// Runs the program again with what the login shell adds, and returns only
-/// when there is nothing to add or that failed.
-pub fn take_up() -> io::Result<()> {
+/// when there is nothing to add or that failed. `carry` gives the next run what
+/// this one can learn only once.
+pub fn take_up(carry: impl FnOnce(&mut Command) -> io::Result<()>) -> io::Result<()> {
     let own = std::process::id().to_string();
     if std::env::var(READ_BY).is_ok_and(|by| by == own) {
         return Ok(());
@@ -77,6 +78,7 @@ pub fn take_up() -> io::Result<()> {
         again.arg0(name);
     }
     again.args(arguments).envs(changes).env(READ_BY, own);
+    carry(&mut again)?;
     Err(again.exec())
 }
 
