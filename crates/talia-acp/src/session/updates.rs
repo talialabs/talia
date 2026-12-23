@@ -12,6 +12,7 @@ use super::background::{Follow, says_something};
 use super::emit::{Emit, record};
 use super::text::Kind;
 use super::turn::{PendingSteer, Turn, status_name};
+use crate::chunks;
 use crate::flavor::{Boundary, BoundaryState, SharedFlavor};
 use crate::js::{Object, object, text as text_of};
 use crate::model::{CallStatus, ToolCall};
@@ -68,6 +69,7 @@ impl State {
         now: Timestamp,
         random: &dyn Random,
     ) -> Option<Follow> {
+        self.hear(flavor, session, params);
         let updates = parse(params);
         let state = updates
             .iter()
@@ -77,10 +79,17 @@ impl State {
             .any(|known| known.as_deref() == Some(session));
         let at = now.epoch_millis();
         let works = flavor.works_after_prompt();
+        let wakes = flavor.wakes_after_turn();
         let kind = params
             .get("update")
             .and_then(|it| it["sessionUpdate"].as_str());
         self.watch_update(session, kind, at);
+        if matches!(kind, Some("terminal_update" | "terminal_output_chunk")) {
+            if let Some(update) = object(params.get("update")) {
+                self.terminal(flavor, session, update, out, now);
+            }
+            return None;
+        }
         if self
             .turn
             .as_ref()
@@ -130,6 +139,13 @@ impl State {
             }
             return None;
         }
+        if self.work.follows
+            && !self.background.stopped
+            && self.active.as_deref() == Some(session)
+            && let Some(follow) = self.follow_work(params, &updates, out, now)
+        {
+            return follow;
+        }
         let mut updates = updates;
         if self.has_released() {
             let (rest, ended) = self.released_update(flavor, session, updates, out, now);
@@ -140,7 +156,7 @@ impl State {
             updates = rest;
         }
         if self.turn.is_none() {
-            if works
+            if wakes
                 && !self.restart
                 && !self.background.stopped
                 && self.loading.is_none()
@@ -186,6 +202,17 @@ impl State {
         now: Timestamp,
         random: &dyn Random,
     ) -> bool {
+        // A piece of a call is the call with that much more.
+        let update = match update {
+            Update::Content { id, content } => {
+                let known = self.turn.as_ref().and_then(|turn| turn.tools.get(&id));
+                match chunks::appended(known, &id, &content) {
+                    Some(call) => Update::ToolCall(Box::new(call)),
+                    None => return false,
+                }
+            }
+            update => update,
+        };
         let changed = self.with_turn(out, now, |state, turn, emit| match update {
             Update::Text { message_id, text } => {
                 turn.append_text(emit, Kind::Assistant, &text, message_id.as_deref());
@@ -200,11 +227,7 @@ impl State {
                 message_id,
                 text,
             } => {
-                let version = state.runtime.as_ref().map(|it| it.initialized());
-                let hidden = flavor.follows_work_state()
-                    && version.is_some_and(|it| it["protocolVersion"] == 2);
                 let kind = match speaker {
-                    Speaker::User(_) if hidden => return false,
                     Speaker::User(content) if turn.is_echo(&message_id, &content) => return false,
                     Speaker::User(_) => Kind::User,
                     Speaker::Agent => Kind::Assistant,
@@ -214,6 +237,7 @@ impl State {
                 false
             }
             Update::ToolCall(call) => {
+                state.work.terminals.link(session, &call);
                 let mut usage = state.usage.remove(session);
                 let compacted = call.id.starts_with("acp-compaction:")
                     && call.status == Some(CallStatus::Completed);
@@ -230,8 +254,7 @@ impl State {
                     .usage
                     .extend(usage.map(|usage| (session.to_owned(), usage)));
                 if compacted {
-                    // A summary does not hold the instructions.
-                    state.told.remove(session);
+                    state.forget_told(session);
                 }
                 // Whether the call may have started, ended or woken a subagent
                 // (`toolMayChangeOutlivingSubagents`). One that is shown as a
@@ -306,6 +329,7 @@ impl State {
                 false
             }
             Update::ModeChanged(_)
+            | Update::Content { .. }
             | Update::ConfigOptions(_)
             | Update::Commands(_)
             | Update::Usage(_)

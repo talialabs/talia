@@ -276,6 +276,8 @@ fn strings(value: &Value) -> Vec<String> {
         .collect()
 }
 
+// Linux's setup, which starts programs with `setsid`; a Mac has nothing to set up.
+#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn says_and_runs_what_upstream_does_once_agreed() {
     let cases = cases();
@@ -333,6 +335,8 @@ async fn says_and_runs_what_upstream_does_once_agreed() {
     }
 }
 
+// Linux's setup, which starts programs with `setsid`; a Mac has nothing to set up.
+#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn nothing_changes_without_a_yes() {
     let changes = |ran: &Ran| {
@@ -368,6 +372,8 @@ async fn nothing_changes_without_a_yes() {
     assert!(ran.asked[1].contains(&format!("{install} fontconfig ")));
 }
 
+// Linux's setup, which starts programs with `setsid`; a Mac has nothing to set up.
+#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn t3_codes_profile_is_loaded_rather_than_a_second_one() {
     let machine = Machine::new(&case("root writes and loads"));
@@ -463,6 +469,8 @@ fn the_first_part_that_is_not_roots_names_the_user() {
 
 /// The browser lies where its owner can write: root runs it as that owner, in
 /// a session of its own.
+// Linux's setup, which starts programs with `setsid`; a Mac has nothing to set up.
+#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn root_runs_the_browser_as_its_owner() {
     let uid = rustix::process::getuid().as_raw();
@@ -546,6 +554,8 @@ async fn a_check_that_cannot_be_made_is_not_a_ready_host() {
     assert!(ran.failure.is_some());
 }
 
+// Linux's setup, which starts programs with `setsid`; a Mac has nothing to set up.
+#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn a_profile_that_was_half_written_is_written_anew() {
     let half = &PROFILE_TEXT[..PROFILE_TEXT.len() / 2];

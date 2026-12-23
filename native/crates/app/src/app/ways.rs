@@ -129,6 +129,22 @@ impl Main {
         }
     }
 
+    /// The same for a file that was not there yet when the message was sent off.
+    pub(super) fn held_gets_file(&mut self, thread: &str, tag: u64) {
+        for held in &mut self.ways.held {
+            if held.thread == thread {
+                held.message.files.push(tag);
+            }
+        }
+    }
+
+    /// Something of the thread's message is not in it yet: a picture that is made ready, or
+    /// another server's thread that is being read.
+    #[must_use]
+    pub fn is_awaited(&self, thread: &str) -> bool {
+        self.pictures_coming(thread) + self.files_coming(thread) > 0
+    }
+
     pub(super) fn cancel_held(&mut self, thread: &str) {
         self.ways.held.retain(|held| held.thread != thread);
     }
@@ -186,7 +202,7 @@ impl Main {
         }
         let attached = self.attached_files().get(&thread);
         let state = match ways::files(attached.map_or(&[], Vec::as_slice)) {
-            Files::Up if self.pictures_coming(&thread) > 0 => Files::Going,
+            Files::Up if self.is_awaited(&thread) => Files::Going,
             state => state,
         };
         match state {
@@ -452,7 +468,7 @@ impl Main {
         if text.trim().is_empty()
             && self.pictures().is_empty()
             && self.files().is_empty()
-            && self.pictures_coming(&thread) == 0
+            && !self.is_awaited(&thread)
         {
             match self.stashed() {
                 [only] => {
@@ -470,7 +486,7 @@ impl Main {
             return true;
         }
         let state = match ways::files(self.files()) {
-            Files::Up if self.pictures_coming(&thread) > 0 => Files::Going,
+            Files::Up if self.is_awaited(&thread) => Files::Going,
             state => state,
         };
         match state {

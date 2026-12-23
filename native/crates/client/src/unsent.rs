@@ -143,7 +143,7 @@ fn file_name(thread: &str) -> String {
 }
 
 /// The folder of one server's drafts. What else is kept for the server is beside it.
-fn server_folder(store: &Store, server: &str) -> PathBuf {
+pub(crate) fn server_folder(store: &Store, server: &str) -> PathBuf {
     // The id comes from the server: only a plain one is a folder's name as it is.
     let plain = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-';
     let name = if (1..=64).contains(&server.len()) && server.bytes().all(plain) {
@@ -165,6 +165,8 @@ impl Store {
             Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
             _ => {}
         }
+        // What waited for it goes with it.
+        let _ = std::fs::remove_file(folder.with_file_name("queued.json"));
         // The server's own folder goes too, unless something else is in it.
         if let Some(server) = folder.parent() {
             let _ = std::fs::remove_dir(server);

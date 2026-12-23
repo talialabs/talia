@@ -12,7 +12,7 @@ use crate::settings_scenes;
 
 fn config() -> Value {
     json!({
-        "environment": {"label": "workshop", "capabilities": {
+        "environment": {"environmentId": "environment-workshop", "label": "workshop", "capabilities": {
             "storageCleanup": true, "storageCleanupRun": true,
             "settledWorktreeCleanup": true, "worktreesDirectory": true,
             "otlpEndpointCheck": true,
@@ -80,6 +80,30 @@ fn open(app: &mut App) {
     if let Some(main) = app.main_mut() {
         main.toggle_advanced();
         main.toggle_last_run();
+    }
+}
+
+/// A database from before it shrank on its own, with three GiB that history cleanup freed.
+fn database_of(app: &mut App, dark: bool) {
+    page(app, dark, Page::Maintenance);
+    if let Some(main) = app.main_mut() {
+        main.set_may_maintain(true);
+        main.set_database_status(json!({
+            "databaseBytes": 8_589_934_592_u64, "reclaimableBytes": 3_221_225_472_u64,
+            "incrementalVacuumEnabled": false, "canReclaim": true,
+            "compactCommand": "sqlite3 '/srv/lighthouse-state/state.sqlite' 'PRAGMA auto_vacuum = INCREMENTAL; VACUUM'",
+        }));
+    }
+}
+
+fn database(app: &mut App) {
+    database_of(app, false);
+}
+
+fn database_ask(app: &mut App) {
+    database_of(app, true);
+    if let Some(main) = app.main_mut() {
+        main.ask_reclaim();
     }
 }
 
@@ -247,6 +271,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("settings-maintenance-ask", ask),
     ("settings-maintenance-ask-dark", ask_dark),
     ("settings-maintenance-background", background),
+    ("settings-maintenance-database", database),
+    ("settings-maintenance-database-ask", database_ask),
     ("settings-diagnostics", diagnostics),
     ("settings-diagnostics-dark", diagnostics_dark),
     ("settings-diagnostics-stop", stopping),

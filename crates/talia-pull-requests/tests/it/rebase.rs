@@ -183,7 +183,7 @@ case " $* " in
   done ;;
 *' --write-tree '* | *' --remerge-diff '*) [ "$mode" != old ] || exit 129 ;;
 *' checkout '*)
-  stat -c %a "$2" >> "$at/folders"
+  {{ stat -c %a "$2" 2>/dev/null || stat -f %Lp "$2"; }} >> "$at/folders"
   echo "$GIT_LFS_SKIP_SMUDGE $(git -C "$2" config core.fsmonitor)" >> "$at/checked-out" ;;
 esac
 case " $* " in

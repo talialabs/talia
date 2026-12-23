@@ -162,6 +162,13 @@ pub async fn terminate(process: &PtyProcess, clock: &Arc<dyn Clock>, grace: Dura
     if left.is_empty() {
         return;
     }
+    // A Mac does not say which of them asked to outlive the terminal. So they
+    // only get what closing a terminal sends, which `nohup` ignores.
+    if cfg!(target_os = "macos") {
+        signal_all(left.keys().copied(), Signal::HUP);
+        signal_all(left.keys().copied(), Signal::CONT);
+        return;
+    }
     for signal in [Signal::HUP, Signal::TERM, Signal::CONT] {
         signal_all(left.keys().copied(), signal);
     }

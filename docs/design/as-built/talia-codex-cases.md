@@ -164,9 +164,18 @@ values upstream's own code wrote. A scenario is one of `parity/scenarios/`.
 | 2257 | an MCP server is signed in to only when it is not connected | same (`it/sign_in.rs`, scenario 32) |
 | 2308 | servers that do not start (2) | same (settings.rs) |
 
-## Not now (the order of 2026-12-22): audio and MCP apps
+## Audio
 
-2859, 2931, 2964, 2989, 3044, 3090 (audio), 5796, 5842 (MCP apps): **missing**.
+| # | Case | Verdict |
+|---|---|---|
+| 2859 | which of a WAV and a second file are heard (6) | same (`src/audio_tests.rs`, oracle `audio.json`) |
+| 2931, 2964 | the box sizes of an M4A | same (oracle `audio.json`) |
+| 2989, 3090 | the decoded budget | same (`src/audio_tests.rs`) |
+| 3044 | the data URL limit | same (`src/audio_tests.rs`) |
+
+## Not now (the order of 2026-12-22): MCP apps
+
+5796, 5842: **missing**.
 
 ## `CodexProvider.test.ts`
 

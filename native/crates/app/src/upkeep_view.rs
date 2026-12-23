@@ -18,6 +18,7 @@ use crate::settings_page::{Pick, card, heading, pick, setting, switch};
 use crate::tools_view::managed;
 
 mod background;
+mod database;
 mod diagnostics;
 mod providers;
 
@@ -73,6 +74,7 @@ pub(crate) fn maintenance(look: &Look, app: &App, main: &Main, layer: &mut Vec<E
     if !main.can_clean("storageCleanup") {
         return page
             .child(worktrees)
+            .children(database::offer(look, main, layer))
             .child(updates(look, main))
             .child(background::rows(look, main, layer))
             .child(to_diagnostics(look, main));
@@ -95,6 +97,9 @@ pub(crate) fn maintenance(look: &Look, app: &App, main: &Main, layer: &mut Vec<E
             artifacts,
         ))
         .children(run)
+        // Machines report their databases after the page is drawn, so the offer is last of its
+        // part and pushes nothing of it down.
+        .children(database::offer(look, main, layer))
         .child(updates(look, main))
         .child(background::rows(look, main, layer))
         .child(to_diagnostics(look, main))

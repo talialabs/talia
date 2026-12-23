@@ -106,8 +106,16 @@ impl Feature for CmdMessage {
     }
 
     fn register(&self, app: &mut Registry) {
-        app.slot::<EnvironmentCapabilities>()
-            .announce(&["freshContext"]);
+        app.slot::<EnvironmentCapabilities>().announce(&[
+            "freshContext",
+            // A message's context records are kept and told to the agent.
+            "inlineMessageContext",
+            // A client that sees this reads no thread before it sends: how a
+            // message joins a running turn (`deliveryIntent`), whether a new
+            // model is another provider, and whether a checkpoint can be gone
+            // back to are decided here.
+            "serverResolvedCommandContext",
+        ]);
         let services = Services {
             adapters: app.wants::<dyn AdapterCatalog>(),
             policy: app.wants::<dyn PolicyResolver>(),

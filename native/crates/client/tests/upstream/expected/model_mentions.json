@@ -1,0 +1,652 @@
+{
+ "providers": [
+  {
+   "instanceId": "claudeAgent",
+   "driver": "claudeAgent",
+   "displayName": "Claude",
+   "models": [
+    {
+     "slug": "claude-opus-5-5",
+     "name": "Claude Opus 5.5",
+     "shortName": "Opus 5.5"
+    },
+    {
+     "slug": "claude-sonnet-5-5",
+     "name": "Claude Sonnet 5.5",
+     "shortName": "Sonnet 5.5"
+    },
+    {
+     "slug": "claude-haiku-5-5",
+     "name": "Claude Haiku 5.5",
+     "shortName": "Haiku 5.5"
+    },
+    {
+     "slug": "claude-opus-4-1",
+     "name": "Claude Opus 4.1",
+     "shortName": "Opus 4.1",
+     "isLegacy": true
+    }
+   ]
+  },
+  {
+   "instanceId": "claude_work",
+   "driver": "claudeAgent",
+   "displayName": "Claude Work",
+   "models": [
+    {
+     "slug": "claude-sonnet-5-5",
+     "name": "Claude Sonnet 5.5",
+     "shortName": "Sonnet 5.5"
+    }
+   ]
+  },
+  {
+   "instanceId": "routed",
+   "driver": "opencode",
+   "displayName": "Router",
+   "models": [
+    {
+     "slug": "anthropic/claude-opus",
+     "name": "Anthropic: Opus",
+     "shortName": "Opus",
+     "subProvider": "Anthropic"
+    },
+    {
+     "slug": "google/gemini-3-pro",
+     "name": "Gemini 3 Pro",
+     "shortName": "3 Pro",
+     "subProvider": "Google"
+    },
+    {
+     "slug": "ollama/eclair",
+     "name": "Éclair mini",
+     "shortName": "Éclair",
+     "subProvider": "Ollama (local)"
+    },
+    {
+     "slug": "openai/gpt-6",
+     "name": "GPT-6 [1m]",
+     "shortName": "6"
+    }
+   ]
+  },
+  {
+   "instanceId": "many",
+   "driver": "opencode",
+   "displayName": "Many",
+   "models": [
+    {
+     "slug": "many/m0",
+     "name": "Lantern 0",
+     "shortName": "L0"
+    },
+    {
+     "slug": "many/m1",
+     "name": "Lantern 1",
+     "shortName": "L1"
+    },
+    {
+     "slug": "many/m2",
+     "name": "Lantern 2",
+     "shortName": "L2"
+    },
+    {
+     "slug": "many/m3",
+     "name": "Lantern 3",
+     "shortName": "L3"
+    },
+    {
+     "slug": "many/m4",
+     "name": "Lantern 4",
+     "shortName": "L4"
+    },
+    {
+     "slug": "many/m5",
+     "name": "Lantern 5",
+     "shortName": "L5"
+    },
+    {
+     "slug": "many/m6",
+     "name": "Lantern 6",
+     "shortName": "L6"
+    },
+    {
+     "slug": "many/m7",
+     "name": "Lantern 7",
+     "shortName": "L7"
+    },
+    {
+     "slug": "many/m8",
+     "name": "Lantern 8",
+     "shortName": "L8"
+    },
+    {
+     "slug": "many/m9",
+     "name": "Lantern 9",
+     "shortName": "L9"
+    },
+    {
+     "slug": "many/m10",
+     "name": "Lantern 10",
+     "shortName": "L10"
+    }
+   ]
+  },
+  {
+   "instanceId": "off",
+   "driver": "opencode",
+   "displayName": "Switched off",
+   "off": true,
+   "models": [
+    {
+     "slug": "off/opus",
+     "name": "Opus hidden away",
+     "shortName": "Off"
+    }
+   ]
+  }
+ ],
+ "queries": [
+  {
+   "query": "",
+   "found": []
+  },
+  {
+   "query": "o",
+   "found": []
+  },
+  {
+   "query": "op",
+   "found": [
+    {
+     "mention": "model:claudeAgent/claude-opus-5-5",
+     "label": "Claude Opus 5.5",
+     "description": "Claude"
+    },
+    {
+     "mention": "model:routed/anthropic/claude-opus",
+     "label": "Opus",
+     "description": "Anthropic"
+    },
+    {
+     "mention": "model:routed/google/gemini-3-pro",
+     "label": "Gemini 3 Pro",
+     "description": "Google"
+    },
+    {
+     "mention": "model:routed/ollama/eclair",
+     "label": "Éclair mini",
+     "description": "Ollama (local)"
+    },
+    {
+     "mention": "model:routed/openai/gpt-6",
+     "label": "GPT-6 [1m]",
+     "description": "Router"
+    },
+    {
+     "mention": "model:many/many/m0",
+     "label": "Lantern 0",
+     "description": "Many"
+    },
+    {
+     "mention": "model:many/many/m1",
+     "label": "Lantern 1",
+     "description": "Many"
+    },
+    {
+     "mention": "model:many/many/m2",
+     "label": "Lantern 2",
+     "description": "Many"
+    }
+   ]
+  },
+  {
+   "query": "opu",
+   "found": [
+    {
+     "mention": "model:claudeAgent/claude-opus-5-5",
+     "label": "Claude Opus 5.5",
+     "description": "Claude"
+    },
+    {
+     "mention": "model:routed/anthropic/claude-opus",
+     "label": "Opus",
+     "description": "Anthropic"
+    }
+   ]
+  },
+  {
+   "query": "opus",
+   "found": [
+    {
+     "mention": "model:routed/anthropic/claude-opus",
+     "label": "Opus",
+     "description": "Anthropic"
+    },
+    {
+     "mention": "model:claudeAgent/claude-opus-5-5",
+     "label": "Claude Opus 5.5",
+     "description": "Claude"
+    }
+   ]
+  },
+  {
+   "query": "OPUS",
+   "found": [
+    {
+     "mention": "model:routed/anthropic/claude-opus",
+     "label": "Opus",
+     "description": "Anthropic"
+    },
+    {
+     "mention": "model:claudeAgent/claude-opus-5-5",
+     "label": "Claude Opus 5.5",
+     "description": "Claude"
+    }
+   ]
+  },
+  {
+   "query": "opus 5",
+   "found": [
+    {
+     "mention": "model:claudeAgent/claude-opus-5-5",
+     "label": "Claude Opus 5.5",
+     "description": "Claude"
+    }
+   ]
+  },
+  {
+   "query": "opus:5",
+   "found": [
+    {
+     "mention": "model:claudeAgent/claude-opus-5-5",
+     "label": "Claude Opus 5.5",
+     "description": "Claude"
+    }
+   ]
+  },
+  {
+   "query": "claude/opus",
+   "found": [
+    {
+     "mention": "model:claudeAgent/claude-opus-5-5",
+     "label": "Claude Opus 5.5",
+     "description": "Claude"
+    },
+    {
+     "mention": "model:routed/anthropic/claude-opus",
+     "label": "Opus",
+     "description": "Anthropic"
+    }
+   ]
+  },
+  {
+   "query": "claude-opus",
+   "found": [
+    {
+     "mention": "model:claudeAgent/claude-opus-5-5",
+     "label": "Claude Opus 5.5",
+     "description": "Claude"
+    },
+    {
+     "mention": "model:routed/anthropic/claude-opus",
+     "label": "Opus",
+     "description": "Anthropic"
+    }
+   ]
+  },
+  {
+   "query": "gpt-6",
+   "found": [
+    {
+     "mention": "model:routed/openai/gpt-6",
+     "label": "GPT-6 [1m]",
+     "description": "Router"
+    }
+   ]
+  },
+  {
+   "query": "gpt:6",
+   "found": [
+    {
+     "mention": "model:routed/openai/gpt-6",
+     "label": "GPT-6 [1m]",
+     "description": "Router"
+    }
+   ]
+  },
+  {
+   "query": "6",
+   "found": []
+  },
+  {
+   "query": "1m",
+   "found": [
+    {
+     "mention": "model:routed/openai/gpt-6",
+     "label": "GPT-6 [1m]",
+     "description": "Router"
+    }
+   ]
+  },
+  {
+   "query": "[1",
+   "found": [
+    {
+     "mention": "model:routed/openai/gpt-6",
+     "label": "GPT-6 [1m]",
+     "description": "Router"
+    }
+   ]
+  },
+  {
+   "query": "son",
+   "found": [
+    {
+     "mention": "model:claudeAgent/claude-sonnet-5-5",
+     "label": "Claude Sonnet 5.5",
+     "description": "Claude"
+    },
+    {
+     "mention": "model:claude_work/claude-sonnet-5-5",
+     "label": "Claude Sonnet 5.5",
+     "description": "Claude Work"
+    }
+   ]
+  },
+  {
+   "query": "sonnet work",
+   "found": [
+    {
+     "mention": "model:claude_work/claude-sonnet-5-5",
+     "label": "Claude Sonnet 5.5",
+     "description": "Claude Work"
+    }
+   ]
+  },
+  {
+   "query": "work",
+   "found": [
+    {
+     "mention": "model:claude_work/claude-sonnet-5-5",
+     "label": "Claude Sonnet 5.5",
+     "description": "Claude Work"
+    }
+   ]
+  },
+  {
+   "query": "router",
+   "found": [
+    {
+     "mention": "model:routed/anthropic/claude-opus",
+     "label": "Opus",
+     "description": "Anthropic"
+    },
+    {
+     "mention": "model:routed/google/gemini-3-pro",
+     "label": "Gemini 3 Pro",
+     "description": "Google"
+    },
+    {
+     "mention": "model:routed/ollama/eclair",
+     "label": "Éclair mini",
+     "description": "Ollama (local)"
+    },
+    {
+     "mention": "model:routed/openai/gpt-6",
+     "label": "GPT-6 [1m]",
+     "description": "Router"
+    }
+   ]
+  },
+  {
+   "query": "anthropic",
+   "found": [
+    {
+     "mention": "model:routed/anthropic/claude-opus",
+     "label": "Opus",
+     "description": "Anthropic"
+    }
+   ]
+  },
+  {
+   "query": "google pro",
+   "found": [
+    {
+     "mention": "model:routed/google/gemini-3-pro",
+     "label": "Gemini 3 Pro",
+     "description": "Google"
+    }
+   ]
+  },
+  {
+   "query": "gem",
+   "found": [
+    {
+     "mention": "model:routed/google/gemini-3-pro",
+     "label": "Gemini 3 Pro",
+     "description": "Google"
+    }
+   ]
+  },
+  {
+   "query": "éclair",
+   "found": [
+    {
+     "mention": "model:routed/ollama/eclair",
+     "label": "Éclair mini",
+     "description": "Ollama (local)"
+    }
+   ]
+  },
+  {
+   "query": "éclair",
+   "found": [
+    {
+     "mention": "model:routed/ollama/eclair",
+     "label": "Éclair mini",
+     "description": "Ollama (local)"
+    }
+   ]
+  },
+  {
+   "query": "local",
+   "found": [
+    {
+     "mention": "model:routed/ollama/eclair",
+     "label": "Éclair mini",
+     "description": "Ollama (local)"
+    }
+   ]
+  },
+  {
+   "query": "lantern",
+   "found": [
+    {
+     "mention": "model:many/many/m0",
+     "label": "Lantern 0",
+     "description": "Many"
+    },
+    {
+     "mention": "model:many/many/m1",
+     "label": "Lantern 1",
+     "description": "Many"
+    },
+    {
+     "mention": "model:many/many/m2",
+     "label": "Lantern 2",
+     "description": "Many"
+    },
+    {
+     "mention": "model:many/many/m3",
+     "label": "Lantern 3",
+     "description": "Many"
+    },
+    {
+     "mention": "model:many/many/m4",
+     "label": "Lantern 4",
+     "description": "Many"
+    },
+    {
+     "mention": "model:many/many/m5",
+     "label": "Lantern 5",
+     "description": "Many"
+    },
+    {
+     "mention": "model:many/many/m6",
+     "label": "Lantern 6",
+     "description": "Many"
+    },
+    {
+     "mention": "model:many/many/m7",
+     "label": "Lantern 7",
+     "description": "Many"
+    }
+   ]
+  },
+  {
+   "query": "lan 1",
+   "found": [
+    {
+     "mention": "model:many/many/m1",
+     "label": "Lantern 1",
+     "description": "Many"
+    },
+    {
+     "mention": "model:many/many/m10",
+     "label": "Lantern 10",
+     "description": "Many"
+    }
+   ]
+  },
+  {
+   "query": "-",
+   "found": []
+  },
+  {
+   "query": "--x",
+   "found": []
+  },
+  {
+   "query": "a-",
+   "found": []
+  },
+  {
+   "query": "snt",
+   "found": []
+  },
+  {
+   "query": "laude",
+   "found": []
+  },
+  {
+   "query": "opencode",
+   "found": [
+    {
+     "mention": "model:routed/anthropic/claude-opus",
+     "label": "Opus",
+     "description": "Anthropic"
+    },
+    {
+     "mention": "model:routed/google/gemini-3-pro",
+     "label": "Gemini 3 Pro",
+     "description": "Google"
+    },
+    {
+     "mention": "model:routed/ollama/eclair",
+     "label": "Éclair mini",
+     "description": "Ollama (local)"
+    },
+    {
+     "mention": "model:routed/openai/gpt-6",
+     "label": "GPT-6 [1m]",
+     "description": "Router"
+    },
+    {
+     "mention": "model:many/many/m0",
+     "label": "Lantern 0",
+     "description": "Many"
+    },
+    {
+     "mention": "model:many/many/m1",
+     "label": "Lantern 1",
+     "description": "Many"
+    },
+    {
+     "mention": "model:many/many/m2",
+     "label": "Lantern 2",
+     "description": "Many"
+    },
+    {
+     "mention": "model:many/many/m3",
+     "label": "Lantern 3",
+     "description": "Many"
+    }
+   ]
+  },
+  {
+   "query": "4.1",
+   "found": []
+  },
+  {
+   "query": "5-5",
+   "found": [
+    {
+     "mention": "model:claudeAgent/claude-opus-5-5",
+     "label": "Claude Opus 5.5",
+     "description": "Claude"
+    },
+    {
+     "mention": "model:claudeAgent/claude-sonnet-5-5",
+     "label": "Claude Sonnet 5.5",
+     "description": "Claude"
+    },
+    {
+     "mention": "model:claudeAgent/claude-haiku-5-5",
+     "label": "Claude Haiku 5.5",
+     "description": "Claude"
+    },
+    {
+     "mention": "model:claude_work/claude-sonnet-5-5",
+     "label": "Claude Sonnet 5.5",
+     "description": "Claude Work"
+    }
+   ]
+  },
+  {
+   "query": "haiku",
+   "found": [
+    {
+     "mention": "model:claudeAgent/claude-haiku-5-5",
+     "label": "Claude Haiku 5.5",
+     "description": "Claude"
+    }
+   ]
+  },
+  {
+   "query": "claudeagent",
+   "found": [
+    {
+     "mention": "model:claudeAgent/claude-opus-5-5",
+     "label": "Claude Opus 5.5",
+     "description": "Claude"
+    },
+    {
+     "mention": "model:claudeAgent/claude-sonnet-5-5",
+     "label": "Claude Sonnet 5.5",
+     "description": "Claude"
+    },
+    {
+     "mention": "model:claudeAgent/claude-haiku-5-5",
+     "label": "Claude Haiku 5.5",
+     "description": "Claude"
+    },
+    {
+     "mention": "model:claude_work/claude-sonnet-5-5",
+     "label": "Claude Sonnet 5.5",
+     "description": "Claude Work"
+    }
+   ]
+  }
+ ]
+}
