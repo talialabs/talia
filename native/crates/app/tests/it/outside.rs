@@ -8,17 +8,18 @@ use std::io::{Read as _, Write as _};
 use std::os::unix::net::UnixStream;
 use std::sync::mpsc;
 
-use rune::{Env, Runtime};
+use rune::{Env, Key, Runtime};
 use serde_json::Value;
 use talia_native::app::right::Surface;
 use talia_native::app::settings::Page;
 use talia_native::app::{App, Phase, Screen};
 use talia_native::{SIZE, host_with};
-use talia_native_client::Store;
+use talia_native_client::browser::stream::Seen;
 use talia_native_client::outside::control::{self, Address};
 use talia_native_client::preferences;
 use talia_native_client::starts::pull;
 use talia_native_client::time::Millis;
+use talia_native_client::{Event, Store};
 use talia_native_testing::{Home, PROJECT, Server, call};
 
 use crate::server::{now, until};
@@ -901,4 +902,137 @@ fn every_way_in_asks_before_it_takes_what_is_written_in_settings() {
         |runtime| matches!(&runtime.state.screen, Screen::Pairing(form) if form.link.text == pairing),
     );
     drop(server);
+}
+
+/// What is typed beside Settings is asked about too: another thread takes down the commit dialog,
+/// a card and the secret's dialog with the words in them.
+#[test]
+fn what_is_typed_in_a_thread_is_asked_about_before_another_is_shown() {
+    let type_in = |runtime: &mut Runtime<App>, field: Option<&str>| {
+        if let Some(field) = field {
+            let all = runtime.elements();
+            let path = { all.iter() }
+                .map(|one| one.path.clone())
+                .find(|path| path.contains(field))
+                .unwrap_or_else(|| panic!("no field {field}"));
+            drop(all);
+            runtime.click(&path);
+        }
+        runtime.key(Key::Text("Horn".to_owned()).into());
+        settle(runtime);
+    };
+    let shown = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("the main screen");
+        main.thread_id().expect("a thread").to_owned()
+    };
+    // A press on the notification of another thread.
+    let press_notification = |runtime: &mut Runtime<App>| {
+        let main = runtime.state.main().expect("the main screen");
+        let current = main.thread_id();
+        let mut threads = main.view.shell.threads.iter();
+        let other = threads.find(|row| Some(row.id.as_str()) != current);
+        let other = other.expect("another thread").id.clone();
+        runtime.update(|app, _| app.main_mut().expect("the main screen").open_told(&other));
+        settle(runtime);
+        other
+    };
+    let asked_then_left = |runtime: &mut Runtime<App>, place: &str| {
+        let before = shown(runtime);
+        let other = press_notification(runtime);
+        let title = format!("Leave {place} to open a thread?");
+        assert!(says(runtime, &title), "{title}: {:?}", alerts(runtime));
+        assert_eq!(shown(runtime), before, "nothing moved: {place}");
+        answer(runtime);
+        assert_eq!(shown(runtime), other, "{place}");
+    };
+
+    // The message of a commit.
+    let mut runtime = crate::scene_timed("commit", standing);
+    type_in(&mut runtime, Some("commit-message"));
+    let message = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("the main screen");
+        let dialog = main.commits.dialog.as_ref();
+        dialog.map(|dialog| dialog.message.text.clone())
+    };
+    let before = shown(&runtime);
+    press_notification(&mut runtime);
+    assert!(
+        says(&runtime, "Leave the commit dialog to open a thread?"),
+        "{:?}",
+        alerts(&runtime)
+    );
+    assert_eq!(shown(&runtime), before);
+    assert_eq!(
+        message(&runtime).as_deref(),
+        Some("Horn"),
+        "the words stand"
+    );
+    answer(&mut runtime);
+    assert_ne!(shown(&runtime), before);
+    assert_eq!(message(&runtime), None, "the dialog went with the yes");
+
+    // With nothing typed there is nothing to ask.
+    let mut runtime = crate::scene_timed("commit", standing);
+    let other = press_notification(&mut runtime);
+    assert_eq!(shown(&runtime), other);
+
+    // A card that asks for a secret.
+    let mut runtime = crate::scene_timed("secret", standing);
+    type_in(&mut runtime, Some("/secret/fields/field-0/"));
+    asked_then_left(&mut runtime, "the secret request");
+
+    // "Add environment" of a card, with its code.
+    let mut runtime = crate::scene_timed("link-dialog", standing);
+    type_in(&mut runtime, Some("/code"));
+    asked_then_left(&mut runtime, "the environment dialog");
+
+    // "Add a secret", with a value in it.
+    let mut runtime = crate::scene_timed("add-secret", standing);
+    asked_then_left(&mut runtime, "the new secret");
+
+    // The name a page's sign-in asks for.
+    let mut runtime = crate::scene_timed("browser-sign-in", standing);
+    type_in(&mut runtime, Some("browser-username:who"));
+    asked_then_left(&mut runtime, "the page's sign-in");
+
+    // The answer to a page's prompt.
+    let mut runtime = crate::scene_timed("browser-sign-in", standing);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let prompt = serde_json::json!({
+            "type": "control", "controller": "you", "canOperate": true,
+            "dialog": {"type": "prompt", "message": "Name the lamp", "defaultValue": ""},
+        });
+        // Only the number of the watched socket is heard.
+        for number in 0..200 {
+            let seen = Seen::Said(prompt.clone());
+            main.heard(Event::Seen { number, seen });
+        }
+    });
+    settle(&mut runtime);
+    type_in(&mut runtime, Some("browser-dialog-answer"));
+    asked_then_left(&mut runtime, "the page's question");
+
+    // The id of a model that is being added in Settings.
+    let mut runtime = crate::scene_timed("providers-models", standing);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.start_adding_model();
+    });
+    settle(&mut runtime);
+    let adding = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("the main screen");
+        main.provider_editor()
+            .is_some_and(|one| one.models.adding.is_some())
+    };
+    assert!(adding(&runtime));
+    press_notification(&mut runtime);
+    assert!(
+        says(&runtime, "Leave Settings to open a thread?"),
+        "{:?}",
+        alerts(&runtime)
+    );
+    assert!(adding(&runtime), "the field stands");
+    answer(&mut runtime);
+    assert!(!adding(&runtime));
 }
