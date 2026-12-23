@@ -5,10 +5,11 @@ use std::collections::HashMap;
 
 use rune::TextEdit;
 use serde_json::{Value, json};
+use talia_native_client::send::Outgoing;
 use talia_native_client::thread::{Kind, ThreadFold, ThreadView};
 use talia_native_client::timeline::{Row, rows};
 use talia_native_client::wire::ThreadItem;
-use talia_native_client::{Action, Follow, News, Outgoing};
+use talia_native_client::{Action, Follow, News};
 
 use crate::app::right::Surface;
 use crate::app::{Aside, Main};

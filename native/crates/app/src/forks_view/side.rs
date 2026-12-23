@@ -1,7 +1,7 @@
 //! Side chats: the card's list of those the open thread has, and one of them in the right panel
 //! with its own field (`SideThreadPane`).
 
-use rune::{Color, El, ScrollSpec, Shadow, Tx, col, el, icon, memo, row, text};
+use rune::{Color, El, GrowthSpec, ScrollSpec, Shadow, Tx, col, el, icon, memo, row, text};
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::timeline::Row;
@@ -118,7 +118,7 @@ pub fn pane(app: &App, main: &Main, dark: bool, thread: &str) -> El {
     let read = if let Some(problem) = chat.problem() {
         hint(look, problem)
     } else {
-        conversation(app, main, dark, chat, thread)
+        conversation(main, dark, chat, thread)
     };
     frame.child(read).child(field(look, main, chat, thread))
 }
@@ -132,7 +132,7 @@ fn hint(look: &Look, words: &str) -> El {
         .child(text(words).font(SMALL).color(look.muted).wrap())
 }
 
-fn conversation(app: &App, main: &Main, dark: bool, chat: &Chat, thread: &str) -> El {
+fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str) -> El {
     let (of_key, of_row, of_height) = (thread.to_owned(), thread.to_owned(), thread.to_owned());
     let revision = main.side_revision();
     let rows = col()
@@ -143,6 +143,7 @@ fn conversation(app: &App, main: &Main, dark: bool, chat: &Chat, thread: &str) -
         .px(16.0)
         .pb(16.0)
         .selection_group(true)
+        .growth(GrowthSpec::default())
         .virtual_rows(
             chat.rows.len(),
             80.0,
@@ -198,7 +199,7 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
     let (edited, sent) = (thread.to_owned(), thread.to_owned());
     let input = TextArea::new(&chat.field)
         .label("Side chat message")
-        .placeholder("Ask on the side")
+        .placeholder("Message")
         .plain()
         .width(None)
         .auto_grow(1, 8)
