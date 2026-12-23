@@ -196,7 +196,7 @@ impl Main {
         let item = item.to_owned();
         // Never sent twice: a lost answer is told as such, not as a refusal.
         self.call(
-            Call::change(secret::METHOD, payload),
+            Call::change(secret::METHOD, payload).secret(),
             move |main, answer| {
                 main.secret_answered(&item, answer);
             },

@@ -19,9 +19,6 @@ pub const NOT_CONNECTED: &str = "Not connected.";
 
 const DISPATCH: &str = "orchestration.dispatchCommand";
 
-/// Methods whose payload holds what a person typed and nothing may write down.
-const UNPRINTED: &[&str] = &[crate::secret::METHOD];
-
 impl Refusal {
     /// There was no connection: nothing was sent, so nothing was done. [`NOT_REACHED`] alone also
     /// means that it may have been.
@@ -39,17 +36,20 @@ pub struct Call {
     /// Sent again when the connection broke before the answer.
     pub(super) again: bool,
     pub(super) timeout: Duration,
+    /// Its payload holds a secret and is not written out.
+    secret: bool,
 }
 
 impl fmt::Debug for Call {
-    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let mut call = out.debug_struct("Call");
-        call.field("method", &self.method);
-        match UNPRINTED.contains(&self.method) {
-            true => call.field("payload", &"[redacted]"),
-            false => call.field("payload", &self.payload),
-        };
-        call.field("again", &self.again).finish_non_exhaustive()
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut shown = f.debug_struct("Call");
+        shown.field("method", &self.method);
+        if self.secret {
+            shown.field("payload", &"[redacted]");
+        } else {
+            shown.field("payload", &self.payload);
+        }
+        shown.finish_non_exhaustive()
     }
 }
 
@@ -62,6 +62,7 @@ impl Call {
             payload,
             again: true,
             timeout: COMMAND_TIMEOUT,
+            secret: false,
         }
     }
 
@@ -83,6 +84,13 @@ impl Call {
             payload["commandId"] = json!(null);
         }
         Self::read(DISPATCH, payload)
+    }
+
+    /// Keeps the payload out of `Debug`.
+    #[must_use]
+    pub fn secret(mut self) -> Self {
+        self.secret = true;
+        self
     }
 
     /// Whether it is sent again after a broken connection.
