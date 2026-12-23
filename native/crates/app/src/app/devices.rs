@@ -13,7 +13,9 @@ use rune::Pixels;
 use talia_native_client::Refusal;
 use talia_native_client::browser::stream::{REFUSED, Seen};
 use talia_native_client::client::Action;
-use talia_native_client::devices::input::{self, Button, Key, Protocol, Screen as Config, Touch};
+use talia_native_client::devices::input::{
+    self, Button, Held, Key, Protocol, Screen as Config, Touch,
+};
 use talia_native_client::devices::screen::{AWAY, BACK, Draw, Paint, SAVE, Screen as Watched};
 use talia_native_client::devices::{self, Configure, Device, HostKind, Platform, Service, Target};
 use talia_native_client::time::Millis;
@@ -649,11 +651,11 @@ impl Main {
     }
 
     /// A key for the device. False when it takes none now.
-    pub fn device_key(&mut self, key: &Key) -> bool {
+    pub fn device_key(&mut self, key: &Key, code: Option<&str>, held: Held) -> bool {
         let Some(live) = self.device.live.as_ref().filter(|live| live.input) else {
             return false;
         };
-        let messages = input::key(live.protocol, key);
+        let messages = input::key(live.protocol, key, code, held);
         let heard = !messages.is_empty();
         self.send_device(messages);
         heard
