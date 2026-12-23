@@ -1,7 +1,8 @@
 //! The General and Chat settings of this device: time format, shown usage, the question before
 //! archiving, image resizing, opening at the last message and tool calls in the chat.
 
-use std::sync::Arc;
+use std::sync::mpsc::{Sender, channel};
+use std::sync::{Arc, Mutex};
 
 use rune::{Env, Runtime};
 use serde_json::{Value, json};
@@ -290,6 +291,22 @@ pub(crate) fn attach_beside(runtime: &mut Runtime<App>, file: &std::path::Path) 
     });
 }
 
+/// Holds the making of pictures beside the window until what is returned is dropped, so that a
+/// test can look at what is shown while one is on its way. Before the first picture.
+#[must_use]
+pub(crate) fn hold_pictures(runtime: &mut Runtime<App>) -> Sender<()> {
+    let (open, opened) = channel::<()>();
+    let opened = Mutex::new(opened);
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("main");
+        main.set_picture_gate(Arc::new(move || {
+            // Nothing is ever sent: this returns once the other end is gone.
+            let _ = opened.lock().expect("the gate").recv();
+        }));
+    });
+    open
+}
+
 /// Polls, as a woken window does, until no picture of the thread is on its way.
 pub(crate) fn wait_for_pictures(runtime: &mut Runtime<App>, thread: &str) {
     let start = std::time::Instant::now();
@@ -309,6 +326,7 @@ fn a_message_waits_for_its_picture_which_goes_to_its_own_thread() {
     let file = large_picture(home.path());
     let mut runtime = scene("tools");
     let thread = main_of(&runtime).thread_id().expect("open").to_owned();
+    let gate = hold_pictures(&mut runtime);
     attach_beside(&mut runtime, &file);
     assert_eq!(main_of(&runtime).pictures_coming(&thread), 1);
     assert!(main_of(&runtime).pictures().is_empty());
@@ -317,6 +335,7 @@ fn a_message_waits_for_its_picture_which_goes_to_its_own_thread() {
     runtime.click("send");
     assert_eq!(commands(&runtime), Vec::<String>::new());
     assert!(main_of(&runtime).sending_is_held());
+    drop(gate);
     wait_for_pictures(&mut runtime, &thread);
     let sent = actions(&runtime).iter().find_map(|action| match action {
         Action::Send { thread, message } => Some((thread.clone(), message.pictures.len())),
@@ -331,12 +350,14 @@ fn a_picture_added_after_the_press_does_not_leave_unseen() {
     let file = large_picture(home.path());
     let mut runtime = scene("tools");
     let thread = main_of(&runtime).thread_id().expect("open").to_owned();
+    let gate = hold_pictures(&mut runtime);
     attach_beside(&mut runtime, &file);
     runtime.click("message");
     enter(&mut runtime, "The chart.");
     runtime.click("send");
     assert!(main_of(&runtime).sending_is_held());
     attach_beside(&mut runtime, &file);
+    drop(gate);
     wait_for_pictures(&mut runtime, &thread);
     assert!(!main_of(&runtime).sending_is_held());
     let sent = actions(&runtime)
@@ -353,8 +374,10 @@ fn a_picture_arrives_in_its_thread_after_another_was_opened() {
     let file = large_picture(home.path());
     let mut runtime = scene("tools");
     let thread = main_of(&runtime).thread_id().expect("open").to_owned();
+    let gate = hold_pictures(&mut runtime);
     attach_beside(&mut runtime, &file);
     runtime.update(|app, _| app.main_mut().expect("main").open_thread("elsewhere"));
+    drop(gate);
     wait_for_pictures(&mut runtime, &thread);
     assert!(main_of(&runtime).pictures().is_empty());
     assert_eq!(main_of(&runtime).pictures_for(&thread).len(), 1);

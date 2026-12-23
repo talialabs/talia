@@ -25,6 +25,7 @@ import {
   upstreamModule,
   withDatabase,
 } from "../../talia-store/upstream/lib.mjs";
+import { folded } from "./folded.mjs";
 import { decodeEvent, scenarios } from "./scenarios.mjs";
 
 const here = NodePath.dirname(NodeURL.fileURLToPath(import.meta.url));
@@ -414,10 +415,14 @@ async function world(name, events, ask) {
       return { ...one, response: { ...response, body: number } };
     });
     NodeFS.mkdirSync(out, { recursive: true });
-    NodeFS.writeFileSync(
-      NodePath.join(out, `${name}.json`),
-      `${JSON.stringify({ now, signingKey: SIGNING_KEY, environmentId: ENVIRONMENT_ID, rows: condenseRows(rows), bodies, requests: written })}\n`,
-    );
+    const text = `${JSON.stringify({ now, signingKey: SIGNING_KEY, environmentId: ENVIRONMENT_ID, rows: condenseRows(rows), bodies, requests: written })}\n`;
+    // Folds need long runs, which repeat themselves: packed they are small.
+    if (name.startsWith("folded")) {
+      const packed = NodeZlib.gzipSync(text, { level: 9 });
+      NodeFS.writeFileSync(NodePath.join(out, `${name}.json.gz`), packed);
+    } else {
+      NodeFS.writeFileSync(NodePath.join(out, `${name}.json`), text);
+    }
     const statuses = requests.map((one) => one.response.status);
     const count = (status) => statuses.filter((other) => other === status).length;
     console.log(
@@ -440,7 +445,7 @@ const route = (threadId, rest = "") =>
 // What the web app asks the bounded route for (`boundedThreadSnapshotHttp.ts`).
 const WEB =
   "compactTurnItems=1&dedupeBodies=1&compactIds=1&compactItemBodies=1&pruneOffWindowMessages=1";
-// The same without its deferred-work flags, which talia does not build.
+// The same with its deferred-work flags.
 const WEB_DEFERRED = `${WEB}&deferWork=1&deferTurns=1`;
 
 /** Both snapshot routes, in the forms a client asks for. */
@@ -817,8 +822,8 @@ function marathon() {
 }
 
 /** One turn so long that the page around a jump ends inside it. No work in
- * it: upstream folds that away, which talia does not do. With `large`, a page
- * that long is too heavy to reach back to the target. */
+ * it: with `detach` upstream folds that away unasked, which talia does not do.
+ * With `large`, a page that long is too heavy to reach back to the target. */
 function grind(name, large) {
   const thread = builder(name);
   thread.run("Begin");
@@ -863,6 +868,141 @@ await world(
     }
   },
 );
+
+// ---- folded work ------------------------------------------------------------
+
+const WORK = "deferWork=1";
+const TURNS = "deferWork=1&deferTurns=1";
+
+/** Opens the folds among `rows`, each to its first row. */
+async function open(get, label, threadId, rows, flags = "") {
+  for (const { sourceItemId, item } of rows) {
+    if (item.deferredWork === undefined) continue;
+    const through = `&view=work&throughEntryId=${encodeURIComponent(sourceItemId)}`;
+    const name = `${label} opens ${sourceItemId}`;
+    await pages(get, name, threadId, item.deferredWork.cursor, `${through}${flags}`);
+  }
+}
+
+/** Everything a client asks of a thread that it lets the server fold: returns
+ * the rows it got. */
+async function unfold(get, label, threadId) {
+  const full = await visible(get, threadId);
+  const held = [];
+  for (const [mode, name] of [
+    [WORK, `${label} work`],
+    [TURNS, `${label} turns`],
+  ]) {
+    const plain = await get(`${name} bounded`, route(threadId, `/bounded?${mode}`));
+    await get(`${name} web gap`, route(threadId, `/bounded?${WEB}&historyGap=1&${mode}`));
+    const window = JSON.parse(plain.body);
+    const rows = [...window.projection.visibleTurnItems];
+    const flags = `&${mode}`;
+    let cursor = window.historyCursor;
+    for (let page = 1; cursor && page <= 12; page += 1) {
+      const rest = `/history?cursor=${cursor}${flags}`;
+      const answer = await get(`${name} page ${page}`, route(threadId, rest));
+      if (page === 1) await get(`${name} web page`, route(threadId, `${rest}${FLAGS}`));
+      const body = JSON.parse(answer.body);
+      rows.push(...body.items);
+      cursor = body.nextCursor;
+    }
+    await open(get, name, threadId, rows);
+    held.push(...rows.filter((row) => row.item.deferredWork !== undefined));
+    // From the end, where nothing is folded yet, and from inside the work.
+    if (full.rows.length === 0) continue;
+    for (const [where, place] of [
+      ["the end", full.rows.length - 1],
+      ["the middle", full.rows.length >> 1],
+      ["the third quarter", (full.rows.length * 3) >> 2],
+    ]) {
+      const from = before(full.sequence, full.rows[place]);
+      await pages(get, `${name} from ${where}`, threadId, from, flags, 2);
+    }
+  }
+  const [first] = held;
+  if (first !== undefined) await open(get, `${label} compact`, threadId, [first], FLAGS);
+  return held;
+}
+
+/** Jumps through folded work, and to a row inside of it. */
+async function jumps(get, label, threadId) {
+  const { rows, sequence } = await visible(get, threadId);
+  const from = before(sequence, rows.at(-1), { inclusive: true });
+  const user = rows.filter((row) => row.item.type === "user_message");
+  const work = rows.filter((row) => row.item.type === "command_execution");
+  const reply = rows.filter((row) => row.item.type === "assistant_message");
+  for (const [where, rest] of [
+    ["to a message", `&throughEntryId=${encodeURIComponent(user[1].item.messageId)}`],
+    ["to work", `&throughEntryId=${encodeURIComponent(work[work.length >> 2].sourceItemId)}`],
+    ["to a reply", `&throughEntryId=${encodeURIComponent(reply[1].item.messageId)}`],
+    ["to the start", "&throughStart=1"],
+    ["messages to the start", "&throughStart=1&view=conversation"],
+  ]) {
+    for (const [mode, name] of [
+      [WORK, "work"],
+      [TURNS, "turns"],
+    ]) {
+      for (const detach of ["", "&detach=1"]) {
+        const flags = `&${mode}${detach}${rest}`;
+        await pages(get, `${label} ${name}${detach} ${where}`, threadId, from, flags, 2);
+      }
+    }
+  }
+  await pages(get, `${label} messages`, threadId, from, `&${TURNS}&view=conversation`, 2);
+}
+
+for (const [name, { threads, events, later, undone }] of Object.entries(folded)) {
+  const held = new Map();
+  const ask = async (get) => {
+    for (const { threadId } of threads) {
+      const label = threadId.split(":").at(-1);
+      const old = held.get(threadId);
+      // What a client folded before the thread changed.
+      if (old !== undefined) await open(get, `${label} before`, threadId, old);
+      held.set(threadId, [...(old ?? []), ...(await unfold(get, label, threadId))]);
+    }
+    if (["mixed", "live", "many"].includes(name)) await jumps(get, name, threads[0].threadId);
+    if (name === "kinds") {
+      const { threadId } = threads[1];
+      await jumps(get, "imported", threadId);
+      const { rows, sequence } = await visible(get, threadId);
+      const from = before(sequence, rows.at(-1), { inclusive: true });
+      const flags = "&throughStart=1&view=conversation";
+      await pages(get, "imported messages to the start, whole", threadId, from, flags, 2);
+      // From between the plan and the first message: the plan is the first entry.
+      const last = rows.findLast((row) => row.item.runId === null);
+      const above = before(sequence, last, { inclusive: true });
+      await pages(get, "imported messages to the plan", threadId, above, flags, 2);
+    }
+    if (name !== "mixed") return;
+    const [{ threadId }] = threads;
+    const [fold] = held.get(threadId);
+    const cursor = fold.item.deferredWork.cursor;
+    const work = async (what, rest) =>
+      get(`${name} ${what}`, route(threadId, `/history?view=work${rest}`));
+    await work("opens nothing named", `&cursor=${cursor}`);
+    await work("opens what is not there", `&cursor=${cursor}&throughEntryId=item%3Agone`);
+    await work("opens a later row", `&cursor=${cursor}&throughEntryId=item%3Amixed%3A900`);
+    await work("opens another row", `&cursor=${cursor}&throughEntryId=item%3Amixed%3A9`);
+    await work("opens from the start", `&cursor=${cursor}&throughStart=1`);
+    const lost = Paging.encodeThreadHistoryCursor({
+      ...{ snapshotSequence: 0, sourceThreadId: threadId, sourceItemId: "item:gone" },
+      ...{ position: fold.item.deferredWork.lastOrdinal, inclusive: true },
+    });
+    await work("opens to a row gone", `&cursor=${lost}&throughEntryId=${fold.sourceItemId}`);
+    await get(
+      `${name} opens in a thread gone`,
+      route("thread:nowhere", `/history?view=work&cursor=${cursor}&throughEntryId=x`),
+    );
+    await get(`${name} turns alone`, route(threadId, "/bounded?deferTurns=1"));
+  };
+  await world(`folded-${name}`, events, ask);
+  if (later !== undefined) await world(`folded-${name}-later`, [...events, ...later], ask);
+  if (undone !== undefined) {
+    await world(`folded-${name}-undone`, [...events, ...later, ...undone], ask);
+  }
+}
 
 // Recorded conversations of the pinned upstream.
 for (const name of [

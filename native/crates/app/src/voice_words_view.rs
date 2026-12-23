@@ -1,9 +1,9 @@
 //! The dictionaries and how speech is taken on Settings → Voice.
 
 use rune::{El, Tx, col, row, text};
-use rune_kit::{Button, ButtonVariant, TextInput};
+use rune_kit::{Button, ButtonVariant, TextArea, TextInput};
 use talia_native_client::dictation::vocabulary::{ALIASES, Word, added};
-use talia_native_client::dictation::{Provider, Shortcut, Way};
+use talia_native_client::dictation::{Provider, Shortcut, VoiceDevice, Way};
 
 use crate::app::dictation::{Book, SHARED_WORDS};
 use crate::app::{App, Main, Screen};
@@ -274,6 +274,86 @@ fn recognition(look: &Look, main: &Main) -> Option<El> {
     Some(card(look, rows).key("voice-recognition"))
 }
 
+/// "Clean up transcripts": the person's word for it.
+fn cleanup(look: &Look, main: &Main) -> El {
+    let row = toggle(
+        look,
+        "voice-cleanup",
+        "Clean up transcripts",
+        "Off by default. Sends the transcript and nearby draft text, never audio, to the cleanup \
+         model.",
+        main.voice_device().cleanup,
+        |app| app.choose_voice_device(VoiceDevice::switch_cleanup),
+    );
+    let mut rows = vec![row];
+    if main.voice_device().cleanup {
+        rows.push(instructions(look, main));
+        rows.push(cue(look, main));
+    }
+    card(look, rows).key("voice-cleanup-card")
+}
+
+/// Built-in instructions, or the person's own.
+fn instructions(look: &Look, main: &Main) -> El {
+    let own = main.voice_device().own_instructions;
+    let choice = |mine: bool, key: &'static str, name: &str| {
+        Button::new(name.to_owned())
+            .variant(if mine == own {
+                ButtonVariant::Neutral
+            } else {
+                ButtonVariant::Ghost
+            })
+            .build(&look.kit)
+            .key(key)
+            .checked(mine == own)
+            .on_press(move |app: &mut App| app.choose_instructions(mine))
+    };
+    let about = if own {
+        "Your own instructions for cleanup."
+    } else {
+        "Fix punctuation, numbers, lists, and spoken corrections."
+    };
+    let buttons = vec![
+        choice(false, "voice-instructions-default", "Built-in"),
+        choice(true, "voice-instructions-custom", "Custom"),
+    ];
+    let typed = own.then(|| {
+        TextArea::new(main.typed_instructions())
+            .label("Cleanup instructions")
+            .width(None)
+            .rows(6)
+            .on_edit(|app: &mut App| match &mut app.screen {
+                Screen::Main(main) => main.instructions_field(),
+                Screen::Pairing(_) => &mut app.nowhere,
+            })
+            .on_change(|app: &mut App, _: &mut Tx| app.keep_instructions())
+            .build(&look.kit)
+            .key("voice-instructions")
+    });
+    col()
+        .key("voice-instructions-row")
+        .child(setting(look, "Instructions", about, None, buttons))
+        .children(typed.map(|typed| col().px(16.0).py(8.0).child(typed)))
+}
+
+fn cue(look: &Look, main: &Main) -> El {
+    let entry = field(main.typed_cue(), "Correction cue", "sorry")
+        .on_edit(|app: &mut App| match &mut app.screen {
+            Screen::Main(main) => main.cue_field(),
+            Screen::Pairing(_) => &mut app.nowhere,
+        })
+        .on_change(|app: &mut App, _: &mut Tx| app.keep_cue())
+        .build(&look.kit)
+        .key("voice-cue");
+    setting(
+        look,
+        "Correction cue",
+        "A word you say to mark a correction.",
+        None,
+        vec![col().w(180.0).child(entry)],
+    )
+}
+
 /// What the dictation shortcut does (`voiceShortcutMode`).
 fn shortcut(look: &Look, main: &Main) -> El {
     let now = main.voice_device().shortcut;
@@ -316,5 +396,6 @@ pub fn section(look: &Look, main: &Main) -> Option<El> {
             .child(own(look, main))
             .children(shared(look, main))
             .children(recognition(look, main))
+            .child(cleanup(look, main))
     })
 }
