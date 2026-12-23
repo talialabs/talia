@@ -2,20 +2,30 @@
 //! `CommandPalette.tsx`; only what works in this app is in it. The order is upstream's own ranking
 //! ([`talia_native_client::palette`]).
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use rune::{TextEdit, WakeKey};
 use talia_native_client::Call;
 use talia_native_client::find::{self, Match};
 use talia_native_client::palette::{self as rank, By, Choice, Groups, Hit, Kind};
+use talia_native_client::palette_rest::Target;
+use talia_native_client::preferences;
 use talia_native_client::settings::Appearance;
-use talia_native_client::shell::ThreadRow;
+use talia_native_client::shell::{Section, ThreadRow};
+use talia_native_client::thread_pulls;
 use talia_native_client::threads::actions::RowAction;
+use talia_native_client::threads::snooze::{self, Preset};
 use talia_native_client::time::{Millis, age, millis};
+use talia_native_client::wire::Project;
 
 use super::find::{Empty, Searcher};
+use super::palette_rest::LAYOUT;
+use super::preferences::page_of;
 use super::settings::Page as Settings;
+use super::threads::menu::Copied;
 use super::*;
+use crate::right_panel::beside;
 
 /// The wake of the palette's wait before it searches messages.
 pub(crate) const WAKE: WakeKey = WakeKey::new(35);
@@ -23,6 +33,8 @@ pub(crate) const WAKE: WakeKey = WakeKey::new(35);
 #[derive(Default)]
 pub struct State {
     open: Option<Palette>,
+    /// The threads whose agent session is being restarted.
+    pub(super) restarting: HashSet<String>,
 }
 
 pub struct Palette {
@@ -41,6 +53,10 @@ pub enum Page {
     Root,
     NewThreadIn,
     Appearance,
+    OpenBeside,
+    Layout,
+    Snooze,
+    CopyOther,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -50,10 +66,40 @@ pub enum Command {
     AddProject,
     ChooseAppearance,
     Appearance(Appearance),
+    WithoutProject,
+    GoToFile,
+    SearchFiles,
+    Pulls,
     Issues,
+    Workflows,
     Usage,
     Settings(Settings),
     ProjectSettings(String),
+    ChooseWorkspace,
+    ChooseBeside,
+    /// What the letter of a row of the launcher opens.
+    Beside(char),
+    ChooseLayout,
+    Layout(&'static str),
+    /// The keyboard to the next part of the window, or to the one before.
+    FocusArea(bool),
+    ChooseSnooze,
+    Snooze(String, Preset),
+    SnoozeForm(String),
+    ContinueElsewhere(String),
+    ChooseCopy,
+    CopyOf(String, Copied),
+    PinProject(String, bool),
+    /// A setting, by the web app's id.
+    Setting(&'static str),
+    /// Puts `value` on the clipboard and says `done`.
+    Copy {
+        value: String,
+        done: &'static str,
+    },
+    LinkPull,
+    LinkedItems,
+    RestartSession(String),
     /// Of the open thread.
     Act(String, RowAction),
     /// A thread, and the message of it to go to.
@@ -131,6 +177,8 @@ pub struct Listed {
 struct Offer {
     entry: Entry,
     terms: Vec<String>,
+    /// Found after all others.
+    secondary: bool,
 }
 
 impl Offer {
@@ -149,6 +197,10 @@ fn choices<'a>(offers: &[Offer]) -> Vec<Choice<'a>> {
         by: By::Words(offer.words()),
         secondary: false,
     };
+    let choice = |offer: &Offer| Choice {
+        secondary: offer.secondary,
+        ..choice(offer)
+    };
     offers.iter().map(choice).collect()
 }
 
@@ -166,6 +218,7 @@ fn action(command: Command, title: &str, terms: &[&str]) -> Offer {
             },
         },
         terms: terms.iter().map(|&term| term.to_owned()).collect(),
+        secondary: false,
     }
 }
 
@@ -333,13 +386,13 @@ impl Main {
     }
 
     /// The thread the user sees; none while the settings or a page are in front.
-    fn thread_in_front(&self) -> Option<&str> {
+    pub(super) fn thread_in_front(&self) -> Option<&str> {
         let covered = self.settings_page().is_some() || self.page().is_some();
         self.thread_id().filter(|_| !covered)
     }
 
     /// What can be done with the thread in front.
-    fn thread_offers(&self) -> Vec<Offer> {
+    fn thread_offers(&self, now: Millis) -> Vec<Offer> {
         let Some(row) = self.thread_in_front().and_then(|id| self.listed(id)) else {
             return Vec::new();
         };
@@ -359,9 +412,23 @@ impl Main {
             }
             .keys("thread.settle"),
         ];
+        if row.section == Section::Snoozed {
+            offers.push(act(RowAction::Wake, "Wake thread"));
+        } else if row.can_snooze(now) {
+            offers.push(action(Command::ChooseSnooze, "Snooze", &[]).more());
+        }
+        if self.offers().titles && !row.retitling {
+            let title = "Regenerate title";
+            offers.push(act(RowAction::RegenerateTitle, title).keys("thread.regenerateTitle"));
+        }
         if row.can_mark_unread {
             offers.push(act(RowAction::MarkUnread, "Mark unread"));
         }
+        if self.continue_elsewhere(row) == Some(true) {
+            let command = Command::ContinueElsewhere(row.id.clone());
+            offers.push(action(command, "Continue on another machine\u{2026}", &[]));
+        }
+        offers.push(action(Command::ChooseCopy, "Copy other", &[]).more());
         if row.can_archive {
             offers.push(act(RowAction::Archive, "Archive thread"));
         }
@@ -370,10 +437,142 @@ impl Main {
         offers
     }
 
+    /// The times of "Snooze", and the form for another one.
+    fn snooze_offers(&self, now: Millis) -> Vec<Offer> {
+        let Some(thread) = self.thread_in_front() else {
+            return Vec::new();
+        };
+        let presets = snooze::presets(self.server_config().value(), now);
+        let mut offers: Vec<Offer> = presets
+            .into_iter()
+            .map(|preset| {
+                let (label, when) = (preset.label.clone(), preset.when.clone());
+                let command = Command::Snooze(thread.to_owned(), preset);
+                action(command, &label, &[]).under(&when)
+            })
+            .collect();
+        let form = Command::SnoozeForm(thread.to_owned());
+        offers.push(action(form, "Custom\u{2026}", &[]));
+        offers
+    }
+
+    /// What "Copy other" holds (`copyChildren`).
+    fn copy_offers(&self) -> Vec<Offer> {
+        let Some(row) = self.thread_in_front().and_then(|id| self.listed(id)) else {
+            return Vec::new();
+        };
+        let copy = |title, what| action(Command::CopyOf(row.id.clone(), what), title, &[]);
+        let mut offers = vec![copy("Thread ID", Copied::ThreadId)];
+        if row.branch.is_some() {
+            offers.push(copy("Branch", Copied::Branch));
+        }
+        if !row.cwd.is_empty() {
+            offers.push(copy("Path", Copied::Path));
+        }
+        offers
+    }
+
+    /// What "Open beside\u{2026}" holds.
+    fn beside_offers(&self) -> Vec<Offer> {
+        if self.thread_in_front().is_none() {
+            return Vec::new();
+        }
+        let offer = |(letter, name): (char, &str)| {
+            let words = [name.to_lowercase(), letter.to_string()];
+            let terms = [words[0].as_str(), words[1].as_str()];
+            action(Command::Beside(letter), name, &terms)
+        };
+        beside(self).into_iter().map(offer).collect()
+    }
+
+    /// What "Layout\u{2026}" holds: the commands that would change something.
+    fn layout_offers(&self) -> Vec<Offer> {
+        let there = LAYOUT.iter().filter(|one| self.can_lay_out(one.0));
+        let offer = |&(command, title, own): &(&'static str, &str, &[&str])| {
+            let lower = title.to_lowercase();
+            let mut terms = vec![lower.as_str(), "layout", "pane"];
+            terms.extend_from_slice(own);
+            action(Command::Layout(command), title, &terms).keys(command)
+        };
+        there.map(offer).collect()
+    }
+
+    /// The lists that open from the first page: the name of each and what it holds.
+    fn lists(&self, now: Millis, appearance: Appearance) -> Vec<(Page, &'static str, Vec<Offer>)> {
+        let projects = match self.project_here() {
+            Some(_) => self.project_offers(Command::NewThread),
+            None => Vec::new(),
+        };
+        let snoozable = self.thread_in_front().and_then(|id| self.listed(id));
+        let times = match snoozable {
+            Some(row) if row.section != Section::Snoozed && row.can_snooze(now) => {
+                self.snooze_offers(now)
+            }
+            _ => Vec::new(),
+        };
+        vec![
+            (Page::NewThreadIn, "New thread in...", projects),
+            (
+                Page::Appearance,
+                "Change appearance",
+                appearance_offers(appearance),
+            ),
+            (Page::Snooze, "Snooze", times),
+            (Page::CopyOther, "Copy other", self.copy_offers()),
+            (
+                Page::OpenBeside,
+                "Open beside\u{2026}",
+                self.beside_offers(),
+            ),
+            (Page::Layout, "Layout\u{2026}", self.layout_offers()),
+        ]
+    }
+
+    /// "Copy prompt link", with and without what it runs on.
+    fn prompt_offers(&self) -> Vec<Offer> {
+        let link = |context, title, terms: &[&str]| {
+            let value = self.prompt_link(context)?;
+            let done = "Prompt link copied";
+            Some(action(Command::Copy { value, done }, title, terms))
+        };
+        let plain = ["copy", "share", "prompt", "link"];
+        let full = ["copy", "share", "prompt", "link", "repository", "model"];
+        let Some(first) = link(false, "Copy prompt link", &plain) else {
+            return Vec::new();
+        };
+        let second = link(true, "Copy prompt link with repo and model", &full);
+        [Some(first), second].into_iter().flatten().collect()
+    }
+
+    /// Pinning the project in use, where the server keeps pins.
+    fn pin_offer(&self, project: &str, title: &str) -> Option<Offer> {
+        let capabilities = &self.server_config().value()["environment"]["capabilities"];
+        if capabilities["projectOrganization"].as_bool() != Some(true) {
+            return None;
+        }
+        let mut projects = self.view.shell.projects.iter();
+        let project = projects.find(|one| one.id == project)?;
+        let pinned = project.pinned;
+        let words = if pinned {
+            "Unpin project"
+        } else {
+            "Pin project"
+        };
+        let command = Command::PinProject(project.id.clone(), !pinned);
+        let terms = ["pin", "unpin", "project", "favorite"];
+        Some(action(command, words, &terms).under(title))
+    }
+
     /// The commands of the first page.
-    fn action_offers(&self) -> Vec<Offer> {
+    fn action_offers(&self, now: Millis) -> Vec<Offer> {
         let mut offers = Vec::new();
         let here = self.project_here();
+        let drafting = self.thread_in_front().is_some() && self.new_draft().is_some();
+        if drafting {
+            let terms = ["branch", "worktree", "checkout", "workspace"];
+            let command = Command::ChooseWorkspace;
+            offers.push(action(command, "Choose workspace", &terms).keys("composer.workspace"));
+        }
         if let Some((id, title)) = &here {
             let mut new = action(
                 Command::NewThread(id.clone()),
@@ -381,7 +580,7 @@ impl Main {
                 &["new thread", "chat", "create", "draft"],
             );
             title.clone_into(&mut new.entry.strong);
-            offers.push(new);
+            offers.push(new.keys("chat.newLocal"));
             offers.push(
                 action(
                     Command::ChooseProject,
@@ -391,7 +590,50 @@ impl Main {
                 .more(),
             );
         }
-        offers.extend(self.thread_offers());
+        if self.can_start_without_project() {
+            let terms = [
+                "new thread",
+                "no project",
+                "without project",
+                "none",
+                "chat",
+            ];
+            let title = "New thread without a project";
+            offers.push(
+                action(Command::WithoutProject, title, &terms).keys("chat.newWithoutProject"),
+            );
+        }
+        offers.extend(self.prompt_offers());
+        offers.extend(self.open_thread_offers());
+        offers.extend(self.thread_offers(now));
+        offers.extend(self.file_offers());
+        if !self.beside_offers().is_empty() {
+            let terms = [
+                "open beside",
+                "side pane",
+                "diff",
+                "files",
+                "browser",
+                "pull request",
+                "linked pull requests",
+                "device",
+                "terminal",
+            ];
+            let title = "Open beside\u{2026}";
+            offers.push(action(Command::ChooseBeside, title, &terms).more());
+        }
+        if !self.layout_offers().is_empty() {
+            let terms = [
+                "layout",
+                "panes",
+                "columns",
+                "split",
+                "focus pane",
+                "move pane",
+                "workspaces",
+            ];
+            offers.push(action(Command::ChooseLayout, "Layout\u{2026}", &terms).more());
+        }
         offers.push(add_project());
         offers.push(
             action(
@@ -409,31 +651,55 @@ impl Main {
             )
             .more(),
         );
+        offers.push(action(Command::Pulls, "Open pull requests", &pulls_terms()));
         offers.push(action(
             Command::Issues,
             "Open issues",
             &["issues", "issue", "bugs", "tracker", "github", "triage"],
         ));
-        offers.push(action(
-            Command::Usage,
-            "Open usage",
-            &[
-                "usage",
-                "use",
-                "tokens",
-                "cost",
-                "spend",
-                "limits",
-                "stats",
-                "analytics",
-            ],
-        ));
+        if self.workflows_on() {
+            let terms = [
+                "workflows",
+                "workflow",
+                "runs",
+                "automation",
+                "definitions",
+                "schedule",
+            ];
+            offers.push(action(Command::Workflows, "Open workflows", &terms));
+        }
+        let terms = [
+            "usage",
+            "use",
+            "tokens",
+            "cost",
+            "spend",
+            "limits",
+            "stats",
+            "analytics",
+        ];
+        offers.push(action(Command::Usage, "Open usage", &terms).keys("usage.open"));
+        let free = !self.panes_covered();
+        for (back, title, keys) in [
+            (false, "Focus Next Workspace Area", "workspace.focusNext"),
+            (
+                true,
+                "Focus Previous Workspace Area",
+                "workspace.focusPrevious",
+            ),
+        ] {
+            if free {
+                let terms = [title, "accessibility", "navigation", "focus", "F6"];
+                offers.push(action(Command::FocusArea(back), title, &terms).keys(keys));
+            }
+        }
         offers.push(action(
             Command::Settings(Settings::Appearance),
             "Open settings",
             &["settings", "preferences", "configuration", "keybindings"],
         ));
         if let Some((id, title)) = here {
+            offers.extend(self.pin_offer(&id, &title));
             let terms = [
                 "project",
                 "settings",
@@ -454,9 +720,110 @@ impl Main {
         offers
     }
 
-    fn project_offers(&self, command: fn(String) -> Command) -> Vec<Offer> {
+    /// Copying, linking and restarting, of the thread in front.
+    fn open_thread_offers(&self) -> Vec<Offer> {
+        let Some(thread) = self.thread_in_front() else {
+            return Vec::new();
+        };
+        let copy = |target: &Target| {
+            let command = Command::Copy {
+                value: target.value.clone(),
+                done: target.done,
+            };
+            action(command, target.title, target.terms).under(&target.value)
+        };
+        let reference = self.reference();
+        let mut offers: Vec<Offer> = { reference.iter() }
+            .map(|one| copy(one).keys("thread.copyReference"))
+            .collect();
+        offers.extend(self.own_link(reference.as_ref()).iter().map(copy));
+        if self.links_pulls() {
+            let terms = ["link", "pull request", "pr", "attach", "stack"];
+            let title = "Link pull request to thread";
+            offers.push(action(Command::LinkPull, title, &terms));
+            // Only where the panel has something to show.
+            if thread_pulls::visible(&self.linked_pulls()).next().is_some() {
+                let terms = ["pull requests", "issues", "linked", "stack", "prs"];
+                offers.push(action(Command::LinkedItems, "Show linked items", &terms));
+            }
+        }
+        if self.can_restart() {
+            let terms = [
+                "restart", "reset", "reload", "agent", "session", "skills", "plugins", "mcp",
+            ];
+            let command = Command::RestartSession(thread.to_owned());
+            offers.push(action(command, "Restart agent session", &terms));
+        }
+        offers
+    }
+
+    /// Going to a file and searching in files, of the thread in front that has a folder.
+    fn file_offers(&self) -> Vec<Offer> {
+        if self.thread_in_front().is_none() || self.project_folder().is_none() {
+            return Vec::new();
+        }
+        let go = [
+            "go to file",
+            "open file",
+            "file picker",
+            "find file",
+            "quick open",
+        ];
+        let search = [
+            "search project",
+            "find in files",
+            "grep",
+            "content search",
+            "text search",
+        ];
+        vec![
+            action(Command::GoToFile, "Go to file", &go).keys("filePicker.toggle"),
+            action(Command::SearchFiles, "Search project contents", &search)
+                .keys("projectSearch.toggle"),
+        ]
+    }
+
+    /// The server has a folder for threads without a project, and a draft can be had to put there.
+    fn can_start_without_project(&self) -> bool {
+        self.scratch_root().is_some() && !self.view.shell.projects.is_empty()
+    }
+
+    /// A new thread without a project (`startScratchThread`). False where there is none.
+    pub(crate) fn new_without_project(&mut self) -> bool {
+        if !self.can_start_without_project() {
+            return false;
+        }
         let projects = self.view.shell.projects.iter();
+        let scratch = projects
+            .into_iter()
+            .find(|project| self.is_scratch(project))
+            .map(|project| project.id.clone());
+        match scratch {
+            Some(project) => self.new_thread_in(&project),
+            // The server makes the folder the first time; the draft moves there when it has.
+            None => {
+                self.new_thread();
+                self.start_without_project();
+            }
+        }
+        true
+    }
+
+    /// `chat.newLocal`: a new thread in the project the first row of the palette names.
+    pub(crate) fn new_thread_here(&mut self) {
+        match self.project_here() {
+            Some((project, _)) => self.new_thread_in(&project),
+            None => self.new_thread(),
+        }
+    }
+
+    fn project_offers(&self, command: fn(String) -> Command) -> Vec<Offer> {
+        // The one in use leads, then the pinned ones (`buildSidebarProjectPickerEntries`).
+        let here = self.thread_row().map(|row| row.project_id.as_str());
+        let mut projects: Vec<&Arc<Project>> = self.view.shell.projects.iter().collect();
+        projects.sort_by_key(|one| (Some(one.id.as_str()) != here, !one.pinned));
         projects
+            .into_iter()
             .map(|project| {
                 let mut terms = vec![project.title.clone(), project.title.clone()];
                 terms.push(rank::path_term(&project.workspace_root));
@@ -471,6 +838,7 @@ impl Main {
                         },
                     },
                     terms,
+                    secondary: false,
                 }
             })
             .collect()
@@ -516,22 +884,17 @@ impl Main {
         appearance: Appearance,
         now: Millis,
     ) -> Listed {
-        let actions = self.action_offers();
+        let actions = self.action_offers(palette.opened);
         let mut nested = Vec::new();
-        if self.project_here().is_some() {
-            nested.extend(nested_offers(
-                "New thread in",
-                "New thread in ",
-                typed,
-                self.project_offers(Command::NewThread),
-            ));
+        for (page, name, offers) in self.lists(palette.opened, appearance) {
+            let stem = name.trim_end_matches("...").trim_end_matches('\u{2026}');
+            // "New thread in X", "Layout X"; a list that has no dots names itself: "Snooze: X".
+            let prefix = match page {
+                Page::Appearance | Page::Snooze | Page::CopyOther => format!("{stem}: "),
+                _ => format!("{stem} "),
+            };
+            nested.extend(nested_offers(stem, &prefix, typed, offers));
         }
-        nested.extend(nested_offers(
-            "Change appearance",
-            "Change appearance: ",
-            typed,
-            appearance_offers(appearance),
-        ));
         // Not twice what already has a row of its own.
         nested.retain(|one| {
             !actions
@@ -539,7 +902,7 @@ impl Main {
                 .any(|top| top.entry.name() == one.entry.name())
         });
         let projects = self.project_offers(Command::Project);
-        let settings: Vec<Offer> = [
+        let mut settings: Vec<Offer> = [
             Settings::Appearance,
             Settings::Providers,
             Settings::Threads,
@@ -554,6 +917,7 @@ impl Main {
             )
         })
         .collect();
+        settings.extend(setting_offers(&settings));
         let threads: Vec<&Arc<ThreadRow>> = { self.view.shell.threads.iter() }
             .filter(|thread| thread.listed)
             .collect();
@@ -646,9 +1010,15 @@ impl Main {
         if palette.page != Page::Root {
             let (label, mut offers) = match palette.page {
                 Page::Appearance => ("Change appearance", appearance_offers(appearance)),
-                _ => ("Projects", self.project_offers(Command::NewThread)),
+                Page::Snooze => ("Snooze", self.snooze_offers(palette.opened)),
+                Page::CopyOther => ("Copy other", self.copy_offers()),
+                Page::OpenBeside => ("Open beside", self.beside_offers()),
+                Page::Layout => ("Layout", self.layout_offers()),
+                Page::NewThreadIn | Page::Root => {
+                    ("Projects", self.project_offers(Command::NewThread))
+                }
             };
-            if offers.is_empty() {
+            if offers.is_empty() && palette.page == Page::NewThreadIn {
                 offers.push(add_project());
             }
             let found = rank::search_within(&typed, palette.opened, &choices(&offers));
@@ -660,7 +1030,7 @@ impl Main {
         } else if typed.is_empty() {
             let mut listed = one(
                 "Actions",
-                self.action_offers()
+                self.action_offers(palette.opened)
                     .into_iter()
                     .map(|one| one.entry)
                     .collect(),
@@ -689,6 +1059,54 @@ impl Main {
             None => self.new_thread_in(project),
         }
     }
+}
+
+/// Every setting the app has, as a row of its own (`CommandPaletteSettingsItems`); not one that
+/// `pages` lists already.
+fn setting_offers(pages: &[Offer]) -> Vec<Offer> {
+    let built = preferences::BUILT.iter();
+    built
+        .filter_map(|id| preferences::item(id))
+        .filter(|item| page_of(&item.page).is_some())
+        .filter(|item| !item.mac || cfg!(target_os = "macos"))
+        .filter(|item| !item.windows || cfg!(windows))
+        .filter(|item| !pages.iter().any(|page| page.entry.title == item.title))
+        .map(|item| {
+            let page = preferences::page_name(&item.page);
+            let mut terms = vec![item.title.as_str(), page];
+            terms.extend(item.terms.iter().map(String::as_str));
+            let command = Command::Setting(&item.id);
+            let mut offer = action(command, &item.title, &terms).under(page);
+            offer.secondary = item.secondary;
+            offer
+        })
+        .collect()
+}
+
+/// What the pull request page is found by: the words of every host, then its own.
+fn pulls_terms() -> [&'static str; 20] {
+    [
+        "pull requests",
+        "prs",
+        "pr",
+        "github",
+        "cursor",
+        "origin",
+        "merge requests",
+        "mrs",
+        "mr",
+        "gitlab",
+        "gitcafe",
+        "tanstack",
+        "source",
+        "forgejo",
+        "bitbucket",
+        "azure",
+        "devops",
+        "review",
+        "merge",
+        "branch",
+    ]
 }
 
 fn add_project() -> Offer {
