@@ -108,6 +108,19 @@ fn the_page_opens_from_the_sidebar_and_closes_again() {
     assert!(runtime.find("settings").is_none());
 }
 
+/// The web app's window of the settings takes no press beside it.
+#[test]
+fn a_press_beside_the_settings_leaves_them_open() {
+    let mut runtime = scene("light");
+    runtime.click("open-settings");
+    settle(&mut runtime);
+    runtime.pointer_down(5.0, 5.0);
+    runtime.pointer_up(5.0, 5.0);
+    settle(&mut runtime);
+    assert!(runtime.find("settings").is_some());
+    assert!(page_of(&runtime).is_some());
+}
+
 #[test]
 fn a_default_is_changed_on_the_server_and_put_back() {
     let mut runtime = scene("settings-threads");
