@@ -682,7 +682,8 @@ fn a_diff_that_git_refuses_says_why() {
     let said = main_of(&runtime).diff_commits();
     assert_eq!(said, Some(Err("This branch has no base.")));
     let phase = main_of(&runtime).diff_phase();
-    assert_eq!(phase, &Phase::Failed("This branch has no base.".to_owned()));
+    let failed = Phase::Failed("This branch has no base.".to_owned());
+    assert_eq!(phase, Some(&failed));
 }
 
 #[test]
