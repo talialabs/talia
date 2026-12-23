@@ -24,7 +24,7 @@ use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::rows::{self, Shown};
 use crate::{
     code_blocks_view, diff_comments, file_icons, icons, links_view, media, navigate_view,
-    quotes_view,
+    quotes_view, recording_view,
 };
 
 /// What these rows draw that is not in their item.
@@ -309,6 +309,8 @@ fn own(
             .children(more)
     });
     let (plain, _) = events::chips(words, context, attached);
+    let thread = shown.beside.or_else(|| shown.links.thread_id());
+    let thread = thread.unwrap_or_default();
     col()
         .hover_group()
         .pt(24.0)
@@ -322,6 +324,7 @@ fn own(
             &item.id,
             shown.aside.events.files,
             shown.seen,
+            |file, total| recording_view::sent(look, shown.links, thread, file, total),
         ))
         .children(bubble)
         .children(held(shown, context))

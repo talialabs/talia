@@ -1,11 +1,14 @@
-//! The chip of a voice message: a pill with a play button, the waveform, the time left, and
-//! "Discard recording" (the web app's `AudioChip` with `voice`).
+//! The chip of a voice message: a pill with a play button, the waveform and the time left (the
+//! web app's `AudioPreview` with `voice`). In a message being written it ends in "Discard
+//! recording"; in a sent one its time opens the file.
 
 use rune::{
     Color, Cursor, Drag, El, Icon, Key, KeyEvent, Mods, Phase, Tx, col, el, icon, row, text,
 };
+use talia_native_client::attached::Attached;
 use talia_native_client::places::files::{File, Upload};
 
+use crate::app::dictation::Voice;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, TINY};
@@ -17,6 +20,8 @@ const LOWEST: f32 = 3.0;
 const HIGHEST: f32 = 26.0;
 /// How far an arrow key moves.
 const STEP: f32 = 5.0;
+/// The longest recording that is fetched before it is asked for (`useVoiceSource`).
+const FETCHED: f32 = 60.0;
 const FAILED: &str = "Audio unavailable. Open the file or retry playback.";
 
 /// `m:ss`.
@@ -44,9 +49,15 @@ fn round(look: &Look, key: String, label: String, drawing: &'static Icon, color:
         .child(icon(drawing, 12.0).color(color))
 }
 
-fn waveform(look: &Look, main: &Main, thread: &str, file: &File, total: f32) -> El {
-    let (tag, position) = (file.tag, main.recording_chip(file.tag).position);
-    let peaks = main.recording_peaks(tag, &file.bytes);
+/// How an element is told from another recording's.
+fn keyed(of: &Voice) -> String {
+    match of {
+        Voice::Attached(tag) => tag.to_string(),
+        Voice::Sent(id) => id.clone(),
+    }
+}
+
+fn waveform(look: &Look, thread: &str, of: &Voice, position: f32, total: f32, peaks: &[f32]) -> El {
     #[expect(clippy::cast_precision_loss, reason = "a few bars")]
     let count = peaks.len().max(1) as f32;
     #[expect(clippy::cast_precision_loss, reason = "a few bars")]
@@ -57,9 +68,10 @@ fn waveform(look: &Look, main: &Main, thread: &str, file: &File, total: f32) -> 
             .radius(BAR / 2.0)
             .fill(look.link.alpha(if played { 1.0 } else { 0.36 }))
     });
-    let (dragged, keyed) = (thread.to_owned(), thread.to_owned());
+    let (dragged, arrowed) = (thread.to_owned(), thread.to_owned());
+    let (of_drag, of_key) = (of.clone(), of.clone());
     row()
-        .key(format!("recording-position-{tag}"))
+        .key(format!("recording-position-{}", keyed(of)))
         .role("slider")
         .focusable(true)
         .label("Recording playback position")
@@ -78,7 +90,8 @@ fn waveform(look: &Look, main: &Main, thread: &str, file: &File, total: f32) -> 
                 && drag.w > 0.0
                 && let Some(main) = app.main_mut()
             {
-                main.seek_recording(&dragged, tag, total, drag.x / drag.w * total);
+                let at = drag.x / drag.w * total;
+                main.seek_recording(&dragged, of_drag.clone(), total, at);
             }
         })
         .on_key(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
@@ -88,43 +101,112 @@ fn waveform(look: &Look, main: &Main, thread: &str, file: &File, total: f32) -> 
                 _ => return false,
             };
             if let Some(main) = app.main_mut() {
-                let at = main.recording_chip(tag).position;
-                main.seek_recording(&keyed, tag, total, at + step);
+                let at = main.recording_chip(&of_key).position;
+                main.seek_recording(&arrowed, of_key.clone(), total, at + step);
             }
             true
         })
 }
 
-/// The chip of `file`, a voice message `total` seconds long, in the message of `thread`. An
-/// upload that failed says why under it and can be tried again, as any file's can.
-pub(crate) fn chip(look: &Look, main: &Main, thread: &str, file: &File, total: f32) -> El {
-    let tag = file.tag;
-    let chip = main.recording_chip(tag);
+/// What is left of it, in words.
+fn left(main: &Main, of: &Voice, total: f32) -> String {
+    let chip = main.recording_chip(of);
+    if chip.failed {
+        "Unavailable".to_owned()
+    } else {
+        clock((total - chip.position).max(1.0))
+    }
+}
+
+/// The pill with its play button and waveform; the time and what ends it are added.
+fn pill(look: &Look, main: &Main, thread: &str, of: &Voice, total: f32, peaks: &[f32]) -> El {
+    let chip = main.recording_chip(of);
     let (label, drawing) = if chip.failed {
         (FAILED, &icons::WARNING)
     } else if chip.playing {
         ("Pause recording", &icons::PAUSE)
+    } else if chip.loading {
+        ("Loading recording", &icons::PAUSE)
     } else {
         ("Play recording", &icons::PLAY)
     };
-    let played = thread.to_owned();
+    let (played, which) = (thread.to_owned(), of.clone());
     let play = round(
         look,
-        format!("play-recording-{tag}"),
+        format!("play-recording-{}", keyed(of)),
         label.to_owned(),
         drawing,
         if chip.failed { look.failed } else { look.link },
     )
     .on_press(move |app: &mut App| {
         if let Some(main) = app.main_mut() {
-            main.play_recording(&played, tag, total);
+            main.play_recording(&played, which.clone(), total);
         }
     });
-    let left = if chip.failed {
-        "Unavailable".to_owned()
-    } else {
-        clock((total - chip.position).max(1.0))
-    };
+    row()
+        .key("recording-pill")
+        .w(WIDTH)
+        .h(34.0)
+        .pl(4.0)
+        .pr(4.0)
+        .gap(6.0)
+        .radius(17.0)
+        .items_center()
+        .fill(look.link.alpha(0.1))
+        .child(play)
+        .child(waveform(look, thread, of, chip.position, total, peaks))
+}
+
+/// The chip of a sent recording of `thread`, `total` seconds long.
+pub(crate) fn sent(look: &Look, main: &Main, thread: &str, file: &Attached, total: f32) -> El {
+    let of = Voice::Sent(file.id.clone());
+    let peaks = main.sent_peaks(&file.id);
+    let (id, name) = (file.id.clone(), file.name.clone());
+    // "Audio preview": the file itself, where it can also be saved.
+    let time = el()
+        .key("open-recording")
+        .role("button")
+        .focusable(true)
+        .label("Audio preview")
+        .px(6.0)
+        .h(24.0)
+        .center()
+        .radius(6.0)
+        .hover_fill(look.hover)
+        .child(
+            text(left(main, &of, total))
+                .font(TINY)
+                .color(look.link)
+                .nowrap(),
+        )
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.stop_recording_player(None);
+                main.open_attachment(&id, &name);
+            }
+        });
+    let wanted = file.id.clone();
+    let shown = col()
+        .key(format!("file-{}", file.id))
+        .role("listitem")
+        .label(file.name.as_str())
+        .child(pill(look, main, thread, &of, total, &peaks).child(time));
+    if total > FETCHED {
+        return shown;
+    }
+    shown.on_mount(move |app: &mut App, _| {
+        if let Some(main) = app.main_mut() {
+            main.want_sound(&wanted);
+        }
+    })
+}
+
+/// The chip of `file`, a voice message `total` seconds long, in the message of `thread`. An
+/// upload that failed says why under it and can be tried again, as any file's can.
+pub(crate) fn chip(look: &Look, main: &Main, thread: &str, file: &File, total: f32) -> El {
+    let tag = file.tag;
+    let of = Voice::Attached(tag);
+    let peaks = main.recording_peaks(tag, &file.bytes);
     let removed = thread.to_owned();
     let discard = round(
         look,
@@ -139,19 +221,13 @@ pub(crate) fn chip(look: &Look, main: &Main, thread: &str, file: &File, total: f
             main.remove_file(&removed, tag);
         }
     });
-    let pill = row()
-        .key("recording-pill")
-        .w(WIDTH)
-        .h(34.0)
-        .pl(4.0)
-        .pr(4.0)
-        .gap(6.0)
-        .radius(17.0)
-        .items_center()
-        .fill(look.link.alpha(0.1))
-        .child(play)
-        .child(waveform(look, main, thread, file, total))
-        .child(text(left).font(TINY).color(look.link).nowrap())
+    let pill = pill(look, main, thread, &of, total, &peaks)
+        .child(
+            text(left(main, &of, total))
+                .font(TINY)
+                .color(look.link)
+                .nowrap(),
+        )
         .child(discard);
     let failed = match &file.upload {
         Upload::Failed(why) => {

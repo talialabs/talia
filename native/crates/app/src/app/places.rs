@@ -892,7 +892,6 @@ impl Main {
         }
         file.upload = Upload::UnderWay;
         let (ask, mime, bytes) = (file.ask(), file.mime, Arc::clone(&file.bytes));
-        let name = file.name.clone();
         self.call(ask, move |main, answer| {
             let address = answer.as_ref().ok().and_then(files::address);
             let Some((id, path)) = address.map(|(id, path)| (id.to_owned(), path.to_owned()))

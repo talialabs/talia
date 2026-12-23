@@ -37,7 +37,7 @@ mod raw_audio;
 mod recording_chip;
 mod words;
 
-pub use recording_chip::Chip;
+pub use recording_chip::{Chip, Voice};
 
 use comment::{Note, Then};
 pub use engines::{ModelTest, TryPhase};

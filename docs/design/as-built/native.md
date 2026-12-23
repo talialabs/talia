@@ -1662,13 +1662,19 @@ refuses such a change and the refusal is shown.
   so once. The file is a draft's file: on disk here until sent or thrown away,
   and uploaded to the thread's server like any other. Its chip is a player
   with the web's waveform and length (`recording_view.rs`; one plays at a time,
-  on this device; the time is not a button that opens a preview, and a
-  recording in a sent message is still a plain row).
+  on this device). A voice message in a sent message is the same player in
+  place of a file card: its sound is fetched as it is shown when it is a minute
+  or less, else when played, and its time opens the file. Other audio files
+  stay cards (the web plays those in place too), and in a message being written
+  the time opens nothing.
 - Of every attached file, not only a recording: thrown away (its chip, a
   stashed or discarded draft once it cannot come back, a deleted thread, a move
   to another machine), `attachments.delete` takes the server's unclaimed copy,
   unless a draft, the stash, a waiting message or an undo still holds it; a
-  delete the server does not confirm is said (`app/dictation/raw_audio.rs`).
+  delete the server does not confirm is silent, as the web's is
+  (`app/dictation/raw_audio.rs`). A file of which only the server's id was kept
+  over a restart is not deleted by a move or an undo, and never goes up as an
+  empty one: it says to attach it again.
   A stashed file taken up again is sent anew only if the server no longer has
   it (`assets.createUrl`). While a queued message is edited the microphone
   writes words; a recording under way ends first. It also ends into its draft

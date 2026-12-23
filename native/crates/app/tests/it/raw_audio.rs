@@ -10,15 +10,17 @@ use std::sync::atomic::{AtomicI64, AtomicU32, Ordering};
 use rune::{Env, Key, KeyEvent, Runtime, Waker};
 use serde_json::{Value, json};
 use talia_native::app::App;
-use talia_native::app::dictation::Microphone;
+use talia_native::app::dictation::{Microphone, Voice};
 use talia_native::app::settings::Page;
 use talia_native::dictation_scenes::{self, asked};
 use talia_native::microphone::{Opened, Recording};
 use talia_native::speaker::{Playing, Speaker};
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::dictation::Ask;
-use talia_native_client::places::files::File;
+use talia_native_client::events::Author;
+use talia_native_client::places::files::{File, Upload};
 use talia_native_client::read_aloud::Settings;
+use talia_native_client::thread::{Item, Kind, Status, ThreadView};
 use talia_native_client::{Action, Event, Refusal, Store};
 
 use crate::settle;
@@ -583,7 +585,9 @@ fn element(runtime: &Runtime<App>, key: &str) -> Option<String> {
 }
 
 fn position(runtime: &Runtime<App>, tag: u64) -> f32 {
-    main_of(runtime).recording_chip(tag).position
+    main_of(runtime)
+        .recording_chip(&Voice::Attached(tag))
+        .position
 }
 
 #[test]
@@ -911,4 +915,163 @@ fn a_file_of_which_no_bytes_are_here_is_not_uploaded_as_an_empty_one() {
     assert!(calls(&runtime, "attachments.createUploadUrl").is_empty());
     let why = "Uploaded file expired. Remove it and attach it again.";
     assert_eq!(files(&runtime)[0].upload, Upload::Failed(why.to_owned()));
+}
+
+/// The open thread gets a message that was sent with this recording of `seconds` seconds.
+fn was_sent(runtime: &mut Runtime<App>, id: &str, seconds: u64) {
+    let stored = json!({"type": "file", "id": id, "name": "recording-1700000000000.wav",
+        "mimeType": "audio/wav", "sizeBytes": 44 + seconds * 32_000});
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        let mut thread: ThreadView = (**view.thread.as_ref().expect("a thread")).clone();
+        let kind = Kind::User {
+            text: "Listen.".into(),
+            attachments: vec![stored],
+            context: Value::Null,
+            retried: false,
+            author: Author::You,
+            fresh: false,
+            script: None,
+        };
+        let item = Item {
+            id: "heard".into(),
+            run: Some("r-heard".into()),
+            status: Status::Done,
+            started: Some(scenes::NOW - 80_000),
+            completed: Some(scenes::NOW - 10_000),
+            kind,
+            message: None,
+        };
+        let mut items = thread.items.to_vec();
+        items.push(Arc::new(item));
+        thread.items = items.into();
+        view.thread = Some(Arc::new(thread));
+        main.show_at_once(view);
+    });
+    settle(runtime);
+    woken(runtime);
+}
+
+fn hearing() -> (Runtime<App>, Rc<Ear>) {
+    let (mut runtime, _) = ready();
+    let ear = Rc::new(Ear::default());
+    let main = runtime.state.main_mut().expect("the main screen");
+    let speaker: Rc<dyn Speaker> = Rc::new(Standin(Rc::clone(&ear)));
+    main.dictation.set_speaker(Some(speaker));
+    (runtime, ear)
+}
+
+/// The addresses asked for this attachment.
+fn addresses(runtime: &Runtime<App>, id: &str) -> Vec<u64> {
+    let mut asked = calls(runtime, "assets.createUrl");
+    asked.retain(|(_, payload)| payload["resource"]["attachmentId"] == id);
+    asked.iter().map(|(number, _)| *number).collect()
+}
+
+/// The server says where the sound is, and then sends it.
+fn sound_arrives(runtime: &mut Runtime<App>, id: &str) {
+    let ask = *addresses(runtime, id)
+        .last()
+        .expect("the address was asked");
+    answered(
+        runtime,
+        ask,
+        Ok(json!({"relativeUrl": "/api/assets/t/sound"})),
+    );
+    let number = actions(runtime)
+        .iter()
+        .filter_map(|action| match action {
+            Action::Fetch { number, .. } => Some(*number),
+            _ => None,
+        })
+        .next_back()
+        .expect("the sound was fetched");
+    let file = talia_native_client::attached::File {
+        bytes: vec![0; 32_044].into(),
+        decoded: None,
+    };
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.heard(Event::Fetched {
+        number,
+        file: Ok(file),
+    });
+    settle(runtime);
+    woken(runtime);
+}
+
+#[test]
+fn a_recording_in_a_sent_message_is_a_player() {
+    let (mut runtime, ear) = hearing();
+    was_sent(&mut runtime, "att-short", 1);
+    let play = "play-recording-att-short";
+    assert_eq!(element(&runtime, play).as_deref(), Some("Play recording"));
+    // A short one is fetched as it is shown, once, and nothing is played unasked.
+    assert_eq!(addresses(&runtime, "att-short").len(), 1);
+    sound_arrives(&mut runtime, "att-short");
+    assert!(ear.told().is_empty());
+    click(&mut runtime, play);
+    assert_eq!(ear.told(), ["recording of 32044 bytes", "seek 0", "play"]);
+    assert_eq!(element(&runtime, play).as_deref(), Some("Pause recording"));
+    click(&mut runtime, play);
+    assert_eq!(ear.told(), ["pause"]);
+    assert!(element(&runtime, "open-recording").is_some());
+    assert_eq!(addresses(&runtime, "att-short").len(), 1);
+    assert!(deleted(&runtime).is_empty());
+}
+
+#[test]
+fn a_long_one_is_fetched_when_pressed_and_plays_when_it_arrives() {
+    let (mut runtime, ear) = hearing();
+    was_sent(&mut runtime, "att-long", 90);
+    let play = "play-recording-att-long";
+    assert!(addresses(&runtime, "att-long").is_empty());
+    click(&mut runtime, play);
+    assert_eq!(
+        element(&runtime, play).as_deref(),
+        Some("Loading recording")
+    );
+    sound_arrives(&mut runtime, "att-long");
+    assert_eq!(ear.told(), ["recording of 32044 bytes", "seek 0", "play"]);
+}
+
+#[test]
+fn a_press_that_is_taken_back_or_left_behind_plays_nothing() {
+    let (mut runtime, ear) = hearing();
+    was_sent(&mut runtime, "att-long", 90);
+    let play = "play-recording-att-long";
+    click(&mut runtime, play);
+    click(&mut runtime, play);
+    assert_eq!(element(&runtime, play).as_deref(), Some("Play recording"));
+    sound_arrives(&mut runtime, "att-long");
+    assert!(ear.told().is_empty());
+
+    let (mut runtime, ear) = hearing();
+    was_sent(&mut runtime, "att-long", 90);
+    click(&mut runtime, play);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::Voice);
+    settle(&mut runtime);
+    sound_arrives(&mut runtime, "att-long");
+    assert!(ear.told().is_empty());
+}
+
+#[test]
+fn a_sound_that_is_not_got_is_said_and_asked_for_again() {
+    let (mut runtime, ear) = hearing();
+    was_sent(&mut runtime, "att-long", 90);
+    let play = "play-recording-att-long";
+    click(&mut runtime, play);
+    let ask = addresses(&runtime, "att-long")[0];
+    let lost = Refusal {
+        tag: talia_native_client::NOT_REACHED.to_owned(),
+        text: "Not connected.".to_owned(),
+    };
+    answered(&mut runtime, ask, Err(lost));
+    let said = element(&runtime, play).expect("the button");
+    assert!(said.starts_with("Audio unavailable"), "{said}");
+    click(&mut runtime, play);
+    assert_eq!(addresses(&runtime, "att-long").len(), 2);
+    sound_arrives(&mut runtime, "att-long");
+    assert_eq!(ear.told(), ["recording of 32044 bytes", "seek 0", "play"]);
 }

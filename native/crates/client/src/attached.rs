@@ -12,6 +12,8 @@ pub struct Attached {
     pub id: String,
     pub name: String,
     pub picture: bool,
+    /// As the server tells it; empty where it does not.
+    pub mime: String,
     /// In bytes.
     pub size: u64,
     /// The words were pasted and went as a file, which is not called by its name.
@@ -100,6 +102,7 @@ pub fn attached(stored: &[Value]) -> Vec<Attached> {
                 id: one["id"].as_str()?.to_owned(),
                 name: one["name"].as_str().unwrap_or_default().to_owned(),
                 picture: one["type"] == "image",
+                mime: one["mimeType"].as_str().unwrap_or_default().to_owned(),
                 size: one["sizeBytes"].as_u64().unwrap_or_default(),
                 pasted: one["source"]["_tag"] == "pasted-text",
             })
