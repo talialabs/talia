@@ -1,5 +1,6 @@
 // An ACP agent of version 2: terminals of its own, a command it leaves running
-// behind its turn, and work it takes up by itself.
+// behind its turn, work it takes up by itself, and a subagent in a session of
+// its own.
 import { join } from "node:path";
 
 import { openThread, sendMessage, turnEnds } from "./shared/flows.mjs";
@@ -36,6 +37,9 @@ export default {
     await say("wake", "PARITY WAKE please");
     await turnEnds(thread, "completed", ++turns);
     await t.settle();
+    await say("child", "PARITY CHILD please");
+    await t.settle(4000);
+    await say("after-child", "and after the reader");
 
     await thread.close();
     await t.call("thread projection", "orchestration.getThreadProjection", { threadId });

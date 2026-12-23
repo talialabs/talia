@@ -80,7 +80,10 @@ impl State {
     /// open one is not the thread's.
     fn takes_requests(&self, session: Option<&str>) -> bool {
         let running = self.turn.as_ref().is_some_and(|turn| !turn.interrupted);
-        running && session.is_none_or(|session| self.active.as_deref() == Some(session))
+        running
+            && session.is_none_or(|session| {
+                self.active.as_deref() == Some(session) || self.work.children.knows(session)
+            })
     }
 
     /// Gives up what the user has not answered (`cancelPendingRuntimeRequests`).

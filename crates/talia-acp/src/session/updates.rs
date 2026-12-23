@@ -119,6 +119,11 @@ impl State {
             self.session_state(session, updates, out, now);
             return None;
         }
+        if self.work.follows
+            && let Some(follow) = self.follow_child(session, params, out, now)
+        {
+            return follow;
+        }
         // The sessions of subagents report here too, and what they say and call
         // is read in their threads.
         if !active {

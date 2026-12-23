@@ -22,7 +22,11 @@ impl State {
         ending: Ending,
     ) {
         if ending == Ending::Completed && turn.subagents_outlive {
-            self.carried.extend(turn.working_subagents(emit));
+            let mut working = turn.working_subagents(emit);
+            // A child that is told of as a session is kept with its turn.
+            let children = &self.work.children;
+            working.retain(|it| !it.session().is_some_and(|session| children.knows(session)));
+            self.carried.extend(working);
             return;
         }
         turn.settle_subagents(emit, ending);

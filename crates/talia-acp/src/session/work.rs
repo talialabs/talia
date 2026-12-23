@@ -8,6 +8,7 @@ use talia_model::Timestamp;
 use talia_provider::AdapterEvent;
 
 use super::background::Follow;
+use super::children::Children;
 use super::terminals::Terminals;
 use super::turn::Ending;
 use super::{Shared, State};
@@ -23,6 +24,7 @@ pub(super) struct Work {
     /// What it names as running behind its back.
     background: Vec<Value>,
     pub terminals: Terminals,
+    pub children: Children,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -223,6 +225,7 @@ impl State {
                 || self.work.is("requires_action")
                 || !self.requests.is_empty()
                 || self.background.has_waiting()
+                || self.work.children.work_below(session)
                 || (self.work.background.iter()).any(|it| runs(&self.work, session, it)))
     }
 

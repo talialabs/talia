@@ -5,6 +5,8 @@
 //   PARITY LEAVE      the reply is over with a terminal left running, which
 //                     exits a little later
 //   PARITY WAKE       after the reply it goes on by itself
+//   PARITY CHILD      a subagent in a session of its own, which works on after
+//                     the reply and asks for a turn again
 import { createInterface } from "node:readline";
 
 const send = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
@@ -24,7 +26,52 @@ async function prompt(sessionId, content) {
   update({ sessionUpdate: "state_update", state: "running" });
   await later(100);
 
-  if (text.includes("PARITY TERMINAL")) {
+  if (text.includes("PARITY CHILD")) {
+    const child = "parity-child";
+    const childUpdate = (value) =>
+      send({ method: "session/update", params: { sessionId: child, update: value } });
+    const state = (more) =>
+      update({ sessionUpdate: "subagent_update", sessionId: child, state: more });
+    const delegated = {
+      sessionUpdate: "session_message",
+      messageId: `d${turn}`,
+      senderSessionId: sessionId,
+      recipientSessionId: child,
+      content: [{ type: "text", text: "Read the sources and report." }],
+    };
+    update({
+      sessionUpdate: "subagent_update",
+      sessionId: child,
+      title: "Reader",
+      state: { state: "running" },
+    });
+    childUpdate(delegated);
+    // The parent's session mirrors it.
+    update(delegated);
+    childUpdate({
+      sessionUpdate: "tool_call_update",
+      toolCallId: "read",
+      kind: "read",
+      title: "Read the sources",
+      status: "completed",
+    });
+    childUpdate({
+      sessionUpdate: "agent_message_chunk",
+      messageId: "c1",
+      content: { type: "text", text: "Half read." },
+    });
+    await later(300);
+    say("The reader is at it.", `m${turn}`);
+    idle();
+    await later(2500);
+    childUpdate({
+      sessionUpdate: "agent_message_chunk",
+      messageId: "c2",
+      content: { type: "text", text: "All read: nothing is wrong." },
+    });
+    childUpdate({ sessionUpdate: "state_update", state: "idle", stopReason: "end_turn" });
+    state({ state: "idle", stopReason: "end_turn" });
+  } else if (text.includes("PARITY TERMINAL")) {
     update({
       sessionUpdate: "tool_call_update",
       toolCallId: "build",
