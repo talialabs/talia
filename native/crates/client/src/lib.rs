@@ -107,6 +107,7 @@ pub mod settings;
 pub mod shell;
 pub mod shortcuts;
 pub mod sign_in;
+pub mod spread;
 pub mod starts;
 pub mod store;
 pub mod tabs;

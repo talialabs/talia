@@ -164,7 +164,7 @@ impl Main {
             ),
             Task::Resolve => (pullwork::resolve_prompt(&pull), None),
         };
-        let words = pullwork::handed(&self.own_words(), &prompt, record.as_ref());
+        let words = pullwork::handed(&self.own_draft_words(), &prompt, record.as_ref());
         if let Some(record) = record {
             self.keep_line_comment(&thread, record);
         }

@@ -64,7 +64,7 @@ jobs:
       - name: The server that the tests run against
         run: cargo build -p talia-server --bins --locked
       - name: All tests but the app's own
-        if: ${{ !cancelled() && matrix.part == 0 }}
+        if: matrix.part == 0
         run: |
           failed=0
           cargo test --locked --no-fail-fast --workspace --exclude talia-native || failed=1

@@ -183,7 +183,7 @@ impl Main {
     }
 
     /// The words of the thread's own draft, wherever they are.
-    pub(super) fn own_words(&self) -> String {
+    pub(super) fn own_draft_words(&self) -> String {
         match self.words_aside() {
             Some(words) => words.to_owned(),
             None => self.draft_words(),
