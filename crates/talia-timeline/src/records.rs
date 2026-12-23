@@ -273,8 +273,23 @@ fn word<T: DeserializeOwned>(text: &str) -> Result<T> {
 /// Every row satisfies `inline_work_output >= 0` (it is 0 or 1); saying so lets
 /// the index of upstream's migration 139 hold every column asked here.
 pub fn item_index(conn: &Connection, thread_id: &ThreadId) -> Result<Vec<Item>> {
+    item_index_of(conn, thread_id, 0..i64::MAX, None)
+}
+
+/// [`item_index`] of the items with these ordinals, all of them or those of
+/// the runs listed in `runs`, a JSON array of their ids.
+pub fn item_index_of(
+    conn: &Connection,
+    thread_id: &ThreadId,
+    ordinals: std::ops::Range<i64>,
+    runs: Option<&str>,
+) -> Result<Vec<Item>> {
     let stand_ins = StandIns::new(thread_id)?;
-    let mut statement = conn.prepare_cached(
+    let of_runs = match runs {
+        Some(_) => "AND run_id IN (SELECT value FROM json_each(?4))",
+        None => "AND ?4 IS NULL",
+    };
+    let mut statement = conn.prepare_cached(&format!(
         "SELECT turn_item_id, run_id, node_id, ordinal, type, status,
            CASE
              WHEN type IN ('user_message', 'assistant_message')
@@ -286,9 +301,10 @@ pub fn item_index(conn: &Connection, thread_id: &ThreadId) -> Result<Vec<Item>> 
          FROM orchestration_v2_projection_turn_items
            INDEXED BY orchestration_v2_projection_turn_items_window_ordinal_idx
          WHERE thread_id = ?1 AND inline_work_output >= 0
-         ORDER BY ordinal ASC, turn_item_id ASC",
-    )?;
-    let mut rows = statement.query([thread_id.as_str()])?;
+           AND ordinal >= ?2 AND ordinal < ?3 {of_runs}
+         ORDER BY ordinal ASC, turn_item_id ASC"
+    ))?;
+    let mut rows = statement.query((thread_id.as_str(), ordinals.start, ordinals.end, runs))?;
     let mut items = Vec::new();
     while let Some(row) = rows.next()? {
         let kind: String = row.get(4)?;
