@@ -1,0 +1,187 @@
+//! The project's actions on its settings page: each with its shortcut, the form of one, and the
+//! scripts of its `t3.json` that can be imported (`ProjectActionsSettings`).
+
+use rune::{El, Tx, col, row, text};
+use rune_kit::ButtonVariant;
+use talia_native_client::places::actions::visible;
+use talia_native_client::shell::ProjectAction;
+
+use super::inherited;
+use crate::actions::{NAME, form, icon_of, offers, pinned, sign, small};
+use crate::app::{App, Main};
+use crate::icons;
+use crate::look::{Look, SMALL, TINY, TITLE};
+use crate::palette_view::keys_of;
+use crate::settings_page::{card, heading, setting};
+use crate::sign_in_view::button;
+
+pub(super) fn section(look: &Look, main: &Main, project: &str) -> El {
+    let busy = main.places.saving_actions;
+    let offered = main.offered_actions(true);
+    let import = (!offered.is_empty()).then(|| {
+        button(
+            look,
+            "import-scripts",
+            "Import scripts",
+            ButtonVariant::Ghost,
+            busy,
+            Main::toggle_import_scripts,
+        )
+        .expanded(main.importing_scripts())
+    });
+    let head = row()
+        .key("page-actions-head")
+        .items_center()
+        .child(col().grow(1.0).child(heading(look, "Actions")))
+        .children(import);
+    let importing = (main.importing_scripts() && !offered.is_empty()).then(|| {
+        let about = col()
+            .px(10.0)
+            .py(6.0)
+            .gap(3.0)
+            .child(text("Import from t3.json").font(TITLE).color(look.text))
+            .child(
+                text("Add actions declared by this checkout without editing them first.")
+                    .font(SMALL.lh(18.0))
+                    .color(look.muted)
+                    .wrap(),
+            );
+        let scripts = col()
+            .key("page-offers")
+            .px(6.0)
+            .py(4.0)
+            .children(offers(look, &offered, true));
+        col()
+            .key("page-import")
+            .child(card(look, vec![about, scripts]))
+    });
+
+    let listed = main.actions_of(true);
+    let mut rows: Vec<El> = listed
+        .iter()
+        .enumerate()
+        .map(|(index, action)| one(look, main, index, action, busy))
+        .collect();
+    if rows.is_empty() {
+        rows.push(
+            row()
+                .key("no-page-actions")
+                .px(16.0)
+                .py(10.0)
+                .child(text("No actions configured.").font(SMALL).color(look.muted)),
+        );
+    }
+    let add = rune_kit::Button::new("Add")
+        .variant(ButtonVariant::Neutral)
+        .disabled(busy)
+        .on_press(|app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.new_page_action();
+                tx.focus(NAME, true);
+            }
+        })
+        .build(&look.kit)
+        .key("add-page-action")
+        .label("Add action");
+    let reset = inherited(look, main, project, "defaultProjectScripts", "actions");
+    let adding = setting(
+        look,
+        "Add action",
+        "Runs in this checkout or its worktree, with an optional shortcut.",
+        reset,
+        vec![add],
+    );
+    rows.push(adding.key("page-add-action"));
+    if main.t3_file_invalid() {
+        let said = setting(
+            look,
+            "t3.json is invalid",
+            "A t3.json exists in this checkout but fails to parse, so every action and icon it \
+             declares is ignored. Check the JSON syntax and icon values.",
+            None,
+            Vec::new(),
+        );
+        rows.push(said.key("page-actions-invalid"));
+    }
+    if let Some(typed) = main.page_form() {
+        let typed = form(look, typed, busy);
+        rows.push(col().key("page-action-form").px(10.0).py(6.0).child(typed));
+    }
+
+    col()
+        .key("project-actions")
+        .gap(10.0)
+        .child(head)
+        .children(importing)
+        .child(col().key("page-action-rows").child(card(look, rows)))
+}
+
+/// One action, with when it runs by itself, its command, its shortcut and the way to its form.
+fn one(look: &Look, main: &Main, index: usize, action: &ProjectAction, busy: bool) -> El {
+    let badge = |words: &str| {
+        row()
+            .h(17.0)
+            .px(5.0)
+            .items_center()
+            .radius(4.0)
+            .border(1.0, look.line)
+            .child(text(words.to_owned()).font(TINY).color(look.muted))
+    };
+    let setup = action.raw["runOnWorktreeCreate"] == true;
+    let settle = action.raw["runOnSettle"] == true;
+    let title = row()
+        .gap(8.0)
+        .min_w(0.0)
+        .items_center()
+        .child(sign(look, icon_of(action.icon())))
+        .child(
+            text(visible(&action.name))
+                .font(TITLE)
+                .color(look.text)
+                .truncate()
+                .min_w(0.0)
+                .shrink(),
+        )
+        .children(setup.then(|| badge("setup")))
+        .children(settle.then(|| badge("on settle")))
+        .children(
+            action
+                .preview_url()
+                .map(|_| badge("preview · desktop only")),
+        );
+    let words = col().grow(1.0).min_w(0.0).gap(3.0).child(title).child(
+        text(visible(&action.command))
+            .font(TINY.mono())
+            .color(look.muted)
+            .truncate(),
+    );
+    let keys = keys_of(main, &format!("script.{}.run", action.id()))
+        .map(|keys| text(keys).font(TINY).color(look.muted));
+    let edit = small(
+        &format!("edit-page-action-{index}"),
+        &format!("Edit {}", visible(&action.name)),
+        &icons::SETTINGS,
+        look,
+    );
+    let edit = if busy {
+        edit.aria_disabled(true).opacity(0.5)
+    } else {
+        let (id, command) = (action.id().to_owned(), action.command.clone());
+        edit.on_press(move |app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.edit_action_of(true, &id, &command);
+                tx.focus(NAME, true);
+            }
+        })
+    };
+    let both = row()
+        .key(format!("page-action-{index}"))
+        .px(16.0)
+        .py(8.0)
+        .gap(12.0)
+        .items_center()
+        .child(words)
+        .children(keys)
+        .child(edit);
+    pinned(&(action.id(), &action.command), both)
+}

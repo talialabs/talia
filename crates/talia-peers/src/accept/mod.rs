@@ -16,7 +16,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use hmac::{Hmac, KeyInit as _, Mac as _};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
-use talia_app::{Need, Refusals, Sender};
+use talia_app::{Need, Refusals, Sender, ViaTunnel};
 use talia_auth::{LinkRefused, LinkSessions};
 use talia_contracts_rpc::AuthMcpClientAccess as Access;
 use talia_kernel::Env;
@@ -132,6 +132,15 @@ fn refusal(error: &'static str, description: impl Into<String>) -> Refusal {
         error,
         error_description: description.into(),
     }
+}
+
+/// For [`Accept::asked_on_a_page`].
+const NO_LINK_HERE: &str = "This sign-in would link another environment to this one. Do that with a \
+     pairing code in the settings of the other environment.";
+
+/// Whether whoever asks is somewhere on the internet.
+fn is_public(parts: &Parts) -> bool {
+    parts.extensions.get::<ViaTunnel>().is_some()
 }
 
 /// How a person approved. No `Debug`: it holds the code.
@@ -393,7 +402,7 @@ impl Accept {
         })
     }
 
-    pub(crate) fn authorization(
+    fn authorization(
         &self,
         urls: Urls,
         request: AuthorizationRequest,
@@ -462,6 +471,44 @@ impl Accept {
         })
     }
 
+    /// [`authorization`](Self::authorization) for a request as it came. A client
+    /// registers itself, so over the public tunnel nobody vouches for its
+    /// address: a request that is not in order leads there from no page of this
+    /// server, or anybody could send people on in its name. No client that keeps
+    /// to the metadata sends one.
+    pub(crate) fn asked(
+        &self,
+        parts: &Parts,
+        urls: Urls,
+        request: AuthorizationRequest,
+    ) -> Result<Authorization, NotAuthorized> {
+        let found = self.authorization(urls, request);
+        match found {
+            Err(NotAuthorized::Redirect(_)) if is_public(parts) => Err(NotAuthorized::Page(
+                "This sign-in link is not in order. Start the sign-in again from the app."
+                    .to_owned(),
+            )),
+            found => found,
+        }
+    }
+
+    /// The same where a person is to approve with a page of this server. Over
+    /// the public tunnel that is never another environment's link: its access
+    /// renews itself and reaches further than the page says. Such a link needs
+    /// no page, only a code.
+    pub(crate) fn asked_on_a_page(
+        &self,
+        parts: &Parts,
+        urls: Urls,
+        request: AuthorizationRequest,
+    ) -> Result<Authorization, NotAuthorized> {
+        let asked = self.asked(parts, urls, request)?;
+        if asked.peer_link && is_public(parts) {
+            return Err(NotAuthorized::Page(NO_LINK_HERE.to_owned()));
+        }
+        Ok(asked)
+    }
+
     /// What binds a one-click approval to the session and to this request.
     fn csrf_payload(holder: &str, authorization: &Authorization) -> String {
         let parts = [
@@ -492,6 +539,9 @@ impl Accept {
                 };
                 spent.map_err(|refused| refused.to_string())?;
                 (access, "pairing-code")
+            }
+            Approval::Session { .. } if authorization.peer_link && is_public(parts) => {
+                return Err(NO_LINK_HERE.to_owned());
             }
             Approval::Session { access, csrf } => {
                 let approver = sessions.approver(parts).await.filter(|approver| {
