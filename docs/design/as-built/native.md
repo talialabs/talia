@@ -579,8 +579,8 @@ Of the rest, in the web app's order:
 - labels: shown on rows, not changed; reviewers: not there;
 - title and text: shown, not edited; close and reopen in the page: not there;
 - update the branch: not there; auto-merge: its state is said, not switched;
-- code with "viewed": not there (the diff panel is a thread's);
-- timeline: comments only; a thread from a pull request: not there.
+- code with "viewed", and the timeline: built (below);
+- a thread from a pull request: not there.
 
 `client/src/pull_review.rs` (what a row offers, what a forge is called, what
 is said of a refusal; held against the web's code by
@@ -603,6 +603,22 @@ is said of a refusal; held against the web's code by
   inline in the web's components, so it is not held against its code.
 - Not built: comments on lines of the code from this page, editing a comment,
   the web's two drafts (comment and review summary), "Close with comment".
+
+The Code and Timeline tabs (`pull-code`): `client/src/pull_code*`,
+`client/src/pull_timeline.rs` (order of files, test files, folds, rows of the
+timeline and body previews are held against the web's code by
+`tests/upstream/pull_code.mjs` and `pull_timeline.mjs`), `app/src/app/pull_*`,
+`app/src/pull_*_view.rs`, scenes `pull-code*`, `pull-timeline*`.
+
+- A "viewed" mark is written to the host under the person's name, one write at
+  a time, with the version of the file that was on the screen.
+- As in the web app, files start folded while "Default diff file state" is
+  collapsed, which it is by default.
+- When a timeline was last looked at is kept in `pull-timeline-seen.json`.
+- Not built in Code: previews of changed images, showing the unchanged lines
+  around a hunk, links to a line, conversations and comments on lines, "Add to
+  agent"; the tree and "hide tests" are not kept across starts.
+- Not built in Timeline: "Add to chat", avatars, where it was scrolled to.
 
 ## Project actions
 

@@ -226,6 +226,11 @@ struct Refs {
 }
 
 impl State {
+    /// Whether diffs start open.
+    pub(super) fn expanded_by_default(&self) -> bool {
+        self.expanded
+    }
+
     /// The files of the diff that is asked for or shown.
     pub(super) fn files(&self) -> &[File] {
         { self.shown.as_ref() }.map_or(&[], |shown| &shown.files)

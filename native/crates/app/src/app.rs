@@ -67,8 +67,10 @@ pub mod project_setup;
 pub mod provider_models;
 pub mod providers;
 pub mod publish;
+pub mod pull_code;
 pub mod pull_review;
 pub mod pull_talk;
+pub mod pull_timeline;
 pub mod pulls;
 pub mod pullwork;
 pub mod quotes;
@@ -311,6 +313,8 @@ pub struct Main {
     pub workflows: workflows::State,
     pub issues: issues::State,
     pub pulls: pulls::State,
+    pub pull_code: pull_code::State,
+    pub pull_timeline: pull_timeline::State,
     pub pull_review: pull_review::State,
     pub pull_talk: pull_talk::State,
     pub issue_links: issue_links::State,
@@ -934,6 +938,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     app.follow_menu_keys();
     changed |= crate::sign_in_view::open_waiting(app, tx);
     let now = (app.clock)();
+    changed |= app.follow_pull_timeline(now);
     changed |= app.machines.wake_parked(now);
     // Nothing of the server says that a snooze is over.
     if let Some(main) = app.main_mut()
@@ -1110,6 +1115,8 @@ impl Main {
             workflows: workflows::State::default(),
             issues: issues::State::default(),
             pulls: pulls::State::default(),
+            pull_code: pull_code::State::default(),
+            pull_timeline: pull_timeline::State::default(),
             pull_review: pull_review::State::default(),
             pull_talk: pull_talk::State::default(),
             issue_links: issue_links::State::default(),
@@ -1296,6 +1303,7 @@ impl Main {
         self.find_target();
         self.reveal_thread();
         self.in_pane(self.panel_pane(), Self::follow_diff);
+        self.in_pane(self.panel_pane(), Self::follow_pull_code);
         self.sync_scheduled();
         self.open_added_project();
         self.open_scratch();

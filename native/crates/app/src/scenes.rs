@@ -113,6 +113,8 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::tools_scenes::ALL,
     crate::secrets_page_scenes::ALL,
     crate::upkeep_scenes::ALL,
+    crate::pull_code_scenes::ALL,
+    crate::pull_timeline_scenes::ALL,
     crate::pull_review_scenes::ALL,
     crate::navigate_scenes::ALL,
 ];
@@ -942,11 +944,7 @@ fn pull(app: &mut App, dark: bool) {
 }
 
 /// Answers the page's two reads, which a scene's server never does.
-pub(crate) fn answer_pull(
-    main: &mut Main,
-    detail: &serde_json::Value,
-    activity: &serde_json::Value,
-) {
+pub fn answer_pull(main: &mut Main, detail: &serde_json::Value, activity: &serde_json::Value) {
     let Server::Scripted(actions) = &main.server else {
         return;
     };
