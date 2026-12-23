@@ -76,8 +76,9 @@ const ACK: &str = r#"{"type":"ack"}"#;
 pub(crate) enum Framing {
     /// The browser's: a binary message is a picture, answered with an acknowledgement.
     Pictures,
-    /// Text both ways, as an emulator's input has it.
-    Text,
+    /// Text both ways, as an emulator's input has it, and binary messages of video: each is handed
+    /// to [`Watch::paint`] as it arrives, which must not take long.
+    Video,
     /// serve-sim's: binary both ways, a tag byte and JSON. What arrives is `Said` as
     /// `{"tag", "value"}`.
     Tagged,
@@ -217,7 +218,7 @@ async fn connection(
         }
     };
     tell(Seen::Open);
-    if framing == Framing::Text {
+    if framing == Framing::Video {
         *wait = FIRST_WAIT;
     }
     // Set once the server has said why its browser cannot start.
@@ -253,6 +254,9 @@ async fn connection(
                         let value: Value = serde_json::from_slice(rest).unwrap_or_default();
                         tell(Seen::Said(json!({"tag": tag, "value": value})));
                     }
+                }
+                Some(Ok(Message::Binary(data))) if framing == Framing::Video => {
+                    (watch.paint)(&data);
                 }
                 Some(Ok(Message::Binary(data))) if framing == Framing::Pictures => {
                     // At once, as the server times the link by it.

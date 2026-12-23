@@ -2,7 +2,8 @@
 
 Pull requests on GitHub: the login, the reads and writes, and which thread they belong to. On
 GitLab there are a checkout's merge requests and pages that only read; on Forgejo and Gitea a
-checkout's pull requests and pages that read and change labels.
+checkout's pull requests and pages that read and change labels; on Bitbucket the same reads, and
+nothing is written.
 
 ## What exists
 
@@ -20,7 +21,8 @@ checkout's pull requests and pages that read and change labels.
 - `dyn RepositoryCloner` for the projects' tracked clones (`clone.rs`): the lookup, git's
   progress lines read as upstream reads them (`tests/upstream/progress.mjs`), LFS downloads
   watched, the other protocol when one is turned away (`clone_url.rs`, upstream's
-  `cloneUrlForProtocol`, held against `record.sh clone_url`), and cancel.
+  `cloneUrlForProtocol`, held against `record.sh clone_url`; SSH after HTTPS for every host that
+  is GitHub's), and cancel. What git echoes is redacted as upstream does (`record.sh redact`).
 - `lookupRepository` on GitHub, GitLab (`glab`), Forgejo and Gitea (`fj`/`gt`), Bitbucket (the
   token of Settings or the environment) and Azure DevOps (`az`) (`hosted/`,
   `forgejo/repository.rs`), held against `record.sh lookup`. As upstream, a missing program or
@@ -65,6 +67,17 @@ checkout's pull requests and pages that read and change labels.
   draft by its `WIP:` title) and finds the open one, a branch's status names it, and one is
   opened as a thread (`gt pr checkout`, or its `refs/pull/<n>/head`). An address of another
   repository is refused; upstream reads that number in the checkout's own.
+- The pull request pages of a Bitbucket project (`bitbucket.rs`, `bitbucket_page.rs`), to read
+  only: the list (searched and filtered by Bitbucket, carried on from page to page), a pull
+  request with its statuses, line counts and conflicts, its conversation and commits, its
+  changes and one commit's. The token is Settings' or `T3CODE_BITBUCKET_*`; it goes to the API's
+  origin and no other, and a redirect or next page that names another is refused.
+  `bitbucket.org` is read without a checkout of the repository. As upstream,
+  `T3CODE_BITBUCKET_API_BASE_URL` points all of it elsewhere.
+- On a Bitbucket remote (`branch/bitbucket.rs`): a branch's status names its pull request, and
+  one is opened as a thread by number or address (git fetches the branch, a fork's from a remote
+  added for it into `t3code/pr-<n>/<branch>`, upstream's name). Both are held against
+  `record.sh bitbucket`, the pages too.
 - A server `fj` is signed in to is asked over HTTP with `fj`'s stored token (`forgejo_fj.rs`,
   held for that server, never sent outside `/api/v1/`); every other server over `gt`. An HTTP(S)
   remote means the server of its exact host and port, and is sent plain only when it is plain; the
@@ -79,7 +92,8 @@ checkout's pull requests and pages that read and change labels.
 
 Proof: `tests/upstream/record.sh` runs upstream's service on invented replies and records what
 it asked GitHub and answered; `cargo test` replays that against a fake GitHub. The walk has
-`the pull requests page` and `the parts of a pull request page`, in both looks.
+`the pull requests page`, `the parts of a pull request page` and `a stack of pull requests rebased`,
+in both looks.
 
 `check_logs.rs` reads the logs of failed checks and re-runs them (`checkLogs`, `rerunChecks`), and `merge_message.rs` takes coding agents' credits out of a merge commit's message (`removeAgentCredits`, compared with upstream's own on `tests/upstream/expected/merge_message.json`). Only the agents' tools and the web app's `runAction` reach them.
 
@@ -95,9 +109,10 @@ not leave readers with what was held before.
 
 `LinkReader` is the kernel's `LinkSubjects`, upstream's `resolveLink`: of an address out of a message, a pull request or issue of github.com (one `GET repos/o/r/issues/n` under the repository's login) or gitlab.com (`glab api`, the environment's token kept from another host). No other host is asked. `tests/upstream/link-subjects.mjs` records upstream's providers.
 
-## Pictures and films (`media.rs`)
+## Pictures and films (`media.rs`, `media/`)
 
-`gitHubMediaFetch.ts`, behind `talia_kernel::HostMedia`. A login goes only to
+`gitHubMediaFetch.ts` and `gitLabMediaFetch.ts`, behind `talia_kernel::HostMedia`.
+GitHub's login goes only to
 `https` addresses of `github.com` and its `www`, `raw` and `media` hosts, without
 a port; a redirect is followed by hand, at most three times, and each hop is
 decided for itself. A private attachment is asked for through GitHub's markdown
@@ -105,8 +120,30 @@ renderer, a file kept by Git LFS from `media.githubusercontent.com/media/…`. A
 host has ten seconds to connect, five minutes to begin its answer and as long
 between two pieces of it; the whole has no limit. Proof:
 `tests/upstream/media.mjs` records upstream's requests and `media_tests.rs`
-compares talia's, the `authorization` header included. **Not tried against
-GitHub itself.**
+compares talia's, the `authorization` header included.
+
+A GitLab upload (`/uploads/<secret>/<name>` below a project) is read through the
+API with the token `glab` stores for its host (`media/glab.rs`), and at its own
+address without one where that fails. The token goes to the upload's origin and
+to no other; only a host `glab` is signed in to, or gitlab.com, is asked at all;
+`glab` runs with the token variables of the environment emptied, and its top
+level token is not taken for a host it does not know: a `glab` that was killed,
+timed out or is not there is no answer, and unlike upstream, one that exits
+non-zero when asked for the top level token proves nothing, so only a host
+`glab` lists gets a token then. Each host is asked about in a task of its own
+(at most four at once), so a cached token waits for nobody and a client that
+leaves does not kill a `glab` that may be refreshing a login. Proof:
+`tests/upstream/media-gitlab.mjs` and `media/gitlab_tests.rs`, the `glab` there
+a script.
+
+Left as upstream has them:
+
+- An escaped `/` in an upload's name reaches the API path, which a proxy that decodes it could resolve elsewhere.
+- Only `image/svg+xml` gets the policy against scripts, not every `+xml` picture type (`talia-web`).
+- The token and the API path are at the origin's root, also for a GitLab in a subfolder.
+- A redirect may lead to any `https` address, private ones too (without the token), and an answer has no size limit.
+
+**Not tried against GitHub or GitLab itself.**
 
 ## Review guides (`guides/`)
 
@@ -146,10 +183,51 @@ settings, old answers, a restart and a refresh of one; `answers.rs` replays it r
 request. Its settings step is played on `Listing`: that the server notices the change is not
 tested.
 
-## Missing, against `PullRequestService.ts`
+## Rebasing a stack
 
-- Rebasing a stack (`update-branch` with `stackNumber`, upstream's `cascadeRebaseStack`) is
-  refused.
+`rebase.rs` is `githubStackRebase.ts`: every open layer is rebased onto the one below it in a
+repository made for it, and pushed with a lease on the head the caller read. A person's checkouts,
+their local branches and their uncommitted changes are never touched. It stops at the first layer
+that fails. `it::rebase` builds the repositories of `upstream/rebase-cases.json` and compares each
+branch, commit for commit, with what upstream's rebase left of the same ones (`upstream/rebase.mjs`);
+it also stops the rebase halfway, races a push and loses a push's answer. The walk's `a stack of
+pull requests rebased` presses the button.
+
+Unlike upstream:
+
+- No hook runs in that repository (a relative `core.hooksPath` of the person's configuration would
+  take hooks from the branch that is checked out). Those the configuration defines are listed after
+  `remote add`, since some may hold for that remote alone (`includeIf "hasconfig:…"`).
+- Only `fetch`, `push` and `ls-remote` are given the token, and they run in `.git`, away from the
+  branch's files (with `GIT_DIR`, because the driver sets `safe.bareRepository`). A merge driver
+  that the configuration names by a relative path still runs the branch's file, without the token.
+- `insteadOf` and `pushInsteadOf` of the configuration are switched off by a rule for the whole
+  address. When `git remote get-url` still gives another one (`remote.origin.pushurl`,
+  `remote.origin.url`, a rule as long) nothing is fetched. The tests and the walk therefore put a
+  `git` in front of the real one that goes to a folder instead.
+- A layer whose head is a fork's, or whose branch is the default one or the stack's base, is refused
+  before anything is fetched.
+- The checks and the push are one login's (`kept_credential`, `keeping`): the one Settings choose
+  for the repository, and the app's sign-in only where it reaches it.
+- Before a layer is pushed, the rebased tree is compared with a three-way merge of the same
+  (`keeps_everything`), and a difference stops the rebase there. `git rebase` drops what was changed
+  in a merge commit, and each commit whose patch the layer below has, also one that makes a change
+  again after it was taken back; upstream pushes the result. The base of that merge is where the
+  layer left the old one below it, not that one's head: "a lower layer that got more commits" would
+  be refused. When the merge conflicts, or Git is older than 2.40, it stops only when a merge commit
+  has changes of its own or more commits are dropped than the layer below has of them.
+- After upstream's words the message names the branches that moved ("Pushed: #1."), or says that none
+  did: upstream counts the layers, also those that needed no push.
+- After a push that failed the branch is looked up. When it arrived all the same the rebase goes on;
+  otherwise the message says that someone else changed the branch, or, unless the remote refused the
+  push, that nobody can tell (it may still land), and then not that no branch moved.
+
+A rebase that the server stopped in leaves the layers below moved and the others as they were. Asked
+again it goes on, or stops at the layer that would lose a commit now; that one is for the person to
+rebase. The clone is readable to its user alone. One that a killed server left is removed when the
+next rebase begins, an hour after it was last used. Not seen against GitHub itself.
+
+## Missing, against `PullRequestService.ts`
 
 - A push from the git menu sends no `turn-pushed` refresh (a turn's end does send one).
 - The pull request of a branch (a thread's status) is held per checkout, not per login, and a
@@ -167,7 +245,12 @@ tested.
 - `fj`: a server mounted under a path is not found. Upstream resolves an SSH remote's web
   address from the account (`webUrl`); here such a project's host has no port, so a pull request
   link that has one is not taken for the project's. `gt`'s `ssh_host` setting is not read.
-- Bitbucket and Azure DevOps have only the lookup.
+- Bitbucket is only read: the git menu opens no pull request, and there is no comment, review,
+  merge, decline or reviewer. Files are not ticked as viewed, there is no hover preview, line
+  counts by kind of file or review guide, and a rate limit is not remembered. A watch on one of
+  its pull requests is not tested. Never run against Bitbucket itself: a local server and a
+  script for `ssh` play its part.
+- Azure DevOps has only the lookup.
 - `publishHost` names no host, so GitLab's publish goes to `glab`'s default one and a client
   that names another is refused.
 - A read that reuses an `etag` under the app's sign-in is not asked again with the user's own
@@ -181,7 +264,7 @@ Read at once: a link that was never read, an unmerged link when a merge or close
 
 When a shell command of the agent ends (`sync/shell.rs`, read as upstream's scanner reads it: quotes, comments, heredocs, Codex's `sh -lc`): a pull request that `gh pr create`, `glab mr create` or `src pr create` printed is linked (`source: "created"`, one command id per command, so an unlinked one stays unlinked), and a push (`git push`, `gh stack push`, `cafe stack submit`, `jj git push`) clears what the thread's watches knew of the checks. `tests/upstream/commands.mjs` records what upstream sends for 143 inputs written by hand and 2,500 put together by a seeded generator; `it::commands` compares them.
 
-GitHub is asked for up to 25 pull requests in one GraphQL request (`github/batch.rs`, upstream's request resolver): reads that start within 10 ms of each other under one login go together. The other hosts are asked one by one (`gitlab_summary`, `forgejo_summary`).
+GitHub is asked for up to 25 pull requests in one GraphQL request (`github/batch.rs`, upstream's request resolver): reads that start within 10 ms of each other under one login go together. The other hosts are asked one by one (`gitlab_summary`, `forgejo_summary`, `bitbucket_summary`).
 
 Proof: `tests/upstream/sync.mjs` runs upstream's reactor over a scripted host, clock and threads; `it::sync` compares every read and command in 23 cases. `summary.mjs` records the batched requests, `gitlab.mjs` and `forgejo.mjs` their summaries. Scenario 69 merges and closes a linked merge request on both servers: the thread settles, and one taken back stays.
 

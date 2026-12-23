@@ -219,6 +219,7 @@ pub struct Detail {
     pub head_branch: String,
     pub head_sha: Option<String>,
     pub base_branch: String,
+    pub updated_at: Option<String>,
     pub checks: Vec<Check>,
     pub capabilities: Abilities,
     pub viewer_permissions: Abilities,

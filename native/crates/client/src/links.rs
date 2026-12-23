@@ -257,6 +257,23 @@ pub fn thread_links(words: &str, origins: &[&str]) -> Vec<ThreadLink> {
         .collect()
 }
 
+/// For each thread link: what its chip says, and what the words as written have there. A
+/// selection of an answer is made on the screen, and is quoted in the words as written.
+#[must_use]
+pub fn chip_words(
+    words: &str,
+    origins: &[&str],
+    mut label: impl FnMut(&ThreadLink, Option<&str>) -> String,
+) -> Vec<(String, String)> {
+    let all = found(words, origins).into_iter();
+    all.map(|one| {
+        let shown = label(&one.link, one.written.as_deref());
+        (shown, one.written.unwrap_or(one.address))
+    })
+    .filter(|(shown, written)| shown != written)
+    .collect()
+}
+
 /// The words with each thread link's label replaced by what `label` says of it.
 #[must_use]
 pub fn relabel<'a>(

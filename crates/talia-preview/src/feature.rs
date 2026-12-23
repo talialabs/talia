@@ -8,7 +8,8 @@ use async_trait::async_trait;
 use axum::extract::Request;
 use axum::http::{Method, StatusCode};
 use axum::routing::{get, post};
-use talia_app::{EnvironmentCapabilities, Feature, Need, Phase, Registry, ServerOptions};
+use talia_agent_scope::AgentScopes;
+use talia_app::{EnvironmentCapabilities, Feature, Need, Phase, Registry, ServerOptions, Want};
 use talia_auth::SessionCheck;
 use talia_kernel::{
     EffectError, EffectHandler, Env, OrchestrationRegistry as _, PageRenderer, PendingEffect,
@@ -82,6 +83,7 @@ struct Needs {
     env: Need<Env>,
     auth: Need<dyn SessionCheck>,
     settings: Need<dyn SettingsReader>,
+    scopes: Want<AgentScopes>,
 }
 
 impl Needs {
@@ -96,6 +98,7 @@ impl Needs {
             base_dir: options.base_dir.clone(),
             state_dir: options.state_dir.clone(),
             environment: self.environment,
+            scopes: AgentScopes::of(&self.scopes),
         };
         let browser = ServerBrowser::new(
             config,
@@ -171,6 +174,7 @@ impl Feature for PreviewFeature {
             env: app.needs(),
             auth: app.needs(),
             settings: app.needs(),
+            scopes: app.wants(),
         };
         let build: Box<dyn FnOnce() -> Services + Send> = Box::new(move || needs.build());
         let services = Shared(Arc::new(LazyLock::new(build)));

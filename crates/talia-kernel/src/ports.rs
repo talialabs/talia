@@ -872,8 +872,23 @@ pub trait WorktreeRestore: Send + Sync {
         _thread: &Thread,
         _missing: MissingWorktree,
         _lease: Option<Arc<FolderLease>>,
+        _attempt: UndoAttempt,
     ) -> Result<Option<Box<dyn ReplacedFolder>>, Cause> {
         Ok(None)
+    }
+    /// Folders with files that undos of this thread moved out of the way and that
+    /// did not go back, for the message to the person: from then on no undo deletes
+    /// what is in the `most` it names. Once the last [`ReplacedFolder`] is dropped
+    /// and done. With `only_new` without those that the message of another request
+    /// has named, else these come last.
+    async fn kept_by_undos(
+        &self,
+        _thread: &Thread,
+        _request_id: &CommandId,
+        _only_new: bool,
+        _most: usize,
+    ) -> KeptByUndos {
+        KeptByUndos::default()
     }
     /// Whether [`Self::set_up`] has something to do.
     async fn needs_set_up(&self, _thread: &Thread) -> bool {
@@ -920,9 +935,27 @@ impl MissingWorktree {
     }
 }
 
+/// See [`WorktreeRestore::kept_by_undos`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct KeptByUndos {
+    pub named: Vec<String>,
+    /// How many there are besides. An undo can still take these up.
+    pub more: usize,
+}
+
+/// Which attempt of an undo wants a worktree again.
+#[derive(Clone, Debug)]
+pub struct UndoAttempt {
+    /// All attempts of one undo have the same.
+    pub request_id: CommandId,
+    /// If this one fails the next goes on with the checkout that it made.
+    pub will_retry: bool,
+}
+
 /// The folder that was in the way of a new checkout. Dropped before
-/// [`Self::merge`] it goes back in the place of that, unless an earlier undo made
-/// the checkout; dropped after it, the rest stays aside, the log says where, and
+/// [`Self::merge`] it goes back in the place of that, unless another undo made the
+/// checkout, or it has more than git's files and there is another attempt, which
+/// takes it; dropped after it, the rest stays aside, the log says where, and
 /// the next undo that puts files back takes it up. So an undo that fails, is
 /// stopped or dies with the server loses nothing.
 #[async_trait]
@@ -2319,6 +2352,16 @@ pub trait BackgroundWork: Send + Sync {
     }
 }
 
+/// The devices a thread has claimed (`cleanupDevices` of the effect
+/// `terminal.cleanup`, which `talia-terminal` runs). Always `wants`: without it
+/// there are none. `talia-devices`.
+#[async_trait]
+pub trait ThreadDeviceClaims: Send + Sync {
+    /// Releases them as `device_close` does; the devices stay booted. An error
+    /// means a claim is still held, and the cleanup is tried again.
+    async fn release(&self, thread_id: &ThreadId) -> Result<(), Cause>;
+}
+
 /// Whether a program still runs in one of a thread's terminals
 /// (`TerminalManager.hasActiveSubprocess`). Always `wants`: without it none
 /// does. `talia-terminal`.
@@ -3073,9 +3116,14 @@ pub struct ModelQuestion {
 /// commit messages and change request texts. `talia-launch`.
 #[async_trait]
 pub trait SourceControlModel: Send + Sync {
-    /// The object the model answered with. The error is upstream's
-    /// `TextGenerationError.detail`. Dropping the future stops the model.
+    /// The object the model answered with, which fits the question's schema.
+    /// The error is upstream's `TextGenerationError.detail`. Dropping the
+    /// future stops the model.
     async fn ask(&self, question: ModelQuestion) -> Result<serde_json::Value, String>;
+
+    /// Whether Claude is the writer chosen for the project (`isClaudeWriter`):
+    /// only its question takes the repository's `CLAUDE.md` along.
+    fn claude_writes(&self, project_id: Option<&str>) -> bool;
 }
 
 /// Upstream's `textGeneration.generateTranscriptionPostProcessing`, with the

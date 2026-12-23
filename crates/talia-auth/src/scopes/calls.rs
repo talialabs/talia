@@ -178,7 +178,7 @@ fn asset(resource: &Value) -> Option<Scope> {
         "workspace-file" | "media-file" | "draft-workspace-file" => Some(Scope::FilesystemRead),
         "native-app-icon" => match tag(resource.get("app")?)?.as_str() {
             "app-path" => Some(Scope::FilesystemRead),
-            "app-id" => Some(Scope::OrchestrationRead),
+            "app-id" | "display-name" => Some(Scope::OrchestrationRead),
             _ => None,
         },
         "attachment"

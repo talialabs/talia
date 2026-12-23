@@ -92,6 +92,7 @@ async fn redirected(executable: PathBuf, refuses: Refuses) -> (usize, usize) {
         sandbox: false,
         environment: vec![(OsString::from("HOME"), folder.path().into())],
         user_agent: None,
+        scopes: Default::default(),
     };
     let browser = launch_with(&asked, arguments(proxy.port), LONGEST_MESSAGE)
         .await

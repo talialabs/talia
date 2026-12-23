@@ -40,7 +40,10 @@ pub enum ShellItem {
     #[serde(rename = "cursor")]
     Cursor { sequence: i64 },
     #[serde(rename = "project.updated")]
-    ProjectUpdated { sequence: i64, project: Project },
+    ProjectUpdated {
+        sequence: i64,
+        project: Box<Project>,
+    },
     #[serde(rename = "project.removed", rename_all = "camelCase")]
     ProjectRemoved { sequence: i64, project_id: String },
     #[serde(rename = "thread.updated")]
@@ -85,6 +88,14 @@ pub struct Project {
     /// The repository it is a checkout of; the server may say so only later.
     #[serde(default)]
     pub repository_identity: Option<crate::thread_pulls::identity::Identity>,
+    /// The user pinned it (the server says when); it is offered first.
+    #[serde(default, rename = "pinnedAt", deserialize_with = "is_said")]
+    pub pinned: bool,
+}
+
+/// Whether a member that is a value or null is a value.
+fn is_said<'de, D: serde::Deserializer<'de>>(from: D) -> Result<bool, D::Error> {
+    Ok(Option::<serde::de::IgnoredAny>::deserialize(from)?.is_some())
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -153,6 +164,9 @@ pub struct Thread {
     pub branch_pull_request: Option<crate::commits::pulls::Linked>,
     /// Where the user put it among the pinned ones.
     pub pin_order_key: Option<String>,
+    /// Where the user put it among the active ones, and when.
+    pub active_order_key: Option<String>,
+    pub active_order_at: Option<String>,
     // What a row of the list says (`glance.rs`).
     pub has_actionable_proposed_plan: bool,
     pub running_subagent_count: Option<u64>,

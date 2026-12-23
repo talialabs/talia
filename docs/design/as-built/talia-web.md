@@ -42,7 +42,7 @@ command goes through (`ThreadMessageIntake.dispatchCommand`). It needs
 - The document of an MCP app (`mcp_app.rs`, `renderIntent: "mcp-app"`): the theme, cookie and document scripts, and the proof for the frame's host. The scripts and served bytes are upstream's (`tests/upstream/mcp-app.mjs`).
 - `claims`: pending uploads become a thread's own, also for `talia-launch`.
 - The intake: uploads on messages, queued edits and question answers (with the
-  paths written into answers), guest messages' files, `/logout` edits without
+  paths written into answers), `/logout` edits without
   `providers:manage`, and the refusal of a turned-off provider.
 - `prepared-run.retry` starts the preparation again (`RunPreparations`), after
   the folder of a stopped run is free. A Stop calls off a retry that still
@@ -83,12 +83,20 @@ With `--dev-url` (`dev.rs`): loopback browsers are sent to the development
 server, the paths it proxies here are 404 when nothing answers them, and CORS
 lets its pages send their cookie.
 
+## Native app icons
+
+`app_icons.rs` (`NativeAppIconResolver.ts`), for a signed address of the kind
+`native-app-icon`. A Mac only; elsewhere the address is 404, as upstream.
+`mdfind` and `mdls` find the app, `plutil` reads its `Info.plist`, `sips` makes
+a 128 px PNG in `<base_dir>/caches/native-app-icons`; an answer is kept an hour.
+Never run on a Mac: the tests stand a script in for the four programs and hold
+talia to what upstream's resolver asked such a stand-in, so what the real
+programs print (`plutil` for a missing key above all) is only upstream's word.
+
 ## Missing
 
 - Pictures and films of a private GitLab merge request are not fetched with
   GitLab's login (GitHub's are, see talia-pull-requests).
-- Native app icons are signed and then not found: upstream has them on macOS
-  only, and talia does not yet.
 - Text extraction from documents.
   An answer therefore names no extracted text.
 - In the intake: the import of legacy transcripts before a command

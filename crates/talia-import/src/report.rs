@@ -3,6 +3,7 @@ use std::path::PathBuf;
 
 use crate::antigravity::Antigravity;
 use crate::park::{Stopped, SwitchedOff};
+use crate::sign_ins::SignIn;
 use crate::unreadable::Unreadable;
 
 /// What was imported, for whoever asked for it.
@@ -19,6 +20,15 @@ pub struct Report {
     pub threads: i64,
     /// Threads in the format before, which talia converts when it starts.
     pub old_threads: i64,
+    /// Old threads that do not read, which the first start leaves out.
+    pub unreadable_old_threads: i64,
+    /// Threads that only the older database has, `state.sqlite` beside
+    /// `statev2.sqlite`. Nothing is taken from it.
+    pub only_older: i64,
+    /// The older database could not be read to see that.
+    pub older_unread: bool,
+    /// Issue trackers whose key has to be entered again.
+    pub sign_ins: Vec<SignIn>,
     /// Threads that have a record that cannot be read: those at work, and those
     /// that the thread list cannot show.
     pub unreadable: Vec<Unreadable>,
@@ -169,6 +179,29 @@ impl fmt::Display for Report {
                 self.old_threads
             )?;
         }
+        if self.unreadable_old_threads > 0 {
+            writeln!(
+                f,
+                "Old threads that do not read, and will not be listed: {}. logs/talia.log names them \
+                 after the first start.",
+                self.unreadable_old_threads,
+            )?;
+        }
+        if self.only_older > 0 {
+            writeln!(
+                f,
+                "Not imported: threads that only the older database, userdata/state.sqlite, has: \
+                 {}. An older app may have made them after the newer database was there.",
+                self.only_older,
+            )?;
+        }
+        if self.older_unread {
+            writeln!(
+                f,
+                "The older database, userdata/state.sqlite, could not be read. Threads that only \
+                 it has are not imported."
+            )?;
+        }
         if from != to {
             writeln!(f, "The copy went from database migration {from} to {to}.")?;
         }
@@ -223,6 +256,28 @@ impl fmt::Display for Report {
                 writeln!(f, "  {secret}")?;
             }
         }
+        if !self.sign_ins.is_empty() {
+            writeln!(
+                f,
+                "\nSign in to these issue trackers again, under Settings > Source control > Issue \
+                 trackers. Added accounts and which project reads what are kept:"
+            )?;
+            for sign_in in &self.sign_ins {
+                let tracker = match sign_in.tracker.as_str() {
+                    "linear" => "Linear",
+                    "jira" => "Jira",
+                    other => other,
+                };
+                write!(f, "  {tracker}")?;
+                if let Some(place) = sign_in.added {
+                    write!(f, ", added account {place}")?;
+                }
+                if !sign_in.projects.is_empty() {
+                    write!(f, " (read by {})", plain(&sign_in.projects.join(", ")))?;
+                }
+                writeln!(f)?;
+            }
+        }
         if !self.reset_settings.is_empty() {
             writeln!(f, "\nSettings that have their default in the copy:")?;
             for (setting, why) in &self.reset_settings {
@@ -232,7 +287,7 @@ impl fmt::Display for Report {
         writeln!(
             f,
             "\nLeft out: signed-in browsers and devices, links to other machines, sign-ins of MCP \
-             servers and issue trackers, logs, caches."
+             servers, keys of issue trackers, logs, caches."
         )?;
         for (name, what) in &self.left_out {
             writeln!(f, "  {name}: {what}")?;

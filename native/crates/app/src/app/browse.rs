@@ -1,9 +1,11 @@
 //! Browsing a project: its tree, going to a file, searching in all files: the state, and what
 //! changes it.
 
+use std::cell::OnceCell;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use rune::{PointerPress, TextEdit, WakeKey};
 use serde_json::{Value, json};
@@ -29,13 +31,14 @@ const DEEPEST: usize = 64;
 const MOST_LISTED: usize = 10_000;
 
 pub mod file;
+mod trees;
 
 #[derive(Default)]
 pub struct State {
     /// Looking through an open file.
     pub file: file::State,
     /// By folder.
-    trees: HashMap<String, Tree>,
+    trees: trees::Trees,
     /// The tree beside an open file is put away.
     pub explorer_hidden: bool,
     /// In a panel too narrow for both: the file the tree is shown in place of.
@@ -63,6 +66,8 @@ pub struct Tree {
     revision: Option<String>,
     /// The file the folders were last opened for.
     revealed: Option<String>,
+    /// The rows, once worked out: thousands of them cost more than a frame has to spare.
+    rows: OnceCell<Rc<[Line]>>,
 }
 
 /// What the filter field has asked the server for.
@@ -139,7 +144,11 @@ pub enum Instead {
 impl Tree {
     /// The rows.
     #[must_use]
-    pub fn lines(&self) -> Vec<Line> {
+    pub fn lines(&self) -> Rc<[Line]> {
+        Rc::clone(self.rows.get_or_init(|| self.work_out().into()))
+    }
+
+    fn work_out(&self) -> Vec<Line> {
         if calls::needle(&self.filter.text).is_empty() {
             return calls::lines(&self.folders, &self.open);
         }
@@ -369,7 +378,7 @@ impl Main {
             Some(Surface::File(path)) => Some(path.clone()),
             _ => None,
         };
-        let tree = self.browse.trees.entry(cwd.clone()).or_default();
+        let tree = self.browse.trees.entry(cwd.clone());
         let changed = tree
             .revision
             .replace(revision.clone())

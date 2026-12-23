@@ -186,9 +186,16 @@ fn chevron(look: &Look, open: bool) -> El {
     icon(way, 14.0).color(look.muted)
 }
 
+/// The pane's rows stay where they are, also while an answer streams.
+pub fn hold(app: &App, tx: &mut Tx) {
+    if let Some(main) = app.main() {
+        tx.release_stick_bottom(main.scroll_key());
+    }
+}
+
 /// The row stays where it is; what it shows comes under it.
 pub fn toggle(app: &mut App, tx: &mut Tx, key: &str) {
-    tx.release_stick_bottom(crate::thread::SCROLL);
+    hold(app, tx);
     if let Some(main) = app.main_mut() {
         main.toggle(key);
     }
