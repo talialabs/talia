@@ -42,6 +42,7 @@ pub mod background_view;
 mod banners_view;
 mod beside_scenes;
 mod beside_view;
+mod branch_menu_view;
 mod broadcast_scenes;
 mod broadcast_view;
 mod browse_scenes;
