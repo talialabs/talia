@@ -1,11 +1,13 @@
 //! What the Diff tab shows: which changes of the checkout or of a turn, the list of their files, and
 //! the patches of the ones that are open.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
+use rune::{TextEdit, Tx};
 use rune_kit::diff::{DiffMode, DiffState, FileDiff, FileStatus};
 use talia_native_client::Call;
 use talia_native_client::changes::{self, Against, Changed, Preview, Turn};
+use talia_native_client::changes::{base, commits, tree};
 use talia_native_client::time::Millis;
 
 use super::Main;
@@ -13,6 +15,8 @@ use super::right::Surface;
 
 /// Patches asked for at a time.
 const AT_ONCE: usize = 4;
+/// About how often the view is drawn while the patches of many files come in.
+const BATCHES: usize = 16;
 
 /// Which changes are shown.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -22,13 +26,21 @@ pub enum Scope {
     Uncommitted,
     /// The turn with this number; none for the latest.
     Turn(Option<u32>),
+    /// One commit of the branch.
+    Commit,
 }
 
 /// The list that is open over the tab.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Menu {
     Scope,
+    /// The turns, behind "Turn" in the list of scopes.
+    Turns,
+    /// The branch's commits, behind "Commits" there.
+    Commits,
     More,
+    /// What the branch is compared with.
+    Base,
 }
 
 /// What a diff was asked with. Another of these is another diff.
@@ -37,6 +49,10 @@ struct Of {
     thread: String,
     cwd: String,
     what: What,
+    /// The chosen base, for the branch's changes.
+    base: Option<String>,
+    /// The commit that is shown.
+    commit: Option<String>,
     spaces: bool,
     /// Of the checkout's status when it was asked.
     revision: String,
@@ -83,10 +99,14 @@ pub struct File {
     pub open: bool,
     /// Why its patch is not there.
     pub failed: Option<String>,
+    /// Its patch is only the start of it.
+    pub cut: bool,
     patch: Option<FileDiff>,
     /// The patch is of before the files changed again.
     stale: bool,
     asked: bool,
+    /// The view has been given the patch.
+    drawn: bool,
 }
 
 impl File {
@@ -98,6 +118,8 @@ impl File {
             patch: None,
             stale: false,
             asked: false,
+            cut: false,
+            drawn: false,
         }
     }
 
@@ -105,6 +127,12 @@ impl File {
     #[must_use]
     pub fn patch(&self) -> Option<&FileDiff> {
         self.patch.as_ref()
+    }
+
+    /// Its patch, once the view has it too.
+    #[must_use]
+    pub fn drawn_patch(&self) -> Option<&FileDiff> {
+        self.patch.as_ref().filter(|_| self.drawn)
     }
 }
 
@@ -116,22 +144,63 @@ struct Shown {
     phase: Phase,
     preview: Preview,
     files: Vec<File>,
+    /// The list is asked for and not answered.
+    asking: bool,
 }
 
 #[derive(Default)]
 pub struct State {
     /// By thread.
     scopes: HashMap<String, Scope>,
+    /// What the tab is opened at: the last general choice (`defaultScope`).
+    opens_at: Scope,
     pub split: bool,
     /// Long lines are cut off at the side instead of wrapped.
     pub unwrapped: bool,
     /// Changes of white space alone are shown.
     pub spaces: bool,
     pub menu: Option<Menu>,
+    /// The list of the files stands beside the diff.
+    pub tree: bool,
+    /// The width the user has dragged that list to.
+    pub tree_width: Option<f32>,
+    /// The folders of the list that are closed, by their paths.
+    closed: HashSet<String>,
+    /// The file that was last picked in the list.
+    pub picked: Option<String>,
     shown: Option<Shown>,
     numbers: u64,
     /// What the view draws the files from.
     pub diff: DiffState,
+    /// Patches that have been read since the view was last given them.
+    undrawn: usize,
+    /// The base chosen for a thread's branch; none for the one git finds.
+    bases: HashMap<String, String>,
+    /// What is typed in the list of bases.
+    pub base_search: TextEdit,
+    refs: Option<Refs>,
+    /// The commit chosen for a thread.
+    chosen_commits: HashMap<String, String>,
+    commit_list: Option<CommitList>,
+    /// What the list showed when it was opened; it keeps that while it is open.
+    opened_commits: Option<commits::Commits>,
+}
+
+/// The branch's commits, as far as the server has answered.
+#[derive(Debug)]
+struct CommitList {
+    cwd: String,
+    base: Option<String>,
+    read: Option<Result<commits::Commits, String>>,
+}
+
+/// The refs a base is chosen from, as far as the server has answered.
+#[derive(Debug, Default)]
+struct Refs {
+    cwd: String,
+    query: String,
+    local: Option<Vec<base::Ref>>,
+    remote: Option<Vec<base::Ref>>,
 }
 
 impl Main {
@@ -153,17 +222,198 @@ impl Main {
         turns
     }
 
+    /// Opens the Diff tab as the card's "Changes", the list behind "+" and the key do: at the
+    /// scope that was last chosen in general, whatever the thread showed before.
+    pub fn open_diff(&mut self) {
+        if let Some(thread) = self.thread_id().map(str::to_owned) {
+            self.changes.scopes.insert(thread, self.changes.opens_at);
+        }
+        self.open_surface(Surface::Diff);
+    }
+
     pub fn choose_scope(&mut self, scope: Scope) {
         self.changes.menu = None;
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return;
         };
+        // One older turn of one thread is nothing to open other threads at.
+        if !matches!(scope, Scope::Turn(Some(_)) | Scope::Commit) {
+            self.changes.opens_at = scope;
+        }
         self.changes.scopes.insert(thread, scope);
         self.follow_diff();
     }
 
+    /// Whether the list of scopes is open, or one of the lists behind it.
+    #[must_use]
+    pub fn scope_menu_is_open(&self) -> bool {
+        let menu = self.changes.menu;
+        matches!(menu, Some(Menu::Scope | Menu::Turns | Menu::Commits))
+    }
+
     pub fn open_diff_menu(&mut self, menu: Menu) {
         self.changes.menu = (self.changes.menu != Some(menu)).then_some(menu);
+        if self.changes.menu == Some(Menu::Commits) {
+            self.ask_commits();
+        }
+        if self.changes.menu == Some(Menu::Base) {
+            self.changes.base_search = TextEdit::new("");
+            self.changes.refs = None;
+            self.search_bases();
+        }
+    }
+
+    /// The commit that is shown, while one is.
+    #[must_use]
+    pub fn diff_commit(&self) -> Option<&str> {
+        if self.diff_scope() != Scope::Commit {
+            return None;
+        }
+        let sha = self.changes.chosen_commits.get(self.thread_id()?);
+        sha.map(String::as_str)
+    }
+
+    /// The subject of that commit, once the server has said it.
+    #[must_use]
+    pub fn diff_subject(&self) -> Option<&str> {
+        let shown = self.changes.shown.as_ref()?;
+        let sha = self.diff_commit()?;
+        (shown.preview.head.as_deref() == Some(sha))
+            .then_some(shown.preview.subject.as_deref())
+            .flatten()
+    }
+
+    /// Shows one commit; the one that is shown, chosen again, gives the branch's changes back.
+    pub fn choose_commit(&mut self, sha: &str) {
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        let scope = if self.diff_commit() == Some(sha) {
+            Scope::Branch
+        } else {
+            let chosen = (thread.clone(), sha.to_owned());
+            self.changes.chosen_commits.insert(chosen.0, chosen.1);
+            Scope::Commit
+        };
+        self.changes.menu = None;
+        self.changes.scopes.insert(thread, scope);
+        self.follow_diff();
+    }
+
+    /// Reads the branch's commits again; what was read before is shown meanwhile.
+    fn ask_commits(&mut self) {
+        let Some(cwd) = self.thread_row().map(|row| row.cwd.clone()) else {
+            return;
+        };
+        let base = self.chosen_diff_base().map(str::to_owned);
+        let before = self.changes.commit_list.take();
+        let before = before.filter(|list| list.cwd == cwd && list.base == base);
+        let read = before.and_then(|list| list.read);
+        self.changes.opened_commits = read.clone().and_then(Result::ok);
+        let payload = commits::payload(&cwd, base.as_deref());
+        let asked = (cwd.clone(), base.clone());
+        self.changes.commit_list = Some(CommitList { cwd, base, read });
+        let call = Call::read("review.getBranchCommits", payload);
+        self.call(call, move |main, answer| {
+            let Some(list) = &mut main.changes.commit_list else {
+                return;
+            };
+            if (&list.cwd, &list.base) != (&asked.0, &asked.1) {
+                return;
+            }
+            list.read = Some(answer.map_err(|refusal| refusal.text).and_then(|answer| {
+                let read = commits::read(&answer);
+                read.ok_or_else(|| "The server's answer could not be read.".to_owned())
+            }));
+        });
+    }
+
+    /// The commits of the list, or why there are none; none while they are being read.
+    #[must_use]
+    pub fn diff_commits(&self) -> Option<Result<&commits::Commits, &str>> {
+        if let Some(opened) = &self.changes.opened_commits {
+            return Some(Ok(opened));
+        }
+        let read = self.changes.commit_list.as_ref()?.read.as_ref()?;
+        Some(read.as_ref().map_err(String::as_str))
+    }
+
+    /// The base the user chose for this thread; none for the one git finds.
+    #[must_use]
+    pub fn chosen_diff_base(&self) -> Option<&str> {
+        let base = self.changes.bases.get(self.thread_id()?);
+        base.map(String::as_str)
+    }
+
+    pub fn choose_diff_base(&mut self, base: Option<String>) {
+        self.changes.menu = None;
+        self.set_diff_base(base);
+    }
+
+    /// As [`Main::choose_diff_base`], with the list left open.
+    pub fn set_diff_base(&mut self, base: Option<String>) {
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        match base {
+            Some(base) => self.changes.bases.insert(thread, base),
+            None => self.changes.bases.remove(&thread),
+        };
+        self.follow_diff();
+    }
+
+    /// Asks for the refs that have what is typed in their name, unless they have been asked for.
+    pub fn search_bases(&mut self) {
+        let Some(cwd) = self.thread_row().map(|row| row.cwd.clone()) else {
+            return;
+        };
+        let query = self.changes.base_search.text.trim().to_owned();
+        let asked = self.changes.refs.as_ref();
+        if asked.is_some_and(|refs| refs.cwd == cwd && refs.query == query) {
+            return;
+        }
+        let before = self.changes.refs.take().filter(|refs| refs.cwd == cwd);
+        // What was there stays until the answer.
+        let (local, remote) = before.map_or((None, None), |refs| (refs.local, refs.remote));
+        self.changes.refs = Some(Refs {
+            cwd: cwd.clone(),
+            query: query.clone(),
+            local,
+            remote,
+        });
+        for remote in [false, true] {
+            let payload = base::payload(&cwd, remote, &query);
+            let asked = (cwd.clone(), query.clone());
+            let call = Call::read("vcs.listRefs", payload);
+            self.call(call, move |main, answer| {
+                let Some(refs) = &mut main.changes.refs else {
+                    return;
+                };
+                if (&refs.cwd, &refs.query) != (&asked.0, &asked.1) {
+                    return;
+                }
+                let read = answer.ok().and_then(|answer| base::read(&answer));
+                let side = if remote {
+                    &mut refs.remote
+                } else {
+                    &mut refs.local
+                };
+                *side = Some(read.unwrap_or_default());
+            });
+        }
+    }
+
+    /// The bases to choose from, or none while they are being read.
+    #[must_use]
+    pub fn base_choices(&self) -> Option<Vec<base::Choice>> {
+        let refs = self.changes.refs.as_ref()?;
+        let (local, remote) = (refs.local.as_ref()?, refs.remote.as_ref()?);
+        let shown = self.changes.shown.as_ref();
+        let head = shown.and_then(|shown| shown.preview.head.as_deref());
+        let typed = &self.changes.base_search.text;
+        let mut choices = base::choices(local, remote, head);
+        choices.retain(|choice| base::matches(choice, typed));
+        Some(choices)
     }
 
     /// Whether the diff shown is being read, is there, or could not be read. None: there is nothing
@@ -171,6 +421,23 @@ impl Main {
     #[must_use]
     pub fn diff_phase(&self) -> Option<&Phase> {
         Some(&self.changes.shown.as_ref()?.phase)
+    }
+
+    /// Whether nothing more is on its way: the list is there, and the patch of every open file.
+    #[must_use]
+    pub fn diff_is_settled(&self) -> bool {
+        self.diff_waits() == 0
+    }
+
+    /// How many answers the diff still waits for: the list, and the patch of each open file.
+    #[must_use]
+    pub fn diff_waits(&self) -> usize {
+        let waits = |file: &&File| {
+            file.open && file.failed.is_none() && (file.stale || file.patch.is_none())
+        };
+        self.changes.shown.as_ref().map_or(0, |shown| {
+            usize::from(shown.asking) + shown.files.iter().filter(waits).count()
+        })
     }
 
     #[must_use]
@@ -185,14 +452,19 @@ impl Main {
         shown.is_some_and(|shown| shown.preview.truncated)
     }
 
-    /// What the branch is compared with.
+    /// What the branch is compared with, while the branch's changes are shown.
     #[must_use]
     pub fn diff_base(&self) -> Option<&str> {
         let shown = self.changes.shown.as_ref()?;
         if shown.of.what != What::Checkout(Against::Base) {
             return None;
         }
-        shown.preview.base.as_deref()
+        let found = shown.preview.base.as_deref();
+        Some(
+            found
+                .or_else(|| self.chosen_diff_base())
+                .unwrap_or("Automatic"),
+        )
     }
 
     pub fn toggle_file(&mut self, index: usize) {
@@ -222,6 +494,50 @@ impl Main {
             self.changes.diff.set_collapsed(index, !open);
         }
         self.ask_patches();
+    }
+
+    /// The lines of the list beside the diff.
+    #[must_use]
+    pub fn diff_tree(&self) -> Vec<tree::Line> {
+        tree::lines(&paths(self.diff_files()), &self.changes.closed)
+    }
+
+    /// Opens or closes a folder of the list.
+    pub fn toggle_folder(&mut self, path: &str) {
+        if !self.changes.closed.remove(path) {
+            self.changes.closed.insert(path.to_owned());
+        }
+    }
+
+    /// Whether some folder of the list is closed: then all can be opened, else all closed.
+    #[must_use]
+    pub fn some_folder_closed(&self) -> bool {
+        let folders = tree::folders(&paths(self.diff_files()));
+        { folders.iter() }.any(|folder| self.changes.closed.contains(folder))
+    }
+
+    pub fn toggle_all_folders(&mut self) {
+        let open = self.some_folder_closed();
+        for folder in tree::folders(&paths(self.diff_files())) {
+            if open {
+                self.changes.closed.remove(&folder);
+            } else {
+                self.changes.closed.insert(folder);
+            }
+        }
+    }
+
+    /// A file picked in the list is opened and brought to the top of the diff.
+    pub fn pick_file(&mut self, index: usize, tx: &mut Tx) {
+        let Some(file) = self.diff_files().get(index) else {
+            return;
+        };
+        let open = file.open;
+        self.changes.picked = Some(file.entry.path.clone());
+        if !open {
+            self.toggle_file(index);
+        }
+        self.changes.diff.scroll_to_file(index, tx);
     }
 
     pub fn toggle_split(&mut self) {
@@ -265,15 +581,23 @@ impl Main {
             }
             Scope::Branch => What::Checkout(Against::Base),
             Scope::Uncommitted => What::Checkout(Against::Head),
+            Scope::Commit => What::Checkout(Against::Commit),
         };
         let revision = match what {
-            What::Turn(_) => String::new(),
+            // A commit stays as it is, and a turn's checkpoint is in `what`.
+            What::Turn(_) | What::Checkout(Against::Commit) => String::new(),
             What::Checkout(_) => self.view.changes.as_ref()?.revision.clone(),
         };
+        let commit = self.diff_commit().map(str::to_owned);
+        let base = (what == What::Checkout(Against::Base))
+            .then(|| self.chosen_diff_base().map(str::to_owned))
+            .flatten();
         Some(Of {
             thread,
             cwd,
             what,
+            base,
+            commit,
             spaces: self.changes.spaces,
             revision,
         })
@@ -301,7 +625,9 @@ impl Main {
         // Of the same changes read again, what is there stays until the answer.
         let before = self.changes.shown.take().filter(|shown| {
             let shown = &shown.of;
-            (&shown.thread, &shown.cwd, shown.spaces) == (&of.thread, &of.cwd, of.spaces)
+            (&shown.thread, &shown.cwd, &shown.base, &shown.commit)
+                == (&of.thread, &of.cwd, &of.base, &of.commit)
+                && shown.spaces == of.spaces
                 && shown.what.same_changes(of.what)
         });
         let (mut phase, preview, mut files) = match before {
@@ -326,10 +652,16 @@ impl Main {
                 "orchestration.getTurnDiff",
                 changes::turn(&of.thread, turn.ordinal, ignore),
             )),
-            What::Checkout(against) => Some(Call::read(
-                "review.getDiffPreview",
-                changes::preview(&of.cwd, against, ignore),
-            )),
+            What::Checkout(against) => {
+                let mut payload = changes::preview(&of.cwd, against, ignore);
+                if let Some(base) = &of.base {
+                    payload["baseRef"] = serde_json::json!(base);
+                }
+                if let Some(commit) = &of.commit {
+                    payload["commitSha"] = serde_json::json!(commit);
+                }
+                Some(Call::read("review.getDiffPreview", payload))
+            }
         };
         let what = of.what;
         self.changes.shown = Some(Shown {
@@ -338,6 +670,7 @@ impl Main {
             phase,
             preview,
             files,
+            asking: call.is_some(),
         });
         self.draw_diff();
         let Some(call) = call else { return };
@@ -348,9 +681,14 @@ impl Main {
             if shown.number != number {
                 return;
             }
+            shown.asking = false;
             let read = answer.map_err(|refusal| refusal.text).and_then(|answer| {
                 let read = match what {
-                    What::Turn(_) => changes::read_turn(&answer).map(of_patch),
+                    What::Turn(_) => changes::read_turn(&answer).map(|(patch, cut)| {
+                        let (mut preview, files) = of_patch(patch);
+                        preview.truncated = cut;
+                        (preview, files)
+                    }),
                     What::Checkout(against) => {
                         changes::read_preview(&answer, against).map(|preview| {
                             let files = listed(&preview, &shown.files);
@@ -390,12 +728,30 @@ impl Main {
         let drawn = drawn.collect();
         let open: Vec<bool> = files.iter().map(|file| file.open).collect();
         let (split, wrap) = (self.changes.split, !self.changes.unwrapped);
+        if let Some(shown) = &mut self.changes.shown {
+            for file in &mut shown.files {
+                file.drawn = file.patch.is_some();
+            }
+        }
+        self.changes.undrawn = 0;
         let diff = &mut self.changes.diff;
         diff.set_files(drawn);
         diff.set_mode(mode(split));
         diff.set_wrap(wrap);
         for (index, open) in open.into_iter().enumerate() {
             diff.set_collapsed(index, !open);
+        }
+    }
+
+    /// Gives the view a patch that has just been read, or waits for more of them: a draw copies
+    /// and lays out all there is, so of many open files the patches are drawn a batch at a time.
+    fn draw_batch(&mut self) {
+        self.changes.undrawn += 1;
+        let open = { self.diff_files().iter() }
+            .filter(|file| file.open)
+            .count();
+        if self.diff_is_settled() || self.changes.undrawn >= (open / BATCHES).max(1) {
+            self.draw_diff();
         }
     }
 
@@ -445,6 +801,7 @@ impl Main {
                     Ok(answer) => {
                         let patch = changes::read_file(&answer, against).map(rune_kit::diff::parse);
                         file.patch = patch.and_then(|patch| patch.into_iter().next());
+                        file.cut = changes::file_is_cut(&answer, against);
                         // Nothing in the patch: the file is as it was by now.
                         if file.patch.is_none() {
                             let path = file.entry.path.clone();
@@ -453,11 +810,15 @@ impl Main {
                     }
                     Err(refusal) => file.failed = Some(refusal.text),
                 }
-                main.draw_diff();
                 main.ask_patches();
+                main.draw_batch();
             });
         }
     }
+}
+
+fn paths(files: &[File]) -> Vec<&str> {
+    files.iter().map(|file| file.entry.path.as_str()).collect()
 }
 
 fn mode(split: bool) -> DiffMode {

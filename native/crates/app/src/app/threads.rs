@@ -4,7 +4,13 @@
 //! gives the row made up here, so that the message field, its pictures, its draft and its lists
 //! work for it as for every other thread.
 
-use rune::Tx;
+pub mod delete;
+pub mod menu;
+mod setup;
+
+use std::collections::HashSet;
+
+use rune::{PointerPress, Tx};
 use serde_json::{Value, json};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::send::Picture;
@@ -28,6 +34,13 @@ pub struct State {
     visits: Visits,
     /// The window is not the one the user is at.
     away: bool,
+    setup: Option<setup::Watch>,
+    row_menu: Option<(String, PointerPress)>,
+    rename: Option<menu::Rename>,
+    /// What a deletion is asking.
+    asking: Option<delete::Asking>,
+    /// The threads whose deletion is under way.
+    deleting: HashSet<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,6 +63,8 @@ pub struct Draft {
     pub stage: Stage,
     /// The launch that the server has not answered.
     launching: Option<Launching>,
+    /// A new worktree is made for it, which the server tells about as it goes.
+    prepares: bool,
 }
 
 struct Launching {
@@ -123,6 +138,11 @@ impl State {
         self.drafts.iter_mut().find(|draft| draft.row.id == id)
     }
 
+    fn prepares(&self, id: &str) -> bool {
+        self.find(id)
+            .is_some_and(|draft| draft.prepares && draft.stage != Stage::Writing)
+    }
+
     /// The row of a thread the list does not have.
     pub(super) fn row(&self, id: &str) -> Option<&ThreadRow> {
         self.find(id).map(|draft| &draft.row)
@@ -138,7 +158,7 @@ impl Main {
     /// Tells the server that the open thread has been seen. Returns when to be asked again.
     pub fn visit(&mut self, now: Millis) -> Option<Millis> {
         let connected = matches!(self.view.connection, Connection::Connected { .. });
-        if self.threads.away || !connected {
+        if self.threads.away || !connected || self.page().is_some() {
             return None;
         }
         let row = self.thread_id().and_then(|id| self.view.shell.thread(id));
@@ -188,18 +208,27 @@ impl Main {
             .retain(|draft| draft.stage != Stage::Started || shell.thread(&draft.row.id).is_none());
     }
 
+    /// What was being written for a project that is gone.
+    pub(super) fn drop_drafts_of(&mut self, project: &str) {
+        { &mut self.threads.drafts }.retain(|draft| draft.row.project_id != project);
+    }
+
     /// A new thread in the project of the open one, else of the newest, else the first there is.
     pub fn new_thread(&mut self) {
         let shell = &self.view.shell;
-        let project = { self.thread_row().map(|row| row.project_id.clone()) }
+        // A filter on one project starts the thread there (`resolveScopedNewThreadProjectRef`).
+        let only = match self.scoped_projects()[..] {
+            [one] => Some(one.id.clone()),
+            _ => None,
+        };
+        let project = only
+            .or_else(|| self.thread_row().map(|row| row.project_id.clone()))
             .or_else(|| shell.threads.first().map(|row| row.project_id.clone()))
             .filter(|id| shell.projects.iter().any(|project| project.id == *id))
             .or_else(|| shell.projects.first().map(|project| project.id.clone()));
         match project {
             Some(project) => self.new_thread_in(&project),
-            None => {
-                self.notice = Some("Add a project first, in the web app.".into());
-            }
+            None => self.open_add_project(),
         }
     }
 
@@ -223,6 +252,7 @@ impl Main {
                 refs: None,
                 stage: Stage::Writing,
                 launching: None,
+                prepares: false,
             };
             draft.aim(
                 &project,
@@ -382,7 +412,9 @@ impl Main {
         };
         if let Some(draft) = self.threads.find_mut(&id) {
             draft.stage = Stage::Sending(launch.text.clone());
+            draft.prepares = matches!(launch.workspace, Workspace::Worktree { .. });
         }
+        self.watch_setup();
         // Another `TextEdit` would lose the keyboard's focus.
         self.draft.replace_text("");
         self.notice = None;

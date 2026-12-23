@@ -40,11 +40,15 @@ impl Main {
 
     pub(super) fn aside(&self, row: &Row) -> Aside {
         let mut aside = Aside::default();
+        if let Row::Answer(item) = row {
+            aside.fork = self.fork_button(item);
+        }
         let (Row::Item(item) | Row::Member(item)) = row else {
             return aside;
         };
         let detail = |item: &str| self.view.details.get(item).cloned();
         match &item.kind {
+            Kind::Plan { .. } => aside.said = self.turns.plan_said.get(&item.id).cloned(),
             Kind::Tool(_) if self.open.contains(&item.id) => {
                 aside.details = vec![detail(&item.id)];
                 aside.whole = { self.open.iter() }

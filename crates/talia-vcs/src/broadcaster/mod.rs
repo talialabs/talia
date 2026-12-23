@@ -21,7 +21,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use talia_contracts_rpc::{VcsRefreshStatusResult, VcsStatusRemoteResult};
-use talia_kernel::CheckedOut;
+use talia_kernel::{CheckedOut, FolderLease};
 use talia_prims::Clock;
 use tokio::sync::{mpsc, watch};
 
@@ -44,6 +44,18 @@ pub trait Policy: Send + Sync {
     /// Whether the project in this folder, named as a client did, is pulled
     /// when its default branch falls behind.
     async fn auto_pull(&self, folder: &str) -> bool;
+
+    /// Whether a run works in the checkout of `cwd` now. A pull nobody asked
+    /// for changes no files under an agent (upstream pulls there all the same).
+    async fn run_works_in(&self, cwd: &str) -> bool;
+
+    /// Whether the status of this folder, named as a client did, is read again
+    /// although nobody asked for it (`shouldRunScopeWork`).
+    fn may_poll(&self, folder: &str) -> bool;
+
+    /// Whether work nobody asked for runs on this host now
+    /// (`shouldRunHostWork`).
+    fn may_work(&self) -> bool;
 }
 
 type Refreshed = Result<VcsRefreshStatusResult>;
@@ -394,7 +406,7 @@ impl Inner {
         }
         let pulled = self.auto_pull(cwd, branch).await;
         let failed = match pulled {
-            Ok(AutoPull::Refused) => return Ok(None),
+            Ok(AutoPull::Refused(_)) => return Ok(None),
             Ok(AutoPull::Pulled | AutoPull::CheckoutChanged) => {
                 match self.after_auto_pull(cwd).await {
                     Ok(()) => return Ok(self.state().folder(cwd).parts()),
@@ -412,10 +424,24 @@ impl Inner {
     }
 
     async fn auto_pull(&self, cwd: &str, branch: &str) -> Result<AutoPull> {
+        let lease = self.hold_checkout(cwd).await?;
+        self.pull_holding(lease, cwd, branch).await
+    }
+
+    /// The checkout of `cwd`, held for a pull: no turn starts in it meanwhile.
+    async fn hold_checkout(&self, cwd: &str) -> Result<FolderLease> {
         const OPERATION: &str = "GitWorkflowService.autoPullDefaultBranch";
         let repository = self.workflow.repository(OPERATION, cwd).await?;
         let checkout = real_folder(&repository.root_path.to_string_lossy()).await;
-        let lease = self.leases.checkout(&checkout).await;
+        Ok(self.leases.checkout(&checkout).await)
+    }
+
+    async fn pull_holding(&self, lease: FolderLease, cwd: &str, branch: &str) -> Result<AutoPull> {
+        // Asked with the checkout held: a turn may have started while this
+        // waited for it.
+        if self.policy.run_works_in(cwd).await {
+            return Ok(AutoPull::Refused("a run works in the checkout"));
+        }
         let (workflow, cwd, branch) = (self.workflow.clone(), cwd.to_owned(), branch.to_owned());
         // On its own: the last subscriber leaving must not kill a checkout.
         let task = tokio::spawn(async move {
@@ -677,6 +703,31 @@ impl Broadcaster {
             remote_locks: Locks::default(),
             refreshes: Mutex::default(),
         }))
+    }
+
+    pub(crate) fn fetch_interval(&self) -> Duration {
+        self.0.policy.fetch_interval()
+    }
+
+    pub(crate) fn may_work(&self) -> bool {
+        self.0.policy.may_work()
+    }
+
+    /// The checkout of `cwd`, held for a pull. Waits for a turn that starts
+    /// and for an undo there.
+    pub(crate) async fn hold_checkout(&self, cwd: &str) -> Result<FolderLease> {
+        self.0.hold_checkout(cwd).await
+    }
+
+    /// Fast-forwards `branch` in `cwd` if it can still be, under
+    /// [`Self::hold_checkout`].
+    pub(crate) async fn pull_behind(
+        &self,
+        lease: FolderLease,
+        cwd: &str,
+        branch: &str,
+    ) -> Result<AutoPull> {
+        self.0.pull_holding(lease, cwd, branch).await
     }
 
     /// The branch changes of all folders, for the one who records them on the

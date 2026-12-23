@@ -1,9 +1,11 @@
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use async_trait::async_trait;
 use futures_util::stream::BoxStream;
 use serde_json::{Map, Value};
+use tokio::sync::watch;
 
 use crate::lifecycle::HookError;
 use crate::rpc::{ClientSession, RpcError};
@@ -23,6 +25,33 @@ pub struct ServerOptions {
     pub static_dir: Option<PathBuf>,
     pub no_browser: bool,
     pub auto_bootstrap_project_from_cwd: bool,
+}
+
+/// The https address under which another part publishes this server
+/// (`--tailscale-serve`): one more of the config's `directEndpoints`. Provided
+/// by `talia-tailscale`.
+pub trait ServedAddress: Send + Sync {
+    /// `httpBaseUrl`, while it answers as this server.
+    fn current(&self) -> Option<String>;
+    /// The answer once the first look is over, then each new one.
+    fn changes(&self) -> BoxStream<'static, Option<String>>;
+}
+
+/// Put on every request that came through the public tunnel, told apart by the
+/// host name and the headers Cloudflare adds. A client can make its request look
+/// like one of these, which only takes rights away from it; one that did come
+/// through the tunnel cannot lose the mark. Whoever sent it is somewhere on the
+/// internet, whatever its headers say.
+#[derive(Clone, Copy, Debug)]
+pub struct ViaTunnel;
+
+/// The host name this server has on the internet, always reached by HTTPS.
+/// `talia-tunnel` provides it.
+pub trait PublicHost: Send + Sync {
+    /// The name the server was started with, reachable or not.
+    fn configured(&self) -> Option<String>;
+    /// The name while the tunnel is connected.
+    fn serving(&self) -> Option<String>;
 }
 
 /// One feature's share of the `subscribeServerConfig` stream (`ws.ts:2247-2840`).
@@ -118,4 +147,19 @@ impl EnvironmentCapabilities {
 #[async_trait]
 pub trait WelcomeTargets: Send + Sync {
     async fn targets(&self) -> Map<String, Value>;
+}
+
+/// The usage limit sources of the settings (`usage/UsageLimitSources.ts`), for
+/// the methods of other features. `talia-limit-sources` provides it.
+#[async_trait]
+pub trait LimitSources: Send + Sync {
+    /// Reads every source again.
+    async fn refresh(&self);
+
+    /// The drivers the sources read limits of, and `*` once a hub that could
+    /// not be read may route any of them.
+    fn drivers(&self) -> watch::Receiver<BTreeSet<String>>;
+
+    /// `provider.consumeResetCredit` with a `sourceId`.
+    async fn consume_reset_credit(&self, payload: Value) -> Result<Value, RpcError>;
 }

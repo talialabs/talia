@@ -178,7 +178,8 @@ async fn a_server_that_does_not_start_is_told_beside_the_chat() {
         completes(&mut play).await;
         assert!(play.rows("system_notice").await.is_empty());
         let failures = servers.unwrap().startup_failures();
-        let failures: Vec<_> = { failures.borrow().iter() }
+        let failures = failures.borrow();
+        let failures: Vec<_> = { failures.iter() }
             .map(|it| {
                 (
                     it.failure.name.to_string(),

@@ -4,23 +4,42 @@
 
 pub mod alerts;
 mod asked;
+pub mod background;
+pub mod browser;
 mod calls;
 pub mod changes;
+pub mod code_blocks;
 pub mod commits;
 pub mod conversation;
+pub mod devices;
+pub mod dictation;
+pub mod find;
 mod fold;
+pub mod forks;
 mod going;
+pub mod issues;
+pub mod keyboard;
 pub mod machines;
 mod message;
+pub mod pages;
 pub mod places;
+pub mod project;
+pub mod read_aloud;
+pub mod rewind;
 pub mod right;
+pub mod schedule_form;
+pub mod scheduled;
 pub mod settings;
 pub mod sign_in;
 pub mod terminal;
 pub mod threads;
+mod trial;
 pub mod turns;
+pub mod usage;
+pub mod workflows;
 
 use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use rune::{Latest, TextEdit, Tx, WakeKey, Waker};
@@ -29,7 +48,7 @@ use talia_native_client::http::pair_blocking;
 use talia_native_client::output::Detail;
 use talia_native_client::requests::{self, Answer, Approval, Asked, Decision, Reply};
 use talia_native_client::send::{Outgoing, Picture};
-use talia_native_client::shell::{ThreadRow, ThreadState};
+use talia_native_client::shell::{Section, ThreadRow, ThreadState};
 use talia_native_client::thread::{Kind, Older, ThreadView};
 use talia_native_client::time::{Millis, age_changes_in, working_changes_in};
 use talia_native_client::timeline::{Row, rows};
@@ -61,6 +80,10 @@ pub struct App {
     clock: fn() -> Millis,
     /// The clipboard's picture, for a paste. Tests give their own.
     pub clipboard: fn() -> Option<Picture>,
+    /// Where a file that is downloaded goes. Without one there is nothing to download with.
+    pub downloads: Option<PathBuf>,
+    /// Told whether there is a server whenever the screen changes: the menu bar of a Mac.
+    pub menu_bar: Option<Box<dyn Fn(bool)>>,
     store: Store,
     waker: Option<Waker>,
 }
@@ -137,12 +160,27 @@ pub struct Main {
     waiting: calls::Waiting,
     /// One part of the app each, so that several people can work on them.
     pub alerts: alerts::State,
+    pub keyboard: keyboard::State,
+    pub rewind: rewind::State,
+    pub forks: forks::State,
+    pub find: find::State,
+    pub background: background::State,
+    pub code_blocks: code_blocks::State,
+    pub read_aloud: read_aloud::State,
+    pub pages: pages::State,
+    pub usage: usage::State,
+    pub workflows: workflows::State,
+    pub issues: issues::State,
+    pub browser: browser::State,
+    pub devices: devices::State,
+    pub dictation: dictation::State,
     pub changes: changes::State,
     pub commits: commits::State,
     pub conversation: conversation::State,
     pub machines: machines::State,
     pub places: places::State,
     pub right: right::State,
+    scheduled: scheduled::State,
     pub settings: settings::State,
     sign_in: sign_in::State,
     pub terminal: terminal::State,
@@ -199,6 +237,10 @@ pub struct Aside {
     pub card: Card,
     /// All of a long command is shown.
     pub whole: bool,
+    /// What the last action on a proposed plan did, and whether it failed.
+    pub said: Option<(String, bool)>,
+    /// Under an answer that can be forked from: whether its fork is under way.
+    pub fork: Option<bool>,
 }
 
 impl PartialEq for Aside {
@@ -210,6 +252,8 @@ impl PartialEq for Aside {
         };
         self.card == other.card
             && self.whole == other.whole
+            && self.said == other.said
+            && self.fork == other.fork
             && self.details.len() == other.details.len()
             && { self.details.iter().zip(&other.details) }.all(|(one, other)| same(one, other))
     }
@@ -233,6 +277,8 @@ impl App {
         Self {
             screen: Screen::Pairing(Box::default()),
             clipboard: crate::clipboard::picture,
+            downloads: None,
+            menu_bar: None,
             looks: [Look::new(false), Look::new(true)],
             dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
@@ -300,11 +346,19 @@ impl App {
                 let mut main = Main::new(Server::Live(client));
                 main.environment = environment;
                 main.sign_in = sign_in::State::at(&origin);
+                main.load_scope(self.store.clone());
                 main.watch_config();
                 Screen::Main(Box::new(main))
             }
             Err(error) => Screen::Pairing(Box::new(Pairing::refused("", &error.to_string()))),
         };
+        self.tell_menu_bar();
+    }
+
+    fn tell_menu_bar(&self) {
+        if let Some(menu_bar) = &self.menu_bar {
+            menu_bar(self.main().is_some());
+        }
     }
 
     pub fn pair(&mut self) {
@@ -333,6 +387,7 @@ impl App {
     /// it: a server that is only out of reach for a while must not have to be paired again.
     pub fn pair_again(&mut self) {
         self.screen = Screen::Pairing(Box::default());
+        self.tell_menu_bar();
     }
 
     /// When something drawn changes by itself: the age of a thread, or the length of a running turn.
@@ -348,8 +403,13 @@ impl App {
                 None => next(row.at),
             })
             .min();
-        let second = { main.works_since() }.map(|_| self.now - self.now % 1_000 + 1_000);
-        ages.into_iter().chain(second).chain(main.advance_at).min()
+        let second = { main.works_since().or_else(|| main.setup_since()) }
+            .map(|_| self.now - self.now % 1_000 + 1_000);
+        let git = main.git_changes_at(self.now);
+        let tasks = main.scheduled_changes_at(self.now);
+        { ages.into_iter().chain(second).chain(git).chain(tasks) }
+            .chain(main.advance_at)
+            .min()
     }
 
     fn take_pairing(&mut self) -> bool {
@@ -390,9 +450,18 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed = true;
     }
     if let Some(main) = app.main_mut()
+        && let Some(due) = main.search_tick(now)
+    {
+        tx.wake_at_unix_key(find::WAKE, due);
+    }
+    if let Some(main) = app.main_mut()
         && let Some(due) = main.visit(now)
     {
         tx.wake_at_unix_key(VISIT, due);
+    }
+    if let Some(main) = app.main_mut() {
+        changed |= main.issues_tick(now);
+        changed |= main.tick_git(now);
     }
     changed |= app.next_change().is_some_and(|due| due <= now);
     if changed {
@@ -443,12 +512,27 @@ impl Main {
             advance_at: None,
             waiting: calls::Waiting::default(),
             alerts: alerts::State::default(),
+            keyboard: keyboard::State::default(),
+            rewind: rewind::State::default(),
+            forks: forks::State::default(),
+            find: find::State::default(),
+            background: background::State::default(),
+            code_blocks: code_blocks::State::default(),
+            read_aloud: read_aloud::State::default(),
+            pages: pages::State::default(),
+            usage: usage::State::default(),
+            workflows: workflows::State::default(),
+            issues: issues::State::default(),
+            browser: browser::State::default(),
+            devices: devices::State::default(),
+            dictation: dictation::State::default(),
             changes: changes::State::default(),
             commits: commits::State::default(),
             conversation: conversation::State::default(),
             machines: machines::State::default(),
             places: places::State::default(),
             right: right::State::default(),
+            scheduled: scheduled::State::default(),
             settings: settings::State::default(),
             sign_in: sign_in::State::default(),
             terminal: terminal::State::default(),
@@ -480,11 +564,15 @@ impl Main {
         if let Some(line) = self.take_jump() {
             tx.scroll_center(crate::file_view::line_key(line));
         }
+        if let Some(row) = self.take_found() {
+            tx.scroll_center(row);
+        }
         changed
     }
 
     /// Draws another view from now on.
     fn show(&mut self, view: View, tx: &mut Tx) {
+        let was_loaded = self.view.shell.loaded;
         let was_there = self.thread().is_some();
         self.show_at_once(view);
         if !was_there && self.thread().is_some() {
@@ -493,12 +581,14 @@ impl Main {
             tx.scroll_to_bottom_instant(SCROLL);
         }
         if self.selected.is_none()
-            && let Some(first) = self.view.shell.threads.first()
+            && let Some(first) = { self.view.shell.threads.iter() }
+                .find(|row| row.section != Section::Unlisted && self.in_scope(&row.project_id))
         {
             let first = first.id.clone();
-            self.open_thread(&first);
+            self.switch(&first);
             crate::composer::focus(tx);
         }
+        self.tell_trial(was_loaded, was_there);
     }
 
     /// [`Main::show`] before there is a window.
@@ -510,11 +600,18 @@ impl Main {
         self.view = view;
         self.forget_started();
         self.launch_again();
+        self.watch_setup();
         self.settle_requests();
         self.load_pictures();
         self.load_shown_file();
         self.refold();
+        self.find_target();
+        self.reveal_thread();
         self.follow_diff();
+        self.open_added_project();
+        self.load_linked_issues();
+        self.open_fork();
+        self.follow_checkout();
     }
 
     /// The chosen thread, once it is loaded or known to be unreadable.
