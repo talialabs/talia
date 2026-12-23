@@ -420,6 +420,12 @@ installs of the development tools.)
   task's folder is gone, as in T3 Code, but not while the rest of the folder holds work that is
   saved nowhere else: a command that begins with an empty folder would delete it. What is gone
   then comes back as plain checkouts.
+- **What the server says of itself** has one thing more: it was installed as `talia`
+  (`capabilities.serverInstallation`), so talia's own apps do not offer `npx t3@…` as its update.
+  Apps of T3 Code do not know that kind and read it as nothing said. One that is newer than the
+  version talia names still offers that command, which would install T3 Code beside talia: do not
+  run it, and update talia as [Updating](#updating) says. The web app that talia serves has the
+  version talia names and offers nothing.
 
 ## What does not work yet
 
@@ -444,11 +450,14 @@ installs of the development tools.)
   Jira and Linear.
 - A **title, commit message or branch name** of a Codex, Antigravity or OpenCode thread is
   written by Claude.
-- **Going back to an earlier turn** in a thread with several repositories puts back only the
-  thread's own folder. The other repositories keep their changes, and the app names each that
-  the turns changed ("Some repositories were not rewound"); T3 Code puts them back in a task
-  folder. While files go back there, a branch switch, pull or commit in one of the other
-  repositories waits; in T3 Code it does not.
+- **Going back to an earlier turn** puts back the repositories of a task folder too, all of
+  them or none. In a plain project with several repositories only the thread's own folder goes
+  back, and the app names each other one that the turns changed ("Some repositories were not
+  rewound"), as in T3 Code. A repository that none of the undone turns changed keeps what you
+  did in it since; T3 Code can take that back too. While files go back, a branch switch, pull
+  or commit in the folder waits. If you save a file in your editor just then, nothing goes back
+  and the app names the file. If talia was stopped in the middle and you changed files since,
+  it does not go on by itself but says which: go back once more if you want to.
 - **Feedback reports** about talia stay on this machine: nothing is sent.
 
 ## New since the first version

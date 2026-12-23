@@ -7,6 +7,7 @@
 
 mod authored;
 mod capture;
+mod look;
 mod prepared;
 mod restore;
 
@@ -120,15 +121,35 @@ pub fn pre_rewind_ref(name: &str) -> String {
     format!("{scope}pre-rewind")
 }
 
-/// There once the files are back that the rewind `request` asked for, until it is
-/// recorded.
+/// There once the files are back that the rewind `request` asked for, until the
+/// next one is done.
 pub fn rewound_ref(name: &str, request: &str) -> String {
-    let request: String = Sha256::digest(request.as_bytes())
+    format!("{}-done-{}", pre_rewind_ref(name), short(request))
+}
+
+/// There instead of [`rewound_ref`] when the folder was made anew since, so that
+/// the files have to go back again, and only there.
+pub fn made_anew_ref(name: &str, request: &str) -> String {
+    format!("{}-again-{}", pre_rewind_ref(name), short(request))
+}
+
+/// There while the rewind `request` is under way: after a stop of the server it
+/// tells that the folder can be half restored.
+pub fn begun_ref(name: &str, request: &str) -> String {
+    format!("{}-begun-{}", pre_rewind_ref(name), short(request))
+}
+
+fn short(request: &str) -> String {
+    Sha256::digest(request.as_bytes())
         .iter()
         .take(8)
         .map(|byte| format!("{byte:02x}"))
-        .collect();
-    format!("{}-done-{request}", pre_rewind_ref(name))
+        .collect()
+}
+
+/// Beside [`begun_ref`]: what git ignored then, which no snapshot has.
+pub fn ignored_ref(name: &str, request: &str) -> String {
+    format!("{}-ignored-{}", pre_rewind_ref(name), short(request))
 }
 
 /// Whether `name` is a [`rewound_ref`] of the scope of the checkpoint `of`.
@@ -903,6 +924,18 @@ impl GitDriver {
         let update = args([DURABLE_WRITE, &["update-ref", to, from]]);
         self.git(RESTORE, cwd, update).await?;
         Ok(())
+    }
+
+    /// Gives the ref `from` the name `to`, in one step. `false` when it is not there.
+    pub async fn rename_checkpoint_ref(&self, cwd: &Path, from: &str, to: &str) -> Result<bool> {
+        let Some(commit) = self.resolve_checkpoint_commit(cwd, from).await? else {
+            return Ok(false);
+        };
+        let input = format!("update {to}\0{commit}\0\0delete {from}\0{commit}\0");
+        let rename = args([DURABLE_WRITE, &["update-ref", "--stdin", "-z"]]);
+        let rename = Invoke::new(RESTORE, cwd, rename).stdin(input.as_bytes());
+        self.vcs.run(rename).await?;
+        Ok(true)
     }
 
     /// Names the commit of the checkpoint `from` `to` too, in the submodules that
