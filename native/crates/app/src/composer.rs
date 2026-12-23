@@ -16,6 +16,7 @@ use crate::app::threads::Stage;
 use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::look::{COLUMN, COLUMN_PAD, Look, TINY};
+use crate::sidebar::ThreadDrag;
 use crate::{
     ask, attachments, choose, dictation_view, icons, keys, limits, mentions, queue_view,
     terminal_view,
@@ -44,6 +45,8 @@ pub(crate) fn pill_sign(link: &str) -> Option<&'static Icon> {
         Some(&icons::QUOTE)
     } else if link.contains("](t3-context://v1/thread/") {
         Some(&icons::MESSAGES)
+    } else if link.contains("](t3-context://v1/environment/") {
+        Some(&icons::SERVER)
     } else if link.contains("](t3-context://v1/terminal/") {
         Some(&icons::TERMINAL)
     } else {
@@ -74,16 +77,23 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .pill_icon(pill_sign)
         .pill_colors(look.link.alpha(0.0), Some(look.link))
         .pill_copy_text(|link| Some(link.to_owned()))
+        .on_pill_press(|app: &mut App, link, press: PointerPress, tx: &mut Tx| {
+            let Some(main) = app.main_mut() else {
+                return false;
+            };
+            let opened = main.open_comment(link, [press.x, press.y]);
+            // Escape closes a comment's card.
+            if main.quotes.peek.is_some() {
+                tx.focus_when_shown(crate::diff_comments::PEEK, false);
+            }
+            opened
+        })
         .on_submit(|app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.send(tx);
             }
         })
         .build(&look.kit)
-        .on_pill_press(|app: &mut App, link, press: PointerPress, _| {
-            app.main_mut()
-                .is_some_and(|main| main.open_comment(link, [press.x, press.y]))
-        })
         .key(FIELD);
     let notice = main.notice.as_ref().map(|notice| {
         row()
@@ -95,6 +105,8 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
     });
     // The card has the branches' list while it is there.
     let elsewhere = details && main.menu() == Some(Menu::Branch);
+    // Whose field a dropped thread goes into.
+    let into = main.thread_id().map(str::to_owned);
     let written = col()
         .radius(18.0)
         .fill(look.raised)
@@ -112,6 +124,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .children(ask::panel(look, main))
         .children(notice)
         .children(dictation_view::preview(look, main))
+        .children(crate::read_aloud_view::bar(look, main))
         .children(crate::ways_view::held(look, main))
         .children(crate::ways_view::menu(look, main, app.now))
         .children(crate::writing_view::code(look, main))
@@ -161,6 +174,9 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                         main.attach_files(paths);
                     }
                 })
+                .on_payload_drop_as(move |app: &mut App, row: &ThreadDrag, _, _: &mut Tx| {
+                    app.drop_on_message(row, into.as_deref());
+                })
                 .child(written)
                 .child(
                     choose::line(look, main, details, narrow)
@@ -174,7 +190,11 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
 /// The field's text or caret changed.
 fn typed(app: &mut App, _: &mut Tx) {
     let now = app.time();
+    let paired: Vec<(String, String)> = (app.machines.known.iter())
+        .map(|one| (one.environment_id.clone(), one.label.clone()))
+        .collect();
     if let Some(main) = app.main_mut() {
+        main.places.mentions.paired = paired;
         main.chips_for_links();
         main.typed(now);
     }

@@ -6,7 +6,7 @@ use talia_kernel::{
     AgentServers, AttachmentTexts, BrokenRuntimes, CommandOutput, Dispatcher, Env, EventSink,
     McpCredentials, Reads, SessionEventStore, Sessions, SettingsReader, SignInGate, ThreadViewers,
 };
-use talia_provider::AdapterCatalog;
+use talia_provider::{AdapterCatalog, NativeSink};
 use tokio::signal::unix::{SignalKind, signal};
 
 use crate::manager::{SessionDeps, SessionManager};
@@ -37,6 +37,7 @@ impl Feature for SessionsFeature {
             scopes: app.wants::<AgentScopes>(),
             agent_servers: app.wants::<dyn AgentServers>(),
             viewers: app.wants::<dyn ThreadViewers>(),
+            native_log: app.wants::<dyn NativeSink>(),
         });
         app.provides::<dyn Sessions>(Arc::new(manager.clone()));
         app.stream(

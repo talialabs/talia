@@ -1,0 +1,920 @@
+[
+ {
+  "input": {
+   "state": "open",
+   "limit": 2
+  },
+  "answer": {
+   "ok": {
+    "viewers": {
+     "gitlab.com": "octo"
+    },
+    "providers": [
+     {
+      "host": "gitlab.com",
+      "kind": "gitlab",
+      "searchesOnHost": true,
+      "actions": [
+       "merge",
+       "ready",
+       "draft",
+       "close",
+       "reopen",
+       "update-branch",
+       "enable-auto-merge",
+       "disable-auto-merge",
+       "revert",
+       "delete-branch"
+      ],
+      "projectCount": 1,
+      "configured": true,
+      "detail": null
+     }
+    ],
+    "entries": [
+     {
+      "viewer": "octo",
+      "provider": "gitlab",
+      "host": "gitlab.com",
+      "projectId": "app",
+      "projectTitle": "app",
+      "repository": "acme/group/app",
+      "number": 9,
+      "title": "Change 9",
+      "url": "https://gitlab.com/acme/group/app/-/merge_requests/9",
+      "author": {
+       "login": "author-one",
+       "name": "Author One",
+       "avatarUrl": "https://example.test/a.png"
+      },
+      "headBranch": "feature/9",
+      "baseBranch": "main",
+      "state": "open",
+      "isDraft": false,
+      "mergeability": "mergeable",
+      "rebaseRequired": false,
+      "additions": 0,
+      "deletions": 0,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-02T00:00:09.000Z",
+      "observedAt": 1798004043580,
+      "viewerReviewRequested": false,
+      "labels": []
+     },
+     {
+      "viewer": "octo",
+      "provider": "gitlab",
+      "host": "gitlab.com",
+      "projectId": "app",
+      "projectTitle": "app",
+      "repository": "acme/group/app",
+      "number": 8,
+      "title": "Change 8",
+      "url": "https://gitlab.com/acme/group/app/-/merge_requests/8",
+      "author": {
+       "login": "author-one",
+       "name": "Author One",
+       "avatarUrl": "https://example.test/a.png"
+      },
+      "headBranch": "feature/8",
+      "baseBranch": "main",
+      "state": "open",
+      "isDraft": false,
+      "mergeability": "mergeable",
+      "rebaseRequired": false,
+      "additions": 0,
+      "deletions": 0,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-02T00:00:08.000Z",
+      "observedAt": 1798004043580,
+      "viewerReviewRequested": false,
+      "labels": []
+     }
+    ],
+    "errors": [],
+    "truncated": true,
+    "nextCursors": {
+     "gitlab.com acme/group/app": "2026-01-02T00:00:08.000Z|2|8"
+    }
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "api",
+     "user"
+    ],
+    "reply": {
+     "id": 1,
+     "username": "octo",
+     "name": "Octo",
+     "avatar_url": ""
+    }
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"{ metadata { version } }\",\"variables\":{}}",
+    "reply": {
+     "data": {}
+    }
+   },
+   {
+    "args": [
+     "api",
+     "projects/acme%2Fgroup%2Fapp/merge_requests?state=opened&order_by=updated_at&sort=desc&with_labels_details=true&per_page=3&page=1"
+    ],
+    "reply": [
+     {
+      "id": 109,
+      "iid": 9,
+      "title": "Change 9",
+      "description": "What change 9 does.",
+      "web_url": "https://gitlab.com/acme/group/app/-/merge_requests/9",
+      "author": {
+       "id": 2,
+       "username": "author-one",
+       "name": "Author One",
+       "avatar_url": "https://example.test/a.png"
+      },
+      "source_branch": "feature/9",
+      "target_branch": "main",
+      "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "state": "opened",
+      "draft": false,
+      "has_conflicts": false,
+      "merge_status": "can_be_merged",
+      "detailed_merge_status": "mergeable",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "updated_at": "2026-01-02T00:00:09.000Z",
+      "merged_at": null,
+      "closed_at": null,
+      "labels": [],
+      "reviewers": [],
+      "assignees": [],
+      "source_project_id": 7,
+      "target_project_id": 7,
+      "project_id": 7,
+      "diff_refs": {
+       "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "start_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "user_notes_count": 1,
+      "references": {
+       "full": "acme/group/app!9"
+      }
+     },
+     {
+      "id": 108,
+      "iid": 8,
+      "title": "Change 8",
+      "description": "What change 8 does.",
+      "web_url": "https://gitlab.com/acme/group/app/-/merge_requests/8",
+      "author": {
+       "id": 2,
+       "username": "author-one",
+       "name": "Author One",
+       "avatar_url": "https://example.test/a.png"
+      },
+      "source_branch": "feature/8",
+      "target_branch": "main",
+      "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "state": "opened",
+      "draft": false,
+      "has_conflicts": false,
+      "merge_status": "can_be_merged",
+      "detailed_merge_status": "mergeable",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "updated_at": "2026-01-02T00:00:08.000Z",
+      "merged_at": null,
+      "closed_at": null,
+      "labels": [],
+      "reviewers": [],
+      "assignees": [],
+      "source_project_id": 7,
+      "target_project_id": 7,
+      "project_id": 7,
+      "diff_refs": {
+       "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "start_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "user_notes_count": 1,
+      "references": {
+       "full": "acme/group/app!8"
+      }
+     },
+     {
+      "id": 107,
+      "iid": 7,
+      "title": "Change 7",
+      "description": "What change 7 does.",
+      "web_url": "https://gitlab.com/acme/group/app/-/merge_requests/7",
+      "author": {
+       "id": 2,
+       "username": "author-one",
+       "name": "Author One",
+       "avatar_url": "https://example.test/a.png"
+      },
+      "source_branch": "feature/7",
+      "target_branch": "main",
+      "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "state": "opened",
+      "draft": false,
+      "has_conflicts": false,
+      "merge_status": "can_be_merged",
+      "detailed_merge_status": "mergeable",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "updated_at": "2026-01-02T00:00:07.000Z",
+      "merged_at": null,
+      "closed_at": null,
+      "labels": [],
+      "reviewers": [],
+      "assignees": [],
+      "source_project_id": 7,
+      "target_project_id": 7,
+      "project_id": 7,
+      "diff_refs": {
+       "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "start_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "user_notes_count": 1,
+      "references": {
+       "full": "acme/group/app!7"
+      }
+     }
+    ]
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iids: [String!]) {\\n  metadata { enterprise }\\n  project(fullPath: $fullPath) {\\n    mergeRequests(iids: $iids, first: 100) {\\n      nodes { iid approved approvedBy(first: 1) { nodes { username } }\\n  reviewers(first: 20) { nodes { username mergeRequestInteraction { reviewState } } }\\n  headPipeline { status } }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iids\":[\"9\",\"8\"]}}",
+    "reply": {
+     "data": {
+      "metadata": {
+       "enterprise": false
+      },
+      "project": {
+       "mergeRequests": {
+        "nodes": [
+         {
+          "iid": "4",
+          "approved": false,
+          "approvedBy": {
+           "nodes": []
+          },
+          "reviewers": {
+           "nodes": [
+            {
+             "username": "octo",
+             "mergeRequestInteraction": {
+              "reviewState": "UNREVIEWED"
+             }
+            }
+           ]
+          },
+          "headPipeline": {
+           "status": "SUCCESS"
+          }
+         },
+         {
+          "iid": "3",
+          "approved": false,
+          "approvedBy": {
+           "nodes": []
+          },
+          "reviewers": {
+           "nodes": []
+          },
+          "headPipeline": {
+           "status": "SUCCESS"
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "input": {
+   "state": "open",
+   "limit": 2,
+   "cursors": {
+    "gitlab.com acme/group/app": "2026-01-02T00:00:08.000Z|2|8"
+   }
+  },
+  "answer": {
+   "ok": {
+    "viewers": {
+     "gitlab.com": "octo"
+    },
+    "providers": [
+     {
+      "host": "gitlab.com",
+      "kind": "gitlab",
+      "searchesOnHost": true,
+      "actions": [
+       "merge",
+       "ready",
+       "draft",
+       "close",
+       "reopen",
+       "update-branch",
+       "enable-auto-merge",
+       "disable-auto-merge",
+       "revert",
+       "delete-branch"
+      ],
+      "projectCount": 1,
+      "configured": true,
+      "detail": null
+     }
+    ],
+    "entries": [
+     {
+      "viewer": "octo",
+      "provider": "gitlab",
+      "host": "gitlab.com",
+      "projectId": "app",
+      "projectTitle": "app",
+      "repository": "acme/group/app",
+      "number": 7,
+      "title": "Change 7",
+      "url": "https://gitlab.com/acme/group/app/-/merge_requests/7",
+      "author": {
+       "login": "author-one",
+       "name": "Author One",
+       "avatarUrl": "https://example.test/a.png"
+      },
+      "headBranch": "feature/7",
+      "baseBranch": "main",
+      "state": "open",
+      "isDraft": false,
+      "mergeability": "mergeable",
+      "rebaseRequired": false,
+      "additions": 0,
+      "deletions": 0,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-02T00:00:07.000Z",
+      "observedAt": 1798004043586,
+      "viewerReviewRequested": false,
+      "labels": []
+     },
+     {
+      "viewer": "octo",
+      "provider": "gitlab",
+      "host": "gitlab.com",
+      "projectId": "app",
+      "projectTitle": "app",
+      "repository": "acme/group/app",
+      "number": 6,
+      "title": "Change 6",
+      "url": "https://gitlab.com/acme/group/app/-/merge_requests/6",
+      "author": {
+       "login": "author-one",
+       "name": "Author One",
+       "avatarUrl": "https://example.test/a.png"
+      },
+      "headBranch": "feature/6",
+      "baseBranch": "main",
+      "state": "open",
+      "isDraft": false,
+      "mergeability": "mergeable",
+      "rebaseRequired": false,
+      "additions": 0,
+      "deletions": 0,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-02T00:00:06.000Z",
+      "observedAt": 1798004043586,
+      "viewerReviewRequested": false,
+      "labels": []
+     }
+    ],
+    "errors": [],
+    "truncated": true,
+    "nextCursors": {
+     "gitlab.com acme/group/app": "2026-01-02T00:00:06.000Z|4|6"
+    }
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "api",
+     "projects/acme%2Fgroup%2Fapp/merge_requests?state=opened&order_by=updated_at&sort=desc&with_labels_details=true&per_page=3&page=1"
+    ],
+    "reply": [
+     {
+      "id": 109,
+      "iid": 9,
+      "title": "Change 9",
+      "description": "What change 9 does.",
+      "web_url": "https://gitlab.com/acme/group/app/-/merge_requests/9",
+      "author": {
+       "id": 2,
+       "username": "author-one",
+       "name": "Author One",
+       "avatar_url": "https://example.test/a.png"
+      },
+      "source_branch": "feature/9",
+      "target_branch": "main",
+      "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "state": "opened",
+      "draft": false,
+      "has_conflicts": false,
+      "merge_status": "can_be_merged",
+      "detailed_merge_status": "mergeable",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "updated_at": "2026-01-02T00:00:09.000Z",
+      "merged_at": null,
+      "closed_at": null,
+      "labels": [],
+      "reviewers": [],
+      "assignees": [],
+      "source_project_id": 7,
+      "target_project_id": 7,
+      "project_id": 7,
+      "diff_refs": {
+       "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "start_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "user_notes_count": 1,
+      "references": {
+       "full": "acme/group/app!9"
+      }
+     },
+     {
+      "id": 108,
+      "iid": 8,
+      "title": "Change 8",
+      "description": "What change 8 does.",
+      "web_url": "https://gitlab.com/acme/group/app/-/merge_requests/8",
+      "author": {
+       "id": 2,
+       "username": "author-one",
+       "name": "Author One",
+       "avatar_url": "https://example.test/a.png"
+      },
+      "source_branch": "feature/8",
+      "target_branch": "main",
+      "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "state": "opened",
+      "draft": false,
+      "has_conflicts": false,
+      "merge_status": "can_be_merged",
+      "detailed_merge_status": "mergeable",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "updated_at": "2026-01-02T00:00:08.000Z",
+      "merged_at": null,
+      "closed_at": null,
+      "labels": [],
+      "reviewers": [],
+      "assignees": [],
+      "source_project_id": 7,
+      "target_project_id": 7,
+      "project_id": 7,
+      "diff_refs": {
+       "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "start_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "user_notes_count": 1,
+      "references": {
+       "full": "acme/group/app!8"
+      }
+     },
+     {
+      "id": 107,
+      "iid": 7,
+      "title": "Change 7",
+      "description": "What change 7 does.",
+      "web_url": "https://gitlab.com/acme/group/app/-/merge_requests/7",
+      "author": {
+       "id": 2,
+       "username": "author-one",
+       "name": "Author One",
+       "avatar_url": "https://example.test/a.png"
+      },
+      "source_branch": "feature/7",
+      "target_branch": "main",
+      "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "state": "opened",
+      "draft": false,
+      "has_conflicts": false,
+      "merge_status": "can_be_merged",
+      "detailed_merge_status": "mergeable",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "updated_at": "2026-01-02T00:00:07.000Z",
+      "merged_at": null,
+      "closed_at": null,
+      "labels": [],
+      "reviewers": [],
+      "assignees": [],
+      "source_project_id": 7,
+      "target_project_id": 7,
+      "project_id": 7,
+      "diff_refs": {
+       "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "start_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "user_notes_count": 1,
+      "references": {
+       "full": "acme/group/app!7"
+      }
+     }
+    ]
+   },
+   {
+    "args": [
+     "api",
+     "projects/acme%2Fgroup%2Fapp/merge_requests?state=opened&order_by=updated_at&sort=desc&with_labels_details=true&per_page=3&page=2"
+    ],
+    "reply": [
+     {
+      "id": 106,
+      "iid": 6,
+      "title": "Change 6",
+      "description": "What change 6 does.",
+      "web_url": "https://gitlab.com/acme/group/app/-/merge_requests/6",
+      "author": {
+       "id": 2,
+       "username": "author-one",
+       "name": "Author One",
+       "avatar_url": "https://example.test/a.png"
+      },
+      "source_branch": "feature/6",
+      "target_branch": "main",
+      "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "state": "opened",
+      "draft": false,
+      "has_conflicts": false,
+      "merge_status": "can_be_merged",
+      "detailed_merge_status": "mergeable",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "updated_at": "2026-01-02T00:00:06.000Z",
+      "merged_at": null,
+      "closed_at": null,
+      "labels": [],
+      "reviewers": [],
+      "assignees": [],
+      "source_project_id": 7,
+      "target_project_id": 7,
+      "project_id": 7,
+      "diff_refs": {
+       "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "start_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "user_notes_count": 1,
+      "references": {
+       "full": "acme/group/app!6"
+      }
+     },
+     {
+      "id": 105,
+      "iid": 5,
+      "title": "Change 5",
+      "description": "What change 5 does.",
+      "web_url": "https://gitlab.com/acme/group/app/-/merge_requests/5",
+      "author": {
+       "id": 2,
+       "username": "author-one",
+       "name": "Author One",
+       "avatar_url": "https://example.test/a.png"
+      },
+      "source_branch": "feature/5",
+      "target_branch": "main",
+      "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "state": "opened",
+      "draft": false,
+      "has_conflicts": false,
+      "merge_status": "can_be_merged",
+      "detailed_merge_status": "mergeable",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "updated_at": "2026-01-02T00:00:05.000Z",
+      "merged_at": null,
+      "closed_at": null,
+      "labels": [],
+      "reviewers": [],
+      "assignees": [],
+      "source_project_id": 7,
+      "target_project_id": 7,
+      "project_id": 7,
+      "diff_refs": {
+       "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "start_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "user_notes_count": 1,
+      "references": {
+       "full": "acme/group/app!5"
+      }
+     }
+    ]
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iids: [String!]) {\\n  metadata { enterprise }\\n  project(fullPath: $fullPath) {\\n    mergeRequests(iids: $iids, first: 100) {\\n      nodes { iid approved approvedBy(first: 1) { nodes { username } }\\n  reviewers(first: 20) { nodes { username mergeRequestInteraction { reviewState } } }\\n  headPipeline { status } }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iids\":[\"7\",\"6\"]}}",
+    "reply": {
+     "data": {
+      "metadata": {
+       "enterprise": false
+      },
+      "project": {
+       "mergeRequests": {
+        "nodes": [
+         {
+          "iid": "4",
+          "approved": false,
+          "approvedBy": {
+           "nodes": []
+          },
+          "reviewers": {
+           "nodes": [
+            {
+             "username": "octo",
+             "mergeRequestInteraction": {
+              "reviewState": "UNREVIEWED"
+             }
+            }
+           ]
+          },
+          "headPipeline": {
+           "status": "SUCCESS"
+          }
+         },
+         {
+          "iid": "3",
+          "approved": false,
+          "approvedBy": {
+           "nodes": []
+          },
+          "reviewers": {
+           "nodes": []
+          },
+          "headPipeline": {
+           "status": "SUCCESS"
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "input": {
+   "state": "open",
+   "limit": 2,
+   "cursors": {
+    "gitlab.com acme/group/app": "2026-01-02T00:00:06.000Z|4|6"
+   }
+  },
+  "answer": {
+   "ok": {
+    "viewers": {
+     "gitlab.com": "octo"
+    },
+    "providers": [
+     {
+      "host": "gitlab.com",
+      "kind": "gitlab",
+      "searchesOnHost": true,
+      "actions": [
+       "merge",
+       "ready",
+       "draft",
+       "close",
+       "reopen",
+       "update-branch",
+       "enable-auto-merge",
+       "disable-auto-merge",
+       "revert",
+       "delete-branch"
+      ],
+      "projectCount": 1,
+      "configured": true,
+      "detail": null
+     }
+    ],
+    "entries": [
+     {
+      "viewer": "octo",
+      "provider": "gitlab",
+      "host": "gitlab.com",
+      "projectId": "app",
+      "projectTitle": "app",
+      "repository": "acme/group/app",
+      "number": 5,
+      "title": "Change 5",
+      "url": "https://gitlab.com/acme/group/app/-/merge_requests/5",
+      "author": {
+       "login": "author-one",
+       "name": "Author One",
+       "avatarUrl": "https://example.test/a.png"
+      },
+      "headBranch": "feature/5",
+      "baseBranch": "main",
+      "state": "open",
+      "isDraft": false,
+      "mergeability": "mergeable",
+      "rebaseRequired": false,
+      "additions": 0,
+      "deletions": 0,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-02T00:00:05.000Z",
+      "observedAt": 1798004043589,
+      "viewerReviewRequested": false,
+      "labels": []
+     }
+    ],
+    "errors": [],
+    "truncated": false,
+    "nextCursors": {}
+   }
+  },
+  "asked": [
+   {
+    "args": [
+     "api",
+     "projects/acme%2Fgroup%2Fapp/merge_requests?state=opened&order_by=updated_at&sort=desc&with_labels_details=true&per_page=3&page=2"
+    ],
+    "reply": [
+     {
+      "id": 106,
+      "iid": 6,
+      "title": "Change 6",
+      "description": "What change 6 does.",
+      "web_url": "https://gitlab.com/acme/group/app/-/merge_requests/6",
+      "author": {
+       "id": 2,
+       "username": "author-one",
+       "name": "Author One",
+       "avatar_url": "https://example.test/a.png"
+      },
+      "source_branch": "feature/6",
+      "target_branch": "main",
+      "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "state": "opened",
+      "draft": false,
+      "has_conflicts": false,
+      "merge_status": "can_be_merged",
+      "detailed_merge_status": "mergeable",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "updated_at": "2026-01-02T00:00:06.000Z",
+      "merged_at": null,
+      "closed_at": null,
+      "labels": [],
+      "reviewers": [],
+      "assignees": [],
+      "source_project_id": 7,
+      "target_project_id": 7,
+      "project_id": 7,
+      "diff_refs": {
+       "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "start_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "user_notes_count": 1,
+      "references": {
+       "full": "acme/group/app!6"
+      }
+     },
+     {
+      "id": 105,
+      "iid": 5,
+      "title": "Change 5",
+      "description": "What change 5 does.",
+      "web_url": "https://gitlab.com/acme/group/app/-/merge_requests/5",
+      "author": {
+       "id": 2,
+       "username": "author-one",
+       "name": "Author One",
+       "avatar_url": "https://example.test/a.png"
+      },
+      "source_branch": "feature/5",
+      "target_branch": "main",
+      "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "state": "opened",
+      "draft": false,
+      "has_conflicts": false,
+      "merge_status": "can_be_merged",
+      "detailed_merge_status": "mergeable",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "updated_at": "2026-01-02T00:00:05.000Z",
+      "merged_at": null,
+      "closed_at": null,
+      "labels": [],
+      "reviewers": [],
+      "assignees": [],
+      "source_project_id": 7,
+      "target_project_id": 7,
+      "project_id": 7,
+      "diff_refs": {
+       "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "start_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "user_notes_count": 1,
+      "references": {
+       "full": "acme/group/app!5"
+      }
+     }
+    ]
+   },
+   {
+    "args": [
+     "api",
+     "graphql",
+     "--method",
+     "POST",
+     "--input",
+     "-",
+     "--header",
+     "Content-Type: application/json"
+    ],
+    "stdin": "{\"query\":\"query($fullPath: ID!, $iids: [String!]) {\\n  metadata { enterprise }\\n  project(fullPath: $fullPath) {\\n    mergeRequests(iids: $iids, first: 100) {\\n      nodes { iid approved approvedBy(first: 1) { nodes { username } }\\n  reviewers(first: 20) { nodes { username mergeRequestInteraction { reviewState } } }\\n  headPipeline { status } }\\n    }\\n  }\\n}\",\"variables\":{\"fullPath\":\"acme/group/app\",\"iids\":[\"5\"]}}",
+    "reply": {
+     "data": {
+      "metadata": {
+       "enterprise": false
+      },
+      "project": {
+       "mergeRequests": {
+        "nodes": [
+         {
+          "iid": "4",
+          "approved": false,
+          "approvedBy": {
+           "nodes": []
+          },
+          "reviewers": {
+           "nodes": [
+            {
+             "username": "octo",
+             "mergeRequestInteraction": {
+              "reviewState": "UNREVIEWED"
+             }
+            }
+           ]
+          },
+          "headPipeline": {
+           "status": "SUCCESS"
+          }
+         },
+         {
+          "iid": "3",
+          "approved": false,
+          "approvedBy": {
+           "nodes": []
+          },
+          "reviewers": {
+           "nodes": []
+          },
+          "headPipeline": {
+           "status": "SUCCESS"
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  ]
+ }
+]

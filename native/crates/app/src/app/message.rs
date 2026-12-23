@@ -13,7 +13,7 @@ impl Main {
     pub(super) fn say_of(&mut self, thread: &str, said: String) {
         let (thread, said) = self.heard_where(thread, said);
         if let Some(pane) = self.pane_of(&thread) {
-            self.in_pane(pane, |main| main.notice = Some(said));
+            self.in_pane(pane, |main| main.say_here(said));
         } else {
             self.doubts.insert(thread, said);
         }
@@ -128,6 +128,7 @@ impl Main {
             return true;
         }
         // A message waits until the server has its files.
+        self.renew_files();
         match ways::files(self.files()) {
             Files::Failed(_) => return true,
             Files::Going => {
@@ -220,24 +221,12 @@ impl Main {
         if typed.trim().is_empty() {
             return;
         }
-        // Not into the answer of the question that waits now.
-        let answering = self.asking.is_some();
-        let draft = if answering {
-            self.own_words()
-        } else {
-            self.draft_words()
+        // Not into the answer of the question that waits now, nor into a queued message's words.
+        let words = match self.own_words().trim_end() {
+            "" => typed.to_owned(),
+            draft => format!("{draft}\n\n{typed}"),
         };
-        let draft = draft.trim_end();
-        let words = if draft.is_empty() {
-            typed.to_owned()
-        } else {
-            format!("{draft}\n\n{typed}")
-        };
-        if answering {
-            self.in_own_draft(|draft| super::quotes::put(draft, &words));
-        } else {
-            self.set_draft_words(&words);
-        }
+        self.in_own_draft(|draft| super::quotes::put(draft, &words));
     }
 
     pub fn stop(&mut self) {

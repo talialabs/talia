@@ -184,6 +184,14 @@ A reason over 123 bytes is `sudo env "PATH=$PATH" talia browser setup`, where up
 `npx` command. The end-to-end tests use a script as the browser; no real blocked sandbox or missing
 library was tried.
 
+While a page moves (four pictures in 300 ms) a viewer's screencast is half the size and at most
+quality 50, and 200 ms after the last picture it is full size again with a sharp still
+(`motion.rs`, its counting held against the timings of upstream's two tests). A service worker is
+given a `setAppBadge` that does nothing before it starts, as the headless shell would end it for
+asking (upstream's `stubWorkerBadges`).
+To be that early the browser holds what is new until it is resumed, and it holds a window a script
+opens even when the filter attaches no pages: pages are attached too, only to be let go at once.
+
 ## Missing
 
 Not built:
@@ -207,7 +215,6 @@ Less than upstream:
 - A crashed page's tab gets its new page when somebody next looks, not at once.
 - One lock serves all profiles, where upstream waits per profile: while one is cleared (a slow
   close, a large directory), a tab of another profile waits to open.
-- No smaller pictures during motion, no badge for service workers.
 
 ## Talia only: the picture of a shown page
 

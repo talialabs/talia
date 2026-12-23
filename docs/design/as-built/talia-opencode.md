@@ -82,9 +82,14 @@ version: 2.x goes here, 1.x as before (`versionProbe.ts`).
   stream, so the next message opens a new one.
 - A session of OpenCode is set up by one request at a time, each by itself
   (`sessionGates`).
-- A subagent's question has nowhere to be shown yet: it is refused (a form is
-  cancelled), and a subagent that still runs when a turn begins is given that
-  turn's rules. Upstream shows it on the calling thread.
+- A subagent that runs in its call's turn (`session/subagents.rs`) has a thread
+  of its own below the caller's: its prompt, what it does, its turns and its
+  report on the call. What it asks is shown on the thread at the top, and it
+  gets that thread's rules. While it runs, the threads above it say that work
+  is pending beneath them.
+- What T3's tools showed from inside a Code Mode script (`html_render`,
+  `send_to_user`) is recovered from the call's `toolCalls`
+  (`session/turn/recovered.rs`).
 - What an execution OpenCode began by itself ends before the prompt has gone
   does not end the turn, so the prompt is still sent. Upstream holds such an
   execution and replays it into the turn (wakes), which talia does not.
@@ -93,19 +98,33 @@ version: 2.x goes here, 1.x as before (`versionProbe.ts`).
   refused each; 45s of a silent stream or 3 minutes end it; it is removed
   again, also when the text fails or is given up. Images go along only to a
   server talia started.
+- `v2/usage.rs`: the budgets of a Console workspace (the Go plan's windows,
+  each budget with the models or providers it is for, the workspace's name and
+  its usage page), composed with the local Go key as `checkUsageLimits` does. A
+  server without the route is remembered by its version and not asked again, a
+  stopped server of talia's is not started just to reread. The holding back of
+  delegated tasks on these readings is `talia-launch-slots`.
 
-Missing: steering, subagents, undo and fork, background work and goals, the
+Missing: steering, subagents in the background and everything else that runs
+beside a turn (their reports wake the session, which talia does not follow),
+undo and fork, a goal holding its turn open, the
 event stream's reconnect (a lost stream fails the session), user MCP servers,
-skill mentions; Console usage; the watch on `model.updated` and `skill.updated` that republishes a list by itself;
+skill mentions; upstream's `workspaceUsage` side channel (with a local Go key
+on a workspace without a Go plan or budgets, the page shows the Go windows and a
+task held for another provider is not released early by the workspace's answer);
+the watch on `model.updated` and `skill.updated` that republishes a list by itself;
 after an update, upstream stops and restarts the user's registered background
 service (`OpenCode2Service.ts`), which talia does not do.
 
 Proof: `tests/fixtures/catalog2.json` (`tests/oracle/catalog2.mjs`) and
-`parity/scenarios/63-opencode2-providers.mjs` and `64-opencode2-thread.mjs`
+`parity/scenarios/63-opencode2-providers.mjs`, `64-opencode2-thread.mjs` and
+`72-opencode2-subagents.mjs` (the last two compare every request OpenCode gets)
 against the scripted server `parity/fake-opencode2`; `tests/it/second.rs` and
 `orphan.rs`; for texts `tests/fixtures/texts2.json` (`tests/oracle/texts2.mjs`,
 upstream's client and generator on a scripted server) and
-`parity/scenarios/65-opencode2-texts.mjs`. Never run against a real OpenCode.
+`parity/scenarios/65-opencode2-texts.mjs`; for budgets
+`tests/fixtures/usage2.json` (`tests/oracle/usage2.mjs`) and
+`parity/scenarios/77-opencode2-budget.mjs`. Never run against a real OpenCode.
 
 Found by scenario 63, in `talia-providers` and not in this crate: an instance
 whose settings changed starts with no models, where upstream keeps those listed
@@ -153,6 +172,9 @@ OpenCode.
 - OpenCode 1 says late that an aborted execution failed (`session.error`), as
   it says late that it is idle: an abort is not the end of a turn whose prompt
   is not taken yet.
+- OpenCode 2's client takes what it adds flat and sends it wrapped: an MCP
+  server's configuration goes inside `config`. A scenario that leaves requests
+  out does not see such a difference.
 - OpenCode 2's events name a session and no turn, so a late end of one execution
   could end the next turn.
 - A server somebody else runs that stops answering leaves its turn running, in

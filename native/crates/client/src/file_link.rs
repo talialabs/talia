@@ -96,7 +96,9 @@ fn position(path: &str) -> (&str, Option<u32>) {
     }
 }
 
-pub(crate) fn decode(text: &str) -> String {
+/// The text with its `%xx` read.
+#[must_use]
+pub fn decode(text: &str) -> String {
     let mut out = Vec::with_capacity(text.len());
     let mut bytes = text.bytes();
     while let Some(byte) = bytes.next() {

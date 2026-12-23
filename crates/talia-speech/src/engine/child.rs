@@ -18,13 +18,26 @@ use rustix::process::{Pid, Signal, kill_process_group};
 use serde_json::{Map, Value};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _, BufReader};
 use tokio::process::{ChildStderr, ChildStdin, ChildStdout, Command};
+use tokio::sync::mpsc;
 
 /// The host's files, built into the server.
-const HOST: [(&str, &str); 3] = [
+const HOST: [(&str, &str); 6] = [
     ("host.mjs", include_str!("../../host/host.mjs")),
+    (
+        "upstream-cleanup.mjs",
+        include_str!("../../host/upstream-cleanup.mjs"),
+    ),
+    (
+        "upstream-math.mjs",
+        include_str!("../../host/upstream-math.mjs"),
+    ),
     (
         "upstream-dictation.mjs",
         include_str!("../../host/upstream-dictation.mjs"),
+    ),
+    (
+        "upstream-synthesis.mjs",
+        include_str!("../../host/upstream-synthesis.mjs"),
     ),
     (
         "upstream-words.mjs",
@@ -192,6 +205,11 @@ impl Child {
         self.broken
     }
 
+    /// Whether it can still be asked: it has not ended by itself either.
+    pub(crate) fn alive(&mut self) -> bool {
+        !self.broken && matches!(self.process.try_wait(), Ok(None))
+    }
+
     fn stopped(&self) -> ChildError {
         let tail = self.tail.lock().unwrap_or_else(PoisonError::into_inner);
         ChildError::Stopped(String::from_utf8_lossy(&tail).trim().to_owned())
@@ -208,6 +226,55 @@ impl Child {
             return Err(self.stopped());
         }
         let reply = self.exchange(message, samples).await;
+        self.answered(reply).await
+    }
+
+    /// Sends one message whose answer comes after others, each of which goes
+    /// to `heard` with its bytes. Once `given_up` ends, the worker is told to
+    /// stop, and its answer still comes. A caller that stops waiting leaves
+    /// the process unusable.
+    pub(crate) async fn converse(
+        &mut self,
+        message: Value,
+        given_up: impl Future<Output = ()>,
+        heard: mpsc::Sender<(Value, Vec<u8>)>,
+    ) -> Result<(), ChildError> {
+        if std::mem::replace(&mut self.broken, true) {
+            return Err(self.stopped());
+        }
+        let reply = async {
+            send(&mut self.input, &message, &[]).await?;
+            let (input, output) = (&mut self.input, &mut self.output);
+            let answer = async {
+                loop {
+                    let (message, bytes) = receive(output).await?;
+                    if message["type"] == "t3-synthesis-reply" {
+                        return io::Result::Ok(message);
+                    }
+                    // Nobody listening any more: it is read all the same.
+                    let _ = heard.send((message, bytes)).await;
+                }
+            };
+            let stop = async {
+                given_up.await;
+                let cancel = serde_json::json!({ "kind": "cancel" });
+                if let Err(error) = send(input, &cancel, &[]).await {
+                    tracing::debug!(%error, "the speech process could not be told to stop");
+                }
+                std::future::pending::<()>().await;
+            };
+            tokio::pin!(answer, stop);
+            tokio::select! {
+                answer = &mut answer => answer,
+                () = &mut stop => answer.await,
+            }
+        };
+        let reply = reply.await;
+        self.answered(reply).await.map(|_| ())
+    }
+
+    /// What the answer to a message comes to.
+    async fn answered(&mut self, reply: io::Result<Value>) -> Result<Value, ChildError> {
         let Ok(mut reply) = reply else {
             // It is of no more use. The last of what it printed may still be on
             // its way.
@@ -239,30 +306,45 @@ impl Child {
             }
             samples.bytes
         });
-        let text = serde_json::to_vec(&message)?;
-        let length = |bytes: &[u8]| {
-            u32::try_from(bytes.len()).map_err(|_| io::Error::other("the message is too long"))
-        };
-        let mut head = [0; 8];
-        head[..4].copy_from_slice(&length(&text)?.to_le_bytes());
-        head[4..].copy_from_slice(&length(bytes)?.to_le_bytes());
-        self.input.write_all(&head).await?;
-        self.input.write_all(&text).await?;
-        self.input.write_all(bytes).await?;
-        self.input.flush().await?;
-
-        let text = self.output.read_u32_le().await?;
-        let bytes = self.output.read_u32_le().await?;
-        if text > MAX_MESSAGE || bytes > MAX_BYTES {
-            return Err(io::Error::other("the answer is too long"));
-        }
-        let mut answer = vec![0; text as usize];
-        self.output.read_exact(&mut answer).await?;
-        // No answer of dictation carries bytes.
-        let mut bytes = (&mut self.output).take(u64::from(bytes));
-        tokio::io::copy(&mut bytes, &mut tokio::io::sink()).await?;
-        Ok(serde_json::from_slice(&answer)?)
+        send(&mut self.input, &message, bytes).await?;
+        // No answer to these carries bytes worth keeping.
+        Ok(receive(&mut self.output).await?.0)
     }
+}
+
+/// Writes one message and its bytes.
+async fn send(input: &mut ChildStdin, message: &Value, bytes: &[u8]) -> io::Result<()> {
+    let text = serde_json::to_vec(message)?;
+    let length = |bytes: &[u8]| {
+        u32::try_from(bytes.len()).map_err(|_| io::Error::other("the message is too long"))
+    };
+    let mut head = [0; 8];
+    head[..4].copy_from_slice(&length(&text)?.to_le_bytes());
+    head[4..].copy_from_slice(&length(bytes)?.to_le_bytes());
+    input.write_all(&head).await?;
+    input.write_all(&text).await?;
+    input.write_all(bytes).await?;
+    input.flush().await
+}
+
+/// Reads one message and its bytes.
+async fn receive(output: &mut BufReader<ChildStdout>) -> io::Result<(Value, Vec<u8>)> {
+    let text = output.read_u32_le().await?;
+    let length = output.read_u32_le().await?;
+    if text > MAX_MESSAGE || length > MAX_BYTES {
+        return Err(io::Error::other("the answer is too long"));
+    }
+    let mut message = vec![0; text as usize];
+    output.read_exact(&mut message).await?;
+    let mut bytes = Vec::new();
+    let taken = output
+        .take(u64::from(length))
+        .read_to_end(&mut bytes)
+        .await?;
+    if taken != length as usize {
+        return Err(io::Error::from(io::ErrorKind::UnexpectedEof));
+    }
+    Ok((serde_json::from_slice(&message)?, bytes))
 }
 
 /// Says in the message where its samples go.

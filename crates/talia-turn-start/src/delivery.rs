@@ -21,6 +21,7 @@ use talia_contracts::{
 use talia_kernel::{Cause, SinkError, Write, cause};
 use talia_model::*;
 use talia_prims::js;
+use talia_provider::failure::{HANDOFF_BUDGET, HandoffDeliveryUncertain};
 use talia_provider::*;
 use talia_rules::history::{self, Omitted, Selection};
 
@@ -86,7 +87,7 @@ pub(crate) struct NoRoom;
 
 impl NoRoom {
     fn failure(self) -> KnownFailure {
-        KnownFailure("The request leaves too little context for a provider handoff. Shorten the request or use a larger-context model; the current request has not been truncated.".into())
+        KnownFailure(HANDOFF_BUDGET.into())
     }
 }
 
@@ -343,8 +344,7 @@ impl Start {
             stored.map_err(|error| fails(cause(error)))
         };
         if injects && native.is_some() && parcel.is_uncertain() {
-            let error = "Historical context delivery is uncertain; replace the native thread before retrying.";
-            return Err(fails(cause(KnownFailure(error.into()))));
+            return Err(fails(cause(HandoffDeliveryUncertain)));
         }
         store(parcel.marked(DeliveryStatus::Pending)).await?;
         if injects && native.is_some() {
@@ -554,6 +554,15 @@ impl SessionRuntime for DeliverySession {
     fn idle_timeout_ms(&self) -> Option<u64> {
         self.session.idle_timeout_ms()
     }
+    fn viewed_idle_timeout_ms(&self) -> Option<u64> {
+        self.session.viewed_idle_timeout_ms()
+    }
+    async fn viewed_idle_invalidated(&self) {
+        self.session.viewed_idle_invalidated().await;
+    }
+    fn is_usage_login_current(&self, retry: Option<(&str, &str)>) -> Option<bool> {
+        self.session.is_usage_login_current(retry)
+    }
     fn model_context_window(&self, selection: &ModelSelection) -> Option<u64> {
         self.session.model_context_window(selection)
     }
@@ -675,7 +684,35 @@ impl SessionRuntime for DeliverySession {
     ) -> Result<(), AdapterError> {
         self.session.unload_thread(thread, await_closed).await
     }
+    async fn await_background_tasks(
+        &self,
+        input: AwaitTasks,
+    ) -> Result<Result<Vec<String>, UnmatchedTasks>, AdapterError> {
+        self.session.await_background_tasks(input).await
+    }
+    async fn archive_thread(&self, thread: &ProviderThread) -> Result<(), AdapterError> {
+        self.session.archive_thread(thread).await
+    }
+    fn is_thread_archived(&self, thread: &ProviderThread) -> bool {
+        self.session.is_thread_archived(thread)
+    }
+    async fn end_restart_load(&self, thread: &ProviderThread, run: &RunId) {
+        self.session.end_restart_load(thread, run).await;
+    }
+    fn retry_restart_load(&self, thread: &ProviderThread, run: &RunId, retry: &RunId) {
+        self.session.retry_restart_load(thread, run, retry);
+    }
+    async fn upload_feedback(
+        &self,
+        thread: &ProviderThread,
+        reason: Option<String>,
+    ) -> Option<Result<String, AdapterError>> {
+        self.session.upload_feedback(thread, reason).await
+    }
     async fn close(&self) {
         self.session.close().await;
+    }
+    async fn force_close(&self) {
+        self.session.force_close().await;
     }
 }

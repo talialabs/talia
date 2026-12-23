@@ -247,7 +247,10 @@ impl Shared {
             marker: self.instance.host.env.uuids.v4(),
         };
         let clock = Arc::clone(&self.instance.host.env.clock);
-        let (connection, events) = Connection::spawn(&command, clock).map_err(failed)?;
+        // Recorded as the session's own Pi is.
+        let spawning = async { Connection::spawn(&command, clock) };
+        let spawned = self.native.clone().during(spawning).await;
+        let (connection, events) = spawned.map_err(failed)?;
         let asking = async {
             let set = json!({ "type": "set_model", "provider": provider, "modelId": model });
             connection.request(set).await.map_err(failed)?;

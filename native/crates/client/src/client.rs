@@ -43,6 +43,7 @@ use crate::dictation;
 use crate::http::{self, HttpError, PROTOCOL};
 use crate::offline::Keeper;
 use crate::output::Detail;
+use crate::read_aloud;
 use crate::requests::Decision;
 use crate::rpc::{Conversation, Message, Received, Refusal, RequestId, socket_url};
 use crate::send::{Outgoing, Sending};
@@ -209,6 +210,8 @@ pub enum Action {
     },
     /// Dictation. What it hears are [`Event::Voice`].
     Voice(dictation::Ask),
+    /// Reading aloud. What it hears are [`Event::ReadAloud`].
+    ReadAloud(read_aloud::Ask),
     /// Watches a tab of the preview browser. What it says are [`Event::Seen`] with the same number.
     Watch {
         number: u64,
@@ -226,6 +229,12 @@ pub enum Action {
     },
     Unwatch {
         number: u64,
+    },
+    /// Follows something of a device hub. It is told as [`Event::Seen`] and given up by
+    /// [`Action::Unwatch`].
+    DeviceHub {
+        number: u64,
+        follow: crate::devices::hub::Follow,
     },
     /// Watches a device's screen. It is told and given up as a tab of the browser is.
     Screen {
@@ -286,6 +295,11 @@ pub enum Event {
     Voice {
         number: u64,
         heard: dictation::Heard,
+    },
+    /// Of an [`Action::ReadAloud`].
+    ReadAloud {
+        number: u64,
+        heard: read_aloud::Heard,
     },
 }
 
@@ -391,6 +405,7 @@ impl Client {
             state: State::START,
             shell: ShellFold::default(),
             dictation: dictation::Desk::default(),
+            reading: read_aloud::Desk::default(),
             front: None,
             watched: Vec::new(),
             threads: Vec::new(),
@@ -529,6 +544,7 @@ struct Worker {
     state: State,
     shell: ShellFold,
     dictation: dictation::Desk,
+    reading: read_aloud::Desk,
     /// The open thread.
     front: Option<String>,
     /// The threads that stay followed when another one is opened.
@@ -692,6 +708,7 @@ impl Worker {
                         bytes,
                     } => self.put(number, path, mime, bytes),
                     Action::Voice(ask) => self.voice(ask),
+                    Action::ReadAloud(ask) => self.read_aloud(ask),
                     Action::Follow { number, follow } => self.follow_later(number, follow),
                     Action::Unfollow { number } => {
                         self.unfollow(number);
@@ -702,6 +719,7 @@ impl Worker {
                     | Action::Tell { .. }
                     | Action::Unwatch { .. }
                     | Action::Screen { .. }
+                    | Action::DeviceHub { .. }
                     | Action::BrowserFile { .. }) => self.watching(action),
                     action @ (Action::Decide { .. }
                     | Action::Answer { .. }
@@ -775,6 +793,7 @@ impl Worker {
                         bytes,
                     } => self.put(number, path, mime, bytes),
                     Action::Voice(ask) => self.voice(ask),
+                    Action::ReadAloud(ask) => self.read_aloud(ask),
                     Action::Follow { number, follow } => self.follow_later(number, follow),
                     Action::Unfollow { number } => {
                         self.unfollow(number);
@@ -785,6 +804,7 @@ impl Worker {
                     | Action::Tell { .. }
                     | Action::Unwatch { .. }
                     | Action::Screen { .. }
+                    | Action::DeviceHub { .. }
                     | Action::BrowserFile { .. }) => self.watching(action),
                     action @ (Action::Decide { .. }
                     | Action::Answer { .. }
@@ -986,6 +1006,17 @@ impl Worker {
         self.dictation.take(ask, wires);
     }
 
+    /// Reading aloud, beside the socket.
+    fn read_aloud(&mut self, ask: read_aloud::Ask) {
+        let wires = dictation::Wires {
+            session: self.session.clone(),
+            trust: self.trust.clone(),
+            events: self.events.clone(),
+            wake: Arc::clone(&self.wake),
+        };
+        self.reading.take(ask, wires);
+    }
+
     /// Sends a file beside the socket.
     fn put(&self, number: u64, path: String, mime: &'static str, bytes: Arc<[u8]>) {
         let (origin, trust) = (self.session.origin.clone(), self.trust.clone());
@@ -1035,6 +1066,15 @@ impl Worker {
                 self.watches.add(number, outbox);
                 let (session, trust) = (self.session.clone(), self.trust.clone());
                 tokio::spawn(screen::run(session, trust, screen, inbox, tell));
+            }
+            Action::DeviceHub { number, follow } => {
+                let tell = Arc::new(self.seen(number));
+                let (outbox, inbox) = tokio::sync::mpsc::unbounded_channel();
+                self.watches.add(number, outbox);
+                let (session, trust) = (self.session.clone(), self.trust.clone());
+                tokio::spawn(crate::devices::hub::run(
+                    session, trust, follow, inbox, tell,
+                ));
             }
             Action::Tell { number, message } => self.watches.send(number, message.0),
             Action::Unwatch { number } => self.watches.stop(number),
@@ -1238,6 +1278,16 @@ async fn fetch(
 ) -> Result<File, Refusal> {
     let bytes: Arc<[u8]> = match source {
         Source::File(bytes) => bytes,
+        // As a browser's broken picture, whatever went wrong: it is not asked again by itself.
+        Source::Web(address) => match http::foreign(&address, trust).await {
+            Ok(bytes) => bytes.into(),
+            Err(error) => {
+                return Err(Refusal {
+                    tag: String::new(),
+                    text: error.to_string(),
+                });
+            }
+        },
         Source::Own(path) => match http::own_file(origin, trust, &path, token).await {
             Ok(bytes) => bytes.into(),
             Err(error) => return Err(calls::not_reached(&error.to_string())),

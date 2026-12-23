@@ -154,6 +154,7 @@ impl Main {
         };
         let wanted = match &self.sign_in.dialog {
             Some(dialog) => Some(dialog.instance.clone()),
+            None if self.codex_account_instance().is_some() => self.codex_account_instance(),
             None if self.settings_page() == Some(Page::Providers) => {
                 self.picked_provider().filter(has_account)
             }
@@ -208,6 +209,7 @@ impl Main {
                 if let Some(state) = states.last() {
                     self.sign_in.heard(Auth::read(state));
                 }
+                self.codex_go_on();
             }
             News::Ended(refusal) => {
                 self.sign_in.lost = refusal.map(|refusal| refusal.text);
@@ -350,6 +352,8 @@ impl Main {
         self.sign_in.answering.clear();
         self.sign_in.retype();
         self.sync_sign_in();
+        // The new account's dialog goes with its sign-in.
+        self.codex_go_on();
     }
 
     /// Sends one call about the sign-in. The state comes from the stream alone: an answer can

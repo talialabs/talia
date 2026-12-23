@@ -6,6 +6,7 @@
 //! runs them is a child process (see the as-built note).
 
 mod catalog;
+mod cleanup;
 mod cloud;
 mod dictation;
 #[cfg(test)]
@@ -16,9 +17,12 @@ mod fetch;
 mod http;
 mod live;
 mod local;
+mod m4a;
+mod math;
 mod mp3;
 mod platform;
 mod post_process;
+mod reading;
 mod recognizer;
 mod slot;
 mod socket;

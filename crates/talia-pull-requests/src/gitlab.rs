@@ -16,6 +16,8 @@ use crate::github::{HeadPullRequest, State, Wanted};
 use crate::tool::{Tool, Unrun};
 
 const TIMEOUT: Duration = Duration::from_secs(30);
+/// A job's log is long.
+const LOG_TIMEOUT: Duration = Duration::from_secs(60);
 /// GitLab allows ~1M-character descriptions, and `glab`'s escaping grows them.
 const MAX_BYTES: usize = 8_000_000;
 /// The login of `glab`'s default host, which it would send to whichever host a
@@ -29,6 +31,8 @@ pub(crate) enum GlabError {
     Missing,
     #[error("GitLab CLI is not authenticated. Run `glab auth login` and retry.")]
     SignedOut,
+    #[error("GitLab API rate limit exceeded.")]
+    RateLimited,
     #[error("Merge request not found.")]
     NotFound,
     #[error("GitLab CLI command failed.")]
@@ -42,16 +46,42 @@ impl GlabError {
         match self {
             Self::Missing => "GitLabCliUnavailableError",
             Self::SignedOut => "GitLabCliAuthenticationError",
+            Self::RateLimited => "GitLabCliRateLimitError",
             Self::NotFound => "GitLabMergeRequestNotFoundError",
             Self::Failed => "GitLabCliCommandError",
             Self::Unreadable => "GitLabMergeRequestListDecodeError",
         }
     }
 
+    fn unrun(error: Unrun) -> Self {
+        match error {
+            Unrun::Missing => Self::Missing,
+            Unrun::TooMuch => Self::Unreadable,
+            Unrun::Failed => Self::Failed,
+        }
+    }
+
+    /// `classifyNonZeroExit` with `classifyGlabFailure`.
     fn said(stderr: &str) -> Self {
         let said = stderr.to_lowercase();
-        if said.contains("glab auth login") || said.contains("invalid_grant") {
+        let any = |of: &[&str]| of.iter().any(|it| said.contains(it));
+        if any(&[
+            "glab auth login",
+            "invalid_grant",
+            "authentication failed",
+            "not logged in",
+            "no oauth token",
+            "unauthorized",
+        ]) {
             Self::SignedOut
+        } else if any(&[
+            "api rate limit",
+            "rate limit exceeded",
+            "secondary rate limit",
+            "too many requests",
+            "http 429",
+        ]) {
+            Self::RateLimited
         } else if said.contains("not found") || said.contains("(http 404)") {
             Self::NotFound
         } else {
@@ -285,6 +315,48 @@ impl Glab {
         self.spawn(cwd, None, named, args, None).await
     }
 
+    /// `glab` of `host`, keeping what kind of failure it was.
+    pub(crate) async fn command(
+        &self,
+        cwd: &str,
+        host: &str,
+        args: &[&str],
+        stdin: Option<&str>,
+    ) -> Result<String, GlabError> {
+        self.spawn(cwd, Some(host), None, args, stdin).await
+    }
+
+    /// The first `max` bytes of what `glab` printed, as they are, and whether
+    /// there was more.
+    pub(crate) async fn start_of(
+        &self,
+        cwd: &str,
+        host: &str,
+        args: &[&str],
+        max: usize,
+    ) -> Result<(String, bool), GlabError> {
+        let mut set = vec![("GITLAB_HOST", host)];
+        if self.withholds_token(cwd, &[host]).await {
+            set.extend(TOKEN_VARIABLES.map(|name| (name, "")));
+        }
+        let tool = Tool {
+            program: "glab",
+            args: args.iter().map(OsString::from).collect(),
+            env: &self.env,
+            set: &set,
+            cwd,
+            stdin: None,
+            timeout: LOG_TIMEOUT,
+            max_bytes: max,
+        };
+        let output = tool.run_cut(self.clock.as_ref()).await;
+        let output = output.map_err(GlabError::unrun)?;
+        if output.code != Some(0) {
+            return Err(GlabError::said(&output.stderr));
+        }
+        Ok((output.stdout, output.stdout_truncated))
+    }
+
     async fn spawn(
         &self,
         cwd: &str,
@@ -310,11 +382,7 @@ impl Glab {
             max_bytes: MAX_BYTES,
         };
         let output = tool.run(self.clock.as_ref()).await;
-        let output = output.map_err(|error| match error {
-            Unrun::Missing => GlabError::Missing,
-            Unrun::TooMuch => GlabError::Unreadable,
-            Unrun::Failed => GlabError::Failed,
-        })?;
+        let output = output.map_err(GlabError::unrun)?;
         if output.code != Some(0) {
             return Err(GlabError::said(&output.stderr));
         }

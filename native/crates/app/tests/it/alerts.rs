@@ -10,7 +10,7 @@ use talia_native::app::alerts::{Order, Told, clicked};
 use talia_native::scenes::{ALL, NOW};
 use talia_native::{SIZE, host_with};
 use talia_native_client::Store;
-use talia_native_client::alerts::{Facts, Mode, Preferences};
+use talia_native_client::alerts::{Facts, Kind, Mode, Preferences};
 use talia_native_client::wire::Thread;
 use talia_native_testing::{Home, Server};
 
@@ -26,6 +26,7 @@ fn device(mode: Mode) -> (tempfile::TempDir, Runtime<App>) {
     let chosen = Preferences {
         mode,
         only_when_needed: false,
+        in_app: false,
     };
     store.keep_alerts(chosen).expect("kept");
     let host = host_with(store, || NOW);
@@ -96,12 +97,11 @@ fn title_of(runtime: &Runtime<App>, id: &str) -> String {
     row.title.clone()
 }
 
-fn posted(body: String, title: &'static str, id: &str, sound: bool) -> Order {
+fn posted(body: String, title: &'static str, id: &str) -> Order {
     Order::Post {
         of: told(id),
         title,
         body,
-        sound,
     }
 }
 
@@ -120,7 +120,8 @@ fn a_turn_that_ends_behind_the_users_back_is_posted_and_counted_until_they_look(
     assert_eq!(
         orders(&mut runtime),
         [
-            posted(body, "Thread completed", "t4", true),
+            Order::Chime(Kind::Completion),
+            posted(body, "Thread completed", "t4"),
             Order::Badge(1)
         ]
     );
@@ -132,7 +133,11 @@ fn a_turn_that_ends_behind_the_users_back_is_posted_and_counted_until_they_look(
     let body = title_of(&runtime, "t2");
     assert_eq!(
         orders(&mut runtime),
-        [posted(body, "Approval needed", "t2", true), Order::Badge(2)]
+        [
+            Order::Chime(Kind::Input),
+            posted(body, "Approval needed", "t2"),
+            Order::Badge(2)
+        ]
     );
     away(&mut runtime, false);
     let mut taken = orders(&mut runtime);
@@ -150,6 +155,20 @@ fn a_window_that_is_looked_at_posts_nothing_and_neither_does_one_that_never_chos
     away(&mut runtime, true);
     a_turn_ends(&mut runtime, "t4");
     assert_eq!(orders(&mut runtime), []);
+}
+
+#[test]
+fn sound_only_is_heard_wherever_the_user_is_and_posts_nothing() {
+    let (_folder, mut runtime) = device(Mode::Sound);
+    a_turn_ends(&mut runtime, "t4");
+    assert_eq!(orders(&mut runtime), [Order::Chime(Kind::Completion)]);
+    away(&mut runtime, true);
+    says(&mut runtime, "t2", running());
+    let mut asks = running();
+    asks["pendingRuntimeRequest"] =
+        json!({"id": "q1", "kind": "command", "createdAt": "2026-12-20T10:01:00Z"});
+    says(&mut runtime, "t2", asks);
+    assert_eq!(orders(&mut runtime), [Order::Chime(Kind::Input)]);
 }
 
 #[test]
@@ -231,6 +250,7 @@ fn a_real_servers_turns_and_approvals_are_posted() {
     let chosen = Preferences {
         mode: Mode::Notifications,
         only_when_needed: false,
+        in_app: false,
     };
     store.keep_alerts(chosen).expect("kept");
     let host = host_with(store.clone(), now);
@@ -263,6 +283,50 @@ fn a_real_servers_turns_and_approvals_are_posted() {
     tokio.block_on(server.kill());
 }
 
+/// The titles of the messages in the window.
+fn toasts(runtime: &Runtime<App>) -> Vec<String> {
+    let said = main_of(runtime).notices_said().into_iter();
+    said.map(|(_, title, _)| title).collect()
+}
+
+#[test]
+fn another_thread_that_ends_is_told_in_the_window_with_open_thread() {
+    let (folder, mut runtime) = device(Mode::Off);
+    let store = Store::new(folder.path().join("app"));
+    runtime.click("open-settings");
+    settle(&mut runtime);
+    runtime.click("nav-general");
+    settle(&mut runtime);
+    runtime.click("in-app-notifications");
+    settle(&mut runtime);
+    assert!(store.alerts().in_app);
+    runtime.click("close-settings");
+    settle(&mut runtime);
+
+    a_turn_ends(&mut runtime, "t4");
+    assert_eq!(toasts(&runtime), ["Thread completed"]);
+    assert_eq!(orders(&mut runtime), [], "no system notification besides");
+    runtime.click("notice-1/content/words/actions/action");
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).thread_id(), Some("t4"));
+    assert!(toasts(&runtime).is_empty());
+
+    // The open thread is seen; one that has been read elsewhere goes again.
+    a_turn_ends(&mut runtime, "t4");
+    assert!(toasts(&runtime).is_empty());
+    a_turn_ends(&mut runtime, "t2");
+    assert_eq!(toasts(&runtime), ["Thread completed"]);
+    let mut read = completed();
+    read["lastVisitedAt"] = "2026-12-20T10:00:05Z".into();
+    says(&mut runtime, "t2", read);
+    assert!(toasts(&runtime).is_empty());
+
+    // Behind the user's back there is nothing to see in the window.
+    away(&mut runtime, true);
+    a_turn_ends(&mut runtime, "t3");
+    assert!(toasts(&runtime).is_empty());
+}
+
 /// Two servers, each with a thread of the same name. The second one's answer waits to be let go.
 #[test]
 fn a_server_that_is_not_shown_is_told_of_and_counted_too() {
@@ -284,6 +348,7 @@ fn a_server_that_is_not_shown_is_told_of_and_counted_too() {
     let chosen = Preferences {
         mode: Mode::Notifications,
         only_when_needed: false,
+        in_app: false,
     };
     store.keep_alerts(chosen).expect("kept");
     let host = host_with(store.clone(), now);
@@ -404,6 +469,7 @@ fn a_window_left_on_the_pairing_screen_is_told_of_the_others() {
     let chosen = Preferences {
         mode: Mode::Notifications,
         only_when_needed: false,
+        in_app: false,
     };
     store.keep_alerts(chosen).expect("kept");
     let host = host_with(store.clone(), now);
@@ -457,6 +523,7 @@ fn what_ended_while_the_app_was_closed_is_not_posted() {
         let chosen = Preferences {
             mode: Mode::Notifications,
             only_when_needed: false,
+            in_app: false,
         };
         store.keep_alerts(chosen).expect("kept");
         let host = host_with(store, now);

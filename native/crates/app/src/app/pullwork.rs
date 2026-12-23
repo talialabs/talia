@@ -188,6 +188,9 @@ impl Main {
 
     /// Marks a draft ready for review. One press, one request.
     pub fn mark_ready(&mut self, at: At) {
+        if !self.pull_may_write() {
+            return;
+        }
         let Some(shown) = self.pullwork_shown(at) else {
             return;
         };

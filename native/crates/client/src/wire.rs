@@ -80,6 +80,11 @@ pub struct ShellSnapshot {
 pub struct Project {
     pub id: String,
     pub title: String,
+    /// The user named it, so it keeps that name among the copies of one repository.
+    #[serde(default)]
+    pub has_custom_title: bool,
+    #[serde(default)]
+    pub updated_at: String,
     #[serde(default)]
     pub workspace_root: String,
     /// Its actions, as the server has them: what is not read here goes back unchanged.
@@ -149,6 +154,8 @@ pub struct Thread {
     pub last_error: Option<String>,
     pub pending_runtime_request: Option<PendingRequest>,
     pub latest_user_message_at: Option<String>,
+    /// Who handed this work to the thread, for one that another delegated.
+    pub delegated_from: Value,
     pub latest_user_authored_message_at: Option<String>,
     pub latest_run_requested_at: Option<String>,
     pub latest_run_started_at: Option<String>,
@@ -168,12 +175,16 @@ pub struct Thread {
     pub pinned_at: Option<String>,
     /// Set while the server is writing a new title.
     pub title_regeneration: Option<serde_json::Value>,
+    pub last_title_regeneration: Option<serde_json::Value>,
+    pub auto_settle_disabled_at: Option<String>,
     pub pull_requests: Vec<crate::thread_pulls::Link>,
     pub linked_pull_request: Option<crate::commits::pulls::Linked>,
     pub handoff: Option<crate::handoff::Handoff>,
     pub branch_pull_request: Option<crate::commits::pulls::Linked>,
     /// Where the user put it among the pinned ones.
     pub pin_order_key: Option<String>,
+    /// The group of threads it is in.
+    pub group: Option<crate::thread_groups::Group>,
     /// Where the user put it among the active ones, and when.
     pub active_order_key: Option<String>,
     pub active_order_at: Option<String>,
@@ -519,6 +530,8 @@ pub struct Run {
     pub queue_held: Option<bool>,
     /// Its place among the runs that wait, once one was moved.
     pub queue_position: Option<i64>,
+    /// How its worktree or branch is made before the agent starts, of a run that needs that.
+    pub workspace_preparation: serde_json::Value,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -589,6 +602,8 @@ pub struct TurnItem {
     pub input: Value,
     pub description: Option<String>,
     pub output: Value,
+    /// The picture file a tool looked at.
+    pub viewed_image_path: Option<String>,
     /// The output, or a subagent's result, is not sent until it is asked for.
     pub output_omitted: Option<bool>,
     pub result_omitted: Option<bool>,
@@ -642,6 +657,8 @@ pub struct TurnItem {
     pub linked_sender: Value,
     /// The message started the agent anew.
     pub fresh_context: Option<bool>,
+    /// The message is the script of a workflow, or is said not to be.
+    pub workflow_script: Option<bool>,
     /// An object on an `error` item, words on a card that failed.
     pub failure: Value,
     pub steps: Option<Vec<Step>>,

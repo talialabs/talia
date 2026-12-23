@@ -1,8 +1,7 @@
-//! Keys that no control takes: the shortcuts, the digits of a question, and Return and Escape for
-//! an approval.
+//! Keys that no control takes: the shortcuts and the digits of a question. No key answers an
+//! approval (the web app has none).
 
 use rune::{Key, KeyEvent, Tx};
-use talia_native_client::requests::{Decision, Reply};
 
 use crate::app::{App, shortcuts};
 use crate::{ask, composer, dictation_view, git_actions, right_panel, tabs_view, workflows_view};
@@ -41,45 +40,5 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         || dictation_view::key(app, event, tx)
         || tabs_view::key(app, event, tx)
         || crate::app::window_frame::key(app, event)
-        || approval(app, event, tx)
         || shortcuts::press(app, event, tx, false)
-}
-
-/// Return and Escape for the approval that waits.
-fn approval(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
-    let mods = event.mods;
-    // Only while nothing has the keyboard: in the field and on a button they mean something else.
-    if tx.focused().is_some() || mods.cmd || mods.alt || mods.shift {
-        return false;
-    }
-    let approve = match event.key {
-        Key::Enter => true,
-        Key::Escape => false,
-        _ => return false,
-    };
-    let Some(main) = app.main_mut() else {
-        return false;
-    };
-    // An approval behind the settings page is not answered by a key pressed on the page.
-    if main.settings_page().is_some() || main.page().is_some() {
-        return false;
-    }
-    let Some((request, decision)) = main
-        .approvals()
-        .find(|approval| approval.waiting.reply != Reply::Lost)
-        .and_then(|approval| {
-            let buttons = approval.buttons();
-            let button = if approve {
-                buttons.primary
-            } else {
-                buttons.decline
-            };
-            let decision: Decision = button?.decision;
-            Some((approval.request.clone(), decision))
-        })
-    else {
-        return false;
-    };
-    main.decide(&request, decision);
-    true
 }

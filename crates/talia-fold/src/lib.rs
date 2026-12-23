@@ -29,7 +29,7 @@ pub use error::{Cause, FoldError};
 pub use memory::{MemoryOverlay, apply_to_records};
 pub use position::{Allocation, Placement, allocate, place};
 pub use pull_request::{
-    ChangeRequestForge, PullRequestKey, change_request_forge, change_request_key,
+    ChangeRequestForge, PullRequestKey, azure_key, change_request_forge, change_request_key,
     legacy_pull_request_key, pull_request_key, pull_request_links,
 };
 

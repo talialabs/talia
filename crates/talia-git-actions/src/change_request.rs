@@ -1,6 +1,6 @@
-//! What an action has to do with change requests. Pull requests on GitHub are
-//! opened (`pull_request.rs`); anything else is answered as upstream answers
-//! on a server without a login for that forge.
+//! What an action has to do with change requests. Pull requests on GitHub,
+//! GitLab and Bitbucket are opened (`pull_request.rs`); anything else is
+//! answered as upstream answers on a server without a login for that forge.
 
 use std::path::Path;
 use std::sync::LazyLock;
@@ -293,6 +293,8 @@ impl<'a> ChangeRequests<'a> {
         let provider = match forge.kind.as_str() {
             "github" => "github",
             "gitlab" => "gitlab",
+            "bitbucket" => "bitbucket",
+            "azure-devops" => "azure-devops",
             _ => return None,
         };
         let creation = self.creation?;

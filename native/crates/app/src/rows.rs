@@ -1,6 +1,7 @@
 //! One row of a thread. A row is built from its [`Row`] alone, so that `memo` can keep it: what else
 //! it depends on belongs into the version in `thread.rs`.
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use std::collections::HashMap;
@@ -14,17 +15,20 @@ use talia_native_client::events::{self, Failure};
 use talia_native_client::store::Machine;
 use talia_native_client::thread::{Item, Kind, Older, Status, Tool};
 use talia_native_client::time::{Millis, clock, duration};
-use talia_native_client::timeline::Row;
+use talia_native_client::timeline::{Row, Warning};
 use talia_native_client::work::{self, Action as Did, Sign};
 
 use crate::app::code_blocks;
 use crate::app::conversation::Loaded;
 use crate::app::notices::Notice;
+use crate::app::viewer;
 use crate::app::{App, Aside, Main};
 use crate::look::{BODY, Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::media;
+use crate::read_aloud_view;
 use crate::{
-    approval, ask, code_blocks_view, compaction, diff_stat, events_view, forks_view, icons,
-    links_view, plan, printed, subagent, tables,
+    answer, approval, ask, code_blocks_view, compaction, diff_stat, events_view, forks_view, icons,
+    links_view, navigate_view, plan, printed, subagent, tables, warnings_view,
 };
 
 /// What a row needs besides itself.
@@ -39,6 +43,8 @@ pub struct Shown<'a> {
     pub tight: bool,
     /// Of sent messages, by attachment.
     pub pictures: &'a HashMap<String, Loaded>,
+    /// What answers name and show.
+    pub seen: &'a viewer::Seen,
     /// Which code blocks do not wrap.
     pub code: &'a code_blocks::State,
     /// The pictures of shown pages, and whether the window is dark.
@@ -50,12 +56,15 @@ pub struct Shown<'a> {
     pub machines: &'a [Machine],
     /// What the links of answers are read against.
     pub links: &'a Main,
+    /// The side chat or subagent whose rows these are; `None` for the thread's.
+    pub beside: Option<&'a str>,
 }
 
 pub fn view(row: &Row, shown: &Shown) -> El {
     let look = shown.look;
     match row {
         Row::Older(older) => earlier(look, *older),
+        Row::Viewed { pictures, .. } => media::strip(look, pictures, shown.seen, shown.beside),
         Row::Item(item) if is_step(item) => {
             let room = if shown.tight { 0.0 } else { 8.0 };
             item_row(item, shown).pb(room)
@@ -103,6 +112,7 @@ pub fn view(row: &Row, shown: &Shown) -> El {
             since,
             paused,
             compacting,
+            warnings,
         } => {
             // Whole seconds: a tenth would ask for ten frames a second.
             let took = |from: Millis, to: Millis| {
@@ -119,16 +129,21 @@ pub fn view(row: &Row, shown: &Shown) -> El {
                 (None, None) if *compacting => "Compacting\u{2026}".to_owned(),
                 (None, None) => "Working".to_owned(),
             };
-            working(look, words)
+            working(look, words, warnings, shown.open)
         }
     }
 }
 
-/// The line at the head of a running turn.
-fn working(look: &Look, words: String) -> El {
-    col().pt(13.0).pb(6.0).role("status").child(
+/// The line at the head of a running turn, with what the turn warns of at its end.
+fn working(look: &Look, words: String, warnings: &[Warning], open: bool) -> El {
+    let list = match open {
+        true => warnings_view::list(look, warnings),
+        false => Vec::new(),
+    };
+    let line = col().pt(13.0).pb(6.0).role("status").child(
         row()
             .h(32.0)
+            .gap(8.0)
             .items_center()
             .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
             .child(
@@ -136,8 +151,11 @@ fn working(look: &Look, words: String) -> El {
                     .font(SMALL_MEDIUM)
                     .color(look.muted)
                     .font_features([(*b"tnum", 1)]),
-            ),
-    )
+            )
+            .child(el().grow(1.0))
+            .children(warnings_view::chip(look, warnings, open)),
+    );
+    line.children(list)
 }
 
 fn earlier(look: &Look, older: Older) -> El {
@@ -210,11 +228,9 @@ fn item_row(item: &Item, shown: &Shown) -> El {
     match &item.kind {
         Kind::User { .. } => events_view::user(item, shown),
         // As deep as under an answer with its copy button, which it becomes when the turn ends.
-        Kind::Assistant { text, streaming } => {
-            col()
-                .pb(10.0)
-                .child(said(look, &item.id, text, *streaming, shown.links))
-        }
+        Kind::Assistant { text, streaming } => col()
+            .pb(10.0)
+            .child(said(look, &item.id, text, *streaming, shown)),
         Kind::Plan { text, streaming } => plan::card(item, text, *streaming, shown),
         Kind::Reasoning { text, .. } => {
             let words = work::line(item, shown.root);
@@ -251,9 +267,17 @@ fn item_row(item: &Item, shown: &Shown) -> El {
             worked(item, shown, &line, detail)
         }
         Kind::Todo(steps) => todo(item, shown, steps),
-        Kind::Stopped(text) => notice(look, &icons::STOPPED, "Run interrupted", text, look.muted),
-        Kind::Error(failed) => failure(item, failed, shown),
-        Kind::Notice { words, info, count } => warning(look, words, *info, *count),
+        Kind::Stopped(text) => {
+            let row = notice(look, &icons::STOPPED, "Run interrupted", text, look.muted);
+            events_view::retriable(look, row, shown.aside.events.retry.as_ref())
+        }
+        Kind::Error(failed) => {
+            let row = failure(item, failed, shown);
+            events_view::retriable(look, row, shown.aside.events.retry.as_ref())
+        }
+        Kind::Notice {
+            words, info, count, ..
+        } => warning(look, words, *info, *count),
         Kind::Created { .. } => events_view::created(look, item, false, shown.aside.events.opens),
         Kind::Unshown => unshown(look, item.status == Status::Running),
         Kind::Page(page) => {
@@ -357,28 +381,43 @@ pub fn action_button(
 }
 
 /// What the agent said, with a button under each table that copies it, as in the web app.
-pub fn said(look: &Look, id: &str, words: &str, streaming: bool, main: &Main) -> El {
+pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) -> El {
+    let (main, beside) = (shown.links, shown.beside);
     let words = &*main.relabelled(words);
     let code = &main.code_blocks;
-    let parts = tables::parts(words);
-    let count = parts.len();
-    let parts = parts.into_iter().enumerate().map(|(index, part)| {
+    let count = answer::texts(words).len();
+    // What the find in the thread looks for, and which of this item's hits it is at.
+    // It looks in the thread, not in what stands beside it.
+    let find = main.navigate.find.as_ref().filter(|_| beside.is_none());
+    let looked = find.and_then(|find| find.marked());
+    let at = find
+        .filter(|find| find.row.as_deref() == Some(id))
+        .and_then(|find| find.hit.as_ref().map(|hit| hit.occurrence));
+    let seen = Cell::new(0);
+    let text = |index: usize, part: &tables::Part| {
         let key = if index == 0 {
             format!("text:{id}")
         } else {
             format!("text:{id}:{index}")
         };
-        let text = links_view::wire(
+        let written = markdown(
             look,
-            main,
+            key.clone(),
             part.words,
-            markdown(
-                look,
-                key.clone(),
-                part.words,
-                streaming && index + 1 == count,
-            ),
+            streaming && index + 1 == count,
         );
+        let written = match looked {
+            Some(words) => {
+                let mut before = seen.get();
+                let marked =
+                    navigate_view::marked(look, written, part.words, words, at, &mut before);
+                seen.set(before);
+                marked
+            }
+            None => written,
+        };
+        let text = links_view::wire(look, main, part.words, written);
+        let text = media::inline(text, id, part.words, main.seen(), beside);
         let text = code_blocks_view::frames(
             text,
             look,
@@ -402,12 +441,38 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, main: &Main) ->
             .pt(if index > 0 { PARAGRAPH } else { 0.0 })
             .child(text)
             .children(copy)
-    });
-    col()
+    };
+    let folds = answer::Folds {
+        look,
+        id,
+        toggled: main.details.get(id).copied().unwrap_or_default(),
+        // What was found may be in a part that is closed.
+        all: main.found_row() == Some(id) || at.is_some(),
+    };
+    let answer = col()
         .py(2.0)
         .role("article")
         .label("Answer")
-        .children(parts)
+        .children(answer::parts(words, &folds, &text));
+    // What it names is got when it is on screen, as a page's pictures are.
+    if streaming || !words.contains("![") {
+        return answer;
+    }
+    let (again, of) = (id.to_owned(), beside.map(str::to_owned));
+    let (item, shown_beside) = (id.to_owned(), of.clone());
+    let answer = answer
+        .on_mount(move |app: &mut App, _| {
+            if let Some(main) = app.main_mut() {
+                main.retry_answer_media(of.as_deref(), &again);
+            }
+        })
+        .on_layout(move |app: &mut App, _| {
+            if let Some(main) = app.main_mut() {
+                main.want_answer_media_of(shown_beside.as_deref(), &item);
+            }
+        });
+    let played = media::played(look, id, words, main.seen(), beside);
+    answer.children(played)
 }
 
 /// The last answer of a turn: under it a row to copy it and the time it was said, there on the
@@ -425,6 +490,12 @@ fn answer(item: &Item, shown: &Shown) -> El {
         .gap(8.0)
         .items_center()
         .group_opacity(0.0, 1.0)
+        .children(
+            shown
+                .aside
+                .reading
+                .map(|state| read_aloud_view::button(look, &item.id, words, state)),
+        )
         .child(copy_button(
             look.muted,
             look.hover,
@@ -442,7 +513,7 @@ fn answer(item: &Item, shown: &Shown) -> El {
     col()
         .hover_group()
         .pb(16.0)
-        .child(said(look, &item.id, words, false, shown.links))
+        .child(said(look, &item.id, words, false, shown))
         .child(meta)
 }
 
@@ -569,9 +640,22 @@ fn tool_row(item: &Item, tool: &Tool, shown: &Shown) -> El {
     };
     let detail = printed::opens(tool)
         .then(|| {
-            shown
-                .open
-                .then(|| printed::body(look, item, tool, shown.root, shown.aside))
+            shown.open.then(|| {
+                let body = printed::body(look, item, tool, shown.root, shown.aside);
+                let fetched = shown.aside.details.first().and_then(Option::as_deref);
+                let count = fetched.map_or(0, |detail| detail.pictures);
+                if tool.pictures.max(count) == 0 && tool.viewed.is_none() {
+                    return body;
+                }
+                let entries = viewer::tool_entries(item, tool, count);
+                col().child(body).child(media::of_tool(
+                    look,
+                    &item.id,
+                    entries,
+                    shown.seen,
+                    shown.beside,
+                ))
+            })
         })
         .map(|body| body.unwrap_or_else(el));
     let mut row = worked(item, shown, &line, detail);

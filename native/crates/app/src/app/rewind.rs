@@ -8,9 +8,9 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 use talia_native_client::attached::{self, Source};
-use talia_native_client::rewind::{self, Carried, Conditions, Outcome, Watch};
+use talia_native_client::rewind::{self, Carried, Conditions, Outcome, Restore, Watch};
 use talia_native_client::send::{MOST_PICTURES, Picture};
 use talia_native_client::thread::{Kind, RunStatus};
 use talia_native_client::time::Millis;
@@ -25,11 +25,15 @@ pub struct Confirm {
     pub item: String,
     /// The turn that the thread goes back to.
     pub turn: u32,
+    /// Of the thread's task folder, asked where the folder's own snapshot is missing.
+    pub project_is_worktree: Option<bool>,
 }
 
 /// The message that is to come back.
 struct Message {
     text: String,
+    /// Comments on lines and excerpts of a terminal, which go back with the words.
+    context: Vec<Value>,
     attachments: Vec<Carried>,
     /// The bytes of each, as they arrive.
     got: Vec<Option<Arc<[u8]>>>,
@@ -226,24 +230,50 @@ impl Main {
             thread,
             item: item.to_owned(),
             turn,
+            project_is_worktree: None,
+        });
+        self.ask_task_folder(item, turn);
+    }
+
+    /// Only a missing snapshot depends on the task folder: its repositories may still go back.
+    fn ask_task_folder(&mut self, item: &str, turn: u32) {
+        let missing = self.thread().is_some_and(|open| {
+            rewind::mark_for(&open.rewind, turn).is_some_and(|mark| mark.status == "missing")
+        });
+        let folder = { self.thread_row() }
+            .filter(|row| row.worktree && missing)
+            .map(|row| row.cwd.clone());
+        let Some(folder) = folder else { return };
+        let item = item.to_owned();
+        let ask = Call::read("workspace.taskFolder", json!({"worktreePath": folder}));
+        self.call(ask, move |main, answer| {
+            let confirm = main.rewind.confirm.as_mut();
+            let Some(confirm) = confirm.filter(|confirm| confirm.item == item) else {
+                return;
+            };
+            // Unanswered, the button stays off.
+            confirm.project_is_worktree = answer
+                .ok()
+                .and_then(|answer| answer["taskFolder"]["projectIsWorktree"].as_bool());
         });
     }
 
-    /// The confirmation of a thread on the screen, and whether the files can go back too.
+    /// The confirmation of a thread on the screen, and what can go back besides the chat.
     #[must_use]
-    pub fn rewind_question(&self) -> Option<bool> {
+    pub fn rewind_question(&self) -> Option<Option<Restore>> {
         let confirm = self.rewind.confirm.as_ref()?;
         self.with_pane(self.pane_of(&confirm.thread)?, |main| {
             main.rewind_question_here(confirm)
         })?
     }
 
-    fn rewind_question_here(&self, confirm: &Confirm) -> Option<bool> {
+    fn rewind_question_here(&self, confirm: &Confirm) -> Option<Option<Restore>> {
         let open = self.thread()?;
         (confirm.thread == open.id).then(|| {
             let worktree = self.thread_row().is_some_and(|row| row.worktree);
-            rewind::mark_for(&open.rewind, confirm.turn)
-                .is_some_and(|mark| rewind::restores_files(mark, worktree))
+            rewind::mark_for(&open.rewind, confirm.turn).and_then(|mark| {
+                rewind::file_restore(&open.rewind, mark, worktree, confirm.project_is_worktree)
+            })
         })
     }
 
@@ -256,7 +286,7 @@ impl Main {
         let Some(restores) = self.rewind_question() else {
             return;
         };
-        if restore_files && !restores {
+        if restore_files && restores.is_none() {
             return;
         }
         let Some(confirm) = self.rewind.confirm.take() else {
@@ -269,6 +299,7 @@ impl Main {
 
     fn rewind_confirmed(&mut self, confirm: &Confirm, restore_files: bool) {
         let thread = confirm.thread.clone();
+        self.renew_files();
         match self.rewind_of(confirm, restore_files) {
             Ok(mut pending) => {
                 self.notice = None;
@@ -330,6 +361,7 @@ impl Main {
             restore_files,
             message: Message {
                 text: text.clone(),
+                context: rewind::carried_context(context),
                 got: vec![None; attachments.len()],
                 attachments,
             },
@@ -524,6 +556,7 @@ impl Main {
             if !said.is_empty() {
                 self.notice = Some(said.join(" "));
             }
+            self.mark_line_comments();
             // Not out of the hands of somebody who types in another pane.
             self.rewind.focus = self.is_front();
         }
@@ -560,7 +593,9 @@ impl Main {
     }
 
     fn give_message_back(&mut self, thread: &str, message: Message) {
-        let restored = rewind::restored_prompt(&message.text);
+        // Before the words: their chips stand for these.
+        self.take_back_context(thread, &message.context);
+        let restored = rewind::restored_prompt(&message.text, &message.context);
         if !restored.is_empty() {
             let open = self.thread_id() == Some(thread);
             if !open {
@@ -587,6 +622,17 @@ impl Main {
             }
         }
         self.field.give_back(thread, pictures);
+    }
+
+    /// The records of a rewound message go where those of a message being written are kept.
+    fn take_back_context(&mut self, thread: &str, records: &[Value]) {
+        let (comments, lines): (Vec<Value>, Vec<Value>) =
+            { records.iter().cloned() }.partition(|record| record["kind"] == "review-comment");
+        let comments = { comments.into_iter() }
+            .filter_map(|record| serde_json::from_value(record).ok())
+            .collect();
+        self.restore_line_comments(thread, comments);
+        self.keep_records(lines);
     }
 
     /// Whether the field is to have the keys now; once.

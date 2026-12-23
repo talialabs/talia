@@ -1,11 +1,11 @@
-//! Leaving with something typed that is not on the disk: every write is started, the quit waits a
-//! few seconds for them, and what is still unsaved then is named and asked about. The web app
-//! has the browser's "Leave site?" for this.
+//! Leaving with something typed that is not on the disk, by quitting or by closing the window:
+//! every write is started, the leaving waits a few seconds for them, and what is still unsaved
+//! then is named and asked about. The web app has the browser's "Leave site?" for this.
 
 use rune::{QuitResponse, Tx, WakeKey};
 use talia_native_client::time::Millis;
 
-use super::super::{App, Main, Screen};
+use super::super::{App, Main, Parting, Screen};
 
 /// How long a quit waits for the writes before it asks.
 const PATIENCE: Millis = 4_000;
@@ -14,11 +14,21 @@ const WAKE_PARKED: WakeKey = WakeKey::new(49);
 /// The quit has waited long enough.
 const WAKE_QUIT: WakeKey = WakeKey::new(50);
 
-/// A quit that is put off.
+/// A quit, or a close of the window, that is put off.
 pub struct Quitting {
+    parting: Parting,
     until: Millis,
     /// The writes did not do it: the person is asked.
     asks: bool,
+}
+
+/// Does what was put off.
+fn part(parting: Parting, tx: &mut Tx) {
+    match parting {
+        Parting::Quit => tx.quit(),
+        // Nobody is asked a second time.
+        Parting::Close => tx.close_window(),
+    }
 }
 
 /// A file with something that is not on the disk.
@@ -65,6 +75,12 @@ impl App {
         main.map(Main::unsaved_files).unwrap_or_default()
     }
 
+    /// What is put off until the files are written or given up.
+    #[must_use]
+    pub fn leaving(&self) -> Option<Parting> {
+        self.quitting.as_ref().map(|quit| quit.parting)
+    }
+
     /// The files the question of a quit names, while it stands.
     #[must_use]
     pub fn quit_question(&self) -> Option<Vec<Unsaved>> {
@@ -74,10 +90,24 @@ impl App {
 
     /// The window system asks whether the app may quit.
     pub fn quit_asked(&mut self, tx: &mut Tx) -> QuitResponse {
-        if self.unsaved_files().is_empty() {
-            return QuitResponse::Quit;
+        if self.files_allow(Parting::Quit, tx) {
+            QuitResponse::Quit
+        } else {
+            QuitResponse::Defer
         }
-        if self.quitting.is_none() {
+    }
+
+    /// True when nothing typed would be lost. Else it is written, and the app quits or closes
+    /// the window afterwards, or asks. A quit takes the place of a close that waits.
+    pub(crate) fn files_allow(&mut self, parting: Parting, tx: &mut Tx) -> bool {
+        if self.unsaved_files().is_empty() {
+            return true;
+        }
+        if let Some(quit) = &mut self.quitting {
+            if parting == Parting::Quit {
+                quit.parting = parting;
+            }
+        } else {
             if let Screen::Main(main) = &mut self.screen {
                 main.write_all_files();
             }
@@ -86,11 +116,15 @@ impl App {
             }
             let now = self.time();
             let until = now + PATIENCE;
-            self.quitting = Some(Quitting { until, asks: false });
+            self.quitting = Some(Quitting {
+                parting,
+                until,
+                asks: false,
+            });
             tx.wake_at_unix_key(WAKE_QUIT, until);
             self.weigh_quit(now, tx);
         }
-        QuitResponse::Defer
+        false
     }
 
     /// Quits when everything is on the disk, or asks when nothing more will bring it there.
@@ -99,8 +133,9 @@ impl App {
             return false;
         };
         if self.unsaved_files().is_empty() {
+            let parting = quit.parting;
             self.quitting = None;
-            tx.quit();
+            part(parting, tx);
             return true;
         }
         let pending = self.screens().any(|(main, _)| main.files_pending());
@@ -126,13 +161,17 @@ impl App {
     }
 
     /// The question of a quit is answered: not now.
-    pub fn stay(&mut self) {
+    pub fn stay(&mut self, tx: &mut Tx) {
+        if self.leaving() == Some(Parting::Quit) {
+            tx.cancel_quit();
+        }
         self.quitting = None;
     }
 
     /// The question of a quit is answered: what is unsaved is given up.
     pub fn quit_anyway(&mut self, tx: &mut Tx) {
-        self.quitting = None;
-        tx.quit();
+        if let Some(quit) = self.quitting.take() {
+            part(quit.parting, tx);
+        }
     }
 }

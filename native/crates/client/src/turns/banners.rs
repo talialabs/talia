@@ -76,11 +76,12 @@ pub fn force_stop(thread: &str, run: &str) -> Value {
     json!({"threadId": thread, "runId": run})
 }
 
-/// What the web app says of a Force stop that did not simply kill the agent.
+/// What the web app says of a Force stop that did not simply kill the agent: a title, and for one
+/// that is shared more under it.
 #[must_use]
-pub fn forced(answer: &Value) -> Option<String> {
+pub fn forced(answer: &Value) -> Option<(&'static str, Option<String>)> {
     match answer["outcome"].as_str()? {
-        "releasing" => Some("Turn stopped; the agent is still shutting down".to_owned()),
+        "releasing" => Some(("Turn stopped; the agent is still shutting down", None)),
         "shared" => {
             let others = answer["sharedWithThreadIds"].as_array();
             let shared = match others.map_or(0, Vec::len) {
@@ -90,9 +91,7 @@ pub fn forced(answer: &Value) -> Option<String> {
                     format!("It is shared with {others} working threads. Stop those to free it.")
                 }
             };
-            Some(format!(
-                "Turn stopped; the agent process kept running. {shared}"
-            ))
+            Some(("Turn stopped; the agent process kept running", Some(shared)))
         }
         _ => None,
     }
@@ -224,6 +223,11 @@ pub struct Limited {
 
 const CHATGPT: &str = "subscription_sharing_usage_limit_exceeded";
 const CHATGPT_WORKSPACE: &str = "subscription_sharing_workplace_individual_usage_limit_exceeded";
+/// What a member of a workspace sends its admin (`CHATGPT_WORKSPACE_ADMIN_REQUEST`), as the web
+/// app words it, with this app's name.
+const ADMIN_REQUEST: &str = "I've reached the limit for using my ChatGPT plan in talia. Could you \
+    increase our workspace's usage limits so I can continue?\n\nGo to admin.openai.com \u{2192} \
+    Workspace \u{2192} Usage limits. Thank you!";
 
 /// One thing the notice offers to change.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -244,6 +248,8 @@ pub struct LimitLine {
     pub snooze: Option<Choice>,
     /// Resume at the reset, resume now, or cancel that.
     pub resume: Option<Choice>,
+    /// The words to copy for the workspace's admin, where the workspace set the limit.
+    pub request: Option<&'static str>,
 }
 
 impl Limited {
@@ -343,6 +349,7 @@ impl Limited {
             reset_at: reset.map(str::to_owned),
             title,
             detail,
+            request: workspace.then_some(ADMIN_REQUEST),
             snooze,
             resume,
         }
@@ -541,6 +548,23 @@ mod tests {
         let later = limited.line_in(false, at("2026-12-23T13:00:00.000Z"), &zone);
         assert_eq!(later.detail, "Reset 12:05 PM");
         assert_eq!(later.resume.unwrap().label, "Resume now");
+    }
+
+    #[test]
+    fn a_workspace_limit_gives_the_words_for_the_admin() {
+        let now = millis("2026-12-23T10:00:00.000Z").unwrap();
+        let mut limited = Limited {
+            run: "r".into(),
+            code: Some(CHATGPT.to_owned()),
+            stopped: now - 60_000,
+            ..Limited::default()
+        };
+        assert_eq!(limited.line_in(false, now, &TimeZone::UTC).request, None);
+        limited.code = Some(CHATGPT_WORKSPACE.to_owned());
+        let request = limited.line_in(false, now, &TimeZone::UTC).request.unwrap();
+        assert!(
+            request.contains("so I can continue?\n\nGo to admin.openai.com \u{2192} Workspace")
+        );
     }
 
     #[test]

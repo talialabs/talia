@@ -1334,7 +1334,10 @@ impl Watcher {
             watches: targets.iter().map(Target::watch_key).collect(),
             // Of talia's hosts these send no change events.
             pending_checks: (running
-                && matches!(&*detail.provider, "gitlab" | "forgejo" | "bitbucket"))
+                && matches!(
+                    &*detail.provider,
+                    "gitlab" | "forgejo" | "bitbucket" | "azure-devops"
+                ))
             .then(|| checks_fingerprint(&detail.checks)),
             status: fingerprint.as_ref().map(|f| f.status.clone()),
             remarks: fingerprint.map(|f| f.remarks),

@@ -1,0 +1,259 @@
+//! That a newer version of the app is out. Nothing here goes to the net: the list of releases is
+//! given, or served by this test.
+
+use std::io::{BufRead as _, BufReader, Write as _};
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+use rune::{Env, Runtime};
+use talia_native::app::App;
+use talia_native::app::settings::Page;
+use talia_native::menu;
+use talia_native::{SIZE, host_with, scenes};
+use talia_native_client::Store;
+use talia_native_client::releases::Newer;
+
+use crate::{scene, settle};
+
+const PAGE: &str = "https://github.com/talialabs/talia/releases/tag/v0.2.0";
+const ASSET: &str = "app.zip";
+const NEWER: &str = r#"[{"tag_name":"v0.2.0","assets":[{"name":"app.zip"}]}]"#;
+
+/// The scene of a thread, with its own folder for what is kept.
+fn kept_in(folder: &Path) -> Runtime<App> {
+    let host = host_with(Store::new(folder), || scenes::NOW);
+    let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
+    let (_, fill) = { scenes::ALL.iter() }
+        .find(|(scene, _)| *scene == "light")
+        .expect("a scene");
+    fill(&mut runtime.state);
+    settle(&mut runtime);
+    runtime
+}
+
+fn newer(runtime: &mut Runtime<App>) {
+    runtime.update(|app, _| {
+        app.releases.found(Newer {
+            version: "0.2.0".to_owned(),
+            page: PAGE.to_owned(),
+            notes: String::new(),
+        });
+    });
+    settle(runtime);
+}
+
+/// Answers each request with the next of `answers`: a status and a body.
+fn serve(answers: &'static [(&str, &str)]) -> String {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+    let address = listener.local_addr().expect("an address");
+    std::thread::spawn(move || {
+        for (status, body) in answers {
+            let (mut socket, _) = listener.accept().expect("a request");
+            for line in BufReader::new(&socket).lines() {
+                if line.expect("a line").is_empty() {
+                    break;
+                }
+            }
+            let head = format!(
+                "HTTP/1.1 {status}\r\ncontent-length: {}\r\n\r\n",
+                body.len()
+            );
+            socket.write_all(head.as_bytes()).expect("the head");
+            socket.write_all(body.as_bytes()).expect("the list");
+        }
+    });
+    format!("http://{address}/releases")
+}
+
+/// Makes `app` a release that asks at `list`.
+fn released(app: &mut App, list: String) {
+    app.releases.this = Some("0.1.0".to_owned());
+    app.releases.download = Some(ASSET);
+    app.releases.list = list;
+}
+
+/// Ticks at `now` until an answer has been taken. Answers when the next wake is.
+fn answered(app: &mut App, now: i64) -> Option<i64> {
+    let start = Instant::now();
+    loop {
+        let (due, changed) = app.releases_tick(now);
+        if changed {
+            return due;
+        }
+        assert!(start.elapsed() < Duration::from_secs(20), "no answer");
+        std::thread::yield_now();
+    }
+}
+
+/// Takes the answer of a press, which the window's own run may take first.
+fn pressed(runtime: &mut Runtime<App>) {
+    let start = Instant::now();
+    while runtime.state.releases.checking() {
+        runtime.state.releases_tick(scenes::NOW);
+        assert!(start.elapsed() < Duration::from_secs(20), "no answer");
+        std::thread::yield_now();
+    }
+    runtime.update(|_, _| ());
+    settle(runtime);
+}
+
+fn says(runtime: &Runtime<App>, words: &str) -> bool {
+    { runtime.elements().into_iter() }.any(|element| {
+        [element.text, element.label, element.accessible_name]
+            .into_iter()
+            .flatten()
+            .any(|said| said.contains(words))
+    })
+}
+
+#[test]
+fn the_notice_opens_the_download_page_and_does_no_more() {
+    let mut runtime = scene("release");
+    assert!(runtime.find("release-notice").is_some());
+    assert!(runtime.find("release-notes").is_some());
+    drop(runtime.take_url_requests());
+    runtime.click("release-open");
+    settle(&mut runtime);
+    assert_eq!(runtime.take_url_requests(), [PAGE]);
+    assert!(runtime.find("release-notice").is_none());
+    // The sign stays until the version is put away.
+    runtime.click("release");
+    settle(&mut runtime);
+    assert!(runtime.find("release-notice").is_some());
+}
+
+#[test]
+fn a_dismissed_version_is_not_told_about_unasked_again() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = kept_in(folder.path());
+    assert!(runtime.find("release").is_none());
+    newer(&mut runtime);
+    runtime.click("release");
+    settle(&mut runtime);
+    runtime.click("release-dismiss");
+    settle(&mut runtime);
+    assert!(runtime.find("release").is_none());
+
+    // Nor after the next start, when the same version is found again. The About page still says it.
+    let mut again = kept_in(folder.path());
+    released(&mut again.state, serve(&[("200 OK", NEWER)]));
+    again.state.releases_tick(0);
+    again.state.releases_tick(15_000);
+    answered(&mut again.state, 16_000);
+    again.update(|app, _| {
+        app.main_mut().expect("a window").open_settings(Page::About);
+    });
+    settle(&mut again);
+    assert!(again.find("release").is_none());
+    assert!(again.find("release-downloads").is_some());
+    drop(again.take_url_requests());
+    again.click("release-downloads");
+    settle(&mut again);
+    assert_eq!(again.take_url_requests(), [PAGE]);
+}
+
+#[test]
+fn a_released_program_asks_after_its_start_then_hourly_and_tries_a_failure_once_more() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = kept_in(folder.path());
+    let app = &mut runtime.state;
+    // Built from source: nothing is asked.
+    assert_eq!(app.releases_tick(0), (None, false));
+
+    let list = serve(&[
+        ("500 Internal Server Error", ""),
+        ("500 Internal Server Error", ""),
+        ("200 OK", NEWER),
+    ]);
+    released(app, list);
+    assert_eq!(app.releases_tick(1_000), (Some(16_000), false));
+    assert_eq!(app.releases_tick(16_000), (Some(3_616_000), false));
+    // It failed: two minutes later once more, and after that with the hour.
+    assert_eq!(answered(app, 20_000), Some(140_000));
+    assert_eq!(app.releases_tick(140_000), (Some(3_740_000), false));
+    assert_eq!(answered(app, 141_000), Some(3_740_000));
+    assert!(app.releases.told().is_none());
+    app.releases_tick(3_740_000);
+    answered(app, 3_741_000);
+    assert_eq!(app.releases.told().map(|one| one.page.as_str()), Some(PAGE));
+}
+
+#[test]
+fn a_press_says_what_it_found_also_a_failure() {
+    // A folder of its own: nothing was dismissed there, whatever ran before.
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = kept_in(folder.path());
+    released(
+        &mut runtime.state,
+        serve(&[("403 Forbidden", ""), ("200 OK", "[]"), ("200 OK", NEWER)]),
+    );
+    runtime.update(|app, _| {
+        app.main_mut().expect("a window").open_settings(Page::About);
+    });
+    settle(&mut runtime);
+    let press = |runtime: &mut Runtime<App>| {
+        runtime.click("release-check");
+        pressed(runtime);
+    };
+    press(&mut runtime);
+    assert!(says(&runtime, "Could not check for updates"));
+    assert!(!says(&runtime, "Up to Date"));
+    press(&mut runtime);
+    assert!(says(&runtime, "Up to Date"));
+    press(&mut runtime);
+    assert!(says(&runtime, "Update 0.2.0 available."));
+    assert!(runtime.find("release-downloads").is_some());
+    // And back in the app the sidebar tells of it.
+    runtime.update(|app, _| app.main_mut().expect("a window").close_settings());
+    settle(&mut runtime);
+    assert!(runtime.find("release").is_some());
+}
+
+#[test]
+fn a_failed_look_leaves_a_sign_that_looks_again() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = kept_in(folder.path());
+    let app = &mut runtime.state;
+    released(
+        app,
+        serve(&[("500 Internal Server Error", ""), ("200 OK", "[]")]),
+    );
+    // The look after the start, a moment ago: its next try is not due yet.
+    app.releases_tick(scenes::NOW - 20_000);
+    app.releases_tick(scenes::NOW - 5_000);
+    answered(app, scenes::NOW - 4_000);
+    runtime.update(|_, _| ());
+    settle(&mut runtime);
+    assert!(says(&runtime, "Check for updates: "));
+    runtime.click("release-retry");
+    pressed(&mut runtime);
+    assert!(runtime.find("release-retry").is_none());
+}
+
+#[test]
+fn the_menu_bar_of_a_release_looks_and_shows_the_answer() {
+    let entry = |released| {
+        let items =
+            menu::items(true, released, talia_native_client::shortcuts::defaults()).into_iter();
+        { items }.find(|item| item.title() == "Check for Updates…")
+    };
+    assert!(entry(false).is_none());
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = kept_in(folder.path());
+    released(&mut runtime.state, serve(&[("200 OK", "[]")]));
+    let entry = entry(true).expect("an entry");
+    runtime.update(|app, tx| assert!(entry.invoke(app, tx)));
+    pressed(&mut runtime);
+    assert!(says(&runtime, "Up to Date"));
+}
+
+#[test]
+fn a_build_from_source_says_nothing_of_versions() {
+    let mut runtime = scene("light");
+    runtime.update(|app, _| {
+        app.main_mut().expect("a window").open_settings(Page::About);
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("release-check").is_none());
+    assert!(runtime.find("release-version").is_none());
+}

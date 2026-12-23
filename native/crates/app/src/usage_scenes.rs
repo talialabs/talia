@@ -90,17 +90,20 @@ pub fn session(main: &mut Main) {
     let Server::Scripted(actions) = &main.server else {
         return;
     };
-    let asked = actions.iter().rev().find_map(|action| match action {
+    // Other parts of the app ask the same, each for itself.
+    let own = |action: &Action| match action {
         Action::Fetch {
             number,
-            source: Source::Own(_),
+            source: Source::Own(path),
             ..
-        } => Some(*number),
+        } if path == SESSION => Some(*number),
         _ => None,
-    });
-    if let Some(number) = asked {
+    };
+    let asked: Vec<u64> = actions.iter().filter_map(own).collect();
+    for number in asked {
         let session = json!({"authenticated": true, "auth": {},
-            "scopes": ["providers:manage"], "permissions": ["providers:manage"]});
+            "scopes": ["providers:manage", "settings:write"],
+            "permissions": ["providers:manage", "settings:write"]});
         let file = Ok(File {
             bytes: session.to_string().into_bytes().into(),
             decoded: None,

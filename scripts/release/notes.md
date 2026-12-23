@@ -6,7 +6,7 @@ talia @VERSION@ is an early pre-release: a server written in Rust for the web ap
 - Cursor and Grok do not run. OpenCode 2 is refused.
 - Codex accounts added with "add account" do not run; accounts that `codex` itself holds do.
 - On GitLab pull requests can only be read; Forgejo, Bitbucket and Azure DevOps have none.
-- talia has no button that updates itself: download the newer version.
+- talia has no button that updates itself: run `talia update`. The apps you download anew.
 - Some parts were tried only against stand-ins, not the real service.
 
 **Downloads** (each has a README)
