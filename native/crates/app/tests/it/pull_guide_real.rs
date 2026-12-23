@@ -116,7 +116,9 @@ fn says_github(name: &str, asked: &[(String, Value)]) -> Option<Value> {
 /// The app paired to the server, on the page of the pull request's guide.
 fn open(home: &Home, link: &str, store: &str) -> Runtime<App> {
     let host = host_with(Store::in_home(&home.path().join(store)), now);
-    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    // Wide enough for the list of stops beside the stop, which says how many are read.
+    let wide = (3600.0, SIZE.1);
+    let mut runtime = host.headless_runtime_with_on_ready(wide, Env::new(false, 1.0));
     runtime.frame(FRAME);
     runtime.click("link");
     enter(&mut runtime, link);

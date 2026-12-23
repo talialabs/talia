@@ -1,0 +1,748 @@
+[
+ {
+  "detail": {
+   "provider": "github",
+   "state": "open",
+   "isDraft": false,
+   "viewer": "Keeper",
+   "author": {
+    "login": "mira"
+   },
+   "capabilities": {
+    "review": {
+     "verdicts": [
+      "comment",
+      "approve"
+     ]
+    },
+    "edit": {
+     "maintainerEdits": true
+    }
+   },
+   "viewerPermissions": {
+    "verdicts": [
+     "approve"
+    ],
+    "maintainerEdits": true
+   },
+   "maintainerCanModify": false
+  },
+  "activity": {
+   "comments": [],
+   "commits": []
+  },
+  "review": "approve",
+  "switch": true
+ },
+ {
+  "detail": {
+   "provider": "github",
+   "state": "merged",
+   "isDraft": false,
+   "viewer": "Keeper",
+   "author": {
+    "login": "mira"
+   },
+   "capabilities": {
+    "review": {
+     "verdicts": [
+      "comment",
+      "approve"
+     ]
+    },
+    "edit": {
+     "maintainerEdits": true
+    }
+   },
+   "viewerPermissions": {
+    "verdicts": [
+     "approve"
+    ],
+    "maintainerEdits": true
+   },
+   "maintainerCanModify": false
+  },
+  "activity": {
+   "comments": [],
+   "commits": []
+  },
+  "review": null,
+  "switch": false
+ },
+ {
+  "detail": {
+   "provider": "github",
+   "state": "open",
+   "isDraft": true,
+   "viewer": "Keeper",
+   "author": {
+    "login": "mira"
+   },
+   "capabilities": {
+    "review": {
+     "verdicts": [
+      "comment",
+      "approve"
+     ]
+    },
+    "edit": {
+     "maintainerEdits": true
+    }
+   },
+   "viewerPermissions": {
+    "verdicts": [
+     "approve"
+    ],
+    "maintainerEdits": true
+   },
+   "maintainerCanModify": false
+  },
+  "activity": {
+   "comments": [],
+   "commits": []
+  },
+  "review": null,
+  "switch": true
+ },
+ {
+  "detail": {
+   "provider": "github",
+   "state": "open",
+   "isDraft": false,
+   "viewer": "Keeper",
+   "author": {
+    "login": "keeper"
+   },
+   "capabilities": {
+    "review": {
+     "verdicts": [
+      "comment",
+      "approve"
+     ]
+    },
+    "edit": {
+     "maintainerEdits": true
+    }
+   },
+   "viewerPermissions": {
+    "verdicts": [
+     "approve"
+    ],
+    "maintainerEdits": true
+   },
+   "maintainerCanModify": false
+  },
+  "activity": {
+   "comments": [],
+   "commits": []
+  },
+  "review": null,
+  "switch": true
+ },
+ {
+  "detail": {
+   "provider": "github",
+   "state": "open",
+   "isDraft": false,
+   "viewer": "Keeper",
+   "author": null,
+   "capabilities": {
+    "review": {
+     "verdicts": [
+      "comment",
+      "approve"
+     ]
+    },
+    "edit": {
+     "maintainerEdits": true
+    }
+   },
+   "viewerPermissions": {
+    "verdicts": [
+     "approve"
+    ],
+    "maintainerEdits": true
+   },
+   "maintainerCanModify": false
+  },
+  "activity": {
+   "comments": [],
+   "commits": []
+  },
+  "review": "approve",
+  "switch": true
+ },
+ {
+  "detail": {
+   "provider": "github",
+   "state": "open",
+   "isDraft": false,
+   "author": {
+    "login": "mira"
+   },
+   "capabilities": {
+    "review": {
+     "verdicts": [
+      "comment",
+      "approve"
+     ]
+    },
+    "edit": {
+     "maintainerEdits": true
+    }
+   },
+   "viewerPermissions": {
+    "verdicts": [
+     "approve"
+    ],
+    "maintainerEdits": true
+   },
+   "maintainerCanModify": false
+  },
+  "activity": {
+   "comments": [],
+   "commits": []
+  },
+  "review": null,
+  "switch": true
+ },
+ {
+  "detail": {
+   "provider": "github",
+   "state": "open",
+   "isDraft": false,
+   "viewer": "Keeper",
+   "author": {
+    "login": "mira"
+   },
+   "capabilities": {
+    "review": {
+     "verdicts": [
+      "comment"
+     ]
+    },
+    "edit": {}
+   },
+   "viewerPermissions": {
+    "verdicts": [
+     "approve"
+    ],
+    "maintainerEdits": true
+   },
+   "maintainerCanModify": false
+  },
+  "activity": {
+   "comments": [],
+   "commits": []
+  },
+  "review": null,
+  "switch": false
+ },
+ {
+  "detail": {
+   "provider": "github",
+   "state": "open",
+   "isDraft": false,
+   "viewer": "Keeper",
+   "author": {
+    "login": "mira"
+   },
+   "capabilities": {
+    "review": {
+     "verdicts": [
+      "comment",
+      "approve"
+     ]
+    },
+    "edit": {
+     "maintainerEdits": true
+    }
+   },
+   "viewerPermissions": {
+    "verdicts": []
+   },
+   "maintainerCanModify": false
+  },
+  "activity": {
+   "comments": [],
+   "commits": []
+  },
+  "review": null,
+  "switch": false
+ },
+ {
+  "detail": {
+   "provider": "github",
+   "state": "open",
+   "isDraft": false,
+   "viewer": "Keeper",
+   "author": {
+    "login": "mira"
+   },
+   "capabilities": {
+    "review": {
+     "verdicts": [
+      "comment",
+      "approve"
+     ]
+    },
+    "edit": {
+     "maintainerEdits": true
+    }
+   },
+   "viewerPermissions": {
+    "verdicts": [
+     "approve"
+    ],
+    "maintainerEdits": false
+   },
+   "maintainerCanModify": false
+  },
+  "activity": {
+   "comments": [],
+   "commits": []
+  },
+  "review": "approve",
+  "switch": false
+ },
+ {
+  "detail": {
+   "provider": "github",
+   "state": "open",
+   "isDraft": false,
+   "viewer": "Keeper",
+   "author": {
+    "login": "mira"
+   },
+   "capabilities": {
+    "review": {
+     "verdicts": [
+      "comment",
+      "approve"
+     ]
+    },
+    "edit": {
+     "maintainerEdits": true
+    }
+   },
+   "viewerPermissions": {
+    "verdicts": [
+     "approve"
+    ],
+    "maintainerEdits": true
+   }
+  },
+  "activity": {
+   "comments": [],
+   "commits": []
+  },
+  "review": "approve",
+  "switch": false
+ },
+ {
+  "detail": {
+   "provider": "github",
+   "state": "open",
+   "isDraft": false,
+   "viewer": "Keeper",
+   "author": {
+    "login": "mira"
+   },
+   "capabilities": {
+    "review": {
+     "verdicts": [
+      "comment",
+      "approve"
+     ]
+    },
+    "edit": {
+     "maintainerEdits": true
+    }
+   },
+   "viewerPermissions": {
+    "verdicts": [
+     "approve"
+    ],
+    "maintainerEdits": true
+   },
+   "maintainerCanModify": false
+  },
+  "activity": {
+   "comments": [
+    {
+     "id": "c2026-12-21T10:00:00.000Z",
+     "author": {
+      "login": "keeper"
+     },
+     "reviewState": "APPROVED",
+     "createdAt": "2026-12-21T10:00:00.000Z"
+    }
+   ],
+   "commits": [
+    {
+     "committedDate": "2026-12-20T10:00:00.000Z"
+    }
+   ]
+  },
+  "review": "approved",
+  "switch": true
+ },
+ {
+  "detail": {
+   "provider": "github",
+   "state": "open",
+   "isDraft": false,
+   "viewer": "Keeper",
+   "author": {
+    "login": "mira"
+   },
+   "capabilities": {
+    "review": {
+     "verdicts": [
+      "comment",
+      "approve"
+     ]
+    },
+    "edit": {
+     "maintainerEdits": true
+    }
+   },
+   "viewerPermissions": {
+    "verdicts": [
+     "approve"
+    ],
+    "maintainerEdits": true
+   },
+   "maintainerCanModify": false
+  },
+  "activity": {
+   "comments": [
+    {
+     "id": "c2026-12-21T10:00:00.000Z",
+     "author": {
+      "login": "keeper"
+     },
+     "reviewState": "approved",
+     "createdAt": "2026-12-21T10:00:00.000Z"
+    }
+   ],
+   "commits": [
+    {
+     "committedDate": "2026-12-22T10:00:00.000Z"
+    },
+    {
+     "committedDate": "2026-12-20T10:00:00.000Z"
+    }
+   ]
+  },
+  "review": "approve",
+  "switch": true
+ },
+ {
+  "detail": {
+   "provider": "github",
+   "state": "open",
+   "isDraft": false,
+   "viewer": "Keeper",
+   "author": {
+    "login": "mira"
+   },
+   "capabilities": {
+    "review": {
+     "verdicts": [
+      "comment",
+      "approve"
+     ]
+    },
+    "edit": {
+     "maintainerEdits": true
+    }
+   },
+   "viewerPermissions": {
+    "verdicts": [
+     "approve"
+    ],
+    "maintainerEdits": true
+   },
+   "maintainerCanModify": false
+  },
+  "activity": {
+   "comments": [
+    {
+     "id": "c2026-12-20T10:00:00.000Z",
+     "author": {
+      "login": "keeper"
+     },
+     "reviewState": "approved",
+     "createdAt": "2026-12-20T10:00:00.000Z"
+    },
+    {
+     "id": "c2026-12-21T10:00:00.000Z",
+     "author": {
+      "login": "keeper"
+     },
+     "reviewState": "CHANGES_REQUESTED",
+     "createdAt": "2026-12-21T10:00:00.000Z"
+    }
+   ],
+   "commits": []
+  },
+  "review": "approve",
+  "switch": true
+ },
+ {
+  "detail": {
+   "provider": "github",
+   "state": "open",
+   "isDraft": false,
+   "viewer": "Keeper",
+   "author": {
+    "login": "mira"
+   },
+   "capabilities": {
+    "review": {
+     "verdicts": [
+      "comment",
+      "approve"
+     ]
+    },
+    "edit": {
+     "maintainerEdits": true
+    }
+   },
+   "viewerPermissions": {
+    "verdicts": [
+     "approve"
+    ],
+    "maintainerEdits": true
+   },
+   "maintainerCanModify": false
+  },
+  "activity": {
+   "comments": [
+    {
+     "id": "c2026-12-22T10:00:00.000Z",
+     "author": {
+      "login": "keeper"
+     },
+     "reviewState": "approved",
+     "createdAt": "2026-12-22T10:00:00.000Z"
+    },
+    {
+     "id": "c2026-12-21T10:00:00.000Z",
+     "author": {
+      "login": "keeper"
+     },
+     "reviewState": "changes_requested",
+     "createdAt": "2026-12-21T10:00:00.000Z"
+    },
+    {
+     "id": "n2026-12-22T10:00:00.000Z",
+     "author": {
+      "login": "keeper"
+     },
+     "reviewState": null,
+     "createdAt": "2026-12-22T10:00:00.000Z"
+    }
+   ],
+   "commits": []
+  },
+  "review": "approved",
+  "switch": true
+ },
+ {
+  "detail": {
+   "provider": "github",
+   "state": "open",
+   "isDraft": false,
+   "viewer": "Keeper",
+   "author": {
+    "login": "mira"
+   },
+   "capabilities": {
+    "review": {
+     "verdicts": [
+      "comment",
+      "approve"
+     ]
+    },
+    "edit": {
+     "maintainerEdits": true
+    }
+   },
+   "viewerPermissions": {
+    "verdicts": [
+     "approve"
+    ],
+    "maintainerEdits": true
+   },
+   "maintainerCanModify": false
+  },
+  "activity": {
+   "comments": [
+    {
+     "id": "c2026-12-20T10:00:00.000Z",
+     "author": {
+      "login": "keeper"
+     },
+     "reviewState": "approved",
+     "createdAt": "2026-12-20T10:00:00.000Z"
+    },
+    {
+     "id": "c2026-12-22T10:00:00.000Z",
+     "author": {
+      "login": "keeper"
+     },
+     "reviewState": "dismissed",
+     "createdAt": "2026-12-22T10:00:00.000Z"
+    }
+   ],
+   "commits": []
+  },
+  "review": "approve",
+  "switch": true
+ },
+ {
+  "detail": {
+   "provider": "github",
+   "state": "open",
+   "isDraft": false,
+   "viewer": "Keeper",
+   "author": {
+    "login": "mira"
+   },
+   "capabilities": {
+    "review": {
+     "verdicts": [
+      "comment",
+      "approve"
+     ]
+    },
+    "edit": {
+     "maintainerEdits": true
+    }
+   },
+   "viewerPermissions": {
+    "verdicts": [
+     "approve"
+    ],
+    "maintainerEdits": true
+   },
+   "maintainerCanModify": false
+  },
+  "activity": {
+   "comments": [
+    {
+     "id": "c2026-12-22T10:00:00.000Z",
+     "author": {
+      "login": "oskar"
+     },
+     "reviewState": "approved",
+     "createdAt": "2026-12-22T10:00:00.000Z"
+    },
+    {
+     "id": "c2026-12-22T10:00:00.000Z",
+     "author": null,
+     "reviewState": "approved",
+     "createdAt": "2026-12-22T10:00:00.000Z"
+    }
+   ],
+   "commits": []
+  },
+  "review": "approve",
+  "switch": true
+ },
+ {
+  "detail": {
+   "provider": "github",
+   "state": "open",
+   "isDraft": false,
+   "viewer": "Keeper",
+   "author": {
+    "login": "mira"
+   },
+   "capabilities": {
+    "review": {
+     "verdicts": [
+      "comment",
+      "approve"
+     ]
+    },
+    "edit": {
+     "maintainerEdits": true
+    }
+   },
+   "viewerPermissions": {
+    "verdicts": [
+     "approve"
+    ],
+    "maintainerEdits": true
+   },
+   "maintainerCanModify": false
+  },
+  "activity": {
+   "comments": [
+    {
+     "id": "c2026-12-21T12:00:00+02:00",
+     "author": {
+      "login": "keeper"
+     },
+     "reviewState": "approved",
+     "createdAt": "2026-12-21T12:00:00+02:00"
+    }
+   ],
+   "commits": [
+    {
+     "committedDate": "2026-12-21T10:00:00.000Z"
+    }
+   ]
+  },
+  "review": "approved",
+  "switch": true
+ },
+ {
+  "detail": {
+   "provider": "github",
+   "state": "open",
+   "isDraft": false,
+   "viewer": "Keeper",
+   "author": {
+    "login": "mira"
+   },
+   "capabilities": {
+    "review": {
+     "verdicts": [
+      "comment",
+      "approve"
+     ]
+    },
+    "edit": {
+     "maintainerEdits": true
+    }
+   },
+   "viewerPermissions": {
+    "verdicts": [
+     "approve"
+    ],
+    "maintainerEdits": true
+   },
+   "maintainerCanModify": false
+  },
+  "activity": {
+   "comments": [
+    {
+     "id": "c2026-12-22T10:00:00.000Z",
+     "author": {
+      "login": "keeper"
+     },
+     "reviewState": "approved",
+     "createdAt": "2026-12-22T10:00:00.000Z"
+    }
+   ],
+   "commits": [],
+   "commentsTruncated": true
+  },
+  "review": null,
+  "switch": true
+ }
+]

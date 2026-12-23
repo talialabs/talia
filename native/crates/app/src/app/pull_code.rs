@@ -269,7 +269,7 @@ fn without_spaces(mut file: FileDiff) -> FileDiff {
     file
 }
 
-fn change_of(file: &FileDiff) -> &'static str {
+pub(super) fn change_of(file: &FileDiff) -> &'static str {
     use rune_kit::diff::FileStatus;
     match file.status {
         FileStatus::Added => "new",
