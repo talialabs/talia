@@ -201,7 +201,7 @@ fn host_in(
         app
     })
     .on_key_capture(keyboard_view::capture)
-    .on_quit(|app: &mut App, _| app.keep_before_quit())
+    .on_quit(app::quit)
     .titlebar(Titlebar::new(44.0));
     // Only a Mac has a menu bar of its own here.
     let host = if cfg!(target_os = "macos") {
