@@ -4,6 +4,7 @@
 use rune::{Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::{App, Server, poll};
+use talia_native_client::releases::Newer;
 use talia_native_client::turns::banners::FORCE_STOP;
 use talia_native_client::{Action, Event, Refusal};
 
@@ -92,6 +93,25 @@ fn an_overloaded_machine_has_a_sign_that_is_dismissed_for_an_hour() {
     press(&mut runtime, "pressure-hour");
     assert_eq!(sign(&runtime), None);
     assert!(listed(&runtime).is_empty());
+}
+
+#[test]
+fn the_warning_stands_after_the_sign_of_a_newer_version() {
+    let mut runtime = scene("pressure");
+    runtime.update(|app, _| {
+        app.releases.found(Newer {
+            version: "99.0.0".to_owned(),
+            page: "https://example.test/releases".to_owned(),
+            notes: String::new(),
+        });
+    });
+    settle(&mut runtime);
+    let elements = runtime.elements();
+    let left = |key: &str| {
+        let found = elements.iter().find(|one| one.key.as_deref() == Some(key));
+        found.expect("a sign in the foot").rect[0]
+    };
+    assert!(left("release") < left("host-pressure"));
 }
 
 #[test]
