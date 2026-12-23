@@ -67,6 +67,7 @@ mod keychain;
 mod keys;
 mod layout_page;
 mod link;
+mod linked;
 mod links;
 mod live_html;
 mod local_env;

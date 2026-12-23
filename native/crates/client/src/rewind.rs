@@ -44,6 +44,8 @@ pub struct ThreadRecord {
     #[serde(default)]
     pub id: String,
     #[serde(default)]
+    pub title: String,
+    #[serde(default)]
     pub active_provider_thread_id: Option<String>,
     #[serde(default)]
     pub model_selection: Selection,
