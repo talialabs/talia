@@ -275,6 +275,8 @@ pub(crate) struct StepFilter {
     pub(crate) tag: Option<String>,
     /// A subject's web address or key.
     pub(crate) subject: Option<String>,
+    /// A subject given as the thing itself: its kind and key, as JSON.
+    pub(crate) named: Option<String>,
     pub(crate) before: Option<String>,
     pub(crate) limit: u64,
 }
@@ -306,6 +308,12 @@ pub(crate) fn matching(conn: &Connection, filter: &StepFilter) -> Result<Vec<(Ru
                 SELECT run_id FROM workflow_run_references
                 WHERE kind IN ('issue', 'pullRequest') AND (url = ? OR key = ?)))",
             filter.subject.as_deref(),
+        ),
+        (
+            "((subject_kind = json_extract(?, '$[0]') AND subject_key = json_extract(?, '$[1]')) \
+              OR run_id IN (SELECT run_id FROM workflow_run_references \
+                WHERE kind = json_extract(?, '$[0]') AND key = json_extract(?, '$[1]')))",
+            filter.named.as_deref(),
         ),
         (
             "EXISTS (SELECT 1 FROM workflow_waits w WHERE w.run_id = r.run_id

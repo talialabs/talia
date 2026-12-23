@@ -13,6 +13,7 @@ mod linked;
 mod opened;
 mod pools;
 mod prune;
+mod references;
 mod rpc;
 mod runs;
 mod service;

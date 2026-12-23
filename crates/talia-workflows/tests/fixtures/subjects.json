@@ -1,0 +1,226 @@
+[
+ {
+  "given": "https://github.com/acme/app/pull/7",
+  "kept": {
+   "kind": "url",
+   "key": "https://github.com/acme/app/pull/7",
+   "address": {
+    "url": "https://github.com/acme/app/pull/7"
+   },
+   "title": "",
+   "url": "https://github.com/acme/app/pull/7"
+  }
+ },
+ {
+  "given": {
+   "projectId": "p",
+   "tracker": "github",
+   "host": "github.com",
+   "scope": "acme/app",
+   "key": "1",
+   "title": "Broken",
+   "url": "https://github.com/acme/app/issues/1"
+  },
+  "kept": {
+   "kind": "issue",
+   "key": "[\"github\",\"github.com\",\"acme/app\",\"1\"]",
+   "address": {
+    "projectId": "p",
+    "tracker": "github",
+    "host": "github.com",
+    "scope": "acme/app",
+    "key": "1"
+   },
+   "title": "Broken",
+   "url": "https://github.com/acme/app/issues/1"
+  }
+ },
+ {
+  "given": {
+   "projectId": "p",
+   "tracker": "github",
+   "host": "github.com",
+   "scope": " Acme/App ",
+   "key": " 1 ",
+   "title": " ",
+   "url": 5
+  },
+  "kept": {
+   "kind": "issue",
+   "key": "[\"github\",\"github.com\",\"acme/app\",\"1\"]",
+   "address": {
+    "projectId": "p",
+    "tracker": "github",
+    "host": "github.com",
+    "scope": "Acme/App",
+    "key": "1"
+   },
+   "title": ""
+  }
+ },
+ {
+  "given": {
+   "projectId": "p",
+   "tracker": "linear",
+   "host": "linear.app",
+   "scope": "ENG",
+   "key": "ENG-4"
+  },
+  "kept": {
+   "kind": "issue",
+   "key": "[\"linear\",\"linear.app\",\"eng\",\"ENG-4\"]",
+   "address": {
+    "projectId": "p",
+    "tracker": "linear",
+    "host": "linear.app",
+    "scope": "ENG",
+    "key": "ENG-4"
+   },
+   "title": ""
+  }
+ },
+ {
+  "given": {
+   "projectId": "p",
+   "tracker": "GitHub",
+   "host": "github.com",
+   "scope": "acme/app",
+   "key": "1"
+  },
+  "problem": "subject takes an issue or pull request a trigger or listing gave, { threadId }, or a web address; an issue needs its projectId, tracker, host, scope and key."
+ },
+ {
+  "given": {
+   "projectId": "p",
+   "tracker": "github",
+   "scope": "acme/app",
+   "key": "1"
+  },
+  "problem": "subject takes an issue or pull request a trigger or listing gave, { threadId }, or a web address; an issue needs its projectId, tracker, host, scope and key."
+ },
+ {
+  "given": {
+   "projectId": "p",
+   "host": "github.com",
+   "repository": "acme/app",
+   "number": 7
+  },
+  "kept": {
+   "kind": "pullRequest",
+   "key": "[\"github.com\",\"acme/app\",7]",
+   "address": {
+    "projectId": "p",
+    "host": "github.com",
+    "repository": "acme/app",
+    "number": 7
+   },
+   "title": ""
+  }
+ },
+ {
+  "given": {
+   "projectId": "p",
+   "host": "GitHub.com",
+   "repository": "Acme/App.git",
+   "number": 7,
+   "title": "Fix"
+  },
+  "kept": {
+   "kind": "pullRequest",
+   "key": "[\"github.com\",\"acme/app.git\",7]",
+   "address": {
+    "projectId": "p",
+    "host": "github.com",
+    "repository": "acme/app.git",
+    "number": 7
+   },
+   "title": "Fix"
+  }
+ },
+ {
+  "given": {
+   "projectId": "p",
+   "host": "forge.test",
+   "repository": "acme/app",
+   "number": 7,
+   "url": "https://forge.test:8443/acme/app/pull/7"
+  },
+  "kept": {
+   "kind": "pullRequest",
+   "key": "[\"forge.test\",\"acme/app\",7]",
+   "address": {
+    "projectId": "p",
+    "host": "forge.test",
+    "repository": "acme/app",
+    "number": 7
+   },
+   "title": "",
+   "url": "https://forge.test:8443/acme/app/pull/7"
+  }
+ },
+ {
+  "given": {
+   "projectId": "p",
+   "host": "github.com",
+   "repository": "acme/app",
+   "number": 1.5
+  },
+  "problem": "subject takes an issue or pull request a trigger or listing gave, { threadId }, or a web address; a pull request needs its projectId, host, repository and number."
+ },
+ {
+  "given": {
+   "projectId": "p",
+   "host": "github.com",
+   "repository": "acme/app",
+   "number": "7"
+  },
+  "problem": "subject takes an issue or pull request a trigger or listing gave, { threadId }, or a web address; a pull request needs its projectId, host, repository and number."
+ },
+ {
+  "given": {
+   "projectId": "p",
+   "host": "github.com",
+   "repository": "acme/app",
+   "number": 0
+  },
+  "problem": "subject takes an issue or pull request a trigger or listing gave, { threadId }, or a web address; a pull request needs its projectId, host, repository and number."
+ },
+ {
+  "given": {
+   "projectId": "p",
+   "host": " ",
+   "repository": "acme/app",
+   "number": 7
+  },
+  "problem": "subject takes an issue or pull request a trigger or listing gave, { threadId }, or a web address; a pull request needs its projectId, host, repository and number."
+ },
+ {
+  "given": {
+   "threadId": "t-1"
+  },
+  "kept": {
+   "kind": "thread",
+   "key": "t-1",
+   "address": {
+    "threadId": "t-1"
+   },
+   "title": ""
+  }
+ },
+ {
+  "given": {
+   "threadId": ""
+  },
+  "problem": "subject takes an issue or pull request a trigger or listing gave, { threadId }, or a web address."
+ },
+ {
+  "given": {
+   "threadId": 5
+  },
+  "problem": "subject takes an issue or pull request a trigger or listing gave, { threadId }, or a web address."
+ },
+ {
+  "given": {},
+  "problem": "subject takes an issue or pull request a trigger or listing gave, { threadId }, or a web address."
+ }
+]

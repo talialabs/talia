@@ -72,7 +72,21 @@
      "key": "1"
     }
    ]
-  ]
+  ],
+  "touched": {
+   "kind": "issue",
+   "key": "[\"github\",\"github.com\",\"acme/app\",\"1\"]",
+   "address": {
+    "projectId": "p",
+    "tracker": "github",
+    "host": "github.com",
+    "scope": "acme/app",
+    "key": "1"
+   },
+   "title": "Broken",
+   "url": "https://github.com/acme/app/issues/1",
+   "state": "open"
+  }
  },
  {
   "name": "issues.read",
@@ -100,7 +114,21 @@
      "key": "1"
     }
    ]
-  ]
+  ],
+  "touched": {
+   "kind": "issue",
+   "key": "[\"github\",\"github.com\",\"acme/app\",\"1\"]",
+   "address": {
+    "projectId": "p",
+    "tracker": "github",
+    "host": "github.com",
+    "scope": "acme/app",
+    "key": "1"
+   },
+   "title": "Broken",
+   "url": "https://github.com/acme/app/issues/1",
+   "state": "open"
+  }
  },
  {
   "name": "issues.read",
@@ -157,7 +185,20 @@
      "body": "hi"
     }
    ]
-  ]
+  ],
+  "touched": {
+   "kind": "issue",
+   "key": "[\"github\",\"github.com\",\"acme/app\",\"1\"]",
+   "address": {
+    "projectId": "p",
+    "tracker": "github",
+    "host": "github.com",
+    "scope": "acme/app",
+    "key": "1"
+   },
+   "title": "",
+   "url": "https://github.com/acme/app/issues/1"
+  }
  },
  {
   "name": "issues.setState",
@@ -185,7 +226,20 @@
      "state": "closed"
     }
    ]
-  ]
+  ],
+  "touched": {
+   "kind": "issue",
+   "key": "[\"github\",\"github.com\",\"acme/app\",\"1\"]",
+   "address": {
+    "projectId": "p",
+    "tracker": "github",
+    "host": "github.com",
+    "scope": "acme/app",
+    "key": "1"
+   },
+   "title": "Broken",
+   "url": "https://github.com/acme/app/issues/1"
+  }
  },
  {
   "name": "issues.setState",
@@ -244,7 +298,21 @@
      "assignees": []
     }
    ]
-  ]
+  ],
+  "touched": {
+   "kind": "issue",
+   "key": "[\"github\",\"github.com\",\"acme/app\",\"2\"]",
+   "address": {
+    "projectId": "p",
+    "tracker": "github",
+    "host": "github.com",
+    "scope": "acme/app",
+    "key": "2"
+   },
+   "title": "Next",
+   "url": "https://github.com/acme/app/issues/2",
+   "state": "open"
+  }
  },
  {
   "name": "issues.create",
@@ -285,7 +353,21 @@
      ]
     }
    ]
-  ]
+  ],
+  "touched": {
+   "kind": "issue",
+   "key": "[\"github\",\"github.com\",\"acme/app\",\"2\"]",
+   "address": {
+    "projectId": "p",
+    "tracker": "github",
+    "host": "github.com",
+    "scope": "acme/app",
+    "key": "2"
+   },
+   "title": "N",
+   "url": "https://github.com/acme/app/issues/2",
+   "state": "open"
+  }
  },
  {
   "name": "pullRequests.list",
@@ -347,7 +429,20 @@
      "allowStale": false
     }
    ]
-  ]
+  ],
+  "touched": {
+   "kind": "pullRequest",
+   "key": "[\"github.com\",\"acme/app\",7]",
+   "address": {
+    "projectId": "p",
+    "host": "github.com",
+    "repository": "acme/app",
+    "number": 7
+   },
+   "title": "",
+   "url": "https://github.com/acme/app/pull/7",
+   "state": "open"
+  }
  },
  {
   "name": "pullRequests.read",
@@ -368,7 +463,20 @@
      "allowStale": false
     }
    ]
-  ]
+  ],
+  "touched": {
+   "kind": "pullRequest",
+   "key": "[\"github.com\",\"acme/app\",7]",
+   "address": {
+    "projectId": "p",
+    "host": "github.com",
+    "repository": "acme/app",
+    "number": 7
+   },
+   "title": "",
+   "url": "https://github.com/acme/app/pull/7",
+   "state": "open"
+  }
  },
  {
   "name": "pullRequests.read",
@@ -401,7 +509,19 @@
      "body": "c"
     }
    ]
-  ]
+  ],
+  "touched": {
+   "kind": "pullRequest",
+   "key": "[\"github.com\",\"acme/app\",7]",
+   "address": {
+    "projectId": "p",
+    "host": "github.com",
+    "repository": "acme/app",
+    "number": 7
+   },
+   "title": "",
+   "url": "https://GitHub.com/Acme/App/pull/7/files"
+  }
  },
  {
   "name": "pullRequests.act",
@@ -427,7 +547,18 @@
      "mergeMethod": "squash"
     }
    ]
-  ]
+  ],
+  "touched": {
+   "kind": "pullRequest",
+   "key": "[\"github.com\",\"acme/app\",7]",
+   "address": {
+    "projectId": "p",
+    "host": "github.com",
+    "repository": "acme/app",
+    "number": 7
+   },
+   "title": ""
+  }
  },
  {
   "name": "pullRequests.act",
@@ -449,7 +580,19 @@
      "action": "ready"
     }
    ]
-  ]
+  ],
+  "touched": {
+   "kind": "pullRequest",
+   "key": "[\"github.com\",\"acme/app\",7]",
+   "address": {
+    "projectId": "p",
+    "host": "github.com",
+    "repository": "acme/app",
+    "number": 7
+   },
+   "title": "",
+   "url": "https://GitHub.com/Acme/App/pull/7/files"
+  }
  },
  {
   "name": "pullRequests.act",
