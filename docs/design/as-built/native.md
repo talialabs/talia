@@ -151,6 +151,22 @@ on the right (where the thread runs, its changed lines, the filled context).
 - The comparison reads no fill from the web for some elements (the approval
   card, for one): sample the picture there.
 
+## What runs beside a thread
+
+`client/src/background.rs` has what the web app derives from the thread and
+says of it; `app/src/background_view.rs` draws the lines over the message field
+with their details and the one Stop (`thread.stop`; there is no stop for one
+task).
+
+- The sidebar's row names the tasks only when no run is live; while one is, they
+  are derived from the thread's turn items, as the web app does it.
+- A backgrounded Claude command's item is "completed", so it prints nothing
+  here. Live output was tried with a stand-in scene only.
+- Several ending at once reach the web app's pattern as one, and read
+  `Background task finished: X" and monitor "Y`. Upstream does the same.
+- Missing: "Force stop" for an agent that does not answer Stop, opening a
+  subagent from the details, and the fetched output of an ended one.
+
 ## Threads in the list
 
 `app/src/app/threads.rs` and `threads/`, `client/src/threads/`,

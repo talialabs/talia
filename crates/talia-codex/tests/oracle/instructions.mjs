@@ -10,15 +10,16 @@ fs.writeFileSync(
   `${crate}data/instructions.json`,
   `${JSON.stringify(
     {
-      // As in `buildCodexAdditionalContext`, without the home widgets.
+      // As in `buildCodexAdditionalContext`. The line on the widget tool goes with
+      // the tool: `offered` leaves it out without it.
       orchestration: Shared.t3CodeOrchestrationSections(true, {
         themeRouting: true,
-        widgetRouting: false,
+        widgetRouting: true,
       }),
       // With a ChatGPT subscription that is shared, Codex has no agents of its own.
       orchestration_alone: Shared.t3CodeOrchestrationSections(false, {
         themeRouting: true,
-        widgetRouting: false,
+        widgetRouting: true,
       }),
       // "MODEL" and "EFFORT" stand for the turn's.
       runtime: Runtime.buildRuntimeInstructions({
