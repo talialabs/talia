@@ -243,7 +243,9 @@ pub fn under(look: &Look, main: &Main, now: Millis) -> Vec<El> {
         return rows;
     };
     if !status.is_repo {
-        rows.push(initialize(look, main));
+        if main.offers_git_init() {
+            rows.push(initialize(look, main));
+        }
         return rows;
     }
     let (progress, success) = (main.git_progress(), main.git_success());
