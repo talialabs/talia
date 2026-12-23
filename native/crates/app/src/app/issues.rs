@@ -5,13 +5,14 @@ use std::collections::{HashMap, HashSet};
 use rune::TextEdit;
 use talia_native_client::issues::{
     self, Candidates, Comment, CommentsPage, Detail, Entry, Filter, Link, LinkedThread, Listing,
-    Order, Part, Picks, Reference, SavedView, Scope, Status, Who,
+    Order, Part, Picks, Reference, Scope, Status, Who,
 };
 use talia_native_client::time::Millis;
 use talia_native_client::{Refusal, Store};
 
 use super::Main;
 use super::right::Surface;
+use super::saved_views::{SavedViews, ViewsPage, Words};
 
 /// The wait after the last letter of a search (the web app's).
 const SEARCH_AFTER: Millis = 300;
@@ -64,12 +65,6 @@ pub struct Choices {
     pub error: Option<String>,
 }
 
-/// The dialog that names a saved view; with `renaming`, one there already is.
-#[derive(Debug, Default)]
-pub struct Editor {
-    pub renaming: Option<String>,
-}
-
 #[derive(Default)]
 pub struct State {
     filter: Filter,
@@ -102,13 +97,8 @@ pub struct State {
     /// Links of threads whose issue was asked for.
     read_links: HashSet<String>,
     sub: Option<Sub>,
-    views: Vec<SavedView>,
-    /// The view that was picked, or last matched what the list shows.
-    chosen_view: Option<String>,
-    editor: Option<Editor>,
-    /// The field of a view's name.
-    pub view_name: TextEdit,
-    /// Where the views and the last filter are kept.
+    pub views: SavedViews<Filter>,
+    /// Where the last filter is kept.
     store: Option<Store>,
     /// The search field of a list of labels or people.
     pub pick_search: TextEdit,
@@ -301,33 +291,6 @@ impl State {
         }
     }
 
-    #[must_use]
-    pub fn views(&self) -> &[SavedView] {
-        &self.views
-    }
-
-    #[must_use]
-    pub fn editor(&self) -> Option<&Editor> {
-        self.editor.as_ref()
-    }
-
-    /// The chosen view, and whether the list is now narrowed otherwise than it says.
-    #[must_use]
-    pub fn view(&self) -> Option<(&SavedView, bool)> {
-        let id = self.chosen_view.as_deref()?;
-        let view = self.views.iter().find(|view| view.id == id)?;
-        Some((view, !view.preferences.same_view(&self.filter)))
-    }
-
-    /// Without a chosen view, one that says what the list shows is it.
-    fn follow_view(&mut self) {
-        if self.view().is_none() {
-            let matching =
-                { self.views.iter() }.find(|view| view.preferences.same_view(&self.filter));
-            self.chosen_view = matching.map(|view| view.id.clone());
-        }
-    }
-
     /// When the search is to be sent.
     #[must_use]
     pub fn search_due(&self) -> Option<Millis> {
@@ -338,122 +301,11 @@ impl State {
 impl Main {
     /// Takes up the saved views and the filter of the last time.
     pub fn load_issue_views(&mut self, store: Store) {
-        self.issues.views = store.issue_views();
         self.issues.filter = store.issue_filter();
         self.issues.search = TextEdit::new(&self.issues.filter.query);
-        self.issues.store = Some(store);
-        self.issues.follow_view();
-    }
-
-    /// Narrows the list as a saved view says.
-    pub fn apply_issue_view(&mut self, id: &str) {
-        self.close_issue_menu();
-        let Some(view) = self.issues.views.iter().find(|view| view.id == id) else {
-            return;
-        };
-        let wanted = view.preferences.clone();
-        self.issues.chosen_view = Some(id.to_owned());
-        self.issues.search = TextEdit::new(&wanted.query);
-        self.issues.search_due = None;
-        self.filter_issues(|filter| *filter = wanted);
-    }
-
-    /// Opens the dialog for a new view, or with `rename` for the chosen one.
-    pub fn name_issue_view(&mut self, rename: bool) {
-        self.close_issue_menu();
-        let renaming = rename.then(|| self.issues.view()).flatten();
-        let (renaming, name) = match renaming {
-            Some((view, _)) => (Some(view.id.clone()), view.name.clone()),
-            None if self.issues.filter.who == Who::Assigned => {
-                (None, "Issues Assigned to Me".to_owned())
-            }
-            None => (None, String::new()),
-        };
-        self.issues.view_name = TextEdit::new(&name);
-        self.issues.editor = Some(Editor { renaming });
-    }
-
-    pub fn close_issue_view_dialog(&mut self) {
-        self.issues.editor = None;
-    }
-
-    /// The button "Save" of the dialog. `now` makes the new view's id.
-    pub fn save_issue_view(&mut self, now: Millis) {
-        let Some(editor) = &self.issues.editor else {
-            return;
-        };
-        let name = self.issues.view_name.text.trim().to_owned();
-        let renaming = editor.renaming.clone();
-        if issues::view_name_error(&name, &self.issues.views, renaming.as_deref()).is_some() {
-            return;
-        }
-        let mut views = self.issues.views.clone();
-        let id = match renaming {
-            Some(id) => {
-                let Some(view) = views.iter_mut().find(|view| view.id == id) else {
-                    return;
-                };
-                view.name = name;
-                id
-            }
-            None => {
-                let mut number = 0;
-                let id = loop {
-                    let id = format!("view-{now}-{number}");
-                    if !views.iter().any(|view| view.id == id) {
-                        break id;
-                    }
-                    number += 1;
-                };
-                views.push(SavedView {
-                    id: id.clone(),
-                    name,
-                    preferences: self.issues.filter.clone(),
-                });
-                id
-            }
-        };
-        if self.keep_issue_views(views) {
-            self.issues.chosen_view = Some(id);
-            self.issues.editor = None;
-        }
-    }
-
-    /// The chosen view takes what the list shows now.
-    pub fn update_issue_view(&mut self) {
-        self.close_issue_menu();
-        let mut views = self.issues.views.clone();
-        let chosen = self.issues.chosen_view.as_deref();
-        if let Some(view) = views
-            .iter_mut()
-            .find(|view| Some(view.id.as_str()) == chosen)
-        {
-            view.preferences = self.issues.filter.clone();
-            self.keep_issue_views(views);
-        }
-    }
-
-    pub fn delete_issue_view(&mut self) {
-        self.close_issue_menu();
-        let mut views = self.issues.views.clone();
-        let chosen = self.issues.chosen_view.clone();
-        views.retain(|view| Some(&view.id) != chosen.as_ref());
-        if self.keep_issue_views(views) {
-            self.issues.chosen_view = None;
-            self.issues.follow_view();
-        }
-    }
-
-    /// False when they could not be written; then they stay as they were.
-    fn keep_issue_views(&mut self, views: Vec<SavedView>) -> bool {
-        if let Some(store) = &self.issues.store
-            && let Err(error) = store.keep_issue_views(&views)
-        {
-            self.notice = Some(format!("Could not save issue views: {error}"));
-            return false;
-        }
-        self.issues.views = views;
-        true
+        self.issues.store = Some(store.clone());
+        let filter = &self.issues.filter;
+        self.issues.views.load(store, IssueViews::FILE, filter);
     }
 
     /// The page was opened: what it shows is read again.
@@ -501,7 +353,7 @@ impl Main {
             return;
         }
         self.issues.filter = filter;
-        self.issues.follow_view();
+        self.issues.views.follow(&self.issues.filter);
         if let Some(store) = &self.issues.store {
             // As the web app: a filter that cannot be remembered is only not there next time.
             let _ = store.keep_issue_filter(&self.issues.filter);
@@ -1147,4 +999,56 @@ impl Main {
 fn read_candidates(answer: Result<serde_json::Value, Refusal>) -> Result<Candidates, String> {
     let answer = answer.map_err(|refusal| issues::why(&refusal))?;
     serde_json::from_value(answer).map_err(|error| error.to_string())
+}
+
+/// The saved views of the issues page.
+pub struct IssueViews;
+
+impl ViewsPage for IssueViews {
+    type Filter = Filter;
+    const WORDS: Words = Words {
+        saved: "Saved issue views",
+        save: "Save issue view",
+        rename: "Rename issue view",
+        failed: "Could not save issue views",
+        placeholder: "Issues Assigned to Me",
+    };
+    const FILE: &'static str = "issue-views.json";
+
+    fn saved(main: &Main) -> &SavedViews<Filter> {
+        &main.issues.views
+    }
+
+    fn saved_mut(main: &mut Main) -> &mut SavedViews<Filter> {
+        &mut main.issues.views
+    }
+
+    fn current(main: &Main) -> &Filter {
+        &main.issues.filter
+    }
+
+    fn apply(main: &mut Main, filter: Filter) {
+        main.issues.search = TextEdit::new(&filter.query);
+        main.issues.search_due = None;
+        main.filter_issues(|current| *current = filter);
+    }
+
+    fn suggested_name(main: &Main) -> &'static str {
+        match main.issues.filter.who {
+            Who::Assigned => Self::WORDS.placeholder,
+            _ => "",
+        }
+    }
+
+    fn menu_open(main: &Main) -> bool {
+        main.issues.menu == Some(Dropdown::Views)
+    }
+
+    fn toggle_menu(main: &mut Main) {
+        main.toggle_issue_menu(Dropdown::Views);
+    }
+
+    fn close_menu(main: &mut Main) {
+        main.close_issue_menu();
+    }
 }

@@ -9,11 +9,12 @@ use talia_native_client::issues::{
     self, Actor, Detail, Entry, Group, IssueState, Label, Order, Part, Reference, Status, Tone, Who,
 };
 
-use crate::app::issues::{self as state, Dropdown, Opened, Sub};
+use crate::app::issues::{self as state, Dropdown, IssueViews, Opened, Sub};
 use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::issue_links_view;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::saved_views_view;
 
 /// The key of the search field.
 pub const SEARCH: &str = "issue-search";
@@ -25,8 +26,6 @@ const TYPING: rune::WakeKey = rune::WakeKey::new(31);
 const PICKING: rune::WakeKey = rune::WakeKey::new(32);
 /// The widest the list is.
 const LIST: f32 = 1000.0;
-/// The key of the field of a view's name.
-pub const VIEW_NAME: &str = "issue-view-name";
 /// The key of the line with an issue's labels and assignees.
 const FACTS: &str = "issue-facts";
 /// The key of the search field of a list of labels or people.
@@ -360,7 +359,13 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
     match main.issues.menu() {
         Some(Dropdown::Sort) => page = page.children(sorts(look, main)),
         Some(Dropdown::Filters) => page = page.children(filters(look, main)),
-        Some(Dropdown::Views) => page = page.children(views(look, main)),
+        Some(Dropdown::Views) => {
+            page = page.children(
+                saved_views_view::menu::<IssueViews>(look, main)
+                    .into_iter()
+                    .flatten(),
+            );
+        }
         Some(Dropdown::Tracker) => page = page.children(trackers(look, main)),
         _ => {}
     }
@@ -446,215 +451,9 @@ fn controls(look: &Look, main: &Main) -> El {
             open,
         ))
         .child(dropper(filters, Dropdown::Filters, open))
-        .child(views_button(look, main))
+        .child(saved_views_view::button::<IssueViews>(look, main))
         .children(tracker)
         .child(refresh)
-}
-
-/// The button of the saved views: the chosen one's name, with "*" when the list has changed.
-fn views_button(look: &Look, main: &Main) -> El {
-    let view = main.issues.view();
-    let name = view.map_or("Views", |(view, _)| &view.name);
-    let modified = view.is_some_and(|(_, modified)| modified);
-    let words = if modified {
-        format!("{name} *")
-    } else {
-        name.to_owned()
-    };
-    let element = button(look, "issue-views", &icons::BOOKMARK, &words)
-        .max_w(220.0)
-        .child(chevron(look));
-    dropper(element, Dropdown::Views, main.issues.menu()).label(match modified {
-        true => format!("Saved issue views: {name}, modified view"),
-        false => format!("Saved issue views: {name}"),
-    })
-}
-
-fn views(look: &Look, main: &Main) -> [El; 2] {
-    let chosen = main.issues.view();
-    let line = |key: String, sign: &'static Icon, words: &str, color: Color| {
-        row()
-            .key(key)
-            .role("menuitem")
-            .focusable(true)
-            .label(words.to_owned())
-            .h(28.0)
-            .px(8.0)
-            .gap(8.0)
-            .radius(7.0)
-            .items_center()
-            .hover_fill(look.hover)
-            .child(icon(sign, 14.0).color(color))
-            .child(
-                text(words.to_owned())
-                    .font(SMALL)
-                    .color(color)
-                    .truncate()
-                    .min_w(0.0)
-                    .grow(1.0),
-            )
-    };
-    let mut rows: Vec<El> = { main.issues.views().iter() }
-        .map(|view| {
-            let as_saved = chosen.is_some_and(|(one, modified)| one.id == view.id && !modified);
-            let sign = if as_saved {
-                &icons::CHECK
-            } else {
-                &icons::BOOKMARK
-            };
-            let id = view.id.clone();
-            line(format!("view:{}", view.name), sign, &view.name, look.text)
-                .on_press(move |app: &mut App| act(app, |main| main.apply_issue_view(&id)))
-        })
-        .collect();
-    if !rows.is_empty() {
-        rows.push(el().key("view-rule").h(1.0).w_full().fill(look.line));
-    }
-    rows.push(
-        line(
-            "view-save".to_owned(),
-            &icons::PLUS,
-            "Save current view…",
-            look.text,
-        )
-        .on_press(|app: &mut App, tx: &mut Tx| {
-            act(app, |main| main.name_issue_view(false));
-            tx.focus_when_shown(VIEW_NAME, true);
-        }),
-    );
-    if let Some((_, modified)) = chosen {
-        if modified {
-            rows.push(
-                line(
-                    "view-update".to_owned(),
-                    &icons::CHECK,
-                    "Update saved view",
-                    look.text,
-                )
-                .on_press(|app: &mut App| act(app, Main::update_issue_view)),
-            );
-        }
-        rows.push(
-            line(
-                "view-rename".to_owned(),
-                &icons::PENCIL,
-                "Rename view…",
-                look.text,
-            )
-            .on_press(|app: &mut App, tx: &mut Tx| {
-                act(app, |main| main.name_issue_view(true));
-                tx.focus_when_shown(VIEW_NAME, true);
-            }),
-        );
-        rows.push(
-            line(
-                "view-delete".to_owned(),
-                &icons::CLOSE,
-                "Delete view",
-                look.failed,
-            )
-            .on_press(|app: &mut App| act(app, Main::delete_issue_view)),
-        );
-    }
-    dropdown(look, "issue-views", "Saved issue views", rows)
-}
-
-fn name_field(app: &mut App) -> &mut TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => &mut main.issues.view_name,
-        Screen::Pairing(_) => &mut app.nowhere,
-    }
-}
-
-fn save_view(app: &mut App) {
-    let now = app.time();
-    act(app, |main| main.save_issue_view(now));
-}
-
-/// The dialog that names a view, over the window.
-pub fn dialog(look: &Look, main: &Main) -> Option<El> {
-    main.page()?;
-    let editor = main.issues.editor()?;
-    let renaming = editor.renaming.as_deref();
-    let title = match renaming {
-        Some(_) => "Rename issue view",
-        None => "Save issue view",
-    };
-    let name = main.issues.view_name.text.to_string();
-    let error = issues::view_name_error(&name, main.issues.views(), renaming);
-    let field = TextInput::new(&main.issues.view_name)
-        .label("View name")
-        .placeholder("Issues Assigned to Me")
-        .width(None)
-        .height(30.0)
-        .text_style(SMALL)
-        .on_edit(name_field)
-        .on_submit(|app: &mut App, _: &mut Tx| save_view(app))
-        .build(&look.kit)
-        .key(VIEW_NAME);
-    let cancel = Button::new("Cancel")
-        .variant(ButtonVariant::Neutral)
-        .control_size(ControlSize::Small)
-        .on_press(|app: &mut App| act(app, Main::close_issue_view_dialog))
-        .build(&look.kit)
-        .key("view-cancel");
-    let save = Button::new("Save")
-        .variant(ButtonVariant::Contrast)
-        .control_size(ControlSize::Small)
-        .disabled(error.is_some())
-        .on_press(save_view)
-        .build(&look.kit)
-        .key("view-keep");
-    let panel = col()
-        .key("view-dialog")
-        .role("dialog")
-        .label(title)
-        .w(420.0)
-        .max_w_full()
-        .px(20.0)
-        .py(18.0)
-        .gap(12.0)
-        .radius(14.0)
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
-        .modal(true, |app: &mut App| {
-            act(app, Main::close_issue_view_dialog);
-        })
-        .child(text(title).font(TITLE).color(look.title))
-        .child(
-            text("Save your search, filters, and sort order on this device.")
-                .font(SMALL)
-                .color(look.muted)
-                .wrap(),
-        )
-        .child(
-            col()
-                .gap(6.0)
-                .child(text("View name").font(SMALL_MEDIUM).color(look.text))
-                .child(field)
-                // Nothing is said of a field that is still empty.
-                .children(error.filter(|_| !name.is_empty()).map(|error| {
-                    row()
-                        .key("view-error")
-                        .role("alert")
-                        .child(text(error).font(TINY).color(look.failed))
-                })),
-        )
-        .child(row().gap(8.0).justify_end().child(cancel).child(save));
-    Some(
-        col()
-            .key("view-backdrop")
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .items_center()
-            .px(24.0)
-            .pt(96.0)
-            .fill(Color::BLACK.alpha(0.2))
-            .hit()
-            .child(panel),
-    )
 }
 
 fn sorts(look: &Look, main: &Main) -> [El; 2] {

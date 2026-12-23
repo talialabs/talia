@@ -10,6 +10,7 @@ use serde_json::{Map, Value, json};
 
 use crate::Call;
 use crate::rpc::Refusal;
+use crate::saved_views::ViewFilter;
 use crate::store::Store;
 use crate::time::{Millis, age, millis};
 
@@ -1109,11 +1110,8 @@ impl Part {
     }
 }
 
-/// The longest name of a saved view.
-pub const VIEW_NAME: usize = 80;
 /// The longest text a remembered filter keeps.
 const KEPT_TEXT: usize = 200;
-const VIEWS_FILE: &str = "issue-views.json";
 const FILTER_FILE: &str = "issue-filter.json";
 
 impl Filter {
@@ -1131,10 +1129,10 @@ impl Filter {
         self.labels.iter_mut().for_each(cut);
         self
     }
+}
 
-    /// Whether both narrow and order the list alike.
-    #[must_use]
-    pub fn same_view(&self, other: &Self) -> bool {
+impl ViewFilter for Filter {
+    fn same_view(&self, other: &Self) -> bool {
         let level = |filter: &Self| {
             let mut filter = filter.clone();
             filter.query = filter.query.trim().to_owned();
@@ -1142,34 +1140,6 @@ impl Filter {
             filter
         };
         level(self) == level(other)
-    }
-}
-
-/// A search, filters and a sort order kept under a name on this device.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct SavedView {
-    pub id: String,
-    pub name: String,
-    pub preferences: Filter,
-}
-
-/// Why a view cannot be named so, in the web app's words.
-#[must_use]
-pub fn view_name_error(
-    name: &str,
-    views: &[SavedView],
-    renaming: Option<&str>,
-) -> Option<&'static str> {
-    let name = name.trim().to_lowercase();
-    if name.is_empty() {
-        Some("Enter a name for this view.")
-    } else if name.chars().count() > VIEW_NAME {
-        Some("Use 80 characters or fewer.")
-    } else {
-        { views.iter() }
-            .any(|view| Some(view.id.as_str()) != renaming && view.name.to_lowercase() == name)
-            .then_some("A view with this name already exists.")
     }
 }
 
@@ -1188,24 +1158,6 @@ impl Store {
     /// When the file cannot be written.
     pub fn keep_issue_filter(&self, filter: &Filter) -> std::io::Result<()> {
         self.keep_json(FILTER_FILE, &filter.clone().bounded())
-    }
-
-    #[must_use]
-    pub fn issue_views(&self) -> Vec<SavedView> {
-        let kept = std::fs::read_to_string(self.folder().join(VIEWS_FILE));
-        let read = kept.ok().and_then(|kept| serde_json::from_str(&kept).ok());
-        read.unwrap_or_default()
-    }
-
-    /// # Errors
-    /// When the file cannot be written.
-    pub fn keep_issue_views(&self, views: &[SavedView]) -> std::io::Result<()> {
-        self.keep_json(VIEWS_FILE, &views)
-    }
-
-    fn keep_json(&self, file: &str, value: &impl Serialize) -> std::io::Result<()> {
-        std::fs::create_dir_all(self.folder())?;
-        std::fs::write(self.folder().join(file), serde_json::to_vec(value)?)
     }
 }
 
@@ -1439,27 +1391,5 @@ mod tests {
         assert!(filter.same_view(&other));
         other.assignee = Some("mira".to_owned());
         assert!(!filter.same_view(&other));
-    }
-
-    #[test]
-    fn a_name_is_refused_as_the_web_app_refuses_it() {
-        let views = vec![SavedView {
-            id: "1".to_owned(),
-            name: "Mine".to_owned(),
-            ..SavedView::default()
-        }];
-        assert_eq!(
-            view_name_error("  ", &views, None),
-            Some("Enter a name for this view.")
-        );
-        assert_eq!(
-            view_name_error("mine", &views, None),
-            Some("A view with this name already exists.")
-        );
-        assert_eq!(view_name_error("mine", &views, Some("1")), None);
-        assert_eq!(
-            view_name_error(&"x".repeat(81), &views, None),
-            Some("Use 80 characters or fewer.")
-        );
     }
 }

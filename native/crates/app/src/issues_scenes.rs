@@ -2,8 +2,10 @@
 
 use std::sync::Arc;
 
+use crate::app::issues::IssueViews;
+use rune::TextEdit;
 use serde_json::{Value, json};
-use talia_native_client::issues::{Link, Part};
+use talia_native_client::issues::{Link, Order, Part, Status};
 use talia_native_client::{Action, Event, Refusal};
 
 use crate::app::issues::{Dropdown, Sub};
@@ -161,6 +163,24 @@ pub fn filter_labels(app: &mut App, dark: bool) {
     main.toggle_issue_menu(Dropdown::Filters);
     main.open_issue_sub(Sub::Labels);
     answer(main, "issues.candidates", Ok(candidates()));
+}
+
+/// Two saved views and their menu; the list has since been narrowed otherwise than the second.
+pub fn views(app: &mut App, dark: bool) {
+    page(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    for (name, status) in [
+        ("Issues Assigned to Me", Status::All),
+        ("Closed lately", Status::Closed),
+    ] {
+        main.set_issue_status(status);
+        main.name_view::<IssueViews>(false);
+        main.issues.views.name = TextEdit::new(name);
+        main.save_view::<IssueViews>(scenes::NOW);
+    }
+    main.set_issue_order(Order::Created);
+    answer(main, "issues.list", Ok(listing(entries())));
+    main.toggle_issue_menu(Dropdown::Views);
 }
 
 /// The picker of one issue's labels.
