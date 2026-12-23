@@ -184,6 +184,7 @@ pub(crate) fn reactions(
     }
     let page = main.pull_key()?;
     let how = Reacting {
+        main,
         id: &page,
         open: main.pull_reacting(),
         react: Main::react_to_pull,
