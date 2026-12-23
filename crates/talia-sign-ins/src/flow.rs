@@ -22,11 +22,15 @@ use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::{CancellationToken, DropGuard};
 use tokio_util::task::TaskTracker;
 
+pub use crate::states::States;
+use crate::states::{Teller, states};
+
 /// How long a person has to finish.
 pub const TIMEOUT: Duration = Duration::from_secs(300);
 
-/// Why something was not done, in words for the user: never a code, a link or
-/// what an agent said.
+/// Why something was not done, in words for the user. They may hold what an
+/// agent said of it, and the last lines a login command printed, with what was
+/// typed there if the command echoed it: so they are not for a log.
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
 #[error("{detail}")]
 pub struct Refused {
@@ -97,6 +101,13 @@ pub enum Interaction {
         url: String,
         user_code: String,
     },
+    /// A login command that runs in a terminal: the last of what it printed,
+    /// and how much it ever printed, in UTF-16 units.
+    Terminal {
+        id: String,
+        output: String,
+        output_offset: u64,
+    },
     Credentials {
         id: String,
         fields: Vec<Field>,
@@ -108,6 +119,7 @@ impl Interaction {
         match self {
             Self::Browser { id, .. }
             | Self::DeviceCode { id, .. }
+            | Self::Terminal { id, .. }
             | Self::Credentials { id, .. } => id,
         }
     }
@@ -115,7 +127,7 @@ impl Interaction {
     fn url(&self) -> Option<&str> {
         match self {
             Self::Browser { url, .. } | Self::DeviceCode { url, .. } => Some(url),
-            Self::Credentials { .. } => None,
+            Self::Terminal { .. } | Self::Credentials { .. } => None,
         }
     }
 
@@ -227,7 +239,7 @@ pub trait Controls: Send + Sync {
     /// Ends when the credentials a session is opened with are given up.
     fn access(&self) -> CancellationToken;
     /// Every state from the present one on, as `client` may see them.
-    async fn subscribe(&self, client: &str) -> mpsc::UnboundedReceiver<Value>;
+    async fn subscribe(&self, client: &str) -> States;
     /// Starts an attempt, or shows a client the one it has running.
     async fn start(
         &self,
@@ -270,6 +282,14 @@ pub enum Given {
     Credentials(BTreeMap<String, String>),
     /// Whether a page may be opened, of an [`Interaction::Browser`] that asks.
     Consent(bool),
+    /// What was typed into an [`Interaction::Terminal`], and its size.
+    Terminal {
+        data: String,
+        /// `data` holds one byte in each UTF-16 unit.
+        binary: bool,
+        /// Columns and rows.
+        size: Option<(u16, u16)>,
+    },
 }
 
 /// An answer of the person.
@@ -283,7 +303,7 @@ impl Reply {
     pub fn pasted(&self) -> &str {
         match &self.given {
             Given::Pasted(text) => text,
-            Given::Credentials(_) | Given::Consent(_) => "",
+            Given::Credentials(_) | Given::Consent(_) | Given::Terminal { .. } => "",
         }
     }
 
@@ -291,7 +311,7 @@ impl Reply {
     pub fn field(&self, name: &str) -> &str {
         match &self.given {
             Given::Credentials(values) => values.get(name).map_or("", String::as_str),
-            Given::Pasted(_) | Given::Consent(_) => "",
+            Given::Pasted(_) | Given::Consent(_) | Given::Terminal { .. } => "",
         }
     }
 
@@ -351,6 +371,18 @@ impl Attempt {
         Replies(receiver)
     }
 
+    /// Shows the interaction of the last [`Attempt::ask`] as it is now. Its
+    /// answers go on to the same place. A watcher that has not read the one
+    /// before gets only this one.
+    pub fn show(&self, interaction: Interaction) {
+        let mut shared = lock(&self.flow.shared);
+        if shared.is_active(self) {
+            shared.state.phase = Phase::Waiting;
+            shared.state.interaction = Some(interaction);
+            shared.told(true);
+        }
+    }
+
     /// The person is done, and it is being checked.
     pub fn verifying(&self) {
         *lock(&self.replies) = None;
@@ -386,7 +418,7 @@ enum Operation {
 
 struct Watcher {
     client: String,
-    states: mpsc::UnboundedSender<Value>,
+    teller: Teller,
 }
 
 struct Shared {
@@ -445,8 +477,16 @@ impl Shared {
     }
 
     fn tell(&mut self) {
+        self.told(false);
+    }
+
+    /// `newer`: only a newer look of what was told last.
+    fn told(&mut self, newer: bool) {
         let mut watchers = std::mem::take(&mut self.watchers);
-        watchers.retain(|watcher| watcher.states.send(self.shown_to(&watcher.client)).is_ok());
+        watchers.retain_mut(|watcher| {
+            let state = self.shown_to(&watcher.client);
+            watcher.teller.tell(state, newer)
+        });
         self.watchers = watchers;
     }
 
@@ -722,16 +762,16 @@ impl Controls for Flow {
         self.shared().access.clone()
     }
 
-    async fn subscribe(&self, client: &str) -> mpsc::UnboundedReceiver<Value> {
+    async fn subscribe(&self, client: &str) -> States {
         self.inner.asked.cancelled().await;
-        let (sender, receiver) = mpsc::unbounded_channel();
+        let (mut teller, states) = states();
         let mut shared = self.shared();
-        let _ = sender.send(shared.shown_to(client));
+        teller.tell(shared.shown_to(client), false);
         shared.watchers.push(Watcher {
             client: client.to_owned(),
-            states: sender,
+            teller,
         });
-        receiver
+        states
     }
 
     async fn start(
@@ -830,6 +870,7 @@ impl Controls for Flow {
                 matches!(
                     (asked, given),
                     (Some(Interaction::Credentials { .. }), Given::Credentials(_))
+                        | (Some(Interaction::Terminal { .. }), Given::Terminal { .. })
                         | (
                             Some(Interaction::Browser {
                                 requires_consent: true,
@@ -967,6 +1008,8 @@ impl Controls for Flow {
         let active = {
             let mut shared = self.shared();
             shared.operation = Operation::Closed;
+            // What a terminal printed goes with the attempt.
+            shared.state.interaction = None;
             shared.active.take()
         };
         if let Some(attempt) = active {

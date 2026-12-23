@@ -16,6 +16,7 @@ pub use api::{Api, ApiError};
 pub use cli::{Call, Failure, Output, Processes, Tools};
 pub use forge::{Forge, Reason as HostReason};
 pub use http::{Http, HttpRequest, HttpResponse, Network, Unreachable};
+pub(crate) use login::LoginError;
 pub use login::{LoginSettings, Logins};
 pub use token::Token;
 
@@ -123,6 +124,7 @@ impl Hosted {
             "gitlab" => self.gitlab(cwd, repository).await,
             "bitbucket" => self.bitbucket(repository).await,
             "azure-devops" => self.azure(cwd, repository).await,
+            "cursor-origin" => self.origin.looked_up(cwd, repository).await,
             "forgejo" => {
                 let found = self.forgejo.looked_up(cwd, repository).await;
                 found.map_err(|(error, name)| match error {

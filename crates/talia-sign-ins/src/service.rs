@@ -977,6 +977,14 @@ fn given(response: &Value) -> Option<Given> {
     if response["type"] == "browser" {
         return Some(Given::Consent(response["action"] == "accept"));
     }
+    if response["type"] == "terminal" {
+        let cells = |name: &str| u16::try_from(response["size"][name].as_u64()?).ok();
+        return Some(Given::Terminal {
+            data: response["data"].as_str()?.to_owned(),
+            binary: response["binary"] == true,
+            size: cells("cols").zip(cells("rows")),
+        });
+    }
     if response["type"] != "credentials" {
         return None;
     }
