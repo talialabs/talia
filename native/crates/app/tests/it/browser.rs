@@ -455,3 +455,64 @@ fn a_local_page_is_opened_seen_and_pressed() {
     drop(runtime);
     tokio.block_on(server.kill());
 }
+
+/// The server's browser as Ubuntu leaves it: found, and stopped by the sandbox when it starts.
+fn blocked_browser(home: &Home) {
+    let source = include_str!("../../../../../crates/talia-preview/src/chrome/mod.rs");
+    let version = source.split_once("pub const VERSION: &str = \"");
+    let version = version.and_then(|(_, rest)| rest.split_once('"'));
+    let (version, _) = version.expect("the version the server looks for");
+    let platform = match (std::env::consts::OS, std::env::consts::ARCH) {
+        ("linux", "x86_64") => "linux64",
+        ("linux", "aarch64") => "linux-arm64",
+        _ => "mac-arm64",
+    };
+    let folder = home.path().join("base/tools/chrome-headless-shell");
+    let folder = folder.join(platform).join(version);
+    std::fs::create_dir_all(&folder).expect("a folder");
+    let shell = folder.join("chrome-headless-shell");
+    crate::issues::script(
+        &shell,
+        "#!/bin/sh\necho 'No usable sandbox!' >&2\nexit 133\n",
+    );
+}
+
+#[test]
+fn a_blocked_browser_is_explained_over_the_empty_panel() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    blocked_browser(&home);
+    let (server, link) = tokio.block_on(async {
+        let server = Talia::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let host = host_with(Store::in_home(&home.path().join("home")), now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "a server with a browser", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some() && main.browser_supported())
+    });
+
+    settle(&mut runtime);
+    beside::new_tab(&mut runtime);
+    runtime.click("open:b");
+    until(&mut runtime, "what the host lacks", |runtime| {
+        runtime.find("browser-setup-copy").is_some()
+    });
+    // An address typed meanwhile leaves it on screen.
+    runtime.click("browser-address");
+    enter(&mut runtime, "localhost:1");
+    for _ in 0..20 {
+        runtime.frame(FRAME);
+    }
+    assert!(runtime.find("browser-setup-copy").is_some());
+    assert!(runtime.find("browser-again").is_some());
+    drop(server);
+}
