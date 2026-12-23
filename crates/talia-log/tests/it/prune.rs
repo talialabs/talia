@@ -402,14 +402,24 @@ async fn what_is_written_before_the_first_delete_keeps_what_it_needs() {
         application_event_version)
       VALUES ('borrower', 'thread', 'thread:a', 999, 'subagent.updated', '', 'server',
         '{\"prompt\":\"\",\"promptSequence\":1}', '{}', 2);";
-    for (written, stay) in [(borrower, vec![1, 121]), (UNREADABLE, (1..=121).collect())] {
+    // The thread goes on after it: the last event of each thread is looked at
+    // for what it borrows, whenever it was written.
+    let later = "INSERT INTO orchestration_events (event_id, aggregate_kind, stream_id,
+        stream_version, event_type, occurred_at, actor_kind, payload_json, metadata_json,
+        application_event_version)
+      VALUES ('later', 'thread', 'thread:a', 1000, 'message.updated', '', 'server', '{}',
+        '{}', 2);";
+    for (written, stay) in [
+        (borrower, vec![1, 121, 122]),
+        (UNREADABLE, (1..=122).collect()),
+    ] {
         let mut events = vec![holder()];
         events.extend((0..119).map(|_| plain()));
         let old = Old::new(events, vec![], None).await;
         // The boundary is the first thing a pass writes, before it reads.
         let sql = format!(
             "CREATE TRIGGER meanwhile AFTER INSERT ON orchestration_v2_projection_metadata
-            WHEN new.projection_name = 'event-log-pruned-through' BEGIN {written} END"
+            WHEN new.projection_name = 'event-log-pruned-through' BEGIN {written} {later} END"
         );
         execute(&old.store, &sql, vec![]).await;
         old.log.prune().await.unwrap();
