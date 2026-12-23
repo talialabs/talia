@@ -4,6 +4,7 @@ use rune::{El, TextEdit, Tx, col, icon, row, text};
 use rune_kit::{ButtonVariant, TextInput};
 use talia_native_client::starts::publish::{self, Published};
 
+use super::approval::middle;
 use super::over;
 use super::pull::button;
 use crate::app::starts::publish::{Dialog, Shown};
@@ -392,15 +393,17 @@ fn finished(look: &Look, done: &Published) -> Vec<El> {
 }
 
 /// The open dialog, over the window.
-pub(crate) fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
+pub(crate) fn dialog(app: &App, main: &Main, dark: bool, high: f32, layer: &mut Vec<El>) {
     let (Some(dialog), Some(shown)) = (&main.starts.publishing.dialog, main.publish_shown()) else {
         return;
     };
     let look = &app.look(dark);
-    let (title, rows) = match &dialog.done {
+    let (title, mut rows) = match &dialog.done {
         Some(done) => (done.title(), finished(look, done)),
         None => ("Publish repository", form(look, main, dialog, &shown)),
     };
+    // The last row is the buttons: they stay, and what is above them can scroll.
+    let buttons = rows.pop();
     let card = col()
         .key("publish-dialog")
         .role("dialog")
@@ -426,6 +429,7 @@ pub(crate) fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                 .child(icon(&icons::PUSH_CLOUD, 16.0).color(look.text))
                 .child(text(title).font(TITLE).color(look.text)),
         )
-        .children(rows);
+        .child(middle(look, "publish-body", high - 180.0).children(rows))
+        .children(buttons);
     layer.push(over("publish-scrim", card));
 }

@@ -90,9 +90,14 @@ fn scene(name: &str) -> Runtime<App> {
 
 /// A scene whose clock the test moves.
 fn scene_timed(name: &str, clock: fn() -> i64) -> Runtime<App> {
+    scene_in(name, SIZE, clock)
+}
+
+/// A scene in a window of a given size.
+fn scene_in(name: &str, size: (f32, f32), clock: fn() -> i64) -> Runtime<App> {
     let folder = std::env::temp_dir().join("talia-native-no-session-here");
     let host = host_with(Store::new(folder), clock);
-    let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
+    let mut runtime = host.headless_runtime(size, Env::new(false, 1.0));
     let (_, fill) = { scenes::ALL.iter() }
         .find(|(scene, _)| *scene == name)
         .expect("a scene");

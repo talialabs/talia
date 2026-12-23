@@ -17,6 +17,20 @@ pub(super) fn bar(look: &Look) -> ScrollBarStyle {
         .always_visible()
 }
 
+/// What is between a dialog's title and its buttons. In a window that is too low for all of
+/// it, it scrolls, and the buttons stay where they can be pressed.
+pub(super) fn middle(look: &Look, key: &str, high: f32) -> El {
+    col()
+        .key(key.to_owned())
+        .gap(12.0)
+        .min_w(0.0)
+        .max_h(high.max(140.0))
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        })
+        .scroll_bar_styled(bar(look))
+}
+
 fn command(look: &Look, one: &Command) -> El {
     let well = col()
         .key(format!("layout-command:{}", one.kind))
@@ -54,7 +68,7 @@ fn command(look: &Look, one: &Command) -> El {
 }
 
 /// The open question, over the window.
-pub(crate) fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
+pub(crate) fn dialog(app: &App, main: &Main, dark: bool, high: f32, layer: &mut Vec<El>) {
     let Some(question) = main.commands_question() else {
         return;
     };
@@ -110,14 +124,18 @@ pub(crate) fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                 .child(text(approval::TITLE).font(TITLE).color(look.text).wrap()),
         )
         .child(
-            col().key("layout-said").child(
-                text(approval::said(question.project))
-                    .font(SMALL)
-                    .color(look.muted)
-                    .wrap(),
+            middle(look, "layout-body", high - 200.0).children(
+                std::iter::once(
+                    col().key("layout-said").child(
+                        text(approval::said(question.project))
+                            .font(SMALL)
+                            .color(look.muted)
+                            .wrap(),
+                    ),
+                )
+                .chain(question.commands.iter().map(|one| command(look, one))),
             ),
         )
-        .children(question.commands.iter().map(|one| command(look, one)))
         .child(
             row()
                 .key("layout-buttons")

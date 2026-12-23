@@ -15,7 +15,7 @@ use crate::issues::scripted_gh;
 use crate::server::until;
 use crate::threads::{asked, on_a_real_server};
 use crate::window::actions;
-use crate::{enter, scene, settle};
+use crate::{enter, scene, scene_in, settle};
 
 fn git(folder: &Path, args: &[&str]) -> String {
     let done = Command::new("git")
@@ -629,7 +629,7 @@ fn a_folder_with_no_origin_is_published_once_and_says_what_came_of_it() {
     assert_eq!(again[1].1["protocol"], "https");
     // A lost answer is not a failure that is safe to try again.
     let lost = Refusal {
-        tag: talia_native_client::NOT_REACHED.to_owned(),
+        tag: NOT_REACHED.to_owned(),
         text: "The connection broke before the server answered.".to_owned(),
     };
     heard(&mut runtime, "sourceControl.publishRepository", Err(lost));
@@ -805,6 +805,28 @@ fn a_command_that_runs_past_its_box_says_so_outside_it() {
     let said = "17 lines. Scroll to read all of them.";
     let mut all = runtime.elements().into_iter();
     assert!(all.any(|one| one.accessible_name.as_deref() == Some(said)));
+}
+
+#[test]
+fn the_buttons_of_the_dialogs_stay_in_the_smallest_window() {
+    let long = "start-commands-long";
+    let dialogs = [
+        (long, ["layout-title", "layout-buttons"]),
+        ("start-publish", ["publish-head", "publish-buttons"]),
+    ];
+    for (name, keys) in dialogs {
+        let mut runtime = scene_in(name, (640.0, 420.0), || talia_native::scenes::NOW);
+        if name == "start-publish" {
+            press(&mut runtime, "publish-advanced");
+            press(&mut runtime, "publish-go");
+            let no = refused("The name is taken. Pick another one, or delete the old one first.");
+            heard(&mut runtime, "sourceControl.publishRepository", Err(no));
+        }
+        for key in keys {
+            let [_, y, _, h] = element(&runtime, key).expect(key).rect;
+            assert!(y >= 0.0 && y + h <= 420.0, "{key}: {y} + {h}");
+        }
+    }
 }
 
 #[test]
