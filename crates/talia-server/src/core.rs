@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use talia_app::{Feature, MethodKind, Registry, ServerOptions};
-use talia_contracts::METHODS;
+use talia_contracts::{ADDED_METHODS, METHODS};
 use talia_kernel::Env;
 use talia_store::Store;
 
@@ -23,7 +23,7 @@ impl Feature for Core {
         app.provides(Arc::clone(&self.options));
         app.provides(Arc::new(self.store.clone()));
         app.provides(Arc::new(self.env.clone()));
-        app.known_methods(METHODS.iter().map(|method| {
+        app.known_methods(METHODS.iter().chain(ADDED_METHODS).map(|method| {
             let kind = if method.stream {
                 MethodKind::Stream
             } else {
