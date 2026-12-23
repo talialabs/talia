@@ -125,6 +125,7 @@ pub mod quotes;
 pub mod read_aloud;
 pub mod recent;
 pub mod releases;
+pub mod rename;
 pub mod restore;
 pub mod restoring;
 pub mod resume;
@@ -246,6 +247,8 @@ pub struct App {
     pub looks: [Look; 2],
     /// The dark look while "Black chrome" has its place in [`Self::looks`].
     black: bool,
+    /// How often the looks were made anew.
+    restyles: u64,
     /// How glyphs are to be drawn, until the next poll tells the window: only a Mac has the choice.
     smoothing: Option<FontSmoothing>,
     /// The theme that is being made or changed; the app wears it meanwhile.
@@ -300,6 +303,7 @@ pub struct App {
     waker: Option<Waker>,
     /// The paired servers. Here and not in [`Main`]: it stays when another one is shown.
     pub machines: machines::State,
+    renaming: Option<rename::Renaming>,
     /// The servers side by side on the window.
     pub(crate) window: beside::Window,
     profile_deletions: Vec<browser_settings_profiles::Deletion>,
@@ -702,6 +706,7 @@ impl App {
             speaker: None,
             looks: Look::both(&store.device()).map(|look| look.with_icons(&icons)),
             black: false,
+            restyles: 0,
             smoothing: None,
             icons,
             theme_editor: None,
@@ -729,6 +734,7 @@ impl App {
             keeper: None,
             waker: None,
             machines: machines::State::default(),
+            renaming: None,
             window: beside::Window::default(),
             profile_deletions: Vec::new(),
             notices: alerts::Device::default(),
@@ -770,6 +776,10 @@ impl App {
         if self.black {
             looks[1] = Look::chrome(device).with_icons(&self.icons);
         }
+        self.restyles += 1;
+        for look in &mut looks {
+            look.stamp = self.restyles;
+        }
         self.looks = looks;
         self.smoothing = smoothing(device);
     }
@@ -792,6 +802,12 @@ impl App {
     }
 
     #[must_use]
+    /// A switch of this device, also while no server is connected.
+    pub(crate) fn device_on(&self, key: &str) -> bool {
+        self.main()
+            .map_or_else(|| self.store.device().on(key), |main| main.device().on(key))
+    }
+
     pub fn main(&self) -> Option<&Main> {
         let drawn = { self.window.drawing() }.and_then(|at| self.machines.at(at));
         drawn.map_or_else(|| self.front_main(), |(_, main)| Some(main))
@@ -1267,6 +1283,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         asked
     });
     changed |= app.take_pairing();
+    changed |= app.tend_linked(tx);
     let (again, told) = app.releases_tick(app.time());
     changed |= told;
     changed |= app.updater_tick(tx);
@@ -1286,6 +1303,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.tend_server_themes();
     changed |= app.relay_handoff_links();
     changed |= app.relay_adoptions();
+    changed |= app.relay_sought(tx);
     changed |= app.settle_profile_deletions();
     changed |= app.relay_thread_files();
     changed |= app.tend_welcome();

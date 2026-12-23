@@ -164,6 +164,7 @@ fn line(look: &Look, key: String, name: String, on: bool) -> El {
         .key(key)
         .role("option")
         .focusable(true)
+        .preserve_focus_on_press(true)
         .label(name)
         .a11y_selected(on)
         .px(10.0)
