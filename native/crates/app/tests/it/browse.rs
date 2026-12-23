@@ -5,16 +5,16 @@ use std::cell::Cell;
 use rune::clipboard;
 use rune::{Env, Key, KeyEvent, Mods, QuitKeyEvent, Runtime};
 use serde_json::{Value, json};
-use talia_native::app::App;
 use talia_native::app::conversation::Opened;
 use talia_native::app::right::Surface;
+use talia_native::app::{App, Main};
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::{Action, Event, Store};
 use talia_native_testing::{Home, Server};
 
 use crate::server::{now, until};
 use crate::window::{actions, main_of};
-use crate::{FRAME, enter, settle};
+use crate::{FRAME, beside, enter, settle};
 
 thread_local! {
     /// How long after the scene's noon it is.
@@ -146,10 +146,9 @@ fn a_folder_is_read_when_it_is_opened_and_a_file_opens_from_the_tree() {
     click(&mut runtime, "src/signal/horn.rs");
     assert_eq!(open_file(&runtime).as_deref(), Some("src/signal/horn.rs"));
     let main = main_of(&runtime);
-    assert!(main.is_preview("file:src/signal/horn.rs"));
+    assert!(main.is_preview(main.held().expect("a file's tab")));
     // The tree's own tab goes.
-    let tabs = main.panel_tabs().expect("a panel").0;
-    assert!(!tabs.contains(&Surface::Files), "{tabs:?}");
+    assert_eq!(beside::tabs(&runtime), ["file:src/signal/horn.rs"]);
     assert_eq!(asked(&runtime, "projects.readFile").len(), 1);
     // The next file opened from the tree takes the tab.
     runtime.update(|app, _| {
@@ -158,8 +157,7 @@ fn a_folder_is_read_when_it_is_opened_and_a_file_opens_from_the_tree() {
             .open_project_file("src/lamp.rs", None, true);
     });
     settle(&mut runtime);
-    let tabs = main_of(&runtime).panel_tabs().expect("a panel").0;
-    assert_eq!(tabs, [Surface::File("src/lamp.rs".into())]);
+    assert_eq!(beside::tabs(&runtime), ["file:src/lamp.rs"]);
     // Too narrow for both: the tree comes in place of the file.
     assert!(runtime.find("src/lamp.rs").is_none());
     click(&mut runtime, "file-back");
@@ -610,7 +608,7 @@ fn a_comment_on_a_files_lines_goes_into_the_message_and_stays_with_its_lines() {
     assert!(shows(&runtime, "L2 to L3"), "{:?}", labels(&runtime));
     enter_slowly(&mut runtime, "Why twice?");
     click(&mut runtime, "comment-done");
-    let draft = |runtime: &Runtime<App>| main_of(runtime).draft_words();
+    let draft = |runtime: &Runtime<App>| beside::talk(runtime, Main::draft_words);
     assert!(draft(&runtime).contains("[lamp.rs L2 to L3](t3-context://v1/review-comment/"));
     assert!(shows(&runtime, "Why twice?"));
     // The diff's tray does not count it.

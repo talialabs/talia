@@ -176,12 +176,13 @@ impl Main {
             return;
         }
         let target = badge.target;
-        self.open_surface(Surface::PullRequest {
+        let surface = Surface::PullRequest {
             project: None,
             host: target.host,
             repository: target.repository,
             number: target.number,
-        });
+        };
+        self.open_surface_of(thread, &surface, None);
     }
 
     /// A press on the issues of a row: the thread, with the list of all that is linked to it beside
@@ -200,6 +201,6 @@ impl Main {
             return;
         };
         self.open_thread(thread);
-        self.open_surface(Surface::Terminal(first));
+        self.open_surface_of(thread, &Surface::Terminal(first), None);
     }
 }

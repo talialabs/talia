@@ -204,7 +204,7 @@ impl Main {
             at: menu.at,
             selected: menu.selected.is_some(),
             // A queued message that is edited carries the records it was sent with.
-            chat: self.with_pane(self.panel_pane(), |main| main.editing_queued().is_none())
+            chat: self.with_pane(self.talk_pane(), |main| main.editing_queued().is_none())
                 == Some(true),
             paste: term.opened,
         })

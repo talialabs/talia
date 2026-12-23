@@ -296,8 +296,8 @@ fn an_agents_server_is_opened_and_stopped_from_the_card() {
                     if main.browser_tab(tab).is_some_and(|tab| tab.url.contains(&port.to_string())))
             })
         });
-        // The panel takes the card's place.
-        runtime.update(|app, _| app.main_mut().expect("a screen").toggle_panel());
+        // Side by side with something there is no card.
+        crate::beside::toggle(&mut runtime);
         until(&mut runtime, "the card again", found);
     }
     runtime.click(&format!("{key}/stop-server"));

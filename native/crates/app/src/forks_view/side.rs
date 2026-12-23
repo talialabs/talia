@@ -1,4 +1,4 @@
-//! Side chats: the card's list of those the open thread has, and one of them in the right panel
+//! Side chats: the card's list of those the open thread has, and one of them in a tab
 //! with its own field (`SideThreadPane`), which also shows a subagent.
 
 use rune::{Color, El, GrowthSpec, Icon, ScrollSpec, Shadow, Tx, col, el, icon, memo, row, text};
@@ -151,7 +151,7 @@ const THREAD: Words = Words {
     above: Above::Nothing,
 };
 
-/// The panel's tab of the side chat or subagent `thread`.
+/// The tab of the side chat or subagent `thread`.
 pub fn pane(app: &App, main: &Main, dark: bool, thread: &str) -> El {
     let words = if main.side_is_agent(thread) {
         &SUBAGENT
@@ -262,7 +262,7 @@ fn question(look: &Look, main: &Main, thread: &str) -> Option<El> {
     Some(line.child(asked).child(keep).child(delete))
 }
 
-/// What can be done with the side chat as a whole, at the end of the panel's row of tabs.
+/// What can be done with the side chat as a whole, at the end of its pane's row of tabs.
 pub fn actions(look: &Look, main: &Main, thread: &str) -> El {
     let going = main.side_deleting(thread);
     let can = !going && main.side_written(thread);

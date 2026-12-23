@@ -12,6 +12,7 @@ mod alerts;
 mod appearance;
 mod archive;
 mod background;
+mod beside;
 mod browse;
 mod browser;
 mod browser_draw;

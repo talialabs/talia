@@ -11,17 +11,18 @@ use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
 /// The width of the column of remote switches.
 const REMOTE: f32 = 52.0;
 
-fn edit(app: &mut App) -> &mut TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => &mut main.changes.base_search,
-        Screen::Pairing(_) => &mut app.nowhere,
-    }
+fn edit<'a>(app: &'a mut App, thread: &str) -> &'a mut TextEdit {
+    let field = match &mut app.screen {
+        Screen::Main(main) => main.changes.base_search_of(thread),
+        Screen::Pairing(_) => None,
+    };
+    field.unwrap_or(&mut app.nowhere)
 }
 
 /// Escape closes the list; the field would only give up the keyboard.
 fn escape(app: &mut App, event: &KeyEvent, _: &mut Tx) -> bool {
-    let menu = app.main_mut().map(|main| &mut main.changes.menu);
-    event.key == Key::Escape && menu.and_then(Option::take).is_some()
+    let main = app.main_mut().filter(|_| event.key == Key::Escape);
+    main.is_some_and(|main| main.diff_mut().menu.take().is_some())
 }
 
 fn typed(app: &mut App, _: &mut Tx) {
@@ -108,7 +109,8 @@ fn remote(look: &Look, choice: &Choice, chosen: Option<&str>) -> El {
 
 /// The rows of the list, under its search field.
 pub fn rows(look: &Look, main: &Main) -> Vec<El> {
-    let field = TextInput::new(&main.changes.base_search)
+    let thread = main.thread_id().unwrap_or_default().to_owned();
+    let field = TextInput::new(&main.diff().base_search)
         .label("Search refs")
         .placeholder("Search refs...")
         .width(None)
@@ -116,7 +118,7 @@ pub fn rows(look: &Look, main: &Main) -> Vec<El> {
         .text_style(SMALL)
         .leading_icon(&icons::SEARCH)
         .leading_icon_size(14.0)
-        .on_edit(edit)
+        .on_edit(move |app: &mut App| edit(app, &thread))
         .on_input_selection(typed)
         .build(&look.kit)
         .key("base-search")
@@ -124,7 +126,7 @@ pub fn rows(look: &Look, main: &Main) -> Vec<El> {
         .radius(7.0);
     let mut rows = vec![field];
     let chosen = main.chosen_diff_base();
-    if main.changes.base_search.text.trim().is_empty() {
+    if main.diff().base_search.text.trim().is_empty() {
         rows.push(line(
             look,
             "base-auto".to_owned(),

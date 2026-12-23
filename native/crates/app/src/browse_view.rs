@@ -29,7 +29,7 @@ const SEARCH_FIELD: &str = "content-search-input";
 
 const ROW: f32 = 26.0;
 const INDENT: f32 = 12.0;
-/// The panel width from which the tree stands beside the open file
+/// The width of a pane from which the tree stands beside the open file
 /// (`FILE_EXPLORER_SIDE_WIDTH_PX`).
 const SIDE: f32 = 760.0;
 /// How wide the tree beside a file is.
@@ -39,14 +39,12 @@ const PICKER_ROW: f32 = 32.0;
 const PICKER_PATH: f32 = 252.0;
 const HIT_ROW: f32 = 28.0;
 
-fn filter_edit(app: &mut App) -> &mut TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => match main.tree_mut() {
-            Some(tree) => &mut tree.filter,
-            None => &mut app.nowhere,
-        },
-        Screen::Pairing(_) => &mut app.nowhere,
-    }
+fn filter_edit<'a>(app: &'a mut App, folder: &str) -> &'a mut TextEdit {
+    let filter = match &mut app.screen {
+        Screen::Main(main) => main.tree_filter_of(folder),
+        Screen::Pairing(_) => None,
+    };
+    filter.unwrap_or(&mut app.nowhere)
 }
 
 fn filtered(app: &mut App, tx: &mut Tx) {
@@ -100,7 +98,8 @@ fn button(look: &Look, key: &'static str, label: &'static str, sign: &'static Ic
 }
 
 /// The field, "Expand all folders" and "Refresh files".
-fn subheader(look: &Look, tree: &Tree, project: &str) -> El {
+fn subheader(look: &Look, main: &Main, tree: &Tree, project: &str) -> El {
+    let folder = main.project_folder().unwrap_or_default();
     let field = TextInput::new(&tree.filter)
         .label(format!("Search {project} files"))
         .placeholder("Search files")
@@ -110,7 +109,7 @@ fn subheader(look: &Look, tree: &Tree, project: &str) -> El {
         .leading_icon(&icons::SEARCH)
         .leading_icon_size(14.0)
         .on_change(filtered)
-        .on_edit(filter_edit)
+        .on_edit(move |app: &mut App| filter_edit(app, &folder))
         .build(&look.kit)
         .key(FILTER)
         .radius(7.0)
@@ -263,7 +262,6 @@ fn line(look: &Look, tree: &Tree, rows: &Rows, one: &Line) -> El {
         .on_double_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.open_project_file(&kept, None, false);
-                main.keep_surface(&Surface::File(kept.clone()).id());
             }
         })
         // Where a folder has its chevron.
@@ -287,7 +285,7 @@ fn tree(app: &App, main: &Main, dark: bool) -> El {
     };
     let lines = tree.lines();
     let instead = tree.instead(&lines);
-    let head = subheader(look, tree, &project);
+    let head = subheader(look, main, tree, &project);
     let error = tree.error().filter(|_| instead.is_none()).map(|why| {
         el().key("files-error")
             .role("button")
@@ -392,14 +390,12 @@ fn list(main: &Main, dark: bool, lines: Rc<[Line]>, project: &str) -> El {
                     .into()
             },
             move |app: &App, index| {
-                let (Some(main), Some(one)) = (app.main(), rows.lines.get(index)) else {
-                    return el();
-                };
-                match main.tree() {
-                    // It is built when it is scrolled to, so the walk over the pane misses it.
-                    Some(tree) => pane_view::own(pane, line(app.look(dark), tree, &rows, one)),
-                    None => el(),
-                }
+                pane_view::later(app, pane, |main| {
+                    match main.tree().zip(rows.lines.get(index)) {
+                        Some((tree, one)) => line(app.look(dark), tree, &rows, one),
+                        None => el(),
+                    }
+                })
             },
         );
     col()
@@ -417,13 +413,13 @@ pub fn panel(app: &App, main: &Main, dark: bool) -> El {
     col().grow(1.0).min_h(0.0).child(tree(app, main, dark))
 }
 
-/// The buttons of an open file's header. `stacked`: the panel has no room for the tree beside the
+/// The buttons of an open file's header. `stacked`: the pane has no room for the tree beside the
 /// file.
 pub fn file_buttons(app: &App, main: &Main, path: &str, dark: bool, stacked: bool) -> Vec<El> {
     let look = app.look(dark);
     let mut buttons = Vec::new();
     if stacked {
-        let browsing = main.browse.browsing.as_deref() == Some(path);
+        let browsing = main.browsing.as_deref() == Some(path);
         let (words, sign) = if browsing {
             ("Back to file", &icons::FORWARD)
         } else {
@@ -433,7 +429,7 @@ pub fn file_buttons(app: &App, main: &Main, path: &str, dark: bool, stacked: boo
         buttons.push(
             button(look, "file-back", words, sign).on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
-                    main.browse.browsing = (!browsing).then(|| path.clone());
+                    main.browsing = (!browsing).then(|| path.clone());
                     main.load_tree_now();
                 }
             }),
@@ -470,7 +466,7 @@ pub fn file_buttons(app: &App, main: &Main, path: &str, dark: bool, stacked: boo
                 .child(icon(&icons::EXTERNAL, 14.0).color(look.muted)),
         );
     }
-    if !(stacked && main.browse.browsing.as_deref() == Some(path)) {
+    if !(stacked && main.browsing.as_deref() == Some(path)) {
         buttons.extend(file::buttons(app, main, path, dark));
     }
     if !stacked {
@@ -502,7 +498,7 @@ pub fn file_buttons(app: &App, main: &Main, path: &str, dark: bool, stacked: boo
 pub fn file_tab(app: &App, main: &Main, dark: bool, path: &str, wide: f32) -> El {
     let look = app.look(dark);
     let stacked = wide < SIDE;
-    if stacked && main.browse.browsing.as_deref() == Some(path) {
+    if stacked && main.browsing.as_deref() == Some(path) {
         let head = row()
             .key("file-head")
             .h(36.0)
@@ -524,31 +520,27 @@ pub fn file_tab(app: &App, main: &Main, dark: bool, path: &str, wide: f32) -> El
             .child(head)
             .child(tree(app, main, dark));
     }
-    let file = file_view::view(look, app, path, dark, stacked);
+    let file = file_view::view(look, app, main, path, dark, stacked);
+    // Named alike wherever it stands: what scrolls to a line in it goes by the names.
+    let file = col()
+        .key("file-preview")
+        .grow(1.0)
+        .min_w(0.0)
+        .min_h(0.0)
+        .child(file);
     if stacked || main.browse.explorer_hidden {
         return file;
     }
-    row()
-        .grow(1.0)
-        .min_h(0.0)
-        .child(
-            col()
-                .key("file-preview")
-                .grow(1.0)
-                .min_w(0.0)
-                .min_h(0.0)
-                .child(file),
-        )
-        .child(
-            col()
-                .key("file-explorer-pane")
-                .role("complementary")
-                .label("File explorer")
-                .w(BESIDE)
-                .min_h(0.0)
-                .border_sides([0.0, 0.0, 0.0, 1.0], look.line)
-                .child(tree(app, main, dark)),
-        )
+    row().grow(1.0).min_h(0.0).child(file).child(
+        col()
+            .key("file-explorer-pane")
+            .role("complementary")
+            .label("File explorer")
+            .w(BESIDE)
+            .min_h(0.0)
+            .border_sides([0.0, 0.0, 0.0, 1.0], look.line)
+            .child(tree(app, main, dark)),
+    )
 }
 
 /// What an entry of a menu does.
@@ -587,7 +579,6 @@ pub fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             "Open in new tab",
             on(|main, path, _| {
                 main.open_project_file(path, None, false);
-                main.keep_surface(&Surface::File(path.to_owned()).id());
             }),
         ));
     }

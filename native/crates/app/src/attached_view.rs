@@ -1,4 +1,4 @@
-//! The right panel's tab of a file that came with a message.
+//! The tab of a file that came with a message.
 
 use std::sync::Arc;
 

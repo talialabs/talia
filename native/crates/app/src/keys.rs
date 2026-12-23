@@ -4,7 +4,7 @@
 use rune::{Key, KeyEvent, Tx};
 
 use crate::app::{App, Main, shortcuts};
-use crate::{ask, composer, dictation_view, git_actions, right_panel, tabs_view, workflows_view};
+use crate::{ask, composer, dictation_view, git_actions, surfaces, tabs_view, workflows_view};
 
 /// The one character of a key, in lower case. A keyboard gives a letter typed with ⌘ or Ctrl as a
 /// command and any other as text, so whatever matches a shortcut asks here.
@@ -44,7 +44,7 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     }
     workflows_view::keys::key(app, event, tx)
         || ask::key(app, event, tx)
-        || right_panel::key(app, event, tx)
+        || surfaces::key(app, event, tx)
         || git_actions::key(app, event)
         || dictation_view::key(app, event, tx)
         || tabs_view::key(app, event, tx)

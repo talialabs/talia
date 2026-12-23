@@ -316,7 +316,11 @@ fn the_card_names_the_pull_request_and_its_page_shows_what_was_read() {
         assert!(says(&runtime, words), "no {words}");
     }
     // The page is there again without asking twice.
-    let before = actions(&runtime).len();
+    let reads = |runtime: &Runtime<App>| {
+        let read = |one: &&Action| matches!(one, Action::Call { call, .. } if call.method.starts_with("pullRequests."));
+        actions(runtime).iter().filter(read).count()
+    };
+    let before = reads(&runtime);
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
         main.close_surface("pull-request:keeper/lighthouse#12");
@@ -326,7 +330,7 @@ fn the_card_names_the_pull_request_and_its_page_shows_what_was_read() {
     assert!(says(&runtime, "#12: Start the fog signal at once"));
     click(&mut runtime, "thread-pull");
     assert!(runtime.find("pull-checks").is_some());
-    assert_eq!(actions(&runtime).len(), before);
+    assert_eq!(reads(&runtime), before);
 }
 
 thread_local! {

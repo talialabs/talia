@@ -37,8 +37,8 @@ use crate::app::ways::Then;
 use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::{
-    browse_view, composer, model_picker_view, navigate_view, palette_view, quotes_view,
-    right_panel, tabs_view, terminal_view,
+    browse_view, composer, model_picker_view, navigate_view, palette_view, pane_view, quotes_view,
+    surfaces, tabs_view, terminal_view,
 };
 
 #[derive(Default)]
@@ -185,8 +185,8 @@ const DONE: &[(&str, Reach, Run)] = &[
     ("composer.workspace", Reach::Thread, |main, _| {
         commands::workspace_menu(main)
     }),
-    ("diff.toggle", Reach::Thread, |main, _| {
-        right_panel::toggle_diff(main);
+    ("diff.toggle", Reach::Thread, |main, tx| {
+        surfaces::toggle_diff(main, tx);
         true
     }),
     ("git.commitPush", Reach::Thread, |main, _| {
@@ -240,9 +240,7 @@ const DONE: &[(&str, Reach, Run)] = &[
         browse_view::toggle_picker(main, tx);
         true
     }),
-    ("preview.toggle", Reach::Thread, |main, _| {
-        commands::toggle_preview(main)
-    }),
+    ("preview.toggle", Reach::Thread, surfaces::toggle_preview),
     // The preview's, while the page or its address has the keyboard. The web app has no find bar
     // for a page the server draws.
     ("preview.find", Reach::Thread, |main, _| {
@@ -255,7 +253,7 @@ const DONE: &[(&str, Reach, Run)] = &[
     ("preview.focusUrl", Reach::Thread, |main, tx| {
         let there = matches!(main.surface(), Some(Surface::Browser(_)));
         if there {
-            tx.focus(ADDRESS, true);
+            pane_view::focus(main, tx, ADDRESS);
         }
         there
     }),
@@ -288,11 +286,13 @@ const DONE: &[(&str, Reach, Run)] = &[
         Reach::List,
         commands::copy_pull_number,
     ),
-    ("pullRequests.toggle", Reach::Thread, |main, _| {
-        commands::toggle_linked_pulls(main)
-    }),
+    (
+        "pullRequests.toggle",
+        Reach::Thread,
+        surfaces::toggle_linked,
+    ),
     ("rightPanel.toggle", Reach::Thread, |main, tx| {
-        right_panel::toggle(main, tx);
+        surfaces::toggle(main, tx);
         true
     }),
     ("sidebar.toggle", Reach::Everywhere, |main, _| {
@@ -438,7 +438,7 @@ pub const WAITING: &[&str] = &[
     "layout.moveWorkspaceUp",
     "layout.overview",
     "layout.shortcutSheet",
-    // The right panel cannot be maximized, and a terminal cannot be split.
+    // A pane beside the thread cannot be maximized, and a terminal cannot be split.
     "rightPanel.toggleMaximized",
     "terminal.split",
     "terminal.splitVertical",
@@ -446,6 +446,14 @@ pub const WAITING: &[&str] = &[
     "theme.select",
     "themeEditor.toggle",
 ];
+
+/// The commands of what a pane shows instead of a conversation.
+fn of_surface(name: &str) -> bool {
+    name.starts_with("terminal.")
+        || name == "chat.find"
+        || name == "rightPanel.close"
+        || name.starts_with("preview.") && name != "preview.toggle"
+}
 
 fn new_thread(main: &mut Main, tx: &mut Tx) -> bool {
     main.new_thread();
@@ -799,9 +807,9 @@ impl Main {
                 }
                 open
             }
-            // In a terminal's pane they are for its thread's conversation, but for its own.
-            _ if matches!(reach, Reach::Thread) && !name.starts_with("terminal.") => {
-                let pane = self.panel_pane();
+            // In the pane of a surface they are for its thread's conversation, but for its own.
+            _ if matches!(reach, Reach::Thread) && !of_surface(name) => {
+                let pane = self.talk_pane();
                 self.in_pane(pane, |main| run(main, tx)) == Some(true)
             }
             _ => run(self, tx),

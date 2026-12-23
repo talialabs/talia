@@ -90,7 +90,7 @@ impl Main {
 
     /// The thread and file whose page the pane is to draw now.
     fn page_wanted(&self) -> Option<(String, String)> {
-        if self.aside || !self.is_front() {
+        if self.aside {
             return None;
         }
         let Some(Surface::File(path)) = self.surface() else {
@@ -231,7 +231,7 @@ impl Main {
 
     /// When the first page's address is near its end. One that is there already is drawn anew.
     pub(super) fn pages_due(&mut self, now: Millis) -> Option<Millis> {
-        let renews = self.of_panes(|main| main.page.preview.as_ref()?.renew);
+        let renews = self.of_all_panes(|main| main.page.preview.as_ref()?.renew);
         let first = renews.into_iter().flatten().min()?;
         if first > now {
             return Some(first);
@@ -292,7 +292,7 @@ impl Main {
 
     /// The screen is put aside: its pages are closed. None is drawn until it is back.
     pub(in crate::app) fn leave_file_pages(&mut self) {
-        self.each_pane(|main| main.page.preview = None);
+        self.every_pane(|main| main.page.preview = None);
         self.close_loose_file_pages();
     }
 
@@ -305,7 +305,7 @@ impl Main {
         if self.file_tools.pages.open.is_empty() {
             return;
         }
-        let drawn = self.of_panes(|main| match &main.page.preview {
+        let drawn = self.of_all_panes(|main| match &main.page.preview {
             Some(Preview {
                 at: At::Tab(tab), ..
             }) => Some(tab.clone()),

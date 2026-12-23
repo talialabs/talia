@@ -460,6 +460,7 @@ pub(super) fn poll(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
     let Some(main) = app.main_mut() else {
         return false;
     };
+    main.pass_notices_on();
     main.notices.undos.speak(tx);
     let mut changed = main.tick_notices(now);
     changed |= main.expire_undos(now);

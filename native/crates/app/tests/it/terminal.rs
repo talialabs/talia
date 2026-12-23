@@ -571,28 +571,52 @@ fn what_scrolled_away_comes_back_and_is_selected_copied_and_pasted() {
     assert_eq!(first_line(&runtime), end);
 }
 
-/// Chosen in the panel's list, it opens below the thread and has the keyboard.
+/// Chosen in a new tab, it takes that one's place and has the keyboard.
 #[test]
-fn a_terminal_from_the_panel_s_list_has_the_keyboard() {
+fn a_terminal_from_a_new_tab_has_the_keyboard() {
     let mut runtime = scene("light");
-    runtime.update(|app, _| {
-        let main = app.main_mut().expect("main");
-        main.open_surface(Surface::Diff);
-        main.right.adding = true;
-    });
-    settle(&mut runtime);
-    runtime.click("open:terminal:");
+    crate::beside::new_tab(&mut runtime);
+    runtime.click("open:t");
     settle(&mut runtime);
     let main = runtime.state.main().expect("main");
     let shown: Vec<_> = { main.panes().into_iter() }
         .map(|pane| main.with_pane(pane, |main| main.held_terminal().map(str::to_owned)))
         .collect();
-    assert_eq!(main.panes().len(), 2, "{shown:?}");
+    assert_eq!(main.panes().len(), 1, "{shown:?}");
     assert!(main.held_terminal().is_some(), "{shown:?}");
     key(&mut runtime, Key::Text("a".to_owned()), Mods::default());
     answer(&mut runtime);
     key(&mut runtime, Key::Text("b".to_owned()), Mods::default());
     assert!(typed(&runtime).ends_with('b'), "{:?}", typed(&runtime));
+}
+
+/// A new tab from a surface that shares its thread's pane opens as much as one from the thread.
+#[test]
+fn a_new_tab_from_a_terminal_opens_things_for_its_thread() {
+    let mut runtime = scene("light");
+    crate::beside::new_tab(&mut runtime);
+    let offered = |runtime: &Runtime<App>| -> Vec<char> {
+        let letters = 'a'..='z';
+        letters
+            .filter(|letter| runtime.find(&format!("open:{letter}")).is_some())
+            .collect()
+    };
+    let from_thread = offered(&runtime);
+    assert!(from_thread.contains(&'t'), "{from_thread:?}");
+    runtime.click("open:t");
+    settle(&mut runtime);
+    // The key is the shell's while the terminal has the keyboard.
+    runtime.click("new-tab");
+    settle(&mut runtime);
+    assert_eq!(offered(&runtime), from_thread);
+    runtime.click("open:t");
+    settle(&mut runtime);
+    let main = runtime.state.main().expect("main");
+    assert!(
+        main.held_terminal()
+            .is_some_and(|it| it.starts_with("term-2"))
+    );
+    assert_eq!(main.panes().len(), 1);
 }
 
 #[test]
@@ -650,6 +674,14 @@ struct Real {
     id: String,
 }
 
+/// The diff opens beside the thread, and the keyboard stays with the terminal.
+fn diff_beside(runtime: &mut Runtime<App>) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.add_surface("one", &Surface::Diff);
+    });
+}
+
 fn shown_surface(runtime: &Runtime<App>) -> Option<String> {
     runtime.state.main()?.held_terminal().map(str::to_owned)
 }
@@ -677,16 +709,10 @@ impl Real {
             main.is_some_and(|main| main.thread().is_some())
         });
 
-        // The panel's list opens a terminal, which has the keyboard at once.
-        runtime.update(|app, _| {
-            let main = app.main_mut().expect("main");
-            main.open_surface(Surface::Diff);
-            main.right.adding = true;
-        });
-        until(&mut runtime, "the list", |runtime| {
-            runtime.find("open:terminal:").is_some()
-        });
-        runtime.click("open:terminal:");
+        // A new tab opens a terminal, which has the keyboard at once.
+        crate::settle(&mut runtime);
+        crate::beside::new_tab(&mut runtime);
+        runtime.click("open:t");
         // A press arranges the tabs; what a pane shows follows at the next look.
         until(&mut runtime, "a terminal's tab", |runtime| {
             shown_surface(runtime).is_some()
@@ -768,7 +794,7 @@ fn a_shell_of_the_server_is_typed_into_resized_interrupted_and_closed() {
         main.terminal_select_all(&id);
         assert!(main.terminal_add_to_chat(&id));
         // The menu goes to the conversation, too.
-        main.focus_pane(main.panel_pane());
+        main.focus_pane(main.talk_pane());
         main.send(tx);
     });
     until(
@@ -793,6 +819,9 @@ fn a_shell_of_the_server_is_typed_into_resized_interrupted_and_closed() {
             })
         },
     );
+    let tab = tab(&real.runtime, &real.id);
+    real.runtime.click(&tab);
+    settle(&mut real.runtime);
     real.runtime.click(&format!("screen:{}", real.id));
 
     // Ctrl+C ends what runs.
@@ -808,7 +837,7 @@ fn a_shell_of_the_server_is_typed_into_resized_interrupted_and_closed() {
     });
     real.run("echo back-$((1+1))", "back-2");
 
-    // The shell knows the size of what is drawn, also after the panel beside it is dragged.
+    // The shell knows the size of what is drawn, also after something opens beside it.
     let told = |real: &mut Real, mark: &str| {
         let main = real.runtime.state.main().expect("main");
         let size = main.terminal(&real.id).expect("a terminal").screen.size;
@@ -816,13 +845,18 @@ fn a_shell_of_the_server_is_typed_into_resized_interrupted_and_closed() {
         real.run(&format!("echo {mark} $(stty size)"), &said);
         size.cols
     };
-    let narrow = told(&mut real, "first");
-    real.runtime
-        .update(|app, _| app.main_mut().expect("main").resize_panel(0.2));
-    real.runtime.frame(FRAME);
-    real.runtime.frame(FRAME);
-    let wide = told(&mut real, "second");
-    assert!(wide > narrow, "{wide} after {narrow}");
+    let wide = told(&mut real, "first");
+    // The thread is behind the terminal's tab, so the diff opens next to that.
+    real.runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        let terminal = main.pane();
+        main.open_surface(Surface::Diff);
+        main.focus_pane(terminal);
+    });
+    settle(&mut real.runtime);
+    real.runtime.click(&format!("screen:{}", real.id));
+    let narrow = told(&mut real, "second");
+    assert!(wide > narrow, "{narrow} after {wide}");
 
     // Closing asks, and ends the shell.
     let id = real.id.clone();
@@ -899,9 +933,8 @@ fn a_terminal_is_still_there_after_the_server_was_away() {
     let server = real.server.take().expect("a server");
     let port = server.port();
     real.tokio.block_on(server.kill());
-    // Wider while nobody is there.
-    real.runtime
-        .update(|app, _| app.main_mut().expect("main").resize_panel(0.2));
+    // Narrower while nobody is there.
+    diff_beside(&mut real.runtime);
     for _ in 0..100 {
         real.runtime.frame(FRAME);
         std::thread::sleep(Duration::from_millis(5));

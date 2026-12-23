@@ -9,6 +9,7 @@ use talia_native_client::changes::tree::Line;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
+use crate::pane_view;
 
 const NARROWEST: f32 = 160.0;
 const WIDEST: f32 = 560.0;
@@ -134,7 +135,7 @@ fn line(look: &Look, main: &Main, line: &Line) -> El {
             .child(icon(&icons::FOLDER, 14.0).color(look.muted))
             .child(name);
     };
-    let picked = main.changes.picked.as_deref() == Some(&line.path);
+    let picked = main.diff().picked.as_deref() == Some(&line.path);
     let (mark, ink) = letter(look, file.entry.change_type.as_deref());
     let shown = shown
         .a11y_selected(picked)
@@ -162,6 +163,7 @@ pub fn view(app: &App, main: &Main, dark: bool, wide: f32) -> [El; 2] {
     let head = head(look, main, &lines);
     let keys = Rc::clone(&lines);
     let wanted = width(main, wide);
+    let pane = main.pane();
     let list = col()
         .role("tree")
         .label("Changed files")
@@ -176,10 +178,10 @@ pub fn view(app: &App, main: &Main, dark: bool, wide: f32) -> [El; 2] {
                 path.unwrap_or_default().into()
             },
             move |app: &App, index| {
-                let (Some(main), Some(one)) = (app.main(), lines.get(index)) else {
-                    return el();
-                };
-                line(app.look(dark), main, one)
+                pane_view::later(app, pane, |main| {
+                    let one = lines.get(index);
+                    one.map_or_else(el, |one| line(app.look(dark), main, one))
+                })
             },
         );
     let column = col()

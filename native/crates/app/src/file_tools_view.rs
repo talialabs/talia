@@ -9,6 +9,7 @@ use talia_native_client::file_tools::text::for_editor;
 use talia_native_client::file_tools::{self, Form, markdown};
 
 use crate::app::browse::file::Find;
+use crate::app::companions::Held;
 use crate::app::conversation::Opened;
 use crate::app::file_tools::{Disk, Editing, MAX_ZOOM, MIN_ZOOM, Picture, Shown, Unsaved, Zoomed};
 use crate::app::notices::Notice;
@@ -16,7 +17,7 @@ use crate::app::right::Surface;
 use crate::app::{App, Main, Parting};
 use crate::diff_stat::grouped;
 use crate::look::{Look, SMALL, TINY, TITLE};
-use crate::{code_blocks_view, diff_comments, icons, keys};
+use crate::{code_blocks_view, diff_comments, icons, keys, pane_view};
 
 mod page;
 mod table;
@@ -24,7 +25,9 @@ mod table;
 /// The room a picture is fitted into.
 const AREA: &str = "picture-area";
 /// What scrolls the editor.
-pub const SCROLL: &str = "file-editor";
+const SCROLL: &str = "file-editor";
+/// Where that is in its pane.
+pub const SCROLL_PATH: &str = "panel/file-preview/edited/file-editor";
 /// The letters of a line of a difference that are drawn.
 const DRAWN: usize = 2_000;
 
@@ -144,11 +147,13 @@ pub fn body(app: &App, main: &Main, path: &str, dark: bool) -> Option<El> {
 }
 
 /// A mark on the tab of a file that has something not written yet.
-pub fn mark(look: &Look, main: &Main, surface: &Surface) -> Option<El> {
-    let Surface::File(path) = surface else {
+pub fn mark(look: &Look, main: &Main, held: &Held) -> Option<El> {
+    let Surface::File(path) = &held.surface else {
         return None;
     };
-    main.editing(path).filter(|one| one.is_unsaved())?;
+    if !main.is_file_unsaved(&held.thread, path) {
+        return None;
+    }
     Some(
         el().key("unsaved")
             .role("img")
@@ -237,7 +242,8 @@ fn editor(look: &Look, main: &Main, path: &str, editing: &Editing) -> El {
     let found = main.file_find(path).map(Find::spans);
     let lit = { found.into_iter().flatten() }
         .map(|(range, current)| look.kit.find_highlight(range, current));
-    let (of, typed, saved) = (path.to_owned(), path.to_owned(), path.to_owned());
+    let (typed, saved) = (path.to_owned(), path.to_owned());
+    let of = (main.project_folder().unwrap_or_default(), path.to_owned());
     let noted = path.to_owned();
     let name = path.rsplit('/').next().unwrap_or(path);
     let language = name.rsplit_once('.').map_or(name, |(_, ending)| ending);
@@ -262,12 +268,12 @@ fn editor(look: &Look, main: &Main, path: &str, editing: &Editing) -> El {
                 let number = |line: usize| u32::try_from(line + 1).unwrap_or(u32::MAX);
                 let (from, to) = (number(event.anchor_line), number(event.line));
                 main.start_file_comment(&noted, from, to);
-                tx.focus_when_shown(diff_comments::FIELD, false);
+                pane_view::focus(main, tx, diff_comments::FIELD);
             }
             // The editor selects the lines itself.
             false
         })
-        .on_edit_opt(move |app: &mut App| app.main_mut().and_then(|main| main.file_editor_mut(&of)))
+        .on_edit_opt(move |app: &mut App| app.main_mut().and_then(|main| main.file_editor_of(&of)))
         .on_change(move |app: &mut App, tx: &mut Tx| {
             let now = app.time();
             if let Some(main) = app.main_mut() {

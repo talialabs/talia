@@ -905,7 +905,7 @@ impl Main {
             .find(|one| Some(one.thread_id.as_str()) == thread)
             .map(|one| one.terminal_id.clone());
         match listed {
-            Some(id) => self.open_terminal_tab(&id),
+            Some(id) => self.open_surface(Surface::Terminal(id)),
             None => self.new_terminal(),
         }
         true

@@ -41,7 +41,7 @@ fn go(runtime: &mut Runtime<App>, key: Key) {
 }
 
 /// The path of what stands in a pane under this path of its own.
-fn inside(runtime: &Runtime<App>, pane: PaneId, path: &str) -> String {
+pub fn inside(runtime: &Runtime<App>, pane: PaneId, path: &str) -> String {
     let place = main_of(runtime).pane_ref(pane).expect("a pane").place();
     let (inside, end) = (format!("pane:{place}/"), format!("/{path}"));
     let elements = runtime.elements();

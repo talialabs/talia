@@ -29,7 +29,7 @@ use super::preferences::page_of;
 use super::settings::Page as Settings;
 use super::threads::menu::Copied;
 use super::*;
-use crate::right_panel::beside;
+use crate::surfaces::beside;
 
 /// The wake of the palette's wait before it searches messages.
 pub(crate) const WAKE: WakeKey = WakeKey::new(35);
@@ -886,7 +886,7 @@ impl Main {
             let terms = ["link", "pull request", "pr", "attach", "stack"];
             let title = "Link pull request to thread";
             offers.push(action(Command::LinkPull, title, &terms));
-            // Only where the panel has something to show: pull requests or issues.
+            // Only where the tab has something to show: pull requests or issues.
             if thread_pulls::visible(&self.linked_pulls()).next().is_some()
                 || !self.linked_issues().is_empty()
             {

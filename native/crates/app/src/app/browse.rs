@@ -41,8 +41,6 @@ pub struct State {
     trees: trees::Trees,
     /// The tree beside an open file is put away.
     pub explorer_hidden: bool,
-    /// In a panel too narrow for both: the file the tree is shown in place of.
-    pub browsing: Option<String>,
     picker: Option<Picker>,
     search: Option<Search>,
     menu: Option<EntryMenu>,
@@ -62,10 +60,8 @@ pub struct Tree {
     expand_all: bool,
     pub filter: TextEdit,
     find: Find,
-    /// Of what is on the disk, as far as the thread says.
-    revision: Option<String>,
-    /// The file the folders were last opened for.
-    revealed: Option<String>,
+    /// Of what is on the disk, as far as each thread of the folder says.
+    revisions: HashMap<String, String>,
     /// The rows, once worked out: thousands of them cost more than a frame has to spare.
     rows: OnceCell<Rc<[Line]>>,
 }
@@ -338,13 +334,18 @@ impl Main {
         self.browse.trees.get_mut(&cwd)
     }
 
-    /// The panel shows a tree: its own tab, or beside or in place of a file.
+    /// The text of the field over the tree of a folder, for the field to change.
+    pub fn tree_filter_of(&mut self, cwd: &str) -> Option<&mut TextEdit> {
+        Some(&mut self.browse.trees.get_mut(cwd)?.filter)
+    }
+
+    /// The pane shows a tree: as its own tab, or beside or in place of a file.
     #[must_use]
     pub fn shows_tree(&self) -> bool {
         match self.surface() {
             Some(Surface::Files) => true,
             Some(Surface::File(path)) => {
-                !self.browse.explorer_hidden || self.browse.browsing.as_ref() == Some(path)
+                !self.browse.explorer_hidden || self.browsing.as_ref() == Some(path)
             }
             _ => false,
         }
@@ -370,7 +371,8 @@ impl Main {
         if !self.shows_tree() {
             return;
         }
-        let Some(cwd) = self.project_folder() else {
+        let thread = self.thread_id().map(str::to_owned);
+        let Some((cwd, thread)) = self.project_folder().zip(thread) else {
             return;
         };
         let revision = self.workspace_revision();
@@ -378,21 +380,19 @@ impl Main {
             Some(Surface::File(path)) => Some(path.clone()),
             _ => None,
         };
+        let revealed = std::mem::replace(&mut self.revealed, shown.clone());
         let tree = self.browse.trees.entry(cwd.clone());
-        let changed = tree
-            .revision
-            .replace(revision.clone())
+        let changed = { tree.revisions.insert(thread, revision.clone()) }
             .is_some_and(|before| before != revision);
         // The folders above the file that is open are open too.
-        if tree.revealed != shown {
-            if let Some(path) = &shown {
-                let mut at = path.as_str();
-                while !calls::parent(at).is_empty() {
-                    at = calls::parent(at);
-                    tree.open.insert(at.to_owned());
-                }
+        if revealed != shown
+            && let Some(path) = &shown
+        {
+            let mut at = path.as_str();
+            while !calls::parent(at).is_empty() {
+                at = calls::parent(at);
+                tree.open.insert(at.to_owned());
             }
-            tree.revealed = shown;
         }
         if changed {
             self.refresh_tree();
@@ -425,7 +425,7 @@ impl Main {
         {
             self.browse.search = None;
         }
-        self.load_shown_tree();
+        self.every_pane(Self::load_shown_tree);
     }
 
     /// Changes when the thread's work may have changed the folder (`deriveWorkspaceMutationId`,
@@ -652,7 +652,6 @@ impl Main {
     /// Opens a file of the project in the panel, at `line`; `preview` in the tab that is replaced
     /// by the next one opened that way.
     pub fn open_project_file(&mut self, path: &str, line: Option<u32>, preview: bool) {
-        self.browse.browsing = None;
         self.reread_at(path, line);
         self.open_file_tab(path, preview);
     }
@@ -762,11 +761,16 @@ impl Main {
 
     /// "Add to chat". Quotes and other chips in the field stay.
     pub fn add_to_message(&mut self, path: &str) {
-        let draft = self.draft_words();
-        let draft = draft.trim_end();
-        let space = if draft.is_empty() { "" } else { " " };
-        let next = format!("{draft}{space}{} ", Self::mention(path));
-        self.set_draft_words(&next);
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        self.in_message_of(&thread, |main| {
+            let draft = main.draft_words();
+            let draft = draft.trim_end();
+            let space = if draft.is_empty() { "" } else { " " };
+            let next = format!("{draft}{space}{} ", Self::mention(path));
+            main.set_draft_words(&next);
+        });
     }
 
     /// Saves a file of the project into `folder`, as a browser's download does.
@@ -1028,21 +1032,26 @@ impl Main {
     /// Asks what has rested long enough; when to look again.
     pub(super) fn browse_tick(&mut self, now: Millis) -> Option<Millis> {
         let due = |at: Option<Millis>| at.is_some_and(|at| at <= now);
-        if let Some(cwd) = self.project_folder()
-            && due(self.browse.trees.get(&cwd).and_then(|tree| tree.find.due))
-        {
-            self.search_tree(&cwd);
-        }
+        let filtered = |main: &mut Self| {
+            if let Some(cwd) = main.project_folder()
+                && due(main.browse.trees.get(&cwd).and_then(|tree| tree.find.due))
+            {
+                main.search_tree(&cwd);
+            }
+        };
+        self.every_pane(filtered);
         if due(self.browse.picker.as_ref().and_then(|one| one.due)) {
             self.search_picker();
         }
         if due(self.browse.search.as_ref().and_then(|one| one.due)) {
             self.search_contents();
         }
-        let tree = self.tree().and_then(|tree| tree.find.due);
+        let trees = self.of_all_panes(|main| main.tree().and_then(|tree| tree.find.due));
         let picker = self.browse.picker.as_ref().and_then(|one| one.due);
         let search = self.browse.search.as_ref().and_then(|one| one.due);
-        tree.into_iter().chain(picker).chain(search).min()
+        { trees.into_iter().flatten().chain(picker) }
+            .chain(search)
+            .min()
     }
 }
 

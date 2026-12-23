@@ -253,7 +253,7 @@ fn sort_menu(look: &Look, main: &Main) -> Menu {
     menu
 }
 
-/// One pull request of the panel's list.
+/// One pull request of the tab's list.
 fn line(look: &Look, main: &Main, line: &Line<'_>, several: bool) -> El {
     let link = line.link;
     let snapshot = link.snapshot.as_ref();
@@ -545,7 +545,7 @@ fn counted(links: &[&Link], open: usize, now: Millis) -> String {
     words
 }
 
-/// What the panel's menus open, drawn above everything.
+/// What the tab's menus open, drawn above everything.
 pub fn menus(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     if main.surface() != Some(&Surface::PullRequests) {
         return;

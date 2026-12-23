@@ -18,17 +18,18 @@ use crate::field::Menu;
 use crate::look::{COLUMN_PAD, Look, TINY};
 use crate::sidebar::ThreadDrag;
 use crate::{
-    ask, attachments, choose, dictation_view, icons, keys, limits, mentions, queue_view,
-    terminal_view,
+    ask, attachments, choose, dictation_view, icons, keys, limits, mentions, queue_view, surfaces,
 };
 
 pub const FIELD: &str = "message";
 
 /// Gives the message field the keyboard, as the web app does when a thread is opened
-/// (`useFocusComposerOnThreadOpen`), or the terminal where the pane shows one.
+/// (`useFocusComposerOnThreadOpen`), or what the pane shows instead of a conversation.
 pub fn focus(main: &Main, tx: &mut Tx) {
-    let terminal = main.keyboard_terminal().map(terminal_view::key);
-    let field = terminal.unwrap_or_else(|| FIELD.to_owned());
+    let field = main.with_pane(main.keyboard_pane(), |main| {
+        main.surface().map(|surface| surfaces::field(main, surface))
+    });
+    let field = field.flatten().unwrap_or_else(|| FIELD.to_owned());
     tx.focus_when_shown_in(main.keyboard_key(), field, false);
 }
 

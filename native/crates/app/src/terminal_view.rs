@@ -237,7 +237,7 @@ fn menu(look: &Look, main: &Main, layers: &mut Vec<El>) {
             |main, tx, terminal| {
                 if main.terminal_add_to_chat(terminal) {
                     // Of the thread's conversation, not of the pane with the terminal.
-                    main.focus_pane(main.panel_pane());
+                    main.focus_pane(main.talk_pane());
                     composer::focus(main, tx);
                 }
             },

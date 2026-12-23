@@ -12,7 +12,7 @@ use crate::app::palette::{Command, Entry, Page, Shape};
 use crate::app::threads::Menu;
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
-use crate::{browse_view, composer, find_view, icons, right_panel, sidebar, tabs_view};
+use crate::{browse_view, composer, find_view, icons, sidebar, surfaces, tabs_view};
 
 pub(crate) const FIELD: &str = "palette-input";
 const WIDTH: f32 = 576.0;
@@ -137,7 +137,7 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         Command::Project(project) => main.open_project(&project),
         Command::ChooseWorkspace => main.open_draft_menu(Menu::Mode),
         Command::Beside(letter) => {
-            right_panel::open_beside(main, letter, tx);
+            surfaces::open_beside(main, letter, tx);
         }
         Command::Layout("layout.splitRight") => {
             tabs_view::split(main, tx, Direction::Right);

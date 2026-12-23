@@ -1,5 +1,7 @@
 //! The Diff tab: which changes, the files they are in, and their patches.
 
+use std::rc::Rc;
+
 use rune::{
     El, Icon, PointerPress, PopupItem, PopupMenu, ScrollSpec, Tx, col, el, icon, row, text,
 };
@@ -15,23 +17,27 @@ use crate::diff_stat::grouped;
 use crate::diff_tree;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::pane_view;
 
 /// Narrower than this a file is named without its folders (`@max-lg`).
 const NAMES_ONLY: f32 = 512.0;
 const ROW: f32 = 32.0;
 
-fn state(app: &App) -> &DiffState {
-    app.main().map_or(&app.no_diff, |main| &main.changes.diff)
+/// The diff of a thread, whichever pane is worked for.
+fn state<'a>(app: &'a App, thread: &str) -> &'a DiffState {
+    app.main()
+        .map_or(&app.no_diff, |main| &main.changes.of(Some(thread)).view)
 }
 
-fn state_mut(app: &mut App) -> &mut DiffState {
-    match &mut app.screen {
-        crate::app::Screen::Main(main) => &mut main.changes.diff,
-        crate::app::Screen::Pairing(_) => &mut app.no_diff,
-    }
+fn state_mut<'a>(app: &'a mut App, thread: &str) -> &'a mut DiffState {
+    let view = match &mut app.screen {
+        crate::app::Screen::Main(main) => main.changes.view_of(thread),
+        crate::app::Screen::Pairing(_) => None,
+    };
+    view.unwrap_or(&mut app.no_diff)
 }
 
-/// The tab, in a panel `wide` points across.
+/// The tab, in a pane `wide` points across.
 pub fn view(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     col()
         .grow(1.0)
@@ -91,7 +97,7 @@ fn header(look: &Look, main: &Main) -> El {
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 if main.scope_menu_is_open() {
-                    main.changes.menu = None;
+                    main.diff_mut().menu = None;
                 } else {
                     main.open_diff_menu(Menu::Scope);
                 }
@@ -113,7 +119,7 @@ fn header(look: &Look, main: &Main) -> El {
             .role("button")
             .focusable(true)
             .label(format!("Change comparison target. Currently {base}"))
-            .expanded(main.changes.menu == Some(Menu::Base))
+            .expanded(main.diff().menu == Some(Menu::Base))
             .h(28.0)
             .min_w(0.0)
             .px(8.0)
@@ -125,7 +131,7 @@ fn header(look: &Look, main: &Main) -> El {
                 if let Some(main) = app.main_mut() {
                     main.open_diff_menu(Menu::Base);
                     // The press has left the focus on the button.
-                    tx.focus_when_shown("base-search", false);
+                    pane_view::focus(main, tx, "base-search");
                 }
             })
             .child(
@@ -151,7 +157,7 @@ fn header(look: &Look, main: &Main) -> El {
             }
         });
     let more = sign(look, "diff-more", "More diff actions", &icons::DOTS, false)
-        .expanded(main.changes.menu == Some(Menu::More))
+        .expanded(main.diff().menu == Some(Menu::More))
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.open_diff_menu(Menu::More);
@@ -178,18 +184,28 @@ fn header(look: &Look, main: &Main) -> El {
         .gap(8.0)
         .items_center()
         .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
-        .child(scope)
+        .child(at(main, "diff-scope", scope))
         .children(main.diff_commit().map(|sha| {
             let sha = commits::short(sha).to_owned();
             col()
                 .key("diff-commit")
                 .child(text(sha).font(TINY.mono()).color(look.muted))
         }))
-        .children(base)
+        .children(base.map(|base| at(main, "diff-base", base)))
         .child(el().grow(1.0))
         .children(tree)
         .child(split)
-        .child(more)
+        .child(at(main, "diff-more", more))
+}
+
+/// Where a list of the Diff tab opens. Another pane may show a diff too, and a list is placed by
+/// one key only.
+fn place(main: &Main, button: &str) -> String {
+    format!("{}:{button}", main.pane_key())
+}
+
+fn at(main: &Main, name: &str, button: El) -> El {
+    row().key(place(main, name)).min_w(0.0).child(button)
 }
 
 /// What is said in place of files.
@@ -301,37 +317,48 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         0.0
     };
     let narrow = wide - beside < NAMES_ONLY;
-    let list = DiffView::new(state, state_mut)
-        // The arrows move over the lines, and ⌘C copies the selected ones.
-        .focusable(true)
-        .header_height(ROW)
-        .code_font(app.look(dark).code_font)
-        .file_header(move |app: &App, index, _| {
-            let look = app.look(dark);
-            let file = app.main().and_then(|main| main.diff_files().get(index));
+    let pane = main.pane();
+    let thread: Rc<str> = main.thread_id().unwrap_or_default().into();
+    let [read, change, drawn] = std::array::from_fn(|_| Rc::clone(&thread));
+    let list = DiffView::new(
+        move |app: &App| state(app, &read),
+        move |app: &mut App| state_mut(app, &change),
+    )
+    // The arrows move over the lines, and ⌘C copies the selected ones.
+    .focusable(true)
+    .header_height(ROW)
+    .code_font(app.look(dark).code_font)
+    .file_header(move |app: &App, index, _| {
+        let look = app.look(dark);
+        pane_view::later(app, pane, |main| {
+            let file = main.diff_files().get(index);
             file.map_or_else(el, |file| name(look, index, file, narrow))
         })
-        // "+" beside a line, while no comment is being written.
-        .comment_filter({
-            let free = main.writing_line_comment().is_none();
-            move |_, _| free
-        })
-        .on_comment(|app: &mut App, lines, tx: &mut Tx| {
+    })
+    // "+" beside a line, while no comment is being written.
+    .comment_filter({
+        let free = main.writing_line_comment().is_none();
+        move |_, _| free
+    })
+    .on_comment(move |app: &mut App, lines, tx: &mut Tx| {
+        pane_view::act_in(app, pane, |app| {
             if let Some(main) = app.main_mut() {
                 main.start_line_comment(lines);
-                tx.focus_when_shown(diff_comments::FIELD, false);
+                pane_view::focus(main, tx, diff_comments::FIELD);
             }
-        })
-        .annotation(move |app: &App, mark| {
-            let card = diff_comments::card(app, mark, dark);
-            DiffView::<App>::sticky_annotation(state(app), card)
-        })
-        .file_note(move |app: &App, index| {
-            let look = app.look(dark);
-            let file = app.main().and_then(|main| main.diff_files().get(index));
-            note(look, file)
-        })
-        .build(app, &look.kit);
+        });
+    })
+    .annotation(move |app: &App, mark| {
+        let look = app.look(dark);
+        let card = |main: &Main| diff_comments::card(look, main, mark);
+        let card = pane_view::later(app, pane, card);
+        DiffView::<App>::sticky_annotation(state(app, &drawn), card)
+    })
+    .file_note(move |app: &App, index| {
+        let look = app.look(dark);
+        pane_view::later(app, pane, |main| note(look, main.diff_files().get(index)))
+    })
+    .build(app, &look.kit);
     let diff = col()
         .key("diff-files")
         .grow(1.0)
@@ -360,13 +387,17 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
 /// The menu of a press with the other button on selected lines. Selected words have the menu that
 /// text has everywhere.
 fn selection_menu(app: &mut App, at: PointerPress, tx: &mut Tx) {
-    if state(app).selection().is_none() {
+    let thread = app
+        .main()
+        .and_then(|main| main.thread_id())
+        .map(str::to_owned);
+    let Some(thread) = thread.filter(|id| state(app, id).selection().is_some()) else {
         return;
-    }
+    };
     let menu = PopupMenu::new().item(PopupItem::new("copy", "Copy"));
-    tx.popup_menu(menu, at, |app: &mut App, picked, tx| {
+    tx.popup_menu(menu, at, move |app: &mut App, picked, tx| {
         if picked == Some("copy")
-            && let Some(lines) = state(app).selected_text()
+            && let Some(lines) = state(app, &thread).selected_text()
         {
             tx.copy(lines);
         }
@@ -731,7 +762,7 @@ fn more(look: &Look, main: &Main) -> Vec<El> {
 
 /// The list that is open over the tab, and what closes it on a press beside it.
 pub fn menu(app: &App, main: &Main, dark: bool) -> Vec<El> {
-    let Some(menu) = main.changes.menu else {
+    let Some(menu) = main.diff().menu else {
         return Vec::new();
     };
     let look = app.look(dark);
@@ -767,15 +798,16 @@ pub fn menu(app: &App, main: &Main, dark: bool) -> Vec<El> {
             more(look, main),
         ),
     };
+    let anchor = place(main, anchor);
     let scrim = el()
         .key("diff-scrim")
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
-        .anchored_backdrop(anchor)
+        .anchored_backdrop(anchor.clone())
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
-                main.changes.menu = None;
+                main.diff_mut().menu = None;
             }
         });
     let list = col()
