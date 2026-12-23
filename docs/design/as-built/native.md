@@ -44,6 +44,23 @@ What `native/` does with a thread. The layout of the workspace is in
   adds Settings, New Thread and View. Its entries let the window take their key
   first, so a key is handled once. Nobody has seen the menu bar on a Mac.
 
+## Quoting an answer
+
+"Cite" over a selected part of an answer, its comment, and the card of a sent
+quote: `client/src/quotes.rs` and `quotes/stream.rs`, `app/src/app/quotes.rs`,
+`app/src/quotes_view.rs`. The words of a message carry a quote as its link; the
+field shows the link as a chip (a `TextEdit` pill whose id is the link), and the
+draft is kept as the words (`Main::draft_words`).
+
+- A quote's place is counted in the answer as the web app reads it off the page.
+  `stream.rs` builds the same text from the Markdown, compared with the web
+  app's own code on a page made of it (`client/tests/upstream/quotes.mjs`).
+- Which of two equal texts is selected comes from Rune's keys on its path
+  (`b<n>`, `i<n>`, `r<n>`, `c<n>`). A Rune that keys Markdown otherwise makes
+  the first of them win again.
+- Missing: the chip's pencil (a press on the chip opens the comment), a press on
+  the card of another thread only opens that thread, and dictating a comment.
+
 ## The terminal
 
 A tab of the panel: "+" → Terminal, or Ctrl/⌘ J. `alacritty_terminal`
