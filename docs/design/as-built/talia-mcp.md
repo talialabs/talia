@@ -57,9 +57,7 @@ The text agents get about these tools is upstream's (`talia-claude`'s `data/mcp-
 
 ## Home Screen widgets
 
-`t3_widget_set`, `t3_widget_list` and `t3_widget_delete` (`tools/widgets.rs`) over `talia-widgets`, registered by `WidgetToolsFeature` only when `T3CODE_FEATURE_FLAGS` turns `home_widgets` on, as upstream's server does. Their definitions are a file of their own (`data/widget-tools.json`) and their arguments are decoded by upstream's schema (`talia-schema`), because the advertised one merges the elements' union. `tests/upstream/TaliaMcpWidgets.test.ts` records upstream's answers with the flag on; `tests/it/widgets.rs` makes the same calls. The flag is read here and in `talia-pull-requests` (`github_app_client_id`); `secret_providers` is not built.
-
-The orchestration instructions do not yet carry upstream's line that names `t3_widget_set` (`WIDGET_ROUTING`).
+`t3_widget_set`, `t3_widget_list` and `t3_widget_delete` (`tools/widgets.rs`) over `talia-widgets`, registered by `WidgetToolsFeature` only when `T3CODE_FEATURE_FLAGS` turns `home_widgets` on, as upstream's server does. Their definitions are a file of their own (`data/widget-tools.json`) and their arguments are decoded by upstream's schema (`talia-schema`), because the advertised one merges the elements' union. `tests/upstream/TaliaMcpWidgets.test.ts` records upstream's answers with the flag on; `tests/it/widgets.rs` makes the same calls. `talia-prims::feature_flags` reads the list as upstream does, one bad switch turning every flag off (also the GitHub App's client id in `talia-pull-requests`); the warning is logged once, by `WidgetToolsFeature`. Claude's and Codex's orchestration texts carry upstream's line on `t3_widget_set`, which `offered` leaves out while the tool is missing.
 
 ## HTML pages
 
@@ -150,7 +148,13 @@ The path through a running server with the scripted agent is `first_turn/thread_
 - A merge takes agents' credits out of the commit message when `removeAgentCreditsOnMerge` is on, from the tool and the web app alike.
 - `ci_rerun` reopens the checks of the thread's watches, so a rerun is reported again.
 - `watch_pull_request` and `unwatch_pull_request` are `set_watching` in `tools/pull_requests.rs` (`PullRequestWatchService`); `it::watch` holds upstream's cases of it, the watching itself is `talia-pull-requests`.
-- Below full access (by the thread's modes or an administrator's `maxRuntimeMode`), upstream asks the person before the repository's push hooks run. talia asks nothing yet. For a client that declares MCP elicitation (Claude does) `pull_request_create` refuses before the push when a push would run such a hook; for one that does not, the hooks stay off and the result says so, as upstream does. To build: the question (`McpClientInput.ts`), which no adapter may answer by itself, not even in full access, and which carries `pushHooks` instead of an app name (upstream `CodexAdapter.ts`, `mcpSessions.findApprovalRequest`).
+- Below full access (by the thread's modes or an administrator's `maxRuntimeMode`), `pull_request_create` asks the person before a repository's push hooks run, and pushes with every hook off for a client that can ask nobody. An approval is for a digest of the hooks: an edit re-asks (three times a call at most). See "Asking the person behind a client".
+
+## Asking the person behind a client
+
+`client_input.rs` is `McpClientInput.ts`: a client with a session is sent `elicitation/create` over the stream of its own call, which ends with the result; a client without one gets `input_required` and calls again. Only "accept" approves; a decline, a dismissal, an error, a cancelled call or an ended session do not. The question is left in `McpSessions::approvals` (`talia-provider/src/approvals.rs`) while it waits, with the hooks it names. An adapter that knows it there (Claude, Codex; `shown_by`) shows it to the person even in full access, and for such an instance only the person's answer in the app counts, whatever the client replies. An adapter that does not is taken at its client's word, as upstream. `it::client_input` replays upstream's frames (`TaliaMcpElicit.test.ts`); `talia-server`'s `first_turn::pull_request` runs the whole path, from the hook file to the request at a played GitHub.
+
+`pull_request_create` is the only tool that asks. Upstream's other questions (none at this pin) would use the same `ClientInput::ask`.
 
 `tools/guides.rs` is `write_pull_request_guides` and `read_pull_request_guide`: both need the `pull-requests` capability, which the guide service does not ask for itself, and writing also a calling turn that runs and no link. The guides are `talia-pull-requests`' (`writeReviewGuide`, `reviewGuide`, and `guideProject` for the checkout a pull request is read from). `it::guides` compares with `TaliaMcpGuides.test.ts`, upstream's handlers over a guide service that is scripted on both sides.
 
@@ -179,7 +183,7 @@ What the machine's and the project's settings name goes to every session when it
 
 ## Signing in to the user's servers
 
-`McpSignInFeature` (`signin.rs`) is `mcpGateway.signIn.start`, `.complete`, `mcpGateway.signOut`, `provider.mcpSignIn.start` and `.complete` (a thread's card, `signin/card.rs`), upstream's `McpSignInNotices` (`notices.rs`, command `mcp_sign_in.notice.record`) and the `McpSignIns` the gateway was waiting for. It is apart from `McpFeature` so that a test can bring its own.
+`McpSignInFeature` (`signin.rs`) is `mcpGateway.signIn.start`, `.complete`, `mcpGateway.signOut`, `provider.mcpSignIn.start` and `.complete` (a thread's card, `signin/card.rs`), upstream's `McpSignInNotices` (`notices.rs`, written past the commands as upstream writes it) and the `McpSignIns` the gateway was waiting for. It is apart from `McpFeature` so that a test can bring its own.
 
 **The files that store or send a token**, for review: `oauth/mod.rs` (the flow, refreshing, signing out), `oauth/grant.rs` (what is stored and whom a token may go to), `oauth/wire.rs` (every request to an authorization server), and `relay.rs`.
 

@@ -1,6 +1,6 @@
 //! The usage page: the state, and what changes it.
 
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -59,8 +59,12 @@ pub struct State {
     /// Agents whose switch is off in the access question.
     declined: HashSet<String>,
     saving: usize,
-    /// This session may say what the agents may read.
-    may_answer: bool,
+    /// Why the last answer was not all saved.
+    save_problem: Option<String>,
+    /// This session may say what the agents may read; unknown until the server has said.
+    may_answer: Option<bool>,
+    /// The server is asked about this session.
+    checking: bool,
     /// The time the limits are counted from: that of the last look, not a running clock.
     limits_now: Millis,
     limits_refreshing: bool,
@@ -81,7 +85,9 @@ impl Default for State {
             problem: None,
             declined: HashSet::new(),
             saving: 0,
-            may_answer: false,
+            save_problem: None,
+            may_answer: None,
+            checking: false,
             limits_now: 0,
             limits_refreshing: false,
             limits_rest: 0,
@@ -132,24 +138,42 @@ impl State {
     pub fn saving(&self) -> bool {
         self.saving > 0
     }
+
+    #[must_use]
+    pub fn save_problem(&self) -> Option<&str> {
+        self.save_problem.as_deref()
+    }
 }
 
 impl Main {
     pub fn open_usage(&mut self, now: Millis) {
         self.open_page(Page::Usage);
         self.usage.hovered = None;
+        self.usage.save_problem = None;
+        self.usage.may_answer = None;
         self.load_usage(now);
         if self.usage.metric == Metric::Limits {
             self.look_at_limits(now);
         }
+        self.check_session();
+    }
+
+    /// Asks what this session may do, unless that is known or being asked.
+    fn check_session(&mut self) {
+        if self.usage.may_answer.is_some() || self.usage.checking {
+            return;
+        }
+        self.usage.checking = true;
         self.get_file(
             Source::Own(usage::SESSION.to_owned()),
             |_| None,
             |main, file| {
-                let session = file
+                main.usage.checking = false;
+                // A check that failed says nothing: the next read of the figures asks again.
+                main.usage.may_answer = file
                     .ok()
-                    .and_then(|file| serde_json::from_slice(&file.bytes).ok());
-                main.usage.may_answer = session.is_some_and(|one| usage::may_answer(&one));
+                    .and_then(|file| serde_json::from_slice(&file.bytes).ok())
+                    .map(|session| usage::may_answer(&session));
             },
         );
     }
@@ -204,6 +228,7 @@ impl Main {
                 return;
             }
             main.usage.loading = false;
+            main.check_session();
             match answer {
                 Ok(summary) => {
                     let usage = usage::read(&summary, &[]);
@@ -238,7 +263,7 @@ impl Main {
     #[must_use]
     pub fn usage_asks(&self) -> Vec<Ask> {
         match &self.usage.shown {
-            Some(shown) if self.usage.may_answer => {
+            Some(shown) if self.usage.may_answer == Some(true) => {
                 usage::asks(&shown.summary, self.server_config().value())
             }
             _ => Vec::new(),
@@ -251,35 +276,45 @@ impl Main {
         }
     }
 
-    /// "Allow" saves every switch as it stands, "Don't allow" refuses all. `now`: the figures are
+    /// "Allow" saves every switch as it stands, "Don't allow" refuses all, of the agents in `drawn`:
+    /// those the pressed button stood under, and of them those still open. `now`: the figures are
     /// read again once all is saved.
-    pub fn answer_usage_asks(&mut self, allow: bool, now: Millis) {
+    pub fn answer_usage_asks(&mut self, allow: bool, drawn: &[String], now: Millis) {
         if self.usage.saving > 0 {
             return;
         }
+        let config = self.server_config().value();
         let asks = self.usage_asks();
-        self.usage.saving = asks.len();
-        for ask in asks {
-            let allowed = allow && !self.usage.declined.contains(&ask.instance);
-            let payload = usage::answer(self.server_config().value(), &ask, allowed);
-            let call = Call::change(settings::UPDATE, payload);
-            self.call(call, move |main, answer| {
-                main.usage.saving = main.usage.saving.saturating_sub(1);
-                match answer {
-                    Ok(settings) => {
-                        // As the configuration's stream will say it; the question is gone at once.
-                        main.configured(&json!({"type": "settingsUpdated",
-                            "payload": {"settings": settings}}));
-                    }
-                    Err(refusal) => {
-                        main.notice =
-                            Some(format!("Could not save usage access: {}", refusal.text));
-                    }
-                }
-                if main.usage.saving == 0 {
-                    main.load_usage(now);
-                }
-            });
+        let payloads: VecDeque<Value> = { asks.iter() }
+            .filter(|ask| drawn.contains(&ask.instance))
+            .map(|ask| {
+                let allowed = allow && !self.usage.declined.contains(&ask.instance);
+                usage::answer(config, ask, allowed)
+            })
+            .collect();
+        if payloads.is_empty() {
+            return;
         }
+        self.usage.save_problem = None;
+        self.usage.saving = payloads.len();
+        self.save_usage_access(payloads, now);
+    }
+
+    /// One after another, as the web app's writes of the settings go. The answers are not taken
+    /// for the settings: the configuration's stream says those, in their order.
+    fn save_usage_access(&mut self, mut waiting: VecDeque<Value>, now: Millis) {
+        let Some(payload) = waiting.pop_front() else {
+            self.load_usage(now);
+            return;
+        };
+        let call = Call::change(settings::UPDATE, payload);
+        self.call(call, move |main, answer| {
+            main.usage.saving = main.usage.saving.saturating_sub(1);
+            if let Err(refusal) = answer {
+                let words = format!("Could not save usage access: {}", refusal.text);
+                main.usage.save_problem.get_or_insert(words);
+            }
+            main.save_usage_access(waiting, now);
+        });
     }
 }

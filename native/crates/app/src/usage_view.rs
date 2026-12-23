@@ -417,18 +417,28 @@ fn access(look: &Look, main: &Main, asks: &[usage::Ask]) -> El {
             .child(switch)
     });
     let none = asks.iter().all(|ask| main.usage.declined(&ask.instance));
+    // A press answers for what stands on the screen, not for what has come since.
+    let drawn: Vec<String> = asks.iter().map(|ask| ask.instance.clone()).collect();
     let answer = |one: El, allow: bool, off: bool| {
         if off {
             one.aria_disabled(true).opacity(0.5)
         } else {
+            let drawn = drawn.clone();
             one.on_press(move |app: &mut App| {
                 let now = app.time();
                 if let Some(main) = app.main_mut() {
-                    main.answer_usage_asks(allow, now);
+                    main.answer_usage_asks(allow, &drawn, now);
                 }
             })
         }
     };
+    let problem = main.usage.save_problem().map(|words| {
+        row()
+            .key("usage-access-problem")
+            .role("alert")
+            .label(words)
+            .child(text(words).font(SMALL).color(look.failed).wrap())
+    });
     col()
         .key("usage-question")
         .w_full()
@@ -463,6 +473,7 @@ fn access(look: &Look, main: &Main, asks: &[usage::Ask]) -> El {
                         .fill(look.raised)
                         .children(rows),
                 )
+                .children(problem)
                 .child(
                     row()
                         .gap(8.0)

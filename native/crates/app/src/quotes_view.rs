@@ -62,7 +62,9 @@ pub fn toolbar(look: &Look, main: &Main, cx: &mut Cx<App>) -> Option<El> {
         [last[0] + last[2], last[1] + last[3] / 2.0]
     };
     let (wide, high) = cx.window_size();
-    let (width, height) = (if long { 160.0 } else { 68.0 }, 28.0);
+    let side = main.side_chats_offered() && main.side_chat_unavailable().is_none();
+    let beside = if side { 148.0 } else { 0.0 };
+    let (width, height) = (beside + if long { 160.0 } else { 68.0 }, 28.0);
     let at = |point: f32, size: f32, most: f32| point.min(most - size - 8.0).max(8.0);
     let (left, top) = (at(x - 16.0, width, wide), at(y - 14.0, height, high));
     main.quotes.at.set([x, y]);
@@ -97,7 +99,46 @@ pub fn toolbar(look: &Look, main: &Main, cx: &mut Cx<App>) -> Option<El> {
             }
         })
     };
-    Some(row().key("cite-toolbar").absolute(left, top).child(button))
+    let side = side.then(|| ask_in_side_chat(look, long, height));
+    Some(
+        row()
+            .key("cite-toolbar")
+            .absolute(left, top)
+            .gap(4.0)
+            .child(button)
+            .children(side),
+    )
+}
+
+fn ask_in_side_chat(look: &Look, long: bool, height: f32) -> El {
+    let button = row()
+        .key("ask-side")
+        .role("button")
+        .focusable(true)
+        .label("Ask in side chat")
+        .aria_disabled(long)
+        .h(height)
+        .px(10.0)
+        .gap(6.0)
+        .radius(8.0)
+        .items_center()
+        .fill(look.raised)
+        .border(1.0, look.edge)
+        .box_shadow(look.raised_shadow)
+        .child(icon(&icons::MESSAGES, 13.0).color(look.muted))
+        .child(text("Ask in side chat").font(SMALL_MEDIUM).color(look.text))
+        .keeps_text_selection();
+    if long {
+        return button;
+    }
+    button.on_press(|app: &mut App, tx: &mut Tx| {
+        if let Some(main) = app.main_mut()
+            && let Some(made) = main.ask_in_side_chat()
+        {
+            tx.clear_text_selection();
+            tx.focus_when_shown(format!("side-field-{made}"), false);
+        }
+    })
 }
 
 /// Puts what is selected into the message and asks for its comment.

@@ -13,6 +13,8 @@ pub const SHARE: f32 = 0.45;
 /// One tab of the panel.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Surface {
+    /// A side chat of the thread, by its own id.
+    Side(String),
     /// What has changed: of the branch, of the folder, or of a turn.
     Diff,
     /// A terminal of the thread, by its id.
@@ -39,6 +41,7 @@ impl Surface {
     #[must_use]
     pub fn id(&self) -> String {
         match self {
+            Self::Side(thread) => format!("side:{thread}"),
             Self::Diff => "diff".to_owned(),
             Self::Terminal(terminal) => format!("terminal:{terminal}"),
             Self::File(path) => format!("file:{path}"),
@@ -64,6 +67,7 @@ impl Surface {
     #[must_use]
     pub fn title(&self) -> String {
         match self {
+            Self::Side(_) => "Side chat".to_owned(),
             Self::Diff => "Diff".to_owned(),
             Self::Terminal(_) => "Terminal".to_owned(),
             Self::File(path) => path.rsplit(['/', '\\']).next().unwrap_or(path).to_owned(),
@@ -233,11 +237,13 @@ impl Main {
 
     /// The tab that is shown is another one: what it needs from the server is asked for.
     fn shown_surface(&mut self) {
+        self.disarm_pulls();
         self.follow_diff();
         self.load_shown_file();
         self.sync_browser();
         self.sync_devices();
         self.load_shown_pull();
+        self.refold_side();
     }
 
     /// A tab has gone.

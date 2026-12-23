@@ -262,6 +262,10 @@ impl Services {
             return Err(kept("project lays out its worktree folders by a command"));
         }
         self.users_of(root, &folder.root, &request.threads).await?;
+        for (_, worktree) in checkouts(&folder) {
+            let real = real_location(Path::new(&worktree)).await;
+            self.own_refresh_over(&real, &worktree).await;
+        }
         let mut shipped = None;
         let mut shipped_head = None;
         if let Some(rule) = request.only_if {

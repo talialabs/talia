@@ -21,6 +21,8 @@ pub mod app;
 pub mod approval;
 pub mod ask;
 pub mod attachments;
+pub mod background_scenes;
+pub mod background_view;
 pub mod browser_scenes;
 mod browser_view;
 pub mod choose;
@@ -85,6 +87,7 @@ mod setup_card;
 pub mod sidebar;
 pub mod sign_in_scenes;
 mod sign_in_view;
+mod snooze_dialog;
 pub mod subagent;
 mod subagent_scenes;
 mod tables;
@@ -232,10 +235,15 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     }
     let mut questions = Vec::new();
     delete_dialog::view(app, main, dark, &mut questions);
+    snooze_dialog::view(app, main, dark, &mut questions);
     row()
         .on_window_focus(|app: &mut App, focused, _: &mut Tx| {
             let now = app.time();
             if let Some(main) = app.main_mut() {
+                // The question of a merge ends where the window is left.
+                if !focused {
+                    main.disarm_pulls();
+                }
                 main.set_viewing(focused);
                 main.visit(now);
             }

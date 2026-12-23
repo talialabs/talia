@@ -34,6 +34,7 @@ pub const PATIENCE_MS: i64 = 120_000;
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ThreadRecord {
+    #[serde(default)]
     pub id: String,
     #[serde(default)]
     pub active_provider_thread_id: Option<String>,

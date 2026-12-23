@@ -73,9 +73,16 @@ const idle: McpInvocationContext.McpThreadInvocationScope = {
   ...thread,
   thread: { ...thread.thread, threadId: ThreadId.make("t-idle") },
 };
+const running = (threadId: string): McpInvocationContext.McpThreadInvocationScope => ({
+  ...thread,
+  thread: { ...thread.thread, threadId: ThreadId.make(threadId) },
+});
 const scopeOf = (token: string) => {
   if (token === "full") return thread;
   if (token === "idle") return idle;
+  // Threads of this environment that a link started.
+  if (token === "started-by-link") return running("t-linked");
+  if (token === "adopted") return running("t-adopted");
   const level = /^link-(.*)$/.exec(token)?.[1];
   return level === undefined ? undefined : clientScope(environmentId, level as never);
 };
@@ -96,7 +103,7 @@ const seeded = (type: string, threadId: string, payload: unknown, id: number) =>
     occurredAt: at,
     payload,
   }) as OrchestrationV2DomainEvent;
-const created = (threadId: string, id: number) =>
+const created = (threadId: string, id: number, over: Record<string, unknown> = {}) =>
   seeded(
     "thread.created",
     threadId,
@@ -126,24 +133,24 @@ const created = (threadId: string, id: number) =>
       settledAt: null,
       lastVisitedAt: null,
       deletedAt: null,
+      ...over,
     },
     id,
   );
-const seed: Array<OrchestrationV2DomainEvent> = [
-  created("t-full", 1),
+const run = (threadId: string, id: number) =>
   seeded(
     "run.created",
-    "t-full",
+    threadId,
     {
-      id: RunId.make("run:t-full:1"),
-      threadId: ThreadId.make("t-full"),
+      id: RunId.make(`run:${threadId}:1`),
+      threadId: ThreadId.make(threadId),
       ordinal: 1,
       providerInstanceId: instanceId,
       modelSelection,
       providerThreadId: null,
-      userMessageId: MessageId.make("message:t-full:1"),
-      rootNodeId: NodeId.make("node:t-full:1"),
-      activeAttemptId: RunAttemptId.make("attempt:t-full:1"),
+      userMessageId: MessageId.make(`message:${threadId}:1`),
+      rootNodeId: NodeId.make(`node:${threadId}:1`),
+      activeAttemptId: RunAttemptId.make(`attempt:${threadId}:1`),
       status: "running",
       requestedAt: at,
       startedAt: at,
@@ -151,9 +158,25 @@ const seed: Array<OrchestrationV2DomainEvent> = [
       checkpointId: null,
       contextHandoffId: null,
     },
-    2,
-  ),
+    id,
+  );
+const seed: Array<OrchestrationV2DomainEvent> = [
+  created("t-full", 1),
+  run("t-full", 2),
   created("t-idle", 3),
+  created("t-linked", 4, {
+    linkOrigin: { sessionId: "session-link", label: "Laptop", access: "approval-required" },
+  }),
+  run("t-linked", 5),
+  created("t-adopted", 6, {
+    linkOrigin: {
+      sessionId: "session-link",
+      label: "Laptop",
+      access: "approval-required",
+      adopted: true,
+    },
+  }),
+  run("t-adopted", 7),
 ];
 
 interface Call {
@@ -250,6 +273,12 @@ const calls: ReadonlyArray<Call> = [
     list(`list by a link: ${level}`, `link-${level}`),
     drop(`delete by a link: ${level}`, "home-widget:none", `link-${level}`),
   ]),
+  set("a thread a link started sets one", { title: "x", elements: [text] }, "started-by-link"),
+  drop("a thread a link started deletes one", "home-widget:$1", "started-by-link"),
+  list("a thread a link started lists", "started-by-link"),
+  set("an adopted thread sets one", { title: "Adopted", elements: [text] }, "adopted"),
+  drop("delete a blank id", "  "),
+  drop("delete an id with spaces around it", "  home-widget:$1  "),
   list("list at the end"),
 ];
 
@@ -392,7 +421,7 @@ it.live(
         yield* Effect.sleep("5 millis");
       }
       const encode = Schema.encodeSync(Schema.toCodecJson(OrchestrationV2DomainEvent));
-      const flags: Array<readonly [string | null, boolean]> = [];
+      const flags: Array<readonly [string | null, boolean, boolean, string | null]> = [];
       for (const list of [
         null,
         "",
@@ -412,9 +441,20 @@ it.live(
         "github_app_client_id=Iv23abc,home_widgets",
         "homeWidgets",
         "other=maybe,home_widgets",
+        "github_app_client_id=Iv23abc",
+        "github_app_client_id",
+        "github_app_client_id=",
+        "github_app_client_id=a,github_app_client_id= b ",
+        "home_widgets=maybe,github_app_client_id=Iv23abc",
+        "secret_providers,github_app_client_id=x=y",
       ]) {
         const values = yield* FeatureFlags.resolve(list ?? undefined);
-        flags.push([list, values.homeWidgets]);
+        flags.push([
+          list,
+          values.homeWidgets,
+          values.secretProviders,
+          Option.getOrNull(values.githubAppClientId),
+        ]);
       }
       writeJson("wire/widget-tools.json", {
         ...header(),
