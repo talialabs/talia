@@ -70,6 +70,12 @@ mod stats;
 mod summary;
 mod sync;
 mod talk;
+mod tanstack;
+mod tanstack_json;
+pub mod tanstack_listing;
+mod tanstack_page;
+mod tanstack_repository;
+mod tanstack_write;
 mod tool;
 mod viewed;
 mod viewed_here;
@@ -83,6 +89,10 @@ pub use discovery::{Claims, Discovery};
 pub use feature::{GitHubClient, PullRequestsFeature};
 pub use forgejo::{ForgejoCli, ForgejoError, Reply as ForgejoReply, Target as ForgejoTarget};
 pub use guides::project_for_repository;
+pub use hosted::{
+    Api, ApiError, Call, Failure, Forge, HostReason, Http, HttpRequest, HttpResponse,
+    LoginSettings, Logins, Network, Output, Processes, Token, Tools, Unreachable,
+};
 pub use kept::Kept;
 pub use link_subjects::LinkReader;
 pub use linked::linked_threads;
