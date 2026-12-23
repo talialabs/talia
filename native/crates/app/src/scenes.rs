@@ -75,6 +75,7 @@ use crate::subagent_scenes;
 use crate::terminal_scenes;
 use crate::thread_pulls_scenes;
 use crate::threads_scenes;
+use crate::tool_call_scenes;
 use crate::trackers_scenes;
 use crate::turns_scenes;
 use crate::usage_many_scenes;
@@ -789,6 +790,8 @@ const FIRST: &[(&str, Scene)] = &[
         subagent_scenes::beside(app, true)
     }),
     ("subagent-thread", |app| subagent_scenes::child(app, false)),
+    ("tool-calls", |app| tool_call_scenes::calls(app, false)),
+    ("tool-calls-dark", |app| tool_call_scenes::calls(app, true)),
     ("tools", |app| {
         let mut items = work("r1");
         items.push(answer(
