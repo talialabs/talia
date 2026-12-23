@@ -1447,7 +1447,11 @@ impl Main {
             }
         };
         let mut offers = vec![offer("", "talia", None)];
-        for theme in themes::built_in().iter().chain(&installed) {
+        let published = themes::published(device);
+        for theme in (themes::built_in().iter())
+            .chain(&installed)
+            .chain(&published)
+        {
             let only = match (theme.colors(Mode::Light), theme.colors(Mode::Dark)) {
                 (Some(_), None) => Some("For light mode"),
                 (None, Some(_)) => Some("For dark mode"),
