@@ -1097,6 +1097,8 @@ impl Main {
     pub(super) fn take_over_dictation(&mut self, old: &mut Main) -> Option<&'static str> {
         self.dictation.next = self.dictation.next.max(old.dictation.next);
         self.dictation.behind = std::mem::take(&mut old.dictation.behind);
+        // The files come over, so what the server calls them does.
+        self.dictation.sent = std::mem::take(&mut old.dictation.sent);
         if let Some(words) = Self::key_left_behind(old) {
             self.notify(Notice::error(words));
         }
