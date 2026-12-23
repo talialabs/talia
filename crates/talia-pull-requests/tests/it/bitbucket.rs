@@ -11,13 +11,16 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 use talia_app::Want;
 use talia_git::{GitDriver, GitSettings};
-use talia_kernel::{BranchHead, BranchPullRequests as _, PullRequestCheckout as _};
+use talia_kernel::{
+    BranchHead, BranchPullRequests as _, ForgeFailure, PublishedHead, PullRequestCheckout as _,
+    PullRequestCreation as _,
+};
 use talia_prims::{SystemClock, SystemRandom, Uuids};
 use talia_pull_requests::github::NoSettings;
 use talia_pull_requests::{BranchLookup, Listing};
 use talia_shell::ProjectShells;
 
-use crate::fake::{Answer, Fake};
+use crate::fake::{Answer, Fake, Seen};
 use crate::list::Projects;
 
 const TOKEN: &str = "test-token";
@@ -69,11 +72,47 @@ fn replay(fake: &Fake, api: &str, cases: &[Value]) {
         for one in asked {
             let mut reply = Answer::recorded(&one["reply"]);
             reply.body = reply.body.replace(api, &here);
-            replies.insert(path_of(api, one).to_owned(), reply);
+            replies.insert(asked_for(api, one), reply);
         }
     }
-    fake.server
-        .handle(move |seen| replies.get(&seen.path).cloned());
+    fake.server.handle(move |seen| {
+        replies
+            .get(&(seen.method.clone(), seen.path.clone()))
+            .cloned()
+    });
+}
+
+/// The method and path of a recorded request.
+fn asked_for(api: &str, asked: &Value) -> (String, String) {
+    let method = asked["method"].as_str().unwrap().to_owned();
+    (method, path_of(api, asked).to_owned())
+}
+
+/// The changes we asked for are upstream's, in its order, with the same token
+/// and body.
+fn same_writes(api: &str, seen: &[Seen], asked: &Value, name: &str) {
+    let ours = seen.iter().filter(|one| one.method != "GET");
+    let ours: Vec<_> = ours
+        .map(|one| {
+            let token = one.header("authorization");
+            let kind = one.header("content-type");
+            let sent = (one.method.clone(), one.path.clone(), one.body.clone());
+            (sent, token.map(str::to_owned), kind.map(str::to_owned))
+        })
+        .collect();
+    let theirs = asked.as_array().unwrap().iter();
+    let theirs: Vec<_> = theirs
+        .filter(|one| one["method"] != "GET")
+        .map(|one| {
+            let (method, path) = asked_for(api, one);
+            let body = one["sent"].as_str();
+            let body = body.map_or(Value::Null, |body| serde_json::from_str(body).unwrap());
+            let token = one["authorization"].as_str().map(str::to_owned);
+            let kind = one["contentType"].as_str().map(str::to_owned);
+            ((method, path, body), token, kind)
+        })
+        .collect();
+    assert_eq!(ours, theirs, "{name}");
 }
 
 fn listing(fake: &Fake, env: HashMap<String, String>) -> anyhow::Result<Arc<Listing>> {
@@ -464,5 +503,119 @@ async fn a_pull_requests_branch_is_checked_out() -> anyhow::Result<()> {
             assert_eq!(json!(url), added["url"], "{name}");
         }
     }
+    Ok(())
+}
+
+fn head_of(selector: &str) -> PublishedHead {
+    let (owner, branch) = match selector.split_once(':') {
+        Some((owner, branch)) => (Some(owner.to_owned()), branch),
+        None => (None, selector),
+    };
+    PublishedHead {
+        local_branch: branch.to_owned(),
+        head_branch: branch.to_owned(),
+        selectors: vec![selector.to_owned()],
+        remote_name: None,
+        repository: owner.as_ref().map(|owner| format!("{owner}/web")),
+        cross_repository: owner.is_some(),
+        owner,
+    }
+}
+
+fn same_failure(failed: &ForgeFailure, theirs: &Value, name: &str) {
+    assert_eq!(json!(failed.operation), theirs["operation"], "{name}");
+    assert_eq!(json!(failed.reference), theirs["reference"], "{name}");
+    assert_eq!(json!(failed.detail), theirs["detail"], "{name}");
+    let cause = failed.cause.as_ref().map(|(tag, _)| *tag);
+    assert_eq!(json!(cause), theirs["cause"], "{name}");
+    assert!(!format!("{failed:?}").contains(TOKEN), "{name}");
+}
+
+#[tokio::test]
+async fn a_pull_request_is_opened_as_upstream_opens_it() -> anyhow::Result<()> {
+    let recorded = recorded()?;
+    let api = recorded["api"].as_str().unwrap();
+    let body = recorded["body"].as_str().unwrap();
+    for case in recorded["creation"].as_array().unwrap() {
+        let name = case["name"].as_str().unwrap();
+        let checkout = checkout().await?;
+        replay(&checkout.fake, api, std::slice::from_ref(case));
+        let (lookup, cwd) = (&checkout.lookup, checkout.cwd.as_str());
+        let input = &case["input"];
+        let answer = &case["answer"];
+        let theirs = answer.get("error");
+        match case["method"].as_str().unwrap() {
+            "getDefaultBranch" => match lookup.default_branch(cwd).await {
+                Ok(found) => assert_eq!(json!(found), answer["ok"], "{name}"),
+                Err(failed) => same_failure(&failed, theirs.expect(name), name),
+            },
+            "createChangeRequest" => {
+                let head = head_of(input["headSelector"].as_str().unwrap());
+                let base = input["baseRefName"].as_str().unwrap();
+                let title = input["title"].as_str().unwrap();
+                let done = lookup
+                    .create_pull_request(cwd, &head, base, title, body)
+                    .await;
+                match done {
+                    Ok(()) => assert!(theirs.is_none(), "{name}"),
+                    Err(failed) => same_failure(&failed, theirs.expect(name), name),
+                }
+            }
+            _ => {
+                let head = head_of(input["headSelector"].as_str().unwrap());
+                let found = lookup.open_pull_request(cwd, &head, None).await;
+                same_failure(&found.expect_err(name), theirs.expect(name), name);
+                continue;
+            }
+        }
+        let seen = checkout.fake.server.seen();
+        same_writes(api, &seen, &case["asked"], name);
+        let mut ours: Vec<&str> = seen.iter().map(|one| one.path.as_str()).collect();
+        let asked = case["asked"].as_array().unwrap();
+        let mut theirs: Vec<&str> = asked.iter().map(|one| path_of(api, one)).collect();
+        ours.sort_unstable();
+        theirs.sort_unstable();
+        assert_eq!(ours, theirs, "{name}");
+    }
+    Ok(())
+}
+
+/// Whatever answers a change, it is asked for once, and no redirect of it is
+/// followed, neither to the API itself nor elsewhere.
+#[tokio::test]
+async fn a_change_is_sent_once() -> anyhow::Result<()> {
+    let elsewhere = Fake::start().await?;
+    let away = format!("{}/2.0/away", elsewhere.base);
+    for (status, location) in [
+        (307, Some("/2.0/again".to_owned())),
+        (302, Some("/2.0/again".to_owned())),
+        (307, Some(away.clone())),
+        (500, None),
+        (503, None),
+        (429, None),
+    ] {
+        let checkout = checkout().await?;
+        let headers: Vec<_> = location
+            .iter()
+            .map(|location| ("location".to_owned(), location.clone()))
+            .collect();
+        checkout.fake.server.handle(move |_| {
+            Some(Answer {
+                status,
+                headers: headers.clone(),
+                body: String::new(),
+            })
+        });
+        let head = head_of("feature/4");
+        let done = checkout
+            .lookup
+            .create_pull_request(&checkout.cwd, &head, "main", "Title", "Body")
+            .await;
+        done.expect_err("refused");
+        let seen = checkout.fake.server.seen();
+        assert_eq!(seen.len(), 1, "{status}: {seen:#?}");
+        assert_eq!(seen[0].method, "POST");
+    }
+    assert!(elsewhere.server.seen().is_empty());
     Ok(())
 }

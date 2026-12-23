@@ -1,5 +1,6 @@
 {
  "api": "https://api.bitbucket.org/2.0",
+ "body": "Why it is changed.\n\n- one \"thing\"\n",
  "pages": [
   {
    "name": "the open ones",
@@ -51,7 +52,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:04.000Z",
-       "observedAt": 1797998642485,
+       "observedAt": 1798002674937,
        "viewerReviewRequested": true,
        "labels": []
       },
@@ -79,7 +80,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:03.000Z",
-       "observedAt": 1797998642485,
+       "observedAt": 1798002674937,
        "viewerReviewRequested": false,
        "labels": []
       }
@@ -169,7 +170,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:05.000Z",
-       "observedAt": 1797998642528,
+       "observedAt": 1798002674965,
        "viewerReviewRequested": false,
        "labels": []
       }
@@ -241,7 +242,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:07.000Z",
-       "observedAt": 1797998642537,
+       "observedAt": 1798002674970,
        "viewerReviewRequested": false,
        "labels": []
       },
@@ -269,7 +270,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:06.000Z",
-       "observedAt": 1797998642537,
+       "observedAt": 1798002674970,
        "viewerReviewRequested": false,
        "labels": []
       }
@@ -341,7 +342,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:07.000Z",
-       "observedAt": 1797998642547,
+       "observedAt": 1798002674975,
        "viewerReviewRequested": false,
        "labels": []
       },
@@ -369,7 +370,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:06.000Z",
-       "observedAt": 1797998642547,
+       "observedAt": 1798002674975,
        "viewerReviewRequested": false,
        "labels": []
       },
@@ -397,7 +398,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:05.000Z",
-       "observedAt": 1797998642547,
+       "observedAt": 1798002674975,
        "viewerReviewRequested": false,
        "labels": []
       },
@@ -425,7 +426,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:04.000Z",
-       "observedAt": 1797998642547,
+       "observedAt": 1798002674975,
        "viewerReviewRequested": true,
        "labels": []
       },
@@ -453,7 +454,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:03.000Z",
-       "observedAt": 1797998642547,
+       "observedAt": 1798002674975,
        "viewerReviewRequested": false,
        "labels": []
       }
@@ -530,7 +531,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:04.000Z",
-       "observedAt": 1797998642556,
+       "observedAt": 1798002674981,
        "viewerReviewRequested": true,
        "labels": []
       }
@@ -603,7 +604,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:04.000Z",
-       "observedAt": 1797998642562,
+       "observedAt": 1798002674986,
        "viewerReviewRequested": true,
        "labels": []
       },
@@ -631,7 +632,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:03.000Z",
-       "observedAt": 1797998642562,
+       "observedAt": 1798002674986,
        "viewerReviewRequested": false,
        "labels": []
       }
@@ -713,7 +714,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:04.000Z",
-       "observedAt": 1797998642575,
+       "observedAt": 1798002674993,
        "viewerReviewRequested": true,
        "labels": []
       },
@@ -741,7 +742,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:03.000Z",
-       "observedAt": 1797998642575,
+       "observedAt": 1798002674993,
        "viewerReviewRequested": false,
        "labels": []
       }
@@ -847,7 +848,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00.000Z",
      "updatedAt": "2026-01-02T00:00:04.000Z",
-     "observedAt": 1797998642590,
+     "observedAt": 1798002675003,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [
@@ -1028,7 +1029,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00.000Z",
      "updatedAt": "2026-01-02T00:00:03.000Z",
-     "observedAt": 1797998642608,
+     "observedAt": 1798002675019,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [],
@@ -1198,7 +1199,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00.000Z",
      "updatedAt": "2026-01-02T00:00:05.000Z",
-     "observedAt": 1797998642618,
+     "observedAt": 1798002675029,
      "mergedAt": "2026-01-03T00:00:00.000Z",
      "closedAt": null,
      "reviewers": [],
@@ -1368,7 +1369,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00.000Z",
      "updatedAt": "2026-01-02T00:00:06.000Z",
-     "observedAt": 1797998642628,
+     "observedAt": 1798002675040,
      "mergedAt": null,
      "closedAt": "2026-01-03T00:00:00.000Z",
      "reviewers": [],
@@ -1745,7 +1746,7 @@
      "closedAt": null,
      "mergedAt": null,
      "updatedAt": "2026-01-02T00:00:03.000Z",
-     "observedAt": 1797998642654,
+     "observedAt": 1798002675060,
      "isDraft": true,
      "author": {
       "login": "author-one",
@@ -1805,7 +1806,7 @@
      "closedAt": null,
      "mergedAt": null,
      "updatedAt": "2026-01-02T00:00:04.000Z",
-     "observedAt": 1797998642658,
+     "observedAt": 1798002675068,
      "isDraft": false,
      "author": {
       "login": "author-one",
@@ -1865,7 +1866,7 @@
      "closedAt": null,
      "mergedAt": "2026-01-03T00:00:00.000Z",
      "updatedAt": "2026-01-02T00:00:05.000Z",
-     "observedAt": 1797998642663,
+     "observedAt": 1798002675073,
      "isDraft": false,
      "author": {
       "login": "author-one",
@@ -1925,7 +1926,7 @@
      "closedAt": "2026-01-03T00:00:00.000Z",
      "mergedAt": null,
      "updatedAt": "2026-01-02T00:00:06.000Z",
-     "observedAt": 1797998642668,
+     "observedAt": 1798002675076,
      "isDraft": false,
      "author": {
       "login": "author-one",
@@ -2236,7 +2237,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00.000Z",
      "updatedAt": "2026-01-02T00:00:04.000Z",
-     "observedAt": 1797998642763,
+     "observedAt": 1798002675128,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [
@@ -2356,7 +2357,7 @@
      "closedAt": null,
      "mergedAt": null,
      "updatedAt": "2026-01-02T00:00:04.000Z",
-     "observedAt": 1797998642845,
+     "observedAt": 1798002675139,
      "isDraft": false,
      "author": {
       "login": "author-one",
@@ -2484,7 +2485,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00.000Z",
      "updatedAt": "2026-01-02T00:00:04.000Z",
-     "observedAt": 1797998642897,
+     "observedAt": 1798002675149,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [
@@ -3315,6 +3316,471 @@
       "refName": "t3code/pr-3/feature/3"
      }
     ]
+   ]
+  }
+ ],
+ "creation": [
+  {
+   "name": "no branching model",
+   "method": "getDefaultBranch",
+   "input": {},
+   "answer": {
+    "ok": "main"
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"full_name\":\"acme/web\",\"mainbranch\":{\"name\":\"main\"},\"links\":{\"html\":{\"href\":\"https://bitbucket.org/acme/web\"},\"clone\":[{\"name\":\"https\",\"href\":\"https://bitbucket.org/acme/web.git\"},{\"name\":\"ssh\",\"href\":\"git@bitbucket.org:acme/web.git\"}]}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/branching-model",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 404,
+      "body": "{\"type\":\"error\",\"error\":{\"message\":\"Not recorded\"}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a development branch",
+   "method": "getDefaultBranch",
+   "input": {},
+   "answer": {
+    "ok": "develop"
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"full_name\":\"acme/web\",\"mainbranch\":{\"name\":\"main\"},\"links\":{\"html\":{\"href\":\"https://bitbucket.org/acme/web\"},\"clone\":[{\"name\":\"https\",\"href\":\"https://bitbucket.org/acme/web.git\"},{\"name\":\"ssh\",\"href\":\"git@bitbucket.org:acme/web.git\"}]}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/branching-model",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"development\":{\"branch\":{\"name\":\" develop \"},\"is_valid\":true,\"use_mainbranch\":false}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a model that uses the main branch",
+   "method": "getDefaultBranch",
+   "input": {},
+   "answer": {
+    "ok": "main"
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"full_name\":\"acme/web\",\"mainbranch\":{\"name\":\"main\"},\"links\":{\"html\":{\"href\":\"https://bitbucket.org/acme/web\"},\"clone\":[{\"name\":\"https\",\"href\":\"https://bitbucket.org/acme/web.git\"},{\"name\":\"ssh\",\"href\":\"git@bitbucket.org:acme/web.git\"}]}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/branching-model",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"development\":{\"branch\":{\"name\":\"develop\"},\"use_mainbranch\":true}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a model that is not valid",
+   "method": "getDefaultBranch",
+   "input": {},
+   "answer": {
+    "ok": "main"
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"full_name\":\"acme/web\",\"mainbranch\":{\"name\":\"main\"},\"links\":{\"html\":{\"href\":\"https://bitbucket.org/acme/web\"},\"clone\":[{\"name\":\"https\",\"href\":\"https://bitbucket.org/acme/web.git\"},{\"name\":\"ssh\",\"href\":\"git@bitbucket.org:acme/web.git\"}]}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/branching-model",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"development\":{\"branch\":{\"name\":\"develop\"},\"is_valid\":false}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a development branch by name only",
+   "method": "getDefaultBranch",
+   "input": {},
+   "answer": {
+    "ok": "next"
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"full_name\":\"acme/web\",\"mainbranch\":{\"name\":\"main\"},\"links\":{\"html\":{\"href\":\"https://bitbucket.org/acme/web\"},\"clone\":[{\"name\":\"https\",\"href\":\"https://bitbucket.org/acme/web.git\"},{\"name\":\"ssh\",\"href\":\"git@bitbucket.org:acme/web.git\"}]}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/branching-model",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"development\":{\"branch\":null,\"name\":\"next\"}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a name that says null",
+   "method": "getDefaultBranch",
+   "input": {},
+   "answer": {
+    "ok": "main"
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"full_name\":\"acme/web\",\"mainbranch\":{\"name\":\"main\"},\"links\":{\"html\":{\"href\":\"https://bitbucket.org/acme/web\"},\"clone\":[{\"name\":\"https\",\"href\":\"https://bitbucket.org/acme/web.git\"},{\"name\":\"ssh\",\"href\":\"git@bitbucket.org:acme/web.git\"}]}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/branching-model",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"development\":{\"name\":\"null\"}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a branch with a blank name",
+   "method": "getDefaultBranch",
+   "input": {},
+   "answer": {
+    "ok": "main"
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"full_name\":\"acme/web\",\"mainbranch\":{\"name\":\"main\"},\"links\":{\"html\":{\"href\":\"https://bitbucket.org/acme/web\"},\"clone\":[{\"name\":\"https\",\"href\":\"https://bitbucket.org/acme/web.git\"},{\"name\":\"ssh\",\"href\":\"git@bitbucket.org:acme/web.git\"}]}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/branching-model",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"development\":{\"branch\":{\"name\":\" \"},\"name\":\"next\"}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "no repository",
+   "method": "getDefaultBranch",
+   "input": {},
+   "answer": {
+    "error": {
+     "provider": "bitbucket",
+     "operation": "getDefaultBranch",
+     "reference": null,
+     "detail": "Failed to get default branch.",
+     "cause": "BitbucketResponseError"
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 404,
+      "body": "{\"type\":\"error\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/branching-model",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 404,
+      "body": "{\"type\":\"error\",\"error\":{\"message\":\"Not recorded\"}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "open one",
+   "method": "createChangeRequest",
+   "input": {
+    "headSelector": "feature/4",
+    "baseRefName": "main",
+    "title": "Say \"more\""
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"title\":\"Say \\\"more\\\"\",\"description\":\"Why it is changed.\\n\\n- one \\\"thing\\\"\\n\",\"source\":{\"branch\":{\"name\":\"feature/4\"}},\"destination\":{\"branch\":{\"name\":\"main\"}}}",
+     "reply": {
+      "status": 201,
+      "body": "{\"id\":4,\"title\":\"Change 4\",\"description\":\"What change 4 does.\",\"state\":\"OPEN\",\"draft\":false,\"author\":{\"nickname\":\"author-one\",\"display_name\":\"author-one Person\",\"account_id\":\"id-author-one\",\"uuid\":\"{uuid-author-one}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-one.png\"}}},\"source\":{\"branch\":{\"name\":\"feature/4\"},\"commit\":{\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"repository\":{\"full_name\":\"acme/web\"}},\"destination\":{\"branch\":{\"name\":\"main\"},\"commit\":{\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"repository\":{\"full_name\":\"acme/web\"}},\"created_on\":\"2026-01-01T00:00:00.000000+00:00\",\"updated_on\":\"2026-01-02T00:00:04.000000+00:00\",\"closed_on\":null,\"reviewers\":[{\"nickname\":\"octo\",\"display_name\":\"octo Person\",\"account_id\":\"id-octo\",\"uuid\":\"{uuid-octo}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/octo.png\"}}},{\"nickname\":\"author-two\",\"display_name\":\"author-two Person\",\"account_id\":\"id-author-two\",\"uuid\":\"{uuid-author-two}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-two.png\"}}}],\"participants\":[{\"user\":{\"nickname\":\"author-two\",\"display_name\":\"author-two Person\",\"account_id\":\"id-author-two\",\"uuid\":\"{uuid-author-two}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-two.png\"}}},\"role\":\"REVIEWER\",\"approved\":true,\"state\":\"approved\",\"participated_on\":\"2026-01-01T13:00:00.000000+00:00\"},{\"user\":{\"nickname\":\"octo\",\"display_name\":\"octo Person\",\"account_id\":\"id-octo\",\"uuid\":\"{uuid-octo}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/octo.png\"}}},\"role\":\"REVIEWER\",\"approved\":false,\"state\":null,\"participated_on\":\"2026-01-01T14:00:00.000000+00:00\"}],\"links\":{\"html\":{\"href\":\"https://bitbucket.org/acme/web/pull-requests/4\"}}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "open one from a fork",
+   "method": "createChangeRequest",
+   "input": {
+    "headSelector": "fork-owner:feature/3",
+    "baseRefName": "release",
+    "title": "Say \"more\""
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"title\":\"Say \\\"more\\\"\",\"description\":\"Why it is changed.\\n\\n- one \\\"thing\\\"\\n\",\"source\":{\"branch\":{\"name\":\"feature/3\"},\"repository\":{\"full_name\":\"fork-owner/web\"}},\"destination\":{\"branch\":{\"name\":\"release\"}}}",
+     "reply": {
+      "status": 201,
+      "body": "{\"id\":4,\"title\":\"Change 4\",\"description\":\"What change 4 does.\",\"state\":\"OPEN\",\"draft\":false,\"author\":{\"nickname\":\"author-one\",\"display_name\":\"author-one Person\",\"account_id\":\"id-author-one\",\"uuid\":\"{uuid-author-one}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-one.png\"}}},\"source\":{\"branch\":{\"name\":\"feature/4\"},\"commit\":{\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"repository\":{\"full_name\":\"acme/web\"}},\"destination\":{\"branch\":{\"name\":\"main\"},\"commit\":{\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"repository\":{\"full_name\":\"acme/web\"}},\"created_on\":\"2026-01-01T00:00:00.000000+00:00\",\"updated_on\":\"2026-01-02T00:00:04.000000+00:00\",\"closed_on\":null,\"reviewers\":[{\"nickname\":\"octo\",\"display_name\":\"octo Person\",\"account_id\":\"id-octo\",\"uuid\":\"{uuid-octo}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/octo.png\"}}},{\"nickname\":\"author-two\",\"display_name\":\"author-two Person\",\"account_id\":\"id-author-two\",\"uuid\":\"{uuid-author-two}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-two.png\"}}}],\"participants\":[{\"user\":{\"nickname\":\"author-two\",\"display_name\":\"author-two Person\",\"account_id\":\"id-author-two\",\"uuid\":\"{uuid-author-two}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-two.png\"}}},\"role\":\"REVIEWER\",\"approved\":true,\"state\":\"approved\",\"participated_on\":\"2026-01-01T13:00:00.000000+00:00\"},{\"user\":{\"nickname\":\"octo\",\"display_name\":\"octo Person\",\"account_id\":\"id-octo\",\"uuid\":\"{uuid-octo}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/octo.png\"}}},\"role\":\"REVIEWER\",\"approved\":false,\"state\":null,\"participated_on\":\"2026-01-01T14:00:00.000000+00:00\"}],\"links\":{\"html\":{\"href\":\"https://bitbucket.org/acme/web/pull-requests/4\"}}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "opening is refused",
+   "method": "createChangeRequest",
+   "input": {
+    "headSelector": "feature/4",
+    "baseRefName": "main",
+    "title": "Say \"more\""
+   },
+   "answer": {
+    "error": {
+     "provider": "bitbucket",
+     "operation": "createChangeRequest",
+     "reference": "feature/4",
+     "detail": "Failed to create change request.",
+     "cause": "BitbucketResponseError"
+    }
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"title\":\"Say \\\"more\\\"\",\"description\":\"Why it is changed.\\n\\n- one \\\"thing\\\"\\n\",\"source\":{\"branch\":{\"name\":\"feature/4\"}},\"destination\":{\"branch\":{\"name\":\"main\"}}}",
+     "reply": {
+      "status": 400,
+      "body": "{\"type\":\"error\",\"error\":{\"message\":\"No\"}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "opening with a refused token",
+   "method": "createChangeRequest",
+   "input": {
+    "headSelector": "feature/4",
+    "baseRefName": "main",
+    "title": "Say \"more\""
+   },
+   "answer": {
+    "error": {
+     "provider": "bitbucket",
+     "operation": "createChangeRequest",
+     "reference": "feature/4",
+     "detail": "Failed to create change request.",
+     "cause": "BitbucketAuthenticationError"
+    }
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"title\":\"Say \\\"more\\\"\",\"description\":\"Why it is changed.\\n\\n- one \\\"thing\\\"\\n\",\"source\":{\"branch\":{\"name\":\"feature/4\"}},\"destination\":{\"branch\":{\"name\":\"main\"}}}",
+     "reply": {
+      "status": 401,
+      "body": "{\"type\":\"error\",\"error\":{\"message\":\"No\"}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "opening without permission",
+   "method": "createChangeRequest",
+   "input": {
+    "headSelector": "feature/4",
+    "baseRefName": "main",
+    "title": "Say \"more\""
+   },
+   "answer": {
+    "error": {
+     "provider": "bitbucket",
+     "operation": "createChangeRequest",
+     "reference": "feature/4",
+     "detail": "Failed to create change request.",
+     "cause": "BitbucketAuthenticationError"
+    }
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"title\":\"Say \\\"more\\\"\",\"description\":\"Why it is changed.\\n\\n- one \\\"thing\\\"\\n\",\"source\":{\"branch\":{\"name\":\"feature/4\"}},\"destination\":{\"branch\":{\"name\":\"main\"}}}",
+     "reply": {
+      "status": 403,
+      "body": "{\"type\":\"error\",\"error\":{\"message\":\"No\"}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "opening when too much was asked",
+   "method": "createChangeRequest",
+   "input": {
+    "headSelector": "feature/4",
+    "baseRefName": "main",
+    "title": "Say \"more\""
+   },
+   "answer": {
+    "error": {
+     "provider": "bitbucket",
+     "operation": "createChangeRequest",
+     "reference": "feature/4",
+     "detail": "Failed to create change request.",
+     "cause": "BitbucketResponseError"
+    }
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"title\":\"Say \\\"more\\\"\",\"description\":\"Why it is changed.\\n\\n- one \\\"thing\\\"\\n\",\"source\":{\"branch\":{\"name\":\"feature/4\"}},\"destination\":{\"branch\":{\"name\":\"main\"}}}",
+     "reply": {
+      "status": 429,
+      "body": "{\"type\":\"error\",\"error\":{\"message\":\"No\"}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "opening and an answer that is no pull request",
+   "method": "createChangeRequest",
+   "input": {
+    "headSelector": "feature/4",
+    "baseRefName": "main",
+    "title": "Say \"more\""
+   },
+   "answer": {
+    "error": {
+     "provider": "bitbucket",
+     "operation": "createChangeRequest",
+     "reference": "feature/4",
+     "detail": "Failed to create change request.",
+     "cause": "BitbucketResponseDecodeError"
+    }
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests",
+     "authorization": "Bearer test-token",
+     "contentType": "application/json",
+     "sent": "{\"title\":\"Say \\\"more\\\"\",\"description\":\"Why it is changed.\\n\\n- one \\\"thing\\\"\\n\",\"source\":{\"branch\":{\"name\":\"feature/4\"}},\"destination\":{\"branch\":{\"name\":\"main\"}}}",
+     "reply": {
+      "status": 200,
+      "body": "{}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "the open ones of a branch cannot be listed",
+   "method": "listChangeRequests",
+   "input": {
+    "headSelector": "feature/4",
+    "state": "open"
+   },
+   "answer": {
+    "error": {
+     "provider": "bitbucket",
+     "operation": "listChangeRequests",
+     "reference": "feature/4",
+     "detail": "Failed to list change requests.",
+     "cause": "BitbucketResponseError"
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests?pagelen=20&sort=-updated_on&q=source.branch.name+%3D+%22feature%2F4%22+AND+state+%3D+%22OPEN%22&state=OPEN",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 500,
+      "body": "{\"type\":\"error\"}"
+     }
+    }
    ]
   }
  ]

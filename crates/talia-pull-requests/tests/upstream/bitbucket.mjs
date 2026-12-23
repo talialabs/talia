@@ -3,6 +3,9 @@
 // request, one by name and a checkout (`BitbucketApi`). Projects, accounts and
 // answers are invented; every request is answered by the script.
 
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Effect, Layer, ManagedRuntime, Option, RateLimit } from "./harness.mjs";
 import { file, pkg, writeExpected } from "./lib.mjs";
 
@@ -26,6 +29,7 @@ const bitbucket = "packages/source-control-bitbucket/src/server";
 const Provider = await file(`${bitbucket}/BitbucketPullRequestProvider.ts`);
 const PullApi = await file(`${bitbucket}/BitbucketPullRequestApi.ts`);
 const Api = await file(`${bitbucket}/BitbucketApi.ts`);
+const Forge = await file(`${bitbucket}/BitbucketSourceControlProvider.ts`);
 const TestHost = await file("packages/source-control-testing/src/TestSourceControlHost.ts");
 
 export const API = "https://api.bitbucket.org/2.0";
@@ -104,10 +108,20 @@ const STATUSES = [
   { key: "old", name: "Deploy", state: "STOPPED", url: null, commit: null },
 ];
 
+/** What Bitbucket answers a change with: it takes every one. */
+const written = (method, path) => {
+  if (method === "DELETE") return { status: 204, body: "" };
+  if (path === `${REPO}/pullrequests`) return { status: 201, body: PULLS[4] };
+  if (path.endsWith("/merge")) return { body: { ...PULLS[4], state: "MERGED" } };
+  if (path.endsWith("/decline")) return { body: { ...PULLS[4], state: "DECLINED" } };
+  return { body: {} };
+};
+
 /** What Bitbucket holds, by path and query. */
-const answer = (url) => {
+const answer = (url, method) => {
   const path = url.pathname.slice("/2.0".length);
   const query = url.searchParams;
+  if (method !== "GET") return written(method, path);
   if (path === "/user") return { body: { nickname: "octo", display_name: "Octo Person", account_id: "id-octo" } };
   if (path === "/user/workspaces/acme/permissions/repositories") return { body: { values: [{ permission: "write" }] } };
   if (path === REPO) {
@@ -173,15 +187,18 @@ const upstreamLayers = ({ change, env = { T3CODE_BITBUCKET_ACCESS_TOKEN: "test-t
     HttpClient.HttpClient,
     HttpClient.make((request, url) =>
       Effect.sync(() => {
-        const reply = change?.(url) ?? answer(url);
+        const reply = change?.(url, request.method) ?? answer(url, request.method);
         const body = typeof reply.body === "string" ? reply.body : JSON.stringify(reply.body);
         asked.push({
           method: request.method,
           url: url.href,
           authorization: request.headers.authorization ?? null,
+          ...(request.body._tag === "Uint8Array"
+            ? { contentType: request.body.contentType, sent: new TextDecoder().decode(request.body.body) }
+            : {}),
           reply: { status: reply.status ?? 200, ...(reply.headers ? { headers: reply.headers } : {}), body },
         });
-        return HttpClientResponse.fromWeb(request, new Response(body, { status: reply.status ?? 200, headers: reply.headers }));
+        return HttpClientResponse.fromWeb(request, new Response(reply.status === 204 ? null : body, { status: reply.status ?? 200, headers: reply.headers }));
       }),
     ),
   );
@@ -374,4 +391,62 @@ for (const test of ASKED_OF_A_BRANCH) {
   console.log(test.name, said.error ? JSON.stringify(said.error).slice(0, 200) : "ok");
 }
 
-writeExpected("bitbucket", { api: API, pages: recorded, branches });
+// What the git actions ask of the provider to open a pull request.
+const creation = [];
+const temporary = mkdtempSync(join(tmpdir(), "bitbucket-"));
+const bodyFile = join(temporary, "body.md");
+const BODY = "Why it is changed.\n\n- one \"thing\"\n";
+writeFileSync(bodyFile, BODY);
+const model = (development) => (url) => (url.pathname.endsWith("/branching-model") ? { body: { development } } : undefined);
+const open = { headSelector: "feature/4", baseRefName: "main", title: 'Say "more"', bodyFile };
+const fork = { ...open, headSelector: "fork-owner:feature/3", baseRefName: "release" };
+const refusedOnWrite = (code, body = { type: "error", error: { message: "No" } }, headers) => (url, method) =>
+  method === "POST" ? { status: code, body, ...(headers ? { headers } : {}) } : undefined;
+const CREATION = [
+  { name: "no branching model", method: "getDefaultBranch", input: {} },
+  { name: "a development branch", method: "getDefaultBranch", input: {}, change: model({ branch: { name: " develop " }, is_valid: true, use_mainbranch: false }) },
+  { name: "a model that uses the main branch", method: "getDefaultBranch", input: {}, change: model({ branch: { name: "develop" }, use_mainbranch: true }) },
+  { name: "a model that is not valid", method: "getDefaultBranch", input: {}, change: model({ branch: { name: "develop" }, is_valid: false }) },
+  { name: "a development branch by name only", method: "getDefaultBranch", input: {}, change: model({ branch: null, name: "next" }) },
+  { name: "a name that says null", method: "getDefaultBranch", input: {}, change: model({ name: "null" }) },
+  { name: "a branch with a blank name", method: "getDefaultBranch", input: {}, change: model({ branch: { name: " " }, name: "next" }) },
+  { name: "no repository", method: "getDefaultBranch", input: {}, change: status(404, "/repositories/acme/web") },
+  { name: "open one", method: "createChangeRequest", input: open },
+  { name: "open one from a fork", method: "createChangeRequest", input: fork },
+  { name: "opening is refused", method: "createChangeRequest", input: open, change: refusedOnWrite(400) },
+  { name: "opening with a refused token", method: "createChangeRequest", input: open, change: refusedOnWrite(401) },
+  { name: "opening without permission", method: "createChangeRequest", input: open, change: refusedOnWrite(403) },
+  { name: "opening when too much was asked", method: "createChangeRequest", input: open, change: refusedOnWrite(429) },
+  { name: "opening and an answer that is no pull request", method: "createChangeRequest", input: open, change: refusedOnWrite(200, {}) },
+  { name: "the open ones of a branch cannot be listed", method: "listChangeRequests", input: { headSelector: "feature/4", state: "open" }, change: status(500) },
+];
+const said = ({ error }) => ({
+  provider: error.provider,
+  operation: error.operation,
+  reference: error.reference ?? null,
+  detail: error.detail,
+  cause: error.cause?._tag ?? null,
+});
+for (const test of CREATION) {
+  const layers = upstreamLayers({ change: test.change, git: checkoutGit([], []) });
+  const runtime = ManagedRuntime.make(layers.api);
+  const answered = await runtime.runPromise(
+    Effect.gen(function* () {
+      const provider = yield* Forge.make;
+      return yield* outcome(provider[test.method]({ cwd: "/work/app", ...test.input }));
+    }),
+  );
+  await runtime.dispose();
+  const { change: _change, ...rest } = test;
+  const { bodyFile: _file, ...input } = rest.input;
+  creation.push({
+    ...rest,
+    input,
+    answer: answered.error ? { error: said(answered) } : answered,
+    asked: layers.taken(),
+  });
+  console.log(test.name, answered.error ? answered.error.detail : "ok");
+}
+rmSync(temporary, { recursive: true });
+
+writeExpected("bitbucket", { api: API, body: BODY, pages: recorded, branches, creation });
