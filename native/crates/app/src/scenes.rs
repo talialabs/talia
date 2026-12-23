@@ -441,6 +441,12 @@ const FIRST: &[(&str, Scene)] = &[
     ("source-control-dark", |app| {
         trackers_scenes::page(app, true)
     }),
+    ("source-control-accounts", |app| {
+        trackers_scenes::rules(app, false)
+    }),
+    ("source-control-teams", |app| {
+        trackers_scenes::bindings(app, false)
+    }),
     ("source-control-token", |app| {
         trackers_scenes::host(app, false)
     }),
