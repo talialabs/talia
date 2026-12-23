@@ -1,6 +1,7 @@
 //! The client against the real server with a scripted `claude`.
 
 mod glance;
+mod merged;
 mod tls;
 
 use std::sync::atomic::{AtomicU32, Ordering};
