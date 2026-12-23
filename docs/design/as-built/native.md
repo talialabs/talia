@@ -560,8 +560,7 @@ ended.
 - `projectClone.start` answers when the clone has only begun. The banner over the
   message field follows `subscribeProjectClones`; nothing is sent until the clone
   is done.
-- Not built: HEIC and TIFF pictures, pictures over 10 MB, the web's clone toasts
-  (a clone is only shown while its project is open), filtering the list by
+- Not built: HEIC and TIFF pictures, pictures over 10 MB, filtering the list by
   project.
 
 ## An agent that waits for something else
@@ -624,7 +623,10 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
 - When to tell of a thread (`client/src/alerts.rs`) is checked against the web
   coordinator's own code (`client/tests/upstream/alerts.mjs`). Off until chosen
   under Settings, General, as there, the in-app toasts ("Open thread", while the
-  window is looked at) among them. Not built: "Sound only".
+  window is looked at) among them. The two sounds are the web app's files
+  (`app/assets/`, their licence beside them), played by the app (`app/chimes.rs`)
+  in "Sound only" and "Notifications with sound", looked at or not; the system's
+  notification is silent. Not heard by a person yet.
 - macOS posts only from the `talia.app` bundle (`scripts/mac-app`), after the
   user allows it; `cargo run` can post nothing. Not tried on a Mac with a
   person at it.
@@ -818,14 +820,28 @@ a subagent, another thread). Never both on one screen. `notices/undo.rs` is the
 web app's "Undo" at the foot of the sidebar (settle, snooze, unpin, archive;
 five seconds); `Main::undo_last_thread_action` is what `thread.undo` will call.
 
-The web app's toasts with a button that are not here, because what they are for
-is not: "Open" after a start in the background, "Restore prompt" and "Copy
-message" (this app puts a refused message back into its thread's field), "Open
-thread" after a retried first send, "Replace draft" (linked prompts), "Copy
-command" (triage), "Attach to chat", "Copy" and "Save" in the browser, "Install"
-(source control app), and those of T3 Connect, updates and the GitHub star. A
-thread made elsewhere has no toast in the web app either: it appears in the list.
-A draft cannot be discarded here, so there is no undo of that.
+A finished "Commit & push" by key offers what the server's `toast.cta` says
+(create or open the pull request). Clones are said over the window
+(`notices/clones.rs`: "Cancel", "Open project", "Retry" and "Remove project")
+unless the new thread of their project is on the screen.
+
+The web app's other toasts with a button, and why each is not here:
+
+- Missing: "Restore prompt" (no send to several models), "Replace draft" (linked
+  prompts are not opened, row 69), "Attach to chat" and "Copy path" (the preview
+  browser takes no screenshots or recordings), "Copy command" (no triage),
+  "Voice settings" (no raw audio option), "Open app" (no "use in another app"),
+  "Open guide" (no pull request guide), the app's own update (it has none).
+- Not needed: "Copy message" (a refused message is put back into its field),
+  "Open thread" after a retried first send (the thread keeps its id and "Open
+  draft" is offered), "Copy" and "Save" in the browser (the desktop writes the
+  clipboard and the file itself), "Open Sharing & access" for a permission (only
+  pairings older than scopes).
+- Out: what bears the other app's name ("Install" of its source control app, T3
+  Connect, the GitHub star).
+
+A thread made elsewhere has no toast in the web app either: it appears in the
+list. A draft cannot be discarded here, so there is no undo of that.
 
 `notices/spoken.rs` tells a screen reader of turns that change and names
 the window after the project and the thread. Missing: the settings for what is
@@ -841,7 +857,8 @@ read out, and a key that reaches the messages (`focus_notices` is there for it).
 Settings, General, "Confirmations" (direct, hold, double press). Spell check is
 on in the fields one writes prose in; the menus of text and links are Rune's
 own, and a picture of a message or of the message field has "Copy Image".
-Missing: the Help menu (all the web has in it is the update check).
+Missing: the Help menu (the web's only entry is "Check for Updates…", and this
+app does not update itself).
 
 - The web app's words say that hold mode quits on two quick presses; its code
   and its test say that it does not (`QuitHold.ts`). Words and behaviour are
