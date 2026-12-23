@@ -152,8 +152,10 @@ fn a_thread_takes_the_worktree_the_branch_or_no_project_on_the_real_server() {
         &mut runtime,
         "the list, with the keys in its search",
         |runtime| {
-            let search = element(runtime, "ref-search");
-            runtime.find("ref:wick").is_some() && search.is_some_and(|one| one.caret.is_some())
+            // The keyed element is the field's frame: the caret is on the input inside it.
+            let mut all = runtime.elements().into_iter();
+            let keys = all.any(|one| one.caret.is_some() && one.path.contains("ref-search"));
+            runtime.find("ref:wick").is_some() && keys
         },
     );
     for letter in "new lamp".chars() {
@@ -190,6 +192,8 @@ fn a_thread_takes_the_worktree_the_branch_or_no_project_on_the_real_server() {
         press(&mut runtime, "from-origin");
     }
     until(&mut runtime, "the local branch", |runtime| !remote(runtime));
+    // The switch took the keys.
+    press(&mut runtime, "ref-search");
     for letter in "wic".chars() {
         runtime.key(rune::Key::Text(letter.to_string()).into());
     }

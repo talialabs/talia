@@ -21,7 +21,6 @@ rusty_mp3.workspace = true
 hyper-util = { workspace = true, features = ["client-legacy", "http1"] }
 icu_normalizer.workspace = true
 regex.workspace = true
-rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
@@ -31,6 +30,7 @@ talia-contracts = { path = "../talia-contracts" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-prims = { path = "../talia-prims" }
+talia-tls = { path = "../talia-tls" }
 tempfile.workspace = true
 tokio.workspace = true
 tower-service.workspace = true

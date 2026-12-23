@@ -44,16 +44,13 @@ type Pool = Client<HttpsConnector<HttpConnector>, Empty<Bytes>>;
 #[derive(Default)]
 pub(crate) struct Online(OnceLock<Option<Pool>>);
 
-#[allow(
-    deprecated,
-    reason = "ring: aws-lc-rs is a C library that takes minutes to build"
-)]
 fn connect() -> Option<Pool> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
     let connector = HttpsConnectorBuilder::new()
-        .with_provider_and_native_roots(provider)
-        .map_err(|error| tracing::warn!(%error, "no TLS for the model prices"))
-        .ok()?
+        .with_tls_config(
+            talia_tls::client_config()
+                .map_err(|error| tracing::warn!(%error, "no TLS for the model prices"))
+                .ok()?,
+        )
         .https_only()
         .enable_http1()
         .build();
@@ -86,6 +83,8 @@ struct State {
     failed_at: Option<i64>,
     status: UsagePricingStatus,
     loaded: bool,
+    /// A list was fetched by this run.
+    fetched_here: bool,
 }
 
 pub(crate) struct Prices {
@@ -116,6 +115,7 @@ impl Prices {
                 failed_at: None,
                 status: UsagePricingStatus::Unavailable,
                 loaded: false,
+                fetched_here: false,
             }),
             fetching: tokio::sync::Mutex::default(),
         }
@@ -140,6 +140,11 @@ impl Prices {
                 .map(DateTimeUtc::format_iso),
             known_models: state.table.len() as u64,
         })
+    }
+
+    /// Whether a list was fetched since the server started.
+    pub(crate) fn fetched_here(&self) -> bool {
+        self.state().fetched_here
     }
 
     /// The list of the last run.
@@ -221,6 +226,7 @@ impl Prices {
             state.fetched_at = Some(now);
             state.failed_at = None;
             state.status = UsagePricingStatus::Fresh;
+            state.fetched_here = true;
         }
         let file = self.file.clone();
         let save = tokio::task::spawn_blocking(move || {

@@ -516,7 +516,12 @@ impl Shared {
             // prompt without cancelling them.
             if !running.is_empty() || state.has_released() {
                 if let Some(turn) = state.turn.as_mut() {
+                    let left = running
+                        .iter()
+                        .filter(|id| !turn.held.given_up.contains(*id));
+                    let left: Vec<String> = left.cloned().collect();
                     turn.held.given_up.extend(running);
+                    state.background.roster.await_left(left, now.epoch_millis());
                 }
                 state.finish(self, Ending::Completed, None, out, now);
                 return None;

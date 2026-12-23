@@ -64,10 +64,19 @@ pub fn column(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     let tabs = surfaces.iter().map(|surface| {
         let title = match surface {
             Surface::Terminal(terminal) => main.terminal_title(terminal),
+            Surface::Side(thread) => { main.view.shell.thread(thread) }
+                .map_or_else(|| surface.title(), |row| row.title.clone()),
             Surface::Browser(tab) => main.browser_title(tab),
             other => other.title(),
         };
-        tab(look, surface, title, !listing && Some(surface) == shown)
+        let preview = main.is_preview(&surface.id());
+        tab(
+            look,
+            surface,
+            title,
+            !listing && Some(surface) == shown,
+            preview,
+        )
     });
     let adds = el()
         .key("add-surface")
@@ -142,18 +151,21 @@ fn diff_menu(
 
 fn sign(surface: &Surface) -> &'static Icon {
     match surface {
+        Surface::Side(_) => &icons::MESSAGES,
         Surface::Diff => &icons::DIFF,
         Surface::Terminal(_) => &icons::TERMINAL,
         Surface::File(_) => &icons::FILE,
+        Surface::Files => &icons::FOLDER_TREE,
         Surface::PullRequest { .. } => &icons::PULL_REQUEST,
         Surface::Issue { .. } => &icons::CIRCLE_DOT,
         Surface::Browser(_) => &icons::GLOBE,
         Surface::Device(_) => &icons::PHONE,
+        Surface::PullRequests => &icons::LINK,
     }
 }
 
 /// A tab. Its sign gives way to a cross under the pointer, as in the web app.
-fn tab(look: &Look, surface: &Surface, title: String, shown: bool) -> El {
+fn tab(look: &Look, surface: &Surface, title: String, shown: bool, preview: bool) -> El {
     let (show, close) = (surface.id(), surface.id());
     let cross = el()
         .key("close")
@@ -185,6 +197,14 @@ fn tab(look: &Look, surface: &Surface, title: String, shown: bool) -> El {
         .gap(7.0)
         .items_center()
         .corners([9.0, 9.0, 0.0, 0.0])
+        .on_double_press({
+            let kept = surface.id();
+            move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.keep_surface(&kept);
+                }
+            }
+        })
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.show_surface(&show);
@@ -206,7 +226,11 @@ fn tab(look: &Look, surface: &Surface, title: String, shown: bool) -> El {
         )
         .child(
             text(title)
-                .font(SMALL_MEDIUM)
+                .font(if preview {
+                    SMALL_MEDIUM.italic()
+                } else {
+                    SMALL_MEDIUM
+                })
                 .color(if shown { look.text } else { look.muted })
                 .truncate(),
         );
@@ -217,13 +241,16 @@ fn tab(look: &Look, surface: &Surface, title: String, shown: bool) -> El {
 fn body(app: &App, main: &Main, dark: bool, surface: &Surface, wide: f32) -> El {
     let look = app.look(dark);
     match surface {
+        Surface::Side(thread) => crate::forks_view::side_pane(app, main, dark, thread),
         Surface::Diff => diff_panel::view(app, main, dark, wide),
         Surface::Terminal(terminal) => terminal_view::body(app, main, dark, terminal),
-        Surface::File(path) => crate::file_view::view(look, app, path, dark),
+        Surface::File(path) => crate::browse_view::file_tab(app, main, dark, path, wide),
+        Surface::Files => crate::browse_view::panel(app, main, dark),
         Surface::Browser(tab) => crate::browser_view::view(look, main, tab),
         Surface::Device(tab) => crate::devices_view::view(look, main, tab.as_ref()),
         Surface::Issue { id, .. } => crate::issues_view::issue(app, main, dark, id, true),
         Surface::PullRequest { .. } => crate::git_actions::pull::view(look, main),
+        Surface::PullRequests => crate::thread_pulls_view::panel(app, main, dark),
     }
 }
 
@@ -239,6 +266,11 @@ struct Opens {
 fn open(main: &mut Main, surface: &Surface, tx: &mut Tx) {
     match surface {
         Surface::Diff => main.open_diff(),
+        Surface::Side(_) => {
+            if let Some(made) = main.new_side_chat(String::new()) {
+                tx.focus_when_shown(format!("side-field-{made}"), false);
+            }
+        }
         Surface::Browser(_) => main.new_browser_tab(None),
         Surface::Terminal(_) => {
             main.new_terminal();
@@ -290,10 +322,15 @@ fn launcher_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     let surface = match keys::letter(event) {
+        Some('f') if main.project_folder().is_some() => Surface::Files,
         Some('b') if main.browser_supported() => Surface::Browser(String::new()),
         Some('t') if main.terminal_place().is_some() => Surface::Terminal(String::new()),
         Some('d') if main.view.changes.is_some() => Surface::Diff,
         Some('m') => Surface::Device(None),
+        Some('s') if main.side_chats_offered() && main.side_chat_unavailable().is_none() => {
+            Surface::Side(String::new())
+        }
+        Some('l') if main.links_pulls() => Surface::PullRequests,
         Some('p') if main.thread_pull().is_some() => {
             main.open_pull();
             return true;
@@ -332,16 +369,34 @@ fn launcher(look: &Look, main: &Main) -> El {
         letter: "P",
         unavailable: None,
     });
+    let files = main.project_folder().map(|_| Opens {
+        surface: Surface::Files,
+        letter: "F",
+        unavailable: None,
+    });
     let devices = Opens {
         surface: Surface::Device(None),
         letter: "M",
         unavailable: None,
     };
+    let linked = main.links_pulls().then_some(Opens {
+        surface: Surface::PullRequests,
+        letter: "L",
+        unavailable: None,
+    });
+    let side = main.side_chats_offered().then(|| Opens {
+        surface: Surface::Side(String::new()),
+        letter: "S",
+        unavailable: main.side_chat_unavailable(),
+    });
     let offered = (browser.into_iter())
         .chain(terminal)
+        .chain(files)
         .chain([diff])
         .chain(pull)
-        .chain([devices]);
+        .chain(linked)
+        .chain([devices])
+        .chain(side);
     let rows = offered.map(|one| {
         let title = match &one.surface {
             Surface::PullRequest { number, .. } => format!("Pull request #{number}"),

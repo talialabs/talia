@@ -56,11 +56,11 @@ impl Editor {
     }
 }
 
-fn chip(quote: &Quote) -> String {
-    let label = quote.label();
+/// What a chip says: the start of a long label.
+pub(super) fn chip(label: &str) -> String {
     match label.char_indices().nth(CHIP) {
         Some((end, _)) => format!("{}…", label[..end].trim_end()),
-        None => label,
+        None => label.to_owned(),
     }
 }
 
@@ -131,13 +131,16 @@ pub fn put(edit: &mut TextEdit, words: &str) {
     let mut text = String::with_capacity(words.len());
     let mut chips = Vec::new();
     let mut at = 0;
-    for found in quotes::collect(words) {
-        text.push_str(&words[at..found.range.start]);
+    for (range, label) in quotes::chips(words) {
+        text.push_str(&words[at..range.start]);
         let from = text.len();
-        text.push_str(&chip(&found.quote));
-        let link = words[found.range.clone()].to_owned();
+        let link = words[range.clone()].to_owned();
+        match quotes::collect(&link).first() {
+            Some(found) => text.push_str(&chip(&found.quote.label())),
+            None => text.push_str(&chip(&label)),
+        }
         chips.push(MarkRange::new(from..text.len(), Mark::Pill(link)));
-        at = found.range.end;
+        at = range.end;
     }
     text.push_str(&words[at..]);
     edit.replace_text(text);
@@ -232,7 +235,7 @@ impl Main {
         if !lead.is_empty() {
             self.draft.insert(lead);
         }
-        self.draft.insert_pill(link.clone(), &chip(&quote));
+        self.draft.insert_pill(link.clone(), &chip(&quote.label()));
         self.draft.insert(" ");
         self.quotes.editor = Some(Editor {
             link,
@@ -254,12 +257,12 @@ impl Main {
         !ask.responding && question.is_none_or(|one| one.allow_custom_answer != Some(false))
     }
 
-    /// A press on a chip opens its comment.
-    pub fn open_comment(&mut self, link: &str, at: [f32; 2]) {
-        self.close_comment();
+    /// A press on a quote's chip opens its comment. False for a chip of something else.
+    pub fn open_comment(&mut self, link: &str, at: [f32; 2]) -> bool {
         let Some(found) = quotes::collect(link).into_iter().next() else {
-            return;
+            return false;
         };
+        self.close_comment();
         let said = found.quote.comment.clone().unwrap_or_default();
         let mut comment = TextEdit::new(said.as_str());
         comment.set_caret(said.len());
@@ -271,6 +274,7 @@ impl Main {
             confirming: false,
             at,
         });
+        true
     }
 
     /// "Save": the chip takes the comment, and the caret stands after it. False while the comment
@@ -290,7 +294,7 @@ impl Main {
         {
             if editor.changed() {
                 self.draft
-                    .replace_with_pill(range.clone(), next.link(), &chip(&next));
+                    .replace_with_pill(range.clone(), next.link(), &chip(&next.label()));
             }
             let end = self.draft.pills().find(|(one, _)| one.start == range.start);
             let end = end.map_or(range.end, |(one, _)| one.end);
@@ -369,8 +373,9 @@ impl Main {
 
     /// Links that were pasted into the field become chips, as in the web app's editor.
     pub(crate) fn chips_for_links(&mut self) {
-        let raw = |text: &str| !quotes::collect(text).is_empty();
-        if !self.draft.text.contains("](t3-citation:") || !raw(&self.draft.text) {
+        let marks = ["](t3-citation:", "](t3-context:"];
+        let raw = marks.iter().any(|mark| self.draft.text.contains(mark));
+        if !raw || quotes::chips(&self.draft.text).is_empty() {
             return;
         }
         let (caret, _) = self.draft.range();

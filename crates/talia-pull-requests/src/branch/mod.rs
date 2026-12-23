@@ -26,6 +26,7 @@ use self::repo::Repo;
 use crate::forgejo::ForgejoCli;
 use crate::github::{GitHub, GitHubError, HeadPullRequest, State, Wanted};
 use crate::gitlab::Glab;
+use crate::sync::Notices;
 
 /// An open pull request is read again after this.
 const OPEN_TTL: i64 = 60_000;
@@ -99,6 +100,7 @@ pub struct BranchLookup {
     ids: RepositoryIds,
     environment: HashMap<String, String>,
     memory: Mutex<Memory>,
+    notices: Arc<Notices>,
 }
 
 fn keep_within<K: std::hash::Hash + Eq, V>(map: &mut IndexMap<K, V>, key: &K) {
@@ -143,7 +145,15 @@ impl BranchLookup {
             github,
             environment,
             memory: Mutex::default(),
+            notices: Arc::default(),
         }
+    }
+
+    /// Tells the sync of linked pull requests of new states.
+    #[must_use]
+    pub(crate) fn with_notices(mut self, notices: Arc<Notices>) -> Self {
+        self.notices = notices;
+        self
     }
 
     fn memory(&self) -> MutexGuard<'_, Memory> {
@@ -349,6 +359,9 @@ impl BranchLookup {
         let ttl = match &found {
             Ok(found) => {
                 self.memory().failures.shift_remove(key);
+                if let Some(latest) = &found.latest {
+                    self.notices.lookup(latest);
+                }
                 match found.latest.as_ref().map(|pr| pr.state) {
                     Some(State::Open) => OPEN_TTL,
                     _ => SETTLED_TTL,

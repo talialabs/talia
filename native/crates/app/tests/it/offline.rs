@@ -1,1 +1,287 @@
-//! The local copy of the list and the last threads, and why there is no connection.
+//! The copy of the list and the last threads, and why there is no connection, with a real server
+//! that is stopped and started again.
+
+use std::path::{Path, PathBuf};
+
+use rune::{Env, Key, KeyEvent, Runtime};
+use talia_native::app::App;
+use talia_native::{SIZE, host_with};
+use talia_native_client::Store;
+use talia_native_client::connection::State as Connection;
+use talia_native_client::thread::Kind;
+use talia_native_testing::{Home, Server, call};
+
+use crate::server::{now, until};
+use crate::{FRAME, enter, scene};
+
+fn start(store: &Store) -> Runtime<App> {
+    let host = host_with(store.clone(), now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime
+}
+
+fn titles(runtime: &Runtime<App>) -> Vec<String> {
+    let main = runtime.state.main();
+    let mut titles: Vec<String> = main.map_or_else(Vec::new, |main| {
+        let threads = main.view.shell.threads.iter();
+        threads.map(|row| row.title.clone()).collect()
+    });
+    titles.sort();
+    titles
+}
+
+/// The messages of the thread on screen, when it is this one.
+fn said(runtime: &Runtime<App>, id: &str) -> Vec<String> {
+    let thread = runtime.state.main().and_then(|main| main.thread());
+    let thread = thread.filter(|thread| thread.id == id);
+    let items = thread.iter().flat_map(|thread| thread.items.iter());
+    items
+        .filter_map(|item| match &item.kind {
+            Kind::User { text, .. } | Kind::Assistant { text, .. } => Some(text.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn open(runtime: &mut Runtime<App>, id: &str) {
+    runtime.state.main_mut().expect("a server").open_thread(id);
+    runtime.frame(FRAME);
+}
+
+fn say(runtime: &mut Runtime<App>, id: &str, words: &str) {
+    open(runtime, id);
+    until(runtime, "the thread", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some_and(|thread| thread.id == id))
+    });
+    runtime.click("message");
+    enter(runtime, words);
+    let answer = format!("You said: {words}");
+    until(runtime, "the answer", |runtime| {
+        let done = !runtime.state.main().is_some_and(|main| main.is_running());
+        done && said(runtime, id).contains(&answer)
+    });
+}
+
+/// Every file of a copy under the app's folder.
+fn copies(folder: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    let mut folders = vec![folder.join("servers")];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                folders.push(path);
+            } else {
+                found.push(path);
+            }
+        }
+    }
+    found
+}
+
+fn has_word(files: &[PathBuf], word: &str) -> bool {
+    files
+        .iter()
+        .any(|file| std::fs::read_to_string(file).is_ok_and(|text| text.contains(word)))
+}
+
+#[test]
+fn an_app_started_while_its_server_is_away_shows_what_it_kept_and_is_right_when_it_is_back() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (home, own) = (Home::new(), Home::new());
+    let (server, session) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        for (id, title) in [("one", "Lamp"), ("two", "Stairs"), ("three", "Door")] {
+            server.create_thread(&session, id, title).await;
+        }
+        (server, session)
+    });
+    let folder = own.path().join("app");
+    let store = Store::new(&folder);
+    store.save(&session).expect("a session file");
+
+    let mut runtime = start(&store);
+    until(&mut runtime, "the list", |runtime| {
+        titles(runtime).len() == 3
+    });
+    say(&mut runtime, "one", "Is the lamp on?");
+    say(&mut runtime, "two", "How many stairs?");
+    // The app is closed as the last answer ends: what waits is written before it goes.
+    runtime.request_quit(rune::QuitReason::User);
+    let files = copies(&folder);
+    assert!(has_word(&files, "You said: Is the lamp on?"), "{files:?}");
+    assert!(has_word(&files, "You said: How many stairs?"), "{files:?}");
+    assert!(has_word(&files, "Door"), "{files:?}");
+    drop(runtime);
+
+    // While the app is closed, a thread is renamed and one goes.
+    tokio.block_on(async {
+        let rename = serde_json::json!({"type": "thread.metadata.update",
+            "commandId": "rename", "threadId": "two", "title": "Steps"});
+        call(&session, "orchestration.dispatchCommand", &rename).await;
+        let delete =
+            serde_json::json!({"type": "thread.delete", "commandId": "delete", "threadId": "three"});
+        call(&session, "orchestration.dispatchCommand", &delete).await;
+    });
+    let port = server.port();
+    tokio.block_on(server.kill());
+
+    let mut runtime = start(&store);
+    until(&mut runtime, "the kept list", |runtime| {
+        titles(runtime) == ["Door", "Lamp", "Stairs"]
+    });
+    open(&mut runtime, "one");
+    until(&mut runtime, "a kept thread", |runtime| {
+        said(runtime, "one") == ["Is the lamp on?", "You said: Is the lamp on?"]
+    });
+    until(&mut runtime, "why there is no connection", |runtime| {
+        let waits = runtime
+            .state
+            .main()
+            .is_some_and(|main| matches!(main.view.connection, Connection::Waiting { .. }));
+        waits && runtime.find("connection").is_some() && runtime.find("retry").is_some()
+    });
+    let banner = runtime
+        .state
+        .main()
+        .and_then(|main| main.connection_banner());
+    let banner = banner.expect("a banner");
+    assert!(
+        banner.title.ends_with("is reconnecting"),
+        "{}",
+        banner.title
+    );
+    assert!(
+        banner
+            .countdown
+            .is_some_and(|it| it.starts_with("Trying again"))
+    );
+    assert!(
+        banner
+            .headline
+            .is_some_and(|it| it.ends_with("did not answer"))
+    );
+    // Nothing can be sent.
+    runtime.click("message");
+    enter(&mut runtime, "anyone there?");
+    runtime.frame(FRAME);
+    assert_eq!(said(&runtime, "one").len(), 2);
+
+    let server = tokio.block_on(Server::start(&home, port));
+    until(&mut runtime, "the server's list", |runtime| {
+        titles(runtime) == ["Lamp", "Steps"] && runtime.find("connection").is_none()
+    });
+    open(&mut runtime, "two");
+    until(&mut runtime, "the server's thread", |runtime| {
+        said(runtime, "two") == ["How many stairs?", "You said: How many stairs?"]
+    });
+    // What could not be sent is still in the field.
+    open(&mut runtime, "one");
+    until(&mut runtime, "the thread", |runtime| {
+        said(runtime, "one").len() == 2
+    });
+    runtime.click("message");
+    runtime.key(KeyEvent::from(Key::Enter));
+    until(&mut runtime, "the answer", |runtime| {
+        said(runtime, "one").contains(&"You said: anyone there?".to_owned())
+    });
+
+    // Removing the server removes what was kept of it.
+    let id = session.environment_id.clone();
+    runtime.click("environments");
+    runtime.click(&format!("remove-environment:{id}"));
+    runtime.click("remove-confirm");
+    until(&mut runtime, "the copy gone", |_| {
+        copies(&folder).is_empty()
+    });
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+#[test]
+fn a_thread_chosen_from_the_kept_list_gives_way_to_the_servers() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (home, own) = (Home::new(), Home::new());
+    let (server, session) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "Lamp").await;
+        server.create_thread(&session, "two", "Stairs").await;
+        (server, session)
+    });
+    let folder = own.path().join("app");
+    let store = Store::new(&folder);
+    store.save(&session).expect("a session file");
+
+    let chosen = |runtime: &Runtime<App>| {
+        let main = runtime.state.main();
+        main.and_then(|main| main.thread_id().map(str::to_owned))
+    };
+    let mut runtime = start(&store);
+    until(&mut runtime, "the list", |runtime| {
+        titles(runtime).len() == 2 && chosen(runtime).is_some()
+    });
+    let first = chosen(&runtime).expect("a thread");
+    runtime.request_quit(rune::QuitReason::User);
+    drop(runtime);
+
+    // The one that was first is deleted while the app is closed.
+    tokio.block_on(async {
+        let delete = serde_json::json!({"type": "thread.delete", "commandId": "delete",
+            "threadId": first});
+        call(&session, "orchestration.dispatchCommand", &delete).await;
+    });
+    let port = server.port();
+    tokio.block_on(server.kill());
+
+    let mut runtime = start(&store);
+    until(&mut runtime, "the kept list", |runtime| {
+        titles(runtime).len() == 2 && chosen(runtime).as_ref() == Some(&first)
+    });
+    let server = tokio.block_on(Server::start(&home, port));
+    until(&mut runtime, "the server's choice", |runtime| {
+        titles(runtime).len() == 1 && chosen(runtime).is_some_and(|it| it != first)
+    });
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+#[test]
+fn the_banner_says_why_and_when() {
+    let runtime = scene("offline-banner");
+    let banner = runtime
+        .state
+        .main()
+        .and_then(|main| main.connection_banner());
+    let banner = banner.expect("a banner");
+    assert_eq!(banner.title, "Workshop is reconnecting");
+    assert_eq!(banner.countdown.as_deref(), Some("Trying again in 4s"));
+    assert_eq!(
+        banner.headline.as_deref(),
+        Some("talia on Workshop did not answer")
+    );
+    assert!(runtime.find("retry").is_some());
+    assert!(runtime.find("pair-again").is_some());
+    // A turn that ran when the connection was lost: no clock, and nothing to stop.
+    let main = runtime.state.main().expect("a server");
+    assert!(main.is_running() && main.works_since().is_none());
+    assert!(runtime.find("stop").is_none());
+
+    let runtime = scene("offline-refused");
+    let banner = runtime
+        .state
+        .main()
+        .and_then(|main| main.connection_banner());
+    let banner = banner.expect("a banner");
+    assert_eq!(banner.title, "Workshop is offline");
+    assert_eq!(banner.countdown, None);
+    assert_eq!(
+        banner.headline.as_deref(),
+        Some("talia on Workshop did not accept this device")
+    );
+}

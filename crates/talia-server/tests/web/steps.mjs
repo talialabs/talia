@@ -459,6 +459,34 @@ async function title({ page, sandbox, shoot }) {
   await shoot("title");
 }
 
+/** A thread that starts with a link is titled with what the linked pull request says. */
+async function titleOfALink(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  const github = join(sandbox.dir, "github-title");
+  mkdirSync(github);
+  const socket = join(github, "api.sock");
+  writeGh(sandbox.bin, github, socket);
+  const body = { title: "The gate drops its token", body: "After an hour." };
+  const refuse = { "GET /repos/acme/walk/issues/7": { status: 200, body } };
+  writeFileSync(join(github, "github.json"), JSON.stringify({ refuse }));
+  const close = await serveGitHub(socket, github);
+  try {
+    // The server asks `gh` for its socket once, as it starts.
+    await walk.restart();
+    await page.reload();
+    await composer(page).waitFor();
+    await newThread(walk);
+    await send(page, "Take over https://github.com/acme/walk/pull/7");
+    await said(page, HELLO).waitFor();
+    // The fake agent names the thread after what it was told of the link.
+    await page.getByText(`About ${body.title}`, { exact: true }).first().waitFor();
+    await settle();
+    await shoot("title-of-a-link");
+  } finally {
+    close();
+  }
+}
+
 /** The agent uses a tool of the server's own: what it sends stands in the thread. */
 async function sendToUser({ page, settle, shoot }) {
   const sentence = "The walk sends its regards.";
@@ -5714,6 +5742,59 @@ async function mcpAgentSignIn(walk) {
   }
 }
 
+/** "Add project" finds a repository on GitLab through `glab`, and says when there is none. */
+async function addFromGitLab(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  const glab = join(sandbox.bin, "glab");
+  const project = {
+    path_with_namespace: "acme/app",
+    web_url: "https://gitlab.com/acme/app",
+    http_url_to_repo: "https://gitlab.com/acme/app.git",
+    ssh_url_to_repo: "git@gitlab.com:acme/app.git",
+  };
+  writeFileSync(
+    glab,
+    `#!/bin/sh
+case "$*" in
+  "--version") echo "glab 1.55.0" ;;
+  "auth status"*) printf 'gitlab.com\\n  Logged in to gitlab.com as walker (/home/x/config.yml)\\n' ;;
+  "api projects/acme%2Fapp") echo '${JSON.stringify(project)}' ;;
+  *) echo "glab: 404 Project Not Found (HTTP 404)" >&2; exit 1 ;;
+esac
+`,
+    { mode: 0o755 },
+  );
+  // The app offers GitHub alone until Settings offer a forge too.
+  const file = join(sandbox.base, "userdata", "settings.json");
+  const before = readFileSync(file, "utf8");
+  const offered = { ...JSON.parse(before), offeredSourceControlProviders: { gitlab: true } };
+  try {
+    writeFileSync(file, JSON.stringify(offered));
+    await walk.restart();
+    await page.goto(origin);
+    await page.getByRole("combobox", { name: "Search threads" }).waitFor();
+    await settle();
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.getByRole("option", { name: /^Add project/ }).click();
+    await page.getByRole("option", { name: /^GitLab repository/ }).click();
+    const field = page.getByRole("dialog").getByRole("combobox");
+    await field.fill("acme/gone");
+    await field.press("Enter");
+    await page.getByText(/Repository acme\/gone was not found/).first().waitFor();
+    await shoot("gitlab-project-not-found");
+    await field.fill("acme/app");
+    await field.press("Enter");
+    // The folder to clone into is asked for once the repository is found.
+    await waitUntil(async () => (await field.inputValue()) !== "acme/app", "the folder is asked for");
+    await settle(1_500);
+    await shoot("gitlab-project-found");
+    await page.keyboard.press("Escape");
+  } finally {
+    writeFileSync(file, before);
+    rmSync(glab);
+  }
+}
+
 /**
  * Clones a repository as a new project. The repository is the sandbox's own,
  * reached through an "ssh" that answers only once it is let through, or fails:
@@ -6632,6 +6713,7 @@ const STEPS = [
   { name: "a worktree location of one's own", run: worktreeLocation, needs: ["add a project"] },
   { name: "the machine stays awake while an agent works", run: staysAwake, needs: ["add a project"] },
   { name: "a drive path in a message", run: drivePath, needs: ["add a project"] },
+  { name: "a title from a linked pull request", run: titleOfALink, needs: ["add a project"] },
   { name: "an agent's own server turned on again", run: agentServerBack, needs: ["add a project"] },
   { name: "a branch made in a worktree", run: renamedBranch, needs: ["add a project"] },
   { name: "the totals of a branch", run: branchTotals, needs: ["add a project"] },
@@ -6710,6 +6792,7 @@ const STEPS = [
   // Late: these leave the app in a project of their own.
   { name: "a worktree of several repositories", run: taskFolder, needs: ["add a project"] },
   { name: "a repository cloned as a project", run: cloneProject, needs: ["add a project"] },
+  { name: "a project added from GitLab", run: addFromGitLab, needs: ["add a project"] },
   { name: "an agent's session brought in from the welcome page", run: importedSession, needs: ["add a project"] },
   // Late: a new thread after it would be one of the registry's agent.
   { name: "agents of the ACP Registry", run: registryAgents, needs: ["add a project"], ours: true },

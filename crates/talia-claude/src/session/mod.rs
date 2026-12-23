@@ -54,6 +54,7 @@ const LAST_RESULT: Duration = Duration::from_millis(500);
 
 /// How long a turn's end asks after the MCP servers.
 const MCP_STATUS: Duration = Duration::from_secs(2);
+const CONTEXT_USAGE: Duration = Duration::from_secs(2);
 
 /// The running CLI (`ClaudeLiveQueryContext`).
 struct Live {
@@ -565,6 +566,7 @@ impl Shared {
                     for (id, name) in calls.observe(&message.raw) {
                         self.capture_app(process, &id, &name).await;
                     }
+                    self.ask_context(process, &query, &message).await;
                     self.receive(process, &message);
                     if message.raw.get("type").and_then(Value::as_str) == Some("result")
                         && let Some(live) = &self.lock().live
@@ -603,6 +605,22 @@ impl Shared {
                 .process_exited(process, ProcessExit { failure }, now)
         });
         closed.cancel();
+    }
+
+    /// Before a result ends a turn: what fills the window, which Claude says
+    /// from what it holds, without a request to the API.
+    async fn ask_context(&self, process: ProcessId, query: &Query, message: &Message) {
+        let asks = self.lock().events.before_result(process, message);
+        if !asks {
+            return;
+        }
+        let clock = &*self.adapter.host.env.clock;
+        let asked = query.get_context_usage(Some("summary"));
+        let answer = talia_prims::clock::timeout(clock, CONTEXT_USAGE, asked).await;
+        let answer = answer.and_then(Result::ok);
+        self.lock()
+            .events
+            .context_breakdown(process, answer.as_ref());
     }
 
     fn receive(self: &Arc<Self>, process: ProcessId, message: &Message) {

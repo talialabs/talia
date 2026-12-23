@@ -22,7 +22,6 @@ notify.workspace = true
 regex.workspace = true
 ring.workspace = true
 rustix.workspace = true
-rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
@@ -43,6 +42,7 @@ talia-model = { path = "../talia-model" }
 talia-prims = { path = "../talia-prims" }
 talia-provider = { path = "../talia-provider" }
 talia-providers = { path = "../talia-providers" }
+talia-tls = { path = "../talia-tls" }
 tempfile.workspace = true
 thiserror.workspace = true
 tokio.workspace = true

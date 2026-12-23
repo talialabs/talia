@@ -491,6 +491,33 @@ fn appearance(look: &Look, app: &App) -> El {
                 .child(choice(Appearance::Light, "Light"))
                 .child(choice(Appearance::Dark, "Dark")),
         )
+        .child(word_wrap(look, app.word_wrap()))
+}
+
+fn word_wrap(look: &Look, on: bool) -> El {
+    let words = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(2.0)
+        .child(text("Word wrap").font(SMALL_MEDIUM).color(look.text))
+        .child(
+            text("Wrap long lines in code blocks and diffs by default.")
+                .font(TINY)
+                .color(look.muted)
+                .wrap(),
+        );
+    let switch = switch(look, on)
+        .key("word-wrap")
+        .focusable(true)
+        .label("Wrap code and diffs by default")
+        .on_press(move |app: &mut App| app.set_word_wrap(!on));
+    row()
+        .mt(14.0)
+        .gap(16.0)
+        .items_center()
+        .justify_between()
+        .child(words)
+        .child(switch)
 }
 
 fn sign(driver: &str) -> &'static Icon {
@@ -598,7 +625,7 @@ fn providers(look: &Look, main: &Main) -> El {
                     .min_w(0.0)
                     .gap(12.0)
                     .children(sign_in_view::account(look, main, &picked.instance))
-                    .child(detail(look, picked)),
+                    .child(detail(look, main, picked)),
             )
         }))
 }
@@ -622,7 +649,7 @@ pub(crate) fn switch(look: &Look, on: bool) -> El {
 }
 
 /// What the server says of one provider.
-fn detail(look: &Look, one: &Provider) -> El {
+fn detail(look: &Look, main: &Main, one: &Provider) -> El {
     let about = |title: &str, words: El| {
         col()
             .px(16.0)
@@ -643,6 +670,13 @@ fn detail(look: &Look, one: &Provider) -> El {
             text(version).font(SMALL).color(look.muted),
         ));
     }
+    rows.extend(crate::usage_view::access_setting(
+        look,
+        main,
+        &one.instance,
+        &one.driver,
+        &one.name,
+    ));
     col()
         .key("provider-detail")
         .gap(10.0)

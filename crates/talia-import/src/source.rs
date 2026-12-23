@@ -16,10 +16,6 @@ use talia_store::{HEAD, StateDir};
 use crate::error::{Error, Result, file};
 use crate::{Progress, megabytes};
 
-/// The first database the import takes. Upstream's app is at least there, and
-/// `talia-store` upgrades from here as upstream does.
-pub const OLDEST: u32 = 164;
-
 const BUSY: Duration = Duration::from_secs(10);
 
 /// How often a copy says how far it is.
@@ -28,6 +24,9 @@ const TELL: Duration = Duration::from_secs(5);
 pub(crate) struct Source {
     home: PathBuf,
     state: StateDir,
+    /// `statev2.sqlite`, or the first generation's `state.sqlite` where there
+    /// is none yet: upstream copies that one and upgrades the copy.
+    database: PathBuf,
 }
 
 /// How the file looked, to see whether somebody wrote it meanwhile.
@@ -48,18 +47,23 @@ impl Source {
         let none = || Error::NoSource(home.to_owned());
         let home = fs::canonicalize(home).map_err(|_| none())?;
         let state = StateDir::new(home.join("userdata"));
-        if state.database().is_file() {
-            return Ok(Self { home, state });
+        let database = if state.database().is_file() {
+            state.database()
+        } else {
+            // The older file is only what there is when the newer one never was.
+            talia_store::refuse_if_missing(&state.database())?;
+            state.legacy_database()
+        };
+        if !database.is_file() {
+            return Err(none());
         }
-        if state.legacy_database().is_file() {
-            return Err(Error::TooOld {
-                home,
-                found: "of the first generation".to_owned(),
-                oldest: OLDEST,
-                newest: HEAD,
-            });
-        }
-        Err(none())
+        // SQLite keeps the log beside the file that a link leads to.
+        let database = fs::canonicalize(&database).map_err(file("find", &database))?;
+        Ok(Self {
+            home,
+            state,
+            database,
+        })
     }
 
     /// Links resolved.
@@ -73,14 +77,12 @@ impl Source {
 
     /// The database with its write-ahead log.
     pub fn database_bytes(&self) -> u64 {
-        let database = self.state.database();
         let size = |path: PathBuf| fs::metadata(path).map_or(0, |found| found.len());
-        size(beside(&database, "-wal")) + size(database)
+        size(beside(&self.database, "-wal")) + size(self.database.clone())
     }
 
     fn look(&self) -> Result<Look> {
-        let database = self.state.database();
-        let found = fs::metadata(&database).map_err(file("read", &database))?;
+        let found = fs::metadata(&self.database).map_err(file("read", &self.database))?;
         Ok(Look {
             bytes: found.len(),
             modified: found.modified().ok(),
@@ -91,7 +93,7 @@ impl Source {
     /// file. Without one nobody has the database open: `immutable` then keeps
     /// SQLite from creating those two files.
     fn open(&self, in_use: bool) -> Result<Connection> {
-        let database = self.state.database();
+        let database = self.database.clone();
         let how = if in_use {
             // Neither the read marks in that file are touched.
             "mode=ro&readonly_shm=1"
@@ -125,28 +127,18 @@ impl Source {
 
     /// Whether this talia can continue the database; its migration.
     fn check(&self, conn: &Connection) -> Result<u32> {
-        let home = self.home.clone();
         let latest: Option<u32> = conn
             .query_row(
                 "SELECT MAX(migration_id) FROM effect_sql_migrations",
                 [],
                 |row| row.get(0),
             )
-            .map_err(|error| Error::NotADatabase(self.state.database(), error.to_string()))?;
+            .map_err(|error| Error::NotADatabase(self.database.clone(), error.to_string()))?;
         let found = latest.unwrap_or(0);
-        if found < OLDEST {
-            return Err(Error::TooOld {
-                home,
-                found: found.to_string(),
-                oldest: OLDEST,
-                newest: HEAD,
-            });
-        }
         if found > HEAD {
             return Err(Error::TooNew {
-                home,
+                home: self.home.clone(),
                 found,
-                oldest: OLDEST,
                 newest: HEAD,
             });
         }
@@ -161,7 +153,7 @@ impl Source {
     }
 
     fn is_in_use(&self) -> bool {
-        beside(&self.state.database(), "-wal").exists()
+        beside(&self.database, "-wal").exists()
     }
 
     /// Copies one state of the database to `target` and returns its migration.
@@ -175,7 +167,7 @@ impl Source {
             let total = self.database_bytes();
             let copied = telling(target, total, TELL, progress, || back_up(&conn, target));
             let copied = copied.map_err(|source| Error::Copy {
-                path: self.state.database(),
+                path: self.database.clone(),
                 source,
             });
             if in_use {
@@ -190,7 +182,7 @@ impl Source {
             }
             fs::remove_file(target).map_err(file("remove", target))?;
         }
-        Err(Error::Changed(self.state.database()))
+        Err(Error::Changed(self.database.clone()))
     }
 }
 

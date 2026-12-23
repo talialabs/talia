@@ -106,18 +106,12 @@ type Pool = Client<HttpsConnector<HttpConnector>, Empty<Bytes>>;
 #[derive(Default)]
 pub struct Online(OnceLock<Pool>);
 
-#[allow(
-    deprecated,
-    reason = "ring: aws-lc-rs is a C library that takes minutes to build"
-)]
 fn connect() -> Result<Pool, String> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
     let mut http = HttpConnector::new();
     http.set_connect_timeout(Some(CONNECT_LIMIT));
     http.enforce_http(false);
     let connector = HttpsConnectorBuilder::new()
-        .with_provider_and_native_roots(provider)
-        .map_err(|error| error.to_string())?
+        .with_tls_config(talia_tls::client_config().map_err(|error| error.to_string())?)
         .https_only()
         .enable_http1()
         .wrap_connector(http);
@@ -127,7 +121,6 @@ fn connect() -> Result<Pool, String> {
 #[async_trait]
 impl Archives for Online {
     async fn get(&self, url: &str) -> Result<Download, String> {
-        // A certificate store that is not there yet may be by the next try.
         let pool = match self.0.get() {
             Some(pool) => pool,
             None => {
