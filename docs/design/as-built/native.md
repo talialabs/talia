@@ -825,9 +825,15 @@ samples, where the transcript goes, the microphone), `app/src/app/dictation.rs`,
 - talia's server has no speech engine and cannot be pointed at a stand-in
   provider, so a transcript has only come from a stand-in in the client's test.
 - Not tried: a real microphone on either system, macOS's permission question.
+- Settings, Voice lists the server's speech models where the server says it has
+  the engine: download (then chosen, as the web app does), cancel, use and delete
+  after a question. The list is asked again every second while one is coming. A
+  press with no model leads there. A change with no answer may have been done.
+  Tried against a scripted server only.
 - Not built: entering a provider's key, the rest of the web's voice settings
-  (language, dictionary, cleanup, local models), the level line over the field,
-  the shortcut, the button's context menu.
+  (language, dictionary, cleanup), linking a model file, searching and sorting
+  the models, their benchmarks, the web's setup window, the level line over the
+  field, the shortcut, the button's context menu.
 - A waiting send that is dropped says why. Pairing the server again keeps the
   words still being written: the old connection is held until they are there.
 

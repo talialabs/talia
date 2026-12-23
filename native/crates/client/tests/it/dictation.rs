@@ -256,7 +256,7 @@ async fn the_real_server_is_asked_what_it_offers_and_takes_the_recording() {
     // A server with no model: the engine is there to be downloaded with one.
     let none = failed(
         "Could not start voice input. The server has no speech model yet: download one in \
-         Settings → Voice of the web app.",
+         Settings → Voice.",
         false,
     );
     assert_eq!(heard(&mut client).await, (3, none));

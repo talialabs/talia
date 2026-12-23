@@ -41,10 +41,10 @@ const WINDOW: u32 = 2;
 
 const NOT_PREPARED: &str = "Could not prepare voice transcription.";
 const NOT_WRITTEN: &str = "Voice transcription failed. Check the destination in Settings → Voice.";
-/// The server can write speech down and has no model for it. The web app asks here to download
-/// one; this app cannot yet.
+/// The server can write speech down and has no model for it: one is downloaded on the Voice
+/// settings page (`models`).
 const NO_MODEL: &str = "Could not start voice input. The server has no speech model yet: \
-                        download one in Settings → Voice of the web app.";
+                        download one in Settings → Voice.";
 const CLOSED: &str = "The voice connection closed. Please record again.";
 const UNEXPECTED: &str = "Unexpected speech stream response.";
 
