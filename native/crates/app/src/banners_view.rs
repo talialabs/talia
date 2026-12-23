@@ -1,11 +1,12 @@
 //! The lines over the message field that offer something to do (the web app's banner stack and the
 //! notices at the end of its timeline): a usage limit, a changed branch, the goal, and a Stop.
 
-use rune::{El, Icon, col, el, icon, row, text};
+use rune::{El, Icon, Tx, col, el, icon, row, text};
 use talia_native_client::background::elapsed;
 use talia_native_client::time::Millis;
 use talia_native_client::turns::banners::{CLEAR_GOAL, RESUME_GOAL};
 
+use crate::app::notices::Notice;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
@@ -81,6 +82,29 @@ fn button(look: &Look, key: &str, words: &str, on: bool, press: fn(&mut Main, Mi
     }
 }
 
+/// "Copy request for admin": the words go to the clipboard, and a notice says what to do with them.
+fn copy_request(look: &Look, words: &'static str) -> El {
+    let label = "Copy request for admin";
+    row()
+        .key("limit-admin")
+        .h(24.0)
+        .px(8.0)
+        .radius(8.0)
+        .items_center()
+        .role("button")
+        .focusable(true)
+        .label(label)
+        .hover_fill(look.hover)
+        .child(text(label).font(TINY_MEDIUM).color(look.muted))
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            tx.copy(words.to_owned());
+            if let Some(main) = app.main_mut() {
+                let notice = Notice::success("Request copied");
+                main.notify(notice.text("Send it to your workspace admin."));
+            }
+        })
+}
+
 fn dismiss(look: &Look, key: &str, name: &str, press: fn(&mut Main, Millis)) -> El {
     el().key(key)
         .size(24.0, 24.0)
@@ -120,7 +144,11 @@ fn limit(look: &Look, main: &Main, now: Millis) -> Option<El> {
         "Dismiss usage limit notice",
         Main::dismiss_limit,
     );
-    let ends = snooze.into_iter().chain(resume).chain([away]).collect();
+    let admin = limit.request.map(|words| copy_request(look, words));
+    let ends = (snooze.into_iter().chain(resume))
+        .chain(admin)
+        .chain([away])
+        .collect();
     let sign = if limit.title.starts_with("Resumes") {
         &icons::TIMER
     } else {

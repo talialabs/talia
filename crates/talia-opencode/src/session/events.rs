@@ -106,7 +106,11 @@ pub(super) fn transport(detail: &str) -> ProviderFailure {
 
 /// OpenCode stores `<none>` when it cannot read the answer of the model's
 /// provider (`readableProviderErrorMessage`).
-fn readable(message: Option<&str>, status: Option<i64>, body: Option<&str>) -> Option<String> {
+pub(crate) fn readable(
+    message: Option<&str>,
+    status: Option<i64>,
+    body: Option<&str>,
+) -> Option<String> {
     let text = message.map(talia_prims::js::trim).unwrap_or_default();
     if !text.is_empty() && talia_prims::js::to_lower_case(text) != "<none>" {
         return Some(text.to_owned());
@@ -134,7 +138,7 @@ fn readable(message: Option<&str>, status: Option<i64>, body: Option<&str>) -> O
     }
 }
 
-fn is_usage_limit(message: &str) -> bool {
+pub(crate) fn is_usage_limit(message: &str) -> bool {
     regex!(HIT, r"^You've hit your [^\n·]*(?-u:\b)limit(?-u:\b)");
     regex!(
         WORDS,
@@ -144,7 +148,7 @@ fn is_usage_limit(message: &str) -> bool {
 }
 
 /// The time a message says the limit resets, when it names its offset.
-fn reset_at(message: &str) -> Option<String> {
+pub(crate) fn reset_at(message: &str) -> Option<String> {
     regex!(
         AT,
         r"(?i)(?-u:\b)Resets at ([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+(?:Z|[+-][0-9]{2}:[0-9]{2}))\.?\s*$"
@@ -938,6 +942,11 @@ impl State {
             let Some(turn) = self.threads.get(&state).and_then(|it| it.turn.as_ref()) else {
                 continue;
             };
+            // An abort that was asked before this prompt was taken is of the
+            // turn before, like its idle.
+            if aborted && turn.admission.pending && !turn.interrupted {
+                continue;
+            }
             let status = if turn.interrupted || aborted {
                 "interrupted"
             } else {

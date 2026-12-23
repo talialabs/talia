@@ -7,6 +7,7 @@
 
 mod devices;
 
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
@@ -79,6 +80,13 @@ impl Home {
         home
     }
 
+    /// Starts the server with these `T3CODE_FEATURE_FLAGS`.
+    #[must_use]
+    pub fn feature_flags(self, flags: &str) -> Self {
+        std::fs::write(self.path().join("feature-flags"), flags).expect("a file");
+        self
+    }
+
     /// Lets the streamed answer go on: the pieces are numbered from 1, and one past the last ends
     /// the turn.
     pub fn release(&self, number: usize) {
@@ -136,6 +144,18 @@ fn headless_shell() -> Option<(&'static str, PathBuf)> {
     Some((platform, binary))
 }
 
+/// The server's program, for what starts it itself.
+#[must_use]
+pub fn server_program() -> PathBuf {
+    program("talia")
+}
+
+/// What [`Home::feature_flags`] asked for.
+fn flags(home: &Home) -> Option<(&'static str, String)> {
+    let flags = std::fs::read_to_string(home.path().join("feature-flags")).ok()?;
+    Some(("T3CODE_FEATURE_FLAGS", flags))
+}
+
 /// `TALIA_SERVER_PROGRAMS` names another folder than the debug build of this checkout.
 fn program(name: &str) -> PathBuf {
     let folder = std::env::var_os("TALIA_SERVER_PROGRAMS").map_or_else(
@@ -151,11 +171,44 @@ fn program(name: &str) -> PathBuf {
     program
 }
 
-/// The machine's `PATH` with a test's own programs before it: a scripted `gh` in `<home>/bin`.
-fn path_with(programs: &Path) -> std::ffi::OsString {
-    let path = std::env::var_os("PATH").unwrap_or_default();
-    let folders = std::iter::once(programs.to_owned()).chain(std::env::split_paths(&path));
-    std::env::join_paths(folders).unwrap_or(path)
+/// The command-line tools of code hosts. A server that looks for code hosts starts each one it
+/// finds, and some of them reach the network by themselves (`az` does).
+const HOST_TOOLS: [&str; 8] = ["az", "cafe", "fj", "gh", "glab", "gt", "origin", "src"];
+
+/// `PATH` for a server under test: the test's own programs in `<home>/bin` (a scripted `gh`), then
+/// for each code host's tool one that only fails, the machine's `node` (workflows run on it, and it
+/// is often not in a system folder), then the system's own folders. Not the machine's `PATH`: a server would start the agents and tools installed on it, which reach the network.
+///
+/// # Panics
+///
+/// If the folder cannot be made.
+#[must_use]
+pub fn server_path(home: &Home) -> OsString {
+    let absent = home.path().join("absent");
+    std::fs::create_dir_all(&absent).expect("a folder");
+    for tool in HOST_TOOLS {
+        devices::program(&absent.join(tool), "#!/bin/sh\nexit 127\n");
+    }
+    let machine = std::env::var_os("PATH").unwrap_or_default();
+    let node = std::env::split_paths(&machine)
+        .map(|folder| folder.join("node"))
+        .find(|node| node.is_file());
+    if let Some(node) = node {
+        // Already there when the server is started again.
+        match std::os::unix::fs::symlink(node, absent.join("node")) {
+            Err(error) if error.kind() != std::io::ErrorKind::AlreadyExists => {
+                panic!("the link to node: {error}")
+            }
+            _ => {}
+        }
+    }
+    let folders = [
+        home.path().join("bin"),
+        absent,
+        "/usr/bin".into(),
+        "/bin".into(),
+    ];
+    std::env::join_paths(folders).expect("folders without a colon")
 }
 
 pub struct Server {
@@ -182,8 +235,9 @@ impl Server {
         let mut child = Command::new(program("talia"))
             // Nothing of the shell: it may belong to an agent of a live server.
             .env_clear()
-            .env("PATH", path_with(&home.path().join("bin")))
+            .env("PATH", server_path(home))
             .envs(devices::environment(home))
+            .envs(flags(home))
             .env("HOME", home.path().join("home"))
             // Test machines forbid the browser's sandbox.
             .env("T3CODE_SERVER_BROWSER_SANDBOX", "0")
@@ -313,6 +367,14 @@ impl Server {
 /// # Panics
 /// When the server refuses it.
 pub async fn call(session: &Session, method: &str, payload: &Value) {
+    ask(session, method, payload).await;
+}
+
+/// [`call`], with what the server answered.
+///
+/// # Panics
+/// When the server refuses it.
+pub async fn ask(session: &Session, method: &str, payload: &Value) -> Value {
     let mut request = socket_url(&session.origin)
         .into_client_request()
         .expect("a request");
@@ -338,5 +400,8 @@ pub async fn call(session: &Session, method: &str, payload: &Value) {
     };
     let answer = tokio::time::timeout(PATIENCE, answer).await;
     let result = answer.unwrap_or_else(|_| panic!("{method}: no answer"));
-    result.unwrap_or_else(|refusal| panic!("{method}: {refusal:?}"));
+    let result = result.unwrap_or_else(|refusal| panic!("{method}: {refusal:?}"));
+    result.map_or(Value::Null, |raw| {
+        talia_json::parse(raw.get()).expect("JSON")
+    })
 }

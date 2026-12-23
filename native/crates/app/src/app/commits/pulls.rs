@@ -261,6 +261,16 @@ impl Main {
                 one.number,
             ));
         }
+        // On the workflows page no panel is in sight: only what a run links to.
+        if self.page() == Some(Open::Workflows) {
+            let one = self.workflow_beside()?.pull()?;
+            return Some(Shown::new(
+                &one.project,
+                one.host.as_deref(),
+                &one.repository,
+                one.number,
+            ));
+        }
         let Some(Surface::PullRequest {
             project,
             host,

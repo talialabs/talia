@@ -3,15 +3,17 @@
 //! `talia-telemetry`'s.
 
 use std::process::{Command, Stdio};
+use std::time::Duration;
 
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use talia_app::{App, RpcError, RpcRequest};
 use talia_contracts_rpc as contract;
+use talia_prims::ManualClock;
 use talia_store::rusqlite::Connection;
 use talia_store::{StateDir, Store};
 
-use crate::app;
+use crate::{NOW, app, app_on};
 
 fn recorded(method: &str) -> Value {
     let all: Value =
@@ -64,7 +66,8 @@ fn fits<T: DeserializeOwned>(value: &Value) {
 #[tokio::test]
 async fn the_answers_upstream_gives_from_its_machine_have_its_form() {
     let folder = tempfile::tempdir().expect("a folder");
-    let app = app(folder.path(), json!({}), &[]).await;
+    let clock = ManualClock::at(NOW);
+    let app = app_on(clock.clone(), folder.path(), json!({}), &[]).await;
 
     let method = "server.getTraceDiagnostics";
     let ours = answer(&app, method, json!({})).await;
@@ -73,7 +76,9 @@ async fn the_answers_upstream_gives_from_its_machine_have_its_form() {
     assert_eq!(ours["error"]["value"]["kind"], "trace-file-not-found");
 
     let method = "server.getHostResources";
-    let ours = answer(&app, method, json!({})).await;
+    // The processor is watched for a while.
+    let watched = clock.advance(Duration::from_millis(200));
+    let (ours, ()) = tokio::join!(answer(&app, method, json!({})), watched);
     fits::<contract::HostResourcesSnapshot>(&ours);
     assert_eq!(keys(&ours), keys(&recorded(method)));
     assert_eq!(keys(&ours["disks"][0]), keys(&recorded(method)["disks"][0]));
@@ -131,11 +136,6 @@ async fn what_this_server_cannot_do_is_refused_in_upstreams_form() {
     assert_eq!(streamed, update);
     let commit = refused(&app, "server.commitDesktopUpdate").await;
     fits::<contract::ServerSelfUpdateError>(&commit);
-
-    let status = answer(&app, "cloud.getRelayClientStatus", json!({})).await;
-    assert_eq!(status, json!({"status": "missing", "version": "2026.12.2"}));
-    let install = refused_stream(&app, "cloud.installRelayClient").await;
-    fits::<contract::RelayClientInstallFailedError>(&install);
 }
 
 #[tokio::test]

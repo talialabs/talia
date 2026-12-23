@@ -1,0 +1,3102 @@
+{
+ "drafts": [
+  {
+   "draft": {
+    "name": "files",
+    "kind": "stdio",
+    "command": "npx",
+    "args": "",
+    "url": "",
+    "variables": [],
+    "oauth": {
+     "manual": false,
+     "clientId": "",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": ""
+    }
+   },
+   "problem": null,
+   "config": {
+    "enabled": true,
+    "transport": {
+     "type": "stdio",
+     "command": "npx",
+     "args": [],
+     "env": []
+    }
+   },
+   "enabled": true
+  },
+  {
+   "draft": {
+    "name": "",
+    "kind": "stdio",
+    "command": "npx",
+    "args": "",
+    "url": "",
+    "variables": [],
+    "oauth": {
+     "manual": false,
+     "clientId": "",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": ""
+    }
+   },
+   "problem": {
+    "field": "name",
+    "reason": "invalid"
+   },
+   "config": null,
+   "enabled": false
+  },
+  {
+   "draft": {
+    "name": "  files  ",
+    "kind": "stdio",
+    "command": "npx",
+    "args": "",
+    "url": "",
+    "variables": [],
+    "oauth": {
+     "manual": false,
+     "clientId": "",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": ""
+    }
+   },
+   "problem": null,
+   "config": {
+    "enabled": true,
+    "transport": {
+     "type": "stdio",
+     "command": "npx",
+     "args": [],
+     "env": []
+    }
+   },
+   "enabled": true
+  },
+  {
+   "draft": {
+    "name": "Files",
+    "kind": "stdio",
+    "command": "npx",
+    "args": "",
+    "url": "",
+    "variables": [],
+    "oauth": {
+     "manual": false,
+     "clientId": "",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": ""
+    }
+   },
+   "problem": {
+    "field": "name",
+    "reason": "invalid"
+   },
+   "config": null,
+   "enabled": false
+  },
+  {
+   "draft": {
+    "name": "1files",
+    "kind": "stdio",
+    "command": "npx",
+    "args": "",
+    "url": "",
+    "variables": [],
+    "oauth": {
+     "manual": false,
+     "clientId": "",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": ""
+    }
+   },
+   "problem": {
+    "field": "name",
+    "reason": "invalid"
+   },
+   "config": null,
+   "enabled": true
+  },
+  {
+   "draft": {
+    "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "kind": "stdio",
+    "command": "npx",
+    "args": "",
+    "url": "",
+    "variables": [],
+    "oauth": {
+     "manual": false,
+     "clientId": "",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": ""
+    }
+   },
+   "problem": null,
+   "config": {
+    "enabled": false,
+    "transport": {
+     "type": "stdio",
+     "command": "npx",
+     "args": [],
+     "env": []
+    }
+   },
+   "enabled": false
+  },
+  {
+   "draft": {
+    "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "kind": "stdio",
+    "command": "npx",
+    "args": "",
+    "url": "",
+    "variables": [],
+    "oauth": {
+     "manual": false,
+     "clientId": "",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": ""
+    }
+   },
+   "problem": {
+    "field": "name",
+    "reason": "invalid"
+   },
+   "config": null,
+   "enabled": true
+  },
+  {
+   "draft": {
+    "name": "a_b-9",
+    "kind": "stdio",
+    "command": "npx",
+    "args": "",
+    "url": "",
+    "variables": [],
+    "oauth": {
+     "manual": false,
+     "clientId": "",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": ""
+    }
+   },
+   "problem": null,
+   "config": {
+    "enabled": false,
+    "transport": {
+     "type": "stdio",
+     "command": "npx",
+     "args": [],
+     "env": []
+    }
+   },
+   "enabled": false
+  },
+  {
+   "draft": {
+    "name": "t3-code",
+    "kind": "stdio",
+    "command": "npx",
+    "args": "",
+    "url": "",
+    "variables": [],
+    "oauth": {
+     "manual": false,
+     "clientId": "",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": ""
+    }
+   },
+   "problem": {
+    "field": "name",
+    "reason": "invalid"
+   },
+   "config": null,
+   "enabled": true
+  },
+  {
+   "draft": {
+    "name": "t3-code-direct",
+    "kind": "stdio",
+    "command": "npx",
+    "args": "",
+    "url": "",
+    "variables": [],
+    "oauth": {
+     "manual": false,
+     "clientId": "",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": ""
+    }
+   },
+   "problem": {
+    "field": "name",
+    "reason": "invalid"
+   },
+   "config": null,
+   "enabled": false
+  },
+  {
+   "draft": {
+    "name": "taken",
+    "kind": "stdio",
+    "command": "npx",
+    "args": "",
+    "url": "",
+    "variables": [],
+    "oauth": {
+     "manual": false,
+     "clientId": "",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": ""
+    }
+   },
+   "problem": {
+    "field": "name",
+    "reason": "taken"
+   },
+   "config": null,
+   "enabled": true
+  },
+  {
+   "draft": {
+    "name": "files",
+    "kind": "stdio",
+    "command": "   ",
+    "args": "",
+    "url": "",
+    "variables": [],
+    "oauth": {
+     "manual": false,
+     "clientId": "",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": ""
+    }
+   },
+   "problem": {
+    "field": "command",
+    "reason": "missing"
+   },
+   "config": null,
+   "enabled": false
+  },
+  {
+   "draft": {
+    "name": "files",
+    "kind": "stdio",
+    "command": " npx ",
+    "args": "-y\n\n  \n@acme/files\n/srv/a folder",
+    "url": "",
+    "variables": [],
+    "oauth": {
+     "manual": false,
+     "clientId": "",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": ""
+    }
+   },
+   "problem": null,
+   "config": {
+    "enabled": true,
+    "transport": {
+     "type": "stdio",
+     "command": "npx",
+     "args": [
+      "-y",
+      "@acme/files",
+      "/srv/a folder"
+     ],
+     "env": []
+    }
+   },
+   "enabled": true
+  },
+  {
+   "draft": {
+    "name": "files",
+    "kind": "stdio",
+    "command": "npx",
+    "args": "a\nb",
+    "url": "",
+    "variables": [],
+    "oauth": {
+     "manual": false,
+     "clientId": "",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": ""
+    },
+    "savedArgs": [
+     "a",
+     "b"
+    ]
+   },
+   "problem": null,
+   "config": {
+    "enabled": false,
+    "transport": {
+     "type": "stdio",
+     "command": "npx",
+     "args": [
+      "a",
+      "b"
+     ],
+     "env": []
+    }
+   },
+   "enabled": false
+  },
+  {
+   "draft": {
+    "name": "files",
+    "kind": "stdio",
+    "command": "npx",
+    "args": "a b\nc",
+    "url": "",
+    "variables": [],
+    "oauth": {
+     "manual": false,
+     "clientId": "",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": ""
+    },
+    "savedArgs": [
+     "a b\nc"
+    ]
+   },
+   "problem": null,
+   "config": {
+    "enabled": true,
+    "transport": {
+     "type": "stdio",
+     "command": "npx",
+     "args": [
+      "a b\nc"
+     ],
+     "env": []
+    }
+   },
+   "enabled": true
+  },
+  {
+   "draft": {
+    "name": "files",
+    "kind": "stdio",
+    "command": "npx",
+    "args": "changed",
+    "url": "",
+    "variables": [],
+    "oauth": {
+     "manual": false,
+     "clientId": "",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": ""
+    },
+    "savedArgs": [
+     "a",
+     ""
+    ]
+   },
+   "problem": null,
+   "config": {
+    "enabled": false,
+    "transport": {
+     "type": "stdio",
+     "command": "npx",
+     "args": [
+      "changed"
+     ],
+     "env": []
+    }
+   },
+   "enabled": false
+  },
+  {
+   "draft": {
+    "name": "files",
+    "kind": "stdio",
+    "command": "npx",
+    "args": "",
+    "url": "",
+    "variables": [
+     {
+      "name": "API_KEY",
+      "value": "value-1",
+      "sensitive": true
+     }
+    ],
+    "oauth": {
+     "manual": false,
+     "clientId": "",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": ""
+    }
+   },
+   "problem": null,
+   "config": {
+    "enabled": true,
+    "transport": {
+     "type": "stdio",
+     "command": "npx",
+     "args": [],
+     "env": [
+      {
+       "name": "API_KEY",
+       "value": "value-1",
+       "sensitive": true
+      }
+     ]
+    }
+   },
+   "enabled": true
+  },
+  {
+   "draft": {
+    "name": "files",
+    "kind": "stdio",
+    "command": "npx",
+    "args": "",
+    "url": "",
+    "variables": [
+     {
+      "name": "API_KEY",
+      "value": "",
+      "sensitive": true
+     }
+    ],
+    "oauth": {
+     "manual": false,
+     "clientId": "",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": ""
+    }
+   },
+   "problem": {
+    "field": "variable",
+    "id": 0,
+    "reason": "value"
+   },
+   "config": null,
+   "enabled": false
+  },
+  {
+   "draft": {
+    "name": "files",
+    "kind": "stdio",
+    "command": "npx",
+    "args": "",
+    "url": "",
+    "variables": [
+     {
+      "name": "PLAIN",
+      "value": "",
+      "sensitive": false
+     }
+    ],
+    "oauth": {
+     "manual": false,
+     "clientId": "",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": ""
+    }
+   },
+   "problem": null,
+   "config": {
+    "enabled": true,
+    "transport": {
+     "type": "stdio",
+     "command": "npx",
+     "args": [],
+     "env": [
+      {
+       "name": "PLAIN",
+       "value": "",
+       "sensitive": false
+      }
+     ]
+    }
+   },
+   "enabled": true
+  },
+  {
+   "draft": {
+    "name": "files",
+    "kind": "stdio",
+    "command": "npx",
+    "args": "",
+    "url": "",
+    "variables": [
+     {
+      "name": "API_KEY",
+      "value": "",
+      "sensitive": true,
+      "savedAs": "API_KEY"
+     }
+    ],
+    "oauth": {
+     "manual": false,
+     "clientId": "",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": ""
+    }
+   },
+   "problem": null,
+   "config": {
+    "enabled": false,
+    "transport": {
+     "type": "stdio",
+     "command": "npx",
+     "args": [],
+     "env": [
+      {
+       "name": "API_KEY",
+       "value": "",
+       "sensitive": true,
+       "valueRedacted": true
+      }
+     ]
+    }
+   },
+   "enabled": false
+  },
+  {
+   "draft": {
+    "name": "files",
+    "kind": "stdio",
+    "command": "npx",
+    "args": "",
+    "url": "",
+    "variables": [
+     {
+      "name": " RENAMED ",
+      "value": "",
+      "sensitive": true,
+      "savedAs": "API_KEY"
+     }
+    ],
+    "oauth": {
+     "manual": false,
+     "clientId": "",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": ""
+    }
+   },
+   "problem": null,
+   "config": {
+    "enabled": true,
+    "transport": {
+     "type": "stdio",
+     "command": "npx",
+     "args": [],
+     "env": [
+      {
+       "name": "RENAMED",
+       "value": "",
+       "sensitive": true,
+       "valueRedacted": true,
+       "storedAs": {
+        "server": "files",
+        "variable": "API_KEY"
+       }
+      }
+     ]
+    }
+   },
+   "enabled": true
+  },
+  {
+   "draft": {
+    "name": "files",
+    "kind": "stdio",
+    "command": "npx",
+    "args": "",
+    "url": "",
+    "variables": [
+     {
+      "name": "API_KEY",
+      "value": "new-value",
+      "sensitive": true,
+      "savedAs": "API_KEY"
+     }
+    ],
+    "oauth": {
+     "manual": false,
+     "clientId": "",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": ""
+    }
+   },
+   "problem": null,
+   "config": {
+    "enabled": false,
+    "transport": {
+     "type": "stdio",
+     "command": "npx",
+     "args": [],
+     "env": [
+      {
+       "name": "API_KEY",
+       "value": "new-value",
+       "sensitive": true
+      }
+     ]
+    }
+   },
+   "enabled": false
+  },
+  {
+   "draft": {
+    "name": "files",
+    "kind": "stdio",
+    "command": "npx",
+    "args": "",
+    "url": "",
+    "variables": [
+     {
+      "name": "",
+      "value": "v",
+      "sensitive": true
+     }
+    ],
+    "oauth": {
+     "manual": false,
+     "clientId": "",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": ""
+    }
+   },
+   "problem": {
+    "field": "variable",
+    "id": 0,
+    "reason": "name"
+   },
+   "config": null,
+   "enabled": true
+  },
+  {
+   "draft": {
+    "name": "files",
+    "kind": "stdio",
+    "command": "npx",
+    "args": "",
+    "url": "",
+    "variables": [
+     {
+      "name": "A B",
+      "value": "v",
+      "sensitive": true
+     }
+    ],
+    "oauth": {
+     "manual": false,
+     "clientId": "",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": ""
+    }
+   },
+   "problem": {
+    "field": "variable",
+    "id": 0,
+    "reason": "name"
+   },
+   "config": null,
+   "enabled": false
+  },
+  {
+   "draft": {
+    "name": "files",
+    "kind": "stdio",
+    "command": "npx",
+    "args": "",
+    "url": "",
+    "variables": [
+     {
+      "name": "A=B",
+      "value": "v",
+      "sensitive": true
+     }
+    ],
+    "oauth": {
+     "manual": false,
+     "clientId": "",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": ""
+    }
+   },
+   "problem": {
+    "field": "variable",
+    "id": 0,
+    "reason": "name"
+   },
+   "config": null,
+   "enabled": true
+  },
+  {
+   "draft": {
+    "name": "files",
+    "kind": "stdio",
+    "command": "npx",
+    "args": "",
+    "url": "",
+    "variables": [
+     {
+      "name": "A:B",
+      "value": "v",
+      "sensitive": true
+     }
+    ],
+    "oauth": {
+     "manual": false,
+     "clientId": "",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": ""
+    }
+   },
+   "problem": {
+    "field": "variable",
+    "id": 0,
+    "reason": "name"
+   },
+   "config": null,
+   "enabled": false
+  },
+  {
+   "draft": {
+    "name": "files",
+    "kind": "stdio",
+    "command": "npx",
+    "args": "",
+    "url": "",
+    "variables": [
+     {
+      "name": "A",
+      "value": "1",
+      "sensitive": false
+     },
+     {
+      "name": "A",
+      "value": "2",
+      "sensitive": false
+     }
+    ],
+    "oauth": {
+     "manual": false,
+     "clientId": "",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": ""
+    }
+   },
+   "problem": {
+    "field": "variable",
+    "id": 1,
+    "reason": "duplicate"
+   },
+   "config": null,
+   "enabled": true
+  },
+  {
+   "draft": {
+    "name": "files",
+    "kind": "stdio",
+    "command": "npx",
+    "args": "",
+    "url": "",
+    "variables": [
+     {
+      "name": "A",
+      "value": "1",
+      "sensitive": false
+     },
+     {
+      "name": "a",
+      "value": "2",
+      "sensitive": false
+     }
+    ],
+    "oauth": {
+     "manual": false,
+     "clientId": "",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": ""
+    }
+   },
+   "problem": null,
+   "config": {
+    "enabled": false,
+    "transport": {
+     "type": "stdio",
+     "command": "npx",
+     "args": [],
+     "env": [
+      {
+       "name": "A",
+       "value": "1",
+       "sensitive": false
+      },
+      {
+       "name": "a",
+       "value": "2",
+       "sensitive": false
+      }
+     ]
+    }
+   },
+   "enabled": false
+  },
+  {
+   "draft": {
+    "name": "tracker",
+    "kind": "http",
+    "command": "",
+    "args": "",
+    "url": "https://mcp.example.com/mcp",
+    "variables": [],
+    "oauth": {
+     "manual": false,
+     "clientId": "",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": ""
+    }
+   },
+   "problem": null,
+   "config": {
+    "enabled": true,
+    "transport": {
+     "type": "http",
+     "url": "https://mcp.example.com/mcp",
+     "headers": []
+    }
+   },
+   "enabled": true
+  },
+  {
+   "draft": {
+    "name": "tracker",
+    "kind": "http",
+    "command": "",
+    "args": "",
+    "url": "",
+    "variables": [],
+    "oauth": {
+     "manual": false,
+     "clientId": "",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": ""
+    }
+   },
+   "problem": {
+    "field": "url",
+    "reason": "missing"
+   },
+   "config": null,
+   "enabled": false
+  },
+  {
+   "draft": {
+    "name": "tracker",
+    "kind": "http",
+    "command": "",
+    "args": "",
+    "url": "ftp://example.com",
+    "variables": [],
+    "oauth": {
+     "manual": false,
+     "clientId": "",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": ""
+    }
+   },
+   "problem": {
+    "field": "url",
+    "reason": "invalid"
+   },
+   "config": null,
+   "enabled": true
+  },
+  {
+   "draft": {
+    "name": "tracker",
+    "kind": "http",
+    "command": "",
+    "args": "",
+    "url": "example.com/mcp",
+    "variables": [],
+    "oauth": {
+     "manual": false,
+     "clientId": "",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": ""
+    }
+   },
+   "problem": {
+    "field": "url",
+    "reason": "invalid"
+   },
+   "config": null,
+   "enabled": false
+  },
+  {
+   "draft": {
+    "name": "tracker",
+    "kind": "http",
+    "command": "",
+    "args": "",
+    "url": "${BASE_URL}/mcp",
+    "variables": [],
+    "oauth": {
+     "manual": false,
+     "clientId": "",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": ""
+    }
+   },
+   "problem": null,
+   "config": {
+    "enabled": true,
+    "transport": {
+     "type": "http",
+     "url": "${BASE_URL}/mcp",
+     "headers": []
+    }
+   },
+   "enabled": true
+  },
+  {
+   "draft": {
+    "name": "tracker",
+    "kind": "http",
+    "command": "",
+    "args": "",
+    "url": "https://${HOST}:${PORT}/mcp",
+    "variables": [],
+    "oauth": {
+     "manual": false,
+     "clientId": "",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": ""
+    }
+   },
+   "problem": null,
+   "config": {
+    "enabled": false,
+    "transport": {
+     "type": "http",
+     "url": "https://${HOST}:${PORT}/mcp",
+     "headers": []
+    }
+   },
+   "enabled": false
+  },
+  {
+   "draft": {
+    "name": "tracker",
+    "kind": "http",
+    "command": "",
+    "args": "",
+    "url": "https://mcp.${SHARD}/mcp",
+    "variables": [],
+    "oauth": {
+     "manual": false,
+     "clientId": "",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": ""
+    }
+   },
+   "problem": null,
+   "config": {
+    "enabled": true,
+    "transport": {
+     "type": "http",
+     "url": "https://mcp.${SHARD}/mcp",
+     "headers": []
+    }
+   },
+   "enabled": true
+  },
+  {
+   "draft": {
+    "name": "tracker",
+    "kind": "http",
+    "command": "",
+    "args": "",
+    "url": "${BASE_URL:-https://example.com}",
+    "variables": [],
+    "oauth": {
+     "manual": false,
+     "clientId": "",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": ""
+    }
+   },
+   "problem": null,
+   "config": {
+    "enabled": false,
+    "transport": {
+     "type": "http",
+     "url": "${BASE_URL:-https://example.com}",
+     "headers": []
+    }
+   },
+   "enabled": false
+  },
+  {
+   "draft": {
+    "name": "tracker",
+    "kind": "http",
+    "command": "",
+    "args": "",
+    "url": "http://127.0.0.1:${PORT:-80}/mcp",
+    "variables": [],
+    "oauth": {
+     "manual": false,
+     "clientId": "",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": ""
+    }
+   },
+   "problem": null,
+   "config": {
+    "enabled": true,
+    "transport": {
+     "type": "http",
+     "url": "http://127.0.0.1:${PORT:-80}/mcp",
+     "headers": []
+    }
+   },
+   "enabled": true
+  },
+  {
+   "draft": {
+    "name": "tracker",
+    "kind": "http",
+    "command": "",
+    "args": "",
+    "url": "https://example.com:abc/",
+    "variables": [],
+    "oauth": {
+     "manual": false,
+     "clientId": "",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": ""
+    }
+   },
+   "problem": {
+    "field": "url",
+    "reason": "invalid"
+   },
+   "config": null,
+   "enabled": false
+  },
+  {
+   "draft": {
+    "name": "tracker",
+    "kind": "http",
+    "command": "",
+    "args": "",
+    "url": "https://mcp.example.com/mcp",
+    "variables": [
+     {
+      "name": "Authorization",
+      "value": "v",
+      "sensitive": true
+     },
+     {
+      "name": "authorization",
+      "value": "w",
+      "sensitive": true
+     }
+    ],
+    "oauth": {
+     "manual": false,
+     "clientId": "",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": ""
+    }
+   },
+   "problem": {
+    "field": "variable",
+    "id": 1,
+    "reason": "duplicate"
+   },
+   "config": null,
+   "enabled": true
+  },
+  {
+   "draft": {
+    "name": "tracker",
+    "kind": "http",
+    "command": "",
+    "args": "",
+    "url": "https://mcp.example.com/mcp",
+    "variables": [
+     {
+      "name": "Authorization",
+      "value": "Bearer ${TOKEN}",
+      "sensitive": false
+     }
+    ],
+    "oauth": {
+     "manual": false,
+     "clientId": "",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": ""
+    }
+   },
+   "problem": null,
+   "config": {
+    "enabled": false,
+    "transport": {
+     "type": "http",
+     "url": "https://mcp.example.com/mcp",
+     "headers": [
+      {
+       "name": "Authorization",
+       "value": "Bearer ${TOKEN}",
+       "sensitive": false
+      }
+     ]
+    }
+   },
+   "enabled": false
+  },
+  {
+   "draft": {
+    "name": "tracker",
+    "kind": "http",
+    "command": "",
+    "args": "",
+    "url": "https://mcp.example.com/mcp",
+    "variables": [],
+    "oauth": {
+     "manual": true,
+     "clientId": "  ",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": ""
+    }
+   },
+   "problem": {
+    "field": "clientId",
+    "reason": "missing"
+   },
+   "config": null,
+   "enabled": true
+  },
+  {
+   "draft": {
+    "name": "tracker",
+    "kind": "http",
+    "command": "",
+    "args": "",
+    "url": "https://mcp.example.com/mcp",
+    "variables": [],
+    "oauth": {
+     "manual": true,
+     "clientId": "client-1",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": ""
+    }
+   },
+   "problem": null,
+   "config": {
+    "enabled": false,
+    "transport": {
+     "type": "http",
+     "url": "https://mcp.example.com/mcp",
+     "headers": [],
+     "oauth": {
+      "clientId": "client-1"
+     }
+    }
+   },
+   "enabled": false
+  },
+  {
+   "draft": {
+    "name": "tracker",
+    "kind": "http",
+    "command": "",
+    "args": "",
+    "url": "https://mcp.example.com/mcp",
+    "variables": [],
+    "oauth": {
+     "manual": true,
+     "clientId": "client-1",
+     "clientSecret": "secret-1",
+     "secretSaved": false,
+     "issuer": " https://auth.example.com ",
+     "tokenEndpoint": "https://auth.example.com/token"
+    }
+   },
+   "problem": null,
+   "config": {
+    "enabled": true,
+    "transport": {
+     "type": "http",
+     "url": "https://mcp.example.com/mcp",
+     "headers": [],
+     "oauth": {
+      "clientId": "client-1",
+      "issuer": "https://auth.example.com",
+      "tokenEndpoint": "https://auth.example.com/token",
+      "clientSecret": {
+       "value": "secret-1",
+       "sensitive": true
+      }
+     }
+    }
+   },
+   "enabled": true
+  },
+  {
+   "draft": {
+    "name": "tracker",
+    "kind": "http",
+    "command": "",
+    "args": "",
+    "url": "https://mcp.example.com/mcp",
+    "variables": [],
+    "oauth": {
+     "manual": true,
+     "clientId": "client-1",
+     "clientSecret": "",
+     "secretSaved": true,
+     "issuer": "",
+     "tokenEndpoint": ""
+    }
+   },
+   "problem": null,
+   "config": {
+    "enabled": false,
+    "transport": {
+     "type": "http",
+     "url": "https://mcp.example.com/mcp",
+     "headers": [],
+     "oauth": {
+      "clientId": "client-1",
+      "clientSecret": {
+       "value": "",
+       "sensitive": true,
+       "valueRedacted": true
+      }
+     }
+    }
+   },
+   "enabled": false
+  },
+  {
+   "draft": {
+    "name": "tracker",
+    "kind": "http",
+    "command": "",
+    "args": "",
+    "url": "https://mcp.example.com/mcp",
+    "variables": [],
+    "oauth": {
+     "manual": true,
+     "clientId": "client-1",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "auth.example.com",
+     "tokenEndpoint": ""
+    }
+   },
+   "problem": {
+    "field": "issuer",
+    "reason": "invalid"
+   },
+   "config": null,
+   "enabled": true
+  },
+  {
+   "draft": {
+    "name": "tracker",
+    "kind": "http",
+    "command": "",
+    "args": "",
+    "url": "https://mcp.example.com/mcp",
+    "variables": [],
+    "oauth": {
+     "manual": true,
+     "clientId": "client-1",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": "nope"
+    }
+   },
+   "problem": {
+    "field": "tokenEndpoint",
+    "reason": "invalid"
+   },
+   "config": null,
+   "enabled": false
+  },
+  {
+   "draft": {
+    "name": "tracker",
+    "kind": "http",
+    "command": "",
+    "args": "",
+    "url": "https://mcp.example.com/mcp",
+    "variables": [],
+    "oauth": {
+     "manual": false,
+     "clientId": "kept-but-automatic",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": ""
+    }
+   },
+   "problem": null,
+   "config": {
+    "enabled": true,
+    "transport": {
+     "type": "http",
+     "url": "https://mcp.example.com/mcp",
+     "headers": []
+    }
+   },
+   "enabled": true
+  }
+ ],
+ "opened": [
+  {
+   "transport": {
+    "type": "stdio",
+    "command": "npx",
+    "args": [
+     "-y",
+     "a b"
+    ],
+    "env": [
+     {
+      "name": "KEY",
+      "value": "",
+      "sensitive": true,
+      "valueRedacted": true
+     },
+     {
+      "name": "DIR",
+      "value": "/srv",
+      "sensitive": false
+     }
+    ]
+   },
+   "draft": {
+    "name": "saved",
+    "kind": "stdio",
+    "command": "npx",
+    "args": "-y\na b",
+    "savedArgs": [
+     "-y",
+     "a b"
+    ],
+    "url": "",
+    "variables": [
+     {
+      "name": "KEY",
+      "value": "",
+      "sensitive": true,
+      "savedAs": "KEY"
+     },
+     {
+      "name": "DIR",
+      "value": "/srv",
+      "sensitive": false
+     }
+    ],
+    "oauth": {
+     "manual": false,
+     "clientId": "",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": ""
+    }
+   }
+  },
+  {
+   "transport": {
+    "type": "http",
+    "url": "https://mcp.example.com",
+    "headers": [
+     {
+      "name": "X",
+      "value": "1",
+      "sensitive": false
+     }
+    ]
+   },
+   "draft": {
+    "name": "saved",
+    "kind": "http",
+    "command": "",
+    "args": "",
+    "url": "https://mcp.example.com",
+    "variables": [
+     {
+      "name": "X",
+      "value": "1",
+      "sensitive": false
+     }
+    ],
+    "oauth": {
+     "manual": false,
+     "clientId": "",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": ""
+    }
+   }
+  },
+  {
+   "transport": {
+    "type": "http",
+    "url": "https://mcp.example.com",
+    "headers": [],
+    "oauth": {
+     "clientId": "c",
+     "issuer": "https://a.example.com",
+     "clientSecret": {
+      "value": "",
+      "sensitive": true,
+      "valueRedacted": true
+     }
+    }
+   },
+   "draft": {
+    "name": "saved",
+    "kind": "http",
+    "command": "",
+    "args": "",
+    "url": "https://mcp.example.com",
+    "variables": [],
+    "oauth": {
+     "manual": true,
+     "clientId": "c",
+     "clientSecret": "",
+     "secretSaved": true,
+     "issuer": "https://a.example.com",
+     "tokenEndpoint": ""
+    }
+   }
+  },
+  {
+   "transport": {
+    "type": "http",
+    "url": "https://mcp.example.com",
+    "headers": [],
+    "oauth": {
+     "clientId": "c"
+    }
+   },
+   "draft": {
+    "name": "saved",
+    "kind": "http",
+    "command": "",
+    "args": "",
+    "url": "https://mcp.example.com",
+    "variables": [],
+    "oauth": {
+     "manual": true,
+     "clientId": "c",
+     "clientSecret": "",
+     "secretSaved": false,
+     "issuer": "",
+     "tokenEndpoint": ""
+    }
+   }
+  }
+ ],
+ "names": [
+  {
+   "name": "files",
+   "taken": [
+    "files",
+    "files-2",
+    "server",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   ],
+   "suggested": "files-3"
+  },
+  {
+   "name": "My Server!",
+   "taken": [
+    "files",
+    "files-2",
+    "server",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   ],
+   "suggested": "my-server"
+  },
+  {
+   "name": "  9 lives  ",
+   "taken": [
+    "files",
+    "files-2",
+    "server",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   ],
+   "suggested": "lives"
+  },
+  {
+   "name": "___",
+   "taken": [
+    "files",
+    "files-2",
+    "server",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   ],
+   "suggested": "server-2"
+  },
+  {
+   "name": "ÄÖ tools",
+   "taken": [
+    "files",
+    "files-2",
+    "server",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   ],
+   "suggested": "tools"
+  },
+  {
+   "name": "t3-code",
+   "taken": [
+    "files",
+    "files-2",
+    "server",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   ],
+   "suggested": "t3-code-2"
+  },
+  {
+   "name": "t3-code-direct",
+   "taken": [
+    "files",
+    "files-2",
+    "server",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   ],
+   "suggested": "t3-code-direct-2"
+  },
+  {
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "taken": [
+    "files",
+    "files-2",
+    "server",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   ],
+   "suggested": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-2"
+  },
+  {
+   "name": "x--",
+   "taken": [
+    "files",
+    "files-2",
+    "server",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   ],
+   "suggested": "x"
+  },
+  {
+   "name": "Server",
+   "taken": [
+    "files",
+    "files-2",
+    "server",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   ],
+   "suggested": "server-2"
+  },
+  {
+   "name": "files",
+   "taken": [
+    "files",
+    "files-2",
+    "server",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   ],
+   "suggested": "files-3"
+  }
+ ],
+ "agents": {
+  "configs": {
+   "files": {
+    "enabled": true,
+    "transport": {
+     "type": "stdio",
+     "command": "npx",
+     "args": [
+      "-y",
+      "files"
+     ],
+     "env": [
+      {
+       "name": "DIR",
+       "value": "/srv",
+       "sensitive": false
+      },
+      {
+       "name": "KEY",
+       "value": "",
+       "sensitive": true
+      }
+     ]
+    }
+   },
+   "tracker-2": {
+    "enabled": true,
+    "transport": {
+     "type": "http",
+     "url": "https://mcp.example.com",
+     "headers": [
+      {
+       "name": "Authorization",
+       "value": "",
+       "sensitive": true
+      }
+     ]
+    }
+   },
+   "joined": {
+    "enabled": true,
+    "transport": {
+     "type": "stdio",
+     "command": "run",
+     "args": [
+      "a b"
+     ],
+     "env": []
+    }
+   },
+   "my-server": {
+    "enabled": true,
+    "transport": {
+     "type": "stdio",
+     "command": "serve",
+     "args": [],
+     "env": []
+    }
+   }
+  },
+  "servers": [
+   {
+    "name": "files",
+    "transport": {
+     "type": "stdio",
+     "command": "npx",
+     "args": [
+      "-y",
+      "files"
+     ],
+     "env": [
+      {
+       "name": "DIR",
+       "value": "/srv",
+       "sensitive": false
+      },
+      {
+       "name": "KEY",
+       "value": "",
+       "sensitive": true
+      }
+     ]
+    },
+    "valuesToEnter": [],
+    "dropped": [],
+    "sources": [
+     {
+      "agent": "Claude",
+      "driver": "claudeAgent",
+      "file": "~/.claude.json"
+     }
+    ]
+   },
+   {
+    "name": "files",
+    "transport": {
+     "type": "stdio",
+     "command": "npx",
+     "args": [
+      "-y",
+      "files"
+     ],
+     "env": [
+      {
+       "name": "DIR",
+       "value": "/elsewhere",
+       "sensitive": false
+      },
+      {
+       "name": "KEY",
+       "value": "",
+       "sensitive": true
+      }
+     ]
+    },
+    "valuesToEnter": [],
+    "dropped": [],
+    "sources": [
+     {
+      "agent": "Claude",
+      "driver": "claudeAgent",
+      "file": "~/.claude.json"
+     }
+    ]
+   },
+   {
+    "name": "files",
+    "transport": {
+     "type": "stdio",
+     "command": "npx",
+     "args": [
+      "-y",
+      "files"
+     ],
+     "env": [
+      {
+       "name": "DIR",
+       "value": "/srv",
+       "sensitive": false
+      }
+     ]
+    },
+    "valuesToEnter": [],
+    "dropped": [],
+    "sources": [
+     {
+      "agent": "Claude",
+      "driver": "claudeAgent",
+      "file": "~/.claude.json"
+     }
+    ]
+   },
+   {
+    "name": "other",
+    "transport": {
+     "type": "stdio",
+     "command": "npx",
+     "args": [
+      "-y",
+      "files"
+     ],
+     "env": [
+      {
+       "name": "DIR",
+       "value": "/srv",
+       "sensitive": false
+      },
+      {
+       "name": "KEY",
+       "value": "",
+       "sensitive": true
+      }
+     ]
+    },
+    "valuesToEnter": [],
+    "dropped": [],
+    "sources": [
+     {
+      "agent": "Claude",
+      "driver": "claudeAgent",
+      "file": "~/.claude.json"
+     }
+    ]
+   },
+   {
+    "name": "tracker",
+    "transport": {
+     "type": "http",
+     "url": "https://mcp.example.com",
+     "headers": [
+      {
+       "name": "authorization",
+       "value": "",
+       "sensitive": true
+      }
+     ]
+    },
+    "valuesToEnter": [],
+    "dropped": [],
+    "sources": [
+     {
+      "agent": "Claude",
+      "driver": "claudeAgent",
+      "file": "~/.claude.json"
+     }
+    ]
+   },
+   {
+    "name": "tracker",
+    "transport": {
+     "type": "http",
+     "url": "https://mcp.example.com/other",
+     "headers": [
+      {
+       "name": "authorization",
+       "value": "",
+       "sensitive": true
+      }
+     ]
+    },
+    "valuesToEnter": [],
+    "dropped": [],
+    "sources": [
+     {
+      "agent": "Claude",
+      "driver": "claudeAgent",
+      "file": "~/.claude.json"
+     }
+    ]
+   },
+   {
+    "name": "joined",
+    "transport": {
+     "type": "stdio",
+     "command": "run",
+     "args": [
+      "a",
+      "b"
+     ],
+     "env": []
+    },
+    "valuesToEnter": [],
+    "dropped": [],
+    "sources": [
+     {
+      "agent": "Claude",
+      "driver": "claudeAgent",
+      "file": "~/.claude.json"
+     }
+    ]
+   },
+   {
+    "name": "My Server",
+    "transport": {
+     "type": "stdio",
+     "command": "serve",
+     "args": [],
+     "env": []
+    },
+    "valuesToEnter": [],
+    "dropped": [],
+    "sources": [
+     {
+      "agent": "Claude",
+      "driver": "claudeAgent",
+      "file": "~/.claude.json"
+     }
+    ]
+   },
+   {
+    "name": "zeta",
+    "transport": {
+     "type": "stdio",
+     "command": "zeta",
+     "args": [],
+     "env": []
+    },
+    "valuesToEnter": [],
+    "dropped": [],
+    "sources": [
+     {
+      "agent": "Claude",
+      "driver": "claudeAgent",
+      "file": "~/.claude.json"
+     }
+    ]
+   },
+   {
+    "name": "old",
+    "unsupported": "sse",
+    "valuesToEnter": [],
+    "dropped": [],
+    "sources": [
+     {
+      "agent": "Claude",
+      "driver": "claudeAgent",
+      "file": "~/.claude.json"
+     }
+    ]
+   }
+  ],
+  "added": [
+   true,
+   false,
+   false,
+   false,
+   true,
+   false,
+   false,
+   true,
+   false,
+   false
+  ],
+  "sorted": [
+   1,
+   2,
+   6,
+   3,
+   5,
+   8,
+   0,
+   7,
+   4,
+   9
+  ]
+ },
+ "sources": [
+  {
+   "sources": [
+    {
+     "agent": "Claude",
+     "driver": "claudeAgent",
+     "file": "~/.claude.json"
+    }
+   ],
+   "short": "Claude",
+   "long": "Claude (~/.claude.json)"
+  },
+  {
+   "sources": [
+    {
+     "agent": "Claude",
+     "driver": "claudeAgent",
+     "file": "~/.claude.json"
+    },
+    {
+     "agent": "Claude",
+     "driver": "claudeAgent",
+     "file": "~/.claude.json"
+    }
+   ],
+   "short": "Claude",
+   "long": "Claude (~/.claude.json)"
+  },
+  {
+   "sources": [
+    {
+     "agent": "Claude",
+     "driver": "claudeAgent",
+     "file": "~/.claude.json"
+    },
+    {
+     "agent": "Codex",
+     "driver": "codex",
+     "file": "~/.codex/config.toml"
+    }
+   ],
+   "short": "Claude, Codex",
+   "long": "Claude (~/.claude.json)\nCodex (~/.codex/config.toml)"
+  },
+  {
+   "sources": [
+    {
+     "agent": "Claude",
+     "driver": "claudeAgent",
+     "file": "~/.claude.json",
+     "project": "~/code/app/"
+    },
+    {
+     "agent": "Claude",
+     "driver": "claudeAgent",
+     "file": "~/.claude.json",
+     "project": "~/code/web"
+    },
+    {
+     "agent": "Claude",
+     "driver": "claudeAgent",
+     "file": "~/x.json",
+     "project": "~/code/app"
+    }
+   ],
+   "short": "Claude · app, Claude · web",
+   "long": "Claude · ~/code/app/ (~/.claude.json)\nClaude · ~/code/web (~/.claude.json)\nClaude · ~/code/app (~/x.json)"
+  }
+ ],
+ "off": [
+  {
+   "settings": {
+    "disabledAgentMcpServers": [
+     "a"
+    ],
+    "mcpServers": {},
+    "projectSettingsOverrides": {}
+   },
+   "off": true
+  },
+  {
+   "settings": {
+    "disabledAgentMcpServers": [
+     "a"
+    ],
+    "mcpServers": {
+     "a": {
+      "enabled": true,
+      "transport": {
+       "type": "stdio",
+       "command": "npx",
+       "args": [
+        "-y",
+        "files"
+       ],
+       "env": [
+        {
+         "name": "DIR",
+         "value": "/srv",
+         "sensitive": false
+        },
+        {
+         "name": "KEY",
+         "value": "",
+         "sensitive": true
+        }
+       ]
+      }
+     }
+    },
+    "projectSettingsOverrides": {}
+   },
+   "off": false
+  },
+  {
+   "settings": {
+    "disabledAgentMcpServers": [
+     "a"
+    ],
+    "mcpServers": {},
+    "projectSettingsOverrides": {
+     "p": {
+      "mcpServers": {
+       "a": {
+        "enabled": false
+       }
+      }
+     }
+    }
+   },
+   "off": true
+  },
+  {
+   "settings": {
+    "disabledAgentMcpServers": [
+     "a"
+    ],
+    "mcpServers": {},
+    "projectSettingsOverrides": {
+     "p": {
+      "mcpServers": {
+       "a": {
+        "enabled": true,
+        "transport": {
+         "type": "stdio",
+         "command": "npx",
+         "args": [
+          "-y",
+          "files"
+         ],
+         "env": [
+          {
+           "name": "DIR",
+           "value": "/srv",
+           "sensitive": false
+          },
+          {
+           "name": "KEY",
+           "value": "",
+           "sensitive": true
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   },
+   "off": false
+  },
+  {
+   "settings": {
+    "disabledAgentMcpServers": [],
+    "mcpServers": {},
+    "projectSettingsOverrides": {}
+   },
+   "off": false
+  }
+ ],
+ "own": {
+  "settings": {
+   "mcpServers": {
+    "a": {
+     "enabled": true,
+     "transport": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+       "-y",
+       "files"
+      ],
+      "env": [
+       {
+        "name": "DIR",
+        "value": "/srv",
+        "sensitive": false
+       },
+       {
+        "name": "KEY",
+        "value": "",
+        "sensitive": true
+       }
+      ]
+     }
+    }
+   },
+   "projectSettingsOverrides": {
+    "p": {
+     "mcpServers": {
+      "b": {
+       "enabled": true,
+       "transport": {
+        "type": "stdio",
+        "command": "npx",
+        "args": [
+         "-y",
+         "files"
+        ],
+        "env": [
+         {
+          "name": "DIR",
+          "value": "/srv",
+          "sensitive": false
+         },
+         {
+          "name": "KEY",
+          "value": "",
+          "sensitive": true
+         }
+        ]
+       }
+      },
+      "c": {
+       "enabled": false
+      }
+     }
+    },
+    "q": {}
+   }
+  },
+  "ours": [
+   {
+    "name": "a",
+    "ours": true
+   },
+   {
+    "name": "b",
+    "ours": true
+   },
+   {
+    "name": "c",
+    "ours": false
+   },
+   {
+    "name": "d",
+    "ours": false
+   }
+  ],
+  "projects": [
+   {
+    "project": "p",
+    "configs": {
+     "b": {
+      "enabled": true,
+      "transport": {
+       "type": "stdio",
+       "command": "npx",
+       "args": [
+        "-y",
+        "files"
+       ],
+       "env": [
+        {
+         "name": "DIR",
+         "value": "/srv",
+         "sensitive": false
+        },
+        {
+         "name": "KEY",
+         "value": "",
+         "sensitive": true
+        }
+       ]
+      }
+     }
+    }
+   },
+   {
+    "project": "q",
+    "configs": {}
+   },
+   {
+    "project": "r",
+    "configs": {}
+   }
+  ]
+ },
+ "list": [
+  {
+   "name": "s0-00",
+   "summary": "x",
+   "signIn": "signed-in"
+  },
+  {
+   "name": "s3-01",
+   "summary": "x",
+   "signIn": "signed-in",
+   "unavailable": "labs-off"
+  },
+  {
+   "name": "s6-02",
+   "summary": "x",
+   "signIn": "signed-in",
+   "unavailable": "turned-off"
+  },
+  {
+   "name": "s9-03",
+   "summary": "x",
+   "signIn": "signed-in",
+   "unavailable": "runs-locally"
+  },
+  {
+   "name": "s12-04",
+   "summary": "x",
+   "signIn": "signed-in",
+   "unavailable": "insecure-address"
+  },
+  {
+   "name": "s7-10",
+   "summary": "x",
+   "signIn": "signed-out"
+  },
+  {
+   "name": "s10-11",
+   "summary": "x",
+   "signIn": "signed-out",
+   "unavailable": "labs-off"
+  },
+  {
+   "name": "s13-12",
+   "summary": "x",
+   "signIn": "signed-out",
+   "unavailable": "turned-off"
+  },
+  {
+   "name": "s16-13",
+   "summary": "x",
+   "signIn": "signed-out",
+   "unavailable": "runs-locally"
+  },
+  {
+   "name": "s19-14",
+   "summary": "x",
+   "signIn": "signed-out",
+   "unavailable": "insecure-address"
+  },
+  {
+   "name": "s14-20",
+   "summary": "x",
+   "signIn": "no-sign-in"
+  },
+  {
+   "name": "s17-21",
+   "summary": "x",
+   "signIn": "no-sign-in",
+   "unavailable": "labs-off"
+  },
+  {
+   "name": "s0-22",
+   "summary": "x",
+   "signIn": "no-sign-in",
+   "unavailable": "turned-off"
+  },
+  {
+   "name": "s3-23",
+   "summary": "x",
+   "signIn": "no-sign-in",
+   "unavailable": "runs-locally"
+  },
+  {
+   "name": "s6-24",
+   "summary": "x",
+   "signIn": "no-sign-in",
+   "unavailable": "insecure-address"
+  },
+  {
+   "name": "s1-30",
+   "summary": "x",
+   "signIn": "unreachable"
+  },
+  {
+   "name": "s4-31",
+   "summary": "x",
+   "signIn": "unreachable",
+   "unavailable": "labs-off",
+   "unreachableReason": "untrusted-certificate"
+  },
+  {
+   "name": "s7-32",
+   "summary": "x",
+   "signIn": "unreachable",
+   "unavailable": "turned-off"
+  },
+  {
+   "name": "s10-33",
+   "summary": "x",
+   "signIn": "unreachable",
+   "unavailable": "runs-locally"
+  },
+  {
+   "name": "s13-34",
+   "summary": "x",
+   "signIn": "unreachable",
+   "unavailable": "insecure-address"
+  }
+ ],
+ "notes": [
+  [
+   null,
+   null,
+   null
+  ],
+  [
+   null,
+   null,
+   null
+  ],
+  [
+   {
+    "tone": "warning",
+    "label": "Turned off",
+    "detail": "Turned off in settings. T3 Code still holds its sign-in."
+   },
+   {
+    "tone": "warning",
+    "label": "Turned off",
+    "detail": "Turned off in settings. T3 Code still holds its sign-in."
+   },
+   {
+    "tone": "warning",
+    "label": "Turned off",
+    "detail": "Turned off in settings. T3 Code still holds its sign-in."
+   }
+  ],
+  [
+   {
+    "tone": "warning",
+    "label": "Local",
+    "detail": "Runs on this machine. T3 Code still holds its sign-in."
+   },
+   {
+    "tone": "warning",
+    "label": "Local",
+    "detail": "Runs on this machine. T3 Code still holds its sign-in."
+   },
+   {
+    "tone": "warning",
+    "label": "Local",
+    "detail": "Runs on this machine. T3 Code still holds its sign-in."
+   }
+  ],
+  [
+   {
+    "tone": "warning",
+    "label": "Plain HTTP",
+    "detail": "Plain HTTP to another machine; T3 Code won't send it a sign-in. T3 Code still holds its sign-in."
+   },
+   {
+    "tone": "warning",
+    "label": "Plain HTTP",
+    "detail": "Plain HTTP to another machine; T3 Code won't send it a sign-in. T3 Code still holds its sign-in."
+   },
+   {
+    "tone": "warning",
+    "label": "Plain HTTP",
+    "detail": "Plain HTTP to another machine; T3 Code won't send it a sign-in. T3 Code still holds its sign-in."
+   }
+  ],
+  [
+   null,
+   null,
+   null
+  ],
+  [
+   null,
+   null,
+   null
+  ],
+  [
+   {
+    "tone": "muted",
+    "label": "Turned off",
+    "detail": "Turned off in settings."
+   },
+   {
+    "tone": "muted",
+    "label": "Turned off",
+    "detail": "Turned off in settings."
+   },
+   {
+    "tone": "muted",
+    "label": "Turned off",
+    "detail": "Turned off in settings."
+   }
+  ],
+  [
+   {
+    "tone": "ready",
+    "label": "Local",
+    "detail": "Runs on this machine; agents start it themselves."
+   },
+   {
+    "tone": "ready",
+    "label": "Local",
+    "detail": "Runs on this machine; agents start it themselves."
+   },
+   {
+    "tone": "ready",
+    "label": "Local",
+    "detail": "Runs on this machine; agents start it themselves."
+   }
+  ],
+  [
+   {
+    "tone": "warning",
+    "label": "Plain HTTP",
+    "detail": "Plain HTTP to another machine; T3 Code won't send it a sign-in."
+   },
+   {
+    "tone": "warning",
+    "label": "Plain HTTP",
+    "detail": "Plain HTTP to another machine; T3 Code won't send it a sign-in."
+   },
+   {
+    "tone": "warning",
+    "label": "Plain HTTP",
+    "detail": "Plain HTTP to another machine; T3 Code won't send it a sign-in."
+   }
+  ],
+  [
+   {
+    "tone": "ready",
+    "label": "No sign-in",
+    "detail": "Needs no sign-in. Every agent gets it."
+   },
+   {
+    "tone": "ready",
+    "label": "Uses headers",
+    "detail": "Uses the headers set here. Every agent gets it."
+   },
+   {
+    "tone": "ready",
+    "label": "No sign-in",
+    "detail": "Needs no sign-in. Every agent gets it."
+   }
+  ],
+  [
+   {
+    "tone": "ready",
+    "label": "No sign-in",
+    "detail": "Needs no sign-in. Every agent gets it."
+   },
+   {
+    "tone": "ready",
+    "label": "Uses headers",
+    "detail": "Uses the headers set here. Every agent gets it."
+   },
+   {
+    "tone": "ready",
+    "label": "No sign-in",
+    "detail": "Needs no sign-in. Every agent gets it."
+   }
+  ],
+  [
+   {
+    "tone": "muted",
+    "label": "Turned off",
+    "detail": "Turned off in settings."
+   },
+   {
+    "tone": "muted",
+    "label": "Turned off",
+    "detail": "Turned off in settings."
+   },
+   {
+    "tone": "muted",
+    "label": "Turned off",
+    "detail": "Turned off in settings."
+   }
+  ],
+  [
+   {
+    "tone": "ready",
+    "label": "Local",
+    "detail": "Runs on this machine; agents start it themselves."
+   },
+   {
+    "tone": "ready",
+    "label": "Local",
+    "detail": "Runs on this machine; agents start it themselves."
+   },
+   {
+    "tone": "ready",
+    "label": "Local",
+    "detail": "Runs on this machine; agents start it themselves."
+   }
+  ],
+  [
+   {
+    "tone": "warning",
+    "label": "Plain HTTP",
+    "detail": "Plain HTTP to another machine; T3 Code won't send it a sign-in."
+   },
+   {
+    "tone": "warning",
+    "label": "Plain HTTP",
+    "detail": "Plain HTTP to another machine; T3 Code won't send it a sign-in."
+   },
+   {
+    "tone": "warning",
+    "label": "Plain HTTP",
+    "detail": "Plain HTTP to another machine; T3 Code won't send it a sign-in."
+   }
+  ],
+  [
+   {
+    "tone": "error",
+    "label": "Unreachable",
+    "detail": "Couldn't reach it to check for a sign-in."
+   },
+   {
+    "tone": "error",
+    "label": "Unreachable",
+    "detail": "Couldn't reach it to check for a sign-in."
+   },
+   {
+    "tone": "error",
+    "label": "Unreachable",
+    "detail": "Couldn't reach it to check for a sign-in."
+   }
+  ],
+  [
+   {
+    "tone": "error",
+    "label": "Untrusted certificate",
+    "detail": "T3 Code couldn't verify the MCP server's TLS certificate when checking for sign-in. If you use a private CA, set NODE_EXTRA_CA_CERTS to its PEM file and restart the T3 Code server."
+   },
+   {
+    "tone": "error",
+    "label": "Untrusted certificate",
+    "detail": "T3 Code couldn't verify the MCP server's TLS certificate when checking for sign-in. If you use a private CA, set NODE_EXTRA_CA_CERTS to its PEM file and restart the T3 Code server."
+   },
+   {
+    "tone": "error",
+    "label": "Untrusted certificate",
+    "detail": "T3 Code couldn't verify the MCP server's TLS certificate when checking for sign-in. If you use a private CA, set NODE_EXTRA_CA_CERTS to its PEM file and restart the T3 Code server."
+   }
+  ],
+  [
+   {
+    "tone": "muted",
+    "label": "Turned off",
+    "detail": "Turned off in settings."
+   },
+   {
+    "tone": "muted",
+    "label": "Turned off",
+    "detail": "Turned off in settings."
+   },
+   {
+    "tone": "muted",
+    "label": "Turned off",
+    "detail": "Turned off in settings."
+   }
+  ],
+  [
+   {
+    "tone": "ready",
+    "label": "Local",
+    "detail": "Runs on this machine; agents start it themselves."
+   },
+   {
+    "tone": "ready",
+    "label": "Local",
+    "detail": "Runs on this machine; agents start it themselves."
+   },
+   {
+    "tone": "ready",
+    "label": "Local",
+    "detail": "Runs on this machine; agents start it themselves."
+   }
+  ],
+  [
+   {
+    "tone": "warning",
+    "label": "Plain HTTP",
+    "detail": "Plain HTTP to another machine; T3 Code won't send it a sign-in."
+   },
+   {
+    "tone": "warning",
+    "label": "Plain HTTP",
+    "detail": "Plain HTTP to another machine; T3 Code won't send it a sign-in."
+   },
+   {
+    "tone": "warning",
+    "label": "Plain HTTP",
+    "detail": "Plain HTTP to another machine; T3 Code won't send it a sign-in."
+   }
+  ]
+ ],
+ "views": [
+  {
+   "servers": [
+    {
+     "name": "s0-00",
+     "summary": "x",
+     "signIn": "signed-in"
+    },
+    {
+     "name": "s3-01",
+     "summary": "x",
+     "signIn": "signed-in",
+     "unavailable": "labs-off"
+    },
+    {
+     "name": "s6-02",
+     "summary": "x",
+     "signIn": "signed-in",
+     "unavailable": "turned-off"
+    },
+    {
+     "name": "s9-03",
+     "summary": "x",
+     "signIn": "signed-in",
+     "unavailable": "runs-locally"
+    },
+    {
+     "name": "s12-04",
+     "summary": "x",
+     "signIn": "signed-in",
+     "unavailable": "insecure-address"
+    },
+    {
+     "name": "s7-10",
+     "summary": "x",
+     "signIn": "signed-out"
+    },
+    {
+     "name": "s10-11",
+     "summary": "x",
+     "signIn": "signed-out",
+     "unavailable": "labs-off"
+    },
+    {
+     "name": "s13-12",
+     "summary": "x",
+     "signIn": "signed-out",
+     "unavailable": "turned-off"
+    },
+    {
+     "name": "s16-13",
+     "summary": "x",
+     "signIn": "signed-out",
+     "unavailable": "runs-locally"
+    },
+    {
+     "name": "s19-14",
+     "summary": "x",
+     "signIn": "signed-out",
+     "unavailable": "insecure-address"
+    },
+    {
+     "name": "s14-20",
+     "summary": "x",
+     "signIn": "no-sign-in"
+    },
+    {
+     "name": "s17-21",
+     "summary": "x",
+     "signIn": "no-sign-in",
+     "unavailable": "labs-off"
+    },
+    {
+     "name": "s0-22",
+     "summary": "x",
+     "signIn": "no-sign-in",
+     "unavailable": "turned-off"
+    },
+    {
+     "name": "s3-23",
+     "summary": "x",
+     "signIn": "no-sign-in",
+     "unavailable": "runs-locally"
+    },
+    {
+     "name": "s6-24",
+     "summary": "x",
+     "signIn": "no-sign-in",
+     "unavailable": "insecure-address"
+    },
+    {
+     "name": "s1-30",
+     "summary": "x",
+     "signIn": "unreachable"
+    },
+    {
+     "name": "s4-31",
+     "summary": "x",
+     "signIn": "unreachable",
+     "unavailable": "labs-off",
+     "unreachableReason": "untrusted-certificate"
+    },
+    {
+     "name": "s7-32",
+     "summary": "x",
+     "signIn": "unreachable",
+     "unavailable": "turned-off"
+    },
+    {
+     "name": "s10-33",
+     "summary": "x",
+     "signIn": "unreachable",
+     "unavailable": "runs-locally"
+    },
+    {
+     "name": "s13-34",
+     "summary": "x",
+     "signIn": "unreachable",
+     "unavailable": "insecure-address"
+    }
+   ],
+   "headings": true,
+   "groups": [
+    {
+     "heading": "Signed in",
+     "names": [
+      "s0-00",
+      "s3-01",
+      "s12-04",
+      "s6-02",
+      "s9-03"
+     ]
+    },
+    {
+     "heading": "Needs sign-in",
+     "names": [
+      "s10-11",
+      "s7-10"
+     ]
+    },
+    {
+     "heading": "Other servers",
+     "names": [
+      "s1-30",
+      "s4-31",
+      "s10-33",
+      "s14-20",
+      "s16-13",
+      "s17-21",
+      "s3-23",
+      "s13-34",
+      "s19-14",
+      "s6-24",
+      "s0-22",
+      "s13-12",
+      "s7-32"
+     ]
+    }
+   ],
+   "off": "The MCP gateway is off. Turn it on in Labs to use sign-ins here."
+  },
+  {
+   "servers": [
+    {
+     "name": "s14-20",
+     "summary": "x",
+     "signIn": "no-sign-in"
+    },
+    {
+     "name": "s17-21",
+     "summary": "x",
+     "signIn": "no-sign-in",
+     "unavailable": "labs-off"
+    },
+    {
+     "name": "s0-22",
+     "summary": "x",
+     "signIn": "no-sign-in",
+     "unavailable": "turned-off"
+    },
+    {
+     "name": "s3-23",
+     "summary": "x",
+     "signIn": "no-sign-in",
+     "unavailable": "runs-locally"
+    },
+    {
+     "name": "s6-24",
+     "summary": "x",
+     "signIn": "no-sign-in",
+     "unavailable": "insecure-address"
+    }
+   ],
+   "headings": false,
+   "groups": [
+    {
+     "heading": "Other servers",
+     "names": [
+      "s14-20",
+      "s17-21",
+      "s3-23",
+      "s6-24",
+      "s0-22"
+     ]
+    }
+   ],
+   "off": null
+  },
+  {
+   "servers": [
+    {
+     "name": "s0-00",
+     "summary": "x",
+     "signIn": "signed-in"
+    },
+    {
+     "name": "s3-01",
+     "summary": "x",
+     "signIn": "signed-in",
+     "unavailable": "labs-off"
+    },
+    {
+     "name": "s6-02",
+     "summary": "x",
+     "signIn": "signed-in",
+     "unavailable": "turned-off"
+    },
+    {
+     "name": "s9-03",
+     "summary": "x",
+     "signIn": "signed-in",
+     "unavailable": "runs-locally"
+    },
+    {
+     "name": "s12-04",
+     "summary": "x",
+     "signIn": "signed-in",
+     "unavailable": "insecure-address"
+    }
+   ],
+   "headings": true,
+   "groups": [
+    {
+     "heading": "Signed in",
+     "names": [
+      "s0-00",
+      "s3-01",
+      "s12-04",
+      "s6-02",
+      "s9-03"
+     ]
+    }
+   ],
+   "off": "The MCP gateway is off, so agents don't use these sign-ins."
+  },
+  {
+   "servers": [
+    {
+     "name": "s3-01",
+     "summary": "x",
+     "signIn": "signed-in",
+     "unavailable": "labs-off"
+    },
+    {
+     "name": "s10-11",
+     "summary": "x",
+     "signIn": "signed-out",
+     "unavailable": "labs-off"
+    },
+    {
+     "name": "s17-21",
+     "summary": "x",
+     "signIn": "no-sign-in",
+     "unavailable": "labs-off"
+    },
+    {
+     "name": "s4-31",
+     "summary": "x",
+     "signIn": "unreachable",
+     "unavailable": "labs-off",
+     "unreachableReason": "untrusted-certificate"
+    }
+   ],
+   "headings": true,
+   "groups": [
+    {
+     "heading": "Signed in",
+     "names": [
+      "s3-01"
+     ]
+    },
+    {
+     "heading": "Needs sign-in",
+     "names": [
+      "s10-11"
+     ]
+    },
+    {
+     "heading": "Other servers",
+     "names": [
+      "s4-31",
+      "s17-21"
+     ]
+    }
+   ],
+   "off": "The MCP gateway is off. Turn it on in Labs to use sign-ins here."
+  },
+  {
+   "servers": [
+    {
+     "name": "s10-11",
+     "summary": "x",
+     "signIn": "signed-out",
+     "unavailable": "labs-off"
+    }
+   ],
+   "headings": true,
+   "groups": [
+    {
+     "heading": "Needs sign-in",
+     "names": [
+      "s10-11"
+     ]
+    }
+   ],
+   "off": "The MCP gateway is off, so you can't sign in here."
+  },
+  {
+   "servers": [
+    {
+     "name": "s3-01",
+     "summary": "x",
+     "signIn": "signed-in",
+     "unavailable": "labs-off"
+    }
+   ],
+   "headings": true,
+   "groups": [
+    {
+     "heading": "Signed in",
+     "names": [
+      "s3-01"
+     ]
+    }
+   ],
+   "off": "The MCP gateway is off, so agents don't use these sign-ins."
+  },
+  {
+   "servers": [],
+   "headings": false,
+   "groups": [],
+   "off": null
+  }
+ ]
+}

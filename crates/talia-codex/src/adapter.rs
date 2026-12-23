@@ -11,7 +11,9 @@ use talia_provider::{
     AdapterError, OpenAdapterSession, OpenSession, ProviderAdapter, SelectionTransition,
 };
 
+use crate::helper::Helper;
 use crate::host::{Host, StoppedCommands};
+use crate::login::Logins;
 use crate::session;
 use crate::settings::{Instance, NOT_YET, parse_instance};
 use crate::status::{Catalog, Models, Status};
@@ -46,6 +48,8 @@ pub struct CodexFactory {
     host: Host,
     /// By instance. What a check finds, the adapter reads.
     models: Mutex<HashMap<ProviderInstanceId, Models>>,
+    /// By instance. What a watch of its home finds, its sessions read.
+    logins: Mutex<HashMap<ProviderInstanceId, Logins>>,
     stopped_commands: Arc<StoppedCommands>,
 }
 
@@ -53,6 +57,11 @@ impl CodexFactory {
     fn models(&self, instance: &ProviderInstanceId) -> Models {
         let mut models = self.models.lock().unwrap_or_else(PoisonError::into_inner);
         Arc::clone(models.entry(instance.clone()).or_default())
+    }
+
+    fn logins(&self, instance: &ProviderInstanceId) -> Logins {
+        let mut logins = self.logins.lock().unwrap_or_else(PoisonError::into_inner);
+        logins.entry(instance.clone()).or_default().clone()
     }
 
     pub(crate) fn catalog(&self, instance: &ProviderInstanceId) -> Catalog {
@@ -88,6 +97,7 @@ impl CodexFactory {
         Self {
             host,
             models: Mutex::default(),
+            logins: Mutex::default(),
             stopped_commands: Arc::default(),
         }
     }
@@ -124,6 +134,7 @@ impl DriverFactory for CodexFactory {
             driver: driver(),
             instance: settings,
             models: self.models(instance),
+            logins: self.logins(instance),
             host: self.host.clone(),
             stopped_commands: Arc::clone(&self.stopped_commands),
         }))))
@@ -136,6 +147,10 @@ impl DriverFactory for CodexFactory {
     ) -> Result<Option<Arc<dyn ProviderStatus>>, Cause> {
         Ok(Some(Arc::new(Status {
             ran: RwLock::default(),
+            helper: Arc::new(Helper::new(Arc::clone(&self.host.env.clock))),
+            logins: self.logins(instance),
+            watch: OnceLock::new(),
+            lingering: Mutex::default(),
             host: self.host.clone(),
             id: instance.clone(),
             instance: self.instance(instance, config)?,
@@ -151,6 +166,7 @@ pub(crate) struct Adapter {
     pub instance: Instance,
     /// The models of the provider list, for the defaults of their options.
     models: Models,
+    pub logins: Logins,
     pub host: Host,
     pub stopped_commands: Arc<StoppedCommands>,
 }

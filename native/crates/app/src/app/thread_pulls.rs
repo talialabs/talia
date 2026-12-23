@@ -12,6 +12,7 @@ use talia_native_client::thread_pulls::input::{self, Resolved};
 use talia_native_client::thread_pulls::{self, Link, Sort, url};
 
 use super::Main;
+use super::notices::Notice;
 use super::right::Surface;
 
 #[derive(Default)]
@@ -64,7 +65,7 @@ impl Which {
         }
     }
 
-    fn means(&self, link: &Link) -> bool {
+    pub(super) fn means(&self, link: &Link) -> bool {
         link.number == self.number && link.repository == self.repository && link.host == self.host
     }
 
@@ -246,6 +247,22 @@ impl Main {
     }
 
     /// "Unlink from thread", and for one found in a stack "Dismiss from thread".
+    /// Links the change request at `address` to the open thread, from a link's menu.
+    pub(super) fn link_address(&mut self, address: &str) {
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        let Some(command) = thread_pulls::link_command(&thread, address) else {
+            return;
+        };
+        self.call(Call::command(command), move |main, answer| {
+            if let Err(refusal) = answer {
+                let why = refusal_words(&refusal);
+                main.notify(Notice::error("Unable to link pull request").text(why));
+            }
+        });
+    }
+
     pub fn unlink_pull(&mut self, which: &Which) {
         self.close_linked_menu();
         let Some(thread) = self.thread_id().map(str::to_owned) else {

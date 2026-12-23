@@ -1,0 +1,5160 @@
+{
+ "models": [
+  {
+   "driverKind": "claudeAgent",
+   "providerDisplayName": "Claude",
+   "slug": "claude-opus-5-5",
+   "name": "Claude Opus 5.5",
+   "shortName": "Opus 5.5"
+  },
+  {
+   "driverKind": "claudeAgent",
+   "providerDisplayName": "Claude",
+   "slug": "claude-sonnet-5-5",
+   "name": "Claude Sonnet 5.5",
+   "shortName": "Sonnet 5.5",
+   "isFavorite": true
+  },
+  {
+   "driverKind": "claudeAgent",
+   "providerDisplayName": "Claude",
+   "slug": "claude-haiku-5-5",
+   "name": "Claude Haiku 5.5",
+   "shortName": "Haiku 5.5"
+  },
+  {
+   "driverKind": "claudeAgent",
+   "providerDisplayName": "Claude",
+   "slug": "claude-opus-4-1",
+   "name": "Claude Opus 4.1",
+   "shortName": "Opus 4.1"
+  },
+  {
+   "driverKind": "claudeAgent",
+   "providerDisplayName": "Claude Work",
+   "slug": "claude-sonnet-5-5",
+   "name": "Claude Sonnet 5.5",
+   "shortName": "Sonnet 5.5"
+  },
+  {
+   "driverKind": "codex",
+   "providerDisplayName": "Codex",
+   "slug": "gpt-6-codex",
+   "name": "GPT-6 Codex",
+   "shortName": "6 Codex"
+  },
+  {
+   "driverKind": "codex",
+   "providerDisplayName": "Codex",
+   "slug": "gpt-6-mini",
+   "name": "GPT-6 mini"
+  },
+  {
+   "driverKind": "codex",
+   "providerDisplayName": "Codex",
+   "slug": "o4-preview",
+   "name": "o4 preview"
+  },
+  {
+   "driverKind": "opencode",
+   "providerDisplayName": "OpenCode",
+   "slug": "anthropic/claude-opus",
+   "name": "Claude Opus",
+   "subProvider": "Anthropic"
+  },
+  {
+   "driverKind": "opencode",
+   "providerDisplayName": "OpenCode",
+   "slug": "google/gemini-3-pro",
+   "name": "Gemini 3 Pro",
+   "subProvider": "Google",
+   "isFavorite": true
+  },
+  {
+   "driverKind": "opencode",
+   "providerDisplayName": "OpenCode",
+   "slug": "ollama/llama",
+   "name": "Llama 4 — Éclair 😀",
+   "subProvider": "Ollama (local)"
+  }
+ ],
+ "searches": [
+  {
+   "query": "",
+   "found": [
+    1,
+    9,
+    0,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    10
+   ]
+  },
+  {
+   "query": "  ",
+   "found": [
+    1,
+    9,
+    0,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    10
+   ]
+  },
+  {
+   "query": "opu",
+   "found": [
+    0,
+    3,
+    8
+   ]
+  },
+  {
+   "query": "son",
+   "found": [
+    1,
+    4,
+    8,
+    0,
+    3
+   ]
+  },
+  {
+   "query": "SON",
+   "found": [
+    1,
+    4,
+    8,
+    0,
+    3
+   ]
+  },
+  {
+   "query": "snt",
+   "found": [
+    1,
+    4,
+    8,
+    0,
+    3
+   ]
+  },
+  {
+   "query": "opus 5",
+   "found": [
+    0
+   ]
+  },
+  {
+   "query": "5 opus",
+   "found": [
+    0
+   ]
+  },
+  {
+   "query": "claude",
+   "found": [
+    1,
+    0,
+    2,
+    3,
+    4,
+    8
+   ]
+  },
+  {
+   "query": "clde",
+   "found": [
+    1,
+    0,
+    2,
+    3,
+    4,
+    8,
+    10
+   ]
+  },
+  {
+   "query": "cla work",
+   "found": [
+    4
+   ]
+  },
+  {
+   "query": "codex",
+   "found": [
+    5,
+    6,
+    7
+   ]
+  },
+  {
+   "query": "gpt",
+   "found": [
+    5,
+    6
+   ]
+  },
+  {
+   "query": "gpt-6",
+   "found": [
+    5,
+    6
+   ]
+  },
+  {
+   "query": "6 co",
+   "found": [
+    5,
+    6
+   ]
+  },
+  {
+   "query": "mini",
+   "found": [
+    9,
+    6
+   ]
+  },
+  {
+   "query": "o4",
+   "found": [
+    7
+   ]
+  },
+  {
+   "query": "41",
+   "found": []
+  },
+  {
+   "query": "4.1",
+   "found": [
+    3
+   ]
+  },
+  {
+   "query": "4 1",
+   "found": [
+    3
+   ]
+  },
+  {
+   "query": "pro",
+   "found": [
+    9,
+    7,
+    8
+   ]
+  },
+  {
+   "query": "goo",
+   "found": [
+    9,
+    5,
+    6
+   ]
+  },
+  {
+   "query": "google pro",
+   "found": [
+    9
+   ]
+  },
+  {
+   "query": "gem pro",
+   "found": [
+    9
+   ]
+  },
+  {
+   "query": "anthropic",
+   "found": [
+    8
+   ]
+  },
+  {
+   "query": "opencode",
+   "found": [
+    9,
+    8,
+    10
+   ]
+  },
+  {
+   "query": "open code",
+   "found": [
+    9,
+    8,
+    10,
+    0,
+    3
+   ]
+  },
+  {
+   "query": "ocd",
+   "found": [
+    9,
+    8,
+    10,
+    6,
+    5,
+    7,
+    1,
+    0,
+    3,
+    4
+   ]
+  },
+  {
+   "query": "llama",
+   "found": [
+    10
+   ]
+  },
+  {
+   "query": "lma",
+   "found": [
+    10
+   ]
+  },
+  {
+   "query": "éclair",
+   "found": [
+    10
+   ]
+  },
+  {
+   "query": "local",
+   "found": [
+    10,
+    1,
+    0,
+    3,
+    4
+   ]
+  },
+  {
+   "query": "(loc",
+   "found": [
+    10
+   ]
+  },
+  {
+   "query": "zzz",
+   "found": []
+  },
+  {
+   "query": "xq",
+   "found": []
+  },
+  {
+   "query": "sonnet 5.5",
+   "found": [
+    1,
+    4
+   ]
+  },
+  {
+   "query": "claude sonnet 5.5",
+   "found": [
+    1,
+    4
+   ]
+  },
+  {
+   "query": "claude-sonnet-5-5",
+   "found": [
+    1,
+    4
+   ]
+  },
+  {
+   "query": "opus 5.5",
+   "found": [
+    0
+   ]
+  },
+  {
+   "query": "claude opus",
+   "found": [
+    8,
+    0,
+    3
+   ]
+  },
+  {
+   "query": "claudeagent",
+   "found": [
+    1,
+    0,
+    2,
+    3,
+    4
+   ]
+  },
+  {
+   "query": "agent",
+   "found": [
+    1,
+    0,
+    2,
+    3,
+    4
+   ]
+  },
+  {
+   "query": "ai",
+   "found": [
+    2,
+    10
+   ]
+  },
+  {
+   "query": "o",
+   "found": [
+    1,
+    9,
+    7,
+    0,
+    3,
+    8,
+    4,
+    5,
+    10,
+    6
+   ]
+  },
+  {
+   "query": "5",
+   "found": [
+    1,
+    0,
+    2,
+    4
+   ]
+  },
+  {
+   "query": "-5-",
+   "found": [
+    1,
+    0,
+    2,
+    4
+   ]
+  },
+  {
+   "query": "/",
+   "found": [
+    9,
+    8,
+    10
+   ]
+  },
+  {
+   "query": "work son",
+   "found": [
+    4
+   ]
+  }
+ ],
+ "notices": [
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     }
+    ]
+   },
+   "query": "",
+   "notice": "Update Claude Code to v2.1.321 or newer to use Claude Fable 5.2.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "2.1.100",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Using Claude Fable 5.2 requires Claude Code v2.1.321 or newer, but the newest this install can update to is v2.1.100. Install Claude Code another way or wait for a newer release.",
+   "lags": true
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "2.1.100",
+     "updateCommand": "brew upgrade --cask claude-code"
+    }
+   },
+   "query": "",
+   "notice": "Using Claude Fable 5.2 requires Claude Code v2.1.321 or newer, but the claude-code Homebrew cask only has v2.1.100. Switch to the claude-code@latest cask: brew uninstall --cask claude-code && brew install --cask claude-code@latest",
+   "lags": true
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "v0.149.0",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Using Claude Fable 5.2 requires Claude Code v2.1.321 or newer, but the newest this install can update to is v0.149.0. Install Claude Code another way or wait for a newer release.",
+   "lags": true
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "9.0.0",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Update Claude Code to v2.1.321 or newer to use Claude Fable 5.2.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "2.1.321",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Update Claude Code to v2.1.321 or newer to use Claude Fable 5.2.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "soon",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Update Claude Code to v2.1.321 or newer to use Claude Fable 5.2.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": null,
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Update Claude Code to v2.1.321 or newer to use Claude Fable 5.2.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     }
+    ]
+   },
+   "query": "",
+   "notice": "Update Claude Code to v2.1.400 or newer to use Claude Fable 5.2 and Claude Opus 6.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "2.1.100",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Using Claude Fable 5.2 and Claude Opus 6 requires Claude Code v2.1.400 or newer, but the newest this install can update to is v2.1.100. Install Claude Code another way or wait for a newer release.",
+   "lags": true
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "2.1.100",
+     "updateCommand": "brew upgrade --cask claude-code"
+    }
+   },
+   "query": "",
+   "notice": "Using Claude Fable 5.2 and Claude Opus 6 requires Claude Code v2.1.400 or newer, but the claude-code Homebrew cask only has v2.1.100. Switch to the claude-code@latest cask: brew uninstall --cask claude-code && brew install --cask claude-code@latest",
+   "lags": true
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "v0.149.0",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Using Claude Fable 5.2 and Claude Opus 6 requires Claude Code v2.1.400 or newer, but the newest this install can update to is v0.149.0. Install Claude Code another way or wait for a newer release.",
+   "lags": true
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "9.0.0",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Update Claude Code to v2.1.400 or newer to use Claude Fable 5.2 and Claude Opus 6.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "2.1.321",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Using Claude Fable 5.2 and Claude Opus 6 requires Claude Code v2.1.400 or newer, but the newest this install can update to is v2.1.321. Install Claude Code another way or wait for a newer release.",
+   "lags": true
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "soon",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Update Claude Code to v2.1.400 or newer to use Claude Fable 5.2 and Claude Opus 6.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": null,
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Update Claude Code to v2.1.400 or newer to use Claude Fable 5.2 and Claude Opus 6.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     },
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-mythos-6",
+      "name": "Claude Mythos 6",
+      "minVersion": "2.1.99"
+     }
+    ]
+   },
+   "query": "",
+   "notice": "Update Claude Code to v2.1.400 or newer to use Claude Opus 6, Claude Fable 5.2, and Claude Mythos 6.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     },
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-mythos-6",
+      "name": "Claude Mythos 6",
+      "minVersion": "2.1.99"
+     }
+    ]
+   },
+   "query": "  ",
+   "notice": "Update Claude Code to v2.1.400 or newer to use Claude Opus 6, Claude Fable 5.2, and Claude Mythos 6.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     },
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-mythos-6",
+      "name": "Claude Mythos 6",
+      "minVersion": "2.1.99"
+     }
+    ]
+   },
+   "query": "OPUS",
+   "notice": "Update Claude Code to v2.1.400 or newer to use Claude Opus 6.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     },
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-mythos-6",
+      "name": "Claude Mythos 6",
+      "minVersion": "2.1.99"
+     }
+    ]
+   },
+   "query": "fable-5",
+   "notice": "Update Claude Code to v2.1.321 or newer to use Claude Fable 5.2.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     },
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-mythos-6",
+      "name": "Claude Mythos 6",
+      "minVersion": "2.1.99"
+     }
+    ]
+   },
+   "query": "zzz",
+   "notice": null,
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     },
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-mythos-6",
+      "name": "Claude Mythos 6",
+      "minVersion": "2.1.99"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "2.1.100",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Using Claude Opus 6, Claude Fable 5.2, and Claude Mythos 6 requires Claude Code v2.1.400 or newer, but the newest this install can update to is v2.1.100. Install Claude Code another way or wait for a newer release.",
+   "lags": true
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     },
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-mythos-6",
+      "name": "Claude Mythos 6",
+      "minVersion": "2.1.99"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "2.1.100",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "  ",
+   "notice": "Using Claude Opus 6, Claude Fable 5.2, and Claude Mythos 6 requires Claude Code v2.1.400 or newer, but the newest this install can update to is v2.1.100. Install Claude Code another way or wait for a newer release.",
+   "lags": true
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     },
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-mythos-6",
+      "name": "Claude Mythos 6",
+      "minVersion": "2.1.99"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "2.1.100",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "OPUS",
+   "notice": "Using Claude Opus 6 requires Claude Code v2.1.400 or newer, but the newest this install can update to is v2.1.100. Install Claude Code another way or wait for a newer release.",
+   "lags": true
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     },
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-mythos-6",
+      "name": "Claude Mythos 6",
+      "minVersion": "2.1.99"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "2.1.100",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "fable-5",
+   "notice": "Using Claude Fable 5.2 requires Claude Code v2.1.321 or newer, but the newest this install can update to is v2.1.100. Install Claude Code another way or wait for a newer release.",
+   "lags": true
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     },
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-mythos-6",
+      "name": "Claude Mythos 6",
+      "minVersion": "2.1.99"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "2.1.100",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "zzz",
+   "notice": null,
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     },
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-mythos-6",
+      "name": "Claude Mythos 6",
+      "minVersion": "2.1.99"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "2.1.100",
+     "updateCommand": "brew upgrade --cask claude-code"
+    }
+   },
+   "query": "",
+   "notice": "Using Claude Opus 6, Claude Fable 5.2, and Claude Mythos 6 requires Claude Code v2.1.400 or newer, but the claude-code Homebrew cask only has v2.1.100. Switch to the claude-code@latest cask: brew uninstall --cask claude-code && brew install --cask claude-code@latest",
+   "lags": true
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     },
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-mythos-6",
+      "name": "Claude Mythos 6",
+      "minVersion": "2.1.99"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "2.1.100",
+     "updateCommand": "brew upgrade --cask claude-code"
+    }
+   },
+   "query": "  ",
+   "notice": "Using Claude Opus 6, Claude Fable 5.2, and Claude Mythos 6 requires Claude Code v2.1.400 or newer, but the claude-code Homebrew cask only has v2.1.100. Switch to the claude-code@latest cask: brew uninstall --cask claude-code && brew install --cask claude-code@latest",
+   "lags": true
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     },
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-mythos-6",
+      "name": "Claude Mythos 6",
+      "minVersion": "2.1.99"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "2.1.100",
+     "updateCommand": "brew upgrade --cask claude-code"
+    }
+   },
+   "query": "OPUS",
+   "notice": "Using Claude Opus 6 requires Claude Code v2.1.400 or newer, but the claude-code Homebrew cask only has v2.1.100. Switch to the claude-code@latest cask: brew uninstall --cask claude-code && brew install --cask claude-code@latest",
+   "lags": true
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     },
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-mythos-6",
+      "name": "Claude Mythos 6",
+      "minVersion": "2.1.99"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "2.1.100",
+     "updateCommand": "brew upgrade --cask claude-code"
+    }
+   },
+   "query": "fable-5",
+   "notice": "Using Claude Fable 5.2 requires Claude Code v2.1.321 or newer, but the claude-code Homebrew cask only has v2.1.100. Switch to the claude-code@latest cask: brew uninstall --cask claude-code && brew install --cask claude-code@latest",
+   "lags": true
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     },
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-mythos-6",
+      "name": "Claude Mythos 6",
+      "minVersion": "2.1.99"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "2.1.100",
+     "updateCommand": "brew upgrade --cask claude-code"
+    }
+   },
+   "query": "zzz",
+   "notice": null,
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     },
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-mythos-6",
+      "name": "Claude Mythos 6",
+      "minVersion": "2.1.99"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "v0.149.0",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Using Claude Opus 6, Claude Fable 5.2, and Claude Mythos 6 requires Claude Code v2.1.400 or newer, but the newest this install can update to is v0.149.0. Install Claude Code another way or wait for a newer release.",
+   "lags": true
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     },
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-mythos-6",
+      "name": "Claude Mythos 6",
+      "minVersion": "2.1.99"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "v0.149.0",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "  ",
+   "notice": "Using Claude Opus 6, Claude Fable 5.2, and Claude Mythos 6 requires Claude Code v2.1.400 or newer, but the newest this install can update to is v0.149.0. Install Claude Code another way or wait for a newer release.",
+   "lags": true
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     },
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-mythos-6",
+      "name": "Claude Mythos 6",
+      "minVersion": "2.1.99"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "v0.149.0",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "OPUS",
+   "notice": "Using Claude Opus 6 requires Claude Code v2.1.400 or newer, but the newest this install can update to is v0.149.0. Install Claude Code another way or wait for a newer release.",
+   "lags": true
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     },
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-mythos-6",
+      "name": "Claude Mythos 6",
+      "minVersion": "2.1.99"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "v0.149.0",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "fable-5",
+   "notice": "Using Claude Fable 5.2 requires Claude Code v2.1.321 or newer, but the newest this install can update to is v0.149.0. Install Claude Code another way or wait for a newer release.",
+   "lags": true
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     },
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-mythos-6",
+      "name": "Claude Mythos 6",
+      "minVersion": "2.1.99"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "v0.149.0",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "zzz",
+   "notice": null,
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     },
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-mythos-6",
+      "name": "Claude Mythos 6",
+      "minVersion": "2.1.99"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "9.0.0",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Update Claude Code to v2.1.400 or newer to use Claude Opus 6, Claude Fable 5.2, and Claude Mythos 6.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     },
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-mythos-6",
+      "name": "Claude Mythos 6",
+      "minVersion": "2.1.99"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "9.0.0",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "  ",
+   "notice": "Update Claude Code to v2.1.400 or newer to use Claude Opus 6, Claude Fable 5.2, and Claude Mythos 6.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     },
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-mythos-6",
+      "name": "Claude Mythos 6",
+      "minVersion": "2.1.99"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "9.0.0",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "OPUS",
+   "notice": "Update Claude Code to v2.1.400 or newer to use Claude Opus 6.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     },
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-mythos-6",
+      "name": "Claude Mythos 6",
+      "minVersion": "2.1.99"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "9.0.0",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "fable-5",
+   "notice": "Update Claude Code to v2.1.321 or newer to use Claude Fable 5.2.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     },
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-mythos-6",
+      "name": "Claude Mythos 6",
+      "minVersion": "2.1.99"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "9.0.0",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "zzz",
+   "notice": null,
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     },
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-mythos-6",
+      "name": "Claude Mythos 6",
+      "minVersion": "2.1.99"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "2.1.321",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Using Claude Opus 6, Claude Fable 5.2, and Claude Mythos 6 requires Claude Code v2.1.400 or newer, but the newest this install can update to is v2.1.321. Install Claude Code another way or wait for a newer release.",
+   "lags": true
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     },
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-mythos-6",
+      "name": "Claude Mythos 6",
+      "minVersion": "2.1.99"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "2.1.321",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "  ",
+   "notice": "Using Claude Opus 6, Claude Fable 5.2, and Claude Mythos 6 requires Claude Code v2.1.400 or newer, but the newest this install can update to is v2.1.321. Install Claude Code another way or wait for a newer release.",
+   "lags": true
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     },
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-mythos-6",
+      "name": "Claude Mythos 6",
+      "minVersion": "2.1.99"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "2.1.321",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "OPUS",
+   "notice": "Using Claude Opus 6 requires Claude Code v2.1.400 or newer, but the newest this install can update to is v2.1.321. Install Claude Code another way or wait for a newer release.",
+   "lags": true
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     },
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-mythos-6",
+      "name": "Claude Mythos 6",
+      "minVersion": "2.1.99"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "2.1.321",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "fable-5",
+   "notice": "Update Claude Code to v2.1.321 or newer to use Claude Fable 5.2.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     },
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-mythos-6",
+      "name": "Claude Mythos 6",
+      "minVersion": "2.1.99"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "2.1.321",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "zzz",
+   "notice": null,
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     },
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-mythos-6",
+      "name": "Claude Mythos 6",
+      "minVersion": "2.1.99"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "soon",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Update Claude Code to v2.1.400 or newer to use Claude Opus 6, Claude Fable 5.2, and Claude Mythos 6.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     },
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-mythos-6",
+      "name": "Claude Mythos 6",
+      "minVersion": "2.1.99"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "soon",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "  ",
+   "notice": "Update Claude Code to v2.1.400 or newer to use Claude Opus 6, Claude Fable 5.2, and Claude Mythos 6.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     },
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-mythos-6",
+      "name": "Claude Mythos 6",
+      "minVersion": "2.1.99"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "soon",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "OPUS",
+   "notice": "Update Claude Code to v2.1.400 or newer to use Claude Opus 6.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     },
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-mythos-6",
+      "name": "Claude Mythos 6",
+      "minVersion": "2.1.99"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "soon",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "fable-5",
+   "notice": "Update Claude Code to v2.1.321 or newer to use Claude Fable 5.2.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     },
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-mythos-6",
+      "name": "Claude Mythos 6",
+      "minVersion": "2.1.99"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "soon",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "zzz",
+   "notice": null,
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     },
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-mythos-6",
+      "name": "Claude Mythos 6",
+      "minVersion": "2.1.99"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": null,
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Update Claude Code to v2.1.400 or newer to use Claude Opus 6, Claude Fable 5.2, and Claude Mythos 6.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     },
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-mythos-6",
+      "name": "Claude Mythos 6",
+      "minVersion": "2.1.99"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": null,
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "  ",
+   "notice": "Update Claude Code to v2.1.400 or newer to use Claude Opus 6, Claude Fable 5.2, and Claude Mythos 6.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     },
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-mythos-6",
+      "name": "Claude Mythos 6",
+      "minVersion": "2.1.99"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": null,
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "OPUS",
+   "notice": "Update Claude Code to v2.1.400 or newer to use Claude Opus 6.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     },
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-mythos-6",
+      "name": "Claude Mythos 6",
+      "minVersion": "2.1.99"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": null,
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "fable-5",
+   "notice": "Update Claude Code to v2.1.321 or newer to use Claude Fable 5.2.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "claude-opus-6",
+      "name": "Claude Opus 6",
+      "minVersion": "2.1.400"
+     },
+     {
+      "slug": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "minVersion": "2.1.321"
+     },
+     {
+      "slug": "claude-mythos-6",
+      "name": "Claude Mythos 6",
+      "minVersion": "2.1.99"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": null,
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "zzz",
+   "notice": null,
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "a",
+      "name": "A",
+      "minVersion": "v3.0.0-beta.2"
+     },
+     {
+      "slug": "b",
+      "name": "B",
+      "minVersion": "3.0.0-beta.10"
+     }
+    ]
+   },
+   "query": "",
+   "notice": "Update Claude Code to v3.0.0-beta.10 or newer to use A and B.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "a",
+      "name": "A",
+      "minVersion": "v3.0.0-beta.2"
+     },
+     {
+      "slug": "b",
+      "name": "B",
+      "minVersion": "3.0.0-beta.10"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "2.1.100",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Using A and B requires Claude Code v3.0.0-beta.10 or newer, but the newest this install can update to is v2.1.100. Install Claude Code another way or wait for a newer release.",
+   "lags": true
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "a",
+      "name": "A",
+      "minVersion": "v3.0.0-beta.2"
+     },
+     {
+      "slug": "b",
+      "name": "B",
+      "minVersion": "3.0.0-beta.10"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "2.1.100",
+     "updateCommand": "brew upgrade --cask claude-code"
+    }
+   },
+   "query": "",
+   "notice": "Using A and B requires Claude Code v3.0.0-beta.10 or newer, but the claude-code Homebrew cask only has v2.1.100. Switch to the claude-code@latest cask: brew uninstall --cask claude-code && brew install --cask claude-code@latest",
+   "lags": true
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "a",
+      "name": "A",
+      "minVersion": "v3.0.0-beta.2"
+     },
+     {
+      "slug": "b",
+      "name": "B",
+      "minVersion": "3.0.0-beta.10"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "v0.149.0",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Using A and B requires Claude Code v3.0.0-beta.10 or newer, but the newest this install can update to is v0.149.0. Install Claude Code another way or wait for a newer release.",
+   "lags": true
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "a",
+      "name": "A",
+      "minVersion": "v3.0.0-beta.2"
+     },
+     {
+      "slug": "b",
+      "name": "B",
+      "minVersion": "3.0.0-beta.10"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "9.0.0",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Update Claude Code to v3.0.0-beta.10 or newer to use A and B.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "a",
+      "name": "A",
+      "minVersion": "v3.0.0-beta.2"
+     },
+     {
+      "slug": "b",
+      "name": "B",
+      "minVersion": "3.0.0-beta.10"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "2.1.321",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Using A and B requires Claude Code v3.0.0-beta.10 or newer, but the newest this install can update to is v2.1.321. Install Claude Code another way or wait for a newer release.",
+   "lags": true
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "a",
+      "name": "A",
+      "minVersion": "v3.0.0-beta.2"
+     },
+     {
+      "slug": "b",
+      "name": "B",
+      "minVersion": "3.0.0-beta.10"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "soon",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Update Claude Code to v3.0.0-beta.10 or newer to use A and B.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [
+     {
+      "slug": "a",
+      "name": "A",
+      "minVersion": "v3.0.0-beta.2"
+     },
+     {
+      "slug": "b",
+      "name": "B",
+      "minVersion": "3.0.0-beta.10"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": null,
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Update Claude Code to v3.0.0-beta.10 or newer to use A and B.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "codex",
+    "updateRequiredModels": [
+     {
+      "slug": "gpt-7",
+      "name": "GPT-7",
+      "minVersion": "0.150.0"
+     }
+    ]
+   },
+   "query": "",
+   "notice": "Update the Codex CLI to v0.150.0 or newer to use GPT-7.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "codex",
+    "updateRequiredModels": [
+     {
+      "slug": "gpt-7",
+      "name": "GPT-7",
+      "minVersion": "0.150.0"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "2.1.100",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Update the Codex CLI to v0.150.0 or newer to use GPT-7.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "codex",
+    "updateRequiredModels": [
+     {
+      "slug": "gpt-7",
+      "name": "GPT-7",
+      "minVersion": "0.150.0"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "2.1.100",
+     "updateCommand": "brew upgrade --cask claude-code"
+    }
+   },
+   "query": "",
+   "notice": "Update the Codex CLI to v0.150.0 or newer to use GPT-7.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "codex",
+    "updateRequiredModels": [
+     {
+      "slug": "gpt-7",
+      "name": "GPT-7",
+      "minVersion": "0.150.0"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "v0.149.0",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Using GPT-7 requires the Codex CLI v0.150.0 or newer, but the newest this install can update to is v0.149.0. Install the Codex CLI another way or wait for a newer release.",
+   "lags": true
+  },
+  {
+   "provider": {
+    "driver": "codex",
+    "updateRequiredModels": [
+     {
+      "slug": "gpt-7",
+      "name": "GPT-7",
+      "minVersion": "0.150.0"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "9.0.0",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Update the Codex CLI to v0.150.0 or newer to use GPT-7.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "codex",
+    "updateRequiredModels": [
+     {
+      "slug": "gpt-7",
+      "name": "GPT-7",
+      "minVersion": "0.150.0"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "2.1.321",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Update the Codex CLI to v0.150.0 or newer to use GPT-7.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "codex",
+    "updateRequiredModels": [
+     {
+      "slug": "gpt-7",
+      "name": "GPT-7",
+      "minVersion": "0.150.0"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "soon",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Update the Codex CLI to v0.150.0 or newer to use GPT-7.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "codex",
+    "updateRequiredModels": [
+     {
+      "slug": "gpt-7",
+      "name": "GPT-7",
+      "minVersion": "0.150.0"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": null,
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Update the Codex CLI to v0.150.0 or newer to use GPT-7.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "cursor",
+    "updateRequiredModels": [
+     {
+      "slug": "gpt-7",
+      "name": "GPT-7",
+      "minVersion": "0.150.0"
+     }
+    ]
+   },
+   "query": "",
+   "notice": "Update Grok Build to v0.150.0 or newer to use GPT-7.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "cursor",
+    "updateRequiredModels": [
+     {
+      "slug": "gpt-7",
+      "name": "GPT-7",
+      "minVersion": "0.150.0"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "2.1.100",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Update Grok Build to v0.150.0 or newer to use GPT-7.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "cursor",
+    "updateRequiredModels": [
+     {
+      "slug": "gpt-7",
+      "name": "GPT-7",
+      "minVersion": "0.150.0"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "2.1.100",
+     "updateCommand": "brew upgrade --cask claude-code"
+    }
+   },
+   "query": "",
+   "notice": "Update Grok Build to v0.150.0 or newer to use GPT-7.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "cursor",
+    "updateRequiredModels": [
+     {
+      "slug": "gpt-7",
+      "name": "GPT-7",
+      "minVersion": "0.150.0"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "v0.149.0",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Using GPT-7 requires Grok Build v0.150.0 or newer, but the newest this install can update to is v0.149.0. Install Grok Build another way or wait for a newer release.",
+   "lags": true
+  },
+  {
+   "provider": {
+    "driver": "cursor",
+    "updateRequiredModels": [
+     {
+      "slug": "gpt-7",
+      "name": "GPT-7",
+      "minVersion": "0.150.0"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "9.0.0",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Update Grok Build to v0.150.0 or newer to use GPT-7.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "cursor",
+    "updateRequiredModels": [
+     {
+      "slug": "gpt-7",
+      "name": "GPT-7",
+      "minVersion": "0.150.0"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "2.1.321",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Update Grok Build to v0.150.0 or newer to use GPT-7.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "cursor",
+    "updateRequiredModels": [
+     {
+      "slug": "gpt-7",
+      "name": "GPT-7",
+      "minVersion": "0.150.0"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "soon",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Update Grok Build to v0.150.0 or newer to use GPT-7.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "cursor",
+    "updateRequiredModels": [
+     {
+      "slug": "gpt-7",
+      "name": "GPT-7",
+      "minVersion": "0.150.0"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": null,
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Update Grok Build to v0.150.0 or newer to use GPT-7.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "opencode",
+    "updateRequiredModels": [
+     {
+      "slug": "gpt-7",
+      "name": "GPT-7",
+      "minVersion": "0.150.0"
+     }
+    ]
+   },
+   "query": "",
+   "notice": "Update OpenCode to v0.150.0 or newer to use GPT-7.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "opencode",
+    "updateRequiredModels": [
+     {
+      "slug": "gpt-7",
+      "name": "GPT-7",
+      "minVersion": "0.150.0"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "2.1.100",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Update OpenCode to v0.150.0 or newer to use GPT-7.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "opencode",
+    "updateRequiredModels": [
+     {
+      "slug": "gpt-7",
+      "name": "GPT-7",
+      "minVersion": "0.150.0"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "2.1.100",
+     "updateCommand": "brew upgrade --cask claude-code"
+    }
+   },
+   "query": "",
+   "notice": "Update OpenCode to v0.150.0 or newer to use GPT-7.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "opencode",
+    "updateRequiredModels": [
+     {
+      "slug": "gpt-7",
+      "name": "GPT-7",
+      "minVersion": "0.150.0"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "v0.149.0",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Using GPT-7 requires OpenCode v0.150.0 or newer, but the newest this install can update to is v0.149.0. Install OpenCode another way or wait for a newer release.",
+   "lags": true
+  },
+  {
+   "provider": {
+    "driver": "opencode",
+    "updateRequiredModels": [
+     {
+      "slug": "gpt-7",
+      "name": "GPT-7",
+      "minVersion": "0.150.0"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "9.0.0",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Update OpenCode to v0.150.0 or newer to use GPT-7.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "opencode",
+    "updateRequiredModels": [
+     {
+      "slug": "gpt-7",
+      "name": "GPT-7",
+      "minVersion": "0.150.0"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "2.1.321",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Update OpenCode to v0.150.0 or newer to use GPT-7.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "opencode",
+    "updateRequiredModels": [
+     {
+      "slug": "gpt-7",
+      "name": "GPT-7",
+      "minVersion": "0.150.0"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "soon",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Update OpenCode to v0.150.0 or newer to use GPT-7.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "opencode",
+    "updateRequiredModels": [
+     {
+      "slug": "gpt-7",
+      "name": "GPT-7",
+      "minVersion": "0.150.0"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": null,
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Update OpenCode to v0.150.0 or newer to use GPT-7.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "harbour",
+    "updateRequiredModels": [
+     {
+      "slug": "gpt-7",
+      "name": "GPT-7",
+      "minVersion": "0.150.0"
+     }
+    ]
+   },
+   "query": "",
+   "notice": "Update harbour to v0.150.0 or newer to use GPT-7.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "harbour",
+    "updateRequiredModels": [
+     {
+      "slug": "gpt-7",
+      "name": "GPT-7",
+      "minVersion": "0.150.0"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "2.1.100",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Update harbour to v0.150.0 or newer to use GPT-7.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "harbour",
+    "updateRequiredModels": [
+     {
+      "slug": "gpt-7",
+      "name": "GPT-7",
+      "minVersion": "0.150.0"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "2.1.100",
+     "updateCommand": "brew upgrade --cask claude-code"
+    }
+   },
+   "query": "",
+   "notice": "Update harbour to v0.150.0 or newer to use GPT-7.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "harbour",
+    "updateRequiredModels": [
+     {
+      "slug": "gpt-7",
+      "name": "GPT-7",
+      "minVersion": "0.150.0"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "v0.149.0",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Using GPT-7 requires harbour v0.150.0 or newer, but the newest this install can update to is v0.149.0. Install harbour another way or wait for a newer release.",
+   "lags": true
+  },
+  {
+   "provider": {
+    "driver": "harbour",
+    "updateRequiredModels": [
+     {
+      "slug": "gpt-7",
+      "name": "GPT-7",
+      "minVersion": "0.150.0"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "9.0.0",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Update harbour to v0.150.0 or newer to use GPT-7.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "harbour",
+    "updateRequiredModels": [
+     {
+      "slug": "gpt-7",
+      "name": "GPT-7",
+      "minVersion": "0.150.0"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "2.1.321",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Update harbour to v0.150.0 or newer to use GPT-7.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "harbour",
+    "updateRequiredModels": [
+     {
+      "slug": "gpt-7",
+      "name": "GPT-7",
+      "minVersion": "0.150.0"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": "soon",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Update harbour to v0.150.0 or newer to use GPT-7.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "harbour",
+    "updateRequiredModels": [
+     {
+      "slug": "gpt-7",
+      "name": "GPT-7",
+      "minVersion": "0.150.0"
+     }
+    ],
+    "versionAdvisory": {
+     "latestVersion": null,
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": "Update harbour to v0.150.0 or newer to use GPT-7.",
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": []
+   },
+   "query": "",
+   "notice": null,
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [],
+    "versionAdvisory": {
+     "latestVersion": "2.1.100",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": null,
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [],
+    "versionAdvisory": {
+     "latestVersion": "2.1.100",
+     "updateCommand": "brew upgrade --cask claude-code"
+    }
+   },
+   "query": "",
+   "notice": null,
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [],
+    "versionAdvisory": {
+     "latestVersion": "v0.149.0",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": null,
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [],
+    "versionAdvisory": {
+     "latestVersion": "9.0.0",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": null,
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [],
+    "versionAdvisory": {
+     "latestVersion": "2.1.321",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": null,
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [],
+    "versionAdvisory": {
+     "latestVersion": "soon",
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": null,
+   "lags": false
+  },
+  {
+   "provider": {
+    "driver": "claudeAgent",
+    "updateRequiredModels": [],
+    "versionAdvisory": {
+     "latestVersion": null,
+     "updateCommand": "npm i -g x"
+    }
+   },
+   "query": "",
+   "notice": null,
+   "lags": false
+  }
+ ],
+ "initials": [
+  {
+   "name": "Claude",
+   "initials": "CL"
+  },
+  {
+   "name": "Claude Work",
+   "initials": "CW"
+  },
+  {
+   "name": "claude_work",
+   "initials": "CW"
+  },
+  {
+   "name": "ClaudeProx",
+   "initials": "CP"
+  },
+  {
+   "name": "ClaudeProx Work",
+   "initials": "CW"
+  },
+  {
+   "name": "Codex (hub)",
+   "initials": "CH"
+  },
+  {
+   "name": "Theo's Codex",
+   "initials": "TC"
+  },
+  {
+   "name": "Codex 'hub'",
+   "initials": "CH"
+  },
+  {
+   "name": "codexPersonalAccount",
+   "initials": "CP"
+  },
+  {
+   "name": "a b c",
+   "initials": "AB"
+  },
+  {
+   "name": "x",
+   "initials": "X"
+  },
+  {
+   "name": "Grok Build (legacy ACP)",
+   "initials": "GB"
+  },
+  {
+   "name": "C++ box",
+   "initials": "CB"
+  },
+  {
+   "name": "work.account@home",
+   "initials": "WA"
+  },
+  {
+   "name": "Éclair local",
+   "initials": "ÉL"
+  },
+  {
+   "name": "  spaced   out  ",
+   "initials": "SO"
+  },
+  {
+   "name": "42",
+   "initials": "42"
+  },
+  {
+   "name": "",
+   "initials": ""
+  }
+ ],
+ "ready": [
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": true,
+    "status": "ready",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": true
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": true,
+    "status": "ready",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ],
+    "modelsRetained": true
+   },
+   "ready": true
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": true,
+    "status": "ready",
+    "installed": false,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": true
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": true,
+    "status": "ready",
+    "installed": true,
+    "auth": {
+     "status": "unauthenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": true
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": true,
+    "status": "ready",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": []
+   },
+   "ready": true
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": true,
+    "status": "ready",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "A"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A"
+     }
+    ]
+   },
+   "ready": true
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": true,
+    "status": "ready",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "A"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A",
+      "unavailableReason": "no key"
+     }
+    ]
+   },
+   "ready": true
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": true,
+    "status": "ready",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "B"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A"
+     }
+    ]
+   },
+   "ready": true
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": true,
+    "status": "warning",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": true
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": true,
+    "status": "warning",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ],
+    "modelsRetained": true
+   },
+   "ready": true
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": true,
+    "status": "warning",
+    "installed": false,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": true,
+    "status": "warning",
+    "installed": true,
+    "auth": {
+     "status": "unauthenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": true,
+    "status": "warning",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": []
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": true,
+    "status": "warning",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "A"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A"
+     }
+    ]
+   },
+   "ready": true
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": true,
+    "status": "warning",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "A"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A",
+      "unavailableReason": "no key"
+     }
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": true,
+    "status": "warning",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "B"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A"
+     }
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": true,
+    "status": "error",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": true,
+    "status": "error",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ],
+    "modelsRetained": true
+   },
+   "ready": true
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": true,
+    "status": "error",
+    "installed": false,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": true,
+    "status": "error",
+    "installed": true,
+    "auth": {
+     "status": "unauthenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": true,
+    "status": "error",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": []
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": true,
+    "status": "error",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "A"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A"
+     }
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": true,
+    "status": "error",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "A"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A",
+      "unavailableReason": "no key"
+     }
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": true,
+    "status": "error",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "B"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A"
+     }
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": true,
+    "status": "disabled",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": true,
+    "status": "disabled",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ],
+    "modelsRetained": true
+   },
+   "ready": true
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": true,
+    "status": "disabled",
+    "installed": false,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": true,
+    "status": "disabled",
+    "installed": true,
+    "auth": {
+     "status": "unauthenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": true,
+    "status": "disabled",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": []
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": true,
+    "status": "disabled",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "A"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A"
+     }
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": true,
+    "status": "disabled",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "A"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A",
+      "unavailableReason": "no key"
+     }
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": true,
+    "status": "disabled",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "B"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A"
+     }
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": false,
+    "status": "ready",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": false,
+    "status": "ready",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ],
+    "modelsRetained": true
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": false,
+    "status": "ready",
+    "installed": false,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": false,
+    "status": "ready",
+    "installed": true,
+    "auth": {
+     "status": "unauthenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": false,
+    "status": "ready",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": []
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": false,
+    "status": "ready",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "A"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A"
+     }
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": false,
+    "status": "ready",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "A"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A",
+      "unavailableReason": "no key"
+     }
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": false,
+    "status": "ready",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "B"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A"
+     }
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": false,
+    "status": "warning",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": false,
+    "status": "warning",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ],
+    "modelsRetained": true
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": false,
+    "status": "warning",
+    "installed": false,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": false,
+    "status": "warning",
+    "installed": true,
+    "auth": {
+     "status": "unauthenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": false,
+    "status": "warning",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": []
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": false,
+    "status": "warning",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "A"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A"
+     }
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": false,
+    "status": "warning",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "A"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A",
+      "unavailableReason": "no key"
+     }
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": false,
+    "status": "warning",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "B"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A"
+     }
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": false,
+    "status": "error",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": false,
+    "status": "error",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ],
+    "modelsRetained": true
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": false,
+    "status": "error",
+    "installed": false,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": false,
+    "status": "error",
+    "installed": true,
+    "auth": {
+     "status": "unauthenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": false,
+    "status": "error",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": []
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": false,
+    "status": "error",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "A"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A"
+     }
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": false,
+    "status": "error",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "A"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A",
+      "unavailableReason": "no key"
+     }
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": false,
+    "status": "error",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "B"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A"
+     }
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": false,
+    "status": "disabled",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": false,
+    "status": "disabled",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ],
+    "modelsRetained": true
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": false,
+    "status": "disabled",
+    "installed": false,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": false,
+    "status": "disabled",
+    "installed": true,
+    "auth": {
+     "status": "unauthenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": false,
+    "status": "disabled",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": []
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": false,
+    "status": "disabled",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "A"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A"
+     }
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": false,
+    "status": "disabled",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "A"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A",
+      "unavailableReason": "no key"
+     }
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": true,
+    "isAvailable": false,
+    "status": "disabled",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "B"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A"
+     }
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": true,
+    "status": "ready",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": true,
+    "status": "ready",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ],
+    "modelsRetained": true
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": true,
+    "status": "ready",
+    "installed": false,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": true,
+    "status": "ready",
+    "installed": true,
+    "auth": {
+     "status": "unauthenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": true,
+    "status": "ready",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": []
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": true,
+    "status": "ready",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "A"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A"
+     }
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": true,
+    "status": "ready",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "A"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A",
+      "unavailableReason": "no key"
+     }
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": true,
+    "status": "ready",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "B"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A"
+     }
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": true,
+    "status": "warning",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": true,
+    "status": "warning",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ],
+    "modelsRetained": true
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": true,
+    "status": "warning",
+    "installed": false,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": true,
+    "status": "warning",
+    "installed": true,
+    "auth": {
+     "status": "unauthenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": true,
+    "status": "warning",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": []
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": true,
+    "status": "warning",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "A"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A"
+     }
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": true,
+    "status": "warning",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "A"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A",
+      "unavailableReason": "no key"
+     }
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": true,
+    "status": "warning",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "B"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A"
+     }
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": true,
+    "status": "error",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": true,
+    "status": "error",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ],
+    "modelsRetained": true
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": true,
+    "status": "error",
+    "installed": false,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": true,
+    "status": "error",
+    "installed": true,
+    "auth": {
+     "status": "unauthenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": true,
+    "status": "error",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": []
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": true,
+    "status": "error",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "A"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A"
+     }
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": true,
+    "status": "error",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "A"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A",
+      "unavailableReason": "no key"
+     }
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": true,
+    "status": "error",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "B"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A"
+     }
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": true,
+    "status": "disabled",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": true,
+    "status": "disabled",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ],
+    "modelsRetained": true
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": true,
+    "status": "disabled",
+    "installed": false,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": true,
+    "status": "disabled",
+    "installed": true,
+    "auth": {
+     "status": "unauthenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": true,
+    "status": "disabled",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": []
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": true,
+    "status": "disabled",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "A"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A"
+     }
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": true,
+    "status": "disabled",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "A"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A",
+      "unavailableReason": "no key"
+     }
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": true,
+    "status": "disabled",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "B"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A"
+     }
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": false,
+    "status": "ready",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": false,
+    "status": "ready",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ],
+    "modelsRetained": true
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": false,
+    "status": "ready",
+    "installed": false,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": false,
+    "status": "ready",
+    "installed": true,
+    "auth": {
+     "status": "unauthenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": false,
+    "status": "ready",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": []
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": false,
+    "status": "ready",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "A"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A"
+     }
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": false,
+    "status": "ready",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "A"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A",
+      "unavailableReason": "no key"
+     }
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": false,
+    "status": "ready",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "B"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A"
+     }
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": false,
+    "status": "warning",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": false,
+    "status": "warning",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ],
+    "modelsRetained": true
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": false,
+    "status": "warning",
+    "installed": false,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": false,
+    "status": "warning",
+    "installed": true,
+    "auth": {
+     "status": "unauthenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": false,
+    "status": "warning",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": []
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": false,
+    "status": "warning",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "A"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A"
+     }
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": false,
+    "status": "warning",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "A"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A",
+      "unavailableReason": "no key"
+     }
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": false,
+    "status": "warning",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "B"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A"
+     }
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": false,
+    "status": "error",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": false,
+    "status": "error",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ],
+    "modelsRetained": true
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": false,
+    "status": "error",
+    "installed": false,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": false,
+    "status": "error",
+    "installed": true,
+    "auth": {
+     "status": "unauthenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": false,
+    "status": "error",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": []
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": false,
+    "status": "error",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "A"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A"
+     }
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": false,
+    "status": "error",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "A"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A",
+      "unavailableReason": "no key"
+     }
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": false,
+    "status": "error",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "B"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A"
+     }
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": false,
+    "status": "disabled",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": false,
+    "status": "disabled",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ],
+    "modelsRetained": true
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": false,
+    "status": "disabled",
+    "installed": false,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": false,
+    "status": "disabled",
+    "installed": true,
+    "auth": {
+     "status": "unauthenticated"
+    },
+    "models": [
+     {}
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": false,
+    "status": "disabled",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": []
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": false,
+    "status": "disabled",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "A"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A"
+     }
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": false,
+    "status": "disabled",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "A"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A",
+      "unavailableReason": "no key"
+     }
+    ]
+   },
+   "ready": false
+  },
+  {
+   "state": {
+    "enabled": false,
+    "isAvailable": false,
+    "status": "disabled",
+    "installed": true,
+    "auth": {
+     "status": "authenticated"
+    },
+    "models": [
+     {
+      "subProvider": "B"
+     }
+    ],
+    "subProviders": [
+     {
+      "name": "A"
+     }
+    ]
+   },
+   "ready": false
+  }
+ ]
+}

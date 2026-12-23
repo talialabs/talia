@@ -1,6 +1,6 @@
 # talia-opencode
 
-OpenCode as a provider, 1.x and the start of 2.x: `provider-opencode/src`
+OpenCode as a provider, 1.x and part of 2.x: `provider-opencode/src`
 (`driver.ts`, `adapter.ts`, `OpenCodeServerOwner.ts`,
 `OpenCodeServerLedger.ts`, `status.ts`) on top of `opencode serve`, over HTTP and server-sent events. `OpenCodeFeature` registers
 it. The scripted agent is `parity/fake-opencode`; scenarios 50 to 58.
@@ -51,8 +51,7 @@ it. The scripted agent is `parity/fake-opencode`; scenarios 50 to 58.
 
 ## Missing
 
-- OpenCode 2 beyond the list above: threads, titles and short texts, and the
-  usage of a Console workspace are refused or absent.
+- What OpenCode 2 lacks is listed in its own part below.
 - Go usage limits were never tried against opencode.ai itself. A redirect is
   not followed.
 
@@ -69,14 +68,55 @@ version: 2.x goes here, 1.x as before (`versionProbe.ts`).
 - `v2/catalog.rs`: the loader waits out a location that activates its plugins
   (503) and reads until two answers agree, as upstream's.
 
-Missing: threads and texts (refused with a sentence); Console usage; the
-watch on `model.updated` and `skill.updated` that republishes a list by itself;
+- A thread (`v2/session/`): streamed text and reasoning, tool calls, the list of
+  steps, retries, failures, token usage, `/compact` and slash commands, Stop,
+  permission requests and questions, the same session after a restart of talia,
+  and T3's own tools and instructions for the session.
+- An execution talia gave up (a request it could not answer, a prompt whose
+  answer was lost, a turn nobody waits for) may still end later: that end is not
+  the next turn's (`unsettled`, upstream's word for it). While OpenCode still
+  runs it, the next message fails with upstream's sentence.
+- A prompt to a session somebody else deleted fails, the thread is marked broken
+  and forgotten, and the next turn starts a new session.
+- A lost event stream fails the running turns and ends the session's own event
+  stream, so the next message opens a new one.
+- A session of OpenCode is set up by one request at a time, each by itself
+  (`sessionGates`).
+- A subagent's question has nowhere to be shown yet: it is refused (a form is
+  cancelled), and a subagent that still runs when a turn begins is given that
+  turn's rules. Upstream shows it on the calling thread.
+- What an execution OpenCode began by itself ends before the prompt has gone
+  does not end the turn, so the prompt is still sent. Upstream holds such an
+  execution and replays it into the turn (wakes), which talia does not.
+- `v2/text.rs`: titles, branch names, commit and pull request texts and the
+  other short texts. A session of its own that must ask for every tool and is
+  refused each; 45s of a silent stream or 3 minutes end it; it is removed
+  again, also when the text fails or is given up. Images go along only to a
+  server talia started.
+- `v2/usage.rs`: the budgets of a Console workspace (the Go plan's windows,
+  each budget with the models or providers it is for, the workspace's name and
+  its usage page), composed with the local Go key as `checkUsageLimits` does. A
+  server without the route is remembered by its version and not asked again, a
+  stopped server of talia's is not started just to reread. The holding back of
+  delegated tasks on these readings is `talia-launch-slots`.
+
+Missing: steering, subagents, undo and fork, background work and goals, the
+event stream's reconnect (a lost stream fails the session), user MCP servers,
+skill mentions; upstream's `workspaceUsage` side channel (with a local Go key
+on a workspace without a Go plan or budgets, the page shows the Go windows and a
+task held for another provider is not released early by the workspace's answer);
+the watch on `model.updated` and `skill.updated` that republishes a list by itself;
 after an update, upstream stops and restarts the user's registered background
 service (`OpenCode2Service.ts`), which talia does not do.
 
 Proof: `tests/fixtures/catalog2.json` (`tests/oracle/catalog2.mjs`) and
-`parity/scenarios/63-opencode2-providers.mjs` against the scripted server
-`parity/fake-opencode2`. Never run against a real OpenCode.
+`parity/scenarios/63-opencode2-providers.mjs` and `64-opencode2-thread.mjs`
+against the scripted server `parity/fake-opencode2`; `tests/it/second.rs` and
+`orphan.rs`; for texts `tests/fixtures/texts2.json` (`tests/oracle/texts2.mjs`,
+upstream's client and generator on a scripted server) and
+`parity/scenarios/65-opencode2-texts.mjs`; for budgets
+`tests/fixtures/usage2.json` (`tests/oracle/usage2.mjs`) and
+`parity/scenarios/77-opencode2-budget.mjs`. Never run against a real OpenCode.
 
 Found by scenario 63, in `talia-providers` and not in this crate: an instance
 whose settings changed starts with no models, where upstream keeps those listed
@@ -118,6 +158,14 @@ OpenCode.
   answers at once, so the fake waits between them.
 - A server ended by a signal has exit code 0 in upstream's sentence.
 - After OpenCode died, upstream's next turn on that thread fails too.
+- In both versions a turn of an earlier run that is still open is stopped by the
+  next one (a Stop can end a run before its turn shows), where upstream refuses
+  the new turn.
+- OpenCode 1 says late that an aborted execution failed (`session.error`), as
+  it says late that it is idle: an abort is not the end of a turn whose prompt
+  is not taken yet.
+- OpenCode 2's events name a session and no turn, so a late end of one execution
+  could end the next turn.
 - A server somebody else runs that stops answering leaves its turn running, in
   upstream too: it watches the exit of its own server only, and its SDK opens a
   broken stream again for ever (read in the code, not run). Only a stream the

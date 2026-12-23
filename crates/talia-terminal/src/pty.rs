@@ -22,7 +22,7 @@ const READ_BYTES: usize = 64 * 1024;
 #[derive(Clone, Copy, Debug)]
 pub struct Command<'a> {
     pub program: &'a Path,
-    pub args: &'a [&'a str],
+    pub args: &'a [String],
     pub cwd: &'a Path,
     pub env: &'a Environment,
     pub cols: u16,

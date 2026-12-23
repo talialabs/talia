@@ -272,7 +272,7 @@ fn a_file_is_sent_to_the_server_first_and_the_message_names_it() {
     let (_, ask) = asked(&runtime, "attachments.createUploadUrl")[0].clone();
     assert_eq!(ask["name"], "notes.txt");
     assert_eq!(ask["sizeBytes"], 8);
-    // Nothing goes while the file is under way.
+    // Nothing goes while the file is under way; it goes by itself once it is up.
     runtime.click("message");
     press(&mut runtime, Key::Enter);
     assert!(
@@ -285,7 +285,6 @@ fn a_file_is_sent_to_the_server_first_and_the_message_names_it() {
     let (number, path) = upload(&runtime);
     assert_eq!(path, "/api/attachments/upload/t.s");
     reply(&mut runtime, number, Ok(Value::Null));
-    press(&mut runtime, Key::Enter);
     let sent = actions(&runtime)
         .iter()
         .rev()
@@ -814,6 +813,10 @@ fn a_real_server_hands_a_thread_over_to_another_providers_model() {
     });
 
     runtime.click("model");
+    until(&mut runtime, "the other account", |runtime| {
+        runtime.find("models-tab:claude_work").is_some()
+    });
+    runtime.click("models-tab:claude_work");
     until(&mut runtime, "the other account's models", |runtime| {
         runtime
             .find("model:claude_work:claude-sonnet-5-5")
@@ -854,6 +857,8 @@ fn a_model_of_another_provider_goes_with_the_next_message_in_a_mode_it_takes() {
         }
         main.view.catalog = catalog.into();
     });
+    settle(&mut runtime);
+    runtime.click("models-tab:codex");
     settle(&mut runtime);
     runtime.click("model:codex:claude-sonnet-5-5");
     settle(&mut runtime);

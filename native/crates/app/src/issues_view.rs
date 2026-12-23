@@ -321,12 +321,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         .issues
         .selected()
         .filter(|id| main.issues.opened(id).is_some());
-    let side = if main.sidebar_hidden {
-        sidebar::RAIL
-    } else {
-        sidebar::WIDTH
-    };
-    let narrow = window - side < SPLIT;
+    let narrow = window - sidebar::width(main) < SPLIT;
     let beside = selected.map(|id| {
         let key = main
             .issues

@@ -9,9 +9,10 @@ use talia_app::{EnvironmentCapabilities, Feature, Need, Phase, Registry, ServerO
 use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{
     BackgroundWork, BranchPullRequests, Cause, CheckedOut, CheckpointScopes, Dispatcher, Env,
-    FolderLeases, ImportedWork, ManagedCeiling, ProviderSnapshots, Reads, ScriptTerminals,
-    SettingsReader, SettleScripts, ThreadFolders, ThreadRepositories, ThreadWorktrees,
-    VcsStatusRefresh, WorkspaceHolds, WorktreeCleanup, WorktreeLaunches, WorktreeRestore,
+    FolderInUse, FolderLeases, ImportedWork, ManagedCeiling, ProviderSnapshots, Reads,
+    ScriptTerminals, SettingsReader, SettleScripts, ThreadFolders, ThreadRepositories,
+    ThreadWorktrees, VcsStatusRefresh, WorkspaceHolds, WorktreeCleanup, WorktreeLaunches,
+    WorktreeRestore,
 };
 use talia_store::Store;
 use tokio_util::sync::CancellationToken;
@@ -30,6 +31,7 @@ use crate::rpc;
 use crate::settings::ServerPolicy;
 use crate::setup::Setups;
 use crate::tools::Worktrees;
+use crate::undo::GivingBack;
 use crate::workflow::Workflow;
 
 /// What the methods work with, once per server.
@@ -66,6 +68,8 @@ pub(crate) struct Services {
     pub leftovers: Leftovers,
     /// One rename of a task's branch in a repository at a time.
     pub branch_renames: Locks,
+    /// The worktrees whose folder, which an undo set aside, goes back just now.
+    pub giving_back: GivingBack,
     /// Cancelled when the server stops.
     pub stopping: CancellationToken,
 }
@@ -179,6 +183,7 @@ impl Needs {
             leftovers: Leftovers::new(&options.state_dir),
             stopping: self.stopping,
             branch_renames: Locks::default(),
+            giving_back: GivingBack::default(),
         }
     }
 }
@@ -281,6 +286,7 @@ impl Feature for VcsFeature {
         app.provides::<dyn WorktreeRestore>(Arc::new(services.clone()));
         app.provides::<dyn FolderLeases>(Arc::new(services.clone()));
         app.provides::<dyn WorktreeCleanup>(Arc::new(services.clone()));
+        app.provides::<dyn FolderInUse>(Arc::new(services.clone()));
         app.provides::<dyn GitActionHost>(Arc::new(services.clone()));
         app.provides::<dyn SettleScripts>(Arc::new(services.clone()));
         let worktrees = Worktrees::new(services.clone(), app.wants::<dyn Dispatcher>());

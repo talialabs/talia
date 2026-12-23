@@ -38,6 +38,7 @@ anyhow.workspace = true
 brotli.workspace = true
 flate2.workspace = true
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }
+talia-log = { path = "../talia-log" }
 talia-web = { path = "../talia-web" }
 tempfile.workspace = true
 tokio = { workspace = true, features = ["test-util"] }

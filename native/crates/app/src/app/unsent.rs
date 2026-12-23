@@ -35,6 +35,8 @@ pub struct State {
     waiting: Vec<Unsent>,
     /// Files read from disk that the server does not have yet: thread and tag.
     uploads: Vec<(String, u64)>,
+    /// Prompts put aside, the newest first.
+    stash: Vec<Unsent>,
     warned: bool,
 }
 
@@ -47,6 +49,20 @@ impl State {
         self.sending = old.sending;
         self.waiting = old.waiting;
         self.uploads = old.uploads;
+        self.stash = old.stash;
+    }
+
+    pub(super) fn stashed(&self) -> &[Unsent] {
+        &self.stash
+    }
+
+    pub(super) fn put_aside(&mut self, one: Unsent) {
+        self.stash.insert(0, one);
+    }
+
+    pub(super) fn take_aside(&mut self, id: &str) -> Option<Unsent> {
+        let at = self.stash.iter().position(|one| one.thread == id)?;
+        Some(self.stash.remove(at))
     }
 }
 
@@ -172,12 +188,16 @@ impl Main {
     pub(crate) fn keep_unsent_of(&mut self, store: &Store, server: &str, restore: bool) {
         let (shelf, found) = Shelf::open(store, server);
         for one in found.into_iter().filter(|_| restore) {
-            if one.new.is_some() {
+            if one.stashed.is_some() {
+                self.unsent.stash.push(one);
+            } else if one.new.is_some() {
                 self.unsent.waiting.push(one);
             } else {
                 self.bring_back(one);
             }
         }
+        let stash = &mut self.unsent.stash;
+        stash.sort_by_key(|one| std::cmp::Reverse(one.stashed));
         self.unsent.keeper = Some(Keeper::start(shelf));
     }
 
@@ -219,6 +239,7 @@ impl Main {
                 one.access = chosen.access.map(str::to_owned);
             }
         }
+        self.unsent_rounds(&mut all);
         self.unsent_new_threads(&mut all);
         for (thread, outgoing) in &self.unsent.sending {
             of(&mut all, thread).sending.push(message(outgoing));
@@ -231,7 +252,7 @@ impl Main {
             one.comments = self.linked_line_comments(thread, &texts);
             one.records = self.context_records(&texts.join("\n"));
         }
-        for one in &self.unsent.waiting {
+        for one in self.unsent.waiting.iter().chain(&self.unsent.stash) {
             all.insert(one.thread.clone(), one.clone());
         }
         all.into_values().filter(|one| !one.is_empty()).collect()
@@ -461,5 +482,25 @@ mod tests {
         assert_eq!(context["records"][0]["text"], "Why here?");
         again.forget_unsent("t");
         assert_eq!(again.review_context("t", &words), None);
+    }
+
+    #[test]
+    fn a_terminal_record_stays_with_a_stashed_prompt_and_a_screen_taken_over() {
+        let record = serde_json::json!({"contextId": "terminal_1", "text": "seen"});
+        let link = "[Terminal 1 line 1](t3-context://v1/terminal/terminal_1)";
+        let words = format!("see {link}");
+        let (mut main, id) = editing();
+        main.end_queued_edit();
+        main.draft.replace_text(&words);
+        main.keep_records(vec![record.clone()]);
+        assert!(main.stash_key());
+        assert_eq!(main.draft_words(), "");
+        let kept = main.unsent_now();
+        assert_eq!(kept.len(), 1, "{id}");
+        assert_eq!(kept[0].records, std::slice::from_ref(&record));
+
+        let mut again = Main::new(Server::Scripted(Vec::new()));
+        again.take_over_records(&mut main);
+        assert_eq!(again.context_records(&words), [record]);
     }
 }

@@ -259,7 +259,11 @@ impl<'a> Query<'a> {
         let mut matched = match &choice.by {
             By::Words(terms) => self.score_terms(terms, typos)?,
             By::Thread(row) => Match {
-                found: thread::score(&self.threads, &subject(row), self.now, typos, true)?,
+                found: {
+                    let subject = subject(row);
+                    let fields = thread::thread_fields(&subject);
+                    thread::score(&self.threads, &subject, &fields, self.now, typos, true)?
+                },
                 group_quality: None,
             },
         };
@@ -276,7 +280,7 @@ fn subject(row: &ThreadRow) -> thread::Subject {
         title: row.title.clone(),
         branch: row.branch.clone(),
         project_title: (!row.project.is_empty()).then(|| row.project.clone()),
-        environment_label: None,
+        environment_label: row.server_name.clone(),
         pull_requests: Vec::new(),
         issues: Vec::new(),
         activity_at: row.used.activity_at.map(millis),
@@ -371,7 +375,15 @@ fn messages(query: &Query, hits: &[Hit]) -> Vec<usize> {
     thread::rank_messages(&ranks, query.normalized, query.now, true)
         .into_iter()
         .filter(|&at| {
-            let title = thread::score(&query.threads, &subjects[at], query.now, false, false);
+            let fields = thread::thread_fields(&subjects[at]);
+            let title = thread::score(
+                &query.threads,
+                &subjects[at],
+                &fields,
+                query.now,
+                false,
+                false,
+            );
             title
                 .is_none_or(|title| hits[at].quality >= PHRASE && title.quality < field::WHOLE_NAME)
         })

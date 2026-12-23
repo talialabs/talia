@@ -11,6 +11,7 @@ import { PARITY } from "../table.mjs";
 
 // The dates of the project's commit, so that both sides have the same hash.
 const DATE = "2026-01-01T00:00:00Z";
+const NO_TUNNEL = "00000000-0000-4000-8000-000000000000";
 
 /** What `settings.json` says before the server's first start. */
 const SETTINGS = {
@@ -38,6 +39,30 @@ export function addAgent({ bin }, name) {
 }
 
 export const addCodex = (sandbox) => addAgent(sandbox, "codex");
+
+/**
+ * A public name for the server that will listen on `port`, as if it had been set up before: upstream's
+ * by T3 Connect, talia's by `talia tunnel setup`. Each server reads its own and not the other's.
+ */
+export function addTunnel({ base, bin }, host, port) {
+  const service = `http://127.0.0.1:${port}`;
+  const program = join(bin, "cloudflared");
+  const script = join(PARITY, "fake-cloudflared", "cloudflared.mjs");
+  writeFileSync(program, `#!/bin/sh\nexec '${process.execPath}' '${script}' '${host}' '${service}' "$@"\n`);
+  chmodSync(program, 0o755);
+
+  // The run token of no account.
+  const token = Buffer.from(JSON.stringify({ a: "0".repeat(32), t: NO_TUNNEL, s: "bm90aGluZw==" })).toString("base64");
+  const state = join(base, "userdata");
+  const secret = (name, text) => writeFileSync(join(state, "secrets", `${name}.bin`), text, { mode: 0o600 });
+  for (const folder of ["secrets", "tunnel"]) mkdirSync(join(state, folder), { recursive: true, mode: 0o700 });
+  const config = { providerKind: "cloudflare_tunnel", connectorToken: token, tunnelId: NO_TUNNEL, tunnelName: "parity" };
+  secret("cloud-endpoint-runtime-config", JSON.stringify(config));
+  const origin = { localHttpHost: "127.0.0.1", localHttpPort: port };
+  secret("cloud-endpoint-confirmed-origin", JSON.stringify({ config, origin }));
+  secret("tunnel-run-token", `${token}\n`);
+  writeFileSync(join(state, "tunnel", "setting.json"), JSON.stringify({ host, setUpAt: DATE }));
+}
 
 /**
  * No test takes the machine's own sleep lock: this `systemd-inhibit` notes what it was asked in
