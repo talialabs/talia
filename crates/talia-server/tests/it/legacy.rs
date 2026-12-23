@@ -8,7 +8,8 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 use talia_app::Need;
 use talia_contracts_rpc::{
-    OrchestrationDispatchCommandRpc, OrchestrationSubscribeThreadRpc, SubscribeServerLifecycleRpc,
+    OrchestrationDispatchCommandRpc, OrchestrationSubscribeShellRpc,
+    OrchestrationSubscribeThreadRpc, SubscribeServerLifecycleRpc,
 };
 use talia_import::LegacyImporter;
 use talia_kernel::{Env, EventSink};
@@ -109,6 +110,10 @@ async fn old_home(home: &Home, shells: Shells) -> std::path::PathBuf {
 
 async fn import(home: &Home, shells: Shells) {
     let source = old_home(home, shells).await;
+    import_from(home, source).await;
+}
+
+async fn import_from(home: &Home, source: std::path::PathBuf) {
     let imported = tokio::process::Command::new(env!("CARGO_BIN_EXE_talia"))
         .env_clear()
         .env("PATH", path())
@@ -255,4 +260,95 @@ async fn what_is_written_before_the_conversion_comes_after_the_old_messages() {
     assert_eq!(misplaced, 0);
     drop(client);
     server.stop().await;
+}
+
+/// Returns once the thread list shows all of `threads` as settled.
+async fn settled(client: &mut Client, threads: &[&String]) {
+    let input = json!({"requestCompletionMarker": true});
+    let (id, mut items) = client
+        .open::<OrchestrationSubscribeShellRpc>(input)
+        .await
+        .expect("the thread list");
+    let mut left: Vec<&str> = threads.iter().map(|id| id.as_str()).collect();
+    loop {
+        for item in items {
+            let item = serde_json::to_value(item).expect("JSON");
+            let listed = item["snapshot"]["threads"].as_array();
+            let upserted = item.get("thread");
+            for thread in listed.into_iter().flatten().chain(upserted) {
+                if thread["settledOverride"] == "settled" {
+                    left.retain(|id| thread["id"] != *id);
+                }
+            }
+        }
+        if left.is_empty() {
+            return;
+        }
+        items = client.items::<OrchestrationSubscribeShellRpc>(&id).await;
+    }
+}
+
+/// Old threads that settle by themselves at the first start keep the times
+/// upstream's server leaves on them (`upstream/old_settle.mjs`, which writes
+/// the old rows too).
+#[tokio::test]
+async fn old_threads_that_settle_at_the_first_start_keep_their_times() {
+    let recorded: Value =
+        serde_json::from_str(include_str!("../upstream/old_settle.expected.json"))
+            .expect("the recording");
+    let expected = recorded["threads"].as_object().expect("the threads");
+
+    let home = Home::new();
+    let source = home.path().join("source");
+    let state = StateDir::new(source.join("userdata"));
+    let store = Store::open(Options::new(state)).await.expect("a database");
+    let seed = recorded["seed"].as_str().expect("the rows").to_owned();
+    store
+        .exclusive(move |database| -> Result<(), talia_store::Error> {
+            Ok(database.execute_batch(&seed)?)
+        })
+        .await
+        .expect("the old rows");
+    store.close().await;
+    std::fs::write(
+        source.join("userdata/settings.json"),
+        recorded["settings"].to_string(),
+    )
+    .expect("the settings");
+    import_from(&home, source).await;
+
+    let server = Server::start(&home).await;
+    let mut client = Client::connect(&server).await;
+    migration(&mut client).await;
+    let settling: Vec<&String> = expected
+        .iter()
+        .filter(|(_, thread)| thread["settledOverride"] == "settled")
+        .map(|(id, _)| id)
+        .collect();
+    settled(&mut client, &settling).await;
+    drop(client);
+    server.stop().await;
+
+    let database = database(&home);
+    for (id, thread) in expected {
+        let stored: String = database
+            .query_row(
+                "SELECT payload_json FROM orchestration_v2_projection_threads WHERE thread_id = ?1",
+                [id],
+                |row| row.get(0),
+            )
+            .expect("the thread");
+        let stored: Value = serde_json::from_str(&stored).expect("JSON");
+        for key in ["settledOverride", "settledAt", "updatedAt"] {
+            match thread[key].as_str() {
+                // A time of the run: after the old ones.
+                Some("now") => assert!(
+                    stored[key].as_str().is_some_and(|at| at > "2026-01-03"),
+                    "{id} {key}: {}",
+                    stored[key]
+                ),
+                _ => assert_eq!(stored[key], thread[key], "{id} {key}"),
+            }
+        }
+    }
 }

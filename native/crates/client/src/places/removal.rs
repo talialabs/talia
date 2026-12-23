@@ -1,12 +1,14 @@
-//! Removing a project: what the user is asked first, and what the server is then told. Nothing of
-//! it touches the files on disk; the project's threads are deleted.
+//! Removing a project: what the user is asked first, and what the server is then told. The
+//! project's threads are deleted. The files on disk stay, unless the server's settings have it
+//! delete the worktrees of deleted threads: then the question says so.
 
 use std::time::Duration;
 
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::client::Call;
 use crate::shell::ShellView;
+use crate::threads::delete;
 
 /// A removal the user has yet to agree to (`planProjectRemoval`).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -21,9 +23,36 @@ pub struct Removal {
     pub sequence: Option<i64>,
 }
 
-/// None for a project the list does not have.
+/// What happens to the files, which is up to the server's settings (`resolveWorktreeCleanup`).
+fn of_the_disk(config: &Value, root: &str, project: &str) -> &'static str {
+    if !delete::removed_by_server(config, project) {
+        "This removes only the project entries, not the files on disk."
+    } else if delete::scratch(config, root) {
+        "The server also deletes the folders of these chats from disk, with the files in them, as \
+         the Storage settings say."
+    } else {
+        "The server also deletes the worktrees of these threads from disk, as the Storage settings \
+         say. The project's own folder stays."
+    }
+}
+
+/// What the row that removes a project says of it. `config` is the server's configuration.
 #[must_use]
-pub fn removal(shell: &ShellView, project: &str) -> Option<Removal> {
+pub fn described(config: &Value, root: &str, project: &str) -> &'static str {
+    if !delete::removed_by_server(config, project) {
+        "Deletes the project entry and its threads. Files on disk are not touched."
+    } else if delete::scratch(config, root) {
+        "Deletes the project entry and its threads. The server also deletes the chats' folders \
+         from disk, as the Storage settings say."
+    } else {
+        "Deletes the project entry and its threads. The server also deletes the threads' worktrees \
+         from disk, as the Storage settings say."
+    }
+}
+
+/// None for a project the list does not have. `config` is the server's configuration.
+#[must_use]
+pub fn removal(shell: &ShellView, config: &Value, project: &str) -> Option<Removal> {
     let found = shell.projects.iter().find(|one| one.id == project)?;
     let of_it = shell.threads.iter().filter(|row| row.project_id == project);
     // Side chats and subagents go with their parent and are not counted.
@@ -47,7 +76,7 @@ pub fn removal(shell: &ShellView, project: &str) -> Option<Removal> {
         }
         .to_owned(),
     );
-    question.push("This removes only the project entries, not the files on disk.".to_owned());
+    question.push(of_the_disk(config, &found.workspace_root, project).to_owned());
     question.push("This action cannot be undone.".to_owned());
     Some(Removal {
         project: project.to_owned(),
@@ -99,6 +128,8 @@ mod tests {
                 scripts: Vec::new(),
                 archived_at: None,
                 repository_identity: None,
+                favicon_path: None,
+                project_icon: None,
                 tracks_folders: false,
                 pinned: false,
             })],
@@ -113,7 +144,8 @@ mod tests {
 
     #[test]
     fn the_question_counts_the_threads_that_are_listed() {
-        let removal = removal(&shell(&[("a", true), ("b", false)]), "p").expect("a project");
+        let shell = shell(&[("a", true), ("b", false)]);
+        let removal = removal(&shell, &Value::Null, "p").expect("a project");
         assert_eq!(
             removal.question,
             [
@@ -134,9 +166,45 @@ mod tests {
 
     #[test]
     fn a_project_without_threads_is_asked_about_more_shortly() {
-        let removal = removal(&shell(&[]), "p").expect("a project");
+        let removal = removal(&shell(&[]), &Value::Null, "p").expect("a project");
         assert_eq!(removal.question[0], "Remove project \"Lantern\"?");
         assert!(removal.question[2].starts_with("Any archived threads"));
-        assert_eq!(super::removal(&shell(&[]), "q"), None);
+        assert_eq!(super::removal(&shell(&[]), &Value::Null, "q"), None);
+    }
+
+    /// The question's and the row's word on the disk.
+    fn said(config: &Value) -> (String, &'static str) {
+        let removal = removal(&shell(&[("a", true)]), config, "p").expect("a project");
+        let line = removal.question[3].clone();
+        (line, described(config, "/srv/lantern", "p"))
+    }
+
+    #[test]
+    fn files_on_disk_stay_where_the_server_keeps_the_worktrees() {
+        let kept = json!({"settings": {"storageCleanup": {"worktreeOnDelete": true},
+            "projectSettingsOverrides": {"p": {"worktreeCleanup": {"mode": "off"}}}}});
+        for config in [Value::Null, kept] {
+            let (line, row) = said(&config);
+            assert!(line.ends_with("not the files on disk."), "{line}");
+            assert!(row.ends_with("Files on disk are not touched."), "{row}");
+        }
+    }
+
+    #[test]
+    fn worktrees_the_server_deletes_are_said_to_go() {
+        let all = json!({"settings": {"storageCleanup": {"worktreeOnDelete": true}}});
+        let own = json!({"settings": {"projectSettingsOverrides": {"p": {"worktreeCleanup":
+            {"mode": "custom", "rules": {"worktreeOnDelete": true}}}}}});
+        for config in [all, own] {
+            let (line, row) = said(&config);
+            assert!(line.contains("deletes the worktrees"), "{line}");
+            assert!(row.contains("the threads' worktrees"), "{row}");
+        }
+        // The folder of the chats without a project: what goes is not a worktree.
+        let chats = json!({"scratchWorkspaceRoot": "/srv/lantern",
+            "settings": {"storageCleanup": {"worktreeOnDelete": true}}});
+        let (line, row) = said(&chats);
+        assert!(line.contains("folders of these chats"), "{line}");
+        assert!(row.contains("the chats' folders"), "{row}");
     }
 }

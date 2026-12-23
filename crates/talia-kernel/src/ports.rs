@@ -148,6 +148,14 @@ pub trait LegacyTranscripts: Send + Sync {
     async fn ensure_transcript(&self, thread_id: &ThreadId) -> Result<(), Cause>;
 }
 
+/// Settlement's first sweep of the stored threads after a start
+/// (`ThreadSettlementService.ts`, `start`). `talia-settlement`.
+#[async_trait]
+pub trait FirstSweep: Send + Sync {
+    /// Returns once that sweep is over: what it settles is written.
+    async fn swept(&self);
+}
+
 /// Holds back clients' commands until startup has repaired what the last
 /// process left behind, and refuses them once the server stops
 /// (`makeCommandGate`, `serverRuntimeStartup.ts:107-151`). Server code that
@@ -2247,6 +2255,9 @@ pub trait ProviderStatus: Send + Sync {
     /// Brings an entry up to date with what has happened since it was made,
     /// without asking the agent.
     fn restate(&self, _shown: &mut serde_json::Value) {}
+    /// What the driver has to do once an update of its program has run, before
+    /// the check that verifies it (`ProviderInstance.afterUpdate`).
+    async fn after_update(&self) {}
     /// Asks the agent. With `usageLimits` when the account's are known.
     async fn check(&self, now: i64) -> serde_json::Value;
     /// The limits alone (`ServerProviderUsageLimits`), for when somebody asks

@@ -2,6 +2,7 @@
 //! (`useComposerMenuItems.ts` and `onSelectComposerItem` of the web app).
 
 pub mod actions;
+mod clone_layout;
 pub mod clones;
 pub mod files;
 pub mod link;
@@ -299,6 +300,8 @@ pub struct Offer<'a> {
     pub hide_clear: bool,
     /// The last answer can be forked from, so `/fork` is offered.
     pub fork: bool,
+    /// `/side` and `/btw` are offered, with why neither can be used just now.
+    pub side: Option<Option<&'static str>>,
     /// The setting "Show skills in slash menu".
     pub skills_in_slash: bool,
     /// The server saves keys: "/secret" adds one.
@@ -386,6 +389,17 @@ fn slash(offer: &Offer<'_>, query: &str) -> Vec<Row> {
         name: "model",
         description: "Switch response model for this thread",
     }];
+    if let Some(barred) = offer.side {
+        for (name, said) in [
+            ("side", "Ask a side question in a new side chat"),
+            ("btw", "Same as /side"),
+        ] {
+            all.push(search::Entry::Own {
+                name,
+                description: barred.unwrap_or(said),
+            });
+        }
+    }
     all.extend(offer.secret.then_some(search::Entry::Own {
         name: "secret",
         description: "Add a key or password, kept out of chat",
@@ -403,6 +417,7 @@ fn slash(offer: &Offer<'_>, query: &str) -> Vec<Row> {
         (shadows || !names.contains(&name))
             && (command.name != "compact" || offer.compact)
             && command.name != "fork"
+            && (offer.side.is_none() || !matches!(command.name.as_str(), "side" | "btw"))
             && (command.name != "clear" || !offer.hide_clear)
     });
     all.extend(commands.map(|command| {
@@ -442,7 +457,8 @@ fn slash(offer: &Offer<'_>, query: &str) -> Vec<Row> {
                 let (sign, pick) = match name {
                     "secret" => (Sign::Secret, Pick::Secret),
                     "fork" => (Sign::Command, Pick::Fork),
-                    _ => (Sign::Model, Pick::Model),
+                    "model" => (Sign::Model, Pick::Model),
+                    _ => (Sign::Command, Pick::Command(name.to_owned())),
                 };
                 Row {
                     id: format!("slash:{name}"),

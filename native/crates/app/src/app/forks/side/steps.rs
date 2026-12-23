@@ -1,15 +1,24 @@
 //! What an opened step of a side chat has to ask the server for: its output or its diff. The
-//! client asks for these by itself only for the open thread.
+//! client asks for these by itself only for the open thread. A command's output is followed while
+//! its row is open, as the client does there, where the server can do that.
 
 use std::sync::Arc;
 
 use serde_json::json;
-use talia_native_client::Call;
-use talia_native_client::output::Detail;
-use talia_native_client::thread::Kind;
+use talia_native_client::output::{Detail, Printing};
+use talia_native_client::thread::{Kind, ToolKind};
 use talia_native_client::timeline::Row;
+use talia_native_client::{Call, Follow, News, STALLED};
 
 use crate::app::Main;
+
+/// A command's output as it grows.
+#[derive(Default)]
+pub(super) struct Followed {
+    /// The stream under way; none once the output is all there.
+    number: Option<u64>,
+    printed: Printing,
+}
 
 impl Main {
     /// Asks for what the open rows of a side chat need and do not have yet.
@@ -17,12 +26,22 @@ impl Main {
         let Some(chat) = self.forks.side.chats.get(thread) else {
             return;
         };
+        let config = self.server_config().value();
+        let follows = config["environment"]["capabilities"]["commandOutputStreaming"] == true;
         let mut wanted = Vec::new();
+        let mut commands = Vec::new();
         for row in &chat.rows {
             let (Row::Item(item) | Row::Member(item)) = row else {
                 continue;
             };
             match &item.kind {
+                Kind::Tool(tool)
+                    if follows
+                        && tool.kind == ToolKind::Command
+                        && self.open.contains(&item.id) =>
+                {
+                    commands.push(item.id.clone());
+                }
                 Kind::Tool(_) if self.open.contains(&item.id) => {
                     // Asked once more when the step ends.
                     let state = format!("{:?} {:?}", item.status, item.completed);
@@ -43,8 +62,92 @@ impl Main {
         wanted.retain(|(item, state)| {
             { chat.steps.get(item) }.is_none_or(|(known, _)| known != state)
         });
+        // A row that was closed has nothing more to say.
+        let closed: Vec<String> = (chat.printing.keys())
+            .filter(|item| !commands.contains(item))
+            .cloned()
+            .collect();
+        commands.retain(|item| !chat.printing.contains_key(item));
+        for item in closed {
+            self.stop_printing(thread, &item);
+        }
+        for item in commands {
+            self.follow_printing(thread, item);
+        }
         for (item, state) in wanted {
             self.ask_side_step(thread, item, state);
+        }
+    }
+
+    fn follow_printing(&mut self, thread: &str, item: String) {
+        let payload = json!({"threadId": thread, "itemId": item});
+        let follow = Follow::retrying("orchestration.subscribeCommandOutput", payload);
+        let (of, heard) = (thread.to_owned(), item.clone());
+        let number = self.follow(follow, move |main, news| {
+            main.printing_news(&of, &heard, news);
+        });
+        let Some(chat) = self.forks.side.chats.get_mut(thread) else {
+            return;
+        };
+        let waiting = (String::new(), Arc::new(Detail::loading()));
+        chat.steps.insert(item.clone(), waiting);
+        let followed = Followed {
+            number: Some(number),
+            ..Followed::default()
+        };
+        chat.printing.insert(item, followed);
+    }
+
+    fn printing_news(&mut self, thread: &str, item: &str, news: News) {
+        let Some(chat) = self.forks.side.chats.get_mut(thread) else {
+            return;
+        };
+        let Some((followed, (_, detail))) =
+            { chat.printing.get_mut(item) }.zip(chat.steps.get_mut(item))
+        else {
+            return;
+        };
+        match news {
+            News::Again => followed.printed = Printing::default(),
+            News::Values(values) => match followed.printed.add(&values) {
+                Some(printed) => *detail = Arc::new(printed),
+                None => return,
+            },
+            News::Ended(Some(why)) if why.tag == STALLED => return,
+            News::Ended(why) => {
+                followed.number = None;
+                match why {
+                    // What was printed until then stays.
+                    Some(why) if detail.output.text.is_empty() => {
+                        *detail = Arc::new(Detail::failed(why.text));
+                    }
+                    _ => {
+                        let mut ended = (**detail).clone();
+                        ended.running = false;
+                        *detail = Arc::new(ended);
+                    }
+                }
+            }
+        }
+        self.refold_side();
+    }
+
+    fn stop_printing(&mut self, thread: &str, item: &str) {
+        let Some(chat) = self.forks.side.chats.get_mut(thread) else {
+            return;
+        };
+        chat.steps.remove(item);
+        if let Some(number) = { chat.printing.remove(item) }.and_then(|one| one.number) {
+            self.unfollow(number);
+        }
+    }
+
+    /// The pane of a side chat went: what it followed is let go.
+    pub(super) fn stop_side_printing(&mut self, thread: &str) {
+        let items = { self.forks.side.chats.get(thread) }
+            .map_or_else(Vec::new, |chat| chat.printing.keys().cloned().collect());
+        for item in items {
+            self.stop_printing(thread, &item);
         }
     }
 

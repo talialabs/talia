@@ -117,15 +117,12 @@ impl Main {
                 self.thread_drop.coming.remove(&target.thread);
             }
         }
-        let open = match self.pane_of(&target.thread) {
-            Some(pane) => Some(pane),
-            None if self.thread_id() == Some(&target.thread) => None,
-            // Nothing goes to a message that was left, and one that waited for it does not go.
-            None => {
-                self.cancel_held(&target.thread);
-                return;
-            }
-        };
+        // Nothing goes to a message that was left, and one that waited for it does not go.
+        let shown = self.thread_id() == Some(&target.thread);
+        if !shown && self.pane_of(&target.thread).is_none() {
+            self.cancel_held(&target.thread);
+            return;
+        }
         let file = answer.and_then(|answer| {
             thread_file::file(of, &answer).ok_or_else(|| Refusal {
                 tag: String::new(),
@@ -134,15 +131,8 @@ impl Main {
         });
         match file {
             Ok(file) => {
-                let attach = |main: &mut Self| {
-                    main.attach_typed(&file.name, file.bytes, Some(thread_file::MIME));
-                };
-                match open {
-                    Some(pane) => {
-                        self.in_pane(pane, attach);
-                    }
-                    None => attach(self),
-                }
+                let mime = Some(thread_file::MIME);
+                self.attach_typed(&target.thread, &file.name, file.bytes, mime);
             }
             Err(refusal) => {
                 self.cancel_held(&target.thread);

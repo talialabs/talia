@@ -1,0 +1,808 @@
+{
+ "cases": [
+  [
+   "talia://pair?pairingUrl=http%3A%2F%2F127.0.0.1%3A3773%2Fpair%23token%3DABCDEFGH2345",
+   {
+    "pairing": "http://127.0.0.1:3773/pair#token=ABCDEFGH2345"
+   }
+  ],
+  [
+   "talia://pair/?pairingUrl=%20http%3A%2F%2F127.0.0.1%3A3773%2Fpair%23token%3DABCDEFGH2345%20",
+   {
+    "pairing": "http://127.0.0.1:3773/pair#token=ABCDEFGH2345"
+   }
+  ],
+  [
+   "talia://pair/x?pairingUrl=http%3A%2F%2F127.0.0.1%3A3773%2Fpair%23token%3DABCDEFGH2345",
+   null
+  ],
+  [
+   "talia://pair",
+   null
+  ],
+  [
+   "talia://pair?pairingUrl=%20",
+   null
+  ],
+  [
+   "talia://new?prompt=Fix+the%20bug",
+   {
+    "new": {
+     "text": "Fix the bug",
+     "hidden": 0
+    },
+    "repository": null,
+    "provider": null,
+    "model": null
+   }
+  ],
+  [
+   "talia://new/?prompt=hi",
+   {
+    "new": {
+     "text": "hi",
+     "hidden": 0
+    },
+    "repository": null,
+    "provider": null,
+    "model": null
+   }
+  ],
+  [
+   "talia://new",
+   {
+    "error": "no-prompt"
+   }
+  ],
+  [
+   "talia://new?prompt=",
+   {
+    "error": "no-prompt"
+   }
+  ],
+  [
+   "talia://new?prompt=%20%20",
+   {
+    "error": "no-prompt"
+   }
+  ],
+  [
+   "talia://new?prompt=one&prompt=two",
+   {
+    "new": {
+     "text": "one",
+     "hidden": 0
+    },
+    "repository": null,
+    "provider": null,
+    "model": null
+   }
+  ],
+  [
+   "talia://new?prompt=%ff",
+   {
+    "new": {
+     "text": "�",
+     "hidden": 0
+    },
+    "repository": null,
+    "provider": null,
+    "model": null
+   }
+  ],
+  [
+   "talia://new/more?prompt=hi",
+   null
+  ],
+  [
+   "talia://newer?prompt=hi",
+   null
+  ],
+  [
+   "talia://settings",
+   null
+  ],
+  [
+   "talia://threads/env-1/thread-1",
+   {
+    "thread": [
+     "env-1",
+     "thread-1"
+    ],
+    "prompt": null
+   }
+  ],
+  [
+   "talia://threads/env-1/thread-1/",
+   {
+    "thread": [
+     "env-1",
+     "thread-1"
+    ],
+    "prompt": null
+   }
+  ],
+  [
+   "talia://threads/env-1/thread-1?prompt=go%20on",
+   {
+    "thread": [
+     "env-1",
+     "thread-1"
+    ],
+    "prompt": {
+     "text": "go on",
+     "hidden": 0
+    }
+   }
+  ],
+  [
+   "talia://threads/env%2D1/thread%3Aone",
+   {
+    "thread": [
+     "env-1",
+     "thread:one"
+    ],
+    "prompt": null
+   }
+  ],
+  [
+   "talia://threads/env-1",
+   null
+  ],
+  [
+   "talia://threads/env-1/thread-1/more",
+   null
+  ],
+  [
+   "https://app.t3.codes/new?prompt=hi",
+   {
+    "new": {
+     "text": "hi",
+     "hidden": 0
+    },
+    "repository": null,
+    "provider": null,
+    "model": null
+   }
+  ],
+  [
+   "https://app.t3.codes/new/?prompt=hi",
+   {
+    "new": {
+     "text": "hi",
+     "hidden": 0
+    },
+    "repository": null,
+    "provider": null,
+    "model": null
+   }
+  ],
+  [
+   "https://APP.t3.codes:443/new?prompt=hi",
+   {
+    "new": {
+     "text": "hi",
+     "hidden": 0
+    },
+    "repository": null,
+    "provider": null,
+    "model": null
+   }
+  ],
+  [
+   "http://app.t3.codes/new?prompt=hi",
+   null
+  ],
+  [
+   "https://app.t3.codes.example.test/new?prompt=hi",
+   null
+  ],
+  [
+   "https://app.t3.codes/threads/env-1/thread-1",
+   {
+    "thread": [
+     "env-1",
+     "thread-1"
+    ],
+    "prompt": null
+   }
+  ],
+  [
+   "https://app.t3.codes/env-1/thread-1?prompt=go",
+   {
+    "thread": [
+     "env-1",
+     "thread-1"
+    ],
+    "prompt": {
+     "text": "go",
+     "hidden": 0
+    }
+   }
+  ],
+  [
+   "https://app.t3.codes/env-1/thread-1",
+   null
+  ],
+  [
+   "https://app.t3.codes/settings",
+   null
+  ],
+  [
+   "talia://new?prompt=a%0D%0Ab%0Dc%20d%20e",
+   {
+    "new": {
+     "text": "a\nb\nc d e",
+     "hidden": 0
+    },
+    "repository": null,
+    "provider": null,
+    "model": null
+   }
+  ],
+  [
+   "talia://new?prompt=%0A%0A%20%20indented%0A%20%20more%20%20%0A",
+   {
+    "new": {
+     "text": "  indented\n  more",
+     "hidden": 0
+    },
+    "repository": null,
+    "provider": null,
+    "model": null
+   }
+  ],
+  [
+   "talia://new?prompt=%20%20one%20line%20%20",
+   {
+    "new": {
+     "text": "one line",
+     "hidden": 0
+    },
+    "repository": null,
+    "provider": null,
+    "model": null
+   }
+  ],
+  [
+   "talia://new?prompt=%20%20%2Fcompact%20now%0A%20%20and%20then",
+   {
+    "new": {
+     "text": "/compact now\n  and then",
+     "hidden": 0
+    },
+    "repository": null,
+    "provider": null,
+    "model": null
+   }
+  ],
+  [
+   "talia://new?prompt=%20%20%2Fsrv%2Ftower%0A%20%20is%20the%20folder",
+   {
+    "new": {
+     "text": "  /srv/tower\n  is the folder",
+     "hidden": 0
+    },
+    "repository": null,
+    "provider": null,
+    "model": null
+   }
+  ],
+  [
+   "talia://new?prompt=see%E2%80%8B%E2%80%8E%E2%80%AE%20this%E2%81%A6%E2%81%A9%EF%BB%BF%F3%A0%81%81%F3%A0%81%BF",
+   {
+    "new": {
+     "text": "see this",
+     "hidden": 8
+    },
+    "repository": null,
+    "provider": null,
+    "model": null
+   }
+  ],
+  [
+   "talia://new?prompt=bell%07%20del%7F%20nel%C2%85%20soft%C2%AD%20tab%09here",
+   {
+    "new": {
+     "text": "bell del nel soft tab\there",
+     "hidden": 4
+    },
+    "repository": null,
+    "provider": null,
+    "model": null
+   }
+  ],
+  [
+   "talia://new?prompt=family%20%F0%9F%91%A8%E2%80%8D%F0%9F%91%A9%20a%E2%80%8Db%20%E2%80%8Dx%20x%E2%80%8D",
+   {
+    "new": {
+     "text": "family 👨‍👩 ab x x",
+     "hidden": 3
+    },
+    "repository": null,
+    "provider": null,
+    "model": null
+   }
+  ],
+  [
+   "talia://new?prompt=heart%20%E2%9D%A4%EF%B8%8F%E2%80%8D%F0%9F%94%A5%20kept%2C%20letter%EF%B8%80%EF%B8%8E%20kept%EF%B8%8E",
+   {
+    "new": {
+     "text": "heart ❤️‍🔥 kept, letter︎ kept︎",
+     "hidden": 1
+    },
+    "repository": null,
+    "provider": null,
+    "model": null
+   }
+  ],
+  [
+   "talia://new?prompt=%E2%80%8B%E2%80%8C",
+   {
+    "error": "only-hidden"
+   }
+  ],
+  [
+   "talia://new?prompt=hi&repo=octo%2Flamp",
+   {
+    "new": {
+     "text": "hi",
+     "hidden": 0
+    },
+    "repository": {
+     "host": "github.com",
+     "path": "octo/lamp"
+    },
+    "provider": null,
+    "model": null
+   }
+  ],
+  [
+   "talia://new?prompt=hi&repo=%20octo%2Flamp.git%20",
+   {
+    "new": {
+     "text": "hi",
+     "hidden": 0
+    },
+    "repository": {
+     "host": "github.com",
+     "path": "octo/lamp"
+    },
+    "provider": null,
+    "model": null
+   }
+  ],
+  [
+   "talia://new?prompt=hi&repo=https%3A%2F%2Fwww.GitHub.com%2FOcto%2FLamp.git%2F",
+   {
+    "new": {
+     "text": "hi",
+     "hidden": 0
+    },
+    "repository": {
+     "host": "github.com",
+     "path": "Octo/Lamp"
+    },
+    "provider": null,
+    "model": null
+   }
+  ],
+  [
+   "talia://new?prompt=hi&repo=http%3A%2F%2Fgithub.com%2Focto%2Flamp",
+   {
+    "new": {
+     "text": "hi",
+     "hidden": 0
+    },
+    "repository": {
+     "host": "github.com",
+     "path": "octo/lamp"
+    },
+    "provider": null,
+    "model": null
+   }
+  ],
+  [
+   "talia://new?prompt=hi&repo=https%3A%2F%2Fgitlab.com%2Fgroup%2Fsub%2Flamp",
+   {
+    "new": {
+     "text": "hi",
+     "hidden": 0
+    },
+    "repository": {
+     "host": "gitlab.com",
+     "path": "group/sub/lamp"
+    },
+    "provider": null,
+    "model": null
+   }
+  ],
+  [
+   "talia://new?prompt=hi&repo=lamp",
+   {
+    "error": "repository"
+   }
+  ],
+  [
+   "talia://new?prompt=hi&repo=..%2Flamp",
+   {
+    "error": "repository"
+   }
+  ],
+  [
+   "talia://new?prompt=hi&repo=octo%2F..",
+   {
+    "error": "repository"
+   }
+  ],
+  [
+   "talia://new?prompt=hi&repo=-octo%2Flamp",
+   {
+    "error": "repository"
+   }
+  ],
+  [
+   "talia://new?prompt=hi&repo=git%40github.com%3Aocto%2Flamp",
+   {
+    "error": "repository"
+   }
+  ],
+  [
+   "talia://new?prompt=hi&repo=file%3A%2F%2F%2Fsrv%2Flamp",
+   {
+    "error": "repository"
+   }
+  ],
+  [
+   "talia://new?repo=octo/lamp",
+   {
+    "error": "no-prompt"
+   }
+  ],
+  [
+   "talia://new?prompt=hi&provider=%20Claude%20&model=%20opus%20",
+   {
+    "new": {
+     "text": "hi",
+     "hidden": 0
+    },
+    "repository": null,
+    "provider": "claude",
+    "model": "opus"
+   }
+  ],
+  [
+   "talia://new?prompt=hi&provider=&model=",
+   {
+    "new": {
+     "text": "hi",
+     "hidden": 0
+    },
+    "repository": null,
+    "provider": null,
+    "model": null
+   }
+  ],
+  [
+   "talia://new?pr=octo/lamp%2312",
+   {
+    "error": "pull-request"
+   }
+  ],
+  [
+   "talia://new?prompt=%E2%80%8B&repo=lamp",
+   {
+    "error": "only-hidden"
+   }
+  ]
+ ],
+ "long": [
+  [
+   "a",
+   8000,
+   "",
+   null
+  ],
+  [
+   "a",
+   8001,
+   "",
+   "too-long"
+  ],
+  [
+   "😀",
+   4000,
+   "",
+   null
+  ],
+  [
+   "😀",
+   4000,
+   "a",
+   "too-long"
+  ]
+ ],
+ "providers": [
+  {
+   "instanceId": "claude-off",
+   "driver": "claudeAgent",
+   "status": "ready",
+   "enabled": false,
+   "models": [
+    {
+     "slug": "claude-x",
+     "name": "X"
+    }
+   ]
+  },
+  {
+   "instanceId": "claude-warn",
+   "driver": "claudeAgent",
+   "status": "warning",
+   "enabled": true,
+   "models": [
+    {
+     "slug": "claude-w",
+     "name": "Warned"
+    }
+   ]
+  },
+  {
+   "instanceId": "claude",
+   "driver": "claudeAgent",
+   "status": "ready",
+   "enabled": true,
+   "models": [
+    {
+     "slug": "claude-sonnet",
+     "name": "Sonnet",
+     "aliases": [
+      "quick"
+     ]
+    },
+    {
+     "slug": "claude-opus",
+     "name": "Opus",
+     "isDefault": true
+    }
+   ]
+  },
+  {
+   "instanceId": "codex",
+   "driver": "codex",
+   "status": "ready",
+   "enabled": true,
+   "models": [
+    {
+     "slug": "gpt-5.4",
+     "name": "GPT"
+    },
+    {
+     "slug": "gpt-5.3-codex",
+     "name": "Codex"
+    }
+   ]
+  },
+  {
+   "instanceId": "grok",
+   "driver": "grok",
+   "status": "error",
+   "enabled": true,
+   "models": [
+    {
+     "slug": "grok-1",
+     "name": "Grok"
+    }
+   ]
+  },
+  {
+   "instanceId": "pi",
+   "driver": "pi",
+   "status": "ready",
+   "enabled": true,
+   "models": [
+    {
+     "slug": "pi-1",
+     "name": "Pi"
+    }
+   ],
+   "availability": "unavailable"
+  },
+  {
+   "instanceId": "kiro",
+   "driver": "kiro",
+   "status": "ready",
+   "enabled": true,
+   "models": []
+  }
+ ],
+ "choices": [
+  [
+   "claude",
+   null,
+   {
+    "instance": "claude",
+    "model": "claude-opus",
+    "exact": true
+   }
+  ],
+  [
+   "claude",
+   "claude-sonnet",
+   {
+    "instance": "claude",
+    "model": "claude-sonnet",
+    "exact": true
+   }
+  ],
+  [
+   "claude",
+   "opus",
+   {
+    "instance": "claude",
+    "model": "claude-opus",
+    "exact": true
+   }
+  ],
+  [
+   "claude",
+   "QUICK",
+   {
+    "instance": "claude",
+    "model": "claude-sonnet",
+    "exact": true
+   }
+  ],
+  [
+   "claude",
+   "warned",
+   {
+    "instance": "claude-warn",
+    "model": "claude-w",
+    "exact": true
+   }
+  ],
+  [
+   "claude",
+   "none such",
+   {
+    "instance": "claude",
+    "model": "claude-opus",
+    "exact": false
+   }
+  ],
+  [
+   "claudeagent",
+   null,
+   {
+    "instance": "claude",
+    "model": "claude-opus",
+    "exact": true
+   }
+  ],
+  [
+   "codex",
+   "5.4",
+   {
+    "instance": "codex",
+    "model": "gpt-5.4",
+    "exact": true
+   }
+  ],
+  [
+   "codex",
+   "gpt-5.3",
+   {
+    "instance": "codex",
+    "model": "gpt-5.3-codex",
+    "exact": true
+   }
+  ],
+  [
+   "codex",
+   null,
+   {
+    "instance": "codex",
+    "model": "gpt-5.4",
+    "exact": true
+   }
+  ],
+  [
+   "grok",
+   null,
+   null
+  ],
+  [
+   "pi",
+   null,
+   null
+  ],
+  [
+   "kiro",
+   null,
+   null
+  ],
+  [
+   "nobody",
+   null,
+   null
+  ]
+ ],
+ "projects": [
+  {
+   "id": "plain",
+   "repositoryIdentity": {
+    "canonicalKey": "github.com/octo/lamp"
+   }
+  },
+  {
+   "id": "fork",
+   "repositoryIdentity": {
+    "canonicalKey": "github.com/me/lamp",
+    "origin": {
+     "canonicalKey": "github.com/octo/lamp"
+    }
+   }
+  },
+  {
+   "id": "mirror",
+   "repositoryIdentity": {
+    "canonicalKey": "git.cafe/octo/lamp"
+   }
+  },
+  {
+   "id": "other",
+   "repositoryIdentity": {
+    "canonicalKey": "github.com/octo/lamp-2"
+   }
+  },
+  {
+   "id": "lab",
+   "repositoryIdentity": {
+    "canonicalKey": "gitlab.com/octo/lamp"
+   }
+  },
+  {
+   "id": "none",
+   "repositoryIdentity": null
+  }
+ ],
+ "matched": [
+  [
+   {
+    "host": "github.com",
+    "path": "Octo/Lamp"
+   },
+   [
+    "plain",
+    "fork",
+    "mirror"
+   ]
+  ],
+  [
+   {
+    "host": "gitlab.com",
+    "path": "octo/lamp"
+   },
+   [
+    "lab"
+   ]
+  ],
+  [
+   {
+    "host": "git.cafe",
+    "path": "octo/lamp"
+   },
+   [
+    "mirror"
+   ]
+  ],
+  [
+   {
+    "host": "github.com",
+    "path": "octo/none"
+   },
+   []
+  ]
+ ]
+}

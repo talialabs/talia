@@ -12,7 +12,7 @@ use talia_native_client::{NOT_REACHED, Refusal};
 
 use super::notices::Notice;
 use super::settings::Page;
-use super::{App, Main, linking};
+use super::{App, Main, handoff_request, linking, second_machine};
 
 /// Of a move under way here whose request was not answered: the server goes on finding out.
 pub(crate) const UNSURE: &str = "Not known yet whether it arrived; this machine keeps checking.";
@@ -56,6 +56,16 @@ pub struct State {
     cancelling: HashSet<String>,
     /// Moved threads being made normal ones.
     adopting: HashSet<String>,
+    /// What goes on for the cards of agents' asks, by item, with their thread.
+    pub(super) cards: HashMap<String, (String, handoff_request::Held)>,
+    /// "Add to another machine", the question.
+    pub add: Option<second_machine::Form>,
+    /// The jobs of it that this screen is part of, and the answers that have come for them.
+    pub(super) jobs: HashSet<u64>,
+    /// Counts the connections made anew, and which of them the list of clones is from.
+    pub(super) connections: u64,
+    pub(super) clones_heard: u64,
+    pub(super) answers: Vec<second_machine::Answer>,
     /// Threads moved from here that have arrived, by machine, until [`App::relay_adoptions`]
     /// takes them over there.
     arrived: Vec<(String, String)>,
@@ -87,7 +97,10 @@ impl Dialog {
 
     #[must_use]
     pub fn chosen(&self) -> Option<&Target> {
-        handoff::chosen(self.listed(), self.picked.as_deref())
+        // A machine without the project can be picked to add it there.
+        let mut listed = self.listed().iter();
+        let picked = listed.find(|one| Some(one.environment_id.as_str()) == self.picked.as_deref());
+        picked.or_else(|| handoff::chosen(self.listed(), None))
     }
 
     /// What a press of "Move" would send: the machine, and the project where one must be named.
@@ -163,7 +176,7 @@ impl Main {
     }
 
     /// The thread's title, for a notice about it.
-    fn named_thread(&self, thread: &str) -> String {
+    pub(super) fn named_thread(&self, thread: &str) -> String {
         let title = self.view.shell.thread(thread).map(|row| row.title.clone());
         title.map_or_else(|| "a thread".to_owned(), |title| format!("“{title}”"))
     }
@@ -249,8 +262,21 @@ impl Main {
             return;
         }
         let label = dialog.chosen().map(|target| target.label.clone());
-        let (title, label) = (dialog.title.clone(), label.unwrap_or_default());
+        let label = label.unwrap_or_default();
         self.handoff.dialog = None;
+        self.move_to(thread, environment, &label, project);
+    }
+
+    /// Sends the move of a thread.
+    pub(super) fn move_to(
+        &mut self,
+        thread: &str,
+        environment: &str,
+        label: &str,
+        project: Option<&str>,
+    ) {
+        let title = self.view.shell.thread(thread).map(|row| row.title.clone());
+        let (title, label) = (title.unwrap_or_default(), label.to_owned());
         self.handoff.moving.insert(thread.to_owned(), label.clone());
         self.handoff.unsure.remove(thread);
         // A failed move that is tried again is still on the row until the new one is there.
@@ -306,7 +332,14 @@ impl Main {
             let title = self.named_thread(thread);
             warning(format!("No answer about making {title} a normal thread"))
         });
-        let moves = moves.chain(adoptions);
+        let asked = self.handoff.cards.values().filter(|(_, held)| held.busy());
+        let cards = asked.map(|(thread, _)| {
+            let title = self.named_thread(thread);
+            warning(format!(
+                "No answer to the card about moving {title} will come"
+            ))
+        });
+        let moves = moves.chain(adoptions).chain(cards);
         moves.chain(self.links_unanswered()).collect()
     }
 

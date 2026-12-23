@@ -17,6 +17,8 @@ use talia_native_client::threads::snooze::Preset;
 use talia_native_client::tidy::{self, End, Entry, Part, Pick, Selection, Several, Tally};
 use talia_native_client::time::Millis;
 
+use talia_native_client::thread_menu::Title;
+
 use crate::app::notices::Notice;
 use crate::app::one_list::Listed;
 use crate::app::thread_groups::Entry as Line;
@@ -32,6 +34,8 @@ pub struct Window {
     titles: Vec<String>,
     /// The time that dialog was given for them.
     snoozed: Option<Preset>,
+    /// The servers whose threads the list leaves out, by environment.
+    hidden: Vec<String>,
 }
 
 /// One [`Window`] for the screens of every server.
@@ -60,6 +64,8 @@ pub struct State {
     store: Option<Store>,
     /// Settled threads shown besides the first ten.
     settled_more: usize,
+    /// Whether the filter by machine is unfolded, where the user said.
+    machines_open: Option<bool>,
     /// Files of another program are held over the list, or over the row of this thread.
     over: bool,
     over_row: Option<String>,
@@ -96,8 +102,11 @@ fn end(told: &Told, action: Several, end: End) -> Vec<Notice> {
         return Vec::new();
     }
     let named = tally.names_servers;
-    let notices = tally.told(action).into_iter().map(|(title, text)| {
-        let notice = Notice::error(title).text(text);
+    let failed = tally.told(action).into_iter();
+    let failed = failed.map(|(title, text)| Notice::error(title).text(text));
+    let kept = tally.kept_told().into_iter();
+    let kept = kept.map(|(title, text)| Notice::info(title).text(text));
+    let notices = failed.chain(kept).map(|notice| {
         if named {
             notice.naming_servers()
         } else {
@@ -163,6 +172,42 @@ fn shelves(main: &Main, all: &[Listed]) -> [(Section, bool, Vec<Listed>); 3] {
         }
         (section, open, rows)
     })
+}
+
+/// Leaves the threads of the servers `hidden` out of the list, and keeps that for the next
+/// start. A project of theirs that the list was narrowed to no longer narrows it. Returns when the
+/// search wants to look again.
+pub fn show_servers(app: &mut App, hidden: Vec<String>) -> Option<Millis> {
+    let now = app.time();
+    let main = app.main_mut()?;
+    main.clear_picks();
+    main.tidy.settled_more = 0;
+    // The filter stays unfolded where it is being used, also once nothing is filtered out.
+    if main.places.menu {
+        main.tidy.machines_open = Some(main.machines_open());
+    }
+    locked(&main.tidy.window).hidden.clone_from(&hidden);
+    let kept = main
+        .tidy
+        .store
+        .as_ref()
+        .map(|store| store.keep_hidden_servers(&hidden));
+    if let Some(Err(error)) = kept {
+        let notice = Notice::error("The filter was not saved");
+        main.notify(notice.text(error.to_string()));
+    }
+    let mut due = None;
+    for server in &hidden {
+        if let Some(screen) = app.server_mut(server)
+            && !screen.scoped_projects().is_empty()
+        {
+            due = due
+                .into_iter()
+                .chain(screen.set_scope(Vec::new(), now))
+                .min();
+        }
+    }
+    due
 }
 
 /// The rows of the list from the top, as they are drawn; search results are not the list.
@@ -310,6 +355,7 @@ pub fn several(app: &mut App, action: Several) {
         main.close_row_menu();
     }
     let what = match action {
+        Several::Unpin if app.main().is_some_and(asks_to_unpin) => return ask_unpin(app, picks),
         Several::Unpin => RowAction::Unpin,
         Several::Settle => RowAction::Settle,
         Several::MarkUnread => RowAction::MarkUnread,
@@ -326,6 +372,11 @@ fn each(app: &mut App, picks: &[Pick], one: impl Fn(&mut Main, &str)) {
     if let Some(main) = app.main_mut() {
         main.clear_picks();
     }
+    together(app, picks, one);
+}
+
+/// Does to each of `picks` what `one` does, and tells what fails of them together.
+fn together(app: &mut App, picks: &[Pick], one: impl Fn(&mut Main, &str)) {
     let told = tally(app);
     for (server, ids) in tidy::by_server(picks) {
         if let Some(main) = app.server_mut(&server) {
@@ -339,7 +390,7 @@ pub fn snooze(app: &mut App, preset: &Preset, now: Millis) {
     snooze_picks(app, &picks, preset, now);
 }
 
-fn snooze_picks(app: &mut App, picks: &[Pick], preset: &Preset, now: Millis) {
+pub(in crate::app) fn snooze_picks(app: &mut App, picks: &[Pick], preset: &Preset, now: Millis) {
     let Some(main) = app.main_mut() else { return };
     main.close_row_menu();
     if preset.until(now).is_none() {
@@ -353,6 +404,11 @@ fn snooze_picks(app: &mut App, picks: &[Pick], preset: &Preset, now: Millis) {
 /// "Custom…" of the menu of several: the dialog of one thread, for all of them.
 pub fn snooze_custom(app: &mut App, now: Millis) {
     let picks = targets(app, Several::Snooze);
+    snooze_custom_of(app, picks, now);
+}
+
+/// The same dialog for these.
+pub(in crate::app) fn snooze_custom_of(app: &mut App, picks: Vec<Pick>, now: Millis) {
     let Some(first) = picks.first().cloned() else {
         return;
     };
@@ -373,6 +429,37 @@ pub fn snooze_asked(app: &mut App, now: Millis) {
     let picks = std::mem::take(&mut window.asked);
     drop(window);
     snooze_picks(app, &picks, &preset, now);
+}
+
+fn asks_to_unpin(main: &Main) -> bool {
+    main.device().on("confirmThreadUnpin")
+}
+
+/// One question for all that are to be unpinned.
+fn ask_unpin(app: &mut App, picks: Vec<Pick>) {
+    let first = picks.first().and_then(|pick| row(app, pick));
+    let (Some(first), Some(main)) = (first.map(Arc::clone), app.main()) else {
+        return;
+    };
+    let count = picks.len();
+    locked(&main.tidy.window).asked = picks;
+    if let Some(main) = app.main_mut() {
+        main.ask_unpin(first, Some(count));
+    }
+}
+
+/// The button of "Unpin 3 threads?", on the screen of `server`.
+pub fn unpin_confirmed(app: &mut App, server: &str) {
+    let Some(main) = app.server_mut(server) else {
+        return;
+    };
+    if !main.take_question_about_unpinning_several() {
+        return;
+    }
+    let picks = std::mem::take(&mut locked(&main.tidy.window).asked);
+    each(app, &picks, |main, id| {
+        main.row_action(id, RowAction::Unpin);
+    });
 }
 
 fn ask_delete(app: &mut App, picks: Vec<Pick>) {
@@ -463,8 +550,32 @@ impl Main {
     /// Takes up what the list was like last time, and the window's selection.
     pub fn load_tidy(&mut self, store: Store, window: Shared) {
         self.tidy.width = store.list_width();
+        locked(&window).hidden = store.hidden_servers();
         self.tidy.store = Some(store);
         self.tidy.window = window;
+    }
+
+    /// Whether the list leaves out the threads of this server.
+    #[must_use]
+    pub fn hides(&self, server: &str) -> bool {
+        let window = locked(&self.tidy.window);
+        window.hidden.iter().any(|one| one == server)
+    }
+
+    #[must_use]
+    pub fn hidden_servers(&self) -> Vec<String> {
+        locked(&self.tidy.window).hidden.clone()
+    }
+
+    /// The filter by machine is open where something is filtered out, until the user says.
+    #[must_use]
+    pub fn machines_open(&self) -> bool {
+        let filtered = !locked(&self.tidy.window).hidden.is_empty();
+        self.tidy.machines_open.unwrap_or(filtered)
+    }
+
+    pub fn toggle_machines(&mut self) {
+        self.tidy.machines_open = Some(!self.machines_open());
     }
 
     /// The environment of this screen's server.
@@ -638,6 +749,32 @@ impl Main {
             });
         }
         Some(told)
+    }
+
+    /// Whether what is being sent is one of several.
+    pub(in crate::app) fn sends_together(&self) -> bool {
+        self.tidy.sending.is_some()
+    }
+
+    /// The new title asked for one of several has come: as asked, kept, or failed with these words.
+    pub(in crate::app) fn title_ended(
+        &mut self,
+        told: &Arc<Mutex<Tally>>,
+        thread: &str,
+        how: Title,
+    ) {
+        let open = { self.tidy.open.iter() }
+            .position(|one| Arc::ptr_eq(&one.told, told) && one.thread == thread);
+        // Told already, as the screen that sent it was let go.
+        let Some(sent) = open.map(|at| self.tidy.open.remove(at)) else {
+            return;
+        };
+        let end_as = match how {
+            Title::Renamed => End::Done,
+            Title::Kept => End::Kept,
+            Title::Failed(why) => End::Failed(self.part(told, sent.title), why),
+        };
+        self.ended(told, Several::RegenerateTitle, end_as);
     }
 
     /// Does to each of `ids` what `one` does to one thread, as part of `told`.

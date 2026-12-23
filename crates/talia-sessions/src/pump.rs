@@ -12,6 +12,7 @@ use talia_kernel::*;
 use talia_model::*;
 use talia_provider::failure::{FailureInput, provider_failure};
 use talia_provider::*;
+use tokio::sync::{mpsc, oneshot};
 
 use crate::manager::{Inner, Live, Release};
 use crate::retry::RetryWatch;
@@ -28,8 +29,29 @@ pub(crate) fn discard(mut events: AdapterEvents, live: &Live) {
     });
 }
 
-pub(crate) fn start(inner: Arc<Inner>, live: Arc<Live>, mut events: AdapterEvents) {
+/// Told when everything is stored that the agent had reported by then.
+pub(crate) type Waits = mpsc::UnboundedReceiver<oneshot::Sender<()>>;
+
+impl Live {
+    /// Waits until everything is stored that the agent has reported so far, or
+    /// until nothing of it is read any more.
+    pub async fn caught_up(&self) {
+        let (tell, told) = oneshot::channel();
+        if self.waits.send(tell).is_ok() {
+            let _ = told.await;
+        }
+    }
+}
+
+pub(crate) fn start(
+    inner: Arc<Inner>,
+    live: Arc<Live>,
+    mut events: AdapterEvents,
+    mut waits: Waits,
+) {
     tokio::spawn(async move {
+        // Each with how many events are before it.
+        let mut waiting: Vec<(usize, oneshot::Sender<()>)> = Vec::new();
         let mut retries = RetryWatch::new(Arc::clone(&inner), Arc::clone(&live));
         let mut pump = Pump {
             status: live.runtime.provider_session().status,
@@ -42,6 +64,11 @@ pub(crate) fn start(inner: Arc<Inner>, live: Arc<Live>, mut events: AdapterEvent
             // adapter that never ends its stream must not keep this task.
             let event = tokio::select! {
                 biased;
+                Some(wait) = waits.recv() => {
+                    waiting.push((events.len(), wait));
+                    answer(&mut waiting);
+                    continue;
+                }
                 event = events.recv() => event,
                 turn = retries.stalled() => {
                     retries.stop(turn);
@@ -56,13 +83,26 @@ pub(crate) fn start(inner: Arc<Inner>, live: Arc<Live>, mut events: AdapterEvent
                     if let Err(error) = pump.handle(event, &mut retries).await {
                         break Some(error);
                     }
+                    for (before, _) in &mut waiting {
+                        *before -= 1;
+                    }
+                    answer(&mut waiting);
                 }
             }
         };
+        // Whoever waits may hold up the release.
+        drop((waits, waiting));
         drop(retries);
         discard(events, &pump.live);
         pump.ended(failure).await;
     });
+}
+
+/// Tells those that have nothing before them any more.
+fn answer(waiting: &mut Vec<(usize, oneshot::Sender<()>)>) {
+    for (_, wait) in waiting.extract_if(.., |(before, _)| *before == 0) {
+        let _ = wait.send(());
+    }
 }
 
 struct Pump {

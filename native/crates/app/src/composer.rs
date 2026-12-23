@@ -79,6 +79,13 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .on_edit(move |app: &mut App| app.text_in(pane, |pane| Some(&mut pane.draft)))
         .on_key_preview(key)
         .on_input_selection(typed)
+        // Also a press that moves no caret is the person's.
+        .on_input_press(|app: &mut App, _, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.touched_field();
+            }
+            false
+        })
         .on_input_paste(crate::writing_view::pasted)
         // A quoted answer, and another link to what goes with the words, is a chip in the field.
         .pill_icon(pill_sign)
@@ -127,9 +134,14 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .children(crate::banners_view::lines(look, main, app.now))
         .children(crate::background_view::lines(look, main, app.now))
         .children(queue_view::view(look, main))
-        .children(attachments::view(look, main).filter(|_| main.editing_queued().is_none()))
+        .children(
+            (main.thread_id())
+                .filter(|_| main.editing_queued().is_none())
+                .and_then(|thread| attachments::view(look, main, thread)),
+        )
         .children(ask::panel(look, main))
         .children(notice)
+        .children(crate::outside_view::linked(look, main))
         .children(dictation_view::preview(look, main))
         .children(crate::read_aloud_view::bar(look, main))
         .children(crate::ways_view::held(look, main))
@@ -158,7 +170,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                 ))
                 .child(action(look, main, app.now)),
         )
-        .children(choose::menu(look, main).filter(|_| !elsewhere));
+        .children(choose::menu(look, main).filter(|_| !elsewhere && main.menu_of().is_none()));
     // The web app's field stands 4 points left of the conversation's words.
     // By key: a subagent's question can appear between the conversation and this.
     col()
@@ -186,7 +198,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                 })
                 .child(written)
                 .child(
-                    choose::line(look, main, details, narrow)
+                    choose::line(look, main, None, details, narrow)
                         .children(crate::ways_view::badge(look, main)),
                 )
                 // Keys that were pasted wait under the field.
@@ -211,6 +223,8 @@ fn typed(app: &mut App, _: &mut Tx) {
     if let Some(main) = app.main_mut() {
         main.places.mentions.paired = paired;
         main.places.mentions.elsewhere = elsewhere;
+        // Only the person's own keys and pointer come here: what the app writes does not.
+        main.touched_field();
         main.chips_for_links();
         main.typed(now);
     }
@@ -241,18 +255,20 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if event.key == Key::Enter {
         return enter(app, event, tx);
     }
-    if !event.mods.cmd {
+    let thread = app.main().and_then(Main::thread_id).map(str::to_owned);
+    thread.is_some_and(|thread| paste(app, event, &thread))
+}
+
+/// ⌘V with a picture on the clipboard attaches it to the message of `thread`.
+pub(crate) fn paste(app: &mut App, event: &KeyEvent, thread: &str) -> bool {
+    if !event.mods.cmd || keys::letter(event) != Some('v') {
         return false;
     }
-    let pasted = match &event.key {
-        _ if keys::letter(event) == Some('v') => (app.clipboard)(),
-        _ => return false,
-    };
     // Text on the clipboard is the field's to paste.
-    let Some((picture, main)) = pasted.zip(app.main_mut()) else {
+    let Some((picture, main)) = (app.clipboard)().zip(app.main_mut()) else {
         return false;
     };
-    main.attach(picture);
+    main.attach_to(thread, picture);
     true
 }
 
@@ -267,7 +283,12 @@ fn enter(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if !command && main.return_in_code() {
         return true;
     }
-    match main.return_does(command, shift) {
+    let does = main.return_does(command, shift);
+    // A link's words are not sent by a key until the person has touched them.
+    if matches!(does, Return::Send { .. }) && main.holds_linked() {
+        return true;
+    }
+    match does {
         // Lists and quotes go on; elsewhere the field breaks the line itself.
         Return::Line if shift => main.new_list_line(),
         Return::Line => {

@@ -11,6 +11,8 @@ fn section(name: &str) -> Section {
     match name {
         "pinned" => Section::Pinned,
         "active" => Section::Active,
+        "working" => Section::Working,
+        "snoozed" => Section::Snoozed,
         "settled" => Section::Settled,
         other => panic!("{other}"),
     }
@@ -22,6 +24,8 @@ fn marker(name: &str) -> Marker {
         "active-placeholder" => Marker::ActivePlaceholder,
         "settled-placeholder" => Marker::SettledPlaceholder,
         "pinned-divider" => Marker::PinnedDivider,
+        "working-header" => Marker::WorkingHeader,
+        "snoozed-header" => Marker::SnoozedHeader,
         "settled-header" => Marker::SettledHeader,
         other => panic!("{other}"),
     }
@@ -95,6 +99,8 @@ fn step((id, told): &(String, Told)) -> Value {
     use serde_json::json;
     match told {
         Told::Unpin => json!([id, "unpin"]),
+        Told::Unsettle => json!([id, "unsettle"]),
+        Told::Unsnooze => json!([id, "unsnooze"]),
         Told::Settle => json!([id, "settle"]),
         Told::Pin(key) => json!([id, "pin", key]),
         Told::PinnedKey(key) => json!([id, "pinned", key]),
@@ -127,13 +133,11 @@ fn a_drop_among_headings_sends_what_the_web_app_sends() {
         let draggable = world.items.iter().filter(|item| {
             matches!(
                 item,
-                Item::Thread {
-                    section: Section::Pinned | Section::Active,
-                    ..
-                } | Item::Heading {
-                    section: Section::Pinned | Section::Active,
-                    ..
-                }
+                Item::Thread { .. }
+                    | Item::Heading {
+                        section: Section::Pinned | Section::Active,
+                        ..
+                    }
             )
         });
         for from in draggable {
