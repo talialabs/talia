@@ -44,10 +44,13 @@ whole `PATH`. The real systemd was tried on Ubuntu 24.04.
 
 An agent outlives a server that was killed. The next one stops the slice of its own state directory, and only
 if a record says that an earlier server had it and every one that has a record is seen to be gone. Each leaves a
-record (process, its start time, boot, process namespace) in `<state>/agent-scopes/` and in
+record (process, its start time, boot, process namespace, slice) in `<state>/agent-scopes/` and in
 `$XDG_RUNTIME_DIR/talia/agent-scopes/<slice>/`, which it does not remove itself, so a server that is slow to end
-still counts. Nothing is stopped when a record cannot be read, names a living process or one in another
-container, or when the new server itself runs inside the slice. With no record at all, the slice is left, and one
+still counts. A record that names another slice (a copy of a data folder) counts for nothing, as upstream skips
+records of another state folder or host name. Nor does one of another process namespace that is only in the data
+folder: a container or WSL distribution that was started again keeps the boot id and gets a new namespace and runtime
+directory. Upstream judges it by its process id. Nothing is stopped when a record cannot be read, names a living
+process or is of another namespace and in the runtime directory, or when the new server itself runs inside the slice. With no record at all, the slice is left, and one
 warning says how many agents run there and how to end them: the slice's name is made of the state directory's
 path alone, so they can be those of a server whose folder was moved away. The copy in the runtime directory
 stays when the folder goes; without it, a second start on the new folder would take the first one's record as
@@ -81,8 +84,8 @@ systemd-oomd watches for the user; `set-property --runtime` does not. A test hol
 - Force stop kills the agent before it ends the turn in the records. If the end of the agent is stored first, the
   run reads "failed" and not "interrupted" (`ThreadManagementService.ts:1865`, and nothing in
   `ProviderEventIngestor.ts` waits for the lock either). `first_turn/scopes.rs` forces that order.
-- A server in a container that shares the state folder *and* the user's systemd with one outside: neither can judge
-  the other's process id, so leftovers are never stopped while such a record of the same boot is there.
+- A server in a container that shares the runtime directory with one outside: neither can judge the other's process
+  id, so leftovers are never stopped while such a record of the same boot is there, also once its server is gone.
 
 ## Proof
 
