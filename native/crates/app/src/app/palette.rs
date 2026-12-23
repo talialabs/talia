@@ -741,8 +741,10 @@ impl Main {
             let terms = ["link", "pull request", "pr", "attach", "stack"];
             let title = "Link pull request to thread";
             offers.push(action(Command::LinkPull, title, &terms));
-            // Only where the panel has something to show.
-            if thread_pulls::visible(&self.linked_pulls()).next().is_some() {
+            // Only where the panel has something to show: pull requests or issues.
+            if thread_pulls::visible(&self.linked_pulls()).next().is_some()
+                || !self.linked_issues().is_empty()
+            {
                 let terms = ["pull requests", "issues", "linked", "stack", "prs"];
                 offers.push(action(Command::LinkedItems, "Show linked items", &terms));
             }

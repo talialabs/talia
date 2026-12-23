@@ -153,7 +153,8 @@ impl Main {
         due.filter(|&due| due > now)
     }
 
-    /// A press on the pull request of a row: the thread, with its page beside it.
+    /// A press on the pull request of a row: the thread, with its page beside it, or with the list
+    /// of all that is linked to it where the badge stands for several.
     pub fn open_row_pull(&mut self, thread: &str) {
         let Some(row) = self.view.shell.thread(thread).cloned() else {
             return;
@@ -162,6 +163,10 @@ impl Main {
             return;
         };
         self.open_thread(thread);
+        if badge.several {
+            self.open_pulls();
+            return;
+        }
         let target = badge.target;
         self.open_surface(Surface::PullRequest {
             project: None,
@@ -171,15 +176,14 @@ impl Main {
         });
     }
 
-    /// A press on the issues of a row: the thread, with the first of them beside it.
+    /// A press on the issues of a row: the thread, with the list of all that is linked to it beside
+    /// it, as for one issue too (`ThreadLinkedIssueBadgeControl`).
     pub fn open_row_issue(&mut self, thread: &str) {
-        let Some(row) = self.view.shell.thread(thread).cloned() else {
+        if self.view.shell.thread(thread).is_none() {
             return;
-        };
-        self.open_thread(thread);
-        if let Some(first) = row.issues.first() {
-            self.open_linked_issue(first);
         }
+        self.open_thread(thread);
+        self.open_pulls();
     }
 
     /// A press on the terminal of a row: the thread, with the first that runs beside it.

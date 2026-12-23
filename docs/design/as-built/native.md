@@ -281,16 +281,18 @@ task).
 - A row's marks, where the web app's default layout has them: a running
   terminal, the subagents, the pull request (state colour, number, stack) and
   the linked issues. Which pull request: `client/src/glance/marks.rs`, the
-  same cases. A press opens the thread with the terminal, the pull request's
-  page or the first issue. `app/src/app/glance.rs` asks what nobody else
+  same cases. A press opens the thread with the terminal or the pull request's
+  page; where the badge stands for several, and on the issues, with the
+  "Linked items" panel. `app/src/app/glance.rs` asks what nobody else
   does: `pullRequests.summary` every minute for a pull request known only from
   the branch, until it is merged, and `issues.detail` once for a drawn issue
   (closed shelves' rows are not asked about). The worktree is not on the row
-  by default there either: only in its hover card.
-  Missing: the pull request list of a thread (the web app opens it for a stack,
-  several links and issues), the hover lists and hover card, the machine's own
-  icon (always a cloud here), a configured row layout, `issues.summaries` for
-  GitLab, issue states read again.
+  by default there either: only in its hover card. Before the server's name
+  stands the sign of its machine, on thread and draft cards
+  (`client/src/glance/machine.rs`).
+  Missing: the hover lists of the badges and the hover card (a press shows the
+  whole list), a configured row layout, `issues.summaries` for GitLab, issue
+  states read again from time to time.
 - Drafts (`app/src/app/threads/drafts.rs`, `drafts_view.rs`; the upstream file is
   `sidebar/SidebarDraftBlock.tsx`): a row for each new thread that something is
   written in, above the threads and not while searching; the latest begun first,
@@ -1184,7 +1186,7 @@ linked items, restart agent session. `app/tests/it/palette_rest.rs` holds every 
 as present or named as absent. Absent because the app has no such function: find in the thread,
 prompt links, subagents panel, split terminal and panes, new project, choose workspace, triage,
 share with a guest, project pin, use in another app, custom frontend, the sidebar and focus
-entries. "Show linked items" asks for a linked pull request: the panel does not list issues.
+entries.
 "Copy thread" gives the server's address, not the hosted app's, and no clipboard chip.
 
 ## Links of answers

@@ -48,9 +48,31 @@ fn the_marks_of_a_row_open_what_they_stand_for() {
         surface(&runtime),
         Some(Surface::PullRequest { number: 12, .. })
     ));
+    // The list of what is linked, for one issue too, with the issue in it.
+    runtime.click("m0/card/row-issue");
+    settle(&mut runtime);
+    assert!(matches!(surface(&runtime), Some(Surface::PullRequests)));
+    assert!(
+        { runtime.elements().into_iter() }.any(|one| one.path.contains("linked-issues")),
+        "the issue is in the list"
+    );
     runtime.click("m3/card/row-issue");
     settle(&mut runtime);
-    assert!(matches!(surface(&runtime), Some(Surface::Issue { key, .. }) if key == "#8"));
+    assert!(matches!(surface(&runtime), Some(Surface::PullRequests)));
+    assert_eq!(
+        runtime.state.main().and_then(Main::thread_id),
+        Some("m3"),
+        "of the thread whose row was pressed"
+    );
+    // A badge that stands for several pull requests has no page to open: a stack, and two apart.
+    for (row, thread) in [("m4/card/row-pull", "m4"), ("m5/card/row-pull", "m5")] {
+        runtime.click("m0/card/row-pull");
+        settle(&mut runtime);
+        runtime.click(row);
+        settle(&mut runtime);
+        assert!(matches!(surface(&runtime), Some(Surface::PullRequests)));
+        assert_eq!(runtime.state.main().and_then(Main::thread_id), Some(thread));
+    }
 }
 
 #[test]
