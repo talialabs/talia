@@ -38,6 +38,7 @@ use crate::issues_scenes;
 use crate::scheduled_scenes;
 use crate::settings_scenes;
 use crate::sign_in_scenes;
+use crate::subagent_scenes;
 use crate::terminal_scenes;
 use crate::threads_scenes;
 use crate::turns_scenes;
@@ -239,6 +240,11 @@ const FIRST: &[(&str, Scene)] = &[
     ("plan-save", turns_scenes::plan_save),
     ("forked", |app| forks_scenes::forked(app, false)),
     ("forked-dark", |app| forks_scenes::forked(app, true)),
+    ("lineage", |app| forks_scenes::lineage(app, false)),
+    ("lineage-dark", |app| forks_scenes::lineage(app, true)),
+    ("lineage-unlisted", |app| {
+        forks_scenes::lineage_unlisted(app, false)
+    }),
     ("panel", |app| panel(app, false)),
     ("panel-dark", |app| panel(app, true)),
     ("terminal", |app| terminal_scenes::terminal(app, false)),
@@ -260,6 +266,10 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("diff-more", |app| diff(app, false, diff_scenes::more)),
     ("diff-more-dark", |app| diff(app, true, diff_scenes::more)),
+    ("subagents", |app| subagent_scenes::rows(app, false)),
+    ("subagents-dark", |app| subagent_scenes::rows(app, true)),
+    ("subagent-asks", |app| subagent_scenes::asking(app, false)),
+    ("subagent-thread", |app| subagent_scenes::child(app, false)),
     ("tools", |app| {
         let mut items = work("r1");
         items.push(answer(

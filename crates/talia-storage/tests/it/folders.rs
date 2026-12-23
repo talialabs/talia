@@ -21,6 +21,9 @@ struct Group {
     /// Runs when all folders are there.
     late: Option<String>,
     threads: Vec<Thread>,
+    /// More projects, by their folders.
+    #[serde(default)]
+    projects: Vec<String>,
     outcomes: BTreeMap<String, String>,
     left: Vec<String>,
 }
@@ -74,6 +77,9 @@ fn stricter(group: &str, thread: &str) -> Option<&'static str> {
             "folder" => Some("kept: Has local files (out)"),
             _ => None,
         };
+    }
+    if group == "unused folders" && thread == "used-flat" {
+        return Some("kept: Outside the managed worktree folder");
     }
     if group == "folders for worktrees that the settings name" {
         // In a folder that the user chose, only where a server makes them and with
@@ -210,6 +216,13 @@ async fn compare(group: &Group) -> Result<()> {
             forge.insert(branch.clone(), known);
         }
     }
+    for (index, folder) in group.projects.iter().enumerate() {
+        let sql = "INSERT INTO projection_projects (project_id, title, workspace_root,
+               scripts_json, tracked_folders_json, created_at, updated_at)
+             SELECT ?1 ->> 0, ?1 ->> 0, ?1 ->> 1, '[]', '[]', 'x', 'x'";
+        let project = json!([format!("more-{index}"), real(folder)]);
+        server.sql(sql, &project.to_string()).await?;
+    }
     let by_id: BTreeMap<_, _> = group.threads.iter().map(|it| (&it.id, it)).collect();
     for thread in &group.threads {
         let mut own = json!({ "worktreePath": real(&thread.path), "branch": thread.branch });
@@ -271,6 +284,17 @@ async fn compare(group: &Group) -> Result<()> {
             differ.push(format!("{id}: is left {is_left}, not {stays}"));
         }
     }
+    if group.name == "unused folders" {
+        // Those of no thread too, all of them and nothing else.
+        let theirs = group.outcomes.iter();
+        let theirs: BTreeMap<_, _> = theirs.map(|(at, said)| (real(at), said.clone())).collect();
+        let of_none = |it: BTreeMap<String, String>| -> BTreeMap<_, _> {
+            it.into_iter()
+                .filter(|(at, _)| at.starts_with('/'))
+                .collect()
+        };
+        assert_eq!(of_none(outcomes.into_iter().collect()), of_none(theirs));
+    }
     assert!(differ.is_empty(), "{}: {differ:#?}", group.name);
     server.sh("test -e repo/a")
 }
@@ -297,6 +321,11 @@ async fn folders_without_a_project() -> Result<()> {
 #[tokio::test]
 async fn folders_that_the_settings_name() -> Result<()> {
     compare_all("folders for worktrees").await
+}
+
+#[tokio::test]
+async fn folders_that_no_thread_uses() -> Result<()> {
+    compare_all("unused folders").await
 }
 
 #[tokio::test]

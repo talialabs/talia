@@ -51,6 +51,7 @@ mod settings;
 mod shortcuts;
 mod sign_in;
 mod starts;
+mod subagent;
 mod tabs;
 mod terminal;
 mod text;

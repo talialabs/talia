@@ -21,6 +21,7 @@ use crate::actions::GitActionHost;
 use crate::auto_pull;
 use crate::broadcaster::{Broadcaster, follow_branches};
 use crate::cleanup::Fetches;
+use crate::cleanup::leftovers::Leftovers;
 use crate::leases::Leases;
 use crate::locks::Locks;
 use crate::neighbours::Neighbours;
@@ -61,6 +62,7 @@ pub(crate) struct Services {
     pub layouts: Locks,
     /// What the storage cleanup fetched.
     pub fetches: Fetches,
+    pub leftovers: Leftovers,
     /// One rename of a task's branch in a repository at a time.
     pub branch_renames: Locks,
     /// Cancelled when the server stops.
@@ -171,6 +173,7 @@ impl Needs {
             environment: self.environment,
             layouts: Locks::default(),
             fetches: Fetches::default(),
+            leftovers: Leftovers::new(&options.state_dir),
             stopping: self.stopping,
             branch_renames: Locks::default(),
         }

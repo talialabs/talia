@@ -1,5 +1,7 @@
 //! Forking a thread, and quoting a selection into a reply: the requests, and what their answers mean.
 
+pub mod lineage;
+
 use std::collections::{HashMap, HashSet};
 
 use serde::Deserialize;
@@ -7,14 +9,18 @@ use serde_json::{Value, json};
 
 use crate::thread::{Item, Kind, Status, ThreadView};
 
-/// The answers of a thread that need more than themselves to be forked from. Both are empty for
-/// most threads.
+/// What an open thread says of its forks and relatives, beyond its rows. Empty for most threads.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Origins {
     /// The rows a fork has from another thread, with that thread.
     pub inherited: HashMap<String, String>,
     /// Answers whose agent can neither fork nor be told the conversation.
     pub unforkable: HashSet<String>,
+    /// Conversation this thread hands to another, or has from one.
+    pub transfers: Vec<lineage::Transfer>,
+    /// The run "Merge back" would hand over.
+    pub merge_run: Option<String>,
+    pub sessions: lineage::Sessions,
 }
 
 /// Where a fork starts: after this run of that thread.
@@ -59,6 +65,7 @@ pub fn fork(command: &str, from: &Point, target: &str, title: &str) -> Value {
 #[serde(default)]
 pub struct Session {
     pub id: String,
+    pub status: String,
     pub capabilities: Option<Capabilities>,
 }
 

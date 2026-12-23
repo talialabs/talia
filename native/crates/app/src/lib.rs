@@ -108,6 +108,8 @@ pub mod sign_in_scenes;
 mod sign_in_view;
 mod starts_scenes;
 mod starts_view;
+pub mod subagent;
+mod subagent_scenes;
 mod tables;
 mod tabs_scenes;
 mod tabs_view;
