@@ -2,6 +2,7 @@
 
 use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::json;
+use talia_native::app::right::Surface;
 use talia_native::app::{App, Main, PaneId};
 use talia_native::{SIZE, host_with};
 use talia_native_client::tabs::Direction;
@@ -375,4 +376,37 @@ fn both_threads_and_what_is_written_in_each_are_there_after_a_restart() {
     );
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+#[test]
+fn a_file_of_the_other_pane_is_neither_read_nor_written_with_every_news() {
+    let mut runtime = scene("beside-streaming");
+    let (left, right) = both(&runtime);
+    let main = main_mut(&mut runtime);
+    main.in_pane(left, |main| {
+        main.open_surface(Surface::File("a.txt".into()))
+    });
+    main.in_pane(right, |main| {
+        main.open_surface(Surface::File("b.txt".into()))
+    });
+    let read = |runtime: &Runtime<App>| {
+        let read = |action: &Action| match action {
+            Action::Call { call, .. } if call.method == "projects.readFile" => {
+                Some(call.payload["relativePath"].as_str()?.to_owned())
+            }
+            _ => None,
+        };
+        actions(runtime).iter().filter_map(read).collect::<Vec<_>>()
+    };
+    assert_eq!(read(&runtime), ["a.txt"]);
+    for _ in 0..3 {
+        let view = main_of(&runtime).view.clone();
+        main_mut(&mut runtime).show_at_once(view);
+        settle(&mut runtime);
+    }
+    assert_eq!(read(&runtime), ["a.txt"]);
+    // It is read once its pane has the keyboard.
+    main_mut(&mut runtime).focus_pane(right);
+    settle(&mut runtime);
+    assert_eq!(read(&runtime), ["a.txt", "b.txt"]);
 }

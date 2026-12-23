@@ -272,18 +272,25 @@ Not built yet (audit rows 53 and 65, none of it started here):
 Settings, "Archive": `app/src/app/archive.rs`, `archive_view.rs`,
 `client/src/archive.rs`, `tests/it/archive.rs`, scenes `archive*`.
 
-- `orchestration.getArchivedShellSnapshot` when the page opens, and again when
-  the list's stream says that a thread left it (`ShellView::removals`). A
-  thread that is back in the list is not shown, without asking again.
+- `orchestration.getArchivedShellSnapshot` when the page opens, again when the
+  list's stream says that a thread left it or sends the list whole
+  (`ShellView::removals`), and when a connection comes back. A thread that is
+  back in the list is not shown, without asking again.
+- "No archived threads" only of an answer: while it is asked and after a failed
+  asking the page says that instead, as the web app does.
 - Search, unarchive, delete, and a right-click menu with the last two. A row
   does not open its thread: the web app shows an archived thread nowhere.
-- A successful unarchive says nothing and has no undo, as in the web app; a
-  refusal is a message ("Failed to unarchive thread").
+- A successful unarchive says nothing and has no undo, as in the web app. A
+  refusal is a message, and a lost answer is said as unknown.
 - Deleting is the sidebar's question and checks (`threads/delete.rs`); there is
-  no second deletion. The worktree question holds for archived threads too:
-  `orchestration.getWorktreeThreadIds` names archived ones, so a folder that
-  another archived thread uses is not offered for removal. The web app decides
-  the same from its live and archived lists and that call.
+  no second deletion. The row is read again at the confirmation. The worktree is
+  asked about only if `orchestration.getWorktreeThreadIds` names the thread and,
+  besides it, only what goes with it. It names archived threads;
+  `getThreadFamily` does not, so the side chats and subagents archived with an
+  archived thread are taken from the archive's own lineage, as the web app does.
+- Missing: the web app draws the rows in chunks. Every row is drawn here; rows
+  drawn as they scroll into view would need the settings page's scroll to be the
+  list's.
 
 ## Starting a thread in other ways
 
@@ -557,6 +564,33 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `right`, `terminal`
   conflicts, publishing a repository, linked issues in this tab, the dialog's
   preview of the pull request's title and author, live state (the rows show what
   the server last synced), and the sort is not remembered after a restart.
+## Messages
+
+`Main::notify` (`app/notices.rs`) puts a message over everything, settings
+dialog included; `notices_view.rs` draws it. An error that is about a thread
+(a send, a fork, a compaction) stays in the thread's own strip, as in the web
+app. `notices/spoken.rs` tells a screen reader of turns that change and names
+the window after the project and the thread. Missing: the settings for what is
+read out, and a key that reaches the messages (`focus_notices` is there for it).
+
+- A spinner that turns for ever keeps a headless window from coming to rest, so
+  the loading message's icon stands still.
+
+## The window
+
+`app/window_frame.rs` keeps the window's place and the zoom in `window.json`
+(rules in `client/src/window_frame.rs`) and holds ⌘Q. Spell check is on in the
+fields one writes prose in; the menus of text and links are Rune's own, and a
+picture of a message has "Copy Image". Missing: the choice of how ⌘Q asks (it
+is always "hold", the web's default), the Help menu (all the web has in it is
+the update check), "Copy Image" on a picture that waits in the message field.
+
+- The app quits when ⌘Q is let go after the hold; the web app hides its window
+  at once and quits on the release.
+- A picture is made ready for the clipboard when the pointer or the keys come to
+  it, so that only one is kept twice in memory.
+- A headless runtime keeps no `quitted()` after `tx.quit()`; a test reads
+  `take_shell_request`.
 
 ## Without a server
 
@@ -591,10 +625,39 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `right`, `terminal`
 - A Markdown file has Preview and Source; the choice is kept on the device.
   Preview leaves front matter out, and links and pictures start from the file's
   own folder (`tests/upstream/file_markdown.mjs`).
-- Missing in Preview: ticking a task (it writes the file, so it comes with
-  editing), `#heading` links, pictures from the web and `data:` addresses,
-  HTML such as `<img>`.
-- Not built yet: editing, CSV and TSV as a table, PDF, HTML as a page.
+- Missing in Preview: ticking a task, `#heading` links, pictures from the web
+  and `data:` addresses, HTML such as `<img>`.
+- A text file of the project is edited where it is shown (`app/file_tools/
+  edit.rs`, `client/src/file_tools/{save,text}.rs`): written 500 ms after the
+  last letter, at once on ⌘S or when the tab is left, as the web app's save
+  sessions (`tests/upstream/file_saves.mjs`). Files that are cut off (over
+  1 MiB), not text, or outside the project are only shown. Line breaks, a
+  missing last one and a byte order mark stay.
+- Unlike the web app, autosave asks when the file changed on disk meanwhile
+  ("Keep mine" / "Take the file's"): the file is read before each write and an
+  agent's change is never overwritten silently. The write also names what was
+  read (`expected`, talia's own field of `projects.writeFile`, server from
+  cbf148f38), so that server refuses a change made between the two, and it is
+  compared and asked. Known gap: an older or upstream server ignores the field,
+  and there a change within that one round trip is not seen.
+- Unsaved text stays in memory through a closed tab, another thread, a lost
+  connection, another server and pairing again (`app/file_tools/edit.rs`,
+  `take_over_files`). A server that is put aside is still written to
+  (`files_tick_all`). A write the server did not answer is sent again after 5 s
+  and said.
+- A quit with something unsaved is put off for up to 4 s while it is written;
+  what is then left is named, with "Stay" and "Quit and lose the changes"
+  (`app/file_tools/quit.rs`, Rune's `on_quit_request`). Unsaved text is not kept
+  on the device: a crash or a forced quit loses it. Removing a server says which
+  of its files are lost.
+- Tab types a tab in a file that has lines indented with one, else four spaces.
+- An open file is read again when its tab is shown, not while it stays open.
+- Not built yet: CSV and TSV as a table (100,000 rows: `virtual_rows`, a pure
+  parser in `client/`), PDF (the decoder's name, licence and size go to the lead
+  before it is added), HTML as a page (the browser surface,
+  `Surface::Browser`), ticking a task.
+- In a headless test a typed letter is in the field only after the next frame
+  (`settle`). `tests/it/file_tools.rs` has the editing on a real server.
 
 ## Settings, and names in the tree
 

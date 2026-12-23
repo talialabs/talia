@@ -1,6 +1,6 @@
 //! A file in the panel: pictures and rendered Markdown.
 
-use rune::{Env, Runtime};
+use rune::{Env, Key, KeyEvent, QuitReason, QuitResponse, Runtime};
 use talia_native::app::file_tools::Picture;
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main};
@@ -83,7 +83,7 @@ fn markdown_is_shown_as_source_or_as_a_page() {
     assert!(runtime.find("lines").is_none());
     runtime.click("view-source");
     settle(&mut runtime);
-    assert!(runtime.find("lines").is_some());
+    assert!(runtime.find("editor").is_some());
     assert!(!main_of(&runtime).renders_markdown(path));
     runtime.click("view-rendered");
     settle(&mut runtime);
@@ -210,7 +210,7 @@ fn a_picture_and_a_page_come_from_a_real_server() {
         main.open_surface(Surface::File("notes.md".to_owned()));
     });
     until(&mut runtime, "the switch", |runtime| {
-        runtime.find("view-rendered").is_some() && runtime.find("lines").is_some()
+        runtime.find("view-rendered").is_some() && runtime.find("editor").is_some()
     });
     runtime.click("view-rendered");
     until(&mut runtime, "the page", |runtime| {
@@ -218,6 +218,137 @@ fn a_picture_and_a_page_come_from_a_real_server() {
     });
     // The choice holds for the next start.
     assert!(store.file_views().markdown);
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+/// A letter is in the field with the next frame.
+fn typed(runtime: &mut Runtime<App>, letter: &str) {
+    runtime.key(KeyEvent::from(Key::Text(letter.to_owned())));
+    settle(runtime);
+}
+
+#[test]
+fn a_file_is_edited_on_the_disk_and_a_change_made_meanwhile_is_asked_about() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let folder = home.path().join("project");
+    std::fs::create_dir_all(&folder).expect("the project's folder");
+    let file = folder.join("notes.txt");
+    // A byte order mark, Windows line breaks and no break at the end.
+    std::fs::write(&file, "\u{feff}one\r\ntwo").expect("a file");
+    let disk = || std::fs::read_to_string(&file).expect("the file");
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "opening the thread", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some())
+    });
+    let open = |runtime: &mut Runtime<App>| {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.open_surface(Surface::File("notes.txt".to_owned()));
+        });
+        until(runtime, "the editor", |runtime| {
+            runtime.find("editor").is_some()
+        });
+        runtime.click("editor");
+    };
+    let caret = |runtime: &mut Runtime<App>, at: usize| {
+        runtime.update(move |app, _| {
+            let main = app.main_mut().expect("the main screen");
+            let edit = main.editor_mut("notes.txt").expect("the editor");
+            (edit.anchor, edit.focus) = (at, at);
+        });
+    };
+    open(&mut runtime);
+    caret(&mut runtime, 0);
+    typed(&mut runtime, "X");
+    assert!(says(&runtime, "Not saved yet"));
+    until(&mut runtime, "the write", |_| {
+        disk() == "\u{feff}Xone\r\ntwo"
+    });
+    until(&mut runtime, "the mark going", |runtime| {
+        !says(runtime, "Not saved yet")
+    });
+
+    // An agent writes the file, and the person types on.
+    std::fs::write(&file, "agent\n").expect("a change");
+    typed(&mut runtime, "Y");
+    until(&mut runtime, "the question", |runtime| {
+        runtime.find("conflict").is_some()
+    });
+    assert_eq!(disk(), "agent\n");
+    runtime.click("keep-mine");
+    until(&mut runtime, "mine on the disk", |_| {
+        disk() == "XYone\r\ntwo"
+    });
+
+    std::fs::write(&file, "agent again\n").expect("a change");
+    runtime.click("editor");
+    typed(&mut runtime, "Z");
+    until(&mut runtime, "the question again", |runtime| {
+        runtime.find("conflict").is_some()
+    });
+    runtime.click("take-theirs");
+    until(&mut runtime, "their text", |runtime| {
+        let editing = main_of(runtime).editing("notes.txt");
+        editing.is_some_and(|one| one.edit.text == "agent again\n" && !one.is_unsaved())
+    });
+    assert_eq!(disk(), "agent again\n");
+
+    // Closing the tab writes what waits.
+    runtime.click("editor");
+    caret(&mut runtime, 0);
+    typed(&mut runtime, "W");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let id = Surface::File("notes.txt".to_owned()).id();
+        main.close_surface(&id);
+    });
+    until(&mut runtime, "the write on closing", |_| {
+        disk() == "Wagent again\n"
+    });
+
+    // What is typed while the server is away is written when it is back.
+    open(&mut runtime);
+    caret(&mut runtime, 0);
+    let port = server.port();
+    tokio.block_on(server.kill());
+    typed(&mut runtime, "Q");
+    for _ in 0..100 {
+        runtime.frame(FRAME);
+    }
+    assert_eq!(disk(), "Wagent again\n");
+    let server = tokio.block_on(Server::start(&home, port));
+    until(&mut runtime, "the write after all", |_| {
+        disk() == "QWagent again\n"
+    });
+
+    // A quit writes what was just typed before it goes.
+    until(&mut runtime, "the mark going", |runtime| {
+        !says(runtime, "Not saved yet")
+    });
+    runtime.click("editor");
+    caret(&mut runtime, 0);
+    typed(&mut runtime, "K");
+    let asked = runtime.request_quit(QuitReason::User);
+    assert!(matches!(asked, QuitResponse::Defer));
+    until(&mut runtime, "the write on quitting", |_| {
+        disk() == "KQWagent again\n"
+    });
     drop(runtime);
     tokio.block_on(server.kill());
 }

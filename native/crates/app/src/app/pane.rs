@@ -460,6 +460,9 @@ impl Main {
             }
         }
         self.follow_tabs_behind();
+        if front != left {
+            self.in_pane(front, Self::load_shown_file);
+        }
         self.tell_followed();
     }
 

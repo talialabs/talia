@@ -131,11 +131,14 @@ pub struct App {
     store: Store,
     /// Where the store is called when it may wait for the user. None until it first is.
     keeper: Option<keeping::Keeper>,
+    pub window_frame: window_frame::State,
     waker: Option<Waker>,
     /// The paired servers. Here and not in [`Main`]: it stays when another one is shown.
     pub machines: machines::State,
     /// What this device does about notifications.
     pub notices: alerts::Device,
+    /// A quit that waits for files to be written.
+    quitting: Option<file_tools::Quitting>,
 }
 
 pub enum Screen {
@@ -258,7 +261,6 @@ pub struct Main {
     pub archive: archive::State,
     pub tabs: tabs::State,
     pub appearance: appearance::State,
-    pub window_frame: window_frame::State,
     pub shortcuts: shortcuts::State,
     pub notices: notices::State,
     pub offline: offline::State,
@@ -377,6 +379,7 @@ impl App {
     #[must_use]
     pub fn new(store: Store, clock: fn() -> Millis) -> Self {
         Self {
+            quitting: None,
             screen: Screen::Pairing(Box::default()),
             clipboard: crate::clipboard::picture,
             downloads: None,
@@ -387,6 +390,7 @@ impl App {
             no_diff: rune_kit::diff::DiffState::default(),
             now: clock(),
             clock,
+            window_frame: window_frame::State::new(&store),
             store,
             keeper: None,
             waker: None,
@@ -631,7 +635,8 @@ impl App {
 }
 
 /// Before the app is gone: what was typed last is written, and each server's copy.
-pub fn quit(app: &mut App, _tx: &mut Tx) {
+pub fn quit(app: &mut App, tx: &mut Tx) {
+    window_frame::quitting(app, tx);
     if let Some(main) = app.main_mut() {
         main.flush_unsent();
     }
@@ -721,8 +726,10 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
             tx.wake_at_unix_key(browse::WAKE, due);
         }
     }
+    changed |= app.files_tick_all(now, tx);
     changed |= alerts::tick(app, now, tx);
     changed |= notices::poll(app, now, tx);
+    changed |= window_frame::tick(app, now, tx);
     activity::tick(app, now, tx);
     changed |= app.next_change().is_some_and(|due| due <= now);
     // After whatever changed: it looks for itself whether there is something to write.
@@ -812,7 +819,6 @@ impl Main {
             archive: archive::State::default(),
             tabs: tabs::State::default(),
             appearance: appearance::State::default(),
-            window_frame: window_frame::State::default(),
             shortcuts: shortcuts::State::default(),
             notices: notices::State::default(),
             offline: offline::State::default(),

@@ -10,7 +10,7 @@ use talia_agent_scope::AgentScopes;
 use talia_app::{Feature, Need, Registry, ServerOptions, Want};
 use talia_kernel::{
     Cause, ClaudeWorkflows, Dispatcher, DriverFactory, DriverList, Env, ImportedWork,
-    RateLimitReports, Reads, Sessions, SettingsReader,
+    ProviderSnapshots, RateLimitReports, Reads, Sessions, SettingsReader,
 };
 use talia_model::ProviderInstanceId;
 use talia_prims::SystemRandom;
@@ -42,6 +42,7 @@ impl Feature for ClaudeFeature {
             continuations: app.wants::<Continuations>(),
             imported: app.wants::<dyn ImportedWork>(),
             rate_limits: app.wants::<dyn RateLimitReports>(),
+            snapshots: app.wants::<dyn ProviderSnapshots>(),
             settings: app.wants::<dyn SettingsReader>(),
             scopes: app.wants::<AgentScopes>(),
             reads: app.wants::<dyn Reads>(),
@@ -91,6 +92,7 @@ struct Driver {
     continuations: Want<Continuations>,
     imported: Want<dyn ImportedWork>,
     rate_limits: Want<dyn RateLimitReports>,
+    snapshots: Want<dyn ProviderSnapshots>,
     settings: Want<dyn SettingsReader>,
     scopes: Want<AgentScopes>,
     reads: Want<dyn Reads>,
@@ -115,6 +117,7 @@ impl Driver {
             ClaudeFactory::new(Host {
                 imported: self.imported.get().cloned(),
                 rate_limits: self.rate_limits.get().cloned(),
+                snapshots: self.snapshots.get().cloned(),
                 settings: self.settings.get().cloned(),
                 scopes: self
                     .scopes

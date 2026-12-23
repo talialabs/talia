@@ -48,13 +48,6 @@ impl Asking {
     }
 }
 
-/// The side chats and subagents that are deleted with the thread, if the server says which.
-/// Archived ones are not among them.
-fn family(answer: &Result<Value, Refusal>, thread: &str) -> Option<Vec<String>> {
-    let answer = answer.as_ref().ok();
-    answer.map(|answer| delete::goes_along(answer, thread))
-}
-
 fn kept(path: &str, why: &str) -> String {
     let name = delete::worktree_name(path);
     format!("The worktree {name} was kept: {why}")
@@ -71,7 +64,9 @@ impl Main {
         let thread = row.id.clone();
         let call = Call::read("orchestration.getThreadFamily", delete::family_of(&thread));
         self.call(call, move |main, answer| {
-            let count = family(&answer, &thread).map(|along| along.len());
+            let count = answer
+                .is_ok()
+                .then(|| main.goes_along(&answer, &thread).len());
             if let Some(asking) = &mut main.threads.asking
                 && asking.row.id == thread
                 && let Step::Thread { also } = &mut asking.step
@@ -120,6 +115,15 @@ impl Main {
         else {
             return;
         };
+        // The thread as it is now, not as it was at the first press: it may have moved to another
+        // folder, or been unarchived.
+        let listed = self.view.shell.thread(&row.id);
+        let now = listed.or_else(|| self.archive.entry(&row.id).map(|entry| &entry.row));
+        let Some(row) = now.map(Arc::clone) else {
+            // Nothing is known of it any more, so nothing of its folder is touched.
+            self.delete_thread(row, None, None);
+            return;
+        };
         if !row.worktree || !self.asks_about_worktree(&row) {
             self.delete_thread(row, None, None);
             return;
@@ -129,9 +133,17 @@ impl Main {
         let call = Call::read("orchestration.getThreadFamily", delete::family_of(&row.id));
         self.call(call, move |main, answer| {
             // Not knowing them, those in the folder count as others and it stays.
-            let along = family(&answer, &row.id).unwrap_or_default();
+            let along = main.goes_along(&answer, &row.id);
             main.ask_about_worktree(row, along);
         });
+    }
+
+    /// The side chats and subagents that are deleted with the thread: those the server names,
+    /// if it answered, and the archived ones, which it does not.
+    fn goes_along(&self, answer: &Result<Value, Refusal>, thread: &str) -> Vec<String> {
+        let none = Value::Null;
+        let answer = answer.as_ref().unwrap_or(&none);
+        delete::goes_along(answer, thread, self.archived_hanging(thread))
     }
 
     fn ask_about_worktree(&mut self, row: Arc<ThreadRow>, along: Vec<String>) {
@@ -146,7 +158,9 @@ impl Main {
                 let note = kept(&row.cwd, &why);
                 main.delete_thread(row, None, Some(note));
             }
-            Ok(answer) if !main.orphans(&row, &along, &answer) => {
+            Ok(answer)
+                if !delete::names(&answer, &row.id) || !main.orphans(&row, &along, &answer) =>
+            {
                 main.delete_thread(row, None, None);
             }
             // Another question is on the screen.

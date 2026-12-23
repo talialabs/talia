@@ -1980,6 +1980,7 @@ fn composer(look: &Look, main: &Main, id: &str, opened: &Opened, detail: &Detail
     let locked = blocked.is_some() || opened.posting;
     let empty = main.issues.comment.text.trim().is_empty();
     let field = TextArea::new(&main.issues.comment)
+        .spellcheck(true)
         .label("Add a comment")
         .placeholder(blocked.unwrap_or("Leave a comment"))
         .width(None)
