@@ -88,7 +88,6 @@ pub mod places;
 pub mod preferences;
 pub mod project_setup;
 pub mod provider_models;
-pub mod provider_setup;
 pub mod providers;
 pub mod publish;
 pub mod pull_code;

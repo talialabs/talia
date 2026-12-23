@@ -17,14 +17,6 @@ use crate::settings_scenes;
 pub(crate) const ALL: &[(&str, Scene)] = &[
     ("providers-second", |app| second(app, false)),
     ("providers-second-dark", |app| second(app, true)),
-    ("providers-install", |app| install(app, false)),
-    ("providers-install-dark", |app| install(app, true)),
-    ("providers-install-remove", |app| {
-        runtime_removal(app, false)
-    }),
-    ("providers-install-remove-dark", |app| {
-        runtime_removal(app, true)
-    }),
     ("providers-add", |app| add(app, false, 0)),
     ("providers-add-dark", |app| add(app, true, 0)),
     ("providers-add-identity", |app| add(app, false, 1)),
@@ -126,48 +118,6 @@ pub(crate) fn agent(app: &mut App, dark: bool, local: bool) {
         main.set_config(&config);
         main.show_provider("agent");
     }
-}
-
-/// The second account where the server is downloading its program.
-pub(crate) fn install(app: &mut App, dark: bool) {
-    open(app, dark);
-    let Some(main) = app.main_mut() else {
-        return;
-    };
-    let mut config = config();
-    if let Some(one) = config["providers"]
-        .as_array_mut()
-        .and_then(|all| all.last_mut())
-    {
-        one["installed"] = json!(false);
-        one["setup"] = json!({"canAuthenticate": true, "canInstall": true});
-    }
-    main.set_config(&config);
-    main.show_provider("claude_work");
-    main.hear_provider_install(&json!({"phase": "downloading", "operationId": "install-1",
-        "downloadedBytes": 41_960_000, "totalBytes": 98_000_000, "version": "2.1.0",
-        "installedVersion": null, "message": null}));
-}
-
-/// An Antigravity whose downloaded runtime is about to be removed.
-pub(crate) fn runtime_removal(app: &mut App, dark: bool) {
-    open(app, dark);
-    let Some(main) = app.main_mut() else {
-        return;
-    };
-    let mut config = config();
-    if let Some(all) = config["providers"].as_array_mut() {
-        all.push(json!({"instanceId": "antigravity", "driver": "antigravity",
-            "displayName": "Antigravity", "enabled": true, "installed": true, "status": "ready",
-            "auth": {"status": "authenticated"}, "models": [],
-            "setup": {"canAuthenticate": true, "canInstall": true}}));
-    }
-    main.set_config(&config);
-    main.show_provider("antigravity");
-    main.hear_provider_install(&json!({"phase": "installed",
-        "installedVersion": "agy_acp_server_20261102_3", "version": "agy_acp_server_20261201_1",
-        "canRemove": true}));
-    main.ask_remove_runtime("antigravity");
 }
 
 /// [`config`] where variables can be read from a secret provider: one of the second account is,

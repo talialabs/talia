@@ -152,28 +152,16 @@ impl Main {
         update::offer(self.server_config().value(), update::APP_VERSION)
     }
 
-    /// The name of the server's machine, where it has one: the saved server's, else its own.
-    fn place_name(&self) -> Option<&str> {
-        let named = self.server_config().value()["environment"]["label"].as_str();
-        match self.environment.as_str() {
-            "" => named,
-            saved => Some(saved),
-        }
-    }
-
     /// "Box server", as the messages name it.
     #[must_use]
     pub fn server_label(&self) -> String {
-        match self.place_name() {
-            Some(name) => format!("{name} server"),
-            None => "Server".to_owned(),
-        }
-    }
-
-    /// "Box", as a sentence names the machine something is done on.
-    #[must_use]
-    pub fn server_place(&self) -> String {
-        self.place_name().unwrap_or("this server").to_owned()
+        let named = self.server_config().value()["environment"]["label"].as_str();
+        let name = match (self.environment.as_str(), named) {
+            ("", Some(name)) => name,
+            ("", None) => return "Server".to_owned(),
+            (name, _) => name,
+        };
+        format!("{name} server")
     }
 
     /// How many threads have a run that a restart would stop.

@@ -1103,13 +1103,8 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   has its settings and, for a program, its arguments. Unlike the web app, the
   dialog has no variables for a local program (they are added on its card), and
   there are no agents' icons and no list of their sessions.
-- "Runtime" at the head of a card's "Setup", where the server can install the
-  program (Claude Code, Codex on the existing CLI, Antigravity): install,
-  progress, cancel, and Antigravity's "Remove downloaded runtime" after a
-  question (`client/src/provider_setup.rs`, compared with the web app's code;
-  `app/provider_setup.rs`, `provider_setup_view.rs`). Unlike the web app, a
-  switched-off instance's "Enable" row names its own driver, not Antigravity.
-- Not built here: updating a CLI, per-project overrides.
+- Install and update are under "Installing an agent's program". Not built here:
+  per-project overrides.
 
 ## Keys, notifications, "looked at"
 

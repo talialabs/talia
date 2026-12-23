@@ -73,7 +73,6 @@ pub mod preferences;
 pub mod project;
 pub mod project_setup;
 pub mod provider_models;
-pub mod provider_setup;
 pub mod providers;
 pub mod publish;
 pub mod pull_code;
@@ -374,7 +373,6 @@ pub struct Main {
     pub settings: settings::State,
     sign_in: sign_in::State,
     codex_setup: codex_setup::State,
-    provider_setup: provider_setup::State,
     pub terminal: terminal::State,
     pub threads: threads::State,
     pub many: many::State,
@@ -1245,7 +1243,6 @@ impl Main {
             settings: settings::State::default(),
             sign_in: sign_in::State::default(),
             codex_setup: codex_setup::State::default(),
-            provider_setup: provider_setup::State::default(),
             terminal: terminal::State::default(),
             threads: threads::State::default(),
             many: many::State::default(),
