@@ -2,10 +2,11 @@
 
 use rune::Runtime;
 use talia_native::app::App;
-use talia_native::pull_review_scenes::talk_activity;
-use talia_native::pullwork_scenes::detail;
+use talia_native::issues_scenes;
+use talia_native::pull_review_scenes::{talk_activity, talk_detail};
 use talia_native::scenes::NOW;
 
+use crate::beside;
 use crate::pulls::press;
 use crate::window::main_of;
 use crate::{scene_timed, settle};
@@ -28,13 +29,21 @@ fn beside() -> Runtime<App> {
     let mut runtime = scene("pull-fix");
     let main = runtime.state.main_mut().expect("the main screen");
     main.open_pull();
-    talia_native::scenes::answer_pull(main, &detail(false, "mergeable"), &talk_activity());
+    // The card read it already, with nothing said on it.
+    main.refresh_pull();
+    for (method, answer) in [
+        ("pullRequests.invalidate", serde_json::Value::Null),
+        ("pullRequests.detail", talk_detail()),
+        ("pullRequests.activity", talk_activity()),
+    ] {
+        issues_scenes::answer(main, method, Ok(answer));
+    }
     settle(&mut runtime);
     runtime
 }
 
 fn words(runtime: &Runtime<App>) -> String {
-    main_of(runtime).draft_words()
+    beside::talk(runtime, talia_native::app::Main::draft_words)
 }
 
 #[test]
