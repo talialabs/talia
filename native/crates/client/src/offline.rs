@@ -14,6 +14,7 @@ mod disk;
 mod list;
 mod record;
 
+use std::sync::mpsc;
 use std::time::Duration;
 
 use serde_json::value::RawValue;
@@ -113,14 +114,25 @@ impl Keeper {
             .ok()?
     }
 
-    /// An item of the list's stream that the fold could read.
-    pub(crate) fn list_item(&mut self, item: &RawValue) {
+    /// An item of the list's stream that the fold could read. True when the open thread is to be
+    /// asked for whole, to be kept again.
+    pub(crate) fn list_item(&mut self, item: &RawValue) -> bool {
         let heard = self.list.hear(item);
         if let Some(id) = heard.removed {
-            if self.thread.as_ref().is_some_and(|thread| thread.id() == id) {
-                self.thread = None;
+            if let Some(thread) = &mut self.thread
+                && thread.id() == id
+            {
+                *thread = Record::new(&id);
+                thread.gone = true;
             }
             self.writer.send(Job::Remove { id });
+        }
+        // An archived thread is said to be removed, and may be taken out of the archive again.
+        let mut back = false;
+        if let Some(thread) = &mut self.thread
+            && heard.listed.as_deref() == Some(thread.id())
+        {
+            back = std::mem::take(&mut thread.gone);
         }
         if let Some(keep) = heard.whole {
             self.writer.send(Job::Prune { keep });
@@ -128,6 +140,7 @@ impl Keeper {
         if heard.changed {
             self.list_pace.changed(Instant::now());
         }
+        back
     }
 
     /// The list has a hole, which a new snapshot mends; until then nothing is written of it.
@@ -146,8 +159,11 @@ impl Keeper {
 
     /// An item of the open thread's stream that changed its fold.
     pub(crate) fn thread_item(&mut self, item: &RawValue) {
-        if let Some(record) = &mut self.thread {
-            record.hear(item);
+        if let Some(record) = &mut self.thread
+            && record.hear(item)
+        {
+            let id = record.id().to_owned();
+            self.writer.send(Job::Remove { id });
         }
     }
 
@@ -179,6 +195,12 @@ impl Keeper {
     pub(crate) fn flush(&mut self) {
         self.write_list();
         self.write_thread();
+    }
+
+    /// Writes all that waits; `done` is told when it is on the disk.
+    pub(crate) fn keep_now(&mut self, done: mpsc::Sender<()>) {
+        self.flush();
+        self.writer.send(Job::Written(done));
     }
 
     fn write_list(&mut self) {

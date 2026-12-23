@@ -14,16 +14,19 @@ impl Worker {
             Some(Message::Chunk(id, values)) if id == link.shell => {
                 let mut changed = false;
                 let mut anew = false;
+                let mut back = false;
                 for value in values {
                     // An item this client cannot read must not hide the others.
                     match serde_json::from_str::<ShellItem>(value.get()) {
                         Ok(item) => {
                             changed |= self.shell.apply(item);
                             if let Some(kept) = &mut self.kept {
-                                kept.list_item(&value);
+                                back |= kept.list_item(&value);
                             }
                         }
                         Err(_) => {
+                            // What came from the copy goes, and is no longer drawn.
+                            changed |= self.shell.is_copied();
                             anew |= self.shell.unread();
                             if let Some(kept) = &mut self.kept {
                                 kept.list_unread();
@@ -40,6 +43,10 @@ impl Worker {
                         link.send(interrupt).await?;
                     }
                     self.subscribe_shell(link).await?;
+                }
+                if back && let Some(thread) = &mut self.thread {
+                    thread.forget_place();
+                    self.subscribe_thread(link).await?;
                 }
                 self.subscribe_vcs(link).await
             }
@@ -96,6 +103,7 @@ impl Worker {
                             }
                         }
                         Err(Gap(reason)) if thread.sequence().is_none() => {
+                            thread.drop_copy();
                             thread.set_problem(format!("This thread cannot be read: {reason}"));
                             changed = true;
                         }
@@ -151,6 +159,7 @@ impl Worker {
                 if Some(id) == link.thread {
                     link.thread = None;
                     if let (Some(thread), Err(refusal)) = (&mut self.thread, result) {
+                        thread.drop_copy();
                         thread.set_problem(refusal.text);
                         self.publish_thread();
                     }

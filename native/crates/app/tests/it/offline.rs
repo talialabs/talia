@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use rune::{Env, Runtime};
+use rune::{Env, Key, KeyEvent, Runtime};
 use talia_native::app::App;
 use talia_native::{SIZE, host_with};
 use talia_native_client::Store;
@@ -110,14 +110,12 @@ fn an_app_started_while_its_server_is_away_shows_what_it_kept_and_is_right_when_
     });
     say(&mut runtime, "one", "Is the lamp on?");
     say(&mut runtime, "two", "How many stairs?");
-    // Leaving a thread writes it.
-    open(&mut runtime, "three");
-    until(&mut runtime, "the copy", |_| {
-        let files = copies(&folder);
-        has_word(&files, "You said: Is the lamp on?")
-            && has_word(&files, "You said: How many stairs?")
-            && has_word(&files, "Door")
-    });
+    // The app is closed as the last answer ends: what waits is written before it goes.
+    runtime.request_quit(rune::QuitReason::User);
+    let files = copies(&folder);
+    assert!(has_word(&files, "You said: Is the lamp on?"), "{files:?}");
+    assert!(has_word(&files, "You said: How many stairs?"), "{files:?}");
+    assert!(has_word(&files, "Door"), "{files:?}");
     drop(runtime);
 
     // While the app is closed, a thread is renamed and one goes.
@@ -181,7 +179,16 @@ fn an_app_started_while_its_server_is_away_shows_what_it_kept_and_is_right_when_
     until(&mut runtime, "the server's thread", |runtime| {
         said(runtime, "two") == ["How many stairs?", "You said: How many stairs?"]
     });
-    say(&mut runtime, "one", "Still on?");
+    // What could not be sent is still in the field.
+    open(&mut runtime, "one");
+    until(&mut runtime, "the thread", |runtime| {
+        said(runtime, "one").len() == 2
+    });
+    runtime.click("message");
+    runtime.key(KeyEvent::from(Key::Enter));
+    until(&mut runtime, "the answer", |runtime| {
+        said(runtime, "one").contains(&"You said: anyone there?".to_owned())
+    });
 
     // Removing the server removes what was kept of it.
     let id = session.environment_id.clone();
@@ -196,8 +203,57 @@ fn an_app_started_while_its_server_is_away_shows_what_it_kept_and_is_right_when_
 }
 
 #[test]
+fn a_thread_chosen_from_the_kept_list_gives_way_to_the_servers() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (home, own) = (Home::new(), Home::new());
+    let (server, session) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "Lamp").await;
+        server.create_thread(&session, "two", "Stairs").await;
+        (server, session)
+    });
+    let folder = own.path().join("app");
+    let store = Store::new(&folder);
+    store.save(&session).expect("a session file");
+
+    let chosen = |runtime: &Runtime<App>| {
+        let main = runtime.state.main();
+        main.and_then(|main| main.thread_id().map(str::to_owned))
+    };
+    let mut runtime = start(&store);
+    until(&mut runtime, "the list", |runtime| {
+        titles(runtime).len() == 2 && chosen(runtime).is_some()
+    });
+    let first = chosen(&runtime).expect("a thread");
+    runtime.request_quit(rune::QuitReason::User);
+    drop(runtime);
+
+    // The one that was first is deleted while the app is closed.
+    tokio.block_on(async {
+        let delete = serde_json::json!({"type": "thread.delete", "commandId": "delete",
+            "threadId": first});
+        call(&session, "orchestration.dispatchCommand", &delete).await;
+    });
+    let port = server.port();
+    tokio.block_on(server.kill());
+
+    let mut runtime = start(&store);
+    until(&mut runtime, "the kept list", |runtime| {
+        titles(runtime).len() == 2 && chosen(runtime).as_ref() == Some(&first)
+    });
+    let server = tokio.block_on(Server::start(&home, port));
+    until(&mut runtime, "the server's choice", |runtime| {
+        titles(runtime).len() == 1 && chosen(runtime).is_some_and(|it| it != first)
+    });
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+#[test]
 fn the_banner_says_why_and_when() {
-    let runtime = scene("offline");
+    let runtime = scene("offline-banner");
     let banner = runtime
         .state
         .main()
@@ -211,6 +267,10 @@ fn the_banner_says_why_and_when() {
     );
     assert!(runtime.find("retry").is_some());
     assert!(runtime.find("pair-again").is_some());
+    // A turn that ran when the connection was lost: no clock, and nothing to stop.
+    let main = runtime.state.main().expect("a server");
+    assert!(main.is_running() && main.works_since().is_none());
+    assert!(runtime.find("stop").is_none());
 
     let runtime = scene("offline-refused");
     let banner = runtime

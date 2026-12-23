@@ -3,6 +3,14 @@
 use super::*;
 
 impl Worker {
+    pub(super) fn keep_now(&mut self, done: std::sync::mpsc::Sender<()>) {
+        match &mut self.kept {
+            Some(kept) => kept.keep_now(done),
+            // Nothing is kept, so there is nothing to wait for.
+            None => drop(done),
+        }
+    }
+
     pub(super) async fn show_kept_list(&mut self) {
         let Some(kept) = &self.kept else {
             return;

@@ -1,12 +1,18 @@
 //! The local copy of the list and the last threads, and why there is no connection: what the banner
 //! over the message field needs to know beside the connection itself.
 
+use std::time::{Duration, Instant};
+
 use talia_native_client::View;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::offline::{countdown, headline};
+use talia_native_client::shell::Section;
 use talia_native_client::time::Millis;
 
-use super::Main;
+use super::{App, Main, Screen, Server};
+
+/// How long the app that closes waits for the copy to be written.
+const LAST_WRITE: Duration = Duration::from_millis(500);
 
 /// A reconnect that is quicker than this is not spoken of (`ENVIRONMENT_RECONNECT_WARNING_GRACE_MS`).
 const GRACE: Millis = 2_000;
@@ -24,6 +30,8 @@ pub struct State {
     /// The connection changed, and the next tick says when: to the next attempt from then.
     changed: Option<Millis>,
     now: Millis,
+    /// The thread that was opened from the list of the copy, and not by the user.
+    picked: Option<String>,
 }
 
 /// What the banner says.
@@ -41,7 +49,59 @@ pub struct Banner {
     pub first: bool,
 }
 
+impl App {
+    /// The app closes: what each server's copy waits to write goes to the disk now.
+    pub(crate) fn keep_before_quit(&mut self) {
+        let mut mains: Vec<&mut Main> = self.machines.every_parked().collect();
+        if let Screen::Main(main) = &mut self.screen {
+            mains.push(main);
+        }
+        let written: Vec<_> = { mains.into_iter() }
+            .filter_map(|main| match &mut main.server {
+                Server::Live(client) => Some(client.keep_now()),
+                Server::Scripted(_) => None,
+            })
+            .collect();
+        let end = Instant::now() + LAST_WRITE;
+        for written in written {
+            // A copy that is not written in time is one start older.
+            let _ = written.recv_timeout(end.saturating_duration_since(Instant::now()));
+        }
+    }
+}
+
 impl Main {
+    /// The thread to open now that the list says something: the first one, when none is open. A
+    /// choice made from the kept list is made again from the server's, unless the user has done
+    /// something with it: another thread may be newest, or this one gone.
+    pub(super) fn thread_to_open(&mut self) -> Option<String> {
+        let shell = &self.view.shell;
+        let again = !shell.copied
+            && shell.loaded
+            && self.offline.picked.take().is_some_and(|picked| {
+                self.selected.as_ref() == Some(&picked)
+                    && self.draft.text.is_empty()
+                    && self.pictures().is_empty()
+                    && self.files().is_empty()
+            });
+        if self.selected.is_some() && !again {
+            return None;
+        }
+        let shell = &self.view.shell;
+        let first = { shell.threads.iter() }
+            .find(|row| row.section != Section::Unlisted && self.in_scope(&row.project_id))?;
+        let first = first.id.clone();
+        if shell.copied {
+            self.offline.picked = Some(first.clone());
+        }
+        (self.selected.as_ref() != Some(&first)).then_some(first)
+    }
+
+    /// The user has chosen a thread.
+    pub(super) fn chose_thread(&mut self) {
+        self.offline.picked = None;
+    }
+
     /// Before another view is drawn.
     pub(crate) fn connection_changes(&mut self, view: &View) {
         let offline = &mut self.offline;

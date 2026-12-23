@@ -66,6 +66,7 @@ fn keep_list(place: &Place, items: &[Value]) {
     for item in items {
         copy.hear(&raw(item.clone()));
     }
+    place.prepare();
     perform(place, copy.job().unwrap()).unwrap();
 }
 
@@ -173,6 +174,7 @@ fn keep_thread(place: &Place, id: &str, items: &[Value]) -> (ThreadFold, Record)
         }
     }
     record.changed(fold.is_settled(), Instant::now());
+    place.prepare();
     perform(place, record.take().unwrap()).unwrap();
     (fold, record)
 }
@@ -329,4 +331,173 @@ fn threads_that_are_gone_go_and_a_listed_ones_subagents_stay() {
     assert!(record::read(&place, "gone").is_none());
     perform(&place, Job::Remove { id: "child".into() }).unwrap();
     assert!(record::read(&place, "child").is_none());
+}
+
+/// Waits until the keeper's writer has done all it was given.
+fn written(keeper: &mut Keeper) {
+    let (done, waits) = std::sync::mpsc::channel();
+    keeper.keep_now(done);
+    waits.recv().unwrap();
+}
+
+fn snapshot_of_text(text: &str) -> Value {
+    let mut item = stream()[0].clone();
+    item["projection"]["turnItems"][0]["text"] = text.into();
+    item["projection"]["visibleTurnItems"][0]["item"]["text"] = text.into();
+    item
+}
+
+#[test]
+fn rows_of_the_copy_do_not_stay_when_the_servers_list_cannot_be_read() {
+    let (_folder, store, session) = saved();
+    let place = Place::new(store, &session);
+    keep_list(&place, &list_items());
+    let mut fold = list::read(&place).unwrap();
+    assert!(!fold.view().threads.is_empty());
+    // The snapshot, and the one that is asked for once more.
+    assert!(fold.unread());
+    assert!(!fold.unread());
+    let view = fold.view();
+    assert!(view.threads.is_empty() && view.projects.is_empty());
+    assert!(!view.loaded && !view.copied);
+    assert_eq!(fold.resume_after(), None);
+}
+
+#[test]
+fn a_thread_that_grows_too_large_is_not_kept_and_its_copy_goes() {
+    let (_folder, store, session) = saved();
+    let mut keeper = Keeper::new(store.clone(), &session);
+    keeper.opened(Some("t"));
+    keeper.thread_item(&raw(stream()[0].clone()));
+    keeper.thread_changed(true);
+    written(&mut keeper);
+    let place = Place::new(store, &session);
+    assert!(record::read(&place, "t").is_some());
+
+    let large = "x".repeat(record::LIMIT);
+    keeper.thread_item(&raw(event(11, "turn-item.updated", answer(&large, false))));
+    keeper.thread_changed(true);
+    written(&mut keeper);
+    assert!(place.thread("t").is_none(), "the older copy goes");
+    // Nothing is held of it until a snapshot that is small enough.
+    keeper.thread_item(&raw(event(12, "turn-item.updated", answer("Done", false))));
+    keeper.thread_changed(true);
+    written(&mut keeper);
+    assert!(place.thread("t").is_none());
+    keeper.thread_item(&raw(snapshot_of_text("Do it again")));
+    keeper.thread_changed(true);
+    written(&mut keeper);
+    assert!(record::read(&place, "t").is_some());
+}
+
+#[test]
+fn a_file_that_is_too_large_is_not_read() {
+    let (_folder, store, session) = saved();
+    let place = Place::new(store, &session);
+    place.prepare();
+    // The text stands in the item and in the row that shows it: twice in the file.
+    let snapshot = snapshot_of_text(&"x".repeat(record::LIMIT / 2));
+    let items = vec![raw(snapshot).into()];
+    let job = Job::Thread {
+        id: "t".into(),
+        of: Vec::new(),
+        items,
+    };
+    perform(&place, job).unwrap();
+    assert!(
+        record::read(&place, "t").is_some(),
+        "just under the file's limit"
+    );
+    let snapshot = snapshot_of_text(&"x".repeat(record::LIMIT));
+    let job = Job::Thread {
+        id: "t".into(),
+        of: Vec::new(),
+        items: vec![raw(snapshot).into()],
+    };
+    perform(&place, job).unwrap();
+    assert!(record::read(&place, "t").is_none());
+}
+
+#[test]
+fn the_end_of_a_turn_is_written_soon_however_lately_it_was_written() {
+    let mut record = Record::new("t");
+    record.hear(&raw(stream()[0].clone()));
+    record.changed(true, Instant::now());
+    assert!(record.take().is_some());
+    let now = Instant::now();
+    record.changed(false, now);
+    record.changed(true, now);
+    assert_eq!(record.due(), Some(now + SETTLES));
+}
+
+#[test]
+fn an_old_sign_ins_late_write_does_not_bring_its_copy_back() {
+    let (_folder, store, session) = saved();
+    let old = Place::new(store.clone(), &session);
+    keep_list(&old, &list_items());
+    let again = session_with(&session, "another made-up token");
+    store.save(&again).unwrap();
+    Place::new(store, &again).prepare();
+    assert!(list::read(&old).is_none());
+    let mut copy = ListCopy::default();
+    copy.hear(&raw(list_items()[0].clone()));
+    perform(&old, copy.job().unwrap()).unwrap();
+    assert!(list::read(&old).is_none());
+}
+
+#[test]
+fn an_archived_thread_that_comes_back_is_kept_again() {
+    let (_folder, store, session) = saved();
+    let mut keeper = Keeper::new(store.clone(), &session);
+    let place = Place::new(store, &session);
+    let list = |index: usize| raw(list_items()[index].clone());
+    assert!(!keeper.list_item(&list(0)));
+    keeper.opened(Some("one"));
+    keeper.thread_item(&raw(stream()[0].clone()));
+    keeper.thread_changed(true);
+    written(&mut keeper);
+    assert!(record::read(&place, "one").is_some());
+
+    let archived = json!({"kind": "thread.removed", "sequence": 20, "location": "active",
+        "threadId": "one"});
+    assert!(!keeper.list_item(&raw(archived)));
+    written(&mut keeper);
+    assert!(place.thread("one").is_none());
+    let back = json!({"kind": "thread.updated", "sequence": 21, "location": "active",
+        "thread": thread("one", "First")});
+    assert!(keeper.list_item(&raw(back)), "asked for whole");
+    keeper.thread_item(&raw(stream()[0].clone()));
+    keeper.thread_changed(true);
+    written(&mut keeper);
+    assert!(record::read(&place, "one").is_some());
+}
+
+#[test]
+fn a_subagents_subagent_stays_with_the_thread_that_is_listed() {
+    let (_folder, store, session) = saved();
+    let place = Place::new(store, &session);
+    let mut deep = stream();
+    deep[0]["projection"]["thread"]["lineage"] = json!({"parentThreadId": "child",
+        "rootThreadId": "parent", "relationshipToParent": "subagent"});
+    keep_thread(&place, "grandchild", &deep);
+    let keep = ["parent".to_owned()].into_iter().collect();
+    perform(&place, Job::Prune { keep }).unwrap();
+    assert!(record::read(&place, "grandchild").is_some());
+}
+
+#[test]
+fn only_an_abandoned_temporary_file_is_removed() {
+    let (_folder, store, session) = saved();
+    let place = Place::new(store, &session);
+    keep_list(&place, &list_items());
+    let young = place.list().with_extension("json.new-1");
+    let old = place.list().with_extension("json.new-2");
+    std::fs::write(&young, b"{}").unwrap();
+    std::fs::write(&old, b"{}").unwrap();
+    let file = std::fs::File::options().write(true).open(&old).unwrap();
+    let hour = std::time::Duration::from_secs(3_600);
+    file.set_modified(std::time::SystemTime::now() - hour)
+        .unwrap();
+    place.prepare();
+    assert!(young.exists() && !old.exists());
 }

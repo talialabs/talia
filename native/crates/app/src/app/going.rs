@@ -4,6 +4,7 @@ use super::*;
 
 impl Main {
     pub fn open_thread(&mut self, id: &str) {
+        self.chose_thread();
         self.close_page();
         if self.thread_id() == Some(id) {
             return;
@@ -61,14 +62,15 @@ impl Main {
     pub(super) fn switch(&mut self, id: &str) {
         // The field holds an answer: keep it with its question and take the message back.
         self.park();
-        let draft = self.draft.text.to_string();
+        self.leave_quotes();
+        let draft = self.draft_words();
         if let Some(old) = self.selected.take()
             && !draft.is_empty()
         {
             self.drafts.insert(old, draft);
         }
-        self.draft
-            .replace_text(self.drafts.remove(id).unwrap_or_default());
+        let kept = self.drafts.remove(id).unwrap_or_default();
+        self.set_draft_words(&kept);
         self.notice = None;
         self.open.clear();
         self.cards.clear();

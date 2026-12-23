@@ -265,6 +265,7 @@ impl Main {
             at_start: trigger::at_prompt_start(&self.draft.text, open),
             compact: said && alone,
             hide_clear: said,
+            skills_in_slash: self.device().on("showSkillsInSlashMenu"),
             projects: &projects,
             // What another folder's search found is not offered.
             found: if found.0 == thread.cwd { &found.2 } else { &[] },
@@ -371,8 +372,11 @@ impl Main {
             return;
         }
         let (text, caret) = places::apply(&self.draft.text, &now, &pick);
-        self.draft.replace_text(text.clone());
-        self.draft.set_caret(caret);
+        // Only the word changes: the chips beside it stay.
+        let after = text.len() - caret;
+        let end = self.draft.text.len() - after;
+        self.draft.set_selection(now.start, end);
+        self.draft.insert(&text[now.start..caret]);
         let mentions = &mut self.places.mentions;
         mentions.seen = text;
         mentions.open = None;

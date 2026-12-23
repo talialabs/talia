@@ -30,6 +30,11 @@ pub struct State {
 }
 
 impl State {
+    /// The servers that are not shown.
+    pub(super) fn every_parked(&mut self) -> impl Iterator<Item = &mut Main> {
+        self.parked.iter_mut().map(|(_, main)| &mut **main)
+    }
+
     /// The screen of a server that is not shown, for what the list says of it.
     #[must_use]
     pub fn parked(&self, environment_id: &str) -> Option<&Main> {

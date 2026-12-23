@@ -30,6 +30,8 @@ pub struct State {
     problem: Option<String>,
     /// The dialog of a new or edited task, while it is open.
     pub(super) editor: Option<Box<Editor>>,
+    /// Numbers the saves of the dialog, so that an answer finds the dialog that asked.
+    pub(super) saves: u64,
 }
 
 impl Main {

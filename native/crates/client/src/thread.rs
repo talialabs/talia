@@ -1,16 +1,21 @@
 //! One thread: upstream's `state/orchestrationV2Projection.ts`, reduced to what is drawn.
 
+pub mod agent;
+
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use serde::Deserialize;
 use serde_json::Value;
 
+use self::agent::Agent;
 use crate::changes::{self, Checkpoint};
 use crate::forks;
+use crate::forks::lineage;
 use crate::output::arguments;
 use crate::requests::{Approval, Asked, Decision, File, Reply, Waiting, given};
 use crate::time::{Millis, optional};
+use crate::turns::compact;
 use crate::wire::{
     Attempt, ContextUsage, DeltaTarget, HistoryPage, ProviderThread, ProviderTurn, Run,
     RuntimeRequest, Sent, TextDelta, ThreadItem, ThreadSnapshot, TurnItem, VisibleItem,
@@ -119,6 +124,8 @@ pub enum Kind {
         streaming: bool,
     },
     Tool(Tool),
+    /// A subagent the agent started.
+    Agent(Box<Agent>),
     Approval(Approval),
     Question(Asked),
     Todo(Vec<(String, Status)>),
@@ -126,6 +133,15 @@ pub enum Kind {
     Stopped(String),
     Error(String),
     Notice(String),
+    /// The context was compacted, or could not be.
+    Compaction {
+        /// What stands on its line.
+        words: String,
+        /// The provider's reason, when it failed and gave one.
+        failure: Option<String>,
+        /// It is under way: the working line says so, and no line of its own shows yet.
+        running: bool,
+    },
     /// Where a fork was made: the other thread, and whether this one comes from it.
     Fork {
         thread: String,
@@ -160,7 +176,6 @@ pub enum ToolKind {
     Edit,
     Search,
     Web,
-    Agent,
     Other,
 }
 
@@ -307,17 +322,23 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
             None,
             None,
         ),
-        "subagent" => {
-            let subject = item.title.take().or_else(|| item.prompt.take());
-            tool(
-                ToolKind::Agent,
-                "Subagent",
-                subject.unwrap_or_default(),
-                cut(text(&mut item.result)),
-                None,
-                None,
-            )
-        }
+        "subagent" => Some(Kind::Agent(Box::new(Agent {
+            id: text(&mut item.subagent_id),
+            thread: item.child_thread_id.take(),
+            title: agent::title(
+                item.title
+                    .as_deref()
+                    .filter(|one| !one.is_empty())
+                    .unwrap_or("Subagent"),
+            ),
+            result: agent::head(&text(&mut item.result)),
+            progress: agent::head(&text(&mut item.progress)),
+            instance: text(&mut item.provider_instance_id),
+            driver: text(&mut item.driver),
+            model: String::new(),
+            turn: item.provider_turn_id.clone(),
+            state: agent::State::read(&item.status),
+        }))),
         "dynamic_tool" => {
             let name = item.tool_name.take().or_else(|| item.title.take());
             Some(Kind::Tool(Tool {
@@ -368,7 +389,19 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
                 from,
             })
         }
-        "compaction" => Some(Kind::Notice("The context was compacted.".to_owned())),
+        "compaction" => {
+            let summary = item.summary.take().map(|words| words.trim().to_owned());
+            let failed = item.status == "failed";
+            Some(Kind::Compaction {
+                words: compact::words(
+                    &item.status,
+                    item.before_token_count,
+                    item.after_token_count,
+                ),
+                failure: summary.filter(|words| failed && !words.is_empty()),
+                running: compact::is_active(&item.status),
+            })
+        }
         "approval_request" => Some(Kind::Approval(Approval {
             request: text(&mut item.request_id),
             what: text(&mut item.request_kind),
@@ -521,16 +554,19 @@ pub struct Gap(pub String);
 
 pub struct ThreadFold {
     id: String,
+    /// What is here came from the copy on this computer.
+    copied: bool,
     sequence: Option<i64>,
     entries: Vec<Entry>,
     runs: Vec<Run>,
     attempts: Vec<Attempt>,
     agents: Vec<ProviderThread>,
-    /// Whether the agent of a session can be forked from, by session.
-    sessions: HashMap<String, bool>,
+    sessions: Vec<forks::Session>,
+    transfers: Vec<lineage::Transfer>,
     turns: Vec<ProviderTurn>,
     checkpoints: Vec<Checkpoint>,
     requests: HashMap<String, RuntimeRequest>,
+    subagents: HashMap<String, agent::Record>,
     /// The user's messages: their text and how many pictures, by id.
     said: HashMap<String, (String, usize)>,
     cursor: Option<String>,
@@ -543,16 +579,19 @@ impl ThreadFold {
     pub fn new(id: impl Into<String>) -> Self {
         Self {
             id: id.into(),
+            copied: false,
             sequence: None,
             entries: Vec::new(),
             runs: Vec::new(),
             said: HashMap::new(),
             attempts: Vec::new(),
             agents: Vec::new(),
-            sessions: HashMap::new(),
+            sessions: Vec::new(),
+            transfers: Vec::new(),
             turns: Vec::new(),
             checkpoints: Vec::new(),
             requests: HashMap::new(),
+            subagents: HashMap::new(),
             cursor: None,
             older: Older::None,
             problem: None,
@@ -602,6 +641,19 @@ impl ThreadFold {
         self.sequence = None;
     }
 
+    /// After a kept thread was put in: it is shown, and the next subscription asks for all of it.
+    pub(crate) fn set_copied(&mut self) {
+        self.copied = true;
+        self.forget_place();
+    }
+
+    /// Empties a fold that holds the copy, where the server does not send the thread.
+    pub(crate) fn drop_copy(&mut self) {
+        if self.copied {
+            *self = Self::new(std::mem::take(&mut self.id));
+        }
+    }
+
     pub fn set_problem(&mut self, problem: String) {
         self.problem = Some(problem);
     }
@@ -648,6 +700,7 @@ impl ThreadFold {
             has_more_history,
         } = snapshot;
         self.sequence = Some(snapshot_sequence);
+        self.copied = false;
         self.problem = None;
         self.runs = projection.runs;
         self.said.clear();
@@ -656,12 +709,12 @@ impl ThreadFold {
         }
         self.attempts = projection.attempts;
         self.agents = projection.provider_threads;
-        self.sessions.clear();
-        for session in projection.provider_sessions {
-            self.learn(session);
-        }
+        self.sessions = projection.provider_sessions;
+        self.transfers = projection.context_transfers;
         self.turns = projection.provider_turns;
         self.checkpoints = projection.checkpoints;
+        self.subagents.clear();
+        self.note(projection.subagents);
         self.requests = projection
             .runtime_requests
             .into_iter()
@@ -687,7 +740,14 @@ impl ThreadFold {
         self.join();
     }
 
-    /// Puts into each approval and question where its request stands.
+    fn note(&mut self, records: Vec<agent::Record>) {
+        let records = records.into_iter();
+        self.subagents
+            .extend(records.map(|record| (record.id.clone(), record)));
+    }
+
+    /// Puts into each approval and question where its request stands, and into each subagent's
+    /// row what its record says.
     fn join(&mut self) {
         for index in 0..self.entries.len() {
             let Some(item) = &self.entries[index].item else {
@@ -711,6 +771,11 @@ impl ThreadFold {
                         })
                     })
                 }
+                Kind::Agent(agent) => self.subagents.get(&agent.id).and_then(|record| {
+                    let mut new = agent.clone();
+                    new.told(record);
+                    (new != *agent).then_some(Kind::Agent(new))
+                }),
                 _ => None,
             };
             if let (Some(kind), Some(item)) = (kind, &mut self.entries[index].item) {
@@ -774,7 +839,7 @@ impl ThreadFold {
                 let item = read::<TurnItem>(payload)?;
                 let joins = matches!(
                     item.kind.as_str(),
-                    "approval_request" | "user_input_request" | "file_change"
+                    "approval_request" | "user_input_request" | "file_change" | "subagent"
                 );
                 let known = self
                     .entries
@@ -798,6 +863,12 @@ impl ThreadFold {
                 if joins {
                     self.join();
                 }
+                Ok(true)
+            }
+            "subagent.updated" => {
+                let record = read::<agent::Record>(payload)?;
+                self.note(vec![record]);
+                self.join();
                 Ok(true)
             }
             "runtime-request.updated" => {
@@ -833,7 +904,17 @@ impl ThreadFold {
             }
             "provider-session.detached" => {
                 let id = payload["providerSessionId"].as_str().unwrap_or_default();
-                Ok(self.sessions.remove(id).is_some())
+                let known = self.sessions.len();
+                self.sessions.retain(|session| session.id != id);
+                Ok(self.sessions.len() != known)
+            }
+            "context-transfer.created" | "context-transfer.updated" => {
+                let transfer = read::<lineage::Transfer>(payload)?;
+                match self.transfers.iter().position(|old| old.id == transfer.id) {
+                    Some(index) => self.transfers[index] = transfer,
+                    None => self.transfers.push(transfer),
+                }
+                Ok(true)
             }
             "provider-turn.updated" => {
                 let turn = read::<ProviderTurn>(payload)?;
@@ -940,6 +1021,7 @@ impl ThreadFold {
         older.retain(|new| !self.entries.iter().any(|old| old.wire.id == new.wire.id));
         older.append(&mut self.entries);
         self.entries = older;
+        self.note(page.subagents);
         self.cursor = page.next_cursor.filter(|_| page.has_more_history);
         self.older = if self.cursor.is_some() {
             Older::More
@@ -1016,14 +1098,41 @@ impl ThreadFold {
     }
 
     fn learn(&mut self, session: forks::Session) {
-        if let Some(capabilities) = &session.capabilities {
-            self.sessions.insert(session.id, capabilities.can_fork());
+        match self.sessions.iter().position(|old| old.id == session.id) {
+            Some(index) => self.sessions[index] = session,
+            None => self.sessions.push(session),
+        }
+    }
+
+    fn lineage_sessions(&self) -> lineage::Sessions {
+        let at_work = self.runs.iter().rfind(|run| {
+            matches!(
+                run.status.as_str(),
+                "preparing" | "starting" | "running" | "waiting"
+            )
+        });
+        lineage::Sessions {
+            at_work: at_work.and_then(|run| run.provider_thread_id.clone()),
+            agents: { self.agents.iter() }
+                .map(|agent| {
+                    let session = agent.provider_session_id.clone();
+                    (agent.id.clone(), agent.app_thread_id.clone(), session)
+                })
+                .collect(),
+            sessions: { self.sessions.iter() }
+                .map(|session| (session.id.clone(), session.status.clone()))
+                .collect(),
         }
     }
 
     /// Of an answer whose session is not known, the server decides.
     fn origins(&self) -> forks::Origins {
-        let mut origins = forks::Origins::default();
+        let mut origins = forks::Origins {
+            transfers: self.transfers.clone(),
+            merge_run: lineage::merge_run(&self.runs).map(str::to_owned),
+            sessions: self.lineage_sessions(),
+            ..forks::Origins::default()
+        };
         for entry in &self.entries {
             if entry.wire.kind != "assistant_message" {
                 continue;
@@ -1040,7 +1149,9 @@ impl ThreadFold {
                 let agent = self.agents.iter().find(|known| known.id == *agent)?;
                 agent.provider_session_id.as_ref()
             });
-            if session.and_then(|session| self.sessions.get(session)) == Some(&false) {
+            let session = session.and_then(|id| self.sessions.iter().find(|one| one.id == *id));
+            let capabilities = session.and_then(|session| session.capabilities.as_ref());
+            if capabilities.is_some_and(|capabilities| !capabilities.can_fork()) {
                 origins.unforkable.insert(entry.wire.id.clone());
             }
         }

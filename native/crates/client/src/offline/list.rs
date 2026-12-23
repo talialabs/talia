@@ -51,6 +51,8 @@ pub(super) struct Heard {
     pub(super) whole: Option<HashSet<String>>,
     /// The server said that this thread is gone.
     pub(super) removed: Option<String>,
+    /// This thread is in the list, new or changed.
+    pub(super) listed: Option<String>,
 }
 
 #[derive(Default)]
@@ -126,6 +128,7 @@ impl ListCopy {
                     if item.location.as_deref() == Some("archive") {
                         self.threads.remove(&id);
                     } else {
+                        heard.listed = Some(id.clone());
                         self.threads.insert(id, thread.into());
                     }
                     heard.changed = true;

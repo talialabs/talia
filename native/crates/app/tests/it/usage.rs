@@ -5,8 +5,9 @@ use serde_json::json;
 use talia_native::app::pages::Page;
 use talia_native::app::usage::Metric;
 use talia_native::{SIZE, host_with};
+use talia_native_client::usage::pools::REFRESH;
 use talia_native_client::usage::{RATES, SUMMARY, iso};
-use talia_native_client::{Action, Store};
+use talia_native_client::{Action, Event, Store};
 use talia_native_testing::{Home, Server};
 
 use crate::server::{now, until};
@@ -38,6 +39,12 @@ fn the_sidebar_opens_the_page_and_escape_closes_it() {
     settle(&mut runtime);
     assert_eq!(main_of(&runtime).page(), Some(Page::Usage));
     assert_eq!(asked(&runtime, SUMMARY), 1);
+    // It opens on the limits, as the web app's does, and has them read.
+    assert_eq!(main_of(&runtime).usage.metric, Metric::Limits);
+    assert_eq!(asked(&runtime, REFRESH), 1);
+    assert!(runtime.find("usage-days-7").is_none());
+    runtime.click("usage-cost");
+    settle(&mut runtime);
     assert!(runtime.find("usage-loading").is_some());
     runtime.click("close-usage");
     settle(&mut runtime);
@@ -74,6 +81,60 @@ fn figures_periods_and_tables_follow_the_choices() {
     runtime.click("usage-refresh");
     runtime.frame(FRAME);
     assert_eq!(asked(&runtime, RATES), 0);
+}
+
+#[test]
+fn the_limits_are_pooled_and_read_anew_when_asked() {
+    let mut runtime = scene("usage-limits");
+    let spoken = |runtime: &rune::Runtime<talia_native::app::App>, start: &str| {
+        let names = runtime
+            .elements()
+            .into_iter()
+            .filter_map(|one| one.accessible_name);
+        names.into_iter().find(|name| name.starts_with(start))
+    };
+    assert!(runtime.find("usage-pool-claudeAgent").is_some());
+    assert!(runtime.find("usage-pool-codex").is_some());
+    // Two logins of Claude stand side by side, the one that resets first in front.
+    assert_eq!(
+        spoken(&runtime, "Work: 38% left").as_deref(),
+        Some("Work: 38% left, resets in 2h 12m, 44% of the window left")
+    );
+    assert!(spoken(&runtime, "Spare: 92% left").is_some());
+    assert!(spoken(&runtime, "Codex: 77% left").is_some_and(|one| one.ends_with("credit banked")));
+
+    // The first answer is still out: a second read waits for it.
+    assert_eq!(asked(&runtime, REFRESH), 1);
+    runtime.click("usage-refresh");
+    settle(&mut runtime);
+    assert_eq!(asked(&runtime, REFRESH), 1);
+    let number = actions(&runtime).iter().find_map(|action| match action {
+        Action::Call { number, call } if call.method == REFRESH => Some(*number),
+        _ => None,
+    });
+    let answer = Ok(json!({"providers": []}));
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.heard(Event::Answered {
+        number: number.expect("a read"),
+        answer,
+    });
+    runtime.frame(FRAME);
+    runtime.click("usage-refresh");
+    settle(&mut runtime);
+    let fresh: Vec<_> = actions(&runtime)
+        .iter()
+        .filter_map(|action| match action {
+            Action::Call { call, .. } if call.method == REFRESH => Some(call.payload.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        fresh,
+        [
+            json!({"limitsOnly": true, "fresh": false}),
+            json!({"limitsOnly": true, "fresh": true})
+        ]
+    );
 }
 
 #[test]
@@ -151,6 +212,13 @@ fn an_allowed_agents_sessions_are_counted_by_a_real_server() {
         runtime.find("usage-grant").is_some()
     });
     runtime.click("usage-grant");
+    // The limits are read by the same server, and it answers.
+    until(&mut runtime, "the limits read", |runtime| {
+        let main = runtime.state.main();
+        runtime.find("usage-access").is_none()
+            && main.is_some_and(|main| !main.usage.limits_refreshing())
+    });
+    runtime.click("usage-cost");
     until(&mut runtime, "the figures", |runtime| {
         figure(runtime).as_deref() == Some("$7.50")
     });

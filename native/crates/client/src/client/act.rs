@@ -30,12 +30,17 @@ impl Worker {
 
     pub(super) async fn act(&mut self, link: &mut Link, action: Action) -> Result<(), Ended> {
         match action {
+            Action::Keep(done) => {
+                self.keep_now(done);
+                Ok(())
+            }
             Action::Open(thread) => {
                 for request in self.open(thread) {
                     link.interrupt(request).await?;
                 }
-                self.show_kept_thread().await;
+                // Asked for first: reading the copy must not hold the answer back.
                 self.subscribe_thread(link).await?;
+                self.show_kept_thread().await;
                 self.subscribe_vcs(link).await
             }
             Action::Send { thread, message } => {
@@ -163,6 +168,13 @@ impl Worker {
                 bytes,
             } => {
                 self.put(number, path, mime, bytes);
+                Ok(())
+            }
+            action @ (Action::Watch { .. }
+            | Action::Tell { .. }
+            | Action::Unwatch { .. }
+            | Action::Screen { .. }) => {
+                self.watching(action);
                 Ok(())
             }
             Action::Call { number, call } => {

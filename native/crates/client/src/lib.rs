@@ -9,6 +9,7 @@
 //! - [`client`] runs all of that on a thread of its own and publishes the newest [`View`]s.
 
 pub mod access;
+pub mod activity;
 pub mod alerts;
 pub mod appearance;
 pub mod archive;
@@ -49,6 +50,7 @@ pub mod places;
 pub mod preferences;
 pub mod project_setup;
 pub mod providers;
+pub mod quotes;
 pub mod read_aloud;
 pub mod requests;
 pub mod retry;

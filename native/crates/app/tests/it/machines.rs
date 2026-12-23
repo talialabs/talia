@@ -333,7 +333,13 @@ fn a_new_thread_that_was_not_answered_is_not_sent_to_a_new_address() {
     tokio.block_on(server.kill());
     until(&mut runtime, "the server being gone", |runtime| {
         let main = runtime.state.main();
-        main.is_some_and(|main| matches!(main.view.connection, Connection::Waiting { .. }))
+        let waits =
+            main.is_some_and(|main| matches!(main.view.connection, Connection::Waiting { .. }));
+        // The banner that offers it comes once the connection has been away for a moment.
+        if waits && runtime.find("pair-again").is_none() {
+            read();
+        }
+        waits && runtime.find("pair-again").is_some()
     });
 
     // It comes back at another address and is given its place.

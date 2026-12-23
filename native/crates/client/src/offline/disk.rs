@@ -9,6 +9,7 @@ use std::collections::HashSet;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
+use std::time::Duration;
 
 use serde::Serialize;
 use serde_json::value::RawValue;
@@ -20,6 +21,8 @@ pub(super) const VERSION: u32 = 1;
 /// longest unwritten go beyond this many.
 const THREADS: usize = 200;
 const COPY: &str = "copy-";
+/// A file that is still being written after this long is not being written.
+const ABANDONED: Duration = Duration::from_secs(60);
 
 /// Held while a file of a copy is written or removed, so that no write comes after the removal of
 /// its session.
@@ -83,8 +86,9 @@ impl Place {
         self.copy.join("threads")
     }
 
-    /// The file of a thread: by its own name, or behind its parent's when it is one that the list
-    /// leaves out, so that the list alone says which files are of threads that are there.
+    /// The file of a thread: by its own name, or behind the names of those it belongs to when it is
+    /// one that the list leaves out, so that the list alone says which files are of threads that are
+    /// there.
     pub(super) fn thread(&self, id: &str) -> Option<PathBuf> {
         let own = digest(id);
         let plain = self.threads().join(format!("{own}.json"));
@@ -95,13 +99,10 @@ impl Place {
         { files(&self.threads()) }.find(|file| name(file).ends_with(&tail))
     }
 
-    fn new_thread(&self, id: &str, parent: Option<&str>) -> PathBuf {
-        let own = digest(id);
-        let name = match parent {
-            Some(parent) => format!("{}-{own}.json", digest(parent)),
-            None => format!("{own}.json"),
-        };
-        self.threads().join(name)
+    fn new_thread(&self, id: &str, of: &[String]) -> PathBuf {
+        let names = { of.iter().map(|id| digest(id)) }.chain([digest(id)]);
+        let name = names.collect::<Vec<_>>().join("-");
+        self.threads().join(format!("{name}.json"))
     }
 
     /// Whether the session this copy is of is still there.
@@ -123,6 +124,18 @@ impl Place {
         Ok(())
     }
 
+    /// Before the first write: the folders, and nothing of earlier sign-ins. A copy whose folder
+    /// is gone later, because another sign-in took its place or its server was removed, is not made
+    /// again.
+    pub(super) fn prepare(&self) {
+        let _held = DISK.lock().unwrap_or_else(PoisonError::into_inner);
+        // A folder that cannot be made keeps nothing, which is all there is to lose.
+        if self.is_saved() {
+            let _ = self.make_folders();
+        }
+        self.drop_others();
+    }
+
     /// What earlier sign-ins left of this server, and what a write that was cut off left.
     fn drop_others(&self) {
         for folder in files(&self.server) {
@@ -132,7 +145,8 @@ impl Place {
         }
         for folder in [self.copy.clone(), self.threads()] {
             for file in files(&folder) {
-                if name(&file).contains(".new-") {
+                // A young one may be another app's, which is writing it now.
+                if name(&file).contains(".new-") && age(&file).is_some_and(|age| age >= ABANDONED) {
                     let _ = std::fs::remove_file(file);
                 }
             }
@@ -175,6 +189,11 @@ fn name(path: &Path) -> String {
     path.file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default()
+}
+
+/// How long ago the file was written.
+fn age(file: &Path) -> Option<Duration> {
+    file.metadata().ok()?.modified().ok()?.elapsed().ok()
 }
 
 fn files(folder: &Path) -> impl Iterator<Item = PathBuf> + use<> {
@@ -224,7 +243,8 @@ pub(super) enum Job {
     },
     Thread {
         id: String,
-        parent: Option<String>,
+        /// The listed threads that it belongs to, when it is not listed itself.
+        of: Vec<String>,
         /// The snapshot and the events after it, as the stream brought them.
         items: Vec<Arc<RawValue>>,
     },
@@ -232,6 +252,8 @@ pub(super) enum Job {
     Remove { id: String },
     /// A whole list arrived: only these threads are still there.
     Prune { keep: HashSet<String> },
+    /// Told once every job before this one is done.
+    Written(mpsc::Sender<()>),
 }
 
 // These pass on what the server wrote, unchanged, which is as `JSON.stringify` wrote it.
@@ -257,8 +279,13 @@ struct ThreadFile<'a> {
 }
 
 pub(super) fn perform(place: &Place, job: Job) -> io::Result<()> {
+    if let Job::Written(done) = job {
+        // Nobody waits any more.
+        let _ = done.send(());
+        return Ok(());
+    }
     let _held = DISK.lock().unwrap_or_else(PoisonError::into_inner);
-    if !place.is_saved() {
+    if !place.is_saved() || !place.copy.is_dir() {
         return Ok(());
     }
     match job {
@@ -267,7 +294,6 @@ pub(super) fn perform(place: &Place, job: Job) -> io::Result<()> {
             projects,
             threads,
         } => {
-            place.make_folders()?;
             let file = ListFile {
                 version: VERSION,
                 list: ListBody {
@@ -278,9 +304,8 @@ pub(super) fn perform(place: &Place, job: Job) -> io::Result<()> {
             };
             replace(&place.list(), &serde_json::to_vec(&file)?)
         }
-        Job::Thread { id, parent, items } => {
-            place.make_folders()?;
-            let file = place.new_thread(&id, parent.as_deref());
+        Job::Thread { id, of, items } => {
+            let file = place.new_thread(&id, &of);
             // Under its other name, if the thread had one.
             if let Some(old) = place.thread(&id).filter(|old| *old != file) {
                 let _ = std::fs::remove_file(old);
@@ -311,6 +336,8 @@ pub(super) fn perform(place: &Place, job: Job) -> io::Result<()> {
             }
             Ok(())
         }
+        // Answered above.
+        Job::Written(_) => Ok(()),
     }
 }
 
@@ -341,10 +368,7 @@ impl Writer {
         let _ = std::thread::Builder::new()
             .name("talia-offline".to_owned())
             .spawn(move || {
-                {
-                    let _held = DISK.lock().unwrap_or_else(PoisonError::into_inner);
-                    place.drop_others();
-                }
+                place.prepare();
                 for job in inbox {
                     // A copy that cannot be written is one start older.
                     let _ = perform(&place, job);

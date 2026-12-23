@@ -136,6 +136,8 @@ pub(crate) struct WaitRow {
     pub(crate) deadline: Option<String>,
     /// What it was woken with, once something did.
     pub(crate) woke_json: Option<String>,
+    /// What the engine looks at to end it.
+    pub(crate) watch_json: Option<String>,
 }
 
 impl FromRow for WaitRow {
@@ -145,13 +147,14 @@ impl FromRow for WaitRow {
             request_json: row.get("request_json")?,
             deadline: row.get("deadline")?,
             woke_json: row.get("woke_json")?,
+            watch_json: row.get("watch_json")?,
         })
     }
 }
 
 pub(crate) fn wait(conn: &Connection, run_id: &str, name: &str) -> Result<Option<WaitRow>> {
     conn.first(
-        "SELECT token, request_json, deadline, woke_json FROM workflow_waits \
+        "SELECT token, request_json, deadline, woke_json, watch_json FROM workflow_waits \
          WHERE run_id = ?1 AND name = ?2",
         [run_id, name],
     )
@@ -196,6 +199,71 @@ pub(crate) fn orphans(conn: &Connection) -> Result<Vec<String>> {
         [],
     )?;
     Ok(found.into_iter().map(|one| one.0).collect())
+}
+
+/// The waits of runs under way that the engine itself has to end.
+pub(crate) fn watched(conn: &Connection) -> Result<Vec<(String, String)>> {
+    let found: Vec<Pair> = conn.all(
+        "SELECT w.run_id, w.name FROM workflow_waits w
+         JOIN workflow_runs r ON r.run_id = w.run_id
+         WHERE w.watch_json IS NOT NULL AND w.signalled_at IS NULL AND r.ended_at IS NULL",
+        [],
+    )?;
+    Ok(found.into_iter().map(|pair| (pair.0, pair.1)).collect())
+}
+
+/// The agent steps of a run that are still running: the step, its thread and
+/// its turn.
+pub(crate) fn running_threads(
+    conn: &Connection,
+    run_id: &str,
+) -> Result<Vec<(String, String, Option<String>)>> {
+    let found: Vec<Turn> = conn.all(
+        "SELECT name, thread_id, turn_id FROM workflow_steps
+         WHERE run_id = ?1 AND status = 'running' AND thread_id IS NOT NULL",
+        params![run_id],
+    )?;
+    Ok(found
+        .into_iter()
+        .map(|turn| (turn.0, turn.1, turn.2))
+        .collect())
+}
+
+/// Cancelled runs with a step still running, other than the cleanup `except`.
+pub(crate) fn cancels_cut_short(conn: &Connection, except: &str) -> Result<Vec<String>> {
+    let found: Vec<One> = conn.all(
+        "SELECT r.run_id FROM (
+           SELECT DISTINCT run_id FROM workflow_steps WHERE status = 'running' AND name != ?1
+         ) s
+         CROSS JOIN workflow_runs r ON r.run_id = s.run_id
+         WHERE r.status = 'cancelled'",
+        params![except],
+    )?;
+    Ok(found.into_iter().map(|one| one.0).collect())
+}
+
+struct Turn(String, String, Option<String>);
+
+impl FromRow for Turn {
+    fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self(row.get(0)?, row.get(1)?, row.get(2)?))
+    }
+}
+
+/// Whether a cancelled run's cleanup may begin: its agents were once asked to
+/// stop, or none is running (`cancelStopReady`).
+pub(crate) fn cancel_stop_ready(conn: &Connection, run_id: &str) -> Result<bool> {
+    let found: Option<One> = conn.first(
+        "SELECT ?1 WHERE EXISTS (
+           SELECT 1 FROM workflow_marks
+           WHERE run_id = ?1 AND name = 'engine/cancel-stop-pass'
+         ) OR NOT EXISTS (
+           SELECT 1 FROM workflow_steps
+           WHERE run_id = ?1 AND kind = 'agent' AND status = 'running'
+         )",
+        [run_id],
+    )?;
+    Ok(found.is_some())
 }
 
 /// What a step's `runs` asks for.
