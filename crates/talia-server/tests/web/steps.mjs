@@ -829,6 +829,36 @@ async function settings(walk) {
   await closeSettings(walk);
 }
 
+/**
+ * The Usage page asks which agents it may read, and then adds up what their
+ * transcripts hold. The transcript is made up: the scripted agent writes none.
+ */
+async function usagePage(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  const folder = join(sandbox.home, ".claude", "projects", "usage-walk");
+  mkdirSync(folder, { recursive: true });
+  const line = {
+    type: "assistant",
+    timestamp: new Date().toISOString(),
+    sessionId: "usage-walk",
+    requestId: "usage-walk",
+    message: { id: "usage-walk", model: "claude-usage-walk", usage: { input_tokens: 4_000_000, output_tokens: 1_000 } },
+  };
+  writeFileSync(join(folder, "a.jsonl"), `${JSON.stringify(line)}\n`);
+  await home(walk);
+  await page.getByRole("button", { name: "Usage", exact: true }).click();
+  await page.getByRole("heading", { name: "Show agent usage?" }).waitFor();
+  await shoot("usage-asked");
+  await page.getByRole("button", { name: "Allow", exact: true }).click();
+  // The page opens on the limits; the transcripts are under the tokens.
+  await page.getByRole("button", { name: "Tokens", exact: true }).click();
+  await page.getByText(/claude-usage-walk/i).first().waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("usage");
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await composer(page).waitFor();
+}
+
 /** One thread answers while another one works, and each keeps its own. */
 async function twoThreads(walk) {
   const { page, settle, shoot } = walk;
@@ -984,7 +1014,7 @@ async function retriedWorktree(walk) {
 /**
  * A message is taken back, once with what the agent did to a file and once
  * without it, and the thread goes on from there. The app offers the first only
- * to a thread with a worktree of its own.
+ * to a thread with a worktree of its own, and makes that again if it is missing.
  */
 async function undo(walk) {
   const { page, settle } = walk;
@@ -1014,9 +1044,32 @@ async function undo(walk) {
   assert.equal(readFileSync(readme, "utf8"), "my own words\n", "and so does the other");
   assert.deepEqual(await conversation(page), before, "the conversation is as it was, again");
 
+  // What this turn leaves is what the undos below bring back.
+  writeFileSync(file, "of the turn before\n");
   await send(page, "PARITY TOOL after the undo");
   await approveIfAsked(page, "The command ran.");
   await settle();
+
+  const ignored = join(folder, "ignored.local");
+  appendFileSync(join(walk.sandbox.project, ".git/info/exclude"), "ignored.local\n");
+  const backAgain = async (picture) => {
+    await takeBack(walk, "Revert files too", picture);
+    assert.ok(existsSync(join(folder, ".git")), "the worktree is a checkout again");
+    assert.equal(readFileSync(file, "utf8"), "of the turn before\n", "with the file of the turn before");
+    assert.equal(readFileSync(readme, "utf8"), "my own words\n", "and with the edit of that time");
+    const aside = readdirSync(dirname(folder)).filter((name) => name.includes("replaced-"));
+    assert.deepEqual(aside, [], "nothing is left set aside");
+  };
+  await write();
+  rmSync(folder, { recursive: true });
+  await backAgain("undone-without-worktree");
+
+  // As a removal leaves it that could not delete everything.
+  await write();
+  writeFileSync(ignored, "mine\n");
+  rmSync(join(folder, ".git"));
+  await backAgain("undone-without-checkout");
+  assert.equal(readFileSync(ignored, "utf8"), "mine\n", "the ignored file is still there");
   await remember(walk, "undo");
 }
 
@@ -6345,6 +6398,7 @@ const STEPS = [
   { name: "a queued message", run: queue, needs: ["add a project"] },
   { name: "a small window", run: smallWindow, needs: ["a tool, a stop and an answer"], small: "only" },
   { name: "a setting kept", run: settings, needs: ["add a project"] },
+  { name: "the usage page", run: usagePage, needs: ["add a project"] },
   { name: "undo, with and without files", run: undo, needs: ["add a project"] },
   { name: "a new worktree", run: worktree, needs: ["add a project"] },
   { name: "a worktree retried", run: retriedWorktree, needs: ["add a project"] },
