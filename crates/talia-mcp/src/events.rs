@@ -21,10 +21,10 @@ use tokio_util::sync::CancellationToken;
 
 use crate::caller::Caller;
 use crate::rpc::{self, RpcFailure};
+use crate::webhooks::{Subscribe, Webhooks};
 
 const NOT_FOUND: i32 = -32023;
 const FORBIDDEN: i32 = -32024;
-const UNSUPPORTED: i32 = -32026;
 
 /// The types, in upstream's order.
 const SENT: [&str; 12] = [
@@ -58,8 +58,7 @@ struct Type {
 }
 
 /// The descriptions are upstream's, from `data/events.json`, which
-/// `tests/upstream/record.sh` writes. No webhooks are sent yet, so no type
-/// offers that delivery.
+/// `tests/upstream/record.sh` writes.
 static TYPES: LazyLock<Vec<Type>> = LazyLock::new(|| {
     let listed = talia_json::parse(include_str!("../data/events.json"));
     let listed = listed.ok().and_then(|listed| match listed {
@@ -67,14 +66,11 @@ static TYPES: LazyLock<Vec<Type>> = LazyLock::new(|| {
         _ => None,
     });
     let mut types = Vec::new();
-    for mut described in listed.unwrap_or_default() {
+    for described in listed.unwrap_or_default() {
         let name = described["name"].as_str().unwrap_or_default();
         let Some(name) = SENT.into_iter().find(|sent| *sent == name) else {
             continue;
         };
-        if let Some(delivery) = described["delivery"].as_array_mut() {
-            delivery.retain(|mode| mode != "webhook");
-        }
         types.push(Type {
             name,
             json: talia_json::stringify(&described),
@@ -231,7 +227,7 @@ fn event_id(milestone: &Milestone) -> String {
     format!("evt_{}", &hash[..22])
 }
 
-fn occurrence(name: &str, positioned: &Positioned) -> Map<String, Value> {
+pub(crate) fn occurrence(name: &str, positioned: &Positioned) -> Map<String, Value> {
     let event = positioned.event.as_ref();
     let mut occurrence = Map::new();
     occurrence.insert("eventId".to_owned(), event_id(event).into());
@@ -264,17 +260,85 @@ pub(crate) fn poll(
     ))
 }
 
-/// `events/subscribe` and `events/unsubscribe`: webhooks are not sent yet.
-pub(crate) fn webhook(hub: Option<&Arc<Hub>>, caller: &Caller, params: &Value) -> RpcFailure {
-    let named = Wanted::read(params).and_then(|wanted| named(hub, caller, wanted.name));
-    match named {
-        Err(refused) => refused,
-        Ok(_) => RpcFailure::new(
-            UNSUPPORTED,
-            "Delivery mode 'webhook' is not supported for this event",
-        )
-        .with_data(json!({ "feature": "deliveryMode", "value": "webhook" })),
+/// The `delivery` of a webhook request, and the rest its schema reads.
+fn delivery(params: &Value) -> Result<&Map<String, Value>, RpcFailure> {
+    params["delivery"]
+        .as_object()
+        .ok_or_else(RpcFailure::invalid_params)
+}
+
+/// The sign-in a webhook subscription belongs to.
+fn principal(caller: &Caller) -> Result<&str, RpcFailure> {
+    let outside = caller.outside().map(|client| client.session_id.as_str());
+    outside.ok_or_else(|| {
+        let why = "Webhook delivery needs an outside client's sign-in";
+        RpcFailure::new(FORBIDDEN, why)
+    })
+}
+
+/// The members of an `events/subscribe` result after the ones every result
+/// has.
+pub(crate) async fn subscribe(
+    hub: Option<&Arc<Hub>>,
+    webhooks: &Arc<Webhooks>,
+    caller: &Caller,
+    params: &Value,
+    clock: &Arc<dyn Clock>,
+    revoked: BoxFuture<'static, ()>,
+) -> Result<String, RpcFailure> {
+    let ttl = match params.get("ttlMs") {
+        None => None,
+        Some(Value::Null) => Some(None),
+        Some(_) => Some(count(params, "ttlMs", 0)?),
+    };
+    let delivery = delivery(params)?;
+    let wanted = Wanted::read(params)?;
+    let (hub, kind) = named(hub, caller, wanted.name)?;
+    let ask = Subscribe {
+        principal: principal(caller)?,
+        name: kind,
+        arguments: wanted.arguments.cloned().unwrap_or_default().into(),
+        delivery,
+        ttl,
+        cursor: wanted.cursor.clone(),
+        revoked,
+    };
+    let granted = webhooks
+        .subscribe(ask, || wanted.from(kind), hub, clock)
+        .await?;
+    let json = |value: String| talia_json::stringify(&value.into());
+    let mut result = format!(
+        r#""id":{},"refreshBefore":{},"cursor":{},"truncated":{}"#,
+        json(granted.id),
+        json(granted.refresh_before),
+        json(granted.cursor),
+        granted.truncated,
+    );
+    if let Some(status) = granted.status {
+        result.push_str(r#","deliveryStatus":"#);
+        result.push_str(&talia_json::stringify(&status));
     }
+    Ok(result)
+}
+
+/// `events/unsubscribe`: its result has nothing of its own.
+pub(crate) fn unsubscribe(
+    hub: Option<&Arc<Hub>>,
+    webhooks: &Webhooks,
+    caller: &Caller,
+    params: &Value,
+) -> Result<(), RpcFailure> {
+    let delivery = delivery(params)?;
+    let name = params["name"]
+        .as_str()
+        .ok_or_else(RpcFailure::invalid_params)?;
+    let arguments = match params.get("arguments") {
+        None => json!({}),
+        Some(arguments @ Value::Object(_)) => arguments.clone(),
+        Some(_) => return Err(RpcFailure::invalid_params()),
+    };
+    let (_, kind) = named(hub, caller, name)?;
+    webhooks.unsubscribe(principal(caller)?, kind, &arguments, delivery)
 }
 
 /// What a stream needs besides the request.
