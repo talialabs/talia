@@ -41,8 +41,10 @@ goes on that the other server still does. For users: `docs/running.md`.
   the new state is in place; it leaves no file and goes with the process. `place::put` refuses a new state
   folder without a database.
 - **Target**: empty, or `--replace`, which keeps the old state folder as `userdata.backup-<time>`. A server that
-  runs on it is refused, and none can start on it: the import holds its owner lock until the end. A failed import
-  leaves the target as it was. Old and new change places in one step (`RENAME_EXCHANGE`), so an import that is killed
+  runs on it is refused, and none can start on it: the import holds its owner lock until the end. A refused or failed
+  import leaves the target as it was: the folders that this run made for it go again while they are empty
+  (`remove_dir`, never a recursive delete), and one that was there stays (`tests/it/refused.rs`). A run that is
+  killed cleans up nothing. Old and new change places in one step (`RENAME_EXCHANGE`), so an import that is killed
   leaves one of them there; only on a file system that cannot do that are there two steps, and between them
   no `userdata`. Only `userdata` is replaced:
   talia's own worktrees stay below its home.
