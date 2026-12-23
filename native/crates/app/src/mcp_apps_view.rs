@@ -317,7 +317,8 @@ fn text_button(
     label: &str,
     press: impl Fn(&mut App, &mut Tx) + 'static,
 ) -> El {
-    row().child(
+    // The two ways to connect have other lines before it.
+    row().key(format!("{key}-row")).child(
         Button::new(label)
             .variant(ButtonVariant::Ghost)
             .on_press(press)

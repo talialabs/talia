@@ -205,6 +205,121 @@ fn a_typed_variable_is_masked_sent_once_and_never_shown() {
     assert_eq!(words_of(&runtime, Scope::Detail, Text::RowName(id)), "PASS");
 }
 
+/// Picks an entry of the select that is open.
+fn pick(runtime: &mut Runtime<App>, select: &str, words: &str) {
+    press(runtime, &format!("{select}-trigger"));
+    let found = runtime
+        .elements()
+        .into_iter()
+        .find(|one| one.role == "option" && one.accessible_name.as_deref() == Some(words));
+    let path = found.unwrap_or_else(|| panic!("no option {words}")).path;
+    runtime.click(&path);
+    settle(runtime);
+}
+
+fn name_of(runtime: &Runtime<App>, key: &str) -> String {
+    let tail = format!("/{key}");
+    let found = runtime.elements().into_iter();
+    let mut found = found.filter(|one| one.path.ends_with(&tail));
+    let found = found.next().unwrap_or_else(|| panic!("no {key}"));
+    found.accessible_name.unwrap_or_default()
+}
+
+/// The server takes the change: its settings are those that were sent.
+fn take(runtime: &mut Runtime<App>, instance: &str) {
+    let (number, payload) = asked(runtime);
+    let mut settings = as_it_is(runtime);
+    settings["providerInstances"][instance] =
+        payload["providerInstanceMutation"]["instance"].clone();
+    answer(runtime, number, Ok(settings));
+}
+
+#[test]
+fn a_variable_is_read_from_a_secret_provider_checked_and_typed_again() {
+    let mut runtime = tall("providers-sources");
+    let id = row_id(&runtime, "ANTHROPIC_API_KEY");
+    let row = format!("provider-var-{id}");
+    let source = format!("provider-var-source-{id}");
+    let path = format!("{row}-reference");
+    type_in(&mut runtime, &format!("provider-var-value-{id}"), TYPED);
+    let before = actions(&runtime).len();
+    pick(&mut runtime, &source, "Team vault");
+    // Picking sends nothing, and what was typed is not kept behind the other field.
+    assert_eq!(words_of(&runtime, Scope::Detail, Text::RowValue(id)), "");
+    assert!(runtime.find(&format!("{row}-check")).is_none());
+
+    type_in(&mut runtime, &path, "op://Lighthouse");
+    return_key(&mut runtime);
+    assert!(runtime.find(&format!("{row}-wrong")).is_some());
+    assert_eq!(actions(&runtime).len(), before);
+
+    type_in(&mut runtime, &path, " op://Lighthouse/Anthropic/key");
+    return_key(&mut runtime);
+    assert!(runtime.find(&format!("{row}-wrong")).is_none());
+    let (_, payload) = asked(&runtime);
+    assert_eq!(
+        saved_variables(&payload)[1],
+        json!({"name": "ANTHROPIC_API_KEY", "value": "", "sensitive": true,
+            "secret": {"provider": "team", "reference": "op://Lighthouse/Anthropic/key"}})
+    );
+    take(&mut runtime, "claude_work");
+
+    let check = format!("{row}-check");
+    let checked = "Check Environment variable value 2";
+    assert_eq!(name_of(&runtime, &check), checked);
+    press(&mut runtime, &check);
+    let number = match actions(&runtime).last() {
+        Some(Action::Call { number, call }) => {
+            assert_eq!(call.method, "server.checkSecretSource");
+            assert_eq!(
+                call.payload,
+                json!({"source": {"provider": "team",
+                    "reference": "op://Lighthouse/Anthropic/key"}})
+            );
+            *number
+        }
+        other => panic!("nothing was checked: {other:?}"),
+    };
+    let failed = json!({"_tag": "Failed", "detail": "No such item."});
+    answer(&mut runtime, number, Ok(failed));
+    assert_eq!(
+        name_of(&runtime, &check),
+        format!("{checked} failed: No such item.")
+    );
+
+    pick(&mut runtime, &source, "Value");
+    let (_, payload) = asked(&runtime);
+    assert_eq!(
+        saved_variables(&payload)[1],
+        json!({"name": "ANTHROPIC_API_KEY", "value": "", "sensitive": true})
+    );
+    assert!(runtime.find(&path).is_none());
+}
+
+#[test]
+fn a_key_a_driver_asks_for_is_read_from_a_provider_and_taken_away() {
+    let mut runtime = tall("providers-field-source");
+    let path = "provider-env-CURSOR_API_KEY-reference";
+    let shown = words_of(&runtime, Scope::Detail, Text::EnvRef(0));
+    assert_eq!(shown, "op://Lighthouse/Grok/key");
+    type_in(&mut runtime, path, "op://Lighthouse/Grok/other");
+    return_key(&mut runtime);
+    let (_, payload) = asked(&runtime);
+    assert_eq!(
+        saved_variables(&payload),
+        &json!([{"name": "CURSOR_API_KEY", "value": "", "sensitive": true,
+            "secret": {"provider": "team", "reference": "op://Lighthouse/Grok/other"}}])
+    );
+    take(&mut runtime, "cursor_work");
+
+    pick(&mut runtime, "provider-env-source-CURSOR_API_KEY", "Value");
+    let (_, payload) = asked(&runtime);
+    assert_eq!(saved_variables(&payload), &Value::Null);
+    take(&mut runtime, "cursor_work");
+    assert!(runtime.find(path).is_none());
+    assert!(runtime.find("provider-env-CURSOR_API_KEY").is_some());
+}
+
 #[test]
 fn taking_the_mask_off_does_not_show_what_was_typed() {
     let mut runtime = tall("providers-second");

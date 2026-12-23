@@ -49,6 +49,7 @@ url.workspace = true
 security-framework.workspace = true
 
 [dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
 talia-native-client = { path = ".", features = ["testing"] }
 rcgen.workspace = true
 talia-native-testing = { path = "../testing" }

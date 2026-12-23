@@ -2,10 +2,12 @@
 
 mod lineage;
 mod side;
+mod subagents;
 
 pub use lineage::section as lineage;
 pub use side::beside as beside_pane;
 pub use side::{actions as side_actions, pane as side_pane, section as side_chats};
+pub use subagents::panel as subagents;
 
 use rune::{El, icon, row, text};
 

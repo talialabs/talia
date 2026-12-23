@@ -179,6 +179,57 @@ fn another_thread_is_added_from_the_at_list_the_rows_menu_and_by_a_drag() {
     assert_eq!(threads, ["t4", "t3", "t5"]);
 }
 
+/// The row of `thread` carried to a point and let go there; whether a line showed a place.
+fn carry(runtime: &mut Runtime<App>, thread: &str, to: (f32, f32)) -> bool {
+    let [x, y, w, h] = row_of(runtime, thread);
+    runtime.pointer_down(x + w / 2.0, y + h / 2.0);
+    runtime.pointer_move(x + w / 2.0 + 20.0, y + h / 2.0);
+    runtime.frame(crate::FRAME);
+    runtime.pointer_move(to.0, to.1);
+    settle(runtime);
+    let line = runtime.find("drop-line").is_some();
+    runtime.pointer_up(to.0, to.1);
+    settle(runtime);
+    line
+}
+
+#[test]
+fn a_dragged_row_moves_over_the_list_and_is_added_over_the_message_field() {
+    let mut runtime = scene("tools");
+    let into = runtime.elements();
+    let into = into
+        .iter()
+        .find(|one| one.key.as_deref() == Some("composer"));
+    let [left, top, wide, high] = into.expect("the message field").rect;
+    let field = (left + wide / 2.0, top + high / 2.0);
+    let at = |runtime: &Runtime<App>, thread| row_of(runtime, thread)[1];
+    let was = (at(&runtime, "t3"), at(&runtime, "t5"));
+
+    assert!(!carry(&mut runtime, "t5", field), "a line off the list");
+    assert!(
+        main_of(&runtime)
+            .draft_words()
+            .contains("/thread/thread_t5)")
+    );
+    assert_eq!((at(&runtime, "t3"), at(&runtime, "t5")), was);
+
+    // A settled thread cannot be arranged, and is added all the same.
+    runtime.click("Settled");
+    settle(&mut runtime);
+    assert!(!carry(&mut runtime, "t6", field));
+    assert!(
+        main_of(&runtime)
+            .draft_words()
+            .contains("/thread/thread_t6)")
+    );
+
+    let words = main_of(&runtime).draft_words();
+    let [x, y, w, _] = row_of(&runtime, "t3");
+    assert!(carry(&mut runtime, "t5", (x + w / 2.0, y + 8.0)), "no line");
+    assert!(at(&runtime, "t5") < at(&runtime, "t3"));
+    assert_eq!(main_of(&runtime).draft_words(), words);
+}
+
 #[test]
 fn escape_closes_the_list_until_another_one_is_begun() {
     let mut runtime = scene("tools");
@@ -804,6 +855,27 @@ fn a_project_is_renamed_from_the_sidebars_menu() {
 }
 
 #[test]
+fn a_refused_rename_of_a_project_can_be_tried_again() {
+    let mut runtime = project_dialog();
+    type_in(&mut runtime, " tower");
+    press(&mut runtime, Key::Enter);
+    let (number, _) = asked(&runtime, "projects.mutate").pop().expect("a command");
+    let refused = Refusal {
+        tag: String::new(),
+        text: "The server is busy.".to_owned(),
+    };
+    reply(&mut runtime, number, Err(refused));
+    assert_eq!(
+        toasted(&runtime),
+        toast("Failed to rename project", "The server is busy.")
+    );
+    press(&mut runtime, Key::Enter);
+    let sent = asked(&runtime, "projects.mutate");
+    assert_eq!(sent.len(), 2);
+    assert_eq!(sent[1].1["title"], "Lighthouse tower");
+}
+
+#[test]
 fn a_project_is_removed_only_once_the_question_is_answered() {
     let mut runtime = project_dialog();
     runtime.click("remove-project");
@@ -1221,4 +1293,18 @@ fn a_real_server_says_why_a_clone_failed() {
     });
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+#[test]
+fn the_folder_to_add_is_sent_with_the_keys_of_this_machine() {
+    let mut runtime = adding("source-folder");
+    folders(&mut runtime, "~/", &["notes", "work"]);
+    press(&mut runtime, Key::Down);
+    let keys = if cfg!(target_os = "macos") {
+        "⌘ ↵"
+    } else {
+        "Ctrl ↵"
+    };
+    let elements = runtime.elements();
+    assert!(elements.iter().any(|one| one.text.as_deref() == Some(keys)));
 }

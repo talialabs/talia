@@ -111,10 +111,17 @@ pub struct Record {
     pub driver: String,
     pub native_task_ref: Option<Value>,
     pub workflow: Option<Value>,
+    pub title: Option<String>,
+    pub prompt: Option<String>,
+    pub started_at: Option<String>,
+    pub completed_at: Option<String>,
+    pub updated_at: Option<String>,
+    pub parent_node_id: Option<String>,
+    pub parked: Option<bool>,
 }
 
 impl Record {
-    fn stop(&self) -> Option<Stop> {
+    pub(crate) fn stop(&self) -> Option<Stop> {
         let own = self.origin == "app_owned" && self.child_thread_id.is_some();
         let task = self.native_task_ref.as_ref();
         let known = task.is_some_and(|task| {
