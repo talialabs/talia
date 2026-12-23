@@ -7,10 +7,10 @@ use std::time::Duration;
 
 use rune::TextEdit;
 use serde_json::{Value, json};
-use talia_native_client::settings;
 use talia_native_client::upkeep::background::Interval;
-use talia_native_client::upkeep::{self, Age, Flag, Keep, Naming, Report, Rules};
+use talia_native_client::upkeep::{self, Age, Flag, Keep, Mode, Naming, Report, Rules};
 use talia_native_client::{Call, Follow, NOT_REACHED, News, Refusal};
+use talia_native_client::{preferences, settings};
 
 use super::Main;
 use super::notices::Notice;
@@ -168,18 +168,107 @@ impl Main {
         label.as_str().unwrap_or("this machine")
     }
 
-    /// The server's settings as they will be once it has taken what is on its way.
+    /// The server's settings as they will be once it has taken what is on its way: what a run goes
+    /// by.
     #[must_use]
-    pub fn upkeep_settings(&self) -> Cow<'_, Value> {
-        let saved = self.server_config().settings();
+    pub fn machine_settings(&self) -> Cow<'_, Value> {
+        let held = self.held_settings();
         if self.upkeep.sent.is_empty() {
-            return Cow::Borrowed(saved);
+            return held;
         }
-        let mut settings = saved.clone();
+        let mut settings = held.into_owned();
         for (_, payload) in &self.upkeep.sent {
             apply(&mut settings, &payload["patch"]);
         }
         Cow::Owned(settings)
+    }
+
+    /// The settings as they hold for what the page is about: all projects, or one.
+    #[must_use]
+    pub fn upkeep_settings(&self) -> Cow<'_, Value> {
+        let all = self.machine_settings();
+        match self.settings_scope() {
+            Some(project) => Cow::Owned(preferences::effective(&all, Some(project))),
+            None => all,
+        }
+    }
+
+    /// What the project the page is about says of the cleanup; none when the page is about all.
+    #[must_use]
+    pub fn cleanup_mode(&self) -> Option<Mode> {
+        let project = self.settings_scope()?;
+        Some(Mode::of(&self.machine_settings(), project))
+    }
+
+    pub fn set_cleanup_mode(&mut self, mode: Mode) {
+        if self.cleanup_mode().is_none_or(|now| now == mode) {
+            return;
+        }
+        match mode {
+            Mode::Inherit => self.inherit("worktreeCleanup"),
+            Mode::Off => self.change_scoped("worktreeCleanup", json!({"mode": "off"})),
+            Mode::Custom => {
+                let rules = upkeep::worktree_policy(&self.upkeep_settings());
+                let own = json!({"mode": "custom", "rules": rules});
+                self.change_scoped("worktreeCleanup", own);
+            }
+        }
+    }
+
+    /// Saves a setting for what the page is about.
+    fn save_key(&mut self, key: &str, value: Value) {
+        if self.settings_scope().is_some() && preferences::scoped(key) {
+            self.change_scoped(key, value);
+        } else {
+            self.save_upkeep(settings::patch(key, value));
+        }
+    }
+
+    /// Saves a rule of the cleanup for what the page is about.
+    fn save_rule(&mut self, key: &str, value: Value) {
+        let policy = upkeep::rule_of_worktrees(key)
+            && (self.settings_scope().is_some()
+                || !self.machine_settings()["worktreeCleanup"].is_null());
+        if !policy {
+            self.save_upkeep(upkeep::storage(key, value));
+            return;
+        }
+        let mut rules = upkeep::worktree_policy(&self.upkeep_settings());
+        rules.insert(key.to_owned(), value.clone());
+        let own = json!({"mode": "custom", "rules": rules});
+        if self.settings_scope().is_some() {
+            self.change_scoped("worktreeCleanup", own);
+        } else {
+            // A policy of the machine goes over its stored rules: both are written, as the web
+            // app does.
+            let mut payload = upkeep::storage(key, value);
+            payload["patch"]["worktreeCleanup"] = own;
+            self.save_upkeep(payload);
+        }
+    }
+
+    /// The page is about another project: nothing typed or asked goes over to it.
+    pub(super) fn upkeep_scope_changed(&mut self) {
+        for draft in &mut self.upkeep.drafts {
+            draft.typed = false;
+        }
+        self.upkeep.custom.clear();
+        self.upkeep.asking = None;
+        self.fill_upkeep();
+    }
+
+    /// Saves every field that holds something typed.
+    pub(super) fn commit_upkeep(&mut self) {
+        for field in Field::ALL {
+            self.upkeep_commit(field);
+        }
+    }
+
+    /// Takes every question of these pages down: the window is to show another machine.
+    pub(super) fn drop_upkeep_questions(&mut self) {
+        self.upkeep.asking = None;
+        self.keep_database();
+        self.send_no_signal();
     }
 
     #[must_use]
@@ -212,6 +301,13 @@ impl Main {
 
     /// Puts the server's values into every field nobody has typed in.
     pub(super) fn fill_upkeep(&mut self) {
+        // A project without rules of its own has no fields of age. A number typed before another
+        // client took them away is dropped: saved later, it would give the project rules again.
+        if self.cleanup_mode().is_some_and(|mode| mode != Mode::Custom) {
+            for age in [Age::Inactive, Age::Settled] {
+                self.upkeep.drafts[Field::Days(age).at()].typed = false;
+            }
+        }
         for field in Field::ALL {
             if self.upkeep.drafts[field.at()].typed {
                 continue;
@@ -270,7 +366,7 @@ impl Main {
             Field::Days(age) => {
                 match age.typed(&typed) {
                     Some(days) if self.cleanup_rules().age(age) != Some(days) => {
-                        self.save_upkeep(upkeep::storage(age.key(), json!(days)));
+                        self.save_rule(age.key(), json!(days));
                     }
                     // Not a number of days that there can be.
                     _ => self.fill_upkeep(),
@@ -282,13 +378,17 @@ impl Main {
         if value == self.saved_text(field) {
             self.fill_upkeep();
         } else {
-            self.save_upkeep(settings::patch(key, json!(value)));
+            self.save_key(key, json!(value));
         }
     }
 
-    /// Return in a field of days saves what it shows, typed or not.
+    /// Return in a field of days saves what was typed there. While there is no rule it saves the
+    /// number shown, typed or not; where there is one, an untyped field only repeats it, and saving
+    /// that could bring back an older number.
     pub fn submit_days(&mut self, age: Age) {
-        self.upkeep.drafts[Field::Days(age).at()].typed = true;
+        if self.cleanup_rules().age(age).is_none() {
+            self.upkeep.drafts[Field::Days(age).at()].typed = true;
+        }
         self.upkeep_commit(Field::Days(age));
     }
 
@@ -338,11 +438,11 @@ impl Main {
     }
 
     pub fn set_cleanup_flag(&mut self, flag: Flag, on: bool) {
-        self.save_upkeep(upkeep::storage(flag.key(), json!(on)));
+        self.save_rule(flag.key(), json!(on));
     }
 
     pub fn set_worktree_keep(&mut self, keep: Keep) {
-        self.save_upkeep(upkeep::storage("worktreeKeepWhen", json!(keep.word())));
+        self.save_rule("worktreeKeepWhen", json!(keep.word()));
     }
 
     /// Whether the field of a custom age stands beside its list.
@@ -362,12 +462,12 @@ impl Main {
             // Nothing is saved until a number is.
             "custom" => self.upkeep.custom.push(age),
             "off" if saved.is_some() => {
-                self.save_upkeep(upkeep::storage(age.key(), Value::Null));
+                self.save_rule(age.key(), Value::Null);
             }
             days => {
                 let days = days.parse::<u32>().ok();
                 if days.is_some() && days != saved {
-                    self.save_upkeep(upkeep::storage(age.key(), json!(days)));
+                    self.save_rule(age.key(), json!(days));
                 }
             }
         }
@@ -375,14 +475,14 @@ impl Main {
     }
 
     pub fn set_branch_naming(&mut self, naming: Naming) {
-        self.save_upkeep(settings::patch("branchNamingMode", json!(naming.word())));
+        self.save_key("branchNamingMode", json!(naming.word()));
     }
 
     pub fn reset_setting_of_upkeep(&mut self, key: &str, value: &str) {
         for field in [Field::Location, Field::Prefix, Field::Instructions] {
             self.upkeep.drafts[field.at()].typed = false;
         }
-        self.save_upkeep(settings::patch(key, json!(value)));
+        self.save_key(key, json!(value));
     }
 
     #[must_use]
@@ -408,7 +508,7 @@ impl Main {
     }
 
     pub fn set_start_from_remote(&mut self, on: bool) {
-        self.save_upkeep(settings::patch("newWorktreesStartFromOrigin", json!(on)));
+        self.save_key("newWorktreesStartFromOrigin", json!(on));
     }
 
     /// Whether the server looks for newer versions of the agents' programs.
@@ -418,15 +518,12 @@ impl Main {
 
     /// Whether threads that were interrupted go on after an update, a crash or a restart.
     pub fn set_continues_threads(&mut self, on: bool) {
-        self.save_upkeep(settings::patch(
-            "continueThreadsAfterServerUpdate",
-            json!(on),
-        ));
+        self.save_key("continueThreadsAfterServerUpdate", json!(on));
     }
 
     /// `recursive`, `top-level` or `none`; null takes it back to what a project's file says.
     pub fn set_submodules(&mut self, value: Value) {
-        self.save_upkeep(settings::patch("worktreeSubmodules", value));
+        self.save_key("worktreeSubmodules", value);
     }
 
     #[must_use]
@@ -460,13 +557,13 @@ impl Main {
         !self.upkeep.running
             && self.upkeep.may_run
             && !self.rules_on_their_way()
-            && upkeep::any_rule(&self.upkeep_settings())
+            && upkeep::any_rule(&self.machine_settings())
     }
 
     /// Whether a change of what a run goes by is not answered yet: the server may still delete by
     /// the old rules.
     fn rules_on_their_way(&self) -> bool {
-        { self.upkeep.sent.iter() }.any(|(_, payload)| {
+        self.project_entries_on_their_way() || { self.upkeep.sent.iter() }.any(|(_, payload)| {
             RUN_KEYS
                 .iter()
                 .any(|key| payload["patch"].get(key).is_some())
@@ -529,7 +626,7 @@ impl Main {
         if self.may_delete_now() {
             self.upkeep.asking = Some(Asked {
                 shown: None,
-                rules: run_rules(&self.upkeep_settings()),
+                rules: run_rules(&self.machine_settings()),
                 changed: false,
             });
         }
@@ -560,7 +657,7 @@ impl Main {
             self.upkeep.asking = None;
             return;
         }
-        let rules = run_rules(&self.upkeep_settings());
+        let rules = run_rules(&self.machine_settings());
         if let Some(asked) = &mut self.upkeep.asking
             && asked.rules != rules
         {
