@@ -1907,5 +1907,45 @@
 {"calls":[{"name":"mcp__t3-code__pull_request_read"},{"name":"mcp__t3-code__pull_request_read","output":{"isError":true}}],"want":{"words":"Read 1 pull request","failed":true,"kind":"pull-request"}},
 {"calls":[{"name":"mcp__t3-code__t3_queue","input":{"action":"list"}},{"name":"mcp__t3-code__t3_queue","input":{"action":"cancel"}}],"want":{"words":"Listed queued messages 1 time and requested cancellation of 1 queued run","failed":false,"kind":"dynamic-tool"}},
 {"calls":[{"name":"mcp__t3-code__pull_request_list","input":{"query":"x"}},{"name":"mcp__t3-code__pull_request_list"}],"want":{"words":"Searched pull requests and listed pull requests 1 time","failed":false,"kind":"pull-request"}}
+],
+"others":[
+{"name":"mcp__harbour__schedule_task","title":"schedule task","toolSource":{"key":"mcp:harbour","name":"Harbour","kind":"integration"},"want":"Schedule task"},
+{"name":"mcp__harbour__schedule_task","title":"schedule task","toolSource":{"key":"mcp:harbour","name":"Harbour","kind":"integration"},"status":"running","want":"Schedule task"},
+{"name":"mcp__harbour__schedule_task","title":"schedule task","toolSource":{"key":"mcp:harbour","name":"Harbour","kind":"integration"},"status":"failed","want":"Schedule task"},
+{"name":"mcp__harbour__schedule_task","title":"schedule task","toolSource":{"key":"mcp:harbour","name":"Harbour","kind":"integration"},"status":"cancelled","want":"Schedule task"},
+{"name":"mcp__harbour__schedule_task","title":"Tide table completed","toolSource":{"key":"mcp:harbour","name":"Harbour","kind":"integration"},"want":"Tide table"},
+{"name":"mcp__harbour__schedule_task","title":null,"toolSource":{"key":"mcp:harbour","name":"Harbour","kind":"integration"},"want":"Mcp__harbour__schedule_task"},
+{"name":"mcp__harbour__schedule_task","title":"schedule task","want":"Schedule task"},
+{"name":"mcp__harbour__schedule_task","title":null,"want":"Mcp__harbour__schedule_task"},
+{"name":"harbour.tides","title":"Tides","toolSource":{"key":"mcp:harbour","name":"Harbour","kind":"integration"},"want":"Tides"},
+{"name":"mcp__tides__read_file","title":"read file","toolSource":{"key":"mcp:tides","name":"tides","kind":"integration"},"input":{"path":"a.rs"},"want":"Read file"},
+{"name":"mcp__tides__grep","title":"grep","toolSource":{"key":"mcp:tides","name":"tides","kind":"integration"},"input":{"pattern":"x"},"want":"Grep"}
+],
+"otherGroups":[
+{"calls":[{"name":"mcp__harbour__schedule_task","title":"schedule task","toolSource":{"key":"mcp:harbour","name":"Harbour","kind":"integration"}},{"name":"mcp__harbour__schedule_task","title":"schedule task","toolSource":{"key":"mcp:harbour","name":"Harbour","kind":"integration"}}],"want":{"words":"Used Harbour integration","failed":false,"kind":"dynamic-tool"}},
+{"calls":[{"name":"mcp__harbour__schedule_task","title":"schedule task","toolSource":{"key":"mcp:harbour","name":"Harbour","kind":"integration"}},{"name":"mcp__tides__high","title":"high","toolSource":{"key":"mcp:tides","name":"tides","kind":"integration"}}],"want":{"words":"Used Harbour and tides integrations","failed":false,"kind":"dynamic-tool"}},
+{"calls":[{"name":"mcp__harbour__schedule_task","title":"schedule task","toolSource":{"key":"mcp:harbour","name":"Harbour","kind":"integration"}},{"name":"mcp__tides__high","title":"high","toolSource":{"key":"mcp:tides","name":"tides","kind":"integration"}},{"name":"mcp__buoys__list","title":"list","toolSource":{"key":"mcp:buoys","name":"buoys","kind":"integration"}}],"want":{"words":"Used Harbour, tides, and buoys integrations","failed":false,"kind":"dynamic-tool"}},
+{"calls":[{"name":"mcp__harbour__schedule_task","title":"schedule task","toolSource":{"key":"mcp:harbour","name":"Harbour","kind":"integration"}},{"name":"mcp__harbour__schedule_task","title":"schedule task","toolSource":{"key":"mcp:harbour","name":"Harbour 2","kind":"integration"}}],"want":{"words":"Used Harbour 2 integration","failed":false,"kind":"dynamic-tool"}},
+{"calls":[{"name":"mcp__harbour__schedule_task","title":"schedule task","toolSource":{"key":"mcp:harbour","name":"Harbour","kind":"integration"},"status":"failed"},{"name":"mcp__t3-code__schedule_task"},{"name":"mcp__t3-code__tool_search"}],"want":{"words":"Used Harbour integration, scheduled 1 task, and searched T3 tools 1 time","failed":false,"kind":"dynamic-tool"}},
+{"calls":[{"name":"mcp__harbour__schedule_task","title":"schedule task","toolSource":{"key":"mcp:harbour","name":"Harbour","kind":"integration"}},{"name":"mcp__t3-code__schedule_task"},{"name":"mcp__t3-code__t3_thread_read"}],"want":{"words":"Used Harbour integration, scheduled 1 task, and read threads 1 time","failed":false,"kind":"dynamic-tool"}},
+{"calls":[{"name":"mcp__harbour__schedule_task","title":"schedule task","toolSource":{"key":"mcp:harbour","name":"Harbour","kind":"integration"}},{"name":"mcp__t3-code__link_pull_request"}],"want":{"words":"Used Harbour integration and linked pull requests","failed":false,"kind":"mixed"}},
+{"calls":[{"name":"mcp__harbour__schedule_task","title":"schedule task","toolSource":{"key":"mcp:harbour","name":"Harbour","kind":"integration"}},{"name":"mcp__tides__high","title":"high","toolSource":{"key":"mcp:tides","name":"tides","kind":"integration"}},{"name":"mcp__t3-code__schedule_task"},{"name":"mcp__t3-code__delegate_task"},{"name":"mcp__t3-code__t3_thread_read"}],"want":{"words":"Used Harbour and tides integrations, scheduled 1 task, delegated 1 task, and performed 1 other action","failed":false,"kind":"dynamic-tool"}},
+{"calls":[{"name":"mcp__harbour__schedule_task","title":"schedule task","toolSource":{"key":"mcp:desk","name":"Desk","kind":"computer"}},{"name":"mcp__tides__high","title":"high","toolSource":{"key":"mcp:tides","name":"tides","kind":"integration"}}],"want":{"words":"Used Desk and tides","failed":false,"kind":"dynamic-tool"}}
+],
+"delegations":[
+{"given":[{"name":"mcp__t3-code__delegate_task","output":{"taskId":"a"}},{"agent":{"id":"a","run":"r","origin":"app_owned"}}],"hidden":[0]},
+{"given":[{"agent":{"id":"a","run":"r","origin":"app_owned"}},{"name":"mcp__t3-code__delegate_task","output":{"taskId":"a"}}],"hidden":[1]},
+{"given":[{"name":"mcp__t3-code__delegate_task","output":{"taskId":"a"},"status":"running"},{"agent":{"id":"a","run":"r","origin":"app_owned"}}],"hidden":[0]},
+{"given":[{"name":"mcp__t3-code__delegate_task","output":{"taskId":"a"},"status":"pending"},{"agent":{"id":"a","run":"r","origin":"app_owned"}}],"hidden":[]},
+{"given":[{"name":"mcp__t3-code__delegate_task","output":{"taskId":"a"},"status":"failed"},{"agent":{"id":"a","run":"r","origin":"app_owned"}}],"hidden":[]},
+{"given":[{"name":"mcp__t3-code__delegate_task","output":{"taskId":"a"},"status":"cancelled"},{"agent":{"id":"a","run":"r","origin":"app_owned"}}],"hidden":[]},
+{"given":[{"name":"mcp__t3-code__delegate_task","output":{"taskId":"a"}}],"hidden":[]},
+{"given":[{"name":"mcp__t3-code__delegate_task","output":{"taskId":"a"}},{"agent":{"id":"b","run":"r","origin":"app_owned"}}],"hidden":[]},
+{"given":[{"name":"mcp__t3-code__delegate_task","output":{"taskId":"a"},"run":"other"},{"agent":{"id":"a","run":"r","origin":"app_owned"}}],"hidden":[]},
+{"given":[{"name":"mcp__t3-code__delegate_task","output":{"taskId":"a"}},{"agent":{"id":"a","run":"r","origin":"provider_native"}}],"hidden":[]},
+{"given":[{"name":"mcp__t3-code__delegate_task","output":{}},{"agent":{"id":"a","run":"r","origin":"app_owned"}}],"hidden":[]},
+{"given":[{"name":"mcp__t3-code__delegate_task","output":{"taskId":"a","isError":true}},{"agent":{"id":"a","run":"r","origin":"app_owned"}}],"hidden":[]},
+{"given":[{"name":"t3-code.delegate_task","output":{"taskId":"a"}},{"name":"mcp__t3-code__delegate_task","output":{"taskId":"b"}},{"agent":{"id":"a","run":"r","origin":"app_owned"}},{"name":"mcp__t3-code__task_status","output":{"taskId":"a"}}],"hidden":[0]},
+{"given":[{"name":"mcp__other__delegate_task","output":{"taskId":"a"}},{"agent":{"id":"a","run":"r","origin":"app_owned"}}],"hidden":[]}
 ]
 }

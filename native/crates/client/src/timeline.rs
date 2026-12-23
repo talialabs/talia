@@ -265,6 +265,30 @@ fn shown_items(thread: &ThreadView, calls: Calls, asking: &HashSet<String>) -> V
         .collect()
 }
 
+/// Without the call that delegated a task where the card of that child stands in the same turn
+/// (`withoutSubagentDelegationRows`). It is not counted in a line of steps either.
+pub(crate) fn without_delegation_rows(mut items: Vec<Arc<Item>>) -> Vec<Arc<Item>> {
+    let children: HashSet<(String, String)> = items
+        .iter()
+        .filter_map(|item| match &item.kind {
+            Kind::Agent(agent) if agent.app_owned => Some((item.run.clone()?, agent.id.clone())),
+            _ => None,
+        })
+        .collect();
+    if children.is_empty() {
+        return items;
+    }
+    items.retain(|item| {
+        let task = match &item.kind {
+            Kind::Tool(tool) => tool.own.as_ref().and_then(|call| call.task()),
+            _ => None,
+        };
+        let child = item.run.clone().zip(task.map(str::to_owned));
+        !child.is_some_and(|child| children.contains(&child))
+    });
+    items
+}
+
 /// The last reply of each turn that no longer runs, and the first reply to a message sent into a
 /// running turn when the turn said more after it (`deriveInFlightSteerAnswerIds`).
 fn final_answers(thread: &ThreadView) -> HashSet<&str> {
@@ -352,7 +376,7 @@ pub fn rows_shown(
     asking: &HashSet<String>,
     calls: Calls,
 ) -> Vec<Row> {
-    let shown = shown_items(thread, calls, asking);
+    let shown = without_delegation_rows(shown_items(thread, calls, asking));
     let mut rows = Vec::with_capacity(shown.len() + 2);
     if thread.older != Older::None {
         rows.push(Row::Older(thread.older));
@@ -721,8 +745,8 @@ fn segment_rows(
     let all = |rows: &mut Vec<Row>| rows.extend(segment.iter().cloned().map(Row::Item));
     let is_latest = run.is_some() && run.map(|run| &run.id) == latest.map(|run| &run.id);
     let is_over = run.is_none_or(|run| match run.status {
-        RunStatus::Completed => true,
-        // A stopped turn stays open until there is a newer one.
+        // A turn in which something was stopped stays open until there is a newer one.
+        RunStatus::Completed => !(run.stop_asked && is_latest),
         RunStatus::Interrupted | RunStatus::Failed => !is_latest,
         _ => false,
     });
@@ -825,10 +849,11 @@ fn fold_label(segment: &[Arc<Item>], run: Option<&RunTimes>, continued: bool) ->
         Some(run) if !continued => from_run(run).or_else(from_items),
         _ => from_items(),
     };
-    let stopped = run.is_some_and(|run| run.status == RunStatus::Interrupted);
+    let stopped = run.is_some_and(|run| run.stop_asked || run.status == RunStatus::Interrupted);
+    // What follows a word in between only continues, also in a stopped turn.
     let (verb, alone) = match (stopped, continued) {
-        (true, _) => ("You stopped after", "You stopped this response"),
         (_, true) => ("Continued for", "Continued"),
+        (true, _) => ("You stopped after", "You stopped this response"),
         _ => ("Worked for", "Worked"),
     };
     took.map_or_else(
@@ -894,6 +919,7 @@ mod tests {
             viewed: None,
             changes: Vec::new(),
             own: None,
+            other: None,
         });
         item(id, run, kind)
     }
@@ -918,6 +944,7 @@ mod tests {
                     status: *status,
                     started: Some(0),
                     completed: (*status != RunStatus::Running).then_some(1_600),
+                    stop_asked: false,
                     retry_preparation: false,
                 })
                 .collect(),
@@ -1128,6 +1155,38 @@ mod tests {
         );
     }
 
+    /// As a stopped subagent leaves the turn of its parent, which completes.
+    #[test]
+    fn a_turn_with_a_stop_in_it_folds_as_a_stopped_one_does() {
+        let items = vec![user("ask", "a"), tool("tool", "a")];
+        let done = ("a", RunStatus::Completed);
+        let mut alone = thread(items.clone(), &[done]);
+        alone.runs = alone.runs.iter().cloned().map(asked_to_stop).collect();
+        assert_eq!(shown(&alone, &[]), ["ask", "tool"]);
+        let mut next = thread(items, &[done, ("b", RunStatus::Running)]);
+        let runs = next.runs.iter().cloned();
+        next.runs = runs
+            .map(|run| {
+                if run.id == "a" {
+                    asked_to_stop(run)
+                } else {
+                    run
+                }
+            })
+            .collect();
+        assert_eq!(
+            shown(&next, &[]),
+            ["ask", "You stopped after 1.6s", "working"]
+        );
+    }
+
+    fn asked_to_stop(run: RunTimes) -> RunTimes {
+        RunTimes {
+            stop_asked: true,
+            ..run
+        }
+    }
+
     #[test]
     fn work_after_a_word_in_between_folds_by_itself() {
         let items = vec![
@@ -1138,9 +1197,10 @@ mod tests {
             tool("more", "a"),
             answer("answer", "a"),
         ];
-        let thread = thread(items, &[("a", RunStatus::Completed)]);
+        let done = ("a", RunStatus::Completed);
+        let whole = thread(items.clone(), &[done]);
         assert_eq!(
-            shown(&thread, &[]),
+            shown(&whole, &[]),
             [
                 "ask",
                 "Worked for 1.6s",
@@ -1150,6 +1210,18 @@ mod tests {
                 "answer"
             ]
         );
+        // Only the turn's first line says that it was stopped.
+        let mut stopped = thread(items, &[done, ("b", RunStatus::Running)]);
+        let runs = stopped.runs.iter().cloned();
+        stopped.runs = runs
+            .map(|run| RunTimes {
+                stop_asked: run.id == "a",
+                ..run
+            })
+            .collect();
+        let rows = shown(&stopped, &[]);
+        assert_eq!(rows[1], "You stopped after 1.6s");
+        assert_eq!(rows[4], "Continued for 2s");
     }
 
     fn approval(id: &str, run: &str, pending: bool, since: Millis) -> Arc<Item> {

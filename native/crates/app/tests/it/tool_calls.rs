@@ -16,7 +16,7 @@ fn a_call_of_the_servers_own_tools_is_said_in_words() {
         "Declined to delegate a child task",
         "Stopped waiting for a talia thread",
         "Reading an issue",
-        "mcp__harbour__schedule_task",
+        "Schedule task",
         "Reading a pull request",
     ] {
         assert!(shows(&runtime, words), "no line says {words:?}");

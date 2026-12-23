@@ -16,6 +16,10 @@ const SENTENCES = "packages/client-runtime/src/work-log/t3ToolSentences.ts";
 const SUMMARY = "packages/client-runtime/src/t3ToolSummary.ts";
 const LOG = "packages/client-runtime/src/work-log/presentation.ts";
 const CLIENTS = "packages/client-runtime/src/sourceControlClients.ts";
+const SOURCES = "packages/client-runtime/src/work-log/toolPresentation.ts";
+const ACTIVITY = "packages/shared/src/toolActivity.ts";
+const OUTPUT = "packages/shared/src/toolOutput.ts";
+const TIMELINE = "apps/web/src/components/chat/MessagesTimeline.logic.ts";
 
 execFileSync("git", ["-C", upstream, "diff", "--quiet", "HEAD", WEB, "--", NAMES, SENTENCES, SUMMARY]);
 const source = (path) => readFileSync(join(upstream, path), "utf8");
@@ -34,6 +38,13 @@ for (const name of [
 ]) {
   if (declared(source(LOG), name) !== declared(atWeb(LOG), name)) throw new Error(`${name} differs`);
 }
+for (const [file, name] of [
+  [SOURCES, "extractToolActivityPresentation"], [SOURCES, "activitySource"],
+  [ACTIVITY, "dynamicToolTitle"], [ACTIVITY, "classifyToolActivity"], [OUTPUT, "compactDynamicToolOutput"],
+  [LOG, "computeToolGroupAction"], [LOG, "normalizeCompactToolLabel"],
+]) {
+  if (declared(source(file), name) !== declared(atWeb(file), name)) throw new Error(`${name} differs`);
+}
 const plain = (text) => stripTypeScriptTypes(text.replace(/^export /, ""));
 // The web app's own mapping of an item's status.
 const lifecycle = new Function(
@@ -51,17 +62,35 @@ const log = await load(LOG);
 const summary = await load(SUMMARY);
 const { sourceControlClients } = await load(CLIENTS);
 
+const { extractToolActivityPresentation } = await load(SOURCES);
+const { dynamicToolTitle } = await load(ACTIVITY);
+const { compactDynamicToolOutput } = await load(OUTPUT);
+// The web app's own row label and its leaving out of a delegation's row, out of its timeline.
+const fromTimeline = (name, deps) => new Function(...Object.keys(deps),
+  `${plain(declared(atWeb(TIMELINE), name))}\nreturn ${name};`)(...Object.values(deps));
+const displayLabel = fromTimeline("workEntryDisplayLabel", {
+  mSource: undefined, dynamicToolTitle,
+  resolveWorkEntryToolPresentation: log.resolveWorkEntryToolPresentation,
+  commandlessCommandLabel: log.commandlessCommandLabel, liveActivityToolStatus: log.liveActivityToolStatus,
+  toolGroupAction: log.toolGroupAction, normalizeCompactToolLabel: log.normalizeCompactToolLabel,
+});
+const withoutDelegationRows = fromTimeline("withoutSubagentDelegationRows", {
+  compactDynamicToolOutput, resolveT3McpToolDefinition: names.resolveT3McpToolDefinition,
+  workEntryDisplayIndicatesToolFailure: log.workEntryDisplayIndicatesToolFailure,
+});
+
 const TOOLS = [...names.T3_MCP_TOOL_NAMES];
-const entry = ({ name, title, status = "completed", declined = false, input = {}, output }) => {
+const entry = ({ name, title, status = "completed", declined = false, input = {}, output, toolSource, run = "r" }) => {
   const item = {
-    type: "dynamic_tool", status, toolName: name ?? null, title: title ?? null, input, output,
+    type: "dynamic_tool", status, toolName: name ?? null, title: title ?? null, input, output, runId: run,
+    ...(toolSource ? { toolSource } : {}),
     ...(declined ? { toolNonExecutionKind: "declined" } : {}),
   };
   const heading = title ?? name ?? "Tool";
   return {
     id: "e", createdAt: "", itemType: "dynamic_tool", tone: "tool", structuredPayload: item,
     label: heading, toolTitle: heading, toolData: { input, output },
-    toolLifecycleStatus: lifecycle(item),
+    toolLifecycleStatus: lifecycle(item), ...extractToolActivityPresentation(item),
   };
 };
 
@@ -412,5 +441,60 @@ together([t3("pull_request_read"), t3("pull_request_read", { output: { isError: 
 together([t3("t3_queue", { input: { action: "list" } }), t3("t3_queue", { input: { action: "cancel" } })]);
 together([t3("pull_request_list", { input: { query: "x" } }), t3("pull_request_list")]);
 
-writeFileSync(here("expected/tool_sentences.json"), `${lines({ rows, groups: grouped })}\n`);
+// ---- tools of other servers ----
+
+const from = (server, name = server, kind = "integration") => ({ key: `mcp:${server}`, name, kind });
+const HARBOUR = from("harbour", "Harbour");
+const TIDES = from("tides");
+const BUOYS = from("buoys");
+const tide = (more = {}) => ({
+  name: "mcp__harbour__schedule_task", title: "schedule task", toolSource: HARBOUR, ...more,
+});
+const OTHERS = [
+  tide(), tide({ status: "running" }), tide({ status: "failed" }), tide({ status: "cancelled" }),
+  tide({ title: "Tide table completed" }), tide({ title: null }), tide({ toolSource: undefined }),
+  tide({ toolSource: undefined, title: null }), { name: "harbour.tides", title: "Tides", toolSource: HARBOUR },
+  { name: "mcp__tides__read_file", title: "read file", toolSource: TIDES, input: { path: "a.rs" } },
+  { name: "mcp__tides__grep", title: "grep", toolSource: TIDES, input: { pattern: "x" } },
+];
+const others = OTHERS.map((given) => ({ ...given, want: displayLabel(entry(given), "/w", undefined) }));
+const before = grouped.length;
+const tides = { name: "mcp__tides__high", title: "high", toolSource: TIDES };
+const buoys = { name: "mcp__buoys__list", title: "list", toolSource: BUOYS };
+together([tide(), tide()]);
+together([tide(), tides]);
+together([tide(), tides, buoys]);
+together([tide(), tide({ toolSource: from("harbour", "Harbour 2") })]);
+together([tide({ status: "failed" }), t3("schedule_task"), t3("tool_search")]);
+together([tide(), t3("schedule_task"), t3("t3_thread_read")]);
+together([tide(), t3("link_pull_request")]);
+together([tide(), tides, t3("schedule_task"), t3("delegate_task"), t3("t3_thread_read")]);
+together([tide({ toolSource: from("desk", "Desk", "computer") }), tides]);
+const otherGroups = grouped.splice(before);
+
+// ---- the row of a delegation beside the card of its child ----
+
+const child = (id, run = "r", origin = "app_owned") => ({ agent: { id, run, origin } });
+const delegated = (taskId, more = {}) =>
+  t3("delegate_task", { output: taskId === undefined ? {} : { taskId }, ...more });
+const DELEGATIONS = [
+  [delegated("a"), child("a")], [child("a"), delegated("a")], [delegated("a", { status: "running" }), child("a")],
+  [delegated("a", { status: "pending" }), child("a")], [delegated("a", { status: "failed" }), child("a")],
+  [delegated("a", { status: "cancelled" }), child("a")], [delegated("a")], [delegated("a"), child("b")],
+  [delegated("a", { run: "other" }), child("a")], [delegated("a"), child("a", "r", "provider_native")],
+  [delegated(undefined), child("a")], [delegated("a", { output: { taskId: "a", isError: true } }), child("a")],
+  [delegated("a", { name: "t3-code.delegate_task" }), delegated("b"), child("a"), t3("task_status", { output: { taskId: "a" } })],
+  [{ name: "mcp__other__delegate_task", output: { taskId: "a" } }, child("a")],
+];
+const delegations = DELEGATIONS.map((given) => {
+  const entries = given.map((one, at) => one.agent
+    ? { kind: "event", at, projectedItem: { item: { type: "subagent", origin: one.agent.origin, runId: one.agent.run, subagentId: one.agent.id } } }
+    : { kind: "work", at, entry: entry(one) });
+  const kept = withoutDelegationRows(entries).map((one) => one.at);
+  return { given, hidden: given.map((_, at) => at).filter((at) => !kept.includes(at)) };
+});
+
+writeFileSync(here("expected/tool_sentences.json"),
+  `${lines({ rows, groups: grouped, others, otherGroups, delegations })}\n`);
 console.log(`${TOOLS.length} tools, ${actions.length} actions, ${rows.length} rows, ${grouped.length} groups`);
+console.log(others.map((one) => one.want), otherGroups.map((one) => one.want), delegations.map((one) => one.hidden.join()));

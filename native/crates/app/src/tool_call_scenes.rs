@@ -1,9 +1,9 @@
 //! Calls of the server's own tools in a thread, each said in words, beside one of another
-//! server's, which keeps its name.
+//! server's, said by the title that server gave it.
 
 use serde_json::{Value, json};
 use talia_native_client::thread::{Item, Kind, RunStatus, Status, ToolKind};
-use talia_native_client::tool_sentences;
+use talia_native_client::{other_tools, tool_sentences};
 
 use crate::app::App;
 use crate::scenes::{answer, item, show, thread_of, tool, user};
@@ -31,6 +31,15 @@ fn call(id: &str, name: &str, status: &str, input: Value, output: Value) -> std:
         _ => Status::Running,
     };
     item(id, "r1", status, Kind::Tool(made))
+}
+
+/// With what the server says of a tool of another server.
+fn foreign(mut made: std::sync::Arc<Item>) -> std::sync::Arc<Item> {
+    let source = json!({"key": "mcp:harbour", "name": "Harbour", "kind": "integration"});
+    if let Kind::Tool(tool) = &mut std::sync::Arc::make_mut(&mut made).kind {
+        tool.other = other_tools::read(&tool.title, Some("schedule task"), &source);
+    }
+    made
 }
 
 pub(crate) fn calls(app: &mut App, dark: bool) {
@@ -77,13 +86,13 @@ pub(crate) fn calls(app: &mut App, dark: bool) {
             json!({"number": 4}),
             Value::Null,
         ),
-        call(
+        foreign(call(
             "foreign",
             "mcp__harbour__schedule_task",
             "completed",
             json!({"prompt": "high water"}),
             json!("Noted."),
-        ),
+        )),
         answer(
             "between",
             "r1",

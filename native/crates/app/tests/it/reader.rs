@@ -114,6 +114,7 @@ fn command(id: &str, command: &str) -> Arc<Item> {
         viewed: None,
         changes: Vec::new(),
         own: None,
+        other: None,
     };
     item(id, Kind::Tool(tool), Status::Running)
 }
@@ -171,6 +172,7 @@ fn runs(running: bool) -> Arc<[RunTimes]> {
         status,
         started: None,
         completed: None,
+        stop_asked: false,
         retry_preparation: false,
     }])
 }

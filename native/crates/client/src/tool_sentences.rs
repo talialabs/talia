@@ -248,6 +248,8 @@ pub struct Call {
     output: Option<Map<String, Value>>,
     /// The answer says that it failed, whatever the call's status says.
     refused: bool,
+    /// Of a delegation that is under way or done: the task it made.
+    task: Option<String>,
 }
 
 /// The call, if `name` is one of the server's own tools. `status` is the item's, as on the wire.
@@ -274,6 +276,9 @@ pub fn read(
         _ => None,
     };
     let (output, refused) = result(output, 0);
+    let made = tool.action == "delegate" && matches!(status, "running" | "completed") && !refused;
+    let task = output.as_ref().filter(|_| made);
+    let task = task.and_then(|output| id(output.get("taskId")).map(str::to_owned));
     Some(Box::new(Call {
         tool,
         action: action.unwrap_or(&tool.action),
@@ -281,6 +286,7 @@ pub fn read(
         input: input.clone(),
         output,
         refused,
+        task,
     }))
 }
 
@@ -314,6 +320,12 @@ impl Call {
     #[must_use]
     pub fn action(&self) -> &'static str {
         self.action
+    }
+
+    /// The child task a delegation made, whose card says it in the call's place.
+    #[must_use]
+    pub fn task(&self) -> Option<&str> {
+        self.task.as_deref()
     }
 
     /// Where its line stands among several: 0 changes something, 2 matters least.
@@ -641,7 +653,10 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::other_tools;
+    use crate::thread::agent::Agent;
     use crate::thread::{Item, Kind, Status, Tool, ToolKind};
+    use crate::timeline::without_delegation_rows;
     use crate::work;
 
     /// What a person sees in talia where the web app says "T3 Code" (or "T3").
@@ -653,11 +668,11 @@ mod tests {
     /// A call as a thread holds it, from what was asked of the web app.
     fn item(asked: &Value) -> Arc<Item> {
         let status = asked["status"].as_str().unwrap_or("completed");
-        let name = asked["name"].as_str().filter(|name| !name.is_empty());
-        let name = name.or_else(|| asked["title"].as_str()).unwrap_or("Tool");
+        let name = name_of(asked);
         let declined = asked["declined"] == true;
         let input = asked.get("input").cloned().unwrap_or_else(|| json!({}));
         let own = read(name, status, declined, &input, &asked["output"]);
+        let own_none = own.is_none();
         let tool = Tool {
             kind: ToolKind::Other,
             title: name.to_owned(),
@@ -673,10 +688,16 @@ mod tests {
             viewed: None,
             changes: Vec::new(),
             own,
+            other: other_tools::read(
+                name_of(asked),
+                asked["title"].as_str(),
+                &asked["toolSource"],
+            )
+            .filter(|_| own_none),
         };
         Arc::new(Item {
             id: "call".into(),
-            run: None,
+            run: asked["run"].as_str().map(str::to_owned),
             status: match status {
                 "completed" => Status::Done,
                 "failed" => Status::Failed,
@@ -688,6 +709,11 @@ mod tests {
             kind: Kind::Tool(tool),
             message: None,
         })
+    }
+
+    fn name_of(asked: &Value) -> &str {
+        let name = asked["name"].as_str().filter(|name| !name.is_empty());
+        name.or_else(|| asked["title"].as_str()).unwrap_or("Tool")
     }
 
     fn recorded() -> Value {
@@ -733,6 +759,59 @@ mod tests {
                 .collect::<Vec<_>>()
                 .join("\n")
         );
+    }
+
+    #[test]
+    fn a_tool_of_another_server_is_said_as_in_the_web_app() {
+        let recorded = recorded();
+        for case in recorded["others"].as_array().unwrap() {
+            let got = work::line(&item(case), None);
+            assert_eq!(Some(got.as_str()), case["want"].as_str(), "{case}");
+        }
+        for case in recorded["otherGroups"].as_array().unwrap() {
+            let calls = case["calls"].as_array().unwrap();
+            let items: Vec<Arc<Item>> = calls.iter().map(item).collect();
+            let want = as_talia(&case["want"]["words"]);
+            assert_eq!(work::summary(&items), want, "{case}");
+            // The web app's hammer, for one sort as for several.
+            assert_eq!(work::group_sign(&items), work::Sign::Mixed, "{case}");
+        }
+    }
+
+    #[test]
+    fn a_delegation_is_left_out_beside_its_childs_card() {
+        let recorded = recorded();
+        for case in recorded["delegations"].as_array().unwrap() {
+            let given = case["given"].as_array().unwrap();
+            let items = given.iter().enumerate().map(|(at, asked)| {
+                let agent = &asked["agent"];
+                let mut made = Item::clone(&item(if agent.is_object() {
+                    &Value::Null
+                } else {
+                    asked
+                }));
+                made.id = at.to_string();
+                if agent.is_object() {
+                    made.run = agent["run"].as_str().map(str::to_owned);
+                    made.kind = Kind::Agent(Box::new(Agent {
+                        id: agent["id"].as_str().unwrap().to_owned(),
+                        app_owned: agent["origin"] == "app_owned",
+                        ..Agent::default()
+                    }));
+                }
+                Arc::new(made)
+            });
+            let shown = without_delegation_rows(items.collect());
+            let shown: Vec<&str> = shown.iter().map(|item| item.id.as_str()).collect();
+            let hidden: Vec<usize> = (0..given.len())
+                .filter(|at| !shown.contains(&at.to_string().as_str()))
+                .collect();
+            assert_eq!(
+                serde_json::to_value(hidden).unwrap(),
+                case["hidden"],
+                "{case}"
+            );
+        }
     }
 
     #[test]
