@@ -285,6 +285,8 @@ pub struct Launch {
     pub workspace: Workspace,
     /// Files that are not pictures, which the server has by now.
     pub files: Vec<File>,
+    /// The records that the words point at with their links.
+    pub context: Option<Value>,
 }
 
 impl Launch {
@@ -292,7 +294,7 @@ impl Launch {
     /// `assets.persistChatAttachments` answered them.
     #[must_use]
     pub fn payload(&self, command: &str, title: &str, attachments: Value) -> Value {
-        json!({
+        let mut payload = json!({
             "commandId": command,
             "creationSource": "web",
             "threadId": self.thread,
@@ -308,7 +310,11 @@ impl Launch {
                 "text": self.text,
                 "attachments": files::with(attachments, &self.files),
             },
-        })
+        });
+        if let Some(context) = &self.context {
+            payload["initialMessage"]["context"] = context.clone();
+        }
+        payload
     }
 }
 
@@ -488,6 +494,7 @@ mod tests {
                 from_origin: true,
             },
             files: Vec::new(),
+            context: None,
         };
         let payload = launch.payload("command:1", "Fix the lamp", json!([]));
         assert_eq!(
