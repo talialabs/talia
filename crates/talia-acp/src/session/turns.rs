@@ -65,6 +65,8 @@ struct Prompt {
     /// The `_meta` it is sent with.
     meta: Option<Value>,
     told: Told,
+    /// The session it was written for.
+    native: String,
 }
 
 /// A prompt that was written, and where it stands in its turn.
@@ -543,6 +545,7 @@ impl Shared {
             blocks,
             meta: None,
             told,
+            native: native.to_owned(),
         })
     }
 
@@ -680,9 +683,10 @@ impl Shared {
         }
         let by_agent = message.created_by == "agent";
         let works = self.adapter.flavor.works_after_prompt();
+        let wakes = self.adapter.flavor.wakes_after_turn();
         // The agent went on by itself: its turn takes what it said and sends
         // nothing (`acpIsProviderContinuationMessage`).
-        let wake = works && by_agent && message.creation_source == "provider";
+        let wake = wakes && by_agent && message.creation_source == "provider";
         // A turn the app sends to report on another thread.
         let apps_own = by_agent && message.creation_source == "server";
         let prompt = if wake {
@@ -819,6 +823,10 @@ impl Shared {
                     let Some(turn) = running.filter(|turn| !turn.interrupted) else {
                         return;
                     };
+                    if !flavor.works_after_prompt() {
+                        state.woken(self, said, out, now);
+                        return;
+                    }
                     let now_millis = now.epoch_millis();
                     turn.held.quiet_since(now_millis);
                     if !said && asked.is_none() {
@@ -902,7 +910,13 @@ impl Shared {
             match answer {
                 Ok(answer) => {
                     shared
-                        .answered(&runtime, &turn, sequence, prompt.told, &answer)
+                        .answered(
+                            &runtime,
+                            &turn,
+                            sequence,
+                            (prompt.native, prompt.told),
+                            &answer,
+                        )
                         .await
                 }
                 Err(error) => shared.failed(&turn, sequence, &error).await,
@@ -922,7 +936,7 @@ impl Shared {
         runtime: &Runtime,
         id: &ProviderTurnId,
         sequence: usize,
-        told: Told,
+        (native, told): (String, Told),
         answer: &Value,
     ) {
         let reason = answer["stopReason"].as_str().unwrap_or("end_turn");
@@ -950,17 +964,20 @@ impl Shared {
             let running = state.is_running(id);
             let kept = !matches!(reason, "cancelled" | "refusal" | "error");
             let live = state.runtime.as_ref().is_some_and(|live| !live.is_closed());
+            // A turn that ended on the agent's word ends before the answer.
+            let same = (state.runtime.as_ref())
+                .is_some_and(|live| std::ptr::eq(Arc::as_ptr(live), runtime) && !live.is_closed());
+            if !running && kept && same {
+                state.remember_told(&native, told);
+                return None;
+            }
             let turn = state.turn.as_mut().filter(|_| running)?;
             turn.add_usage(answer.get("usage"));
-            let session = turn.session.clone();
             let current = turn.prompts == sequence;
             let interrupted = turn.interrupted;
             if kept && live && !interrupted {
                 // A message sent into the turn carried notes only.
-                let known = state.told.entry(session).or_default();
-                known.wrap = told.wrap.or(known.wrap.take());
-                known.runtime = told.runtime.or(known.runtime.take());
-                known.notes.extend(told.notes);
+                state.remember_told(&native, told);
             }
             if !current {
                 return None;
@@ -1288,7 +1305,14 @@ impl Shared {
         self.update(|state, out, now| state.cancel_requests(out, now));
         self.note_model(id).await;
         let prompting = runtime.as_ref().is_some_and(|it| it.is_prompting());
-        if !prompting {
+        // A turn the agent asked for has no prompt of its own to be answered;
+        // an earlier one may still be held open.
+        let unprompted = {
+            let state = self.lock();
+            let turn = state.turn.as_ref().filter(|turn| &turn.id == id);
+            turn.is_some_and(|turn| turn.held.awaits_idle)
+        };
+        if !prompting || unprompted {
             // A turn whose prompt is answered ends before the agent is told.
             self.close_transcripts(id).await;
             self.update(|state, out, now| {
@@ -1425,8 +1449,8 @@ impl Shared {
         if input.force_new {
             let busy = {
                 let state = self.lock();
-                let works = self.adapter.flavor.works_after_prompt();
-                state.turn.is_some() || (works && state.has_background_work())
+                let wakes = self.adapter.flavor.wakes_after_turn();
+                state.turn.is_some() || (wakes && state.has_background_work())
             };
             if busy {
                 return Err(self.adapter.protocol(
@@ -1829,7 +1853,7 @@ impl SessionRuntime for AcpSession {
         // Of one thread, upstream counts only the transcripts it is still
         // reading, and talia reads none.
         thread.is_none()
-            && self.shared.adapter.flavor.works_after_prompt()
+            && self.shared.adapter.flavor.wakes_after_turn()
             && self.shared.lock().has_background_work()
     }
 

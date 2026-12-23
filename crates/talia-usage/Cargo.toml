@@ -24,6 +24,7 @@ talia-contracts = { path = "../talia-contracts" }
 talia-contracts-rpc = { path = "../talia-contracts-rpc" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
+talia-mac = { path = "../talia-mac" }
 talia-net = { path = "../talia-net" }
 talia-prims = { path = "../talia-prims" }
 talia-rules = { path = "../talia-rules" }

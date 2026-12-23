@@ -95,6 +95,7 @@ pub(super) async fn open(
         plans: HashMap::new(),
         history: super::history::History::default(),
         told: HashMap::new(),
+        foreground: None,
         skipped_servers: HashMap::new(),
         requests: IndexMap::new(),
         grants: Grants::default(),
@@ -334,6 +335,7 @@ impl Shared {
                 state.unprompted = None;
                 state.configured = None;
                 state.told.clear();
+                state.foreground = None;
                 return Ok(());
             }
         }

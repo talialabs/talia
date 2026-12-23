@@ -320,8 +320,9 @@ task).
   thread too (`app/src/app/children.rs`, `client/src/shell/asking.rs`): under
   the subagent's row, else at the end. A question is answered where it was
   asked, as in the web app, so only a question stands in the line over the
-  message field. Missing: tasks delegated to a linked machine, and
-  the web app's "Subagent approval waiting" pill (there is no scroll pill).
+  message field. Missing: approvals of tasks delegated to a linked machine
+  here, and the web app's "Subagent approval waiting" pill (there is no scroll
+  pill).
 - A subagent or side chat opened from the conversation (its row, card or wake
   line, the lineage card, the background tray) comes up beside the thread, as
   a tab of its panel (`Main::open_related`); with Cmd or Ctrl down, by a middle
@@ -352,9 +353,15 @@ task).
   and under an agent the subagents it started. It starts open if the workflow is
   at work when first seen, and stays as it is. The card's "Workflows of this
   thread" has the same phases and agents, and its agents open beside.
-  Missing: subagents on a linked machine (their rows are those of one without a
-  thread). talia's server sends no `latestVisibleMessage`, so that preview
-  shows only with other servers.
+  talia's server sends no `latestVisibleMessage`, so that preview shows only
+  with other servers.
+- A task sent to a linked machine has its row, here and in the conversation,
+  with "on <machine>". Where this app is paired with that machine, its title and
+  whether it is at work (again, after it came back) are what that machine says,
+  and a press shows the thread there. Not built: the read-only view of a thread
+  on a machine only the thread's server is linked to (the web app reads it
+  through `peerLinks.subscribeThread`), so such a row does not open. Neither app
+  has a stop on such a row.
 - A workspace's usage limit offers "Copy request for admin" under the
   conversation (`banners_view.rs`).
 
@@ -431,10 +438,24 @@ task).
   machine: what the user chose for it, else what it found (`Config::machine`).
   Until its configuration is heard it is a server.
   Missing: another server's drafts (only the shown server's are listed), the
-  hover lists of the badges and the hover card (a press shows the whole list), a
-  configured row layout, the earlier providers of a handed-over thread, "Waiting
-  to sync", `issues.summaries` for GitLab, issue states read again from time to
-  time.
+  earlier providers of a handed-over thread, "Waiting to sync",
+  `issues.summaries` for GitLab, issue states read again from time to time.
+- The hover card (`app/glance/card.rs`, `glance_card_view.rs`; upstream
+  `SidebarThreadTooltip`): a row under a resting pointer (600 ms, at once within
+  400 ms of the last) says title, project, machine, branch, worktree, the note of
+  a heavy agent on a short machine, another branch checked out, model and
+  account, running terminals, the last error, and its pull requests, stacks
+  framed. The badges of pull requests and issues have cards of their own, whose
+  lines open them. Eight lines at most. Where the web app reads each pull request
+  live, the card takes the server's snapshot of the link. Missing: the card from
+  the keyboard's focus.
+- The row layout (`client/src/row_layout.rs`, recorded from the web app's own
+  code; `row_layout_view.rs`): cards follow it, the lines of settled and snoozed
+  threads hide what it hides, and a layout an agent set on a server is taken
+  once. Settings, Appearance, "Sidebar thread rows": press an item for what can be
+  done with it, where the web app drags. A title of two lines is measured, so a
+  card grows with it. Missing: the sample cards of the web app's editor, and
+  draft cards do not follow the layout.
 - Drafts (`app/src/app/threads/drafts.rs`, `drafts_view.rs`; the upstream file is
   `sidebar/SidebarDraftBlock.tsx`): a row for each new thread that something is
   written in, above the threads and not while searching; the latest begun first,
@@ -1255,8 +1276,24 @@ samples, where the transcript goes, the microphone), `app/src/app/dictation.rs`,
   no real one was listed or opened by a test. Languages the table has no name
   for are shown by their code. The web app keeps an order of microphones; this
   keeps the one chosen.
-- Not built: entering a provider's key, the rest of the web's voice settings
-  (dictionary, cleanup, translation to English), linking a model file, searching and sorting
+- A provider's key is saved and removed from the same page
+  (`dictation/keys.rs`, `app/dictation/key_form.rs`, `voice_keys_view.rs`). The
+  server keeps it and never gives it out; the app holds what is typed only while
+  the dialog is open, does not print it, empties the field as it sends and
+  sends it once. Add, Change and Remove are off, with the reason, without
+  `settings:write` (as the session check says; not asked yet counts as off) and
+  where a policy locks `cloudSpeechCredentials` or that provider's key; both are
+  checked again on send. What came of a key waits while no server is shown.
+  "No connection", "not allowed" (401, 403), "refused" and "no answer" (it may
+  have been done) are said apart, never with the server's body. The outcome of a
+  save is told also after the page or the server was left. A first key also
+  chooses its provider, as the web's "Save and enable", unless another was
+  chosen or a dictation started meanwhile; a removal asks first. Not built: keys
+  named in a secret vault (a saved one is replaced, and the dialog says so),
+  OpenRouter's sign-in and model picker. Tried against talia's server with
+  made-up keys; the refusals and the policy only with stand-ins.
+- Not built: the rest of the web's voice settings (dictionary, cleanup,
+  translation to English), linking a model file, searching and sorting
   the models, their benchmarks, the web's setup window, the level line over the
   field, the shortcut, the button's context menu.
 - A waiting send that is dropped says why. Pairing the server again keeps the
@@ -1907,6 +1944,25 @@ runs its code), `app/src/pdf/` (the process that reads it), `app/src/app/pdf.rs`
   read is left out of a search, where the web app says it could not search.
 - Surprise: `hayro` draws only a whole page, so a large zoom is a large picture.
 
+## Settings of Chat and General on this device
+
+Image resizing, opening at the last message, tool calls in the chat, time format, usage shown as
+consumed and the question before archiving are rows of `preferences::TABLE`.
+`app/preferences.rs::apply_preferences` hands them out and folds every pane again;
+`tests/it/settings_chat.rs`.
+
+- The clock format and "used or left" are per UI thread (`client/time.rs::use_format`,
+  `client/limits.rs::use_consumed`), so whatever formats a time or a share follows.
+- "System default" reads, on macOS, the two `defaults` switches and then `AppleLocale` (an app
+  started from the Finder has no `LANG`); elsewhere `LC_ALL`/`LC_TIME`/`LANG`.
+- A picture that has to be written smaller is made on a thread of its own
+  (`app/settings_chat.rs::take_picture`): a send waits for it as for a file that is being
+  uploaded, and it lands in the thread it was given to. A window without a waker (scenes,
+  tests) does the work at once.
+- "Zen" tool calls show one line under "Working" taken from the answer; it approximates the web
+  app's live thought line.
+- The notice of a low limit stays in "left", as in the web app.
+
 ## Letting other devices in
 
 Settings → Sharing & access: `client/src/access.rs` (the plain `/api/auth/…`
@@ -2188,6 +2244,14 @@ A setting is offered only when what it sets exists here. Missing, with whose row
   files, Rune's notices and the server's compiled-in files. Run it after a dependency changes; a
   test fails on an entry whose version is in no lock file. The JavaScript libraries of the web app
   that a server serves are not in it (the web app's own page lists them).
+
+## Settings: local environment
+
+- `app/local_env.rs`, `this_app` in `access_extras_view.rs`, `client/local_env.rs`: the switch on
+  Sharing & access, asked before it changes. Off is a mark on this device; the app then stops the
+  server it started and starts none, also after a restart, and the pairing screen offers to turn it
+  on. A server installed with `talia service` is not the app's and keeps running. Offered only where
+  the app has a program of a server.
 
 ## Settings: this machine (Sharing & access)
 

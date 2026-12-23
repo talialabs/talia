@@ -25,6 +25,11 @@ run, scheduled and agent messages, a deferred start. While a run is active: queu
 own model, held queues, the order of agents, a failed worktree setup. The first message of
 `thread.create`, when `cx.nested` is called with the message after `thread.created` was emitted.
 
+The feature announces `freshContext`, `inlineMessageContext` (a message's context records are kept
+and told to the agent) and `serverResolvedCommandContext`: older clients that see the last send
+`deliveryIntent`, `titleSeed` with every message, `thread.model-selection.set` for another provider
+and `checkpoint.rollback` without reading the thread first.
+
 Services are all `wants`. Without `AdapterCatalog` or `PolicyResolver` every message is refused.
 `Sessions` answers whether a session still has background work, `QueueControl::start_after_rewind`
 which queued run goes first, `WorkspaceHolds` whether a worktree is still being set up.

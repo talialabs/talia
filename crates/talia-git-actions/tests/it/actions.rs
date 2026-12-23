@@ -25,24 +25,17 @@ pub struct Heard {
     pub held: Mutex<Vec<String>>,
     leases: Leases,
     refreshed: Notify,
+    /// The folders whose status was read again and told to who follows it.
+    pub told: Mutex<Vec<String>>,
+    /// The folders whose status was only forgotten.
+    pub forgotten: Mutex<Vec<String>>,
     commands: Mutex<Vec<Command>>,
     /// Refuses a checkout, as while a run works in it.
     busy: bool,
-    /// Pulls when the status is read, as a project can want.
-    pulls: bool,
     worktrees: PathBuf,
     set_up: Mutex<Vec<String>>,
     /// Another agent than Claude is the writer.
     pub not_claude: bool,
-}
-
-impl Heard {
-    pub fn that_pulls() -> Self {
-        Self {
-            pulls: true,
-            ..Self::default()
-        }
-    }
 }
 
 #[async_trait]
@@ -110,18 +103,14 @@ impl GitActionHost for Heard {
         }
     }
 
-    async fn refresh_status(&self, _: &str) {
-        let root = {
-            let held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
-            held.last().filter(|_| self.pulls).cloned()
-        };
-        if let Some(root) = root {
-            drop(self.leases.checkout(&root).await);
-        }
+    async fn refresh_status(&self, cwd: &str) {
+        push(&self.told, cwd.to_owned());
         self.refreshed.notify_one();
     }
 
-    async fn invalidate_status(&self, _: &str) {}
+    async fn invalidate_status(&self, cwd: &str) {
+        push(&self.forgotten, cwd.to_owned());
+    }
 
     async fn worktree_settings(&self, _: &str) -> WorktreeSettings {
         WorktreeSettings {
