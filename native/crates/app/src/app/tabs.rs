@@ -152,6 +152,7 @@ impl Main {
             if let Some(before) = &before {
                 layout.arrange(before, room, NoRoom::Shrink);
             }
+            companions.take_sizes(&mut layout);
             layout
         });
         let changed = before.as_ref() != Some(&layout) || companions != self.tabs.companions;
@@ -441,7 +442,8 @@ impl Main {
     /// (`forgetCompanionShares`).
     pub(super) fn forget_companion_shares(&mut self) {
         let beside = &mut self.tabs.companions.0;
-        if beside.share.take().is_some() | beside.panel_share.take().is_some() {
+        let own = !std::mem::take(&mut beside.panel_shares).is_empty();
+        if beside.share.take().is_some() | beside.panel_share.take().is_some() | own {
             self.keep_tabs();
         }
     }
