@@ -14,6 +14,10 @@ use crate::process::Env;
 
 const CAPACITY: usize = 2_048;
 
+/// Numbers the copies of the whole process: features have drivers of their own,
+/// and two can refresh one index at the same time.
+static COPIES: AtomicU64 = AtomicU64::new(0);
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Stamp {
     device: u64,
@@ -39,7 +43,6 @@ pub(super) fn stamp(path: &Path) -> io::Result<Stamp> {
 #[derive(Debug, Default)]
 pub(crate) struct Refreshed {
     entries: Mutex<HashMap<PathBuf, (Stamp, i64)>>,
-    copies: AtomicU64,
 }
 
 impl Refreshed {
@@ -80,23 +83,32 @@ pub(crate) fn lock_path(index: &Path) -> PathBuf {
 }
 
 /// A private copy of the index, removed however the refresh ends: a caller
-/// that is aborted drops it half way.
+/// that is aborted drops it half way. git's lock of the copy goes with it,
+/// which a git that is killed leaves.
+///
+/// An aborted refresh has sent git SIGKILL by then, its run being dropped
+/// first, but has not waited for it: a system call git is in at that moment can
+/// still make either file again.
 struct Scratch(PathBuf);
 
 impl Drop for Scratch {
     fn drop(&mut self) {
+        // The lock first: git renames it over the copy.
+        let _ = std::fs::remove_file(lock_path(&self.0));
         let _ = std::fs::remove_file(&self.0);
     }
 }
 
-/// Copies `index` to `copy`, keeping its time: a newer one can make git trust
-/// racily clean entries.
-fn copy_index(index: &Path, copy: &Path) -> io::Result<()> {
+/// Copies `index` to a new file `path`, keeping its time: a newer one can make
+/// git trust racily clean entries. Only a file made here is removed again.
+fn copy_index(index: &Path, path: PathBuf) -> io::Result<Scratch> {
     let modified = std::fs::metadata(index)?.modified()?;
     let mut from = std::fs::File::open(index)?;
-    let mut to = std::fs::File::create_new(copy)?;
+    let mut to = std::fs::File::create_new(&path)?;
+    let copy = Scratch(path);
     io::copy(&mut from, &mut to)?;
-    to.set_times(std::fs::FileTimes::new().set_modified(modified))
+    to.set_times(std::fs::FileTimes::new().set_modified(modified))?;
+    Ok(copy)
 }
 
 /// Moves `copy` over `index` under git's own lock, unless the index moved on.
@@ -130,14 +142,16 @@ impl GitDriver {
         let Ok(original) = stamp(index) else {
             return Saved::Refreshed;
         };
-        let number = state.copies.fetch_add(1, Ordering::Relaxed) + 1;
-        let mut copy = index.as_os_str().to_owned();
-        copy.push(format!(".talia-refresh-{}-{number}", std::process::id()));
-        let copy = Scratch(PathBuf::from(copy));
-        if let Err(error) = copy_index(index, &copy.0) {
-            tracing::debug!(%error, "could not copy the index to refresh it");
-            return Saved::Refreshed;
-        }
+        let number = COPIES.fetch_add(1, Ordering::Relaxed) + 1;
+        let mut path = index.as_os_str().to_owned();
+        path.push(format!(".talia-refresh-{}-{number}", std::process::id()));
+        let copy = match copy_index(index, path.into()) {
+            Ok(copy) => copy,
+            Err(error) => {
+                tracing::debug!(%error, "could not copy the index to refresh it");
+                return Saved::Refreshed;
+            }
+        };
         if let Err(error) = self.refresh_copy(cwd, env, index, &copy.0, original).await {
             tracing::debug!(%error, "failed to save the refreshed index");
         }
