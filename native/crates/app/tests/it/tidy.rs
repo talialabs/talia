@@ -3,7 +3,7 @@
 use rune::{Key, KeyEvent, Mods, PhysicalInput, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
-use talia_native_client::{Action, Event, Refusal};
+use talia_native_client::{Action, Call, Event, Refusal, Store};
 
 use crate::threads::{choose, right_click, wait_out_a_double_click};
 use crate::window::{actions, main_of};
@@ -293,4 +293,124 @@ fn several_are_deleted_one_after_the_other_after_one_question() {
             "\"Count the berths\": It is busy.".to_owned()
         )]
     );
+}
+
+/// Where the element of this key is drawn.
+fn place(runtime: &Runtime<App>, key: &str) -> [f32; 4] {
+    let all = runtime.elements();
+    let found = all.iter().find(|one| one.key.as_deref() == Some(key));
+    found.expect(key).rect
+}
+
+/// The list's width as it is drawn.
+fn list_width(runtime: &Runtime<App>) -> u32 {
+    let [_, _, wide, _] = place(runtime, "sidebar");
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a width"
+    )]
+    let wide = wide.round() as u32;
+    wide
+}
+
+fn edge(runtime: &Runtime<App>) -> (f32, f32) {
+    let [x, y, w, h] = place(runtime, "list-resize");
+    (x + w / 2.0, y + h / 2.0)
+}
+
+fn drag_edge(runtime: &mut Runtime<App>, by: f32) {
+    let (x, y) = edge(runtime);
+    runtime.pointer_down(x, y);
+    runtime.pointer_move(x + by / 2.0, y);
+    runtime.pointer_move(x + by, y);
+    runtime.pointer_up(x + by, y);
+    settle(runtime);
+}
+
+fn kept_in(runtime: &mut Runtime<App>, folder: &std::path::Path) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.load_tidy(Store::new(folder));
+    settle(runtime);
+}
+
+#[test]
+fn the_width_of_the_list_is_dragged_and_is_there_after_a_restart() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = scene("several");
+    kept_in(&mut runtime, folder.path());
+    assert_eq!(list_width(&runtime), 256);
+    drag_edge(&mut runtime, 80.0);
+    assert_eq!(list_width(&runtime), 336);
+
+    let mut again = scene("several");
+    kept_in(&mut again, folder.path());
+    assert_eq!(list_width(&again), 336);
+
+    // Twice pressed, the edge gives the first width back, and that is kept too.
+    let (x, y) = edge(&again);
+    for _ in 0..2 {
+        again.pointer_down(x, y);
+        again.pointer_up(x, y);
+    }
+    settle(&mut again);
+    assert_eq!(list_width(&again), 256);
+    assert_eq!(Store::new(folder.path()).list_width(), None);
+}
+
+#[test]
+fn the_list_has_its_least_and_hides_when_dragged_far_in() {
+    let mut runtime = scene("several");
+    drag_edge(&mut runtime, -100.0);
+    assert_eq!(list_width(&runtime), 208);
+    drag_edge(&mut runtime, -200.0);
+    assert!(main_of(&runtime).sidebar_hidden);
+}
+
+fn said(runtime: &Runtime<App>, name: &str) -> bool {
+    let all = runtime.elements();
+    all.iter()
+        .any(|one| one.accessible_name.as_deref() == Some(name))
+}
+
+#[test]
+fn settled_threads_come_a_page_at_a_time() {
+    let mut runtime = scene("several-old");
+    runtime.click("Settled");
+    settle(&mut runtime);
+    assert!(said(&runtime, "Settled, 35"));
+    assert!(said(&runtime, "Show 25 more"));
+    runtime.click("settled-more");
+    settle(&mut runtime);
+    assert!(runtime.find("settled-more").is_none());
+}
+
+fn calls(runtime: &Runtime<App>, method: &str) -> Vec<Call> {
+    let mut all = Vec::new();
+    for action in actions(runtime) {
+        if let Action::Call { call, .. } = action
+            && call.method == method
+        {
+            all.push(call.clone());
+        }
+    }
+    all
+}
+
+#[test]
+fn a_project_is_pinned_from_the_filter() {
+    let mut runtime = scene("several");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.set_config(&json!({"environment": {"capabilities": {"projectOrganization": true}}}));
+    settle(&mut runtime);
+    runtime.click("project-list");
+    settle(&mut runtime);
+    assert!(said(&runtime, "Pin Lighthouse"));
+    runtime.click("pin:p1");
+    settle(&mut runtime);
+    let calls = calls(&runtime, "projects.mutate");
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].payload["type"], "project.update");
+    assert_eq!(calls[0].payload["projectId"], "p1");
+    assert_eq!(calls[0].payload["pinned"], true);
 }

@@ -16,6 +16,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("several-dark", |app| listed(app, true)),
     ("several-picked", |app| picked(app, false)),
     ("several-picked-dark", |app| picked(app, true)),
+    // More settled threads than the shelf shows at once.
+    ("several-old", |app| old(app)),
 ];
 
 /// The list from the top: one pinned, four that rest, one settled. The second of them is open.
@@ -52,13 +54,29 @@ fn threads() -> Vec<Value> {
 }
 
 fn listed(app: &mut App, dark: bool) {
+    with(app, dark, threads());
+}
+
+fn old(app: &mut App) {
+    let mut all = threads();
+    let settled = all.last().cloned().unwrap_or_default();
+    all.extend((7..=40).map(|number| {
+        let mut thread = settled.clone();
+        thread["id"] = json!(format!("t{number}"));
+        thread["title"] = json!(format!("Tide table {number}"));
+        thread
+    }));
+    with(app, false, all);
+}
+
+fn with(app: &mut App, dark: bool, threads: Vec<Value>) {
     let items = vec![answer("answer", "r1", "The signal starts on time now.")];
     show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
     let Some(main) = app.main_mut() else { return };
     let item = json!({"kind": "snapshot", "snapshot": {
         "schemaVersion": 1, "snapshotSequence": 1, "archivedThreads": [],
         "projects": [{"id": "p1", "title": "Lighthouse", "workspaceRoot": "/work/lighthouse"}],
-        "threads": threads(),
+        "threads": threads,
     }});
     let mut fold = ShellFold::default();
     let Ok(item) = serde_json::from_value::<ShellItem>(item) else {
