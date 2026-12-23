@@ -26,7 +26,8 @@ pub struct ShellView {
     pub loaded: bool,
     /// How far into the server's events this is.
     pub sequence: Option<i64>,
-    /// How many threads have left the list, archived or deleted: the archive has changed then.
+    /// Counts up whenever the archive may have changed: a thread left the list, archived or
+    /// deleted, or the whole list came again.
     pub removals: u64,
 }
 
@@ -684,6 +685,8 @@ impl ShellFold {
     }
 
     fn restore(&mut self, snapshot: ShellSnapshot) {
+        // A whole list does not say what was archived since the last one.
+        self.removals += 1;
         self.sequence = Some(snapshot.snapshot_sequence);
         self.unread = None;
         self.projects = snapshot.projects.into_iter().map(Arc::new).collect();
@@ -940,6 +943,21 @@ mod tests {
         // Answered: the snooze holds again.
         fold.keep(child(serde_json::Value::Null));
         assert_eq!(parent(&fold), (Section::Snoozed, ThreadState::Idle, true));
+    }
+
+    #[test]
+    fn a_whole_list_may_have_changed_the_archive() {
+        let snapshot = || {
+            item(json!({"kind": "snapshot", "snapshot": {
+                "schemaVersion": 1, "snapshotSequence": 4, "archivedThreads": [],
+                "projects": [], "threads": [],
+            }}))
+        };
+        let mut fold = ShellFold::default();
+        fold.apply(snapshot());
+        let before = fold.view().removals;
+        fold.apply(snapshot());
+        assert!(fold.view().removals > before);
     }
 
     #[test]

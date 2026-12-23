@@ -244,18 +244,25 @@ Not built yet (audit rows 53 and 65, none of it started here):
 Settings, "Archive": `app/src/app/archive.rs`, `archive_view.rs`,
 `client/src/archive.rs`, `tests/it/archive.rs`, scenes `archive*`.
 
-- `orchestration.getArchivedShellSnapshot` when the page opens, and again when
-  the list's stream says that a thread left it (`ShellView::removals`). A
-  thread that is back in the list is not shown, without asking again.
+- `orchestration.getArchivedShellSnapshot` when the page opens, again when the
+  list's stream says that a thread left it or sends the list whole
+  (`ShellView::removals`), and when a connection comes back. A thread that is
+  back in the list is not shown, without asking again.
+- "No archived threads" only of an answer: while it is asked and after a failed
+  asking the page says that instead, as the web app does.
 - Search, unarchive, delete, and a right-click menu with the last two. A row
   does not open its thread: the web app shows an archived thread nowhere.
-- A successful unarchive says nothing and has no undo, as in the web app; a
-  refusal is a message ("Failed to unarchive thread").
+- A successful unarchive says nothing and has no undo, as in the web app. A
+  refusal is a message, and a lost answer is said as unknown.
 - Deleting is the sidebar's question and checks (`threads/delete.rs`); there is
-  no second deletion. The worktree question holds for archived threads too:
-  `orchestration.getWorktreeThreadIds` names archived ones, so a folder that
-  another archived thread uses is not offered for removal. The web app decides
-  the same from its live and archived lists and that call.
+  no second deletion. The row is read again at the confirmation. The worktree is
+  asked about only if `orchestration.getWorktreeThreadIds` names the thread and,
+  besides it, only what goes with it. It names archived threads;
+  `getThreadFamily` does not, so the side chats and subagents archived with an
+  archived thread are taken from the archive's own lineage, as the web app does.
+- Missing: the web app draws the rows in chunks. Every row is drawn here; rows
+  drawn as they scroll into view would need the settings page's scroll to be the
+  list's.
 
 ## Starting a thread in other ways
 
