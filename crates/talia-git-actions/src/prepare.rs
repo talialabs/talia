@@ -1121,4 +1121,117 @@ mod tests {
             assert_eq!(set.trim() == "acme", private, "{url} from {head}: {set:?}");
         }
     }
+
+    /// A host that does not answer when it is asked where a repository is.
+    struct Silent;
+
+    #[async_trait::async_trait]
+    impl talia_kernel::PullRequestCheckout for Silent {
+        async fn pull_request(
+            &self,
+            _cwd: &str,
+            _reference: &str,
+        ) -> Result<NamedPullRequest, talia_kernel::ForgeFailure> {
+            unreachable!("it was read")
+        }
+        async fn check_out(
+            &self,
+            _cwd: &str,
+            _reference: &str,
+        ) -> Result<(), talia_kernel::ForgeFailure> {
+            unreachable!("not in a worktree")
+        }
+        async fn clone_urls(
+            &self,
+            _cwd: &str,
+            _host: &str,
+            _repository: &str,
+        ) -> Result<talia_kernel::CloneUrls, talia_kernel::ForgeFailure> {
+            Err(talia_kernel::ForgeFailure {
+                operation: "getRepositoryCloneUrls",
+                reference: None,
+                detail: "Could not reach TanStack Source.".to_owned(),
+                reason: None,
+                cause: None,
+            })
+        }
+        async fn remote_url(&self, _cwd: &str, _remote: &str) -> Option<String> {
+            None
+        }
+        fn repository_key(&self, url: &str) -> String {
+            url.to_owned()
+        }
+        fn is_ssh(&self, _url: &str) -> bool {
+            false
+        }
+    }
+
+    /// Found by T161, reading 710cb4a85: a closed private pull request whose
+    /// last commit is still here gets its branch without the host. When the host
+    /// then does not say where the private repository is, that is only logged,
+    /// and the branch is one of the public remote.
+    #[tokio::test]
+    async fn a_closed_private_request_stays_private_when_its_host_is_silent() {
+        let folder = tempfile::tempdir().unwrap();
+        let cwd = folder.path();
+        let git = |args: &[&str]| {
+            let ran = Command::new("git").args(args).current_dir(cwd).output();
+            String::from_utf8(ran.unwrap().stdout).unwrap()
+        };
+        git(&["init", "-q", "-b", "main"]);
+        let origin = "https://source.tanstack.com/@acme/app.git";
+        git(&["remote", "add", "origin", origin]);
+        for name in ["one", "private"] {
+            git(&[
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "commit",
+                "-q",
+                "--allow-empty",
+                "-m",
+                name,
+            ]);
+        }
+        let settings = GitSettings::new(std::env::vars_os().collect());
+        let preparation = super::Preparation {
+            checkouts: Checkouts {
+                git: GitDriver::new(settings, Arc::new(CountingUuids::default())),
+                gh: false,
+                github: Some(Arc::new(Silent)),
+                cwd: cwd.to_string_lossy().into_owned(),
+            },
+            host: None,
+            imported: None,
+            thread: None,
+            reference: "8".to_owned(),
+            local: false,
+        };
+        let end = git(&["rev-parse", "HEAD"]).trim().to_owned();
+        let pull = NamedPullRequest {
+            number: 8,
+            title: "Fix".to_owned(),
+            url: "https://source.tanstack.com/@acme/app/pull/8".to_owned(),
+            base: "main".to_owned(),
+            head: "feature/8".to_owned(),
+            state: "closed",
+            head_sha: Some(end.clone()),
+            cross_repository: true,
+            head_repository: Some("acme/app.private".to_owned()),
+            head_owner: Some("acme".to_owned()),
+        };
+        // As `in_worktree`, but for the worktree itself.
+        let branch = worktree_branch(&pull, &[]);
+        let made = preparation.branch_at_end(&pull, &end, &branch).await;
+        assert!(made.is_ok());
+        preparation.checkouts.follow_head(cwd, &pull, &branch).await;
+        let target = preparation.git().resolve_push_target(cwd, &branch, false);
+        let target = target.await.unwrap().map(|target| target.remote_name);
+        assert_ne!(
+            target.as_deref(),
+            Some("origin"),
+            "{branch} would be public"
+        );
+    }
 }
