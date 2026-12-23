@@ -136,6 +136,8 @@ const LOOKS = {
     chooseEditor: (page) => page.getByRole("button", { name: "Choose editor" }).first().click(),
     /** What a settings page shows: the settings are a page of their own. */
     settingsShown: (page) => page.locator("body"),
+    /** The number of spans on the diagnostics page: a tile with the number under its name. */
+    spanCount: (page) => page.getByText("Spans", { exact: true }).locator("xpath=../following-sibling::div"),
     /** An issue's page has the box for a comment at its end. */
     openIssueComment: async () => {},
     /** A verdict of the review box, which the composer switches to. */
@@ -223,6 +225,9 @@ const LOOKS = {
     },
     /** The settings are a dialog over the thread, whose card may still be loading behind it. */
     settingsShown: (page) => page.locator('[role="dialog"], [role="alertdialog"]'),
+    /** A settings row, with the number beside its name and a line that holds no digit. */
+    spanCount: (page) =>
+      page.locator('[data-slot="settings-row"]').filter({ has: page.getByText("Spans", { exact: true }) }),
     /** The box for a comment on an issue opens from a button that floats over its page. */
     openIssueComment: (page) => page.getByRole("button", { name: "Add a comment" }).click(),
     /** A button in the head of the pull request, which asks before it does. */
@@ -3618,7 +3623,7 @@ async function everySettingsPage(walk) {
       if (!existsSync(`${file}.1`)) renameSync(file, `${file}.1`);
       await visit(name);
       await page.getByRole("heading", { name: "Top Span Names" }).waitFor();
-      const count = page.getByText("Spans", { exact: true }).locator("xpath=../following-sibling::div");
+      const count = LOOKS[walk.look].spanCount(page);
       const counted = async () => Number((await count.innerText()).replaceAll(/\D/g, ""));
       await waitUntil(async () => (await counted()) >= recorded.length, `the page counts the ${recorded.length} records`);
       // What is recorded from now on is in a file of its own.
