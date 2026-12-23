@@ -44170,7 +44170,8 @@
      "turn_item.updated assistant_message completed",
      "provider_turn.updated completed",
      "provider_thread.updated active",
-     "turn.terminal completed"
+     "turn.terminal completed",
+     "provider_thread.updated idle"
     ],
     "usage": [
      {
@@ -44187,7 +44188,6 @@
    },
    {
     "events": [
-     "provider_thread.updated idle",
      "provider_turn.updated running",
      "provider_turn.updated running",
      "node.updated completed",
