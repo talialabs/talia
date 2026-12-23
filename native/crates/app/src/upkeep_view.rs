@@ -96,10 +96,14 @@ pub(crate) fn maintenance(look: &Look, app: &App, main: &Main, layer: &mut Vec<E
         return page.child(note(look, "loading", "Loading settings…"));
     }
     let worktrees = rules(look, main, layer, "Worktrees");
-    if !main.can_clean("storageCleanup") {
+    // Files, "Delete now" and the database are of the whole machine: a project's page has none of
+    // them, as in the web app.
+    let project = main.settings_scope().is_some();
+    if project || !main.can_clean("storageCleanup") {
+        let offer = (!project).then(|| database::offer(look, main, layer));
         return page
             .child(worktrees)
-            .children(database::offer(look, main, layer))
+            .children(offer.flatten())
             .child(updates(look, main))
             .child(background::rows(look, main, layer))
             .child(to_diagnostics(look, main));
@@ -733,10 +737,6 @@ fn age_row(look: &Look, main: &Main, layer: &mut Vec<El>, age: Age) -> El {
         .into_iter()
         .map(|control| locked(control, why.as_deref()))
         .collect();
-    let controls = match age {
-        Age::Inactive | Age::Settled => controls,
-        Age::Artifacts | Age::Logs => for_all(look, main, "storageCleanup", controls),
-    };
     setting(look, age.title(), age.about(), None, controls)
         .key(format!("row-{}", age.key()))
         .on_focus_within_change(move |app: &mut App, within: bool, _: &mut Tx| {

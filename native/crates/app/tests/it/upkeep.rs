@@ -1109,6 +1109,9 @@ fn a_project_is_given_rules_of_its_own_or_none() {
     assert!(runtime.find("keep-awake").is_none());
     assert!(runtime.find("provider-checks").is_none());
     assert!(said(&runtime).contains("Set for all projects"));
+    // What deletes for the whole machine is not on a project's page.
+    assert!(runtime.find("delete-now").is_none());
+    assert!(!said(&runtime).contains("Delete old rotated logs"));
 
     choose_mode(&mut runtime, "custom");
     let patch = asked(&runtime)[0].2["patch"].clone();
@@ -1161,7 +1164,28 @@ fn a_delete_question_does_not_outlive_what_it_was_asked_about() {
     assert!(runtime.find("delete-now-question").is_some());
     pick_project(&mut runtime, Some("p1"));
     assert!(runtime.find("delete-now-question").is_none());
+    // Nor does it come back with all projects.
+    pick_project(&mut runtime, None);
+    assert!(runtime.find("delete-now-question").is_none());
     assert!(asked(&runtime).is_empty());
+}
+
+/// The list of the two, which a scene's store does not keep across a switch.
+fn name_the_machines(runtime: &mut Runtime<App>) {
+    runtime.update(|app, _| {
+        let current = app.machines.current.clone();
+        let known = |label: &str| {
+            let environment_id = format!("environment-{label}");
+            Machine {
+                current: current.as_ref() == Some(&environment_id),
+                environment_id,
+                label: label.to_owned(),
+                origin: format!("https://{label}.example.test"),
+            }
+        };
+        app.machines.known = vec![known("workshop"), known("attic")];
+    });
+    settle(runtime);
 }
 
 /// "workshop" shown with "attic" connected beside it.
@@ -1176,16 +1200,9 @@ fn two_machines() -> Runtime<App> {
         let attic = app.scripted_aside("environment-attic").expect("attic");
         attic.close_settings();
         attic.environment = "attic".into();
-        let known = |label: &str| Machine {
-            environment_id: format!("environment-{label}"),
-            label: label.to_owned(),
-            origin: format!("https://{label}.example.test"),
-            current: label == "workshop",
-        };
-        app.machines.known = vec![known("workshop"), known("attic")];
         app.machines.current = Some("environment-workshop".to_owned());
     });
-    settle(&mut runtime);
+    name_the_machines(&mut runtime);
     runtime
 }
 
@@ -1205,6 +1222,7 @@ fn picking_another_machine_shows_the_page_there_and_drops_the_question() {
     assert!(asked(&runtime).is_empty());
 
     // Back by the picker itself: nothing waits, and nothing was sent to either.
+    name_the_machines(&mut runtime);
     click(&mut runtime, "settings-machine-trigger");
     click(&mut runtime, "settings-machine-option-environment-workshop");
     assert_eq!(

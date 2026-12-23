@@ -2281,7 +2281,8 @@ A setting is offered only when what it sets exists here. Missing, with whose row
 - One project (`SCOPED_PAGES` has Worktrees and Maintenance): the picker in the head, a project's
   cleanup as Inherit / Off / Custom (only for a server that says `projectWorktreeCleanup`), each
   rule written with the whole set as the web app does. A setting only all projects share says "Set
-  for all projects" instead of its control.
+  for all projects" instead of its control. As in the web app, a project's Maintenance has no
+  "Artifacts and logs", "Delete now", last run or database notice.
 - One machine (`upkeep_view/picker.rs`, `App::settings_of_machine`): with more than one, the head of
   Worktrees, Maintenance and Diagnostics names the machine shown. Picking another one switches the
   window to it and opens the same page there. A question that waits to be confirmed is dropped when
