@@ -229,6 +229,26 @@ pub async fn removed(server: &Server, path: &str) -> Option<String> {
     (exit["_tag"] != "Success").then(|| said.unwrap_or("no reason").to_owned())
 }
 
+/// The detail is upstream's, and so is that the reason is a text.
+#[tokio::test]
+async fn a_removal_that_fails_leaves_the_worktree_and_says_why() -> Result<()> {
+    let server = with_worktree().await?;
+    server.sh(
+        "echo shut >> repo/.git/info/exclude; mkdir wt/shut; echo x > wt/shut/x; chmod 555 wt/shut",
+    )?;
+    let tree = format!("{}/wt", server.root);
+    let payload = json!({ "cwd": format!("{}/repo", server.root), "path": tree, "force": true });
+    let exit = server.call("vcs.removeWorktree", payload).await;
+    server.sh("chmod 755 wt/shut")?;
+    let error = &exit["cause"][0]["error"];
+    let detail = format!("fatal: failed to delete '{tree}'");
+    assert_eq!(error["detail"], json!(detail), "{exit}");
+    let why = error["cause"].as_str().unwrap_or_default();
+    assert!(why.contains("denied"), "{exit}");
+    assert!(there(&server, "wt/a") && there(&server, "wt/.git") && there(&server, "wt/shut/x"));
+    Ok(())
+}
+
 fn there(server: &Server, name: &str) -> bool {
     std::path::Path::new(&server.root).join(name).exists()
 }

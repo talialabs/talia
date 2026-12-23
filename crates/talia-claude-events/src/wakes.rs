@@ -179,6 +179,10 @@ impl Wakes {
         starts.any(|entry| entry.task("task_started") == Some(task))
     }
 
+    pub fn holds_nothing(&self) -> bool {
+        self.buffer.is_empty()
+    }
+
     /// Words, a tool result or a result wait for a turn.
     pub fn holds_answer(&self) -> bool {
         self.buffer

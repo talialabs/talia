@@ -18,7 +18,9 @@ use crate::app::conversation::Loaded;
 use crate::app::{App, Aside};
 use crate::look::{BODY, Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::media;
-use crate::{approval, ask, code_blocks_view, diff_stat, forks_view, icons, plan, printed, tables};
+use crate::{
+    approval, ask, code_blocks_view, diff_stat, forks_view, icons, plan, printed, subagent, tables,
+};
 
 /// What a row needs besides itself.
 pub struct Shown<'a> {
@@ -81,6 +83,7 @@ pub fn view(row: &Row, shown: &Shown) -> El {
             open,
             diff,
         } => fold(look, key, label, *open, *diff),
+        Row::More { key, count, open } => subagent::more(look, key, *count, *open),
         Row::Working { since, paused } => {
             // Whole seconds: a tenth would ask for ten frames a second.
             let took = |from: Millis, to: Millis| {
@@ -196,6 +199,7 @@ fn item_row(item: &Item, shown: &Shown) -> El {
             worked(item, shown, &line, detail)
         }
         Kind::Tool(tool) => tool_row(item, tool, shown),
+        Kind::Agent(agent) => subagent::line(item, agent, shown),
         Kind::Approval(approval) if approval.waiting.pending => approval::card(approval, shown),
         Kind::Approval(approval) => approval::answered(approval, item.status == Status::Done, look),
         Kind::Question(asked) => {
@@ -263,14 +267,10 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, code: &code_blo
         };
         let text = markdown(look, key, part.words, streaming && index + 1 == count, code);
         let copy = part.table.map(|table| {
+            let key = format!("table:{id}:{index}");
+            let button = code_blocks_view::table_button(look, &key, table, code);
             // The button stands a little past the table's edge.
-            row().mt(2.0).mr(-4.0).justify_end().child(copy_button(
-                look.muted,
-                look.hover,
-                "copy-table",
-                "Copy table",
-                table,
-            ))
+            row().mt(2.0).mr(-4.0).justify_end().child(button)
         });
         // The next words keep the distance a paragraph has.
         col()
@@ -367,7 +367,11 @@ fn markdown(
 /// Whether the row is one step among the agent's work.
 pub fn is_step(item: &Item) -> bool {
     match &item.kind {
-        Kind::Tool(_) | Kind::Reasoning { .. } | Kind::Todo(_) | Kind::Question(_) => true,
+        Kind::Tool(_)
+        | Kind::Agent(_)
+        | Kind::Reasoning { .. }
+        | Kind::Todo(_)
+        | Kind::Question(_) => true,
         Kind::Approval(approval) => !approval.waiting.pending,
         _ => false,
     }
@@ -381,7 +385,6 @@ fn sign_icon(sign: Sign) -> &'static Icon {
         Sign::One(Did::Read) => &icons::EYE,
         Sign::One(Did::Search) => &icons::SEARCH,
         Sign::One(Did::Web) => &icons::GLOBE,
-        Sign::One(Did::Agent) => &icons::AGENT,
         Sign::One(Did::Other) => &icons::TOOL,
         Sign::Mixed => &icons::HAMMER,
     }
