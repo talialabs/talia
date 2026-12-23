@@ -93,13 +93,14 @@ pub struct State {
     pressed: HashMap<(String, String), Vec<Pressed>>,
     /// The "add a reaction" menu that is open: its page and its button's key.
     reacting: Option<(String, String)>,
-    store: Option<Store>,
+    pub(super) store: Option<Store>,
     environment: String,
     /// The drafts as they were last written.
     kept: Drafts,
     /// The last write failed, and that was said.
     unwritten: bool,
     tries: u64,
+    pub(super) list: super::pull_talk_list::State,
 }
 
 impl State {
@@ -118,6 +119,7 @@ impl State {
         self.editing = old.editing;
         self.replying = old.replying;
         self.unfolded = old.unfolded;
+        self.list = old.list;
         on_its_way
     }
 
@@ -186,6 +188,7 @@ impl Main {
             }
         }
         self.pull_talk.environment = environment;
+        self.pull_talk.list.filter = store.pull_comment_filter();
         self.pull_talk.store = Some(store);
     }
 

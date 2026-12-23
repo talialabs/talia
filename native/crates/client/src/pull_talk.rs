@@ -13,6 +13,7 @@ use crate::lenient;
 use crate::pull_code::comments::Held;
 use crate::pull_review;
 use crate::pull_reviews;
+use crate::pull_talk_order;
 use crate::reactions::Reaction;
 use crate::time::millis;
 use crate::unsent::write_private;
@@ -165,6 +166,8 @@ pub struct Talk {
     pub outcomes: Vec<pull_reviews::Outcome>,
     /// Only the recent conversation was read: older reviews may be missing.
     pub truncated: bool,
+    /// What [`pull_talk_order`] orders them by besides.
+    pub facts: pull_talk_order::Facts,
 }
 
 fn remark(comment: Comment) -> Remark {
@@ -190,6 +193,7 @@ fn remark(comment: Comment) -> Remark {
 /// without words and without a verdict stay out.
 #[must_use]
 pub fn read(activity: &Value) -> Talk {
+    let facts = pull_talk_order::facts(activity);
     let reviewed = crate::pull_checks::reviewed(activity);
     let activity = Activity::deserialize(activity).unwrap_or_default();
     let posted: Vec<Posted> = { activity.review_threads.iter() }
@@ -285,6 +289,7 @@ pub fn read(activity: &Value) -> Talk {
         reviewed,
         outcomes,
         truncated,
+        facts,
     }
 }
 

@@ -624,6 +624,7 @@ impl Main {
                     page.talk = Some(pull_talk::read(&answer));
                     main.pull_talk.read_back(&key);
                     main.hear_pull_activity(&key, &answer);
+                    main.settle_pull_link(&key);
                     main.hear_pull_verdicts(&key, &answer);
                 }
                 Err(refusal) => page.said_error = Some(refusal_words(&refusal)),
