@@ -4,6 +4,8 @@
 //! go together: whoever opens a thread ends in [`Main::switch`], which gives it a tab, and whoever
 //! changes the tabs goes through [`Main::rearrange`], after which the thread follows.
 
+use std::collections::HashSet;
+
 use rune::PointerPress;
 use talia_native_client::shell::ShellView;
 use talia_native_client::tabs::{
@@ -28,6 +30,9 @@ pub struct State {
     unsure: bool,
     /// The tab whose menu is open, and where.
     menu: Option<(String, PointerPress)>,
+    /// What fills the window while it has the keyboard, by [`Content::key`]. Not kept: a restart
+    /// shows every pane again.
+    filled: HashSet<String>,
     /// Counts the ids of a scene.
     ids: u64,
 }
@@ -122,7 +127,15 @@ impl Main {
                 .filter_map(|pane| Some((*shown.get(&pane.id)?, pane.size as f32)))
                 .collect(),
         });
-        let columns: Vec<_> = columns.filter(|column| !column.panes.is_empty()).collect();
+        let mut columns: Vec<_> = columns.filter(|column| !column.panes.is_empty()).collect();
+        if self.is_filled() {
+            let front = layout.and_then(Layout::pane);
+            let front = front.and_then(|pane| shown.get(&pane.id));
+            for column in &mut columns {
+                column.panes.retain(|(pane, _)| Some(pane) == front);
+            }
+            columns.retain(|column| !column.panes.is_empty());
+        }
         if columns.is_empty() {
             let only = PaneColumn {
                 key: "column:".to_owned(),
@@ -137,6 +150,9 @@ impl Main {
     /// Nothing is above the pane but the window's edge.
     #[must_use]
     pub fn is_at_top(&self) -> bool {
+        if self.is_filled() {
+            return true;
+        }
         let layout = self.tabs.layout.as_ref();
         let mut columns = layout
             .into_iter()
@@ -150,8 +166,40 @@ impl Main {
         })
     }
 
-    /// Goes to the pane beside, above or below. False when there is none.
+    /// The tab with the keyboard fills the window: the other panes are there, and not drawn.
+    #[must_use]
+    pub fn is_filled(&self) -> bool {
+        { self.focused_tab() }.is_some_and(|tab| self.tabs.filled.contains(&tab.content.key()))
+    }
+
+    /// "Fill the window" and "Show every pane", for the tab with the keyboard. It fills again when
+    /// the user comes back to it, until every pane is asked for. Nothing behind a page.
+    pub fn fill(&mut self, filled: bool) {
+        let tab = self.focused_tab().filter(|_| self.pages.open.is_none());
+        let Some(key) = tab.map(|tab| tab.content.key()) else {
+            return;
+        };
+        if filled {
+            self.tabs.filled.insert(key);
+        } else {
+            self.tabs.filled.remove(&key);
+        }
+    }
+
+    /// The tab with the keyboard, whichever pane is worked for, if there are other panes.
+    fn focused_tab(&self) -> Option<&Tab> {
+        let layout = self.tabs.layout.as_ref().filter(|_| !self.tabs.kept)?;
+        layout
+            .tab()
+            .filter(|_| layout.workspace().panes().count() > 1)
+    }
+
+    /// Goes to the pane beside, above or below. False when there is none, and behind a page, where
+    /// nobody would see it.
     pub fn go_to_pane(&mut self, direction: Direction) -> bool {
+        if self.pages.open.is_some() {
+            return false;
+        }
         let before = self.keyboard_key();
         self.rearrange_behind(|layout, ids| layout.focus_direction(direction, ids));
         self.keyboard_key() != before

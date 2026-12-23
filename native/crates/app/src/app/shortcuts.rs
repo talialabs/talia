@@ -110,6 +110,7 @@ const DONE: &[(&str, Reach, Run)] = &[
         main.sidebar_hidden = !main.sidebar_hidden;
         true
     }),
+    ("layout.fill", Reach::List, tabs_view::fill),
     ("layout.focusDown", Reach::List, |main, tx| {
         tabs_view::go(main, tx, Direction::Down)
     }),
@@ -191,7 +192,6 @@ pub const WAITING: &[&str] = &[
     "composer.workspace",
     "layout.centerColumn",
     "layout.cycleColumnWidth",
-    "layout.fill",
     "layout.focusFirstColumn",
     "layout.focusLastColumn",
     "layout.focusWorkspaceDown",

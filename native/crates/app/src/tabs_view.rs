@@ -189,7 +189,7 @@ pub fn entries(main: &Main, menu: Menu) -> Menu {
     let Some((tab, _)) = main.tab_menu() else {
         return menu;
     };
-    let [keep, close, others, right, down, column] = std::array::from_fn(|_| tab.id.clone());
+    let [keep, close, others, right, down, column, fill] = std::array::from_fn(|_| tab.id.clone());
     let mut menu = menu;
     if tab.is_ghost() {
         menu = menu.item(MenuItem::new("Keep open").on_select_tx(
@@ -216,6 +216,24 @@ pub fn entries(main: &Main, menu: Menu) -> Menu {
                 act_there(app, tx, |main| main.tab_to_column(&column));
             },
         ));
+    }
+    if main.panes().len() > 1 {
+        // The menu is of any tab of the pane, and the one that fills has the keyboard.
+        let shown = main.tab_pane().and_then(|pane| pane.active.as_ref()) == Some(&tab.id);
+        let filled = shown && main.is_filled();
+        let words = if filled {
+            "Show every pane"
+        } else {
+            "Fill the window"
+        };
+        menu = menu.item(
+            MenuItem::new(words).on_select_tx(move |app: &mut App, tx: &mut Tx| {
+                act_there(app, tx, |main| {
+                    main.show_tab(&fill);
+                    main.fill(!filled);
+                });
+            }),
+        );
     }
     if main.can_close_tab(&tab.id) {
         menu = menu.item(
@@ -363,6 +381,12 @@ pub fn go(main: &mut Main, tx: &mut Tx, direction: Direction) -> bool {
         focus(main, tx);
     }
     // Also at the edge: the keys mean nothing else.
+    true
+}
+
+/// `mod+alt+f`: the pane with the keyboard fills the window, or every pane is shown again.
+pub fn fill(main: &mut Main, _: &mut Tx) -> bool {
+    main.fill(!main.is_filled());
     true
 }
 
