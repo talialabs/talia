@@ -826,9 +826,10 @@ fn fold_label(segment: &[Arc<Item>], run: Option<&RunTimes>, continued: bool) ->
         _ => from_items(),
     };
     let stopped = run.is_some_and(|run| run.stop_asked || run.status == RunStatus::Interrupted);
+    // What follows a word in between only continues, also in a stopped turn.
     let (verb, alone) = match (stopped, continued) {
-        (true, _) => ("You stopped after", "You stopped this response"),
         (_, true) => ("Continued for", "Continued"),
+        (true, _) => ("You stopped after", "You stopped this response"),
         _ => ("Worked for", "Worked"),
     };
     took.map_or_else(
@@ -1170,9 +1171,10 @@ mod tests {
             tool("more", "a"),
             answer("answer", "a"),
         ];
-        let thread = thread(items, &[("a", RunStatus::Completed)]);
+        let done = ("a", RunStatus::Completed);
+        let whole = thread(items.clone(), &[done]);
         assert_eq!(
-            shown(&thread, &[]),
+            shown(&whole, &[]),
             [
                 "ask",
                 "Worked for 1.6s",
@@ -1182,6 +1184,18 @@ mod tests {
                 "answer"
             ]
         );
+        // Only the turn's first line says that it was stopped.
+        let mut stopped = thread(items, &[done, ("b", RunStatus::Running)]);
+        let runs = stopped.runs.iter().cloned();
+        stopped.runs = runs
+            .map(|run| RunTimes {
+                stop_asked: run.id == "a",
+                ..run
+            })
+            .collect();
+        let rows = shown(&stopped, &[]);
+        assert_eq!(rows[1], "You stopped after 1.6s");
+        assert_eq!(rows[4], "Continued for 2s");
     }
 
     fn approval(id: &str, run: &str, pending: bool, since: Millis) -> Arc<Item> {
