@@ -4,6 +4,7 @@ use rune::Runtime;
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native_client::client::Event;
+use talia_native_client::thread_pulls::Sort;
 use talia_native_client::{Action, NOT_REACHED, Refusal};
 
 use crate::window::{actions, main_of};
@@ -196,4 +197,27 @@ fn a_row_says_what_was_read_of_its_pull_request_since() {
         // The row's own words are of ten o'clock and say it is ready; the read one is later.
         assert!(read.snapshot.as_ref().is_some_and(|one| one.is_draft));
     });
+}
+
+#[test]
+fn the_order_of_the_linked_list_is_still_there_after_a_restart() {
+    let home = talia_native_testing::Home::new();
+    let kept = talia_native_client::Store::in_home(home.path());
+    let mut runtime = scene("pull-watch");
+    let store = kept.clone();
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.load_preferences(store);
+        main.sort_pulls(Sort::Number);
+    });
+    let id = kept.device().value(Sort::KEPT);
+    assert_eq!(id, "number");
+
+    let mut again = scene("pull-watch");
+    again.update(move |app, _| {
+        app.main_mut()
+            .expect("the main screen")
+            .load_preferences(kept);
+    });
+    assert_eq!(main_of(&again).thread_pulls.sort, Sort::Number);
 }

@@ -23,7 +23,9 @@ session (interrupt, steer, respond, detach) and `PolicyResolver` are in `talia-s
   work, so the update waits and then gives up. Delivered tasks are archived before their process ends.
   Sessions of the other drivers are left alone.
 - `exposed.rs`: the session its users get. It attaches the thread, skips loading a native thread that is
-  already loaded with the same settings, counts running turns, and limits a Stop to 15 s.
+  already loaded with the same settings, counts running turns, and limits a Stop to 15 s. Every other
+  method of `SessionRuntime` is passed on (a test reads the trait's list): one left out answers with
+  the trait's default, as `is_usage_login_current` did.
 - `pump.rs`: reads the adapter's events. Events of a turn go to every `turn_events` stream; the run picks
   its own. Events that belong to the session and to no turn go to `SessionEventStore` (`talia-run`).
   Without one, such an event ends the session with an error, as a failed write does upstream.
@@ -75,8 +77,8 @@ failing store.
 - MCP credentials are prepared by `talia-session-effects`; here they are kept valid while a
   turn runs, and end with the session.
 - Live command output: these events are dropped.
-- `failure_message` knows the general error categories, not the texts single adapters mark as safe to
-  show. `talia-provider` is getting that list; then this function should go.
+- The thread's banner after a process died is `talia_provider::failure::provider_failure` of the
+  stream's error, as a failed turn is: it names the exit or the adapter's text, never the output.
 
 ## Tests
 

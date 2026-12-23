@@ -131,7 +131,16 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
     let body = match page {
         Page::General => preferences_view::general(look, app, main, &mut layer),
         Page::Appearance => appearance(look, app, main),
-        Page::Voice => dictation_view::page(look, main, &mut layer),
+        Page::Voice => col()
+            .gap(24.0)
+            .children(
+                main.has_microphone()
+                    .then(|| dictation_view::page(look, main, &mut layer)),
+            )
+            .children(
+                main.has_speaker()
+                    .then(|| crate::read_aloud_view::settings(look, main, &mut layer)),
+            ),
         Page::Providers => providers(look, main, &mut layer),
         Page::Threads => threads_page::threads(look, main, &mut layer),
         Page::Scheduled => scheduled_view::page(look, main, &mut layer, app.now),
@@ -310,7 +319,7 @@ fn nav(look: &Look, main: &Main, page: Page) -> El {
             // that has secret providers turned on.
             let offered = |one: Page| match one {
                 Page::Links => main.links_offered(),
-                Page::Voice => main.has_microphone(),
+                Page::Voice => main.has_microphone() || main.has_speaker(),
                 Page::Secrets => one == page || main.offers_secrets(),
                 _ => true,
             };

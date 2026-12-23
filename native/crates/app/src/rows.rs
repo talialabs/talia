@@ -1,6 +1,7 @@
 //! One row of a thread. A row is built from its [`Row`] alone, so that `memo` can keep it: what else
 //! it depends on belongs into the version in `thread.rs`.
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use std::collections::HashMap;
@@ -24,8 +25,9 @@ use crate::app::viewer;
 use crate::app::{App, Aside, Main};
 use crate::look::{BODY, Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::media;
+use crate::read_aloud_view;
 use crate::{
-    approval, ask, code_blocks_view, compaction, diff_stat, events_view, forks_view, icons,
+    answer, approval, ask, code_blocks_view, compaction, diff_stat, events_view, forks_view, icons,
     links_view, navigate_view, plan, printed, subagent, tables, warnings_view,
 };
 
@@ -383,8 +385,7 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) 
     let (main, beside) = (shown.links, shown.beside);
     let words = &*main.relabelled(words);
     let code = &main.code_blocks;
-    let parts = tables::parts(words);
-    let count = parts.len();
+    let count = answer::texts(words).len();
     // What the find in the thread looks for, and which of this item's hits it is at.
     // It looks in the thread, not in what stands beside it.
     let find = main.navigate.find.as_ref().filter(|_| beside.is_none());
@@ -392,8 +393,8 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) 
     let at = find
         .filter(|find| find.row.as_deref() == Some(id))
         .and_then(|find| find.hit.as_ref().map(|hit| hit.occurrence));
-    let mut seen = 0;
-    let parts = parts.into_iter().enumerate().map(|(index, part)| {
+    let seen = Cell::new(0);
+    let text = |index: usize, part: &tables::Part| {
         let key = if index == 0 {
             format!("text:{id}")
         } else {
@@ -406,7 +407,13 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) 
             streaming && index + 1 == count,
         );
         let written = match looked {
-            Some(words) => navigate_view::marked(look, written, part.words, words, at, &mut seen),
+            Some(words) => {
+                let mut before = seen.get();
+                let marked =
+                    navigate_view::marked(look, written, part.words, words, at, &mut before);
+                seen.set(before);
+                marked
+            }
             None => written,
         };
         let text = links_view::wire(look, main, part.words, written);
@@ -434,12 +441,19 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) 
             .pt(if index > 0 { PARAGRAPH } else { 0.0 })
             .child(text)
             .children(copy)
-    });
+    };
+    let folds = answer::Folds {
+        look,
+        id,
+        toggled: main.details.get(id).copied().unwrap_or_default(),
+        // What was found may be in a part that is closed.
+        all: main.found_row() == Some(id) || at.is_some(),
+    };
     let answer = col()
         .py(2.0)
         .role("article")
         .label("Answer")
-        .children(parts);
+        .children(answer::parts(words, &folds, &text));
     // What it names is got when it is on screen, as a page's pictures are.
     if streaming || !words.contains("![") {
         return answer;
@@ -476,6 +490,12 @@ fn answer(item: &Item, shown: &Shown) -> El {
         .gap(8.0)
         .items_center()
         .group_opacity(0.0, 1.0)
+        .children(
+            shown
+                .aside
+                .reading
+                .map(|state| read_aloud_view::button(look, &item.id, words, state)),
+        )
         .child(copy_button(
             look.muted,
             look.hover,

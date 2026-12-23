@@ -309,7 +309,7 @@ pub fn may_link(session: &Value) -> bool {
     holds(session, "access:write")
 }
 
-fn holds(session: &Value, scope: &str) -> bool {
+pub(crate) fn holds(session: &Value, scope: &str) -> bool {
     let held = if session["permissions"].is_array() {
         "permissions"
     } else {

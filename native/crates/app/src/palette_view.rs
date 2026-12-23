@@ -2,7 +2,7 @@
 
 use rune::{Color, El, Icon, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::TextInput;
-use talia_native_client::shortcuts::{Shortcut, rules};
+use talia_native_client::shortcuts::{self, Shortcut, rules};
 use talia_native_client::tabs::Direction;
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::time::Millis;
@@ -211,7 +211,18 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
 fn label_of(shortcut: &Shortcut, mac: bool) -> String {
     let key = match shortcut.key.as_str() {
         " " => "Space".to_owned(),
-        key => key.to_uppercase(),
+        "escape" => "Esc".to_owned(),
+        "arrowup" => "Up".to_owned(),
+        "arrowdown" => "Down".to_owned(),
+        "arrowleft" => "Left".to_owned(),
+        "arrowright" => "Right".to_owned(),
+        "pageup" => "PageUp".to_owned(),
+        "pagedown" => "PageDown".to_owned(),
+        key => {
+            let mut letters = key.chars();
+            let first = letters.next().map(|one| one.to_uppercase().to_string());
+            first.unwrap_or_default() + letters.as_str()
+        }
     };
     let meta = shortcut.meta || shortcut.primary && mac;
     let ctrl = shortcut.ctrl || shortcut.primary && !mac;
@@ -233,8 +244,8 @@ fn label_of(shortcut: &Shortcut, mac: bool) -> String {
 /// The keys bound to `command`, the last rule winning.
 fn keys_of(main: &Main, command: &str) -> Option<String> {
     let all = rules(&main.server_config().value()["keybindings"]);
-    let rule = all.iter().rev().find(|rule| rule.command == command)?;
-    Some(label_of(&rule.shortcut, cfg!(target_os = "macos")))
+    let mac = cfg!(target_os = "macos");
+    Some(label_of(shortcuts::shown(&all, command, mac)?, mac))
 }
 
 fn sign_of(command: &Command) -> &'static Icon {

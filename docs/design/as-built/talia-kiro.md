@@ -13,6 +13,8 @@ Upstream: `packages/provider-kiro/src/server/`.
   full-access thread; permission cards and answers as Kiro's (no grant that
   outlives a thread is given by policy); reviews of a turn's files; subagents;
   the cloud-settings call Kiro makes of its own is left out.
+- Errors: only a prompt's error shows Kiro's own text, as upstream; a session it refuses to open gets the
+  general words, or the request to sign in for -32000.
 - `tests/oracle/kiro.mjs` records what upstream's own code does with the same
   inputs; `regenerate.sh` writes `data/capabilities.json` and the fixture.
 

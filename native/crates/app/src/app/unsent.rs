@@ -378,6 +378,7 @@ impl Main {
     /// Writes what there is and keeps no longer: another screen takes this one's place.
     pub(crate) fn stop_keeping(&mut self) {
         self.flush_unsent();
+        self.keep_pull_talk();
         self.unsent.keeper = None;
     }
 

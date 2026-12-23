@@ -12,21 +12,14 @@ use serde_json::{Value, json};
 use talia_app::{Feature, Registry, Want};
 use talia_kernel::McpLease;
 use talia_milestones::{
-    Actor, ActorKind, Hub, InputKind, Milestone, MilestonesFeature, Subject, ThreadNews, ThreadRef,
-    WorkflowNews, WorkflowRun,
+    Actor, ActorKind, Hub, InputKind, Milestone, MilestonesFeature, PullRequest, Subject,
+    ThreadNews, ThreadRef, WorkflowNews, WorkflowRun,
 };
 
 use crate::support::{Answer, World, fixture};
 
 /// 2026-01-01, the clock of the recording.
 const START: i64 = 1_767_225_600_000;
-
-/// What upstream also offers and nothing publishes here yet.
-const NOT_YET: [&str; 3] = [
-    "thread.guest_request",
-    "thread.guest_request_resolved",
-    "pr.watch_wake",
-];
 
 /// The milestones feature, keeping hold of the hub that the endpoint reads.
 #[derive(Default)]
@@ -91,6 +84,9 @@ fn known(value: &Value) -> &'static str {
     let words = [
         "completed",
         "resolved",
+        "sent",
+        "dismissed",
+        "closed",
         "answered",
         "expired",
         "withdrawn",
@@ -148,6 +144,37 @@ fn milestone(event: &Value) -> Milestone {
             };
             Subject::Thread(thread(), news)
         }
+        "thread.guest_request" => Subject::Thread(
+            thread(),
+            ThreadNews::GuestRequest {
+                share_id: text(&event["shareId"]),
+                guest_message_id: text(&event["guestMessageId"]),
+            },
+        ),
+        "thread.guest_request_resolved" => Subject::Thread(
+            thread(),
+            ThreadNews::GuestRequestResolved {
+                share_id: text(&event["shareId"]),
+                guest_message_id: text(&event["guestMessageId"]),
+                resolution: known(&event["resolution"]),
+            },
+        ),
+        "pr.watch_wake" => {
+            let stamps = event["pullRequests"].as_array().unwrap().iter();
+            let news = ThreadNews::PrWatchWake {
+                pull_requests: stamps
+                    .map(|stamp| PullRequest {
+                        host: text(&stamp["host"]),
+                        repository: text(&stamp["repository"]),
+                        number: stamp["number"].as_u64().unwrap(),
+                    })
+                    .collect(),
+                outcome: text(&event["outcome"]),
+                summary: text(&event["summary"]),
+                watch_ended: event["watchEnded"] == true,
+            };
+            Subject::Thread(thread(), news)
+        }
         _ => {
             let news = match kind {
                 "workflow.run_started" => WorkflowNews::Started,
@@ -199,16 +226,6 @@ impl Open {
     }
 }
 
-/// A recorded answer, without what nothing publishes here.
-fn expected(mut body: Value) -> Value {
-    if let Some(events) = body.pointer_mut("/result/events")
-        && let Some(events) = events.as_array_mut()
-    {
-        events.retain(|event| !NOT_YET.iter().any(|kind| event == kind));
-    }
-    body
-}
-
 /// A listing holds every type in full; here its name stands for it, as in the
 /// recording.
 fn cut(mut body: Value) -> Value {
@@ -246,7 +263,7 @@ async fn answers_and_streams_as_upstream_does() {
                 // As text: the order of the members counts.
                 assert_eq!(
                     talia_json::stringify(&cut(body)),
-                    talia_json::stringify(&expected(response["body"].clone())),
+                    talia_json::stringify(&response["body"]),
                     "{label}"
                 );
             }

@@ -39,14 +39,7 @@ pub enum Page {
 }
 
 /// Pages the web app has and this app does not show yet: whoever builds one takes its line away.
-const NOT_BUILT: &[Page] = &[
-    Page::Projects,
-    Page::Access,
-    Page::Secrets,
-    Page::Worktrees,
-    Page::Maintenance,
-    Page::Diagnostics,
-];
+const NOT_BUILT: &[Page] = &[Page::Projects, Page::Diagnostics];
 
 impl Page {
     /// The page's name in an element's key.
@@ -220,6 +213,8 @@ impl Main {
         self.sync_scheduled();
         if page == Page::Voice {
             self.ask_voice_again();
+            self.confirm_reader(None);
+            self.ask_reader_catalog();
         }
         self.sync_providers();
         self.sync_codex_setup();
@@ -321,6 +316,10 @@ impl Main {
             }
             self.aim_drafts();
             self.sync_tools();
+            // A host that was turned off is left for the next one.
+            if self.publish.dialog.is_some() {
+                self.publish_settle();
+            }
             self.sync_secrets_page();
             self.follow_action_form();
         }
@@ -405,8 +404,13 @@ impl Main {
             self.sync_secrets_page();
             if event["type"] == "snapshot" {
                 self.check_move_session();
+                self.check_publish_session();
                 // A new connection: an open page of links asks again.
                 self.links_opened();
+            }
+            // A host that was turned off is left for the next one.
+            if self.publish.dialog.is_some() {
+                self.publish_settle();
             }
             self.follow_action_form();
             self.sync_forget();
