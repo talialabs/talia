@@ -33,6 +33,7 @@ pub mod issue_links;
 pub mod issues;
 mod keeping;
 pub mod keyboard;
+pub mod links;
 pub mod machines;
 mod message;
 pub mod notices;
@@ -262,6 +263,7 @@ pub struct Main {
     pub pulls: pulls::State,
     pub pull_review: pull_review::State,
     pub issue_links: issue_links::State,
+    pub links: links::State,
     pub thread_pulls: thread_pulls::State,
     pub handoff: handoff::State,
     pub browser: browser::State,
@@ -844,6 +846,13 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         }
     }
     if let Some(main) = app.main_mut() {
+        let (turned, due) = main.link_card_tick(now);
+        changed |= turned;
+        if let Some(due) = due {
+            tx.wake_at_unix_key(links::WAKE, due);
+        }
+    }
+    if let Some(main) = app.main_mut() {
         let (turned, due) = main.checkout_tick(now);
         changed |= turned;
         if let Some(due) = due {
@@ -943,6 +952,7 @@ impl Main {
             pulls: pulls::State::default(),
             pull_review: pull_review::State::default(),
             issue_links: issue_links::State::default(),
+            links: links::State::default(),
             thread_pulls: thread_pulls::State::default(),
             handoff: handoff::State::default(),
             browser: browser::State::default(),
@@ -1111,6 +1121,7 @@ impl Main {
         self.watch_workspace();
         self.sync_browser();
         self.sync_devices();
+        self.follow_links();
         self.follow_action_form();
         self.settle_moves();
     }

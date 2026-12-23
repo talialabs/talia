@@ -85,6 +85,8 @@ pub mod keyboard_view;
 pub mod keys;
 pub mod kit;
 pub mod limits;
+mod links_scenes;
+mod links_view;
 pub mod look;
 mod media;
 pub mod mentions;
@@ -322,6 +324,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     row_menu::view(app, main, dark, &mut menus);
     thread_pulls_view::menus(app, main, dark, &mut menus);
     code_blocks_view::layers(app, main, dark, cx.window_size(), &mut menus);
+    links_view::card(app, main, dark, &mut menus);
     browse_view::menu(app, main, dark, &mut menus);
     if details {
         issue_links_view::hover_card(app, main, dark, &mut menus);

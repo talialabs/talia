@@ -225,6 +225,7 @@ impl Main {
             return;
         };
         self.open_surface(Surface::PullRequest {
+            project: None,
             host: pull.host,
             repository: pull.repository,
             number: pull.number,
@@ -244,6 +245,7 @@ impl Main {
             ));
         }
         let Some(Surface::PullRequest {
+            project,
             host,
             repository,
             number,
@@ -251,7 +253,10 @@ impl Main {
         else {
             return None;
         };
-        let project = &self.thread_row()?.project_id;
+        let project = match project {
+            Some(project) => project,
+            None => &self.thread_row()?.project_id,
+        };
         Some(Shown::new(project, host.as_deref(), repository, *number))
     }
 

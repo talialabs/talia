@@ -38,6 +38,7 @@ mod issues;
 mod keyboard;
 mod keychain;
 mod keys;
+mod links;
 mod machines;
 mod notices;
 mod offline;

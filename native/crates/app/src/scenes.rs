@@ -42,6 +42,7 @@ use crate::forks_scenes;
 use crate::handoff_scenes;
 use crate::issue_links_scenes;
 use crate::issues_scenes;
+use crate::links_scenes;
 use crate::palette_scenes;
 use crate::pulls_scenes;
 use crate::pullwork_scenes;
@@ -273,6 +274,11 @@ const FIRST: &[(&str, Scene)] = &[
     ("issue-linked", |app| issues_scenes::linked(app, false)),
     ("issue-beside", |app| issues_scenes::beside(app, false)),
     ("issue-beside-dark", |app| issues_scenes::beside(app, true)),
+    ("links", |app| links_scenes::answered(app, false)),
+    ("links-dark", |app| links_scenes::answered(app, true)),
+    ("links-pull", |app| links_scenes::pull(app, false)),
+    ("links-issue", |app| links_scenes::issue(app, false)),
+    ("links-thread", |app| links_scenes::thread(app, true)),
     ("issue-cards", |app| issue_links_scenes::cards(app, false)),
     ("issue-cards-dark", |app| {
         issue_links_scenes::cards(app, true)
