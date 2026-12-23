@@ -211,6 +211,30 @@ mod tests {
 
     use super::*;
 
+    /// The answers of all routes share what compressing may cost.
+    #[tokio::test]
+    async fn an_answer_goes_out_as_it_is_while_others_are_compressed() {
+        use axum::http::{HeaderMap, Method, header};
+
+        let ask = async || {
+            let answer = (
+                [(header::CONTENT_TYPE, "text/plain")],
+                "x".repeat(SMALL * 2),
+            );
+            let answer = axum::response::IntoResponse::into_response(answer);
+            let accept = [(header::ACCEPT_ENCODING, "gzip".parse().unwrap())];
+            let accept = HeaderMap::from_iter(accept);
+            let answer = crate::reply::around(answer, &Method::GET, &accept).await;
+            answer.headers().contains_key(header::CONTENT_ENCODING)
+        };
+        assert!(ask().await);
+        let slots = Arc::clone(&crate::reply::ROUTES.slots);
+        let all = slots.acquire_many_owned(SLOTS as u32).await.unwrap();
+        assert!(!ask().await);
+        drop(all);
+        assert!(ask().await);
+    }
+
     const TEXT: &str = "Something that is worth compressing. ";
 
     fn written(folder: &Path, name: &str) -> PathBuf {

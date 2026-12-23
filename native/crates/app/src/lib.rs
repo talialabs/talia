@@ -6,11 +6,12 @@
 //! - [`look`] has the colours and the type; [`keys`] what a key does outside a control.
 //! - [`scenes`] fills the state with made-up data, for pictures.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use rune::{App as Host, AppSpec, Cx, El, Titlebar, Tx, col, row};
 use talia_native_client::Store;
+use talia_native_client::first_run::{self, Local};
 use talia_native_client::time::Millis;
 
 mod access_scenes;
@@ -162,6 +163,8 @@ mod usage_model_view;
 pub mod usage_scenes;
 pub mod usage_view;
 mod waits_scenes;
+mod ways_scenes;
+mod ways_view;
 mod window_frame_scenes;
 mod window_frame_view;
 pub mod workflows_scenes;
@@ -185,13 +188,31 @@ const FAMILIES: (&str, &str) = if cfg!(target_os = "macos") {
 pub fn host() -> Host<App> {
     let home = home();
     let downloads = Some(home.join("Downloads"));
-    host_in(Store::of_user(&home), clock, downloads, true)
+    let here = local_server(&home);
+    host_in(Store::of_user(&home), clock, downloads, true, here)
+}
+
+/// The server on this computer, when there is a program of one.
+fn local_server(home: &Path) -> Option<Local> {
+    let app = std::env::current_exe().ok();
+    let program = first_run::program(app.as_deref(), home)?;
+    Some(Local {
+        program: Some(program),
+        base_dir: home.join(".talia"),
+        home: home.to_owned(),
+        config_home: std::env::var_os("XDG_CONFIG_HOME")
+            .filter(|folder| !folder.is_empty())
+            .map(PathBuf::from),
+        env: None,
+        first_port: None,
+        first_delay: first_run::FIRST_DELAY,
+    })
 }
 
 /// The app with another home and another clock.
 #[must_use]
 pub fn host_with(store: Store, clock: fn() -> Millis) -> Host<App> {
-    host_in(store, clock, None, false)
+    host_in(store, clock, None, false, None)
 }
 
 /// `downloads`: where a file that is downloaded goes. `notify`: the system is told of threads.
@@ -200,6 +221,7 @@ fn host_in(
     clock: fn() -> Millis,
     downloads: Option<PathBuf>,
     notify: bool,
+    here: Option<Local>,
 ) -> Host<App> {
     let spec = AppSpec {
         min_size: Some((640.0, 420.0)),
@@ -214,6 +236,7 @@ fn host_in(
     let host = Host::new_with(spec, move || {
         let mut app = App::new(store, clock);
         app.downloads = downloads;
+        app.here.config = here;
         app
     })
     .on_key_capture(keyboard_view::capture)
@@ -378,7 +401,12 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         Screen::Pairing(form) => {
             let page = pairing::view(app, form, dark).grow(1.0);
             let quit = window_frame_view::quit_hint(app, dark);
-            return (col().w_full().h_full().child(page))
+            // Only the outermost element is told when the window loses the keyboard.
+            return col()
+                .on_window_focus(|app: &mut App, focused, _: &mut Tx| app.window_focus(focused))
+                .w_full()
+                .h_full()
+                .child(page)
                 .children(file_tools_view::quit_dialog(app, dark))
                 .children(workflows_view::parting(app, look, cx.window_size()))
                 .children(quit);
@@ -394,7 +422,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     // Beside a terminal stands what its thread's conversation has there.
     let beside = main.panel_pane();
     let has_panel = |main: &Main| main.held().is_none() && main.panel_tabs().is_some();
-    let open = listed && main.with_pane(beside, has_panel) == Some(true);
+    let shows = listed || main.page().is_none() && main.page_beside_draft();
+    let open = shows && main.with_pane(beside, has_panel) == Some(true);
     // The panel takes the details card's place.
     let talks = alone && main.held().is_none();
     let offered = talks && !open && width >= panel::FITS && listed;

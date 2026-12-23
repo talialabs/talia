@@ -73,6 +73,7 @@ pub mod unsent;
 pub mod updates;
 pub mod upkeep;
 pub mod usage;
+pub mod ways;
 pub mod window_frame;
 pub mod workflows;
 
@@ -145,6 +146,10 @@ pub struct App {
     pub machines: machines::State,
     /// What this device does about notifications.
     pub notices: alerts::Device,
+    /// The server on this computer.
+    pub here: first_run::Here,
+    /// What a start from outside asked for.
+    pub(crate) outside: outside::Waiting,
     /// A quit that waits for files to be written.
     quitting: Option<file_tools::Quitting>,
     /// The window does not have the user's eyes.
@@ -267,6 +272,7 @@ pub struct Main {
     pub terminal: terminal::State,
     pub threads: threads::State,
     pub unsent: unsent::State,
+    pub ways: ways::State,
     pub glance: glance::State,
     pub tidy: tidy::State,
     pub thread_menu: thread_menu::State,
@@ -413,6 +419,8 @@ impl App {
             waker: None,
             machines: machines::State::default(),
             notices: alerts::Device::default(),
+            here: first_run::Here::default(),
+            outside: outside::Waiting::default(),
             away: false,
         }
     }
@@ -461,6 +469,7 @@ impl App {
     pub fn resume(&mut self) {
         sweep_copies(&self.store);
         self.read_machines();
+        self.start_here();
         if self.store.asks()
             && !self.machines.known.is_empty()
             && let Screen::Pairing(pairing) = &mut self.screen
@@ -749,14 +758,17 @@ impl App {
     }
 }
 
-/// Before the app is gone: what was typed last is written, and each server's copy.
+/// Before the app is gone: what was typed last is written, and each server's copy; the server the
+/// app started ends.
 pub fn quit(app: &mut App, tx: &mut Tx) {
     window_frame::quitting(app, tx);
+    app.outside.leaving();
     if let Some(main) = app.main_mut() {
         main.flush_unsent();
     }
     app.flush_parked();
     app.keep_before_quit();
+    app.stop_here();
 }
 
 pub fn setup(app: &mut App, waker: Waker) {
@@ -775,10 +787,14 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     }
     changed |= app.take_pairing();
     changed |= app.hear_parked();
+    changed |= app.hear_here();
     let heard = app.time();
     if let Some(main) = app.main_mut() {
         main.note_time(heard);
+        main.note_ways_time(heard);
         changed |= main.take_news(tx);
+        changed |= main.send_held(tx);
+        changed |= main.follow_suggestion();
     }
     changed |= crate::sign_in_view::open_waiting(app, tx);
     let now = (app.clock)();
@@ -854,6 +870,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.files_tick_all(now, tx);
     changed |= alerts::tick(app, now, tx);
     changed |= notices::poll(app, now, tx);
+    changed |= outside::tick(app, now, tx);
     changed |= window_frame::tick(app, now, tx);
     activity::tick(app, now, tx);
     changed |= app.next_change().is_some_and(|due| due <= now);
@@ -939,6 +956,7 @@ impl Main {
             terminal: terminal::State::default(),
             threads: threads::State::default(),
             unsent: unsent::State::default(),
+            ways: ways::State::default(),
             glance: glance::State::default(),
             tidy: tidy::State::default(),
             thread_menu: thread_menu::State::default(),

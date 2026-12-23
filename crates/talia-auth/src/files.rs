@@ -1,5 +1,5 @@
-//! The two files auth reads at start: the key that signs tokens and the id of
-//! this environment. Upstream: `ServerSecretStore.ts`, `ServerEnvironment.ts`.
+//! The files auth keeps: the key that signs tokens, the id of this
+//! environment, and how they are written. Upstream: `ServerSecretStore.ts`, `ServerEnvironment.ts`.
 
 use std::fs::{self, DirBuilder, OpenOptions, Permissions};
 use std::io::{self, ErrorKind, Write};
@@ -39,8 +39,8 @@ fn read_filled(path: &Path) -> io::Result<Option<Vec<u8>>> {
 }
 
 /// Writes a file only its owner can read and gives it `path` in one step, so
-/// that no reader sees half of it. An existing file stays as it is.
-fn publish(path: &Path, contents: &[u8], uuids: &dyn UuidSource) -> io::Result<()> {
+/// that no reader sees half of it. An existing file stays as it is: false then.
+pub(crate) fn publish(path: &Path, contents: &[u8], uuids: &dyn UuidSource) -> io::Result<bool> {
     let mut temporary = path.as_os_str().to_owned();
     temporary.push(format!(".{}.tmp", uuids.v4()));
     let temporary = PathBuf::from(temporary);
@@ -56,8 +56,8 @@ fn publish(path: &Path, contents: &[u8], uuids: &dyn UuidSource) -> io::Result<(
     })();
     let _ = fs::remove_file(&temporary);
     match written {
-        Err(error) if error.kind() == ErrorKind::AlreadyExists => Ok(()),
-        other => other,
+        Err(error) if error.kind() == ErrorKind::AlreadyExists => Ok(false),
+        other => other.map(|()| true),
     }
 }
 

@@ -3,16 +3,23 @@
 //! thread's worktree leaves them alone, as upstream does.
 
 use async_trait::async_trait;
+use talia_app::Want;
 use talia_contracts::OrchestrationV2AppThreadSettledOverride as Settled;
-use talia_kernel::{Cause, EffectError, EffectHandler, PendingEffect, Reactor};
+use talia_kernel::{Cause, EffectError, EffectHandler, PendingEffect, Reactor, ThreadDeviceClaims};
 use talia_model::{EventBody, StoredEvent};
 use tokio_util::sync::CancellationToken;
 
 use crate::feature::Shared;
 use crate::manager::CloseRequest;
 
-/// The effect `terminal.cleanup`, queued when a thread is deleted or archived.
-pub(crate) struct Cleanup(pub Shared);
+/// The effect `terminal.cleanup`, queued when a thread is deleted or archived:
+/// it closes the thread's terminals and releases its device claims. Both are
+/// tried whatever the other does, and the effect is tried again while either
+/// fails.
+pub(crate) struct Cleanup {
+    pub services: Shared,
+    pub devices: Want<dyn ThreadDeviceClaims>,
+}
 
 #[async_trait]
 impl EffectHandler for Cleanup {
@@ -27,12 +34,18 @@ impl EffectHandler for Cleanup {
             delete_history: true,
             ..CloseRequest::default()
         };
-        let closed = self.0.get().terminals.close(close).await;
-        closed.map_err(|error| EffectError {
-            message: error.to_string(),
+        let closed = self.services.get().terminals.close(close).await;
+        let released = match self.devices.get() {
+            Some(devices) => devices.release(&effect.thread_id).await,
+            None => Ok(()),
+        };
+        let failed = |message: String, cause: Cause| EffectError {
+            message,
             retry: true,
-            cause: Some(talia_kernel::cause(error)),
-        })
+            cause: Some(cause),
+        };
+        closed.map_err(|error| failed(error.to_string(), talia_kernel::cause(error)))?;
+        released.map_err(|error| failed(error.to_string(), error))
     }
 }
 

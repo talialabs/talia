@@ -78,6 +78,7 @@ mod upkeep;
 mod usage;
 mod waits;
 mod walk;
+mod ways;
 mod window;
 mod window_frame;
 mod workflows;

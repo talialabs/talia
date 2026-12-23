@@ -6,6 +6,7 @@ use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::places::clones::ProjectClone;
 use talia_native_client::preferences::Return;
+use talia_native_client::ways::{self, Files};
 
 use talia_native_client::requests::Reply;
 
@@ -32,7 +33,10 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
     let field = TextArea::new(&main.draft)
         .spellcheck(true)
         .label("Message")
-        .placeholder(placeholder(main))
+        .placeholder(
+            main.prompt_suggestion()
+                .unwrap_or_else(|| placeholder(main)),
+        )
         .plain()
         .width(None)
         .auto_grow(1, 10)
@@ -84,6 +88,8 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .children(attachments::view(look, main).filter(|_| main.editing_queued().is_none()))
         .children(ask::panel(look, main))
         .children(notice)
+        .children(crate::ways_view::held(look, main))
+        .children(crate::ways_view::menu(look, main, app.now))
         .child(
             row()
                 // The banner over it comes and goes.
@@ -94,6 +100,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                 .gap(8.0)
                 .items_end()
                 .child(col().grow(1.0).min_w(0.0).child(field))
+                .children(crate::ways_view::suggestion(look, main))
                 .children(
                     main.editing_queued()
                         .is_none()
@@ -125,7 +132,10 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                     }
                 })
                 .child(written)
-                .child(choose::line(look, main, details, narrow))
+                .child(
+                    choose::line(look, main, details, narrow)
+                        .children(crate::ways_view::badge(look, main)),
+                )
                 .children(main.suggestions().map(|shown| mentions::view(look, &shown)))
                 .on_key(choose::key),
         )
@@ -144,7 +154,7 @@ fn typed(app: &mut App, _: &mut Tx) {
 /// pasting a picture.
 fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if let Some(main) = app.main_mut()
-        && main.suggestion_key(event, tx)
+        && (main.suggestion_key(event, tx) || crate::ways_view::key(main, event))
     {
         return true;
     }
@@ -269,15 +279,17 @@ fn action(look: &Look, main: &Main) -> El {
             }
         });
     }
-    // A message waits until the server has its files, and the project its repository, and none
-    // goes into a thread that is being rewound.
+    // A message waits until the project has its repository, and none goes into a thread that is
+    // being rewound. While files are on their way it can be pressed all the same, and goes when
+    // they are up.
     let held = main.open_clone().and_then(ProjectClone::holds_back);
+    let failed = !editing && matches!(ways::files(main.files()), Files::Failed(_));
     // Nor before it is known whether the thread was started.
     let asked = main.new_draft().map(|draft| &draft.stage);
     let asked = matches!(asked, Some(Stage::Asked(_)));
     let moved = main.handoff_closes_composer();
-    let ready = main.files_ready() && held.is_none() && !asked && !main.rewinding();
-    let can = has_text && connected && ready && !moved;
+    let can = has_text && connected && !failed && held.is_none() && !asked && !moved;
+    let can = can && !main.sending_is_held() && !main.rewinding();
     // Into the turn that runs, or behind it: the "Follow-up behavior".
     let queues = main.follow_up_queues(false);
     let (name, sign) = if editing {
