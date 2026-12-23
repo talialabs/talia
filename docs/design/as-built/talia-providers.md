@@ -31,7 +31,6 @@ An instance's environment and Claude home are `talia_claude::settings::Instance`
   says an API key is set), so the app offers no button that would fail.
 - Of the folder catalogs: the config stream has no digests, and a catalog that is still pending is only tried again when a client asks.
 - Grok Build's own quick retry (`retryCheckSoon`) comes with Grok Build.
-- Upstream refuses to open a session on a version rated "broken". The bundled policy has none for Claude.
 - A probe does not wait for gateway model discovery after `initialize`, so a gateway's models may appear only at the next check.
 - `Adapters` passes a factory the whole settings entry as JSON. `talia_claude::ClaudeFeature` puts `ClaudeFactory` into `DriverList` and `talia-server` loads it; no test here runs that factory.
 

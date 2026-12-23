@@ -77,4 +77,5 @@ without a crate are in `crates/talia-antigravity/tests/it/`.
 
 An `agy` older than 1.5.1 at a path of the user's own is refused since this
 audit (`startup::an_agy_that_serves_only_other_editors_is_refused`); upstream
-also refuses a release its manifest calls broken, which talia does not.
+also refuses a release its manifest calls broken; in talia the session manager does
+that for every driver (`BrokenRuntimes`).
