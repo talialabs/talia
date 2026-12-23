@@ -312,8 +312,15 @@ pub fn hint(typed: &str, row: &ThreadRow) -> Option<String> {
     }
     // Past the words the project or environment holds, the first that holds the rest.
     let typed = normalized.split_whitespace();
-    let words: Vec<&str> = typed.clone().filter(|word| !field::is_filler(word)).collect();
-    let words = if words.is_empty() { typed.collect() } else { words };
+    let words: Vec<&str> = typed
+        .clone()
+        .filter(|word| !field::is_filler(word))
+        .collect();
+    let words = if words.is_empty() {
+        typed.collect()
+    } else {
+        words
+    };
     let rest: Vec<&str> = { words.iter().copied() }
         .filter(|word| {
             let query = field::Query::new(word);
@@ -810,6 +817,21 @@ mod tests {
             automated: thread["automated"] == true,
         };
         row
+    }
+
+    #[test]
+    fn a_thread_says_why_it_is_listed_where_its_title_shows_nothing_of_it() {
+        let mut thread =
+            ThreadRow::sample("t1", "Rework the pier", "Harbour", ThreadState::Idle, 0);
+        thread.branch = Some("t3/fix-lantern".to_owned());
+        let why = |typed| hint(typed, &thread);
+        assert_eq!(why("lantern").as_deref(), Some("Branch: fix-lantern"));
+        assert_eq!(why("harbour").as_deref(), Some("Project: Harbour"));
+        assert_eq!(
+            why("harbour lantern").as_deref(),
+            Some("Branch: fix-lantern")
+        );
+        assert_eq!(why("pier"), None);
     }
 
     fn words<'a>(choices: &Value) -> Vec<Choice<'a>> {
