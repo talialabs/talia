@@ -17,7 +17,14 @@ pub const ALL: &[(&str, Scene)] = &[
 pub fn detail() -> Value {
     let mut detail = pull_review_scenes::talk_detail();
     detail["visibility"] = "private".into();
+    detail["repository"] = "Harbour/Lighthouse".into();
     detail["updatedAt"] = "2026-12-21T12:00:00.000Z".into();
+    // Somebody else's, which may be approved and pushed to.
+    detail["viewer"] = "keeper".into();
+    detail["maintainerCanModify"] = false.into();
+    detail["capabilities"]["edit"] =
+        json!({"changeRequest": false, "comment": true, "maintainerEdits": true});
+    detail["viewerPermissions"]["maintainerEdits"] = true.into();
     detail["body"] = "After a power cut the lamp stayed dark.\n\n".repeat(20).into();
     detail
 }

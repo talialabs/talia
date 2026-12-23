@@ -1,14 +1,27 @@
-//! What the header of a pull request's page keeps: whether it is scrolled out of sight, and the
-//! threads the request is linked from.
+//! What the header of a pull request's page keeps: whether it is scrolled out of sight, the
+//! threads the request is linked from, "Approve" at its top and the switch for maintainer edits.
 
 use std::collections::HashMap;
+use std::time::Duration;
 
-use talia_native_client::Call;
+use serde_json::Value;
+use talia_native_client::commits::refusal_words;
 use talia_native_client::issues::{self, LinkedThread};
+use talia_native_client::pull_head::{self, Own, Verdicts};
+use talia_native_client::time::Millis;
+use talia_native_client::{Call, pull_review};
 
 use super::Main;
 use super::commits::pulls::Shown;
+use super::notices::Notice;
 use super::pages::Page;
+
+/// The host's work on a write can take a while.
+const WITHIN: Duration = Duration::from_secs(120);
+/// How long "Approve" asks to be pressed again (the web app's).
+const ASKS_FOR: Millis = 3_000;
+/// A second press sooner than this is the same hand still pressing.
+const TOO_SOON: Millis = 400;
 
 #[derive(Default)]
 pub struct State {
@@ -18,7 +31,54 @@ pub struct State {
     linked: HashMap<String, Linked>,
     /// The page whose list of linked threads is open.
     listing: Option<String>,
+    /// By page: how often its activity was read, and the verdicts of the last reading.
+    verdicts: HashMap<String, (u64, Verdicts)>,
+    /// "Approve" asks to be pressed again.
+    armed: Option<Armed>,
+    /// By page: the number of the approval that is on its way.
+    approving: HashMap<String, u64>,
+    /// By page: an approval that was sent, until the activity has been read again.
+    sent: HashMap<String, Sent>,
+    /// The page whose menu of more actions is open.
+    more: Option<String>,
+    /// By page: what the switch for maintainer edits was set to, until the page is read again.
+    edits: HashMap<String, Edits>,
     tries: u64,
+}
+
+struct Armed {
+    page: String,
+    head: String,
+    at: Millis,
+}
+
+struct Sent {
+    head: String,
+    /// How often the activity had been read when the answer came.
+    read: u64,
+    /// The host took it; else no answer came.
+    taken: bool,
+}
+
+#[derive(Clone, Copy)]
+struct Edits {
+    number: u64,
+    value: bool,
+    saving: bool,
+}
+
+/// What stands for "Approve" at the top of the page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Approval {
+    /// A review was begun and is finished in the composer.
+    Finish,
+    Approved,
+    /// Sent without an answer: not again until the activity says.
+    Unsure,
+    Sending,
+    Offered {
+        armed: bool,
+    },
 }
 
 /// What `pullRequests.linkedThreads` said of one page.
@@ -121,5 +181,240 @@ impl Main {
 
     pub(crate) fn close_pull_threads(&mut self) {
         self.pull_head.listing = None;
+    }
+
+    /// Heard with every reading of the activity.
+    pub(crate) fn hear_pull_verdicts(&mut self, page: &str, activity: &Value) {
+        let held = self.pull_head.verdicts.entry(page.to_owned()).or_default();
+        held.0 += 1;
+        held.1 = pull_head::verdicts(activity);
+    }
+
+    /// What stands at the top for the shown page; none where the web app says nothing.
+    pub(crate) fn pull_approval(&self) -> Option<Approval> {
+        let key = self.pull_key()?;
+        let page = self.pull_page()?;
+        let detail = page.detail.as_ref()?;
+        let (read, verdicts) = self.pull_head.verdicts.get(&key)?;
+        let own = pull_head::own_review(detail, verdicts)?;
+        if !self.pull_may_write() {
+            return None;
+        }
+        if self.pull_review_started() {
+            return Some(Approval::Finish);
+        }
+        let head = page.seen_head().unwrap_or_default();
+        let sent = { self.pull_head.sent.get(&key) }
+            .filter(|sent| sent.head == head && sent.read == *read);
+        Some(match (own, sent) {
+            _ if self.pull_head.approving.contains_key(&key) => Approval::Sending,
+            (Own::Approved, _) => Approval::Approved,
+            (_, Some(sent)) if sent.taken => Approval::Approved,
+            (_, Some(_)) => Approval::Unsure,
+            _ => Approval::Offered {
+                armed: { self.pull_head.armed.as_ref() }
+                    .is_some_and(|armed| armed.page == key && armed.head == head),
+            },
+        })
+    }
+
+    /// The first press asks, a second one while it asks approves the head that is shown.
+    pub(crate) fn approve_pull(&mut self, page: &str, head: Option<&str>, now: Millis) {
+        self.note_time(now);
+        let Some(shown) = self.shown_pull().filter(|shown| shown.key == page) else {
+            return;
+        };
+        let seen = self.pull_page().and_then(|page| page.seen_head());
+        if seen != head
+            || !matches!(self.pull_approval(), Some(Approval::Offered { .. }))
+            // The composer is sending a review of its own.
+            || self.pull_sending()
+        {
+            return;
+        }
+        let head = head.unwrap_or_default().to_owned();
+        let asked = { self.pull_head.armed.as_ref() }.filter(|armed| {
+            armed.page == shown.key && armed.head == head && now < armed.at + ASKS_FOR
+        });
+        let Some(asked) = asked.map(|armed| armed.at) else {
+            self.disarm_pulls();
+            self.pull_head.armed = Some(Armed {
+                page: shown.key,
+                head,
+                at: now,
+            });
+            return;
+        };
+        if now < asked + TOO_SOON {
+            return;
+        }
+        self.disarm_pulls();
+        self.notice = None;
+        self.pull_head.tries += 1;
+        let number = self.pull_head.tries;
+        self.pull_head.approving.insert(shown.key.clone(), number);
+        let mut payload = shown.payload.clone();
+        payload["verdict"] = "approve".into();
+        payload["body"] = "".into();
+        payload["comments"] = Value::Array(Vec::new());
+        if !head.is_empty() {
+            payload["expectedHeadSha"] = head.clone().into();
+        }
+        let call = Call::change("pullRequests.submitReview", payload).within(WITHIN);
+        self.call(call, move |main, answer| {
+            if main.pull_head.approving.get(&shown.key) != Some(&number) {
+                return;
+            }
+            main.pull_head.approving.remove(&shown.key);
+            let read = { main.pull_head.verdicts.get(&shown.key) }.map_or(0, |held| held.0);
+            let which = format!("#{}", shown.number);
+            let failed = "The review could not be submitted";
+            let sent = |taken| Sent {
+                head: head.clone(),
+                read,
+                taken,
+            };
+            match answer {
+                Ok(_) => {
+                    main.pull_head.sent.insert(shown.key.clone(), sent(true));
+                    main.notify(Notice::success("Review submitted").text(which));
+                }
+                Err(refusal) if refusal.never_sent() => {
+                    let words = refusal_words(&refusal);
+                    let text = format!("{which}: {words} Nothing was sent.");
+                    main.notify(Notice::error(failed).text(text));
+                    return;
+                }
+                Err(refusal) if pull_review::unsure(&refusal) => {
+                    main.pull_head.sent.insert(shown.key.clone(), sent(false));
+                    let text = format!("{which}: look at it before approving again.");
+                    let notice = Notice::error("No answer came; it may have been done");
+                    main.notify(notice.text(text));
+                }
+                Err(refusal) => {
+                    let words = refusal_words(&refusal);
+                    let why = "Something went wrong. Try again.";
+                    let why = pull_review::readable_failure(&words, why);
+                    main.notify(Notice::error(failed).text(format!("{which}: {why}")));
+                }
+            }
+            main.doubt_pull_page(&shown.key);
+            main.reread_pull(shown);
+        });
+    }
+
+    /// True when the question was there.
+    pub(crate) fn disarm_pull_approval(&mut self) -> bool {
+        self.pull_head.armed.take().is_some()
+    }
+
+    pub(super) fn pull_head_tick(&mut self, now: Millis) -> bool {
+        let over = { self.pull_head.armed.as_ref() }.is_some_and(|one| one.at + ASKS_FOR <= now);
+        if over {
+            self.pull_head.armed = None;
+        }
+        over
+    }
+
+    pub(super) fn pull_head_changes_at(&self) -> Option<Millis> {
+        self.pull_head.armed.as_ref().map(|one| one.at + ASKS_FOR)
+    }
+
+    #[must_use]
+    pub(crate) fn pull_more_open(&self) -> bool {
+        let more = self.pull_head.more.as_deref();
+        more.is_some() && more == self.pull_key().as_deref()
+    }
+
+    pub(crate) fn show_pull_more(&mut self, open: bool) {
+        self.pull_head.more = self.pull_key().filter(|_| open);
+    }
+
+    /// The switch for maintainer edits as it stands, and whether it is being saved; none where
+    /// it is not offered.
+    #[must_use]
+    pub(crate) fn pull_maintainer_edits(&self) -> Option<(bool, bool)> {
+        let detail = self.pull_page()?.detail.as_ref()?;
+        if !pull_head::may_switch_maintainer_edits(detail) {
+            return None;
+        }
+        let chosen = self.pull_head.edits.get(&self.pull_key()?);
+        Some(chosen.map_or_else(
+            || (detail.maintainer_can_modify == Some(true), false),
+            |chosen| (chosen.value, chosen.saving),
+        ))
+    }
+
+    /// Switches whether maintainers may push to the branch, of the page the menu was drawn for.
+    pub(crate) fn switch_maintainer_edits(&mut self, page: &str) {
+        let Some(shown) = self.shown_pull().filter(|shown| shown.key == page) else {
+            return;
+        };
+        let Some((on, false)) = self.pull_maintainer_edits() else {
+            return;
+        };
+        if !self.pull_may_write() {
+            return;
+        }
+        self.pull_head.tries += 1;
+        let number = self.pull_head.tries;
+        let before = self.pull_head.edits.insert(
+            shown.key.clone(),
+            Edits {
+                number,
+                value: !on,
+                saving: true,
+            },
+        );
+        self.notice = None;
+        let mut payload = shown.payload.clone();
+        payload["maintainerCanModify"] = (!on).into();
+        let call = Call::change("pullRequests.update", payload).within(WITHIN);
+        self.call(call, move |main, answer| {
+            let held = main.pull_head.edits.get_mut(&shown.key);
+            let Some(held) = held.filter(|held| held.number == number) else {
+                return;
+            };
+            held.saving = false;
+            if let Err(refusal) = answer {
+                // Back to what stood there before.
+                match before {
+                    Some(before) => main.pull_head.edits.insert(shown.key.clone(), before),
+                    None => main.pull_head.edits.remove(&shown.key),
+                };
+                let which = format!("#{}", shown.number);
+                let failed = "Could not save maintainer access";
+                let words = refusal_words(&refusal);
+                if refusal.never_sent() {
+                    let text = format!("{which}: {words} Nothing was sent.");
+                    main.notify(Notice::error(failed).text(text));
+                    return;
+                }
+                let notice = if pull_review::unsure(&refusal) {
+                    let text = format!("{which}: look at it before trying again.");
+                    Notice::error("No answer came; it may have been done").text(text)
+                } else {
+                    let why = pull_review::readable_failure(&words, "Try again.");
+                    Notice::error(failed).text(format!("{which}: {why}"))
+                };
+                main.notify(notice);
+            }
+            main.doubt_pull_page(&shown.key);
+            main.reread_pull(shown);
+        });
+    }
+
+    /// The page was read: what the host says stands again.
+    pub(crate) fn pull_head_read(&mut self, page: &str) {
+        if self.pull_head.edits.get(page).is_some_and(|one| !one.saving) {
+            self.pull_head.edits.remove(page);
+        }
+    }
+}
+
+impl State {
+    /// True when a write was on its way: its answer is not heard any more.
+    pub(super) fn take_over(&mut self, old: &Self) -> bool {
+        !old.approving.is_empty() || old.edits.values().any(|one| one.saving)
     }
 }

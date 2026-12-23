@@ -274,6 +274,16 @@ impl Main {
         }
     }
 
+    /// Whether a review was begun: line comments are held, or a summary was typed.
+    #[must_use]
+    pub(crate) fn pull_review_started(&self) -> bool {
+        let summary = self
+            .talk_key()
+            .and_then(|key| self.pull_talk.summaries.get(&key));
+        summary.is_some_and(|summary| !summary.text.trim().is_empty())
+            || !self.pull_held().is_empty()
+    }
+
     /// Whether the composer holds a review's summary rather than a comment.
     #[must_use]
     pub fn pull_reviewing(&self) -> bool {

@@ -9,7 +9,7 @@ use talia_native_client::{issues, pull_head, pull_review};
 
 use crate::app::commits::pulls::Page;
 use crate::app::notices::Notice;
-use crate::app::pull_head::Threads;
+use crate::app::pull_head::{Approval, Threads};
 use crate::app::{App, Main};
 use crate::git_actions::pull::{button, colour, quiet, web};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
@@ -18,6 +18,10 @@ use crate::{icons, pane_view};
 /// How far the page is scrolled before the header is out of sight and its short form is said.
 const PAST: f32 = 120.0;
 const THREADS: &str = "pull-threads-menu";
+const MORE: &str = "pull-more-menu";
+/// What the person's approval does not do.
+const ADVISORY: &str = "Without write access, your approval is visible but doesn't count toward \
+                        required reviews.";
 
 fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
     if let Some(main) = app.main_mut() {
@@ -114,6 +118,7 @@ fn first(look: &Look, main: &Main, detail: &Detail) -> El {
         .children(number)
         .children(private)
         .child(el().grow(1.0))
+        .children(approval(look, main, detail))
         .children(
             main.pull_threads_linked()
                 .map(|threads| linked(look, main, threads)),
@@ -132,6 +137,126 @@ fn first(look: &Look, main: &Main, detail: &Detail) -> El {
                 .build(&look.kit)
                 .key("pull-browser"),
         )
+        .children(main.pull_maintainer_edits().map(|_| more_button(look, main, detail)))
+}
+
+/// "Approve", on a second press.
+fn approval(look: &Look, main: &Main, detail: &Detail) -> Option<El> {
+    let offered = main.pull_approval()?;
+    let page = main.pull_key()?;
+    let advisory = detail.viewer_permissions.approval_advisory == Some(true);
+    let helped = |button: El| {
+        if advisory {
+            button.help(ADVISORY)
+        } else {
+            button
+        }
+    };
+    if offered == Approval::Approved {
+        let badge = row()
+            .key("pull-approved")
+            .role("img")
+            .label("You approved")
+            .h(24.0)
+            .px(8.0)
+            .gap(5.0)
+            .radius(7.0)
+            .border(1.0, look.line)
+            .items_center()
+            .child(icon(&icons::CHECK, 12.0).color(look.done))
+            .child(text("You approved").font(TINY_MEDIUM).color(look.text));
+        return Some(helped(badge));
+    }
+    if offered == Approval::Finish {
+        return Some(helped(
+            Button::new("Finish review")
+                .variant(ButtonVariant::Neutral)
+                .on_press(|app: &mut App, tx: &mut Tx| {
+                    if let Some(main) = app.main_mut() {
+                        pane_view::focus_now(main, tx, crate::pull_talk_view::DRAFT, true);
+                    }
+                })
+                .build(&look.kit)
+                .key("pull-finish-review"),
+        ));
+    }
+    let armed = offered == Approval::Offered { armed: true };
+    let words = match offered {
+        Approval::Sending => "Approving...",
+        _ if armed => "Confirm approve?",
+        _ => "Approve",
+    };
+    let head = main.pull_page()?.seen_head().map(str::to_owned);
+    let button = Button::new(words)
+        .variant(ButtonVariant::Neutral)
+        .disabled(matches!(offered, Approval::Sending | Approval::Unsure))
+        .on_press(move |app: &mut App| {
+            let now = app.time();
+            act(app, |main| main.approve_pull(&page, head.as_deref(), now));
+        })
+        .build(&look.kit)
+        // As wide either way, so that the confirming press lands on it.
+        .min_w(140.0)
+        .key("pull-approve")
+        // The question ends with a press anywhere else.
+        .on_any_press(|app: &mut App, _, at, _| {
+            if at.x < 0.0 || at.y < 0.0 || at.x > at.w || at.y > at.h {
+                act(app, |main| {
+                    main.disarm_pull_approval();
+                });
+            }
+        });
+    Some(helped(button))
+}
+
+fn more_button(look: &Look, main: &Main, detail: &Detail) -> El {
+    let name = format!("More {} actions", pull_review::term(&detail.provider));
+    let button = row()
+        .key("pull-more-actions")
+        .role("button")
+        .focusable(true)
+        .label(name)
+        .size(26.0, 26.0)
+        .radius(7.0)
+        .center()
+        .hover_fill(look.hover)
+        .child(icon(&icons::DOTS, 15.0).color(look.muted));
+    Menu::new(pane_view::way_back(main, MORE))
+        .trigger(button)
+        .open(main.pull_more_open())
+        .on_toggle(|app: &mut App| {
+            act(app, |main| main.show_pull_more(!main.pull_more_open()));
+        })
+        .build_trigger(&look.kit)
+}
+
+/// The menu of more actions.
+fn more(main: &Main) -> Option<Menu> {
+    let page = main.pull_key()?;
+    let mut menu = Menu::new(pane_view::way_back(main, MORE))
+        .label("More actions")
+        .open(true)
+        .on_toggle(|app: &mut App| act(app, |main| main.show_pull_more(false)));
+    if let Some((on, saving)) = main.pull_maintainer_edits() {
+        let words = if saving {
+            "Saving…"
+        } else {
+            "Maintainers can push to this branch. If your fork has workflows, this can also \
+             give access to its secrets."
+        };
+        let page = page.clone();
+        menu = menu.item(
+            MenuItem::new("Allow edits from maintainers")
+                .key("pull-maintainer-edits")
+                .checked(on)
+                .description(words)
+                .wrap(true)
+                .close_on_select(false)
+                .aria_disabled(saving || !main.pull_may_write())
+                .on_select(does(move |main| main.switch_maintainer_edits(&page))),
+        );
+    }
+    Some(menu)
 }
 
 /// How many threads it is linked from; a press lists them.
@@ -160,15 +285,19 @@ fn linked(look: &Look, main: &Main, linked: Threads) -> El {
         .hover_fill(look.hover)
         .child(icon(&icons::MESSAGE_SQUARE, 14.0).color(look.muted))
         .child(text(shown).font(TINY_MEDIUM).color(look.muted));
-    let page = linked.page.clone();
-    let trigger = trigger.on_press(move |app: &mut App| {
-        act(app, |main| main.press_pull_threads(&page));
-    });
     // Nothing to list: the press asks again.
     if count == 0 {
-        return trigger;
+        let page = linked.page;
+        return trigger.on_press(move |app: &mut App| {
+            act(app, |main| main.press_pull_threads(&page));
+        });
     }
-    pane_view::opens(main, THREADS, trigger)
+    let page = linked.page;
+    Menu::new(pane_view::way_back(main, THREADS))
+        .trigger(trigger)
+        .open(linked.listing)
+        .on_toggle(move |app: &mut App| act(app, |main| main.press_pull_threads(&page)))
+        .build_trigger(&look.kit)
 }
 
 /// The list under the count of linked threads.
@@ -177,7 +306,6 @@ fn threads(main: &Main, linked: Threads) -> Menu {
     let mut menu = Menu::new(pane_view::way_back(main, THREADS))
         .label("Linked threads")
         .open(linked.listing)
-        .on_close(does(|main| main.close_pull_threads()))
         .on_toggle(move |app: &mut App| act(app, |main| main.press_pull_threads(&page)));
     for (id, title) in linked.threads {
         menu = menu.item(
@@ -196,10 +324,13 @@ fn threads(main: &Main, linked: Threads) -> Menu {
 
 /// What the header's lists open, drawn above everything.
 pub(crate) fn menus(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
-    let Some(linked) = main.pull_threads_linked().filter(|one| one.listing) else {
-        return;
-    };
-    threads(main, linked).build_overlay(&app.look(dark).kit, layer);
+    let kit = &app.look(dark).kit;
+    if let Some(linked) = main.pull_threads_linked().filter(|one| one.listing) {
+        threads(main, linked).build_overlay(kit, layer);
+    }
+    if let Some(menu) = more(main).filter(|_| main.pull_more_open()) {
+        menu.build_overlay(kit, layer);
+    }
 }
 
 fn author(detail: &Detail) -> String {
