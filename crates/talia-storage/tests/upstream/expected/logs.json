@@ -1,0 +1,156 @@
+{
+ "afterDays": 3,
+ "threads": [
+  {
+   "id": "thread:live",
+   "file": "provider/events.thread-live.log"
+  },
+  {
+   "id": "thread:gone",
+   "deleted": true,
+   "file": "provider/events.thread-gone.log"
+  },
+  {
+   "id": "thread:gone-young",
+   "deleted": true,
+   "file": "provider/events.thread-gone-young.log"
+  },
+  {
+   "id": "thread:parent",
+   "deleted": true,
+   "file": "provider/events.thread-parent.log"
+  },
+  {
+   "id": "thread:child",
+   "deleted": true,
+   "parent": "thread:parent",
+   "file": "provider/events.thread-child.log"
+  },
+  {
+   "id": "thread:sh ared",
+   "deleted": true,
+   "file": "provider/events.thread-sh-ared.log"
+  },
+  {
+   "id": "thread:sh?ared",
+   "file": "provider/events.thread-sh-ared.log"
+  },
+  {
+   "id": "thread:two wice",
+   "deleted": true,
+   "file": "provider/events.thread-two-wice.log"
+  },
+  {
+   "id": "thread:two?wice",
+   "deleted": true,
+   "file": "provider/events.thread-two-wice.log"
+  },
+  {
+   "id": "thread:delegated-task:command%3Amcp%3A91e55c9b-db60-48b7-9c5a-adbfa80e3351%3Adelegate-task%3Axxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx-gone",
+   "deleted": true,
+   "file": "provider/events.thread-delegated-task-command-3amcp-3a91e55c9b-db60-48b7-9c5a-adbfa80e3351-3adel-cc9c2bad0e40231b.log"
+  },
+  {
+   "id": "thread:delegated-task:command%3Amcp%3A91e55c9b-db60-48b7-9c5a-adbfa80e3351%3Adelegate-task%3Axxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx-live",
+   "file": "provider/events.thread-delegated-task-command-3amcp-3a91e55c9b-db60-48b7-9c5a-adbfa80e3351-3adel-e3167cf2cecd2853.log"
+  },
+  {
+   "id": "thread:linked",
+   "deleted": true,
+   "file": "provider/events.thread-linked.log"
+  }
+ ],
+ "files": [
+  {
+   "name": "provider/events.thread-live.log",
+   "days": 9
+  },
+  {
+   "name": "provider/events.thread-gone.log",
+   "days": 9
+  },
+  {
+   "name": "provider/events.thread-gone-young.log",
+   "days": 1
+  },
+  {
+   "name": "provider/events.thread-parent.log",
+   "days": 9
+  },
+  {
+   "name": "provider/events.thread-child.log",
+   "days": 9
+  },
+  {
+   "name": "provider/events.thread-sh-ared.log",
+   "days": 9
+  },
+  {
+   "name": "provider/events.thread-two-wice.log",
+   "days": 9
+  },
+  {
+   "name": "provider/events.thread-delegated-task-command-3amcp-3a91e55c9b-db60-48b7-9c5a-adbfa80e3351-3adel-cc9c2bad0e40231b.log",
+   "days": 9
+  },
+  {
+   "name": "provider/events.thread-delegated-task-command-3amcp-3a91e55c9b-db60-48b7-9c5a-adbfa80e3351-3adel-e3167cf2cecd2853.log",
+   "days": 9
+  },
+  {
+   "name": "provider/events.thread-gone.log.1",
+   "days": 9
+  },
+  {
+   "name": "provider/events.thread-live.log.1",
+   "days": 9
+  },
+  {
+   "name": "provider/events.thread-no-row.log",
+   "days": 9
+  },
+  {
+   "name": "provider/events._global.log",
+   "days": 9
+  },
+  {
+   "name": "server.log",
+   "days": 9
+  },
+  {
+   "name": "events.thread-gone.log",
+   "days": 9
+  },
+  {
+   "name": "provider/inner/events.thread-gone.log",
+   "days": 9
+  },
+  {
+   "name": "provider/events.thread-gone.ndjson",
+   "days": 9
+  },
+  {
+   "name": "provider/events.thread-linked.log",
+   "days": 9,
+   "link": true
+  }
+ ],
+ "left": [
+  "provider/events.thread-live.log",
+  "provider/events.thread-gone-young.log",
+  "provider/events.thread-sh-ared.log",
+  "provider/events.thread-delegated-task-command-3amcp-3a91e55c9b-db60-48b7-9c5a-adbfa80e3351-3adel-e3167cf2cecd2853.log",
+  "provider/events.thread-no-row.log",
+  "provider/events._global.log",
+  "server.log",
+  "events.thread-gone.log",
+  "provider/inner/events.thread-gone.log",
+  "provider/events.thread-gone.ndjson",
+  "provider/events.thread-linked.log"
+ ],
+ "entry": {
+  "outcome": "removed",
+  "reason": "Removed 7 rotated logs",
+  "files": 7
+ }
+}

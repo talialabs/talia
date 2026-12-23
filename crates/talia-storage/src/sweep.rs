@@ -13,12 +13,14 @@ use talia_contracts_rpc::{
 };
 use talia_git::is_home_in_worktree;
 use talia_kernel::{
-    Env, Sessions, SettingsReader, TerminalActivity, ThreadShells, WorkspaceHolds, WorktreeCleanup,
+    Dispatcher, Env, Sessions, SettingsReader, TerminalActivity, ThreadShells, WorkspaceHolds,
+    WorktreeCleanup,
 };
 use talia_store::Store;
 use tokio_util::sync::CancellationToken;
 
-use crate::files::{Files, Removed, remove_old};
+use crate::files::{Files, Others, Removed, remove_found, remove_old};
+use crate::logs;
 use crate::rules::DAY_MS;
 use crate::snapshots::{Cleaned, Refs, Snapshots};
 use crate::worktrees::{Swept, clean, plain_entry};
@@ -41,6 +43,8 @@ pub(crate) struct Ports {
     pub terminals: Option<Arc<dyn TerminalActivity>>,
     pub holds: Option<Arc<dyn WorkspaceHolds>>,
     pub snapshots: Option<Snapshots>,
+    /// For the locks of threads.
+    pub dispatcher: Option<Arc<dyn Dispatcher>>,
     /// Only say what would be deleted.
     pub dry_run: bool,
     /// How many sweeps there were.
@@ -184,32 +188,84 @@ fn days_of(settings: &dyn SettingsReader, kind: Kind) -> Option<u64> {
     }
 }
 
+/// Removes the old files of `kind`, or counts them.
+async fn remove_files(
+    ports: &Ports,
+    kind: Kind,
+    days: u64,
+    before: i64,
+    removed: &mut Removed,
+) -> Result<(), String> {
+    let (folder, which) = match kind {
+        Kind::Logs => ("logs", Files::RotatedLogs),
+        _ => ("browser-artifacts", Files::All),
+    };
+    let (home, root) = (ports.home.clone(), ports.state.join(folder));
+    // Without the locks that keep a thread deleted, their logs stay.
+    let theirs = match &ports.dispatcher {
+        Some(_) if kind == Kind::Logs => logs::of_deleted(&ports.store)
+            .await
+            .map_err(|error| error.to_string())?,
+        _ => logs::Logs::new(),
+    };
+    let settings = Arc::clone(&ports.settings);
+    let still = move || days_of(settings.as_ref(), kind) == Some(days);
+    let dry_run = ports.dry_run;
+    let others = Others {
+        names: theirs.keys().cloned().collect(),
+        found: Vec::new(),
+    };
+
+    let (at, top, goes_on) = (home.clone(), root.clone(), still.clone());
+    let mut so_far = *removed;
+    let walk = tokio::task::spawn_blocking(move || {
+        let mut others = others;
+        let done = remove_old(
+            &at,
+            &top,
+            which,
+            before,
+            dry_run,
+            &goes_on,
+            &mut others,
+            &mut so_far,
+        );
+        (done, so_far, others.found)
+    });
+    let (done, so_far, found) = walk.await.map_err(|error| error.to_string())?;
+    *removed = so_far;
+    done.map_err(|error| error.to_string())?;
+    let Some(dispatcher) = ports.dispatcher.as_ref().filter(|_| !found.is_empty()) else {
+        return Ok(());
+    };
+
+    let (_locks, names) = logs::still_deleted(&ports.store, dispatcher, &theirs, found)
+        .await
+        .map_err(|error| error.to_string())?;
+    for name in &names {
+        tracing::info!(file = %name.display(), dry_run, "the log of a deleted thread goes");
+    }
+    let mut so_far = *removed;
+    let work = tokio::task::spawn_blocking(move || {
+        let done = remove_found(&home, &root, &names, before, dry_run, &still, &mut so_far);
+        (done, so_far)
+    });
+    let (done, so_far) = work.await.map_err(|error| error.to_string())?;
+    *removed = so_far;
+    done.map_err(|error| error.to_string())
+}
+
 async fn old_files(ports: &Ports, kind: Kind) -> Option<Entry> {
     let days = days_of(ports.settings.as_ref(), kind)?;
-    let (folder, which, one, many) = match kind {
-        Kind::Logs => ("logs", Files::RotatedLogs, "rotated log", "rotated logs"),
-        _ => (
-            "browser-artifacts",
-            Files::All,
-            "browser artifact",
-            "browser artifacts",
-        ),
+    let (folder, one, many) = match kind {
+        Kind::Logs => ("logs", "rotated log", "rotated logs"),
+        _ => ("browser-artifacts", "browser artifact", "browser artifacts"),
     };
     let age = i64::try_from(days).ok()?.checked_mul(DAY_MS)?;
     let before = ports.env.clock.now_millis().checked_sub(age)?;
-    let (home, root) = (ports.home.clone(), ports.state.join(folder));
-    let settings = Arc::clone(&ports.settings);
     let dry_run = ports.dry_run;
-    let work = tokio::task::spawn_blocking(move || {
-        let mut removed = Removed::default();
-        let still = || days_of(settings.as_ref(), kind) == Some(days);
-        let done = remove_old(&home, &root, which, before, dry_run, &still, &mut removed);
-        (done.map_err(|error| error.to_string()), removed)
-    });
-    let (done, removed) = match work.await {
-        Ok(ended) => ended,
-        Err(error) => (Err(error.to_string()), Removed::default()),
-    };
+    let mut removed = Removed::default();
+    let done = remove_files(ports, kind, days, before, &mut removed).await;
     let mut entry = match (done, removed.files) {
         (Err(error), _) => {
             tracing::warn!(error, folder, "removing old files failed");
