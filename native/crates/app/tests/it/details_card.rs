@@ -1,1 +1,290 @@
 //! The parts of the details card: dev servers, automations, tasks, repositories, load, context.
+
+use std::io::{BufRead as _, BufReader};
+use std::os::unix::process::CommandExt as _;
+use std::process::{Child, Command, Stdio};
+
+use rune::{Env, Runtime};
+use serde_json::{Value, json};
+use talia_native::app::{App, Server};
+use talia_native::{SIZE, host_with};
+use talia_native_client::browser::stream::Seen;
+use talia_native_client::details_card::forward::Forward;
+use talia_native_client::{Action, Event, Refusal, Store};
+use talia_native_testing::{Home, Server as Talia};
+
+use crate::server::{now, until};
+use crate::{FRAME, enter, scene, settle};
+
+fn actions(runtime: &Runtime<App>) -> &[Action] {
+    let main = runtime.state.main().expect("the main screen");
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scripted server");
+    };
+    actions
+}
+
+/// The calls of one method that the app has asked for: their numbers and payloads.
+fn calls(runtime: &Runtime<App>, method: &str) -> Vec<(u64, Value)> {
+    let of = |action: &Action| match action {
+        Action::Call { number, call } if call.method == method => {
+            Some((*number, call.payload.clone()))
+        }
+        _ => None,
+    };
+    actions(runtime).iter().filter_map(of).collect()
+}
+
+fn forwards(runtime: &Runtime<App>) -> Vec<(u64, Forward)> {
+    let of = |action: &Action| match action {
+        Action::Forward { number, forward } => Some((*number, *forward)),
+        _ => None,
+    };
+    actions(runtime).iter().filter_map(of).collect()
+}
+
+fn hear(runtime: &mut Runtime<App>, event: Event) {
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").heard(event);
+    });
+    settle(runtime);
+}
+
+fn told(runtime: &mut Runtime<App>, number: u64, value: Value) {
+    let seen = Seen::Said(value);
+    hear(runtime, Event::Seen { number, seen });
+}
+
+fn press(runtime: &mut Runtime<App>, key: &str) {
+    assert!(
+        runtime.find(key).is_some(),
+        "no {key}: {:?}",
+        names(runtime)
+    );
+    runtime.click(key);
+    settle(runtime);
+}
+
+fn names(runtime: &Runtime<App>) -> Vec<String> {
+    let elements = runtime.elements().into_iter();
+    elements
+        .filter_map(|element| element.accessible_name)
+        .collect()
+}
+
+fn has(runtime: &Runtime<App>, name: &str) -> bool {
+    names(runtime).iter().any(|one| one == name)
+}
+
+#[test]
+fn a_threads_servers_are_listed_and_one_is_stopped_once() {
+    let mut runtime = scene("details-servers");
+    for wanted in [
+        "Servers, 5 running",
+        "localhost:3000 node",
+        "localhost:8000 Agent",
+        "localhost:8080 Terminal",
+        "Show 1 more",
+    ] {
+        assert!(has(&runtime, wanted), "{wanted}: {:?}", names(&runtime));
+    }
+    assert!(!has(&runtime, "localhost:9100 node"), "another thread's");
+    press(&mut runtime, "servers-more");
+    assert!(has(&runtime, "localhost:9000 caddy"));
+    assert!(has(&runtime, "Show less"));
+
+    let stop = "server:Some(4101):localhost:3000/stop-server";
+    press(&mut runtime, stop);
+    let stops = calls(&runtime, "preview.stopLocalServer");
+    assert_eq!(stops.len(), 1, "it asks nothing first, as the web app");
+    assert_eq!(stops[0].1, json!({"pid": 4101, "port": 3000}));
+    // One at a time.
+    runtime.click("server:Some(4102):localhost:5173/stop-server");
+    settle(&mut runtime);
+    assert_eq!(calls(&runtime, "preview.stopLocalServer").len(), 1);
+
+    let refusal = Refusal {
+        tag: "PreviewStopLocalServerError".into(),
+        text: json!({"_tag": "PreviewStopLocalServerError", "reason": "not-found"}).to_string(),
+    };
+    let number = stops[0].0;
+    let answer = Err(refusal);
+    hear(&mut runtime, Event::Answered { number, answer });
+    let said = runtime.state.main().expect("a screen").notices_said();
+    assert_eq!(said[0].1, "Could not stop server");
+    assert_eq!(
+        said[0].2.as_deref(),
+        Some("This server is no longer running.")
+    );
+    press(&mut runtime, "server:Some(4102):localhost:5173/stop-server");
+    assert_eq!(calls(&runtime, "preview.stopLocalServer").len(), 2);
+}
+
+#[test]
+fn a_press_opens_the_server_in_the_browser_panel() {
+    let mut runtime = scene("details-servers");
+    press(&mut runtime, "server:Some(4101):localhost:3000/open-server");
+    let opened = calls(&runtime, "preview.open");
+    assert_eq!(opened[0].1["url"], "http://localhost:3000/");
+    assert_eq!(opened[0].1["threadId"], "t1");
+}
+
+#[test]
+fn a_port_is_forwarded_and_the_forward_is_stopped() {
+    let mut runtime = scene("details-servers");
+    let first = "server:Some(4101):localhost:3000/forward-server";
+    press(&mut runtime, first);
+    let asked = forwards(&runtime);
+    let (number, forward) = *asked.last().expect("a forward");
+    assert_eq!(forward, Forward::Port(3000));
+    // One at a time.
+    runtime.click("server:Some(4102):localhost:5173/forward-server");
+    settle(&mut runtime);
+    assert_eq!(forwards(&runtime).len(), asked.len());
+
+    told(&mut runtime, number, json!({"listening": 3001}));
+    assert!(has(&runtime, "localhost:3000 Forwarded to :3001"));
+    assert!(has(&runtime, "Stop forwarding localhost:3000"));
+    press(&mut runtime, first);
+    let stopped = actions(&runtime)
+        .iter()
+        .any(|action| matches!(action, Action::Unwatch { number: one } if *one == number));
+    assert!(stopped);
+    assert!(has(&runtime, "localhost:3000 node"));
+
+    press(&mut runtime, first);
+    let (number, _) = *forwards(&runtime).last().expect("a forward");
+    told(&mut runtime, number, json!({"failed": "same-machine"}));
+    let said = runtime.state.main().expect("a screen").notices_said();
+    assert_eq!(said[0].1, "Could not forward port 3000");
+    assert_eq!(
+        said[0].2.as_deref(),
+        Some("This environment runs on this computer, so localhost:3000 already reaches it.")
+    );
+    assert!(has(&runtime, "Forward localhost:3000 to this machine"));
+}
+
+#[test]
+fn a_server_on_this_computer_is_not_offered_to_be_forwarded() {
+    let mut runtime = scene("details-servers");
+    let probe = forwards(&runtime)[0];
+    assert_eq!(probe.1, Forward::Probe);
+    told(&mut runtime, probe.0, json!({"shares": true}));
+    assert!(!has(&runtime, "Forward localhost:3000 to this machine"));
+    assert!(has(&runtime, "Stop localhost:3000"));
+}
+
+#[test]
+fn a_closed_section_stays_closed() {
+    let mut runtime = scene("details-servers");
+    press(&mut runtime, "section-Servers/section-heading");
+    assert!(!has(&runtime, "localhost:3000 node"));
+    assert!(has(&runtime, "Servers, 5 running"));
+    press(&mut runtime, "section-Servers/section-heading");
+    assert!(has(&runtime, "localhost:3000 node"));
+}
+
+/// A program that listens, as one the agent of `thread` started: in a process group of its own, with
+/// the variable agents start their jobs with.
+struct Listener(Child);
+
+impl Listener {
+    fn start(thread: &str) -> (Self, u16) {
+        const PROGRAM: &str = "\
+import http.server
+server = http.server.HTTPServer(('127.0.0.1', 0), http.server.SimpleHTTPRequestHandler)
+print(server.server_address[1], flush=True)
+server.serve_forever()
+";
+        let mut child = Command::new("python3")
+            .args(["-c", PROGRAM])
+            .env("T3CODE_THREAD_ID", thread)
+            .current_dir(std::env::temp_dir())
+            .process_group(0)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("python3");
+        let mut line = String::new();
+        BufReader::new(child.stdout.take().expect("a pipe"))
+            .read_line(&mut line)
+            .expect("its port");
+        let port = line.trim().parse().expect("a port");
+        (Self(child), port)
+    }
+
+    fn ended(&mut self) -> bool {
+        self.0.try_wait().is_ok_and(|status| status.is_some())
+    }
+}
+
+impl Drop for Listener {
+    fn drop(&mut self) {
+        // By its own process, if the test did not get as far as stopping it.
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+#[test]
+fn an_agents_server_is_opened_and_stopped_from_the_card() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let browser = home.browser();
+    let (server, link) = tokio.block_on(async {
+        let server = Talia::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let (mut listener, port) = Listener::start("one");
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+
+    let found = |runtime: &Runtime<App>| {
+        let listed = runtime.state.main().is_some_and(|main| {
+            (main.thread_servers().iter()).any(|one| one.port == port && main.may_stop_server(one))
+        });
+        listed
+            && names(runtime)
+                .iter()
+                .any(|one| one.starts_with(&format!("localhost:{port} ")))
+    };
+    until(&mut runtime, "the server on the card", found);
+    let listed = runtime.state.main().expect("a screen").thread_servers();
+    let pid = listed[0].pid.expect("a process");
+    let key = format!("server:Some({pid}):{}", listed[0].address());
+
+    if browser {
+        runtime.click(&format!("{key}/open-server"));
+        until(&mut runtime, "a browser tab on it", |runtime| {
+            let main = runtime.state.main();
+            main.is_some_and(|main| {
+                matches!(main.surface(), Some(talia_native::app::right::Surface::Browser(tab))
+                    if main.browser_tab(tab).is_some_and(|tab| tab.url.contains(&port.to_string())))
+            })
+        });
+        // The panel takes the card's place.
+        runtime.update(|app, _| app.main_mut().expect("a screen").toggle_panel());
+        until(&mut runtime, "the card again", found);
+    }
+    runtime.click(&format!("{key}/stop-server"));
+    until(&mut runtime, "the end of the program", |runtime| {
+        runtime
+            .state
+            .main()
+            .is_some_and(|main| main.thread_servers().is_empty())
+    });
+    assert!(listener.ended(), "the row is gone, the program too");
+    let said = runtime.state.main().expect("a screen").notices_said();
+    assert!(said.is_empty(), "{said:?}");
+    drop(runtime);
+    tokio.block_on(server.kill());
+}

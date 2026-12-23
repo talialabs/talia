@@ -440,9 +440,8 @@ fn proc_owner(tables: &str, client: SocketAddr, listener: SocketAddr) -> Option<
     tables.lines().find_map(|line| {
         let mut columns = line.split_whitespace().skip(1);
         let (local, remote) = (columns.next()?, columns.next()?);
-        let ends = |wanted: &[String; 2], at: &str| {
-            wanted.iter().any(|one| one.eq_ignore_ascii_case(at))
-        };
+        let ends =
+            |wanted: &[String; 2], at: &str| wanted.iter().any(|one| one.eq_ignore_ascii_case(at));
         if !ends(&client, local) || !ends(&listener, remote) {
             return None;
         }

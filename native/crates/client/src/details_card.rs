@@ -74,7 +74,10 @@ mod tests {
         let split = json!({"authenticated": true, "scopes": ["orchestration:operate"],
             "auth": {"serverUpdateScope": "environment:maintain"}});
         assert!(!may(&split, PREVIEW));
-        assert!(!may(&json!({"authenticated": false, "scopes": [PREVIEW]}), PREVIEW));
+        assert!(!may(
+            &json!({"authenticated": false, "scopes": [PREVIEW]}),
+            PREVIEW
+        ));
     }
 
     #[test]

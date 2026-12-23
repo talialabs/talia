@@ -31,12 +31,7 @@ fn section(look: &Look, main: &Main, title: &'static str, summary: String, body:
                 main.toggle_section(title);
             }
         })
-        .child(
-            text(title)
-                .font(SMALL_MEDIUM)
-                .color(look.muted)
-                .grow(1.0),
-        )
+        .child(text(title).font(SMALL_MEDIUM).color(look.muted).grow(1.0))
         .child(text(summary).font(TINY).color(look.muted));
     let body = (!closed).then(|| {
         col()
@@ -152,7 +147,12 @@ fn server_row(look: &Look, main: &Main, server: &LocalServer) -> El {
                 .color(look.title)
                 .truncate(),
         )
-        .child(text(subtitle.clone()).font(TINY).color(look.muted).truncate());
+        .child(
+            text(subtitle.clone())
+                .font(TINY)
+                .color(look.muted)
+                .truncate(),
+        );
     let help = if main.browser_supported() {
         if cfg!(target_os = "macos") {
             "Open in the browser panel. ⌘-click for your browser."

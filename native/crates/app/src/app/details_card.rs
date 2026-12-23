@@ -3,13 +3,13 @@
 use std::collections::BTreeMap;
 
 use serde_json::Value;
+use talia_native_client::attached::Source;
 use talia_native_client::browser::stream::Seen;
 use talia_native_client::browser::{self, LocalServer};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::details_card::forward::{self, Forward, Told};
 use talia_native_client::details_card::{self, PREVIEW, TERMINAL, forwarded_url};
 use talia_native_client::places::actions::address;
-use talia_native_client::attached::Source;
 use talia_native_client::{Action, Refusal, usage};
 
 use super::Main;

@@ -1,5 +1,104 @@
 //! The parts of the details card: dev servers, automations, tasks, repositories, load, context: made-up data for its pictures.
 
-use crate::scenes::Scene;
+use serde_json::{Value, json};
+use talia_native_client::attached::{File, Source};
+use talia_native_client::browser::stream::Seen;
+use talia_native_client::{Action, Event, News};
 
-pub(crate) const ALL: &[(&str, Scene)] = &[];
+use crate::app::{App, Main, Server};
+use crate::scenes::{self, Scene};
+
+pub(crate) const ALL: &[(&str, Scene)] = &[
+    ("details-servers", |app| servers(app, false)),
+    ("details-servers-dark", |app| servers(app, true)),
+    ("details-servers-forwarded", |app| forwarded(app, false)),
+];
+
+/// The number of the newest action that `wanted` knows.
+fn last(main: &Main, wanted: impl Fn(&Action) -> Option<u64>) -> Option<u64> {
+    let Server::Scripted(actions) = &main.server else {
+        return None;
+    };
+    actions.iter().rev().find_map(wanted)
+}
+
+fn follow(main: &Main, method: &str) -> Option<u64> {
+    last(main, |action| match action {
+        Action::Follow { number, follow } if follow.method == method => Some(*number),
+        _ => None,
+    })
+}
+
+fn told(main: &mut Main, number: u64, value: Value) {
+    let seen = Seen::Said(value);
+    main.heard(Event::Seen { number, seen });
+}
+
+/// Five servers of the open thread, of which the card lists four, on a server that runs on another
+/// machine and lets this session stop them and reach their ports.
+pub fn servers(app: &mut App, dark: bool) {
+    scenes::actions(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    main.set_config(&json!({
+        "environment": {"capabilities": {"localServerStop": true, "serverBrowser": true}},
+        "settings": {"enablePreviewTunnel": true},
+    }));
+    let terminal = json!({"threadId": "t1", "terminalId": "default"});
+    let agent = json!({"threadId": "t1"});
+    let server = |port: u16, pid: u32, process: Value, terminal: &Value, agent: &Value| {
+        json!({"host": "localhost", "port": port, "url": format!("http://localhost:{port}/"),
+            "processName": process, "pid": pid, "terminal": terminal, "agent": agent})
+    };
+    let none = Value::Null;
+    let listed = [
+        server(3000, 4101, json!("node"), &none, &agent),
+        server(5173, 4102, json!("vite"), &terminal, &none),
+        server(8000, 4103, none.clone(), &none, &agent),
+        server(8080, 4104, none.clone(), &terminal, &none),
+        server(9000, 4105, json!("caddy"), &none, &agent),
+        // Somebody else's.
+        server(9100, 4106, json!("node"), &none, &json!({"threadId": "t2"})),
+    ];
+    if let Some(number) = follow(main, "subscribeDiscoveredLocalServers") {
+        let news = News::Values(vec![json!({ "servers": listed })]);
+        main.heard(Event::Streamed { number, news });
+    }
+    let asked = last(main, |action| match action {
+        Action::Fetch {
+            number,
+            source: Source::Own(path),
+            ..
+        } if path == talia_native_client::usage::SESSION => Some(*number),
+        _ => None,
+    });
+    if let Some(number) = asked {
+        let session = json!({"authenticated": true,
+            "permissions": ["preview:operate", "terminal:operate"]});
+        let file = Ok(File {
+            bytes: session.to_string().into_bytes().into(),
+            decoded: None,
+        });
+        main.heard(Event::Fetched { number, file });
+    }
+    let probed = last(main, |action| match action {
+        Action::Forward { number, .. } => Some(*number),
+        _ => None,
+    });
+    if let Some(number) = probed {
+        told(main, number, json!({"shares": false}));
+    }
+}
+
+/// The first of them forwarded to another port of this machine.
+pub fn forwarded(app: &mut App, dark: bool) {
+    servers(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    main.forward_port(3000, None);
+    let asked = last(main, |action| match action {
+        Action::Forward { number, .. } => Some(*number),
+        _ => None,
+    });
+    if let Some(number) = asked {
+        told(main, number, json!({"listening": 3001}));
+    }
+}

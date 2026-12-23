@@ -34,10 +34,10 @@ use tokio_tungstenite::tungstenite::{Error as SocketError, Message as Frame};
 
 use crate::attached::{Decoder, File, Source};
 use crate::browser::stream::{Seen, Watch, Watches};
-use crate::details_card::forward::{self, Forward};
 use crate::catalog::{self, Branch, Catalog};
 use crate::commands;
 use crate::connection::{self, Effect, State, step};
+use crate::details_card::forward::{self, Forward};
 use crate::devices::screen::{self, Screen};
 use crate::http::{self, HttpError, PROTOCOL};
 use crate::offline::Keeper;
