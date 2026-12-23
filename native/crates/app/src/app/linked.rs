@@ -645,9 +645,12 @@ impl App {
             }
             Dialled::Unreachable => return true,
         };
-        if stayed && let Some(main) = self.main_mut() {
+        if stayed
+            && let Some(main) = self.main_mut()
+            && let Some(tab) = main.surface().map(Surface::id)
+        {
             // The thread opens where every thread of a connected machine does.
-            main.close_surface(&format!("linked:{}/{}", ended.machine, ended.thread));
+            main.close_surface(&tab);
         }
         let thread = stayed.then_some(ended.thread.as_str());
         if !self.take_linked(session, thread) || ended.unasked {

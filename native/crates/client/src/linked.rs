@@ -46,7 +46,9 @@ pub fn item(machine: &str, thread: &str, item: &str) -> Call {
 /// it is taken for something of a thread here that has the same id.
 #[must_use]
 pub fn prefix(machine: &str, thread: &str) -> String {
-    format!("linked~{machine}~{thread}~")
+    // The lengths keep two pairs apart whatever their ids hold.
+    let lengths = (machine.len(), thread.len());
+    format!("linked~{}.{}~{machine}~{thread}~", lengths.0, lengths.1)
 }
 
 /// Why it cannot be read (`linkedThreadFailure`).

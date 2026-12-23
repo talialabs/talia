@@ -310,6 +310,8 @@ fn an_open_step_leads_nowhere_on_this_server() {
         "nothing changed in its rows"
     );
 
+    // The window has asked for pictures of its own by now, such as a project's icon.
+    let asked_before = calls(&runtime, "assets.createUrl");
     // The newest step of a running turn stands for those before it, and opens to them.
     for (row, last) in [
         ("december", false),
@@ -350,6 +352,8 @@ fn an_open_step_leads_nowhere_on_this_server() {
     }
     assert!(says(&runtime, "/srv/tide/notes.md"));
     let on_screen = words(&runtime);
+    // No tile waits for a picture that nothing here asks for.
+    assert!(!says(&runtime, "Loading image"));
     for offered in ["Open diff", "Open file", "Open chat", "Open subagent"] {
         assert!(!on_screen.iter().any(|one| one == offered), "{offered}");
     }
@@ -357,11 +361,12 @@ fn an_open_step_leads_nowhere_on_this_server() {
         "orchestration.getTurnItem",
         "orchestration.getTurnDiff",
         "orchestration.getFullThreadDiff",
-        "assets.createUrl",
         "projects.readFile",
     ] {
         assert!(calls(&runtime, method).is_empty(), "{method}");
     }
+    let pictures = calls(&runtime, "assets.createUrl");
+    assert_eq!(pictures, asked_before, "nothing of the other machine's");
 }
 
 #[test]
