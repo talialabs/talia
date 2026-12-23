@@ -41,6 +41,7 @@ mod forges;
 mod forks;
 mod glance;
 mod handoff;
+mod handoff_link;
 mod handoff_request;
 mod html;
 mod issue_links;

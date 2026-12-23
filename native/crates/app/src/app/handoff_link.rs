@@ -332,7 +332,7 @@ impl App {
     /// The environments that have a screen.
     fn all_servers(&self) -> Vec<String> {
         let parked = self.machines.every_parked_by_id().map(|(id, _)| id.to_owned());
-        let shown = self.machines.current.clone();
+        let shown = self.main().map(|_| self.shown_server().to_owned());
         shown.into_iter().chain(parked).collect()
     }
 

@@ -840,8 +840,18 @@ until "Move" or "Not now". A machine that is not linked is said on the card, and
 asks the server for the machines again. A lost answer says the server did not answer and leaves the
 card as it was. A session without `orchestration:operate` gets the reason instead of the buttons.
 
-Not built, so hidden: "Link and move" (link from the card), "Add project and move", synced
-projects, and the machines' own icons.
+"Link and move" (`client/src/handoff_link.rs`, `app/src/app/handoff_link.rs`,
+`app/src/handoff_link_view.rs`; these three are the files to read, with `Ask::PeerCode` in
+`client/src/access.rs`): the list also has the other connected servers this session may link, which
+the server did not offer and has no link to. The code is made on that server's own connection at the
+level the card shows, goes into one `peerLinks.link` naming the machine it must reach, and the
+move is sent only after the link was confirmed. A lost answer ends it with the web app's sentence
+and asks the lists again; nothing is sent twice. The window carries the code between the two
+screens (`relay_handoff_links`), and the move goes on if the user looks at something else.
+
+Not built, so hidden: "Add project and move", synced projects of a linked machine, and the
+machines' own icons. A connected server that offers no links itself is not listed to be linked
+(the web app lists it).
 
 ### The card of a link to a machine
 
