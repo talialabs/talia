@@ -3,9 +3,11 @@
 use rune::{El, col, el, icon, row, text};
 use talia_native_client::shell::ThreadState;
 use talia_native_client::thread::agent::{State, elapsed};
+use talia_native_client::thread::agent_model;
 use talia_native_client::thread::panel::{self, Line, Target};
 use talia_native_client::time::age;
 
+use crate::app::fold::place;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL_MEDIUM, TINY};
 use crate::workflows_view::in_thread::{Place, plan};
@@ -71,10 +73,27 @@ pub fn panel(app: &App, main: &Main, dark: bool) -> El {
 fn line(app: &App, main: &Main, look: &Look, one: &Line) -> El {
     let child = { one.thread.as_deref() }.and_then(|id| main.view.shell.thread(id));
     let driver = child.map_or("", |child| child.provider.as_str());
-    let model = child.map(|child| {
-        let listed = main.catalog().model(&child.selection);
-        listed.map_or(child.model.as_str(), |model| model.short.as_str())
+    let record = one.record.as_deref().and_then(|id| {
+        let mut all = main.thread()?.subagents.iter();
+        all.find(|record| record.id == id)
     });
+    // What one the server runs in a thread of its own works with is that thread's; else the
+    // record's, and the thread's where the record says nothing.
+    let chosen = match record {
+        Some(record) if record.origin == "app_owned" => child.map(|child| &child.selection),
+        _ => record.and_then(|record| record.model_selection.as_ref()),
+    };
+    let ran = record.and_then(|record| record.model.as_deref());
+    let ran = ran.map(str::trim).filter(|model| !model.is_empty());
+    let instance = (chosen.map(|selection| selection.instance_id.as_str()))
+        .or_else(|| record.and_then(|record| record.provider_instance_id.as_deref()))
+        .or_else(|| child.map(|child| child.provider.as_str()));
+    let chosen = chosen.or_else(|| {
+        let thread = child.filter(|_| ran.is_none());
+        thread.map(|child| &child.selection)
+    });
+    let provider = instance.and_then(|instance| main.catalog().provider(instance));
+    let model = agent_model::row_model(provider, ran.unwrap_or_default(), chosen);
     let attention = child.and_then(|child| match child.state {
         ThreadState::NeedsApproval => Some("Needs approval"),
         ThreadState::NeedsInput => Some("Needs input"),
@@ -84,6 +103,7 @@ fn line(app: &App, main: &Main, look: &Look, one: &Line) -> El {
     let took = one.started.zip(until);
     let took = took.map(|(from, to)| elapsed(to - from));
     let said = attention.unwrap_or_else(|| one.shown().label());
+    let spent = took.clone();
     let state = match took {
         Some(took) => format!("{said} · {took}"),
         None => said.to_owned(),
@@ -134,23 +154,54 @@ fn line(app: &App, main: &Main, look: &Look, one: &Line) -> El {
         .children(server)
         .child(el().grow(1.0))
         .child(small(state).color(ink));
+    // A branch of its own, not the one the thread above is on.
+    let here = main.thread_row().and_then(|row| row.branch.as_deref());
+    let branch = child
+        .and_then(|child| child.branch.as_deref())
+        .filter(|branch| !branch.is_empty() && Some(*branch) != here);
+    let branch = branch.map(|branch| {
+        row()
+            .key(format!("subagent-branch:{}", one.key))
+            .gap(2.0)
+            .items_center()
+            .max_w(112.0)
+            .child(icon(&icons::BRANCH, 10.0).color(look.muted))
+            .child(
+                text(branch.to_owned())
+                    .font(TINY.mono())
+                    .color(look.muted)
+                    .min_w(0.0)
+                    .truncate(),
+            )
+    });
+    // The hover card, of a record with an account; else the title and how it is doing.
+    let card = record.zip(instance).map(|(record, instance)| {
+        let over = (!one.reran).then_some(record);
+        let places = main.thread_row().zip(child).map_or_else(Vec::new, |pair| {
+            agent_model::elsewhere(place(pair.0), place(pair.1))
+        });
+        let model = ran.unwrap_or_default();
+        let told = subagent::Told {
+            title: one.title.clone(),
+            about: agent_model::hover_model(provider, instance, model, chosen),
+            places,
+            ..subagent::Told::default()
+        };
+        let preview = over.and_then(|record| {
+            let result = record.result.as_deref().unwrap_or_default();
+            let progress = record.progress.as_deref().unwrap_or_default();
+            agent_model::preview(one.status.is_over(), result, progress)
+        });
+        let interrupted = over.is_some_and(|record| record.status == "interrupted");
+        let state = agent_model::hover_state(one.shown(), interrupted);
+        (told, state, preview)
+    });
     let preview = one.preview.clone().map(|preview| {
         let ink = match one.shown() {
             State::Failed => look.failed,
             _ => look.muted,
         };
         small(preview).color(ink).grow(1.0).min_w(0.0).truncate()
-    });
-    // Where it works, if that is not where the thread above does.
-    let branch = child.and_then(|child| child.branch.as_deref());
-    let own = main.thread_row().and_then(|row| row.branch.as_deref());
-    let branch = branch.filter(|branch| Some(*branch) != own).map(|branch| {
-        row()
-            .gap(2.0)
-            .items_center()
-            .max_w(112.0)
-            .child(icon(&icons::BRANCH, 10.0).color(look.muted))
-            .child(small(branch.to_owned()).min_w(0.0).truncate())
     });
     let updated = one.updated.filter(|_| !one.active);
     let more = branch.is_some() || preview.is_some() || updated.is_some();
@@ -159,7 +210,7 @@ fn line(app: &App, main: &Main, look: &Look, one: &Line) -> El {
         row()
             .gap(8.0)
             .items_center()
-            .children(model.map(|model| small(model.to_owned())))
+            .children(model.map(small))
             .children(branch)
             .children(preview)
             .children(space)
@@ -174,6 +225,10 @@ fn line(app: &App, main: &Main, look: &Look, one: &Line) -> El {
         .gap(2.0)
         .py(6.0)
         .children([Some(first), second].into_iter().flatten());
+    let words = match card {
+        Some((told, state, preview)) => subagent::hover(words, &told, state, spent, preview),
+        None => words.help(one.title.clone()).help_row(said),
+    };
     let words = match one.thread.clone() {
         Some(thread) => words.focusable(true).on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {

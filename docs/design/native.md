@@ -93,4 +93,4 @@ Only a Mac app signed with talia's Developer ID keeps its tokens in the login Ke
 6. The Keychain in use: a Developer ID certificate, its team id in `TEAM`, and the checks above.
 7. What makes it a Mac app: menu, notifications, badge, signing, updates.
 
-Small things known: sending is refused while offline and the text stays in the field, a plan is text without buttons, a subagent is one row, the socket is not compressed.
+Small things known: sending is refused while offline and the text stays in the field, a plan is text without buttons, a subagent is one row, the socket is not compressed. Over SSH, where `ssh -G` fails or takes over 20 seconds, an unknown host key is asked about, also where the person's settings refuse it (`as-built/native-ssh.md`).

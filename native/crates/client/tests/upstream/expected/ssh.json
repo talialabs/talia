@@ -1,0 +1,591 @@
+{
+ "hosts": [
+  {
+   "files": {},
+   "found": []
+  },
+  {
+   "files": {
+    "config": "Host devbox\n  HostName 10.0.0.2\n  Port 2222\nHost build\n"
+   },
+   "found": [
+    {
+     "alias": "build",
+     "hostname": "build",
+     "username": null,
+     "port": null,
+     "source": "ssh-config"
+    },
+    {
+     "alias": "devbox",
+     "hostname": "10.0.0.2",
+     "username": null,
+     "port": null,
+     "source": "ssh-config"
+    }
+   ]
+  },
+  {
+   "files": {
+    "config": "Host a b *.example !c\nHostName %h.example\n\nHost *\n  Port 2200\n"
+   },
+   "found": [
+    {
+     "alias": "a",
+     "hostname": "a.example",
+     "username": null,
+     "port": null,
+     "source": "ssh-config"
+    },
+    {
+     "alias": "b",
+     "hostname": "b.example",
+     "username": null,
+     "port": null,
+     "source": "ssh-config"
+    }
+   ]
+  },
+  {
+   "files": {
+    "config": "host=\"quoted name\" plain # a comment\n  hostname = real.example\n"
+   },
+   "found": [
+    {
+     "alias": "plain",
+     "hostname": "real.example",
+     "username": null,
+     "port": null,
+     "source": "ssh-config"
+    },
+    {
+     "alias": "quoted name",
+     "hostname": "real.example",
+     "username": null,
+     "port": null,
+     "source": "ssh-config"
+    }
+   ]
+  },
+  {
+   "files": {
+    "config": "Host x\n HostName %p.example\nHost y\n HostName ${HOME}\nHost z\n HostName 'open\n"
+   },
+   "found": [
+    {
+     "alias": "x",
+     "hostname": "x",
+     "username": null,
+     "port": null,
+     "source": "ssh-config"
+    },
+    {
+     "alias": "y",
+     "hostname": "y",
+     "username": null,
+     "port": null,
+     "source": "ssh-config"
+    },
+    {
+     "alias": "z",
+     "hostname": "z",
+     "username": null,
+     "port": null,
+     "source": "ssh-config"
+    }
+   ]
+  },
+  {
+   "files": {
+    "config": "Match host foo\n  HostName m.example\nHost foo\n  HostName f.example\n"
+   },
+   "found": [
+    {
+     "alias": "foo",
+     "hostname": "foo",
+     "username": null,
+     "port": null,
+     "source": "ssh-config"
+    }
+   ]
+  },
+  {
+   "files": {
+    "config": "Include more\nHost last\n",
+    "more": "Host included\n  HostName inc.example\n"
+   },
+   "found": [
+    {
+     "alias": "included",
+     "hostname": "inc.example",
+     "username": null,
+     "port": null,
+     "source": "ssh-config"
+    },
+    {
+     "alias": "last",
+     "hostname": "last",
+     "username": null,
+     "port": null,
+     "source": "ssh-config"
+    }
+   ]
+  },
+  {
+   "files": {
+    "config": "Include parts/*.conf\n",
+    "parts/b.conf": "Host bee\n",
+    "parts/a.conf": "Host ay\n"
+   },
+   "found": [
+    {
+     "alias": "ay",
+     "hostname": "ay",
+     "username": null,
+     "port": null,
+     "source": "ssh-config"
+    },
+    {
+     "alias": "bee",
+     "hostname": "bee",
+     "username": null,
+     "port": null,
+     "source": "ssh-config"
+    }
+   ]
+  },
+  {
+   "files": {
+    "config": "Include parts/?.conf\n",
+    "parts/b.conf": "Host bee\n",
+    "parts/.a.conf": "Host no\n"
+   },
+   "found": [
+    {
+     "alias": "bee",
+     "hostname": "bee",
+     "username": null,
+     "port": null,
+     "source": "ssh-config"
+    }
+   ]
+  },
+  {
+   "files": {
+    "config": "Include ~/.ssh/more ~/.ssh/more\n",
+    "more": "Host once\n"
+   },
+   "found": [
+    {
+     "alias": "once",
+     "hostname": "once",
+     "username": null,
+     "port": null,
+     "source": "ssh-config"
+    }
+   ]
+  },
+  {
+   "files": {
+    "config": "Include %d/x\nHost after\n HostName a.example\n Port 7\n"
+   },
+   "found": [
+    {
+     "alias": "after",
+     "hostname": "after",
+     "username": null,
+     "port": null,
+     "source": "ssh-config"
+    }
+   ]
+  },
+  {
+   "files": {
+    "config": "Include ~other/x\nHost after\n HostName a.example\n",
+    "known_hosts": "after k\na.example k\n"
+   },
+   "found": [
+    {
+     "alias": "a.example",
+     "hostname": "a.example",
+     "username": null,
+     "port": null,
+     "source": "known-hosts"
+    },
+    {
+     "alias": "after",
+     "hostname": "after",
+     "username": null,
+     "port": null,
+     "source": "ssh-config"
+    }
+   ]
+  },
+  {
+   "files": {
+    "config": "Host a\n Include gone\n HostName a.example\n"
+   },
+   "found": [
+    {
+     "alias": "a",
+     "hostname": "a.example",
+     "username": null,
+     "port": null,
+     "source": "ssh-config"
+    }
+   ]
+  },
+  {
+   "files": {
+    "known_hosts": "# comment\nplain.example ssh-ed25519 AAAA\n[ported.example]:2022 ssh-ed25519 AAAA\none.example,192.0.2.1 ssh-rsa AAAA\n@cert-authority ca.example ssh-rsa AAAA\n@revoked gone.example ssh-rsa AAAA\n|1|abc|def ssh-rsa AAAA\n*.wild.example ssh-rsa AAAA\nfe80::1 ssh-rsa AAAA\n[fe80::2]:22 ssh-rsa AAAA\nhost:99 ssh-rsa AAAA\nZulu k\nalpha k\n_under k"
+   },
+   "found": [
+    {
+     "alias": "_under",
+     "hostname": "_under",
+     "username": null,
+     "port": null,
+     "source": "known-hosts"
+    },
+    {
+     "alias": "192.0.2.1",
+     "hostname": "192.0.2.1",
+     "username": null,
+     "port": null,
+     "source": "known-hosts"
+    },
+    {
+     "alias": "alpha",
+     "hostname": "alpha",
+     "username": null,
+     "port": null,
+     "source": "known-hosts"
+    },
+    {
+     "alias": "ca.example",
+     "hostname": "ca.example",
+     "username": null,
+     "port": null,
+     "source": "known-hosts"
+    },
+    {
+     "alias": "fe80::1",
+     "hostname": "fe80::1",
+     "username": null,
+     "port": null,
+     "source": "known-hosts"
+    },
+    {
+     "alias": "fe80::2",
+     "hostname": "fe80::2",
+     "username": null,
+     "port": 22,
+     "source": "known-hosts"
+    },
+    {
+     "alias": "host",
+     "hostname": "host",
+     "username": null,
+     "port": null,
+     "source": "known-hosts"
+    },
+    {
+     "alias": "one.example",
+     "hostname": "one.example",
+     "username": null,
+     "port": null,
+     "source": "known-hosts"
+    },
+    {
+     "alias": "plain.example",
+     "hostname": "plain.example",
+     "username": null,
+     "port": null,
+     "source": "known-hosts"
+    },
+    {
+     "alias": "ported.example",
+     "hostname": "ported.example",
+     "username": null,
+     "port": 2022,
+     "source": "known-hosts"
+    },
+    {
+     "alias": "Zulu",
+     "hostname": "Zulu",
+     "username": null,
+     "port": null,
+     "source": "known-hosts"
+    }
+   ]
+  },
+  {
+   "files": {
+    "config": "Host devbox\n HostName box.example\n Port 2222\nHost plain.example\n",
+    "known_hosts": "box.example k\n[box.example]:2222 k\n[box.example]:22 k\nDEVBOX k\nplain.example k\n[plain.example]:22 k\n"
+   },
+   "found": [
+    {
+     "alias": "box.example",
+     "hostname": "box.example",
+     "username": null,
+     "port": 22,
+     "source": "known-hosts"
+    },
+    {
+     "alias": "devbox",
+     "hostname": "box.example",
+     "username": null,
+     "port": null,
+     "source": "ssh-config"
+    },
+    {
+     "alias": "plain.example",
+     "hostname": "plain.example",
+     "username": null,
+     "port": null,
+     "source": "ssh-config"
+    }
+   ]
+  },
+  {
+   "files": {
+    "config": "Host p\n Port nonsense\n HostName p.example\n",
+    "known_hosts": "[p.example]:4 k\n"
+   },
+   "found": [
+    {
+     "alias": "p",
+     "hostname": "p.example",
+     "username": null,
+     "port": null,
+     "source": "ssh-config"
+    }
+   ]
+  },
+  {
+   "files": {
+    "config": "Host Beta\nHost alpha\nHost _x\nHost 10\nHost 9\n"
+   },
+   "found": [
+    {
+     "alias": "_x",
+     "hostname": "_x",
+     "username": null,
+     "port": null,
+     "source": "ssh-config"
+    },
+    {
+     "alias": "10",
+     "hostname": "10",
+     "username": null,
+     "port": null,
+     "source": "ssh-config"
+    },
+    {
+     "alias": "9",
+     "hostname": "9",
+     "username": null,
+     "port": null,
+     "source": "ssh-config"
+    },
+    {
+     "alias": "alpha",
+     "hostname": "alpha",
+     "username": null,
+     "port": null,
+     "source": "ssh-config"
+    },
+    {
+     "alias": "Beta",
+     "hostname": "Beta",
+     "username": null,
+     "port": null,
+     "source": "ssh-config"
+    }
+   ]
+  }
+ ],
+ "typed": [
+  {
+   "host": "",
+   "username": "",
+   "port": "",
+   "error": "SSH host or alias is required."
+  },
+  {
+   "host": "  devbox  ",
+   "username": "",
+   "port": "",
+   "target": {
+    "alias": "devbox",
+    "hostname": "devbox",
+    "username": null,
+    "port": null
+   }
+  },
+  {
+   "host": "me@devbox",
+   "username": "",
+   "port": "",
+   "target": {
+    "alias": "devbox",
+    "hostname": "devbox",
+    "username": "me",
+    "port": null
+   }
+  },
+  {
+   "host": "me@devbox",
+   "username": "you",
+   "port": "",
+   "target": {
+    "alias": "devbox",
+    "hostname": "devbox",
+    "username": "you",
+    "port": null
+   }
+  },
+  {
+   "host": "devbox:2222",
+   "username": "",
+   "port": "",
+   "target": {
+    "alias": "devbox",
+    "hostname": "devbox",
+    "username": null,
+    "port": 2222
+   }
+  },
+  {
+   "host": "devbox:2222",
+   "username": "",
+   "port": "23",
+   "target": {
+    "alias": "devbox",
+    "hostname": "devbox",
+    "username": null,
+    "port": 23
+   }
+  },
+  {
+   "host": "devbox",
+   "username": "",
+   "port": "0",
+   "error": "SSH port must be between 1 and 65535."
+  },
+  {
+   "host": "devbox",
+   "username": "",
+   "port": "65536",
+   "error": "SSH port must be between 1 and 65535."
+  },
+  {
+   "host": "devbox",
+   "username": "",
+   "port": "2x",
+   "error": "SSH port must be between 1 and 65535."
+  },
+  {
+   "host": "devbox:0",
+   "username": "",
+   "port": "",
+   "error": "SSH port must be between 1 and 65535."
+  },
+  {
+   "host": "devbox:99999999999999999999999",
+   "username": "",
+   "port": "",
+   "error": "SSH port must be between 1 and 65535."
+  },
+  {
+   "host": "[::1]:22",
+   "username": "",
+   "port": "",
+   "target": {
+    "alias": "::1",
+    "hostname": "::1",
+    "username": null,
+    "port": 22
+   }
+  },
+  {
+   "host": "[fe80::2]",
+   "username": "",
+   "port": "",
+   "target": {
+    "alias": "fe80::2",
+    "hostname": "fe80::2",
+    "username": null,
+    "port": null
+   }
+  },
+  {
+   "host": "fe80::2",
+   "username": "",
+   "port": "",
+   "target": {
+    "alias": "fe80::2",
+    "hostname": "fe80::2",
+    "username": null,
+    "port": null
+   }
+  },
+  {
+   "host": "ssh://a%40b@host.example:22/",
+   "username": "",
+   "port": "",
+   "target": {
+    "alias": "host.example",
+    "hostname": "host.example",
+    "username": "a@b",
+    "port": 22
+   }
+  },
+  {
+   "host": "SSH://a%zz@host.example",
+   "username": "",
+   "port": "",
+   "target": {
+    "alias": "host.example",
+    "hostname": "host.example",
+    "username": "a%zz",
+    "port": null
+   }
+  },
+  {
+   "host": "a@b@host",
+   "username": "",
+   "port": "",
+   "target": {
+    "alias": "host",
+    "hostname": "host",
+    "username": "a@b",
+    "port": null
+   }
+  },
+  {
+   "host": "@host",
+   "username": "",
+   "port": "",
+   "target": {
+    "alias": "@host",
+    "hostname": "@host",
+    "username": null,
+    "port": null
+   }
+  },
+  {
+   "host": "me@",
+   "username": "",
+   "port": "",
+   "error": "SSH host or alias is required."
+  },
+  {
+   "host": ":22",
+   "username": "",
+   "port": "",
+   "error": "SSH host or alias is required."
+  }
+ ]
+}

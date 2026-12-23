@@ -39,6 +39,17 @@ impl Failure {
         matches!(self, Self::Refused { body, .. }
             if body["_tag"] == "ServiceUnavailableError" && body["service"] == "plugin")
     }
+
+    /// Asking again would not help (`isPermanentRecoveryError`).
+    pub fn is_permanent(&self) -> bool {
+        match self {
+            Self::Unreachable | Self::Slow => false,
+            Self::Unauthorized | Self::Unreadable => true,
+            Self::Refused { status, .. } => {
+                (400..500).contains(status) && !matches!(status, 408 | 425 | 429)
+            }
+        }
+    }
 }
 
 #[derive(Clone)]

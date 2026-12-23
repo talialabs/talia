@@ -352,3 +352,36 @@ fn a_workflow_in_the_panel_unfolds_its_agents_which_open_beside() {
     let opened = Surface::Side("thread-sources".into());
     assert_eq!(main.surface(), Some(&opened));
 }
+
+#[test]
+fn a_row_of_the_panel_names_its_branch_and_says_more_under_the_pointer() {
+    let mut runtime = crate::scene("subagent-panel");
+    let told = |runtime: &Runtime<App>| {
+        let elements = runtime.elements();
+        let row = elements.iter().find(|one| {
+            let key = one.key.as_deref();
+            key == Some("subagent-open:thread:oil-thread")
+        });
+        row.and_then(|row| row.help.clone())
+            .expect("the hover text")
+    };
+    let hover = told(&runtime);
+    assert!(hover.starts_with("Measure the oil\n"), "{hover}");
+    assert!(hover.contains("Reading the gauge of the tank"), "{hover}");
+    // A row names its thread's branch only where that is not the one of the thread above.
+    let work_on = |runtime: &mut Runtime<App>, branch: Option<&str>| {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("main");
+            let above = main.thread_row().and_then(|row| row.branch.clone());
+            let shell = Arc::make_mut(&mut main.view.shell);
+            let mut rows = shell.threads.iter_mut();
+            let row = rows.find(|row| row.id == "oil-thread").expect("its thread");
+            Arc::make_mut(row).branch = branch.map(str::to_owned).or(above);
+        });
+        runtime.frame(FRAME);
+    };
+    work_on(&mut runtime, None);
+    assert!(runtime.find("subagent-branch:thread:oil-thread").is_none());
+    work_on(&mut runtime, Some("lamp-oil"));
+    assert!(runtime.find("subagent-branch:thread:oil-thread").is_some());
+}

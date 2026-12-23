@@ -340,7 +340,7 @@ fn without_a_server_the_entries_of_the_menu_bar_are_off() {
             origin: "http://127.0.0.1:1".to_owned(),
             environment_id: "env".to_owned(),
             label: "beacon".to_owned(),
-            token: "none".to_owned(),
+            token: "none".into(),
         })
         .expect("kept");
     runtime.update(|app, _| app.resume());

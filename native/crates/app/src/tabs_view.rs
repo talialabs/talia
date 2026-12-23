@@ -9,7 +9,7 @@ use crate::app::companions::Held;
 use crate::app::right::Surface;
 use crate::app::{App, Main};
 use crate::look::{COLUMN_PAD, Look, SMALL_MEDIUM, TINY};
-use crate::{composer, file_tools_view, icons, sidebar, surfaces};
+use crate::{composer, file_tools_view, icons, project_setup_view, surfaces};
 
 /// The list of a new tab, which has the keyboard when it opens.
 pub const NEW_TAB: &str = "new-tab-list";
@@ -112,7 +112,7 @@ fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
     let held = main.held_of(tab);
     let preview = held.as_ref().is_some_and(|held| main.is_preview(held));
     let ghost = tab.is_ghost() || preview;
-    let sign = match name.project {
+    let sign = match name.project_id {
         _ if tab.content.is_launcher() => icon(&icons::SQUARE_DASHED, 14.0).color(look.muted),
         _ if held.is_some() => {
             let sign = held.as_ref().map(|held| match &held.surface {
@@ -122,7 +122,7 @@ fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
             el().children(sign.map(|sign| icon(sign, 14.0).color(look.muted)))
         }
         _ if name.draft => icon(&icons::SQUARE_PEN, 14.0).color(look.muted),
-        Some(project) => sidebar::badge(look, project),
+        Some(project) => project_setup_view::icon::of(look, main, project, 16.0),
         None => el(),
     };
     let closes = main.can_close_tab(&tab.id);
@@ -354,7 +354,7 @@ pub fn new_tab(app: &App, main: &Main, dark: bool, wide: f32) -> El {
             button
         };
         button
-            .child(sidebar::badge(look, &project.title))
+            .child(project_setup_view::icon::of(look, main, &project.id, 16.0))
             .child(words(look, &project.title))
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 act_there(app, tx, |main| main.new_thread_in(&id));

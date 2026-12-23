@@ -164,6 +164,8 @@ fn search_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
 
 /// A paste into the field. True when it was taken here; pictures and files are not text.
 pub fn pasted(app: &mut App, content: &ClipboardContent, _: &mut Tx) -> bool {
+    // Also one picked from the menu, which no key stands for: `mod+z` is the field's again.
+    app.release_undo_keys();
     let now = app.time();
     let Some(main) = app.main_mut() else {
         return false;

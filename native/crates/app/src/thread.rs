@@ -152,6 +152,13 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         Row::Group { .. } | Row::Live { .. } => true,
         _ => false,
     });
+    let around = match &entry.row {
+        Row::Item(item) => match &item.kind {
+            Kind::Handoff(asked) => crate::app::handoff_request::around(app, main, &item.id, asked),
+            _ => Default::default(),
+        },
+        _ => Default::default(),
+    };
     let shown = Shown {
         look: app.look(dark),
         open: main.open.contains(entry.row.key()),
@@ -165,6 +172,7 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         pane: main.pane(),
         secrets: &main.secrets,
         handoffs: &main.handoff_cards,
+        around: &around,
         link_cards: &main.link_cards,
         machines: &app.machines.known,
         links: main,
@@ -186,7 +194,13 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         // What a row asks for is named by its pane.
         main.pane(),
     );
-    let deps = (entry.version, (dark, shown.look.math), now, tight, drawn);
+    let deps = (
+        entry.version,
+        (dark, shown.look.math),
+        now,
+        tight,
+        (drawn, around.clone()),
+    );
     let card = (first_sent == Some(index))
         .then(|| main.setup_card())
         .flatten();
@@ -195,6 +209,7 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
     // The find in the thread marks its words, and the hit it is at.
     let find = main.navigate.find.as_ref();
     let words = find.and_then(|find| find.marked());
+    let typed = find.is_some_and(|find| find.typed());
     let at = find
         .filter(|find| find.row.as_deref() == Some(entry.row.key()))
         .and_then(|find| find.hit.as_ref().map(|hit| hit.occurrence));
@@ -204,6 +219,7 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         card.map(|(_, watch)| (watch.revision, app.now / 1_000)),
         found,
         words.map(str::to_owned),
+        typed,
         at,
         // Moves when an equation the row drew as words has been typeset.
         rune_kit::math::version(entry.row.key()),
@@ -215,13 +231,6 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
                 find_view::mark(shown.look, row)
             } else {
                 row
-            };
-            // An answer and a plan are marked where their Markdown is made (`rows::said`).
-            let marks_itself = matches!(&entry.row, Row::Item(item) | Row::Answer(item)
-                if matches!(item.kind, Kind::Assistant { .. } | Kind::Plan { .. }));
-            let row = match words {
-                Some(words) if !marks_itself => navigate_view::mark(shown.look, row, words, at),
-                _ => row,
             };
             // With and without the card: its coming must not move the message's buttons.
             let card = card

@@ -1,0 +1,1150 @@
+{
+ "menus": [
+  {
+   "now": "2026-12-22T10:00:00.000Z",
+   "list": [
+    {
+     "kind": "after",
+     "minutes": 60
+    },
+    {
+     "kind": "after",
+     "minutes": 180
+    },
+    {
+     "kind": "at",
+     "day": "today",
+     "time": "18:00"
+    },
+    {
+     "kind": "at",
+     "day": "tomorrow",
+     "time": "09:00"
+    },
+    {
+     "kind": "at",
+     "day": "monday",
+     "time": "09:00"
+    }
+   ],
+   "previews": [
+    {
+     "label": "In 1 hour",
+     "when": "11:00 AM"
+    },
+    {
+     "label": "In 3 hours",
+     "when": "1:00 PM"
+    },
+    {
+     "label": "This evening",
+     "when": "6:00 PM"
+    },
+    {
+     "label": "Tomorrow",
+     "when": "9:00 AM"
+    },
+    {
+     "label": "Next week",
+     "when": "Mon 9:00 AM"
+    }
+   ],
+   "menu": [
+    "In 1 hour",
+    "In 3 hours",
+    "This evening",
+    "Tomorrow",
+    "Next week",
+    "Indefinitely"
+   ],
+   "order": [
+    0,
+    1,
+    2,
+    3,
+    4
+   ]
+  },
+  {
+   "now": "2026-12-27T23:30:00.000Z",
+   "list": [
+    {
+     "kind": "after",
+     "minutes": 60
+    },
+    {
+     "kind": "after",
+     "minutes": 180
+    },
+    {
+     "kind": "at",
+     "day": "today",
+     "time": "18:00"
+    },
+    {
+     "kind": "at",
+     "day": "tomorrow",
+     "time": "09:00"
+    },
+    {
+     "kind": "at",
+     "day": "monday",
+     "time": "09:00"
+    }
+   ],
+   "previews": [
+    {
+     "label": "In 1 hour",
+     "when": "Mon 12:30 AM"
+    },
+    {
+     "label": "In 3 hours",
+     "when": "Mon 2:30 AM"
+    },
+    {
+     "text": "Passed for today"
+    },
+    {
+     "label": "Tomorrow",
+     "when": "9:00 AM"
+    },
+    {
+     "text": "Same time as an option above"
+    }
+   ],
+   "menu": [
+    "In 1 hour",
+    "In 3 hours",
+    "Tomorrow",
+    "Indefinitely"
+   ],
+   "order": [
+    0,
+    1,
+    3,
+    4,
+    2
+   ]
+  },
+  {
+   "now": "2027-01-04T12:00:00.000Z",
+   "list": [
+    {
+     "kind": "after",
+     "minutes": 60
+    },
+    {
+     "kind": "after",
+     "minutes": 180
+    },
+    {
+     "kind": "at",
+     "day": "today",
+     "time": "18:00"
+    },
+    {
+     "kind": "at",
+     "day": "tomorrow",
+     "time": "09:00"
+    },
+    {
+     "kind": "at",
+     "day": "monday",
+     "time": "09:00"
+    }
+   ],
+   "previews": [
+    {
+     "label": "In 1 hour",
+     "when": "1:00 PM"
+    },
+    {
+     "label": "In 3 hours",
+     "when": "3:00 PM"
+    },
+    {
+     "label": "This evening",
+     "when": "6:00 PM"
+    },
+    {
+     "label": "Tomorrow",
+     "when": "9:00 AM"
+    },
+    {
+     "label": "Next week",
+     "when": "Jan 11 9:00 AM"
+    }
+   ],
+   "menu": [
+    "In 1 hour",
+    "In 3 hours",
+    "This evening",
+    "Tomorrow",
+    "Next week",
+    "Indefinitely"
+   ],
+   "order": [
+    0,
+    1,
+    2,
+    3,
+    4
+   ]
+  },
+  {
+   "now": "2026-12-22T10:00:00.000Z",
+   "list": [
+    {
+     "kind": "at",
+     "day": "monday",
+     "time": "09:00"
+    },
+    {
+     "kind": "at",
+     "day": "today",
+     "time": "08:00"
+    },
+    {
+     "kind": "after",
+     "minutes": 45
+    },
+    {
+     "kind": "after",
+     "minutes": 2880
+    },
+    {
+     "kind": "at",
+     "day": "saturday",
+     "time": "09:00"
+    }
+   ],
+   "previews": [
+    {
+     "label": "Next week",
+     "when": "Mon 9:00 AM"
+    },
+    {
+     "text": "Passed for today"
+    },
+    {
+     "label": "In 45 minutes",
+     "when": "10:45 AM"
+    },
+    {
+     "label": "In 2 days",
+     "when": "Thu 10:00 AM"
+    },
+    {
+     "label": "Saturday",
+     "when": "9:00 AM"
+    }
+   ],
+   "menu": [
+    "In 45 minutes",
+    "In 2 days",
+    "Saturday",
+    "Next week",
+    "Indefinitely"
+   ],
+   "order": [
+    2,
+    3,
+    4,
+    0,
+    1
+   ]
+  },
+  {
+   "now": "2026-12-27T23:30:00.000Z",
+   "list": [
+    {
+     "kind": "at",
+     "day": "monday",
+     "time": "09:00"
+    },
+    {
+     "kind": "at",
+     "day": "today",
+     "time": "08:00"
+    },
+    {
+     "kind": "after",
+     "minutes": 45
+    },
+    {
+     "kind": "after",
+     "minutes": 2880
+    },
+    {
+     "kind": "at",
+     "day": "saturday",
+     "time": "09:00"
+    }
+   ],
+   "previews": [
+    {
+     "label": "Tomorrow",
+     "when": "9:00 AM"
+    },
+    {
+     "text": "Passed for today"
+    },
+    {
+     "label": "In 45 minutes",
+     "when": "Mon 12:15 AM"
+    },
+    {
+     "label": "In 2 days",
+     "when": "Tue 11:30 PM"
+    },
+    {
+     "label": "Saturday",
+     "when": "9:00 AM"
+    }
+   ],
+   "menu": [
+    "In 45 minutes",
+    "Tomorrow",
+    "In 2 days",
+    "Saturday",
+    "Indefinitely"
+   ],
+   "order": [
+    2,
+    0,
+    3,
+    4,
+    1
+   ]
+  },
+  {
+   "now": "2027-01-04T12:00:00.000Z",
+   "list": [
+    {
+     "kind": "at",
+     "day": "monday",
+     "time": "09:00"
+    },
+    {
+     "kind": "at",
+     "day": "today",
+     "time": "08:00"
+    },
+    {
+     "kind": "after",
+     "minutes": 45
+    },
+    {
+     "kind": "after",
+     "minutes": 2880
+    },
+    {
+     "kind": "at",
+     "day": "saturday",
+     "time": "09:00"
+    }
+   ],
+   "previews": [
+    {
+     "label": "Next week",
+     "when": "Jan 11 9:00 AM"
+    },
+    {
+     "text": "Passed for today"
+    },
+    {
+     "label": "In 45 minutes",
+     "when": "12:45 PM"
+    },
+    {
+     "label": "In 2 days",
+     "when": "Wed 12:00 PM"
+    },
+    {
+     "label": "Saturday",
+     "when": "9:00 AM"
+    }
+   ],
+   "menu": [
+    "In 45 minutes",
+    "In 2 days",
+    "Saturday",
+    "Next week",
+    "Indefinitely"
+   ],
+   "order": [
+    2,
+    3,
+    4,
+    0,
+    1
+   ]
+  },
+  {
+   "now": "2026-12-22T10:00:00.000Z",
+   "list": [
+    {
+     "kind": "after",
+     "minutes": 60
+    },
+    {
+     "kind": "after",
+     "minutes": 60
+    },
+    {
+     "kind": "at",
+     "day": "today",
+     "time": "11:00"
+    },
+    {
+     "kind": "at",
+     "day": "tomorrow",
+     "time": "00:00"
+    },
+    {
+     "kind": "at",
+     "day": "tuesday",
+     "time": "09:00"
+    }
+   ],
+   "previews": [
+    {
+     "label": "In 1 hour",
+     "when": "11:00 AM"
+    },
+    {
+     "text": "Duplicate of an option above"
+    },
+    {
+     "text": "Same time as an option above"
+    },
+    {
+     "label": "Tomorrow",
+     "when": "12:00 AM"
+    },
+    {
+     "label": "Next Tuesday",
+     "when": "9:00 AM"
+    }
+   ],
+   "menu": [
+    "In 1 hour",
+    "Tomorrow",
+    "Next Tuesday",
+    "Indefinitely"
+   ],
+   "order": [
+    0,
+    1,
+    2,
+    3,
+    4
+   ]
+  },
+  {
+   "now": "2026-12-27T23:30:00.000Z",
+   "list": [
+    {
+     "kind": "after",
+     "minutes": 60
+    },
+    {
+     "kind": "after",
+     "minutes": 60
+    },
+    {
+     "kind": "at",
+     "day": "today",
+     "time": "11:00"
+    },
+    {
+     "kind": "at",
+     "day": "tomorrow",
+     "time": "00:00"
+    },
+    {
+     "kind": "at",
+     "day": "tuesday",
+     "time": "09:00"
+    }
+   ],
+   "previews": [
+    {
+     "label": "In 1 hour",
+     "when": "Mon 12:30 AM"
+    },
+    {
+     "text": "Duplicate of an option above"
+    },
+    {
+     "text": "Passed for today"
+    },
+    {
+     "label": "Tomorrow",
+     "when": "12:00 AM"
+    },
+    {
+     "label": "Tuesday",
+     "when": "9:00 AM"
+    }
+   ],
+   "menu": [
+    "Tomorrow",
+    "In 1 hour",
+    "Tuesday",
+    "Indefinitely"
+   ],
+   "order": [
+    3,
+    0,
+    1,
+    4,
+    2
+   ]
+  },
+  {
+   "now": "2027-01-04T12:00:00.000Z",
+   "list": [
+    {
+     "kind": "after",
+     "minutes": 60
+    },
+    {
+     "kind": "after",
+     "minutes": 60
+    },
+    {
+     "kind": "at",
+     "day": "today",
+     "time": "11:00"
+    },
+    {
+     "kind": "at",
+     "day": "tomorrow",
+     "time": "00:00"
+    },
+    {
+     "kind": "at",
+     "day": "tuesday",
+     "time": "09:00"
+    }
+   ],
+   "previews": [
+    {
+     "label": "In 1 hour",
+     "when": "1:00 PM"
+    },
+    {
+     "text": "Duplicate of an option above"
+    },
+    {
+     "text": "Passed for today"
+    },
+    {
+     "label": "Tomorrow",
+     "when": "12:00 AM"
+    },
+    {
+     "label": "Tomorrow",
+     "when": "9:00 AM"
+    }
+   ],
+   "menu": [
+    "In 1 hour",
+    "Tomorrow 12:00 AM",
+    "Tomorrow 9:00 AM",
+    "Indefinitely"
+   ],
+   "order": [
+    0,
+    1,
+    3,
+    4,
+    2
+   ]
+  },
+  {
+   "now": "2026-12-22T10:00:00.000Z",
+   "list": [
+    {
+     "kind": "at",
+     "day": "sunday",
+     "time": "23:59"
+    },
+    {
+     "kind": "at",
+     "day": "wednesday",
+     "time": "00:00"
+    },
+    {
+     "kind": "after",
+     "minutes": 43200
+    },
+    {
+     "kind": "after",
+     "minutes": 90
+    },
+    {
+     "kind": "at",
+     "day": "friday",
+     "time": "12:00"
+    }
+   ],
+   "previews": [
+    {
+     "label": "Sunday",
+     "when": "11:59 PM"
+    },
+    {
+     "label": "Tomorrow",
+     "when": "12:00 AM"
+    },
+    {
+     "label": "In 30 days",
+     "when": "Jan 21, 2027 10:00 AM"
+    },
+    {
+     "label": "In 90 minutes",
+     "when": "11:30 AM"
+    },
+    {
+     "label": "Friday",
+     "when": "12:00 PM"
+    }
+   ],
+   "menu": [
+    "In 90 minutes",
+    "Tomorrow",
+    "Friday",
+    "Sunday",
+    "In 30 days",
+    "Indefinitely"
+   ],
+   "order": [
+    3,
+    1,
+    4,
+    0,
+    2
+   ]
+  },
+  {
+   "now": "2026-12-27T23:30:00.000Z",
+   "list": [
+    {
+     "kind": "at",
+     "day": "sunday",
+     "time": "23:59"
+    },
+    {
+     "kind": "at",
+     "day": "wednesday",
+     "time": "00:00"
+    },
+    {
+     "kind": "after",
+     "minutes": 43200
+    },
+    {
+     "kind": "after",
+     "minutes": 90
+    },
+    {
+     "kind": "at",
+     "day": "friday",
+     "time": "12:00"
+    }
+   ],
+   "previews": [
+    {
+     "label": "Next Sunday",
+     "when": "11:59 PM"
+    },
+    {
+     "label": "Wednesday",
+     "when": "12:00 AM"
+    },
+    {
+     "label": "In 30 days",
+     "when": "Jan 26, 2027 11:30 PM"
+    },
+    {
+     "label": "In 90 minutes",
+     "when": "Mon 1:00 AM"
+    },
+    {
+     "label": "Friday",
+     "when": "12:00 PM"
+    }
+   ],
+   "menu": [
+    "In 90 minutes",
+    "Wednesday",
+    "Friday",
+    "Next Sunday",
+    "In 30 days",
+    "Indefinitely"
+   ],
+   "order": [
+    3,
+    1,
+    4,
+    0,
+    2
+   ]
+  },
+  {
+   "now": "2027-01-04T12:00:00.000Z",
+   "list": [
+    {
+     "kind": "at",
+     "day": "sunday",
+     "time": "23:59"
+    },
+    {
+     "kind": "at",
+     "day": "wednesday",
+     "time": "00:00"
+    },
+    {
+     "kind": "after",
+     "minutes": 43200
+    },
+    {
+     "kind": "after",
+     "minutes": 90
+    },
+    {
+     "kind": "at",
+     "day": "friday",
+     "time": "12:00"
+    }
+   ],
+   "previews": [
+    {
+     "label": "Sunday",
+     "when": "11:59 PM"
+    },
+    {
+     "label": "Wednesday",
+     "when": "12:00 AM"
+    },
+    {
+     "label": "In 30 days",
+     "when": "Feb 3 12:00 PM"
+    },
+    {
+     "label": "In 90 minutes",
+     "when": "1:30 PM"
+    },
+    {
+     "label": "Friday",
+     "when": "12:00 PM"
+    }
+   ],
+   "menu": [
+    "In 90 minutes",
+    "Wednesday",
+    "Friday",
+    "Sunday",
+    "In 30 days",
+    "Indefinitely"
+   ],
+   "order": [
+    3,
+    1,
+    4,
+    0,
+    2
+   ]
+  },
+  {
+   "now": "2026-12-22T10:00:00.000Z",
+   "list": [
+    {
+     "kind": "at",
+     "day": "today",
+     "time": "00:00"
+    }
+   ],
+   "previews": [
+    {
+     "text": "Passed for today"
+    }
+   ],
+   "menu": [
+    "Indefinitely"
+   ],
+   "order": [
+    0
+   ]
+  },
+  {
+   "now": "2026-12-27T23:30:00.000Z",
+   "list": [
+    {
+     "kind": "at",
+     "day": "today",
+     "time": "00:00"
+    }
+   ],
+   "previews": [
+    {
+     "text": "Passed for today"
+    }
+   ],
+   "menu": [
+    "Indefinitely"
+   ],
+   "order": [
+    0
+   ]
+  },
+  {
+   "now": "2027-01-04T12:00:00.000Z",
+   "list": [
+    {
+     "kind": "at",
+     "day": "today",
+     "time": "00:00"
+    }
+   ],
+   "previews": [
+    {
+     "text": "Passed for today"
+    }
+   ],
+   "menu": [
+    "Indefinitely"
+   ],
+   "order": [
+    0
+   ]
+  },
+  {
+   "now": "2026-12-22T10:00:00.000Z",
+   "list": [],
+   "previews": [],
+   "menu": [
+    "Indefinitely"
+   ],
+   "order": []
+  },
+  {
+   "now": "2026-12-27T23:30:00.000Z",
+   "list": [],
+   "previews": [],
+   "menu": [
+    "Indefinitely"
+   ],
+   "order": []
+  },
+  {
+   "now": "2027-01-04T12:00:00.000Z",
+   "list": [],
+   "previews": [],
+   "menu": [
+    "Indefinitely"
+   ],
+   "order": []
+  }
+ ],
+ "clones": [
+  {
+   "url": "git@github.com:owner/repo.git",
+   "path": "github.com/owner/repo",
+   "plain": "repo",
+   "host": "github.com/owner/repo"
+  },
+  {
+   "url": "https://github.com/owner/repo",
+   "path": "github.com/owner/repo",
+   "plain": "repo",
+   "host": "github.com/owner/repo"
+  },
+  {
+   "url": "https://github.com/owner/repo.git/",
+   "path": "github.com/owner/repo",
+   "plain": "repo",
+   "host": "github.com/owner/repo"
+  },
+  {
+   "url": "ssh://git@gitlab.com:2222/group/sub/repo.git",
+   "path": "gitlab.com/group/sub/repo",
+   "plain": "repo",
+   "host": "gitlab.com/group/sub/repo"
+  },
+  {
+   "url": "https://user:pw@bitbucket.org/owner/repo.git",
+   "path": "bitbucket.org/owner/repo",
+   "plain": "repo",
+   "host": "bitbucket.org/owner/repo"
+  },
+  {
+   "url": "https://dev.azure.com/org/project/_git/repo",
+   "path": "dev.azure.com/org/project/_git/repo",
+   "plain": "repo",
+   "host": "dev.azure.com/org/project/_git/repo"
+  },
+  {
+   "url": "git@ssh.dev.azure.com:v3/org/Project/My%20Repo",
+   "path": "ssh.dev.azure.com/v3/org/Project/My%20Repo",
+   "plain": "My%20Repo",
+   "host": "ssh.dev.azure.com/v3/org/Project/My%20Repo"
+  },
+  {
+   "url": "https://github.com/owner/My%20Repo",
+   "path": "github.com/owner/My Repo",
+   "plain": "My%20Repo",
+   "host": "github.com/owner/My Repo"
+  },
+  {
+   "url": "https://github.com/owner/repo.git?ref=main#readme",
+   "path": "github.com/owner/repo",
+   "plain": "repo",
+   "host": "github.com/owner/repo"
+  },
+  {
+   "url": "git@forge.example:team/spec#2026.git",
+   "path": "forge.example/team/spec#2026",
+   "plain": "spec#2026",
+   "host": "forge.example/team/spec#2026"
+  },
+  {
+   "url": "ssh://git@forge.example/team#1/spec#2026.git",
+   "path": "forge.example/team#1/spec#2026",
+   "plain": "spec#2026",
+   "host": "forge.example/team#1/spec#2026"
+  },
+  {
+   "url": "ssh://git@forge.example/a%/b.git",
+   "path": "forge.example/a%/b",
+   "plain": "b",
+   "host": "forge.example/a%/b"
+  },
+  {
+   "url": "https://forge.example/a%/b.git",
+   "path": null,
+   "plain": "b",
+   "host": "b"
+  },
+  {
+   "url": "https://forge.example/a%ff/b.git",
+   "path": null,
+   "plain": "b",
+   "host": "b"
+  },
+  {
+   "url": "https://github.com/owner/../../repo",
+   "path": null,
+   "plain": "repo",
+   "host": "repo"
+  },
+  {
+   "url": "ssh://git@forge.example/repos#2026/..",
+   "path": null,
+   "plain": "",
+   "host": ""
+  },
+  {
+   "url": "/srv/git/repo.git",
+   "path": null,
+   "plain": "repo",
+   "host": "repo"
+  },
+  {
+   "url": "C:\\src\\repo.git",
+   "path": null,
+   "plain": "repo",
+   "host": "repo"
+  },
+  {
+   "url": "C:/src/repo.git",
+   "path": null,
+   "plain": "repo",
+   "host": "repo"
+  },
+  {
+   "url": "file:///srv/repo.git",
+   "path": null,
+   "plain": "repo",
+   "host": "repo"
+  },
+  {
+   "url": "~/git/repo",
+   "path": null,
+   "plain": "repo",
+   "host": "repo"
+  },
+  {
+   "url": "../repo",
+   "path": null,
+   "plain": "repo",
+   "host": "repo"
+  },
+  {
+   "url": "repo",
+   "path": null,
+   "plain": "repo",
+   "host": "repo"
+  },
+  {
+   "url": "github.com:owner/repo.git?ref=main",
+   "path": "github.com/owner/repo",
+   "plain": "repo",
+   "host": "github.com/owner/repo"
+  },
+  {
+   "url": "github.com:repo.git",
+   "path": "github.com/repo",
+   "plain": "repo",
+   "host": "github.com/repo"
+  },
+  {
+   "url": "host:owner/repo?x=1",
+   "path": "host/owner/repo",
+   "plain": "repo",
+   "host": "host/owner/repo"
+  },
+  {
+   "url": "host:owner/?a=b",
+   "path": "host/owner",
+   "plain": "owner",
+   "host": "host/owner"
+  },
+  {
+   "url": "host:owner/repo.git?a=b.git",
+   "path": "host/owner/repo",
+   "plain": "repo",
+   "host": "host/owner/repo"
+  },
+  {
+   "url": "host:owner/what?",
+   "path": "host/owner/what",
+   "plain": "what",
+   "host": "host/owner/what"
+  },
+  {
+   "url": "host:owner/what?/",
+   "path": "host/owner/what",
+   "plain": "what",
+   "host": "host/owner/what"
+  },
+  {
+   "url": "host:a?b/repo",
+   "path": null,
+   "plain": "repo",
+   "host": "repo"
+  },
+  {
+   "url": "https://[::1]/owner/repo",
+   "path": null,
+   "plain": "repo",
+   "host": "repo"
+  },
+  {
+   "url": "https://github.com/con/repo",
+   "path": null,
+   "plain": "repo",
+   "host": "repo"
+  },
+  {
+   "url": "https://github.com/owner/COM1.git",
+   "path": null,
+   "plain": "COM1",
+   "host": "COM1"
+  },
+  {
+   "url": "https://github.com/owner/lpt0 .txt",
+   "path": null,
+   "plain": "lpt0 .txt",
+   "host": "lpt0 .txt"
+  },
+  {
+   "url": "https://github.com/owner/repo.",
+   "path": null,
+   "plain": "repo.",
+   "host": "repo."
+  },
+  {
+   "url": "https://github.com/owner/a:b",
+   "path": null,
+   "plain": "b",
+   "host": "b"
+  },
+  {
+   "url": "https://github.com/owner/a%3Ab",
+   "path": null,
+   "plain": "a%3Ab",
+   "host": "a%3Ab"
+  },
+  {
+   "url": "https://github.com/a%2F..%2Fb/repo",
+   "path": null,
+   "plain": "repo",
+   "host": "repo"
+  },
+  {
+   "url": "  https://github.com/owner/repo.git  ",
+   "path": "github.com/owner/repo",
+   "plain": "repo",
+   "host": "github.com/owner/repo"
+  },
+  {
+   "url": "HTTPS://github.com/owner/repo",
+   "path": null,
+   "plain": "repo",
+   "host": "repo"
+  },
+  {
+   "url": "http://github.com/repo",
+   "path": "github.com/repo",
+   "plain": "repo",
+   "host": "github.com/repo"
+  },
+  {
+   "url": "https://github.com/",
+   "path": null,
+   "plain": "",
+   "host": ""
+  },
+  {
+   "url": "https://github.com:8443/o/r",
+   "path": "github.com/o/r",
+   "plain": "r",
+   "host": "github.com/o/r"
+  },
+  {
+   "url": "git@host://owner/repo",
+   "path": null,
+   "plain": "repo",
+   "host": "repo"
+  },
+  {
+   "url": "https://github.com/日本/倉庫.git",
+   "path": "github.com/日本/倉庫",
+   "plain": "倉庫",
+   "host": "github.com/日本/倉庫"
+  },
+  {
+   "url": "owner/repo",
+   "path": null,
+   "plain": "repo",
+   "host": "repo"
+  }
+ ],
+ "destinations": [
+  {
+   "base": "~/code/",
+   "path": "~/code/github.com/owner/repo"
+  },
+  {
+   "base": "C:\\Users\\me\\ghq\\",
+   "path": "C:\\Users\\me\\ghq\\github.com\\owner\\repo"
+  },
+  {
+   "base": "/srv/",
+   "path": "/srv/github.com/owner/repo"
+  }
+ ]
+}

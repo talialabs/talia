@@ -36,13 +36,14 @@ pub mod drawing;
 pub mod file_tools;
 pub mod find;
 pub mod first_run;
-mod fold;
+pub(crate) mod fold;
 pub mod forges;
 pub mod forks;
 pub mod forwards;
 pub mod glance;
 mod going;
 pub mod handoff;
+pub mod handoff_link;
 pub mod handoff_request;
 pub mod html;
 pub mod issue_links;
@@ -68,6 +69,7 @@ pub mod palette;
 mod palette_rest;
 mod pane;
 pub mod pasted;
+pub mod pdf;
 pub mod places;
 pub mod preferences;
 pub mod project;
@@ -92,17 +94,22 @@ pub mod right;
 pub mod saved_views;
 pub mod schedule_form;
 pub mod scheduled;
+pub mod second_machine;
 pub mod secrets;
 pub mod secrets_page;
 pub mod settings;
 pub mod shortcuts;
 pub use shortcuts::MenuBar;
+pub mod group_icon;
 pub mod sign_in;
+pub mod snooze_options;
 pub mod spread;
+pub mod ssh;
 pub mod starts;
 pub mod tabs;
 pub mod terminal;
 pub mod text_generators;
+pub(crate) mod thread_group_actions;
 pub mod thread_groups;
 pub mod thread_menu;
 pub mod thread_pulls;
@@ -174,6 +181,8 @@ const ADVANCE_AFTER: Millis = 200;
 pub struct App {
     pub screen: Screen,
     pub looks: [Look; 2],
+    /// The theme that is being made or changed; the app wears it meanwhile.
+    pub theme_editor: Option<appearance::Editor>,
     /// Light or dark; none follows the system.
     pub dark: Option<bool>,
     /// Takes what is typed into a field that has just gone.
@@ -234,8 +243,11 @@ pub struct App {
     math: rune_kit::math::Client,
     /// A row of the list on its way to another place.
     pub(crate) dragging: drag::State,
+    /// Projects being added to another machine, which spans two servers.
+    pub second: second_machine::State,
     /// New threads spread by load.
     spread: spread::State,
+    pub ssh: ssh::State,
 }
 
 pub enum Screen {
@@ -248,6 +260,8 @@ pub enum Screen {
 pub struct Pairing {
     pub link: TextEdit,
     pub phase: Phase,
+    /// The link that was opened from outside into the field, and when.
+    pub filled: Option<(String, Millis)>,
     answer: Latest<Result<Session, String>>,
 }
 
@@ -360,6 +374,8 @@ pub struct Main {
     pub links: links::State,
     pub thread_pulls: thread_pulls::State,
     pub handoff: handoff::State,
+    /// Moves that link a machine first.
+    pub handoff_link: handoff_link::State,
     pub browser: browser::State,
     pub browser_draw: browser_draw::State,
     pub browser_extras: browser_extras::Kept,
@@ -395,10 +411,12 @@ pub struct Main {
     pub starts: starts::State,
     pub browse: browse::State,
     pub file_tools: file_tools::State,
+    pub pdf: pdf::State,
     pub details_card: details_card::State,
     pub publish: publish::State,
     pub pullwork: pullwork::State,
     pub preferences: preferences::State,
+    pub snooze_options: snooze_options::State,
     pub providers: providers::State,
     pub generators: text_generators::State,
     pub project_setup: project_setup::State,
@@ -542,6 +560,7 @@ impl App {
             quitting: None,
             groups: thread_groups::Groups::default(),
             spread: spread::State::default(),
+            ssh: ssh::State::default(),
             screen: Screen::Pairing(Box::default()),
             clipboard: crate::clipboard::picture,
             downloads: None,
@@ -551,6 +570,7 @@ impl App {
             microphones: None,
             speaker: None,
             looks: Look::both(&store.device()),
+            theme_editor: None,
             dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
             no_diff: rune_kit::diff::DiffState::default(),
@@ -575,6 +595,7 @@ impl App {
             away: false,
             network: None,
             dragging: drag::State::default(),
+            second: second_machine::State::default(),
         }
     }
 
@@ -586,7 +607,13 @@ impl App {
 
     /// The colours anew, after a choice of this device.
     pub(crate) fn restyle(&mut self, device: &Device) {
-        self.looks = Look::both(device);
+        self.looks = match &self.theme_editor {
+            Some(editor) => {
+                let (colors, only) = editor.preview();
+                Look::preview(device, colors, only)
+            }
+            None => Look::both(device),
+        };
     }
 
     #[must_use]
@@ -653,6 +680,7 @@ impl App {
             if !refused {
                 app.connect_others();
             }
+            app.outside_resumed();
         });
         // One that cannot be moved now is tried again at the next start.
         self.keep(None, Store::settle, |app, left, _| {
@@ -705,11 +733,17 @@ impl App {
     }
 
     /// A screen for this session, connecting.
-    fn connected(&self, session: Session, restore: bool) -> std::io::Result<Box<Main>> {
+    fn connected(&mut self, mut session: Session, restore: bool) -> std::io::Result<Box<Main>> {
         let waker = self.waker.clone();
         let environment = session.label.clone();
+        // One saved over SSH is reached through its door here, and is no server of this computer.
+        let saved = session.clone();
+        if talia_native_client::ssh::over_ssh(&session.origin) {
+            session.origin = self.ssh_door(&session.environment_id)?;
+        } else {
+            self.ssh_unlink(&session.environment_id);
+        }
         let origin = session.origin.clone();
-        let session_of = session.clone();
         let environment_id = session.environment_id.clone();
         let client = Client::start_keeping(session, self.store.clone(), move || {
             if let Some(waker) = &waker {
@@ -719,22 +753,23 @@ impl App {
         let mut main = Main::new(Server::Live(client));
         main.environment = environment;
         main.origin.clone_from(&origin);
-        main.sign_in = sign_in::State::at(&origin);
+        main.sign_in = sign_in::State::at(&saved.origin);
         main.quotes.environment.clone_from(&environment_id);
         main.load_scope(self.store.clone(), environment_id.clone());
         main.load_tidy(self.store.clone(), Arc::clone(&self.tidy));
         main.load_tabs(self.store.clone(), environment_id.clone());
         main.load_file_views(self.store.clone());
         main.set_file_waker(self.waker.clone());
+        main.set_pdf_waker(self.waker.clone());
         main.load_preferences(self.store.clone());
         main.apply_word_wrap(self.store.word_wrap());
         main.load_issue_views(self.store.clone());
         main.load_pull_views(self.store.clone());
         main.load_pull_drafts(self.store.clone(), environment_id.clone());
-        let chosen = self.store.voice_choice(&session_of.environment_id);
+        let chosen = self.store.voice_choice(&saved.environment_id);
         let microphone = self.microphone.clone();
         main.dictation = dictation::State::of(
-            &session_of,
+            &saved,
             microphone,
             self.waker.clone(),
             chosen,
@@ -780,6 +815,9 @@ impl App {
     }
 
     pub fn pair(&mut self) {
+        if self.just_filled() {
+            return;
+        }
         let waker = self.waker.clone();
         let Screen::Pairing(pairing) = &mut self.screen else {
             return;
@@ -989,6 +1027,7 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
     });
     app.flush_parked();
     app.keep_before_quit();
+    app.ssh.shut();
     app.stop_here();
 }
 
@@ -1021,13 +1060,19 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     let heard = app.time();
     let mut wakes = Wakes::default();
     changed |= app.each_on_window(|app| app.main_mut().is_some_and(|main| main.hear(heard, tx)));
+    // After the servers, shown or not, were heard.
+    changed |= app.relay_handoff_links();
+    changed |= app.relay_adoptions();
     changed |= app.tend_welcome();
     app.follow_menu_keys();
     app.note_visit();
     changed |= app.recent_tick(app.time(), tx);
     changed |= app.hints_due(heard);
-    changed |= app.each_on_window(|app| crate::sign_in_view::open_waiting(app, tx));
+    changed |= app.each_on_window(|app| {
+        crate::sign_in_view::open_waiting(app, tx) | crate::media::open_checked(app, tx)
+    });
     changed |= app.spread_tick(tx);
+    changed |= app.ssh_tick(tx);
     let now = (app.clock)();
     changed |= app.each_on_window(|app| app.follow_pull_timeline(now));
     changed |= app.machines.wake_parked(now);
@@ -1048,6 +1093,8 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.files_tick_all(now, tx);
     changed |= alerts::tick(app, now, tx);
     changed |= app.each_on_window(|app| notices::poll(app, now, tx));
+    changed |= app.step_adding();
+    wakes.at(second_machine::WAKE, app.adding_due());
     changed |= app.each_on_window(|app| updates::tick(app, now, tx));
     changed |= outside::tick(app, now, tx);
     changed |= window_frame::tick(app, now, tx);
@@ -1154,6 +1201,17 @@ impl Main {
         changed |= self.code_blocks.expire(now);
         changed |= self.browse.file.expire(now);
         changed |= self.file_pictures_arrived();
+        changed |= self.hear_pdf();
+        self.every_pane(|main| {
+            let (searched, due) = main.pdf_tick(now);
+            changed |= searched;
+            wakes.at(pdf::WAKE, due);
+            // A search that found its first page goes there, whenever the page's text came.
+            if let Some(top) = main.pdf_jump() {
+                tx.scroll_to_y(crate::pdf_view::pages_key(main), top);
+                changed = true;
+            }
+        });
         self.each_pane(|main| changed |= main.answer_pictures_arrived());
         changed |= self.issues_tick(now);
         changed |= self.registry_tick(now);
@@ -1237,6 +1295,7 @@ impl Main {
             links: links::State::default(),
             thread_pulls: thread_pulls::State::default(),
             handoff: handoff::State::default(),
+            handoff_link: handoff_link::State::default(),
             browser: browser::State::default(),
             browser_draw: browser_draw::State::default(),
             browser_extras: browser_extras::Kept::default(),
@@ -1272,10 +1331,12 @@ impl Main {
             starts: starts::State::default(),
             browse: browse::State::default(),
             file_tools: file_tools::State::default(),
+            pdf: pdf::State::default(),
             details_card: details_card::State::default(),
             publish: publish::State::default(),
             pullwork: pullwork::State::default(),
             preferences: preferences::State::default(),
+            snooze_options: snooze_options::State::default(),
             providers: providers::State::default(),
             generators: text_generators::State::default(),
             project_setup: project_setup::State::default(),
@@ -1291,6 +1352,9 @@ impl Main {
     fn window_is(&mut self, focused: bool, now: Millis) {
         self.set_viewing(focused);
         self.notices_focus(focused, now);
+        if !focused {
+            self.dictation_unheld(now);
+        }
     }
 
     pub fn act(&mut self, action: Action) {
@@ -1406,6 +1470,7 @@ impl Main {
             self.forget_runs();
         } else if !was {
             self.trackers_reconnected();
+            self.handoff.connections += 1;
         }
         self.forget_started();
         self.bring_back_waiting();
@@ -1416,6 +1481,10 @@ impl Main {
             main.follow_rewind();
             main.load_pictures();
             main.reask_written();
+            main.ask_pages();
+            if !was {
+                main.voice_reconnected();
+            }
             main.refold();
             main.follow_background();
         });
@@ -1429,6 +1498,7 @@ impl Main {
         self.sync_scheduled();
         self.open_added_project();
         self.open_scratch();
+        self.sync_project_setup();
         self.each_pane(Self::load_linked_issues);
         self.open_fork();
         self.each_pane(|main| {
