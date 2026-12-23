@@ -1021,20 +1021,25 @@ pub fn close_requested(app: &mut App, tx: &mut Tx) -> CloseResponse {
 }
 
 impl App {
-    /// True when the person is asked: some server's screen, shown or not, holds a draft.
+    /// True when the person is asked: some server's screen, shown or not, holds a draft, or a
+    /// typed secret that cannot be sent.
     fn ask_before(&mut self, parting: Parting) -> bool {
         self.read_machines();
         let current = self.machines.current.as_deref().unwrap_or_default();
         let shown = self.main().map(|main| (current, main));
         let drafts: Vec<String> = (shown.into_iter())
             .chain(self.machines.every_parked_by_id())
-            .filter(|(_, main)| main.definition_dirty())
-            .map(|(id, main)| {
-                let file = main.definition_file().map_or("", |open| open.name.as_str());
+            .flat_map(|(id, main)| {
+                let file = main.definition_dirty().then(|| {
+                    let file = main.definition_file().map_or("", |open| open.name.as_str());
+                    file.to_owned()
+                });
+                let secret = main.unsendable_secret();
+                let secret = secret.map(|name| format!("the typed secret of {name}"));
                 let server = (self.machines.known.iter())
                     .find(|one| one.environment_id == id)
                     .map_or("this server", |one| one.label.as_str());
-                format!("{file} on {server}")
+                (file.into_iter().chain(secret)).map(move |what| format!("{what} on {server}"))
             })
             .collect();
         let unsaved = !drafts.is_empty();

@@ -11,6 +11,7 @@ use rune::TextEdit;
 use rune_kit::Hsv;
 use serde_json::{Map, Value};
 use talia_native_client::acp_registry::{self, Agent};
+use talia_native_client::connection::State as Connection;
 use talia_native_client::providers::{self, Control, Driver, Field, Reference, Row, Variable};
 use talia_native_client::settings::{self, UPDATE};
 use talia_native_client::{Call, NOT_REACHED, Refusal};
@@ -659,6 +660,20 @@ const UPDATE_FAILED: &str = "Could not update provider instance";
 
 /// A press does not answer a question until a double click would be over, at the least this long.
 const DOUBLE_CLICK: f64 = 0.4;
+
+/// Whether a secret stands typed in a field of the card, not yet sent.
+fn holds_typed_secret(editor: &Editor) -> bool {
+    let fields = fields_of(&editor.driver);
+    let secret = |key: &str| {
+        let mut all = fields.iter();
+        all.any(|one| one.control == Control::Secret && one.key == key)
+    };
+    let typed = |edit: &TextEdit| !edit.text.trim().is_empty();
+    let mut config = editor.fields.iter();
+    config.any(|(key, edit)| secret(key) && typed(edit))
+        || editor.env.iter().any(typed)
+        || (editor.rows.iter()).any(|row| row.sensitive && !row.value.text.is_empty())
+}
 
 /// Writes the variables into the entry and empties the secret fields that went. False, with
 /// nothing written, when a row cannot be saved.
@@ -1329,6 +1344,20 @@ impl Main {
         if blocked {
             self.say_blocked();
         }
+    }
+
+    /// The provider of whose card a typed secret would be lost to a quit: there is no connection
+    /// to send it over, or a variable's name holds its row back.
+    pub(super) fn unsendable_secret(&self) -> Option<String> {
+        let editor = self.providers.editor.as_ref()?;
+        let connected = matches!(self.view.connection, Connection::Connected { .. });
+        let held = (editor.rows.iter()).any(|row| row.sensitive && !row.value.text.is_empty())
+            && editor.rows.iter().any(RowDraft::blocks);
+        if !held && (connected || !holds_typed_secret(editor)) {
+            return None;
+        }
+        let entry = self.composing(&editor.instance, &editor.driver);
+        Some(providers::instance_name(&entry))
     }
 
     pub fn clear_env(&mut self, at: usize) {

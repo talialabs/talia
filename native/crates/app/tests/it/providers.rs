@@ -3,12 +3,13 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use rune::{Env, Key, KeyEvent, Mods, Runtime};
+use rune::{Env, Key, KeyEvent, Mods, QuitResponse, Runtime};
 use serde_json::{Value, json};
-use talia_native::app::App;
 use talia_native::app::providers::{Scope, Text};
 use talia_native::app::settings::Page;
+use talia_native::app::{App, quit_requested};
 use talia_native::{host_with, scenes};
+use talia_native_client::connection::State as Connection;
 use talia_native_client::{Action, Event, Refusal, Store};
 use talia_native_testing::{Home, PATIENCE, Server};
 
@@ -250,9 +251,19 @@ fn a_variable_is_read_from_a_secret_provider_checked_and_typed_again() {
     let source = format!("provider-var-source-{id}");
     let path = format!("{row}-reference");
     type_in(&mut runtime, &format!("provider-var-value-{id}"), TYPED);
-    let before = actions(&runtime).len();
     pick(&mut runtime, &source, "Team vault");
-    // Picking sends nothing, and what was typed is not kept behind the other field.
+    // Leaving the field for the picker sends what was typed, as any way out of it does. The
+    // picking itself sends nothing, and the value is not kept behind the other field.
+    let (number, payload) = asked(&runtime);
+    assert_eq!(saved_variables(&payload)[1]["value"], TYPED);
+    // As the server keeps it: the value is not said back.
+    let mut settings = as_it_is(&runtime);
+    let mut kept = payload["providerInstanceMutation"]["instance"].clone();
+    kept["environment"][1]["value"] = json!("");
+    kept["environment"][1]["valueRedacted"] = json!(true);
+    settings["providerInstances"]["claude_work"] = kept;
+    answer(&mut runtime, number, Ok(settings));
+    let before = actions(&runtime).len();
     assert_eq!(words_of(&runtime, Scope::Detail, Text::RowValue(id)), "");
     assert!(runtime.find(&format!("{row}-check")).is_none());
 
@@ -392,6 +403,81 @@ fn taking_the_mask_off_does_not_show_what_was_typed() {
     press(&mut runtime, &format!("provider-var-sensitive-{id}"));
     assert_eq!(words_of(&runtime, Scope::Detail, Text::RowValue(id)), "");
     assert!(!all_said(&runtime).contains(TYPED));
+}
+
+#[test]
+fn a_stored_secret_is_not_unmasked_and_the_lock_says_why() {
+    let mut runtime = tall("providers-second");
+    let key = row_id(&runtime, "ANTHROPIC_API_KEY");
+    let lock = format!("provider-var-sensitive-{key}");
+    let mut all = runtime.elements().into_iter();
+    let one = all.find(|one| one.key.as_deref() == Some(lock.as_str()));
+    let one = one.expect("the lock");
+    assert!(one.disabled);
+    let why = "Stored as a secret. Remove the variable to keep it as plain text.";
+    assert_eq!(one.help.as_deref(), Some(why));
+    let sent = calls_made(&runtime);
+    press(&mut runtime, &lock);
+    let rows = &main_of(&runtime).provider_editor().expect("a card").rows;
+    let row = rows.iter().find(|one| one.id == key).expect("the row");
+    assert!(row.sensitive);
+    assert_eq!(calls_made(&runtime), sent);
+}
+
+#[test]
+fn a_secret_that_is_refused_or_cannot_be_sent_is_spoken_of_when_its_card_is_left() {
+    let mut runtime = tall("providers-second");
+    let key = row_id(&runtime, "ANTHROPIC_API_KEY");
+    let value = format!("provider-var-value-{key}");
+    let connection = |runtime: &mut Runtime<App>, state: Connection| {
+        runtime.update(|app, _| app.main_mut().expect("main").view.connection = state);
+        settle(runtime);
+    };
+    let quit = |runtime: &mut Runtime<App>| {
+        let mut answer = None;
+        runtime.update(|app, tx| answer = Some(quit_requested(app, tx)));
+        settle(runtime);
+        answer.expect("an answer")
+    };
+    connection(&mut runtime, Connection::Connected { failures: 0 });
+    type_in(&mut runtime, &value, TYPED);
+    // With a connection the value goes as the app quits, and nothing is asked.
+    assert_eq!(quit(&mut runtime), QuitResponse::Quit);
+    let waiting = Connection::Waiting {
+        failures: 2,
+        reason: "gone".to_owned(),
+    };
+    connection(&mut runtime, waiting);
+    assert_eq!(quit(&mut runtime), QuitResponse::Defer);
+    let said = format!("{:?}", runtime.elements());
+    assert!(said.contains("the typed secret of "), "{said}");
+    assert!(!said.contains(TYPED));
+    press(&mut runtime, "parting-no");
+
+    connection(&mut runtime, Connection::Connected { failures: 0 });
+    type_in(&mut runtime, &value, TYPED);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.close_settings();
+    settle(&mut runtime);
+    // Other things are followed once the settings are gone, so the change is not the last.
+    let mut changes = actions(&runtime).iter().rev();
+    let (number, payload) = changes
+        .find_map(|one| match one {
+            Action::Call { number, call } if call.method == "server.updateSettings" => {
+                Some((*number, call.payload.clone()))
+            }
+            _ => None,
+        })
+        .expect("the change");
+    assert!(payload.to_string().contains(TYPED));
+    answer(&mut runtime, number, Err(&format!("Bad key {TYPED}")));
+    assert_eq!(
+        toasted(&runtime),
+        toast(
+            "Could not update provider instance",
+            "The settings update failed."
+        )
+    );
 }
 
 #[test]

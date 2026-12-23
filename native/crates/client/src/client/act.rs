@@ -37,6 +37,8 @@ impl Worker {
                 Err(Ended::Closed)
             }
             Action::Keep(done) => {
+                // Also what was asked of the server just before: the app may be closing.
+                link.out.mark(done.clone());
                 self.keep_now(done);
                 Ok(())
             }

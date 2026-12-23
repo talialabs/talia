@@ -778,7 +778,9 @@ fn variable_row(
     };
     let sensitive = row_draft.sensitive;
     let lock = committed.is_none().then(|| {
-        let words = if sensitive {
+        let words = if saved_secret {
+            "Stored as a secret. Remove the variable to keep it as plain text."
+        } else if sensitive {
             "Sensitive, stored separately"
         } else {
             "Plain text"
@@ -800,7 +802,8 @@ fn variable_row(
             .help(words)
             .child(icon(sign, 13.0).color(look.muted));
         if saved_secret {
-            lock.disabled(true)
+            // Still hovered and focused, so that the reason is read.
+            lock.aria_disabled(true).opacity(0.5)
         } else {
             lock.hover_fill(look.hover).on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {

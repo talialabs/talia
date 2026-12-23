@@ -487,7 +487,8 @@ impl Client {
     }
 
     /// Writes what the copy on this computer waits to write, for the app that closes. The receiver
-    /// hears when it is on the disk, and at once when there is no worker.
+    /// is disconnected when it is on the disk and what was asked of the server before this has
+    /// been written to the connection, and at once when there is no worker.
     pub fn keep_now(&mut self) -> std::sync::mpsc::Receiver<()> {
         let (done, written) = std::sync::mpsc::channel();
         self.act(Action::Keep(done));
