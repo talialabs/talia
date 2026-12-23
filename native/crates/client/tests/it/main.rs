@@ -16,6 +16,7 @@ mod pull_sharing;
 mod returns;
 #[cfg(unix)]
 mod snapshot;
+mod snapshot_linux_desktops;
 mod spread;
 mod ssh;
 mod thread_groups;
