@@ -288,7 +288,7 @@ fn pretend_library(state: &std::path::Path) -> anyhow::Result<std::path::PathBuf
     let root = state.join("speech/engine").join(folder);
     std::fs::create_dir_all(root.join("libs"))?;
     std::fs::write(root.join(library), "")?;
-    std::fs::write(root.join(".talia-complete"), "")?;
+    std::fs::write(root.join(".talia-complete"), format!("made-up\n{library}"))?;
     Ok(root)
 }
 
