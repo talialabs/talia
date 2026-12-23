@@ -54,6 +54,7 @@ fn was_sent(main: &mut Main) {
         attachments: vec![stored],
         context: Value::Null,
         retried: false,
+        steer: None,
         author: Author::You,
         fresh: false,
         script: None,
