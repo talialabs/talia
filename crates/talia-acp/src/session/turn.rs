@@ -87,6 +87,10 @@ pub(crate) struct Turn {
     pub subagents: IndexMap<String, Subagent>,
     /// Its subagents work on after it (`Flavor::subagents_outlive_turns`).
     pub subagents_outlive: bool,
+    /// Stop, or the loss of what ran them, ends them with the turn.
+    pub subagents_end: bool,
+    /// It failed as the agent says, so what they say is still read after it.
+    pub subagents_heard: bool,
     /// The turn before it left a subagent at work.
     pub inherited_subagents: bool,
     /// The calls that are shown as the subagent they are about.
@@ -265,6 +269,8 @@ impl Turn {
             tools: IndexMap::new(),
             subagents: IndexMap::new(),
             subagents_outlive: false,
+            subagents_end: false,
+            subagents_heard: false,
             inherited_subagents: false,
             cut_short: false,
             subagent_calls: HashSet::new(),
@@ -314,6 +320,13 @@ impl Turn {
         if self.interrupted && incoming.status == Some(CallStatus::Failed) && !over {
             self.stopped_calls.insert(incoming.id.clone());
         }
+    }
+
+    /// Keeps a call that tells of a subagent of an earlier turn, so that what
+    /// is said of it later is read with it. It has no row.
+    pub fn keep_subagent_call(&mut self, call: ToolCall) {
+        self.subagent_calls.insert(call.id.clone());
+        self.tools.insert(call.id.clone(), call);
     }
 
     /// What the commands in the terminals of a call say it is.
