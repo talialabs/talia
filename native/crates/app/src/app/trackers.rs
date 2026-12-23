@@ -150,6 +150,8 @@ pub struct State {
     chooser: Option<String>,
     /// The settings may miss a change: the account rules wait for them.
     unread: bool,
+    /// The last asking for them was refused.
+    unreadable: bool,
     /// The newest asking for them.
     reading: u64,
 }

@@ -149,6 +149,7 @@ mod updater;
 mod updates;
 mod upkeep;
 mod usage;
+mod usage_credit;
 mod usage_last;
 mod usage_rest;
 mod viewer;

@@ -1347,11 +1347,11 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   say "Unavailable", as the web app's do.
 - The price fields offer the model names seen in the sessions of the chosen
   machines, behind a button beside the field (the web uses `datalist`s).
-- Not built yet (web files under `apps/web/src/components/usage/` unless said):
-  - Redeeming a reset credit (they are only counted; it spends a credit, so ask
-    first and send once): `UsageLimits.tsx` (`useResetCredit`, `OUTCOME_TEXT`),
-    `UsageLimitsPooled.tsx`, and `consumeResetCredit` in
-    `packages/client-runtime/src/state/server.ts`.
+- A banked reset credit is redeemed after a question, once (`app/usage_credit.rs`).
+  After an unsure answer the login (driver and address; without one the machine,
+  instance and key) waits on every machine. The list is kept on disk
+  (`credit-locks.json`) and opens only on a person's refresh that reads that
+  login, anywhere, a minute after the redemption ended.
 
 ## Provider instances
 

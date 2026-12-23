@@ -119,6 +119,16 @@ pub fn accounts(look: &Look, main: &Main) -> El {
                 .map(|group| host(look, main, group, why.is_some())),
         )
         .children(why.map(|why| words(look, why).key("rules-locked")))
+        .children(main.settings_unreadable().then(|| {
+            row().child(button(
+                look,
+                "read-settings-again",
+                "Read again",
+                ButtonVariant::Outline,
+                false,
+                Main::read_settings_again,
+            ))
+        }))
 }
 
 fn host(look: &Look, main: &Main, group: &Group, locked: bool) -> El {
