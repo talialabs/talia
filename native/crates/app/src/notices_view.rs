@@ -244,9 +244,10 @@ fn words(look: &Look, id: u64, notice: &Notice) -> El {
             );
         }
     }
-    if let Some((label, _)) = &notice.button {
+    let pressed = |(one, other): (&Option<(String, Option<_>)>, bool)| {
+        let (label, _) = one.as_ref()?;
         let button = row()
-            .key("action")
+            .key(if other { "other" } else { "action" })
             .role("button")
             .focusable(true)
             .label(label.clone())
@@ -254,14 +255,28 @@ fn words(look: &Look, id: u64, notice: &Notice) -> El {
             .px(10.0)
             .radius(7.0)
             .items_center()
-            .fill(look.text)
-            .child(text(label.clone()).font(TINY_MEDIUM).color(look.raised))
+            .child(text(label.clone()).font(TINY_MEDIUM).color(if other {
+                look.text
+            } else {
+                look.raised
+            }))
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
-                    main.press_notice(id, tx);
+                    main.press_notice(id, other, tx);
                 }
             });
-        words = words.child(row().key("actions").pt(6.0).child(button));
+        Some(if other {
+            button.border(1.0, look.line).hover_fill(look.hover)
+        } else {
+            button.fill(look.text)
+        })
+    };
+    let buttons: Vec<El> = [(&notice.other, true), (&notice.button, false)]
+        .into_iter()
+        .filter_map(pressed)
+        .collect();
+    if !buttons.is_empty() {
+        words = words.child(row().key("actions").pt(6.0).gap(8.0).children(buttons));
     }
     words
 }

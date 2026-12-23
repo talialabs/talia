@@ -24,6 +24,7 @@
 //! What the message field itself says (a send that failed) is [`Main::say`]: it stands there, and
 //! where a page or the settings are in front of the field, a message over the window says it.
 
+mod clones;
 mod spoken;
 mod undo;
 
@@ -51,6 +52,8 @@ pub struct Notice {
     pub(crate) title: String,
     pub(crate) text: Option<String>,
     pub(crate) button: Option<(String, Option<Run>)>,
+    /// A second button, before the first.
+    pub(crate) other: Option<(String, Option<Run>)>,
     pub(crate) thread: Option<String>,
     lasting: Option<Millis>,
     pub(crate) copy: bool,
@@ -67,6 +70,7 @@ impl Notice {
             title: title.into(),
             text: None,
             button: None,
+            other: None,
             thread: None,
             lasting: kind.lasting(),
             copy: kind == Kind::Error,
@@ -121,6 +125,14 @@ impl Notice {
         self
     }
 
+    /// A second button (`secondaryActionProps`), before the first.
+    #[must_use]
+    pub fn other(mut self, label: &str, run: impl FnOnce(&mut Main) + 'static) -> Self {
+        let run: Run = Box::new(move |main, _| run(main));
+        self.other = Some((label.to_owned(), Some(run)));
+        self
+    }
+
     #[must_use]
     pub fn in_thread(mut self, thread: impl Into<String>) -> Self {
         self.thread = Some(thread.into());
@@ -154,6 +166,7 @@ impl Notice {
 #[derive(Default)]
 pub struct State {
     spoken: spoken::Spoken,
+    clones: clones::Told,
     pub(crate) stack: Stack<Notice>,
     undos: undo::Undos,
     /// Which one was copied, and until when its button says so.
@@ -241,13 +254,16 @@ impl Main {
         self.notices.stack.remove(id);
     }
 
-    /// The button of a message was pressed.
-    pub(crate) fn press_notice(&mut self, id: u64, tx: &mut Tx) {
-        let run = self
-            .notices
-            .stack
-            .remove(id)
-            .and_then(|notice| notice.button);
+    /// A button of a message was pressed: the second one when `other`.
+    pub(crate) fn press_notice(&mut self, id: u64, other: bool, tx: &mut Tx) {
+        let run = self.notices.stack.remove(id).and_then(|notice| {
+            let Notice {
+                button,
+                other: second,
+                ..
+            } = notice;
+            if other { second } else { button }
+        });
         if let Some((_, Some(run))) = run {
             run(self, tx);
         }
@@ -299,6 +315,7 @@ impl Main {
     }
 
     fn tick_notices(&mut self, now: Millis) -> bool {
+        let cloning = self.tell_clones();
         // What is no longer drawn does not say that the pointer or the keyboard left it.
         if !self.any_notice_shown() {
             self.hold_notices(Hold::Pointer, false, now);
@@ -331,7 +348,7 @@ impl Main {
             }
             _ => false,
         };
-        gone || said || back
+        gone || said || back || cloning
     }
 
     fn notices_due(&self) -> Option<Millis> {
