@@ -18,6 +18,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("model-backends-dark", |app| provider(app, true, "opencode")),
     ("model-not-ready", |app| provider(app, false, "cursor")),
     ("model-not-ready-dark", |app| provider(app, true, "cursor")),
+    ("model-long-reason", |app| long_reason(app, false)),
+    ("model-long-reason-dark", |app| long_reason(app, true)),
     ("model-search", |app| search(app, false)),
     ("model-search-dark", |app| search(app, true)),
 ];
@@ -77,6 +79,20 @@ fn provider(app: &mut App, dark: bool, instance: &str) {
         if instance == "opencode" {
             main.toggle_model_group("backend:opencode:OpenRouter");
         }
+    }
+}
+
+/// Why a provider and a backend cannot be used, at length, a path without a space in it.
+fn long_reason(app: &mut App, dark: bool) {
+    let why = "Could not start the program. Check Settings, Providers, Binary path on the server: \
+        /home/keeper/.local/share/programs/a-very-long-folder-name-without-any-space/another-one\
+        /and-one-more-that-goes-on-and-on/and-on/bin/codex-of-the-long-name is not there.";
+    let mut config = config();
+    config["providers"][2]["message"] = why.into();
+    config["providers"][3]["subProviders"][1]["unavailableReason"] = why.into();
+    if let Some(main) = open(app, dark) {
+        main.set_config(&config);
+        main.show_model_tab(Some("cursor".to_owned()));
     }
 }
 
