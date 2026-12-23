@@ -17,8 +17,8 @@ use talia_kernel::DriverFactory as _;
 use talia_model::*;
 use talia_opencode::{Host, OpenCodeFactory};
 use talia_provider::{
-    AdapterEvent, AdapterEvents, ContinuationRequest, Continuations, EnsureThread, OpenSession,
-    RuntimePolicy, SessionRuntime, StartTurn, TurnMessage,
+    AdapterEvent, AdapterEvents, ContinuationRequest, Continuations, EnsureThread, McpSessions,
+    OpenSession, RuntimePolicy, SessionRuntime, StartTurn, TurnMessage,
 };
 use tokio::sync::{broadcast, mpsc, oneshot};
 
@@ -302,6 +302,7 @@ pub async fn open(
     home: &std::path::Path,
     switch: &Arc<AtomicBool>,
     continuations: Arc<Continuations>,
+    mcp: Arc<McpSessions>,
 ) -> (Arc<dyn SessionRuntime>, AdapterEvents, ProviderThread) {
     let compacts = switch.load(Ordering::Relaxed);
     let read = Arc::clone(switch);
@@ -312,7 +313,7 @@ pub async fn open(
         cwd: home.to_owned(),
         state_dir: home.to_owned(),
         attachments_dir: home.to_owned(),
-        mcp: Default::default(),
+        mcp,
         continuations,
         background_compaction: Arc::new(move || read.load(Ordering::Relaxed)),
         scopes: Default::default(),
@@ -418,7 +419,8 @@ impl Opened {
         let switch = Arc::new(AtomicBool::new(compacts));
         let continuations = Arc::new(Continuations::default());
         let offers = continuations.requests();
-        let (runtime, events, thread) = open(&fake.url, home.path(), &switch, continuations).await;
+        let (url, mcp) = (fake.url.clone(), Default::default());
+        let (runtime, events, thread) = open(&url, home.path(), &switch, continuations, mcp).await;
         Self {
             fake,
             runtime,

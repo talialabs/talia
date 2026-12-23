@@ -2,6 +2,7 @@
 //! turn streams and asks, Stop, and compaction. Steering, subagents, rollback,
 //! fork and background work are not here yet.
 
+mod submit;
 mod turn;
 
 use std::collections::HashMap;
@@ -22,7 +23,7 @@ use talia_provider::{
     OpenAdapterSession, OpenSession, RequestResponse, ResumeThread, RollbackThread, RuntimePolicy,
     SessionFeatures, SessionRuntime, StartTurn, SteerTurn, ThreadSnapshot,
 };
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
 
 use self::turn::{End, Native, Pending, Turn};
@@ -70,6 +71,23 @@ fn cause(
     Some(Arc::new(error))
 }
 
+const NOT_BUILT: [(&str, &str); 14] = [
+    ("turns", "supportsActiveSteering"),
+    ("threads", "canReadThreadSnapshot"),
+    ("threads", "canRollbackThread"),
+    ("threads", "canForkThread"),
+    ("threads", "canForkFromTurn"),
+    ("checkpointing", "providerCanRollbackConversation"),
+    ("checkpointing", "providerRollbackReturnsSnapshot"),
+    ("checkpointing", "providerCanReadConversationSnapshot"),
+    ("subagents", "supportsSubagents"),
+    ("subagents", "exposesSubagentThreadIds"),
+    ("subagents", "emitsSubagentLifecycle"),
+    ("subagents", "canWaitForSubagents"),
+    ("approvals", "approvalsCanOriginateFromSubagents"),
+    ("tools", "supportsBackgroundWait"),
+];
+
 /// `OpenCode2ProviderCapabilities`, with goals from the version on that has
 /// them.
 pub(crate) fn capabilities(probed: &str) -> ProviderCapabilities {
@@ -81,6 +99,10 @@ pub(crate) fn capabilities(probed: &str) -> ProviderCapabilities {
         })
         .clone();
     value["turns"]["supportsNativeGoals"] = version::native_goals(probed).into();
+    // What is not built yet is not offered.
+    for (part, key) in NOT_BUILT {
+        value[part][key] = false.into();
+    }
     talia_contracts::stored::as_written(|| serde_json::from_value(value))
         .expect("the embedded capabilities are generated and tested")
 }
@@ -90,6 +112,12 @@ pub(crate) fn capabilities(probed: &str) -> ProviderCapabilities {
 struct Model {
     window: Option<i64>,
     variants: Vec<String>,
+}
+
+/// A permission or a form, by OpenCode's id.
+enum Asked {
+    Permission(String),
+    Form(String),
 }
 
 struct Thread {
@@ -106,6 +134,8 @@ struct Thread {
     /// T3's own server as added here: its name, folder and credential.
     mcp: Option<(String, String, String)>,
     turn: Option<Turn>,
+    /// Told when an execution starts, while a command waits for its reply.
+    command_start: Option<oneshot::Sender<()>>,
     /// An execution runs, as far as the events said.
     busy: bool,
     /// An execution talia gave up may still say that it ended: that end is not
@@ -257,6 +287,14 @@ impl State {
         });
     }
 
+    /// Whether `turn` is still the one the session runs.
+    fn runs(&self, native: &str, turn: &ProviderTurnId) -> bool {
+        let thread = self.threads.get(native);
+        thread
+            .and_then(|it| it.turn.as_ref())
+            .is_some_and(|it| it.id == *turn)
+    }
+
     /// `markUnsettled`
     fn mark_unsettled(&mut self, native: &str) {
         if let Some(thread) = self.threads.get_mut(native) {
@@ -404,6 +442,9 @@ impl Shared {
                     thread.unsettled_started = true;
                 }
                 thread.busy = true;
+                if let Some(waits) = thread.command_start.take() {
+                    let _ = waits.send(());
+                }
             } else if ended {
                 thread.busy = false;
                 if std::mem::take(&mut thread.unsettled) {
@@ -521,7 +562,7 @@ impl Shared {
         }
     }
 
-    fn permission_asked(&self, session: &str, data: &Value) {
+    fn permission_asked(self: &Arc<Self>, session: &str, data: &Value) {
         let strings = |value: &Value| -> Vec<String> {
             let all = value.as_array().into_iter().flatten();
             all.filter_map(|it| it.as_str().map(str::to_owned))
@@ -530,8 +571,13 @@ impl Shared {
         let (Some(id), Some(action)) = (data["id"].as_str(), data["action"].as_str()) else {
             return;
         };
+        let asked = Asked::Permission(id.to_owned());
+        if !self.takes_questions(session, asked) {
+            return;
+        }
         let native = Native::Permission {
             id: id.to_owned(),
+            source: data["source"]["id"].as_str().map(str::to_owned),
             action: action.to_owned(),
             resources: strings(&data["resources"]),
             save: strings(&data["save"]),
@@ -539,10 +585,60 @@ impl Shared {
         self.update(|state, out| self.show(state, out, session, native, Vec::new()));
     }
 
+    /// `onAsked`: whether what the session asks belongs to the running turn.
+    /// What an execution talia gave up asks is refused: OpenCode would wait for
+    /// ever, and the next turn must not be asked about it.
+    fn takes_questions(self: &Arc<Self>, session: &str, asked: Asked) -> bool {
+        {
+            let state = self.lock();
+            let Some(thread) = state.threads.get(session) else {
+                return false;
+            };
+            match &thread.turn {
+                Some(turn) if !turn.awaiting_start => return true,
+                Some(_) => {}
+                None if !thread.unsettled => return false,
+                None => {}
+            }
+        }
+        let shared = Arc::clone(self);
+        let session = session.to_owned();
+        tokio::spawn(async move { shared.refuse(&session, &asked).await });
+        false
+    }
+
+    /// `stopStaleRequest`
+    async fn refuse(&self, session: &str, asked: &Asked) {
+        let session = encoded(session);
+        let (method, path, body) = match asked {
+            Asked::Permission(id) => (
+                Method::POST,
+                format!("/api/session/{session}/permission/{}/reply", encoded(id)),
+                Some(json!({ "decision": "reject" })),
+            ),
+            Asked::Form(id) => (
+                Method::DELETE,
+                format!("/api/session/{session}/form/{}", encoded(id)),
+                None,
+            ),
+        };
+        let refuse = self.call(method, &path, body);
+        let refused = timeout(&*self.instance.host.env.clock, CONFIRM, refuse).await;
+        if !matches!(
+            refused,
+            Some(Ok(_) | Err(Failure::Refused { status: 404, .. }))
+        ) {
+            tracing::warn!("could not refuse what OpenCode asked");
+        }
+    }
+
     fn form_created(self: &Arc<Self>, session: &str, form: &Value) {
         let Some(id) = form["id"].as_str() else {
             return;
         };
+        if !self.takes_questions(session, Asked::Form(id.to_owned())) {
+            return;
+        }
         match rules::form_questions(form) {
             Ok(questions) => {
                 let native = Native::Form {
@@ -656,7 +752,13 @@ impl Shared {
             rules::agent_paths(&agents, wanted)
         };
         let server = rules::mcp_server_name(app_thread);
-        rules::session_rules(policy, &paths, grants, &server)
+        let tools = ThreadId::try_from(app_thread.to_owned())
+            .ok()
+            .and_then(|thread| self.instance.host.mcp.read(&thread));
+        let disabled = tools
+            .as_ref()
+            .map_or(&[][..], |it| &it.tools.disabled_skills);
+        rules::session_rules(policy, &paths, grants, &server, disabled)
     }
 
     /// `writeRules`
@@ -720,6 +822,7 @@ impl Shared {
                 instructions: None,
                 mcp: None,
                 turn: None,
+                command_start: None,
                 busy: false,
                 unsettled: false,
                 unsettled_started: false,
@@ -984,17 +1087,12 @@ impl Shared {
         self.lock().mark_unsettled(native);
         for request in permissions_of {
             if let Some(id) = request["id"].as_str() {
-                let path = format!("{permissions}/{}/reply", encoded(id));
-                let body = json!({ "decision": "reject" });
-                let reply = self.call(Method::POST, &path, Some(body));
-                let _ = timeout(clock, CONFIRM, reply).await;
+                self.refuse(native, &Asked::Permission(id.to_owned())).await;
             }
         }
         for form in forms_of {
             if let Some(id) = form["id"].as_str() {
-                let path = format!("{forms}/{}", encoded(id));
-                let cancel = self.call(Method::DELETE, &path, None);
-                let _ = timeout(clock, CONFIRM, cancel).await;
+                self.refuse(native, &Asked::Form(id.to_owned())).await;
             }
         }
     }
@@ -1112,7 +1210,7 @@ impl Shared {
         let _ = timeout(&*self.instance.host.env.clock, INVENTORY, remove).await;
     }
 
-    async fn start(&self, input: &StartTurn) -> Result<(), AdapterError> {
+    async fn start(self: &Arc<Self>, input: &StartTurn) -> Result<(), AdapterError> {
         let failed = |detail: String| AdapterError::TurnStart {
             driver: self.driver().clone(),
             thread: input.thread_id.clone(),
@@ -1123,7 +1221,7 @@ impl Shared {
         };
         let asked = |error: Failure| failed(error.to_string());
         let native = self.native_id(&input.provider_thread)?;
-        let _one = self.starting.lock().await;
+        let one = self.starting.lock().await;
         self.end_orphan(&native, input).await;
         let (directory, agent, current, unsettled) = {
             let state = self.lock();
@@ -1209,8 +1307,11 @@ impl Shared {
         self.prepare(&native, input, model["variant"].as_str())
             .await
             .map_err(asked)?;
-        self.begin(&native, input, window, unsettled)?;
-        let Err(error) = self.submit(&native, input, &directory).await else {
+        let turn = self.begin(&native, input, window, unsettled)?;
+        // The prompt is sent with nothing held: a request that hangs must not
+        // hold up the other threads, or the turn that ends this one.
+        drop(one);
+        let Err(error) = self.submit(&native, &turn, input, &directory).await else {
             return Ok(());
         };
         let tag = match &error {
@@ -1223,15 +1324,20 @@ impl Shared {
         if tag == Some("SessionNotFoundError") {
             tracing::warn!(session = %native, "the OpenCode session no longer exists");
             self.update(|state, out| {
-                let end = End::failed(GONE, FailureClass::ProviderError);
-                state.finish_as(out, &native, end, Disposition::Broken);
-                state.threads.remove(&native);
+                if state.runs(&native, &turn) {
+                    let end = End::failed(GONE, FailureClass::ProviderError);
+                    state.finish_as(out, &native, end, Disposition::Broken);
+                    state.threads.remove(&native);
+                }
             });
             return Ok(());
         }
         let refused = tag.is_some_and(|tag| CLEAR_REJECTIONS.contains(&tag));
         let message = error.to_string();
         self.update(|state, out| {
+            if !state.runs(&native, &turn) {
+                return;
+            }
             // It may have been taken: what it then ends is not the next turn.
             if !refused {
                 state.mark_unsettled(&native);
@@ -1303,7 +1409,7 @@ impl Shared {
         input: &StartTurn,
         window: Option<i64>,
         awaiting_start: bool,
-    ) -> Result<(), AdapterError> {
+    ) -> Result<ProviderTurnId, AdapterError> {
         let attempt = format!("{native}:attempt:{}", input.attempt_id);
         let id = derive::provider_turn(self.driver(), &attempt);
         let plan = talia_prims::ids::plan(
@@ -1364,101 +1470,7 @@ impl Shared {
             state.thread(out, native, patch);
             state.status(out, "running", None);
         });
-        Ok(())
-    }
-
-    /// `submit`: compaction, a command of OpenCode's, or the prompt.
-    async fn submit(
-        &self,
-        native: &str,
-        input: &StartTurn,
-        directory: &str,
-    ) -> Result<(), Failure> {
-        let sending = || {
-            let mut state = self.lock();
-            let turn = state
-                .threads
-                .get_mut(native)
-                .and_then(|it| it.turn.as_mut());
-            match turn {
-                Some(turn) if !turn.interrupted => {
-                    turn.unsent = false;
-                    true
-                }
-                _ => false,
-            }
-        };
-        let session = format!("/api/session/{}", encoded(native));
-        let id = prompt_id(native, input);
-        let text = js::trim(&input.message.text).to_owned();
-        let bare = input.message.attachments.is_empty();
-        if bare && text == "/compact" {
-            if sending() {
-                let path = format!("{session}/compact");
-                self.call(Method::POST, &path, Some(json!({ "id": id })))
-                    .await?;
-            }
-            return Ok(());
-        }
-        if bare && let Some((name, rest)) = command_of(&text) {
-            let listed = self.api().list("/api/command", Some(directory));
-            let listed = timeout(&*self.instance.host.env.clock, INVENTORY, listed).await;
-            let listed = listed.and_then(Result::ok).unwrap_or_default();
-            if listed.iter().any(|command| command["name"] == name) {
-                if sending() {
-                    // The answer waits for the whole execution, which may ask
-                    // questions of this turn.
-                    let api = self.api().clone();
-                    let path = format!("{session}/command");
-                    let body = json!({ "name": name, "text": rest });
-                    tokio::spawn(async move {
-                        if let Err(error) = api.send(Method::POST, &path, Some(&body)).await {
-                            tracing::warn!(%error, "an OpenCode command failed");
-                        }
-                    });
-                }
-                return Ok(());
-            }
-        }
-        let (text, files) = self.prompt(input).await;
-        if !sending() {
-            return Ok(());
-        }
-        let mut body = json!({ "id": id, "text": text });
-        if !files.is_empty() {
-            body["files"] = Value::Array(files);
-        }
-        let path = format!("{session}/prompt");
-        self.call(Method::POST, &path, Some(body)).await?;
-        Ok(())
-    }
-
-    /// The text with the paths of its attachments, and the images OpenCode
-    /// reads itself.
-    async fn prompt(&self, input: &StartTurn) -> (String, Vec<Value>) {
-        let dir = self.instance.host.attachments_dir.clone();
-        let text = input.message.text.clone();
-        let attachments = input.message.attachments.clone();
-        // A server somebody else runs may not share the attachments' folder.
-        let external = self.connection.external;
-        let read = tokio::task::spawn_blocking(move || {
-            let text = text_with_attachments(&text, &attachments, &dir);
-            let text = trim_message_text(&text).to_owned();
-            let files = attachments
-                .iter()
-                .filter(|_| !external)
-                .filter_map(|item| {
-                    let ChatAttachment::ChatImageAttachment(image) = item else {
-                        return None;
-                    };
-                    let path = attachment_path(item, &dir).filter(|path| path.exists())?;
-                    let url = url::Url::from_file_path(path).ok()?;
-                    Some(json!({ "uri": url.as_str(), "name": image.name }))
-                })
-                .collect();
-            (text, files)
-        });
-        read.await.unwrap_or_default()
+        Ok(id)
     }
 
     async fn interrupt(&self, input: &InterruptTurn) -> Result<(), AdapterError> {
@@ -1550,6 +1562,7 @@ impl Shared {
                     action,
                     resources,
                     save,
+                    source: _,
                 } => {
                     let Some(decision) = decision else {
                         return Err(self.protocol(format!(
@@ -1616,6 +1629,7 @@ impl Shared {
                 tracing::warn!(%error, "could not keep an OpenCode permission");
             }
         }
+        let answered_form = path.contains("/form/");
         let clock = &*self.instance.host.env.clock;
         if let Some(note) = note {
             let path = format!("/api/session/{}/synthetic", encoded(&session));
@@ -1651,7 +1665,10 @@ impl Shared {
         let path = format!("/api/session/{}/interrupt", encoded(&session));
         let stop = self.call(Method::POST, &path, None);
         let _ = timeout(clock, Duration::from_secs(2), stop).await;
-        Err(failed("The answer did not reach OpenCode.".to_owned()))
+        if method == Method::POST && answered_form {
+            return Err(failed("The answer did not reach OpenCode.".to_owned()));
+        }
+        Ok(())
     }
 
     async fn close(&self) {

@@ -771,6 +771,8 @@ pub(crate) struct Pending {
 pub(crate) enum Native {
     Permission {
         id: String,
+        /// The tool call that asks.
+        source: Option<String>,
         action: String,
         resources: Vec<String>,
         save: Vec<String>,
@@ -822,7 +824,9 @@ impl Pending {
         };
         let request_kind = body.as_ref().map(|(action, _, _)| {
             let tool = match &native {
-                Native::Permission { .. } => turn.tool_name(&native_id),
+                Native::Permission { source, .. } => {
+                    source.as_deref().and_then(|id| turn.tool_name(id))
+                }
                 Native::Form { .. } => None,
             };
             request_kind(action, tool)
