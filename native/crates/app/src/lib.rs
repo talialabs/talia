@@ -566,6 +566,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(issue_links_view::picker(app, main, dark))
         .children(workflows_view::dialogs(look, main, cx.window_size()))
         .children(thread_pulls_view::dialog(app, main, dark))
+        .children(pull_edit_view::overlay(look, main).into_iter().flatten())
         .children(publish_view::dialog(app, main, dark))
         .children(handoff_view::dialog(app, main, dark))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))

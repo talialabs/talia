@@ -22,6 +22,7 @@ pub const ALL: &[(&str, scenes::Scene)] = &[
     ("pull-reviewers-dark", |app| {
         picking(app, Kind::Reviewers, true)
     }),
+    ("pull-reviewers-ask", |app| asking(app, false)),
     ("pull-rewrite", |app| rewriting(app, false)),
     ("pull-rewrite-dark", |app| rewriting(app, true)),
 ];
@@ -199,6 +200,15 @@ fn picking(app: &mut App, kind: Kind, dark: bool) {
         Kind::Reviewers => ("pullRequests.reviewerCandidates", people()),
     };
     issues_scenes::answer(main, method, Ok(found));
+}
+
+/// One person picked to be asked and one request to be taken back: the button says both.
+fn asking(app: &mut App, dark: bool) {
+    picking(app, Kind::Reviewers, dark);
+    if let Some(main) = app.main_mut() {
+        main.toggle_pull_reviewer("user:U1");
+        main.toggle_pull_reviewer("user:U2");
+    }
 }
 
 fn rewriting(app: &mut App, dark: bool) {

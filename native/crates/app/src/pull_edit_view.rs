@@ -297,7 +297,7 @@ fn send(look: &Look, page: &str, words: Option<String>) -> El {
         return note(look, "pick-footer", hint);
     };
     let (page, said) = (page.to_owned(), words.clone());
-    row()
+    col()
         .key("pick-send")
         .role("button")
         .focusable(true)
@@ -305,10 +305,9 @@ fn send(look: &Look, page: &str, words: Option<String>) -> El {
         .px(8.0)
         .py(5.0)
         .radius(7.0)
-        .justify_center()
         .border(1.0, look.edge)
         .hover_fill(look.hover)
-        .child(text(words).font(SMALL).color(look.title).wrap().min_w(0.0))
+        .child(text(words).font(SMALL).color(look.title).wrap().w_full())
         .on_press(move |app: &mut App| act(app, |main| main.send_pull_reviewers(&page, &said)))
 }
 
@@ -377,6 +376,18 @@ fn picker(
     [scrim, list]
 }
 
+/// The open list of labels or people. It is mounted at the window's root: inside the page,
+/// what comes after its button would be painted over it and would take its presses.
+pub(crate) fn overlay(look: &Look, main: &Main) -> Option<[El; 2]> {
+    let open = main.pull_picker()?;
+    let detail = main.pull_page()?.detail.as_ref()?;
+    let anchor = match open.kind {
+        Kind::Labels => "pull-labels",
+        Kind::Reviewers => "pull-reviewers",
+    };
+    Some(picker(look, main, detail, open, anchor))
+}
+
 /// The labels and who is asked to review, each with the button that changes them.
 pub(crate) fn people(look: &Look, main: &Main, detail: &Detail) -> Option<El> {
     let labels = detail.capabilities.labels == Some(true);
@@ -385,7 +396,6 @@ pub(crate) fn people(look: &Look, main: &Main, detail: &Detail) -> Option<El> {
     if !labels && !reviewers && detail.labels.is_empty() && detail.reviewers.is_empty() {
         return None;
     }
-    let open = main.pull_picker();
     let may = main.pull_may_write();
     let page = main.pull_key()?;
     let line = |kind: Kind,
@@ -423,15 +433,11 @@ pub(crate) fn people(look: &Look, main: &Main, detail: &Detail) -> Option<El> {
             .children(change);
         let why = (offered && may && !allowed)
             .then(|| quiet(look, why.to_owned()).key(format!("{key}-why")));
-        let list = open
-            .filter(|open| open.kind == kind)
-            .map(|open| picker(look, main, detail, open, key));
         col()
             .key(format!("{key}-part"))
             .gap(4.0)
             .child(head)
             .children(why)
-            .children(list.into_iter().flatten())
     };
     let chips = detail.labels.iter().map(|label| {
         row()
