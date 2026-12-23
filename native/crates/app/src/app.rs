@@ -390,6 +390,10 @@ pub struct Main {
     pub environment: String,
     /// The user has put the details card away.
     pub details_hidden: bool,
+    /// The thread whose card was opened over the window, where it has no place beside.
+    pub(crate) card_floating: Option<String>,
+    /// As last drawn: the card has a place beside the conversation.
+    pub(crate) card_inline: std::cell::Cell<bool>,
     /// The list of the project's other actions is open.
     pub actions_open: bool,
     /// A new action is being written.
@@ -1404,6 +1408,8 @@ impl Main {
             save_again: false,
             environment: String::new(),
             details_hidden: false,
+            card_floating: None,
+            card_inline: std::cell::Cell::new(true),
             actions_open: false,
             action_form: None,
             asks: HashMap::new(),

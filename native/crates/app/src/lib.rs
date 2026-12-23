@@ -514,9 +514,9 @@ pub fn clock() -> Millis {
     })
 }
 
-/// The panes side by side, each with its tabs, in `room` points across. `beside`: the card of the
-/// thread stands right of them.
-fn panes(app: &App, main: &Main, dark: bool, beside: bool, room: f32) -> El {
+/// The panes side by side, each with its tabs, in `room` points across. `beside`: the pane whose
+/// thread has the card right of it.
+fn panes(app: &App, main: &Main, dark: bool, beside: Option<app::PaneId>, room: f32) -> El {
     let columns = main.pane_columns();
     let shares: f32 = columns.iter().map(|column| column.width).sum();
     let (last, split) = (columns.len() - 1, main.panes().len() > 1);
@@ -530,7 +530,7 @@ fn panes(app: &App, main: &Main, dark: bool, beside: bool, room: f32) -> El {
             .panes
             .iter()
             .enumerate()
-            .flat_map(|(row, (id, height))| {
+            .flat_map(|(at, (id, height))| {
                 let (id, height) = (*id, *height);
                 let drawn = main.with_pane(id, |main| {
                     let shown = if let Some(held) = main.held() {
@@ -542,7 +542,22 @@ fn panes(app: &App, main: &Main, dark: bool, beside: bool, room: f32) -> El {
                     } else if let Some(draft) = main.new_draft() {
                         new_thread::view(app, main, draft, dark, narrow)
                     } else {
-                        thread::view(app, main, dark, beside && index == last, narrow)
+                        let beside = beside == Some(id);
+                        let narrow = narrow || beside && split && wide - panel::WIDTH < NARROW;
+                        thread::view(app, main, dark, beside, narrow)
+                    };
+                    let shown = pane_view::own(id, shown.pr(0.0).pb(0.0));
+                    // Alone, the card is right of the whole column; above a terminal, here.
+                    let card = (beside == Some(id) && split)
+                        .then(|| panel::column(app, main, dark).pr(0.0).pb(0.0));
+                    let shown = match card {
+                        Some(card) => row()
+                            .grow(1.0)
+                            .min_h(0.0)
+                            .w_full()
+                            .child(shown.grow(1.0).min_w(0.0))
+                            .child(pane_view::own(id, card).key("details-column")),
+                        None => shown,
                     };
                     let pane = col()
                         .key(main.pane_key())
@@ -550,12 +565,12 @@ fn panes(app: &App, main: &Main, dark: bool, beside: bool, room: f32) -> El {
                         .flex_basis(0.0)
                         .min_h(0.0)
                         .w_full()
-                        .pt(if row > 0 { HALF_GAP } else { 0.0 })
-                        .pb(if row < below { HALF_GAP } else { 0.0 })
-                        .child(pane_view::own(id, shown.pr(0.0).pb(0.0)));
+                        .pt(if at > 0 { HALF_GAP } else { 0.0 })
+                        .pb(if at < below { HALF_GAP } else { 0.0 })
+                        .child(shown);
                     let pane = drag_view::pane(main, pane);
                     let pane = if split { claims(pane, id) } else { pane };
-                    let edge = (row < below).then(|| drag_view::below(look, main, main.place()));
+                    let edge = (at < below).then(|| drag_view::below(look, main, main.place()));
                     [Some(pane), edge]
                 });
                 drawn.into_iter().flatten().flatten()
@@ -647,15 +662,29 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     }
     let width = cx.window_size().0;
     main.drawn_in(width);
-    let new = main.new_draft();
-    let listed = main.page().is_none() && new.is_none() && main.thread_row().is_some();
-    // Side by side, a thread shows what the card has at its message field.
+    // The card stands beside its conversation, above a terminal that is under it. Side by side,
+    // or in a narrow window, it opens over them and the message field has the branch.
+    let talk = main.card_pane();
+    let inline = main.pane_columns().len() == 1 && width >= panel::FITS;
+    main.card_inline.set(inline);
+    let beside = talk.filter(|_| inline && !main.details_hidden);
+    let details = beside.is_some();
     let alone = main.panes().len() == 1;
-    let offered = alone && main.held().is_none() && width >= panel::FITS && listed;
-    let details = offered && !main.details_hidden;
-    let taken = if details { panel::WIDTH } else { 0.0 };
+    let taken = if details && alone { panel::WIDTH } else { 0.0 };
     let room = width - sidebar::width(main, width) - taken;
-    let thread = panes(app, main, dark, details, room);
+    let thread = panes(app, main, dark, beside, room);
+    let card = |talk| {
+        let drawn = main.with_pane(talk, |main| panel::column(app, main, dark));
+        drawn.map(|drawn| pane_view::own(talk, drawn).key("details-column"))
+    };
+    let floating = talk.filter(|_| !inline).and_then(|talk| {
+        let drawn = main.with_pane(talk, |main| {
+            (main.card_floats()).then(|| panel::floating(app, main, dark, cx.window_size()))
+        });
+        let [behind, shown] = drawn.flatten()?;
+        Some([behind, claims(pane_view::own(talk, shown), talk)])
+    });
+    let expanded = if inline { details } else { floating.is_some() };
     let mut menus = Vec::new();
     row_menu::view(app, main, dark, &mut menus);
     thread_groups_view::menus(app, main, dark, &mut menus);
@@ -679,7 +708,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     browse_view::menu(app, main, dark, &mut menus);
     handoff_card::menu(app, main, dark, &mut menus);
     pasted_view::layers(app, main, dark, &mut menus);
-    if details {
+    if expanded {
         issue_links_view::hover_card(app, main, dark, &mut menus);
     }
     let mut questions = Vec::new();
@@ -703,10 +732,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .child(sidebar::view(app, main, dark, width))
         // The details' column is the right part of the thread's panel, and its margin.
         .child(if details { thread.pr(0.0) } else { thread })
-        .children(details.then(|| {
-            pane_view::own(main.pane(), panel::column(app, main, dark)).key("details-column")
-        }))
-        .children(offered.then(|| panel::toggle(look, width, details)))
+        .children(beside.filter(|_| alone).and_then(card))
+        .children(floating.into_iter().flatten())
+        .children(talk.map(|_| panel::toggle(look, width, expanded)))
         .children(plan::overlays(app, main, dark))
         .children(quotes_view::toolbar(look, main, cx))
         .children(quotes_view::popover(look, main))
