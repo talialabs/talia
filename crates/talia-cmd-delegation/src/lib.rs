@@ -11,7 +11,7 @@ use talia_kernel::{
     RemoteTasks, RunPreparations, Sessions, SettingsReader, ThreadShells, WorktreeLaunches,
 };
 use talia_model::{ClientCommand, Command};
-use talia_provider::AdapterCatalog;
+use talia_provider::{AdapterCatalog, BackgroundCompactions};
 
 mod complete;
 mod disposal;
@@ -61,6 +61,8 @@ pub struct Services {
     /// Which repository a project has. Without it a task that goes to a linked
     /// environment has to name the project there.
     pub projects: Want<dyn ProjectFolders>,
+    /// Without it no finished child keeps its session for a follow-up.
+    pub compactions: Want<BackgroundCompactions>,
 }
 
 struct Shared {
@@ -170,6 +172,7 @@ impl Feature for CmdDelegation {
             linked: app.wants::<dyn LinkedEnvironments>(),
             remote_tasks: app.wants::<dyn RemoteTasks>(),
             projects: app.wants::<dyn ProjectFolders>(),
+            compactions: app.wants(),
         });
         for command in COMMANDS {
             app.command(command, Arc::new(delegation.clone()));

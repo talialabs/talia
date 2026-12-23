@@ -2,14 +2,40 @@
 //! turn to forget (`rollbackThread`, `forkThread`, `forkAtBoundary`,
 //! `adapter.ts`). Nothing is taken from the session itself.
 
+use std::collections::HashSet;
+
 use serde_json::{Value, json};
 use talia_model::*;
 use talia_provider::{ForkThread, RollbackTarget, RollbackThread, ThreadSnapshot};
 
+use super::compaction::{COMPACTED_FROM, fork_content, snapshot};
 use super::records::time;
 use super::threads::ThreadError;
 use super::{Shared, record};
 use crate::permissions;
+
+/// Where a message a turn began with is: the session and its messages.
+struct Boundary {
+    session: String,
+    messages: Vec<Value>,
+    at: usize,
+}
+
+/// The session a compacted copy was made from, how many of its messages the
+/// copy stands for, and what they held: the last such mark in the messages.
+fn compacted_from(messages: &[Value]) -> Option<(String, usize, String)> {
+    let parts = messages
+        .iter()
+        .flat_map(|message| message["parts"].as_array().into_iter().flatten());
+    let mark = parts
+        .filter(|part| part["type"] == "text" && part["synthetic"] == true)
+        .filter_map(|part| part["metadata"].get(COMPACTED_FROM))
+        .next_back()?;
+    let count = usize::try_from(mark["count"].as_i64()?).ok()?;
+    let session = mark["id"].as_str()?.to_owned();
+    let taken = mark["snapshot"].as_str()?.to_owned();
+    (count > 0).then_some((session, count, taken))
+}
 
 /// Why history could not be changed.
 #[derive(Debug, thiserror::Error)]
@@ -69,6 +95,46 @@ impl Shared {
         }
     }
 
+    /// A turn from before the thread moved to a compacted copy names a message
+    /// of the session the copy was made from. That session still holds it,
+    /// uncompacted, so a rewind or a fork is taken there
+    /// (`findBoundarySession`).
+    async fn find_boundary(
+        &self,
+        native: &str,
+        messages: Vec<Value>,
+        boundary: &str,
+    ) -> Result<Option<Boundary>, HistoryError> {
+        let mut current = (native.to_owned(), messages);
+        let mut seen = HashSet::new();
+        while seen.insert(current.0.clone()) {
+            let messages = &current.1;
+            let found = messages
+                .iter()
+                .position(|entry| entry["info"]["id"] == boundary);
+            if let Some(at) = found {
+                let (session, messages) = current;
+                return Ok(Some(Boundary {
+                    session,
+                    messages,
+                    at,
+                }));
+            }
+            let Some((id, count, taken)) = compacted_from(messages) else {
+                return Ok(None);
+            };
+            // Another client can continue the old session, but an edit of its
+            // history would silently change what a rewind restores.
+            let mut prefix = self.messages_of(&id).await?;
+            prefix.truncate(count);
+            if prefix.len() != count || snapshot(&prefix) != taken {
+                return Ok(None);
+            }
+            current = (id, prefix);
+        }
+        Ok(None)
+    }
+
     /// A copy of the session that ends before the message `boundary`, or of
     /// all of it. `rewound` are the session's messages when the copy takes its
     /// place: it must then hold just those before the boundary.
@@ -78,21 +144,15 @@ impl Shared {
         boundary: Option<&str>,
         rewound: Option<&[Value]>,
     ) -> Result<Value, HistoryError> {
-        let index = match boundary {
+        let found = match boundary {
             None => None,
             Some(boundary) => {
-                let listed;
                 let messages = match rewound {
-                    Some(messages) => messages,
-                    None => {
-                        listed = self.messages_of(native).await?;
-                        &listed
-                    }
+                    Some(messages) => messages.to_vec(),
+                    None => self.messages_of(native).await?,
                 };
-                let at = messages
-                    .iter()
-                    .position(|entry| entry["info"]["id"] == boundary);
-                Some(at.ok_or_else(|| {
+                let found = self.find_boundary(native, messages, boundary).await?;
+                Some(found.ok_or_else(|| {
                     refused("The OpenCode fork or rewind boundary is no longer available.")
                 })?)
             }
@@ -101,18 +161,24 @@ impl Shared {
             Some(boundary) => json!({"messageID": boundary}),
             None => json!({}),
         };
-        let path = format!("/session/{native}/fork");
+        let from = found.as_ref().map_or(native, |found| &found.session);
+        let path = format!("/session/{from}/fork");
         let fork = self.client.post(&path, Some(&body)).await?;
         let Some(id) = fork["id"].as_str() else {
             return Err(ThreadError::Empty("session.fork").into());
         };
         // The session may have changed between the look and the copy.
-        if let (Some(index), Some(_)) = (index, rewound)
-            && self.messages_of(id).await?.len() != index
+        if let Some(found) = &found
+            && (rewound.is_some() || found.session != native)
         {
-            return Err(refused(
-                "OpenCode did not preserve the requested fork or rewind boundary.",
-            ));
+            let kept = self.messages_of(id).await?;
+            let other = found.session != native
+                && fork_content(&kept) != fork_content(&found.messages[..found.at]);
+            if kept.len() != found.at || other {
+                return Err(refused(
+                    "OpenCode did not preserve the requested fork or rewind boundary.",
+                ));
+            }
         }
         Ok(fork)
     }

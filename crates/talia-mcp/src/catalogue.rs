@@ -88,7 +88,14 @@ impl From<Entry> for Definition {
 
 /// In the order they are listed.
 pub static DEFINITIONS: LazyLock<Vec<Definition>> = LazyLock::new(|| {
-    let entries: Vec<Entry> =
-        serde_json::from_str(include_str!("../data/tools.json")).expect("the file is generated");
-    entries.into_iter().map(Definition::from).collect()
+    let read = |file: &str| -> Vec<Definition> {
+        let entries: Vec<Entry> = serde_json::from_str(file).expect("the file is generated");
+        entries.into_iter().map(Definition::from).collect()
+    };
+    let mut all = read(include_str!("../data/tools.json"));
+    // Recorded apart, with the flag that brings them: upstream lists them here.
+    let after = all.iter().position(|it| it.name == "t3_theme_set");
+    let at = after.map_or(all.len(), |at| at + 1);
+    all.splice(at..at, read(include_str!("../data/widget-tools.json")));
+    all
 });

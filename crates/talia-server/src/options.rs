@@ -32,18 +32,27 @@ pub const TEST_SESSION: &str = "TALIA_TEST_SESSION";
 
 pub const USAGE: &str = "\
 Usage: talia [start|serve] [options] [cwd]
+       talia pair [--ttl <time>] [--label <name>] [--base-dir <dir>]
+       talia auth pairing create|list|revoke
+       talia auth session issue|list|revoke
+       talia <command> --help   for project, thread, browser, trace, mcp, theme,
+                                environment, usage and doctor
        talia import [--from <dir>] [--to <dir>] [--replace]
        talia methods [--missing] [--placeholder]
        talia service install [--port <port>] [--host <host>] [--lan]
                              [--static-dir <dir>] [--base-dir <dir>]
                              [--log-level <level>]
        talia service status|restart|stop|uninstall
+       talia service update <package>
        talia up [--lan|--no-lan] [--yes] [--base-dir <dir>]
        talia status [--json] [--base-dir <dir>]
        talia tunnel setup --token-file <file> --address https://<host>
        talia tunnel status|remove
 
   start  (default) opens a browser; `serve` does not, and creates no project
+  pair   prints a link and a QR code that let a phone or another computer in to
+         the running server
+  auth   makes, lists and revokes pairing codes and signed-in clients
 
   --base-dir <dir>   data directory; state is stored under userdata. Default:
                      ~/.talia. T3CODE_HOME is not read and ~/.t3 refused
@@ -53,6 +62,11 @@ Usage: talia [start|serve] [options] [cwd]
   --lan              listen on every address, but serve only connections from
                      this machine, the local network and the tailnet
                      (T3CODE_LAN). A --host of your own goes before it
+  --tailscale-serve  publish this server over https on your tailnet with
+                     `tailscale serve` (T3CODE_TAILSCALE_SERVE)
+  --tailscale-serve-port <port>
+                     the https port of that address. Default: 443
+                     (T3CODE_TAILSCALE_SERVE_PORT)
   --static-dir <dir> the built web app. Default: the folder `web` beside the
                      program; without either only the API is served
   --no-browser       do not open a browser (T3CODE_NO_BROWSER)
@@ -74,8 +88,9 @@ Usage: talia [start|serve] [options] [cwd]
 
   service runs the installed talia as a service of systemd, for your user: it
   starts with the machine and comes back after a crash. The options are those
-  of `serve`; install again to change them. restart takes a newer version
-  that `scripts/install` has put there.
+  of `serve`; install again to change them. update installs a package that
+  `scripts/package.sh` made and restarts with it; when that does not start, the
+  version from before runs again. restart takes what is installed.
 
   up lets the devices of the local network and the tailnet reach the service, or
   no longer; it installs the service if there is none and asks what is not said.
@@ -123,6 +138,9 @@ pub struct Options {
     pub service: bool,
     /// `--lan`: connections from outside the private network are closed.
     pub private_network_only: bool,
+    /// `--tailscale-serve`: the https port under which Tailscale Serve
+    /// publishes this server.
+    pub tailscale_serve: Option<u16>,
     pub log_level: Level,
     /// The secret of [`TEST_SESSION`].
     pub test_session: Option<String>,
@@ -157,16 +175,14 @@ pub struct Surroundings<'a> {
 
 /// Options of upstream that would change what the server does and are not
 /// built. Ignoring one would be worse than refusing it.
-const UNBUILT: &[&str] = &["dev-url", "bootstrap-fd", "tailscale-serve-port"];
+const UNBUILT: &[&str] = &["dev-url", "bootstrap-fd"];
 /// Upstream's switches for what is not built. Off, they ask for nothing.
-const UNBUILT_OPTION_SWITCHES: &[&str] =
-    &["tailscale-serve", "log-websocket-events", "log-ws-events"];
+const UNBUILT_OPTION_SWITCHES: &[&str] = &["log-websocket-events", "log-ws-events"];
 
 /// Their variables, and upstream's others that ask for what is not built. A
 /// switch that is off asks for nothing, nor does a variable that is blank.
-const UNBUILT_SWITCHES: &[&str] = &["T3CODE_TAILSCALE_SERVE", "T3CODE_LOG_WS_EVENTS"];
+const UNBUILT_SWITCHES: &[&str] = &["T3CODE_LOG_WS_EVENTS"];
 const UNBUILT_VARIABLES: &[&str] = &[
-    "T3CODE_TAILSCALE_SERVE_PORT",
     "T3CODE_BOOTSTRAP_FD",
     "VITE_DEV_SERVER_URL",
     "T3CODE_DEV_AUTH_TOKEN",
@@ -179,7 +195,7 @@ const UNBUILT_VARIABLES: &[&str] = &[
     "T3CODE_TRACE_BATCH_WINDOW_MS",
 ];
 /// The flags of `T3CODE_FEATURE_FLAGS` that turn on what is not built.
-const UNBUILT_FLAGS: &[&str] = &["secret_providers", "home_widgets"];
+const UNBUILT_FLAGS: &[&str] = &["secret_providers"];
 
 /// The words of Effect's `Config.Boolean`.
 fn truth(word: &str) -> Option<bool> {
@@ -293,11 +309,13 @@ impl Flags {
             "static-dir",
             "log-level",
             "mode",
+            "tailscale-serve-port",
         ];
         const SWITCHES: &[&str] = &[
             "no-browser",
             "auto-bootstrap-project-from-cwd",
             "lan",
+            "tailscale-serve",
             "service",
         ];
         let mut flags = Self {
@@ -510,6 +528,7 @@ fn service(
         "restart" => Some(talia_service::Command::Restart),
         "stop" => Some(talia_service::Command::Stop),
         "uninstall" => Some(talia_service::Command::Uninstall),
+        "update" => return update(&arguments, around),
         "" | "-h" | "--help" => return Ok(Command::Help),
         other => return Err(UsageError(format!("there is no `talia service {other}`"))),
     };
@@ -534,6 +553,29 @@ fn service(
     Ok(Command::Service(talia_service::Command::Install(
         install_options(arguments, &flags, around)?,
     )))
+}
+
+/// The arguments after `service update`.
+fn update(arguments: &[OsString], around: &Surroundings<'_>) -> Result<Command, UsageError> {
+    let words: Vec<_> = arguments
+        .iter()
+        .map(|word| word.to_string_lossy())
+        .collect();
+    match words.as_slice() {
+        [] => Err(UsageError(
+            "service update needs the folder of a package: talia cannot fetch new versions by \
+             itself yet. `scripts/package.sh` in a checkout makes one, in target/package"
+                .to_owned(),
+        )),
+        [word] if ["-h", "--help"].contains(&word.as_ref()) => Ok(Command::Help),
+        [option, ..] if option.starts_with('-') => {
+            Err(UsageError(format!("service update does not take {option}")))
+        }
+        [package] => Ok(Command::Service(talia_service::Command::Update(
+            around.path(package)?,
+        ))),
+        [_, more, ..] => Err(UsageError(format!("unexpected argument {more}"))),
+    }
 }
 
 /// What a service is installed with, by `arguments`, which `flags` has read.
@@ -791,10 +833,23 @@ pub fn parse(
     // As upstream: an address of one's own choosing is not filtered.
     let private_network_only = switch("lan", "T3CODE_LAN", false)? && explicit.is_none();
     let host = explicit.or_else(|| private_network_only.then(|| "0.0.0.0".to_owned()));
+    // As upstream, the port is read and checked whether or not Serve is on.
+    let serve_port = match given("tailscale-serve-port", "T3CODE_TAILSCALE_SERVE_PORT") {
+        Some((name, value)) => match value.parse() {
+            Ok(port) if port > 0 => port,
+            _ => return Err(UsageError(format!("{name}: {value} is not a port"))),
+        },
+        None => talia_tailscale::DEFAULT_SERVE_PORT,
+    };
+    let tailscale_serve =
+        switch("tailscale-serve", "T3CODE_TAILSCALE_SERVE", false)?.then_some(serve_port);
+
     let test_session = (around.env)(TEST_SESSION).filter(|secret| !secret.is_empty());
-    if test_session.is_some() && !is_loopback(host.as_deref()) {
+    // Tailscale Serve makes a loopback server reachable from the tailnet.
+    if test_session.is_some() && (!is_loopback(host.as_deref()) || tailscale_serve.is_some()) {
         return Err(UsageError(format!(
-            "{TEST_SESSION} is for tests and works only on a loopback host"
+            "{TEST_SESSION} is for tests and works only on a loopback host, without \
+             --tailscale-serve"
         )));
     }
 
@@ -822,6 +877,7 @@ pub fn parse(
         headless,
         service,
         private_network_only,
+        tailscale_serve,
         recorder: Recorder::default(),
         log_level: match given("log-level", "T3CODE_LOG_LEVEL") {
             Some((name, value)) => level(&name, &value)?,
@@ -1112,6 +1168,39 @@ mod tests {
     }
 
     #[test]
+    fn tailscale_serve_takes_a_port() {
+        let served = |arguments: &str, env: &[(&str, &str)]| {
+            let options = read(&format!("--base-dir t {arguments}"), env);
+            options.map(|options| options.tailscale_serve)
+        };
+        assert_eq!(served("", &[]), Ok(None));
+        assert_eq!(served("--tailscale-serve", &[]), Ok(Some(443)));
+        assert_eq!(
+            served("--tailscale-serve --tailscale-serve-port 8443", &[]),
+            Ok(Some(8443))
+        );
+        let env = [
+            ("T3CODE_TAILSCALE_SERVE", "1"),
+            ("T3CODE_TAILSCALE_SERVE_PORT", "10000"),
+        ];
+        assert_eq!(served("", &env), Ok(Some(10000)));
+        assert_eq!(served("--no-tailscale-serve", &env), Ok(None));
+        assert_eq!(served("--tailscale-serve-port=8443", &env), Ok(Some(8443)));
+        // A session that anybody with its secret gets stays on this machine.
+        let test = [(TEST_SESSION, "secret")];
+        assert!(served("", &test).is_ok());
+        let refused = served("--tailscale-serve", &test).unwrap_err();
+        assert!(refused.contains("without --tailscale-serve"), "{refused}");
+        // A port alone publishes nothing.
+        assert_eq!(served("--tailscale-serve-port 8443", &[]), Ok(None));
+        assert_eq!(
+            served("--tailscale-serve-port 0", &[]),
+            Err("--tailscale-serve-port: 0 is not a port".to_owned())
+        );
+        assert!(served("", &[("T3CODE_TAILSCALE_SERVE_PORT", "x")]).is_err());
+    }
+
+    #[test]
     fn switches_of_what_is_not_built_may_be_off() {
         for name in UNBUILT_OPTION_SWITCHES {
             for off in [format!("--no-{name}"), format!("--{name} false")] {
@@ -1252,8 +1341,8 @@ mod tests {
             flags("github_app_client_id=x, secret_providers").unwrap_err(),
             "T3CODE_FEATURE_FLAGS: secret_providers is not available on this server yet"
         );
-        assert!(flags("home_widgets=true").is_err());
-        assert!(flags("home_widgets,home_widgets=false,github_app_client_id=x").is_ok());
+        assert!(flags("home_widgets=true").is_ok());
+        assert!(flags("secret_providers,secret_providers=false,github_app_client_id=x").is_ok());
     }
 
     #[test]
@@ -1316,6 +1405,12 @@ mod tests {
             }))
         );
         assert_eq!(read("service status"), Ok(talia_service::Command::Status));
+        assert_eq!(
+            read("service update target/package"),
+            Ok(talia_service::Command::Update(
+                "/work/target/package".into()
+            ))
+        );
         let up = |lan, yes| {
             Ok(talia_service::Command::Up(talia_service::Up {
                 fresh: plain.clone(),
@@ -1335,6 +1430,9 @@ mod tests {
         );
         for (wrong, why) in [
             ("service begin", "no `talia service begin`"),
+            ("service update", "needs the folder of a package"),
+            ("service update --port 5", "does not take --port"),
+            ("service update a b", "unexpected argument b"),
             ("up --port 5", "up does not take --port"),
             ("status --yes", "unknown option --yes"),
             ("status here", "unexpected argument here"),

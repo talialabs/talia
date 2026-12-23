@@ -21,5 +21,7 @@ impl Feature for WidgetsFeature {
     fn register(&self, app: &mut Registry) {
         let widgets = Widgets::new(app.needs(), app.needs());
         rpc::register(app, &widgets);
+        // For the agent tools: one value, so that their changes reach the streams.
+        app.provides::<Widgets>(std::sync::Arc::new(widgets));
     }
 }

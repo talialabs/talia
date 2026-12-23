@@ -22,6 +22,7 @@ mod secret;
 mod tasks;
 mod themes;
 mod threads;
+mod widgets;
 mod workflows;
 mod worktrees;
 
@@ -33,6 +34,7 @@ use talia_kernel::{
     DelegatedTasks, Dispatcher, EventSink, LinkedEnvironments, PageRenderer, Reads, Sessions,
     SettingsReader, ThreadWorktrees, WorkflowRuns, WorktreeRestore,
 };
+use talia_provider::McpSessions;
 use talia_shell::ProjectShells;
 use tokio::sync::OnceCell;
 use tokio::sync::Semaphore;
@@ -40,6 +42,7 @@ use tokio::sync::Semaphore;
 use self::access::Services;
 use self::routed::{Check, add_routed};
 use self::tasks::{Task, TaskTool};
+pub use self::widgets::WidgetToolsFeature;
 use self::worktrees::{Worktree, WorktreeTool};
 use crate::catalogue::DEFINITIONS;
 use crate::preview_themes::PreviewThemes;
@@ -61,6 +64,7 @@ fn services(app: &mut Registry) -> Arc<Services> {
         linked: app.wants::<dyn LinkedEnvironments>(),
         renderer: app.wants::<dyn PageRenderer>(),
         themes: app.wants::<PreviewThemes>(),
+        sessions: app.wants::<McpSessions>(),
         environment_id: OnceCell::new(),
         history: Semaphore::new(access::HISTORY_READS),
     })

@@ -332,6 +332,14 @@ impl Service {
         }
     }
 
+    /// Whether [`deliver`](Self::deliver) would take this token.
+    pub(crate) async fn opens(&self, hook_id: &str, token: &str) -> Result<bool, Refused> {
+        match self.live().await {
+            Some(live) => Ok(hooks::opened(&live.engine, hook_id, token).await?.is_some()),
+            None => Ok(false),
+        }
+    }
+
     pub(crate) async fn read_definitions(&self) -> WorkflowDefinitionFiles {
         match self.live().await {
             Some(live) => live.definitions.read().await,

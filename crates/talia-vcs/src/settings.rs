@@ -5,17 +5,20 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
+use talia_app::Want;
 use talia_contracts::{
     BackgroundActivityProfile as Profile, BackgroundActivityProfileSelection as Selection,
     BranchNamingMode, ProjectScript, ServerSettings,
     ServerSettingsFullWireProjectSettingsOverridesValue,
 };
 use talia_git::BranchNaming;
-use talia_kernel::SettingsReader;
+use talia_kernel::{BackgroundWork, SettingsReader};
 use talia_store::Store;
 
 use crate::broadcaster::Policy;
+use crate::guard::assert_checkout_idle;
 use crate::records;
+use crate::workflow::Workflow;
 
 /// `automaticGitFetchInterval` of a preset, in milliseconds.
 fn preset_interval(profile: Profile) -> f64 {
@@ -115,9 +118,20 @@ pub(crate) fn project_scripts(
     }
 }
 
+/// `defaultAutoPull` of a project, with its own settings on top.
+pub(crate) fn auto_pull_enabled(settings: &ServerSettings, project: &str) -> bool {
+    let mut overrides = settings.project_settings_overrides.iter();
+    let own = overrides.find(|(id, _)| id.as_str() == project);
+    own.and_then(|(_, own)| own.default_auto_pull)
+        .unwrap_or(settings.default_auto_pull)
+}
+
 pub(crate) struct ServerPolicy {
     pub settings: Arc<dyn SettingsReader>,
     pub store: Store,
+    pub workflow: Workflow,
+    /// Without it everything runs.
+    pub background: Want<dyn BackgroundWork>,
 }
 
 #[async_trait]
@@ -128,12 +142,29 @@ impl Policy for ServerPolicy {
 
     async fn auto_pull(&self, folder: &str) -> bool {
         let settings = self.settings.current();
-        let own = for_project_at(&self.store, &settings, folder).await;
-        match own {
-            Some(own) => own
-                .and_then(|own| own.default_auto_pull)
-                .unwrap_or(settings.default_auto_pull),
-            None => false,
+        match records::project_at(&self.store, folder).await {
+            Ok(project) => project.is_some_and(|it| auto_pull_enabled(&settings, &it.project_id)),
+            Err(error) => {
+                tracing::warn!(%error, "could not read the project of a folder");
+                false
+            }
         }
+    }
+
+    async fn run_works_in(&self, cwd: &str) -> bool {
+        const OPERATION: &str = "GitWorkflowService.autoPullDefaultBranch";
+        assert_checkout_idle(&self.store, &self.workflow, OPERATION, cwd)
+            .await
+            .is_err()
+    }
+
+    fn may_poll(&self, folder: &str) -> bool {
+        self.background
+            .get()
+            .is_none_or(|work| work.status_work(folder))
+    }
+
+    fn may_work(&self) -> bool {
+        self.background.get().is_none_or(|work| work.host_work())
     }
 }

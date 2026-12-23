@@ -90,6 +90,37 @@ impl Drop for Starting<'_> {
     }
 }
 
+/// Counts as a preparation until dropped, also when its caller gives up.
+struct Preparing<'a>(&'a Exposed);
+
+impl<'a> Preparing<'a> {
+    fn new(exposed: &'a Exposed) -> Self {
+        let (inner, live) = (&exposed.inner, &exposed.live);
+        inner.entry(live, |entry| entry.preparing_compactions += 1);
+        Self(exposed)
+    }
+}
+
+impl Drop for Preparing<'_> {
+    fn drop(&mut self) {
+        let (inner, live) = (&self.0.inner, &self.0.live);
+        inner.entry(live, |entry| entry.preparing_compactions -= 1);
+    }
+}
+
+/// A copy that is applied or discarded no longer holds its session, however the
+/// call ends.
+struct Used<'a>(&'a Exposed, &'a PreparedCompaction);
+
+impl Drop for Used<'_> {
+    fn drop(&mut self) {
+        let (inner, live) = (&self.0.inner, &self.0.live);
+        inner.entry(live, |entry| {
+            entry.ready_compactions.remove(&self.1.native_thread_id)
+        });
+    }
+}
+
 impl Exposed {
     pub fn new(inner: Arc<Inner>, live: Arc<Live>) -> Self {
         Self { inner, live }
@@ -164,6 +195,9 @@ impl SessionRuntime for Exposed {
     fn idle_timeout_ms(&self) -> Option<u64> {
         self.runtime().idle_timeout_ms()
     }
+    fn viewed_idle_timeout_ms(&self) -> Option<u64> {
+        self.runtime().viewed_idle_timeout_ms()
+    }
     fn model_context_window(&self, selection: &ModelSelection) -> Option<u64> {
         self.runtime().model_context_window(selection)
     }
@@ -236,6 +270,49 @@ impl SessionRuntime for Exposed {
         self.runtime().compact_thread(input).await?;
         starting.accepted = true;
         Ok(())
+    }
+
+    fn prepares_compaction(&self) -> bool {
+        self.runtime().prepares_compaction()
+    }
+    fn compaction_requires_unpinned_head(&self) -> bool {
+        self.runtime().compaction_requires_unpinned_head()
+    }
+    async fn compaction_threshold(&self, native_thread_id: &str) -> Option<u64> {
+        self.runtime().compaction_threshold(native_thread_id).await
+    }
+    async fn prepare_compaction(
+        &self,
+        thread: &ProviderThread,
+        selection: &ModelSelection,
+    ) -> Result<Option<PreparedCompaction>, AdapterError> {
+        let _preparing = Preparing::new(self);
+        let prepared = self.runtime().prepare_compaction(thread, selection);
+        let prepared = prepared.await?;
+        if let Some(copy) = &prepared {
+            self.inner.entry(&self.live, |entry| {
+                entry
+                    .ready_compactions
+                    .insert(copy.native_thread_id.clone())
+            });
+        }
+        Ok(prepared)
+    }
+    async fn apply_prepared_compaction(
+        &self,
+        thread: &ProviderThread,
+        prepared: &PreparedCompaction,
+        selection: &ModelSelection,
+    ) -> Result<Option<ProviderThread>, AdapterError> {
+        let _used = Used(self, prepared);
+        let runtime = self.runtime();
+        runtime
+            .apply_prepared_compaction(thread, prepared, selection)
+            .await
+    }
+    async fn discard_prepared_compaction(&self, prepared: &PreparedCompaction) {
+        let _used = Used(self, prepared);
+        self.runtime().discard_prepared_compaction(prepared).await;
     }
 
     async fn steer_turn(&self, input: SteerTurn) -> Result<(), AdapterError> {

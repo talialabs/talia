@@ -32,6 +32,8 @@ const CLIENT_SUBJECT: &str = "cli";
 pub enum CommandError {
     #[error("there is no signing key in {0}: has a server ever run with this data?")]
     NoKey(String),
+    #[error("the signing key {0} cannot be read: {1}")]
+    UnreadKey(String, std::io::Error),
     #[error(transparent)]
     Store(#[from] talia_store::Error),
     #[error("{0}")]
@@ -67,7 +69,13 @@ impl CommandSessions {
         options: &ServerOptions,
     ) -> Result<Self, CommandError> {
         let path = options.state_dir.join("secrets/server-signing-key.bin");
-        let key = std::fs::read(&path).unwrap_or_default();
+        let key = match std::fs::read(&path) {
+            Ok(key) => key,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+            Err(error) => {
+                return Err(CommandError::UnreadKey(path.display().to_string(), error));
+            }
+        };
         if key.is_empty() {
             return Err(CommandError::NoKey(path.display().to_string()));
         }

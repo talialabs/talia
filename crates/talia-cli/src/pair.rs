@@ -1,8 +1,9 @@
 //! `talia pair` (upstream's `cli/pair.ts`, without Tailscale Serve): a new
 //! pairing code for the running server, as a QR code and an address.
 //!
-//! **What gives access**: the code in what it prints, which is the only place
-//! it goes. It is made only once a server answers for this data.
+//! **What gives access**: the code in what it prints. It also lies in clear in
+//! the server's database until it is used or too old, as upstream's does. It is
+//! made only once a server answers for this data.
 
 use std::time::Duration;
 
@@ -36,6 +37,11 @@ async fn describe(around: &Around, origin: &str) -> Option<Descriptor> {
     serde_json::from_slice(&said).ok()
 }
 
+fn every_address(host: &str) -> bool {
+    let unspecified = |address: std::net::IpAddr| address.is_unspecified();
+    host.is_empty() || host.parse().is_ok_and(unspecified)
+}
+
 fn loopback(address: &str) -> bool {
     let Ok(url) = url::Url::parse(address) else {
         return false;
@@ -63,7 +69,10 @@ pub(crate) async fn run(line: &Line, around: &Around) -> Result<(), Failure> {
             record.display()
         ))
     };
-    let running = server::running(&base_dir).ok_or_else(none)?;
+    // Without a port the address below would be one nothing listens on.
+    let running = server::running(&base_dir)
+        .filter(|running| running.port != 0)
+        .ok_or_else(none)?;
     let server = describe(around, &running.origin).await.ok_or_else(none)?;
     // Each protocol keeps sign-in in a database of its own.
     let protocol = server.orchestration_protocol_version.unwrap_or(1);
@@ -81,10 +90,17 @@ pub(crate) async fn run(line: &Line, around: &Around) -> Result<(), Failure> {
         running.private_network_only,
     );
     let note = if loopback(&address) {
-        Some(
+        // A server that listens everywhere found no address; one with a `--host`
+        // of its own has that instead of `--lan`.
+        let everywhere =
+            running.private_network_only || running.host.as_deref().is_some_and(every_address);
+        Some(if everywhere {
+            "No address for other devices was found, so this URL is only reachable from this \
+             machine."
+        } else {
             "This URL is only reachable from this machine. To reach it from your other devices, \
-             restart the server with --lan.",
-        )
+             restart the server with --lan and without --host."
+        })
     } else if running.private_network_only {
         Some("This URL works only from this machine's local network.")
     } else {

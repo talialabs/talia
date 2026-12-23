@@ -87,6 +87,7 @@ serde = { version = "1.0.229", features = ["derive"] }
 # upstream wrote it in, on the wire and in the database.
 serde_json = { version = "1.0.157", features = ["preserve_order", "float_roundtrip"] }
 sha2 = "0.11.3"
+socket2 = "0.6.7"
 subtle = "2.6.1"
 # The resource monitor on machines without /proc, as upstream's sidecar samples.
 sysinfo = { version = "0.39.3", default-features = false, features = ["system"] }

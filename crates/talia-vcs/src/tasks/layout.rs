@@ -214,6 +214,7 @@ impl Services {
             .kill_on_drop(true);
         let mut child = shell.spawn().map_err(|error| failed(error.to_string()))?;
         let group = child.id();
+        talia_prims::descriptors::give_back(group);
         let stderr = child.stderr.take();
         let run = async {
             let mut tail = Vec::new();

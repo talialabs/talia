@@ -22,4 +22,5 @@ mod support;
 mod threads;
 mod tools;
 mod watch;
+mod widgets;
 mod wire;

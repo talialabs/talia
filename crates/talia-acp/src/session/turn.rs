@@ -2,13 +2,14 @@
 //! records made of it.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use indexmap::IndexMap;
 use serde_json::{Value, json};
 use talia_contracts::OrchestrationV2TurnItemStatus as ItemStatus;
 use talia_model::*;
 use talia_provider::failure::{FailurePlace, retry_item};
-use talia_provider::{AdapterEvent, StartTurn};
+use talia_provider::{AdapterEvent, McpSessions, StartTurn};
 use tokio_util::sync::CancellationToken;
 
 use super::background::Held;
@@ -84,6 +85,8 @@ pub(crate) struct Turn {
     subagent_calls: HashSet<String>,
     /// How the agent says that a call was cancelled.
     pub cancel_check: Option<CancelCheck>,
+    /// Where `html_render` left what it showed.
+    pub pages: Option<Arc<McpSessions>>,
     /// The calls it said so of while the turn was being stopped.
     stopped_calls: HashSet<String>,
     tool_started: HashMap<String, Timestamp>,
@@ -195,6 +198,7 @@ impl Turn {
             subagents_outlive: false,
             subagent_calls: HashSet::new(),
             cancel_check: None,
+            pages: None,
             stopped_calls: HashSet::new(),
             tool_started: HashMap::new(),
             skipped: HashMap::new(),
@@ -314,7 +318,9 @@ impl Turn {
         let fields = if call.id.starts_with("acp-compaction:") {
             self.compaction_fields(emit, &call, status, usage)
         } else if let Some(identity) = mcp_identity(&call) {
-            item::mcp_fields(&call, &identity)
+            let mut fields = item::mcp_fields(&call, &identity);
+            self.keep_page(&mut fields, &call, previous.as_ref(), status);
+            fields
         } else {
             let cwd = self.input.runtime_policy.cwd.clone().unwrap_or_default();
             item::fields(&call, status, |path| {

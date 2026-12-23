@@ -11,9 +11,9 @@ use talia_claude::prompt::{text_with_attachments, trim_message_text};
 use talia_contracts::OrchestrationV2ProviderFailureClass as FailureClass;
 use talia_model::*;
 use talia_provider::{
-    AdapterError, EnsureThread, ForkThread, InterruptTurn, RequestResponse, ResumeThread,
-    RollbackTarget, RollbackThread, SessionFeatures, SessionRuntime, StartTurn, SteerTurn,
-    ThreadSnapshot, TurnMessage,
+    AdapterError, EnsureThread, ForkThread, InterruptTurn, PreparedCompaction, RequestResponse,
+    ResumeThread, RollbackTarget, RollbackThread, SessionFeatures, SessionRuntime, StartTurn,
+    SteerTurn, ThreadSnapshot, TurnMessage,
 };
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
@@ -108,6 +108,8 @@ pub(super) async fn close(shared: &Shared) {
         let threads = threads.filter(|(_, thread)| thread.child.is_none());
         threads.map(|(native, _)| native.clone()).collect()
     };
+    // While the server still answers: the copies are its sessions.
+    shared.close_copies().await;
     let clock = &*shared.instance.host.env.clock;
     // A server that stays has to stop working for this session.
     if shared.external {
@@ -418,6 +420,11 @@ impl Shared {
         };
         self.apply_permissions(&native, &input.runtime_policy)
             .await?;
+        if self.compacts_beside() {
+            // Read here, so that the scheduler's `compaction_threshold` needs
+            // no request.
+            tokio::join!(self.catalog_model(&model), self.read_compaction_config());
+        }
         let compaction = !continuation
             && talia_prims::js::trim(&input.message.text) == "/compact"
             && input.message.attachments.is_empty();
@@ -471,6 +478,7 @@ impl Shared {
             if thread.turn.is_some() {
                 return Err(busy());
             }
+            thread.compaction_model = Some(model.clone());
             let generation = thread.next_generation;
             thread.next_generation += 1;
             // What OpenCode did by itself since the last turn is this one's now.
@@ -1067,6 +1075,35 @@ impl SessionRuntime for Session {
     async fn compact_thread(&self, mut input: StartTurn) -> Result<(), AdapterError> {
         input.message.text = "/compact".to_owned();
         self.start_turn(input).await
+    }
+
+    fn prepares_compaction(&self) -> bool {
+        true
+    }
+
+    async fn compaction_threshold(&self, native_thread_id: &str) -> Option<u64> {
+        self.shared.compaction_threshold_of(native_thread_id)
+    }
+
+    async fn prepare_compaction(
+        &self,
+        thread: &ProviderThread,
+        selection: &ModelSelection,
+    ) -> Result<Option<PreparedCompaction>, AdapterError> {
+        self.shared.prepare_copy(thread, selection).await
+    }
+
+    async fn apply_prepared_compaction(
+        &self,
+        thread: &ProviderThread,
+        prepared: &PreparedCompaction,
+        selection: &ModelSelection,
+    ) -> Result<Option<ProviderThread>, AdapterError> {
+        self.shared.apply_copy(thread, prepared, selection).await
+    }
+
+    async fn discard_prepared_compaction(&self, prepared: &PreparedCompaction) {
+        self.shared.discard_copy(prepared, true).await;
     }
 
     async fn steer_turn(&self, input: SteerTurn) -> Result<(), AdapterError> {

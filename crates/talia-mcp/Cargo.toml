@@ -40,12 +40,14 @@ talia-prims = { path = "../talia-prims" }
 talia-provider = { path = "../talia-provider" }
 talia-rules = { path = "../talia-rules" }
 talia-run-output = { path = "../talia-run-output" }
+talia-schema = { path = "../talia-schema" }
 talia-settlement = { path = "../talia-settlement" }
 talia-settings = { path = "../talia-settings" }
 talia-shell = { path = "../talia-shell" }
 talia-store = { path = "../talia-store" }
 talia-timeline = { path = "../talia-timeline" }
 talia-web = { path = "../talia-web" }
+talia-widgets = { path = "../talia-widgets" }
 thiserror.workspace = true
 tokio.workspace = true
 tower-service.workspace = true

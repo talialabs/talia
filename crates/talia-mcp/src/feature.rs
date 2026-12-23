@@ -8,8 +8,8 @@ use axum::http::Method;
 use axum::routing::any;
 use futures_util::StreamExt;
 use talia_app::{
-    ConfigParts, EnvironmentCapabilities, Feature, FixedConfig, Phase, Registry, RpcRequest,
-    ServerOptions, Want,
+    ConfigParts, EnvironmentCapabilities, Feature, FixedConfig, Phase, Refusals, Registry,
+    RpcRequest, ServerOptions, Want,
 };
 use talia_auth::LinkSessions;
 use talia_kernel::{
@@ -176,6 +176,7 @@ fn register_relay(app: &mut Registry, gateway: Arc<Gateway>, credentials: Arc<Cr
         settings: app.wants::<dyn SettingsReader>(),
         sign_ins: app.wants::<dyn McpSignIns>(),
         outbound: Outbound::default(),
+        refusals: Refusals::new("The gateway refused requests without a credential."),
     });
     // Any method: the gateway refuses the ones it does not have itself.
     for path in ["/mcp/up/", "/mcp/up/{*name}"] {

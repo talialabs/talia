@@ -97,7 +97,8 @@ fn card(look: &Look, main: &Main, now: Millis) -> El {
                         .as_ref()
                         .map(|changes| changed(look, changes)),
                 )
-                .children(actions::rows(look, main)),
+                .children(actions::rows(look, main))
+                .children(crate::issues_view::card(look, main)),
         )
         .children(limits::section(look, main, now))
         .children(context.map(|context| filled(look, context)))

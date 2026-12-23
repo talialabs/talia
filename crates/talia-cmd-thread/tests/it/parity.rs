@@ -209,6 +209,7 @@ async fn decide(name: &str, answer: &Value, busy: bool) -> Decided {
             adapters: Want::ready(adapters()),
         })),
         sessions: Want::ready(Arc::new(sessions)),
+        compactions: Want::absent(),
     };
     // Only the server sends these.
     let internal = [

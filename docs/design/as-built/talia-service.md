@@ -1,6 +1,6 @@
 # talia-service
 
-`talia service install | status | restart | stop | uninstall`: the server as a systemd service of the
+`talia service install | status | restart | stop | uninstall | update`: the server as a systemd service of the
 user. Upstream: `cli/service.ts`, `cloud/bootService.ts`. How a person uses it: `docs/running.md`,
 "As a service".
 
@@ -18,6 +18,12 @@ user. Upstream: `cli/service.ts`, `cloud/bootService.ts`. How a person uses it: 
   service. The choice is `--lan` in the unit, and `up` installs again with that alone changed. `status
   --json` has upstream's keys, with `connect: null` as in its builds without T3 Connect. While a server
   runs, its own record says who can reach it, not the unit; a server started by hand is named.
+- `update.rs`: `talia service update <package>`. It runs `scripts/install`, which is compiled into the
+  program (it needs python3), restarts, and waits up to half an hour for the record. When the new version
+  fails, the service is stopped, `scripts/install` points the link at the version that ran before, and that
+  one starts. When that fails too, the new one stays the installed one: it may have changed the database,
+  and then only it can go on. The database is never put back by itself. Going back is the same command
+  with the older version's folder. Refused inside talia, whose end would leave nobody to go back.
 - In `talia-server`: `options.rs` reads the options of `install` with the server's own parser and
   without the shell's variables; `service.rs` says what the process is; `--service` is how the unit
   starts the server.
@@ -73,8 +79,10 @@ unit is there, because it would be down after its next restart.
 
 In the order in which a person would miss it:
 
-1. An update from the web app, with the way back when the new version does not start (`service update`,
-   `serviceLauncher.ts`, `serverInstallation`). talia has no releases yet.
+1. An update from the web app (`serviceLauncher.ts`, `serverInstallation`), and one that fetches the new
+   version: talia has no releases yet, so `service update` wants the folder of a package. It does not ask
+   the new version beforehand whether it can read the database (`servicePreflight.ts`): it finds out by
+   starting it, which costs some seconds.
 2. macOS (launchd). There, `talia service` says that it needs systemd. Not begun, because nothing of it
    could be tried: launchd has no word for "do not start again" (exit 78) and starts a failing server for
    ever, a restart from inside the service is two steps of which the first ends the asker, and on macOS

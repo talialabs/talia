@@ -12,7 +12,9 @@ It needs `ServerOptions`, `Env` and `Environment` (from `talia-web`).
 are only told. `ConfigFeature::private_network_only` is for `--lan`: a cloud
 machine then offers only its tailnet address. A stream sends the SSH targets
 after the first snapshot when they are not known yet. A direct connection is
-told files may be 2 GiB (`ClientSession::direct_route`).
+told files may be 2 GiB (`ClientSession::direct_route`). The address another
+part publishes the server under (`ServedAddress`) is appended to
+`directEndpoints`, and a stream sends the list again when it changes.
 
 ## For other features
 
@@ -29,8 +31,6 @@ told files may be 2 GiB (`ClientSession::direct_route`).
 - `snapshotUnchanged` and `modelCapabilityProfiles`: a full snapshot is always
   valid. A part compacts its own fields through `ConfigPart::compactor` (the
   sparse settings and the overrides-only keybindings, by `talia-settings`).
-- The `tailscale serve` address among the direct endpoints (the option is not
-  built).
 - Environment themes, usage limits and host pressure events.
 - `lastEventLoopStall`, and the `legacyThreadMigration` lifecycle event.
 

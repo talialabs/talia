@@ -7,7 +7,9 @@ use std::sync::{Arc, OnceLock};
 
 use serde_json::Value;
 use talia_app::{Feature, Need, Phase, Registry, ServerOptions, Want};
-use talia_kernel::{Cause, DriverFactory, DriverList, Env, ProviderStatus, TextGenerator};
+use talia_kernel::{
+    Cause, DriverFactory, DriverList, Env, ProviderStatus, SettingsReader, TextGenerator,
+};
 use talia_model::ProviderInstanceId;
 use talia_provider::{Continuations, McpSessions, ProviderAdapter};
 
@@ -28,6 +30,7 @@ impl Feature for OpenCodeFeature {
             options: app.needs::<ServerOptions>(),
             mcp: app.wants::<McpSessions>(),
             continuations: app.wants::<Continuations>(),
+            settings: app.wants::<dyn SettingsReader>(),
             factory: OnceLock::new(),
         });
         app.slot::<DriverList>().0.push(driver.clone());
@@ -57,6 +60,7 @@ struct Driver {
     options: Need<ServerOptions>,
     mcp: Want<McpSessions>,
     continuations: Want<Continuations>,
+    settings: Want<dyn SettingsReader>,
     factory: OnceLock<Arc<OpenCodeFactory>>,
 }
 
@@ -64,6 +68,7 @@ impl Driver {
     fn factory(&self) -> &Arc<OpenCodeFactory> {
         self.factory.get_or_init(|| {
             let options = self.options.get();
+            let settings = self.settings.clone();
             Arc::new(OpenCodeFactory::new(Host {
                 env: (**self.env.get()).clone(),
                 process_env: std::env::vars_os().collect(),
@@ -73,6 +78,11 @@ impl Driver {
                 attachments_dir: options.state_dir.join("attachments"),
                 mcp: self.mcp.get().cloned().unwrap_or_default(),
                 continuations: self.continuations.get().cloned().unwrap_or_default(),
+                background_compaction: Arc::new(move || {
+                    let settings = settings.get();
+                    settings
+                        .is_some_and(|settings| settings.current().background_compaction_enabled)
+                }),
             }))
         })
     }

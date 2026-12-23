@@ -240,7 +240,13 @@ impl Web {
         if read && raw.starts_with(assets::ROUTE) {
             let suffix = pathname.get(assets::ROUTE.len()..).unwrap_or_default();
             let escape = url.query_pairs().any(|(name, _)| name == "t3-fullscreen");
-            return serve::serve(self, suffix, escape, &parts.method, &parts.headers).await;
+            let reply = serve::serve(self, suffix, escape, &parts.method, &parts.headers).await;
+            // The address was signed for somebody who may see it. A video that
+            // is paused is not read on.
+            if reply.status.is_success() || reply.status == StatusCode::NOT_MODIFIED {
+                BodyDeadline::vouch_for(&parts.extensions);
+            }
+            return reply;
         }
         if parts.method == Method::POST && raw.starts_with(upload::ROUTE) {
             let token = pathname.get(upload::ROUTE.len()..).unwrap_or_default();

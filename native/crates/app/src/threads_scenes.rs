@@ -6,6 +6,7 @@ use rune::PointerPress;
 use serde_json::{Value, json};
 use talia_native_client::shell::ThreadState;
 use talia_native_client::thread::Kind;
+use talia_native_client::threads::actions::RowAction;
 use talia_native_client::{Action, Event, News};
 
 use crate::app::{App, Main, Server};
@@ -21,6 +22,13 @@ pub(crate) fn row_menu(app: &mut App, dark: bool) {
     }
     main.view.shell = Arc::new(shell);
     main.open_row_menu("t3", PointerPress { x: 120.0, y: 290.0 });
+}
+
+/// The question before a thread is deleted.
+pub(crate) fn delete(app: &mut App, dark: bool) {
+    tools(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    main.row_action("t3", RowAction::Delete);
 }
 
 /// A new worktree on its way: the first message, and how far the folder is.

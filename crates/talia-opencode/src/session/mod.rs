@@ -6,6 +6,7 @@
 //! does so outside the lock.
 
 mod children;
+mod compaction;
 mod events;
 mod history;
 mod open;
@@ -137,6 +138,8 @@ pub(crate) struct CatalogModel {
     pub variants: HashSet<String>,
     /// The tokens a request may hold.
     pub window: Option<f64>,
+    /// What a background compaction works out its threshold from.
+    pub limit: Option<compaction::Limit>,
 }
 
 /// Whether OpenCode has taken a prompt, so that the session going idle can end
@@ -373,6 +376,8 @@ pub(crate) struct NativeThread {
     pub child: Option<subagents::ChildThread>,
     /// How its latest turn ended.
     pub last_status: Option<&'static str>,
+    /// The model of its latest turn, whose compaction point is asked for.
+    pub compaction_model: Option<String>,
 }
 
 impl NativeThread {
@@ -392,6 +397,7 @@ impl NativeThread {
             wake: None,
             child,
             last_status: None,
+            compaction_model: None,
         }
     }
 }
@@ -411,6 +417,9 @@ pub(crate) struct State {
     pub closing: bool,
     pub connected: bool,
     pub catalog: HashMap<String, Option<CatalogModel>>,
+    /// Whether a running turn reports its usage after each step, for a
+    /// background compaction to start from. The switch as it last stood.
+    pub reports_usage: bool,
     /// The commands that wait for their message to show up.
     pub receipts: HashMap<String, watch::Sender<bool>>,
     /// The sessions of subagents, and the `task` calls whose subagent has its
@@ -451,6 +460,7 @@ impl State {
             closing: false,
             connected: false,
             catalog: Default::default(),
+            reports_usage: false,
             receipts: Default::default(),
             children: Default::default(),
             named: Default::default(),
@@ -542,6 +552,8 @@ pub(crate) struct Shared {
     /// The reader has to look at the time again.
     pub changed: Notify,
     pub ended: CancellationToken,
+    /// The compacted copies made beside this session.
+    pub copies: compaction::Copies,
 }
 
 impl Shared {
@@ -649,6 +661,13 @@ pub(crate) async fn read_catalog_model(
             window: model["limit"]["input"]
                 .as_f64()
                 .or_else(|| model["limit"]["context"].as_f64()),
+            limit: model["limit"]["context"]
+                .as_f64()
+                .map(|context| compaction::Limit {
+                    context,
+                    input: model["limit"]["input"].as_f64(),
+                    output: model["limit"]["output"].as_f64().unwrap_or(0.0),
+                }),
         }
     }))
 }

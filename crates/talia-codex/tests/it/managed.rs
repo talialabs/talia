@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use talia_codex::Host;
 use talia_codex::managed::{Account, Login, Logins, Managed, Program, Programs};
 use talia_codex_client::{Command, Error};
-use talia_kernel::{DriverFactory, SignInPass, TextGenerator, TextQuestion};
+use talia_kernel::{DriverFactory, RunningProgram, SignInPass, TextGenerator, TextQuestion};
 use talia_model::{ModelSelection, ProviderInstanceId, ProviderThread};
 use talia_provider::{
     McpSession, McpSessions, McpTools, OpenSession, Secret, StartTurn, TurnMessage,
@@ -31,8 +31,8 @@ struct Server {
     catalog: Option<Value>,
     /// Instead of `/opt/codex`.
     path: Option<PathBuf>,
-    /// The release that is offered.
-    latest: Option<String>,
+    /// The server installed the program.
+    downloaded: bool,
     /// How often somebody has the program now.
     held: Arc<()>,
     pass: SignInPass,
@@ -45,10 +45,8 @@ impl Programs for Server {
             path: self.path.clone().unwrap_or_else(|| "/opt/codex".into()),
             version: self.version.clone()?,
             held: Arc::clone(&self.held) as _,
+            downloaded: self.downloaded,
         })
-    }
-    fn offered(&self, _: &Program) -> Option<String> {
-        self.latest.clone()
     }
 }
 
@@ -146,34 +144,37 @@ async fn the_page_reads_what_upstream_says() {
     }
 }
 
-/// Versions are compared by their numbers, and no button is offered that the
-/// server cannot serve yet.
+/// What the list of providers offers an update of: the Codex that the server
+/// installed, not one of the person's own. The check itself says nothing of
+/// newer releases.
 #[tokio::test]
-async fn a_newer_release_is_said_to_be_out() {
-    let said = "Version 0.170.0 is out. Use Update Codex in this provider's settings.";
-    for (latest, status, message) in [
-        (Some("0.170.0"), "behind_latest", json!(said)),
-        (Some("0.166.0"), "current", Value::Null),
-        (Some("0.99.0"), "current", Value::Null),
-        (None, "unknown", Value::Null),
+async fn the_check_names_the_program_it_ran() {
+    for (version, downloaded) in [
+        (Some("0.166.0"), true),
+        (Some("0.166.0"), false),
+        (None, true),
     ] {
         let home = tempfile::tempdir().unwrap();
         let server = Server {
-            version: Some("0.166.0".to_owned()),
-            latest: latest.map(str::to_owned),
+            version: version.map(str::to_owned),
+            downloaded,
             ..Server::default()
         };
         let (factory, _) = factory_with(home.path(), 0, |host| {
             cannot_start(host, server);
         });
         let config = json!({"enabled": true, "config": {"setupMode": "managed"}});
-        let status_of = factory.status(&from(json!("codex-work")), &config);
-        let snapshot = status_of.unwrap().unwrap().check(0).await;
-        let advisory = &snapshot["versionAdvisory"];
-        assert_eq!(advisory["status"], status, "{latest:?}");
-        assert_eq!(advisory["latestVersion"], json!(latest), "{latest:?}");
-        assert_eq!(advisory["message"], message, "{latest:?}");
-        assert_eq!(advisory["canUpdate"], false, "{latest:?}");
+        let status = factory.status(&from(json!("codex-work")), &config);
+        let status = status.unwrap().unwrap();
+        assert_eq!(status.program(), None);
+        let snapshot = status.check(0).await;
+        assert_eq!(snapshot["versionAdvisory"]["status"], "unknown");
+        assert_eq!(snapshot["versionAdvisory"]["canUpdate"], false);
+        let expected = version.map(|_| RunningProgram {
+            path: "/opt/codex".into(),
+            downloaded,
+        });
+        assert_eq!(status.program(), expected, "{version:?} {downloaded}");
     }
 }
 

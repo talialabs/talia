@@ -651,6 +651,7 @@ impl Shared {
             let mut turn = Turn::new(input.clone(), id.clone(), native.clone(), now, boundary);
             turn.subagents_outlive = self.adapter.flavor.subagents_outlive_turns();
             turn.cancel_check = self.adapter.flavor.cancel_check();
+            turn.pages = Some(Arc::clone(&self.adapter.host.mcp));
             turn.outgoing = prompt
                 .as_ref()
                 .map(|prompt| Value::Array(prompt.blocks.clone()));

@@ -21,7 +21,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use serde_json::{Value, json};
 use talia_app::{EnvironmentCapabilities, Feature, Need, Registry, RpcError, RpcRequest};
 use talia_contracts_rpc::ClientActivityReportInput;
-use talia_kernel::{AgentServers, Env, ModelApis, SettingsReader};
+use talia_kernel::{AgentServers, BackgroundWork, Env, ModelApis, SettingsReader};
 
 use activity::{Leases, Policy};
 use generators::{Generators, Writing};
@@ -209,6 +209,7 @@ impl Feature for TelemetryFeature {
             env: env.clone(),
             settings: settings.clone(),
         };
+        app.provides::<dyn BackgroundWork>(Arc::new(policy.clone()));
         let sampler: Box<dyn Sampler> = match machine.linux {
             true => Box::new(ProcSampler {
                 proc: machine.proc.clone(),

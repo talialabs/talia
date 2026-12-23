@@ -48,6 +48,7 @@ The steps. After each one, the orchestrator's own reactions (a queued run that s
 | `{ events: [event, …] }` | domain events as they are on the wire, stored directly; `id` and `occurredAt` may be left out. For states that are hard to reach |
 | `{ run: [threadId, runId, changes] }`, `{ task: [threadId, taskId, changes] }` | the run or the delegated task is stored again with these fields changed. With `unheard: true` beside these or `events`, the orchestrator does not react: the server stopped before it could |
 | `{ sql: text }` | for what nothing else reaches |
+| `{ holdCompaction: threadId }` | a background compaction of the thread's session is being made |
 
 A finished run: `dispatch` a message, `work`, `emit` `turnRunning`, `emit` `turnCompleted`, `work`.
 

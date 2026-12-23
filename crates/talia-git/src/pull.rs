@@ -1,6 +1,7 @@
 //! `git pull --ff-only` of the checked-out branch (`pullCurrentBranch`).
 
 use std::path::Path;
+use std::time::Duration;
 
 use talia_contracts_rpc::{GitRefName, VcsPullResult, VcsPullResultStatus};
 
@@ -12,11 +13,33 @@ use crate::worktrees::{fetch_failure_detail, is_ref_lock_failure};
 
 const OPERATION: &str = "GitVcsDriver.pullCurrentBranch";
 const PULL: &str = "GitVcsDriver.pullCurrentBranch.pull";
+/// How long a fast-forward nobody asked for may take, hooks and filters too.
+const UNASKED_MERGE: Duration = Duration::from_secs(5 * 60);
 
 impl GitDriver {
     async fn head_commit(&self, cwd: &Path, operation: &'static str) -> Result<String> {
         let exec = Exec::new(operation, cwd, ["rev-parse", "HEAD"]).allow_failure();
         Ok(talia_prims::js::trim(&self.stdout(exec).await?).to_owned())
+    }
+
+    /// Fast-forwards the checked-out branch to what was last fetched of its
+    /// upstream, for a pull nobody asked for. Unlike `git pull` it asks no
+    /// remote, puts no changes aside and overwrites no ignored file.
+    pub async fn fast_forward_to_upstream(&self, cwd: &Path) -> Result<()> {
+        let args = [
+            "merge",
+            "--ff-only",
+            "--no-autostash",
+            "--no-overwrite-ignore",
+            "@{upstream}",
+        ];
+        let exec = Exec::new("GitDriver.fastForwardToUpstream", cwd, args)
+            .stable()
+            .truncate()
+            .timeout(UNASKED_MERGE);
+        let merged = self.run_git(exec).await;
+        self.invalidate_refs(cwd).await;
+        merged.map(drop)
     }
 
     async fn run_pull(&self, cwd: &Path, args: &[&str]) -> Result<Ran> {

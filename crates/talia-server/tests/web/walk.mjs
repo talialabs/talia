@@ -217,6 +217,8 @@ try {
   sandbox = made ? importedSandbox(root) : createSandbox(root, "web", antigravity);
   // For the preview's browser: test machines forbid its sandbox.
   sandbox.env.T3CODE_SERVER_BROWSER_SANDBOX = "0";
+  // Agents have the tools that write widgets for the phone's Home Screen.
+  sandbox.env.T3CODE_FEATURE_FLAGS = "home_widgets";
   if (real) forgetClaude = useRealClaude(sandbox);
   const port = await freePort();
   server = await startServer({ command, upstream, sandbox, port });

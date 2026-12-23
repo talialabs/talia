@@ -1,0 +1,358 @@
+//! A thread's pull request: its row in the card and its page in the panel.
+
+use rune::{El, ScrollSpec, Tx, col, el, icon, row, text};
+use rune_kit::{Button, ButtonVariant, Markdown, Spinner};
+use talia_native_client::commits::pulls::{self, Check, Detail, PullRef, Said};
+
+use crate::app::commits::pulls::Page;
+use crate::app::{App, Main};
+use crate::icons;
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+
+/// The colour a pull request's state is drawn in.
+fn colour(look: &Look, state: Option<&str>) -> rune::Color {
+    match state {
+        Some("open") => look.done,
+        Some("merged") => look.working,
+        Some("closed") => look.failed,
+        _ => look.muted,
+    }
+}
+
+/// `#12: Title`, which opens the page.
+pub fn card_row(look: &Look, pull: &PullRef) -> El {
+    let label = pull.label();
+    row()
+        .key("thread-pull")
+        .role("button")
+        .focusable(true)
+        .label(label.clone())
+        .h(28.0)
+        .px(8.0)
+        .gap(8.0)
+        .radius(7.0)
+        .items_center()
+        .hover_fill(look.hover)
+        .child(icon(&icons::PULL_REQUEST, 14.0).color(colour(look, pull.state.as_deref())))
+        .child(
+            text(label)
+                .font(SMALL)
+                .color(look.text)
+                .grow(1.0)
+                .min_w(0.0)
+                .truncate(),
+        )
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.open_pull();
+            }
+        })
+}
+
+fn button(look: &Look, key: &str, words: &str, variant: ButtonVariant, run: fn(&mut Main)) -> El {
+    Button::new(words)
+        .variant(variant)
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                run(main);
+            }
+        })
+        .build(&look.kit)
+        .key(key.to_owned())
+}
+
+fn markdown(look: &Look, key: String, words: &str) -> El {
+    Markdown::new(words)
+        .key(key)
+        .style(look.markdown.clone())
+        .selectable(true)
+        .on_link_tx(|app: &mut App, url: &str, tx: &mut Tx| {
+            let page = url.starts_with("http://") || url.starts_with("https://");
+            if !(page && tx.open_url(url).is_ok())
+                && let Some(main) = app.main_mut()
+            {
+                main.notice = Some(format!("This link cannot be opened here: {url}"));
+            }
+        })
+        .wrap_code(true)
+        .build(&look.kit)
+        .selection_group(false)
+}
+
+fn card(look: &Look) -> El {
+    col()
+        .w_full()
+        .radius(12.0)
+        .border(1.0, look.line)
+        .px(14.0)
+        .py(10.0)
+        .gap(6.0)
+}
+
+fn heading(look: &Look, words: &str) -> El {
+    text(words.to_owned()).font(SMALL_MEDIUM).color(look.title)
+}
+
+fn quiet(look: &Look, words: String) -> El {
+    text(words).font(TINY).color(look.muted).wrap()
+}
+
+fn waiting(look: &Look, words: &str) -> El {
+    row()
+        .gap(8.0)
+        .items_center()
+        .child(Spinner::new().size(14.0).color(look.muted).build(&look.kit))
+        .child(text(words.to_owned()).font(SMALL).color(look.muted))
+}
+
+/// The page of the tab that is shown.
+pub fn view(look: &Look, main: &Main) -> El {
+    let body = match main.pull_page() {
+        Some(
+            page @ Page {
+                detail: Some(detail),
+                ..
+            },
+        ) => loaded(look, page, detail),
+        Some(Page {
+            error: Some(error), ..
+        }) => col()
+            .gap(10.0)
+            .items_start()
+            .child(
+                text(error.clone())
+                    .font(SMALL)
+                    .color(look.failed)
+                    .wrap()
+                    .role("alert"),
+            )
+            .child(button(
+                look,
+                "pull-retry",
+                "Retry",
+                ButtonVariant::Neutral,
+                Main::refresh_pull,
+            )),
+        _ => waiting(look, "Loading pull request…"),
+    };
+    col()
+        .key("pull-page")
+        .grow(1.0)
+        .min_h(0.0)
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        })
+        .child(col().w_full().px(20.0).py(16.0).child(body))
+}
+
+fn loaded(look: &Look, page: &Page, detail: &Detail) -> El {
+    let author = detail
+        .author
+        .as_ref()
+        .map_or("ghost", |author| author.login.as_str());
+    let files = if detail.changed_files == 1 {
+        "1 file".to_owned()
+    } else {
+        format!("{} files", detail.changed_files)
+    };
+    let url = detail.url.clone();
+    let head = col()
+        .gap(8.0)
+        .child(
+            row()
+                .gap(8.0)
+                .items_center()
+                .child(
+                    icon(&icons::PULL_REQUEST, 14.0)
+                        .color(colour(look, Some(detail.state.as_str()))),
+                )
+                .child(
+                    text(detail.state_words())
+                        .font(TINY_MEDIUM)
+                        .color(colour(look, Some(detail.state.as_str()))),
+                )
+                .child(el().grow(1.0))
+                .child(button(
+                    look,
+                    "pull-refresh",
+                    "Refresh",
+                    ButtonVariant::Ghost,
+                    Main::refresh_pull,
+                ))
+                .child(
+                    Button::new("Open in browser")
+                        .variant(ButtonVariant::Ghost)
+                        .on_press(move |app: &mut App, tx: &mut Tx| {
+                            if tx.open_url(&url).is_err()
+                                && let Some(main) = app.main_mut()
+                            {
+                                main.notice = Some(format!("This link cannot be opened: {url}"));
+                            }
+                        })
+                        .build(&look.kit)
+                        .key("pull-browser"),
+                ),
+        )
+        .child(
+            text(detail.title.clone())
+                .font(TITLE)
+                .color(look.title)
+                .wrap(),
+        )
+        .child(quiet(
+            look,
+            format!("{author} · {} → {}", detail.head_branch, detail.base_branch),
+        ))
+        .child(quiet(
+            look,
+            format!("+{} −{} · {files}", detail.additions, detail.deletions),
+        ));
+
+    let description =
+        card(look)
+            .child(heading(look, "Description"))
+            .child(if detail.body.trim().is_empty() {
+                quiet(look, "No description provided.".to_owned())
+            } else {
+                markdown(look, "pull-body".to_owned(), &detail.body)
+            });
+
+    // A read that failed leaves what was read before, which may no longer be so.
+    let error = page.error.clone().map(|error| {
+        text(error)
+            .font(SMALL)
+            .color(look.failed)
+            .wrap()
+            .role("alert")
+    });
+
+    col()
+        .w_full()
+        .gap(14.0)
+        .children(error)
+        .child(head)
+        .child(merging(look, detail))
+        .child(checks(look, &detail.checks))
+        .child(description)
+        .child(conversation(look, page))
+}
+
+/// Where merging stands.
+fn merging(look: &Look, detail: &Detail) -> El {
+    let finished = match detail.state.as_str() {
+        "merged" => Some(format!("Merged into {}", detail.base_branch)),
+        "closed" => Some("Closed without merging".to_owned()),
+        _ => None,
+    };
+    if let Some(words) = finished {
+        return card(look).child(heading(look, &words));
+    }
+    let conflicting = detail.mergeability == "conflicting";
+    let card = card(look).child(
+        text(detail.conflicts_words())
+            .font(SMALL_MEDIUM)
+            .color(if conflicting { look.failed } else { look.title }),
+    );
+    card.children(detail.waiting_words().map(|words| heading(look, &words)))
+}
+
+fn checks(look: &Look, checks: &[Check]) -> El {
+    let lines = checks.iter().enumerate().map(|(index, check)| {
+        let (sign, color, state) = match check.status.as_str() {
+            "success" => (&icons::CHECK, look.done, "passed"),
+            "failure" | "cancelled" => (&icons::CLOSE, look.failed, "failed"),
+            "pending" => (&icons::TIMER, look.waiting, "running"),
+            "action-required" => (&icons::TIMER, look.waiting, "awaiting action"),
+            _ => (&icons::CHECK, look.muted, "skipped"),
+        };
+        let link = check.url.clone();
+        let line = row()
+            .key(format!("check:{index}"))
+            .label(format!("{}, {state}", check.name))
+            .h(26.0)
+            .gap(8.0)
+            .items_center()
+            .child(icon(sign, 12.0).color(color))
+            .child(
+                text(check.name.clone())
+                    .font(SMALL)
+                    .color(look.text)
+                    .truncate(),
+            )
+            .child(
+                text(check.description.clone().unwrap_or_default())
+                    .font(TINY)
+                    .color(look.muted)
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .truncate(),
+            );
+        match link {
+            Some(url) if url.starts_with("https://") || url.starts_with("http://") => line
+                .role("link")
+                .focusable(true)
+                .hover_fill(look.hover)
+                .on_press(move |app: &mut App, tx: &mut Tx| {
+                    if tx.open_url(&url).is_err()
+                        && let Some(main) = app.main_mut()
+                    {
+                        main.notice = Some(format!("This link cannot be opened: {url}"));
+                    }
+                }),
+            _ => line,
+        }
+    });
+    card(look)
+        .key("pull-checks")
+        .child(heading(look, &pulls::checks_words(checks)))
+        .children((!checks.is_empty()).then(|| col().children(lines)))
+}
+
+fn conversation(look: &Look, page: &Page) -> El {
+    let title = heading(look, "Conversation");
+    let body = match (&page.said, &page.said_error) {
+        (_, Some(error)) => col().child(quiet(look, error.clone()).color(look.failed)),
+        (None, None) => col().child(waiting(look, "Loading comments…")),
+        (Some(said), None) if said.is_empty() => {
+            col().child(quiet(look, "No comments yet.".to_owned()))
+        }
+        (Some(said), None) => col().gap(10.0).children(
+            said.iter()
+                .enumerate()
+                .map(|(index, said)| comment(look, index, said)),
+        ),
+    };
+    card(look).key("pull-conversation").child(title).child(body)
+}
+
+fn comment(look: &Look, index: usize, said: &Said) -> El {
+    let did = match said.review.as_deref().map(str::to_lowercase).as_deref() {
+        Some("approved") => " approved",
+        Some("changes_requested" | "changes-requested") => " requested changes",
+        _ => "",
+    };
+    let day = said.at.split('T').next().unwrap_or_default();
+    col()
+        .key(format!("comment:{index}"))
+        .gap(4.0)
+        .child(
+            row()
+                .gap(6.0)
+                .items_center()
+                .child(
+                    text(format!("{}{did}", said.author))
+                        .font(TINY_MEDIUM)
+                        .color(look.title),
+                )
+                .child(text(day.to_owned()).font(TINY).color(look.faint)),
+        )
+        .children(
+            said.path
+                .clone()
+                .map(|path| text(path).font(TINY.mono()).color(look.muted).truncate()),
+        )
+        .children(
+            (!said.body.trim().is_empty())
+                .then(|| markdown(look, format!("comment-body:{index}"), &said.body)),
+        )
+}

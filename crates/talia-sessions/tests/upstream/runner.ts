@@ -1,6 +1,7 @@
 
 // Appended to upstream's test file by record.mjs.
 import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
 import { OrchestrationV2DomainEvent } from "@t3tools/contracts";
 
 const EventJson = Schema.toCodecJson(OrchestrationV2DomainEvent);
@@ -85,6 +86,8 @@ export const record = (input: any) =>
       for (const event of input.stored) yield* store(event);
       noting = true;
       const runtimes = new Map<string, any>();
+      const viewers = yield* ThreadViewers.ThreadViewers;
+      const looking = new Map<string, Scope.Closeable>();
       const emit = (session: string, event: any) =>
         Effect.gen(function* () {
           const queue: any = (yield* Ref.get(state)).eventQueues.get(session);
@@ -222,6 +225,15 @@ export const record = (input: any) =>
             break;
           case "end":
             yield* emit(step.session, null);
+            break;
+          case "view": {
+            const scope = yield* Scope.make();
+            yield* viewers.view(step.thread).pipe(Effect.provideService(Scope.Scope, scope));
+            looking.set(step.thread, scope);
+            break;
+          }
+          case "unview":
+            yield* Scope.close(looking.get(step.thread)!, Exit.void);
             break;
           case "wait":
             yield* TestClock.adjust(step.ms);

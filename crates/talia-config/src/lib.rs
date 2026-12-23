@@ -14,7 +14,7 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 use talia_app::{
     ConfigParts, Environment, EnvironmentCapabilities, Feature, Need, Phase, Registry, RpcError,
-    RpcRequest, ServerOptions, WelcomeTargets,
+    RpcRequest, ServedAddress, ServerOptions, WelcomeTargets,
 };
 use talia_kernel::{Env, LifecycleNotices};
 use talia_prims::DateTimeUtc;
@@ -122,7 +122,19 @@ impl Feature for ConfigFeature {
             read_host: self.host.is_none(),
             found: tokio::sync::OnceCell::new(),
             discovery: Discovery::new(self.machine.clone(), self.private_network_only),
+            served: app.wants::<dyn ServedAddress>(),
         });
+        // The first client then does not wait for the check's timeout.
+        if self.private_network_only {
+            let config = config.clone();
+            app.on_start(Phase::Background, move |_stop| {
+                let config = config.clone();
+                async move {
+                    tokio::spawn(async move { config.discovery.on_cloud_vm().await });
+                    Ok(())
+                }
+            });
+        }
 
         let shared = config.clone();
         app.unary("server.getConfig", move |request: RpcRequest| {

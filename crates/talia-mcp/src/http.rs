@@ -15,7 +15,7 @@ use base64::engine::general_purpose::STANDARD;
 use futures_util::{StreamExt as _, stream};
 use http_body_util::LengthLimitError;
 use serde_json::{Map, Value, json};
-use talia_app::{Need, Want};
+use talia_app::{BodyDeadline, Need, Want};
 use talia_auth::LinkSessions;
 use talia_kernel::{Env, SettingsReader};
 use tokio::sync::broadcast::{self, error::RecvError};
@@ -380,6 +380,7 @@ impl Endpoint {
             // Told by the session or the request, which are read later.
             asks_people: false,
         });
+        BodyDeadline::vouch_for(&parts.extensions);
         Ok((caller, expires_at))
     }
 

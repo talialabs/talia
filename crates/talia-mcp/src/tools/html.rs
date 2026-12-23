@@ -171,10 +171,11 @@ impl Tool for Render {
         let internal = internal(services);
         let attachment = id.clone();
         let stored = blocking(move || {
-            let page = page::prepare(&source.read(&internal)?, local)?;
-            Ok((Stored::write(&folder, &attachment, &page)?, page))
+            let source = source.read(&internal)?;
+            let page = page::prepare(&source, local)?;
+            Ok((Stored::write(&folder, &attachment, &page)?, page, source))
         });
-        let (stored, page) = stored.await?;
+        let (stored, page, source) = stored.await?;
         // A call that ends here takes the file along.
         let heights = match services.renderer.get() {
             Some(renderer) => {
@@ -192,6 +193,12 @@ impl Tool for Render {
         let mut reference = json!({ "attachmentId": id, "title": title, "height": height as u32 });
         if let Some(heights) = heights {
             reference["heights"] = json!(heights);
+        }
+        // For an agent that leaves the result out of what it reports: its
+        // adapter asks for the page by what the call was given.
+        if let Some(sessions) = services.sessions.get() {
+            let thread = &call.caller.agent()?.thread_id;
+            sessions.record_page(thread, &call.arguments, &source, reference.clone());
         }
         let result = json!({ "htmlRender": reference, "message": SHOWN });
         Ok(output("html_render", &result))

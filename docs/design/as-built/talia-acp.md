@@ -52,6 +52,10 @@ and what it stands on. What is special about one agent is a `Flavor`:
   over HTTP is given `talia acp-mcp-bridge` (`talia-acp-bridge`) in place of each
   server it could not reach, and in its environment what `acp-mcp-call` needs; a
   call it makes from its shell is shown as a call of that tool.
+- A call of `html_render` that the agent reports without its page (Antigravity puts a summary
+  where the result was) gets the page back from `McpSessions`, found by what the call was given
+  (`session/pages.rs`; the matching is in `talia-provider/src/pages.rs` and compared with
+  upstream's `McpProviderSessions` there).
 
 Another ACP agent is a `Flavor`, a `ProviderStatus` and a `DriverFactory`.
 

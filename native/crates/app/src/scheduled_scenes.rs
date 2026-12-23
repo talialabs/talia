@@ -12,6 +12,9 @@ pub fn list() -> Value {
     let task = |id: &str, title: &str, prompt: &str, schedule: Value| {
         json!({"id": id, "title": title, "prompt": prompt, "enabled": true,
             "schedule": schedule, "projectId": "p1", "threadId": null, "sendMode": "queue",
+            "workspaceStrategy": {"type": "root"},
+            "modelSelection": {"instanceId": "claudeAgent", "model": "claude-opus-5-5"},
+            "runtimeMode": "full-access", "interactionMode": "default",
             "nextRunAt": "2026-12-21T12:45:00.000Z", "lastRunAt": null,
             "lastRunStatus": "never", "lastRunError": null, "runCount": 0})
     };
@@ -22,6 +25,8 @@ pub fn list() -> Value {
          ones. Say in it what you left out and why.",
         json!({"type": "fixed_time", "timeOfDay": "09:00", "weekdays": [1, 2, 3, 4, 5]}),
     );
+    dependencies["workspaceStrategy"] =
+        json!({"type": "worktree", "baseRef": "main", "startFromOrigin": true});
     dependencies["lastRunStatus"] = "succeeded".into();
     dependencies["nextRunAt"] = "2026-12-22T08:00:00.000Z".into();
     let mut triage = task(
@@ -56,6 +61,22 @@ pub fn page(app: &mut App, dark: bool, list: &Value) {
     if let Some(main) = app.main_mut() {
         main.open_settings(Page::Scheduled);
         main.set_scheduled(list);
+    }
+}
+
+/// The dialog of a new task.
+pub fn new_task(app: &mut App, dark: bool) {
+    page(app, dark, &list());
+    if let Some(main) = app.main_mut() {
+        main.new_task();
+    }
+}
+
+/// The dialog of the first task, which is edited.
+pub fn edit(app: &mut App, dark: bool) {
+    page(app, dark, &list());
+    if let Some(main) = app.main_mut() {
+        main.edit_task("dependencies");
     }
 }
 

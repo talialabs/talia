@@ -17,7 +17,7 @@ against what upstream's own manager stored. Test names are those of
 | 8 | cleans up an open interrupted mid-handshake | same: `an_open_nobody_waits_for_undoes_itself`, `an_open_that_fails_gives_its_credential_back` |
 | 9 | keeps a shared session a sibling is busy on | same: `release_after_first_run`, used by `a_refused_turn_does_not_keep_the_session` |
 | 10 | stays live while a second thread attaches | same: replay "a thread joins while the process idles" |
-| 11 | releases an idle session after 2 or 30 minutes | same: replay "idle", "idle, an agent that forgets", "idle, an agent with a time of its own". **Missing**: the variant with a viewer (Codex keeps the session of a thread someone looks at for 8 minutes) |
+| 11 | releases an idle session after 2 or 30 minutes | same: replay "idle", "idle, an agent that forgets", "idle, an agent with a time of its own"; with a viewer (repaired) "idle, somebody looks at the thread" and the five beside it |
 | 12 | defers idle release for a background compaction | missing: compaction in the background is not built (T59) |
 | 13 | keeps a session while its baseline waits | same: replay "idle after a start that was held", `a_held_turn_keeps_the_session` |
 | 14 | ends event subscriptions on server shutdown | read: talia's streams go silent instead (`a_shutdown_leaves_the_runs_as_they_are`); either way the run records no failure |
@@ -41,9 +41,10 @@ against what upstream's own manager stored. Test names are those of
 
 - A Codex thread was loaded again when only the reasoning effort changed
   (`normalizeCodexThreadLoadModelSelection`).
+- A Codex thread open in a client was released after 2 minutes; upstream keeps
+  it for 8 (`ThreadViewers`, `codexViewedIdlePolicy`).
 
 ## Still different
 
-- No viewer count, so no 8-minute hold for a Codex thread that is open in a
-  client (`ThreadViewers`, `codexViewedIdlePolicy`). It needs a port from
-  `talia-thread-stream` to here.
+- A changed `auth.json` does not end the hold of a viewed thread (upstream's
+  `invalidated`): nothing watches the file.

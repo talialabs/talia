@@ -560,7 +560,7 @@ pub fn fields(call: &ToolCall, status: &str, searched_file: impl Fn(&str) -> boo
 }
 
 /// What an MCP tool returned, without the envelope (`acpMcpToolCallOutput`).
-fn mcp_output(output: &Value) -> Value {
+pub(crate) fn mcp_output(output: &Value) -> Value {
     let Some(record) = output.as_object() else {
         return output.clone();
     };

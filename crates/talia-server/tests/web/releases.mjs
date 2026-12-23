@@ -30,8 +30,8 @@ function archive(version) {
 /** The release the walk has in the place of the one talia pins. */
 const CODEX = "0.166.0";
 
-/** A Codex package as OpenAI's, whose `codex` is the scripted stand-in. */
-function codexPackage(target) {
+/** A Codex package as OpenAI's, whose `codex` is the scripted stand-in as `version`. */
+function codexPackage(version, target) {
   const folder = mkdtempSync(join(tmpdir(), "release-"));
   try {
     const file = (path, text) => {
@@ -39,11 +39,11 @@ function codexPackage(target) {
       writeFileSync(join(folder, path), text);
       chmodSync(join(folder, path), 0o755);
     };
-    const manifest = { layoutVersion: 1, version: CODEX, target, entrypoint: "bin/codex" };
+    const manifest = { layoutVersion: 1, version, target, entrypoint: "bin/codex" };
     file("codex-package.json", JSON.stringify(manifest));
     const script = join(PARITY, "fake-codex", "codex.mjs");
-    const says = `[ "$1" = --version ] && { echo 'codex-cli ${CODEX}'; exit 0; }`;
-    file("bin/codex", `#!/bin/sh\n${says}\nexec '${process.execPath}' '${script}' "$@"\n`);
+    const run = `FAKE_CODEX_VERSION=${version} exec '${process.execPath}' '${script}' "$@"`;
+    file("bin/codex", `#!/bin/sh\n${run}\n`);
     file("bin/codex-code-mode-host", "#!/bin/sh\n");
     file("codex-path/rg", "#!/bin/sh\n");
     const names = ["codex-package.json", "bin", "codex-path"];
@@ -74,16 +74,31 @@ async function serve(answer) {
 
 /**
  * Serves until `close`; `base` is what `TALIA_CODEX_RELEASES` takes and `pin`
- * what `TALIA_CODEX_PIN` takes.
+ * what `TALIA_CODEX_PIN` takes. npm names the version last published as the
+ * newest, and GitHub lists the checksum of each.
  */
 export async function codexReleases() {
   const cpu = process.arch === "x64" ? "x86_64" : "aarch64";
   const target = `${cpu}-${process.platform === "darwin" ? "apple-darwin" : "unknown-linux-musl"}`;
-  const body = codexPackage(target);
-  const path = `/releases/rust-v${CODEX}/codex-package-${target}.tar.gz`;
-  const server = await serve((url) => (url === path ? body : undefined));
-  const sha256 = createHash("sha256").update(body).digest("hex");
-  return { ...server, version: CODEX, pin: `${CODEX}:${sha256}:${body.length}` };
+  const name = `codex-package-${target}.tar.gz`;
+  const packages = new Map();
+  let newest;
+  const publish = (version) => {
+    packages.set(version, codexPackage(version, target));
+    newest = version;
+  };
+  publish(CODEX);
+  const sha256 = (body) => createHash("sha256").update(body).digest("hex");
+  const server = await serve((url) => {
+    if (url === "/latest") return JSON.stringify({ version: newest });
+    const [, version, file] = /^\/releases\/rust-v([^/]+)\/([^/]+)$/.exec(url) ?? [];
+    const body = packages.get(version);
+    if (body === undefined) return undefined;
+    if (file === "codex-package_SHA256SUMS") return `${sha256(body)}  ${name}\n`;
+    return file === name ? body : undefined;
+  });
+  const pinned = packages.get(CODEX);
+  return { ...server, version: CODEX, publish, pin: `${CODEX}:${sha256(pinned)}:${pinned.length}` };
 }
 
 /** Serves until `close`; `base` is what `TALIA_ANTIGRAVITY_RELEASES` takes. */

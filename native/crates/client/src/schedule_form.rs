@@ -1,0 +1,450 @@
+//! The form of a scheduled task, new or edited, and what it saves (`scheduledTasksSettings.logic.ts`:
+//! `taskToDraft`, `scheduleFromDraft`). What the form does not show goes back as the server had it,
+//! or is left out so that the server keeps it.
+
+use jiff::tz::TimeZone;
+use serde_json::{Value, json};
+
+use crate::catalog;
+use crate::wire::ModelSelection;
+
+pub const UPSERT: &str = "scheduledTasks.upsert";
+
+/// When a task runs, of the ways the form offers.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Mode {
+    #[default]
+    Time,
+    Once,
+    Interval,
+}
+
+/// The folder a run works in.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Place {
+    /// The project's own folder.
+    Checkout,
+    /// A new worktree for each run.
+    #[default]
+    Worktree,
+    /// A checkout that is already there.
+    Existing,
+}
+
+/// What is typed into the form.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Typed {
+    pub title: String,
+    pub prompt: String,
+    /// `HH:MM`, in the server's zone.
+    pub time: String,
+    /// `YYYY-MM-DD HH:MM`, in this computer's zone.
+    pub run_at: String,
+    pub minutes: String,
+    /// The branch a new worktree starts from; empty for the project's default.
+    pub base: String,
+    pub path: String,
+}
+
+/// What is chosen in the form.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Form {
+    /// The task as the server last said it, when one is edited.
+    pub task: Option<Value>,
+    pub mode: Mode,
+    /// Sunday first.
+    pub days: [bool; 7],
+    pub project: String,
+    pub place: Place,
+    pub model: Option<ModelSelection>,
+    pub enabled: bool,
+}
+
+impl Form {
+    /// A new task: at nine on weekdays, in a new worktree.
+    #[must_use]
+    pub fn new(project: &str, model: Option<ModelSelection>) -> (Self, Typed) {
+        let form = Self {
+            task: None,
+            mode: Mode::Time,
+            days: [false, true, true, true, true, true, false],
+            project: project.to_owned(),
+            place: Place::Worktree,
+            model,
+            enabled: true,
+        };
+        let typed = Typed {
+            time: "09:00".to_owned(),
+            minutes: "15".to_owned(),
+            ..Typed::default()
+        };
+        (form, typed)
+    }
+
+    /// The form of a task the server has; none for a webhook's, which is edited in the web app.
+    #[must_use]
+    pub fn edit(task: &Value) -> Option<(Self, Typed)> {
+        Self::edit_in(task, &TimeZone::system())
+    }
+
+    fn edit_in(task: &Value, here: &TimeZone) -> Option<(Self, Typed)> {
+        let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
+        let schedule = &task["schedule"];
+        let (mut form, mut typed) = Self::new(&text(&task["projectId"]), None);
+        form.mode = match schedule["type"].as_str()? {
+            "fixed_time" => {
+                // A time field shows an unpadded hour, which agents may save, as it is padded.
+                let time = text(&schedule["timeOfDay"]);
+                typed.time = format!("{time:0>5}");
+                let days = schedule["weekdays"].as_array();
+                let days: Vec<u64> = (days.into_iter().flatten())
+                    .filter_map(Value::as_u64)
+                    .collect();
+                form.days =
+                    std::array::from_fn(|day| days.is_empty() || days.contains(&(day as u64)));
+                Mode::Time
+            }
+            "once" => {
+                typed.run_at = local(schedule["runAt"].as_str()?, here)?;
+                Mode::Once
+            }
+            "interval" => {
+                let every = schedule["everyMs"].as_f64()?;
+                typed.minutes = format!("{}", (every / 60_000.0).max(1.0));
+                Mode::Interval
+            }
+            _ => return None,
+        };
+        typed.title = text(&task["title"]);
+        typed.prompt = text(&task["prompt"]);
+        let strategy = &task["workspaceStrategy"];
+        form.place = match strategy["type"].as_str() {
+            Some("worktree") => {
+                typed.base = text(&strategy["baseRef"]);
+                Place::Worktree
+            }
+            Some("existing_worktree") => {
+                typed.path = text(&strategy["worktreePath"]);
+                Place::Existing
+            }
+            _ => Place::Checkout,
+        };
+        form.model = serde_json::from_value(task["modelSelection"].clone()).ok();
+        form.enabled = task["enabled"] == true;
+        form.task = Some(task.clone());
+        Some((form, typed))
+    }
+
+    #[must_use]
+    pub fn editing(&self) -> Option<&str> {
+        self.task.as_ref()?["id"].as_str()
+    }
+
+    /// The payload of [`UPSERT`]. `default_base` is the project's default branch, if it is known.
+    ///
+    /// # Errors
+    /// What the person has to put right.
+    pub fn save(&self, typed: &Typed, default_base: Option<&str>) -> Result<Value, &'static str> {
+        self.save_in(typed, default_base, &TimeZone::system())
+    }
+
+    fn save_in(
+        &self,
+        typed: &Typed,
+        default_base: Option<&str>,
+        here: &TimeZone,
+    ) -> Result<Value, &'static str> {
+        let (title, prompt) = (typed.title.trim(), typed.prompt.trim());
+        let model = self.model.as_ref();
+        let Some(model) =
+            model.filter(|_| !title.is_empty() && !prompt.is_empty() && !self.project.is_empty())
+        else {
+            return Err("Add a title, prompt, project, and model.");
+        };
+        let schedule = self.schedule(typed, here)?;
+        let workspace = self.workspace(typed, default_base)?;
+        let kept = |key: &str, new: &str| {
+            let stored = self.task.as_ref().and_then(|task| task[key].as_str());
+            stored.unwrap_or(new).to_owned()
+        };
+        let mut input = json!({
+            "title": title,
+            "prompt": prompt,
+            "enabled": self.enabled,
+            "schedule": schedule,
+            "projectId": self.project,
+            "workspaceStrategy": workspace,
+            "modelSelection": catalog::selection(model),
+            "runtimeMode": kept("runtimeMode", "full-access"),
+            "interactionMode": kept("interactionMode", "default"),
+            "creationSource": "web",
+        });
+        match &self.task {
+            Some(task) => {
+                input["id"] = task["id"].clone();
+                input["requireExisting"] = true.into();
+                // A task bound to a thread of another project starts a thread of its own.
+                if task["threadId"].is_string() && task["projectId"] != self.project.as_str() {
+                    input["threadId"] = Value::Null;
+                    input["unbindThread"] = true.into();
+                }
+            }
+            None => input["threadMode"] = "new_thread".into(),
+        }
+        Ok(input)
+    }
+
+    fn schedule(&self, typed: &Typed, here: &TimeZone) -> Result<Value, &'static str> {
+        match self.mode {
+            Mode::Time => {
+                let time = time(&typed.time).ok_or("Pick a time, such as 09:30.")?;
+                let days: Vec<usize> = (0..7).filter(|day| self.days[*day]).collect();
+                let mut schedule = json!({"type": "fixed_time", "timeOfDay": time});
+                if !days.is_empty() && days.len() < 7 {
+                    schedule["weekdays"] = days.into();
+                }
+                Ok(schedule)
+            }
+            Mode::Interval => {
+                let minutes: f64 = typed.minutes.trim().parse().unwrap_or(0.0);
+                if !(1.0..=1e9).contains(&minutes) {
+                    return Err("Enter an interval of at least one minute.");
+                }
+                #[expect(clippy::cast_possible_truncation, reason = "bounded above")]
+                let every = (minutes * 60_000.0).round() as i64;
+                Ok(json!({"type": "interval", "everyMs": every}))
+            }
+            Mode::Once => {
+                // An unchanged time goes back as it was: its second may repeat in this zone.
+                let saved = (self.task.as_ref())
+                    .and_then(|task| task["schedule"]["runAt"].as_str())
+                    .filter(|saved| local(saved, here).as_deref() == Some(typed.run_at.trim()));
+                let run_at = match saved {
+                    Some(saved) => saved.to_owned(),
+                    None => instant(typed.run_at.trim(), here)?,
+                };
+                Ok(json!({"type": "once", "runAt": run_at}))
+            }
+        }
+    }
+
+    fn workspace(&self, typed: &Typed, default_base: Option<&str>) -> Result<Value, &'static str> {
+        let stored = self.task.as_ref().map(|task| &task["workspaceStrategy"]);
+        let unchanged = |kind: &str, key: &str, now: &str| {
+            stored
+                .filter(|stored| stored["type"] == kind)
+                .filter(|stored| stored[key].as_str().unwrap_or_default() == now)
+                .cloned()
+        };
+        Ok(match self.place {
+            Place::Checkout => stored
+                .filter(|stored| stored["type"] == "root")
+                .cloned()
+                .unwrap_or_else(|| json!({"type": "root"})),
+            Place::Existing => {
+                let path = typed.path.trim();
+                if path.is_empty() {
+                    return Err("Enter the path of the checkout to run in.");
+                }
+                unchanged("existing_worktree", "worktreePath", path)
+                    .unwrap_or_else(|| json!({"type": "existing_worktree", "worktreePath": path}))
+            }
+            Place::Worktree => {
+                let typed = typed.base.trim();
+                unchanged("worktree", "baseRef", typed).unwrap_or_else(|| {
+                    let base = match typed {
+                        "" => default_base.unwrap_or("main"),
+                        base => base,
+                    };
+                    let from_origin = stored
+                        .filter(|stored| stored["type"] == "worktree")
+                        .is_none_or(|stored| stored["startFromOrigin"] == true);
+                    json!({"type": "worktree", "baseRef": base, "startFromOrigin": from_origin})
+                })
+            }
+        })
+    }
+}
+
+/// `HH:MM` of what was typed.
+fn time(typed: &str) -> Option<String> {
+    let (hour, minute) = typed.trim().split_once(':')?;
+    let hour: u8 = hour.parse().ok().filter(|hour| *hour < 24)?;
+    let minute: u8 = (minute.len() == 2).then(|| minute.parse().ok())??;
+    (minute < 60).then(|| format!("{hour:02}:{minute:02}"))
+}
+
+const LOCAL: &str = "%Y-%m-%d %H:%M";
+
+/// An instant of the wire as the form writes it.
+fn local(instant: &str, here: &TimeZone) -> Option<String> {
+    let at: jiff::Timestamp = instant.parse().ok()?;
+    Some(
+        at.to_zoned_datetime(here.clone())
+            .strftime(LOCAL)
+            .to_string(),
+    )
+}
+
+/// What was typed as an instant of the wire.
+fn instant(typed: &str, here: &TimeZone) -> Result<String, &'static str> {
+    let wrong = "Pick a date and time, such as 2026-12-24 09:30.";
+    let civil = jiff::civil::DateTime::strptime(LOCAL, typed).map_err(|_| wrong)?;
+    let zoned = civil.to_zoned_datetime(here.clone()).map_err(|_| wrong)?;
+    // A time that a change to summer time skips comes back as another clock time.
+    if zoned.datetime() != civil {
+        return Err("That time does not exist in your time zone.");
+    }
+    let at = zoned.timestamp();
+    Ok(at.strftime("%Y-%m-%dT%H:%M:%S.000Z").to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn zone() -> TimeZone {
+        TimeZone::get("Europe/Madrid").unwrap()
+    }
+
+    fn model() -> ModelSelection {
+        serde_json::from_value(json!({"instanceId": "claudeAgent", "model": "claude-opus-5-5"}))
+            .unwrap()
+    }
+
+    fn filled() -> (Form, Typed) {
+        let (form, mut typed) = Form::new("p1", Some(model()));
+        typed.title = " Tidy ".to_owned();
+        typed.prompt = "Tidy up.".to_owned();
+        (form, typed)
+    }
+
+    #[test]
+    fn a_new_task_saves_what_was_typed() {
+        let (form, typed) = filled();
+        let input = form.save_in(&typed, Some("trunk"), &zone()).unwrap();
+        assert_eq!(
+            input,
+            json!({
+                "title": "Tidy", "prompt": "Tidy up.", "enabled": true,
+                "schedule": {"type": "fixed_time", "timeOfDay": "09:00",
+                             "weekdays": [1, 2, 3, 4, 5]},
+                "projectId": "p1",
+                "workspaceStrategy": {"type": "worktree", "baseRef": "trunk",
+                                      "startFromOrigin": true},
+                "modelSelection": catalog::selection(&model()),
+                "runtimeMode": "full-access", "interactionMode": "default",
+                "creationSource": "web", "threadMode": "new_thread",
+            })
+        );
+    }
+
+    #[test]
+    fn what_is_missing_or_wrong_is_said() {
+        let (mut form, mut typed) = filled();
+        let save = |form: &Form, typed: &Typed| form.save_in(typed, None, &zone()).unwrap_err();
+        for wrong in ["", "9", "24:00", "09:60", "09:5"] {
+            typed.time = wrong.to_owned();
+            assert_eq!(
+                save(&form, &typed),
+                "Pick a time, such as 09:30.",
+                "{wrong}"
+            );
+        }
+        form.mode = Mode::Interval;
+        typed.minutes = "0.5".to_owned();
+        assert_eq!(
+            save(&form, &typed),
+            "Enter an interval of at least one minute."
+        );
+        form.mode = Mode::Once;
+        typed.run_at = "tomorrow".to_owned();
+        assert!(save(&form, &typed).starts_with("Pick a date and time"));
+        // Clocks in Madrid skip from 2:00 to 3:00 on this night.
+        typed.run_at = "2027-03-28 02:30".to_owned();
+        assert_eq!(
+            save(&form, &typed),
+            "That time does not exist in your time zone."
+        );
+        typed.run_at = "2027-03-28 03:30".to_owned();
+        form.place = Place::Existing;
+        assert_eq!(
+            save(&form, &typed),
+            "Enter the path of the checkout to run in."
+        );
+        typed.title = " ".to_owned();
+        assert_eq!(
+            save(&form, &typed),
+            "Add a title, prompt, project, and model."
+        );
+    }
+
+    fn stored(schedule: Value) -> Value {
+        json!({"id": "task-1", "title": "Tidy", "prompt": "Tidy up.", "enabled": false,
+            "schedule": schedule, "projectId": "p1", "threadId": "th", "threadMode": "continue",
+            "workspaceStrategy": {"type": "worktree", "baseRef": "release",
+                                  "branch": "kept", "startFromOrigin": false},
+            "modelSelection": {"instanceId": "claudeAgent", "model": "claude-opus-5-5"},
+            "runtimeMode": "approval-required", "interactionMode": "plan"})
+    }
+
+    #[test]
+    fn an_edit_sends_back_what_the_form_does_not_show() {
+        let task = stored(json!({"type": "fixed_time", "timeOfDay": "9:05"}));
+        let (mut form, mut typed) = Form::edit_in(&task, &zone()).unwrap();
+        assert_eq!((typed.time.as_str(), form.days), ("09:05", [true; 7]));
+        typed.title = "Tidy more".to_owned();
+        let input = form.save_in(&typed, Some("trunk"), &zone()).unwrap();
+        assert_eq!(input["id"], "task-1");
+        assert_eq!(input["requireExisting"], true);
+        assert_eq!(input["enabled"], false);
+        assert_eq!(
+            input["schedule"],
+            json!({"type": "fixed_time", "timeOfDay": "09:05"})
+        );
+        assert_eq!(input["workspaceStrategy"], task["workspaceStrategy"]);
+        assert_eq!(input["runtimeMode"], "approval-required");
+        assert_eq!(input["interactionMode"], "plan");
+        for left_out in [
+            "threadId",
+            "unbindThread",
+            "threadMode",
+            "sendMode",
+            "gateScript",
+        ] {
+            assert!(input.get(left_out).is_none(), "{left_out}");
+        }
+        typed.base = "main".to_owned();
+        form.project = "p2".to_owned();
+        let input = form.save_in(&typed, None, &zone()).unwrap();
+        assert_eq!(
+            input["workspaceStrategy"],
+            json!({"type": "worktree", "baseRef": "main", "startFromOrigin": false})
+        );
+        assert_eq!(
+            (&input["threadId"], &input["unbindThread"]),
+            (&Value::Null, &json!(true))
+        );
+    }
+
+    #[test]
+    fn a_time_of_one_run_and_an_interval_go_round() {
+        let task = stored(json!({"type": "once", "runAt": "2026-12-24T08:30:15.000Z"}));
+        let (form, mut typed) = Form::edit_in(&task, &zone()).unwrap();
+        assert_eq!(typed.run_at, "2026-12-24 09:30");
+        let save = |typed: &Typed| form.save_in(typed, None, &zone()).unwrap()["schedule"].clone();
+        assert_eq!(save(&typed)["runAt"], "2026-12-24T08:30:15.000Z");
+        typed.run_at = "2026-12-24 10:00".to_owned();
+        assert_eq!(save(&typed)["runAt"], "2026-12-24T09:00:00.000Z");
+
+        let task = stored(json!({"type": "interval", "everyMs": 90_000}));
+        let (form, typed) = Form::edit_in(&task, &zone()).unwrap();
+        assert_eq!(typed.minutes, "1.5");
+        let input = form.save_in(&typed, None, &zone()).unwrap();
+        assert_eq!(
+            input["schedule"],
+            json!({"type": "interval", "everyMs": 90_000})
+        );
+        assert!(Form::edit_in(&stored(json!({"type": "webhook"})), &zone()).is_none());
+    }
+}

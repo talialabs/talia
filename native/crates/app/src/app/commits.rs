@@ -2,6 +2,8 @@
 //! The rules of when something asks first, and what a result says, are those of the web app's
 //! `GitActionsControl.tsx`.
 
+pub mod pulls;
+
 use std::collections::HashSet;
 use std::time::Duration;
 
@@ -36,6 +38,7 @@ pub struct State {
     pub menu: bool,
     pub dialog: Option<Dialog>,
     pub question: Option<Question>,
+    pub pulls: pulls::State,
     /// The message of a commit that failed, offered again.
     retained: String,
     /// The files left out of the next commit.

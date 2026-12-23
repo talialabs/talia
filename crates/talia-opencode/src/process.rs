@@ -250,6 +250,7 @@ pub(crate) fn spawn(program: &str, args: &[String], env: &Env) -> Result<Startin
             spawn_error(program, &error)
         ))
     })?;
+    talia_prims::descriptors::give_back(child.id());
     let pid = child.id().unwrap_or_default();
     let group = Arc::new(Group::new(child.id()));
     let startup = Arc::new(Mutex::new(Startup::default()));

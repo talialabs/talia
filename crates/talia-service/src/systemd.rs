@@ -37,14 +37,14 @@ case $duration in "" | infinity | "[not set]") ;; *) set -- "$@" "ManagedOOMMemo
 exec systemctl --user set-property --runtime -- -.slice "$@"
 "#;
 
-struct Ran {
-    ok: bool,
-    said: String,
-    complained: String,
+pub struct Ran {
+    pub ok: bool,
+    pub said: String,
+    pub complained: String,
 }
 
 /// None when there is no such program.
-async fn run(
+pub async fn run(
     around: &Around,
     program: &str,
     arguments: &[&str],

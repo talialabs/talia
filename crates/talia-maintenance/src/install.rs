@@ -11,10 +11,10 @@ use talia_claude_cli::executable::find_on_path;
 use talia_claude_cli::options::Env;
 
 pub const CLAUDE: &str = "claudeAgent";
-const CODEX: &str = "codex";
+pub(crate) const CODEX: &str = "codex";
 const OPENCODE: &str = "opencode";
 const FX: &str = "fx";
-const ANTIGRAVITY: &str = "antigravity";
+pub(crate) const ANTIGRAVITY: &str = "antigravity";
 const PI: &str = "pi";
 /// Every Homebrew installation shares one lock.
 const HOMEBREW_LOCK: &str = "homebrew";
@@ -88,6 +88,9 @@ pub enum Action {
         installed: Option<String>,
         /// The release an install would bring.
         newest: Option<String>,
+        /// The two are compared as versions, as Codex's are. Antigravity's are
+        /// not: any other release than the installed one is newer.
+        versions: bool,
     },
     /// Somebody else updates it: where it is, and the command to copy.
     Manual {
@@ -109,7 +112,7 @@ pub struct Install {
 }
 
 /// An instance's program and what it is run with.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Program {
     pub driver: String,
     /// The configured binary: a name or a path.
@@ -125,8 +128,11 @@ pub struct Program {
     pub downloaded: bool,
 }
 
+/// For matching, with offsets that also cut the path itself: the case of
+/// ASCII only, as every other letter's length may change with it. A lock's key
+/// lowers all of them, as upstream's does.
 fn lower(path: &str) -> String {
-    path.to_lowercase()
+    path.to_ascii_lowercase()
 }
 
 fn package(driver: &str, version: Option<&str>) -> Option<&'static str> {
@@ -243,8 +249,10 @@ fn keg(real: &str) -> Option<(bool, &str, &str)> {
     None
 }
 
-fn which(name: &str, env: &Env) -> Option<PathBuf> {
-    find_on_path(name, env)
+/// The program as an absolute name. It is looked for from the server's folder
+/// and run from the home folder, where a relative name means another file.
+pub(crate) fn which(name: &str, env: &Env) -> Option<PathBuf> {
+    find_on_path(name, env).and_then(|path| std::path::absolute(path).ok())
 }
 
 /// Asks a package manager one thing.
@@ -325,7 +333,7 @@ fn located(program: &Program) -> Option<(String, String)> {
     } else {
         program.binary.trim()
     };
-    let resolved = find_on_path(binary, &program.env)?;
+    let resolved = which(binary, &program.env)?;
     let real = std::fs::canonicalize(&resolved).ok()?;
     Some((resolved.to_str()?.to_owned(), real.to_str()?.to_owned()))
 }
@@ -469,6 +477,30 @@ fn launcher(path: &str) -> bool {
     matches!(&*name, "volta-shim" | "mise" | "aqua-proxy") || script
 }
 
+/// The server's own download, whose releases `Maintenance::resolve` asks for.
+fn download(program: &Program, versions: bool) -> Install {
+    let action = Action::Download {
+        installed: None,
+        newest: None,
+        versions,
+    };
+    Install {
+        package: None,
+        action,
+        source: Source::Unasked,
+        env: program.env.clone(),
+    }
+}
+
+/// Whether `installed` is behind the release an install would bring.
+pub(crate) fn behind(installed: &str, newest: &str, versions: bool) -> bool {
+    if versions {
+        crate::semver::compare(installed, newest).is_lt()
+    } else {
+        installed != newest
+    }
+}
+
 /// `antigravityManagedMaintenanceCapabilities` and
 /// `resolveAntigravityPathMaintenance`: the server's download is replaced by
 /// the server, an `agy` that Google's installer put there updates itself, and
@@ -483,11 +515,7 @@ fn antigravity(program: &Program) -> Option<Install> {
         })
     };
     if program.downloaded {
-        let action = Action::Download {
-            installed: None,
-            newest: None,
-        };
-        return install(action, Source::Unasked);
+        return Some(download(program, false));
     }
     let manual = |path: &str| Action::Manual {
         path: Some(path.to_owned()),
@@ -520,7 +548,7 @@ fn antigravity(program: &Program) -> Option<Install> {
     }
     let mut env = program.env.clone();
     env.retain(|name, _| !name.eq_ignore_ascii_case("AGY_CLI_DISABLE_AUTO_UPDATE"));
-    let lock = format!("antigravity-path:{}", lower(real));
+    let lock = format!("antigravity-path:{}", real.to_lowercase());
     let mut update = update(real, &["update"], &lock, env);
     update.command = "agy update".to_owned();
     install(Action::Run(update), Source::Antigravity)
@@ -629,6 +657,9 @@ pub(crate) async fn resolve(program: &Program, probe: Probe<'_>) -> Option<Insta
     match program.driver.as_str() {
         FX => return fx(program, probe).await,
         ANTIGRAVITY => return antigravity(program),
+        // The one the server installed; one of the person's own comes the
+        // usual way.
+        CODEX if program.downloaded => return Some(download(program, true)),
         _ => {}
     }
     let package = package(&program.driver, program.version.as_deref())?;
@@ -649,6 +680,12 @@ pub(crate) async fn resolve(program: &Program, probe: Probe<'_>) -> Option<Insta
             env: env.clone(),
         })
     };
+    // A script that runs mise is mise's (`isMiseWrapperScript`), which upstream
+    // has its owner update: Pi's own updater would put another release into the
+    // folder mise keeps for one.
+    if mise_wrapper(&real) {
+        return if pi { manual(None) } else { None };
+    }
     // Owned by a manager that is not ported.
     if any(&|path| {
         path.contains("/mise/") && !path.contains("/mise/installs/node/")
@@ -763,7 +800,7 @@ pub(crate) async fn resolve(program: &Program, probe: Probe<'_>) -> Option<Insta
     if let Some(prefix) = prefix {
         let allow = format!("--allow-scripts={package}");
         let args = ["install", "-g", "--prefix", &prefix, &allow, &latest];
-        let lock = format!("npm-global:{}", lower(&prefix));
+        let lock = format!("npm-global:{}", prefix.to_lowercase());
         let source = match which("npm", env) {
             Some(npm) => Source::NpmGlobal {
                 npm,

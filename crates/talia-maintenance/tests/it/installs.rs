@@ -26,15 +26,15 @@ pub struct Channel(pub Option<&'static str>);
 
 #[async_trait]
 impl Downloads for Channel {
-    async fn releases(&self) -> (Option<String>, Option<String>) {
+    async fn releases(&self, _: &str) -> (Option<String>, Option<String>) {
         (None, None)
     }
 
-    async fn channel_release(&self) -> Option<String> {
+    async fn channel_release(&self, _: &str) -> Option<String> {
         self.0.map(str::to_owned)
     }
 
-    async fn install(&self, _told: &(dyn Fn(String) + Send + Sync)) -> Result<(), String> {
+    async fn install(&self, _: &str, _told: &(dyn Fn(String) + Send + Sync)) -> Result<(), String> {
         Err("this channel installs nothing".to_owned())
     }
 }

@@ -134,12 +134,28 @@ fn server_with(current: Map<String, Value>, targets: bool) -> Server {
     server_on(current, targets, None, None)
 }
 
+/// Listening everywhere, with a publication beside the config.
+fn server_publishing(config: ConfigFeature, published: &dyn Feature) -> Server {
+    let host = Some("0.0.0.0");
+    started(Map::new(), false, host, Some(config), Some(published))
+}
+
 /// With the server listening on `host`, and `config` in place of the usual.
 fn server_on(
     current: Map<String, Value>,
     targets: bool,
     host: Option<&str>,
     config: Option<ConfigFeature>,
+) -> Server {
+    started(current, targets, host, config, None)
+}
+
+fn started(
+    current: Map<String, Value>,
+    targets: bool,
+    host: Option<&str>,
+    config: Option<ConfigFeature>,
+    extra: Option<&dyn Feature>,
 ) -> Server {
     let home = tempfile::tempdir().expect("a temporary folder");
     let (events, receiver) = mpsc::unbounded_channel();
@@ -180,7 +196,9 @@ fn server_on(
             home_directory: Some(home.path().join("home").to_string_lossy().into_owned()),
         })
     });
-    let app = talia_app::assemble(&[&base, &web, &config]).expect("the features fit");
+    let mut features: Vec<&dyn Feature> = vec![&base, &web, &config];
+    features.extend(extra);
+    let app = talia_app::assemble(&features).expect("the features fit");
     Server {
         app,
         settings,

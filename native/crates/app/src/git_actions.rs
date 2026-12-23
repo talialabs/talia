@@ -2,6 +2,8 @@
 //! beside the branch in the details card, the list behind "⋯", and the dialogs "Commit changes" and
 //! "… to default ref?".
 
+pub mod pull;
+
 use rune::{El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, Dialog, Spinner, TextArea};
 use talia_native_client::commits::{Item, Stacked, Status, elapsed};
@@ -195,6 +197,8 @@ fn square(key: &str, name: &str) -> El {
 /// "Initialize Git" for a folder that is none.
 pub fn under(look: &Look, main: &Main, now: Millis) -> Vec<El> {
     let mut rows = Vec::new();
+    // Linked pull requests need no repository.
+    rows.extend(main.thread_pull().map(|pull| pull::card_row(look, &pull)));
     let Some(status) = main.git() else {
         return rows;
     };

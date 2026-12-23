@@ -276,6 +276,8 @@ pub async fn run(spec: Spec<'_>) -> Result<Output, RunError> {
         command.current_dir(cwd);
     }
     let mut child = command.spawn().map_err(RunError::Spawn)?;
+    // For the hooks it runs.
+    talia_prims::descriptors::give_back(child.id());
     let pid = child
         .id()
         .and_then(|id| Pid::from_raw(i32::try_from(id).ok()?));

@@ -519,7 +519,12 @@ impl Start {
         let _ = self.session.set(Arc::clone(&session));
         self.still_starting().await?;
         self.check_compaction(message, &session).await?;
-        if self.settle_dropped_turns(&session).await? {
+        let mut again = self.settle_dropped_turns(&session).await?;
+        if !again {
+            // Only the run of the message that waited may start on a copy.
+            again = self.apply_compaction(message, &session, manual).await?;
+        }
+        if again {
             // The start that follows takes the same baseline; the two must not
             // write at once.
             if let Some(baseline) = baseline {

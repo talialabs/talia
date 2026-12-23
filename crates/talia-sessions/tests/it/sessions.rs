@@ -107,6 +107,23 @@ async fn codex_is_told_to_compact_in_the_background_when_the_setting_is_on() {
 }
 
 #[tokio::test]
+async fn a_copy_compacted_in_the_background_keeps_the_process() {
+    let world = World::new();
+    let thread = provider_thread(P1, "thread:1", S);
+    world
+        .store
+        .seed(event("thread:1", "provider-thread.updated", &thread));
+    let session = world.open("thread:1", S).await;
+    let prepared = session.prepare_compaction(&thread, &selection()).await;
+    let prepared = prepared.unwrap().unwrap();
+    world.clock.advance(Duration::from_secs(60 * 60)).await;
+    assert_eq!(world.agent(0).closes(), 0);
+    session.discard_prepared_compaction(&prepared).await;
+    world.clock.advance(Duration::from_secs(60 * 60)).await;
+    assert_eq!(world.agent(0).closes(), 1);
+}
+
+#[tokio::test]
 async fn a_held_turn_keeps_the_session() {
     let world = World::new();
     world.open("thread:1", S).await;

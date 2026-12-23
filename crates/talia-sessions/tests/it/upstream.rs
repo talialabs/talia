@@ -198,6 +198,14 @@ async fn step(
             };
             agent(world).emit(says).await;
         }
+        "view" => {
+            let thread = id(text("thread").expect("a thread"));
+            world.behave(|behaviour| behaviour.viewed.push(thread));
+        }
+        "unview" => {
+            let thread = id::<talia_model::ThreadId>(text("thread").expect("a thread"));
+            world.behave(|behaviour| behaviour.viewed.retain(|one| *one != thread));
+        }
         "wait" => {
             let ms = step["ms"].as_u64().expect("a time");
             world.clock.advance(Duration::from_millis(ms)).await;
@@ -331,7 +339,10 @@ async fn stores_the_same_in_the_database() {
             "the last thread is idle",
             "the server of the last idle thread stops",
         ];
-        names.iter().any(|name| case["name"] == *name)
+        let looked_at = case["name"]
+            .as_str()
+            .is_some_and(|name| name.starts_with("idle, somebody looks"));
+        looked_at || names.iter().any(|name| case["name"] == *name)
     };
     for case in cases().into_iter().filter(|case| !is_race(case)) {
         let folder = tempfile::tempdir().expect("a folder");
