@@ -112,3 +112,23 @@ fn an_open_quote_comment_is_kept_before_a_question_takes_the_field() {
     assert!(words.contains("zz"), "{words}");
 }
 
+#[test]
+fn each_thread_keeps_its_own_edit_of_a_queued_message() {
+    let mut runtime = scene("cite");
+    queue(&mut runtime, "t1", &[("r1", "first")]);
+    with_main(&mut runtime, |main| main.edit_queued("r1"));
+    typed(&mut runtime, "!");
+    assert_eq!(written(&runtime), "first!");
+    press(&mut runtime, "t4/card");
+    queue(&mut runtime, "t4", &[("r2", "other")]);
+    with_main(&mut runtime, |main| main.edit_queued("r2"));
+    typed(&mut runtime, "?");
+    assert_eq!(written(&runtime), "other?");
+    press(&mut runtime, "t1/card");
+    queue(&mut runtime, "t1", &[("r1", "first")]);
+    assert_eq!(main_of(&runtime).editing_queued(), Some("r1"));
+    assert_eq!(written(&runtime), "first!");
+    press(&mut runtime, "t4/card");
+    queue(&mut runtime, "t4", &[("r2", "other")]);
+    assert_eq!(written(&runtime), "other?");
+}
