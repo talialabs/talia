@@ -7,20 +7,22 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
-use talia_app::{ClientSession, Feature, Need, Registry, ServerOptions};
+use talia_app::{ClientSession, Feature, Need, Registry, ServerOptions, Want};
 use talia_contracts::ServerSettings;
 use talia_kernel::testing::{FakeReads, FakeSink};
 use talia_kernel::{
     CommandIntake, DispatchError, DispatchOptions, Dispatched, Dispatcher, EffectRequest,
     EffectTable, Env, EventSink, KeyedLocks, PendingEffect, Reads, RejectedCommand, SettingsReader,
-    ThreadGuard, WorkspaceHolds,
+    StopListener, ThreadGuard, WorkspaceHolds,
 };
 use talia_model::{
-    Command, Event, EventBody, EventDraft, EventId, StoredEvent, ThreadId, ThreadRecords, Timestamp,
+    ClientCommand, Command, Event, EventBody, EventDraft, EventId, StoredEvent, ThreadId,
+    ThreadRecords, Timestamp,
 };
 use talia_prims::{ManualClock, SeededRandom, Uuids};
 use talia_web::IntakeFeature;
 use tokio::sync::Notify;
+use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
 const AT: &str = "1970-01-01T00:00:00.000Z";
@@ -113,6 +115,9 @@ struct Engine {
     case: Value,
     dispatched: Mutex<Vec<Value>>,
     locks: KeyedLocks<ThreadId>,
+    lock_asked: Notify,
+    /// Told of every accepted `thread.stop`, as the engine tells it.
+    stops: OnceLock<Want<dyn StopListener>>,
 }
 
 impl Engine {
@@ -166,15 +171,35 @@ impl Dispatcher for Engine {
         match self.case["outcome"].as_str() {
             Some("rejected") => Err(DispatchError::rejected(&command, "why")),
             Some("failed") => Err(DispatchError::failed(&command, talia_kernel::cause("why"))),
-            _ => Ok(Dispatched {
-                sequence: 1,
-                events: self.events(&wire),
-                replayed: false,
-            }),
+            _ => {
+                if wire["type"] == "thread.stop"
+                    && let Some(listener) = self.stops.get().and_then(Want::get)
+                {
+                    listener.stopped(command.thread_id());
+                }
+                Ok(Dispatched {
+                    sequence: 1,
+                    events: self.events(&wire),
+                    replayed: false,
+                })
+            }
         }
     }
 
+    async fn dispatch_held_with(
+        &self,
+        _lock: &ThreadGuard,
+        command: Command,
+        options: DispatchOptions,
+    ) -> Result<Dispatched, DispatchError> {
+        if let Some(why) = options.called_off {
+            return Err(DispatchError::failed(&command, talia_kernel::cause(why)));
+        }
+        self.dispatch(command, options).await
+    }
+
     async fn lock_thread(&self, thread_id: &ThreadId) -> ThreadGuard {
+        self.lock_asked.notify_one();
         self.locks.thread(thread_id.clone()).await
     }
 }
@@ -245,6 +270,7 @@ impl Feature for Ports {
     }
 
     fn register(&self, app: &mut Registry) {
+        let _ = self.engine.stops.set(app.wants());
         app.provides::<dyn Dispatcher>(self.engine.clone());
         app.provides::<dyn EventSink>(Arc::new(self.sink.clone()));
         app.provides::<dyn Reads>(Arc::new(self.reads.clone()));
@@ -352,6 +378,8 @@ async fn prepare_holding(
         case: case.clone(),
         dispatched: Mutex::new(Vec::new()),
         locks: KeyedLocks::default(),
+        lock_asked: Notify::new(),
+        stops: OnceLock::new(),
     });
     let ports = Ports {
         engine: engine.clone(),
@@ -479,45 +507,86 @@ async fn a_turned_off_provider_is_refused_unless_the_command_was_handled() {
 }
 
 /// `retryPreparation`: only a stopped run's retry waits for the folder, and a
-/// Stop calls that wait off.
+/// Stop calls that wait off, a client's or one another part of the server sends.
 #[tokio::test]
 async fn a_stop_calls_off_a_retry_that_waits_for_the_folder() {
-    let case = |status: &str, command: Value| {
-        json!({
-            "files": {}, "outcome": "echo", "receipt": false,
-            "records": {"runs": [
-                {"id": "run-1", "userMessageId": "message-1", "status": status},
-            ]},
-            "command": command,
-        })
-    };
-    let retry = json!({
-        "type": "prepared-run.retry", "commandId": "command-1", "threadId": THREAD,
-        "runId": "run-1",
-    });
-    let stop = json!({"type": "thread.stop", "commandId": "command-2", "threadId": THREAD});
     let held = Arc::new(Held::default());
 
-    let failed = case("failed", retry.clone());
+    let failed = of_run("failed", retry());
     let at_once = prepare_holding(&failed, None, Some(held.clone())).await;
     dispatch(&at_once.intake, &failed).await.expect("sent");
 
-    let interrupted = case("interrupted", retry);
-    let stopped = prepare_holding(&interrupted, None, Some(held.clone())).await;
-    let waiting = {
-        let intake = stopped.intake.clone();
-        tokio::spawn(async move { dispatch(&intake, &interrupted).await.map(drop) })
-    };
-    held.asked.notified().await;
-    let stop = case("interrupted", stop);
-    dispatch(&stopped.intake, &stop).await.expect("sent");
+    for of_a_client in [true, false] {
+        let interrupted = of_run("interrupted", retry());
+        let stopped = prepare_holding(&interrupted, None, Some(held.clone())).await;
+        let waiting = sent_alone(&stopped, interrupted);
+        held.asked.notified().await;
+        if of_a_client {
+            let stop = of_run("interrupted", stop());
+            dispatch(&stopped.intake, &stop).await.expect("sent");
+        } else {
+            stop_past_the_intake(&stopped).await;
+        }
+        assert_called_off(&stopped, waiting).await;
+    }
+}
+
+/// `dispatchPreparedRunRetry` looks under the thread's lock: a Stop that is
+/// decided while the retry waits for that lock calls it off too.
+#[tokio::test]
+async fn a_stop_calls_off_a_retry_that_waits_for_the_thread() {
+    let failed = of_run("failed", retry());
+    let stopped = prepare(&failed, None).await;
+    let lock = stopped.engine.locks.thread(parsed(json!(THREAD))).await;
+    let waiting = sent_alone(&stopped, failed);
+    stopped.engine.lock_asked.notified().await;
+    stop_past_the_intake(&stopped).await;
+    drop(lock);
+    assert_called_off(&stopped, waiting).await;
+}
+
+fn retry() -> Value {
+    json!({
+        "type": "prepared-run.retry", "commandId": "command-1", "threadId": THREAD,
+        "runId": "run-1",
+    })
+}
+
+fn stop() -> Value {
+    json!({"type": "thread.stop", "commandId": "command-2", "threadId": THREAD})
+}
+
+/// `command` over a thread whose only run has `status`.
+fn of_run(status: &str, command: Value) -> Value {
+    json!({
+        "files": {}, "outcome": "echo", "receipt": false,
+        "records": {"runs": [{"id": "run-1", "userMessageId": "message-1", "status": status}]},
+        "command": command,
+    })
+}
+
+fn sent_alone(prepared: &Prepared, case: Value) -> JoinHandle<Result<(), DispatchError>> {
+    let intake = prepared.intake.clone();
+    tokio::spawn(async move { dispatch(&intake, &case).await.map(drop) })
+}
+
+/// As an agent's `t3_thread_interrupt` sends it: straight to the engine.
+async fn stop_past_the_intake(prepared: &Prepared) {
+    let stop: ClientCommand = parsed(stop());
+    let options = DispatchOptions::default();
+    let sent = prepared.engine.dispatch(stop.into(), options).await;
+    sent.expect("sent");
+}
+
+/// The retry failed, and only the Stop reached the engine.
+async fn assert_called_off(prepared: &Prepared, waiting: JoinHandle<Result<(), DispatchError>>) {
     let error = waiting.await.expect("the task").expect_err("called off");
     let why = std::error::Error::source(&error).map(ToString::to_string);
     assert_eq!(
         why.as_deref(),
         Some("Workspace preparation retry was stopped.")
     );
-    let sent = stopped.engine.dispatched.lock().expect("the list");
+    let sent = prepared.engine.dispatched.lock().expect("the list");
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0]["type"], "thread.stop");
 }

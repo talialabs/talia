@@ -12,12 +12,13 @@ use hmac::{Hmac, KeyInit as _, Mac as _};
 use serde_json::{Value, json};
 use sha2::Sha256;
 use talia_app::{Feature, Need, Registry, RpcError};
+use talia_contracts::SecretReference;
 use talia_fold::Fold;
 use talia_kernel::McpLease;
-use talia_kernel::{Dispatcher, EventSink, Sessions, Write};
+use talia_kernel::{Dispatcher, EventSink, SecretReader, Sessions, Write};
 use talia_log::LogFeature;
 use talia_model::{Command, CommandId, Event, InternalCommand};
-use talia_provider::McpSession;
+use talia_provider::{McpSession, Secret};
 use talia_reads::ReadsFeature;
 use talia_store::{Options, StateDir, Store};
 use tempfile::TempDir;
@@ -34,6 +35,7 @@ struct Stack {
     store: Arc<Store>,
     services: Mutex<Option<Services>>,
     live: Option<Arc<dyn Sessions>>,
+    reader: Option<Arc<dyn SecretReader>>,
 }
 
 impl Feature for Stack {
@@ -48,6 +50,9 @@ impl Feature for Stack {
         talia_engine::EngineFeature.register(app);
         if let Some(live) = &self.live {
             app.provides::<dyn Sessions>(Arc::clone(live));
+        }
+        if let Some(reader) = &self.reader {
+            app.provides::<dyn SecretReader>(Arc::clone(reader));
         }
         *self.services.lock().unwrap() = Some((app.needs(), app.needs()));
     }
@@ -106,6 +111,10 @@ impl Server {
 
     /// The server over the seeded thread, with these live agents.
     pub(crate) async fn over(live: Option<Arc<dyn Sessions>>) -> Self {
+        Self::with(live, None).await
+    }
+
+    async fn with(live: Option<Arc<dyn Sessions>>, reader: Option<Arc<dyn SecretReader>>) -> Self {
         let directory = tempfile::tempdir().unwrap();
         fs::write(directory.path().join("environment-id"), "here\n").unwrap();
         // The recorder's salt, so refs and file names are upstream's.
@@ -118,6 +127,7 @@ impl Server {
             store: Arc::new(store.await.unwrap()),
             services: Mutex::default(),
             live,
+            reader,
         };
         let world = World::stored(directory.path(), &stack);
         let (session, lease) = world.sign_in(THREAD).await;
@@ -809,4 +819,89 @@ async fn a_pasted_value_may_be_4096_long() {
     };
     assert!(pasted(4096).await.is_ok());
     assert!(pasted(4097).await.is_err());
+}
+
+/// Holds one secret, and says which references it was told to forget.
+#[derive(Default)]
+struct OneSecret(Mutex<Vec<String>>);
+
+const PROVIDED: &str = "value-from-the-provider-7Qx";
+
+#[async_trait::async_trait]
+impl SecretReader for OneSecret {
+    async fn read(&self, references: &[SecretReference], _: bool) -> Vec<Option<Secret>> {
+        references
+            .iter()
+            .map(|named| (named.reference.as_ref() == "op://v/i/f").then(|| Secret::new(PROVIDED)))
+            .collect()
+    }
+
+    async fn invalidate(&self, references: Option<&[SecretReference]>) {
+        let references = references.into_iter().flatten();
+        let named = references.map(|named| named.reference.as_ref().to_owned());
+        self.0.lock().unwrap().extend(named);
+    }
+
+    fn label(&self, _: &str) -> String {
+        "Work vault".to_owned()
+    }
+}
+
+fn named(reference: &str) -> Value {
+    json!({ "provider": "vault", "reference": reference })
+}
+
+/// `readReference` of `SecretRequests.ts`: a card or a pasted key answered with
+/// a reference gets the value it names, read anew.
+#[tokio::test]
+async fn a_reference_answers_with_the_secret_it_names() {
+    let logs = logs();
+    let reader = Arc::new(OneSecret::default());
+    let server = Server::with(None, Some(Arc::clone(&reader) as _)).await;
+    let arguments = ask("by-reference");
+    let item = server.item(&arguments);
+    let answered = server.call_while(arguments, async {
+        server.open_card(&item).await;
+        let answer = |reference| json!({ "type": "reference", "reference": named(reference) });
+        let payload =
+            json!({ "threadId": THREAD, "turnItemId": item, "answer": answer("op://v/i/gone") });
+        let refused = server.world.rpc("secrets.answerRequest", payload).await;
+        let Err(RpcError::Fail(error)) = refused else {
+            panic!("not refused");
+        };
+        assert_eq!(error["reason"], "reference_unreadable");
+        assert_eq!(error["provider"], "Work vault");
+        assert_eq!(server.status(&item).await.as_deref(), Some("pending"));
+        server.reply(&item, answer("op://v/i/f")).await.unwrap();
+    });
+    let answered = answered.await;
+    assert_eq!(result(&answered)["status"], "saved", "{answered}");
+
+    let payload = json!({ "threadId": THREAD, "reference": named("op://v/i/f") });
+    let stored = server.world.rpc("secrets.storePasted", payload).await;
+    let file = stored.unwrap()["file"].as_str().unwrap().to_owned();
+    assert_eq!(fs::read_to_string(&file).unwrap(), PROVIDED);
+    let mode = fs::metadata(&file).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
+
+    let payload = json!({ "threadId": THREAD, "reference": named("op://v/i/gone") });
+    let refused = server.world.rpc("secrets.storePasted", payload).await;
+    let Err(RpcError::Fail(error)) = refused else {
+        panic!("not refused");
+    };
+    assert_eq!(error["provider"], "Work vault");
+
+    // Each was forgotten before it was read, so that an unlock counts.
+    let forgot = reader.0.lock().unwrap().clone();
+    assert_eq!(
+        forgot,
+        ["op://v/i/gone", "op://v/i/f", "op://v/i/f", "op://v/i/gone"]
+    );
+    let database = database(&server.store).await;
+    assert!(database.contains("secret_request"), "the card is there");
+    let logged = String::from_utf8_lossy(&logs.lock().unwrap()).into_owned();
+    for said in [database, logged, answered.to_string()] {
+        assert!(!said.contains(PROVIDED));
+    }
+    server.world.stop().await;
 }

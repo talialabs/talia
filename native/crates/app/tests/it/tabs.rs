@@ -1,8 +1,11 @@
 //! Tabs and split panes: several threads, terminals, diffs and pages at once, kept over a restart.
 
+use std::sync::Arc;
+
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use talia_native::app::App;
 use talia_native::app::pages::Page;
+use talia_native::app::right::Surface;
 use talia_native::{SIZE, host_with};
 use talia_native_client::shell::ThreadRow;
 use talia_native_client::threads::actions::RowAction;
@@ -227,9 +230,7 @@ fn a_thread_that_is_gone_from_the_list_takes_its_tab_along() {
             let main = app.main_mut().unwrap();
             let mut view = main.view.clone();
             let mut shell = (*view.shell).clone();
-            shell
-                .threads
-                .retain(|row: &std::sync::Arc<ThreadRow>| row.id != gone);
+            shell.threads.retain(|row: &Arc<ThreadRow>| row.id != gone);
             view.shell = shell.into();
             main.show_at_once(view);
         });
@@ -245,6 +246,47 @@ fn a_thread_that_is_gone_from_the_list_takes_its_tab_along() {
     without(&mut runtime, "t3");
     assert_eq!(tabs(&runtime), ["[New thread*]"]);
     assert!(main_of(&runtime).new_draft().is_some());
+}
+
+#[test]
+fn a_side_chat_opens_in_its_threads_panel_and_never_as_a_tab() {
+    let mut runtime = scene("tools");
+    runtime.update(|app, _| {
+        let main = app.main_mut().unwrap();
+        // It had a tab of its own before the list said whose it is.
+        main.open_in_tab("t4");
+        main.open_in_tab("t3");
+        let mut view = main.view.clone();
+        let mut shell = (*view.shell).clone();
+        for row in &mut shell.threads {
+            if row.id == "t4" {
+                let row = Arc::make_mut(row);
+                (row.kin.parent, row.kin.side_chat) = (Some("t1".to_owned()), true);
+            }
+        }
+        view.shell = shell.into();
+        main.show_at_once(view);
+    });
+    settle(&mut runtime);
+    let titles = ["t1", "t3"].map(|id| title(&runtime, id));
+    assert_eq!(
+        tabs(&runtime),
+        [titles[0].clone(), format!("[{}]", titles[1])]
+    );
+    runtime.update(|app, _| app.main_mut().unwrap().open_in_tab("t4"));
+    settle(&mut runtime);
+    assert_eq!(
+        tabs(&runtime),
+        [format!("[{}]", titles[0]), titles[1].clone()]
+    );
+    let side = Surface::Side("t4".to_owned());
+    assert_eq!(main_of(&runtime).surface(), Some(&side));
+    // The panel's tab closes first, then the thread's.
+    press(&mut runtime, 'w', false);
+    assert_eq!(main_of(&runtime).surface(), None);
+    assert_eq!(tabs(&runtime).len(), 2);
+    press(&mut runtime, 'w', false);
+    assert_eq!(tabs(&runtime), [format!("[{}]", titles[1])]);
 }
 
 #[test]

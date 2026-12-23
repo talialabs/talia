@@ -4,7 +4,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use serde_json::json;
-use talia_provider::SessionRuntime;
+use talia_provider::{Secret, SessionRuntime};
 
 use crate::codex::{Codex, ensure, factory, native, resume, session};
 
@@ -101,4 +101,34 @@ async fn a_thread_goes_to_the_second_account_and_back() {
         thread = resumed.unwrap();
         assert_eq!(thread.provider_instance_id.as_str(), "codex");
     }
+}
+
+/// The variables of a policy, such as the GitHub login chosen for a checkout,
+/// are set for the commands of a thread from its start.
+#[tokio::test]
+async fn a_thread_starts_with_the_variables_of_its_policy() {
+    let (factory, mut codex) = factory(Path::new("/nowhere"), 1);
+    let codex = &mut codex[0];
+    let runtime = session(&factory, "codex", &json!({}), codex).await;
+    let mut wanted = ensure();
+    let token = Secret::new("a-token".to_owned());
+    let variables = &mut wanted.runtime_policy.environment;
+    variables.insert("GH_TOKEN".to_owned(), token);
+    let (thread, ()) = tokio::join!(runtime.ensure_thread(wanted), async {
+        let started = loop {
+            let message = codex.request().await;
+            if message["method"] != "config/read" {
+                break message;
+            }
+            let none = json!({ "id": message["id"], "result": { "config": {} } });
+            codex.say(none).await;
+        };
+        assert_eq!(started["method"], "thread/start");
+        let config = &started["params"]["config"];
+        assert_eq!(config["shell_environment_policy.set.GH_TOKEN"], "a-token");
+        codex
+            .say(json!({ "id": started["id"], "result": native() }))
+            .await;
+    });
+    thread.unwrap();
 }

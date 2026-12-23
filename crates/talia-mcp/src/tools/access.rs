@@ -13,7 +13,7 @@ use talia_kernel::{
 };
 use talia_model::{ClientCommand, Command, ProviderInteractionMode, RuntimeMode, Thread, ThreadId};
 use talia_prims::js;
-use talia_provider::{McpCapability, McpSessions};
+use talia_provider::McpCapability;
 use talia_shell::{ProjectShells, ShellReader};
 use talia_store::Store;
 use tokio::sync::{OnceCell, Semaphore, SemaphorePermit};
@@ -44,8 +44,6 @@ pub(crate) struct Services {
     pub renderer: Want<dyn PageRenderer>,
     /// The colours of the clients that look at a thread.
     pub themes: Want<PreviewThemes>,
-    /// Keeps what a shown page was, for the adapter of an agent that loses it.
-    pub sessions: Want<McpSessions>,
     pub environment_id: OnceCell<String>,
     pub history: Semaphore,
 }

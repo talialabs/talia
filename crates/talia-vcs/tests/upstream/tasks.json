@@ -144,6 +144,52 @@
         { "sh": "rm -rf \"$WORKTREE/../lib\" \"$WORKTREE\"; git -C lib worktree prune; git -C lib branch -q -D feature" },
         { "undo": true }
       ]
+    },
+    {
+      "name": "an undo where the project lays its folder out by a command",
+      "setup": [
+        "mkdir shop",
+        "repository shop/api api.txt",
+        "printf '%s' '{\"worktreeLayout\": {\"create\": \"echo \\\"$T3_WORKTREE_BRANCH, $T3_WORKTREE_BASE, $(basename \\\"$T3_WORKTREE_REPOSITORIES\\\")\\\" >> log.txt; to=\\\"$T3_WORKTREE_PROJECT_PATH\\\"; mkdir -p \\\"$to\\\"; echo made > \\\"$to/generated.txt\\\"; cd api; git worktree prune; test -e \\\"$to/api\\\" || git worktree add -q \\\"$to/api\\\" \\\"$T3_WORKTREE_BRANCH\\\" 2>&- || git worktree add -q -b \\\"$T3_WORKTREE_BRANCH\\\" \\\"$to/api\\\"\"}}' > shop/t3.json"
+      ],
+      "root": "shop",
+      "tracked": [],
+      "steps": [
+        { "approve": true },
+        { "create": {"refName": "main", "newRefName": "laid"} },
+        { "undo": true },
+        { "sh": "rm -rf \"$WORKTREE/api\" \"$WORKTREE/generated.txt\"" },
+        { "undo": true },
+        { "sh": "rm -rf \"$WORKTREE\"" },
+        { "undo": true },
+        { "sh": "cat \"$ROOT/shop/log.txt\"" },
+        { "sh": "printf '%s' '{\"worktreeLayout\": {\"create\": \"echo changed >> log.txt\"}}' > \"$ROOT/shop/t3.json\"; rm -rf \"$WORKTREE\"" },
+        { "undo": true },
+        { "sh": "printf '%s' '{\"worktreeLayout\": {\"create\": \"echo failed >> log.txt; exit 1\"}}' > \"$ROOT/shop/t3.json\"; rm -rf \"$WORKTREE\"" },
+        { "approve": true },
+        { "undo": true },
+        { "sh": "cat \"$ROOT/shop/log.txt\"" }
+      ]
+    },
+    {
+      "name": "an undo after an ignored dependency was replaced by its own clone",
+      "setup": [
+        "mkdir shop",
+        "repository shop/api api.txt",
+        "repository shop/dep dep.txt"
+      ],
+      "root": "shop",
+      "tracked": ["shop/api", "shop/dep"],
+      "steps": [
+        { "create": {"refName": "main", "newRefName": "cloned"} },
+        { "sh": "printf '%s' '{\"ignoreRepositories\": [\"dep\"]}' > \"$ROOT/shop/t3.json\"; rm -rf \"$WORKTREE/dep\"; git clone -q \"$ROOT/shop/dep\" \"$WORKTREE/dep\"; rm -rf \"$WORKTREE/api\"" },
+        { "undo": true },
+        { "read": "project" },
+        { "track": ["shop/api"] },
+        { "undo": true },
+        { "read": "project" },
+        { "sh": "cat \"$WORKTREE/dep/dep.txt\"" }
+      ]
     }
   ]
 }

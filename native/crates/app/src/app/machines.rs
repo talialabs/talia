@@ -2,6 +2,7 @@
 //! one. A server that was opened keeps its connection and what was written there, so that going back
 //! to it is at once and loses nothing.
 
+use crate::app::notices::Notice;
 use rune::Tx;
 use talia_native_client::client::{Action, Event};
 use talia_native_client::time::Millis;
@@ -159,7 +160,8 @@ impl App {
             }
         }
         if let Err(error) = kept {
-            main.notice = Some(format!("You will have to pair again: {error}"));
+            let notice = Notice::warning("You will have to pair again").text(error.to_string());
+            main.notify(notice.stays());
         }
     }
 
@@ -220,7 +222,7 @@ impl App {
 
     fn say(&mut self, notice: String) {
         if let Some(main) = self.main_mut() {
-            main.notice = Some(notice);
+            main.notify(Notice::error(notice));
         }
     }
 
@@ -245,6 +247,8 @@ impl Main {
         old.hear_closing();
         // An answer in the field stays with its question; the message comes back.
         old.park();
+        // A queued message being edited gives the field back to the thread's own words.
+        old.end_queued_edit();
         old.leave_quotes();
         old.stop_writing();
         let open = old.selected.take();
@@ -313,8 +317,11 @@ impl Main {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use rune::TextEdit;
     use talia_native_client::Store;
+    use talia_native_client::thread::Queued;
 
     use super::*;
     use crate::app::Ask;
@@ -341,6 +348,28 @@ mod tests {
         main.drafts.insert("t".into(), "typed since".into());
         main.put_back("t", "sent before".into());
         assert_eq!(main.drafts["t"], "sent before\n\ntyped since");
+    }
+
+    #[test]
+    fn the_threads_own_words_go_over_while_a_queued_message_is_edited() {
+        let mut thread = crate::scenes::thread_of(Vec::new(), &[]);
+        let queued = Queued {
+            run: "run".into(),
+            text: "queued words".into(),
+            attachments: 0,
+            editable: true,
+        };
+        thread.queued = vec![queued].into();
+        let id = thread.id.clone();
+        let mut old = Main::new(Server::Scripted(Vec::new()));
+        old.selected = Some(id);
+        old.view.thread = Some(Arc::new(thread));
+        old.draft.replace_text("my own words");
+        old.edit_queued("run");
+        assert_eq!(&*old.draft.text, "queued words");
+        let mut new = Main::new(Server::Scripted(Vec::new()));
+        new.take_over(old);
+        assert_eq!(new.draft_words(), "my own words");
     }
 
     #[test]

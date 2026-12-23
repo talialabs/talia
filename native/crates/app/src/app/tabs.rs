@@ -238,6 +238,8 @@ impl Main {
             return false;
         };
         thread.environment == self.tabs.environment
+            // A side chat is a tab of its thread's panel.
+            && self.side_parent(id).is_none()
             && (self.view.shell.thread(id).is_some() || self.threads.row(id).is_some())
     }
 
@@ -320,6 +322,11 @@ impl Main {
 
     /// Opens a thread in a tab that stays.
     pub fn open_in_tab(&mut self, thread: &str) {
+        if let Some(parent) = self.side_parent(thread) {
+            self.open_in_tab(&parent);
+            self.open_side_chat(thread);
+            return;
+        }
         let chat = self.chat(thread);
         self.rearrange(|layout, ids| layout.open_kept(chat, ids));
     }

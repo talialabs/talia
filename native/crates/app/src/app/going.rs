@@ -4,6 +4,12 @@ use super::*;
 
 impl Main {
     pub fn open_thread(&mut self, id: &str) {
+        // A side chat is shown beside its thread, as a tab of its panel.
+        if let Some(parent) = self.side_parent(id) {
+            self.open_thread(&parent);
+            self.open_side_chat(id);
+            return;
+        }
         self.close_page();
         if self.thread_id() == Some(id) {
             self.show_tab_of(id);
@@ -63,6 +69,8 @@ impl Main {
     pub(super) fn put_away(&mut self) {
         // The field holds an answer: keep it with its question and take the message back.
         self.park();
+        // A queued message being edited leaves the field with its thread.
+        self.swap_queued_edit();
         self.leave_quotes();
         let draft = self.draft_words();
         if let Some(old) = self.selected.take()
@@ -83,6 +91,7 @@ impl Main {
         let kept = self.drafts.remove(id).unwrap_or_default();
         self.set_draft_words(&kept);
         self.selected = Some(id.to_owned());
+        self.swap_queued_edit();
         self.settle_requests();
         self.refold();
         self.show_tab_of(id);

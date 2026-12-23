@@ -7,7 +7,7 @@ use talia_native_client::threads::Mode;
 use crate::app::threads::{Draft, Menu, Stage};
 use crate::app::{App, Main};
 use crate::look::{COLUMN, COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
-use crate::{composer, icons, sidebar, tabs_view};
+use crate::{composer, icons, sidebar, starts_view, tabs_view};
 
 /// The widest the list of projects is.
 const PROJECTS: f32 = 440.0;
@@ -49,7 +49,7 @@ pub fn view(app: &App, main: &Main, draft: &Draft, dark: bool) -> El {
                         .child(above),
                 )
                 .child(composer::view(app, main, dark, true).key("writing"))
-                .child(strip(look, main, draft).key("strip"))
+                .child(strip(app, look, main, draft).key("strip"))
                 .child(col().key("below").grow(1.0)),
         )
 }
@@ -99,7 +99,7 @@ fn short(root: &str) -> String {
 }
 
 fn projects(look: &Look, main: &Main, draft: &Draft) -> El {
-    let rows = main.view.shell.projects.iter().map(|project| {
+    let rows = starts_view::listed(main).map(|project| {
         let chosen = project.id == draft.row.project_id;
         let id = project.id.clone();
         row()
@@ -152,12 +152,13 @@ fn projects(look: &Look, main: &Main, draft: &Draft) -> El {
         .scroll(ScrollSpec {
             stick_bottom: false,
         })
-        .children(rows);
+        .children(rows)
+        .children(starts_view::no_project(look, main));
     col().items_center().px(COLUMN_PAD).pb(16.0).child(list)
 }
 
 /// Where the thread will work: the folder or a new worktree, and the branch.
-fn strip(look: &Look, main: &Main, draft: &Draft) -> El {
+fn strip(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
     let mode = draft.mode();
     let open = main.threads.menu;
     let button = |key: &str, menu: Menu, name: &str, words: String| {
@@ -175,37 +176,35 @@ fn strip(look: &Look, main: &Main, draft: &Draft) -> El {
             .hover_fill(look.hover)
             .child(text(words).font(TINY_MEDIUM).color(look.muted))
             .child(icon(&icons::CHEVRON_DOWN, 11.0).color(look.muted))
-            .on_press(move |app: &mut App| {
+            .on_press(move |app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
                     main.open_draft_menu(menu);
+                    // Rune moves the focus to a new field by itself only in a modal.
+                    if main.threads.menu == Some(Menu::Base) {
+                        tx.focus("ref-search", false);
+                    }
                 }
             })
     };
-    // Without git there is only the folder, and nothing to choose.
-    let env = draft
-        .is_repo()
-        .then(|| button("env-mode", Menu::Mode, "Work in", mode.words().to_owned()));
-    let branch = draft.is_repo().then(|| match mode {
-        Mode::Worktree => button(
-            "base-branch",
-            Menu::Base,
-            "Base branch",
-            draft.branch_words(),
-        ),
-        Mode::Checkout => row()
-            .key("branch")
-            .h(22.0)
-            .px(5.0)
-            .items_center()
-            .child(icon(&icons::BRANCH, 12.0).color(look.muted))
-            .child(
-                text(draft.base().map_or("", |one| one.name.as_str()).to_owned())
-                    .font(TINY_MEDIUM)
-                    .color(look.muted)
-                    .px(5.0),
-            ),
+    // Without git there is only the folder, and nothing to choose; a thread without a project
+    // never has it.
+    let git = draft.is_repo() && !main.draft_is_scratch();
+    let env = git.then(|| {
+        let words = match draft.held() {
+            Some(_) => "Current worktree",
+            None => mode.words(),
+        };
+        button("env-mode", Menu::Mode, "Work in", words.to_owned())
+    });
+    let branch = git.then(|| {
+        let name = starts_view::branch_name(draft);
+        match mode {
+            Mode::Worktree => button("base-branch", Menu::Base, name, draft.branch_words()),
+            Mode::Checkout => button("branch", Menu::Base, name, draft.branch_words()),
+        }
     });
     let line = row()
+        .key("strip-line")
         .h(26.0)
         .gap(8.0)
         .items_center()
@@ -217,88 +216,7 @@ fn strip(look: &Look, main: &Main, draft: &Draft) -> El {
             .w_full()
             .max_w(COLUMN)
             .px(8.0)
-            .children(menu(look, main, draft))
+            .children(starts_view::menu(app, look, main, draft))
             .child(line),
-    )
-}
-
-/// One choice of a list.
-fn item(
-    look: &Look,
-    key: String,
-    words: &str,
-    on: bool,
-    choose: impl Fn(&mut Main) + 'static,
-) -> El {
-    row()
-        .key(key)
-        .role("menuitemradio")
-        .focusable(true)
-        .label(words.to_owned())
-        .checked(on)
-        .h(28.0)
-        .px(8.0)
-        .gap(8.0)
-        .radius(7.0)
-        .items_center()
-        .hover_fill(look.hover)
-        .child(
-            text(words.to_owned())
-                .font(TINY_MEDIUM)
-                .color(look.text)
-                .grow(1.0),
-        )
-        .children(on.then(|| icon(&icons::CHECK, 14.0).color(look.text)))
-        .on_press(move |app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                choose(main);
-                // As the web app does after its lists (`onComposerFocusRequest`).
-                composer::focus(tx);
-            }
-        })
-}
-
-/// The open list of the strip.
-fn menu(look: &Look, main: &Main, draft: &Draft) -> Option<El> {
-    let (name, rows): (&str, Vec<El>) = match main.threads.menu? {
-        Menu::Mode => {
-            let one = |mode: Mode| {
-                let key = format!("mode:{}", mode.words());
-                let on = draft.mode() == mode;
-                item(look, key, mode.words(), on, move |main| {
-                    main.choose_mode(mode);
-                })
-            };
-            ("Work in", vec![one(Mode::Checkout), one(Mode::Worktree)])
-        }
-        Menu::Base => {
-            let chosen = draft.base().map(|one| one.name.as_str());
-            let refs = draft.refs.iter().flat_map(|refs| &refs.refs);
-            let rows = refs.map(|one| {
-                let name = one.name.clone();
-                let on = chosen == Some(one.name.as_str());
-                item(look, format!("base:{name}"), &one.name, on, move |main| {
-                    main.choose_base(&name);
-                })
-            });
-            ("Base branch", rows.collect())
-        }
-    };
-    Some(
-        col()
-            .key("draft-menu")
-            .role("menu")
-            .label(name)
-            .max_h(200.0)
-            .scroll(ScrollSpec {
-                stick_bottom: false,
-            })
-            .px(6.0)
-            .py(6.0)
-            .mb(4.0)
-            .radius(12.0)
-            .fill(look.raised)
-            .box_shadow(look.raised_shadow)
-            .children(rows),
     )
 }

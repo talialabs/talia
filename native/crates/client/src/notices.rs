@@ -1,6 +1,8 @@
 //! Messages over the window wherever the user is: how long each stays, what stops its clock, and
 //! which are on top. As the web app's toasts (`ui/toast.tsx` on Base UI's). No drawing here.
 
+pub mod spoken;
+
 use crate::time::Millis;
 
 /// How long a message stays, unless it says otherwise (Base UI's default).
@@ -40,6 +42,8 @@ pub fn is_long(kind: Kind, text: &str) -> bool {
 pub enum Hold {
     /// The pointer is over the messages.
     Pointer,
+    /// The keyboard is on one of them.
+    Keyboard,
     /// The window does not have the keyboard.
     Away,
 }
@@ -73,6 +77,7 @@ pub struct Stack<T> {
     entries: Vec<Entry<T>>,
     last: u64,
     pointer: bool,
+    keyboard: bool,
     away: bool,
 }
 
@@ -82,6 +87,7 @@ impl<T> Default for Stack<T> {
             entries: Vec::new(),
             last: 0,
             pointer: false,
+            keyboard: false,
             away: false,
         }
     }
@@ -125,11 +131,12 @@ impl<T> Stack<T> {
         Some(entry.item)
     }
 
-    /// Without messages there is nothing the pointer could be over, and it would not say that it
-    /// left.
+    /// Without messages there is nothing the pointer or the keyboard could be on, and neither
+    /// would say that it left.
     fn settle(&mut self) {
         if self.entries.is_empty() {
             self.pointer = false;
+            self.keyboard = false;
         }
     }
 
@@ -143,15 +150,17 @@ impl<T> Stack<T> {
         Some(&mut entry.item)
     }
 
+    /// The pointer or the keyboard is on the messages: all of them are spread out.
     #[must_use]
-    pub fn is_under_pointer(&self) -> bool {
-        self.pointer
+    pub fn is_spread(&self) -> bool {
+        self.pointer || self.keyboard
     }
 
     /// Stops or starts the clocks.
     pub fn hold(&mut self, hold: Hold, on: bool, now: Millis) {
         match hold {
             Hold::Pointer => self.pointer = on,
+            Hold::Keyboard => self.keyboard = on,
             Hold::Away => self.away = on,
         }
         if on {
@@ -165,7 +174,7 @@ impl<T> Stack<T> {
     /// Takes away those whose time is over. `shown` says whether one can be seen now: the time of
     /// one that cannot does not run. True when one went.
     pub fn tick(&mut self, now: Millis, shown: impl Fn(&T) -> bool) -> bool {
-        let held = self.pointer || self.away;
+        let held = self.is_spread() || self.away;
         let before = self.entries.len();
         self.entries.retain_mut(|entry| {
             let Some(clock) = entry.clock.as_mut() else {
@@ -237,6 +246,19 @@ mod tests {
     }
 
     #[test]
+    fn no_time_runs_while_the_keyboard_is_on_them() {
+        let mut stack = Stack::default();
+        stack.push("one", Some(1_000));
+        stack.tick(0, |_| true);
+        stack.hold(Hold::Keyboard, true, 400);
+        assert!(stack.is_spread());
+        assert!(!stack.tick(10_000, |_| true));
+        stack.hold(Hold::Keyboard, false, 10_000);
+        stack.tick(10_000, |_| true);
+        assert_eq!(stack.next_due(), Some(10_600));
+    }
+
+    #[test]
     fn the_time_of_one_that_cannot_be_seen_waits() {
         let mut stack = Stack::default();
         stack.push("elsewhere", Some(1_000));
@@ -267,7 +289,7 @@ mod tests {
         let id = stack.push("one", None);
         stack.hold(Hold::Pointer, true, 0);
         stack.remove(id);
-        assert!(!stack.is_under_pointer());
+        assert!(!stack.is_spread());
     }
 
     #[test]

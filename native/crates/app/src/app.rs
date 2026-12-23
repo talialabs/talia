@@ -41,6 +41,7 @@ pub mod preferences;
 pub mod project;
 pub mod project_setup;
 pub mod providers;
+pub mod pulls;
 pub mod quotes;
 pub mod read_aloud;
 pub mod rewind;
@@ -66,6 +67,7 @@ pub mod usage;
 pub mod window_frame;
 pub mod workflows;
 
+use notices::Notice;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -224,6 +226,7 @@ pub struct Main {
     pub usage: usage::State,
     pub workflows: workflows::State,
     pub issues: issues::State,
+    pub pulls: pulls::State,
     pub issue_links: issue_links::State,
     pub browser: browser::State,
     pub devices: devices::State,
@@ -455,6 +458,7 @@ impl App {
                 main.load_tabs(self.store.clone(), environment_id);
                 main.load_preferences(self.store.clone());
                 main.load_issue_views(self.store.clone());
+                main.load_pull_views(self.store.clone());
                 main.watch_config();
                 main.watch_clones();
                 Screen::Main(Box::new(main))
@@ -512,8 +516,10 @@ impl App {
             .then(|| self.now - self.now % 1_000 + 1_000);
         let git = main.git_changes_at(self.now);
         let tasks = main.scheduled_changes_at(self.now);
+        let background = main.background_due(self.now);
         { ages.into_iter().chain(second).chain(git).chain(tasks) }
             .chain(main.advance_at)
+            .chain(background)
             .chain(main.browser_due())
             .min()
     }
@@ -594,6 +600,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     if let Some(main) = app.main_mut() {
         changed |= main.code_blocks.expire(now);
         changed |= main.issues_tick(now);
+        changed |= main.pulls_tick(now);
         changed |= main.tick_git(now);
     }
     changed |= alerts::tick(app, now, tx);
@@ -666,6 +673,7 @@ impl Main {
             usage: usage::State::default(),
             workflows: workflows::State::default(),
             issues: issues::State::default(),
+            pulls: pulls::State::default(),
             issue_links: issue_links::State::default(),
             browser: browser::State::default(),
             devices: devices::State::default(),
@@ -789,14 +797,17 @@ impl Main {
         self.forget_started();
         self.launch_again();
         self.watch_setup();
+        self.watch_queued_edit();
         self.settle_requests();
         self.load_pictures();
         self.load_shown_file();
         self.refold();
+        self.follow_background();
         self.find_target();
         self.reveal_thread();
         self.follow_diff();
         self.open_added_project();
+        self.open_scratch();
         self.load_linked_issues();
         self.open_fork();
         self.name_relatives();
@@ -827,7 +838,9 @@ impl Main {
                 self.give_files_back(&thread, message.files);
                 self.put_back(&thread, message.text);
             }
-            Event::Failed { reason } => self.notice = Some(reason),
+            Event::Failed { reason } => {
+                self.notify(Notice::error(reason));
+            }
             Event::Answered { number, answer } => self.answered(number, answer),
             Event::Streamed { number, news } => self.streamed(number, news),
             Event::Fetched { number, file } => self.fetched(number, file),

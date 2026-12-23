@@ -4,6 +4,7 @@ use rune::{El, Key, KeyEvent, PointerPress, ScrollSpec, TextStyle, Tx, col, el, 
 use rune_kit::{Menu, MenuItem};
 use talia_native_client::tabs::Tab;
 
+use crate::app::right::Surface;
 use crate::app::{App, Main};
 use crate::look::{COLUMN_PAD, Look, SMALL_MEDIUM, TINY};
 use crate::{composer, icons, sidebar};
@@ -20,9 +21,17 @@ fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
     }
 }
 
+/// [`act`], after which the keyboard goes to the shown tab.
+fn act_there(app: &mut App, tx: &mut Tx, change: impl FnOnce(&mut Main)) {
+    if let Some(main) = app.main_mut() {
+        change(main);
+        focus(main, tx);
+    }
+}
+
 /// The keyboard goes where the shown tab wants it.
-fn focus(app: &App, tx: &mut Tx) {
-    if app.main().is_some_and(Main::on_new_tab) {
+fn focus(main: &Main, tx: &mut Tx) {
+    if main.on_new_tab() {
         tx.focus_when_shown(NEW_TAB, false);
     } else {
         composer::focus(tx);
@@ -50,8 +59,7 @@ pub fn strip(app: &App, main: &Main, dark: bool) -> Option<El> {
         .center()
         .hover_fill(look.hover)
         .on_press(|app: &mut App, tx: &mut Tx| {
-            act(app, Main::new_tab);
-            focus(app, tx);
+            act_there(app, tx, Main::new_tab);
         })
         .child(icon(&icons::PLUS, 14.0).color(look.muted));
     let tabs = row()
@@ -97,8 +105,7 @@ fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
             .group_opacity(0.0, 1.0)
             .hover_fill(look.hover)
             .on_press(move |app: &mut App, tx: &mut Tx| {
-                act(app, |main| main.close_tab(&id));
-                focus(app, tx);
+                act_there(app, tx, |main| main.close_tab(&id));
             })
             .child(icon(&icons::CLOSE, 12.0).color(look.muted))
     });
@@ -142,13 +149,11 @@ fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
         .a11y_selected(shown)
         .hover_group()
         .on_press(move |app: &mut App, tx: &mut Tx| {
-            act(app, |main| main.show_tab(&show));
-            focus(app, tx);
+            act_there(app, tx, |main| main.show_tab(&show));
         })
         .on_double_press(move |app: &mut App| act(app, |main| main.keep_tab(&keep)))
         .on_middle_press(move |app: &mut App, tx: &mut Tx| {
-            act(app, |main| main.close_tab(&close));
-            focus(app, tx);
+            act_there(app, tx, |main| main.close_tab(&close));
         })
         .on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
             let now = app.now;
@@ -181,16 +186,14 @@ pub fn entries(main: &Main, menu: Menu) -> Menu {
     if main.can_close_tab(&tab.id) {
         menu = menu.item(
             MenuItem::new("Close").on_select_tx(move |app: &mut App, tx: &mut Tx| {
-                act(app, |main| main.close_tab(&close));
-                focus(app, tx);
+                act_there(app, tx, |main| main.close_tab(&close));
             }),
         );
     }
     if main.tab_pane().is_some_and(|pane| pane.tabs.len() > 1) {
         menu = menu.item(MenuItem::new("Close others").on_select_tx(
             move |app: &mut App, tx: &mut Tx| {
-                act(app, |main| main.close_other_tabs(&others));
-                focus(app, tx);
+                act_there(app, tx, |main| main.close_other_tabs(&others));
             },
         ));
     }
@@ -319,29 +322,36 @@ fn words(look: &Look, name: &str) -> El {
         .truncate()
 }
 
-/// The commands for tabs. True when this was one of them, and there was something to do.
-pub fn command(app: &mut App, command: &str, tx: &mut Tx) -> bool {
-    let repeat = tx.key_repeat();
-    let Some(main) = app.main_mut() else {
-        return false;
-    };
-    let done = match command {
-        // Held down they do no more, but nobody else gets them.
-        "tab.new" | "tab.close" | "view.reopenClosed" if repeat => return true,
-        "tab.new" => {
-            main.new_tab();
-            true
-        }
-        "tab.close" => main.close_shown_tab(),
-        "view.reopenClosed" => main.reopen_tab(),
-        "tab.next" | "tab.previous" => {
-            main.step_tab(command == "tab.previous");
-            true
-        }
-        _ => return false,
-    };
+/// `mod+w`: the tab of the panel first, as long as that is no tab of this strip, then the shown one.
+pub fn close(main: &mut Main, tx: &mut Tx) -> bool {
+    let surface = main.surface().filter(|_| main.page().is_none());
+    if let Some(surface) = surface.map(Surface::id) {
+        main.close_surface(&surface);
+        return true;
+    }
+    let done = main.close_shown_tab();
     if done {
-        focus(app, tx);
+        focus(main, tx);
+    }
+    done
+}
+
+pub fn new(main: &mut Main, tx: &mut Tx) -> bool {
+    main.new_tab();
+    focus(main, tx);
+    true
+}
+
+pub fn step(main: &mut Main, tx: &mut Tx, back: bool) -> bool {
+    main.step_tab(back);
+    focus(main, tx);
+    true
+}
+
+pub fn reopen(main: &mut Main, tx: &mut Tx) -> bool {
+    let done = main.reopen_tab();
+    if done {
+        focus(main, tx);
     }
     done
 }
@@ -349,5 +359,5 @@ pub fn command(app: &mut App, command: &str, tx: &mut Tx) -> bool {
 /// Escape on a new tab closes it.
 pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let there = event.key == Key::Escape && tx.focused() == Some(NEW_TAB);
-    there && command(app, "tab.close", tx)
+    there && app.main_mut().is_some_and(|main| close(main, tx))
 }

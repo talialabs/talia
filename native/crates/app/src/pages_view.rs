@@ -8,16 +8,17 @@ use crate::app::pages::Page;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM};
-use crate::{issues_view, settings_page, tabs_view, usage_view};
+use crate::{issues_view, pulls_view, settings_page, tabs_view, usage_view};
 
 /// The pages that have an entry, in the web app's order.
-const ENTRIES: &[Page] = &[Page::Issues, Page::Usage];
+const ENTRIES: &[Page] = &[Page::Pulls, Page::Issues, Page::Usage];
 
 /// The page in the thread's place, if one is open.
 pub fn view(app: &App, main: &Main, dark: bool) -> Option<El> {
     match main.page()? {
         Page::Issues => Some(issues_view::view(app, main, dark)),
         Page::NewTab => Some(tabs_view::new_tab(app, main, dark)),
+        Page::Pulls => Some(pulls_view::view(app, main, dark)),
         Page::Usage => None,
     }
 }
@@ -25,7 +26,7 @@ pub fn view(app: &App, main: &Main, dark: bool) -> Option<El> {
 /// The page that lies over everything, if one is open.
 pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<El> {
     match main.page()? {
-        Page::Issues | Page::NewTab => None,
+        Page::Issues | Page::Pulls | Page::NewTab => None,
         Page::Usage => Some(usage_view::overlay(app, main, dark, window)),
     }
 }
@@ -43,6 +44,7 @@ pub fn footer(look: &Look, main: &Main) -> El {
 fn entry(look: &Look, page: Page) -> El {
     let (key, sign, name): (&str, &'static Icon, &str) = match page {
         Page::Issues => ("open-issues", &icons::CIRCLE_DOT, "Issues"),
+        Page::Pulls => ("open-pulls", &icons::PULL_REQUEST, "Pull requests"),
         Page::Usage => ("open-usage", &icons::CHART, "Usage"),
         Page::NewTab => ("open-new-tab", &icons::PLUS, "New tab"),
     };
@@ -60,7 +62,7 @@ fn entry(look: &Look, page: Page) -> El {
             let now = app.time();
             if let Some(main) = app.main_mut() {
                 match page {
-                    Page::Issues => main.open_page(page),
+                    Page::Issues | Page::Pulls => main.open_page(page),
                     Page::Usage => main.open_usage(now),
                     Page::NewTab => main.new_tab(),
                 }
