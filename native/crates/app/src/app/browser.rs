@@ -102,21 +102,26 @@ pub struct State {
     servers: Vec<LocalServer>,
     /// The stream of local servers, while somebody looks at their list.
     servers_stream: Option<u64>,
+    watches: u64,
+    /// What the page copied, for the clipboard.
+    copied: Option<String>,
+}
+
+/// The page in a thread's panel.
+#[derive(Default)]
+pub struct Shown {
     /// What stands in the address field.
     pub address: TextEdit,
     /// The address field has the keyboard.
     pub typing: bool,
     pub area: Option<Area>,
     pub live: Option<Live>,
-    watches: u64,
     /// An address for a tab whose page cannot be moved yet.
     waiting: Option<(String, String)>,
     /// When a size that was held back goes.
     due: Option<Millis>,
     /// When the page was last laid out.
     clock: Millis,
-    /// What the page copied, for the clipboard.
-    copied: Option<String>,
 }
 
 /// Reads a picture of the page and hands it to the image that shows it.
@@ -234,6 +239,7 @@ impl Main {
 
     /// Asks for and follows what the panel shows now. Cheap when nothing changed.
     pub fn sync_browser(&mut self) {
+        self.follow_local_servers();
         if !self.browser_supported() {
             return;
         }
@@ -243,10 +249,11 @@ impl Main {
                 main.browser_news(news)
             });
         }
-        self.list_browser_tabs();
-        self.watch_shown_tab();
-        self.follow_local_servers();
-        self.show_address();
+        self.each_pane(|main| {
+            main.list_browser_tabs();
+            main.watch_shown_tab();
+        });
+        self.each_pane(Self::show_address);
     }
 
     /// The open thread's tabs, once.
@@ -351,10 +358,13 @@ impl Main {
             self.drop_surface(thread, &id);
         }
         if let Some((tab, forced)) = shown
-            && self.thread_id() == Some(thread)
-            && (forced || self.panel_tabs().is_none())
+            && let Some(pane) = self.pane_of(thread)
         {
-            self.open_surface(Surface::Browser(tab));
+            self.in_pane(pane, |main| {
+                if forced || main.panel_tabs().is_none() {
+                    main.open_surface(Surface::Browser(tab));
+                }
+            });
         }
     }
 
@@ -363,6 +373,18 @@ impl Main {
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return;
         };
+        let said = |refusal: &Refusal| Notice::error(refused(refusal));
+        self.new_browser_tab_in(thread, url, said);
+    }
+
+    /// [`Main::new_browser_tab`] for a thread that need not be the open one, saying `failed` where
+    /// it cannot be done.
+    pub(crate) fn new_browser_tab_in(
+        &mut self,
+        thread: String,
+        url: Option<String>,
+        failed: fn(&Refusal) -> Notice,
+    ) {
         self.browser.opening += 1;
         let call = browser::open(&thread, url.as_deref());
         self.call(call, move |main, answer| {
@@ -370,7 +392,7 @@ impl Main {
             match answer {
                 Ok(snapshot) => main.browser_opened(&thread, &snapshot),
                 Err(refusal) => {
-                    main.notify(Notice::error(refused(&refusal)));
+                    main.notify(failed(&refusal));
                 }
             }
         });
@@ -386,8 +408,8 @@ impl Main {
             tab.clone(),
             snapshot["revealRequest"]["id"].as_str().map(str::to_owned),
         );
-        if self.thread_id() == Some(thread) {
-            self.open_surface(Surface::Browser(tab));
+        if let Some(pane) = self.pane_of(thread) {
+            self.in_pane(pane, |main| main.open_surface(Surface::Browser(tab)));
         } else {
             self.add_surface(thread, Surface::Browser(tab));
         }
@@ -420,23 +442,23 @@ impl Main {
     }
 
     /// Opens the socket of the tab that is shown, and closes the one before.
-    fn watch_shown_tab(&mut self) {
+    pub(super) fn watch_shown_tab(&mut self) {
         let wanted = self.shown_browser_tab().and_then(|tab| {
             let thread = self.thread_id()?;
             self.browser.threads.get(thread)?.get(tab)?;
             Some((thread.to_owned(), tab.to_owned()))
         });
-        let watched = self.browser.live.as_ref();
+        let watched = self.page.live.as_ref();
         let watched = watched.map(|live| (live.thread.clone(), live.tab.clone()));
         if wanted == watched {
             return;
         }
-        if let Some(live) = self.browser.live.take() {
+        if let Some(live) = self.page.live.take() {
             self.act(Action::Unwatch {
                 number: live.number,
             });
         }
-        let (Some((thread, tab)), Some(area)) = (wanted, self.browser.area) else {
+        let (Some((thread, tab)), Some(area)) = (wanted, self.page.area) else {
             return;
         };
         self.watch_tab(thread, tab, area);
@@ -450,7 +472,7 @@ impl Main {
             path: browser::path(&thread, &tab, most),
             paint: painter(picture.clone()),
         };
-        self.browser.live = Some(Live {
+        self.page.live = Some(Live {
             thread,
             tab,
             number,
@@ -474,7 +496,7 @@ impl Main {
 
     /// "Try again" and "Reconnect": a socket from the start.
     pub fn reconnect_browser(&mut self) {
-        if let Some(live) = self.browser.live.take() {
+        if let Some(live) = self.page.live.take() {
             self.act(Action::Unwatch {
                 number: live.number,
             });
@@ -482,23 +504,35 @@ impl Main {
         self.sync_browser();
     }
 
+    /// The list of servers is followed while a blank tab offers them, and while the action on the
+    /// card serves at an address that one of them can be listening on.
     fn follow_local_servers(&mut self) {
-        let blank = self
-            .shown_browser_tab()
-            .is_some_and(|tab| self.browser_tab(tab).is_some_and(|tab| tab.url.is_empty()));
-        match (blank, self.browser.servers_stream) {
+        let supported = self.browser_supported();
+        let wanted = self.of_panes(|main| {
+            let tab = main
+                .shown_browser_tab()
+                .and_then(|tab| main.browser_tab(tab));
+            let blank = tab.is_some_and(|tab| tab.url.is_empty());
+            (supported && blank) || main.action_port().is_some()
+        });
+        match (wanted.contains(&true), self.browser.servers_stream) {
             (true, None) => {
                 let number = self.follow(browser::follow_local_servers(), |main, news| {
-                    if let News::Values(items) = news
-                        && let Some(last) = items.last()
-                    {
-                        main.browser.servers = browser::local_servers(last);
+                    match news {
+                        News::Values(items) => {
+                            if let Some(last) = items.last() {
+                                main.browser.servers = browser::local_servers(last);
+                            }
+                        }
+                        // What was listed may be gone by now.
+                        News::Again | News::Ended(_) => main.browser.servers.clear(),
                     }
                 });
                 self.browser.servers_stream = Some(number);
             }
             (false, Some(number)) => {
                 self.browser.servers_stream = None;
+                self.browser.servers.clear();
                 self.unfollow(number);
             }
             _ => {}
@@ -507,21 +541,21 @@ impl Main {
 
     /// The field says where the shown tab is, unless somebody is writing in it.
     fn show_address(&mut self) {
-        if self.browser.typing {
+        if self.page.typing {
             return;
         }
         let url = self
             .shown_browser_tab()
             .and_then(|tab| self.browser_tab(tab));
         let url = url.map(|tab| tab.url.clone()).unwrap_or_default();
-        if *self.browser.address.text != *url {
-            self.browser.address.replace_text(url);
+        if *self.page.address.text != *url {
+            self.page.address.replace_text(url);
         }
     }
 
     /// The address field got or lost the keyboard.
     pub fn typing_address(&mut self, typing: bool) {
-        self.browser.typing = typing;
+        self.page.typing = typing;
         if !typing {
             self.show_address();
         }
@@ -529,7 +563,7 @@ impl Main {
 
     /// Return in the address field.
     pub fn submit_address(&mut self) {
-        let typed = self.browser.address.text.to_string();
+        let typed = self.page.address.text.to_string();
         if typed.trim().is_empty() {
             return;
         }
@@ -548,7 +582,7 @@ impl Main {
             return;
         };
         let control = self
-            .browser
+            .page
             .live
             .as_ref()
             .and_then(|live| (live.tab == tab).then_some(live.control.as_ref()).flatten());
@@ -559,13 +593,13 @@ impl Main {
         if control.is_some_and(|control| control.operate) {
             self.tell_browser(&Input::TakeControl);
         }
-        self.browser.waiting = Some((tab, url));
+        self.page.waiting = Some((tab, url));
     }
 
     /// Sends input to the watched tab. What the page's holder alone may send is dropped while
     /// somebody else moves it.
     pub fn tell_browser(&mut self, input: &Input) {
-        let Some(live) = &self.browser.live else {
+        let Some(live) = &self.page.live else {
             return;
         };
         let yours = live.control.as_ref().is_some_and(Control::yours);
@@ -582,12 +616,12 @@ impl Main {
 
     /// The room for the page was laid out.
     pub fn browser_area(&mut self, area: Area, now: Millis) {
-        self.browser.clock = now;
-        if self.browser.area == Some(area) || area.width < 1.0 || area.height < 1.0 {
+        self.page.clock = now;
+        if self.page.area == Some(area) || area.width < 1.0 || area.height < 1.0 {
             return;
         }
-        self.browser.area = Some(area);
-        if self.browser.live.is_none() {
+        self.page.area = Some(area);
+        if self.page.live.is_none() {
             self.sync_browser();
         }
         self.size_page(now);
@@ -595,8 +629,8 @@ impl Main {
 
     /// Says how large the page is to be, and how large its pictures.
     fn size_page(&mut self, now: Millis) {
-        self.browser.due = None;
-        let (Some(area), Some(live)) = (self.browser.area, &self.browser.live) else {
+        self.page.due = None;
+        let (Some(area), Some(live)) = (self.page.area, &self.page.live) else {
             return;
         };
         if !live.connected {
@@ -609,7 +643,7 @@ impl Main {
                 return;
             }
             if now - at < RESIZE_EVERY {
-                self.browser.due = Some(at + RESIZE_EVERY);
+                self.page.due = Some(at + RESIZE_EVERY);
                 return;
             }
         }
@@ -623,18 +657,18 @@ impl Main {
         if yours {
             self.tell_browser(&Input::Resize(room.0, room.1));
         }
-        if let Some(live) = &mut self.browser.live {
+        if let Some(live) = &mut self.page.live {
             live.said = yours.then_some((room, most, now));
         }
     }
 
     /// When a size that was held back is to go.
     pub(super) fn browser_due(&self) -> Option<Millis> {
-        self.browser.due
+        self.page.due
     }
 
     pub(super) fn send_due_size(&mut self, now: Millis) {
-        if self.browser.due.is_some_and(|due| due <= now) {
+        if self.page.due.is_some_and(|due| due <= now) {
             self.size_page(now);
         }
     }
@@ -645,8 +679,8 @@ impl Main {
     }
 
     /// What the watched socket says.
-    pub(super) fn browser_seen(&mut self, number: u64, seen: Seen) {
-        let Some(live) = &mut self.browser.live else {
+    pub(super) fn browser_seen(&mut self, number: u64, seen: &Seen) {
+        let Some(live) = &mut self.page.live else {
             return;
         };
         if live.number != number {
@@ -664,14 +698,14 @@ impl Main {
                 live.select = None;
                 live.held = 0;
             }
-            Seen::Size(width, height) => live.size = Some((width, height)),
+            Seen::Size(width, height) => live.size = Some((*width, *height)),
             Seen::Over { code, reason } => {
                 live.connected = false;
                 live.control = None;
-                live.over = Some((code, reason));
+                live.over = Some((*code, reason.clone()));
             }
             Seen::Said(value) => {
-                if let Some(said) = browser::said(&value) {
+                if let Some(said) = browser::said(value) {
                     self.browser_said(said);
                 }
             }
@@ -679,7 +713,7 @@ impl Main {
     }
 
     fn browser_said(&mut self, said: Said) {
-        let Some(live) = &mut self.browser.live else {
+        let Some(live) = &mut self.page.live else {
             return;
         };
         match said {
@@ -701,17 +735,13 @@ impl Main {
                 live.control = Some(control);
                 if yours && !was {
                     live.said = None;
-                    self.size_page(self.browser.clock);
+                    self.size_page(self.page.clock);
                 }
                 if yours
-                    && let Some((tab, url)) = self.browser.waiting.clone()
-                    && self
-                        .browser
-                        .live
-                        .as_ref()
-                        .is_some_and(|live| live.tab == tab)
+                    && let Some((tab, url)) = self.page.waiting.clone()
+                    && self.page.live.as_ref().is_some_and(|live| live.tab == tab)
                 {
-                    self.browser.waiting = None;
+                    self.page.waiting = None;
                     self.tell_browser(&Input::Navigate(url));
                 }
             }
@@ -737,8 +767,8 @@ impl Main {
     /// The pointer on the page, at a point of the room for it. `None` outside the picture.
     #[must_use]
     pub fn browser_point(&self, x: f32, y: f32) -> Option<(f64, f64)> {
-        let area = self.browser.area?;
-        let (width, height) = self.browser.live.as_ref()?.page?;
+        let area = self.page.area?;
+        let (width, height) = self.page.live.as_ref()?.page?;
         let scale = (f64::from(area.width) / width).min(f64::from(area.height) / height);
         if scale <= 0.0 {
             return None;
@@ -753,8 +783,8 @@ impl Main {
     /// Where a point of the page is in the room for it.
     #[must_use]
     pub fn browser_place(&self, x: f64, y: f64) -> Option<(f32, f32)> {
-        let area = self.browser.area?;
-        let (width, height) = self.browser.live.as_ref()?.page?;
+        let area = self.page.area?;
+        let (width, height) = self.page.live.as_ref()?.page?;
         let scale = (f64::from(area.width) / width).min(f64::from(area.height) / height);
         #[expect(clippy::cast_possible_truncation, reason = "points of a window")]
         let place = |value: f64, room: f32, side: f64| {
@@ -775,7 +805,7 @@ impl Main {
         let Some(at) = self.browser_point(x, y) else {
             return;
         };
-        let Some(live) = &mut self.browser.live else {
+        let Some(live) = &mut self.page.live else {
             return;
         };
         match act {
@@ -813,7 +843,7 @@ impl Main {
 
     /// The page lost the keyboard: what is still held down is let go.
     pub fn leave_browser_page(&mut self) {
-        let Some(live) = &mut self.browser.live else {
+        let Some(live) = &mut self.page.live else {
             return;
         };
         let held = std::mem::take(&mut live.held);
@@ -845,7 +875,7 @@ impl Main {
 
     /// Any message of the protocol, for the parts of the panel that have their own.
     pub fn send_browser(&mut self, message: &Value) {
-        let Some(live) = &self.browser.live else {
+        let Some(live) = &self.page.live else {
             return;
         };
         let number = live.number;
@@ -904,7 +934,7 @@ impl Main {
             key_code,
             text,
         } = sent;
-        if let Some(live) = &mut self.browser.live {
+        if let Some(live) = &mut self.page.live {
             live.keys
                 .retain(|(name, at, _)| *name != key || *at != code);
             if down {
@@ -924,7 +954,7 @@ impl Main {
 
     /// Answers the page's question.
     pub fn answer_browser_dialog(&mut self, accept: bool) {
-        let text = self.browser.live.as_ref().and_then(|live| {
+        let text = self.page.live.as_ref().and_then(|live| {
             let prompt = live.control.as_ref()?.dialog.as_ref()?.kind == "prompt";
             (accept && prompt).then(|| live.answer.text.to_string())
         });
@@ -933,7 +963,7 @@ impl Main {
 
     /// Chooses an entry of the page's list.
     pub fn browser_choose(&mut self, index: usize) {
-        let Some(live) = &mut self.browser.live else {
+        let Some(live) = &mut self.page.live else {
             return;
         };
         let Some(menu) = live.select.take() else {

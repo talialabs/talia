@@ -1,7 +1,7 @@
 //! The errors of reading and writing a file, as `ws.ts` turns them into
 //! `ProjectReadFileError` and `ProjectWriteFileError`.
 
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 use crate::errno::defect;
 
@@ -32,12 +32,24 @@ pub(crate) enum FileError {
     Binary { resolved: String },
     /// `UnknownWorkspaceError`, already encoded.
     UnknownWorkspace(Value),
+    /// Talia's own: the file is not as the client last read it.
+    Changed,
 }
 
 impl FileError {
     /// The wire error. `verb` is "read" or "write", `cwd` and `relative_path`
     /// are the request's.
     pub(crate) fn wire(self, tag: &str, verb: &str, cwd: &str, relative_path: &str) -> Value {
+        if self == Self::Changed {
+            return json!({
+                "_tag": "ProjectFileChangedError",
+                "cwd": cwd,
+                "relativePath": relative_path,
+                "message": format!(
+                    "'{relative_path}' has changed since it was read. Nothing was written."
+                ),
+            });
+        }
         let mut fields = Map::new();
         fields.insert("_tag".to_owned(), tag.into());
         fields.insert("cwd".to_owned(), cwd.into());
@@ -110,6 +122,8 @@ impl FileError {
                     None,
                 )
             }
+            // Returned above.
+            Self::Changed => Value::Null,
             Self::UnknownWorkspace(refusal) => {
                 put("failure", "workspace_path_outside_root");
                 refusal

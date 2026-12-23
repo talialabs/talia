@@ -1,6 +1,6 @@
 //! What the user does, on an open socket.
 
-use super::calls::not_reached;
+use super::calls::{Call, not_reached};
 use super::*;
 
 impl Worker {
@@ -12,20 +12,22 @@ impl Worker {
     }
 
     /// A row was opened or closed while nothing can be asked.
-    pub(super) fn want(&mut self, item: String, open: bool) {
-        if open {
-            self.details.open(item);
-        } else {
-            self.details.close(&item);
+    pub(super) fn want(&mut self, thread: Option<&str>, item: String, open: bool) {
+        if let Some(opened) = self.opened(thread) {
+            if open {
+                opened.details.open(item);
+            } else {
+                opened.details.close(&item);
+            }
         }
         self.publish_details();
     }
 
     pub(super) async fn ask_details(&mut self, link: &mut Link) -> Result<(), Ended> {
-        match &self.thread {
-            Some(thread) => self.details.ask(link, thread).await,
-            None => Ok(()),
+        for one in &mut self.threads {
+            one.details.ask(link, &one.fold).await?;
         }
+        Ok(())
     }
 
     pub(super) async fn act(&mut self, link: &mut Link, action: Action) -> Result<(), Ended> {
@@ -43,8 +45,16 @@ impl Worker {
                     link.interrupt(request).await?;
                 }
                 // Asked for first: reading the copy must not hold the answer back.
-                self.subscribe_thread(link).await?;
-                self.show_kept_thread().await;
+                self.subscribe_threads(link).await?;
+                self.show_kept_threads().await;
+                self.subscribe_vcs(link).await
+            }
+            Action::OnScreen(threads) => {
+                for request in self.watch(threads) {
+                    link.interrupt(request).await?;
+                }
+                self.subscribe_threads(link).await?;
+                self.show_kept_threads().await;
                 self.subscribe_vcs(link).await
             }
             Action::Send { thread, message } => {
@@ -59,7 +69,7 @@ impl Worker {
             Action::Branches { cwd } => {
                 let payload = json!({"cwd": cwd, "limit": 200});
                 let origin = Origin::Branches { cwd };
-                self.call(link, "vcs.listRefs", payload, origin).await
+                self.call_again(link, "vcs.listRefs", payload, origin).await
             }
             Action::Switch {
                 thread,
@@ -106,18 +116,9 @@ impl Worker {
                 self.call(link, "terminal.close", run.close(), Origin::Other)
                     .await
             }
-            Action::Details { item, open: true } => {
-                self.details.open(item);
-                self.publish_details();
-                self.ask_details(link).await
-            }
-            Action::Details { item, open: false } => {
-                let request = self.details.close(&item);
-                self.publish_details();
-                match request {
-                    Some(request) => link.interrupt(request).await,
-                    None => Ok(()),
-                }
+            Action::Details { item, open } => self.details(link, None, item, open).await,
+            Action::DetailsOf { thread, item, open } => {
+                self.details(link, Some(&thread), item, open).await
             }
             action @ (Action::Decide { .. } | Action::Answer { .. } | Action::Dismiss { .. }) => {
                 let id = commands::id("command", random());
@@ -127,24 +128,11 @@ impl Worker {
                 }
             }
             Action::LoadOlder => {
-                let Some(thread) = &mut self.thread else {
-                    return Ok(());
-                };
-                if let Some(cursor) = thread.load_older() {
-                    let (session, pages) = (self.session.clone(), link.pages.clone());
-                    let trust = self.trust.clone();
-                    let thread = thread.id().to_owned();
-                    tokio::spawn(async move {
-                        let page = http::history(&session, &trust, &thread, &cursor).await;
-                        // The socket ended meanwhile.
-                        let _ = pages.send(Page {
-                            thread,
-                            cursor,
-                            page,
-                        });
-                    });
-                    self.publish_thread();
-                }
+                self.load_older(link, None);
+                Ok(())
+            }
+            Action::LoadOlderOf(thread) => {
+                self.load_older(link, Some(&thread));
                 Ok(())
             }
             Action::RetryNow => Ok(()),
@@ -182,18 +170,8 @@ impl Worker {
                 Ok(())
             }
             Action::Call { number, call } => {
-                let call = call.ready();
-                let mut command = Command {
-                    method: call.method,
-                    payload: call.payload,
-                    request: None,
-                    deadline: Instant::now() + call.timeout,
-                    origin: Origin::Called { number },
-                    again: call.again,
-                };
-                let sent = command.send(link).await;
-                self.commands.push(command);
-                sent
+                let origin = Origin::Called { number };
+                self.start(link, call.ready(), origin).await
             }
             Action::Follow { number, follow } => self.follow(link, number, follow).await,
             Action::Unfollow { number } => match self.unfollow(number) {
@@ -203,10 +181,54 @@ impl Worker {
         }
     }
 
+    async fn details(
+        &mut self,
+        link: &mut Link,
+        thread: Option<&str>,
+        item: String,
+        open: bool,
+    ) -> Result<(), Ended> {
+        let Some(opened) = self.opened(thread) else {
+            return Ok(());
+        };
+        let request = if open {
+            opened.details.open(item);
+            None
+        } else {
+            opened.details.close(&item)
+        };
+        self.publish_details();
+        match request {
+            Some(request) => link.interrupt(request).await,
+            None => self.ask_details(link).await,
+        }
+    }
+
+    fn load_older(&mut self, link: &Link, thread: Option<&str>) {
+        let Some(opened) = self.opened(thread) else {
+            return;
+        };
+        let Some(cursor) = opened.fold.load_older() else {
+            return;
+        };
+        let thread = opened.fold.id().to_owned();
+        self.publish_thread(&thread);
+        let (session, pages) = (self.session.clone(), link.pages.clone());
+        let trust = self.trust.clone();
+        tokio::spawn(async move {
+            let page = http::history(&session, &trust, &thread, &cursor).await;
+            // The socket ended meanwhile.
+            let _ = pages.send(Page {
+                thread,
+                cursor,
+                page,
+            });
+        });
+    }
+
     /// Messages and answers that the server did not confirm, back to whoever wrote them.
     pub(super) fn give_up(&mut self) {
-        const WHY: &str =
-            "The server had not confirmed it. Look at the thread before you send it again.";
+        const WHY: &str = "The server had not confirmed it.";
         for command in std::mem::take(&mut self.commands) {
             if matches!(command.origin, Origin::Message(_) | Origin::Request { .. }) {
                 self.unsent(command.origin, not_reached(WHY));
@@ -221,9 +243,12 @@ impl Worker {
     ) -> Result<(), Ended> {
         let (method, payload) = sending.next(&commands::id("command", random()));
         let origin = Origin::Message(sending);
-        self.call(link, method, payload, origin).await
+        // Every step of a message may arrive twice: the server takes each once, by its id.
+        let call = Call::change(method, payload).repeatable();
+        self.start(link, call, origin).await
     }
 
+    /// A command of `orchestration.dispatchCommand`, sent once.
     pub(super) async fn command(
         &mut self,
         link: &mut Link,
@@ -234,6 +259,7 @@ impl Worker {
         self.call(link, method, payload, origin).await
     }
 
+    /// Sent once: if the connection ends first, it has failed.
     pub(super) async fn call(
         &mut self,
         link: &mut Link,
@@ -241,13 +267,38 @@ impl Worker {
         payload: Value,
         origin: Origin,
     ) -> Result<(), Ended> {
-        let mut command = Command {
+        let timeout = COMMAND_TIMEOUT;
+        let call = Call {
             method,
             payload,
+            again: false,
+            changes: true,
+            timeout,
+        };
+        self.start(link, call, origin).await
+    }
+
+    /// [`Worker::call`] for a read.
+    pub(super) async fn call_again(
+        &mut self,
+        link: &mut Link,
+        method: &'static str,
+        payload: Value,
+        origin: Origin,
+    ) -> Result<(), Ended> {
+        let call = Call::read(method, payload);
+        self.start(link, call, origin).await
+    }
+
+    async fn start(&mut self, link: &mut Link, call: Call, origin: Origin) -> Result<(), Ended> {
+        let mut command = Command {
+            method: call.method,
+            payload: call.payload,
             request: None,
-            deadline: Instant::now() + COMMAND_TIMEOUT,
+            deadline: Instant::now() + call.timeout,
+            until: (call.again && call.changes).then(|| SystemTime::now() + call.timeout),
             origin,
-            again: true,
+            again: call.again,
         };
         let sent = command.send(link).await;
         self.commands.push(command);
@@ -255,41 +306,25 @@ impl Worker {
     }
 
     pub(super) fn turn_page(&mut self, page: Page) {
-        let Some(thread) = &mut self.thread else {
+        let Some(opened) = self.opened(Some(&page.thread)) else {
             return;
         };
-        if thread.id() != page.thread {
-            return;
-        }
         match page.page {
             Ok(rows) => {
-                thread.add_older(&page.cursor, rows);
+                opened.fold.add_older(&page.cursor, rows);
             }
-            Err(_) => thread.older_failed(),
+            Err(_) => opened.fold.older_failed(),
         }
-        self.publish_thread();
-    }
-
-    /// Returns the requests of the rows that were open, to be ended.
-    pub(super) fn open(&mut self, thread: Option<String>) -> Vec<RequestId> {
-        if thread.as_deref() == self.thread.as_ref().map(ThreadFold::id) {
-            return Vec::new();
-        }
-        let ends = self.details.clear();
-        if let Some(kept) = &mut self.kept {
-            kept.opened(thread.as_deref());
-        }
-        self.thread = thread.map(ThreadFold::new);
-        self.publish_thread();
-        self.publish_details();
-        ends
+        self.publish_thread(&page.thread);
     }
 
     pub(super) fn expire(&mut self) {
-        let now = Instant::now();
+        let (now, on_the_wall) = (Instant::now(), SystemTime::now());
         let (late, rest) = std::mem::take(&mut self.commands)
             .into_iter()
-            .partition(|command| command.deadline <= now);
+            .partition(|command| {
+                command.deadline <= now || command.until.is_some_and(|until| until <= on_the_wall)
+            });
         self.commands = rest;
         let late: Vec<Command> = late;
         for command in late {
@@ -300,11 +335,18 @@ impl Worker {
         }
     }
 
-    pub(super) fn not_sent(&self, thread: String, message: Outgoing, reason: &str) {
+    pub(super) fn not_sent(
+        &self,
+        thread: String,
+        message: Outgoing,
+        reason: &str,
+        maybe_arrived: bool,
+    ) {
         self.tell(Event::NotSent {
             thread,
             message,
             reason: reason.to_owned(),
+            maybe_arrived,
         });
     }
 

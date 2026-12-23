@@ -269,7 +269,7 @@ fn a_file_is_edited_on_the_disk_and_a_change_made_meanwhile_is_asked_about() {
     let caret = |runtime: &mut Runtime<App>, at: usize| {
         runtime.update(move |app, _| {
             let main = app.main_mut().expect("the main screen");
-            let edit = main.editor_mut("notes.txt").expect("the editor");
+            let edit = main.file_editor_mut("notes.txt").expect("the editor");
             (edit.anchor, edit.focus) = (at, at);
         });
     };

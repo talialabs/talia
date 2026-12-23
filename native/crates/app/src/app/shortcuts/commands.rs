@@ -211,8 +211,8 @@ fn reference(main: &Main) -> Option<(String, &'static str)> {
 }
 
 fn link(main: &Main, thread: &str) -> Option<(String, &'static str)> {
-    let (origin, environment) = main.address.as_ref()?;
-    let link = actions::thread_link(origin, environment, thread);
+    let origin = Some(&main.origin).filter(|origin| !origin.is_empty())?;
+    let link = actions::thread_link(origin, &main.quotes.environment, thread);
     Some((link, "Thread copied"))
 }
 

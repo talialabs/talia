@@ -138,12 +138,30 @@ pub struct Opened {
     pub linking: bool,
     /// What could not be done, in the web app's words.
     pub problem: Option<String>,
+    pub title: Option<Rewriting>,
+    pub body: Option<Rewriting>,
     /// Reactions pressed and not yet read back, by what they are on ("" for the text itself).
     pressed: HashMap<(String, &'static str), Pressed>,
     presses: u64,
     asked: u64,
     labels: Picks,
     assignees: Picks,
+}
+
+/// What of an issue's own words is being rewritten.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Wording {
+    Title,
+    Body,
+}
+
+/// An open editor of one of them. It stays with the issue while another one is read.
+#[derive(Debug, Default)]
+pub struct Rewriting {
+    pub field: TextEdit,
+    pub saving: bool,
+    /// The text is shown as it will read, not as it is written.
+    pub preview: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -154,6 +172,13 @@ struct Pressed {
 }
 
 impl Opened {
+    fn editor(&mut self, what: Wording) -> &mut Option<Rewriting> {
+        match what {
+            Wording::Title => &mut self.title,
+            Wording::Body => &mut self.body,
+        }
+    }
+
     /// The reactions on `subject` with what was pressed counted in.
     #[must_use]
     pub fn reactions(&self, subject: &str, read: &[Reaction]) -> Vec<Reaction> {
@@ -947,6 +972,97 @@ impl Main {
         });
     }
 
+    /// Opens the editor of the title or the text, with what stands there.
+    pub fn edit_issue_text(&mut self, id: &str, what: Wording) {
+        let Some(opened) = self.issues.opened.get_mut(id) else {
+            return;
+        };
+        let Some(detail) = opened.detail.as_ref().filter(|detail| detail.may_edit()) else {
+            return;
+        };
+        let words = match what {
+            Wording::Title => detail.entry.title.clone(),
+            Wording::Body => detail.body.clone(),
+        };
+        let editor = Rewriting {
+            field: TextEdit::new(&words),
+            ..Rewriting::default()
+        };
+        *opened.editor(what) = Some(editor);
+    }
+
+    /// Cancel; nothing while it is being saved.
+    pub fn cancel_issue_text(&mut self, id: &str, what: Wording) {
+        if let Some(opened) = self.issues.opened.get_mut(id) {
+            let editor = opened.editor(what);
+            if !editor.as_ref().is_some_and(|editor| editor.saving) {
+                *editor = None;
+            }
+        }
+    }
+
+    pub fn issue_editor(&mut self, id: &str, what: Wording) -> Option<&mut Rewriting> {
+        self.issues.opened.get_mut(id)?.editor(what).as_mut()
+    }
+
+    /// Saves what the editor holds. A title is trimmed and an empty one not sent.
+    pub fn save_issue_text(&mut self, id: &str, what: Wording) {
+        let Some(opened) = self.issues.opened.get_mut(id) else {
+            return;
+        };
+        let held = opened
+            .detail
+            .as_ref()
+            .map(|detail| detail.entry.title.clone());
+        let slot = opened.editor(what);
+        let Some(editor) = slot.as_mut().filter(|editor| !editor.saving) else {
+            return;
+        };
+        let mut words = editor.field.text.to_string();
+        if what == Wording::Title {
+            words = words.trim().to_owned();
+            if words.is_empty() {
+                return;
+            }
+            if held.as_ref() == Some(&words) {
+                *slot = None;
+                return;
+            }
+        }
+        editor.saving = true;
+        opened.problem = None;
+        let call = match what {
+            Wording::Title => issues::rewrite(&opened.reference, Some(&words), None),
+            Wording::Body => issues::rewrite(&opened.reference, None, Some(&words)),
+        };
+        let of = id.to_owned();
+        self.call(call, move |main, answer| {
+            let Some(opened) = main.issues.opened.get_mut(&of) else {
+                return;
+            };
+            match answer {
+                Ok(_) => {
+                    *opened.editor(what) = None;
+                    // Shown at once, not the old words until it is read again.
+                    if let Some(detail) = &mut opened.detail {
+                        match what {
+                            Wording::Title => detail.entry.title = words,
+                            Wording::Body => detail.body = words,
+                        }
+                    }
+                    main.issue_changed(&of);
+                }
+                Err(refusal) => {
+                    if let Some(editor) = opened.editor(what) {
+                        editor.saving = false;
+                    }
+                    let why = issues::why(&refusal);
+                    main.issue_refused(&of, format!("The issue could not be updated: {why}"));
+                }
+            }
+        });
+    }
+
     /// Opens or closes the eight reactions under the button of this key.
     pub fn toggle_issue_reactions(&mut self, anchor: &str) {
         if self.issues.menu == Some(Dropdown::React) && self.issues.react_to == anchor {
@@ -1053,6 +1169,7 @@ impl Main {
         let Some(opened) = self.issues.opened.get_mut(id) else {
             return;
         };
+        opened.problem = Some(words.clone());
         if !shown {
             let detail = opened.detail.as_ref().map(|detail| &detail.entry);
             let key = detail
@@ -1060,7 +1177,6 @@ impl Main {
                 .map_or(opened.reference.key.as_str(), |entry| &entry.display_key);
             self.notice = Some(format!("{key}: {words}"));
         }
-        opened.problem = Some(words);
     }
 
     /// Something was written to an issue: it and the list are read again.

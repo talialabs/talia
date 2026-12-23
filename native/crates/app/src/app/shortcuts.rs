@@ -33,7 +33,9 @@ use crate::app::settings::Page as SettingsPage;
 use crate::app::usage::Metric;
 use crate::app::{App, Main};
 use crate::field::Menu;
-use crate::{browse_view, composer, palette_view, quotes_view, right_panel, terminal_view};
+use crate::{
+    browse_view, composer, palette_view, quotes_view, right_panel, tabs_view, terminal_view,
+};
 
 #[derive(Default)]
 pub struct State {
@@ -187,12 +189,13 @@ const DONE: &[(&str, Reach, Run)] = &[
         main.sidebar_hidden = !main.sidebar_hidden;
         true
     }),
-    ("tab.close", Reach::Thread, |main, _| {
-        let open = main.surface().map(Surface::id);
-        if let Some(id) = &open {
-            main.close_surface(id);
-        }
-        open.is_some()
+    ("tab.close", Reach::List, tabs_view::close),
+    ("tab.new", Reach::List, tabs_view::new),
+    ("tab.next", Reach::List, |main, tx| {
+        tabs_view::step(main, tx, false)
+    }),
+    ("tab.previous", Reach::List, |main, tx| {
+        tabs_view::step(main, tx, true)
     }),
     // Closing asks first: it ends the shell.
     ("terminal.close", Reach::Thread, |main, _| {
@@ -271,6 +274,7 @@ const DONE: &[(&str, Reach, Run)] = &[
     ("usage.tokens", Reach::List, |main, tx| {
         commands::usage_metric(main, tx, Metric::Tokens)
     }),
+    ("view.reopenClosed", Reach::List, tabs_view::reopen),
 ];
 
 /// The default commands whose function the app does not have. Their keys do nothing here.
@@ -280,7 +284,7 @@ pub const WAITING: &[&str] = &[
     // Neither dictation nor the stash of prompts is built.
     "composer.dictation",
     "composer.stash",
-    // Tabs and panes (row 41).
+    // Splits and moving between panes: with the second pane (row 41).
     "layout.centerColumn",
     "layout.cycleColumnWidth",
     "layout.fill",
@@ -306,10 +310,6 @@ pub const WAITING: &[&str] = &[
     "layout.shortcutSheet",
     "layout.splitDown",
     "layout.splitRight",
-    "tab.new",
-    "tab.next",
-    "tab.previous",
-    "view.reopenClosed",
     // The model list has no rail of providers to step along.
     "modelPicker.nextProvider",
     "modelPicker.previousProvider",

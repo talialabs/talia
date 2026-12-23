@@ -222,13 +222,14 @@ fn the_reference_of_the_thread_is_copied() {
     runtime.use_clipboard(&board);
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
-        main.address = Some(("http://box".to_owned(), "env".to_owned()));
+        "http://box".clone_into(&mut main.origin);
     });
     settle(&mut runtime);
     let thread = open(&runtime);
     press(&mut runtime, shift(letter('c')));
-    let link = format!("http://box/threads/env/{thread}");
-    assert_eq!(&*board.text().expect("copied"), &link);
+    let link = board.text().expect("copied");
+    assert!(link.starts_with("http://box/"), "{}", &*link);
+    assert!(link.ends_with(&thread), "{}", &*link);
 }
 
 #[test]

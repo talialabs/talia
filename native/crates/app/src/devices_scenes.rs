@@ -167,7 +167,7 @@ pub fn screen(app: &mut App, dark: bool) {
     let thread = main.thread_id().unwrap_or_default().to_owned();
     main.put_surface(&thread, Surface::Device(Some(tab)), &Surface::Device(None));
     says(main, state(&thread, &["emulator-5554"]));
-    if let Some(live) = &main.devices.live {
+    if let Some(live) = &main.device.live {
         live.picture.set(SCREEN.0, SCREEN.1, drawn());
     }
     seen(main, Seen::Size(SCREEN.0, SCREEN.1));
