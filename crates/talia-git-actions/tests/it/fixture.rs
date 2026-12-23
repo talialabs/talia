@@ -338,6 +338,12 @@ impl Server {
 
     /// Something done in a terminal; what it printed.
     pub fn sh(&self, line: &str) -> Result<String> {
+        // The cases are a Linux machine's: their `sed` is GNU's.
+        let line = if cfg!(target_os = "macos") {
+            &line.replace("sed -i ", "sed -i '' ")
+        } else {
+            line
+        };
         let output = Command::new("/bin/bash")
             .args(["-euc", line])
             .current_dir(&self.root)

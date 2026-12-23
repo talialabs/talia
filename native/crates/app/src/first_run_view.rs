@@ -563,11 +563,25 @@ pub(crate) fn import_entry(app: &App, look: &Look) -> El {
 
 /// What the pairing screen says of it while no server is paired.
 pub(crate) fn pairing(app: &App, look: &Look) -> Option<El> {
-    if !app.here.looked_after() && app.here.trouble().is_none() {
+    let off = app.local_environment_offered() && !app.local_environment_on();
+    if !off && !app.here.looked_after() && app.here.trouble().is_none() {
         return None;
     }
     let said = |words: &'static str| text(words).font(SMALL).color(look.muted).wrap();
     let part = col().key("here").gap(8.0);
+    // Turned off in the settings, which cannot be reached from here.
+    if off {
+        return Some(
+            part.child(said("This app does not run a server on this computer."))
+                .child(
+                    Button::new("Turn it on")
+                        .variant(ButtonVariant::Contrast)
+                        .on_press(|app: &mut App| app.set_local_environment(true))
+                        .build(&look.kit)
+                        .key("here-turn-on"),
+                ),
+        );
+    }
     Some(match &app.here.status {
         None | Some(Status::Starting) => part
             .role("status")

@@ -22,7 +22,9 @@ async fn busy(feed: &mut MetadataStream, terminal: &str) -> anyhow::Result<()> {
 #[tokio::test]
 async fn an_open_terminal_is_in_the_folder_it_was_started_in() -> anyhow::Result<()> {
     let server = server()?;
-    let home = server.home.path();
+    // By its own name, as the callers ask too: a Mac reaches the temporary
+    // folder through a link.
+    let home = server.home.path().canonicalize()?;
     for folder in ["wt/src", "wt2", "elsewhere"] {
         std::fs::create_dir_all(home.join(folder))?;
     }

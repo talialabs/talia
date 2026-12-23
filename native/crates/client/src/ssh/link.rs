@@ -132,8 +132,11 @@ fn askpass(folder: &Path, app: u32) -> Option<String> {
 q={folder}/q.$$
 ssh=$PPID
 guard=
+# ssh reads the answer until nobody holds its pipe, and hands this script a second end of that
+# pipe under a number of its own: nothing started here may keep one.
+exec 4>&- 5>&- 6>&- 7>&- 8>&- 9>&-
 # Ended from outside: its guard does not outlive it.
-trap 'kill $guard 2>/dev/null; rm -rf "$q"; exit 1' HUP INT TERM
+trap 'kill -9 $guard 2>/dev/null; rm -rf "$q"; exit 1' HUP INT TERM
 mkdir -m 700 "$q" || exit 1
 mkfifo -m 600 "$q/answer" || exit 1
 # Open for both before the question is seen, so the answer cannot be lost or waited for.
@@ -149,7 +152,8 @@ printf '%s' "$1" >"$q/words.part" && mv "$q/words.part" "$q/words" || exit 1
 ) >/dev/null 2>&1 3>&- &
 guard=$!
 IFS= read -r answer <&3 || answer=
-kill "$guard" 2>/dev/null
+# A guard just started can lose any signal but this one.
+kill -9 "$guard" 2>/dev/null
 rm -rf "$q"
 printf '%s\n' "$answer"
 "#

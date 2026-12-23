@@ -22,6 +22,8 @@ walk() {
   shift
   "$root/crates/talia-server/tests/web/walk" --binary "$binary" --out "$out/$name" "$@" 2>&1 | tee "$log" | sed -u "s/^/[$name] /"
   [ "${PIPESTATUS[0]}" = 0 ] && return 0
+  # A server that ended by itself is never a race of the walk.
+  grep -q '^DIED  ' "$log" && return 1
   local steps=() again=()
   mapfile -t steps < <(sed -nE 's/^FAIL  (.*)  \(.*\)$/\1/p' "$log")
   # No step named: it broke before or after them. More than three: something is really wrong.
