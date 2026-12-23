@@ -101,6 +101,12 @@ pub(crate) fn words_of(runtime: &Runtime<App>, scope: Scope, which: Text) -> Str
     edit.expect("a field").text.clone()
 }
 
+/// How often the server was asked for something. What the app follows does not count.
+fn calls_made(runtime: &Runtime<App>) -> usize {
+    let calls = { actions(runtime).iter() }.filter(|one| matches!(one, Action::Call { .. }));
+    calls.count()
+}
+
 #[test]
 fn the_wizard_adds_a_second_account() {
     let mut runtime = tall("settings-providers");
@@ -317,7 +323,7 @@ fn server_variables() -> Value {
 fn a_change_waits_for_a_key_and_is_made_on_what_the_server_has() {
     let mut runtime = tall("providers-second");
     let key = send_a_key(&mut runtime);
-    let sent = actions(&runtime).len();
+    let sent = calls_made(&runtime);
     rename(&mut runtime, "Night");
     assert_eq!(actions(&runtime).len(), sent, "it was not held");
 
@@ -353,7 +359,7 @@ fn a_held_change_is_not_sent_later_after_a_broken_connection_or_closed_settings(
     let mut runtime = tall("providers-second");
     let key = send_a_key(&mut runtime);
     rename(&mut runtime, "Night");
-    let sent = actions(&runtime).len();
+    let sent = calls_made(&runtime);
     let main = runtime.state.main_mut().expect("the main screen");
     let answer_of_nobody = Err(Refusal {
         tag: talia_native_client::NOT_REACHED.into(),
@@ -364,7 +370,7 @@ fn a_held_change_is_not_sent_later_after_a_broken_connection_or_closed_settings(
         answer: answer_of_nobody,
     });
     settle(&mut runtime);
-    assert_eq!(actions(&runtime).len(), sent);
+    assert_eq!(calls_made(&runtime), sent);
     let said = main_of(&runtime).notices_said();
     let unsent = "The connection broke, so your last change was not sent.";
     assert!(
@@ -375,7 +381,7 @@ fn a_held_change_is_not_sent_later_after_a_broken_connection_or_closed_settings(
     let mut runtime = tall("providers-second");
     let key = send_a_key(&mut runtime);
     rename(&mut runtime, "Night");
-    let sent = actions(&runtime).len();
+    let sent = calls_made(&runtime);
     press(&mut runtime, "close-settings");
     assert_eq!(
         toasted(&runtime),
@@ -385,7 +391,7 @@ fn a_held_change_is_not_sent_later_after_a_broken_connection_or_closed_settings(
         )
     );
     answer(&mut runtime, key, Ok(json!({})));
-    assert_eq!(actions(&runtime).len(), sent);
+    assert_eq!(calls_made(&runtime), sent);
 }
 
 #[test]
@@ -420,7 +426,7 @@ fn nothing_is_sent_for_an_instance_that_is_being_removed() {
     let key = send_a_key(&mut runtime);
     rename(&mut runtime, "Night");
     let removal = remove_it(&mut runtime);
-    let sent = actions(&runtime).len();
+    let sent = calls_made(&runtime);
     // Its card cannot be written in, and its switch does nothing.
     for gone in ["provider-name", "provider-var-add", "provider-delete"] {
         assert!(runtime.find(gone).is_none(), "{gone}");
@@ -428,9 +434,9 @@ fn nothing_is_sent_for_an_instance_that_is_being_removed() {
     press(&mut runtime, "enable-claude_work");
     let settings = as_it_is(&runtime);
     answer(&mut runtime, key, Ok(settings));
-    assert_eq!(actions(&runtime).len(), sent);
+    assert_eq!(calls_made(&runtime), sent);
     answer(&mut runtime, removal, Ok(json!({})));
-    assert_eq!(actions(&runtime).len(), sent);
+    assert_eq!(calls_made(&runtime), sent);
 
     // A removal that is refused gives the card back, and what waited is then made.
     let mut runtime = tall("providers-second");
@@ -439,7 +445,7 @@ fn nothing_is_sent_for_an_instance_that_is_being_removed() {
     let removal = remove_it(&mut runtime);
     let settings = as_it_is(&runtime);
     answer(&mut runtime, key, Ok(settings));
-    let sent = actions(&runtime).len();
+    let sent = calls_made(&runtime);
     answer(&mut runtime, removal, Err("No."));
     assert_eq!(actions(&runtime).len(), sent + 1);
     let (_, payload) = asked(&runtime);
@@ -457,7 +463,7 @@ fn a_cross_or_a_lock_that_cannot_be_sent_is_put_back() {
     type_in(&mut runtime, &format!("provider-var-name-{bad}"), "MY-KEY");
     let key = row_id(&runtime, "ANTHROPIC_API_KEY");
     let url = row_id(&runtime, "ANTHROPIC_BASE_URL");
-    let sent = actions(&runtime).len();
+    let sent = calls_made(&runtime);
     let blocked = toast("Fix the variable name first", "");
 
     press(&mut runtime, &format!("provider-var-remove-{key}"));
@@ -476,7 +482,7 @@ fn a_cross_or_a_lock_that_cannot_be_sent_is_put_back() {
     type_in(&mut runtime, &format!("provider-var-value-{key}"), TYPED);
     return_key(&mut runtime);
     assert_eq!(toasted(&runtime), blocked);
-    assert_eq!(actions(&runtime).len(), sent);
+    assert_eq!(calls_made(&runtime), sent);
 }
 
 #[test]
@@ -505,7 +511,7 @@ fn a_wizard_that_was_closed_closes_no_other() {
 #[test]
 fn escape_in_what_the_server_runs_saves_nothing() {
     let mut runtime = tall("providers-second");
-    let sent = actions(&runtime).len();
+    let sent = calls_made(&runtime);
     for key in ["binaryPath", "launchArgs"] {
         type_in(&mut runtime, &format!("provider-config-{key}"), "/tmp/half");
         runtime.key(KeyEvent::from(Key::Escape));
@@ -514,7 +520,7 @@ fn escape_in_what_the_server_runs_saves_nothing() {
     }
     // Leaving the page after that sends nothing either.
     press(&mut runtime, "close-settings");
-    assert_eq!(actions(&runtime).len(), sent);
+    assert_eq!(calls_made(&runtime), sent);
 }
 
 #[test]

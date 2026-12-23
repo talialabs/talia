@@ -437,7 +437,7 @@ fn connect_step(look: &Look, main: &Main, wizard: &Wizard, url: &str) -> El {
     let app = choice.app();
     let url_row = copy_row(look, main, "mcp-url", "URL", Secret::new(url), false);
     let code = approval(look, main, wizard).key("approval");
-    let mut step = col().gap(12.0);
+    let mut step = col().key("connect-step").gap(12.0);
     let Some(app) = app.filter(|_| !wizard.another_way) else {
         let message = app.and_then(|app| app.message(url));
         let help = app.and_then(|app| Some((app.name, app.docs?)));

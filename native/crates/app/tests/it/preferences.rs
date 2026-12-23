@@ -87,13 +87,13 @@ fn the_diff_settings_are_what_the_panel_starts_with() {
 
 /// The last change asked of the server: its number and its patch.
 fn asked(runtime: &Runtime<App>) -> (u64, Value) {
-    match actions(runtime).last() {
-        Some(Action::Call { number, call }) => {
-            assert_eq!(call.method, "server.updateSettings");
-            (*number, call.payload["patch"].clone())
-        }
-        other => panic!("no change was asked for: {other:?}"),
-    }
+    let last = { actions(runtime).iter().rev() }.find_map(|action| match action {
+        Action::Call { number, call } => Some((*number, call)),
+        _ => None,
+    });
+    let (number, call) = last.expect("a change was asked for");
+    assert_eq!(call.method, "server.updateSettings");
+    (number, call.payload["patch"].clone())
 }
 
 fn answer(runtime: &mut Runtime<App>, number: u64, answer: Result<Value, Refusal>) {

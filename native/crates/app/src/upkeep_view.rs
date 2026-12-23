@@ -41,7 +41,7 @@ pub(crate) fn worktrees(look: &Look, _app: &App, main: &Main, layer: &mut Vec<El
 }
 
 pub(crate) fn maintenance(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
-    let page = col().key("settings-maintenance").gap(16.0);
+    let page = col().key("maintenance-cleanup").gap(16.0);
     if !main.server_config().loaded() {
         return page.child(note(look, "loading", "Loading settings…"));
     }

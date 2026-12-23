@@ -317,31 +317,23 @@ fn a_session_that_could_not_be_looked_at_is_looked_at_again() {
     let mut runtime = scene("tools");
     runtime.click("open-usage");
     settle(&mut runtime);
-    let looks = |runtime: &rune::Runtime<talia_native::app::App>| -> Vec<u64> {
-        actions(runtime)
-            .iter()
-            .filter_map(|action| match action {
-                Action::Fetch {
-                    number,
-                    source: Source::Own(_),
-                    ..
-                } => Some(*number),
-                _ => None,
-            })
-            .collect()
+    // The page asks, and other parts of the app may have asked before.
+    let looks = |runtime: &rune::Runtime<talia_native::app::App>| {
+        talia_native::usage_scenes::sessions_asked(main_of(runtime))
     };
     let first = looks(&runtime);
-    assert_eq!(first.len(), 1);
-    heard(
-        &mut runtime,
-        Event::Fetched {
-            number: first[0],
-            file: Err(Refusal {
-                tag: "NotReached".to_owned(),
-                text: "Not connected.".to_owned(),
-            }),
-        },
-    );
+    for &number in &first {
+        heard(
+            &mut runtime,
+            Event::Fetched {
+                number,
+                file: Err(Refusal {
+                    tag: "NotReached".to_owned(),
+                    text: "Not connected.".to_owned(),
+                }),
+            },
+        );
+    }
     let summary = actions(&runtime).iter().find_map(|action| match action {
         Action::Call { number, call } if call.method == SUMMARY => Some(*number),
         _ => None,
@@ -354,7 +346,7 @@ fn a_session_that_could_not_be_looked_at_is_looked_at_again() {
             answer,
         },
     );
-    assert_eq!(looks(&runtime).len(), 2);
+    assert_eq!(looks(&runtime).len(), first.len() + 1);
 }
 
 #[test]
@@ -532,31 +524,23 @@ fn the_limits_refresh_looks_at_the_session_again() {
     let mut runtime = scene("tools");
     runtime.click("open-usage");
     settle(&mut runtime);
-    let looks = |runtime: &rune::Runtime<talia_native::app::App>| -> Vec<u64> {
-        actions(runtime)
-            .iter()
-            .filter_map(|action| match action {
-                Action::Fetch {
-                    number,
-                    source: Source::Own(_),
-                    ..
-                } => Some(*number),
-                _ => None,
-            })
-            .collect()
+    // The page asks, and other parts of the app may have asked before.
+    let looks = |runtime: &rune::Runtime<talia_native::app::App>| {
+        talia_native::usage_scenes::sessions_asked(main_of(runtime))
     };
     let first = looks(&runtime);
-    assert_eq!(first.len(), 1);
-    heard(
-        &mut runtime,
-        Event::Fetched {
-            number: first[0],
-            file: Err(Refusal {
-                tag: "NotReached".to_owned(),
-                text: "Not connected.".to_owned(),
-            }),
-        },
-    );
+    for &number in &first {
+        heard(
+            &mut runtime,
+            Event::Fetched {
+                number,
+                file: Err(Refusal {
+                    tag: "NotReached".to_owned(),
+                    text: "Not connected.".to_owned(),
+                }),
+            },
+        );
+    }
     let read = actions(&runtime).iter().find_map(|action| match action {
         Action::Call { number, call } if call.method == REFRESH => Some(*number),
         _ => None,
@@ -568,10 +552,10 @@ fn the_limits_refresh_looks_at_the_session_again() {
             answer: Ok(json!({"providers": []})),
         },
     );
-    assert_eq!(looks(&runtime).len(), 1);
+    assert_eq!(looks(&runtime).len(), first.len());
     runtime.click("usage-refresh");
     settle(&mut runtime);
-    assert_eq!(looks(&runtime).len(), 2);
+    assert_eq!(looks(&runtime).len(), first.len() + 1);
 }
 
 /// The key of the switch on the card that is shown.

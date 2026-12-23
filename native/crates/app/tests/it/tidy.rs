@@ -645,8 +645,8 @@ fn settled_threads_come_a_page_at_a_time() {
     settle(&mut runtime);
     assert!(said(&runtime, "Settled, 35"));
     // The row is at the end of the shelf.
-    let (x, y) = row_at(&runtime, "t6").expect("the first settled");
-    runtime.wheel(x, y, -2000.0);
+    let [x, y, w, h] = place(&runtime, "shelves");
+    runtime.wheel(x + w / 2.0, y + h - 20.0, -4000.0);
     settle(&mut runtime);
     assert!(said(&runtime, "Show 25 more"));
     runtime.click("settled-more");
@@ -705,13 +705,11 @@ fn folders_dropped_on_the_list_become_projects_one_after_the_other() {
     std::fs::create_dir(&second).expect("made");
     let note = data.path().join("note.txt");
     std::fs::write(&note, "x").expect("written");
-    let over = Some((100.0, 300.0));
+    // Over the list's head: a row takes what is dropped on it.
+    let over = Some((100.0, 26.0));
 
     runtime.drag_files(vec![first.clone()], over);
     settle(&mut runtime);
-    let at = runtime.element_at(100.0, 300.0);
-    eprintln!("under: {:?}", at.map(|one| one.path().to_owned()));
-    eprintln!("hovered: {:?}", runtime.drop_hovered());
     assert!(runtime.find("folder-drop").is_some());
     runtime.drag_files_leave();
     settle(&mut runtime);
@@ -745,7 +743,7 @@ fn many_folders_dropped_together_are_all_taken() {
             folder
         })
         .collect();
-    runtime.drop_files(folders, Some((100.0, 300.0)));
+    runtime.drop_files(folders, Some((100.0, 26.0)));
     settle(&mut runtime);
     assert!(toasts(&runtime).is_empty());
     assert_eq!(runtime.state.outside_waiting(), 11);
