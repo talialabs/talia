@@ -2,6 +2,7 @@
 //! and a move between two real servers.
 
 use std::process::Command;
+use std::sync::Arc;
 
 use rune::{Env, Runtime};
 use serde_json::{Value, json};
@@ -133,12 +134,96 @@ fn a_move_with_no_answer_is_not_said_to_have_failed() {
         refused(NOT_REACHED, "The connection broke."),
     );
     let said = notices(&runtime);
+    // Nothing shows that it arrived, so nothing is said to be checking.
     assert!(
-        said.iter().any(|one| one.contains("Not known yet")),
+        said.iter()
+            .any(|one| one.contains("Look at the thread once connected")),
+        "{said:?}"
+    );
+    assert!(
+        !said.iter().any(|one| one.contains("keeps checking")),
         "{said:?}"
     );
     assert!(
         !said.iter().any(|one| one.contains("Could not move")),
+        "{said:?}"
+    );
+}
+
+/// News of the threads: the open one's move is now this.
+fn row_says(runtime: &mut Runtime<App>, state: &str, id: &str) {
+    let handoff = Handoff {
+        state: state.to_owned(),
+        handoff_id: id.to_owned(),
+        label: "Tower".into(),
+        last_error: (state == "failed").then(|| "Tower has no room.".to_owned()),
+        ..Handoff::default()
+    };
+    let thread = open_thread(runtime);
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the screen");
+        let mut view = main.view.clone();
+        let shell = Arc::make_mut(&mut view.shell);
+        for row in shell.threads.iter_mut().filter(|row| row.id == thread) {
+            Arc::make_mut(row).handoff = Some(Arc::new(handoff.clone()));
+        }
+        main.show_at_once(view);
+    });
+    settle(runtime);
+}
+
+#[test]
+fn a_refusal_that_comes_before_the_failed_row_is_said_without_an_outcome() {
+    let mut runtime = scene("handoff");
+    let number = sent_move(&mut runtime);
+    row_says(&mut runtime, "departing", "h2");
+    answer(&mut runtime, number, refused("", "Tower has no room."));
+    let said = notices(&runtime);
+    assert!(
+        said.iter()
+            .any(|one| one.contains("ran into a problem") && one.contains("Tower has no room.")),
+        "{said:?}"
+    );
+    assert!(
+        !said.iter().any(|one| one.contains("Not known yet")),
+        "{said:?}"
+    );
+    row_says(&mut runtime, "failed", "h2");
+    assert!(says(&runtime, "Could not move to Tower"));
+}
+
+#[test]
+fn not_knowing_ends_with_the_move_it_was_about() {
+    let mut runtime = scene("handoff");
+    let number = sent_move(&mut runtime);
+    answer(
+        &mut runtime,
+        number,
+        refused(NOT_REACHED, "The connection broke."),
+    );
+    row_says(&mut runtime, "departing", "h2");
+    assert!(says(&runtime, "this machine keeps checking"));
+    row_says(&mut runtime, "failed", "h2");
+    row_says(&mut runtime, "departing", "h3");
+    assert!(!says(&runtime, "this machine keeps checking"));
+}
+
+#[test]
+fn keeping_a_thread_without_an_answer_does_not_say_it_is_being_checked() {
+    let mut runtime = scene("handoff");
+    press(&mut runtime, "handoff-cancel");
+    row_says(&mut runtime, "pending", "h1");
+    press(&mut runtime, "handoff-keep:h1");
+    let number = newest(&runtime, "threadHandoff.cancel");
+    answer(
+        &mut runtime,
+        number,
+        refused(NOT_REACHED, "The connection broke."),
+    );
+    let said = notices(&runtime);
+    assert!(
+        said.iter()
+            .any(|one| one.contains("Look at the thread once connected")),
         "{said:?}"
     );
 }

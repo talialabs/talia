@@ -948,6 +948,7 @@ impl Main {
         self.sync_browser();
         self.sync_devices();
         self.follow_action_form();
+        self.settle_moves();
     }
 
     /// The chosen thread, once it is loaded or known to be unreadable.
