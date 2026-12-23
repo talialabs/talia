@@ -444,11 +444,14 @@ installs of the development tools.)
   Jira and Linear.
 - A **title, commit message or branch name** of a Codex, Antigravity or OpenCode thread is
   written by Claude.
-- **Going back to an earlier turn** in a thread with several repositories puts back only the
-  thread's own folder. The other repositories keep their changes, and the app names each that
-  the turns changed ("Some repositories were not rewound"); T3 Code puts them back in a task
-  folder. While files go back there, a branch switch, pull or commit in one of the other
-  repositories waits; in T3 Code it does not.
+- **Going back to an earlier turn** puts back the repositories of a task folder too, all of
+  them or none. In a plain project with several repositories only the thread's own folder goes
+  back, and the app names each other one that the turns changed ("Some repositories were not
+  rewound"), as in T3 Code. A repository that none of the undone turns changed keeps what you
+  did in it since; T3 Code can take that back too. While files go back, a branch switch, pull
+  or commit in the folder waits. If you save a file in your editor just then, nothing goes back
+  and the app names the file. If talia was stopped in the middle and you changed files since,
+  it does not go on by itself but says which: go back once more if you want to.
 - **Feedback reports** about talia stay on this machine: nothing is sent.
 
 ## New since the first version
