@@ -47,6 +47,7 @@ icons! {
     FILE_REMOVED r#"<path d="M9.5 2H4.75A1.25 1.25 0 0 0 3.5 3.25v9.5A1.25 1.25 0 0 0 4.75 14h6.5a1.25 1.25 0 0 0 1.25-1.25V5zM6 8.5h4"/>"#
     APP_WINDOW r#"<rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M2 6h12M4.75 3v3M7.5 3v3"/>"#
     ROWS r#"<rect x="2.5" y="2.5" width="11" height="11" rx="1.75"/><path d="M2.5 8h11"/>"#
+    LAYOUT r#"<rect x="2" y="2" width="4.67" height="6" rx=".67"/><rect x="9.33" y="2" width="4.67" height="3.33" rx=".67"/><rect x="9.33" y="8" width="4.67" height="6" rx=".67"/><rect x="2" y="10.67" width="4.67" height="3.33" rx=".67"/>"#
     MOVE_ACROSS r#"<path d="M4.25 5.5L1.75 8l2.5 2.5M11.75 5.5L14.25 8l-2.500 2.5M1.75 8h12.5"/>"#
     MOVE_UP_DOWN r#"<path d="M5.5 4.25L8 1.75l2.5 2.5M5.5 11.75L8 14.25l2.5-2.500M8 1.75v12.5"/>"#
     COLUMNS r#"<rect x="2.5" y="2.5" width="11" height="11" rx="1.75"/><path d="M8 2.5v11"/>"#

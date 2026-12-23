@@ -17,6 +17,7 @@ use super::{App, Main};
 pub enum Page {
     General,
     Appearance,
+    Layout,
     Voice,
     Providers,
     Threads,
@@ -51,6 +52,7 @@ impl Page {
         match self {
             Self::General => "general",
             Self::Appearance => "appearance",
+            Self::Layout => "layout",
             Self::Voice => "voice",
             Self::Providers => "providers",
             Self::Threads => "threads",
@@ -79,6 +81,7 @@ impl Page {
         match self {
             Self::General => "General",
             Self::Appearance => "Appearance",
+            Self::Layout => "Layout",
             Self::Voice => "Voice",
             Self::Providers => "Providers",
             Self::Threads => "Threads",
@@ -219,6 +222,9 @@ impl Main {
         self.commit_typed();
         self.unmark_setting();
         self.settings.page = Some(page);
+        if page != Page::Layout {
+            self.layout_editor = super::layout_page::Editor::default();
+        }
         self.settings.choosing = None;
         self.settings.problem = None;
         self.usage_settings_opened();
@@ -253,6 +259,7 @@ impl Main {
         self.unmark_setting();
         self.leave_scope();
         self.settings.page = None;
+        self.layout_editor = super::layout_page::Editor::default();
         self.settings.choosing = None;
         self.links_left();
         self.close_sign_in();
@@ -421,6 +428,8 @@ impl Main {
             self.watch_voice();
             self.sync_providers();
             self.sync_codex_setup();
+            // Before the browser asks for its tabs.
+            self.report_browser_settings();
             self.sync_browser();
             self.sync_updates();
             self.fill_upkeep();

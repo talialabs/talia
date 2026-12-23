@@ -10,9 +10,10 @@
 //! - A pane that shows one has no conversation. [`Held`] says of which thread it is, and
 //!   [`Main::thread_id`] is that thread there. [`Main::follow_turned`] asks for what it needs.
 
+use talia_native_client::layout_prefs::LayoutPrefs;
 use talia_native_client::tabs::{
-    At, Companion, Content, Destination, Direction, Ids, Layout, NewTabAt, NoRoom, Open, Placement,
-    PutAway, Tab, Target, ThreadRef, companion_share,
+    At, Companion, Content, Destination, Ids, Layout, NewTabAt, NoRoom, Open, Placement, PutAway,
+    Tab, Target, ThreadRef, companion_share,
 };
 
 use super::right::Surface;
@@ -25,9 +26,9 @@ pub struct Held {
     pub surface: Surface,
 }
 
-/// What was put away with its conversation.
+/// What was put away with its conversation, and how Settings › Layout places it.
 #[derive(Clone, Default, PartialEq)]
-pub(super) struct State(pub PutAway);
+pub(super) struct State(pub PutAway, pub LayoutPrefs);
 
 fn terminal_of(surface: &str) -> Option<&str> {
     surface.strip_prefix("terminal:")
@@ -38,13 +39,6 @@ fn kind_of(surface: &str) -> Companion {
     match terminal_of(surface) {
         Some(_) => Companion::Terminal,
         None => Companion::Panel,
-    }
-}
-
-fn side(kind: Companion) -> Direction {
-    match kind {
-        Companion::Terminal => Direction::Down,
-        Companion::Panel => Direction::Right,
     }
 }
 
@@ -82,14 +76,6 @@ fn content(thread: &ThreadRef, surface: &str) -> Content {
 fn find(layout: &Layout, thread: &ThreadRef, surface: &str) -> Option<String> {
     let at = layout.find_content(&content(thread, surface))?;
     Some(layout.tab_at(at).id.clone())
-}
-
-/// Whether the tab is right of the conversation, or below it.
-fn is_beside(tab: At, chat: At, kind: Companion) -> bool {
-    match kind {
-        Companion::Terminal => tab.is_same_column(chat) && tab.pane == chat.pane + 1,
-        Companion::Panel => tab.workspace == chat.workspace && tab.column == chat.column + 1,
-    }
 }
 
 impl State {
@@ -149,7 +135,10 @@ impl State {
         };
         let chat = layout.chat_of(thread, None);
         let there = front(layout, &tabs_of(layout, thread, kind));
-        let beside = |at| Destination::split(&layout.pane_at(at).id, side(kind));
+        let beside = |at| self.1.destination(layout, at, kind);
+        // In the chat's own pane it stands behind the chat, unless the user asked for it.
+        let behind =
+            there.is_none() && !focus && matches!(chat.map(beside), Some(Destination::Pane { .. }));
         let placement = match (there, chat) {
             (Some(at), _) => Placement::After(layout.tab_at(at).id.clone()),
             (None, Some(at)) => Placement::At(beside(at)),
@@ -164,16 +153,20 @@ impl State {
             .collect();
         let active = active.and_then(|active| surfaces.iter().position(|one| one == active));
         let active = active.and_then(|index| Some(tabs.get(index)?.id.clone()));
+        let active = active.filter(|_| !behind);
         let first = tabs.first().map(|tab| tab.id.clone());
         let chat = chat.map(|at| layout.tab_at(at).id.clone());
         layout.place_tabs(tabs, &placement, active.as_deref(), focus, ids);
-        if let (None, Some(chat), Some(first)) = (there, chat, first) {
+        if let (None, Some(chat), Some(first)) = (there, chat, first)
+            && self.1.is_attached(kind)
+        {
             self.size(layout, &first, &chat, kind);
         }
     }
 
     fn size(&self, layout: &mut Layout, tab: &str, chat: &str, kind: Companion) {
-        let share = self.share(kind).unwrap_or_else(|| companion_share(kind));
+        let drawn = self.share(kind).or_else(|| self.1.drawn_share(kind));
+        let share = drawn.unwrap_or_else(|| companion_share(kind));
         layout.share(tab, chat, kind, share, NoRoom::Shrink, 0.0);
     }
 
@@ -382,7 +375,7 @@ impl State {
         };
         let shown = layout.tab_at(shown).id.clone();
         let talk = layout.tab_at(chat).id.clone();
-        let mut to = Destination::split(&layout.pane_at(chat).id, side(kind));
+        let mut to = self.1.destination(layout, chat, kind);
         // Those of one pane go together.
         let mut left: Vec<String> = { tabs.iter() }
             .map(|at| layout.tab_at(*at).id.clone())
@@ -396,7 +389,9 @@ impl State {
             }
             left = rest;
         }
-        self.size(layout, &shown, &talk, kind);
+        if self.1.is_attached(kind) {
+            self.size(layout, &shown, &talk, kind);
+        }
         layout.focus_tab(&shown, ids);
     }
 }
@@ -590,7 +585,7 @@ impl Main {
                 }
                 return;
             };
-            if !is_beside(shown, chat, KIND) {
+            if !companions.1.holds(layout, shown, chat, KIND) {
                 companions.gather(layout, &thread, KIND, chat, ids);
             } else if on_screen {
                 companions.measure(layout, &thread, KIND);
@@ -617,10 +612,11 @@ impl Main {
         };
         let mut done = true;
         // A browser's page in front floats; set first, so that its socket goes on through the fold.
+        let prefs = self.layout_prefs();
         let put_away = self.layout().and_then(|layout| {
             let shown = front(layout, &tabs_of(layout, &thread, KIND))?;
             let chat = layout.chat_of(&thread, None)?;
-            (is_beside(shown, chat, KIND) && is_shown(layout, shown))
+            (prefs.holds(layout, shown, chat, KIND) && is_shown(layout, shown))
                 .then(|| surface_of(layout.tab_at(shown)).map(str::to_owned))?
         });
         self.float_on_close(&thread.thread, put_away.as_deref());
@@ -630,7 +626,7 @@ impl Main {
             if let Some(shown) = front(layout, &tabs) {
                 // Without its conversation there is nothing to put it beside.
                 let Some(chat) = chat else { return };
-                if is_beside(shown, chat, KIND) && is_shown(layout, shown) {
+                if companions.1.holds(layout, shown, chat, KIND) && is_shown(layout, shown) {
                     let talk = layout.tab_at(chat).id.clone();
                     companions.fold(layout, &thread, ids);
                     layout.focus_tab(&talk, ids);
@@ -664,11 +660,11 @@ impl Main {
             return false;
         };
         let mut found = false;
-        self.arrange_companions(|_, layout, ids| {
+        self.arrange_companions(|companions, layout, ids| {
             let tabs = tabs_of(layout, &thread, KIND);
             let chat = layout.chat_of(&thread, None);
             if let (Some(shown), Some(chat)) = (front(layout, &tabs), chat)
-                && is_beside(shown, chat, KIND)
+                && companions.1.holds(layout, shown, chat, KIND)
                 && is_shown(layout, shown)
             {
                 let tab = layout.tab_at(shown).id.clone();
@@ -730,6 +726,11 @@ impl Main {
             let talk = layout.tab_at(chat).id.clone();
             layout.focus_tab(&talk, ids);
             let launcher = Content::launcher(Some(Target::Thread(thread.clone())), ids);
+            if !companions.1.is_attached(Companion::Panel) {
+                let to = companions.1.destination(layout, chat, Companion::Panel);
+                layout.place(launcher, &to, ids);
+                return;
+            }
             layout.open(launcher, Open::NewColumn, NewTabAt::AfterCurrent, ids);
             if let Some(tab) = layout.tab().map(|tab| tab.id.clone()) {
                 companions.size(layout, &tab, &talk, Companion::Panel);
