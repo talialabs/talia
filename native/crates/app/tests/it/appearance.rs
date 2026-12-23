@@ -1,12 +1,16 @@
 //! Fonts, sizes, themes, contrast, the width of the conversation.
 
 use rune::text::FontSmoothing;
-use rune::{Key, KeyEvent, Mods, Runtime};
+use rune::{Key, KeyEvent, Mods, Runtime, hex};
+use rune_kit::syntax::Syntax;
 use serde_json::json;
 use talia_native::app::App;
+use talia_native::app::settings::Page;
 use talia_native_client::appearance::{
     CONTRAST, Face, Width, black_chrome, chat_width, contrast, size,
 };
+use talia_native_client::layout_prefs::SHARED_WIDTH;
+use talia_native_client::preferences::effort_bars;
 use talia_native_client::settings::{Appearance, UPDATE, text_generation_default};
 use talia_native_client::themes::open_vsx::Extension;
 use talia_native_client::themes::{self, Mode, color};
@@ -135,6 +139,44 @@ fn word_wrap_is_turned_off_and_reset() {
     assert!(!runtime.state.word_wrap());
     click(&mut runtime, "reset-word-wrap");
     assert!(runtime.state.word_wrap());
+}
+
+#[test]
+fn the_shared_panel_width_is_turned_on_listed_and_reset() {
+    let (_home, mut runtime) = alone();
+    assert!(runtime.find("reset-shared-panel-width").is_none());
+    click(&mut runtime, "set-shared-panel-width");
+    assert!(main_of(&runtime).device().on(SHARED_WIDTH));
+    let listed = runtime.state.restore_lines(main_of(&runtime));
+    assert!(listed.iter().any(|(name, _)| *name == "Shared panel width"));
+    click(&mut runtime, "reset-shared-panel-width");
+    assert!(!main_of(&runtime).device().on(SHARED_WIDTH));
+}
+
+#[test]
+fn the_effort_is_drawn_as_bars_and_goes_back() {
+    let (_home, mut runtime) = alone();
+    click(&mut runtime, "set-effort-display-trigger");
+    click(&mut runtime, "set-effort-display-option-1");
+    assert!(effort_bars(main_of(&runtime).device()));
+    click(&mut runtime, "close-settings");
+    assert!(runtime.find("effort-bars").is_some());
+    // What a screen reader hears still names the level.
+    let elements = runtime.elements();
+    let part = elements.iter().find(|one| one.path.ends_with("/effort"));
+    let label = part.and_then(|one| one.label.clone()).expect("the part");
+    assert!(label.starts_with("Effort: ") && label.len() > 8, "{label}");
+    // Kept: the settings opened again still say it, and the arrow takes it back.
+    runtime.update(|app, _| {
+        app.main_mut()
+            .expect("main")
+            .open_settings(Page::Appearance);
+    });
+    settle(&mut runtime);
+    click(&mut runtime, "reset-effort-display");
+    assert!(!effort_bars(main_of(&runtime).device()));
+    click(&mut runtime, "close-settings");
+    assert!(runtime.find("effort-bars").is_none());
 }
 
 /// ⌘ on a Mac and Ctrl elsewhere, with a key and perhaps Alt or Shift.
@@ -665,4 +707,37 @@ fn an_installed_extension_is_replaced_only_after_a_question() {
     click(&mut runtime, "theme-update-no");
     assert!(runtime.find("theme-update-question").is_none());
     assert_eq!(themes::installed(main_of(&runtime).device()).len(), 1);
+}
+
+#[test]
+fn code_has_the_colours_the_theme_brings_and_the_apps_own_without_it() {
+    let home = tempfile::tempdir().expect("a folder");
+    let folder = home.path().to_path_buf();
+    let mut runtime = scene_with(folder, "code-colours", SIZE, || scenes::NOW);
+    let of = |runtime: &Runtime<App>, dark: bool, kind: Syntax| {
+        runtime.state.look(dark).syntax_theme().color(kind)
+    };
+    let is = |color: &str| hex(color).expect("a colour");
+    assert_eq!(of(&runtime, false, Syntax::Keyword), is("#9a3412"));
+    assert_eq!(of(&runtime, true, Syntax::Keyword), is("#ffb703"));
+    assert_eq!(
+        runtime
+            .state
+            .look(true)
+            .syntax_theme()
+            .weight(Syntax::Keyword),
+        Some(700.0)
+    );
+    // What the theme does not name is its plain colour.
+    assert_eq!(of(&runtime, true, Syntax::Function), is("#e0e1dd"));
+    // The editor's preview has the edited theme's, and a new theme the app's own.
+    runtime.state.edit_theme(Some("harbour"));
+    assert_eq!(of(&runtime, false, Syntax::Keyword), is("#9a3412"));
+    assert_eq!(of(&runtime, true, Syntax::Keyword), is("#ffb703"));
+    runtime.state.edit_theme(None);
+    assert_eq!(of(&runtime, true, Syntax::Keyword), is("#ff678d"));
+    runtime.state.close_theme_editor();
+    runtime.state.choose_theme("");
+    assert_eq!(of(&runtime, false, Syntax::Keyword), is("#b12251"));
+    assert_eq!(of(&runtime, true, Syntax::Function), is("#9d6afb"));
 }

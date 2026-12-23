@@ -239,12 +239,19 @@ fn agent(look: &Look, agents: &Agents, one: &Agent, now: Millis) -> El {
                 crate::subagent::open_on(app, tx, &remote, &title);
             })
         }
-        None => open.on_press(move |app: &mut App| {
-            app.close_thread_card();
-            if let (Some(main), Some(thread)) = (app.main_mut(), &thread) {
-                main.open_related(thread);
-            }
-        }),
+        None => {
+            let menu = crate::small_menu_view::side(thread.as_deref().unwrap_or_default());
+            let open = open.on_secondary_press(move |app: &mut App, at, tx: &mut Tx| {
+                app.close_thread_card();
+                menu(app, at, tx);
+            });
+            open.on_press(move |app: &mut App| {
+                app.close_thread_card();
+                if let (Some(main), Some(thread)) = (app.main_mut(), &thread) {
+                    main.open_related(thread);
+                }
+            })
+        }
     };
     let stop = { one.stop.clone() }.map(|target| stop(look, agents, one, target, stopping));
     row()
@@ -503,6 +510,7 @@ fn relative(look: &Look, line: &Line, merge: Option<&Merge>) -> El {
         .items_center()
         .radius(7.0)
         .hover_fill(look.hover)
+        .on_secondary_press(crate::small_menu_view::side(&thread))
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.open_related(&thread);
