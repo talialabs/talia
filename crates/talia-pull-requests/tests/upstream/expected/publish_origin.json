@@ -1169,5 +1169,591 @@
     "auth status --json"
    ]
   }
+ ],
+ "lookups": [
+  {
+   "name": "found by its name",
+   "repository": "octo/made",
+   "tokens": [
+    "one"
+   ],
+   "answers": [
+    {
+     "body": {
+      "name": "made",
+      "fullName": "octo/made",
+      "owner": {
+       "slug": "octo"
+      },
+      "cloneUrl": "https://origin.cursor.com/octo/made.git"
+     }
+    }
+   ],
+   "found": {
+    "ok": {
+     "nameWithOwner": "octo/made",
+     "url": "https://origin.cursor.com/octo/made.git",
+     "sshUrl": "https://origin.cursor.com/octo/made.git"
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/octo/made",
+     "authorization": "Bearer one"
+    }
+   ],
+   "programs": [
+    "auth token"
+   ]
+  },
+  {
+   "name": "found by its page",
+   "repository": "https://cursor.com/codebase/octo/made/pull/4",
+   "tokens": [
+    "one"
+   ],
+   "answers": [
+    {
+     "body": {
+      "name": "made",
+      "fullName": "octo/made",
+      "owner": {
+       "slug": "octo"
+      },
+      "cloneUrl": "https://origin.cursor.com/octo/made.git"
+     }
+    }
+   ],
+   "found": {
+    "ok": {
+     "nameWithOwner": "octo/made",
+     "url": "https://origin.cursor.com/octo/made.git",
+     "sshUrl": "https://origin.cursor.com/octo/made.git"
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/octo/made",
+     "authorization": "Bearer one"
+    }
+   ],
+   "programs": [
+    "auth token"
+   ]
+  },
+  {
+   "name": "no addresses in the answer",
+   "repository": "octo/made",
+   "tokens": [
+    "one"
+   ],
+   "answers": [
+    {
+     "body": {
+      "name": "made"
+     }
+    }
+   ],
+   "found": {
+    "ok": {
+     "nameWithOwner": "octo/made",
+     "url": "https://origin.cursor.com/octo/made.git",
+     "sshUrl": "https://origin.cursor.com/octo/made.git"
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/octo/made",
+     "authorization": "Bearer one"
+    }
+   ],
+   "programs": [
+    "auth token"
+   ]
+  },
+  {
+   "name": "the token was replaced",
+   "repository": "octo/made",
+   "tokens": [
+    "one",
+    "two"
+   ],
+   "answers": [
+    {
+     "status": 401,
+     "body": {
+      "message": "no"
+     }
+    },
+    {
+     "body": {
+      "name": "made",
+      "fullName": "octo/made",
+      "owner": {
+       "slug": "octo"
+      },
+      "cloneUrl": "https://origin.cursor.com/octo/made.git"
+     }
+    }
+   ],
+   "found": {
+    "ok": {
+     "nameWithOwner": "octo/made",
+     "url": "https://origin.cursor.com/octo/made.git",
+     "sshUrl": "https://origin.cursor.com/octo/made.git"
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/octo/made",
+     "authorization": "Bearer one"
+    },
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/octo/made",
+     "authorization": "Bearer two"
+    }
+   ],
+   "programs": [
+    "auth token",
+    "auth token"
+   ]
+  },
+  {
+   "name": "not an Origin repository",
+   "repository": "https://github.com/octo/made",
+   "tokens": [
+    "one"
+   ],
+   "answers": [],
+   "found": {
+    "refused": "Specify an Origin repository as owner/name or a Cursor Origin URL."
+   },
+   "asked": [],
+   "programs": []
+  },
+  {
+   "name": "not found",
+   "repository": "octo/made",
+   "tokens": [
+    "one"
+   ],
+   "answers": [
+    {
+     "status": 404,
+     "body": {
+      "message": "no"
+     }
+    }
+   ],
+   "found": {
+    "refused": "Repository octo/made was not found. Check the owner and name and try again."
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/octo/made",
+     "authorization": "Bearer one"
+    }
+   ],
+   "programs": [
+    "auth token"
+   ]
+  },
+  {
+   "name": "no access",
+   "repository": "octo/made",
+   "tokens": [
+    "one"
+   ],
+   "answers": [
+    {
+     "status": 403,
+     "body": {
+      "message": "no"
+     }
+    }
+   ],
+   "found": {
+    "refused": "Your Cursor account does not have access to octo/made on Origin. Ask the repository owner for access and try again."
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/octo/made",
+     "authorization": "Bearer one"
+    }
+   ],
+   "programs": [
+    "auth token"
+   ]
+  },
+  {
+   "name": "signed out",
+   "repository": "octo/made",
+   "tokens": [
+    null
+   ],
+   "answers": [],
+   "found": {
+    "refused": null
+   },
+   "asked": [],
+   "programs": [
+    "auth token"
+   ]
+  },
+  {
+   "name": "the token is refused twice",
+   "repository": "octo/made",
+   "tokens": [
+    "one",
+    "two"
+   ],
+   "answers": [
+    {
+     "status": 401,
+     "body": {
+      "message": "no"
+     }
+    },
+    {
+     "status": 401,
+     "body": {
+      "message": "no"
+     }
+    }
+   ],
+   "found": {
+    "refused": null
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/octo/made",
+     "authorization": "Bearer one"
+    },
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/octo/made",
+     "authorization": "Bearer two"
+    }
+   ],
+   "programs": [
+    "auth token",
+    "auth token"
+   ]
+  },
+  {
+   "name": "too many requests",
+   "repository": "octo/made",
+   "tokens": [
+    "one"
+   ],
+   "answers": [
+    {
+     "status": 429,
+     "body": {
+      "message": "no"
+     }
+    }
+   ],
+   "found": {
+    "refused": null
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/octo/made",
+     "authorization": "Bearer one"
+    }
+   ],
+   "programs": [
+    "auth token"
+   ]
+  },
+  {
+   "name": "the server fails",
+   "repository": "octo/made",
+   "tokens": [
+    "one"
+   ],
+   "answers": [
+    {
+     "status": 500,
+     "body": {
+      "message": "no"
+     }
+    }
+   ],
+   "found": {
+    "refused": null
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/octo/made",
+     "authorization": "Bearer one"
+    }
+   ],
+   "programs": [
+    "auth token"
+   ]
+  },
+  {
+   "name": "an answer that cannot be read",
+   "repository": "octo/made",
+   "tokens": [
+    "one"
+   ],
+   "answers": [
+    {
+     "text": "<html>"
+    }
+   ],
+   "found": {
+    "refused": null
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "/v1/origin/repos/octo/made",
+     "authorization": "Bearer one"
+    }
+   ],
+   "programs": [
+    "auth token"
+   ]
+  }
+ ],
+ "names": [
+  {
+   "input": "octo/made",
+   "name": "octo/made"
+  },
+  {
+   "input": " octo/made ",
+   "name": "octo/made"
+  },
+  {
+   "input": "\tOcto/Made\n",
+   "name": "Octo/Made"
+  },
+  {
+   "input": "octo/made.git",
+   "name": "octo/made"
+  },
+  {
+   "input": "octo/made.GIT/",
+   "name": "octo/made"
+  },
+  {
+   "input": "acme/made+1",
+   "name": "acme/made+1"
+  },
+  {
+   "input": "acme co/made",
+   "name": null
+  },
+  {
+   "input": "",
+   "name": null
+  },
+  {
+   "input": "   ",
+   "name": null
+  },
+  {
+   "input": "made",
+   "name": null
+  },
+  {
+   "input": "octo/made/more",
+   "name": null
+  },
+  {
+   "input": "octo//made",
+   "name": null
+  },
+  {
+   "input": "/made",
+   "name": null
+  },
+  {
+   "input": "octo/",
+   "name": null
+  },
+  {
+   "input": "octo/..",
+   "name": null
+  },
+  {
+   "input": "./made",
+   "name": null
+  },
+  {
+   "input": "octo/a%20b",
+   "name": "octo/a%20b"
+  },
+  {
+   "input": "%2e%2e/made",
+   "name": "%2e%2e/made"
+  },
+  {
+   "input": "octo/a?b",
+   "name": null
+  },
+  {
+   "input": "octo/a#b",
+   "name": null
+  },
+  {
+   "input": "a@b/made",
+   "name": null
+  },
+  {
+   "input": "octo\\made",
+   "name": null
+  },
+  {
+   "input": "https://origin.cursor.com/octo/made.git",
+   "name": "octo/made"
+  },
+  {
+   "input": "https://ORIGIN.cursor.com/octo/made",
+   "name": "octo/made"
+  },
+  {
+   "input": "https://origin.cursor.com/octo/made.git?x=1#y",
+   "name": "octo/made"
+  },
+  {
+   "input": "https://user:secret@origin.cursor.com/octo/made.git",
+   "name": "octo/made"
+  },
+  {
+   "input": "https://origin.cursor.com:8443/octo/made",
+   "name": "octo/made"
+  },
+  {
+   "input": "ssh://git@origin.cursor.com/octo/made.git",
+   "name": "octo/made"
+  },
+  {
+   "input": "git@origin.cursor.com:octo/made.git",
+   "name": "octo/made"
+  },
+  {
+   "input": "origin.cursor.com:octo/made",
+   "name": "octo/made"
+  },
+  {
+   "input": "https://origin.cursor.com/octo",
+   "name": null
+  },
+  {
+   "input": "https://origin.cursor.com/a/b/c",
+   "name": null
+  },
+  {
+   "input": "https://origin.cursor.com/",
+   "name": null
+  },
+  {
+   "input": "https://cursor.com/codebase/octo/made",
+   "name": "octo/made"
+  },
+  {
+   "input": "https://www.cursor.com/codebase/octo/made/",
+   "name": "octo/made"
+  },
+  {
+   "input": "https://CURSOR.com/codebase/octo/made?tab=1",
+   "name": "octo/made"
+  },
+  {
+   "input": "http://cursor.com/codebase/octo/made/pull/4",
+   "name": "octo/made"
+  },
+  {
+   "input": "https://cursor.com/codebase/octo/made/pulls",
+   "name": "octo/made"
+  },
+  {
+   "input": "https://cursor.com/codebase/octo/made/tree/main/src",
+   "name": "octo/made"
+  },
+  {
+   "input": "https://cursor.com/codebase/octo/made/blob/main/a.rs",
+   "name": "octo/made"
+  },
+  {
+   "input": "https://cursor.com/codebase/octo/made/commit/abc",
+   "name": "octo/made"
+  },
+  {
+   "input": "https://cursor.com/codebase/octo/made.git",
+   "name": "octo/made"
+  },
+  {
+   "input": "https://cursor.com/codebase/octo/made/settings",
+   "name": null
+  },
+  {
+   "input": "https://cursor.com/codebase/octo/%2e%2e",
+   "name": null
+  },
+  {
+   "input": "https://cursor.com/codebase/a%20b/made",
+   "name": "a%20b/made"
+  },
+  {
+   "input": "https://cursor.com/codebase/octo",
+   "name": null
+  },
+  {
+   "input": "https://cursor.com/octo/made",
+   "name": null
+  },
+  {
+   "input": "ftp://cursor.com/codebase/octo/made",
+   "name": null
+  },
+  {
+   "input": "cursor.com/codebase/octo/made",
+   "name": null
+  },
+  {
+   "input": "https://evil.cursor.com/codebase/octo/made",
+   "name": null
+  },
+  {
+   "input": "https://cursor.com.evil.test/codebase/octo/made",
+   "name": null
+  },
+  {
+   "input": "https://api.cursor.com/octo/made",
+   "name": null
+  },
+  {
+   "input": "https://github.com/octo/made",
+   "name": null
+  },
+  {
+   "input": "git@github.com:octo/made.git",
+   "name": null
+  },
+  {
+   "input": "mailto:octo@cursor.com",
+   "name": null
+  },
+  {
+   "input": "c:/repos/app",
+   "name": null
+  }
  ]
 }
