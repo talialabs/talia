@@ -46,7 +46,13 @@ struct Draft {
 }
 
 /// The pages that have the picker of a project in their head.
-pub const SCOPED_PAGES: &[Page] = &[Page::Threads, Page::Browser, Page::SourceControl];
+pub const SCOPED_PAGES: &[Page] = &[
+    Page::Threads,
+    Page::Browser,
+    Page::SourceControl,
+    Page::Worktrees,
+    Page::Maintenance,
+];
 
 /// What a typed setting's value says in its field.
 fn words(value: &Value) -> String {
@@ -140,9 +146,12 @@ impl Main {
 
     pub fn set_settings_scope(&mut self, project: Option<String>) {
         self.commit_typed();
+        // What was typed there is for whom the page was about until now.
+        self.commit_upkeep();
         self.preferences.scope = project;
         self.preferences.fields.clear();
         self.sync_fields();
+        self.upkeep_scope_changed();
     }
 
     /// Forgets for whom the pages were and what was typed, when the settings close.
@@ -268,8 +277,15 @@ impl Main {
         let project = project.to_owned();
         self.change_settings_then(payload, move |main| {
             main.release_project_entry(&project, number);
+            main.fill_upkeep();
         });
         self.sync_fields();
+        self.fill_upkeep();
+    }
+
+    /// Whether a project's entry is sent and not answered yet.
+    pub(super) fn project_entries_on_their_way(&self) -> bool {
+        !self.preferences.sent.is_empty()
     }
 
     /// Holds the entry of a patch until the server has answered, so that every page builds its
