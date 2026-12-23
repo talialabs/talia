@@ -815,16 +815,35 @@ impl Main {
 
     /// Opens the issue a thread is linked to in the panel beside the thread.
     pub fn open_linked_issue(&mut self, link: &Link) {
-        let reference = link.reference();
-        let id = id(&reference);
-        let opened = self.issues.opened.entry(id.clone()).or_default();
-        opened.reference = reference;
-        opened.url.clone_from(&link.url);
+        let id = self.hold_issue(link.reference(), link.url.clone());
         self.open_surface(Surface::Issue {
             id: id.clone(),
             key: link.display_key.clone(),
         });
         self.load_issue(&id, false);
+    }
+
+    /// Reads an issue that something outside the list names. What it is known by here.
+    pub(super) fn read_named_issue(&mut self, reference: Reference, url: String) -> String {
+        let id = self.hold_issue(reference, url);
+        self.load_issue(&id, false);
+        id
+    }
+
+    /// The issues page, with this one beside the list.
+    pub(super) fn show_issue_page(&mut self, reference: Reference, url: String) {
+        self.open_page(Page::Issues);
+        self.issues.selected = Some(self.read_named_issue(reference, url));
+    }
+
+    fn hold_issue(&mut self, reference: Reference, url: String) -> String {
+        let id = id(&reference);
+        let opened = self.issues.opened.entry(id.clone()).or_default();
+        opened.reference = reference;
+        if !url.is_empty() {
+            opened.url = url;
+        }
+        id
     }
 
     /// Reads an issue, and the threads it is linked to.
@@ -1189,7 +1208,8 @@ impl Main {
             let key = detail
                 .or(opened.seed.as_ref())
                 .map_or(opened.reference.key.as_str(), |entry| &entry.display_key);
-            self.notice = Some(format!("{key}: {words}"));
+            let words = format!("{key}: {words}");
+            self.say(None, words);
         }
     }
 

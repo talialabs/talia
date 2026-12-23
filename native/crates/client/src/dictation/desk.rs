@@ -40,6 +40,10 @@ const WINDOW: u32 = 2;
 
 const NOT_PREPARED: &str = "Could not prepare voice transcription.";
 const NOT_WRITTEN: &str = "Voice transcription failed. Check the destination in Settings → Voice.";
+/// The server can write speech down and has no model for it. The web app asks here to download
+/// one; this app cannot yet.
+const NO_MODEL: &str = "Could not start voice input. The server has no speech model yet: \
+                        download one in Settings → Voice of the web app.";
 const CLOSED: &str = "The voice connection closed. Please record again.";
 const UNEXPECTED: &str = "Unexpected speech stream response.";
 
@@ -312,7 +316,7 @@ impl Take {
                     return Err(reason.unwrap_or_else(not_prepared));
                 }
                 if !ready(&status) {
-                    return Err("Could not start voice input".to_owned());
+                    return Err(NO_MODEL.to_owned());
                 }
                 let engine = engine(&status);
                 Ok(engine.live.then_some(engine.live_pcm16))

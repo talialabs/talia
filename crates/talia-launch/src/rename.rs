@@ -29,7 +29,7 @@ impl Launcher {
         worktree: Option<&str>,
     ) -> Option<Name> {
         let names = self.services().names.get()?.clone();
-        let message = { preparation.message.as_ref() }.filter(|_| !preparation.is_reused)?;
+        let message = { preparation.message.as_ref() }.filter(|_| preparation.again.is_none())?;
         let cwd = match worktree {
             Some(worktree) => worktree.to_owned(),
             // The preparation itself says what is wrong with the project.

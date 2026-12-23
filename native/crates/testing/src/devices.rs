@@ -14,7 +14,7 @@ const TOOLS: [(&str, &str, &str); 2] = [
     ("agent-device", "AGENT_VERSION", "bin/agent-device.mjs"),
 ];
 
-fn program(path: &Path, text: &str) {
+pub(crate) fn program(path: &Path, text: &str) {
     std::fs::write(path, text).expect("a script");
     let run = std::fs::Permissions::from_mode(0o755);
     std::fs::set_permissions(path, run).expect("a program");

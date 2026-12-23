@@ -2,7 +2,7 @@
 
 use talia_native_client::tabs::{Content, Direction, Drop, Target};
 
-use crate::app::drag::Edge;
+use crate::app::carry::Edge;
 use crate::app::{App, Main};
 use crate::scenes::{self, Scene};
 use crate::tabs_scenes::beside;

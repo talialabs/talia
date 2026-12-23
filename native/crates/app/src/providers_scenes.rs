@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 
 use crate::app::App;
-use crate::app::providers::Scope;
+use crate::app::providers::{Scope, Text};
 use crate::app::settings::Page;
 use crate::scenes::Scene;
 use crate::settings_scenes;
@@ -20,6 +20,10 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("providers-add-config-dark", |app| add(app, true, 2)),
     ("providers-remove", |app| remove(app, false)),
     ("providers-remove-dark", |app| remove(app, true)),
+    ("providers-models", |app| models(app, false)),
+    ("providers-models-dark", |app| models(app, true)),
+    ("providers-models-add", |app| adding(app, false)),
+    ("providers-models-add-dark", |app| adding(app, true)),
 ];
 
 /// A server with a second Claude account that has its own folder and variables.
@@ -74,12 +78,70 @@ pub(crate) fn add(app: &mut App, dark: bool, step: usize) {
         main.choose_driver(claude);
     }
     if step > 0
-        && let Some(label) = main.provider_text_mut(Scope::Add, crate::app::providers::Text::Name)
+        && let Some(label) = main.provider_text_mut(Scope::Add, Text::Name)
     {
         label.replace_text("Night shift");
         main.follow_label();
     }
     main.go_to_step(step);
+}
+
+/// [`config`] with a longer list for the second account: a favourite, a hidden one and one of the
+/// user's own.
+fn with_models() -> Value {
+    let mut config = config();
+    let effort = json!({"optionDescriptors": [{"id": "effort", "label": "Effort",
+        "type": "select", "options": [{"id": "high", "label": "High", "isDefault": true}]}]});
+    let listed: Vec<Value> = [
+        ("claude-opus-5-5", "Claude Opus 5.5", &effort),
+        ("claude-sonnet-5-5", "Claude Sonnet 5.5", &effort),
+        (
+            "claude-haiku-5-5",
+            "Claude Haiku 5.5",
+            &json!({"optionDescriptors": []}),
+        ),
+        ("claude-opus-5", "Claude Opus 5", &effort),
+        ("claude-sonnet-5", "Claude Sonnet 5", &effort),
+        ("claude-opus-4-8", "Claude Opus 4.8", &effort),
+        ("claude-sonnet-4-6", "Claude Sonnet 4.6", &effort),
+        ("claude-opus-4-6", "Claude Opus 4.6", &effort),
+    ]
+    .into_iter()
+    .map(|(slug, name, can)| json!({"slug": slug, "name": name, "capabilities": can}))
+    .collect();
+    if let Some(providers) = config["providers"].as_array_mut()
+        && let Some(work) = providers.last_mut()
+    {
+        work["models"] = listed.into();
+    }
+    config["settings"]["providerInstances"]["claude_work"]["config"]["customModels"] =
+        json!(["claude-lantern-preview"]);
+    config["settings"]["favorites"] =
+        json!([{"provider": "claude_work", "model": "claude-opus-5-5"}]);
+    config["settings"]["providerModelPreferences"] =
+        json!({"claude_work": {"hiddenModels": ["claude-opus-4-6"], "modelOrder": []}});
+    config
+}
+
+/// The second account's list of models.
+pub(crate) fn models(app: &mut App, dark: bool) {
+    second(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.set_config(&with_models());
+    }
+}
+
+/// The list with an id being added that is built in.
+pub(crate) fn adding(app: &mut App, dark: bool) {
+    models(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    main.start_adding_model();
+    if let Some(field) = main.provider_text_mut(Scope::Detail, Text::NewModel) {
+        field.replace_text("claude-opus-5-5");
+    }
+    main.add_model();
 }
 
 pub(crate) fn remove(app: &mut App, dark: bool) {

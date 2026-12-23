@@ -39,6 +39,9 @@ pub struct Pane {
     pub open: HashSet<String>,
     pub draft: TextEdit,
     pub notice: Option<String>,
+    /// The list that is open under the message field, and where the list of models is.
+    pub(crate) menu: Option<crate::field::Menu>,
+    pub(crate) models: model_picker::State,
     /// What was done on the card of an approval that waits, by request.
     pub(super) cards: HashMap<String, Card>,
     /// The request whose question the message field answers now.
@@ -54,8 +57,16 @@ pub struct Pane {
     /// Items whose output is asked for because open details show it.
     pub(super) followed: HashSet<String>,
     pub conversation: conversation::State,
+    /// The next prompt that is heard for its thread.
+    pub(super) suggestion: Option<ways::Suggestion>,
+    pub seen: viewer::Seen,
     pub quotes: quotes::State,
+    /// The block of a workflow's own thread.
+    pub(super) opening: workflows::opening::State,
     pub turns: turns::State,
+    pub writing: writing::State,
+    /// Where one is in the thread, and the find in it.
+    pub navigate: navigate::State,
     /// The browser tab its panel shows, and the device.
     pub page: browser::Shown,
     /// What that tab asks of the person, and the menus of its panel.
@@ -96,6 +107,8 @@ impl Pane {
             open: HashSet::new(),
             draft: TextEdit::new(""),
             notice: None,
+            menu: None,
+            models: model_picker::State::default(),
             cards: HashMap::new(),
             asking: None,
             advance_at: None,
@@ -104,8 +117,13 @@ impl Pane {
             visits: Visits::default(),
             followed: HashSet::new(),
             conversation: conversation::State::default(),
+            suggestion: None,
+            seen: viewer::Seen::default(),
             quotes: quotes::State::default(),
+            opening: workflows::opening::State::default(),
             turns: turns::State::default(),
+            writing: writing::State::default(),
+            navigate: navigate::State::default(),
             page: browser::Shown::default(),
             extras: browser_extras::State::default(),
             device: devices::Shown::default(),
@@ -481,7 +499,7 @@ impl Main {
     /// window with its name.
     pub(super) fn say_in(&mut self, thread: Option<&str>, words: String) {
         if let Some(pane) = thread.and_then(|thread| self.pane_of(thread)) {
-            self.in_pane(pane, |main| main.notice = Some(words));
+            self.in_pane(pane, |main| main.say_here(words));
             return;
         }
         let title = thread.and_then(|id| {
@@ -621,6 +639,7 @@ impl Main {
 
     /// What waits for a second press here waits no longer.
     fn lose_keyboard(&mut self) {
+        self.menu = None;
         self.commits.question = None;
         self.rewind.confirm = None;
         self.commits.menu = false;
@@ -637,6 +656,8 @@ impl Main {
         self.watch_setup();
         self.watch_shown_tab();
         self.watch_device(None);
+        self.follow_suggestion();
+        self.sync_device_tools();
     }
 
     /// What the server has sent of the pane's thread.

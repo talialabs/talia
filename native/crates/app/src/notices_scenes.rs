@@ -1,5 +1,9 @@
 //! Messages over the window wherever the user is, and what a screen reader is told: made-up data for its pictures.
 
+use crate::app::alerts::Told;
+use talia_native_client::alerts::{Alert, Kind, Status};
+use talia_native_client::notices::undo::Done;
+
 use crate::app::App;
 use crate::app::notices::Notice;
 use crate::app::settings::Page;
@@ -9,6 +13,9 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("notices", |app| notices(app, false)),
     ("notices-dark", |app| notices(app, true)),
     ("notices-settings", settings),
+    ("notices-undo", |app| undo(app, false)),
+    ("notices-undo-dark", |app| undo(app, true)),
+    ("notices-thread", thread),
 ];
 
 fn start(app: &mut App, dark: bool) {
@@ -38,4 +45,40 @@ fn settings(app: &mut App) {
     let Some(main) = app.main_mut() else { return };
     main.open_settings(Page::Appearance);
     main.notify(Notice::error("Failed to remove project").text("The project has threads."));
+}
+
+/// Two threads that were just settled, as the foot of the sidebar offers to undo it.
+fn undo(app: &mut App, dark: bool) {
+    start(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let rows: Vec<_> = main.view.shell.threads.iter().take(2).cloned().collect();
+    for row in rows {
+        let undoable = main.undoable(Done::Settled, &row, false);
+        main.offer_undo(undoable);
+    }
+}
+
+/// Another thread that finished, and one that asks.
+fn thread(app: &mut App) {
+    start(app, false);
+    let Some(main) = app.main_mut() else { return };
+    let told = [
+        ("t4", Kind::Completion, Status::Ready),
+        ("t2", Kind::Input, Status::Approval),
+    ];
+    for (id, kind, status) in told {
+        let title = main.view.shell.thread(id).map(|row| row.title.clone());
+        let of = Told {
+            server: String::new(),
+            thread: id.to_owned(),
+        };
+        let alert = Alert {
+            thread: id.to_owned(),
+            kind,
+            status,
+            body: title.unwrap_or_default(),
+            visited_at: None,
+        };
+        main.toast(of, alert);
+    }
 }

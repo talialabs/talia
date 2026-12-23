@@ -4,6 +4,7 @@
 
 #![allow(clippy::unwrap_used)]
 
+mod closed;
 mod process;
 mod rollback;
 #[cfg(target_os = "linux")]

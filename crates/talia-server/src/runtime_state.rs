@@ -27,6 +27,10 @@ struct RuntimeState<'a> {
     started_at: String,
     /// The version the app is told (`server.getConfig` says the same).
     server_version: &'a str,
+    /// talia's own, for `talia triage`: the commit this server's package was
+    /// built from. `server_version` is the web app's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    talia_commit: Option<String>,
     owner_id: &'a str,
     /// talia's own, for `talia pair`: the https port of `--tailscale-serve`,
     /// whose route the server takes down when it stops.
@@ -67,6 +71,7 @@ impl Published {
             dev_url,
             started_at,
             server_version: talia_web::SERVER_VERSION,
+            talia_commit: talia_triage::package_commit(),
             owner_id: &owner_id,
             tailscale_serve_port,
             test_session,
@@ -107,4 +112,31 @@ fn owner_of(path: &Path) -> Option<String> {
     talia_json::from_str::<Owner>(&text)
         .ok()
         .map(|owner| owner.owner_id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `talia triage` reads the build under this name.
+    #[test]
+    fn the_build_is_written_as_triage_reads_it() {
+        let state = RuntimeState {
+            version: 1,
+            pid: 1,
+            host: None,
+            private_network_only: false,
+            port: 1,
+            origin: String::new(),
+            dev_url: None,
+            started_at: String::new(),
+            server_version: "0.1.17",
+            talia_commit: Some("abc1234".to_owned()),
+            owner_id: "",
+            tailscale_serve_port: None,
+            test_session: false,
+        };
+        let text = talia_json::to_string(&state).unwrap();
+        assert!(text.contains(r#""taliaCommit":"abc1234""#), "{text}");
+    }
 }

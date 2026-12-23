@@ -13,7 +13,7 @@ use rune::{
 use rune_kit::MenuItem;
 use talia_native_client::tabs::{self, Direction, Drop, Frame, PaneFrame};
 
-use crate::app::drag::{Edge, Guide, Load};
+use crate::app::carry::{Edge, Guide, Load};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::{icons, tabs_view};
@@ -148,14 +148,33 @@ pub fn pane(main: &Main, drawn: El) -> El {
     })
 }
 
-/// A thread of the list, which is dragged into a pane or between tabs.
-pub fn row(thread: &str, drawn: El) -> El {
-    let thread = thread.to_owned();
-    drawn
-        .click_slop(SLOP)
-        .on_drag(move |app: &mut App, drag: &mut Drag, tx: &mut Tx| {
-            hears(app, drag, tx, |main| main.carry_thread(&thread));
-        })
+/// The pointer drags a thread's row of the list. Beside the list the thread is on its way into a
+/// pane or between tabs; over it, only the list's own places count.
+pub fn row(app: &mut App, thread: &str, drag: &mut Drag, tx: &mut Tx) {
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    if drag.phase == Phase::Down {
+        return;
+    }
+    if drag.data == 0.0 {
+        if drag.dx.hypot(drag.dy) < SLOP {
+            return;
+        }
+        drag.data = 1.0;
+    }
+    let beside = drag.x > drag.w && drag.press_mods() == Mods::NONE;
+    if drag.cancelled() || !beside {
+        main.give_up_drag();
+        return;
+    }
+    if main.carried().is_none() {
+        main.carry_thread(thread);
+    }
+    main.carry_to(drag.window_point());
+    if drag.phase == Phase::Up && main.drop_carried() {
+        tabs_view::focus(main, tx);
+    }
 }
 
 /// What a thread's menu begins with: what dragging it to the right of the open one does.

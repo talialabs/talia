@@ -5,6 +5,8 @@ use serde_json::{Value, json};
 use talia_native::app::{App, Server};
 use talia_native::devices_tools_scenes::{answers, detail};
 use talia_native::{SIZE, host_with};
+use talia_native_client::browser::stream::Seen;
+use talia_native_client::devices::hub::Follow;
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, Server as Talia};
 
@@ -23,6 +25,42 @@ fn calls(runtime: &Runtime<App>, method: &str) -> Vec<(u64, Value)> {
         _ => None,
     };
     actions.iter().filter_map(called).collect()
+}
+
+/// What is followed on the device hub now: the number and the path.
+fn following(runtime: &Runtime<App>) -> Vec<(u64, String)> {
+    let main = runtime.state.main().expect("the main screen");
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scripted server");
+    };
+    let mut open = Vec::new();
+    for action in actions {
+        match action {
+            Action::DeviceHub { number, follow } => {
+                let (Follow::Events(path) | Follow::Poll(path)) = follow;
+                open.push((*number, path.clone()));
+            }
+            Action::Unwatch { number } => open.retain(|one| one.0 != *number),
+            _ => {}
+        }
+    }
+    open
+}
+
+/// The hub says this on the path that has `part` in it.
+fn hub_says(runtime: &mut Runtime<App>, part: &str, value: Value) {
+    let found = following(runtime);
+    let (number, _) = found
+        .iter()
+        .find(|one| one.1.contains(part))
+        .expect("followed");
+    let number = *number;
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let seen = Seen::Said(value);
+        main.heard(Event::Seen { number, seen });
+    });
+    settle(runtime);
 }
 
 /// What was last asked to be done to the device, without its name.
@@ -56,7 +94,22 @@ fn named(runtime: &Runtime<App>, name: &str) -> bool {
     { elements.iter() }.any(|element| element.accessible_name.as_deref() == Some(name))
 }
 
+/// Presses it, turning the tools' wheel first where it is out of sight.
 fn press(runtime: &mut Runtime<App>, key: &str) {
+    let rect = |runtime: &Runtime<App>, key: &str| {
+        let elements = runtime.elements();
+        let found = elements.iter().find(|one| one.key.as_deref() == Some(key));
+        found.map(|one| one.rect)
+    };
+    if let (Some(body), Some(one)) = (rect(runtime, "device-tools-body"), rect(runtime, key))
+        && one[0] >= body[0]
+    {
+        let (middle, over) = (body[1] + body[3] / 2.0, one[1] + one[3] / 2.0);
+        if over < body[1] || over > body[1] + body[3] {
+            runtime.wheel(body[0] + body[2] / 2.0, middle, middle - over);
+            settle(runtime);
+        }
+    }
     runtime.click(key);
     settle(runtime);
 }
@@ -236,6 +289,12 @@ fn an_emulator_is_read_and_darkened_through_the_server() {
         log.contains("adb -s emulator-5554 shell cmd uimode night yes"),
         "{log}"
     );
+    // The frames come through the server's proxy of the device hub.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.toggle_device_overlay();
+    });
+    until(&mut runtime, "the frames", |runtime| named(runtime, "Lamp"));
     drop(runtime);
     tokio.block_on(server.kill());
 }
@@ -331,13 +390,60 @@ fn a_push_goes_to_the_app_in_front() {
         main.device.tools.push = rune::TextEdit::new("Fog rising");
     });
     settle(&mut runtime);
-    // It is the last part of the panel.
-    let (x, y) = runtime.find("device-reset").expect("the rights");
-    runtime.wheel(x, y, -2000.0);
-    settle(&mut runtime);
     press(&mut runtime, "device-push");
     assert_eq!(
         done(&runtime),
         json!({"type": "sendPush", "appId": "dev.example.lighthouse", "payload": "Fog rising"})
     );
+}
+
+#[test]
+fn an_iphone_tells_the_app_in_front_and_what_was_done() {
+    let mut runtime = scene("device-tools-phone");
+    hub_says(
+        &mut runtime,
+        "/appstate",
+        json!({"bundleId": "dev.example.tide"}),
+    );
+    assert!(runtime.find("device-terminate").is_some());
+    assert!(!named(&runtime, "Open an app first."));
+    hub_says(&mut runtime, "/appstate", json!({"bundleId": ""}));
+    assert!(runtime.find("device-terminate").is_none());
+
+    // The log is followed only while it is unfolded.
+    let follows_log = |runtime: &Runtime<App>| {
+        let open = following(runtime);
+        open.iter().any(|one| one.1.contains("event-log"))
+    };
+    assert!(!follows_log(&runtime));
+    press(&mut runtime, "device-log");
+    assert!(follows_log(&runtime));
+    hub_says(
+        &mut runtime,
+        "event-log",
+        json!({"events": [{"id": 1, "timestamp": "2026-12-22T10:11:12.000Z",
+                           "summary": "Tapped Lamp"}]}),
+    );
+    let main = runtime.state.main().expect("the main screen");
+    assert_eq!(main.device.tools.log.len(), 1);
+    press(&mut runtime, "device-tools-close");
+    assert!(!follows_log(&runtime));
+}
+
+#[test]
+fn the_frames_are_drawn_only_while_asked_for() {
+    let mut runtime = scene("device-tools");
+    assert!(following(&runtime).is_empty());
+    press(&mut runtime, "device-switch:frames");
+    hub_says(
+        &mut runtime,
+        "accessibility",
+        json!({"nodes": [{"bounds": {"right": 100, "bottom": 200}},
+                         {"bounds": {"left": 10, "top": 20, "right": 50, "bottom": 60},
+                          "text": "Lamp"}]}),
+    );
+    assert!(named(&runtime, "Lamp"));
+    press(&mut runtime, "device-switch:frames");
+    assert!(following(&runtime).is_empty());
+    assert!(!named(&runtime, "Lamp"));
 }

@@ -4,7 +4,7 @@ use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 use std::sync::{Arc, Mutex};
 
 use serde_json::Value;
-use talia_import::{Error, SignIn};
+use talia_import::{Error, Import, SignIn};
 use talia_store::{HEAD, OwnerLock, StateDir};
 
 use crate::home::{Home, contents};
@@ -248,6 +248,64 @@ async fn a_failed_import_leaves_the_target_as_it_was() {
     let error = home.import_with(true).await.unwrap_err();
     assert!(matches!(error, Error::File { .. }), "{error}");
     assert!(contents(&home.to()) == before, "the target changed");
+}
+
+/// It would take the half made folder of the first for one that a killed import
+/// left, and remove it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_second_import_into_the_same_folder_is_refused() {
+    let home = Home::at(HEAD).await;
+    let second = Arc::new(Mutex::new(None));
+    let progress = {
+        let (second, from, to) = (second.clone(), home.from(), home.to());
+        move |what: &str| {
+            if !what.starts_with("Copying attachments") {
+                return;
+            }
+            let import = Import {
+                from: from.clone(),
+                to: to.clone(),
+                replace: false,
+            };
+            // On a thread of its own: this one is in the first import.
+            let other = std::thread::spawn(move || {
+                let runtime = tokio::runtime::Runtime::new().unwrap();
+                let env = crate::home::env();
+                runtime.block_on(talia_import::import(import, &env, Box::new(|_| {})))
+            });
+            *second.lock().unwrap() = Some(other.join().unwrap().map(|_| ()));
+        }
+    };
+    home.import_hearing(Box::new(progress)).await.unwrap();
+    let second = second.lock().unwrap().take().unwrap();
+    assert!(matches!(second, Err(Error::Importing(_))), "{second:?}");
+    assert!(home.to().join("userdata/statev2.sqlite").is_file());
+    // The lock went with the import.
+    home.import_with(true).await.unwrap();
+}
+
+/// Counted before anything is made. The file is larger than any disk, holds
+/// nothing and cannot be read, so that an import which did not count would pass
+/// it by and succeed.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_import_that_does_not_fit_copies_nothing() {
+    let home = Home::at(HEAD).await;
+    home.write("from/userdata/attachments/huge", "");
+    let huge = home.state().join("attachments/huge");
+    let file = std::fs::OpenOptions::new().write(true).open(&huge);
+    file.unwrap().set_len(1 << 43).unwrap();
+    std::fs::set_permissions(&huge, std::fs::Permissions::from_mode(0o000)).unwrap();
+    assert!(std::fs::File::open(&huge).is_err(), "not to be run as root");
+
+    let error = home.import().await.unwrap_err();
+
+    let Error::NoSpace(short) = &error else {
+        panic!("{error}");
+    };
+    assert!(short[0].needed >= 1 << 43, "{short:?}");
+    assert!(error.to_string().contains("nothing was copied"), "{error}");
+    let made: Vec<_> = std::fs::read_dir(home.to()).unwrap().collect();
+    assert!(made.is_empty(), "{made:?}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

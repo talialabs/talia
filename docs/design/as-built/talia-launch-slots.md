@@ -81,8 +81,6 @@ first reading, and then starts one task at a time until something is known.
 
 ## What is missing
 
-- OpenCode's Console budgets: talia reads only the Go plan. The rules for budgets are
-  here and compared with upstream.
 - On macOS upstream takes two Claude folders for two accounts when one is only a
   link to the other (`usageLimitKey`); here they are one everywhere.
 - Whether a running Codex session still has the login it was started with

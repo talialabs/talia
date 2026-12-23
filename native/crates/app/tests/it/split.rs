@@ -40,6 +40,20 @@ fn types(runtime: &mut Runtime<App>, words: &str) {
     settle(runtime);
 }
 
+/// `layout.focusLeft` and the others: ⌥⌘ and an arrow on a Mac, Alt, Shift and it elsewhere.
+fn go(runtime: &mut Runtime<App>, key: Key) {
+    let mac = cfg!(target_os = "macos");
+    let mods = Mods {
+        cmd: mac,
+        logo: mac,
+        shift: !mac,
+        alt: true,
+        ctrl: false,
+    };
+    runtime.key(KeyEvent { key, mods });
+    settle(runtime);
+}
+
 /// The path of what stands in a pane under this path of its own.
 fn inside(runtime: &Runtime<App>, pane: PaneId, path: &str) -> String {
     let place = main_of(runtime).pane_ref(pane).expect("a pane").place();

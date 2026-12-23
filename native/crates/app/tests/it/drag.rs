@@ -2,10 +2,12 @@
 //! also when it thinks better of it, and with the keys that do the same.
 
 use rune::{Env, Key, KeyEvent, Mods, PhysicalInput, PhysicalKeyCode, Runtime};
+use serde_json::Value;
 use talia_native::app::App;
 use talia_native::{SIZE, host_with};
-use talia_native_client::Store;
+use talia_native_client::shell::Section;
 use talia_native_client::tabs::{Content, Frame, PaneFrame, Tab, Target};
+use talia_native_client::{Action, Store};
 use talia_native_testing::{Home, Server};
 
 use crate::server::{now, until};
@@ -434,8 +436,13 @@ fn a_thread_of_the_list_is_dragged_beside_the_open_one() {
     let mut runtime = scene("tools");
     let from = on(&runtime, "t3/card");
     let body = frames(&runtime)[0].frame;
-    // Still over the list: nothing is offered, and nothing opened.
-    drag(&mut runtime, from, [from[0], from[1] + 60.0]);
+    // Still over the list: no pane is offered, and nothing opened.
+    let below = [from[0], from[1] + 60.0];
+    hold(&mut runtime, from, below);
+    assert!(main_of(&runtime).carried().is_none());
+    escape(&mut runtime);
+    runtime.pointer_up(below[0], below[1]);
+    settle(&mut runtime);
     assert_eq!(order(&runtime), "t1*!");
     let to = within(body, 0.9, 0.5);
     hold(&mut runtime, from, to);
@@ -478,6 +485,74 @@ fn a_threads_menu_opens_it_to_the_side() {
     assert!(main_of(&runtime).row_menu().is_none(), "the menu goes");
     write(&mut runtime, "here");
     assert_eq!(written(&runtime, "t3"), "here");
+}
+
+/// What was asked of the server about where threads stand in the list, each with its thread.
+fn arranged(runtime: &Runtime<App>) -> Vec<(String, String)> {
+    let calls = actions(runtime).iter().filter_map(|action| match action {
+        Action::Call { call, .. } => Some(&call.payload),
+        _ => None,
+    });
+    let text = |payload: &Value, key: &str| payload[key].as_str().unwrap_or_default().to_owned();
+    calls
+        .map(|payload| (text(payload, "type"), text(payload, "threadId")))
+        .filter(|(kind, _)| kind.contains("reorder"))
+        .collect()
+}
+
+#[test]
+fn without_the_working_section_what_runs_is_arranged_too() {
+    let mut runtime = scene("settings-general");
+    runtime.click("set-working-shelf");
+    runtime.update(|app, _| app.main_mut().unwrap().close_settings());
+    settle(&mut runtime);
+    let running = |runtime: &Runtime<App>| {
+        let rows = &main_of(runtime).view.shell.threads;
+        let row = rows.iter().find(|row| row.section == Section::Working);
+        row.expect("one that runs").id.clone()
+    };
+    let running = running(&runtime);
+    let card = format!("{running}/card");
+    let list = |runtime: &Runtime<App>| {
+        let mut cards: Vec<(f32, String)> = { runtime.elements().iter() }
+            .filter(|one| one.path.ends_with("/card") && one.path.contains("/threads/"))
+            .map(|one| (one.rect[1], one.path.clone()))
+            .collect();
+        cards.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let names = cards.into_iter().map(|(_, path)| {
+            let mut parts = path.rsplit('/');
+            parts.nth(1).expect("a thread").to_owned()
+        });
+        names.collect::<Vec<_>>()
+    };
+    let before = list(&runtime);
+    let at = before.iter().position(|id| *id == running);
+    let at = at.expect("it stands in the list");
+    let other = if at == 0 { 1 } else { at - 1 };
+    let from = on(&runtime, &card);
+    let [x, y] = on(&runtime, &format!("{}/card", before[other]));
+    let to = [x, if other > at { y + 30.0 } else { y - 30.0 }];
+    hold(&mut runtime, from, to);
+    assert!(runtime.find("drop-line").is_some());
+    assert_eq!(pill(&runtime), None);
+    runtime.pointer_up(to[0], to[1]);
+    settle(&mut runtime);
+    // It stands there at once, before the server has answered.
+    let mut after = before;
+    after.swap(at, other);
+    assert_eq!(list(&runtime), after);
+    let told = ("thread.active.reorder".to_owned(), running);
+    assert_eq!(arranged(&runtime), [told]);
+    // And into a pane, which tells the server nothing.
+    let from = on(&runtime, &card);
+    let to = within(frames(&runtime)[0].frame, 0.9, 0.5);
+    hold(&mut runtime, from, to);
+    assert!(pill(&runtime).is_some());
+    assert!(runtime.find("drop-line").is_none());
+    runtime.pointer_up(to[0], to[1]);
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).panes().len(), 2);
+    assert_eq!(arranged(&runtime).len(), 1);
 }
 
 #[test]
