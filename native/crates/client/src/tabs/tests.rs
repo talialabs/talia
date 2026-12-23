@@ -471,3 +471,43 @@ fn a_tab_of_an_unknown_kind_takes_none_of_the_others_along() {
     assert_eq!(read.tabs().count(), 1);
     assert!(read.tabs().all(|tab| tab.content.is_launcher()));
 }
+
+#[test]
+fn a_chat_that_takes_the_place_of_a_page_says_which_stood_behind_it() {
+    let mut count = 0;
+    let mut new = |kind: &str| {
+        count += 1;
+        format!("{kind}:{count}")
+    };
+    let mut layout = Layout::new(&mut new);
+    let chat = |id: &str| Content::Chat(target(&format!("e/{id}")));
+    let page = || Content::page(PageKind::Issues, &[]);
+    layout.show(chat("a"), &mut new);
+    let before = layout.clone();
+    layout.open(page(), Open::InPane, NewTabAt::AfterCurrent, &mut new);
+    assert_eq!(before.arrivals(&layout), []);
+
+    // The ghost behind the page is gone afterwards.
+    let before = layout.clone();
+    layout.show(chat("b"), &mut new);
+    let arrival = |behind: &[&str], to: &str| Arrival {
+        behind: { behind.iter() }
+            .map(|id| target(&format!("e/{id}")))
+            .collect(),
+        to: target(&format!("e/{to}")),
+    };
+    assert_eq!(before.swaps(&layout), []);
+    assert_eq!(before.arrivals(&layout), [arrival(&["a"], "b")]);
+
+    // From chat to chat it is a swap, as in the web app.
+    let before = layout.clone();
+    layout.show(chat("c"), &mut new);
+    assert_eq!(before.swaps(&layout).len(), 1);
+    assert_eq!(before.arrivals(&layout), []);
+
+    // Back to the one that stood there: nothing goes, its own come back.
+    layout.open(page(), Open::InPane, NewTabAt::AfterCurrent, &mut new);
+    let before = layout.clone();
+    layout.show(chat("c"), &mut new);
+    assert_eq!(before.arrivals(&layout), [arrival(&[], "c")]);
+}

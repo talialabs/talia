@@ -1716,7 +1716,10 @@ draws this instead of the conversation: `Main::held()` and `surface()` say which
   What the user has hidden stays so when the thread is come back to (`PutAway::folded`).
 - When another thread takes the conversation's place, all of it goes away with it and comes
   back with it (`State::follow`, the web's `followLayoutCompanions`), also after a restart
-  (`PutAway` in `client/src/tabs/kept.rs`; `names` keeps what an id does not say).
+  (`PutAway` in `client/src/tabs/kept.rs`; `names` keeps what an id does not say). So too where
+  a page or a new tab was in front of the conversation (`Layout::arrivals`): the web app only
+  looks from conversation to conversation and leaves the first one's panel beside the second.
+  While the page is in front, what stands beside it is still its own thread's.
 - A terminal opens below its conversation, the next ones beside it. ⌘J puts them behind the
   conversation as tabs, and back below it. Only closing its tab asks, and ends the shell.
 - Closing the thread's tab leaves the others where they are, as in the web app. Settling,

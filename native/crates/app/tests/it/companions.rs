@@ -6,6 +6,7 @@ use talia_native::app::App;
 use talia_native::app::changes::Scope;
 use talia_native::app::right::Surface;
 
+use crate::pulls::press;
 use crate::window::main_of;
 use crate::{beside, scene, settle};
 
@@ -371,6 +372,142 @@ fn what_is_said_in_a_pane_without_a_field_is_said_at_the_message() {
     assert_eq!(main_of(&runtime).notice, None);
     let there = beside::talk(&runtime, said);
     assert_eq!(there.as_deref(), Some("It did not work"));
+}
+
+/// t1 of the Lighthouse has its changes beside it, t2 of the Harbour map a terminal below it. t1
+/// is open, or t2.
+fn two_projects(open_one: &str) -> (Runtime<App>, String) {
+    let mut runtime = scene("tools");
+    surface(&mut runtime, Surface::Diff);
+    open(&mut runtime, "t2");
+    let drawer = terminal(&mut runtime);
+    runtime.click("message");
+    settle(&mut runtime);
+    open(&mut runtime, "t1");
+    open(&mut runtime, open_one);
+    stands(&runtime, open_one, &drawer);
+    (runtime, drawer)
+}
+
+/// The thread is open with what is its own, and with nothing of the other one.
+fn stands(runtime: &Runtime<App>, thread: &str, drawer: &str) {
+    let own = |id: &str| id.to_owned();
+    let expected = match thread {
+        "t1" => vec![(own("t1"), None), (own("t1"), None)],
+        _ => vec![(own("t2"), None), (own("t2"), Some(own(drawer)))],
+    };
+    assert_eq!(shown(runtime), expected);
+    let beside: &[&str] = if thread == "t1" { &["diff"] } else { &[] };
+    assert_eq!(beside::shown(runtime), beside);
+    let main = main_of(runtime);
+    assert_eq!(main.thread_id(), Some(thread));
+    assert_eq!(main.held(), None, "the conversation is worked for");
+}
+
+fn main_do(runtime: &mut Runtime<App>, run: impl Fn(&mut talia_native::app::Main)) {
+    runtime.update(|app, _| run(app.main_mut().expect("main")));
+    settle(runtime);
+}
+
+#[test]
+fn a_thread_chosen_with_a_page_in_front_brings_its_own_and_the_other_ones_go() {
+    type Way = fn(&mut Runtime<App>, &str);
+    let ways: [(&str, Way); 5] = [
+        ("the list", |runtime, thread| {
+            main_do(runtime, |main| main.open_row(thread));
+        }),
+        ("a tab that stays", |runtime, thread| {
+            main_do(runtime, |main| main.open_in_tab(thread));
+        }),
+        ("a notification", |runtime, thread| {
+            main_do(runtime, |main| main.open_told(thread));
+        }),
+        ("the number of the thread", |runtime, thread| {
+            let order = main_of(runtime).listed_order();
+            match order.iter().position(|one| one == thread) {
+                Some(at) => {
+                    let number = u32::try_from(at + 1).expect("a small number");
+                    command(runtime, char::from_digit(number, 10).expect("a digit"));
+                }
+                // The thread on the folded shelf has no number.
+                None => open(runtime, thread),
+            }
+        }),
+        ("the palette", |runtime, thread| {
+            command(runtime, 'k');
+            let words = if thread == "t1" { "signal" } else { "buoys" };
+            for letter in words.chars() {
+                runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+            }
+            settle(runtime);
+            runtime.key(KeyEvent::from(Key::Enter));
+            settle(runtime);
+        }),
+    ];
+    for (name, choose) in ways {
+        for front in ["a page", "a new tab"] {
+            println!("{name}, {front}");
+            let (mut runtime, drawer) = two_projects("t1");
+            for thread in ["t2", "t1", "t2"] {
+                if front == "a page" {
+                    press(&mut runtime, "open-issues");
+                } else {
+                    beside::new_tab(&mut runtime);
+                }
+                choose(&mut runtime, thread);
+                stands(&runtime, thread, &drawer);
+            }
+        }
+    }
+}
+
+#[test]
+fn the_ways_back_from_a_page_bring_what_stood_beside_the_thread() {
+    let (mut runtime, drawer) = two_projects("t1");
+    // The way back from a page that was opened with the other thread.
+    press(&mut runtime, "open-issues");
+    // Meanwhile the thread's own stay beside the page.
+    assert_eq!(beside::shown(&runtime), ["diff"]);
+    main_do(&mut runtime, |main| main.open_in_tab("t2"));
+    press(&mut runtime, "open-issues");
+    press(&mut runtime, "page-back");
+    stands(&runtime, "t2", &drawer);
+    main_do(&mut runtime, |main| main.open_in_tab("t1"));
+    press(&mut runtime, "open-issues");
+    press(&mut runtime, "page-back");
+    stands(&runtime, "t1", &drawer);
+    // Back and forward through what was open.
+    for thread in ["t1", "t2"] {
+        press(&mut runtime, "open-issues");
+        open(&mut runtime, thread);
+    }
+    let mut seen = Vec::new();
+    for _ in 0..4 {
+        command(&mut runtime, '[');
+        if let Some(thread) = main_of(&runtime).thread_id().map(str::to_owned) {
+            stands(&runtime, &thread, &drawer);
+            seen.push(thread);
+        }
+    }
+    assert!(seen.contains(&"t1".to_owned()), "{seen:?}");
+    // The next thread by its key, from the page.
+    press(&mut runtime, "open-issues");
+    main_do(&mut runtime, |main| assert!(main.step_thread(false)));
+    let first = main_of(&runtime).thread_id().expect("a thread").to_owned();
+    assert!(["t1", "t2"].contains(&&*first), "{first}");
+    stands(&runtime, &first, &drawer);
+}
+
+#[test]
+fn what_was_put_away_stays_away_past_a_page_too() {
+    let (mut runtime, drawer) = two_projects("t1");
+    beside::toggle(&mut runtime);
+    press(&mut runtime, "open-issues");
+    open(&mut runtime, "t2");
+    stands(&runtime, "t2", &drawer);
+    press(&mut runtime, "open-issues");
+    open(&mut runtime, "t1");
+    assert_eq!(shown(&runtime), [("t1".to_owned(), None)]);
 }
 
 /// A file of a message is a surface as any other.

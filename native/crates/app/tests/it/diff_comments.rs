@@ -140,6 +140,23 @@ fn a_comment_on_a_line_is_shown_under_it_and_goes_with_the_message() {
     assert!(!says(&runtime, "1 comment added to the composer"));
 }
 
+/// A page stands in the place of the conversation, whose changes stay beside it.
+#[test]
+fn a_comment_beside_a_page_goes_to_the_thread_of_the_changes() {
+    let mut runtime = scene("diff");
+    let thread = beside::talk(&runtime, |main| main.thread_id().map(str::to_owned));
+    let thread = thread.expect("a thread");
+    click(&mut runtime, "message");
+    click(&mut runtime, "open-issues");
+    comment(&mut runtime, "Why 900?");
+    runtime.update(|app, _| app.main_mut().expect("main").open_thread("t2"));
+    settle(&mut runtime);
+    assert_eq!(draft(&runtime), "");
+    runtime.update(|app, _| app.main_mut().expect("main").open_thread(&thread));
+    settle(&mut runtime);
+    assert_eq!(draft(&runtime), format!("{LINK} "));
+}
+
 #[test]
 fn the_bin_and_undo_take_a_comment_out_and_keep_reviewing_does_not() {
     let mut runtime = scene("diff");

@@ -552,6 +552,54 @@ impl Layout {
         }
         swaps
     }
+
+    /// The chats that came to the front of a pane which showed a page, a new tab or a surface:
+    /// the web app leaves what stood beside the chat behind that where it is, so it has no answer
+    /// like this one.
+    #[must_use]
+    pub fn arrivals(&self, after: &Self) -> Vec<Arrival> {
+        if self.focused != after.focused {
+            return Vec::new();
+        }
+        fn chat(tab: &Tab) -> Option<&Target> {
+            match &tab.content {
+                Content::Chat(target) => Some(target),
+                _ => None,
+            }
+        }
+        let shown = |layout: &Self, target: &Target| {
+            let mut panes = layout.workspace().panes();
+            panes.any(|pane| pane.shown().and_then(chat) == Some(target))
+        };
+        let mut arrivals = Vec::new();
+        for pane in after.workspace().panes() {
+            let Some(to) = pane.shown().and_then(chat) else {
+                continue;
+            };
+            let mut before = self.workspace().panes();
+            let Some(was) = before.find(|one| one.id == pane.id) else {
+                continue;
+            };
+            if was.shown().and_then(chat).is_some() || shown(self, to) {
+                continue;
+            }
+            let behind = was.tabs.iter().filter_map(chat);
+            let behind = behind.filter(|one| *one != to && !shown(after, one));
+            arrivals.push(Arrival {
+                behind: behind.cloned().collect(),
+                to: to.clone(),
+            });
+        }
+        arrivals
+    }
+}
+
+/// A chat in the place of something that is none.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Arrival {
+    /// The other chats of the pane, which stood behind that.
+    pub behind: Vec<Target>,
+    pub to: Target,
 }
 
 /// One chat in the place of another.
