@@ -186,9 +186,12 @@ fn a_list_of_every_scene_has_rows_a_reader_can_count() {
                 words = words.or(here);
                 within.extend_from_slice(node.children());
             }
-            // One line alone says that there is nothing; the lines of a diff are the kit's.
+            // One line alone says that there is nothing, as does the model picker of a provider
+            // that is not ready; the lines of a diff are the kit's.
             let lines = list.label() == Some("Diff");
-            if let Some(words) = words.filter(|_| !rows && !lines && said > 1) {
+            let note =
+                said == 1 || words.is_some_and(|words| words.ends_with("to use its models."));
+            if let Some(words) = words.filter(|_| !rows && !lines && !note) {
                 let key = format!("{:?} {:?} with {words:?}", list.role(), list.label());
                 faults.entry(key).or_insert(*name);
             }
