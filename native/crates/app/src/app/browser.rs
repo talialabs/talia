@@ -102,7 +102,8 @@ pub struct State {
     servers_stream: Option<u64>,
     /// What stands in the address field.
     pub address: TextEdit,
-    typing: bool,
+    /// The address field has the keyboard.
+    pub typing: bool,
     pub area: Option<Area>,
     pub live: Option<Live>,
     watches: u64,
