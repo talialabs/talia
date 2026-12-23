@@ -350,6 +350,12 @@ impl Shared {
         let (connection, events) = start.spawn(None).await?;
         {
             let mut state = self.state.lock().await;
+            // It was closed or stopped meanwhile, and nobody would end this Pi.
+            if state.closed || state.stop_requested {
+                drop(state);
+                connection.terminate().await;
+                return Err(RpcError::new("spawn", "The Pi session has ended"));
+            }
             *self
                 .connection
                 .lock()
