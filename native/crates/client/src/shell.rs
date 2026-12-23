@@ -1,6 +1,7 @@
 //! The list of threads: upstream's `state/shellReducer.ts`, and the rows of the sidebar.
 
 pub mod across;
+pub mod groups;
 mod asking;
 pub mod order;
 mod returns;

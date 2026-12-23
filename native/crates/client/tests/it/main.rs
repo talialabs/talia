@@ -1,6 +1,7 @@
 //! The client against the real server with a scripted `claude`.
 
 mod glance;
+mod groups;
 mod merged;
 mod order;
 mod returns;
