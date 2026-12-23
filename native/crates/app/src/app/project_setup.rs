@@ -34,6 +34,8 @@ pub struct State {
     giving: bool,
     /// A pin or an archive was sent and not answered.
     organizing: bool,
+    /// The scripts of the page's `t3.json` are listed, to import one.
+    importing: bool,
 }
 
 pub struct Open {
@@ -64,6 +66,7 @@ impl Main {
         });
         self.close_choice();
         self.load_project_places(id);
+        self.read_offered(true);
     }
 
     pub fn leave_project_page(&mut self) {
@@ -79,6 +82,10 @@ impl Main {
         self.project_setup.picker = None;
         self.project_setup.files = None;
         self.project_setup.adding = None;
+        self.project_setup.importing = false;
+        if self.action_form.as_ref().is_some_and(|form| form.on_page) {
+            self.action_form = None;
+        }
     }
 
     /// The open page and its project, while the list has it.
@@ -99,6 +106,19 @@ impl Main {
     pub fn organizes_projects(&self) -> bool {
         let capabilities = &self.server_config().value()["environment"]["capabilities"];
         capabilities["projectOrganization"] == true
+    }
+
+    #[must_use]
+    pub fn importing_scripts(&self) -> bool {
+        self.project_setup.importing
+    }
+
+    /// Opens or closes the list of the scripts the page's `t3.json` has.
+    pub fn toggle_import_scripts(&mut self) {
+        self.project_setup.importing = !self.project_setup.importing;
+        if self.project_setup.importing {
+            self.read_offered(true);
+        }
     }
 
     #[must_use]

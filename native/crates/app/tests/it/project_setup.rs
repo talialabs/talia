@@ -214,8 +214,8 @@ fn answer(runtime: &mut Runtime<App>, number: u64, answer: Value) {
 /// The server's list says that the first project is archived, or not.
 fn put_away(runtime: &mut Runtime<App>, archived: bool) {
     let main = runtime.state.main_mut().expect("the main screen");
-    let projects = &mut main.view.shell.projects;
-    Arc::make_mut(&mut projects[0]).archived = archived;
+    let shell = Arc::make_mut(&mut main.view.shell);
+    Arc::make_mut(&mut shell.projects[0]).archived = archived;
     settle(runtime);
 }
 
@@ -264,6 +264,89 @@ fn a_project_is_pinned_archived_and_brought_back() {
     });
     settle(&mut runtime);
     assert!(says(&runtime, "Failed to unarchive project"));
+}
+
+/// The actions of the list that the last save of p1 sends, its number, and the whole entry.
+fn saved_actions(runtime: &Runtime<App>) -> (u64, Value, Value) {
+    let (number, payload) = asked(runtime, "server.updateSettings");
+    let entry = entry(&payload).clone();
+    (number, entry["defaultProjectScripts"].clone(), entry)
+}
+
+fn took(runtime: &mut Runtime<App>, number: u64, entry: Value) {
+    let settings = json!({"projectSettingsOverrides": {"p1": entry}});
+    answer(runtime, number, settings);
+}
+
+#[test]
+fn an_action_is_added_changed_and_deleted_on_the_page() {
+    let mut runtime = page_of_p1();
+    assert!(runtime.find("page-action-0").is_none());
+    assert!(runtime.find("inherit-defaultProjectScripts").is_none());
+    runtime.click("add-page-action");
+    settle(&mut runtime);
+    enter_words(&mut runtime, "Build");
+    runtime.click("action-command");
+    settle(&mut runtime);
+    enter_words(&mut runtime, "make all");
+    runtime.click("save-action");
+    settle(&mut runtime);
+    let (number, list, entry) = saved_actions(&runtime);
+    assert_eq!(list[0]["name"], "Build");
+    assert_eq!(list[0]["command"], "make all");
+    // What the project set already goes with it.
+    assert_eq!(entry["defaultThreadEnvMode"], "worktree");
+    took(&mut runtime, number, entry);
+    assert!(runtime.find("action-form").is_none());
+    assert!(runtime.find("page-action-0").is_some());
+    assert!(runtime.find("inherit-defaultProjectScripts").is_some());
+
+    // Escape leaves the form, and only the form.
+    runtime.click("edit-page-action-0");
+    settle(&mut runtime);
+    assert!(runtime.find("action-form").is_some());
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(runtime.find("action-form").is_none());
+    assert!(runtime.find("add-page-action").is_some());
+
+    runtime.click("edit-page-action-0");
+    settle(&mut runtime);
+    runtime.click("delete-action");
+    runtime.frame(1.0);
+    runtime.click("confirm-delete-action");
+    settle(&mut runtime);
+    let (number, list, entry) = saved_actions(&runtime);
+    assert_eq!(list, json!([]));
+    took(&mut runtime, number, entry);
+    assert!(runtime.find("page-action-0").is_none());
+}
+
+#[test]
+fn what_the_folders_file_offers_is_imported_on_the_page() {
+    let mut runtime = page_of_p1();
+    assert!(runtime.find("import-scripts").is_none());
+    let file = r#"{"scripts": [{"name": "Dev", "command": "npm run dev"}]}"#;
+    reply_to(
+        &mut runtime,
+        "projects.readFile",
+        json!({"contents": file, "truncated": false}),
+    );
+    runtime.click("import-scripts");
+    settle(&mut runtime);
+    runtime.click("import-action-0");
+    settle(&mut runtime);
+    let (_, list, _) = saved_actions(&runtime);
+    assert_eq!(list[0]["command"], "npm run dev");
+
+    // Read again when the list was opened: a file that cannot be read says so.
+    reply_to(
+        &mut runtime,
+        "projects.readFile",
+        json!({"contents": "{", "truncated": false}),
+    );
+    assert!(runtime.find("import-scripts").is_none());
+    assert!(main_of(&runtime).t3_file_invalid());
 }
 
 #[test]

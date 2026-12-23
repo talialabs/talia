@@ -267,7 +267,7 @@ fn label_of(shortcut: &Shortcut, mac: bool) -> String {
 }
 
 /// The keys bound to `command`, the last rule winning.
-fn keys_of(main: &Main, command: &str) -> Option<String> {
+pub(crate) fn keys_of(main: &Main, command: &str) -> Option<String> {
     let all = rules(&main.server_config().value()["keybindings"]);
     let mac = cfg!(target_os = "macos");
     Some(label_of(shortcuts::shown(&all, command, mac)?, mac))

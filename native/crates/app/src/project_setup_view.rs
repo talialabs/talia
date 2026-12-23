@@ -1,6 +1,7 @@
 //! Setting up a project, the settings page "Projects": the list of projects, and one project's
 //! page with its name and what it sets instead of the server's settings.
 
+mod actions;
 mod files;
 pub(crate) mod icon;
 mod lucide;
@@ -174,7 +175,7 @@ fn detail(
     let part = |key: &'static str, rows: Vec<El>| {
         (!rows.is_empty()).then(|| col().key(key).gap(10.0).children(rows))
     };
-    let mut below = Vec::new();
+    let mut below = vec![actions::section(look, main, &id)];
     if !main.is_scratch(project) {
         let folders = places::repositories(look, main, project);
         below.extend(part("project-repositories", folders));
