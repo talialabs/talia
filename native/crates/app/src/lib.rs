@@ -530,6 +530,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(palette_view::overlay(app, main, dark))
         .children(workflows_view::parting(app, look, cx.window_size()))
         .children(menus)
+        .children(release_view::notice_layer(app, main, look))
         .children(terminal_view::layers(app, main, dark))
         .children(git_actions::layers(app, main, dark))
         .children(questions)
