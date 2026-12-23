@@ -62,13 +62,28 @@ async fn the_shell_route() -> Result<()> {
     let (server, path) = serve(&app).await?;
     let read = Some("orchestration:read");
 
-    let query = "?compactShell=1&compactIds=1&omitIdleSubagents=1&omitOlderSettled=1&resumeFrom=3";
+    let query = "?compactShell=1&compactIds=1&omitIdleSubagents=1&omitOlderSettled=1";
     let (status, ours) = get(server, &format!("{path}{query}"), "2", read).await?;
     assert_eq!(status, 200, "{ours}");
     // The route trims by the server's clock, which is not the fixture's.
     let theirs = &fixture["http"][3]["expected"]["threads"][0];
     same(&ours["threads"][0], theirs, "a thread");
     assert_eq!(ours["compactShell"], true);
+
+    // A client that holds rows keeps them, if the socket can send what it missed.
+    for (after, resumes) in [
+        ("3", true),
+        ("108", true),
+        ("109", false),
+        ("-1", false),
+        ("x", false),
+    ] {
+        let path = format!("{path}?resumeFrom={after}");
+        let (status, body) = get(server, &path, "2", read).await?;
+        assert_eq!(status, 200, "{body}");
+        assert_eq!(body == json!({ "resumable": true }), resumes, "{after}");
+        assert_eq!(body.get("threads").is_some(), !resumes, "{after}");
+    }
 
     let (status, plain) = get(server, &path, "2", read).await?;
     assert_eq!(status, 200, "{plain}");
