@@ -119,7 +119,12 @@ async fn a_try_that_is_not_made_ends_the_load() {
         sessions: Want::ready(Arc::new(Live(session.clone())) as _),
     };
     let request = json!({ "type": "provider-runtime.continue", "sourceRunId": source });
-    let pending = effect(&json!("effect"), &json!("command"), &json!(thread_id), request);
+    let pending = effect(
+        &json!("effect"),
+        &json!("command"),
+        &json!(thread_id),
+        request,
+    );
     let done = carry_on.execute(&pending, false, CancellationToken::new());
     done.await.expect("nothing is carried on");
     let loads = [format!("{before} to {source}"), format!("end {source}")];

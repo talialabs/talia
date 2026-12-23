@@ -12,7 +12,9 @@ use talia_prims::js;
 use super::failure::{retry_row, text_of};
 use super::records::{self, Stage};
 use super::turn::{Command, Phase, Position, Turn, is_persistent};
-use super::{Action, Events, Step, apps, compaction, embeds, messages, steers, time_of_millis, tools};
+use super::{
+    Action, Events, Step, apps, compaction, embeds, messages, steers, time_of_millis, tools,
+};
 
 fn has_text(parts: &Value) -> bool {
     let mut parts = parts.as_array().into_iter().flatten();

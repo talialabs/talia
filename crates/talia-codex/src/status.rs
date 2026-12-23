@@ -464,7 +464,10 @@ impl Status {
         }
         let clock = Arc::clone(&self.host.env.clock);
         let left = Lingering(client);
-        let mut lingering = self.lingering.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut lingering = self
+            .lingering
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         while lingering.try_join_next().is_some() {}
         lingering.spawn(async move {
             let quiet = async {
