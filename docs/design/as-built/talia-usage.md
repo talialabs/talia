@@ -12,14 +12,18 @@ The Usage page: `server.getUsageSummary` and `server.refreshUsageRates`
   rollouts (running totals, request ledgers, forks that copy their parent),
   `pi.rs` of Pi's sessions, `grok.rs` of Grok's `updates.jsonl`. `scan.rs`
   keeps what was read by path, size and time, so a second look only reads what
-  changed.
+  changed, and a transcript that grew is read from where it stopped (checked by
+  the file's identity and its last 64 bytes; kept in memory, so after a restart
+  a grown one is read whole once).
 - `opencode.rs` reads OpenCode's databases (SQLite, read only, only the fields
   that count) and the message files of its older versions. A database is read
-  again when it or its WAL changed; a forked session's copies count once.
+  again when it or its WAL changed, and of it only the rows whose length, time
+  of change or id did; a forked session's copies count once.
 - `muse.rs` reads Muse's `session.jsonl`. Where they are only Muse says: an
   instance that is on has its `muse serve` started read only and asked for
   `museHome`, once; a Muse that does not answer is asked again after 30 s. The
-  answer is saved under a hash of the command and its variables.
+  answer is saved under a hash of the command and its variables. Only a request
+  with `awaitRefresh` waits for it; others say `refreshing`.
 - `antigravity.rs` reads the protocol buffers in Antigravity's conversation
   databases (the programs' folders, `ANTIGRAVITY_DATA_DIR`, and the profiles
   talia keeps in `userdata/providers/antigravity`). Requests that share an id
@@ -35,7 +39,10 @@ The Usage page: `server.getUsageSummary` and `server.refreshUsageRates`
   windows do not count as read. Upstream's `.changes` file is read, and
   removed once talia has written the whole file.
 - A `provisional` request is answered from what was saved, marked `refreshing`,
-  where every transcript folder was read for the window before.
+  where every transcript folder was read for the window before. Before the
+  saved scan is read, a daily one gets the answer an earlier run gave
+  (`summaries.rs`, `usage-summary-cache-v1.json`, the last six, keyed and
+  guarded as upstream's), and the scan is read meanwhile.
 - Grok is off in upstream and talia; its configured instances that were turned
   on and allowed are still read, and ask for nothing.
 - A Codex account is read from `sessions`, `archived_sessions` and its samples
@@ -64,20 +71,17 @@ The Usage page: `server.getUsageSummary` and `server.refreshUsageRates`
 `tests/oracle/regenerate.sh` records what upstream's real server answers for a
 made-up home, price list and settings in ten windows and filters, and over four
 restarts with deleted transcripts and a retention, with the files it saved;
-`tests/it/main.rs` compares, with 1e-9 for sums whose order differs. It also
+`tests/it/main.rs` compares, with 1e-9 for sums whose order differs.
+`tests/oracle/first-look.mjs` records the saved answers, a database that
+changed and a slow Muse (`tests/it/first_look.rs`). It also
 records Codex's speeds from turns written into upstream's database, and upstream's
 names for folders of a made-up Windows drive.
 
 ## Missing
 
 - Cursor's usage (an account call, not files) is neither read nor asked about.
-- Upstream does not wait for Muse's answer: it says `refreshing` and finds out
-  in the background.
-- Upstream also keeps the daily answers on disk, to answer before it has read
-  the saved scan. Here the saved scan is read first.
 - Upstream reuses a walk of one folder within `maxStaleMs` for another window;
-  here only a whole answer is reused. A changed OpenCode database is read whole
-  again, where upstream keeps each row it parsed.
+  here only a whole answer is reused.
 - Two requests that ask the same at once both read.
 - Only version 21 of upstream's scan file is read. Its older files (v4 to v20)
   are ignored: their totals are read from the transcripts that are still there.

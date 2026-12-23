@@ -18,6 +18,8 @@ use talia_prims::ManualClock;
 use talia_store::{Options, StateDir, Store};
 use talia_usage::{Machine, PriceSource, UsageFeature};
 
+mod first_look;
+
 /// 2026-12-22T00:00:00.000Z
 const NOW: i64 = 1_797_897_600_000;
 const NOW_TEXT: &str = "2026-12-22T00:00:00.000Z";
