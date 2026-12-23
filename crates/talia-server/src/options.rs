@@ -607,6 +607,8 @@ fn service(
         "stop" => Some(talia_service::Command::Stop),
         "uninstall" => Some(talia_service::Command::Uninstall),
         "update" => return update(&arguments, around),
+        // Not in the help: a server asks systemd or launchd to run it.
+        "finish-update" => return finish(&arguments),
         "protect" => return protect(&arguments),
         "" | "-h" | "--help" => return Ok(Command::Help),
         other => return Err(UsageError(format!("there is no `talia service {other}`"))),
@@ -651,6 +653,24 @@ fn protect(arguments: &[OsString]) -> Result<Command, UsageError> {
         }
     }
     Ok(Command::Service(talia_service::Command::Protect(protect)))
+}
+
+/// The arguments after `service finish-update`: the id that a server gave.
+fn finish(arguments: &[OsString]) -> Result<Command, UsageError> {
+    let is_id = |id: &&str| {
+        (1..=64).contains(&id.len())
+            && id
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+    };
+    match arguments {
+        [id] if let Some(id) = id.to_str().filter(is_id) => Ok(Command::Service(
+            talia_service::Command::Finish(id.to_owned()),
+        )),
+        _ => Err(UsageError(
+            "service finish-update is for the server alone".to_owned(),
+        )),
+    }
 }
 
 /// The arguments after `service update`.

@@ -8,11 +8,15 @@
 //! Only `protect` uses `sudo` and adds settings to units of others, after
 //! it has shown them.
 
+mod ahead;
 mod command;
+mod feature;
 mod fetch;
 mod github;
+mod journal;
 mod launchd;
 mod manager;
+mod press;
 mod progress;
 mod protect;
 mod release;
@@ -22,6 +26,7 @@ mod systemd;
 mod unit;
 mod up;
 mod update;
+mod waiting;
 
 use std::ffi::OsString;
 use std::io::Write as _;
@@ -33,7 +38,9 @@ use std::time::Duration;
 
 use talia_prims::{Clock, DateTimeUtc};
 
+pub use crate::ahead::SPEAKS;
 pub use crate::command::misplaced;
+pub use crate::feature::SelfUpdateFeature;
 pub use crate::fetch::Fetch;
 pub use crate::github::Token;
 use crate::manager::{Manager, State};
@@ -119,6 +126,9 @@ pub enum Command {
     Update(PathBuf),
     /// `talia update`: to the newest release.
     Fetch(Fetch),
+    /// The end of the update with this id that somebody pressed for: only a
+    /// server asks for it (`press.rs`).
+    Finish(String),
     /// Keep the server's memory when agents fill the machine's.
     Protect(Protect),
     /// `talia install`: the command `talia`.
@@ -238,6 +248,7 @@ pub async fn run(command: Command, around: &Around) -> Result<String, Refused> {
         Command::AddCommand => return command::put(around),
         Command::RemoveAll { yes } => return command::uninstall(around, yes).await,
         Command::Fetch(fetch) => return fetch::run(&fetch, around).await,
+        Command::Finish(id) => return press::finish(&id, around).await,
         _ => {}
     }
     let mut reached = Manager::reach(around).await;
@@ -275,7 +286,10 @@ pub async fn run(command: Command, around: &Around) -> Result<String, Refused> {
         Command::Update(package) => service.update(&package).await,
         Command::Protect(protect) => service.protect(protect).await,
         // Above: they do not need a manager.
-        Command::AddCommand | Command::RemoveAll { .. } | Command::Fetch(_) => Ok(String::new()),
+        Command::AddCommand
+        | Command::RemoveAll { .. }
+        | Command::Fetch(_)
+        | Command::Finish(_) => Ok(String::new()),
     }
 }
 
@@ -894,6 +908,16 @@ impl Service<'_> {
             "Starting talia ..."
         });
         self.manager.restart().await?;
+        self.look_after(options, Some(asked), patience).await
+    }
+
+    /// Waits until a server that was started, at `asked`, is ready.
+    async fn look_after(
+        &self,
+        options: &Install,
+        asked: Option<i64>,
+        patience: u32,
+    ) -> Result<Started, Refused> {
         let mut first = None;
         let mut silent = 0;
         for look in 0..patience {
@@ -918,7 +942,7 @@ impl Service<'_> {
                 || state.sub == "auto-restart"
                 || first.is_some_and(|first| state.pid.is_some_and(|pid| pid != first));
             if failed {
-                return Ok(Started::Failed(self.why(options, Some(asked)).await));
+                return Ok(Started::Failed(self.why(options, asked).await));
             }
             first = first.or(state.pid);
             if let Some(running) = server::record(&options.base_dir)

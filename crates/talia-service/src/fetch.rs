@@ -44,6 +44,18 @@ pub struct Fetch {
 }
 
 impl Fetch {
+    /// What a server asks for that looks ahead: its own channel, never older,
+    /// and nobody's token.
+    pub(crate) fn ahead(base_dir: PathBuf) -> Self {
+        Self {
+            channel: None,
+            allow_downgrade: false,
+            yes: true,
+            token: None,
+            base_dir: Some(base_dir),
+        }
+    }
+
     /// The same command with a token. It is not in the arguments, which every
     /// user of the machine can read, as it is in upstream's.
     fn with_token(&self) -> String {
@@ -194,7 +206,8 @@ async fn update(
         let package = fetched(
             around, &github, &found, version, platform, &staging, progress,
         )
-        .await?;
+        .await
+        .map_err(|unfit| unfit.why)?;
         install(
             around, &here, &package, version, progress, &staging, &underway,
         )
@@ -250,7 +263,7 @@ fn back_to(around: &Around, folder: &Path) -> String {
 }
 
 /// The newest release of the channel, or why there is none.
-async fn newest(
+pub(crate) async fn newest(
     fetch: &Fetch,
     around: &Around,
     github: &GitHub,
@@ -466,7 +479,7 @@ fn check_folder(around: &Around) -> Result<(), Refused> {
 }
 
 /// A download has only the usual web app.
-fn check_web_app(around: &Around, options: &Install) -> Result<(), Refused> {
+pub(crate) fn check_web_app(around: &Around, options: &Install) -> Result<(), Refused> {
     let app = around.home.join(crate::APP);
     let inside = options.static_dir.as_ref();
     let inside = inside.and_then(|folder| folder.strip_prefix(&app).ok());
@@ -480,6 +493,19 @@ fn check_web_app(around: &Around, options: &Install) -> Result<(), Refused> {
         )),
         _ => Ok(()),
     }
+}
+
+/// What tells the files of a release apart from those of the same version that
+/// were uploaded again.
+pub(crate) fn mark(release: &Release) -> String {
+    let digests = release.assets.iter().filter_map(|it| it.digest.as_deref());
+    let mut all: Vec<&str> = digests.collect();
+    all.sort_unstable();
+    format!(
+        "{} {}",
+        release.version().unwrap_or_default(),
+        all.join(" ")
+    )
 }
 
 /// The one file of the release with this name.
@@ -534,8 +560,15 @@ fn expected(sums: &str, name: &str) -> Result<String, String> {
     }
 }
 
+/// Why a release was not fetched.
+pub(crate) struct Unfit {
+    pub why: Refused,
+    /// It is the release's fault: another try gets the same.
+    pub for_good: bool,
+}
+
 /// Fetches, checks and unpacks the package of `release` for `platform`.
-async fn fetched(
+pub(crate) async fn fetched(
     around: &Around,
     github: &GitHub,
     release: &Release,
@@ -543,14 +576,22 @@ async fn fetched(
     platform: &str,
     staging: &Staging,
     progress: &mut Progress,
-) -> Result<PathBuf, Refused> {
-    let wrong = |why: String| {
+) -> Result<PathBuf, Unfit> {
+    let sentence = |why: String| {
         Refused(format!(
             "talia {version} was not installed: {why}. Nothing was changed."
         ))
     };
-    let broken = |error: std::io::Error| wrong(format!("the download could not be used: {error}"));
-    let failed = |error: Failure| match error {
+    let wrong = |why: String| Unfit {
+        why: sentence(why),
+        for_good: true,
+    };
+    let broken = |error: std::io::Error| Unfit {
+        // What it holds, or this machine's disk.
+        for_good: error.kind() == std::io::ErrorKind::InvalidData,
+        why: sentence(format!("the download could not be used: {error}")),
+    };
+    let reached = |error: Failure| match error {
         Failure::Status {
             host,
             status: 401 | 403,
@@ -563,11 +604,15 @@ async fn fetched(
             let minutes = until.map(|until| (until - around.clock.now_millis()) / 60_000 + 1);
             let when = minutes.filter(|minutes| *minutes > 0);
             let when = when.map_or("later".to_owned(), |minutes| format!("in {minutes} min"));
-            wrong(format!(
+            sentence(format!(
                 "GitHub takes no more requests from this address, try again {when}"
             ))
         }
-        error => wrong(error.to_string()),
+        error => sentence(error.to_string()),
+    };
+    let failed = |error: Failure| Unfit {
+        why: reached(error),
+        for_good: false,
     };
     let top = format!("talia-{platform}");
     let name = format!("{top}.tar.gz");

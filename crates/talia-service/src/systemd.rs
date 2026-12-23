@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::manager::{SHORT, STOP, State, Unreachable, last_sentences, run, usual_unit};
-use crate::unit::UNIT;
+use crate::unit::{UNIT, UPDATER};
 use crate::{Around, Refused};
 
 /// A user manager that loads its units again tells systemd-oomd that nobody
@@ -193,6 +193,70 @@ impl<'a> Systemd<'a> {
             ))),
             None => Err(Refused("systemctl is gone.".to_owned())),
         }
+    }
+
+    /// Runs `program` outside the service, once, as a unit that is nowhere in a
+    /// file. When it is killed it is started again, and when that does not help
+    /// either, the service is started, whatever it has left.
+    pub async fn hand_over(&self, program: &str, words: &[&str]) -> Result<(), Refused> {
+        if program.contains('$') {
+            return Err(Refused(format!(
+                "systemd-run would read the `$` in {program} as a variable. Run `talia update` in \
+                 a terminal."
+            )));
+        }
+        let unit = format!("--unit={UPDATER}");
+        let home = format!("--setenv=HOME={}", self.around.home.display());
+        let path = self
+            .around
+            .path
+            .clone()
+            .or_else(|| std::env::var_os("PATH"));
+        let path = path.unwrap_or_default();
+        let path = format!("--setenv=PATH={}", path.to_string_lossy());
+        let start = format!("--property=OnFailure={UNIT}");
+        let mut all = vec![
+            "--user",
+            &unit,
+            "--description=An update of talia",
+            "--collect",
+            "--quiet",
+            "--no-ask-password",
+            "--service-type=exec",
+            "--property=Restart=on-failure",
+            "--property=RestartSec=2",
+            "--property=StartLimitIntervalSec=3600",
+            "--property=StartLimitBurst=5",
+            &start,
+            &home,
+            &path,
+            "--",
+            program,
+        ];
+        all.extend(words);
+        match run(self.around, "systemd-run", &all, SHORT).await? {
+            Some(ran) if ran.ok => Ok(()),
+            Some(ran) => Err(Refused(format!(
+                "systemd did not start the update: {}",
+                ran.complained
+            ))),
+            None => Err(Refused(
+                "This machine has no systemd-run, which an update by a press needs. Run `talia \
+                 update` in a terminal."
+                    .to_owned(),
+            )),
+        }
+    }
+
+    /// Whether that program runs, or is about to be started again.
+    pub async fn has_handed_over(&self) -> Result<bool, Refused> {
+        let ask = ["show", UPDATER, "--property=ActiveState"];
+        let said = self.tell(&ask, SHORT).await?;
+        let active = properties(&said).remove("ActiveState");
+        Ok(!matches!(
+            active.as_deref(),
+            None | Some("inactive" | "failed")
+        ))
     }
 
     /// Makes the manager read the unit files again.

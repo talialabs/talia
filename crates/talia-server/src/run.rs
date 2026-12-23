@@ -424,7 +424,8 @@ impl Running {
             store: self.store.clone(),
             env: self.env.clone(),
         };
-        let mut features = features(self.private_network_only);
+        let serves = self.service && self.desktop.is_none() && self.dev.is_none();
+        let mut features = features(self.private_network_only, serves);
         let is_test = test_session.is_some();
         if let Some(secret) = test_session {
             tracing::warn!("this server has a test session instead of sign-in");
@@ -693,7 +694,7 @@ mod tests {
             store: store.clone(),
             env: system_env(),
         };
-        let mut features = features(false);
+        let mut features = features(false, false);
         if one_session {
             TestSession("secret".to_owned()).replace_sign_in(&mut features);
         }

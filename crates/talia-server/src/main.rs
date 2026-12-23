@@ -123,6 +123,10 @@ fn main() -> ExitCode {
         println!("{}", talia_store::HEAD);
         return ExitCode::SUCCESS;
     }
+    if std::env::args_os().skip(1).eq(talia_service::SPEAKS) {
+        println!("{}", talia_web::SERVER_VERSION);
+        return ExitCode::SUCCESS;
+    }
     // `talia thread …` and the like talk to a running server and are over.
     if let Some(words) = std::env::args_os()
         .skip(1)

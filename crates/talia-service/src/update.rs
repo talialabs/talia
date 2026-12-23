@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::command::{self, APPS, Lock};
+use crate::journal::{Begun, Journal, Status};
 use crate::manager::{State, run, run_with};
 use crate::server;
 use crate::{
@@ -43,7 +44,26 @@ pub(crate) struct Underway {
     pub(crate) begun: Cell<bool>,
     /// The folder of the version to go back to.
     pub(crate) before: RefCell<Option<PathBuf>>,
+    /// An update by a press: what it does is noted here, and one that was
+    /// killed goes on from there.
+    pub(crate) journal: Option<Journal>,
 }
+
+/// What an update that failed goes back to.
+struct Back<'a> {
+    options: &'a Install,
+    /// The folder of the new version, and what it says it is.
+    now: &'a Path,
+    version: &'a str,
+    before: &'a Path,
+    /// The last migration before it, and the copies of the database there were.
+    last: Option<u32>,
+    kept: &'a [talia_store::Kept],
+}
+
+/// How long the servers have to tell their clients that the update goes on,
+/// before the service restarts. They look at the journal four times a second.
+const TELLING: Duration = Duration::from_secs(2);
 
 /// How many bytes the files in `folder` have.
 fn bytes_in(folder: &Path) -> u64 {
@@ -184,6 +204,12 @@ impl Around {
         Ok(lines.map(|line| format!("{line}\n")).collect())
     }
 
+    /// What a program of talia prints for `words`, if it knows them.
+    pub(crate) async fn ask_program(&self, program: &Path, words: &[&str]) -> Option<String> {
+        let ran = run(self, program.to_str()?, words, PRINTING).await;
+        ran.ok()?.filter(|ran| ran.ok).map(|ran| ran.said)
+    }
+
     /// Refuses, before anything stops, a package that cannot go on with this
     /// database, and one that has to migrate it with no room for the copy. Gives the
     /// last migration that the database has.
@@ -206,9 +232,8 @@ impl Around {
         if !help.is_some_and(|help| help.ok && help.said.contains("talia service")) {
             return Ok(last);
         }
-        let ran = run(self, program, &LAST_MIGRATION, PRINTING).await?;
-        let brings = ran.filter(|ran| ran.ok);
-        let Some(brings) = brings.and_then(|ran| ran.said.trim().parse::<u32>().ok()) else {
+        let brings = self.ask_program(program.as_ref(), &LAST_MIGRATION).await;
+        let Some(brings) = brings.and_then(|said| said.trim().parse::<u32>().ok()) else {
             return Ok(last);
         };
         if brings < has {
@@ -237,8 +262,18 @@ impl Around {
             if let Some(change) = change_of(talia_store::database_bytes(&state)) {
                 (self.progress)(&change.said);
                 let ask = || (self.ask)("Update now?", true);
-                if change.may_outlast && matches!(ask(), Answer::Said(false) | Answer::Left) {
-                    return Err(Refused("Nothing was changed.".to_owned()));
+                match change.may_outlast.then(ask) {
+                    Some(Answer::Said(false)) => {
+                        return Err(Refused("Nothing was changed.".to_owned()));
+                    }
+                    Some(Answer::Left) => {
+                        return Err(Refused(
+                            "Nothing was changed: only somebody at a terminal can say yes to that, \
+                             with `talia update`."
+                                .to_owned(),
+                        ));
+                    }
+                    _ => {}
                 }
             }
         }
@@ -355,11 +390,17 @@ impl Service<'_> {
         self.check_free(&options, &state, state.is_up().then_some(&options))?;
 
         let database = server::state(&options.base_dir);
-        let last = self
+        let mut last = self
             .around
             .check_database(&options.base_dir, &package)
             .await?;
-        let kept = talia_store::kept(&database).map_err(|error| unseen(&error))?;
+        let mut kept = talia_store::kept(&database).map_err(|error| unseen(&error))?;
+        // As it was before a program that did this first and was killed.
+        let earlier = underway.journal.as_ref().and_then(Journal::begun);
+        if let Some(earlier) = &earlier {
+            last = earlier.migration;
+            kept.retain(|copy| earlier.copies.contains(&copy.path));
+        }
 
         if self.around.has_folder() {
             self.check_folder().await?;
@@ -367,13 +408,27 @@ impl Service<'_> {
             self.around.settle(&options.base_dir, lock)?;
         }
         // What runs may be older than what is installed.
-        let before = Self::running_folder(&state).or_else(|| self.around.installed_folder());
+        let before = match &earlier {
+            Some(earlier) => Some(earlier.before.clone()),
+            None => Self::running_folder(&state).or_else(|| self.around.installed_folder()),
+        };
+        let last_ready = match &earlier {
+            Some(earlier) => earlier.last_ready.clone(),
+            None => server::last_ready(&options.base_dir),
+        };
+        if let (Some(journal), None, Some(before)) = (&underway.journal, &earlier, &before) {
+            journal.begin(Begun {
+                before: before.clone(),
+                migration: last,
+                copies: kept.iter().map(|copy| copy.path.clone()).collect(),
+                last_ready: last_ready.clone(),
+            })?;
+        }
         underway.begun.set(true);
         underway.before.replace(before.clone());
         // From here on the manager starts the new version when the old one ends.
-        let last_ready = server::last_ready(&options.base_dir);
         (self.around.progress)("Installing the package ...");
-        let mut told = self.around.take(&package, lock).await?;
+        let told = self.around.take(&package, lock).await?;
         let Some(now) = self.around.installed_folder() else {
             return Err(Refused(
                 "The package was installed and is not there any more. Try again.".to_owned(),
@@ -386,8 +441,22 @@ impl Service<'_> {
             ));
         }
         let before = before.filter(|before| *before != now);
+        let note = |status, reason| {
+            if let Some(journal) = &underway.journal {
+                journal.note(status, reason);
+            }
+        };
 
-        let started = self.start_within(&options, &state, PATIENCE).await;
+        let started = if earlier.is_some() && Self::running_folder(&state).as_ref() == Some(&now) {
+            // Started by the one that was killed. It may be changing the database.
+            self.look_after(&options, None, PATIENCE).await
+        } else {
+            note(Status::Installed, None);
+            if underway.journal.is_some() {
+                self.around.clock.sleep(TELLING).await;
+            }
+            self.start_within(&options, &state, PATIENCE).await
+        };
         let started = started.map_err(|error| {
             let back = before.as_ref().map_or_else(String::new, |before| {
                 format!(" To go back: `{}`.", self.back_to(before))
@@ -400,6 +469,7 @@ impl Service<'_> {
         })?;
         let why = match started {
             Started::Ready(running) => {
+                note(Status::Committed, None);
                 let mut said = format!(
                     "talia is updated and runs again. Reload the page.\n{}",
                     self.facts(&options, &running)
@@ -414,6 +484,11 @@ impl Service<'_> {
                 said.push_str(&told);
                 return Ok(said);
             }
+            // Upstream's launcher goes back then, too. Whoever is at a terminal
+            // can look for longer.
+            Started::Slow if underway.journal.is_some() => {
+                vec!["It was not ready in half an hour.".to_owned()]
+            }
             Started::Slow => return Ok(format!("{}\n{told}", self.slow())),
             Started::Failed(why) => why,
         };
@@ -421,6 +496,7 @@ impl Service<'_> {
         // take that away. It is the manager's then, as at any other time.
         let was_ready = || server::was_ready(&options.base_dir, &last_ready);
         let used = || {
+            note(Status::Committed, None);
             Refused(format!(
                 "{version} was ready, and then ended:{}\nIt can have been used meanwhile, so nothing \
                  was put back, and it is started again by itself: `{}` says how it is. \"How to go \
@@ -447,13 +523,90 @@ impl Service<'_> {
                 self.command("service restart")
             )));
         };
-        let old = self.around.version_in(&before);
+        // Before it starts, which then tells its clients.
+        note(
+            Status::RolledBack,
+            Some(format!("{failed}\nThe version before runs again.")),
+        );
+        let back = Back {
+            options: &options,
+            now: &now,
+            version: &version,
+            before: &before,
+            last,
+            kept: &kept,
+        };
+        match self.go_back(lock, &back, &failed).await {
+            Ok(told) => Err(told),
+            Err(why) => {
+                note(Status::Failed, Some(why.0.clone()));
+                Err(why)
+            }
+        }
+    }
+
+    /// Goes on with the way back of an update by a press that was killed on it.
+    /// Nothing is left to do when the version from before runs.
+    pub(crate) async fn back_under(&self, lock: &Lock, journal: &Journal) -> Result<(), Refused> {
+        let options = self.may_update()?;
+        let record = journal.record();
+        let Some(begun) = &record.begun else {
+            return Ok(());
+        };
+        let installed = self.around.installed_folder();
+        let state = self.manager.state().await?;
+        if Self::running_folder(&state).as_ref() == Some(&begun.before)
+            && installed.as_ref() == Some(&begun.before)
+        {
+            return Ok(());
+        }
+        self.manager.stop().await?;
+        let database = server::state(&options.base_dir);
+        let mut kept = talia_store::kept(&database).map_err(|error| unseen(&error))?;
+        kept.retain(|copy| begun.copies.contains(&copy.path));
+        let now = installed.unwrap_or_else(|| begun.before.clone());
+        let back = Back {
+            options: &options,
+            now: &now,
+            version: &self.around.version_in(&now),
+            before: &begun.before,
+            last: begun.migration,
+            kept: &kept,
+        };
+        let failed = format!("talia {} does not start.", record.release);
+        match self.go_back(lock, &back, &failed).await {
+            Ok(_) => Ok(()),
+            Err(why) => {
+                journal.note(Status::Failed, Some(why.0.clone()));
+                Err(why)
+            }
+        }
+    }
+
+    /// Makes the version from before the one that runs, with its database, after
+    /// `failed`. The service is stopped. Gives what to tell, or as an error why
+    /// talia does not run now.
+    async fn go_back(
+        &self,
+        lock: &Lock,
+        back: &Back<'_>,
+        failed: &str,
+    ) -> Result<Refused, Refused> {
+        let Back {
+            options,
+            now,
+            version,
+            before,
+            last,
+            kept,
+        } = *back;
+        let old = self.around.version_in(before);
         (self.around.progress)(&format!(
             "The new version does not start. Going back to {old} ..."
         ));
         // First the database: until the version is changed too, the new one can
         // go on with either.
-        let database = self.database_back(&options, last, &kept).map_err(|error| {
+        let database = self.database_back(options, last, kept).map_err(|error| {
             let state = server::state(&options.base_dir);
             let now = talia_store::kept(&state).unwrap_or_default();
             let copy = now
@@ -475,23 +628,23 @@ impl Service<'_> {
             ))
         })?;
         let database = database.unwrap_or_default();
-        told = self.around.take(&before, lock).await.map_err(|error| {
+        let mut told = self.around.take(before, lock).await.map_err(|error| {
             Refused(format!(
                 "{failed}\n{database}It was stopped. Going back to {old} failed: {error}"
             ))
         })?;
         told.insert_str(0, &database);
         let state = self.manager.state().await?;
-        let again = match self.start_within(&options, &state, crate::PATIENCE).await? {
+        let again = match self.start_within(options, &state, crate::PATIENCE).await? {
             Started::Ready(_) => {
-                return Err(Refused(
+                return Ok(Refused(
                     format!("{failed}\n{old} runs again, as before the update.\n{told}")
                         .trim_end()
                         .to_owned(),
                 ));
             }
             Started::Slow => {
-                return Err(Refused(
+                return Ok(Refused(
                     format!(
                         "{failed}\n{old} is installed again. {}\n{told}",
                         self.slow()
@@ -504,7 +657,7 @@ impl Service<'_> {
         };
         // Then it is probably not the version.
         self.manager.stop().await?;
-        let stays = match self.around.take(&now, lock).await {
+        let stays = match self.around.take(now, lock).await {
             Ok(_) => format!("{version} is the installed one"),
             Err(error) => format!("{old} is the installed one ({error})"),
         };
