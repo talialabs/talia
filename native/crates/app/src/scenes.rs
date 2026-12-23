@@ -33,7 +33,6 @@ use crate::app::settings::Page;
 use crate::app::usage::{Breakdown, Metric};
 use crate::app::{App, Main, Pairing, Screen, Server};
 use crate::background_scenes;
-use crate::browser_draw_scenes;
 use crate::browser_extras_scenes;
 use crate::browser_float_scenes;
 use crate::browser_mark_scenes;
@@ -144,9 +143,15 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::pull_review_scenes::ALL,
     crate::pull_talk_list_scenes::ALL,
     crate::comment_help_scenes::ALL,
+    crate::pull_comment_scenes::ALL,
     crate::pull_branch_scenes::ALL,
+    crate::pull_checks_scenes::ALL,
+    crate::pull_stack_scenes::ALL,
     crate::pull_guide_scenes::ALL,
+    crate::pull_head_scenes::ALL,
     crate::pull_media_scenes::ALL,
+    crate::pulls_empty_scenes::ALL,
+    crate::pull_list_rest_scenes::ALL,
     crate::navigate_scenes::ALL,
 ];
 
@@ -553,6 +558,10 @@ const FIRST: &[(&str, Scene)] = &[
     ("footnotes-dark", |app| {
         code_blocks_scenes::footnotes(app, true)
     }),
+    ("callouts", |app| code_blocks_scenes::callouts(app, false)),
+    ("callouts-dark", |app| {
+        code_blocks_scenes::callouts(app, true)
+    }),
     ("diagram", |app| {
         code_blocks_scenes::diagram(app, false, false)
     }),
@@ -691,12 +700,6 @@ const FIRST: &[(&str, Scene)] = &[
     ("browser", |app| browser_scenes::page(app, false)),
     ("browser-dark", |app| browser_scenes::page(app, true)),
     ("browser-empty", |app| browser_scenes::empty(app, false)),
-    ("browser-draw", |app| {
-        browser_draw_scenes::drawing(app, false)
-    }),
-    ("browser-draw-dark", |app| {
-        browser_draw_scenes::drawing(app, true)
-    }),
     ("browser-mark", |app| {
         browser_mark_scenes::marking(app, false)
     }),

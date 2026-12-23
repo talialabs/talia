@@ -25,7 +25,8 @@ pub(crate) const REFUSED: &str = if cfg!(target_os = "macos") {
     "Microphone access is required for voice input. Allow it in System Settings → Privacy & \
      Security → Microphone."
 } else {
-    "Microphone access is required for voice input."
+    "Microphone access is required for voice input. Allow access in your system settings and \
+     try again."
 };
 const FAILED: &str = "Could not start voice recording.";
 

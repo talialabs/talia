@@ -11,6 +11,7 @@ use serde_json::Value;
 
 use crate::Store;
 use crate::pull_talk::{Item, Remark, Talk, Thread};
+use crate::pull_timeline::Outcome;
 use crate::time::millis;
 use crate::unsent::write_private;
 
@@ -206,33 +207,23 @@ pub struct Pinned {
 
 fn standing(talk: &Talk) -> Vec<Pinned> {
     let facts = &talk.facts;
-    // The comments that ask for changes, by their place.
-    let requests: Vec<(usize, &Remark)> = { talk.items.iter().enumerate() }
-        .filter_map(|(index, item)| match item {
-            Item::Comment(one) if outcome(one.review.as_deref()) == Some("changes-requested") => {
-                Some((index, one))
-            }
-            _ => None,
-        })
-        .collect();
-    // Each comment of an account that is gone speaks for itself, in order.
-    let mut ghosts = requests
-        .iter()
-        .filter(|(_, one)| facts.ghosts.contains(&one.id));
+    let asks = |one: &Remark| outcome(one.review.as_deref()) == Some("changes-requested");
     let open = open_review_threads(talk);
-    { talk.outcomes.iter() }
-        .filter(|said| said.outcome == "changes-requested")
+    { talk.reviewed.verdicts.iter() }
+        .filter(|said| said.outcome == Outcome::ChangesRequested && !said.stale)
         .filter_map(|said| {
-            let found = match &said.login {
-                // The newest; of two at one instant the first.
-                Some(login) => requests
-                    .iter()
-                    .rev()
-                    .filter(|(_, one)| !facts.ghosts.contains(&one.id) && one.author == *login)
-                    .max_by_key(|(_, one)| millis(&one.at)),
-                None => ghosts.next(),
-            };
-            let &(index, one) = found.filter(|_| !said.stale)?;
+            // The comment of that verdict: the newest of its author, the first of one instant.
+            let (index, one) = { talk.items.iter().enumerate() }
+                .rev()
+                .filter_map(|(index, item)| match item {
+                    Item::Comment(one) if asks(one) => Some((index, one)),
+                    _ => None,
+                })
+                .filter(|(_, one)| match &said.login {
+                    Some(login) => !facts.ghosts.contains(&one.id) && one.author == *login,
+                    None => said.key == format!("ghost:{}", one.id),
+                })
+                .max_by_key(|(_, one)| millis(&one.at))?;
             let at = millis(&one.at);
             let login = said.login.as_ref().map(|login| login.to_lowercase());
             let asked_again = login.as_ref().and_then(|login| {

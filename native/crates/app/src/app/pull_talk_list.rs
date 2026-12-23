@@ -218,11 +218,31 @@ impl Main {
             Item::Thread(one) if one.resolved => Some(one.id.clone()),
             _ => None,
         };
+        // The comment itself is shown opened and whole: a review is one line until then, and a
+        // long one shows its start.
+        let named = order::comments(&talk.items[index])
+            .iter()
+            .enumerate()
+            .find(|(_, one)| order::anchor_matches(&anchor, one.url.as_deref()));
+        let mut opened: Vec<String> = resolved.into_iter().collect();
+        if let Some((at, one)) = named {
+            let key = match &talk.items[index] {
+                Item::Comment(_) if one.id.is_empty() => index.to_string(),
+                Item::Comment(_) => one.id.clone(),
+                Item::Thread(thread) => format!("{}:{at}", thread.id),
+            };
+            if one.kind == "review" {
+                opened.push(format!("open:{key}"));
+            }
+            opened.push(format!("full:{key}"));
+        }
         if folded {
             self.set_pull_talk_fold(page, true);
         }
-        if let Some(thread) = resolved.filter(|thread| !self.pull_unfolded(thread)) {
-            self.toggle_pull_unfolded(&thread);
+        for one in opened {
+            if !self.pull_unfolded(&one) {
+                self.toggle_pull_unfolded(&one);
+            }
         }
         true
     }

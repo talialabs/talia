@@ -12,7 +12,6 @@ use crate::commits::pulls::Detail;
 use crate::lenient;
 use crate::pull_code::comments::Held;
 use crate::pull_review;
-use crate::pull_reviews;
 use crate::pull_talk_order;
 use crate::reactions::Reaction;
 use crate::time::millis;
@@ -72,15 +71,6 @@ struct Activity {
     #[serde(deserialize_with = "lenient::rows")]
     reactions: Vec<Reaction>,
     review_threads_truncated: Option<bool>,
-    #[serde(deserialize_with = "lenient::rows")]
-    commits: Vec<Commit>,
-    comments_truncated: bool,
-}
-
-#[derive(Default, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-struct Commit {
-    committed_date: String,
 }
 
 /// A line of the code a thread is about.
@@ -163,10 +153,7 @@ pub struct Talk {
     pub threads_complete: bool,
     /// What [`pull_talk_order`] orders them by besides.
     pub facts: pull_talk_order::Facts,
-    /// What each reviewer concluded last.
-    pub outcomes: Vec<pull_reviews::Outcome>,
-    /// Only the recent conversation was read: older reviews may be missing.
-    pub truncated: bool,
+    pub reviewed: crate::pull_checks::Reviewed,
 }
 
 fn remark(comment: Comment) -> Remark {
@@ -193,6 +180,7 @@ fn remark(comment: Comment) -> Remark {
 #[must_use]
 pub fn read(activity: &Value) -> Talk {
     let facts = pull_talk_order::facts(activity);
+    let reviewed = crate::pull_checks::reviewed(activity);
     let activity = Activity::deserialize(activity).unwrap_or_default();
     let posted: Vec<Posted> = { activity.review_threads.iter() }
         .flat_map(|thread| {
@@ -252,18 +240,6 @@ pub fn read(activity: &Value) -> Talk {
         });
     }
     threads.sort_by_key(|thread| thread.comments.first().map(|one| millis(&one.at)));
-    let outcomes = pull_reviews::latest(
-        activity.comments.iter().filter_map(|one| {
-            Some(pull_reviews::Given {
-                id: &one.id,
-                login: one.author.as_ref().map(|author| author.login.as_str()),
-                state: one.review_state.as_deref()?,
-                at: &one.created_at,
-            })
-        }),
-        { activity.commits.iter() }.map(|one| one.committed_date.as_str()),
-    );
-    let truncated = activity.comments_truncated;
     let mut threads = threads.into_iter().peekable();
     let mut items = Vec::new();
     let loose = { activity.comments.into_iter() }
@@ -285,8 +261,7 @@ pub fn read(activity: &Value) -> Talk {
         posted,
         threads_complete,
         facts,
-        outcomes,
-        truncated,
+        reviewed,
     }
 }
 

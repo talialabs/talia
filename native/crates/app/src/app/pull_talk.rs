@@ -14,7 +14,9 @@ use talia_native_client::time::Millis;
 use talia_native_client::{Call, Refusal, Store, pull_review};
 
 use super::Main;
+use super::comment_help::Field;
 use super::commits::pulls::Shown;
+use super::dictation::Press;
 use super::notices::Notice;
 
 /// How long "close with comment" waits for its second press, and how soon it takes one, as the
@@ -277,6 +279,16 @@ impl Main {
         }
     }
 
+    /// Whether a review was begun: line comments are held, or a summary was typed.
+    #[must_use]
+    pub(crate) fn pull_review_started(&self) -> bool {
+        let summary = self
+            .talk_key()
+            .and_then(|key| self.pull_talk.summaries.get(&key));
+        summary.is_some_and(|summary| !summary.text.trim().is_empty())
+            || !self.pull_held().is_empty()
+    }
+
     /// Whether the composer holds a review's summary rather than a comment.
     #[must_use]
     pub fn pull_reviewing(&self) -> bool {
@@ -336,17 +348,18 @@ impl Main {
     /// Posts the comment and then closes the pull request, or opens it again. Closing takes a
     /// second press.
     pub fn comment_and(&mut self, page: &str, action: &'static str, now: Millis) {
-        if !self.talk_on(page) || self.pull_reviewing() {
+        if !self.talk_on(page) || self.pull_reviewing() || self.pull_stack_held() {
             return;
         }
         let body = self.pull_draft().text.clone();
         let Some(detail) = self.pull_page().and_then(|page| page.detail.as_ref()) else {
             return;
         };
-        if body.trim().is_empty() || pull_talk::follow_up(detail) != Some(action) {
+        // While it records, the words are still to come.
+        let empty = body.trim().is_empty() && !self.field_is_held(Field::Draft);
+        if empty || pull_talk::follow_up(detail) != Some(action) {
             return;
         }
-        let kind = detail.provider.clone();
         if action == "close" {
             self.note_time(now);
             let asked = { self.pull_talk.closing.as_ref() }
@@ -361,6 +374,28 @@ impl Main {
             }
         }
         self.pull_talk.closing = None;
+        let press = Press::And {
+            page: page.to_owned(),
+            action,
+        };
+        if !self.field_send_waits(Field::Draft, press) {
+            self.post_comment_and(page, action);
+        }
+    }
+
+    /// Posts the comment and then does the action, which has been confirmed.
+    pub(super) fn post_comment_and(&mut self, page: &str, action: &'static str) {
+        if !self.talk_on(page) || self.pull_reviewing() || self.pull_stack_held() {
+            return;
+        }
+        let body = self.pull_draft().text.clone();
+        let Some(detail) = self.pull_page().and_then(|page| page.detail.as_ref()) else {
+            return;
+        };
+        if body.trim().is_empty() || pull_talk::follow_up(detail) != Some(action) {
+            return;
+        }
+        let kind = detail.provider.clone();
         let failed = "Could not post the comment";
         let Some(write) = self.talk_start(Slot::Composer, failed, "The host refused the comment.")
         else {
@@ -393,6 +428,18 @@ impl Main {
 
     /// The second half of "with comment": the composer stays busy until it is answered.
     fn act_after_comment(&mut self, write: Write, action: &'static str, kind: &str) {
+        // A stack action may have begun while the comment was on its way.
+        if self.pull_stack_holds(&write.shown) {
+            let at = (write.shown.key.clone(), write.slot.clone());
+            self.pull_talk.sending.remove(&at);
+            let failed = pull_review::failed_words(action, kind);
+            let said = format!(
+                "#{}: its stack is being worked on. The comment was posted.",
+                write.shown.number
+            );
+            self.notify(Notice::error(failed).text(said));
+            return self.reread_pull(write.shown);
+        }
         let mut payload = write.shown.payload.clone();
         payload["action"] = action.into();
         let failed = pull_review::failed_words(action, kind);
@@ -718,6 +765,11 @@ impl Main {
         })
     }
 
+    /// Grows with every send that starts, so that one that did not is told apart.
+    pub(super) fn pull_talk_tries(&self) -> u64 {
+        self.pull_talk.tries
+    }
+
     /// Takes the slot; none while it is taken.
     fn talk_start(
         &mut self,
@@ -827,6 +879,10 @@ impl Main {
         let body = self.pull_draft().text.clone();
         // A plain remark, or a review with its summary.
         let plain = !self.pull_reviewing();
+        // Not a second review beside the approval at the top of the page.
+        if !plain && self.pull_approving(page) {
+            return;
+        }
         // A plain remark takes no line comments with it.
         let held = if plain { &[][..] } else { self.pull_held() };
         let Some(detail) = self.pull_page().and_then(|page| page.detail.as_ref()) else {

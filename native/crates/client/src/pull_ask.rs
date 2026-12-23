@@ -7,7 +7,9 @@ use std::ops::Range;
 use rune_markdown::{Event, Options, Parser, Tag, TagEnd};
 
 use crate::commits::pulls::Detail;
+use crate::outside::link::visible;
 use crate::pull_guide::Stop;
+use crate::pull_html;
 use crate::pull_talk::{Remark, Talk, Thread};
 use crate::pull_timeline::visible_body;
 use crate::pullwork::{self, Subject};
@@ -61,9 +63,11 @@ fn html_comments(body: &str) -> Vec<(usize, usize)> {
 }
 
 /// `readableBody`: the words without the HTML comments a reader never sees.
-fn readable_body(raw: &str) -> Option<String> {
+pub(crate) fn readable_body(raw: &str) -> Option<String> {
     visible_body(raw)?;
     let body = raw.replace("\r\n", "\n").replace('\r', "\n");
+    // Letters that show as nothing are not on the screen.
+    let body = visible(&body);
     let blank = |one: char| matches!(one, ' ' | '\t');
     let mut readable = String::new();
     let mut from = 0;
@@ -90,6 +94,9 @@ fn readable_body(raw: &str) -> Option<String> {
         }
     }
     readable.push_str(&body[from..]);
+    // As the page draws it, and of that only what is drawn.
+    let readable = pull_html::readable(&readable);
+    let readable = pull_html::drawn(&readable);
     let readable = readable.trim();
     (!readable.is_empty()).then(|| readable.to_owned())
 }
@@ -426,17 +433,30 @@ mod tests {
         );
     }
 
+    fn words(text: &str) -> Vec<&str> {
+        (text.split(|one: char| !one.is_alphanumeric()))
+            .filter(|word| !word.is_empty())
+            .collect()
+    }
+
     #[test]
     fn what_a_reader_sees_is_what_goes_to_the_agent() {
         let recorded = include_str!("../tests/upstream/expected/pull_ask_bodies.json");
         let recorded: Vec<Value> = serde_json::from_str(recorded).expect("the recorded answers");
         for one in &recorded {
             let body = one["body"].as_str().expect("a body");
-            assert_eq!(
-                readable_body(body).as_deref(),
-                one["readable"].as_str(),
-                "{body:?}"
-            );
+            let ours = readable_body(body);
+            let web = one["readable"].as_str();
+            // Where the web's words still hold HTML, or code that looks like it, ours are what
+            // the page draws of it: never a word that the web does not have.
+            if let Some(web) = web.filter(|web| web.contains('<')) {
+                let has = words(web);
+                for word in words(ours.as_deref().unwrap_or_default()) {
+                    assert!(has.contains(&word), "{word}: {body:?}");
+                }
+            } else {
+                assert_eq!(ours.as_deref(), web, "{body:?}");
+            }
         }
     }
 

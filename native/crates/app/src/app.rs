@@ -105,14 +105,19 @@ pub mod providers;
 pub mod publish;
 pub mod pull_ask;
 pub mod pull_branch;
+pub mod pull_checks;
 pub mod pull_code;
+pub mod pull_comment;
+pub mod pull_description;
 pub mod pull_edit;
 pub mod pull_guide;
 pub mod pull_guide_lines;
+pub mod pull_head;
 pub mod pull_lines;
 pub mod pull_media;
 pub mod pull_review;
 pub(crate) mod pull_sharing;
+pub mod pull_stack;
 pub mod pull_talk;
 pub mod pull_talk_list;
 pub mod pull_timeline;
@@ -467,6 +472,9 @@ pub struct Main {
     pub pull_review: pull_review::State,
     pub pull_talk: pull_talk::State,
     pub pull_branch: pull_branch::State,
+    pub pull_head: pull_head::State,
+    pub pull_checks: pull_checks::State,
+    pub pull_stack: pull_stack::State,
     pub pull_guide: pull_guide::State,
     pub pull_edit: pull_edit::State,
     pub comment_help: comment_help::State,
@@ -479,7 +487,6 @@ pub struct Main {
     pub handoff_link: handoff_link::State,
     pub(crate) thread_drop: thread_drop::State,
     pub browser: browser::State,
-    pub browser_draw: browser_draw::State,
     pub browser_mark: browser_mark::State,
     pub browser_extras: browser_extras::Kept,
     /// Each thread's floating browser.
@@ -925,11 +932,13 @@ impl App {
         main.set_file_waker(self.waker.clone());
         main.set_pdf_waker(self.waker.clone());
         main.set_picture_waker(self.waker.clone());
+        main.set_pull_media_waker(self.waker.clone());
         main.load_preferences(self.store.clone());
         main.apply_word_wrap(self.store.word_wrap());
         main.load_issue_views(self.store.clone());
         main.load_pull_views(self.store.clone());
         main.load_pull_drafts(self.store.clone(), environment_id.clone());
+        main.load_stacks_sent(self.store.clone(), environment_id.clone());
         let chosen = self.store.voice_choice(&saved.environment_id);
         let microphone = self.microphone.clone();
         main.dictation = dictation::State::of(
@@ -1286,7 +1295,10 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.usage_tick(now);
     changed |= app.ssh_tick(tx);
     let now = (app.clock)();
-    changed |= app.each_on_window(|app| app.follow_pull_timeline(now));
+    changed |= app.each_on_window(|app| {
+        app.follow_pull_media();
+        app.follow_pull_timeline(now)
+    });
     changed |= app.machines.wake_parked(now);
     app.follow_agent_rows();
     if let Some(due) = app.glance_tick(now) {
@@ -1549,6 +1561,9 @@ impl Main {
             pull_review: pull_review::State::default(),
             pull_talk: pull_talk::State::default(),
             pull_branch: pull_branch::State::default(),
+            pull_head: pull_head::State::default(),
+            pull_checks: pull_checks::State::default(),
+            pull_stack: pull_stack::State::default(),
             pull_guide: pull_guide::State::default(),
             pull_edit: pull_edit::State::default(),
             comment_help: comment_help::State::default(),
@@ -1560,7 +1575,6 @@ impl Main {
             handoff_link: handoff_link::State::default(),
             thread_drop: thread_drop::State::default(),
             browser: browser::State::default(),
-            browser_draw: browser_draw::State::default(),
             browser_mark: browser_mark::State::default(),
             browser_extras: browser_extras::Kept::default(),
             floats: HashMap::new(),
