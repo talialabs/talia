@@ -52,7 +52,7 @@ fn what_looks_secret_is_painted_over_while_the_switch_is_on() {
 #[test]
 fn the_switch_takes_hold_of_what_is_already_drawn() {
     let mut runtime = scene("broadcast-off");
-    let mut switch = |runtime: &mut Runtime<App>, on: bool| {
+    let switch = |runtime: &mut Runtime<App>, on: bool| {
         runtime.update(|app, _| {
             let main = app.main_mut().expect("a window");
             main.keep_preference("broadcastMode", json!(on));
