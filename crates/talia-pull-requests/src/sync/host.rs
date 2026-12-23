@@ -1,0 +1,73 @@
+//! The code hosts as the sync reads them.
+
+use serde_json::Value;
+use talia_contracts_rpc::PullRequestRef;
+
+use crate::around::linked_stack;
+use crate::github::GitHub;
+use crate::list::Listing;
+use crate::remote;
+use crate::summary::{ReadFailure, Reason, Summaries};
+
+/// Reads linked pull requests of every host this server reads.
+pub(crate) struct ProjectReads<'a> {
+    pub(crate) summaries: &'a Summaries,
+    pub(crate) listing: &'a Listing,
+    pub(crate) github: &'a GitHub,
+}
+
+/// The host says by its name that it is GitHub's; the others are asked for
+/// among the projects.
+fn is_github(reference: &Value) -> bool {
+    let host = reference["host"].as_str().unwrap_or_default();
+    host == "github.com" || remote::is_github_name(host)
+}
+
+fn decoded(reference: &Value) -> Result<PullRequestRef, ReadFailure> {
+    serde_json::from_value(reference.clone()).map_err(|error| ReadFailure {
+        reason: Reason::Failed,
+        detail: error.to_string(),
+        operation: "summary",
+    })
+}
+
+impl Listing {
+    /// A linked pull request as its host has it now, or `None` for one that is
+    /// neither on GitLab nor on Forgejo.
+    pub async fn linked_summary(&self, reference: &Value) -> Option<Result<Value, ReadFailure>> {
+        let number = reference["number"].as_u64().unwrap_or_default();
+        if let Some((glab, repository)) = self.on_gitlab(reference).await {
+            return Some(self.gitlab_summary(glab, &repository, number).await);
+        }
+        let (gt, repository) = self.on_forgejo(reference).await?;
+        Some(self.forgejo_summary(gt, &repository, number).await)
+    }
+}
+
+impl ProjectReads<'_> {
+    pub(crate) async fn summary(&self, reference: &Value) -> Result<Value, ReadFailure> {
+        if !is_github(reference)
+            && let Some(summary) = self.listing.linked_summary(reference).await
+        {
+            return summary;
+        }
+        self.summaries.linked(&decoded(reference)?).await
+    }
+
+    /// Only GitHub has stacks.
+    pub(crate) async fn stack(&self, reference: &Value) -> Result<Value, ReadFailure> {
+        if !self.batches(reference).await {
+            return Ok(Value::Null);
+        }
+        let reference = decoded(reference)?;
+        let repository = self.summaries.locate(&reference, true).await?;
+        linked_stack(self.github, &repository, reference.number).await
+    }
+
+    /// Whether the host is GitHub, which answers many in one request.
+    pub(crate) async fn batches(&self, reference: &Value) -> bool {
+        is_github(reference)
+            || (self.listing.on_gitlab(reference).await.is_none()
+                && self.listing.on_forgejo(reference).await.is_none())
+    }
+}

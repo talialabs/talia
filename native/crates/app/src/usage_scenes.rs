@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 use talia_native_client::attached::{File, Source};
-use talia_native_client::usage::{SUMMARY, iso};
+use talia_native_client::usage::{Provider, SUMMARY, iso};
 use talia_native_client::{Action, Event};
 
 use crate::app::usage::{Breakdown, Metric};
@@ -109,6 +109,14 @@ pub fn session(main: &mut Main) {
     }
 }
 
+/// The details of one model, open.
+pub fn model(app: &mut App, dark: bool) {
+    page(app, dark, Metric::Cost, Breakdown::Model);
+    if let Some(main) = app.main_mut() {
+        main.pick_usage_model(Provider::Claude, "claude-opus-5-5");
+    }
+}
+
 /// The usage page, filled.
 pub fn page(app: &mut App, dark: bool, metric: Metric, breakdown: Breakdown) {
     settings_scenes::limits(app, dark, 46);
@@ -189,6 +197,9 @@ pub fn access(app: &mut App, dark: bool) {
         asked["accessRequests"] = json!([
             {"instanceId": "claudeAgent", "driver": "claudeAgent", "provider": "claude", "paths": []},
             {"instanceId": "codex", "driver": "codex", "provider": "codex", "paths": []},
+            // Of no provider the configuration lists: asked about only once it does.
+            {"instanceId": "claude_spare", "driver": "claudeAgent", "provider": "claude",
+                "paths": []},
         ]);
         answer(main, asked);
     }

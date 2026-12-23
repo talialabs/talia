@@ -20,7 +20,7 @@ pub use adapters::{Adapters, Drivers, Settings};
 pub use claude::read as claude_instance;
 pub use host::{Host, Timeouts};
 pub use maintain::UPDATE;
-pub use registry::Providers;
+pub use registry::{Providers, health_interval};
 pub use rpc::{Config, REFRESH, Refresh, Source};
 pub use secrets::Carried;
 
@@ -32,15 +32,15 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 use talia_acp_registry::fetch::Https;
 use talia_app::{
-    ConfigParts, EnvironmentCapabilities, Feature, LimitSources, Phase, Registry, ServerOptions,
-    Want,
+    ConfigParts, EnvironmentCapabilities, Feature, LimitSources, LoginPath, Phase, Registry,
+    ServerOptions, Want,
 };
 use talia_claude::ClaudeModels;
 use talia_contracts::{DateTimeUtc, ProviderInstanceId, RuntimeMode, SecretReference};
 use talia_kernel::{
-    AgentDownloads, BrokenRuntimes, CheckpointScopes, DriverList, Env, InstanceModes,
-    InstanceUsage, ProviderSnapshot, ProviderSnapshots, RateLimitReports, SecretReader, Sessions,
-    SettingsReader, UsageReading, WorktreeRestore,
+    AgentDownloads, BackgroundWork, BrokenRuntimes, CheckpointScopes, DriverList, Env,
+    InstanceModes, InstanceUsage, ProviderSnapshot, ProviderSnapshots, RateLimitReports,
+    SecretReader, Sessions, SettingsReader, UsageReading, WorktreeRestore,
 };
 use talia_maintenance::Maintenance;
 use talia_provider::{AdapterCatalog, McpSessions, Secret};
@@ -139,6 +139,12 @@ impl ProviderSnapshots for Snapshots {
         tokio::spawn(async move { providers.rescan_workspace(&cwd).await });
     }
 
+    fn rescan_instance_workspace(&self, instance: &ProviderInstanceId, cwd: &str) {
+        let (providers, cwd) = ((self.0)(), cwd.to_owned());
+        let instance = instance.to_string();
+        tokio::spawn(async move { providers.rescan_instance_workspace(&instance, &cwd).await });
+    }
+
     async fn refresh_folder(
         &self,
         instance: &ProviderInstanceId,
@@ -202,9 +208,11 @@ impl Feature for ProvidersFeature {
         let options = app.needs::<ServerOptions>();
         let models = app.wants::<ClaudeModels>();
         let sources = app.wants::<dyn LimitSources>();
+        let login = app.wants::<dyn LoginPath>();
         let downloads = app.wants::<dyn AgentDownloads>();
         let reader = app.wants::<dyn SettingsReader>();
         let worktrees = app.wants::<dyn WorktreeRestore>();
+        let policy = app.wants::<dyn BackgroundWork>();
         let settings = settings_of(reader.clone());
         let secrets = app.wants::<dyn SecretReader>();
         let carried = Carried::default();
@@ -238,8 +246,14 @@ impl Feature for ProvidersFeature {
                 providers.releases_sessions(released.clone());
                 providers.carries(carried.clone());
                 providers.keep_in(options.get().base_dir.join("caches"));
+                if let Some(policy) = policy.get() {
+                    providers.follow_policy(Arc::clone(policy));
+                }
                 if let Some(worktrees) = worktrees.get() {
                     providers.know_worktrees(Arc::clone(worktrees));
+                }
+                if let Some(login) = login.get() {
+                    providers.use_login_path(Arc::clone(login));
                 }
                 if let Some(sources) = sources.get() {
                     providers.use_limit_sources(Arc::clone(sources));

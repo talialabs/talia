@@ -213,6 +213,7 @@ impl Machine {
                 shell: Some("/bin/bash".into()),
                 zdotdir: None,
                 variables: Vec::new(),
+                proxy_by_option: false,
                 version_of,
                 address: |host, port, _| match host {
                     "0.0.0.0" => format!("http://this-machine:{port}"),

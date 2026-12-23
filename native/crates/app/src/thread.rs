@@ -170,15 +170,11 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
                     } else {
                         row
                     };
-                    match card {
-                        Some((setup, watch)) => col().child(row).child(setup_card::view(
-                            shown.look,
-                            setup,
-                            &watch.open,
-                            app.now,
-                        )),
-                        None => row,
-                    }
+                    let card = card.map(|(setup, watch)| {
+                        setup_card::view(shown.look, setup, &watch.open, app.now)
+                    });
+                    // With and without the card: its coming must not move the message's buttons.
+                    col().child(row).children(card)
                 })
             },
         )
@@ -201,7 +197,7 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
 }
 
 /// The height of a row that was never drawn, so that the scroll bar does not jump much.
-fn estimate(row: &Row) -> f32 {
+pub(crate) fn estimate(row: &Row) -> f32 {
     let lines = |text: &str, wide: usize| {
         let lines: usize = text.lines().map(|line| line.len() / wide + 1).sum();
         f32::from(u16::try_from(lines).unwrap_or(u16::MAX))

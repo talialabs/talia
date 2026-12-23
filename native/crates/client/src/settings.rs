@@ -41,6 +41,7 @@ impl Appearance {
 }
 
 const APPEARANCE: &str = "appearance";
+const WORD_WRAP: &str = "word-wrap";
 
 impl Store {
     /// What was last chosen on this device.
@@ -64,6 +65,23 @@ impl Store {
             Appearance::Dark => "dark",
         };
         std::fs::write(self.folder().join(APPEARANCE), word)
+    }
+}
+
+impl Store {
+    /// Whether long lines of code and diffs wrap, unless a block's own switch says otherwise:
+    /// the web app's "Word wrap", which it also keeps on its device. It starts on.
+    #[must_use]
+    pub fn word_wrap(&self) -> bool {
+        let kept = std::fs::read_to_string(self.folder().join(WORD_WRAP));
+        !kept.is_ok_and(|word| word.trim() == "off")
+    }
+
+    /// # Errors
+    /// When the file cannot be written.
+    pub fn keep_word_wrap(&self, on: bool) -> io::Result<()> {
+        std::fs::create_dir_all(self.folder())?;
+        std::fs::write(self.folder().join(WORD_WRAP), if on { "on" } else { "off" })
     }
 }
 
@@ -177,6 +195,8 @@ pub struct Defaults {
     pub access: String,
     /// `local` or `worktree`; none lets the project or `t3.json` say.
     pub workspace: Option<String>,
+    /// A new worktree starts from the remote's branch (`newWorktreesStartFromOrigin`).
+    pub from_origin: bool,
 }
 
 /// The access mode of a server that was never told one.
@@ -230,6 +250,8 @@ pub fn defaults(config: &Config) -> Defaults {
             .unwrap_or(DEFAULT_ACCESS)
             .to_owned(),
         workspace: settings["defaultThreadEnvMode"].as_str().map(str::to_owned),
+        // On unless it was switched off.
+        from_origin: settings["newWorktreesStartFromOrigin"] != json!(false),
     }
 }
 
@@ -347,10 +369,7 @@ fn provider(value: &Value) -> Provider {
         detail
     };
     let instance = text(value, "instanceId");
-    let name = match text(value, "displayName").trim() {
-        "" => crate::limits::driver_name(&driver).to_owned(),
-        name => name.to_owned(),
-    };
+    let name = crate::usage::login_name(&instance, &driver, &text(value, "displayName"));
     Provider {
         instance,
         name,
@@ -451,6 +470,10 @@ mod tests {
             ("claudeAgent", "opus")
         );
         assert_eq!(defaults.access, "auto");
+        assert!(defaults.from_origin);
+        let mut off = self::config();
+        off.saved(json!({"newWorktreesStartFromOrigin": false}));
+        assert!(!self::defaults(&off).from_origin);
     }
 
     #[test]

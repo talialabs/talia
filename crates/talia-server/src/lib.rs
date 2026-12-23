@@ -3,18 +3,20 @@
 //! what they do; a feature reaches a client by being in that list.
 
 mod access;
+pub mod bootstrap;
 pub mod commands;
 mod core;
 mod deadline;
 mod features;
 mod front;
+pub mod launcher;
 pub mod listing;
 pub mod logfile;
 pub mod login_path;
 mod methods;
 mod offline;
-pub mod open_files;
 pub mod options;
+pub mod path_reread;
 mod private_network;
 mod run;
 mod runtime_state;
@@ -31,4 +33,5 @@ mod ws;
 
 pub use features::features;
 pub use run::{Error, run, system_env};
+pub use serving::DESCRIPTORS;
 pub use tracefile::{Recorder, TraceLines};

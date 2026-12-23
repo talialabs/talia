@@ -216,11 +216,15 @@ async fn a_thread_that_comes_while_programs_end_keeps_the_folder() -> Result<()>
     Ok(())
 }
 
+/// What stays with the command ends with it. This one has a session of its own.
 #[cfg(target_os = "linux")]
 #[tokio::test]
-async fn a_program_that_the_command_leaves_running_keeps_the_folder() -> Result<()> {
+async fn a_program_that_left_the_command_keeps_the_folder() -> Result<()> {
+    // The command ends only once the program has left: before that it is ended too.
     let command = "cd \"$T3_WORKTREE_PROJECT_PATH\" && \
-        { sleep 60 </dev/null >/dev/null 2>&1 & echo $! > \"$T3_PROJECT_ROOT/../pid\"; }";
+        export OUT=\"$T3_PROJECT_ROOT/..\" && mkfifo \"$OUT/left\" && \
+        { setsid sh -c 'echo $$ > \"$OUT/pid\"; echo > \"$OUT/left\"; exec sleep 60' \
+            </dev/null >/dev/null 2>&1 & read -r _ < \"$OUT/left\"; }";
     let shop = shop(false, &[("remove", command)]).await?;
     let exit = shop.remove().await;
     let there = Path::new(&shop.made).join("api/.git").exists();
@@ -646,6 +650,29 @@ async fn a_switch_and_a_pull_beside_the_thread_wait_for_an_undo() -> Result<()> 
             format!("{branch}\n")
         );
     }
+    Ok(())
+}
+
+/// The undo puts one back that somebody checked out in the folder since, too.
+#[tokio::test]
+async fn a_switch_in_a_later_checkout_waits_for_an_undo() -> Result<()> {
+    let shop = shop(false, &[]).await?;
+    let (server, late) = (&shop.server, format!("{}/web", shop.made));
+    repository(server, "shop/web")?;
+    server.sh(&format!(
+        "git -C shop/web branch other; git -C shop/web worktree add -q -b task '{late}'"
+    ))?;
+    let undo = server.leases.undo(&shop.made, true).await;
+    let payload = json!({ "cwd": late, "refName": "other" });
+    let mut switch = std::pin::pin!(server.call("vcs.switchRef", payload));
+    tokio::select! {
+        biased;
+        early = switch.as_mut() => panic!("{early}"),
+        waited = let_the_others_wait(server) => waited?,
+    }
+    drop(undo);
+    let switched = switch.await;
+    assert_eq!(switched["_tag"], "Success", "{switched}");
     Ok(())
 }
 

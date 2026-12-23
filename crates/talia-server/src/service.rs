@@ -78,6 +78,8 @@ pub fn run(command: Command) -> ExitCode {
         variables: std::env::vars_os()
             .filter_map(|(name, _)| name.into_string().ok())
             .collect(),
+        proxy_by_option: std::env::var("NODE_OPTIONS")
+            .is_ok_and(|options| talia_net::asked_by_option(&options)),
         version_of: |program: &Path| version::of(Some(program)),
         address: |host, port, lan| access::address(Some(host), port, lan),
         exposure: access::exposure,

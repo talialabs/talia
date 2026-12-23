@@ -4,6 +4,7 @@
 //! `gitHubGraphQlClient.ts`).
 
 mod app;
+mod batch;
 mod credentials;
 mod errors;
 mod events;
@@ -306,6 +307,7 @@ struct Inner {
     /// host, or one pull request's.
     paused_feeds: Mutex<HashMap<String, i64>>,
     app: OnceLock<app::App>,
+    batches: batch::Batches,
 }
 
 struct Validator {
@@ -332,6 +334,21 @@ tokio::task_local! {
 /// so that what was checked as one account is not sent as another.
 pub(crate) async fn keeping<F: Future>(host: &str, credential: Credential, work: F) -> F::Output {
     KEPT.scope((normalize_host(host), credential), work).await
+}
+
+/// `work` kept to the caller's credential, for a task that outlives the call.
+pub(crate) fn carrying<F>(work: F) -> impl Future<Output = F::Output> + Send
+where
+    F: Future + Send + 'static,
+    F::Output: Send,
+{
+    let kept = KEPT.try_with(Clone::clone).ok();
+    async move {
+        match kept {
+            Some(kept) => KEPT.scope(kept, work).await,
+            None => work.await,
+        }
+    }
 }
 
 /// `work` in a task of its own, which goes on when the caller's future is
@@ -428,6 +445,7 @@ impl GitHub {
             validators: Mutex::default(),
             paused_feeds: Mutex::default(),
             app: OnceLock::new(),
+            batches: batch::Batches::default(),
         }))
     }
 

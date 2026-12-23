@@ -19,8 +19,21 @@ checkout's pull requests and pages that read and change labels.
   guard on every method about one pull request.
 - `dyn RepositoryCloner` for the projects' tracked clones (`clone.rs`): the lookup, git's
   progress lines read as upstream reads them (`tests/upstream/progress.mjs`), LFS downloads
-  watched, HTTPS then SSH, and cancel.
-- Also here: `sourceControl.lookupRepository` and `cloneRepository`, discovery, the pull request
+  watched, the other protocol when one is turned away (`clone_url.rs`, upstream's
+  `cloneUrlForProtocol`, held against `record.sh clone_url`), and cancel.
+- `lookupRepository` on GitHub, GitLab (`glab`), Forgejo and Gitea (`fj`/`gt`), Bitbucket (the
+  token of Settings or the environment) and Azure DevOps (`az`) (`hosted/`,
+  `forgejo/repository.rs`), held against `record.sh lookup`. As upstream, a missing program or
+  login is answered with its one fixed sentence; only "not found" and a bad name are said.
+  Not held: a repository looked up with an `fj` account that works (upstream asks it over HTTPS
+  only). `gt`'s `ssh_host` is not read, an SSH address of a `gt` server mounted below a path
+  has to name the path, and Git Cafe and Cursor Origin are not looked up. A saved Bitbucket
+  token may name a secret. Not built: discovery does not ask Bitbucket's `/user`, so a token
+  shows as `unknown`; Bitbucket's rate limit is not remembered; lookups are not held to four
+  programs at once.
+- A forge's program (`tool.rs`) leads its own process group, ended whole on timeout or
+  cancel, with its output limited while it is read.
+- Also here: `cloneRepository`, discovery, the pull request
   of a branch for thread status and settling, checking one out as a thread, link commands.
 - `sourceControl.publishRepository` (`publish.rs`: the repository is made at GitHub or GitLab,
   added as a remote and pushed to, HTTPS tried after a refused SSH key; for another forge it says
@@ -78,6 +91,10 @@ merge that was sent and fails in any way but GitHub's own refusal says that it m
 running; writes and `linkStack` run in a task of their own, so that a caller who gives up does
 not leave readers with what was held before.
 
+## Linked pull requests and issues (`link_subjects.rs`)
+
+`LinkReader` is the kernel's `LinkSubjects`, upstream's `resolveLink`: of an address out of a message, a pull request or issue of github.com (one `GET repos/o/r/issues/n` under the repository's login) or gitlab.com (`glab api`, the environment's token kept from another host). No other host is asked. `tests/upstream/link-subjects.mjs` records upstream's providers.
+
 ## Pictures and films (`media.rs`)
 
 `gitHubMediaFetch.ts`, behind `talia_kernel::HostMedia`. A login goes only to
@@ -107,22 +124,39 @@ and a reviewer candidate's `suggestion` and `requestedAt`. Their questions and a
 from the merged tree, not the pin (`record.sh`, `$TALIA_REDESIGN`). Not copied: the redesign's retry
 of a shared lookup whose first reader gave up.
 
+## Held answers
+
+- Every answer is held under the login that read it, named by the token's fingerprint as
+  upstream's `credentialScope` is: pages, listings, line counts, the viewer, summaries. A routed
+  read names the login it is kept to. A change of the source control accounts in Settings drops
+  everything and publishes an `invalidate` refresh. A token `gh` changes on its own is seen when
+  the five minutes its token is held are over, as upstream's is.
+- Without `allowStale: false` an earlier detail is given at once and a new one read behind it,
+  under the same login; its state is told to the sync of linked pull requests like any read's.
+  A patch of the last ten minutes is given the same way. The agents' tools, the watch and the
+  workflows are never given an earlier detail, and neither is the check of which files a diff
+  lists.
+- Summaries and stacks outlive a restart for a minute, a file each in `caches/pull-requests/`
+  of the state (0700, files 0600), named by a hash of what was asked, the login among it.
+  Upstream keeps the same there; there is no table.
+- A manual refresh of one pull request forgets that one's answers, for every project.
+
+`record.sh answers` records upstream's service through a switch of account, a change of the
+settings, old answers, a restart and a refresh of one; `answers.rs` replays it request for
+request. Its settings step is played on `Listing`: that the server notices the change is not
+tested.
+
 ## Missing, against `PullRequestService.ts`
 
 - Rebasing a stack (`update-branch` with `stackNumber`, upstream's `cascadeRebaseStack`) is
   refused.
 
-- A held detail is not answered at once while a new one is read behind it (`allowStale`): talia
-  waits for the read, and gives the last one seen only when it fails or meets a rate limit.
-  Diffs have no such fallback.
-- Nothing read is kept across a restart (summaries, stacks).
-- Answers are not kept per credential, and a change of the login Settings choose does not drop
-  them: after an account switch the old answers stand until their time is up.
-- A read routed to a second account can be answered from what was read under the first.
-- `reportState` forgets the summary and tells settling of a merge; there is no
-  `PullRequestSyncReactor` to refresh the links of threads from it.
 - A push from the git menu sends no `turn-pushed` refresh (a turn's end does send one).
-- A manual refresh of one pull request forgets every held answer, not that one's alone.
+- The pull request of a branch (a thread's status) is held per checkout, not per login, and a
+  change of the accounts does not drop it; it lasts as long as before.
+- A summary is not answered from a detail read a moment before (upstream's `lastGoodSummary`
+  is fed by both), so it asks GitHub once more.
+- GitLab, Forgejo and Gitea have one login a host: their answers name none.
 - No Enterprise variant of the core query.
 - GitLab pages act on nothing (no comment, review, merge, label or reviewer), show no
   pipeline jobs, review threads or reactions, list one page of each project without line
@@ -133,11 +167,23 @@ of a shared lookup whose first reader gave up.
 - `fj`: a server mounted under a path is not found. Upstream resolves an SSH remote's web
   address from the account (`webUrl`); here such a project's host has no port, so a pull request
   link that has one is not taken for the project's. `gt`'s `ssh_host` setting is not read.
-- Bitbucket and Azure DevOps have nothing.
+- Bitbucket and Azure DevOps have only the lookup.
 - `publishHost` names no host, so GitLab's publish goes to `glab`'s default one and a client
   that names another is refused.
 - A read that reuses an `etag` under the app's sign-in is not asked again with the user's own
   credential when refused.
+
+## Keeping links current (`sync/`)
+
+`sync/reactor.rs` is `PullRequestSyncReactor.ts`: it reads the linked pull requests of every thread that is neither deleted, archived nor settled and writes what changed with `thread.pull-request-link.sync`, from which settling follows. Each minute; ones untouched for half an hour every 5 minutes; ones whose links lack a stack every 15; one closed for a day or merged no more. A failed read waits 1, 2, 4, 8, then 15 minutes, a rate limit pauses that host of that project until its time, and one the host does not know is not asked for again until someone asks. One pull request is one read however many threads link it, and a stack brings its layers along (`source: "stack"`).
+
+Read at once: a link that was never read, an unmerged link when a merge or close command of the agent's ends, again when that run ends, and once when the thread settles; what the page, the agent's tools or another device's page saw in a new state (`sync/notices.rs`, upstream's two `subscribeStateChanges`).
+
+When a shell command of the agent ends (`sync/shell.rs`, read as upstream's scanner reads it: quotes, comments, heredocs, Codex's `sh -lc`): a pull request that `gh pr create`, `glab mr create` or `src pr create` printed is linked (`source: "created"`, one command id per command, so an unlinked one stays unlinked), and a push (`git push`, `gh stack push`, `cafe stack submit`, `jj git push`) clears what the thread's watches knew of the checks. `tests/upstream/commands.mjs` records what upstream sends for 143 inputs written by hand and 2,500 put together by a seeded generator; `it::commands` compares them.
+
+GitHub is asked for up to 25 pull requests in one GraphQL request (`github/batch.rs`, upstream's request resolver): reads that start within 10 ms of each other under one login go together. The other hosts are asked one by one (`gitlab_summary`, `forgejo_summary`).
+
+Proof: `tests/upstream/sync.mjs` runs upstream's reactor over a scripted host, clock and threads; `it::sync` compares every read and command in 23 cases. `summary.mjs` records the batched requests, `gitlab.mjs` and `forgejo.mjs` their summaries. Scenario 69 merges and closes a linked merge request on both servers: the thread settles, and one taken back stays.
 
 ## The agent's GitHub login (`agent_env.rs`)
 

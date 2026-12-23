@@ -152,7 +152,7 @@ impl PeerLinks {
             environment: Need::ready(environment),
             secrets: Box::new(move || SecretFiles::new(&state_dir)),
             random,
-            transport: Transport::new(|name| std::env::var(name).ok()),
+            transport: Transport::new(talia_net::installed()),
         })
     }
 

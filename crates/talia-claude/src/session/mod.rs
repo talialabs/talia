@@ -54,6 +54,7 @@ const LAST_RESULT: Duration = Duration::from_millis(500);
 
 /// How long a turn's end asks after the MCP servers.
 const MCP_STATUS: Duration = Duration::from_secs(2);
+const CONTEXT_USAGE: Duration = Duration::from_secs(2);
 
 /// The running CLI (`ClaudeLiveQueryContext`).
 struct Live {
@@ -565,6 +566,7 @@ impl Shared {
                     for (id, name) in calls.observe(&message.raw) {
                         self.capture_app(process, &id, &name).await;
                     }
+                    self.ask_context(process, &query, &message).await;
                     self.receive(process, &message);
                     if message.raw.get("type").and_then(Value::as_str) == Some("result")
                         && let Some(live) = &self.lock().live
@@ -605,16 +607,35 @@ impl Shared {
         closed.cancel();
     }
 
+    /// Before a result ends a turn: what fills the window, which Claude says
+    /// from what it holds, without a request to the API.
+    async fn ask_context(&self, process: ProcessId, query: &Query, message: &Message) {
+        let asks = self.lock().events.before_result(process, message);
+        if !asks {
+            return;
+        }
+        let clock = &*self.adapter.host.env.clock;
+        let asked = query.get_context_usage(Some("summary"));
+        let answer = talia_prims::clock::timeout(clock, CONTEXT_USAGE, asked).await;
+        let answer = answer.and_then(Result::ok);
+        self.lock()
+            .events
+            .context_breakdown(process, answer.as_ref());
+    }
+
     fn receive(self: &Arc<Self>, process: ProcessId, message: &Message) {
         let suggested = match &message.body {
             Body::PromptSuggestion(suggested) => Some(suggested),
             _ => None,
         };
         let wanted = suggested.is_some() && self.adapter.host.suggests_prompts();
+        let mut started_in = None;
         self.update(|state, now| {
             let live = state.live.as_mut().filter(|live| live.process == process);
             let asked = live.is_some_and(|live| {
-                live.observe(message);
+                if live.observe(message) {
+                    started_in.clone_from(&live.cwd);
+                }
                 live.prompt_suggestions
             });
             state.note_compaction(message, &self.adapter);
@@ -627,11 +648,17 @@ impl Shared {
                 _ => state.events.message(process, message, now),
             }
         });
+        // `onSessionInit`: what hooks and plugins bring as a session starts is
+        // not in a folder that was read before. Nothing waits for the read.
+        if let Some((cwd, snapshots)) = started_in.zip(self.adapter.host.snapshots.as_ref()) {
+            snapshots.rescan_instance_workspace(&self.adapter.id, &cwd);
+        }
     }
 }
 
 impl Live {
-    fn observe(&mut self, message: &Message) {
+    /// `true` for the line that says the process has started.
+    fn observe(&mut self, message: &Message) -> bool {
         let text = |key: &str| message.raw.get(key).and_then(Value::as_str);
         let own = message.raw.get("parent_tool_use_id") == Some(&Value::Null);
         if own
@@ -642,7 +669,7 @@ impl Live {
         }
         let subtype = text("subtype");
         if text("type") != Some("system") || !matches!(subtype, Some("init" | "status")) {
-            return;
+            return false;
         }
         if let Some(capabilities) = message.raw.get("capabilities").and_then(Value::as_array) {
             self.serves_apps = crate::apps::supported(capabilities);
@@ -651,12 +678,11 @@ impl Live {
         if let Some(mode) = mode {
             self.mode = mode.to_owned();
         }
-        if subtype == Some("init")
-            && !std::mem::replace(&mut self.initialized, true)
-            && let Some(mode) = mode
-        {
+        let first = subtype == Some("init") && !std::mem::replace(&mut self.initialized, true);
+        if first && let Some(mode) = mode {
             self.opened_mode = mode.to_owned();
         }
+        first
     }
 }
 

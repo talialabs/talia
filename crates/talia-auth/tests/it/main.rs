@@ -3,6 +3,7 @@
 
 mod agents;
 mod command_sessions;
+mod desktop;
 mod replay;
 mod sockets;
 mod support;

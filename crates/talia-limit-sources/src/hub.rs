@@ -448,6 +448,7 @@ impl Hub<'_> {
             url: &url,
             key: self.key,
             body: body.map(|body| talia_json::stringify(&body)),
+            accept: "*/*",
             limit: MANAGEMENT_TIMEOUT,
             most_bytes: MOST_BYTES,
         };
@@ -457,9 +458,11 @@ impl Hub<'_> {
             told(match failure {
                 Failure::Timeout => "The hub did not answer within 15 seconds.".to_owned(),
                 Failure::Status(status) => format!("The hub answered with HTTP {status}."),
-                Failure::Code(code @ "UNABLE_TO_VERIFY_LEAF_SIGNATURE") => format!(
+                Failure::Code(
+                    code @ ("UNABLE_TO_VERIFY_LEAF_SIGNATURE" | "DEPTH_ZERO_SELF_SIGNED_CERT"),
+                ) => format!(
                     "The hub's TLS certificate is not trusted ({code}). If it comes from a \
-                     private CA, add that CA to the certificates this machine trusts."
+                     private CA, add that CA to NODE_EXTRA_CA_CERTS."
                 ),
                 Failure::Code(code) => format!("The hub request failed ({code})."),
                 Failure::Other => FAILED.to_owned(),

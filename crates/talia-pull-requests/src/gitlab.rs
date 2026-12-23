@@ -4,7 +4,6 @@
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::Path;
-use std::process::Stdio;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -12,10 +11,9 @@ use serde_json::Value;
 use talia_git::GitDriver;
 use talia_kernel::{CloneUrls, PublishedHead};
 use talia_prims::{Clock, DateTimeUtc};
-use tokio::io::AsyncWriteExt as _;
-use tokio::process::Command;
 
 use crate::github::{HeadPullRequest, State, Wanted};
+use crate::tool::{Tool, Unrun};
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 /// GitLab allows ~1M-character descriptions, and `glab`'s escaping grows them.
@@ -266,9 +264,25 @@ impl Glab {
 
     /// A command about the merge request `reference` names, which as a URL
     /// carries a host of its own.
-    async fn about(&self, cwd: &str, reference: &str, args: &[&str]) -> Result<String, GlabError> {
+    pub(crate) async fn about(
+        &self,
+        cwd: &str,
+        reference: &str,
+        args: &[&str],
+    ) -> Result<String, GlabError> {
         let named = host_named(reference);
-        self.spawn(cwd, None, named.as_deref(), args, None).await
+        self.about_host(cwd, named.as_deref(), args).await
+    }
+
+    /// The same for a caller that has read the host out of what it was given,
+    /// so that the host asked and the host the token is judged by are one.
+    pub(crate) async fn about_host(
+        &self,
+        cwd: &str,
+        named: Option<&str>,
+        args: &[&str],
+    ) -> Result<String, GlabError> {
+        self.spawn(cwd, None, named, args, None).await
     }
 
     async fn spawn(
@@ -279,60 +293,44 @@ impl Glab {
         args: &[&str],
         stdin: Option<&str>,
     ) -> Result<String, GlabError> {
-        let mut command = Command::new("glab");
-        command
-            .args(args)
-            .current_dir(cwd)
-            .env_clear()
-            .envs(&self.env)
-            .stdin(match stdin {
-                Some(_) => Stdio::piped(),
-                None => Stdio::null(),
-            })
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .kill_on_drop(true);
-        // `PATH` of the server's environment is where `glab` is looked for.
-        if let Some(path) = self.env.get("PATH") {
-            command.env("PATH", OsString::from(path));
-        }
-        if let Some(host) = host {
-            command.env("GITLAB_HOST", host);
-        }
         let named: Vec<&str> = host.into_iter().chain(named).collect();
+        let mut set: Vec<(&str, &str)> =
+            host.map(|host| ("GITLAB_HOST", host)).into_iter().collect();
         if self.withholds_token(cwd, &named).await {
-            for name in TOKEN_VARIABLES {
-                command.env(name, "");
-            }
+            set.extend(TOKEN_VARIABLES.map(|name| (name, "")));
         }
-        let mut child = command.spawn().map_err(|error| match error.kind() {
-            std::io::ErrorKind::NotFound => GlabError::Missing,
-            _ => GlabError::Failed,
-        })?;
-        let input = child.stdin.take();
-        let written = async {
-            if let (Some(mut input), Some(text)) = (input, stdin) {
-                // A command that failed early need not read it all.
-                let _ = input.write_all(text.as_bytes()).await;
-            }
+        let tool = Tool {
+            program: "glab",
+            args: args.iter().map(OsString::from).collect(),
+            env: &self.env,
+            set: &set,
+            cwd,
+            stdin,
+            timeout: TIMEOUT,
+            max_bytes: MAX_BYTES,
         };
-        let exchange = async { tokio::join!(written, child.wait_with_output()).1 };
-        let output = talia_prims::timeout(self.clock.as_ref(), TIMEOUT, exchange)
-            .await
-            .ok_or(GlabError::Failed)?
-            .map_err(|_| GlabError::Failed)?;
-        if !output.status.success() {
-            return Err(GlabError::said(&String::from_utf8_lossy(&output.stderr)));
+        let output = tool.run(self.clock.as_ref()).await;
+        let output = output.map_err(|error| match error {
+            Unrun::Missing => GlabError::Missing,
+            Unrun::TooMuch => GlabError::Unreadable,
+            Unrun::Failed => GlabError::Failed,
+        })?;
+        if output.code != Some(0) {
+            return Err(GlabError::said(&output.stderr));
         }
-        if output.stdout.len() > MAX_BYTES {
-            return Err(GlabError::Unreadable);
-        }
-        Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+        Ok(output.stdout.trim().to_owned())
     }
 
     async fn json(&self, cwd: &str, args: &[&str]) -> Result<Value, GlabError> {
         let printed = self.run(cwd, args, None).await?;
         serde_json::from_str(&printed).map_err(|_| GlabError::Unreadable)
+    }
+
+    /// What `glab` printed for `path` of the API of `host`, which a message
+    /// named: the environment's token stays with its own host.
+    pub(crate) async fn linked(&self, cwd: &str, host: &str, path: &str) -> Option<String> {
+        let args = ["api", "--hostname", host, path];
+        self.spawn(cwd, None, Some(host), &args, None).await.ok()
     }
 
     /// What GitLab says at `path` of `host`'s API.

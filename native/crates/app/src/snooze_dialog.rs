@@ -143,8 +143,10 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                 .role("alert")
                 .child(text(error).font(SMALL_MEDIUM).color(look.failed).wrap())
         }))
+        // By key: the time of return and an error come and go above it.
         .child(
             row()
+                .key("snooze-actions")
                 .gap(8.0)
                 .child(el().grow(1.0))
                 .child(cancel)
@@ -152,6 +154,8 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         );
     layer.push(
         col()
+            // Without a name it is drawn anew when something comes or goes before it.
+            .key("snooze-question")
             .absolute(0.0, 0.0)
             .w_full()
             .h_full()

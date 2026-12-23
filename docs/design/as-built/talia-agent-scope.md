@@ -15,8 +15,13 @@ uses two scripts (`src/scripted.sh`) in a folder that is the whole `PATH`.
 - `end.rs` holds everything that stops, kills or resets. `Ender::end` is the one place that asks `systemctl` for
   it, `Ender::kill_group` the one that writes `cgroup.kill`; both refuse every name but
   `talia-<agent>-<8 hex>.scope` and `app-talia-agents-<12 hex>.slice` (`names::may_end`, `tests/it/names.rs`).
-- Used by `talia-claude`, `talia-codex` (one process for many threads: `shared`), `talia-run` ("Killed: out of
-  memory."), `talia-sessions` (`clear` before a thread gets another agent) and `talia-cmd-control` (force stop).
+- Every agent that serves a thread starts through it: Claude, Codex and OpenCode (each one process for many
+  threads: `shared`, no thread), Pi, Muse, and as `acp` the agents of `talia-acp` (fx, Kiro, Antigravity, the ACP
+  registry), wrapped in `talia-acp/src/session/open.rs`. Short-lived starts are not wrapped:
+  versions, models and sign-in states, and text generation. For Pi and Muse upstream has it so too; its short
+  starts of ACP agents, Kiro's among them, are in scopes without a thread, and here have no memory limit.
+- Asked by `talia-run` ("Killed: out of memory."), `talia-sessions` (`clear` before a thread gets another agent)
+  and `talia-cmd-control` (force stop).
 
 ## Leftovers of an earlier server
 
@@ -73,7 +78,7 @@ runs the same scenarios with the same scripts, and only the names may differ. `t
 
 ## Missing
 
-- The other agents, terminals and the preview's browser: see the last section. Also the raised OOM score of `git`.
+- Terminals, the preview's browser and the resource view: see the last section. Also the raised OOM score of `git`.
 - A `claude` that is a script of JavaScript, which `node` or `bun` runs, is not wrapped.
 - Keeping a session while a server that its agent started still listens.
 
@@ -85,10 +90,6 @@ runs the same scenarios with the same scripts, and only the names may differ. `t
 
 Pattern (`talia-claude/src/session/open.rs`): `Want<AgentScopes>` in the feature, `wrap` before the start,
 `stop_after(unit, gone)` behind it, a test with `Scripted` as the whole `PATH`. The marks in the environment stay.
-- ACP: name `acp`, with the thread; `talia-acp-registry` (Kiro uses it too) and `-antigravity` have a `Spawner`
-  each, whose `spawn` is synchronous while `wrap` is not, so wrap before `wire::start` in `talia-acp/src/runtime.rs`.
-- Pi: name `pi`, with the thread, stopped when Pi exits, before its pipes close; `talia-pi/src/rpc.rs`.
-- OpenCode: name `opencode`, `shared: true`, no thread; its ledger entry goes once its group is stopped, then the scope.
-- Terminals: name `terminal`, `survives_restart: true`, no thread, no stop. What then ends one is not looked into.
+- Terminals: name `terminal`, `survives_restart: true`, no thread, no stop.
 - Preview browser: name `preview-browser`; `talia-preview/src/chrome/launch.rs` can start the wrapped command.
-- Resource view: `groups()` for `HostResources.ts:1087,1359`, in `talia-telemetry`.
+- Resource view: `groups()` for `HostResources.ts:1083`, in `talia-host/src/pressure`.

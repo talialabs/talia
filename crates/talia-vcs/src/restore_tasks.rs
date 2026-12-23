@@ -1,7 +1,7 @@
 //! Checks out again what is gone of a task folder (`TaskFolders.restore` and
 //! `restoreMissingWorktree.ts`). One repository's worktree can be missing while
-//! the thread's own folder is there. The project's layout command is not run:
-//! what it made comes back as plain checkouts.
+//! the thread's own folder is there. The project's layout command goes first,
+//! where it may run; what is still gone then comes back as plain checkouts.
 
 use std::path::{Path, PathBuf};
 
@@ -9,7 +9,7 @@ use talia_git::GitDriver;
 
 use crate::feature::Services;
 use crate::restore::{RestoreError, exists_or, forget, holds_only_leftovers, submodules_mark};
-use crate::tasks::{Chosen, Folder, link_folder, remove_links, store};
+use crate::tasks::{Chosen, Commands, Folder, link_folder, remove_links, store};
 
 /// Who needs the checkouts that are gone.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -126,6 +126,7 @@ impl Services {
         folder: &Folder,
         own: &str,
         branch: &str,
+        commands: Commands,
         git: &GitDriver,
     ) -> Result<bool, RestoreError> {
         // An empty plain project folder lost only its repositories.
@@ -144,7 +145,7 @@ impl Services {
             }
             return Ok(false);
         }
-        let restored = self.restore_checkouts(folder, branch, git, Again::ForTurn);
+        let restored = self.restore_checkouts(folder, branch, commands, git, Again::ForTurn);
         let restored = restored.await;
         // A failed repository leaves the thread's folder to set up. A plain
         // project folder has no `.git` of its own.
@@ -159,10 +160,12 @@ impl Services {
     }
 
     /// Every checkout that is gone, and the links of a plain project folder.
+    /// `commands`: whether the project's own may run for the thread.
     pub(crate) async fn restore_checkouts(
         &self,
         folder: &Folder,
         branch: &str,
+        commands: Commands,
         git: &GitDriver,
         again: Again,
     ) -> Result<(), RestoreError> {
@@ -171,7 +174,22 @@ impl Services {
             path: path.to_owned(),
             source: talia_kernel::cause(detail),
         };
+        let kept = self.without_replaced_clones(folder).await;
+        let folder = &kept.map_err(|error| failed(&folder.root, error.detail))?;
         let project = Path::new(&folder.project_path);
+        let mut is_all_there = exists_or(project, true).await;
+        for repository in &folder.repositories {
+            is_all_there &= exists_or(Path::new(&repository.worktree_path), true).await;
+        }
+        if !is_all_there {
+            let laid_out = self.lay_out_again(folder, branch, commands, git.cancel());
+            let laid_out = laid_out.await;
+            laid_out.map_err(|error| failed(&folder.root, error.to_string()))?;
+            // Stopped while the command waited or ran: nothing else is made.
+            if git.cancel().is_cancelled() {
+                return Err(failed(&folder.root, "stopped".to_owned()));
+            }
+        }
         if !folder.project_is_worktree && !exists_or(project, true).await {
             let plan = self.plan_task_folder(&folder.project_id, Chosen::default());
             let plan = plan.await;

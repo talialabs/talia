@@ -1,0 +1,312 @@
+// Writes expected/pull_list.json: what the redesigned web app's own code makes of made-up pull
+// requests: the search field's qualifiers, a change in the filters menu, and the shown groups.
+// Needs `. scripts/upstream-env.sh`, then `node pull_list.mjs`.
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const WEB = "6deba9acf37ba113e87354f4cf8d6aadf0370c1e";
+const read = (path) =>
+  execFileSync("git", ["-C", process.env.TALIA_UPSTREAM, "show", `${WEB}:${path}`], {
+    encoding: "utf8",
+    maxBuffer: 1 << 28,
+  });
+
+// One function or constant cut out of a source file: from its line to the closing one.
+const cut = (source, name) => {
+  const start = source.search(
+    new RegExp(`^(export )?(function ${name}\\b|const ${name}\\b)`, "m"),
+  );
+  if (start < 0) throw new Error(`no ${name}`);
+  const rest = source.slice(start);
+  const end = rest.match(/^\}.*;?$|^[^\n]*;$/m);
+  const whole = rest.startsWith("function") || rest.startsWith("export function");
+  const close = whole ? rest.match(/^\}$/m) : end;
+  return rest.slice(0, close.index + close[0].length).replace(/^export /, "") + "\n";
+};
+const pick = (path, names) => {
+  const source = read(path);
+  return names.map((name) => cut(source, name)).join("\n");
+};
+
+const WEBDIR = "apps/web/src/components/pullRequest";
+const logic = [
+  "const msg = (text) => text;",
+  "const pullRequestSurfaceId = (entry) => entry.url;",
+  "const pullRequestListEntryId = (entry) => entry.url;",
+  pick("packages/shared/src/path.ts", ["foldSearchText"]),
+  pick("packages/shared/src/pullRequestComposerTrigger.ts", ["foldPullRequestCompletionSearch"]),
+  pick("packages/client-runtime/src/state/threadSort.ts", ["toSortableTimestamp"]),
+  pick("packages/client-runtime/src/pullRequestListMerge.ts", [
+    "compareUpdateTimestamps",
+    "sortPullRequestsByRecency",
+  ]),
+  pick("packages/client-runtime/src/threadPullRequests.ts", [
+    "pullRequestAuthorPriority",
+    "pullRequestMergeReadinessTier",
+  ]),
+  pick("packages/contracts/src/pullRequest.ts", ["resolvePullRequestAuthorFilter"]),
+  pick(`${WEBDIR}/pullRequestList.logic.ts`, [
+    "pullRequestViewerKey",
+    "GROUP_LABELS",
+    "normalize",
+    "pullRequestEntryViewer",
+    "isAuthoredByViewer",
+    "matchesPullRequestQuery",
+    "filterPullRequestsByInvolvement",
+    "matchesPullRequestFilters",
+    "groupPullRequestsByInvolvement",
+    "pullRequestEntryKey",
+    "partitionPullRequestsWithPriority",
+    "scorePullRequestMatch",
+    "rankPullRequestMatches",
+    "rankPullRequestsByMergeReadiness",
+    "rankByTierThenRecency",
+    "rankPullRequestsBlockedOnAuthor",
+    "rankPullRequestsBlockedOnReviewer",
+    "sortPullRequestGroups",
+  ]),
+  pick(`${WEBDIR}/pullRequestListGroups.logic.ts`, ["pullRequestGroups"]),
+  "export { pullRequestGroups, sortPullRequestGroups };",
+].join("\n");
+
+const folder = mkdtempSync(join(tmpdir(), "pulls-"));
+const shared = join(folder, "node_modules/@t3tools/shared");
+mkdirSync(shared, { recursive: true });
+writeFileSync(
+  join(shared, "package.json"),
+  JSON.stringify({ type: "module", exports: { "./assistantCitations": "./citations.js" } }),
+);
+writeFileSync(
+  join(shared, "citations.js"),
+  "export function splitsSurrogatePair(value, limit) {\n" +
+    "  const code = value.charCodeAt(limit - 1);\n" +
+    "  return limit < value.length && code >= 0xd800 && code <= 0xdbff;\n}\n",
+);
+const foldPath = read("packages/shared/src/path.ts");
+const latin = ["foldLatinLowercase", "foldLatinDiacritics"]
+  .filter((name) => new RegExp(`function ${name}\\b`).test(foldPath))
+  .map((name) => cut(foldPath, name))
+  .join("\n");
+writeFileSync(join(folder, "logic.ts"), `${latin}\n${logic}`);
+writeFileSync(join(folder, "query.ts"), read("packages/client-runtime/src/pullRequestQuery.ts"));
+const { pullRequestGroups, sortPullRequestGroups } = await import(join(folder, "logic.ts"));
+const query = await import(join(folder, "query.ts"));
+rmSync(folder, { recursive: true });
+
+const SEARCHES = [
+  "", "lamp", "  lamp   fog  ", "label:bug", "label:bug,docs label:ui", "-label:wip label:\"good first\"",
+  "label:\"a, b\",c", "label:bug label:BUG", "label:", "author:mira", "author:@mira", "author:@me",
+  "author:me author:@ME", "author:mira author:jonas", "-author:mira", "draft:true", "draft:false",
+  "-draft:true", "draft:maybe", "is:draft", "-is:draft", "is:open", "review:approved",
+  "review:changes_requested", "review:required", "review:none", "-review:approved", "review:later",
+  "status:success", "status:failure", "status:pending", "checks:passing", "-checks:failing",
+  "checks:odd", "sort:updated", "repo:harbour/lighthouse lamp", "type:pr", "type:bug", "-type:pr",
+  "area:ui,api", "area:ui,team:web", "-team:x", "see /src/a:b", "c:\\temp", "key:/usr/x",
+  "\"exact phrase\"", "\"a \\\"quoted\\\" word\"", "\"open", "a\"b", "label:\"open", "label:a\\\"b",
+  "label:\"a\\\"", "\"\"", "http://example.invalid/x", "review:approved label:bug fix the lamp",
+  "ＬＡＭＰ", "x".repeat(205), `label:${"y".repeat(205)}`,
+];
+const parses = SEARCHES.map((raw) => {
+  const parsed = query.parsePullRequestQuery(raw);
+  return {
+    raw,
+    text: parsed.text,
+    filters: parsed.filters,
+    namesAuthor: "author" in parsed.filters,
+  };
+});
+
+const MENUS = [
+  {},
+  { draft: "hide" },
+  { review: "approved", checks: "failing" },
+  { author: "jonas", labels: [["bug"]] },
+  { author: "me" },
+];
+const CHANGES = [
+  {},
+  { draft: "only" },
+  { review: "none" },
+  { checks: "passing" },
+  { author: "mira" },
+  { author: "me" },
+];
+const TYPED = [
+  "", "lamp", "draft:true lamp", "author:mira author:jonas", "author:@me review:approved fog",
+  "checks:failing label:bug", "\"open draft:true", "lamp is:draft status:success",
+];
+const changes = [];
+for (const typed of TYPED) {
+  for (const menu of MENUS) {
+    for (const change of CHANGES) {
+      for (const reset of [false, true]) {
+        const shown = query.pullRequestMenuFilters(query.parsePullRequestQuery(typed).filters, menu);
+        const next = reset ? {} : { ...shown, ...change };
+        if (reset && Object.keys(change).length > 0) continue;
+        const after = query.applyPullRequestFilterChange(typed, menu, next, reset);
+        changes.push({ typed, menu, next, reset, query: after.query, filters: after.filters });
+      }
+    }
+  }
+}
+
+const row = (number, title, more = {}) => ({
+  provider: "github",
+  host: "github.com",
+  projectId: "p1",
+  projectTitle: "Lighthouse",
+  repository: "harbour/lighthouse",
+  number,
+  title,
+  url: `https://github.com/harbour/lighthouse/pull/${number}`,
+  author: { login: "jonas", name: null, avatarUrl: null },
+  headBranch: `topic/${number}`,
+  baseBranch: "main",
+  state: "open",
+  isDraft: false,
+  mergeability: "mergeable",
+  additions: 10,
+  deletions: 2,
+  createdAt: "2026-12-01T10:00:00.000Z",
+  updatedAt: "2026-12-10T10:00:00.000Z",
+  viewerReviewRequested: false,
+  labels: [],
+  ...more,
+});
+const by = (login) => ({ login, name: null, avatarUrl: null });
+const at = (day, hour = 10) => `2026-12-${String(day).padStart(2, "0")}T${hour}:00:00.000Z`;
+const bug = { name: "Bug", color: "d73a4a" };
+const docs = { name: "docs", color: null };
+const ROWS = [
+  row(1, "Keep the lamp lit through a power cut", {
+    author: by("mira"), checksState: "passing", reviewDecision: "approved", updatedAt: at(20),
+    createdAt: at(2), labels: [bug],
+  }),
+  row(2, "Fog signal starts too late", {
+    author: by("Mira"), checksState: "failing", updatedAt: at(19), createdAt: at(9),
+    additions: 300, deletions: 40,
+  }),
+  row(3, "Tide tables: one day off in leap years", {
+    viewerReviewRequested: true, checksState: "passing", updatedAt: at(21), createdAt: at(5),
+    additions: 0, deletions: 0, labels: [docs, bug],
+  }),
+  row(4, "Draft of the new chart", { isDraft: true, updatedAt: at(22), createdAt: at(8) }),
+  row(5, "Say which buoy stopped answering", {
+    viewerReviewRequested: true, reviewDecision: "changes-requested", updatedAt: at(12),
+    createdAt: at(12), additions: 1, deletions: 0,
+  }),
+  row(6, "Rebuild the harbour map", {
+    mergeability: "conflicting", updatedAt: at(23), createdAt: at(1), additions: 900,
+    deletions: 800, author: by("ada"), headBranch: "topic/lamp-map",
+  }),
+  row(7, "Old lamp schedule", { state: "merged", updatedAt: at(3), createdAt: at(1) }),
+  row(8, "Closed without merging", { state: "closed", updatedAt: at(4), createdAt: at(3) }),
+  row(9, "A lamp for the pier", {
+    author: null, updatedAt: at(18), createdAt: at(18), additions: 0, deletions: 0,
+  }),
+  row(10, "Lamp", {
+    author: by("mira"), isDraft: true, updatedAt: at(2), createdAt: at(2), checksState: "pending",
+  }),
+  row(11, "Weather client update", {
+    host: "gitlab.example", repository: "harbour/weather", provider: "gitlab",
+    url: "https://gitlab.example/harbour/weather/-/merge_requests/11", author: by("ada"),
+    checksState: "passing", reviewDecision: "review-required", updatedAt: at(11),
+    createdAt: at(11), viewer: "ada", labels: [{ name: "UI ", color: "0366d6" }],
+  }),
+];
+const PROVIDERS = [
+  { host: "github.com", kind: "github", searchesOnHost: true, configured: true, detail: null },
+  { host: "gitlab.example", kind: "gitlab", searchesOnHost: false, configured: true, detail: null },
+];
+const VIEWERS = { "github.com": "Mira", "gitlab.example": "someone" };
+const FILTERS = [
+  {},
+  { involvement: "reviewing" },
+  { involvement: "authored" },
+  { draft: "only" },
+  { draft: "hide" },
+  { review: "none" },
+  { review: "approved" },
+  { checks: "passing" },
+  { checks: "failing" },
+  { author: "me" },
+  { author: "ADA" },
+  { labels: ["bug"] },
+  { labels: ["bug", "docs"] },
+  { labels: ["ui"] },
+];
+const SORTS = ["ready", "blocked", "updated", "newest", "oldest", "largest", "smallest"];
+const lists = [];
+const run = (filter, typedRaw, { searched, partitions }) => {
+  const involvement = filter.involvement ?? "all";
+  const typed = query.parsePullRequestQuery(typedRaw);
+  const menu = {
+    ...(filter.draft ? { draft: filter.draft } : {}),
+    ...(filter.review ? { review: filter.review } : {}),
+    ...(filter.checks ? { checks: filter.checks } : {}),
+    ...(filter.author ? { author: filter.author } : {}),
+    ...(filter.labels ? { labels: filter.labels.map((label) => [label]) } : {}),
+  };
+  const localFilters = query.combinePullRequestFilters(menu, typed.filters);
+  // A search of the host answers with some rows; the list without it holds them all.
+  const known = typed.text && searched ? ROWS.filter((entry) => entry.number % 3 === 0) : ROWS;
+  const own = ROWS.filter((entry) => entry.author?.login.toLowerCase() === "mira");
+  const asked = ROWS.filter((entry) => entry.viewerReviewRequested || entry.number === 1);
+  const extra = row(12, "Older than the first page", { author: by("mira"), updatedAt: at(1) });
+  const wanted = partitions && involvement === "all" && typedRaw.length === 0;
+  const grouped = pullRequestGroups({
+    known,
+    baseline: typed.filters.checks === undefined ? ROWS : undefined,
+    providers: PROVIDERS,
+    viewers: VIEWERS,
+    involvement,
+    localFilters,
+    hasLocalFilters: Object.keys(localFilters).length > 0,
+    text: typed.text,
+    answeredLocally: searched,
+    baselineEmpty: false,
+    held: undefined,
+    authored: wanted ? [...own, extra] : undefined,
+    reviewing: wanted ? asked : undefined,
+    partitionsWanted: wanted,
+  }).groups;
+  const sort = filter.sort ?? "ready";
+  const shown = sortPullRequestGroups(
+    grouped,
+    sort,
+    typed.text,
+    (entry) => entry.additions + entry.deletions > 0,
+    involvement,
+  );
+  lists.push({
+    filter: { involvement, state: "open", ...filter },
+    typed: typedRaw,
+    searched,
+    partitions: wanted ? { authored: [...own, extra], reviewing: asked } : null,
+    known: known.map((entry) => entry.number),
+    groups: shown.map((group) => [group.key, group.entries.map((entry) => entry.number)]),
+  });
+};
+for (const filter of FILTERS) {
+  for (const sort of SORTS) {
+    run({ ...filter, sort }, "", { searched: false, partitions: false });
+  }
+  run(filter, "", { searched: false, partitions: true });
+  for (const typed of ["lamp", "#1", "fog signal", "mira", "lighthouse lamp", "checks:passing"]) {
+    run(filter, typed, { searched: false, partitions: false });
+    run(filter, typed, { searched: true, partitions: false });
+  }
+}
+for (const sort of SORTS) {
+  run({ sort }, "", { searched: false, partitions: true });
+  run({ sort, involvement: "authored" }, "lamp", { searched: true, partitions: false });
+}
+
+mkdirSync(new URL("expected/", import.meta.url), { recursive: true });
+writeFileSync(
+  new URL("expected/pull_list.json", import.meta.url),
+  `${JSON.stringify({ rows: ROWS, providers: PROVIDERS, viewers: VIEWERS, parses, changes, lists })}\n`,
+);
+console.log(parses.length, changes.length, lists.length);
