@@ -476,6 +476,7 @@ pub struct World {
     pub reactor: Arc<dyn Reactor>,
     pub parked: Arc<dyn Reactor>,
     pub promoted: Arc<Promoted>,
+    pub sessions: Arc<Busy>,
     pub log: Arc<Log>,
     pub dispatcher: Arc<dyn Dispatcher>,
     app: App,
@@ -514,6 +515,7 @@ impl World {
         });
         let now: Timestamp = serde_json::from_value(answer["now"].clone()).unwrap();
         let promoted = Arc::new(Promoted::default());
+        let sessions = Arc::new(Busy::before(answer));
         let rest = Rest {
             env: Arc::new(Env {
                 clock: Arc::new(ManualClock::at(now.epoch_millis())),
@@ -521,7 +523,7 @@ impl World {
             }),
             log: log.clone(),
             agents: Arc::new(Agents(agents.collect())),
-            sessions: Arc::new(Busy::before(answer)),
+            sessions: sessions.clone(),
             settings,
             promoted: promoted.clone(),
             needs: Mutex::default(),
@@ -537,6 +539,7 @@ impl World {
             reactor: named("queue"),
             parked: named("parked-steers"),
             promoted,
+            sessions,
             log,
             dispatcher: dispatcher.get().clone(),
             app,

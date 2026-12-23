@@ -1,6 +1,6 @@
 // Every kind of thing a turn of Codex shows, a proposed plan, and what it asks
 // a person.
-import { openThread, sendMessage, turnEnds } from "./shared/flows.mjs";
+import { openThread, sendMessage, turnIsKept } from "./shared/flows.mjs";
 
 const card = (type) => (item) =>
   item.kind === "event" &&
@@ -16,10 +16,10 @@ export default {
     await t.connect();
     const { threadId, thread } = await openThread(t, { runtimeMode: "approval-required" });
     await sendMessage(t, threadId, "items", "PARITY ITEMS of all kinds");
-    await turnEnds(thread, "completed", 1);
+    await turnIsKept(thread, "completed", 1);
     await t.settle();
     await sendMessage(t, threadId, "plan", "PARITY PLAN the work");
-    await turnEnds(thread, "completed", 2);
+    await turnIsKept(thread, "completed", 2);
     await t.settle();
 
     await sendMessage(t, threadId, "ask", "PARITY ASK first");
@@ -32,7 +32,7 @@ export default {
       requestId: asked.event.payload.requestId,
       decision: "accept",
     });
-    await turnEnds(thread, "completed", 3);
+    await turnIsKept(thread, "completed", 3);
     await t.settle();
 
     await sendMessage(t, threadId, "question", "PARITY QUESTION for you");
@@ -45,7 +45,7 @@ export default {
       requestId: question.event.payload.requestId,
       answers: { color: "Blue" },
     });
-    await turnEnds(thread, "completed", 4);
+    await turnIsKept(thread, "completed", 4);
     await t.settle();
     await thread.close();
   },

@@ -210,16 +210,32 @@ impl Queue {
         let thread_id = &run.thread_id;
         // Before the parent hears of the failure: a waiting continuation keeps its
         // task open.
-        if run.status == RunStatus::Failed
-            && rules::continued_run(run).is_some()
-            && let Err(error) = self.retry_continuation(run).await
-        {
-            tracing::warn!(
-                %thread_id,
-                run_id = %run.id,
-                error = &error as &dyn std::error::Error,
-                "failed to start a continuation again"
-            );
+        if let Some(source) = rules::continued_run(run) {
+            let retried = match run.status {
+                RunStatus::Failed => self.retry_continuation(run).await,
+                _ => Ok(false),
+            };
+            let retried = retried.unwrap_or_else(|error| {
+                tracing::warn!(
+                    %thread_id,
+                    run_id = %run.id,
+                    error = &error as &dyn std::error::Error,
+                    "failed to start a continuation again"
+                );
+                false
+            });
+            // The next try takes over what the load of this run kept at work.
+            if !retried
+                && matches!(run.status, RunStatus::Failed | RunStatus::Interrupted)
+                && let Err(error) = self.end_restart_load(run, source).await
+            {
+                tracing::warn!(
+                    %thread_id,
+                    run_id = %run.id,
+                    error = &error as &dyn std::error::Error,
+                    "failed to end a restart load"
+                );
+            }
         }
         if let Some(delegation) = self.services().delegation.get()
             && let Err(error) = delegation.run_ended(run).await
@@ -407,7 +423,7 @@ impl Queue {
 
     /// An agent under load can fail to start before it takes the prompt; the restart
     /// still owes the turn (`retryContinuationStart`, `Orchestrator.ts:3959-3996`).
-    async fn retry_continuation(&self, run: &Run) -> Result<(), DispatchError> {
+    async fn retry_continuation(&self, run: &Run) -> Result<bool, DispatchError> {
         let thread_id = &run.thread_id;
         let _lock = { self.services().dispatcher.get() }
             .lock_thread(thread_id)
@@ -423,7 +439,7 @@ impl Queue {
             .await?;
         let stopped = |item: &TurnItem| item.status() != TurnItemStatus::Cancelled;
         if stops.turn_items.iter().any(stopped) {
-            return Ok(());
+            return Ok(false);
         }
         let fields = &[
             RecordField::Runs,
@@ -433,10 +449,10 @@ impl Queue {
         let records = self.read(thread_id, fields, of_run(vec!["error"]));
         let records = records.await?;
         let Some(run) = records.runs.iter().find(|other| other.id == run.id) else {
-            return Ok(());
+            return Ok(false);
         };
         let Some(wait) = rules::continuation_start_retry(&records, run) else {
-            return Ok(());
+            return Ok(false);
         };
         let effect_of = |run_id: &RunId| format!("effect:restart-continuation:{run_id}");
         // This was no crash: the count of those stays as it is.
@@ -469,7 +485,37 @@ impl Queue {
                 self.now().epoch_millis().saturating_add(wait),
             ),
         };
-        self.write(thread_id, Vec::new(), vec![effect]).await
+        self.write(thread_id, Vec::new(), vec![effect]).await?;
+        Ok(true)
+    }
+
+    /// A continuation loads its conversation before its turn starts, and the
+    /// agent can keep work going for that turn. This stops it once the run is
+    /// over with no other try to come (`endRestartLoad`,
+    /// `Orchestrator.ts:4003-4031`).
+    async fn end_restart_load(&self, run: &Run, source: &RunId) -> Result<(), DispatchError> {
+        let Some(sessions) = self.services().sessions.get() else {
+            return Ok(());
+        };
+        let fields = &[RecordField::ProviderThreads];
+        let records = self
+            .read(&run.thread_id, fields, RecordFilter::default())
+            .await?;
+        let mut threads = records.provider_threads.iter();
+        let thread = threads.find(|thread| Some(&thread.id) == run.provider_thread_id.as_ref());
+        let Some(thread) = thread else {
+            return Ok(());
+        };
+        let Some(session) = &thread.provider_session_id else {
+            return Ok(());
+        };
+        if let Some(session) = sessions.get(session).await {
+            // A try that ended before its start left the load with the run it
+            // was to go on with.
+            session.retry_restart_load(thread, source, &run.id);
+            session.end_restart_load(thread, &run.id).await;
+        }
+        Ok(())
     }
 
     /// A hold waits for a person to look at what they queued. Nobody looks at
