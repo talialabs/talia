@@ -483,6 +483,24 @@ impl Stage {
         let cards = cards.iter().map(|card| serde_json::from_str(card).unwrap());
         cards.collect()
     }
+
+    /// The stored events of a thread's sign-in cards, how many of them name a
+    /// command, and the receipts such a command would have.
+    pub async fn sign_in_writes(&self, thread: &str) -> (i64, i64, i64) {
+        let thread = thread.to_owned();
+        let read = self.stack.store.read(move |conn| {
+            let sql = "SELECT count(*), count(command_id), \
+                   (SELECT count(*) FROM orchestration_command_receipts \
+                    WHERE command_id LIKE 'command:mcp-gateway:%') \
+                 FROM orchestration_events \
+                 WHERE stream_id = ?1 AND payload_json LIKE '%\"mcpSignIn\"%'";
+            let row = conn.query_row(sql, [thread], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+            })?;
+            Ok::<_, talia_store::Error>(row)
+        });
+        read.await.unwrap()
+    }
 }
 
 async fn staged(name: &str, settings: Value, signing: bool) -> Stage {
