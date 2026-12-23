@@ -1518,9 +1518,47 @@ The web app's other toasts with a button, and why each is not here:
 A thread made elsewhere has no toast in the web app either: it appears in the
 list.
 
-`notices/spoken.rs` tells a screen reader of turns that change and names
-the window after the project and the thread. Missing: the settings for what is
-read out, and a key that reaches the messages (`focus_notices` is there for it).
+### What a screen reader hears
+
+`notices/spoken.rs` tells a screen reader of turns that change and names the
+window; the two rows of Chat, "Screen reader", decide how much
+(`client/src/notices/detail.rs`, recorded from the web app's
+`turnDetailAnnouncement.ts`):
+
+- "Status only" (as at the start): "Working", "Needs approval", "Needs your
+  input", "Done", "Failed", "Stopped". "Status and messages" adds each message of
+  the agent once it has gone on to something else ("talia: …", cut after 2,000
+  letters); the closing reply is never read. "Everything" adds the step it is on;
+  a step waits while a message is still being read, and only the newest one is
+  said.
+- Every thread on the screen says its own, once; a change of pane replays
+  nothing, nor does opening a thread or raising the level. The other threads are
+  told by the list ("Done: title").
+- "Screen reader window title": "Working: thread - project".
+
+A step is said as its row says it (a command "Running cargo test", where the web
+app names the program alone); a long message is cut after a letter, not after a
+grapheme. No real screen reader has heard any of it: the tests read Rune's queue
+of announcements.
+
+A keybindings file the server cannot read is warned of once, with "Open
+keybindings.json".
+
+#### A try with VoiceOver (for a person with a Mac)
+
+1. ⌘F5 turns VoiceOver on. In talia: Settings (⌘,), Chat, "Screen reader":
+   announcements "Everything", window title on. Each row must be read with its
+   name and its value.
+2. Open a thread and send "read README.md, say what is in it, then run `ls`".
+   Heard, in this order: "Working"; the step ("Read …"); what the agent writes
+   before it goes on ("talia: …"); "Running ls"; "Done". Not heard: the last
+   reply by itself, or any text a second time while it grows.
+3. Send again and open another thread while it runs: nothing of the new thread's
+   past is read; when the first ends, "Done: <its title>".
+4. ⌘Tab away and back: the window is read as "<status>: <thread> - <project>".
+5. F6 until a message over the window has the focus, Tab to its button, Escape:
+   the message is read with its action's name, and the focus goes back where it
+   was.
 
 - A spinner that turns for ever keeps a headless window from coming to rest, so
   the loading message's icon stands still.
