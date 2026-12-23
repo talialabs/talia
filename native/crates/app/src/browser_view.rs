@@ -12,7 +12,9 @@ use crate::app::browser::{ADDRESS, Area, Live, PAGE, Pressed};
 use crate::app::notices::Notice;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM, TITLE};
-use crate::{browser_draw_view, browser_extras, browser_extras_more, icons, pane_view};
+use crate::{
+    browser_draw_view, browser_extras, browser_extras_more, browser_float_view, icons, pane_view,
+};
 
 /// The server's close code for a browser that cannot run.
 const UNAVAILABLE: u16 = 4500;
@@ -34,7 +36,7 @@ pub fn view(look: &Look, main: &Main, tab: &str, can_save: bool) -> El {
     col()
         .grow(1.0)
         .min_h(0.0)
-        .child(chrome(look, main, tab, live))
+        .child(chrome(look, main, tab, live, can_save))
         .children(live.and_then(|live| strip(look, live, tab)))
         .children(browser_extras_more::toolbar(look, main, tab))
         .child(page(look, main, tab, live, can_save))
@@ -138,7 +140,7 @@ fn to_address(app: &mut App, tx: &mut Tx, ring: bool) {
     }
 }
 
-fn chrome(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>) -> El {
+fn chrome(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>, can_save: bool) -> El {
     let control = live.and_then(|live| live.control.as_ref());
     let yours = control.is_some_and(|control| control.yours());
     let reload = if tab.loading {
@@ -244,8 +246,50 @@ fn chrome(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>) -> El {
                 .min_w(0.0)
                 .child(field),
         )
+        .children(record_button(look, main, tab, live, can_save))
         .children(browser_draw_view::button(look, main, &tab.id))
+        .child(browser_float_view::float_button(look, &tab.id))
         .child(browser_extras_more::more(look, main, tab))
+}
+
+/// Starts a recording of the page, or, with the time it has run, ends it.
+fn record_button(
+    look: &Look,
+    main: &Main,
+    tab: &Tab,
+    live: Option<&Live>,
+    can_save: bool,
+) -> Option<El> {
+    let time = main.page_recording_time(&tab.id);
+    let seen = live.is_some_and(|live| live.size.is_some()) && !tab.url.is_empty();
+    if time.is_none() && !(can_save && seen) {
+        return None;
+    }
+    let name = if time.is_some() {
+        "Stop recording"
+    } else {
+        "Record page"
+    };
+    let id = tab.id.clone();
+    let button = row()
+        .key("browser-record")
+        .role("button")
+        .label(name)
+        .focusable(true)
+        .h(26.0)
+        .min_w(26.0)
+        .gap(4.0)
+        .radius(7.0)
+        .center()
+        .hover_fill(look.hover)
+        .on_press(move |app: &mut App| app.toggle_page_recording(&id));
+    Some(match time {
+        Some(time) => button
+            .px(6.0)
+            .child(icon(&icons::STOP, 13.0).color(look.failed))
+            .child(text(time).font(TINY).color(look.failed)),
+        None => button.child(icon(&icons::CIRCLE, 15.0).color(look.muted)),
+    })
 }
 
 /// Who moves the page, and the button that changes it.

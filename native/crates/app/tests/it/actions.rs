@@ -191,7 +191,7 @@ fn what_the_repository_offers_is_shown_with_its_command_and_taken_in() {
     press(&mut runtime, "actions");
     let main = runtime.state.main().expect("main");
     let offered: Vec<String> = main
-        .offered_actions()
+        .offered_actions(false)
         .into_iter()
         .map(|offer| offer.name)
         .collect();

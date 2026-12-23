@@ -7,7 +7,7 @@ use futures_util::stream::{self, BoxStream, StreamExt as _};
 use serde_json::{Map, Value, json};
 use talia_app::{
     App, ClientSession, ConfigCompactor, ConfigPart, ConfigParts, Feature, Registry, RpcError,
-    RpcRequest, ServerOptions, WelcomeTargets,
+    RpcRequest, ServerOptions, ServerUpdates, UpdateOffer, WelcomeTargets,
 };
 use talia_config::{ConfigFeature, Host};
 use talia_kernel::{Env, SettingsReader};
@@ -380,6 +380,58 @@ async fn welcome_then_ready() {
     let mut late = server.subscribe("subscribeServerLifecycle");
     assert_eq!(late.next().await["type"], "welcome");
     assert_eq!(late.next().await["type"], "ready");
+}
+
+/// Plays `talia-service`: the last update failed, and its release still waits.
+struct Updates;
+
+impl ServerUpdates for Updates {
+    fn offer(&self) -> Option<UpdateOffer> {
+        let mut capabilities = Map::new();
+        capabilities.insert("serverSelfUpdate".to_owned(), json!("boot-service"));
+        Some(UpdateOffer {
+            server_version: "talia 0.4.0 (0.5.0 is ready)".to_owned(),
+            capabilities,
+        })
+    }
+
+    fn outcome(&self) -> Option<Value> {
+        Some(json!({
+            "id": "one", "fromVersion": "0.1.17", "targetVersion": "0.1.17",
+            "status": "rolled-back", "reason": "It did not start.",
+        }))
+    }
+}
+
+impl Feature for Updates {
+    fn name(&self) -> &'static str {
+        "test updates"
+    }
+    fn register(&self, app: &mut Registry) {
+        app.provides::<dyn ServerUpdates>(Arc::new(Self));
+    }
+}
+
+#[tokio::test]
+async fn a_newer_version_that_waits_and_how_an_update_ended_are_said() {
+    let server = started(Map::new(), false, None, None, Some(&Updates));
+    start(&server).await;
+    let mut events = server.subscribe("subscribeServerLifecycle");
+    events.next().await;
+    let ready = events.next().await;
+    serde_json::from_value::<talia_contracts::ServerLifecycleStreamReadyEvent>(ready.clone())
+        .expect("upstream's form");
+    assert_eq!(
+        Some(&ready["payload"]["updateOutcome"]),
+        Updates.outcome().as_ref()
+    );
+    let config = server.call("server.getConfig").await;
+    for environment in [&ready["payload"]["environment"], &config["environment"]] {
+        assert_eq!(environment["serverVersion"], "talia 0.4.0 (0.5.0 is ready)");
+        let capabilities = &environment["capabilities"];
+        assert_eq!(capabilities["serverSelfUpdate"], "boot-service");
+        assert_eq!(capabilities["repositoryIdentity"], true);
+    }
 }
 
 #[tokio::test]

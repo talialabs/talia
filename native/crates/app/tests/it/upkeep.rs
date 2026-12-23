@@ -6,6 +6,7 @@ use std::process::Command;
 use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::settings::Page;
+use talia_native::app::upkeep::Field;
 use talia_native::app::{App, Server};
 use talia_native::{SIZE, host_with};
 use talia_native_client::attached::{File, Source};
@@ -20,6 +21,7 @@ use crate::{FRAME, scene, settle};
 const RUN: &str = "server.runStorageCleanup";
 const UPDATE: &str = "server.updateSettings";
 const SIGNAL: &str = "server.signalProcess";
+const RECLAIM: &str = "server.reclaimDatabaseSpace";
 
 /// The calls that were made, oldest first: number, method, payload.
 fn asked(runtime: &Runtime<App>) -> Vec<(u64, &'static str, Value)> {
@@ -29,7 +31,9 @@ fn asked(runtime: &Runtime<App>) -> Vec<(u64, &'static str, Value)> {
     actions
         .iter()
         .filter_map(|action| match action {
-            Action::Call { number, call } if [RUN, UPDATE, SIGNAL].contains(&call.method) => {
+            Action::Call { number, call }
+                if [RUN, UPDATE, SIGNAL, RECLAIM].contains(&call.method) =>
+            {
                 Some((*number, call.method, call.payload.clone()))
             }
             _ => None,
@@ -897,4 +901,185 @@ fn no_key_reaches_beneath_the_question_of_an_update() {
     });
     settle(&mut runtime);
     holds_the_keys(&mut runtime, "update-question");
+}
+
+fn manage(runtime: &mut Runtime<App>, locked: &[&str]) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut config = main.server_config().value().clone();
+    config["managedPolicy"] = json!({"organization": "Example Corp", "lockedSettings": locked});
+    main.set_config(&config);
+    settle(runtime);
+}
+
+/// Whether what has this key takes no press, and says who decides.
+fn is_locked(runtime: &Runtime<App>, key: &str) -> bool {
+    let elements = runtime.elements();
+    let one = elements
+        .iter()
+        .find(|one| one.key.as_deref() == Some(key))
+        .unwrap_or_else(|| panic!("no {key}"));
+    // The reason is on what wraps the control, so its own help is not asked for.
+    let why = Some("Managed by Example Corp.");
+    one.disabled && elements.iter().any(|one| one.help.as_deref() == why)
+}
+
+#[test]
+fn a_policy_locks_the_settings_of_these_pages() {
+    let mut runtime = scene("settings-maintenance");
+    let all = [
+        "storageCleanup.worktreeOnMerge",
+        "storageCleanup.browserArtifactsAfterDays",
+        "enableProviderUpdateChecks",
+        "keepAwakeWhileAgentsWork",
+    ];
+    manage(&mut runtime, &all);
+    for key in [
+        "upkeep-worktreeOnMerge",
+        "age-artifacts-trigger",
+        "provider-checks",
+        "keep-awake",
+    ] {
+        assert!(is_locked(&runtime, key), "{key}");
+        click(&mut runtime, key);
+    }
+    assert!(asked(&runtime).is_empty(), "{:?}", asked(&runtime));
+    assert!(runtime.find("age-artifacts-list").is_none());
+    // Only what is named: the rest is changed as before.
+    for key in [
+        "upkeep-worktreeOnDelete",
+        "age-logs-trigger",
+        "continue-threads",
+    ] {
+        assert!(!is_locked(&runtime, key), "{key}");
+    }
+    click(&mut runtime, "continue-threads");
+    assert_eq!(asked(&runtime).len(), 1);
+    // A lock on a project's rules locks the machine's too, as in the web app.
+    manage(&mut runtime, &["worktreeCleanup"]);
+    for key in ["upkeep-worktreeOnDelete", "age-inactive-trigger"] {
+        assert!(is_locked(&runtime, key), "{key}");
+    }
+    assert!(!is_locked(&runtime, "age-logs-trigger"));
+}
+
+#[test]
+fn a_locked_field_takes_no_typing_and_has_no_way_back() {
+    let mut runtime = scene("settings-worktrees");
+    assert!(runtime.find("reset-branch-prefix").is_none());
+    click(&mut runtime, "branch-prefix");
+    type_in(&mut runtime, "x");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    let before = asked(&runtime).len();
+    assert_eq!(before, 1, "{:?}", asked(&runtime));
+
+    manage(&mut runtime, &["branchNamePrefix", "branchNamingMode"]);
+    let field = |runtime: &Runtime<App>| main_of(runtime).upkeep_field(Field::Prefix).text.clone();
+    let held = field(&runtime);
+    assert!(is_locked(&runtime, "branch-naming-trigger"));
+    // The setting was changed above, and the arrow that takes that back is gone.
+    assert!(runtime.find("reset-branch-prefix").is_none());
+    click(&mut runtime, "branch-prefix");
+    type_in(&mut runtime, "y");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(field(&runtime), held);
+    assert_eq!(asked(&runtime).len(), before, "{:?}", asked(&runtime));
+}
+
+/// The three GiB the scene's database holds are offered back.
+fn status(runtime: &mut Runtime<App>, can: bool, failure: Option<&str>) {
+    let mut status = json!({
+        "databaseBytes": 8_589_934_592_u64, "reclaimableBytes": 3_221_225_472_u64,
+        "incrementalVacuumEnabled": false, "canReclaim": can,
+        "compactCommand": "sqlite3 'there.sqlite' 'VACUUM'",
+    });
+    if let Some(failure) = failure {
+        status["reclaimFailure"] = json!(failure);
+    }
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_database_status(status);
+    });
+    settle(runtime);
+}
+
+#[test]
+fn the_database_is_rewritten_only_after_the_question() {
+    let mut runtime = scene("settings-maintenance-database");
+    show(&mut runtime, "database-reclaim");
+    let words = said(&runtime);
+    assert!(words.contains("3.0 GiB on workshop"), "{words}");
+    click(&mut runtime, "database-reclaim");
+    let words = said(&runtime);
+    assert!(words.contains("Reclaim 3.0 GiB on workshop?"), "{words}");
+    assert!(words.contains("about 3 min"), "{words}");
+    click(&mut runtime, "database-cancel");
+    assert!(runtime.find("database-question").is_none());
+
+    // Leaving the page takes the question away.
+    click(&mut runtime, "database-reclaim");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_settings(Page::Diagnostics);
+    });
+    settle(&mut runtime);
+    assert!(!main_of(&runtime).asking_reclaim());
+    assert!(asked(&runtime).is_empty());
+
+    let mut runtime = scene("settings-maintenance-database");
+    show(&mut runtime, "database-reclaim");
+    // The second press of a double click does not answer it.
+    runtime.click("database-reclaim");
+    runtime.frame(FRAME);
+    runtime.click("database-confirm");
+    settle(&mut runtime);
+    assert!(asked(&runtime).is_empty());
+    wait_out_a_double_click(&mut runtime);
+    click(&mut runtime, "database-confirm");
+    let [(number, RECLAIM, payload)] = &asked(&runtime)[..] else {
+        panic!("one rewrite: {:?}", asked(&runtime));
+    };
+    assert_eq!(*payload, json!({}));
+    let number = *number;
+    assert!(said(&runtime).contains("Reclaiming…"));
+    click(&mut runtime, "database-reclaim");
+    assert!(runtime.find("database-question").is_none());
+
+    refuse(
+        &mut runtime,
+        number,
+        r#"{"_tag":"DatabaseReclaimError","reason":"Wait until no agent works, then try again."}"#,
+    );
+    let words = said(&runtime);
+    assert!(
+        words.contains("Could not reclaim space on workshop"),
+        "{words}"
+    );
+    assert!(
+        words.contains("Wait until no agent works, then try again."),
+        "{words}"
+    );
+    assert!(!words.contains("Reclaiming…"), "{words}");
+    assert!(!words.contains("DatabaseReclaimError"), "{words}");
+
+    status(&mut runtime, true, Some("The disk is full."));
+    assert!(said(&runtime).contains("The last attempt failed: The disk is full."));
+}
+
+#[test]
+fn a_database_the_session_cannot_rewrite_gives_the_command_and_can_be_put_away() {
+    let mut runtime = scene("settings-maintenance-database");
+    status(&mut runtime, false, None);
+    assert!(runtime.find("database-reclaim").is_none());
+    show(&mut runtime, "database-copy");
+    assert!(said(&runtime).contains("sqlite3 'there.sqlite' 'VACUUM'"));
+    click(&mut runtime, "database-dismiss");
+    assert!(runtime.find("database-copy").is_none());
+    // And it stays away.
+    status(&mut runtime, true, None);
+    assert!(runtime.find("database-reclaim").is_none());
+
+    let runtime = scene("settings-maintenance");
+    assert!(runtime.find("database-head").is_none());
 }

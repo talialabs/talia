@@ -26,8 +26,8 @@ const FRAME_INTERVAL: Duration = Duration::from_millis(33);
 const SETTLE: Duration = Duration::from_millis(200);
 /// Upstream's limits for the menu of a `<select>`: longer lists keep the
 /// browser's own popup, longer labels are cut.
-const SELECT_OPTION_LIMIT: usize = 10_000;
-const SELECT_LABEL_LIMIT: usize = 150;
+pub(crate) const SELECT_OPTION_LIMIT: usize = 10_000;
+pub(crate) const SELECT_LABEL_LIMIT: usize = 150;
 
 /// What goes to a viewer's socket.
 #[derive(Debug)]
@@ -77,7 +77,7 @@ struct SelectMenu {
 }
 
 /// The offer as the viewer gets it, of the fields upstream's script gives.
-fn select_menu_message(id: &str, menu: &Value) -> Option<Value> {
+pub(crate) fn select_menu_message(id: &str, menu: &Value) -> Option<Value> {
     let options: Vec<Value> = menu["options"]
         .as_array()?
         .iter()
@@ -125,11 +125,11 @@ pub struct Ask {
     pub paused: bool,
 }
 
-fn number(value: &Value, fallback: f64) -> f64 {
+pub(crate) fn number(value: &Value, fallback: f64) -> f64 {
     value.as_f64().filter(|n| n.is_finite()).unwrap_or(fallback)
 }
 
-fn modifiers(message: &Value) -> u64 {
+pub(crate) fn modifiers(message: &Value) -> u64 {
     message["modifiers"]
         .as_u64()
         .filter(|m| *m < 16)
@@ -176,7 +176,7 @@ fn merged(message: &Value) -> Option<(String, Merge)> {
 
 /// Linux and headless Chromium need commands for Cmd editing shortcuts and for
 /// Ctrl copy and cut.
-fn editing_command(key: &str, modifiers: u64) -> Option<&'static str> {
+pub(crate) fn editing_command(key: &str, modifiers: u64) -> Option<&'static str> {
     let modifier = modifiers & 0b0111;
     if modifier != 2 && modifier != 4 {
         return None;
@@ -987,6 +987,6 @@ impl Viewer {
 const EDITABLE_AT_POINT: &str = include_str!("../../data/editable_at_point.js");
 /// Upstream's `guardSelectAtPoint.raw.js`, `offerSelectMenu.raw.js` and
 /// `chooseSelectOption.raw.js`.
-const GUARD_SELECT: &str = include_str!("../../data/guard_select.js");
-const OFFER_SELECT_MENU: &str = include_str!("../../data/offer_select_menu.js");
-const CHOOSE_SELECT_OPTION: &str = include_str!("../../data/choose_select_option.js");
+pub(crate) const GUARD_SELECT: &str = include_str!("../../data/guard_select.js");
+pub(crate) const OFFER_SELECT_MENU: &str = include_str!("../../data/offer_select_menu.js");
+pub(crate) const CHOOSE_SELECT_OPTION: &str = include_str!("../../data/choose_select_option.js");

@@ -106,6 +106,9 @@ pub struct Project {
     /// The user pinned it (the server says when); it is offered first.
     #[serde(default, rename = "pinnedAt", deserialize_with = "is_said")]
     pub pinned: bool,
+    /// The user put it away (the server says when): no picker offers it, its threads stay.
+    #[serde(default, rename = "archivedAt", deserialize_with = "is_said")]
+    pub archived: bool,
 }
 
 /// Whether a list that may be left out has anything in it.
@@ -159,6 +162,8 @@ pub struct Thread {
     pub creation_source: Option<String>,
     pub last_error: Option<String>,
     pub pending_runtime_request: Option<PendingRequest>,
+    /// How many items its timeline has.
+    pub item_count: u64,
     pub latest_user_message_at: Option<String>,
     /// Who handed this work to the thread, for one that another delegated.
     pub delegated_from: Value,
@@ -694,6 +699,7 @@ pub struct TurnItem {
     // Subagents, with `result` above.
     pub subagent_id: Option<String>,
     pub child_thread_id: Option<String>,
+    pub remote_child: Option<crate::thread::agent::Remote>,
     pub progress: Option<String>,
     pub provider_instance_id: Option<String>,
     pub driver: Option<String>,

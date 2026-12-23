@@ -107,7 +107,7 @@ impl State {
     }
 
     /// The same, to look at only.
-    pub(super) fn every_parked_by_id(&self) -> impl Iterator<Item = (&str, &Main)> {
+    pub(crate) fn every_parked_by_id(&self) -> impl Iterator<Item = (&str, &Main)> {
         self.parked.iter().map(|(id, main)| (id.as_str(), &**main))
     }
 
@@ -249,9 +249,12 @@ impl App {
         if let Some(main) = self.main_mut() {
             // A server put aside is not polled: its microphone would stay open, unseen.
             main.dictation_parks();
+            main.close_live_pages();
             main.stop_reading();
             // A setting that was typed is for this server, not for the next one.
             main.commit_typed();
+            // A question about a profile's data is of this server: not asked over the next one.
+            main.leave_profile_question();
             main.keep_unsent();
             main.keep_pull_talk();
             main.drop_link_forms();
@@ -277,6 +280,14 @@ impl App {
                 self.sync_forwards();
             }
             screen @ Screen::Pairing(_) => self.screen = screen,
+        }
+    }
+
+    /// An event of a server that is not shown, for a test.
+    #[doc(hidden)]
+    pub fn parked_hears(&mut self, environment_id: &str, event: Event) {
+        if let Some(main) = self.machines.parked_main(environment_id) {
+            main.heard(event);
         }
     }
 
@@ -734,6 +745,7 @@ impl App {
             // A merge that was confirmed there is not sent late either.
             main.note_time(now);
             changed |= main.hear_while_away();
+            changed |= main.hear_pictures();
         }
         changed
     }
@@ -746,6 +758,8 @@ impl Main {
         old.hear_while_away();
         old.hear_closing();
         old.hear_behind();
+        old.hear_pictures();
+        self.field.coming = std::mem::take(&mut old.field.coming);
         let untold = old.tidy_let_go("The connection was replaced.");
         // The tabs of the last time bring back what was shown. Without them a file's thread is
         // where its text can be found again.
@@ -754,6 +768,7 @@ impl Main {
             of.map(str::to_owned)
         });
         old.stop_writing();
+        old.close_live_pages();
         old.each_pane(|old| {
             // An answer in the field stays with its question; the message comes back.
             old.park();
@@ -774,6 +789,7 @@ impl Main {
             old.in_pane(pane, Self::put_queued_edits_aside);
         }
         self.take_over_files(&mut old);
+        self.take_over_app_sends(&mut old.mcp_frame);
         self.take_over_undos(&mut old);
         self.take_over_records(&mut old);
         let lost = self.take_over_dictation(&mut old);
@@ -795,6 +811,7 @@ impl Main {
         self.rewind.take_over(old.rewind);
         let talk_on_its_way = self.pull_talk.take_over(old.pull_talk);
         self.pull_edit.take_over(old.pull_edit);
+        self.pull_code.take_over(old.pull_code);
         self.workflows.take_over(old.workflows);
         self.browser_extras.take_over(old.browser_extras);
         self.usage.take_over(old.usage);

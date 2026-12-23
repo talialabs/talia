@@ -1,5 +1,6 @@
 //! The message being written: sent, taken back, stopped.
 
+use talia_native_client::side;
 use talia_native_client::thread::RunStatus;
 use talia_native_client::turns::resume;
 use talia_native_client::ways::{self, Files};
@@ -126,6 +127,13 @@ impl Main {
             return;
         }
         if self.editing_queued().is_some() {
+            // A queued message stays in its thread, so saving `/side` would send it there.
+            if side::parse(&self.draft_words()).is_some() {
+                let why = "A queued message can't move to a side chat. \
+                           Remove /side or /btw to save it.";
+                self.notify(Notice::warning("Queued message not updated").text(why));
+                return;
+            }
             self.save_queued_edit();
             return;
         }
@@ -149,7 +157,8 @@ impl Main {
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return false;
         };
-        let attached = !self.pictures().is_empty() || !self.files().is_empty();
+        let attached =
+            !self.pictures().is_empty() || !self.files().is_empty() || self.is_awaited(&thread);
         if text.is_empty() && !attached {
             return false;
         }
@@ -163,7 +172,11 @@ impl Main {
         }
         // A message waits until the server has its files.
         self.renew_files();
-        match ways::files(self.files()) {
+        let state = match ways::files(self.files()) {
+            Files::Up if self.is_awaited(&thread) => Files::Going,
+            state => state,
+        };
+        match state {
             Files::Failed(_) => return true,
             Files::Going => {
                 self.hold(&thread, queue, then);

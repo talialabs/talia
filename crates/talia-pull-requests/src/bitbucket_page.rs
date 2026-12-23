@@ -927,6 +927,9 @@ impl Listing {
         &self,
         reference: &Value,
     ) -> Option<Result<Value, ReadFailure>> {
+        if let Some(read) = self.tanstack_asked_summary(reference).await {
+            return Some(read);
+        }
         let (api, repository) = self.on_bitbucket(reference).await?;
         let number = reference["number"].as_u64().unwrap_or_default();
         let key = ref_key("summary", &repository, number);
@@ -935,7 +938,9 @@ impl Listing {
         }
         let read = self.bitbucket_summary(api, &repository, number).await;
         if let Ok(summary) = &read {
-            self.hold_about(key, About::of(&repository, number), summary.clone());
+            let about = About::of(&repository, number);
+            self.readings.note(about.clone(), summary);
+            self.hold_about(key, about, summary.clone());
         }
         Some(read)
     }

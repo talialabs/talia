@@ -1,0 +1,170 @@
+{
+ "app": "0.1.17",
+ "newer": "0.1.18",
+ "cases": [
+  {
+   "name": "nothing waits",
+   "version": "0.1.17",
+   "capabilities": {},
+   "decoded": "0.1.17",
+   "mismatch": null,
+   "button": "none",
+   "everything": {
+    "targets": [],
+    "skipped": []
+   },
+   "everythingWithNewerApp": {
+    "targets": [],
+    "skipped": [
+     {
+      "environmentId": "here",
+      "label": "Here",
+      "reason": "needs a manual update"
+     }
+    ]
+   },
+   "trackSwitch": {
+    "targets": [],
+    "skipped": [
+     {
+      "environmentId": "here",
+      "label": "Here",
+      "reason": "needs a manual update"
+     }
+    ]
+   },
+   "stage": "Alpha",
+   "channel": "stable",
+   "protocol": null,
+   "liveConfigIsUsed": true,
+   "liveConfigAfterAnotherVersion": false,
+   "failureStays": "failed",
+   "failureAfterAnotherVersion": "idle",
+   "committed": "updated",
+   "committedButStillTheSentence": "The service launcher resumed without committing the requested server version.",
+   "rolledBack": "talia 0.5.0 did not start.",
+   "phone": "0.1.18"
+  },
+  {
+   "name": "a newer one waits",
+   "version": "talia 0.4.0 (0.5.0 is ready)",
+   "capabilities": {
+    "serverSelfUpdate": "boot-service",
+    "serverSelfUpdateProgress": true,
+    "serverUpdateStaging": true
+   },
+   "decoded": "talia 0.4.0 (0.5.0 is ready)",
+   "mismatch": {
+    "server": "talia 0.4.0 (0.5.0 is ready)",
+    "client": "0.1.17"
+   },
+   "button": "update to 0.1.17",
+   "everything": {
+    "targets": [
+     {
+      "environmentId": "here",
+      "serverLabel": "Here",
+      "selfUpdate": "boot-service",
+      "desktopAppUpdate": false,
+      "targetVersion": "0.1.17"
+     }
+    ],
+    "skipped": []
+   },
+   "everythingWithNewerApp": {
+    "targets": [
+     {
+      "environmentId": "here",
+      "serverLabel": "Here",
+      "selfUpdate": "boot-service",
+      "desktopAppUpdate": false,
+      "targetVersion": "0.1.18"
+     }
+    ],
+    "skipped": []
+   },
+   "trackSwitch": {
+    "targets": [],
+    "skipped": [
+     {
+      "environmentId": "here",
+      "label": "Here",
+      "reason": "run `t3 update --channel nightly --allow-downgrade` there"
+     }
+    ]
+   },
+   "stage": "Alpha",
+   "channel": "stable",
+   "protocol": null,
+   "liveConfigIsUsed": true,
+   "liveConfigAfterAnotherVersion": false,
+   "failureStays": "failed",
+   "failureAfterAnotherVersion": "idle",
+   "committed": "updated",
+   "committedButStillTheSentence": "The service launcher resumed without committing the requested server version.",
+   "rolledBack": "talia 0.5.0 did not start.",
+   "phone": null
+  },
+  {
+   "name": "a newer nightly waits",
+   "version": "talia 0.5.0-nightly.20261222.1 (0.5.0-nightly.20261223.1 is ready)",
+   "capabilities": {
+    "serverSelfUpdate": "boot-service",
+    "serverSelfUpdateProgress": true,
+    "serverUpdateStaging": true
+   },
+   "decoded": "talia 0.5.0-nightly.20261222.1 (0.5.0-nightly.20261223.1 is ready)",
+   "mismatch": {
+    "server": "talia 0.5.0-nightly.20261222.1 (0.5.0-nightly.20261223.1 is ready)",
+    "client": "0.1.17"
+   },
+   "button": "update to 0.1.17",
+   "everything": {
+    "targets": [
+     {
+      "environmentId": "here",
+      "serverLabel": "Here",
+      "selfUpdate": "boot-service",
+      "desktopAppUpdate": false,
+      "targetVersion": "0.1.17"
+     }
+    ],
+    "skipped": []
+   },
+   "everythingWithNewerApp": {
+    "targets": [
+     {
+      "environmentId": "here",
+      "serverLabel": "Here",
+      "selfUpdate": "boot-service",
+      "desktopAppUpdate": false,
+      "targetVersion": "0.1.18"
+     }
+    ],
+    "skipped": []
+   },
+   "trackSwitch": {
+    "targets": [],
+    "skipped": [
+     {
+      "environmentId": "here",
+      "label": "Here",
+      "reason": "run `t3 update --channel nightly --allow-downgrade` there"
+     }
+    ]
+   },
+   "stage": "Alpha",
+   "channel": "stable",
+   "protocol": null,
+   "liveConfigIsUsed": true,
+   "liveConfigAfterAnotherVersion": false,
+   "failureStays": "failed",
+   "failureAfterAnotherVersion": "idle",
+   "committed": "updated",
+   "committedButStillTheSentence": "The service launcher resumed without committing the requested server version.",
+   "rolledBack": "talia 0.5.0 did not start.",
+   "phone": null
+  }
+ ],
+ "phoneWithoutSentence": "0.1.18"
+}

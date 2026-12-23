@@ -8,6 +8,7 @@ use talia_contracts::{
     OrchestrationV2CommandThreadMetadataUpdate as MetadataUpdate,
     OrchestrationV2LimitRecovery as LimitRecovery, ThreadPullRequestLink as PullRequestLink,
 };
+use talia_fold::relinked;
 use talia_model::{ClientCommand, Thread, Timestamp};
 
 use crate::helpers::{parse_time, value};
@@ -301,6 +302,11 @@ fn metadata(thread: &mut Thread, before: &Thread, command: &MetadataUpdate, now:
         }));
     } else if regenerate == Some(&false) || title.is_some() {
         thread.title_regeneration = Some(None);
+    }
+    if let Some(linked) = &command.linked_pull_request {
+        let links = relinked(before, linked.as_ref(), now);
+        thread.linked_pull_request = Some(linked.clone());
+        thread.pull_requests = Some(Some(links));
     }
     thread.updated_at = now;
 }

@@ -47,7 +47,7 @@ impl Main {
             return;
         }
         let patch = resume::patch(self.server_config().settings(), mode);
-        self.change_settings(patch);
+        self.change_settings(json!({ "patch": patch }));
     }
 
     /// What the message field offers for the open thread.

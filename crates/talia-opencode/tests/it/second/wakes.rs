@@ -34,7 +34,7 @@ impl Second {
     }
 
     /// The run that was asked for begins.
-    async fn go_on(&mut self, offer: &ContinuationRequest) {
+    pub(super) async fn go_on(&mut self, offer: &ContinuationRequest) {
         let turn = self.continuation(offer);
         self.runtime.start_turn(turn).await.unwrap();
     }

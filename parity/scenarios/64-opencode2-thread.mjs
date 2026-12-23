@@ -2,7 +2,7 @@
 // its output, a Stop, a failed turn, a compaction, an approval and a question,
 // a message and a page shown from inside a script, and the thread going on after
 // the server was restarted. Also what OpenCode was asked to do all along.
-import { eventOf, openThread, sendMessage, turnEnds, watchThread } from "./shared/flows.mjs";
+import { eventOf, openThread, sendMessage, turnIsKept, watchThread } from "./shared/flows.mjs";
 import { recordOpencode2 } from "./shared/opencode2.mjs";
 
 const card = (type) => (item) =>
@@ -26,17 +26,20 @@ export default {
   async run(t) {
     await t.connect();
     const { threadId, thread } = await openThread(t);
+    // Until a turn's checkpoint is stored, its run holds the thread: upstream queues
+    // what is sent then (Orchestrator.ts `holdRunAwaitingCapture`), so the next word
+    // waits for the checkpoint and not only for the run's end.
     const said = async (watched, words) => {
       await watched.waitFor((item) => JSON.stringify(item).includes(words), words);
       await t.settle();
     };
 
     await sendMessage(t, threadId, "first", "PARITY hello");
-    await turnEnds(thread, "completed", 1);
+    await turnIsKept(thread, "completed", 1);
     await t.settle();
 
     await sendMessage(t, threadId, "run", "PARITY RUN a command");
-    await turnEnds(thread, "completed", 2);
+    await turnIsKept(thread, "completed", 2);
     await t.settle();
 
     await sendMessage(t, threadId, "hold", "PARITY HOLD please");
@@ -51,15 +54,15 @@ export default {
       threadId,
       runId: created.event.payload.id,
     });
-    await turnEnds(thread, "interrupted", 3);
+    await turnIsKept(thread, "interrupted", 3);
     await t.settle();
 
     await sendMessage(t, threadId, "fail", "PARITY FAIL now");
-    await turnEnds(thread, "failed", 4);
+    await turnIsKept(thread, "failed", 4);
     await t.settle();
 
     await sendMessage(t, threadId, "compact", "/compact");
-    await turnEnds(thread, "completed", 5);
+    await turnIsKept(thread, "completed", 5);
     await t.settle();
 
     // A mode that asks: a command is approved and a question is answered.
@@ -82,16 +85,16 @@ export default {
     };
     await sendMessage(t, threadId, "approve", "PARITY RUN another command");
     await respond("approval_request", "accept", () => ({ decision: "accept" }));
-    await turnEnds(thread, "completed", 6);
+    await turnIsKept(thread, "completed", 6);
     await t.settle();
     await sendMessage(t, threadId, "question", "PARITY ASK me");
     await respond("user_input_request", "answer", ({ questions: [first] }) => ({
       answers: { [first.id]: first.options[0].label },
     }));
-    await turnEnds(thread, "completed", 7);
+    await turnIsKept(thread, "completed", 7);
     await t.settle();
     await sendMessage(t, threadId, "script", "PARITY SCRIPT");
-    await turnEnds(thread, "completed", 8);
+    await turnIsKept(thread, "completed", 8);
     await t.settle();
     await thread.close();
 
@@ -99,7 +102,7 @@ export default {
     await t.connect("reconnect");
     const again = await watchThread(t, threadId, "thread after restart");
     await sendMessage(t, threadId, "after", "PARITY hello after");
-    await turnEnds(again, "completed", 9);
+    await turnIsKept(again, "completed", 9);
     await t.settle();
     await again.close();
     recordOpencode2(t);

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use talia_prims::SystemClock;
-use talia_service::{Answer, Around, Command, Interrupted, Terminal};
+use talia_service::{Answer, Around, Command, Interrupted, SelfUpdateFeature, Terminal};
 use tokio::signal::unix::{SignalKind, signal};
 
 use crate::{access, version};
@@ -68,28 +68,14 @@ fn interrupted() -> Interrupted {
     }))
 }
 
-/// `program` is this one's file, links resolved.
-pub fn run(command: Command, program: Option<PathBuf>) -> ExitCode {
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build();
-    let (runtime, home) = match (runtime, std::env::home_dir()) {
-        (Ok(runtime), Some(home)) if home.is_absolute() => (runtime, home),
-        (Err(error), _) => {
-            eprintln!("Could not start: {error}");
-            return ExitCode::from(1);
-        }
-        _ => {
-            eprintln!("There is no home directory to install a service in.");
-            return ExitCode::from(1);
-        }
-    };
+/// What this process sees of the machine. `program` is its file, links resolved.
+fn around(home: PathBuf, program: Option<PathBuf>) -> Around {
     let folder = |name: &str| {
         let folder = std::env::var_os(name).map(PathBuf::from);
         folder.filter(|folder| folder.is_absolute())
     };
     let uid = rustix::process::getuid().as_raw();
-    let around = Around {
+    Around {
         launchd: cfg!(target_os = "macos"),
         clock: Arc::new(SystemClock::new()),
         since_boot: || {
@@ -130,8 +116,43 @@ pub fn run(command: Command, program: Option<PathBuf>) -> ExitCode {
         },
         terminal: terminal(),
         interrupted,
+        patience: talia_service::NEW_VERSION_PATIENCE,
         stand_in: None,
+    }
+}
+
+/// The server's part of updating itself. `serves`: it runs as the service, and
+/// under nobody else.
+pub fn self_update(serves: bool) -> SelfUpdateFeature {
+    let program = std::env::current_exe().and_then(|program| program.canonicalize());
+    let home = std::env::home_dir().filter(|home| home.is_absolute());
+    let serves = serves && home.is_some();
+    let around = Around {
+        // Nobody is at a terminal: it goes to the log.
+        progress: |what| tracing::info!("{what}"),
+        ask: |_, _| Answer::Left,
+        write: |_| {},
+        terminal: None,
+        ..around(home.unwrap_or_default(), program.ok())
     };
+    SelfUpdateFeature::new(Arc::new(around), talia_web::SERVER_VERSION, serves)
+}
+
+/// `program` is this one's file, links resolved.
+pub fn run(command: Command, program: Option<PathBuf>) -> ExitCode {
+    let runtime = talia_prims::stack::runtime(tokio::runtime::Builder::new_current_thread());
+    let (runtime, home) = match (runtime, std::env::home_dir()) {
+        (Ok(runtime), Some(home)) if home.is_absolute() => (runtime, home),
+        (Err(error), _) => {
+            eprintln!("Could not start: {error}");
+            return ExitCode::from(1);
+        }
+        _ => {
+            eprintln!("There is no home directory to install a service in.");
+            return ExitCode::from(1);
+        }
+    };
+    let around = around(home, program);
     match runtime.block_on(talia_service::run(command, &around)) {
         Ok(said) => {
             print!("{said}");

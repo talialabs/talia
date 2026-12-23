@@ -8,6 +8,7 @@ mod group_drag;
 mod group_icon;
 mod groups;
 mod keys;
+mod mcp_frame;
 mod merged;
 mod order;
 mod returns;
@@ -15,6 +16,7 @@ mod spread;
 mod ssh;
 mod thread_groups;
 mod tls;
+mod updater;
 
 use std::cell::Cell;
 use std::sync::atomic::{AtomicU32, Ordering};

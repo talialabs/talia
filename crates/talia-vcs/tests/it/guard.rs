@@ -326,7 +326,6 @@ async fn a_worktree_goes_after_its_branch_was_squashed_and_pruned() -> Result<()
     Ok(())
 }
 
-#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn a_worktree_in_which_a_program_runs_is_not_removed() -> Result<()> {
     let server = with_worktree().await?;
@@ -351,7 +350,6 @@ async fn a_worktree_in_which_a_program_runs_is_not_removed() -> Result<()> {
 }
 
 /// A stopped agent takes its time to end. A thread that came meanwhile counts.
-#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn a_thread_that_comes_while_a_program_ends_keeps_it() -> Result<()> {
     let server = with_worktree().await?;

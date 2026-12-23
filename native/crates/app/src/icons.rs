@@ -45,6 +45,11 @@ icons! {
     FILE_ADDED r#"<path d="M9.5 2H4.75A1.25 1.25 0 0 0 3.5 3.25v9.5A1.25 1.25 0 0 0 4.75 14h6.5a1.25 1.25 0 0 0 1.25-1.25V5zM8 6.5v4M6 8.5h4"/>"#
     FILE_CHANGED r#"<path d="M9.5 2H4.75A1.25 1.25 0 0 0 3.5 3.25v9.5A1.25 1.25 0 0 0 4.75 14h6.5a1.25 1.25 0 0 0 1.25-1.25V5zM8 5.75v3.5M6.25 7.5h3.5M6.25 11.25h3.5"/>"#
     FILE_REMOVED r#"<path d="M9.5 2H4.75A1.25 1.25 0 0 0 3.5 3.25v9.5A1.25 1.25 0 0 0 4.75 14h6.5a1.25 1.25 0 0 0 1.25-1.25V5zM6 8.5h4"/>"#
+    APP_WINDOW r#"<rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M2 6h12M4.75 3v3M7.5 3v3"/>"#
+    ROWS r#"<rect x="2.5" y="2.5" width="11" height="11" rx="1.75"/><path d="M2.5 8h11"/>"#
+    LAYOUT r#"<rect x="2" y="2" width="4.67" height="6" rx=".67"/><rect x="9.33" y="2" width="4.67" height="3.33" rx=".67"/><rect x="9.33" y="8" width="4.67" height="6" rx=".67"/><rect x="2" y="10.67" width="4.67" height="3.33" rx=".67"/>"#
+    MOVE_ACROSS r#"<path d="M4.25 5.5L1.75 8l2.5 2.5M11.75 5.5L14.25 8l-2.500 2.5M1.75 8h12.5"/>"#
+    MOVE_UP_DOWN r#"<path d="M5.5 4.25L8 1.75l2.5 2.5M5.5 11.75L8 14.25l2.5-2.500M8 1.75v12.5"/>"#
     COLUMNS r#"<rect x="2.5" y="2.5" width="11" height="11" rx="1.75"/><path d="M8 2.5v11"/>"#
     DOTS r#"<path d="M3.5 8h.01M8 8h.01M12.5 8h.01" stroke-width="2"/>"#
     MINIMIZE r#"<path d="M9.33 6.67L14 2M13.33 6.67h-4v-4M2 14l4.67-4.67M2.67 9.33h4v4"/>"#
@@ -191,6 +196,8 @@ icons! {
     TEXT_SIZE r#"<path d="M3.25 4.5V3h9.5v1.5M8 3v10M5.75 13h4.5"/>"#
     MOON r#"<path d="M13.5 9.25A5.75 5.75 0 0 1 6.75 2.5a5.75 5.75 0 1 0 6.75 6.75z"/>"#
     PIN_OFF r#"<path d="M6 2.5h4l-.5 4 2 2.25v1.25H9.75M5.9 6.9L4.5 8.75V10H8v3.5M2.5 2.5l11 11"/>"#
+    PANEL_RIGHT r#"<rect x="2" y="2.5" width="12" height="11" rx="1.75"/><path d="M10 2.5v11"/>"#
+    PIP r#"<path d="M14 6.5V3.75a1.25 1.25 0 0 0-1.25-1.25h-9.5A1.25 1.25 0 0 0 2 3.75v7a1.25 1.25 0 0 0 1.25 1.25H6"/><rect x="8" y="9" width="6" height="4.5" rx="1.25"/>"#
     MAIL_OPEN r#"<path d="M2 6l6-3.75L14 6v6.5a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1zM2 6.5l6 3.75L14 6.5"/>"#
 }
 

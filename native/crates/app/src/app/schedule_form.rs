@@ -154,7 +154,7 @@ impl Main {
         let projects = &self.view.shell.projects;
         let current = self.thread_row().map(|row| row.project_id.clone());
         let current = current.filter(|id| projects.iter().any(|one| one.id == *id));
-        let first = projects.first().map(|one| one.id.clone());
+        let first = self.pickable_projects().first().map(|one| one.id.clone());
         let project = current.or(first).unwrap_or_default();
         let (form, typed) = Form::new(&project, self.task_model(&project));
         self.open_task_editor(form, typed);

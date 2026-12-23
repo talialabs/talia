@@ -93,6 +93,8 @@ pub struct Pane {
     /// What that tab asks of the person, and the menus of its panel.
     pub extras: browser_extras::State,
     pub device: devices::Shown,
+    /// What it last saw of its thread, for the panels that open by themselves.
+    pub(super) panels_watch: Option<talia_native_client::proactive::Watch>,
 }
 
 impl Pane {
@@ -160,6 +162,7 @@ impl Pane {
             page: browser::Shown::default(),
             extras: browser_extras::State::default(),
             device: devices::Shown::default(),
+            panels_watch: None,
         }
     }
 }
@@ -707,6 +710,15 @@ impl Main {
         }
     }
 
+    /// Shows the thread of the tab with the keyboard, and in the pane that is worked for, which is
+    /// another one, the thread that is its tab now.
+    pub(super) fn follow_front(&mut self) {
+        self.at_pane(self.panes.front, |main| {
+            main.follow_tab();
+            main.follow_tabs_behind();
+        });
+    }
+
     /// Shows in the other panes the thread of their tab.
     fn follow_tabs_behind(&mut self) {
         let here = self.id;
@@ -785,6 +797,7 @@ impl Main {
         self.watch_device(None);
         self.follow_suggestion();
         self.sync_device_tools();
+        self.sync_device_fold();
     }
 
     /// What the server has sent of the pane's thread.

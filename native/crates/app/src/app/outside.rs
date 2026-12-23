@@ -14,7 +14,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use rune::{TextEdit, Tx, WakeKey};
+use rune::{AppHandle, TextEdit, Tx, WakeKey};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::outside::control::{self, Answer, Code};
 use talia_native_client::outside::link::{NewThread, Prompt, choice, host_of};
@@ -23,10 +23,12 @@ use talia_native_client::outside::socket::{self, Claim, Primary};
 use talia_native_client::outside::{self, Arguments, Link, Request, Target, ThreadLink};
 use talia_native_client::starts;
 use talia_native_client::time::Millis;
+use talia_native_client::updater::swap;
 use talia_native_client::{Call, Machine, Refusal, Store};
 
 use super::notices::Notice;
 use super::right::Surface;
+use super::updater::{self, Installed};
 use super::{App, Main, Phase, Screen};
 
 const WAKE: WakeKey = WakeKey::new(69);
@@ -755,6 +757,7 @@ impl Main {
         self.close_settings();
         self.close_page();
         if let Some(project) = self.project_at(path) {
+            self.bring_project_back(&project);
             self.new_thread_for(&project, asker);
             return;
         }
@@ -928,6 +931,7 @@ impl Main {
                             // The whole draft goes, as upstream discards it: no picture or
                             // file of it is sent with a link's words.
                             main.cancel_held(&thread);
+                            main.forget_coming(&thread);
                             main.field.take(&thread);
                             main.take_files(&thread);
                             main.fill_field(&linked);
@@ -1152,25 +1156,42 @@ fn opened(app: &mut App, request: Request, tx: &mut Tx) {
 }
 
 /// How this process goes on: as the app, unless one runs already and took what it was given.
+#[derive(Debug)]
 pub struct Start {
     request: Request,
     #[cfg(unix)]
     primary: Option<Primary>,
 }
 
-/// Before anything of a window is made.
+/// What a start of the app is to do.
+#[derive(Debug)]
+pub enum Claimed {
+    /// It is the app that runs.
+    Runs(Start),
+    /// Another app runs, and was handed what this start was given, or could not be, which is printed.
+    Ends(ExitCode),
+    /// No app runs, and an update is about to decide which version is to: that one starts then.
+    Waits,
+}
+
+/// Before anything of a window is made. `installed`: where the app lies, when a release has it so.
 ///
 /// # Errors
-/// With the code to end with: another app runs, and was handed what this start was given (or could
-/// not be, which is printed).
-pub fn claim() -> Result<Start, ExitCode> {
+/// With the code to end with: another app runs, or an update has put another version in the place of
+/// this one, which could not be started.
+pub fn claim(installed: Option<&Installed>) -> Result<Start, ExitCode> {
     let folder = std::env::current_dir().ok();
     let tooling: Vec<&str> = { rune::tooling::flags().iter() }
         .flat_map(|flag| [Some(flag.name), flag.short])
         .flatten()
         .collect();
-    let given = std::env::args_os().skip(1);
-    let mut request = match outside::arguments(given, folder.as_deref(), &tooling) {
+    let mut given: Vec<_> = std::env::args_os().skip(1).collect();
+    let by_update = given.first().is_some_and(|first| first == swap::STARTED);
+    if by_update {
+        given.remove(0);
+    }
+    let parsed = outside::arguments(given.clone(), folder.as_deref(), &tooling);
+    let mut request = match parsed {
         Arguments::Ask(request) => request,
         // Pictures and scripts run by themselves.
         Arguments::Alone => return Ok(Start::alone(Request::default())),
@@ -1182,36 +1203,63 @@ pub fn claim() -> Result<Start, ExitCode> {
     request.activation = std::env::var("XDG_ACTIVATION_TOKEN")
         .or_else(|_| std::env::var("DESKTOP_STARTUP_ID"))
         .ok();
-    claim_in(&Store::in_home(&crate::home()), request)
+    let store = Store::in_home(&crate::home());
+    match (claim_in(&store, request, installed, by_update), installed) {
+        (Claimed::Runs(start), _) => Ok(start),
+        (Claimed::Waits, Some(installed)) => Err(updater::after_the_update(installed, given)),
+        (Claimed::Ends(code), _) => Err(code),
+        (Claimed::Waits, None) => Err(ExitCode::FAILURE),
+    }
 }
 
+/// The same for the app that keeps its things in `store`. `by_update`: the watcher of an update
+/// started this process, and waits for it.
 #[cfg(unix)]
-fn claim_in(store: &Store, request: Request) -> Result<Start, ExitCode> {
-    match socket::claim(store, &request) {
+#[must_use]
+pub fn claim_in(
+    store: &Store,
+    request: Request,
+    installed: Option<&Installed>,
+    by_update: bool,
+) -> Claimed {
+    let claim = socket::claim(store, &request);
+    if let (true, Ok(Claim::Handed(_)), Some(one)) = (by_update, &claim, installed) {
+        // Another app runs, from another place. That says nothing about this version.
+        swap::leaves(&one.app, &one.this);
+        return Claimed::Ends(ExitCode::SUCCESS);
+    }
+    // Asked once no app runs: a watcher that is there now was there when the app quit. What was
+    // claimed is let go of again, for the one that the watcher starts.
+    let runs = !matches!(claim, Ok(Claim::Handed(_)));
+    if runs && !by_update && installed.is_some_and(|one| swap::is_watched(&one.app)) {
+        return Claimed::Waits;
+    }
+    match claim {
         Ok(Claim::Run(primary)) => {
             if let Some(error) = primary.trouble() {
                 eprintln!("talia: a second start cannot reach this one: {error}");
             }
-            Ok(Start {
+            Claimed::Runs(Start {
                 request,
                 primary: Some(primary),
             })
         }
-        Ok(Claim::Handed(Ok(()))) => Err(ExitCode::SUCCESS),
+        Ok(Claim::Handed(Ok(()))) => Claimed::Ends(ExitCode::SUCCESS),
         Ok(Claim::Handed(Err(why))) => {
             eprintln!("talia: {why}");
-            Err(ExitCode::FAILURE)
+            Claimed::Ends(ExitCode::FAILURE)
         }
         Err(error) => {
             eprintln!("talia: a second start will not find this one: {error}");
-            Ok(Start::alone(request))
+            Claimed::Runs(Start::alone(request))
         }
     }
 }
 
 #[cfg(not(unix))]
-fn claim_in(_: &Store, request: Request) -> Result<Start, ExitCode> {
-    Ok(Start::alone(request))
+#[must_use]
+pub fn claim_in(_: &Store, request: Request, _: Option<&Installed>, _: bool) -> Claimed {
+    Claimed::Runs(Start::alone(request))
 }
 
 /// `talia app` asks on a socket of its own, which it works out from where the server of this
@@ -1254,9 +1302,30 @@ impl Start {
         }
     }
 
-    /// Runs the app until it is quit.
-    pub fn run(self) {
+    /// Runs the app until it is quit. `installed`: where it lies, when a release has it so.
+    pub fn run(self, installed: Option<Installed>) {
+        self.run_with(installed, |_| ());
+    }
+
+    /// The same; `first` may change the app before anything of it begins, and stays in touch.
+    pub fn run_with(self, installed: Option<Installed>, first: impl FnOnce(AppHandle<App>)) {
+        // Pictures and scripts are no start of the app, and only one that runs alone looks after
+        // its own files.
+        #[cfg(unix)]
+        let installed = installed.filter(|_| self.primary.is_some());
+        let proving = installed.as_ref().is_some_and(updater::starts);
         let host = crate::host();
+        first(host.handle());
+        if updater::turned_off() {
+            host.handle().update(|app, _| app.turn_updates_off());
+        }
+        if let Some(installed) = installed {
+            if proving {
+                updater::prove(installed.clone(), host.handle());
+            }
+            let handle = host.handle();
+            handle.update(move |app, _| app.is_installed(installed, proving));
+        }
         // Elsewhere the system passes links and files as arguments; with these the host would
         // read the arguments itself.
         #[cfg(target_os = "macos")]

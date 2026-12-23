@@ -92,9 +92,9 @@ pub fn tokens(value: u64) -> String {
     };
     let rounded = |unit: u64| value.saturating_add(unit / 2) / unit;
     match value {
-        ..1_000 => value.to_string(),
-        ..10_000 => format!("{}k", tenths(rounded(100))),
-        ..999_500 => format!("{}k", rounded(1_000)),
+        0..1_000 => value.to_string(),
+        1_000..10_000 => format!("{}k", tenths(rounded(100))),
+        10_000..999_500 => format!("{}k", rounded(1_000)),
         _ => format!("{}m", tenths(rounded(100_000))),
     }
 }
@@ -225,13 +225,10 @@ fn usage(source: &Source<'_>) -> Option<Usage> {
     // How long the cache lasts is what the newest turn says, whatever the size is taken from.
     let ttl = live.and_then(|live| live.ttl);
     let active = agent.map(|agent| agent.id.as_str());
-    let compaction = { source.compaction.iter() }
-        .filter(|one| {
-            one.agent
-                .as_deref()
-                .is_none_or(|id| active.is_none_or(|active| id == active))
-        })
-        .next_back();
+    let compaction = { source.compaction.iter() }.rfind(|one| {
+        let agent = one.agent.as_deref();
+        agent.is_none_or(|id| active.is_none_or(|active| id == active))
+    });
     match compaction {
         Some(one) if said.is_none_or(|said| one.at > said.since) => Some(Usage {
             used: one.after?,

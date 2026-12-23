@@ -64,6 +64,17 @@ impl Events {
             .map(|it| (it.native_thread.clone(), it.native.clone()))
     }
 
+    /// The model a running turn is on: its own, unless Codex rerouted it.
+    pub fn running_model(&self, turn: &ProviderTurnId) -> String {
+        let latest = self.latest(turn);
+        let turn = self.turns.values().find(|it| it.id == latest);
+        let rerouted = turn.and_then(|it| self.rerouted_turns.get(&it.native));
+        rerouted
+            .cloned()
+            .or_else(|| turn.map(|it| it.input.model_selection.model.to_string()))
+            .unwrap_or_default()
+    }
+
     /// A steer goes out.
     pub fn steer_sent(&mut self, turn: &str, client_id: &str, steer: PendingSteer) -> Step {
         let mut step = Step::default();

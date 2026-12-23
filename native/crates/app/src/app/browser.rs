@@ -14,6 +14,8 @@ use talia_native_client::browser::{
     self, Act, Button, Control, Controller, Input, LocalServer, Mouse, Paint, Said, Seen,
     SelectMenu, Tab, Tabs, Watch, modifiers,
 };
+use talia_native_client::browser_record::Tap;
+use talia_native_client::browser_settings;
 use talia_native_client::client::Action;
 use talia_native_client::time::Millis;
 use talia_native_client::{News, Refusal};
@@ -86,11 +88,18 @@ pub struct Live {
     keys: Vec<(String, String, u32)>,
 }
 
+impl Live {
+    /// The socket's number.
+    pub(super) fn number(&self) -> u64 {
+        self.number
+    }
+}
+
 #[derive(Default)]
 pub struct State {
     /// The events of all threads' tabs are followed.
     following: bool,
-    threads: HashMap<String, Tabs>,
+    pub(super) threads: HashMap<String, Tabs>,
     /// Whose list was asked for.
     asked: HashSet<String>,
     /// The tabs that have had their place in the panel, with the last request to be shown.
@@ -104,7 +113,8 @@ pub struct State {
     servers_stream: Option<u64>,
     watches: u64,
     /// What the page copied, for the clipboard.
-    copied: Option<String>,
+    pub(super) copied: Option<String>,
+    pub(super) records: super::browser_record::State,
 }
 
 /// The page in a pane.
@@ -122,12 +132,22 @@ pub struct Shown {
     due: Option<Millis>,
     /// When the page was last laid out.
     clock: Millis,
+    /// The chat the floating browser is over.
+    pub float: super::browser_float::Spot,
     /// The HTML file that the panel's file tab draws.
     pub(super) preview: Option<super::file_tools::Preview>,
 }
 
+/// The same, with every picture also going to the tab's recording.
+fn recorded(paint: Paint, tap: Tap) -> Paint {
+    Arc::new(move |jpeg: &[u8]| {
+        tap.seen(jpeg);
+        paint(jpeg)
+    })
+}
+
 /// Reads a picture of the page and hands it to the image that shows it.
-fn painter(into: Pixels) -> Paint {
+pub(super) fn painter(into: Pixels) -> Paint {
     Arc::new(move |jpeg: &[u8]| {
         let decoded = super::conversation::decode(jpeg, DECODE, DECODE)?;
         let (width, height) = decoded.size;
@@ -144,67 +164,6 @@ fn painter(into: Pixels) -> Paint {
 fn whole(width: f32, height: f32) -> (u32, u32) {
     let side = |side: f32, most: f32| side.round().clamp(1.0, most) as u32;
     (side(width, MOST.0), side(height, MOST.1))
-}
-
-/// `encodeURIComponent`.
-fn component(text: &str) -> String {
-    let mut out = String::new();
-    for byte in text.bytes() {
-        if byte.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&byte) {
-            out.push(char::from(byte));
-        } else {
-            out.push_str(&format!("%{byte:02X}"));
-        }
-    }
-    out
-}
-
-/// What the address bar opens for what was typed (`resolveAddressBarInput`, with the web app's
-/// default search engine): the address, which the server completes, or a search. `None` for a
-/// scheme that no browser tab opens.
-#[must_use]
-pub fn address_for(typed: &str) -> Option<String> {
-    let typed = typed.trim();
-    let lower = typed.to_ascii_lowercase();
-    if lower.starts_with("http:") || lower.starts_with("https:") || lower.contains("://") {
-        let web = lower.starts_with("http:") || lower.starts_with("https:");
-        return web.then(|| typed.to_owned());
-    }
-    const OTHERS: [&str; 12] = [
-        "about:",
-        "blob:",
-        "chrome:",
-        "data:",
-        "file:",
-        "ftp:",
-        "javascript:",
-        "mailto:",
-        "sms:",
-        "ssh:",
-        "tel:",
-        "view-source:",
-    ];
-    if OTHERS.iter().any(|scheme| lower.starts_with(scheme)) {
-        return None;
-    }
-    let authority = typed.split(['/', '?', '#']).next().unwrap_or_default();
-    let (host, port) = match authority.rsplit_once(':') {
-        Some((host, port)) if port.parse::<u16>().is_ok() => (host, true),
-        _ => (authority, false),
-    };
-    let local = host == "localhost" || host.ends_with(".localhost") || host.starts_with('[');
-    let dotted = host.contains('.') && !host.starts_with('.');
-    let spaced = typed.contains(char::is_whitespace);
-    let address = if spaced {
-        local && typed.len() > authority.len()
-    } else {
-        local || port || dotted
-    };
-    Some(if address {
-        typed.to_owned()
-    } else {
-        format!("https://duckduckgo.com/?q={}", component(typed))
-    })
 }
 
 impl Main {
@@ -229,6 +188,13 @@ impl Main {
     pub(super) fn browser_url(&self, thread: &str, tab: &str) -> String {
         let tab = { self.browser.threads.get(thread) }.and_then(|tabs| tabs.get(tab));
         tab.map(|tab| tab.url.clone()).unwrap_or_default()
+    }
+
+    /// The id of the profile a tab is in.
+    pub(super) fn browser_profile_of(&self, thread: &str, tab: &str) -> Option<String> {
+        let shown = &self.browser.threads.get(thread)?.get(tab)?.shown;
+        let built_in = shown.profile.map(str::to_lowercase);
+        shown.made_profile.clone().or(built_in)
     }
 
     /// The tab has no address yet.
@@ -276,11 +242,13 @@ impl Main {
             });
         }
         self.every_pane(|main| {
+            main.settle_float();
             main.list_browser_tabs();
             main.sync_file_page();
             main.watch_shown_tab();
         });
         self.close_loose_file_pages();
+        self.settle_recordings();
         self.every_pane(Self::show_address);
         self.every_pane(Self::sync_browser_extras);
     }
@@ -365,14 +333,16 @@ impl Main {
                 continue;
             }
             let before = self.browser.seen.insert(tab.id.clone(), tab.reveal.clone());
+            let had = (self.surfaces_of(thread).iter())
+                .any(|one| matches!(one, Surface::Browser(id) if *id == tab.id));
             add.push(tab.id.clone());
             // Ours are shown by the answer that opened them.
             if self.browser.opening > 0 {
                 continue;
             }
             let asked = tab.reveal.is_some() && before.as_ref() != Some(&tab.reveal);
-            if asked && tab.forced {
-                shown = Some(tab.id.clone());
+            if before.is_none() && listed || asked {
+                shown = Some((tab.id.clone(), tab.forced, had));
             }
         }
         let is_gone = |surface: &Surface| match surface {
@@ -387,10 +357,17 @@ impl Main {
         for id in gone {
             self.drop_surface(thread, &id);
         }
-        let here = |main: &Self| main.thread_id() == Some(thread);
-        if let Some(tab) = shown.filter(|_| self.of_all_panes(here).contains(&true)) {
-            self.reveal_tab_of(thread, &Surface::Browser(tab));
+        if let Some((tab, forced, had)) = shown {
+            self.reveal_browser(thread, tab, forced, had);
         }
+    }
+
+    /// The thread's tabs have been listed.
+    pub(super) fn browser_listed(&self, thread: &str) -> bool {
+        self.browser
+            .threads
+            .get(thread)
+            .is_some_and(|tabs| tabs.listed)
     }
 
     /// A tab the panel does not list was opened: it is there, whether or not its event has come.
@@ -408,9 +385,25 @@ impl Main {
         self.new_browser_tab_in(thread, url, said);
     }
 
-    /// A page that was closed opens again, as a new tab.
-    pub(super) fn reopen_browser_tab(&mut self, thread: String, url: Option<String>) {
-        self.new_browser_tab_in(thread, url, |refusal| Notice::error(refused(refusal)));
+    /// [`Main::new_browser_tab`] in a chosen profile.
+    pub fn new_browser_tab_in_profile(&mut self, profile: &str) {
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        let said = |refusal: &Refusal| Notice::error(refused(refusal));
+        self.new_browser_tab_with(thread, None, Some(profile), said);
+    }
+
+    /// A page that was closed opens again, as a new tab in the profile it had: never with other
+    /// sign-ins. None is kept of tabs closed by an earlier version.
+    pub(super) fn reopen_browser_tab(
+        &mut self,
+        thread: String,
+        url: Option<String>,
+        profile: Option<&str>,
+    ) {
+        let said = |refusal: &Refusal| Notice::error(refused(refusal));
+        self.new_browser_tab_with(thread, url, profile, said);
     }
 
     /// [`Main::new_browser_tab`] for a thread that need not be the open one, saying `failed` where
@@ -421,9 +414,24 @@ impl Main {
         url: Option<String>,
         failed: fn(&Refusal) -> Notice,
     ) {
+        self.new_browser_tab_with(thread, url, None, failed);
+    }
+
+    /// The same, in a profile that need not be the default one.
+    fn new_browser_tab_with(
+        &mut self,
+        thread: String,
+        url: Option<String>,
+        profile: Option<&str>,
+        failed: fn(&Refusal) -> Notice,
+    ) {
         self.browser.opening += 1;
         let launcher = self.right.launcher.clone();
-        let call = browser::open(&thread, url.as_deref());
+        let mut call = browser::open(&thread, url.as_deref());
+        browser_settings::open_with(&mut call, self.device());
+        if let Some(profile) = profile {
+            call.payload["profileId"] = profile.into();
+        }
         self.call(call, move |main, answer| {
             main.browser.opening = main.browser.opening.saturating_sub(1);
             match answer {
@@ -476,7 +484,7 @@ impl Main {
 
     /// Opens the socket of the tab that is shown, and closes the one before.
     pub(super) fn watch_shown_tab(&mut self) {
-        let wanted = self.shown_browser_tab().and_then(|tab| {
+        let wanted = self.watched_tab().and_then(|tab| {
             let thread = self.thread_id()?;
             self.browser.threads.get(thread)?.get(tab)?;
             Some((thread.to_owned(), tab.to_owned()))
@@ -487,9 +495,10 @@ impl Main {
             return;
         }
         if let Some(live) = self.page.live.take() {
-            self.act(Action::Unwatch {
-                number: live.number,
-            });
+            let number = live.number;
+            if !self.browser.records.keeps(&live.thread, &live.tab, number) {
+                self.act(Action::Unwatch { number });
+            }
         }
         let (Some((thread, tab)), Some(area)) = (wanted, self.page.area) else {
             return;
@@ -503,7 +512,10 @@ impl Main {
         let most = whole(area.width * area.scale, area.height * area.scale);
         let watch = Watch {
             path: browser::path(&thread, &tab, most),
-            paint: painter(picture.clone()),
+            paint: recorded(
+                painter(picture.clone()),
+                self.browser.records.tap(&thread, &tab),
+            ),
         };
         self.page.live = Some(Live {
             thread,
@@ -542,9 +554,7 @@ impl Main {
     fn follow_local_servers(&mut self) {
         let supported = self.browser_supported();
         let wanted = self.of_all_panes(|main| {
-            let tab = main
-                .shown_browser_tab()
-                .and_then(|tab| main.browser_tab(tab));
+            let tab = main.watched_tab().and_then(|tab| main.browser_tab(tab));
             let blank = tab.is_some_and(|tab| tab.url.is_empty());
             (supported && blank) || main.action_port().is_some() || main.wants_servers()
         });
@@ -602,7 +612,8 @@ impl Main {
         if typed.trim().is_empty() {
             return;
         }
-        match address_for(&typed) {
+        let template = browser_settings::search_template(self.device());
+        match browser_settings::address_for(&typed, &template) {
             Some(url) => self.browse_to(url),
             None => {
                 self.notify(Notice::warning(INVALID));
@@ -612,7 +623,7 @@ impl Main {
 
     /// Goes to an address in the tab that is shown.
     pub fn browse_to(&mut self, url: String) {
-        let Some(tab) = self.shown_browser_tab().map(str::to_owned) else {
+        let Some(tab) = self.watched_tab().map(str::to_owned) else {
             self.new_browser_tab(Some(url));
             return;
         };
@@ -687,9 +698,11 @@ impl Main {
         if !operates {
             return;
         }
+        // The floating player shows the page as it is, and does not size it.
+        let sizes = yours && self.shown_browser_tab().is_some();
         self.tell_browser(&Input::FrameCap(most.0, most.1));
         // The page takes its size from whoever moves it.
-        if yours {
+        if sizes {
             self.tell_browser(&Input::Resize(room.0, room.1));
         }
         if let Some(live) = &mut self.page.live {
@@ -814,7 +827,12 @@ impl Main {
                 if self.thread_id() == Some(thread.as_str())
                     && known.is_some_and(|tabs| tabs.get(&tab).is_some())
                 {
-                    self.open_surface(Surface::Browser(tab));
+                    // A page opened from the player floats in its place.
+                    if self.floating_tab().is_some() {
+                        self.float_browser(&tab);
+                    } else {
+                        self.open_surface(Surface::Browser(tab));
+                    }
                 }
             }
             Said::Clipboard(text) => self.browser.copied = Some(text),
@@ -958,59 +976,18 @@ impl Main {
 
     /// A key went down or up on the page.
     pub fn browser_key(&mut self, down: bool, event: &KeyEvent) -> Pressed {
-        let mods = event.mods;
-        let shortcut = mods.cmd && !mods.shift;
-        let sent = match &event.key {
-            Key::Command(c) => {
-                let c = c.to_ascii_lowercase();
-                match c {
-                    // The app's own.
-                    'w' | 'n' | 'j' if shortcut => return Pressed::No,
-                    'b' if mods.alt => return Pressed::No,
-                    'v' if shortcut => return if down { Pressed::Paste } else { Pressed::Done },
-                    _ => typed(&c.to_string(), false),
-                }
-            }
-            Key::Escape if mods.shift => {
-                return if down { Pressed::Leave } else { Pressed::Done };
-            }
-            Key::Text(text) => typed(text, !mods.cmd),
-            Key::Enter => named("Enter", 13, Some("\r")),
-            Key::Backspace => named("Backspace", 8, None),
-            Key::Delete => named("Delete", 46, None),
-            Key::Tab => named("Tab", 9, None),
-            Key::Escape => named("Escape", 27, None),
-            Key::Left => named("ArrowLeft", 37, None),
-            Key::Up => named("ArrowUp", 38, None),
-            Key::Right => named("ArrowRight", 39, None),
-            Key::Down => named("ArrowDown", 40, None),
-            Key::Home => named("Home", 36, None),
-            Key::End => named("End", 35, None),
-            Key::PageUp => named("PageUp", 33, None),
-            Key::PageDown => named("PageDown", 34, None),
-            _ => return Pressed::No,
+        let (input, (key, code, key_code)) = match page_key(down, event) {
+            Ok(sent) => sent,
+            Err(pressed) => return pressed,
         };
-        let Typed {
-            key,
-            code,
-            key_code,
-            text,
-        } = sent;
         if let Some(live) = &mut self.page.live {
             live.keys
                 .retain(|(name, at, _)| *name != key || *at != code);
             if down {
-                live.keys.push((key.clone(), code.clone(), key_code));
+                live.keys.push((key, code, key_code));
             }
         }
-        self.tell_browser(&Input::Key {
-            down,
-            key,
-            code,
-            key_code,
-            text: text.filter(|_| down),
-            modifiers: modifiers(mods.alt, mods.ctrl, mods.logo, mods.shift),
-        });
+        self.tell_browser(&input);
         Pressed::Done
     }
 
@@ -1033,6 +1010,61 @@ impl Main {
         };
         self.tell_browser(&Input::Select { id: menu.id, index });
     }
+}
+
+/// What a key pressed on a page shown here sends to it, with the key's name, code and number. `Err`
+/// for one that stays in the app.
+pub(super) fn page_key(
+    down: bool,
+    event: &KeyEvent,
+) -> Result<(Input, (String, String, u32)), Pressed> {
+    let mods = event.mods;
+    let shortcut = mods.cmd && !mods.shift;
+    let sent = match &event.key {
+        Key::Command(c) => {
+            let c = c.to_ascii_lowercase();
+            match c {
+                // The app's own.
+                'w' | 'n' | 'j' if shortcut => return Err(Pressed::No),
+                'b' if mods.alt => return Err(Pressed::No),
+                'v' if shortcut => return Err(if down { Pressed::Paste } else { Pressed::Done }),
+                _ => typed(&c.to_string(), false),
+            }
+        }
+        Key::Escape if mods.shift => {
+            return Err(if down { Pressed::Leave } else { Pressed::Done });
+        }
+        Key::Text(text) => typed(text, !mods.cmd),
+        Key::Enter => named("Enter", 13, Some("\r")),
+        Key::Backspace => named("Backspace", 8, None),
+        Key::Delete => named("Delete", 46, None),
+        Key::Tab => named("Tab", 9, None),
+        Key::Escape => named("Escape", 27, None),
+        Key::Left => named("ArrowLeft", 37, None),
+        Key::Up => named("ArrowUp", 38, None),
+        Key::Right => named("ArrowRight", 39, None),
+        Key::Down => named("ArrowDown", 40, None),
+        Key::Home => named("Home", 36, None),
+        Key::End => named("End", 35, None),
+        Key::PageUp => named("PageUp", 33, None),
+        Key::PageDown => named("PageDown", 34, None),
+        _ => return Err(Pressed::No),
+    };
+    let Typed {
+        key,
+        code,
+        key_code,
+        text,
+    } = sent;
+    let input = Input::Key {
+        down,
+        key: key.clone(),
+        code: code.clone(),
+        key_code,
+        text: text.filter(|_| down),
+        modifiers: modifiers(mods.alt, mods.ctrl, mods.logo, mods.shift),
+    };
+    Ok((input, (key, code, key_code)))
 }
 
 /// A key as the web names it.

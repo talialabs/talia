@@ -13,6 +13,9 @@ use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::secret_source_view::{Referenced, reference_field, source_select};
 use crate::settings_page::{card, heading, switch};
 use crate::sign_in_view::{alert, button, over_window, strong, words};
+use crate::trackers_writing_view;
+
+mod rules;
 
 pub fn page(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     col()
@@ -20,6 +23,7 @@ pub fn page(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
         .gap(12.0)
         .child(tools(look, main, layer))
         .child(accounts(look, main))
+        .children(trackers_writing_view::settings(look, main, layer))
 }
 
 fn title(look: &Look, name: &str, actions: Vec<El>) -> El {
@@ -166,6 +170,7 @@ fn tool(look: &Look, main: &Main, layer: &mut Vec<El>, one: &Tool) -> El {
         }
         (None, None) => None,
     };
+    let rules = (one.kind == "github" && open.is_some()).then(|| rules::accounts(look, main));
     let offered = main.host_offered(&one.kind).filter(|_| one.provider);
     let offered = offered.map(|on| offer(look, main, one, on));
     col()
@@ -174,6 +179,7 @@ fn tool(look: &Look, main: &Main, layer: &mut Vec<El>, one: &Tool) -> El {
         .children(logins)
         .children(offered)
         .children(open)
+        .children(rules)
 }
 
 /// Whether adding and publishing a project offer this host.
@@ -279,7 +285,10 @@ fn token(look: &Look, label: &str, form: &Form) -> El {
 fn save(look: &Look, main: &Main, label: &str, form: &Form) -> El {
     let label = if form.saving { "Saving…" } else { label };
     let account = !matches!(form.of, Target::Host(_));
-    let off = form.saving || main.locked(account).is_some() || !main.has_token_to_save();
+    let off = form.saving
+        || main.locked(account).is_some()
+        || main.form_managed().is_some()
+        || !main.has_token_to_save();
     button(
         look,
         "save-token",
@@ -297,7 +306,7 @@ fn remove(look: &Look, main: &Main, label: &str, removal: Removal) -> El {
         &key,
         label,
         ButtonVariant::Ghost,
-        main.locked(removal.is_account()).is_some(),
+        main.locked(removal.is_account()).is_some() || main.removal_managed(&removal).is_some(),
         move |main| {
             main.ask_forget(removal.clone());
         },
@@ -306,7 +315,8 @@ fn remove(look: &Look, main: &Main, label: &str, removal: Removal) -> El {
 
 /// Beside the buttons that are off: why they are.
 fn why_locked(look: &Look, main: &Main, account: bool) -> Option<El> {
-    let why = main.locked(account)?;
+    let managed = main.form_managed().filter(|_| !account);
+    let why = managed.or_else(|| main.locked(account).map(str::to_owned))?;
     let line = col().grow(1.0).min_w(0.0).child(words(look, why));
     Some(line.key("locked"))
 }
@@ -628,10 +638,12 @@ fn account(look: &Look, main: &Main, one: &Account) -> El {
                     .child(save(look, main, label, form)),
             )
         });
+    let bindings = open.as_ref().and_then(|_| rules::bindings(look, main, one));
     col()
         .key(format!("account:{}", one.key()))
         .child(head)
         .children(open)
+        .children(bindings)
 }
 
 fn new_account(look: &Look, main: &Main, first: &Account, form: &Form) -> El {

@@ -576,10 +576,25 @@ pub struct Trouble {
 }
 
 impl Here {
+    /// What was heard of a server that was stopped is no longer so.
+    pub(crate) fn forget(&mut self) {
+        self.heard = None;
+        self.status = None;
+    }
+
     /// Whether it is looked after.
     #[must_use]
     pub fn looked_after(&self) -> bool {
         self.supervisor.is_some()
+    }
+
+    /// Whether this server is one on this computer that is stopped when the app quits.
+    pub(crate) fn ends_with_the_app(&self, environment_id: &str) -> bool {
+        let ends = self
+            .supervisor
+            .as_ref()
+            .is_some_and(Supervisor::ends_with_it);
+        ends && self.environment_id.as_deref() == Some(environment_id)
     }
 
     #[must_use]
@@ -839,7 +854,12 @@ impl App {
     }
 
     pub(crate) fn start_here(&mut self) {
-        if self.here.looked_after() || !first_run::wanted(&self.store) {
+        // A version that was just installed may go back: until it runs, no server of it touches data.
+        if self.updater.proving() {
+            return;
+        }
+        let off = self.store.local_off();
+        if off || self.here.looked_after() || !first_run::wanted(&self.store) {
             return;
         }
         let Some(config) = self.here.config.clone() else {

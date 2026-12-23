@@ -7,6 +7,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 pub mod background;
+pub mod database;
 pub mod diagnostics;
 pub mod export;
 pub mod telemetry;

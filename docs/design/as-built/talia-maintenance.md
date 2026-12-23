@@ -12,6 +12,28 @@ neither, as upstream.
   program's own installer, npm, pnpm, Bun, Yarn or Homebrew, with upstream's
   command for each. `tests/upstream/make-installs.mjs` records upstream's
   answers for made-up installations.
+- `managers.rs`: what mise, Volta and Vite+ installed. `mise upgrade <tool>` only
+  where `mise which` names the program that runs, the install is active at
+  `latest` and it is started through a shim or the `latest` link (the newest
+  release is then `mise latest`); `volta install` only where Volta holds the
+  package and the command is its shim or its script; `vp i -g` for a command in
+  Vite+'s folder, its newest release from the npm beside Vite+'s own Node. A
+  mise install that no upgrade would move is told who updates it. Vite+'s shim
+  set to `system_first` and Omarchy's account dispatcher are looked past.
+  `tests/upstream/make-managers.mjs` records upstream's answers, with scripted
+  managers. mise, Volta and Vite+ are asked and run in the folder the version
+  was read in, as upstream runs them in its server's folder (the state folder
+  for Claude): a project's mise pin or dependency there is what answered.
+  Everything else is run from the home folder. Stricter than upstream: `mise
+  upgrade` and `volta install` are offered only where the release mise or Volta
+  holds is the one that was read, and a Pi that leads into Volta without that
+  proof (a link to its shim) is offered nothing, where upstream offers `pi update
+  --self`, which writes with npm into Volta's folder. Volta's release is read
+  from its image's `package.json`; where that is elsewhere there is no button.
+- As upstream, and left so: "Provider updated." is said when `mise latest` fails
+  and nothing can be compared; an instance set to mise's version folder by hand
+  is not waited for; a relative `PATH` entry is taken as it is; `volta` and `vp`
+  are those of `PATH` also when the command is in another home of theirs.
 - Antigravity: an `agy` on PATH from Google's installer runs `agy update`, any
   other one is for its owner. A `binaryPath` in the settings gets no note, as
   upstream.
@@ -40,6 +62,12 @@ neither, as upstream.
   refresh it until `brew upgrade` has run. From the check for running work to
   the end no session of the installation's instances opens, and their idle
   agents are ended first (`talia-sessions/src/holds.rs`).
+- A chosen version (`targetVersion`, the settings' "Install <version>"): only
+  the one that the model manifest recommends and rates supported, only where npm,
+  pnpm, Bun, Yarn, Volta or Vite+ installed the program (not mise), and by the
+  same way as an update. It succeeds only if that version is what is found
+  afterwards. `canInstallVersion` says for which installations. A failed one
+  stays on show although the program is the newest.
 - `machine_lock.rs`: upstream's lock under `$TMPDIR/t3code-provider-updates`,
   so that talia and T3 Code never replace one installation at once, and its work
   lease, which says that a server's agents work. talia holds one while a run or
@@ -73,12 +101,10 @@ neither, as upstream.
   another server on the machine installs that program. Within one server
   sessions, titles and commit messages wait.
 - Only an installation talia knows how to update is asked for a newer release,
-  except fx's, Antigravity's and Pi's: upstream also says of the other
+  except fx's, Antigravity's, Pi's and mise's: upstream also says of the other
   providers' that a newer one is out.
-- mise, Vite+, Volta, MacPorts and Windows installations are not recognised
-  (MacPorts is for fx and Pi, mise for fx).
-- Installing a chosen version (`targetVersion`): talia has no list of
-  compatible versions. `canInstallVersion` is false.
+- MacPorts (known for fx and Pi only) and Windows' package managers are not
+  recognised.
 - An update asked from the settings does not look at other servers' leases, as
   upstream's does not.
 - With Homebrew the refresh (`brew update --auto-update`) runs as the release is

@@ -33,6 +33,12 @@ use crate::store::Store;
 
 /// The ids of the settings this app can find. Each page has its own block.
 pub const BUILT: &[&str] = &[
+    // Layout
+    "layout-template",
+    "layout-terminal-placement",
+    "layout-side-pane-placement",
+    "layout-side-pane-opens-on",
+    "layout-new-tab-position",
     // Appearance
     "color-scheme",
     "theme",
@@ -54,11 +60,19 @@ pub const BUILT: &[&str] = &[
     "terminal-close-confirmation",
     "quit-confirmation",
     "in-app-notifications",
+    "archive-confirmation",
+    "usage-limits-show-used",
+    "time-format",
     // Chat
     "send-shortcut",
     "skills-in-slash-menu",
     "follow-up-behavior",
     "side-thread-open-target",
+    "resize-image-attachments",
+    "open-threads-at-last-user-message",
+    "tool-call-visibility",
+    "screen-reader-announcements",
+    "screen-reader-window-title",
     // Threads
     "add-project-starts-in",
     "ghq-clone-layout",
@@ -84,14 +98,34 @@ pub const BUILT: &[&str] = &[
     "default-diff-file-state",
     "diff-color-scheme",
     "pull-request-links-open-in-app",
+    "proactive-panels",
     // Browser
+    "browser-profiles",
+    "browser-default-profile",
+    "browser-default-viewport",
+    "browser-default-zoom",
+    "browser-default-appearance",
+    "browser-recording-frame-rate",
+    "browser-recording-key-presses",
+    "browser-recording-mouse-presses",
     "browser-link-target",
+    "browser-auto-show-floating-preview",
+    "browser-search-engine",
     // Worktrees and Maintenance
     "storage-worktrees-location",
     "worktree-branch-naming",
     "storage-worktrees",
     "storage-worktree-keep-when",
     "storage-delete-now",
+    // Source control
+    "source-control-writing-style",
+    "follow-change-request-templates",
+    "source-control-writer-model",
+    "review-guides",
+    "review-guide-model",
+    "review-guide-instructions",
+    "remove-agent-credits-on-merge",
+    "pull-request-merge-method",
     "worktree-submodules",
     "provider-update-checks",
     "continue-threads-after-server-update",
@@ -262,6 +296,8 @@ pub enum Val {
     Null,
     Bool(bool),
     Number(i64),
+    /// So many hundredths, as a number; a whole one without a point.
+    Percent(i64),
     Text(&'static str),
 }
 
@@ -272,6 +308,9 @@ impl Val {
             Self::Null => Value::Null,
             Self::Bool(value) => value.into(),
             Self::Number(value) => value.into(),
+            Self::Percent(value) if value % 100 == 0 => (value / 100).into(),
+            #[expect(clippy::cast_precision_loss, reason = "a small zoom")]
+            Self::Percent(value) => (value as f64 / 100.0).into(),
             Self::Text(value) => value.into(),
         }
     }
@@ -374,6 +413,19 @@ pub const TABLE: &[Setting] = &[
         with: None,
     },
     Setting {
+        id: "resize-image-attachments",
+        page: "chat",
+        section: "Composer",
+        key: "resizeImageAttachments",
+        held: Held::Device,
+        about: "Scale attached images to at most 2000px on the longest edge. Turn off to keep original dimensions up to 10 MB; some providers reject oversized images in long threads. Saved on this device.",
+        label: "Resize image attachments",
+        reset: "Reset image attachment resizing to default",
+        control: Control::Switch,
+        default: Val::Bool(true),
+        with: None,
+    },
+    Setting {
         id: "skills-in-slash-menu",
         page: "chat",
         section: "Composer",
@@ -418,6 +470,19 @@ pub const TABLE: &[Setting] = &[
         with: None,
     },
     Setting {
+        id: "archive-confirmation",
+        page: "general",
+        section: "Confirmations",
+        key: "confirmThreadArchive",
+        held: Held::Device,
+        about: "Ask before a thread is archived.",
+        label: "Confirm thread archiving",
+        reset: "Reset archive confirmation to default",
+        default: Val::Bool(false),
+        control: Control::Switch,
+        with: None,
+    },
+    Setting {
         id: "unpin-confirmation",
         page: "general",
         section: "Confirmations",
@@ -454,6 +519,36 @@ pub const TABLE: &[Setting] = &[
         reset: "Reset terminal close confirmation to default",
         control: Control::Switch,
         default: Val::Bool(true),
+        with: None,
+    },
+    Setting {
+        id: "usage-limits-show-used",
+        page: "general",
+        section: "Display",
+        key: "usageLimitsShowUsed",
+        held: Held::Device,
+        about: "Fill usage limit bars from 0% to 100% used instead of draining the remaining allowance.",
+        label: "Show usage consumed",
+        reset: "Reset usage limit bar direction to default",
+        control: Control::Switch,
+        default: Val::Bool(false),
+        with: None,
+    },
+    Setting {
+        id: "time-format",
+        page: "general",
+        section: "Display",
+        key: "timestampFormat",
+        held: Held::Device,
+        about: "System default follows your OS clock preference.",
+        label: "Timestamp format",
+        reset: "Reset time format to default",
+        control: Control::Select(choices![
+            Val::Text("locale") => "System default",
+            Val::Text("12-hour") => "12-hour",
+            Val::Text("24-hour") => "24-hour",
+        ]),
+        default: Val::Text("locale"),
         with: None,
     },
     Setting {
@@ -637,6 +732,71 @@ pub const TABLE: &[Setting] = &[
         with: None,
     },
     Setting {
+        id: "open-threads-at-last-user-message",
+        page: "chat",
+        section: "Opening threads",
+        key: "openThreadsAtLastUserMessage",
+        held: Held::Device,
+        about: "Show your last message at the top with the reply below it, instead of jumping to the end.",
+        label: "Open threads at your last message",
+        reset: "Reset open threads at your last message to default",
+        control: Control::Switch,
+        default: Val::Bool(false),
+        with: None,
+    },
+    Setting {
+        id: "tool-call-visibility",
+        page: "chat",
+        section: "Activity",
+        key: "toolCallVisibility",
+        held: Held::Device,
+        about: "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show.",
+        label: "Tool calls in chat",
+        reset: "Reset tool calls in chat to default",
+        control: Control::Select(choices![
+            Val::Text("showAll") => "Show all",
+            Val::Text("hideSuccessful") => "Hide successful",
+            Val::Text("hideAll") => "Hide all",
+            Val::Text("zen") => "Zen",
+        ]),
+        default: Val::Text("showAll"),
+        with: None,
+    },
+    Setting {
+        id: "screen-reader-announcements",
+        page: "chat",
+        section: "Screen reader",
+        key: "screenReaderAnnouncements",
+        held: Held::Device,
+        about: "What a screen reader hears from the open thread: a turn starting, needing you, \
+                and ending. Status and messages adds what the agent writes before its last \
+                message. Everything adds each step.",
+        label: "Screen reader announcements",
+        reset: "Reset screen reader announcements to default",
+        control: Control::Select(choices![
+            Val::Text("status") => "Status only",
+            Val::Text("messages") => "Status and messages",
+            Val::Text("everything") => "Everything",
+        ]),
+        default: Val::Text("status"),
+        with: None,
+    },
+    Setting {
+        id: "screen-reader-window-title",
+        page: "chat",
+        section: "Screen reader",
+        key: "screenReaderWindowTitle",
+        held: Held::Device,
+        about: "Start the window title with the thread's status, like Needs approval, and its \
+                name, so screen readers read them first when you switch apps. Taskbars, shared \
+                screens, and time trackers see it too.",
+        label: "Screen reader window title",
+        reset: "Reset screen reader window title to default",
+        control: Control::Switch,
+        default: Val::Bool(false),
+        with: None,
+    },
+    Setting {
         id: "diff-layout",
         page: "diffs",
         section: "Diffs",
@@ -789,6 +949,19 @@ pub const TABLE: &[Setting] = &[
         with: None,
     },
     Setting {
+        id: "proactive-panels",
+        page: "diffs",
+        section: "Pull requests",
+        key: crate::proactive::KEY,
+        held: Held::Device,
+        about: "Open active subagents and linked pull requests first. Otherwise, open Changes for edits to at least 3 files or 50 lines.",
+        label: "Open subagents, pull requests, and changes panels proactively",
+        reset: "Reset proactive panels to default",
+        control: Control::Switch,
+        default: Val::Bool(false),
+        with: None,
+    },
+    Setting {
         id: "pull-request-links-open-in-app",
         page: "diffs",
         section: "Pull requests",
@@ -802,9 +975,99 @@ pub const TABLE: &[Setting] = &[
         with: None,
     },
     Setting {
+        id: "browser-default-zoom",
+        page: "browser",
+        section: "Browser defaults",
+        key: "browserDefaultZoomFactor",
+        held: Held::Device,
+        about: "Page zoom applied to new browser tabs.",
+        label: "Default browser zoom",
+        reset: "Reset default browser zoom to default",
+        control: Control::Select(choices![
+            Val::Percent(25) => "25%",
+            Val::Percent(33) => "33%",
+            Val::Percent(50) => "50%",
+            Val::Percent(67) => "67%",
+            Val::Percent(75) => "75%",
+            Val::Percent(80) => "80%",
+            Val::Percent(90) => "90%",
+            Val::Percent(100) => "100%",
+            Val::Percent(110) => "110%",
+            Val::Percent(125) => "125%",
+            Val::Percent(150) => "150%",
+            Val::Percent(175) => "175%",
+            Val::Percent(200) => "200%",
+            Val::Percent(250) => "250%",
+            Val::Percent(300) => "300%",
+            Val::Percent(400) => "400%",
+            Val::Percent(500) => "500%",
+        ]),
+        default: Val::Percent(100),
+        with: None,
+    },
+    Setting {
+        id: "browser-default-appearance",
+        page: "browser",
+        section: "Browser defaults",
+        key: "browserDefaultAppearance",
+        held: Held::Device,
+        about: "The color scheme pages prefer. System follows your OS.",
+        label: "Default browser appearance",
+        reset: "Reset default browser appearance to default",
+        control: Control::Select(choices![
+            Val::Text("system") => "System",
+            Val::Text("light") => "Light",
+            Val::Text("dark") => "Dark",
+        ]),
+        default: Val::Text("system"),
+        with: None,
+    },
+    Setting {
+        id: "browser-recording-frame-rate",
+        page: "browser",
+        section: "Browser defaults",
+        key: "browserRecordingFrameRate",
+        held: Held::Device,
+        about: "30 fps saves CPU and storage; 60 fps is smoother.",
+        label: "Browser recording frame rate",
+        reset: "Reset browser recording frame rate to default",
+        control: Control::Select(choices![
+            Val::Number(30) => "30 fps",
+            Val::Number(60) => "60 fps",
+        ]),
+        default: Val::Number(30),
+        with: None,
+    },
+    Setting {
+        id: "browser-recording-key-presses",
+        page: "browser",
+        section: "Browser defaults",
+        key: "browserRecordingShowKeyPresses",
+        held: Held::Device,
+        about: "Show pressed keys and shortcuts in new recordings.",
+        label: "Show key presses in recordings",
+        reset: "Reset key presses in recordings to default",
+        control: Control::Switch,
+        default: Val::Bool(false),
+        with: None,
+    },
+    Setting {
+        id: "browser-recording-mouse-presses",
+        page: "browser",
+        section: "Browser defaults",
+        key: "browserRecordingShowMousePresses",
+        held: Held::Device,
+        about: "Highlight mouse presses and held buttons in new recordings.",
+        label: "Show mouse presses in recordings",
+        reset: "Reset mouse presses in recordings to default",
+        control: Control::Switch,
+        default: Val::Bool(false),
+        with: None,
+    },
+    Setting {
         id: "browser-link-target",
         page: "browser",
-        section: "Browser",
+        section: "Browser defaults",
         key: "browserLinkTarget",
         held: Held::Device,
         about: "Where links in the chat and terminal open.",
@@ -817,7 +1080,182 @@ pub const TABLE: &[Setting] = &[
         default: Val::Text("system"),
         with: None,
     },
+    Setting {
+        id: "source-control-writing-style",
+        page: "source-control",
+        section: "Commits & pull requests",
+        key: "sourceControlWritingStyle.mode",
+        held: Held::Server,
+        // Said for the value: `about_value`.
+        about: "",
+        label: "Commit and pull request writing",
+        reset: "Reset commit and pull request writing to default",
+        control: Control::Select(choices![
+            Val::Text("repo_conventions") => "Repository conventions",
+            Val::Text("conventional_commits") => "Conventional Commits",
+            Val::Text("custom") => "Custom instructions",
+        ]),
+        default: Val::Text("repo_conventions"),
+        with: None,
+    },
+    Setting {
+        id: "follow-change-request-templates",
+        page: "source-control",
+        section: "Commits & pull requests",
+        key: "sourceControlWritingStyle.followChangeRequestTemplates",
+        held: Held::Server,
+        about: "Use the repository's pull request template when it has one.",
+        label: "Follow pull request templates",
+        reset: "Reset pull request templates to default",
+        control: Control::Switch,
+        default: Val::Bool(true),
+        with: None,
+    },
+    Setting {
+        id: "review-guides",
+        page: "source-control",
+        section: "Commits & pull requests",
+        key: "reviewGuidesEnabled",
+        held: Held::Server,
+        about: "Add a Guide tab to pull requests. An agent explains the changes and points out \
+                decisions that need review.",
+        label: "Review guides",
+        reset: "Reset review guides to default",
+        control: Control::Switch,
+        default: Val::Bool(false),
+        with: None,
+    },
+    Setting {
+        id: "review-guide-instructions",
+        page: "source-control",
+        section: "Commits & pull requests",
+        key: "reviewGuideInstructions",
+        held: Held::Server,
+        about: "Your preferences for review guides: what to show first, dwell on, or skip. The \
+                guide's format and coverage stay the same.",
+        label: "Review guide instructions",
+        reset: "Reset review guide instructions to default",
+        control: Control::Text {
+            placeholder: "Show service interfaces before implementations. Skip test files unless \
+                          they change behavior. Keep summaries to two sentences.",
+            long: true,
+        },
+        default: Val::Text(""),
+        with: None,
+    },
+    Setting {
+        id: "remove-agent-credits-on-merge",
+        page: "source-control",
+        section: "Merging",
+        key: "removeAgentCreditsOnMerge",
+        held: Held::Server,
+        about: "Remove recognized agent credit lines from merge and squash messages on hosts that \
+                support it, keeping human co-authors. Includes auto-merge. Excludes merge queues, \
+                stack merges, and existing commits.",
+        label: "Remove agent credits when merging",
+        reset: "Reset agent credit removal to default",
+        control: Control::Switch,
+        default: Val::Bool(false),
+        with: None,
+    },
+    Setting {
+        id: "pull-request-merge-method",
+        page: "source-control",
+        section: "Merging",
+        key: "pullRequestMergeMethod",
+        held: Held::Server,
+        // Said for the scope: the row's own words.
+        about: "Pull requests start with this method, or the one you used last.",
+        label: "Default pull request merge method",
+        reset: "Reset default merge method to default",
+        control: Control::Select(choices![
+            Val::Null => "Last selected",
+            Val::Text("merge") => "Merge",
+            Val::Text("squash") => "Squash and merge",
+            Val::Text("rebase") => "Rebase and merge",
+        ]),
+        default: Val::Null,
+        with: None,
+    },
+    Setting {
+        id: "browser-auto-show-floating-preview",
+        page: "browser",
+        section: "Browser defaults",
+        key: "browserAutoShowFloatingPreview",
+        held: Held::Device,
+        about: "Show the floating preview when an agent opens a browser or device unless the agent says otherwise, and when you close the right panel.",
+        label: "Auto-show floating preview",
+        reset: "Reset auto-show floating preview to default",
+        control: Control::Switch,
+        default: Val::Bool(true),
+        with: None,
+    },
+    Setting {
+        id: "browser-search-engine",
+        page: "browser",
+        section: "Browser defaults",
+        key: "browserSearchEngine",
+        held: Held::Device,
+        about: "What the address bar searches when you type something that isn't a URL.",
+        label: "Search engine",
+        reset: "Reset search engine to default",
+        control: Control::Select(choices![
+            Val::Text("duckduckgo") => "DuckDuckGo",
+            Val::Text("google") => "Google",
+            Val::Text("bing") => "Bing",
+            Val::Text("brave") => "Brave Search",
+            Val::Text("kagi") => "Kagi",
+            Val::Text("ecosia") => "Ecosia",
+            Val::Text("custom") => "Custom",
+        ]),
+        default: Val::Text("duckduckgo"),
+        with: None,
+    },
 ];
+
+/// The instructions of the custom writing style: the field under the row of its mode, which is
+/// typed and sent as the table's fields are.
+pub static INSTRUCTIONS: Setting = Setting {
+    id: "source-control-writing-instructions",
+    page: "source-control",
+    section: "Commits & pull requests",
+    key: "sourceControlWritingStyle.customInstructions",
+    held: Held::Server,
+    about: "",
+    label: "Custom commit and pull request instructions",
+    reset: "",
+    control: Control::Text {
+        placeholder: "Keep commit subjects under 60 characters. Keep pull request descriptions \
+                      short and plain.",
+        long: true,
+    },
+    default: Val::Text(""),
+    with: None,
+};
+
+/// Every setting that can be typed or chosen: the table's, and the fields under a row.
+pub fn all() -> impl Iterator<Item = &'static Setting> {
+    TABLE.iter().chain(std::iter::once(&INSTRUCTIONS))
+}
+
+/// The key of the settings that holds a setting's key: `sourceControlWritingStyle.mode` is a field
+/// of an object.
+#[must_use]
+pub fn head(key: &str) -> &str {
+    key.split_once('.').map_or(key, |(head, _)| head)
+}
+
+/// The value of a setting's key in `settings`.
+#[must_use]
+pub fn read<'a>(settings: &'a Value, key: &str) -> Option<&'a Value> {
+    key.split('.').try_fold(settings, |at, part| at.get(part))
+}
+
+/// Whether a project can have its own value of this key.
+#[must_use]
+pub fn scoped(key: &str) -> bool {
+    SCOPED.contains(&head(key))
+}
 
 #[must_use]
 pub fn setting(key: &str) -> Option<&'static Setting> {
@@ -931,7 +1369,7 @@ fn entry_of<'a>(settings: &'a Value, project: &str) -> Option<&'a Map<String, Va
 /// Whether the project has its own value of `key`.
 #[must_use]
 pub fn overridden(settings: &Value, project: &str, key: &str) -> bool {
-    entry_of(settings, project).is_some_and(|entry| entry.contains_key(key))
+    entry_of(settings, project).is_some_and(|entry| entry.contains_key(head(key)))
 }
 
 /// How many projects have their own value of `key`.
@@ -939,7 +1377,7 @@ pub fn overridden(settings: &Value, project: &str, key: &str) -> bool {
 pub fn overriding(settings: &Value, key: &str) -> usize {
     let entries = settings["projectSettingsOverrides"].as_object();
     entries.map_or(0, |entries| {
-        let has = |entry: &&Value| entry.get(key).is_some();
+        let has = |entry: &&Value| entry.get(head(key)).is_some();
         entries.values().filter(has).count()
     })
 }
@@ -1003,8 +1441,7 @@ pub fn hold(settings: &mut Value, project: &str, entry: &Value) {
 #[must_use]
 pub fn value(setting: &Setting, server: &Value, device: &Device) -> Value {
     match setting.held {
-        Held::Server => server
-            .get(setting.key)
+        Held::Server => read(server, setting.key)
             .cloned()
             .unwrap_or_else(|| setting.default.json()),
         Held::Device => device.value(setting.key),
@@ -1029,6 +1466,21 @@ pub fn about(setting: &Setting, device: &Device) -> String {
 /// The same for a setting of the server, whose words may say what its value does.
 #[must_use]
 pub fn about_value(setting: &Setting, value: &Value, device: &Device) -> String {
+    if setting.key == "sourceControlWritingStyle.mode" {
+        return match value.as_str() {
+            Some("conventional_commits") => {
+                "Conventional Commit prefixes, with short pull request titles and descriptions."
+            }
+            Some("custom") => {
+                "Your instructions shape commit messages and pull request titles and descriptions."
+            }
+            _ => {
+                "Commit messages and pull request titles and descriptions match each project's \
+                 history."
+            }
+        }
+        .to_owned();
+    }
     if setting.key != "responseStreamingMode" {
         return about(setting, device);
     }
@@ -1148,12 +1600,22 @@ mod tests {
             "../tests/upstream/expected/setting-defaults.json"
         ))
         .unwrap();
-        for one in TABLE {
+        for one in all() {
             let held = match one.held {
                 Held::Server => &web["server"],
                 Held::Device => &web["client"],
             };
-            assert_eq!(one.default.json(), held[one.key], "{}", one.key);
+            // The redesigned web app has this one; the pin does not yet.
+            if one.key == "resizeImageAttachments" {
+                assert_eq!(held[one.key], Value::Null);
+                continue;
+            }
+            assert_eq!(
+                Some(&one.default.json()),
+                read(held, one.key),
+                "{}",
+                one.key
+            );
         }
         assert_eq!(web["scoped"], json!(SCOPED));
     }

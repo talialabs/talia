@@ -38,8 +38,9 @@ requests and pages that read and write; on Azure DevOps the reads, opening one a
 - Also here: `cloneRepository`, discovery, the pull request
   of a branch for thread status and settling, checking one out as a thread, link commands.
 - `sourceControl.publishRepository` (`publish.rs`: the repository is made at GitHub, GitLab,
-  Forgejo or Bitbucket, added as a remote and pushed to, HTTPS tried after a refused SSH key; for
-  Azure DevOps and Cursor Origin it says that this is not built), `publishHost`, `star` and `starred`
+  Forgejo, Bitbucket, Azure DevOps or Cursor Origin, added as a remote and pushed to, HTTPS tried
+  after a refused SSH key; for GitCafe and TanStack Source it says that this is not built),
+  `publishHost`, `star` and `starred`
   (`account.rs`). `pingdotgg/t3code` always counts as starred, so the app never asks talia's
   users to star upstream.
 - `dyn ForgeLogins` (`discovery/claim.rs`): which forge holds a login for a host that
@@ -131,6 +132,19 @@ requests and pages that read and write; on Azure DevOps the reads, opening one a
   is opened as a thread by number or address (a fork's is refused, as upstream does), and the
   git menu opens one, a draft too, with the repository's template. Held, with the pages,
   against `record.sh azure`; `az` is a script and `ssh` another.
+- The pull request pages of a Cursor Origin project (`origin.rs`, `origin_json.rs`,
+  `origin_page.rs`): the list (carried on from page to page), a pull request with its checks and
+  whether it merges, its conversation, reviews and commits, its changes and one commit's, the
+  hover preview, the linked ones. A person can comment, answer a thread and resolve it
+  (`origin_write.rs`), each one request. On an Origin remote (`branch/origin.rs`) a branch's status
+  names its pull request, the git menu opens one, and one is opened as a thread by number or
+  address (`origin pr checkout`). Held against `record.sh origin`. Origin has no search,
+  labels, reviewers, reactions, check logs, files ticked as viewed or lines around a hunk, for
+  upstream too. The token of `origin auth token` is held five minutes (as upstream) and goes to
+  `https://api.cursor.com` in a header alone; no redirect and no address out of an answer is
+  followed. After a 401, by which nothing was done, the token is read afresh and the request sent
+  once more; no other failure of a change is sent again. After a 429 what nobody waits for pauses. Its pages are at `cursor.com/codebase`, its git host is
+  `origin.cursor.com`; links and remotes are known by the second.
 - A server `fj` is signed in to is asked over HTTP with `fj`'s stored token (`forgejo_fj.rs`,
   held for that server, never sent outside `/api/v1/`); every other server over `gt`. An HTTP(S)
   remote means the server of its exact host and port, and is sent plain only when it is plain; the
@@ -234,6 +248,11 @@ of a shared lookup whose first reader gave up.
   A patch of the last ten minutes is given the same way. The agents' tools, the watch and the
   workflows are never given an earlier detail, and neither is the check of which files a diff
   lists.
+- A diff that names no commit is held under the `updatedAt` the newest detail or summary gave
+  (`readings.rs`, upstream's `lastGoodSummary`; lists give none, as upstream's do not), so once
+  one of them has seen a push the earlier patch is not given. Which files a diff lists is held a
+  minute whatever was seen, as upstream holds it. On Azure DevOps `updatedAt` is the creation or
+  closing time, so a push shows only when the patch's minute is over (upstream too).
 - Summaries and stacks outlive a restart for a minute, a file each in `caches/pull-requests/`
   of the state (0700, files 0600), named by a hash of what was asked, the login among it.
   Upstream keeps the same there; there is no table.
@@ -318,7 +337,8 @@ approves, ticks a file and merges. All of it against a server of our own, never 
 
 - A push from the git menu sends no `turn-pushed` refresh (a turn's end does send one).
 - A summary is not answered from a detail read a moment before (upstream's `lastGoodSummary`
-  is fed by both), so it asks GitHub once more.
+  is fed by both), so it asks GitHub once more. A merged pull request's conversation is held a
+  minute, where upstream holds it ten.
 - GitLab, Forgejo and Gitea have one login a host: their answers name none.
 - No Enterprise variant of the core query.
 - Approving workflows says only that the waiting ones could not be determined, where upstream's
@@ -339,6 +359,11 @@ approves, ticks a file and merges. All of it against a server of our own, never 
   not offered to choose from (as upstream). After an action the answer carries no summary; the
   client reads again. A watch on one of its pull requests is not tested, nor is a thread in its
   own worktree. Never run against Azure DevOps or the Azure CLI itself.
+- Cursor Origin: merge, close, reopen, draft and ready, reviews and comments on lines, and
+  rewriting a text are not built yet; the pages do not offer them. Upstream reads some answers
+  ahead of being asked, talia does not. A change that got no clear answer says that it may have been
+  made, and one whose answer cannot be read counts as made (upstream: failed). A repository is not
+  looked up for "Add project". Never run against Origin or the program `origin`.
 - Publishing to GitLab pins every `glab` call to one host: the one the dialog named
   (`publishHost`, `Glab::publish_host`). New project, on the web and on mobile, names none; then
   it is that host only if it is also the host of the account discovery reports, which was shown
@@ -361,6 +386,33 @@ approves, ticks a file and merges. All of it against a server of our own, never 
   the choice of server.
 - Discovery names a Bitbucket token after the account `/user` answers with
   (`probe_bitbucket.mjs`), so the publish dialog does not offer an email address as a workspace.
+- Publishing to Azure DevOps is `az repos create` as upstream runs it (`hosted/azure.rs`,
+  `publish_azure.mjs`), with the sign-in `az` holds; talia sees no token. The organization is that
+  of a full URL, else of the checkout's Azure remote (`origin` first), else the default of
+  `az devops configure`; the project is the part before the name, else the remote's or the default
+  one. `az` takes no visibility: the project decides who sees the repository, so "private" in a
+  public project would be public. Unlike upstream, which pushes there and says nothing: when "private"
+  is asked and the answer calls the project public, the repository is made, nothing is pushed and
+  the answer says so and how to add the remote. Whether a real `az` prints `project.visibility` is
+  not known; without it the push goes ahead. The remote's address is the one `az` answers with, not
+  checked. New project does not offer Azure (upstream's client). Also unlike upstream: `organization/project/name` and a URL that is not a
+  repository of Azure are refused (upstream reads the last two parts, drops the organization and
+  can put the password of such a URL into an argument); where `az` knows no organization or
+  project the answer says what to enter; a failure that is no clear refusal says that the
+  repository may be there. Which failures are clear is read off the words of the Azure DevOps
+  extension's source, never seen from a real `az`.
+- Publishing to Cursor Origin (`hosted/origin.rs`, `publish_origin.mjs`) needs the program
+  `origin` and its own sign-in (`origin auth login`), and nothing of the Cursor agent. The token
+  that `origin auth token` prints goes into the header of requests to `https://api.cursor.com`
+  and nowhere else; it is read once an operation (upstream keeps it five minutes). The repository
+  is made and then made private, asked up to three times; when that fails nothing is pushed and
+  the answer says that the team can see it. An answer whose `visibility` is not `private` is a
+  failed try (upstream does not look), and making it and making it private go on when the client
+  leaves (upstream stops). The remote's address is the one Origin answers with, not checked. An
+  owner or a name of `.` or `..` is refused, which upstream sends to another address of the API,
+  and an unclear answer says that the repository may be there. Discovery names the account by its namespace. Unlike
+  upstream the reader gets the words of a refusal that they can do something about, and a refused
+  push does not speak of SSH keys, which Origin does not have. Never run against Origin.
 - When the repository was made and the remote cannot be added, the answer says so and where, for
   every forge. Upstream says only that the operation could not be completed.
 - A read that reuses an `etag` under the app's sign-in is not asked again with the user's own
@@ -438,9 +490,27 @@ Not as upstream:
 - After a manual refresh of everything upstream forgets which project is on which repository and
   sends unscoped turn refreshes until the next listing; talia always knows and scopes them.
 
-When the lookup of a branch's pull request fails, storage clean-up shows why in upstream's words for GitHub and GitLab (`branch/words.rs`, `BranchPullRequest::failure`); for Forgejo, Bitbucket and Azure DevOps it says only that the pull request could not be read, since their words were not compared.
+When the lookup of a branch's pull request fails, storage clean-up shows why in upstream's words for GitHub and GitLab (`branch/words.rs`, `BranchPullRequest::failure`); for Forgejo, Bitbucket, Azure DevOps and Cursor Origin it says only that the pull request could not be read, since their words were not compared.
 
 ## Next on these forges, not begun
 
-- Publishing: Azure DevOps (`az repos create`, which needs a say on which organisation and
-  project it goes to) and Cursor Origin (`OriginSourceControlProvider.ts`).
+- Publishing: GitCafe (`GitCafeSourceControlProvider.ts`).
+
+## GitCafe and TanStack Source: login and requests
+
+`src/hosted/{login,api,http,cli,token,forge}.rs`, shared with talia-issues: `Logins` finds the token,
+`Api::request` sends it to the forge's own hosts only. `ApiError` carries the reason.
+
+## TanStack Source: pull request pages and publishing
+
+`src/tanstack{,_json,_listing,_page,_write,_repository}.rs`, `branch/tanstack.rs` and
+`discovery/tanstack.rs`, over `Api`. Built: the list, preview, summary, detail with its checks,
+stack, activity, diff, file contents, comment, reply, resolve, the pull request of a branch,
+checking one out as a thread, repository lookups, publishing and the account name. Reads and
+answers are compared with upstream's provider under Node against a stand-in
+(`tests/upstream/tanstack.mjs`); no real host was asked. The `branches` cases recorded there are
+not yet replayed.
+
+Missing beside upstream: acting (review, merge, close, reopen, drafts, edit, reviewers, labels,
+checks' logs and reruns), the live stream of a pull request's changes, the private media proxy,
+the host-wide pause after a rate limit, and a private pull request from a branch.

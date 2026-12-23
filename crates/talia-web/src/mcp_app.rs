@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 /// The most a stored document may be, with room for the policy put into it.
-pub(crate) const MAX_STORED: u64 = 5 * 1024 * 1024 + 128 * 1024;
+pub const MAX_STORED: u64 = 5 * 1024 * 1024 + 128 * 1024;
 
 const THEME: &str = include_str!("scripts/mcp-app-theme.html");
 const COOKIE: &str = include_str!("scripts/mcp-app-cookie.html");
@@ -49,7 +49,8 @@ fn put(html: &str, end: usize, script: &str) -> String {
 }
 
 /// The page as it is served, without what binds it to a frame.
-pub(crate) fn page(html: &str) -> String {
+#[must_use]
+pub fn page(html: &str) -> String {
     let html = match AFTER_THEME.find(html) {
         Some(found) => put(html, found.end(), THEME),
         None => format!("{DOCTYPE}{THEME}{html}"),

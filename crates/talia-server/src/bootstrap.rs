@@ -119,7 +119,7 @@ pub(crate) fn read(
 fn take(fd: RawFd) -> Result<Option<File>, String> {
     let source = match open(fd) {
         Ok(source) => source,
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(error) if is_not_open(&error) => return Ok(None),
         Err(error) => {
             return Err(format!(
                 "Failed to open bootstrap input stream for file descriptor {fd}: {error}"
@@ -133,6 +133,12 @@ fn take(fd: RawFd) -> Result<Option<File>, String> {
     };
     closed.map_err(|error| format!("Failed to close file descriptor {fd}: {error}"))?;
     Ok(Some(source))
+}
+
+/// Linux has no name for a descriptor that is not open; a Mac says `EBADF`.
+fn is_not_open(error: &io::Error) -> bool {
+    let bad = rustix::io::Errno::BADF.raw_os_error();
+    error.kind() == ErrorKind::NotFound || error.raw_os_error() == Some(bad)
 }
 
 fn open(fd: RawFd) -> io::Result<File> {

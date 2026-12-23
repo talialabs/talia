@@ -80,6 +80,8 @@ pub struct Agent {
     pub interrupted: bool,
     /// What it can be stopped by while it is at work, if it can by itself.
     pub stop: Option<Stop>,
+    /// Where it runs, when that is a linked environment: it has no thread here then.
+    pub remote: Option<Remote>,
 }
 
 /// What stops one subagent of a run (`resolveSubagentStopTarget`). A workflow is stopped whole,
@@ -93,6 +95,16 @@ pub struct Stop {
     pub own: bool,
 }
 
+/// The thread of a task that runs on a linked environment (`remoteChild`).
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Remote {
+    pub environment_id: String,
+    pub thread_id: String,
+    /// What that environment is called.
+    pub label: String,
+}
+
 /// What the server records about a subagent beside its row.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
@@ -100,6 +112,7 @@ pub struct Record {
     pub id: String,
     pub status: String,
     pub child_thread_id: Option<String>,
+    pub remote_child: Option<Remote>,
     pub progress: Option<String>,
     pub result: Option<String>,
     pub model: Option<String>,
@@ -147,6 +160,9 @@ impl Agent {
         }
         if let Some(thread) = &record.child_thread_id {
             self.thread.get_or_insert_with(|| thread.clone());
+        }
+        if record.remote_child.is_some() {
+            self.remote.clone_from(&record.remote_child);
         }
         if let Some(progress) = &record.progress {
             self.progress = head(progress);
@@ -422,6 +438,19 @@ pub fn elapsed(milliseconds: i64) -> String {
         (0, 0) => format!("{seconds}s"),
         (0, _) => format!("{minutes}m {:02}s", seconds % 60),
         (hours, _) => format!("{hours}h {:02}m", minutes % 60),
+    }
+}
+
+/// The same in a row's few letters (`formatCompactElapsedSeconds`): whole minutes under an hour,
+/// and hours alone from ten of them on.
+#[must_use]
+pub fn elapsed_compact(milliseconds: i64) -> String {
+    let seconds = milliseconds.max(0) / 1_000;
+    match (seconds / 60, seconds / 3_600) {
+        (0, _) => format!("{seconds}s"),
+        (minutes, 0) => format!("{minutes}m"),
+        (_, hours) if hours >= 10 => format!("{hours}h"),
+        _ => elapsed(milliseconds),
     }
 }
 
