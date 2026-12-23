@@ -104,11 +104,23 @@ impl Children {
         self.kept.iter().any(|it| it.subagents.contains_key(task))
     }
 
+    /// The best claim of a card that a finished turn shows to what `call` says.
+    pub fn claim(&self, report: &SubagentReport, call: &str) -> Option<(bool, bool)> {
+        let cards = self.kept.iter().flat_map(|turn| turn.subagents.values());
+        cards.filter_map(|it| it.claim(report, call)).max()
+    }
+
     /// Takes in what `call` says of a child that a finished turn shows.
     /// `false`: none takes it.
     pub fn report(&mut self, emit: &mut Emit<'_>, report: SubagentReport, call: &str) -> bool {
+        let Some(best) = self.claim(&report, call) else {
+            return false;
+        };
         let mut kept = self.kept.iter_mut();
-        let turn = kept.find(|turn| turn.subagents.values().any(|it| it.takes(&report, call)));
+        let turn = kept.find(|turn| {
+            let mut cards = turn.subagents.values();
+            cards.any(|it| it.claim(&report, call) == Some(best))
+        });
         turn.map(|turn| turn.subagent(emit, report)).is_some()
     }
 
@@ -538,15 +550,15 @@ impl State {
         let working = child.status == SubagentStatus::Running;
         let carded = children.carded(session);
         let card = carded.as_deref().and_then(|at| {
-            let owner = children.known[at].owner.clone()?;
-            Some((at.to_owned(), owner))
+            let child = &children.known[at];
+            Some((at.to_owned(), child.task.clone()?, child.owner.clone()?))
         });
-        let shown = card.as_ref().filter(|(at, owner)| {
+        let shown = card.as_ref().filter(|(at, _, owner)| {
             let held =
                 self.turn.as_ref().is_some_and(|it| it.id == *owner) || children.completed(owner);
             held && !(self.card_over(at) == Some(true) && working)
         });
-        let Some((at, owner)) = shown else {
+        let Some((_, task, owner)) = shown else {
             if let Some(child) = self.work.children.known.get_mut(session)
                 && child.held.len() < HELD
             {
@@ -554,7 +566,7 @@ impl State {
             }
             return card.is_some() && self.turn.is_none();
         };
-        let (at, owner) = (at.clone(), owner.clone());
+        let (task, owner) = (task.clone(), owner.clone());
         // Named as the thread's own calls are (`normalizeToolCall`).
         let mut updates = parse(params);
         for update in &mut updates {
@@ -564,7 +576,9 @@ impl State {
         }
         let running = self.turn.as_ref().is_some_and(|it| it.id == owner);
         self.with_owner(&owner, out, now, |turn, emit| {
-            if let Some(known) = turn.subagent_of(&at) {
+            // The child's own card (`child.subagent`): a later launch of it
+            // may have another.
+            if let Some(known) = turn.subagents.get_mut(&task) {
                 for update in updates {
                     // This server runs no commands for an agent of version 2.
                     known.hear(emit, update, None);

@@ -361,6 +361,85 @@ async fn a_child_that_was_over_shows_what_it_does_in_a_later_turn() {
     assert_eq!(states(&events), ["running", "completed"]);
 }
 
+/// The end of an earlier launch of a child, told again while the next one
+/// works after its turn, is not the next one's end.
+#[tokio::test]
+async fn an_end_told_again_is_of_the_card_of_its_own_call() {
+    let agent = second_version();
+    let mut session = open(&agent).await;
+    let call = |id: &str, status: &str| {
+        root(
+            &agent,
+            json!({"sessionUpdate": "tool_call_update", "toolCallId": id, "title": "Review",
+                "status": status, "rawInput": {"subagentSession": "child-1"}}),
+        );
+    };
+    call("d1", "in_progress");
+    announced(&agent, "running");
+    delegated(&agent, "d1", "Look at it.");
+    finished(&agent);
+    call("d1", "completed");
+    idle(&agent);
+    assert_eq!(states(&session.until(over).await), ["running", "completed"]);
+    go_on(&agent, &mut session).await;
+    call("d2", "in_progress");
+    idle(&agent);
+    assert_eq!(states(&session.until(over).await), ["running"]);
+
+    call("d1", "completed");
+    settle().await;
+    assert!(states(&session.rest().await).is_empty(), "d2 works on");
+    call("d2", "completed");
+    settle().await;
+    assert_eq!(states(&session.rest().await), ["completed"]);
+}
+
+/// A child launched anew that then takes up its work: what it says is on the
+/// card the child has had (`child.subagent`, set once by `syncNativeChildren`).
+#[tokio::test]
+async fn a_child_launched_anew_speaks_on_its_own_card() {
+    let agent = second_version();
+    let mut session = open(&agent).await;
+    let call = |id: &str, status: &str| {
+        root(
+            &agent,
+            json!({"sessionUpdate": "tool_call_update", "toolCallId": id, "title": "Review",
+                "status": status, "rawInput": {"subagentSession": "child-1"}}),
+        );
+    };
+    let threads = |events: &[AdapterEvent]| {
+        let id = |event: &AdapterEvent| match event {
+            AdapterEvent::AppThreadCreated { thread, .. } => {
+                Some(serde_json::to_value(thread).unwrap()["id"].clone())
+            }
+            _ => None,
+        };
+        events.iter().filter_map(id).collect::<Vec<_>>()
+    };
+    call("d1", "in_progress");
+    announced(&agent, "running");
+    delegated(&agent, "d1", "Look at it.");
+    finished(&agent);
+    call("d1", "completed");
+    idle(&agent);
+    let first = threads(&session.until(over).await);
+    go_on(&agent, &mut session).await;
+    call("d2", "in_progress");
+    announced(&agent, "running");
+    says(&agent, "Still fine.");
+    finished(&agent);
+    idle(&agent);
+    let events = session.until(over).await;
+    let said = events.iter().rev().find_map(|event| match event {
+        AdapterEvent::TurnItemUpdated { item, .. } => {
+            let item = serde_json::to_value(item).unwrap();
+            (item["text"] == "Still fine.").then(|| item["threadId"].clone())
+        }
+        _ => None,
+    });
+    assert_eq!(said.as_ref(), first.first());
+}
+
 /// What a child calls is named as the thread's own calls are
 /// (`normalizeToolCall` in `projectNativeChildFrame`).
 #[tokio::test]
