@@ -12,7 +12,6 @@ use crate::app::settings::{Choice, Page};
 use crate::app::{App, Main};
 use crate::archive_view;
 use crate::dictation_view;
-use crate::forges_view;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::preferences_view;

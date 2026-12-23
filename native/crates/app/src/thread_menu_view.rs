@@ -74,14 +74,14 @@ fn title_field(look: &Look, title: &rune::TextEdit) -> El {
         .on_submit(|app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.commit_title_rename();
-                composer::focus(tx);
+                composer::focus(main, tx);
             }
         })
         .on_key_preview(|app: &mut App, event: &KeyEvent, tx: &mut Tx| {
             let escape = event.key == Key::Escape;
             if escape && let Some(main) = app.main_mut() {
                 main.cancel_title_rename();
-                composer::focus(tx);
+                composer::focus(main, tx);
             }
             escape
         })
@@ -205,7 +205,7 @@ fn header_item(main: &Main, thread: &ThreadRow, menu: &TitleMenu, entry: Entry) 
                         .on_select_tx(move |app: &mut App, tx: &mut Tx| {
                             if let Some(main) = app.main_mut() {
                                 main.set_auto_settle(&id, enabled);
-                                composer::focus(tx);
+                                composer::focus(main, tx);
                             }
                         }),
                 )
@@ -238,7 +238,7 @@ fn header_item(main: &Main, thread: &ThreadRow, menu: &TitleMenu, entry: Entry) 
             Item::Rename => tx.focus_when_shown(RENAME, false),
             // Their dialog takes the keyboard itself.
             Item::Delete | Item::Move | Item::ContinueElsewhere | Item::ProjectSettings => {}
-            _ => composer::focus(tx),
+            _ => composer::focus(main, tx),
         }
     })
 }
@@ -272,7 +272,7 @@ pub(crate) fn organize(
                     main.close_row_menu();
                     main.title_action(&id, item);
                     if item != Item::Move {
-                        composer::focus(tx);
+                        composer::focus(main, tx);
                     }
                 }
             })
@@ -391,7 +391,7 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         .on_press(|app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.close_move();
-                composer::focus(tx);
+                composer::focus(main, tx);
             }
         })
         .build(&look.kit)
