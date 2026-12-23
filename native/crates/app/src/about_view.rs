@@ -30,6 +30,11 @@ fn small(look: &Look, key: &str, words: &str, on: bool, press: fn(&mut App)) -> 
 /// What the row says, by how the command stands.
 fn said(status: &Status) -> String {
     let at = status.link.display();
+    if status.temporary {
+        return "talia runs from a temporary copy that macOS made. Move talia to Applications and \
+            open it again to install its command."
+            .to_owned();
+    }
     if let Some(other) = &status.shadowed_by {
         return format!(
             "Another talia at {} runs first in a new terminal. Remove it to use this one.",
@@ -49,7 +54,13 @@ fn said(status: &Status) -> String {
                 .map(|folder| folder.display().to_string())
                 .unwrap_or_default()
         ),
-        Command::Stale => format!("{at} leads to another talia. Install puts this one there."),
+        Command::Stale => {
+            format!("{at} leads to a talia that is gone. Install puts this one there.")
+        }
+        Command::Other => format!("{at} leads to another talia. Replace puts this one there."),
+        Command::Launcher => {
+            format!("`talia install` made the command at {at}. It stays as it is.")
+        }
         Command::Taken => {
             format!("{at} is something else's. Remove it yourself to install talia's command.")
         }
@@ -60,10 +71,14 @@ fn said(status: &Status) -> String {
 pub(crate) fn command_row(look: &Look, app: &App) -> Option<El> {
     let status = app.about.command.as_ref()?;
     let installed = status.state == Command::Installed;
-    let control = (status.state != Command::Itself).then(|| {
-        let words = if installed { "Remove" } else { "Install" };
-        let shadowed = status.shadowed_by.is_some();
-        let on = installed || (status.state != Command::Taken && !shadowed);
+    let control = (!matches!(status.state, Command::Itself | Command::Launcher)).then(|| {
+        let words = match status.state {
+            Command::Installed => "Remove",
+            Command::Other => "Replace",
+            _ => "Install",
+        };
+        let barred = status.shadowed_by.is_some() || status.temporary;
+        let on = installed || (status.state != Command::Taken && !barred);
         small(look, "command-press", words, on, App::press_command)
     });
     Some(

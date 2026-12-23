@@ -74,6 +74,9 @@ fn tunnel_row(look: &Look, main: &Main) -> El {
     let words = match (pending, main.tunnel_unsure()) {
         (Some(true), _) => "Opening. Other devices may already reach local servers.",
         (Some(false), _) => "Closing. Until the server answers, the tunnel may still be open.",
+        (None, _) if main.tunnel_stale() => {
+            "No connection to the server: what it has now is not known, the tunnel may be open."
+        }
         (None, true) => {
             "The last change was not confirmed: the tunnel may be open. Turn it off to close it."
         }

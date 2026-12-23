@@ -6,6 +6,7 @@ use talia_native::app::settings::Page;
 use talia_native::app::{App, Server};
 use talia_native::settings_scenes;
 use talia_native::{SIZE, host_with};
+use talia_native_client::connection::State as Connection;
 use talia_native_client::{Action, Event, NOT_CONNECTED, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, Server as Talia};
 
@@ -126,6 +127,37 @@ fn a_change_that_was_lost_never_reads_as_closed() {
         );
         assert!(!open(&runtime));
     }
+}
+
+#[test]
+fn a_tunnel_the_server_says_nothing_of_is_open() {
+    let runtime = page(&json!({}));
+    assert!(open(&runtime));
+}
+
+#[test]
+fn without_a_connection_the_tunnel_is_not_said_to_be_closed() {
+    let closed = json!({"enablePreviewTunnel": false});
+    let mut runtime = page(&closed);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        let mut view = main.view.clone();
+        view.connection = Connection::Connecting { failures: 1 };
+        main.show_at_once(view);
+    });
+    settle(&mut runtime);
+    assert!(open(&runtime));
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        let mut view = main.view.clone();
+        view.connection = Connection::Connected { failures: 0 };
+        main.show_at_once(view);
+    });
+    settle(&mut runtime);
+    // Connected again, but the server has not spoken yet.
+    assert!(open(&runtime));
+    heard(&mut runtime, &config(&closed));
+    assert!(!open(&runtime));
 }
 
 #[test]

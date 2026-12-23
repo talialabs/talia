@@ -1461,6 +1461,7 @@ impl Main {
         self.settle_unanswered();
         self.field.settle(&self.view.shell);
         if !matches!(self.view.connection, Connection::Connected { .. }) {
+            self.access_extras_lost();
             self.forget_runs();
         } else if !was {
             self.trackers_reconnected();

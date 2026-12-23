@@ -12,6 +12,8 @@ pub struct State {
     pending: Option<bool>,
     /// The last change was not confirmed: what the tunnel is now is not known.
     unsure: bool,
+    /// The connection was away since the server last said how it stands.
+    stale: bool,
 }
 
 impl Main {
@@ -28,11 +30,22 @@ impl Main {
         self.access_extras.unsure
     }
 
+    pub(crate) fn tunnel_stale(&self) -> bool {
+        self.access_extras.stale
+    }
+
     /// Whether other devices may reach local servers, as far as this app can say. It says closed
-    /// only when the server has said so and no change is open.
+    /// only when the server has said so, over a connection that has held since, and no change is
+    /// open. A server that says nothing has it open, as the contract's default.
     pub fn tunnel_open(&self) -> bool {
-        let said = self.server_config().settings()["enablePreviewTunnel"] == true;
-        said || self.access_extras.pending == Some(true) || self.access_extras.unsure
+        let said = self.server_config().settings()["enablePreviewTunnel"] != false;
+        let doubt = self.access_extras.unsure || self.access_extras.stale;
+        said || self.access_extras.pending == Some(true) || doubt
+    }
+
+    /// The connection is away: what was last heard may no longer hold.
+    pub(super) fn access_extras_lost(&mut self) {
+        self.access_extras.stale = true;
     }
 
     /// Opens or closes the tunnel.
@@ -64,6 +77,7 @@ impl Main {
     /// The server has said how its settings stand, so nothing is in doubt.
     pub(super) fn access_extras_heard(&mut self) {
         self.access_extras.unsure = false;
+        self.access_extras.stale = false;
     }
 
     /// Chooses the icon of the machine: nothing is kept for the one the server found.

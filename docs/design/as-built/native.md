@@ -2111,9 +2111,9 @@ A setting is offered only when what it sets exists here. Missing, with whose row
 ## Settings: this machine (Sharing & access)
 
 - `app/access_extras.rs`, `access_extras_view.rs`: the icon (`environmentIcon`, null for the one the
-  server found) and the preview tunnel (`enablePreviewTunnel`, closed by default; only for a server
-  that says `previewTunnelSetting`). A change of the tunnel that failed or whose answer was lost
-  shows as open until the server says how it is, and the next press closes it.
+  server found) and the preview tunnel (`enablePreviewTunnel`, open by default as upstream has it;
+  only for a server that says `previewTunnelSetting`). A change of the tunnel that failed or whose
+  answer was lost, and a connection that is away, show it as open until the server says how it is.
 - Not drawn, they are the hosted account service's: approval of new devices, webhooks while the
   server is offline, agent activity.
 

@@ -1,6 +1,7 @@
 //! `talia` as a command of the terminal: a link in `~/.local/bin` to the program this app uses.
-//! Only a link that talia made, or one of an older installation that no longer leads anywhere,
-//! is ever replaced or removed; a file or a link of something else stays as it is.
+//! Only a link is ever replaced or removed, and only one of this program or of another
+//! installation of talia; a file (also the launcher of `talia install`) or a link of something
+//! else stays as it is.
 
 use std::io;
 use std::path::{Component, Path, PathBuf};
@@ -14,8 +15,12 @@ pub enum State {
     Installed,
     /// The program itself is there, without a link: nothing to do.
     Itself,
-    /// A link to an older or gone talia: it can be replaced or removed.
+    /// A link to a talia that is gone: it can be replaced or removed.
     Stale,
+    /// A link to another talia that is there: it can be replaced.
+    Other,
+    /// The script that `talia install` writes: it stays.
+    Launcher,
     /// Something else has the name: nothing is touched.
     Taken,
 }
@@ -29,6 +34,8 @@ pub struct Status {
     pub shadowed_by: Option<PathBuf>,
     /// The folder of the link is in the `PATH` this app has, which may not be a terminal's.
     pub on_path: bool,
+    /// The program is a Mac's passing copy of the app: a link to it would soon lead nowhere.
+    pub temporary: bool,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -37,6 +44,10 @@ pub enum CommandError {
     Taken(String),
     #[error("{0} is not a link of talia, so it stays.")]
     NotOurs(String),
+    #[error("There is no program at {0} for a link to lead to.")]
+    NoProgram(String),
+    #[error("talia runs from a temporary copy. Move it to Applications and open it again.")]
+    Temporary,
     #[error("{0}")]
     Files(#[from] io::Error),
 }
@@ -65,23 +76,61 @@ fn of_talia(target: &Path) -> bool {
     parts.last() == Some(&"talia") && (in_package || in_bundle)
 }
 
+/// The program that is meant. An app that runs from the folder of the command finds the command
+/// itself beside it, and a link is then followed one step: a link to itself would lead nowhere.
+#[must_use]
+pub fn behind(link: &Path, program: &Path) -> PathBuf {
+    if program != link {
+        return program.to_owned();
+    }
+    match std::fs::read_link(link) {
+        Ok(to) => link
+            .parent()
+            .map_or_else(|| to.clone(), |folder| folder.join(&to)),
+        Err(_) => program.to_owned(),
+    }
+}
+
+fn temporary(program: &Path) -> bool {
+    (program.components()).any(|part| part.as_os_str() == "AppTranslocation")
+}
+
+/// Whether `file` is what `talia install` writes (`talia-service`'s `launcher`).
+fn launcher(file: &Path) -> bool {
+    // The size, because a program is never read whole.
+    file.symlink_metadata()
+        .is_ok_and(|at| at.is_file() && at.len() < 4096)
+        && std::fs::read_to_string(file).is_ok_and(|text| {
+            (text.strip_prefix("#!/bin/sh\nexec '"))
+                .and_then(|rest| rest.strip_suffix("' \"$@\"\n"))
+                .is_some_and(|program| program.ends_with("/talia"))
+        })
+}
+
 fn state(link: &Path, program: &Path) -> State {
+    let program = &behind(link, program);
     let Ok(at) = link.symlink_metadata() else {
         return State::Missing;
     };
     if !at.is_symlink() {
         return match link == program {
             true => State::Itself,
+            false if launcher(link) => State::Launcher,
             false => State::Taken,
         };
     }
     let Ok(target) = std::fs::read_link(link) else {
         return State::Taken;
     };
-    if target == program {
+    // Where the two lead, so that a link by way of another link is this program's too.
+    let leads = std::fs::canonicalize(link).ok();
+    if target == *program || (leads.is_some() && leads == std::fs::canonicalize(program).ok()) {
         State::Installed
     } else if of_talia(&target) {
-        State::Stale
+        match link.exists() {
+            true => State::Other,
+            false => State::Stale,
+        }
     } else {
         State::Taken
     }
@@ -110,24 +159,45 @@ pub fn status(home: &Path, program: &Path, path: Option<&str>) -> Status {
         link,
         shadowed_by,
         on_path,
+        temporary: temporary(program),
     }
 }
 
-/// Makes the link, over a stale one only.
+/// Makes the link, over one of another talia only.
 #[cfg(unix)]
 pub fn install(home: &Path, program: &Path) -> Result<(), CommandError> {
     let link = link_of(home);
-    match state(&link, program) {
+    let program = &behind(&link, program);
+    let replaces = match state(&link, program) {
         State::Installed | State::Itself => return Ok(()),
-        State::Stale => std::fs::remove_file(&link)?,
-        State::Taken => return Err(CommandError::Taken(link.display().to_string())),
-        State::Missing => {}
+        State::Stale | State::Other => true,
+        State::Launcher | State::Taken => {
+            return Err(CommandError::Taken(link.display().to_string()));
+        }
+        State::Missing => false,
+    };
+    if temporary(program) {
+        return Err(CommandError::Temporary);
+    }
+    if *program == link || !program.is_file() {
+        return Err(CommandError::NoProgram(program.display().to_string()));
     }
     if let Some(folder) = link.parent() {
         std::fs::create_dir_all(folder)?;
     }
-    // Fails where something came in between: it is never written over.
-    std::os::unix::fs::symlink(program, &link)?;
+    if !replaces {
+        // Fails where something came in between: it is never written over.
+        std::os::unix::fs::symlink(program, &link)?;
+        return Ok(());
+    }
+    // The new link is made beside the old one and takes its place in one step.
+    let new = link.with_file_name(format!(".talia-new-{}", std::process::id()));
+    let _ = std::fs::remove_file(&new);
+    std::os::unix::fs::symlink(program, &new)?;
+    if let Err(why) = std::fs::rename(&new, &link) {
+        let _ = std::fs::remove_file(&new);
+        return Err(why.into());
+    }
     Ok(())
 }
 
@@ -138,7 +208,9 @@ pub fn remove(home: &Path, program: &Path) -> Result<(), CommandError> {
     match state(&link, program) {
         State::Installed | State::Stale => Ok(std::fs::remove_file(&link)?),
         State::Missing => Ok(()),
-        State::Itself | State::Taken => Err(CommandError::NotOurs(link.display().to_string())),
+        State::Itself | State::Other | State::Launcher | State::Taken => {
+            Err(CommandError::NotOurs(link.display().to_string()))
+        }
     }
 }
 
@@ -199,6 +271,82 @@ mod tests {
         assert_eq!(status(home, &program, None).state, State::Stale);
         install(home, &program).expect("replaced");
         assert_eq!(status(home, &program, None).state, State::Installed);
+    }
+
+    #[test]
+    fn a_link_to_another_talia_that_is_there_is_replaced_and_not_removed() {
+        let home = tempfile::tempdir().expect("a home");
+        let home = home.path();
+        let program = made(home, ".local/share/talia-app/talia");
+        let other = made(home, ".local/share/talia-apps/1/talia");
+        fs::create_dir_all(home.join(".local/bin")).expect("made");
+        symlink(&other, link_of(home)).expect("linked");
+        assert_eq!(status(home, &program, None).state, State::Other);
+        assert!(remove(home, &program).is_err());
+        install(home, &program).expect("replaced");
+        assert_eq!(fs::read_link(link_of(home)).expect("a link"), program);
+        assert!(other.is_file());
+    }
+
+    #[test]
+    fn a_link_by_way_of_another_is_this_programs() {
+        let home = tempfile::tempdir().expect("a home");
+        let home = home.path();
+        let version = made(home, ".local/share/talia-apps/1/talia");
+        let current = home.join(".local/share/talia-app");
+        symlink(home.join(".local/share/talia-apps/1"), &current).expect("linked");
+        fs::create_dir_all(home.join(".local/bin")).expect("made");
+        symlink(current.join("talia"), link_of(home)).expect("linked");
+        assert_eq!(status(home, &version, None).state, State::Installed);
+    }
+
+    /// An app in `~/.local/bin` finds the command beside it and is given that as its program.
+    #[test]
+    fn the_command_is_never_made_a_link_to_itself() {
+        let home = tempfile::tempdir().expect("a home");
+        let home = home.path();
+        let program = made(home, ".local/share/talia-app/talia");
+        let link = link_of(home);
+        fs::create_dir_all(home.join(".local/bin")).expect("made");
+        symlink(&program, &link).expect("linked");
+        let app = made(home, ".local/bin/talia-desktop");
+        assert_eq!(
+            crate::first_run::program(Some(&app), home),
+            Some(program.clone())
+        );
+        assert_eq!(status(home, &link, None).state, State::Installed);
+        install(home, &link).expect("nothing to do");
+        assert_eq!(fs::read_link(&link).expect("as it was"), program);
+        remove(home, &link).expect("removed");
+        assert!(install(home, &link).is_err());
+        assert!(link.symlink_metadata().is_err());
+    }
+
+    #[test]
+    fn what_talia_install_wrote_is_said_so_and_stays() {
+        let home = tempfile::tempdir().expect("a home");
+        let home = home.path();
+        let program = made(home, ".local/share/talia-app/talia");
+        let script = format!("#!/bin/sh\nexec '{}' \"$@\"\n", program.display());
+        fs::create_dir_all(home.join(".local/bin")).expect("made");
+        fs::write(link_of(home), &script).expect("written");
+        assert_eq!(status(home, &program, None).state, State::Launcher);
+        assert!(install(home, &program).is_err());
+        assert!(remove(home, &program).is_err());
+        assert_eq!(fs::read_to_string(link_of(home)).expect("still"), script);
+    }
+
+    #[test]
+    fn a_passing_copy_of_the_app_is_not_linked_to() {
+        let home = tempfile::tempdir().expect("a home");
+        let home = home.path();
+        let program = made(home, "AppTranslocation/1/talia.app/Contents/MacOS/talia");
+        assert!(status(home, &program, None).temporary);
+        assert!(matches!(
+            install(home, &program),
+            Err(CommandError::Temporary)
+        ));
+        assert!(link_of(home).symlink_metadata().is_err());
     }
 
     #[test]
