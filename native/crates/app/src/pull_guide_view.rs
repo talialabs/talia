@@ -81,6 +81,8 @@ pub(crate) fn tab(look: &Look, main: &Main, detail: &Detail) -> El {
 fn body() -> El {
     col()
         .key("pull-guide")
+        .role("region")
+        .label("Review guide")
         .grow(1.0)
         .min_h(0.0)
         .px(14.0)

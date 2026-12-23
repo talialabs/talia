@@ -615,9 +615,9 @@ impl Main {
         self.about_sign_in(sign_in::REMOVE_METHOD, payload, |_| {});
     }
 
-    /// The notice over the message field, unless it was put away.
+    /// What is said over the message field of the chosen provider, unless it was put away.
     #[must_use]
-    pub fn signed_out_notice(&self) -> Option<Notice> {
+    pub fn provider_notice(&self) -> Option<Notice> {
         let config: &Config = self.server_config();
         let chosen = self.selection()?;
         sign_in::notice(config, &chosen.instance_id, &self.environment)

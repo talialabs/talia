@@ -10,6 +10,7 @@
 use std::cell::{Cell, RefCell};
 use std::io::Write as _;
 use std::os::unix::fs::MetadataExt as _;
+use std::os::unix::process::ExitStatusExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
@@ -17,7 +18,7 @@ use std::time::Duration;
 use crate::command::{self, APPS, Lock};
 use crate::fetch::Unfit;
 use crate::journal::{Begun, Journal, Status};
-use crate::manager::{State, run, run_with};
+use crate::manager::{Ran, State, run, run_with};
 use crate::{
     APP, Answer, Around, Install, LAST_MIGRATION, Refused, Service, Started, indented, one_line,
     release, server, shown,
@@ -48,6 +49,10 @@ pub(crate) struct Underway {
     pub(crate) begun: Cell<bool>,
     /// The folder of the version to go back to.
     pub(crate) before: RefCell<Option<PathBuf>>,
+    /// The new version is installed from here on.
+    pub(crate) installed: RefCell<Option<String>>,
+    /// It did not start, and the one before is being put back.
+    pub(crate) going_back: Cell<bool>,
     /// An update by a press: what it does is noted here, and one that was
     /// killed goes on from there.
     pub(crate) journal: Option<Journal>,
@@ -261,6 +266,31 @@ impl Around {
         Ok(installer)
     }
 
+    /// Refuses a package whose program does not run: half copied, broken or
+    /// for another processor. It prints nothing then, which is not the same as
+    /// being from before services.
+    pub(crate) async fn check_runs(&self, package: &Path) -> Result<(), Refused> {
+        let program = package.join("talia");
+        // Without a program that may run, `scripts/install` says it is no package.
+        let about = std::fs::metadata(&program);
+        if !about.is_ok_and(|about| about.is_file() && about.mode() & 0o111 != 0) {
+            return Ok(());
+        }
+        let Some(words) = program.to_str() else {
+            return Ok(());
+        };
+        let why = match run(self, words, &["--help"], PRINTING).await {
+            Ok(Some(ran)) if ran.ok && !ran.said.trim().is_empty() => return Ok(()),
+            Ok(Some(ran)) => ended(&ran),
+            Ok(None) => "it, or something that it needs to start, is not there.".to_owned(),
+            Err(error) => error.0,
+        };
+        Err(Refused(format!(
+            "{} does not run: {why}\nNothing was changed.",
+            program.display()
+        )))
+    }
+
     /// What a program of talia prints for `words`, if it knows them.
     pub(crate) async fn ask_program(&self, program: &Path, words: &[&str]) -> Option<String> {
         let ran = run(self, program.to_str()?, words, PRINTING).await;
@@ -345,6 +375,20 @@ impl Around {
             }
         }
         Ok(last)
+    }
+}
+
+/// How a program that should only have printed something ended instead.
+fn ended(ran: &Ran) -> String {
+    let how = match (ran.status.code(), ran.status.signal()) {
+        (Some(0), _) => "it printed nothing".to_owned(),
+        (Some(code), _) => format!("it ended with exit code {code}"),
+        (None, Some(signal)) => format!("it was ended by signal {signal}"),
+        (None, None) => format!("it ended: {}", ran.status),
+    };
+    match ran.complained.lines().next_back() {
+        Some(last) => format!("{how}, and said last: {last}"),
+        None => format!("{how}."),
     }
 }
 
@@ -437,8 +481,44 @@ impl Service<'_> {
     pub(crate) async fn update(&self, package: &Path) -> Result<String, Refused> {
         self.may_update()?;
         let lock = command::lock(self.around)?;
-        self.update_under(&lock, package, &Underway::default())
-            .await
+        let underway = Underway::default();
+        // Ctrl+C would end this without a word, the way back with it.
+        let interrupted = (self.around.interrupted)();
+        tokio::select! {
+            biased;
+            done = self.update_under(&lock, package, &underway) => done,
+            () = interrupted => Err(Refused(self.stopped(&underway))),
+        }
+    }
+
+    /// What to say when an update was stopped, with the command that goes back.
+    pub(crate) fn stopped(&self, underway: &Underway) -> String {
+        let before = underway.before.borrow();
+        let back = before.as_ref().map_or_else(String::new, |before| {
+            format!("\nTo go back: {}", self.back_to(before))
+        });
+        let status = self.command("service status");
+        if underway.going_back.get() {
+            return format!(
+                "Stopped while the version before was being put back. `{status}` says how talia \
+                 is.{back}"
+            );
+        }
+        if let Some(version) = underway.installed.borrow().as_ref() {
+            return format!(
+                "Stopped waiting. {version} stays installed, and nothing goes back by itself. \
+                 `{status}` says how it is, `{}` starts it.{back}",
+                self.command("service restart")
+            );
+        }
+        if underway.begun.get() {
+            return format!(
+                "Stopped while the package was being installed. `{}` says what is installed \
+                 now.{back}",
+                self.command("--version")
+            );
+        }
+        "Stopped. Nothing was changed.".to_owned()
     }
 
     pub(crate) async fn update_under(
@@ -457,6 +537,7 @@ impl Service<'_> {
         let package = package
             .canonicalize()
             .map_err(|error| Refused(format!("Could not open {}: {error}", package.display())))?;
+        self.around.check_runs(&package).await?;
         self.check_web_app(&options, &package)?;
         let state = self.manager.state().await?;
         self.check_free(&options, &state, state.is_up().then_some(&options))?;
@@ -516,6 +597,8 @@ impl Service<'_> {
             ));
         }
         let before = before.filter(|before| *before != now);
+        underway.before.replace(before.clone());
+        underway.installed.replace(Some(version.clone()));
         let note = |status, reason| {
             if let Some(journal) = &underway.journal {
                 journal.note(status, reason);
@@ -578,6 +661,7 @@ impl Service<'_> {
                     ));
                 }
                 said.push_str(&told);
+                said.push_str(&self.around.web_app_note(&options, &now));
                 return Ok(said);
             }
             // Upstream's launcher goes back then, too. Whoever is at a terminal
@@ -625,6 +709,7 @@ impl Service<'_> {
         };
         // Before it starts, which then tells its clients.
         note(Status::GoingBack, Some(failed.clone()));
+        underway.going_back.set(true);
         let back = Back {
             options: &options,
             now: &now,

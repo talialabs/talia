@@ -55,6 +55,8 @@ pub(crate) fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El>
     });
     let body = col()
         .key("shortcut-sheet-body")
+        .role("region")
+        .label("Shortcuts")
         .max_h((window.1 - 130.0).max(120.0))
         .scroll(ScrollSpec {
             stick_bottom: false,
