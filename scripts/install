@@ -517,7 +517,8 @@ def install(package, home, home_given, locked, back):
                 back += ["--home", home]
             print(f"The version before, {said(before)}, stays in {previous}. To go back to it:")
             print(f"    {shlex.join(back)}")
-            for name in sorted(os.listdir(previous)):
+            # Of `scripts` nobody misses anything: it holds this installer, in a download.
+            for name in sorted(set(os.listdir(previous)) - {"scripts"}):
                 if os.path.isdir(os.path.join(previous, name)) and not os.path.isdir(os.path.join(target, name)):
                     note = f"Note: what is installed now has no {name}/, which the one before has."
                     if os.path.dirname(source) != apps:
