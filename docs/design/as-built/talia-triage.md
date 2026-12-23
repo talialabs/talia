@@ -11,9 +11,33 @@ text the new thread opens with. It announces the capability `triage`.
   file the bug at T3 Code.
 - The commit is the one in the package's `VERSION`; without one, `main`.
   Upstream clones the release tag of its version.
-- Old clones are not pruned by the server; the playbook has the agent do it.
-  A clone that was half done when the server stopped is removed at the next start
-  (`<base>/source-staging`).
+- Old clones are pruned as upstream prunes them, but under more conditions
+  (below). A clone that was half made or half deleted when the server stopped is
+  removed at the next start (`<base>/source-staging`).
+
+## Pruning
+
+After a session is sent to the source, each other folder in `<base>/source` is
+deleted if all of this holds (`source/prune.rs`); else, or when one of it cannot
+be told, it stays:
+
+- The cache and `source-staging` are folders, not links.
+- The folder is named like a commit, is not this session's, and is a folder
+  itself, as is its `.git`, which shares no other repository and has no linked
+  worktrees.
+- `.git/talia-triage`, which only the server writes, names this folder's commit
+  and says that no session was sent to it for 14 days.
+- No terminal is open in it (`TerminalActivity`), and `FolderInUse` (talia-vcs)
+  finds no project, thread, program, repository inside or other disk.
+- Its one remote is the repository clones are made from.
+- Nothing is only there: no changes, hidden or ignored files, half-done
+  operation, lock, stash, or commit that origin does not have, named by a ref, a
+  reflog or nothing.
+
+So clones made before this, and those an agent made by hand, stay. Only Linux
+tells which programs run in a folder: on macOS nothing is pruned. A thread that
+reads a clone by its path alone is covered by the 14 days only. Another
+repository that borrows a clone's objects (`git clone --shared`) is not seen.
 
 ## Proof
 

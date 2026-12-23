@@ -2,16 +2,21 @@
 //! the source cache (`TriageService.ts`). The folder appears only once the
 //! clone is complete, and a clone goes on after the call that started it.
 //!
-//! Old clones are left alone: the playbook has the agent prune them.
+//! Old clones that nobody wants are deleted when a session is sent to the
+//! source ([`prune`]).
+
+mod prune;
 
 use std::collections::HashSet;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use talia_git::{Env, OutputMode, Spec};
-use talia_prims::UuidSource;
+use talia_app::Want;
+use talia_git::{Env, GitDriver, GitSettings, OutputMode, Spec};
+use talia_kernel::{FolderInUse, TerminalActivity};
+use talia_prims::{Clock, UuidSource};
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
@@ -29,6 +34,34 @@ pub(crate) enum Source {
     Failed {
         reason: String,
     },
+}
+
+/// What would send git to another repository than the one it is run in.
+const SELECTORS: [&str; 7] = [
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_COMMON_DIR",
+    "GIT_INDEX_FILE",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_NAMESPACE",
+];
+
+/// Who else may have something to do with a clone. Without either, none is
+/// deleted.
+#[derive(Clone)]
+pub(crate) struct Others {
+    pub(crate) users: Want<dyn FolderInUse>,
+    pub(crate) terminals: Want<dyn TerminalActivity>,
+}
+
+impl Default for Others {
+    fn default() -> Self {
+        Self {
+            users: Want::absent(),
+            terminals: Want::absent(),
+        }
+    }
 }
 
 /// Beside the cache, not in it: the playbook has agents prune the cache, and a
@@ -60,6 +93,18 @@ struct Git {
 impl Git {
     /// The output of one `git` command, or what it said when it failed.
     async fn run(&self, cwd: &Path, args: &[&str], limit: Duration) -> Result<String, String> {
+        let first_bytes = (OutputMode::Truncate, 64 * 1024);
+        self.run_within(cwd, args, limit, first_bytes).await
+    }
+
+    /// [`Self::run`] with this much output, and this done with more.
+    async fn run_within(
+        &self,
+        cwd: &Path,
+        args: &[&str],
+        limit: Duration,
+        (output_mode, max_output_bytes): (OutputMode, usize),
+    ) -> Result<String, String> {
         let args: Vec<OsString> = args.iter().map(OsString::from).collect();
         let output = talia_git::run(Spec {
             program: Path::new("git"),
@@ -68,8 +113,8 @@ impl Git {
             cwd: Some(cwd),
             stdin: None,
             timeout: Some(limit),
-            max_output_bytes: 64 * 1024,
-            output_mode: OutputMode::Truncate,
+            max_output_bytes,
+            output_mode,
             truncated_marker: "",
             stop_at_limit: false,
             cancel: &self.stop,
@@ -94,7 +139,16 @@ impl Git {
 struct Inner {
     repository: String,
     git: Git,
+    /// Asks what a clone has of its own.
+    driver: GitDriver,
+    clock: Arc<dyn Clock>,
     uuids: Arc<dyn UuidSource>,
+    others: Others,
+    /// The commit the last session was sent to. Held while a session is sent
+    /// to a clone and while one is taken away.
+    selecting: tokio::sync::Mutex<String>,
+    /// One pruning at a time.
+    pruning: tokio::sync::Mutex<()>,
     /// Commits with a clone running, so sessions started meanwhile share it.
     cloning: Mutex<HashSet<String>>,
 }
@@ -109,9 +163,14 @@ impl Clones {
     pub(crate) fn new(
         repository: String,
         mut environment: Env,
+        clock: Arc<dyn Clock>,
         uuids: Arc<dyn UuidSource>,
+        others: Others,
         stop: CancellationToken,
     ) -> Self {
+        for name in SELECTORS {
+            environment.remove(OsStr::new(name));
+        }
         // No terminal: a question for a password would hang until the time
         // limit. An empty askpass also skips core.askPass and SSH_ASKPASS.
         for (name, value) in [
@@ -121,11 +180,20 @@ impl Clones {
         ] {
             environment.insert(name.into(), value.into());
         }
+        let driver = GitDriver::new(GitSettings::new(environment.clone()), Arc::clone(&uuids))
+            .with_clock(Arc::clone(&clock))
+            .with_cancel(stop.clone())
+            .without_hooks();
         Self {
             inner: Arc::new(Inner {
                 repository,
                 git: Git { environment, stop },
+                driver,
+                clock,
                 uuids,
+                others,
+                selecting: tokio::sync::Mutex::default(),
+                pruning: tokio::sync::Mutex::default(),
                 cloning: Mutex::new(HashSet::new()),
             }),
             running: TaskTracker::new(),
@@ -140,10 +208,16 @@ impl Clones {
     }
 
     /// Where the source is or is about to be. A clone is started when it is
-    /// neither there nor on its way.
+    /// neither there nor on its way, and old ones are pruned once it is known.
     pub(crate) async fn locate(&self, source_dir: &Path, built: Option<&str>) -> Source {
         match self.try_locate(source_dir, built).await {
-            Ok(source) => source,
+            Ok(source) => {
+                let inner = Arc::clone(&self.inner);
+                let source_dir = source_dir.to_owned();
+                self.running
+                    .spawn(async move { inner.prune(&source_dir).await });
+                source
+            }
             Err(reason) => Source::Failed { reason },
         }
     }
@@ -173,6 +247,9 @@ impl Clones {
                     .to_owned()
             }
         };
+        // From here on the clone is this session's: it is not taken away.
+        let mut newest = self.inner.selecting.lock().await;
+        newest.clone_from(&commit);
         let directory = source_dir.join(&commit);
         let found = |cloned| Source::Found {
             directory: directory.clone(),
@@ -198,6 +275,7 @@ impl Clones {
                 false => String::new(),
             };
             if head.trim().starts_with(&commit) {
+                self.inner.hand_out(&directory, &commit).await;
                 return Ok(found(true));
             }
             return Err(format!(
@@ -265,6 +343,10 @@ async fn clone(
             .git
             .run(&staging, &["checkout", "--quiet", commit], long)
             .await?;
+        // Before the rename: a clone is never there unmarked.
+        if let Err(error) = prune::mark(&staging, commit, inner.clock.now_millis()).await {
+            tracing::warn!(%commit, %error, "the source clone will not be pruned");
+        }
         match tokio::fs::rename(&staging, directory).await {
             // Another server cloned the same commit first: theirs stays.
             Err(error) if !tokio::fs::try_exists(directory).await.unwrap_or(false) => {

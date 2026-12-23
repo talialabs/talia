@@ -9,9 +9,10 @@ use talia_app::{EnvironmentCapabilities, Feature, Need, Phase, Registry, ServerO
 use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{
     BackgroundWork, BranchPullRequests, Cause, CheckedOut, CheckpointScopes, Dispatcher, Env,
-    FolderLeases, ImportedWork, ManagedCeiling, ProviderSnapshots, Reads, ScriptTerminals,
-    SettingsReader, SettleScripts, ThreadFolders, ThreadRepositories, ThreadWorktrees,
-    VcsStatusRefresh, WorkspaceHolds, WorktreeCleanup, WorktreeLaunches, WorktreeRestore,
+    FolderInUse, FolderLeases, ImportedWork, ManagedCeiling, ProviderSnapshots, Reads,
+    ScriptTerminals, SettingsReader, SettleScripts, ThreadFolders, ThreadRepositories,
+    ThreadWorktrees, VcsStatusRefresh, WorkspaceHolds, WorktreeCleanup, WorktreeLaunches,
+    WorktreeRestore,
 };
 use talia_store::Store;
 use tokio_util::sync::CancellationToken;
@@ -281,6 +282,7 @@ impl Feature for VcsFeature {
         app.provides::<dyn WorktreeRestore>(Arc::new(services.clone()));
         app.provides::<dyn FolderLeases>(Arc::new(services.clone()));
         app.provides::<dyn WorktreeCleanup>(Arc::new(services.clone()));
+        app.provides::<dyn FolderInUse>(Arc::new(services.clone()));
         app.provides::<dyn GitActionHost>(Arc::new(services.clone()));
         app.provides::<dyn SettleScripts>(Arc::new(services.clone()));
         let worktrees = Worktrees::new(services.clone(), app.wants::<dyn Dispatcher>());

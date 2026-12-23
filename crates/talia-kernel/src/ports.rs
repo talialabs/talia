@@ -3,7 +3,7 @@
 //! without it.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -981,6 +981,16 @@ impl std::fmt::Debug for FolderLease {
             .field(&self.0.type_id())
             .finish()
     }
+}
+
+/// Who has something to do with a folder that the server made for itself and
+/// wants to delete. Always `wants`: without it the folder stays. `talia-vcs`.
+#[async_trait]
+pub trait FolderInUse: Send + Sync {
+    /// Why the folder stays: a project or a thread has it or one inside it, a
+    /// program works in it, it has a repository of its own or another disk in
+    /// it, or one of these cannot be told. `None` only when all was looked at.
+    async fn reason_to_keep(&self, folder: &Path) -> Option<String>;
 }
 
 /// Removes worktrees that nobody needs any more (the git part of

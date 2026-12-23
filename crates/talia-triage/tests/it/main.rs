@@ -2,6 +2,8 @@
 
 #![allow(clippy::unwrap_used)]
 
+mod prune;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
@@ -49,6 +51,7 @@ struct Machine {
     /// The commit the server says it was built from, the older of two.
     built: String,
     newest: String,
+    clock: Arc<ManualClock>,
 }
 
 impl Machine {
@@ -70,6 +73,7 @@ impl Machine {
             repository,
             built,
             newest,
+            clock: Arc::new(ManualClock::at(START)),
         }
     }
 
@@ -78,7 +82,7 @@ impl Machine {
     }
 
     fn server(&self, version: Option<String>, repository: &Path) -> Triage {
-        let clock = Arc::new(ManualClock::at(START));
+        let clock = Arc::clone(&self.clock);
         let env = Env {
             clock: clock.clone(),
             uuids: Arc::new(Uuids::new(Arc::new(SystemRandom), clock)),
