@@ -9,7 +9,7 @@ use std::os::fd::OwnedFd;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
@@ -238,6 +238,8 @@ struct Portal {
     uri: String,
     version: u32,
     targets: u32,
+    /// How many registrations are refused before one is taken.
+    refusals: Arc<AtomicUsize>,
 }
 
 /// The person has not answered the question yet.
@@ -311,7 +313,7 @@ impl Interface for Screenshot {
 }
 
 /// As the portal's host registry: an id with no desktop entry of that name is refused.
-struct Registry(Asked, PathBuf);
+struct Registry(Asked, PathBuf, Arc<AtomicUsize>);
 
 impl Interface for Registry {
     fn name(&self) -> &'static str {
@@ -326,7 +328,13 @@ impl Interface for Registry {
     ) -> Result<EncodedBody, MethodError> {
         let app: String = decode(args)?;
         let _: VarDict = decode(args)?;
-        if !self.1.join(format!("{app}.desktop")).is_file() {
+        let not_yet = self
+            .2
+            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |left| {
+                left.checked_sub(1)
+            })
+            .is_ok();
+        if not_yet || !self.1.join(format!("{app}.desktop")).is_file() {
             return Err(MethodError::custom(
                 "org.freedesktop.portal.Error.Failed",
                 format!("App info not found for '{app}'"),
@@ -422,6 +430,10 @@ impl Interface for Shortcuts {
 
 fn portal_stand_in(env: &Env, portal: &Portal) -> (StandIn, BoundShortcut) {
     let bound = Arc::new(Mutex::new(None));
+    let program = env.tools.as_ref().expect("tools").join("talia-native");
+    if !program.exists() {
+        std::fs::write(&program, "").expect("a program");
+    }
     let stand_in = StandIn::new(
         env,
         &["org.freedesktop.portal.Desktop"],
@@ -431,6 +443,7 @@ fn portal_stand_in(env: &Env, portal: &Portal) -> (StandIn, BoundShortcut) {
                 Registry(
                     Arc::clone(&portal.asked),
                     env.data_home().join("applications"),
+                    Arc::clone(&portal.refusals),
                 ),
             ),
             serve(DESKTOP_PATH, Screenshot(portal.clone())),
@@ -453,6 +466,7 @@ fn answers(uri: String) -> Portal {
         uri,
         version: 4,
         targets: 1 | 2 | 8,
+        refusals: Arc::default(),
     }
 }
 
@@ -664,6 +678,39 @@ fn the_portal_is_given_an_entry_of_talia_s_own_before_it_is_asked() {
     assert_eq!(std::fs::read_to_string(&theirs).expect("theirs"), moved);
     // Nothing of the writing is left beside it.
     assert_eq!(std::fs::read_dir(&folder).expect("a folder").count(), 1);
+    // Where the program is gone from its place, no entry names it.
+    std::fs::remove_file(&entry).expect("remove");
+    std::fs::remove_file(&program).expect("remove");
+    backend(&place.env).expect("asked");
+    assert!(!entry.exists());
+}
+
+#[test]
+fn a_shortcut_s_registration_is_tried_once_more() {
+    let Some(place) = Place::new("GNOME") else {
+        return;
+    };
+    let portal = answers(String::new());
+    let (_stand_in, _) = portal_stand_in(&place.env, &portal);
+    portal.refusals.store(1, Ordering::SeqCst);
+    let chord = keys::parse("ctrl+shift+2").expect("a chord");
+    let (send, events) = mpsc::channel();
+    let send = Mutex::new(send);
+    let listener = shortcut::listen(
+        &place.env,
+        &chord,
+        Arc::new(move |event| {
+            send.lock().expect("a lock").send(event).ok();
+        }),
+    );
+    let state = || match events.recv_timeout(PATIENCE).expect("an event") {
+        shortcut::Event::State(state) => state,
+        shortcut::Event::Pressed => panic!("not pressed"),
+    };
+    assert!(state().pending);
+    let ready = state();
+    assert!(ready.registered, "{ready:?}");
+    drop(listener);
 }
 
 #[test]

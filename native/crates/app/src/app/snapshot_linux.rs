@@ -269,8 +269,6 @@ mod worker {
         fn heard(&mut self, said: setup::Shortcut) {
             let works = said.registered || said.action_registered == Some(true);
             let failed = !works && !said.pending;
-            // It can be asked again, so it is kept for "Shortcut permissions".
-            let kept = said.can_retry == Some(true);
             let why = said.message.clone().unwrap_or_default();
             self.told(said);
             if let Some((wanted, before)) = self.asked.clone() {
@@ -286,7 +284,7 @@ mod worker {
                             self.listen(&before);
                             self.restored = true;
                         }
-                        None => self.failed(kept),
+                        None => self.refused = true,
                     }
                     self.answer(Some(wanted), Err(ShortcutError::Backend(why)));
                 }
@@ -295,22 +293,14 @@ mod worker {
                 if failed && !self.refused {
                     // It worked and no longer does.
                     self.restored = false;
-                    self.failed(kept);
+                    // Kept: keys may be given in the desktop's own settings.
+                    self.refused = true;
                     self.answer(Some(chord), Err(ShortcutError::Backend(why)));
                 } else if works && self.refused {
                     // Allowed, or given keys, after all.
                     self.refused = false;
                     self.answer(Some(chord), Ok(()));
                 }
-            }
-        }
-
-        fn failed(&mut self, kept: bool) {
-            if kept {
-                self.refused = true;
-            } else {
-                self.held = None;
-                self.number += 1;
             }
         }
 
@@ -552,6 +542,22 @@ mod worker {
 
             // And gives them again there.
             rig.says(works());
+            assert_eq!(rig.runtime.state.snap.bound, Bound::On);
+        }
+
+        #[test]
+        fn keys_given_in_the_desktop_s_settings_are_heard_where_it_has_no_dialog() {
+            let mut rig = Rig::new();
+            rig.kept("ctrl+alt+s");
+            rig.says(setup::Shortcut {
+                can_retry: Some(false),
+                ..lost()
+            });
+            assert!(matches!(rig.runtime.state.snap.bound, Bound::Failed(_)));
+            rig.says(setup::Shortcut {
+                can_retry: Some(false),
+                ..works()
+            });
             assert_eq!(rig.runtime.state.snap.bound, Bound::On);
         }
 

@@ -38,6 +38,8 @@ const DBUS: &str = "org.freedesktop.DBus";
 const DBUS_PATH: &str = "/org/freedesktop/DBus";
 /// How long a person has to answer the desktop's question.
 const CONSENT: Duration = Duration::from_secs(120);
+/// Before the portal is asked the same once more.
+const MOMENT: Duration = Duration::from_millis(500);
 /// `AvailableTargets`: the window in front.
 const ACTIVE_WINDOW: u32 = 8;
 
@@ -92,6 +94,10 @@ fn keep_entry(env: &Env) -> std::io::Result<()> {
         Some(tools) => tools.join("talia-native"),
         None => std::env::current_exe()?,
     };
+    // Replaced while it runs, `current_exe` names a file that is not there.
+    if !program.is_file() {
+        return Ok(());
+    }
     let entry = own_entry(&program.to_string_lossy());
     let folder = env.data_home().join("applications");
     let path = folder.join(format!("{APP_ID}.desktop"));
@@ -454,6 +460,10 @@ pub fn shortcut(env: &Env, chord: &Chord, hyprland: bool, events: Events) -> sho
                         ),
                         ..waiting(hyprland)
                     }));
+                    // One that fails at every start is not asked in a tight loop.
+                    if !listening.paused() {
+                        return;
+                    }
                 }
                 Err(End::Failed(why)) => {
                     failed(&listening.events, why);
@@ -569,9 +579,20 @@ impl Listening {
         true
     }
 
+    /// Waits a moment; false when the listener is let go meanwhile.
+    fn paused(&self) -> bool {
+        let mut waiting = [PollSource::read(self.stop.as_fd())];
+        let until = std::time::Instant::now().checked_add(MOMENT);
+        matches!(rune_dbus::poll_until(&mut waiting, until), Ok(false))
+    }
+
     fn session(&self) -> Result<(), End> {
         let bus = connect(&self.env).map_err(|error| End::Failed(error.to_string()))?;
-        if !self.env.sandboxed {
+        if !self.env.sandboxed && register(&self.env, &bus).is_err() {
+            // The portal may not have seen yet the entry that was just written.
+            if !self.paused() {
+                return Err(End::Stopped);
+            }
             register(&self.env, &bus).map_err(|error| End::Failed(error.to_string()))?;
         }
         let owner = owner(&bus)?;
