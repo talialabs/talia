@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 
+import { addTunnel } from "./sandbox.mjs";
 import { claudeLog, codexLog, stateRecords } from "./state.mjs";
 import { openClient } from "./client.mjs";
 import { freePort, startServer } from "./server.mjs";
@@ -26,7 +27,9 @@ export async function runSide({ scenario, sandbox, command, upstream }) {
   const labels = new Map();
   const startMs = Date.now();
   const port = await freePort();
+  if (scenario.tunnel) addTunnel(sandbox, scenario.tunnel, port);
   const subscriptions = new Set();
+  const listening = new Set();
   let server;
   let client;
   let cookie;
@@ -86,6 +89,66 @@ export async function runSide({ scenario, sandbox, command, upstream }) {
       request: { method: rest.method ?? "GET", path: rest.path },
     });
     return answer;
+  };
+
+  /**
+   * Server-sent events, each parsed, until `close`. Recorded by the scenario, which knows what of
+   * them matters.
+   */
+  const events = async ({ path, headers = {} }) => {
+    const stop = new AbortController();
+    const response = await fetch(`${server.origin}${path}`, { headers, signal: stop.signal });
+    if (!response.ok) throw new Error(`${path} answered ${response.status}: ${await response.text()}`);
+    const items = [];
+    const wakes = new Set();
+    let ended = false;
+    const read = (async () => {
+      let text = "";
+      for await (const chunk of response.body.pipeThrough(new TextDecoderStream())) {
+        const parts = (text + chunk).split("\n\n");
+        text = parts.pop();
+        for (const part of parts) if (part.startsWith("data: ")) items.push(JSON.parse(part.slice(6)));
+        for (const wake of wakes) wake();
+      }
+    })()
+      .catch(() => {
+        // Closed here, or by a server that stops: either way it has ended.
+      })
+      .finally(() => {
+        ended = true;
+        for (const wake of wakes) wake();
+      });
+    const stream = {
+      items,
+      headers: Object.fromEntries(response.headers),
+      get ended() {
+        return ended;
+      },
+      /** The first item for which `predicate` holds. */
+      async waitFor(predicate, what = "the awaited event") {
+        const deadline = Date.now() + 30_000;
+        for (;;) {
+          const found = items.find(predicate);
+          if (found) return found;
+          if (ended || Date.now() > deadline) throw new Error(`${what} never arrived`);
+          await new Promise((resolve) => {
+            const timer = setTimeout(done, 1000);
+            function done() {
+              clearTimeout(timer);
+              wakes.delete(done);
+              resolve();
+            }
+            wakes.add(done);
+          });
+        }
+      },
+      async close() {
+        stop.abort();
+        await read;
+      },
+    };
+    listening.add(stream);
+    return stream;
   };
 
   /** Signs in as the web app does; records the four answers if asked to. */
@@ -162,6 +225,7 @@ export async function runSide({ scenario, sandbox, command, upstream }) {
     signIn,
     connect,
     http,
+    events,
     call,
     dispatch: (label, body) => command_("orchestration.dispatchCommand", label, body),
     mutateProject: (label, body) => command_("projects.mutate", label, body),
@@ -292,6 +356,7 @@ export async function runSide({ scenario, sandbox, command, upstream }) {
     error = thrown;
   } finally {
     await t.disconnect().catch(() => {});
+    for (const stream of listening) await stream.close();
     await server?.stop();
   }
   const endMs = Date.now();

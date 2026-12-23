@@ -26,7 +26,9 @@ use crate::app::right::Surface;
 use crate::app::ways::Then;
 use crate::app::{App, Main};
 use crate::field::Menu;
-use crate::{browse_view, composer, palette_view, quotes_view, right_panel, terminal_view};
+use crate::{
+    browse_view, composer, palette_view, quotes_view, right_panel, tabs_view, terminal_view,
+};
 
 #[derive(Default)]
 pub struct State {
@@ -119,12 +121,13 @@ const DONE: &[(&str, Reach, Run)] = &[
         main.sidebar_hidden = !main.sidebar_hidden;
         true
     }),
-    ("tab.close", Reach::Thread, |main, _| {
-        let open = main.surface().map(Surface::id);
-        if let Some(id) = &open {
-            main.close_surface(id);
-        }
-        open.is_some()
+    ("tab.close", Reach::List, tabs_view::close),
+    ("tab.new", Reach::List, tabs_view::new),
+    ("tab.next", Reach::List, |main, tx| {
+        tabs_view::step(main, tx, false)
+    }),
+    ("tab.previous", Reach::List, |main, tx| {
+        tabs_view::step(main, tx, true)
     }),
     // Closing asks first: it ends the shell.
     ("terminal.close", Reach::Thread, |main, _| {
@@ -157,6 +160,7 @@ const DONE: &[(&str, Reach, Run)] = &[
     ("thread.settle", Reach::Thread, |main, _| {
         main.thread_key("s")
     }),
+    ("view.reopenClosed", Reach::List, tabs_view::reopen),
 ];
 
 /// The default commands whose function the app does not have. Their keys do nothing here.
@@ -213,9 +217,6 @@ pub const WAITING: &[&str] = &[
     "pullRequest.copyNumber",
     "pullRequests.toggle",
     "rightPanel.toggleMaximized",
-    "tab.new",
-    "tab.next",
-    "tab.previous",
     "terminal.next",
     "terminal.previous",
     "terminal.split",
@@ -236,7 +237,6 @@ pub const WAITING: &[&str] = &[
     "usage.period.quarter",
     "usage.period.week",
     "usage.tokens",
-    "view.reopenClosed",
     "workspace.focusNext",
     "workspace.focusPrevious",
 ];

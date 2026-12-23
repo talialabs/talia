@@ -108,8 +108,8 @@ pub mod workflows;
 pub mod writing;
 
 pub use client::{
-    Action, Call, Client, Event, Follow, NOT_CONNECTED, NOT_REACHED, News, RunView, Script, View,
-    new_id,
+    Action, Beside, Call, Client, Event, Follow, NOT_CONNECTED, NOT_REACHED, News, RunView, Script,
+    View, new_id,
 };
 pub use pairing::Pairing;
 pub use rpc::Refusal;

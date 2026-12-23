@@ -385,7 +385,11 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
     return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, withTimes(v, k)]));
   };
   /** A command of the client is decoded; the server's own have no exported schema. */
-  const commandOf = (wire) => (clientTypes.has(wire.type) ? decodeCommand(wire) : withTimes(wire));
+  const commandOf = (wire) => {
+    if (clientTypes.has(wire.type)) return decodeCommand(wire);
+    // A guest share keeps its times as text.
+    return wire.type.startsWith("thread.guest-") ? wire : withTimes(wire);
+  };
   const dispatch = (wire, limit) =>
     orchestrator
       .dispatch(commandOf(wire))
