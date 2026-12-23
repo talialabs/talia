@@ -25,10 +25,10 @@ const SMALLEST: f64 = 3.0;
 pub const STROKE: f64 = 4.0;
 pub const EDGE: f64 = 2.0;
 
-/// Why only boxes and lines can be marked.
 /// How long the panel's buttons take no press after it came: it may come under the pointer between
 /// the two presses of a double click.
 const GUARDED: Millis = 400;
+/// Why only boxes and lines can be marked.
 const NOT_YOURS: &str = "Take control of the page to select elements";
 const NO_ANSWER: &str = "The page did not answer, so no element can be selected";
 const TOO_OLD: &str = "This machine's server cannot pick elements. Update talia there.";
