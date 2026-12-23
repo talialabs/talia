@@ -303,9 +303,9 @@ fn a_paste_that_comes_late_goes_to_the_field_it_was_asked_for() {
     // The machine's own clipboard is not looked at for a picture.
     two.runtime.state.clipboard = || None;
     let mac = cfg!(target_os = "macos");
-    let (mut typed, mut pasted) = (String::new(), String::new());
-    // As it is, and as plain text.
-    for shift in [false, true] {
+    let mut typed = String::new();
+    // As it is: Rune lets go of it with the caret. As plain text: it arrives where it was asked.
+    for (shift, pasted) in [(false, ""), (true, "late")] {
         two.click(A, "message");
         two.runtime.key(KeyEvent {
             key: Key::Command('v'),
@@ -335,7 +335,6 @@ fn a_paste_that_comes_late_goes_to_the_field_it_was_asked_for() {
         }
         two.runtime.frame(FRAME);
         assert_eq!(two.draft(B), typed);
-        pasted.push_str("late");
         assert_eq!(two.draft(A), pasted, "{shift}");
     }
     two.end();
@@ -949,25 +948,28 @@ fn a_commit_and_a_push_are_of_the_checkout_of_the_server_with_the_keyboard() {
         settle(&mut two.runtime);
     };
 
-    // The dialog of the one that loses the keyboard is not over the other, and takes no key.
+    // The dialog of the one that loses the keyboard, as by a notification, is not over the other
+    // and takes no key. It is there again with what was written.
     two.click(A, "message");
     two.change(A, Main::open_commit_dialog);
     settle(&mut two.runtime);
     two.runtime.click("commit-message");
     two.types("of the first");
-    two.click(B, "message");
-    if two.front() == B {
-        assert!(two.runtime.find("commit-message").is_none());
-        send(&mut two);
-    }
+    let panes = [A, B].map(|at| two.of(at).expect("a server").keyboard_pane());
+    let to = |two: &mut Two, at: usize| {
+        two.runtime.update(|app, tx| app.keyboard_in(panes[at], tx));
+        settle(&mut two.runtime);
+        assert_eq!(two.front(), at);
+    };
+    to(&mut two, B);
+    assert!(two.runtime.find("commit-message").is_none());
+    send(&mut two);
+    two.types("x");
     assert_eq!(
         [last(&two, A, "project"), last(&two, B, "project")],
         ["start", "start"]
     );
-    if two.front() == B {
-        two.click(A, "message");
-    }
-    assert_eq!(two.front(), A);
+    to(&mut two, A);
     two.runtime.click("commit-message");
     send(&mut two);
     two.until("the commit", |two| !changed(two, A));
@@ -1047,23 +1049,42 @@ fn a_page_beside_the_same_page_of_another_server_is_its_own() {
 /// Presses the link of the answer in this pane, or the right button on it and then Escape. Neither
 /// gives anything there the caret.
 fn press_the_link(two: &mut Two, at: usize, secondly: bool) {
-    let link = "https://example.invalid/caret";
-    let path = two
-        .find(at, link)
-        .unwrap_or_else(|| panic!("{}", two.said()));
-    let (x, y) = two.runtime.find(&path).expect("its place");
+    let link = LINKS[at];
+    let (x, y) = two.runtime.find(link).expect("its place");
     two.runtime.pointer_move(x, y);
     settle(&mut two.runtime);
     if secondly {
-        secondary(two, at, link);
+        two.runtime.secondary_down(x, y);
+        two.runtime.secondary_up(x, y);
+        settle(&mut two.runtime);
         assert!(two.of(at).is_some_and(|main| main.link_menu().is_some()));
         key(two, Key::Escape);
         assert!(two.of(at).is_some_and(|main| main.link_menu().is_none()));
     } else {
-        two.runtime.click(&path);
+        two.runtime.click(link);
         settle(&mut two.runtime);
     }
     assert_eq!(two.front(), at);
+}
+
+/// The address in the answer of each: a link is found in the window by it alone.
+const LINKS: [&str; 2] = [
+    "https://example.invalid/caret-a",
+    "https://example.invalid/caret-b",
+];
+
+/// Has the server of this pane answer with its link.
+fn ask_for_the_link(two: &mut Two, at: usize) {
+    two.click(at, "message");
+    enter(
+        &mut two.runtime,
+        &format!("See [the manual]({})", LINKS[at]),
+    );
+    two.until("the link", |two| {
+        two.runtime.find(LINKS[at]).is_some()
+            && two.talk(at).len() == 2
+            && !two.of(at).is_some_and(Main::is_running)
+    });
 }
 
 /// ⌘ or Ctrl with a key.
@@ -1086,15 +1107,7 @@ fn held(two: &mut Two, key: Key, shift: bool) {
 fn a_press_beside_the_caret_lets_no_key_reach_the_other_server() {
     let mut two = Two::side_by_side();
     for at in [A, B] {
-        two.click(at, "message");
-        enter(
-            &mut two.runtime,
-            "See [the manual](https://example.invalid/caret)",
-        );
-        two.until("the link", |two| {
-            two.find(at, "https://example.invalid/caret").is_some()
-                && !two.of(at).is_some_and(Main::is_running)
-        });
+        ask_for_the_link(&mut two, at);
     }
     let said = [two.talk(A), two.talk(B)];
     for (at, other) in [(A, B), (B, A)] {
@@ -1146,14 +1159,7 @@ fn a_press_beside_the_caret_lets_no_key_reach_the_other_server() {
 fn a_press_beside_a_shell_of_another_server_takes_the_keys_from_it() {
     for secondly in [false, true] {
         let mut two = Two::side_by_side();
-        two.click(B, "message");
-        enter(
-            &mut two.runtime,
-            "See [the manual](https://example.invalid/caret)",
-        );
-        two.until("the link", |two| {
-            two.find(B, "https://example.invalid/caret").is_some()
-        });
+        ask_for_the_link(&mut two, B);
         two.change(A, |main| {
             main.open_surface(Surface::Terminal("term-1".to_owned()));
         });
@@ -1185,7 +1191,7 @@ fn a_key_is_for_the_server_with_the_caret_when_another_got_the_keyboard() {
     let pane = two.of(B).expect("the second").keyboard_pane();
     two.runtime.update(|app, tx| app.keyboard_in(pane, tx));
     assert_eq!(two.front(), B);
-    held(&mut two, Key::Enter, false);
+    key(&mut two, Key::Enter);
     two.until("the first's answer", |two| {
         two.has_said(A, "You said: of the first")
     });
