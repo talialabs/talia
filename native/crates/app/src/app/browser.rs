@@ -98,11 +98,6 @@ pub struct Live {
 }
 
 impl Live {
-    /// The size of the room is said again, as to a new socket.
-    pub(super) fn say_size_again(&mut self) {
-        self.said = None;
-    }
-
     /// The socket's number.
     pub(super) fn number(&self) -> u64 {
         self.number
@@ -578,12 +573,9 @@ impl Main {
             return;
         }
         self.record_left();
-        // A page that is left with something marked on it keeps its socket and the marking.
-        // Without, it is put back, over its socket while that is still this pane's: a recorded
-        // tab keeps it.
-        if !self.keep_marking() {
-            self.end_element_pick();
-        }
+        // A page that is left is put back, over its socket while that is still this pane's: a
+        // recorded tab keeps it.
+        self.leave_marking();
         if let Some(live) = self.page.live.take() {
             let number = live.number;
             if !self.browser.records.keeps(&live.thread, &live.tab, number) {
@@ -593,9 +585,7 @@ impl Main {
         let (Some((thread, tab)), Some(area)) = (wanted, self.page.area) else {
             return;
         };
-        if !self.marking_back(&thread, &tab) {
-            self.watch_tab(thread, tab, area);
-        }
+        self.watch_tab(thread, tab, area);
     }
 
     fn watch_tab(&mut self, thread: String, tab: String, area: Area) {
@@ -880,9 +870,6 @@ impl Main {
 
     /// What the watched socket says.
     pub(super) fn browser_seen(&mut self, number: u64, seen: &Seen) {
-        if self.kept_marking_seen(number, seen) {
-            return;
-        }
         let Some(live) = &mut self.page.live else {
             return;
         };

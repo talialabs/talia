@@ -522,7 +522,7 @@ fn an_element_is_picked_on_a_real_servers_page() {
 
 /// Its socket stays for the movie, so nothing but this ends the picking on it.
 #[test]
-fn a_recorded_page_that_is_left_keeps_what_is_marked() {
+fn a_recorded_page_that_is_left_is_put_back() {
     let folder = tempfile::tempdir().expect("a folder");
     let mut runtime = scene("browser");
     runtime.state.downloads = Some(folder.path().to_owned());
@@ -546,8 +546,7 @@ fn a_recorded_page_that_is_left_keeps_what_is_marked() {
     });
     settle(&mut runtime);
     press(&mut runtime, "float-close");
-    // The socket is the recording's too: nothing is put back under what is still marked.
-    assert_eq!(last(&runtime), json!({"type": "pick", "on": true}));
+    assert_eq!(last(&runtime), json!({"type": "pick", "on": false}));
 }
 
 /// Until the server says it picks, a press on the page is nobody's: an older one would press it.
@@ -684,41 +683,77 @@ fn noted() -> (Runtime<App>, String) {
 }
 
 #[test]
-fn what_is_marked_stays_with_its_page_while_something_else_is_shown() {
-    let (mut runtime, thread) = noted();
-    let before = asked(&runtime);
-    in_main(&mut runtime, |main| main.open_thread("t2"));
-    // Neither picking nor the page is let go, and the server is still heard.
-    assert_eq!(asked(&runtime), before);
-    say(&mut runtime, selection(2));
-    in_main(&mut runtime, |main| main.open_thread(&thread));
-    assert!(picking(&runtime));
-    assert_eq!(marked(&runtime), 2);
-    assert_eq!(comment(&runtime), "Make it bluer.");
-    assert_eq!(last(&runtime), json!({"type": "pick", "op": "look"}));
-    // "Cancel" still throws it away.
-    press_panel(&mut runtime, "browser-mark-cancel");
-    assert!(!picking(&runtime));
-    start(&mut runtime);
-    say(&mut runtime, selection(1));
-    assert_eq!(comment(&runtime), "");
-}
-
-#[test]
-fn a_marking_that_is_lost_while_away_is_said_and_keeps_the_comment() {
+fn a_marked_page_that_is_left_ends_the_marking_and_keeps_the_comment() {
     let (mut runtime, thread) = noted();
     in_main(&mut runtime, |main| main.open_thread("t2"));
-    say(
-        &mut runtime,
-        json!({"type": "control", "controller": "agent", "canOperate": true}),
-    );
-    in_main(&mut runtime, |main| main.open_thread(&thread));
-    assert!(!picking(&runtime));
+    // The page is put back, and nothing of the marking holds it.
+    assert_eq!(last(&runtime), json!({"type": "pick", "on": false}));
     assert!(shows(
         &runtime,
         "What you marked is gone; your comment is kept."
     ));
+    in_main(&mut runtime, |main| main.open_thread(&thread));
+    assert!(!picking(&runtime));
+    runtime.update(|app, _| browser_scenes::painted(app.main_mut().expect("main")));
+    settle(&mut runtime);
+    // The message about the loss lies over the page's buttons here: it is closed first.
+    let close = runtime
+        .elements()
+        .into_iter()
+        .find(|one| one.label.as_deref() == Some("Dismiss notification"))
+        .expect("the message's button");
+    press(&mut runtime, &close.path);
+    start(&mut runtime);
+    say(&mut runtime, selection(1));
+    assert_eq!(comment(&runtime), "Make it bluer.");
+}
+
+#[test]
+fn leaving_a_marked_page_says_only_what_there_was() {
+    // Nothing marked and nothing typed: nothing to say.
+    let mut runtime = marking_scene();
+    start(&mut runtime);
+    in_main(&mut runtime, |main| main.open_thread("t2"));
+    assert!(!shows(&runtime, "What you marked"));
+
+    let mut runtime = marking_scene();
+    start(&mut runtime);
+    say(&mut runtime, selection(1));
+    in_main(&mut runtime, |main| main.open_thread("t2"));
+    assert!(shows(&runtime, "What you marked is gone."));
+    assert!(!shows(&runtime, "your comment is kept"));
+}
+
+/// The answer can come when another thread is shown already and the page not yet let go.
+#[test]
+fn a_picture_on_its_way_does_not_go_to_the_thread_that_is_shown() {
+    let (mut runtime, thread) = noted();
+    press_panel(&mut runtime, "browser-mark-add");
+    let attempt = asked(&runtime).last().map(|one| one["try"].clone());
+    let answer = json!({"type": "picked", "try": attempt, "view": [500, 600],
+        "elements": [element("e0", "button", 10)], "styleChanges": []});
     let main = runtime.state.main().expect("the main screen");
-    let kept = main.mark_comment(&thread, "tab-1").expect("the comment");
-    assert_eq!(&*kept.text, "Make it bluer.");
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scripted server");
+    };
+    let watched = actions.iter().rev().find_map(|action| match action {
+        Action::Watch { number, .. } => Some(*number),
+        _ => None,
+    });
+    let number = watched.expect("a watched tab");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_thread("t2");
+        main.heard(Event::Seen {
+            number,
+            seen: Seen::Said(answer),
+        });
+    });
+    settle(&mut runtime);
+    for of in ["t2", &thread] {
+        in_main(&mut runtime, |main| main.open_thread(of));
+        assert_eq!(words(&runtime), "", "{of}");
+        let main = runtime.state.main().expect("the main screen");
+        assert_eq!(main.pictures().len(), 0, "{of}");
+    }
 }
