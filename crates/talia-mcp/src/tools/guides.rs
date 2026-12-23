@@ -370,6 +370,7 @@ mod tests {
             })),
             thread_groups: false,
             agent_feedback: false,
+            feedback_offered: false,
             origin: None,
             exposure: Exposure::read(&HeaderMap::new()),
             asks_people: false,

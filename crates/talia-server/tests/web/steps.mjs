@@ -2378,9 +2378,19 @@ async function keptChatGptAccount(walk) {
 
 /** A thread on another agent: text and a tool, a question, Stop, and a turn after it. */
 async function antigravity(walk) {
-  const { page, settle, shoot } = walk;
+  const { page, settle, shoot, sandbox } = walk;
+  // A skill of the user's, which `agy` reads and the composer offers.
+  const skill = join(sandbox.home, ".gemini/config/skills/parity-skill");
+  mkdirSync(skill, { recursive: true });
+  writeFileSync(join(skill, "SKILL.md"), "---\nname: parity-skill\ndescription: A skill for the walk.\n---\n");
   await newThread(walk);
   await pickAccount(walk, "Antigravity", /^Gemini Parity Pro/);
+  await composer(page).click();
+  await composer(page).pressSequentially("$parity");
+  await page.getByText("A skill for the walk.").first().waitFor({ timeout: 30_000 });
+  await shoot("antigravity-skill");
+  await composer(page).press("Escape");
+  for (const _ of "$parity") await composer(page).press("Backspace");
   await send(page, "PARITY WRITE a file");
   await said(page, "The file is written.").waitFor({ timeout: 30_000 });
   await settle();
@@ -2395,6 +2405,16 @@ async function antigravity(walk) {
   await said(page, "This is prompt 3.").waitFor({ timeout: 30_000 });
   await settle();
   await shoot("antigravity-after-stop");
+  // A worker's thought, command and answer are read in its own thread.
+  await send(page, "PARITY AGENTS please");
+  await said(page, "They are at work.").waitFor({ timeout: 30_000 });
+  await settle();
+  await LOOKS[walk.look].openLineage(page);
+  await page.getByRole("button", { name: /scout/ }).first().click();
+  const pane = page.getByTestId("side-thread-pane");
+  await pane.getByText("There is one file.").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("antigravity-subagent-thread");
 }
 
 /**

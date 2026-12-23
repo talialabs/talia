@@ -97,14 +97,19 @@ pub enum Who {
     Outside(Arc<OutsideClient>),
 }
 
+/// The label `talia feedback` signs in with (`FEEDBACK_CLI_CLIENT_LABEL`).
+pub(crate) const FEEDBACK_COMMAND: &str = "t3 feedback cli";
+
 /// The caller of one request (`McpInvocationScope`).
 #[derive(Clone, Debug)]
 pub struct Caller {
     pub who: Who,
     /// Labs → Thread groups is on.
     pub thread_groups: bool,
-    /// Agents may report feedback.
+    /// `t3_feedback` is listed to this caller.
     pub agent_feedback: bool,
+    /// Agents are offered feedback at all (`AGENT_FEEDBACK_OFFERED`).
+    pub feedback_offered: bool,
     /// The origin the request reached, for links the caller has to fetch.
     pub origin: Option<String>,
     /// Which tools its client wants listed.

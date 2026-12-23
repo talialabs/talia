@@ -13,8 +13,8 @@ use talia_app::{
 };
 use talia_auth::LinkSessions;
 use talia_kernel::{
-    Dispatcher, Env, McpCredentials, OrchestrationRegistry as _, ProjectFolders, ProviderSnapshots,
-    Reads, SecretRefs, SettingsReader,
+    AgentFeedback, Dispatcher, Env, McpCredentials, OrchestrationRegistry as _, ProjectFolders,
+    ProviderSnapshots, Reads, SecretRefs, SettingsReader,
 };
 use talia_prims::{Random, SystemRandom};
 use talia_provider::{AdapterCatalog, McpSessions};
@@ -113,6 +113,7 @@ impl Feature for McpFeature {
             settings,
             tools: app.needs::<Tools>(),
             credentials,
+            feedback: app.wants::<dyn AgentFeedback>(),
             links: app.wants::<dyn LinkSessions>(),
             sessions: Arc::default(),
             loaded: Loaded::default(),
