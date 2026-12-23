@@ -105,6 +105,7 @@ The other commands, each after `~/.local/share/talia-app/talia`:
   When it does not run, it says why.
 - `service restart`: also starts it when it is stopped, and takes a version that was installed since.
   Turns that ran go on, as after Ctrl+C.
+- `service update <package>`: installs a new version and restarts with it, see Updating.
 - `service stop`: until the machine starts again, or `service restart`.
 - `service install` with other options changes them. It takes all of them from what you write: one that
   you leave out goes back to its usual value, and it says what it changed. If talia does not start with
@@ -140,6 +141,19 @@ shell has and the file has not. An SSH key that only your laptop's agent holds i
 `git push` over SSH needs a key on this machine.
 
 ## Updating
+
+**As a service**, in a checkout of talia with everything committed; talia goes on running until the
+new version is installed:
+
+    scripts/package.sh
+    ~/.local/share/talia-app/talia service update target/package
+
+It installs the package as `scripts/install` below does, restarts talia with it, and waits until it is
+ready, with a large database up to half an hour. If the new version does not start, it says why, installs
+the one from before again and starts that. Afterwards it prints the command to go back, which is the same
+one with the folder of the version before. Run it in a terminal of your own, not inside talia: the restart
+would end it. talia cannot fetch new versions by itself yet. The first version that has `service update` is
+installed the way that follows.
 
 **What you install**, in a checkout of talia with everything committed; talia can go on running:
 
@@ -279,7 +293,9 @@ in what both work with:
   `talia theme set <id or file>|show|clear` picks the theme of everyone who opens this talia, and
   `talia mcp url` prints the address an outside agent on this machine connects to.
   `talia usage limits`, `tokens` and `cost` print JSON; `talia doctor` says what to repair in the
-  data folder, and `--fix` does it while talia is stopped.
+  data folder, and `--fix` does it while talia is stopped. `talia environment link <address>
+  --pairing-code <code>` (the code from `talia pair` there), `list` and `unlink <id>` manage the
+  machines agents here may work in; `--from <file>` links several.
 
 ## What agents get
 
@@ -345,7 +361,8 @@ installs of the development tools.)
 - **Going back to an earlier turn** in a thread with several repositories puts back only the
   thread's own folder. The other repositories keep their changes, and the app names each that
   the turns changed ("Some repositories were not rewound"); T3 Code puts them back in a task
-  folder.
+  folder. While files go back there, a branch switch, pull or commit in one of the other
+  repositories waits; in T3 Code it does not.
 - **Feedback reports** about talia stay on this machine: nothing is sent.
 
 ## New since the first version

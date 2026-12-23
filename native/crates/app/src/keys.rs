@@ -5,7 +5,7 @@ use rune::{Key, KeyEvent, Tx};
 use talia_native_client::requests::{Decision, Reply};
 
 use crate::app::App;
-use crate::{ask, composer, git_actions, right_panel, terminal_view};
+use crate::{ask, composer, git_actions, keyboard_view, right_panel, terminal_view};
 
 /// The one character of a key, in lower case. A keyboard gives a letter typed with ⌘ or Ctrl as a
 /// command and any other as text, so whatever matches a shortcut asks here.
@@ -33,27 +33,11 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         || terminal_view::toggle_key(app, event, tx)
         || right_panel::key(app, event, tx)
         || git_actions::key(app, event)
+        || keyboard_view::key(app, event, tx)
     {
         return true;
     }
     let mods = event.mods;
-    // `chat.new`, wherever the keyboard is.
-    let typed = letter(event);
-    let new = typed == Some(if mods.shift { 'o' } else { 'n' });
-    if mods.cmd && !mods.alt && new && app.main().is_some() {
-        new_thread(app, tx);
-        return true;
-    }
-    // `thread.settle` and `thread.pin`, on the open thread.
-    if mods.cmd
-        && mods.shift
-        && !mods.alt
-        && let Some(typed) = typed
-        && let Some(main) = app.main_mut()
-        && main.thread_key(&typed.to_string())
-    {
-        return true;
-    }
     // Only while nothing has the keyboard: in the field and on a button they mean something else.
     if tx.focused().is_some() || mods.cmd || mods.alt || mods.shift {
         return false;
@@ -67,7 +51,7 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     };
     // An approval behind the settings page is not answered by a key pressed on the page.
-    if main.settings_page().is_some() {
+    if main.settings_page().is_some() || main.page().is_some() {
         return false;
     }
     let Some((request, decision)) = main

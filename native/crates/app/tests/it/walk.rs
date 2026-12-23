@@ -2,17 +2,19 @@
 //! disabled. The screens are those of the made-up data, with what a press opens followed one step
 //! further (menus, popovers, the rows of a fold).
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::sync::Mutex;
 
 use std::time::Instant;
 
-use rune::{ElementInfo, Runtime};
+use rune::{ElementInfo, Env, Runtime};
 use talia_native::app::{App, Server};
-use talia_native::scenes;
+use talia_native::{SIZE, host_with, scenes};
+use talia_native_client::Store;
 
-use crate::{scene, settle};
+use crate::settle;
 
 const CONTROLS: [&str; 8] = [
     "button",
@@ -130,6 +132,19 @@ fn first_to_press(taken: &Mutex<BTreeSet<String>>, control: &ElementInfo) -> boo
         .insert(format!("{} {x} {y}", name(control)))
 }
 
+thread_local! {
+    /// How long the screen of this thread has stood.
+    static LATER: Cell<i64> = const { Cell::new(0) };
+}
+
+/// Lets a second go by on both clocks, the app's and the window's: a question does not take a
+/// press that follows it at once, so that a double click cannot answer it.
+fn stand(runtime: &mut Runtime<App>) {
+    LATER.set(LATER.get() + 1_000);
+    runtime.frame(1.0);
+    settle(runtime);
+}
+
 /// One screen of the made-up data, as often as it is wanted.
 struct Screens {
     screen: &'static str,
@@ -137,7 +152,16 @@ struct Screens {
 
 impl Screens {
     fn open(&self) -> Runtime<App> {
-        scene(self.screen)
+        let folder = std::env::temp_dir().join("talia-native-no-session-here");
+        let host = host_with(Store::new(folder), || scenes::NOW + LATER.get());
+        let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
+        let (_, fill) = { scenes::ALL.iter() }
+            .find(|(scene, _)| *scene == self.screen)
+            .expect("a scene");
+        fill(&mut runtime.state);
+        settle(&mut runtime);
+        stand(&mut runtime);
+        runtime
     }
 
     /// The screen after a press of `parent`, and the control at `place` in it.
@@ -150,6 +174,7 @@ impl Screens {
         if let Some(parent) = parent {
             runtime.try_click(&parent.path).ok()?;
             settle(&mut runtime);
+            stand(&mut runtime);
         }
         let found = controls(&runtime)
             .into_iter()
@@ -199,6 +224,8 @@ fn walk(
             continue;
         };
         // What the press brought up.
+        let mut opened = opened;
+        stand(&mut opened);
         for next in controls(&opened) {
             if known.contains(&place(&next)) || !first_to_press(taken, &next) {
                 continue;
@@ -214,10 +241,16 @@ fn walk(
 }
 
 /// Controls that are right to do nothing here, each with why.
-const EXPECTED: [(&str, &str); 1] = [(
-    "button \"Connect\"",
-    "the screen already says what is wrong with its link, and says it again",
-)];
+const EXPECTED: [(&str, &str); 2] = [
+    (
+        "button \"Connect\"",
+        "the screen already says what is wrong with its link, and says it again",
+    ),
+    (
+        "button \"Remove project\" after button \"Remove project\"",
+        "the question ignores a press for half a second, so that a double click does not answer it",
+    ),
+];
 
 #[test]
 fn every_control_does_something_or_says_that_it_cannot() {
