@@ -145,9 +145,10 @@ pub enum Action {
     /// Puts the terminal of the action away.
     CloseRun,
     /// The server's answer to `orchestration.getThreadFamily` of `thread`: the list takes the
-    /// idle subagents it names.
+    /// idle subagents it names. `list` is [`ShellView::lists`] as it was asked.
     HoldFamily {
         thread: String,
+        list: u64,
         answer: Value,
     },
     /// Loads the turns before those of the open thread.
@@ -747,7 +748,11 @@ impl Worker {
                         self.fail("Not connected.");
                     }
                     Action::CloseRun => self.drop_run(),
-                    Action::HoldFamily { thread, answer } => self.hold_family(&thread, &answer),
+                    Action::HoldFamily {
+                        thread,
+                        list,
+                        answer,
+                    } => self.hold_family(&thread, list, &answer),
                     Action::Call { number, .. } => self.call_offline(number),
                     Action::Access { number, ask } => self.access(number, ask),
                     Action::Fetch {
@@ -849,7 +854,11 @@ impl Worker {
                     }
                     Action::Keep(done) => self.keep_now(done),
                     Action::CloseRun => self.drop_run(),
-                    Action::HoldFamily { thread, answer } => self.hold_family(&thread, &answer),
+                    Action::HoldFamily {
+                        thread,
+                        list,
+                        answer,
+                    } => self.hold_family(&thread, list, &answer),
                     Action::Call { number, .. } => self.call_offline(number),
                     Action::Access { number, ask } => self.access(number, ask),
                     Action::Fetch {
@@ -1277,8 +1286,8 @@ impl Worker {
         self.publish_run();
     }
 
-    fn hold_family(&mut self, thread: &str, answer: &Value) {
-        if self.shell.hold_family(thread, answer) {
+    fn hold_family(&mut self, thread: &str, list: u64, answer: &Value) {
+        if self.shell.hold_family(thread, list, answer) {
             self.publish_shell();
         }
     }

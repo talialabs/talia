@@ -483,16 +483,20 @@ fn a_subagent_at_rest_is_still_there_after_the_app_starts_again() {
             })
         })
     };
-    until(&mut runtime, "the subagent's row from its family", |runtime| {
-        assert!(!gone(runtime), "it is called gone");
-        let main = runtime.state.main();
-        // The copy of the last list still has the row: wait for the server's own and the family.
-        main.is_some_and(|main| {
-            let shell = &main.view.shell;
-            let read = !shell.copied && shell.settled.contains("one");
-            read && shell.thread(&child).is_some_and(|row| row.kin.agent)
-        })
-    });
+    until(
+        &mut runtime,
+        "the subagent's row from its family",
+        |runtime| {
+            assert!(!gone(runtime), "it is called gone");
+            let main = runtime.state.main();
+            // The copy of the last list still has the row: wait for the server's own and the family.
+            main.is_some_and(|main| {
+                let shell = &main.view.shell;
+                let read = !shell.copied && shell.settled.contains("one");
+                read && shell.thread(&child).is_some_and(|row| row.kin.agent)
+            })
+        },
+    );
     until(&mut runtime, "its tab, as before", |runtime| {
         labelled(runtime, "Subagent message").is_some()
     });

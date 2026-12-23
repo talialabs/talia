@@ -1116,11 +1116,13 @@ impl ShellFold {
         new
     }
 
-    /// The answer to `orchestration.getThreadFamily` of `asked`: it names the idle subagents
+    /// The answer to `orchestration.getThreadFamily` of `asked`, which was sent when the list
+    /// was the `list`th whole one ([`ShellView::lists`]): it names the idle subagents
     /// that a whole list leaves out (`omitIdleSubagents`). A row the list has wins, as do its
     /// later changes, and what left the list after the answer was made stays away
-    /// (`threadFamilyRowsMissingFromShell`). Whether it was taken.
-    pub(crate) fn hold_family(&mut self, asked: &str, answer: &Value) -> bool {
+    /// (`threadFamilyRowsMissingFromShell`). An answer for an earlier whole list is not taken:
+    /// what left before this one is not remembered. Whether it was taken.
+    pub(crate) fn hold_family(&mut self, asked: &str, list: u64, answer: &Value) -> bool {
         #[derive(Deserialize)]
         #[serde(rename_all = "camelCase")]
         struct Family {
@@ -1129,7 +1131,7 @@ impl ShellFold {
             threads: Vec<Thread>,
         }
         // Without the server's own list there is nothing to add to.
-        if self.copied || self.sequence.is_none() {
+        if self.copied || self.sequence.is_none() || list != self.lists {
             return false;
         }
         let Ok(family) = Family::deserialize(answer) else {
@@ -1498,6 +1500,26 @@ mod tests {
         let before = fold.view().removals;
         fold.apply(snapshot());
         assert!(fold.view().removals > before);
+    }
+
+    #[test]
+    fn a_family_read_before_a_newer_whole_list_is_not_taken() {
+        let mut fold = ShellFold::default();
+        let list = |sequence: i64| {
+            item(json!({"kind": "snapshot", "snapshot": {
+                "snapshotSequence": sequence, "projects": [], "threads": [],
+            }}))
+        };
+        fold.apply(list(1));
+        let answer = json!({"snapshotSequence": 1, "threads": [thread("child", 1, "completed")]});
+        let first = fold.view().lists;
+        assert!(fold.hold_family("parent", first, &answer));
+        assert!(fold.view().thread("child").is_some());
+        // The subagent was deleted meanwhile: the next whole list does not say so.
+        fold.apply(list(9));
+        assert!(!fold.hold_family("parent", first, &answer));
+        assert!(fold.view().thread("child").is_none());
+        assert!(!fold.view().settled.contains("parent"));
     }
 
     #[test]

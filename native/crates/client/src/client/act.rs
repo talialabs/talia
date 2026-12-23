@@ -105,8 +105,12 @@ impl Worker {
                 let origin = Origin::Terminal { terminal };
                 self.call(link, "terminal.open", payload, origin).await
             }
-            Action::HoldFamily { thread, answer } => {
-                self.hold_family(&thread, &answer);
+            Action::HoldFamily {
+                thread,
+                list,
+                answer,
+            } => {
+                self.hold_family(&thread, list, &answer);
                 Ok(())
             }
             Action::CloseRun => {

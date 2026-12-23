@@ -238,9 +238,7 @@ impl Main {
     pub fn side_is_agent(&self, thread: &str) -> bool {
         match self.view.shell.thread(thread) {
             Some(row) => row.kin.agent,
-            None => {
-                is_subagent_id(thread) || self.side_chat(thread).is_some_and(|chat| chat.agent)
-            }
+            None => is_subagent_id(thread) || self.side_chat(thread).is_some_and(|chat| chat.agent),
         }
     }
 
