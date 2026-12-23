@@ -7,7 +7,7 @@ use crate::app::browser_draw::Tool;
 use crate::browser_scenes;
 
 /// A page with a box around its button, a line under its heading and a word about it.
-pub fn page_drawing(app: &mut App, dark: bool) {
+pub fn drawing(app: &mut App, dark: bool) {
     browser_scenes::page(app, dark);
     let Some(main) = app.main_mut() else { return };
     main.start_page_drawing("tab-1");
