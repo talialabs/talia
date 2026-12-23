@@ -595,6 +595,50 @@ fn another_base_other_checks_or_a_withdrawn_offer_are_not_merged() {
     assert_eq!(sent(&runtime), 1);
 }
 
+fn of_checks(checks: &[(&str, &str)]) -> Value {
+    let checks: Vec<Value> = { checks.iter() }
+        .map(|(name, status)| json!({"name": name, "status": status}))
+        .collect();
+    json!({ "checks": checks })
+}
+
+#[test]
+fn the_checks_in_the_way_are_compared_one_by_one() {
+    for (before, after, merges) in [
+        // Another of the two fails now, and the question's words are the same.
+        (
+            of_checks(&[("lint", "failure"), ("test", "success")]),
+            of_checks(&[("lint", "success"), ("test", "failure")]),
+            0,
+        ),
+        // One that had passed waits to be let run.
+        (
+            of_checks(&[("build", "success"), ("deploy", "success")]),
+            of_checks(&[("build", "success"), ("deploy", "action-required")]),
+            0,
+        ),
+        // A check of a name that several have.
+        (
+            of_checks(&[("test", "pending"), ("test", "success")]),
+            of_checks(&[("test", "pending"), ("test", "pending")]),
+            0,
+        ),
+        // Fewer are still running.
+        (
+            of_checks(&[("a", "pending"), ("b", "pending")]),
+            of_checks(&[("a", "success"), ("b", "pending")]),
+            1,
+        ),
+    ] {
+        let mut runtime = timed_pull();
+        click(&mut runtime, "pull-refresh");
+        answer_read(&mut runtime, Ok(pull_detail(before)));
+        confirm(&mut runtime);
+        answer_read(&mut runtime, Ok(pull_detail(after.clone())));
+        assert_eq!(sent(&runtime), merges, "{after}");
+    }
+}
+
 #[test]
 fn a_confirmed_merge_waits_for_the_host_to_say_there_is_no_stack() {
     let stacks = json!({"capabilities": {"actions": ["merge"], "mergeMethods": ["merge"],
@@ -612,10 +656,125 @@ fn a_confirmed_merge_waits_for_the_host_to_say_there_is_no_stack() {
         answer_read(&mut runtime, Ok(pull_detail(stacks.clone())));
         assert_eq!(sent(&runtime), 0);
         assert!(says(&runtime, "Merging..."));
-        answer(&mut runtime, "pullRequests.stack", answered);
+        answer(&mut runtime, "pullRequests.stack", answered.clone());
         assert_eq!(sent(&runtime), merges);
         assert_eq!(says(&runtime, "Merging..."), merges == 1);
+        // Where no button is left, the page says why.
+        let stacked = answered.is_ok_and(|stack| !stack.is_null());
+        assert_eq!(says(&runtime, STACKED), stacked);
     }
+}
+
+const STACKED: &str = "It is part of a stack; merge it in the browser.";
+
+#[test]
+fn a_confirmation_that_cannot_be_read_again_leaves_no_promise_on_the_page() {
+    let stacks = json!({"capabilities": {"actions": ["merge"], "mergeMethods": ["merge"],
+        "stacks": true, "stackActions": true}});
+    let mut runtime = timed_pull();
+    click(&mut runtime, "pull-refresh");
+    answer_read(&mut runtime, Ok(pull_detail(stacks)));
+    answer(&mut runtime, "pullRequests.stack", Ok(Value::Null));
+    confirm(&mut runtime);
+    let offline = refusal(
+        talia_native_client::NOT_REACHED,
+        talia_native_client::NOT_CONNECTED,
+    );
+    answer(&mut runtime, "pullRequests.invalidate", Err(offline));
+    assert!(says(&runtime, talia_native_client::NOT_CONNECTED));
+    assert!(!says(&runtime, "Checking stack membership…"));
+    assert!(runtime.find("pull-merge").is_none());
+}
+
+/// Whether the call of `method` that was made last is asked again after a broken connection.
+fn asks_again(runtime: &Runtime<App>, method: &str) -> bool {
+    let found = actions(runtime)
+        .iter()
+        .rev()
+        .find_map(|action| match action {
+            Action::Call { call, .. } if call.method == method => Some(call.asks_again()),
+            _ => None,
+        });
+    found.expect(method)
+}
+
+#[test]
+fn nothing_of_a_confirmed_merge_is_asked_again_later_and_the_choice_stays() {
+    let mut runtime = timed_pull();
+    assert!(asks_again(&runtime, "pullRequests.detail"));
+    click(&mut runtime, "pull-merge");
+    pass(&mut runtime, 500);
+    let config = json!({"settings": {"pullRequestMergeMethod": "squash"}});
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").set_config(&config);
+    });
+    click(&mut runtime, "pull-merge");
+    assert!(!asks_again(&runtime, "pullRequests.invalidate"));
+    runtime.click("pull-method:squash");
+    settle(&mut runtime);
+    let marked: Vec<String> = { runtime.accessibility_tree().nodes.into_iter() }
+        .filter(|(_, node)| format!("{:?}", node.toggled()) == "Some(True)")
+        .filter_map(|(_, node)| node.label().map(str::to_owned))
+        .collect();
+    assert_eq!(marked, ["Merge"]);
+    let off = { runtime.elements().into_iter() }.filter(|one| one.role == "radio" && one.disabled);
+    assert_eq!(off.count(), 2);
+    answer(&mut runtime, "pullRequests.invalidate", Ok(Value::Null));
+    assert!(!asks_again(&runtime, "pullRequests.detail"));
+    answer(
+        &mut runtime,
+        "pullRequests.detail",
+        Ok(pull_detail(json!({}))),
+    );
+    assert!(!asks_again(&runtime, "pullRequests.runAction"));
+}
+
+#[test]
+fn a_host_that_did_not_answer_the_merge_may_have_merged() {
+    let mut runtime = timed_pull();
+    confirm(&mut runtime);
+    answer_read(&mut runtime, Ok(pull_detail(json!({}))));
+    let reads = calls(&runtime, "pullRequests.detail").len();
+    let error = refusal(
+        "PullRequestOperationError",
+        r#"{"operation": "runAction", "detail": "Could not reach GitHub at github.com."}"#,
+    );
+    answer(&mut runtime, "pullRequests.runAction", Err(error));
+    let words = "Could not reach GitHub at github.com. Pull request #12 may have been merged.";
+    assert_eq!(notice(&runtime), Some(words));
+    answer(&mut runtime, "pullRequests.invalidate", Ok(Value::Null));
+    assert_eq!(calls(&runtime, "pullRequests.detail").len(), reads + 1);
+}
+
+#[test]
+fn a_taken_merge_is_followed_up_also_when_the_read_after_it_fails_or_is_replaced() {
+    let merged = |runtime: &mut Runtime<App>| {
+        confirm(runtime);
+        answer_read(runtime, Ok(pull_detail(json!({}))));
+        answer(runtime, "pullRequests.runAction", Ok(Value::Null));
+    };
+    let mut runtime = timed_pull();
+    merged(&mut runtime);
+    let lost = refusal("PullRequestOperationError", "No such luck.");
+    answer_read(&mut runtime, Err(lost));
+    let words = "Pull request #12 may not be merged yet; it could not be read to check.";
+    assert_eq!(notice(&runtime), Some(words));
+    let mut runtime = timed_pull();
+    merged(&mut runtime);
+    click(&mut runtime, "pull-refresh");
+    answer_read(&mut runtime, Ok(pull_detail(json!({}))));
+    let words = "Not merged yet: pull request #12 is still open.";
+    assert_eq!(notice(&runtime), Some(words));
+}
+
+#[test]
+fn leaving_the_window_ends_the_question() {
+    let mut runtime = timed_pull();
+    click(&mut runtime, "pull-merge");
+    assert!(says(&runtime, QUESTION));
+    runtime.window_focus(false);
+    settle(&mut runtime);
+    assert!(!says(&runtime, QUESTION));
 }
 
 #[test]
@@ -646,7 +805,8 @@ fn a_merge_that_was_confirmed_is_not_sent_without_a_fresh_read_in_time() {
         "pullRequests.detail",
         Ok(pull_detail(json!({}))),
     );
-    let late = "Could not merge pull request #12. It took too long; confirm it again.";
+    let late = "Could not merge pull request #12. Reading it again took more than 15 seconds. \
+                Nothing was sent.";
     assert_eq!((notice(&runtime), sent(&runtime)), (Some(late), 0));
 }
 

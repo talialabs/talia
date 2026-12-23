@@ -70,7 +70,7 @@ These refusals go out as `EnvironmentAuthorizationError`, not as `GitCommandErro
 ## Missing
 
 - A message through `t3_thread_send` to a thread whose worktree cannot be made again is accepted and its run fails; upstream refuses the message.
-- Setup scripts are compared with upstream in bash only; the wrapping for the other shells is written from its code and untested. After a script upstream also looks for new provider commands and skills in the worktree (`rescanWorkspace`); talia does not.
+- Setup scripts are compared with upstream in bash only; the wrapping for the other shells is written from its code and untested. After a script, a launch's or a restored worktree's, every instance that has read the worktree reads it again (`rescanWorkspace`, `ProviderSnapshots::rescan_workspace`); only a stand-in for the providers has seen `talia-vcs` call it.
 - A folder that was kept at removal has no later way out: its thread is gone and nothing lists it.
 - `threads.moveWorkspace`, `pr`.
 - A turn's start whose policy names a folder outside the thread's own (`retryCheckout` in `ProviderTurnStartService.ts`) does not hold that folder. The session driver that upstream asks in `checkCompatible` is not asked.

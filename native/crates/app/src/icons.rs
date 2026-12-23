@@ -103,6 +103,9 @@ icons! {
     USERS r#"<circle cx="6" cy="5" r="2.5"/><path d="M2 13.5a4 4 0 0 1 8 0M10.5 2.75a2.5 2.5 0 0 1 0 4.5M11.5 9.75a4 4 0 0 1 2.5 3.75"/>"#
     TAG r#"<path d="M2.5 7.5V3.25a.75.75 0 0 1 .75-.75H7.5l6 6-5 5z"/><circle cx="5.25" cy="5.25" r="1" fill="currentColor"/>"#
     USER_PLUS r#"<circle cx="6" cy="5" r="2.5"/><path d="M2 13.5a4 4 0 0 1 8 0M12.5 5v4M10.5 7h4"/>"#
+    PARENT r#"<path d="M11.5 13.5V6.75a2 2 0 0 0-2-2H3.25M6 2L3.25 4.75 6 7.5"/>"#
+    MERGE r#"<circle cx="4.5" cy="4" r="1.5"/><circle cx="4.5" cy="12" r="1.5"/><circle cx="11.5" cy="10" r="1.5"/><path d="M4.5 5.5v5M4.5 5.5c0 3 2.5 4.5 5.5 4.5"/>"#
+    UNPLUG r#"<path d="M2 14l2.5-2.5M11.5 4.5L14 2M5 8.5l2.5 2.5-1 1a1.77 1.77 0 0 1-2.5-2.5zM11 7.5L8.5 5l1-1a1.77 1.77 0 0 1 2.5 2.5zM6 7.5l1.5-1.5M8.5 10l1.5-1.5"/>"#
     CIRCLE_DOT r#"<circle cx="8" cy="8" r="5.75"/><circle cx="8" cy="8" r="1" fill="currentColor"/>"#
     CIRCLE_CHECK r#"<circle cx="8" cy="8" r="5.75"/><path d="M5.5 8.25l1.75 1.75 3.25-3.75"/>"#
     CIRCLE_SLASH r#"<circle cx="8" cy="8" r="5.75"/><path d="M5.75 10.25l4.5-4.5"/>"#

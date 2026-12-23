@@ -57,6 +57,8 @@ pub struct Page {
     pub armed: Option<Armed>,
     /// The last read found another head than the one before it.
     pub pushed: bool,
+    /// The host took a merge: the next read that answers says where that did not merge it.
+    report: bool,
     pub merging: bool,
     /// A read is under way.
     pub reading: bool,
@@ -129,18 +131,32 @@ struct Asked {
     method: String,
     head: String,
     base: String,
-    question: String,
+    /// The checks that were on the page and had not passed, by name and status.
+    troubled: Vec<(String, String)>,
     at: Millis,
 }
 
+fn troubled(detail: &Detail) -> impl Iterator<Item = (&str, &str)> {
+    let stands = ["failure", "cancelled", "pending", "action-required"];
+    { detail.checks.iter() }
+        .filter(move |check| stands.contains(&check.status.as_str()))
+        .map(|check| (check.name.as_str(), check.status.as_str()))
+}
+
 impl Asked {
-    /// Whether `detail` still is what the user said yes to. A question that has become the plain
-    /// one has only lost a warning.
+    /// Whether `detail` still is what the user said yes to. A check that stands in the way now
+    /// must have stood so before; one that has passed since takes nothing away.
     fn holds(&self, detail: &Detail) -> bool {
-        let question = detail.merge_question();
+        let mut seen: Vec<(&str, &str)> = { self.troubled.iter() }
+            .map(|(name, status)| (name.as_str(), status.as_str()))
+            .collect();
+        let no_new_trouble = troubled(detail).all(|now| {
+            let had = seen.iter().position(|one| *one == now);
+            had.map(|at| seen.swap_remove(at)).is_some()
+        });
         detail.head_sha.as_deref() == Some(self.head.as_str())
             && detail.base_branch == self.base
-            && (question == self.question || question == "Confirm merge?")
+            && no_new_trouble
             && detail.merge_methods().contains(&self.method.as_str())
     }
 }
@@ -150,8 +166,6 @@ enum Then {
     Show,
     /// A merge was confirmed: it is sent if what is read still is what was asked about.
     Merge(Asked),
-    /// The host took a merge: it is said where that did not merge it at once.
-    Report,
 }
 
 fn changed(number: u64) -> String {
@@ -298,8 +312,13 @@ impl Main {
             if let (Then::Merge(_), Err(refusal)) = (&then, &answer)
                 && refusal.tag == NOT_REACHED
             {
-                let words = not_merged(shown.number, &refusal_words(refusal));
-                main.drop_merge(&shown.key, words);
+                let words = refusal_words(refusal);
+                if let Some(page) = main.read_page(&shown.key, number) {
+                    page.fresh = false;
+                    page.error = Some(words.clone());
+                }
+                let words = not_merged(shown.number, &words);
+                main.drop_merge(&shown, words);
                 return;
             }
             // Forgotten or not, the read says what the host has.
@@ -314,12 +333,33 @@ impl Main {
     }
 
     /// A confirmed merge that is not sent.
-    fn drop_merge(&mut self, key: &str, why: String) {
-        if let Some(page) = self.commits.pulls.pages.get_mut(key) {
-            page.merging = false;
-            page.reading = false;
-        }
+    fn drop_merge(&mut self, shown: &Shown, why: String) {
         self.notice = Some(why);
+        let Some(page) = self.commits.pulls.pages.get_mut(&shown.key) else {
+            return;
+        };
+        page.merging = false;
+        page.reading = false;
+        // The read before a merge leaves the conversation out, and took the place of one that
+        // may have been asking for it.
+        if page.said.is_none() {
+            let number = page.number;
+            self.ask_activity(shown, number);
+        }
+    }
+
+    fn ask_activity(&mut self, shown: &Shown, number: u64) {
+        let call = Call::read(pulls::ACTIVITY, shown.payload.clone());
+        let key = shown.key.clone();
+        self.call(call, move |main, answer| {
+            let Some(page) = main.read_page(&key, number) else {
+                return;
+            };
+            match answer {
+                Ok(answer) => page.said = Some(pulls::conversation(&answer)),
+                Err(refusal) => page.said_error = Some(refusal_words(&refusal)),
+            }
+        });
     }
 
     fn ask_pull(&mut self, shown: Shown, number: u64, then: Then) {
@@ -332,22 +372,13 @@ impl Main {
         } else {
             Call::read(pulls::DETAIL, payload)
         };
-        let activity = (!merges).then(|| shown.payload.clone());
-        let key = shown.key.clone();
+        let asked = shown.clone();
         self.call(call, move |main, answer| {
             main.read_detail(shown, number, answer, then);
         });
-        let Some(payload) = activity else { return };
-        let call = Call::read(pulls::ACTIVITY, payload);
-        self.call(call, move |main, answer| {
-            let Some(page) = main.read_page(&key, number) else {
-                return;
-            };
-            match answer {
-                Ok(answer) => page.said = Some(pulls::conversation(&answer)),
-                Err(refusal) => page.said_error = Some(refusal_words(&refusal)),
-            }
-        });
+        if !merges {
+            self.ask_activity(&asked, number);
+        }
     }
 
     fn read_detail(
@@ -373,43 +404,50 @@ impl Main {
             Err(words) => {
                 page.fresh = false;
                 page.error = Some(words.clone());
+                if std::mem::take(&mut page.report) {
+                    self.notice = Some(format!(
+                        "Pull request #{} may not be merged yet; it could not be read to check.",
+                        shown.number
+                    ));
+                }
                 if matches!(then, Then::Merge(_)) {
                     let why = not_merged(shown.number, &words);
-                    self.drop_merge(&shown.key, why);
+                    self.drop_merge(&shown, why);
                 }
                 return;
             }
         };
+        let open = detail.state == "open";
         let before = page.detail.as_ref().and_then(|one| one.head_sha.as_ref());
-        page.pushed = before.is_some_and(|head| detail.head_sha.as_ref() != Some(head));
+        let head = before.zip(detail.head_sha.as_ref());
+        page.pushed = open && head.is_some_and(|(before, now)| before != now);
+        let report = std::mem::take(&mut page.report);
         let stacked = detail.may_be_stacked();
         let holds = match &then {
             Then::Merge(asked) => asked.holds(&detail),
             _ => true,
         };
-        let open = detail.state == "open";
         let queued = detail.merge_queue.is_some();
         let armed = detail.auto_merge_enabled == Some(true);
         page.detail = Some(detail);
         page.fresh = true;
+        if report && open {
+            let number = shown.number;
+            self.notice = Some(if queued {
+                format!("Not merged yet: pull request #{number} is queued.")
+            } else if armed {
+                format!("Not merged yet: auto-merge is on for pull request #{number}.")
+            } else {
+                format!("Not merged yet: pull request #{number} is still open.")
+            });
+        }
         let merge = match then {
             Then::Merge(asked) if holds => Some(asked),
             Then::Merge(_) => {
-                self.drop_merge(&shown.key, changed(shown.number));
+                self.drop_merge(&shown, changed(shown.number));
                 None
             }
-            Then::Report if open => {
-                let number = shown.number;
-                self.notice = Some(if queued {
-                    format!("Not merged yet: pull request #{number} is queued.")
-                } else if armed {
-                    format!("Not merged yet: auto-merge is on for pull request #{number}.")
-                } else {
-                    format!("Not merged yet: pull request #{number} is still open.")
-                });
-                None
-            }
-            _ => None,
+            Then::Show => None,
         };
         match merge {
             Some(asked) if !stacked => self.run_merge(shown, asked),
@@ -438,10 +476,10 @@ impl Main {
             let Some(asked) = merge else { return };
             match answer {
                 Ok(Value::Null) => main.run_merge(shown, asked),
-                Ok(_) => main.drop_merge(&shown.key, changed(shown.number)),
+                Ok(_) => main.drop_merge(&shown, changed(shown.number)),
                 Err(refusal) => {
                     let why = not_merged(shown.number, &refusal_words(&refusal));
-                    main.drop_merge(&shown.key, why);
+                    main.drop_merge(&shown, why);
                 }
             }
         });
@@ -487,6 +525,8 @@ impl Main {
         }
         let asking = { page.armed.as_ref() }.filter(|armed| now < armed.at + ASKS_FOR);
         let Some(armed) = asking else {
+            // Marked as chosen, whatever the settings come to say.
+            page.method = Some(method.clone());
             page.armed = Some(Armed { at: now, method });
             return;
         };
@@ -502,7 +542,9 @@ impl Main {
             method,
             head,
             base: detail.base_branch.clone(),
-            question: detail.merge_question(),
+            troubled: troubled(detail)
+                .map(|(name, status)| (name.to_owned(), status.to_owned()))
+                .collect(),
             at: now,
         };
         page.merging = true;
@@ -514,8 +556,8 @@ impl Main {
         let waited =
             Duration::from_millis((self.commits.pulls.now - asked.at).max(0).unsigned_abs());
         if waited > CONFIRMED_WITHIN {
-            let why = not_merged(shown.number, "It took too long; confirm it again.");
-            self.drop_merge(&shown.key, why);
+            let why = "Reading it again took more than 15 seconds. Nothing was sent.";
+            self.drop_merge(&shown, not_merged(shown.number, why));
             return;
         }
         let payload = pulls::merge_payload(
@@ -533,14 +575,24 @@ impl Main {
             }
             let refusal = match answer {
                 // "Merge" may have queued it or switched on auto-merge, also after the user left.
-                Ok(_) => return main.read_pull(shown, true, Then::Report),
+                Ok(_) => {
+                    if let Some(page) = main.commits.pulls.pages.get_mut(&shown.key) {
+                        page.report = true;
+                    }
+                    return main.read_pull(shown, true, Then::Show);
+                }
                 Err(refusal) => refusal,
             };
             let words = refusal_words(&refusal);
+            // Of the server's words for a host that did not answer in time: the merge may have
+            // arrived there all the same.
+            let unanswered = words.starts_with("Could not reach GitHub");
             main.notice = Some(if refusal.never_sent() {
                 not_merged(number, &words)
             } else if refusal.tag == NOT_REACHED {
                 format!("No answer came; pull request #{number} may have been merged")
+            } else if unanswered {
+                format!("{words} Pull request #{number} may have been merged.")
             } else {
                 let words = if words.is_empty() { REFUSED } else { &words };
                 not_merged(number, words)

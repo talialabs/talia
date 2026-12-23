@@ -644,6 +644,7 @@ impl Main {
         self.open_added_project();
         self.load_linked_issues();
         self.open_fork();
+        self.name_relatives();
         self.follow_checkout();
     }
 

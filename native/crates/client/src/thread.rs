@@ -11,6 +11,7 @@ use serde_json::Value;
 use self::agent::Agent;
 use crate::changes::{self, Checkpoint};
 use crate::forks;
+use crate::forks::lineage;
 use crate::output::arguments;
 use crate::requests::{Approval, Asked, Decision, File, Reply, Waiting, given};
 use crate::time::{Millis, optional};
@@ -536,8 +537,8 @@ pub struct ThreadFold {
     runs: Vec<Run>,
     attempts: Vec<Attempt>,
     agents: Vec<ProviderThread>,
-    /// Whether the agent of a session can be forked from, by session.
-    sessions: HashMap<String, bool>,
+    sessions: Vec<forks::Session>,
+    transfers: Vec<lineage::Transfer>,
     turns: Vec<ProviderTurn>,
     checkpoints: Vec<Checkpoint>,
     requests: HashMap<String, RuntimeRequest>,
@@ -560,7 +561,8 @@ impl ThreadFold {
             said: HashMap::new(),
             attempts: Vec::new(),
             agents: Vec::new(),
-            sessions: HashMap::new(),
+            sessions: Vec::new(),
+            transfers: Vec::new(),
             turns: Vec::new(),
             checkpoints: Vec::new(),
             requests: HashMap::new(),
@@ -657,10 +659,8 @@ impl ThreadFold {
         }
         self.attempts = projection.attempts;
         self.agents = projection.provider_threads;
-        self.sessions.clear();
-        for session in projection.provider_sessions {
-            self.learn(session);
-        }
+        self.sessions = projection.provider_sessions;
+        self.transfers = projection.context_transfers;
         self.turns = projection.provider_turns;
         self.checkpoints = projection.checkpoints;
         self.subagents.clear();
@@ -854,7 +854,17 @@ impl ThreadFold {
             }
             "provider-session.detached" => {
                 let id = payload["providerSessionId"].as_str().unwrap_or_default();
-                Ok(self.sessions.remove(id).is_some())
+                let known = self.sessions.len();
+                self.sessions.retain(|session| session.id != id);
+                Ok(self.sessions.len() != known)
+            }
+            "context-transfer.created" | "context-transfer.updated" => {
+                let transfer = read::<lineage::Transfer>(payload)?;
+                match self.transfers.iter().position(|old| old.id == transfer.id) {
+                    Some(index) => self.transfers[index] = transfer,
+                    None => self.transfers.push(transfer),
+                }
+                Ok(true)
             }
             "provider-turn.updated" => {
                 let turn = read::<ProviderTurn>(payload)?;
@@ -1038,14 +1048,41 @@ impl ThreadFold {
     }
 
     fn learn(&mut self, session: forks::Session) {
-        if let Some(capabilities) = &session.capabilities {
-            self.sessions.insert(session.id, capabilities.can_fork());
+        match self.sessions.iter().position(|old| old.id == session.id) {
+            Some(index) => self.sessions[index] = session,
+            None => self.sessions.push(session),
+        }
+    }
+
+    fn lineage_sessions(&self) -> lineage::Sessions {
+        let at_work = self.runs.iter().rfind(|run| {
+            matches!(
+                run.status.as_str(),
+                "preparing" | "starting" | "running" | "waiting"
+            )
+        });
+        lineage::Sessions {
+            at_work: at_work.and_then(|run| run.provider_thread_id.clone()),
+            agents: { self.agents.iter() }
+                .map(|agent| {
+                    let session = agent.provider_session_id.clone();
+                    (agent.id.clone(), agent.app_thread_id.clone(), session)
+                })
+                .collect(),
+            sessions: { self.sessions.iter() }
+                .map(|session| (session.id.clone(), session.status.clone()))
+                .collect(),
         }
     }
 
     /// Of an answer whose session is not known, the server decides.
     fn origins(&self) -> forks::Origins {
-        let mut origins = forks::Origins::default();
+        let mut origins = forks::Origins {
+            transfers: self.transfers.clone(),
+            merge_run: lineage::merge_run(&self.runs).map(str::to_owned),
+            sessions: self.lineage_sessions(),
+            ..forks::Origins::default()
+        };
         for entry in &self.entries {
             if entry.wire.kind != "assistant_message" {
                 continue;
@@ -1062,7 +1099,9 @@ impl ThreadFold {
                 let agent = self.agents.iter().find(|known| known.id == *agent)?;
                 agent.provider_session_id.as_ref()
             });
-            if session.and_then(|session| self.sessions.get(session)) == Some(&false) {
+            let session = session.and_then(|id| self.sessions.iter().find(|one| one.id == *id));
+            let capabilities = session.and_then(|session| session.capabilities.as_ref());
+            if capabilities.is_some_and(|capabilities| !capabilities.can_fork()) {
                 origins.unforkable.insert(entry.wire.id.clone());
             }
         }
