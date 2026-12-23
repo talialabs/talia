@@ -37,8 +37,8 @@ use crate::feature::Shared;
 pub(crate) const PATH: &str = "/api/talia/page-picture";
 
 /// The widths a shown page is measured at begin and end here.
-const WIDTHS: (u32, u32) = (240, 1144);
-const MOST_SCALE: u32 = 2;
+pub(super) const WIDTHS: (u32, u32) = (240, 1144);
+pub(super) const MOST_SCALE: u32 = 2;
 /// The tallest part of a page one picture shows. The native app's `html::STRIP` is the same.
 pub(crate) const STRIP: u32 = 1600;
 /// A page is followed up to here, as the web app follows one.
@@ -56,17 +56,17 @@ const WAITING: usize = 8;
 
 /// What the caller asked for, with the sizes brought into the limits.
 #[derive(Debug, PartialEq, Eq)]
-struct Wanted {
-    file: String,
-    width: u32,
-    scale: u32,
-    light: bool,
-    background: Option<String>,
-    from: u32,
+pub(super) struct Wanted {
+    pub(super) file: String,
+    pub(super) width: u32,
+    pub(super) scale: u32,
+    pub(super) light: bool,
+    pub(super) background: Option<String>,
+    pub(super) from: u32,
 }
 
 /// `None` for anything that does not name a page of that thread.
-fn wanted(query: &str) -> Option<Wanted> {
+pub(super) fn wanted(query: &str) -> Option<Wanted> {
     let query: HashMap<_, _> = url::form_urlencoded::parse(query.as_bytes()).collect();
     let value = |name: &str| query.get(name).map(|value| value.as_ref());
     let page = value("page")?;
@@ -106,13 +106,13 @@ fn wanted(query: &str) -> Option<Wanted> {
     })
 }
 
-enum Unread {
+pub(super) enum Unread {
     Gone,
     Large,
 }
 
 /// Blocks. The page as it is stored, if it is a plain file within the limit.
-fn read(path: &Path) -> Result<String, Unread> {
+pub(super) fn read(path: &Path) -> Result<String, Unread> {
     let about = std::fs::symlink_metadata(path).map_err(|_| Unread::Gone)?;
     if !about.is_file() {
         return Err(Unread::Gone);
@@ -185,7 +185,11 @@ impl Pictures {
         };
         let drawn = async {
             let _turn = self.drawing.acquire().await;
-            let part = (wanted.from, STRIP);
+            let part = super::Part {
+                from: wanted.from,
+                most: STRIP,
+                whole: true,
+            };
             self.renderer
                 .picture_at(
                     &executable,
@@ -197,8 +201,8 @@ impl Pictures {
                 )
                 .await
         };
-        let picture = match tokio::time::timeout(LIMIT, drawn).await {
-            Ok(Ok(picture)) => picture,
+        let (picture, moves) = match tokio::time::timeout(LIMIT, drawn).await {
+            Ok(Ok(drawn)) => drawn,
             Ok(Err(why)) => {
                 tracing::warn!(%why, "a page's picture was not drawn");
                 return not_drawn(&why.to_string());
@@ -212,7 +216,7 @@ impl Pictures {
         let Some(png) = STANDARD
             .decode(picture.png)
             .ok()
-            .and_then(|png| with_height(png, height))
+            .and_then(|png| with_height(png, height, moves))
         else {
             return not_drawn("The browser gave no picture of the page.");
         };
@@ -237,21 +241,28 @@ fn not_drawn(why: &str) -> Response {
     (StatusCode::SERVICE_UNAVAILABLE, why.to_owned()).into_response()
 }
 
-/// `png` with the page's height in a chunk of its own, after the header chunk.
-fn with_height(mut png: Vec<u8>, height: u32) -> Option<Vec<u8>> {
+/// `png` with the page's height in a chunk of its own, after the header chunk, and, for a page
+/// that moves, an empty chunk `taMv` after that one.
+fn with_height(mut png: Vec<u8>, height: u32, moves: bool) -> Option<Vec<u8>> {
     // The signature, then `IHDR`: its length, name, 13 bytes and checksum.
     const AFTER_HEADER: usize = 8 + 4 + 4 + 13 + 4;
     if png.get(12..16)? != b"IHDR" || png.len() < AFTER_HEADER {
         return None;
     }
-    let mut chunk = Vec::with_capacity(16);
-    chunk.extend(4_u32.to_be_bytes());
-    chunk.extend(*b"taHt");
-    chunk.extend(height.to_be_bytes());
-    let mut crc = flate2::Crc::new();
-    crc.update(&chunk[4..]);
-    chunk.extend(crc.sum().to_be_bytes());
-    png.splice(AFTER_HEADER..AFTER_HEADER, chunk);
+    let chunk = |name: &[u8; 4], data: &[u8]| {
+        let mut chunk = u32::try_from(data.len()).ok()?.to_be_bytes().to_vec();
+        chunk.extend(name);
+        chunk.extend(data);
+        let mut crc = flate2::Crc::new();
+        crc.update(&chunk[4..]);
+        chunk.extend(crc.sum().to_be_bytes());
+        Some(chunk)
+    };
+    let mut added = chunk(b"taHt", &height.to_be_bytes())?;
+    if moves {
+        added.extend(chunk(b"taMv", &[])?);
+    }
+    png.splice(AFTER_HEADER..AFTER_HEADER, added);
     Some(png)
 }
 
@@ -339,11 +350,13 @@ mod tests {
         let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
         png.extend([0; 13 + 4]);
         png.extend(b"rest");
-        let marked = with_height(png.clone(), 6000).unwrap();
+        let marked = with_height(png.clone(), 6000, false).unwrap();
         assert_eq!(&marked[..33], &png[..33]);
         assert_eq!(&marked[37..45], b"taHt\0\0\x17\x70");
         assert!(marked.ends_with(b"rest"));
-        assert_eq!(with_height(b"not a picture".to_vec(), 1), None);
+        let moving = with_height(png.clone(), 6000, true).unwrap();
+        assert_eq!(&moving[53..57], b"taMv");
+        assert_eq!(with_height(b"not a picture".to_vec(), 1, false), None);
     }
 
     #[test]

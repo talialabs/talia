@@ -97,6 +97,7 @@ Without a session, and why:
 | `/api/auth/session` | says whether there is a session |
 | `/api/auth/browser-session`, `/oauth/token` | take a pairing code: 60 random bits, once, five minutes |
 | `/oauth/mcp/register`, `decision`, `token`, `revoke`, `/api/peer-link/client-pairing`, `/api/links/thread/*` | linked servers, with a pairing code or the link's token |
+| `/.well-known/oauth-*`, `/oauth/mcp/authorize`, `approval` | what an outside MCP client reads before its sign-in, and what the approval page shows: names, no data, and no redirect to a client's own address (`talia-peers.md`); access comes from `decision` only |
 | `/mcp`, `/mcp/up/*` | bearer token of an agent or a link |
 | `/ws`, `/ws/voice`, `/api/preview-stream/ws`, `download` and `upload`, `/api/device-hub/*` | take a session or a ticket of it: five minutes, as often as wanted, not after the session ends |
 | `/api/voice/synthesis/audio` | random token of a text that is being read |

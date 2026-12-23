@@ -899,6 +899,7 @@ impl Main {
             self.notify(Notice::error(words));
         }
         self.dictation.told.append(&mut old.dictation.told);
+        self.dictation.enable = old.dictation.enable.take();
         let run = old.dictation.run.take()?;
         match run.phase {
             Phase::Transcribing => {

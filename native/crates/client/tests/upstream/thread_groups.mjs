@@ -158,7 +158,9 @@ export const names = (typed) => typed.map((one) => [one, threadGroupName(one)]);
 export const answer = (servers, seen, now) => {
   const threads = Object.entries(servers).flatMap(([server, wire]) =>
     wire.map((one) => presentThreadShell(server, decode(one))));
-  const partition = partitionThreadList({ threads, now, scopedProjectKeys: null, workingShelfEnabled: true });
+  const groupIcons = threadGroupIcons(threads);
+  const laidOut = (workingShelfEnabled) => {
+  const partition = partitionThreadList({ threads, now, scopedProjectKeys: null, workingShelfEnabled });
   const parts = {
     pinned: partition.pinnedThreads,
     active: partition.activeThreads,
@@ -166,9 +168,7 @@ export const answer = (servers, seen, now) => {
     snoozed: partition.snoozedThreads,
     settled: adjacentGroupMembers(partition.settledThreads),
   };
-  const groupIcons = threadGroupIcons(threads);
   return {
-    listed: createListedThreadGroupsCache()(threads),
     parts: Object.fromEntries(Object.entries(parts).map(([part, list]) => [part, list.map(key)])),
     seen: seen.map(({ name, toggled, open }) => ({
       name,
@@ -191,6 +191,12 @@ export const answer = (servers, seen, now) => {
         return [part, lines];
       })),
     })),
+  };
+  };
+  return {
+    listed: createListedThreadGroupsCache()(threads),
+    ...laidOut(true),
+    unshelved: laidOut(false),
   };
 };
 `,

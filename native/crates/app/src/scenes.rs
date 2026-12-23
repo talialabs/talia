@@ -35,6 +35,7 @@ use crate::app::{App, Main, Pairing, Screen, Server};
 use crate::background_scenes;
 use crate::browser_draw_scenes;
 use crate::browser_extras_scenes;
+use crate::browser_float_scenes;
 use crate::browser_scenes;
 use crate::code_blocks_scenes;
 use crate::devices_scenes;
@@ -54,6 +55,7 @@ use crate::issue_links_scenes;
 use crate::issues_scenes;
 use crate::link_scenes;
 use crate::links_scenes;
+use crate::mcp_frame_scenes;
 use crate::mcp_sign_in_scenes;
 use crate::palette_scenes;
 use crate::pasted_scenes;
@@ -96,6 +98,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::thread_groups_scenes::ALL,
     crate::archive_scenes::ALL,
     crate::tabs_scenes::ALL,
+    crate::drag_scenes::ALL,
     crate::appearance_scenes::ALL,
     crate::window_frame_scenes::ALL,
     crate::shortcuts_scenes::ALL,
@@ -381,6 +384,13 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("html-page", |app| html_scenes::page(app, false)),
     ("html-page-dark", |app| html_scenes::page(app, true)),
+    ("html-page-large", |app| html_scenes::large(app, true)),
+    ("mcp-app", |app| mcp_frame_scenes::app(app, false)),
+    ("mcp-app-copier", mcp_frame_scenes::copier),
+    ("mcp-app-dark", |app| mcp_frame_scenes::app(app, true)),
+    ("mcp-app-asks", mcp_frame_scenes::asks),
+    ("mcp-app-full", mcp_frame_scenes::full),
+    ("mcp-app-side", mcp_frame_scenes::side),
     ("pulls", |app| pulls_scenes::page(app, false)),
     ("pulls-dark", |app| pulls_scenes::page(app, true)),
     ("pulls-chosen", |app| pulls_scenes::chosen(app, false)),
@@ -600,6 +610,12 @@ const FIRST: &[(&str, Scene)] = &[
     ("browser-draw-dark", |app| {
         browser_draw_scenes::drawing(app, true)
     }),
+    ("browser-float", |app| {
+        browser_float_scenes::floating(app, false)
+    }),
+    ("browser-float-dark", |app| {
+        browser_float_scenes::floating(app, true)
+    }),
     ("browser-files", |app| {
         browser_extras_scenes::files(app, false)
     }),
@@ -682,6 +698,12 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("subagent-panel-workflow-dark", |app| {
         subagent_scenes::panel_workflow(app, true)
+    }),
+    ("subagent-panel-linked", |app| {
+        subagent_scenes::linked(app, false)
+    }),
+    ("subagent-panel-linked-dark", |app| {
+        subagent_scenes::linked(app, true)
     }),
     ("subagent-asks", |app| subagent_scenes::asking(app, false)),
     ("subagent-approvals", |app| {
@@ -1079,6 +1101,7 @@ fn shell(first: ThreadState) -> ShellView {
             project_icon: None,
             tracks_folders: false,
             pinned: false,
+            archived: false,
             workspace_root: format!("/work/{}", title.to_lowercase().replace(' ', "-")),
         })
     };

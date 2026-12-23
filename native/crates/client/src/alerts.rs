@@ -66,6 +66,12 @@ struct Request {
 }
 
 impl Facts {
+    /// Its run only waits on a thread.
+    #[must_use]
+    pub fn blocked_on_wait(&self) -> bool {
+        self.blocked_on_wait
+    }
+
     #[must_use]
     pub fn of(thread: &Thread) -> Self {
         let tasks = &thread.pending_background_tasks;

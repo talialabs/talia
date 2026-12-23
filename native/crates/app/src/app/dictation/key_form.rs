@@ -75,11 +75,12 @@ impl Main {
         )
     }
 
-    /// Why this device may not add, change or remove a key; none when it may.
+    /// Why this device may not add, change or remove the provider's key; none when it may.
     #[must_use]
-    pub fn voice_keys_off(&self) -> Option<String> {
+    pub fn voice_keys_off(&self, provider: Provider) -> Option<String> {
         let config = self.settings.config().value();
-        if let Some(why) = managed(config, "cloudSpeechCredentials") {
+        let path = format!("cloudSpeechCredentials.{}", provider.id());
+        if let Some(why) = managed(config, &path) {
             return Some(why);
         }
         let environment = &self.environment;
@@ -106,7 +107,7 @@ impl Main {
     }
 
     pub fn open_key_form(&mut self, provider: Provider, remove: bool) {
-        if self.voice_keys_off().is_some() {
+        if self.voice_keys_off(provider).is_some() {
             return;
         }
         let saved = self.dictation.offer.as_ref();
@@ -133,7 +134,8 @@ impl Main {
     /// The dialog's button.
     pub fn save_key(&mut self) {
         let number = self.dictation.number();
-        let off = self.voice_keys_off();
+        let form = self.dictation.key_form.as_ref();
+        let off = form.and_then(|form| self.voice_keys_off(form.provider));
         let chosen = self.dictation.chosen;
         let Some(form) = &mut self.dictation.key_form else {
             return;
@@ -244,6 +246,10 @@ impl Main {
 impl App {
     /// Says on the screen that is shown what came of a key on any server.
     pub(crate) fn tell_keys(&mut self) -> bool {
+        // While none is shown (another one is being paired) it waits for one that is.
+        if self.main_mut().is_none() {
+            return false;
+        }
         let mut told = Vec::new();
         for main in self.machines.every_parked() {
             told.append(&mut main.dictation.told);
