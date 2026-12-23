@@ -7,6 +7,8 @@
 #
 # It changes the machine's appearance setting: not for a Mac somebody works on (that is mac-trial).
 set -uo pipefail
+# No server of a trial asks the machine's systemd for anything.
+export TALIA_AGENT_SCOPES=
 [ "$(uname)" = Darwin ] || { echo "this is for a Mac"; exit 2; }
 [ "${CI:-}" = true ] || { echo "only on a build machine: it changes the appearance of the whole system"; exit 2; }
 app=$(cd "$1" && pwd) || exit 2

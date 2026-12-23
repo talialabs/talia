@@ -52,6 +52,8 @@ What `native/` does with a thread. The layout of the workspace is in
 - A file header of one's own gets no background from rune-kit's `DiffView`,
   so the lines show through the one that stays at the top. The diff panel and
   the Code tab put theirs on `diff_panel::on_ground`.
+- In a scroll area a child that only grows is as tall as its content: to put
+  something in the middle of one, give the child `h_full` too.
 - A queued message is not a turn item: the list comes from the runs that wait
   and their messages.
 - The key that pastes a picture reads it with `arboard`, before the field reads
@@ -377,11 +379,14 @@ task).
   duckdb), as an argument, a heredoc or `<<<`, also in double quotes with `\`,
   and a file written through `cat` or `tee`, by its ending
   (`client/src/inline_scripts.rs`, compared with the web app's own code,
-  `client/tests/upstream/inline-scripts.mjs`). The web app parses the shell; this
-  reads words, quotes, redirections and heredocs only, so a command with `$(…)`
-  or backticks outside single quotes and heredocs keeps the shell's colours
-  throughout. It does not notice a syntax error, at which the web app colours no
-  script. AsciiDoc, Imba, Marko and reStructuredText files written by a command
+  `client/tests/upstream/inline-scripts.mjs`). The commands inside `$(…)`, `<(…)`,
+  `>(…)`, backticks, `$((…))`, `${…}` and unquoted heredocs have their scripts
+  too. The web app parses the shell; this reads words, quotes, substitutions,
+  redirections and heredocs. It does not notice most syntax errors, at which the
+  web app colours no script; an unfinished quote, substitution or heredoc it does.
+  `$(echo case)` it reads, where the web app's parser fails and colours nothing.
+  A command over 256 KiB keeps the shell's colours, and so does one nested over
+  256 substitutions deep (the web app has no limit of length). AsciiDoc, Imba, Marko and reStructuredText files written by a command
   have no colours here. A PowerShell command (told only by how it starts) has no scripts
   looked for, as in the web app. The row that tells of an ended subagent has
   "Open subagent" (`events_view::woken`).
@@ -546,7 +551,10 @@ task).
   upstream, with talia's own name in them; `row_samples_view.rs`), with
   "Multiple environments" and "Randomize". A draft's card is the same card with
   what a draft has (project, server, title), its Draft mark where the time would
-  be (`draftCardLines`). Missing: the samples' width cannot be dragged.
+  be (`draftCardLines`). The samples' right edge is dragged (208 to 352 points,
+  from the list's width; arrow keys step 16, pressed twice it goes back; not
+  kept), and the card being arranged follows. Unlike the web app, Escape during
+  the drag gives the earlier width back, as with the app's other edges.
 - Drafts (`app/src/app/threads/drafts.rs`, `drafts_view.rs`; the upstream file is
   `sidebar/SidebarDraftBlock.tsx`): a row for each new thread that something is
   written in, above the threads and not while searching; the latest begun first,
@@ -869,6 +877,16 @@ checked against upstream's answers from `tests/upstream/review.mjs`),
   lines (`Record::quoted`); a pull request's summary is its chip alone. A press
   on a comment's chip in the field opens the same card. As the web app, it does
   not go to the line in the diff.
+
+### How their answers are read
+
+- `client/src/lenient.rs`: the server may write `null` for a member it may also leave out, and a later server may add a
+  row this app cannot read. `null` reads as left out, and such a row is left out alone. Strict on purpose: a pull
+  request's `checks` and changed files, where a silent gap would mislead.
+- `client/src/contract_tests.rs` makes each answer from the contract's schema: everything, the least, and at each place
+  that allows it a `null` or an unknown word. A new answer of git, pull requests or issues gets one line there.
+- `Refusal::text` is JSON for an error without a `message` (all of git's). `commits::refusal_words` says it in words;
+  never show `text` itself for a call of this area.
 
 ## The pull requests page and its page of one (rows 62, 63)
 
@@ -1790,6 +1808,12 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `changes`, `termina
   with `.focus_return(pane_view::way_back(main, key))`, the key of a box round the field or the
   grid with the pane in it. `tests/it/focus.rs` refuses the forms without a pane; layers and
   pages of the window are in its list, each with the reason.
+- The keys of the window (send, stash, close, the digits of a question) are for the front pane,
+  the letters for whatever has the caret, and the two go together: a press in a pane takes the
+  caret out of another (`pane_view::settle_caret`; Rune leaves it there when a link is pressed or
+  the right button), and before a key the pane with the caret becomes the front one
+  (`follow_caret`). `tx.blur()` in `on_any_press` is wrong: it is done after the press has given
+  a field the focus. A test of a right click moves the pointer there first.
 - A list hangs on the first of its key too: `.anchored("issue-actions", …)` in the right pane
   opened over the left one, or was cut away. Wrap the button in `pane_view::opens(main, key,
   button)` and hang the list on `pane_view::way_back(main, key)`; a `Menu` gets its name the
@@ -3307,12 +3331,50 @@ on another system there is no row. The server drops `source` when it saves the f
 - One capture at a time. A picture file that a run left by ending mid-capture is swept at the
   next start.
 - A Mac without Screen Recording is asked for it and its settings are opened.
+- Settings has a SnapShots page (`snapshot_settings_view.rs`): the switch and its set-up, the global
+  shortcut with its recorder, the capture's sound and the flash over the window. Where there is no
+  way of taking a picture (anywhere but a Mac) the list of pages has no row for it.
+- Upstream's default shortcut is both Shift keys, which this app's host cannot hear: ours is
+  Control+Shift+2.
 
 Missing: app text and the app's icon, "Copy snapshot", Linux, bringing a picture back with its
 `source` when a sent message is rewound.
 
 Not verified: nothing here has taken a picture of a real screen, and the lookup script has not run
-against a real window list. A person has to try both, and the permission, on a Mac.
+against a real window list. No real global shortcut was registered, no sound heard and no flash
+seen. A person has to try all of it on a Mac.
+
+The global shortcut: a recorded chord is kept once the system has given it, and a refused one
+leaves the one before; it is not taken without Screen Recording; a chord most apps, the terminal
+or talia itself use is refused in the recorder; a press into the open recorder does nothing.
+
+What a person must try on a real Mac, in this order:
+
+1. Settings, SnapShots, switch on: "Allow" asks for Screen Recording; after a restart the set-up goes on.
+2. The default Control+Shift+2 is taken ("Shortcut saved"), also with talia closed to the menu bar.
+3. Press it over another app's window: that window, not talia's, is attached to the open draft.
+4. Sound: Whoosh and Click are heard, None is silent.
+5. Flash: whether it shows at all (`NSScreenSaverWindowLevel` in JXA), over the right window.
+6. Record a chord another app holds: the page says so and the old one still works, also after a restart.
+7. With the recorder open, press the current chord: no picture. Esc, then press it: a picture.
+8. ⌘C, F5 and ⌘K are refused in the recorder.
+9. Switch off, or quit talia: the chord reaches other apps again.
+10. On the pairing screen, and with Settings open, the press says where it went or why not.
+
+## Picking an element on a page
+
+A button in the page's bar starts picking. The server runs talia's own script
+(`talia-preview/data/pick_element.js`) in an isolated world of the page: it
+outlines the element under the pointer and takes the press. The record comes
+back over the viewer's socket and goes into the message as a chip with a
+picture (`client/src/browser_draw/picked.rs`). Escape ends picking. The record
+is text of an untrusted page: it is cut to upstream's limits, file-opening
+tokens are cut out of its addresses, and the app only quotes it.
+
+Missing: component names and source lines (upstream's react-grab), styles,
+marks, several elements, keys. Selector and styles are computed more simply
+than upstream's, and the record was not compared with upstream's code under
+Node.
 
 ## The review guide of a pull request
 
@@ -3333,3 +3395,13 @@ Missing, against the web:
 - Commenting on an excerpt's lines and asking about them.
 - "Also in this stop" opens a file on the Code tab; the web app folds it out in place.
 - At most 200 lines of one excerpt are drawn.
+
+## What is asked before the server is reached
+
+After a start the list and the opened threads come from the copy on this computer, and every request
+made then fails at once. So a new thread's folder (its branches, and the folders of a project of
+several) is asked only while connected, and again when the connection is a new one or the project has
+changed (`Main::follow_drafts`). The Diff tab, linked issues and relatives' titles that failed are
+read again on the next connection. Sent before the folder of a project of several was read, the new
+worktrees name no base and the server decides, as in the web app (`planComposerTurn`,
+`worktreeLaunchWithoutBaseRef`).

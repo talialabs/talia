@@ -35,6 +35,8 @@ pub mod command_link;
 pub mod commands;
 pub mod commits;
 pub mod connection;
+#[cfg(test)]
+mod contract_tests;
 pub mod details;
 pub mod details_card;
 mod device;
@@ -74,6 +76,7 @@ mod js;
 pub mod keyboard;
 pub mod layout_prefs;
 pub mod layout_template;
+mod lenient;
 pub mod limits;
 pub mod link_request;
 pub mod link_subject;
