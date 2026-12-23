@@ -1,0 +1,4 @@
+# A shell in which somebody tries scopes (docs/running.md) must not pass that on
+# to a test: no test may ever reach the real systemd.
+[env]
+TALIA_AGENT_SCOPES = { value = "", force = true }

@@ -84,7 +84,9 @@ and, without a submodule, may use the repository's monitor and untracked cache
 - A turn that changes branch gets a second, turn-start commit, found through a
   `T3-Head-Moved-At` trailer.
 - Removing a worktree is not `git worktree remove`: upstream repeats git's
-  refusals, moves the folder aside whole, and only then lets git forget it.
+  refusals, moves the folder aside whole, and only then lets git forget it. When
+  that stops half-way the error's `cause` and the log say where the files are;
+  the detail, which is all that the app shows, is upstream's.
 - `t3.json` with one invalid field counts as no file at all.
 - The list of branches reads the current one on every call, because its cache
   outlives a checkout made in a terminal.
@@ -106,3 +108,9 @@ against upstream's driver, and `tests/it/prepared.rs` for when it is used. It
 holds no file's content, so a capture that takes it still reads the work tree.
 Upstream's later captures start from its kept index instead, which under
 `core.trustctime=false` misses an edit of the same size and time; talia reads it.
+
+## What the redesigned web app reads
+
+- A file of the working tree says how it changed (`status`), and a branch when
+  its last commit was made (`lastCommitAt`). The pin's decoder drops both; the
+  expected answers are recorded from the redesign tree.

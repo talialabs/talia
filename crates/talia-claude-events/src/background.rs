@@ -682,6 +682,17 @@ impl ClaudeEvents {
             })
     }
 
+    /// Whether closing the thread's process would lose what it still owes the
+    /// agent (`sourceBusy` of `applyPreparedCompaction`).
+    pub fn owes_anything(&self, native_thread_id: &str) -> bool {
+        let native = self.native_thread_id(native_thread_id);
+        self.thread_has_background_work(native, true)
+            || !self.owed(native).is_empty()
+            || self
+                .work_of(native)
+                .is_some_and(|work| !work.scheduled.is_empty() || !work.wakes.holds_nothing())
+    }
+
     /// `hasPendingBackgroundWorkForThread`.
     pub fn thread_has_background_work(&self, native_thread_id: &str, subagents: bool) -> bool {
         let native = self.native_thread_id(native_thread_id);

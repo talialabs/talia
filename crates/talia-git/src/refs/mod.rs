@@ -41,6 +41,8 @@ struct Branch {
     upstream_ref: Option<String>,
     is_default: bool,
     worktree_path: Option<PathBuf>,
+    /// Unix seconds; zero or less where git does not say.
+    committed: i64,
 }
 
 #[derive(Debug)]
@@ -93,6 +95,10 @@ impl Entry<'_> {
             upstream_ref: self.branch.upstream_ref.as_deref().and_then(name).map(Some),
             current: self.current,
             is_default: self.branch.is_default,
+            last_commit_at: u64::try_from(self.branch.committed)
+                .ok()
+                .filter(|at| *at > 0)
+                .map(Some),
             worktree_path: self
                 .worktree_path
                 .and_then(|path| NonBlankString::new(path.to_string_lossy().into_owned()).ok()),
@@ -117,6 +123,7 @@ fn new_local(name: &str, default: Option<&str>, worktree: Option<&Path>) -> Bran
         upstream_ref: None,
         is_default: Some(name) == default,
         worktree_path: worktree.map(Path::to_owned),
+        committed: 0,
     }
 }
 
@@ -250,6 +257,7 @@ impl GitDriver {
                     worktree.map(PathBuf::as_path),
                 );
                 branch.upstream_ref = Some(upstream.to_owned()).filter(|u| !u.is_empty());
+                branch.committed = committed;
                 locals.push((committed, branch));
             } else if let Some(name) = full.strip_prefix("refs/remotes/") {
                 let parsed = crate::worktrees::parse_remote_ref(name, &remote_names);
@@ -264,6 +272,7 @@ impl GitDriver {
                     upstream_ref: None,
                     is_default,
                     worktree_path: None,
+                    committed,
                 };
                 remotes.push((committed, branch));
             }

@@ -128,23 +128,33 @@ fn move_tree(from: &Path, to: &Path, links: &mut Vec<PathBuf>) -> io::Result<()>
     std::fs::remove_dir(from)
 }
 
+fn put_back(folder: &Path, aside: &Path, cause: &io::Error) -> io::Result<()> {
+    move_tree(aside, folder, &mut Vec::new()).map_err(|restore| {
+        io::Error::other(format!(
+            "could not put back the files moved to '{}': {cause}; {restore}",
+            aside.display()
+        ))
+    })
+}
+
 /// Removes a folder, or leaves it as it was.
 fn remove_folder(folder: &Path, aside: &Path) -> io::Result<()> {
     std::fs::create_dir(aside)?;
     let mut links = Vec::new();
     if let Err(cause) = move_tree(folder, aside, &mut links) {
-        move_tree(aside, folder, &mut Vec::new()).map_err(|restore| {
-            io::Error::other(format!(
-                "could not put back the files moved to '{}': {cause}; {restore}",
-                aside.display()
-            ))
-        })?;
+        put_back(folder, aside, &cause)?;
         return Err(cause);
     }
-    for link in links {
-        std::fs::remove_file(link)?;
-    }
-    std::fs::remove_dir_all(aside)
+    // Everything was moved, so from here on nothing goes back.
+    let unlinked = links.iter().try_for_each(std::fs::remove_file);
+    unlinked
+        .and_then(|()| std::fs::remove_dir_all(aside))
+        .map_err(|error| {
+            io::Error::other(format!(
+                "could not delete all of '{}', where the files were moved: {error}",
+                aside.display()
+            ))
+        })
 }
 
 /// Removes symlinks and empty folders git left behind; `false` if files remain.
@@ -393,11 +403,16 @@ impl GitDriver {
         };
         let folder = worktree.clone();
         let removed = tokio::task::spawn_blocking(move || remove_folder(&folder, &aside)).await;
-        if !matches!(removed, Ok(Ok(()))) {
-            return Err(refuse(
-                cwd,
-                format_args!("failed to delete '{}'", worktree.display()),
-            ));
+        if let Err(why) = removed.unwrap_or_else(|error| Err(io::Error::other(error))) {
+            // It says where the files are if they are not in the worktree. The app
+            // shows only the detail, which is upstream's.
+            tracing::warn!(worktree = %worktree.display(), %why, "a worktree was not removed");
+            let detail = format!("fatal: failed to delete '{}'", worktree.display());
+            return Err(GitCommandError {
+                cause: Some(Box::new(("", why.to_string()))),
+                ..GitCommandError::new(OPERATION, "git worktree remove", cwd, detail)
+            }
+            .into());
         }
         // `cwd` may have been inside the folder; the common folder survives.
         let mut git_dir = OsString::from("--git-dir=");
@@ -574,5 +589,57 @@ impl GitDriver {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::fs::PermissionsExt;
+
+    use super::*;
+
+    fn allow(folder: &Path, mode: u32) {
+        std::fs::set_permissions(folder, std::fs::Permissions::from_mode(mode)).unwrap();
+    }
+
+    /// A worktree with `kept/file`, whose folder `kept` cannot be changed.
+    fn place() -> (tempfile::TempDir, PathBuf, PathBuf) {
+        let root = tempfile::tempdir().unwrap();
+        let (tree, aside) = (root.path().join("tree"), root.path().join("aside"));
+        std::fs::create_dir_all(tree.join("kept")).unwrap();
+        std::fs::write(tree.join("a"), "a").unwrap();
+        std::fs::write(tree.join("kept/file"), "file").unwrap();
+        (root, tree, aside)
+    }
+
+    #[test]
+    fn a_folder_that_cannot_be_moved_stays_whole() {
+        let (_root, tree, aside) = place();
+        allow(&tree.join("kept"), 0o555);
+        let error = remove_folder(&tree, &aside).unwrap_err();
+        allow(&tree.join("kept"), 0o755);
+        assert!(!error.to_string().contains("aside"), "{error}");
+        assert!(tree.join("a").exists() && tree.join("kept/file").exists());
+        assert!(!aside.exists());
+    }
+
+    #[test]
+    fn files_that_cannot_go_back_are_named() {
+        let (_root, tree, aside) = place();
+        allow(&tree.join("kept"), 0o555);
+        // Something new is in the way of the file that was moved first.
+        std::fs::create_dir(&aside).unwrap();
+        let mut links = Vec::new();
+        move_tree(&tree, &aside, &mut links).unwrap_err();
+        std::fs::create_dir_all(tree.join("a/in the way")).unwrap();
+        let error = put_back(&tree, &aside, &io::Error::other("why")).unwrap_err();
+        allow(&tree.join("kept"), 0o755);
+        let text = error.to_string();
+        let place = format!(
+            "could not put back the files moved to '{}'",
+            aside.display()
+        );
+        assert!(text.starts_with(&place) && text.contains("why"), "{text}");
+        assert!(aside.join("a").exists());
     }
 }

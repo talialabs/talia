@@ -8,6 +8,7 @@ mod error;
 mod exec;
 mod hooks;
 mod host;
+mod opened;
 mod pools;
 mod prune;
 mod rpc;
@@ -20,6 +21,7 @@ mod streams;
 #[cfg(test)]
 mod tests;
 mod triggers;
+mod turns;
 mod view;
 mod waits;
 mod watcher;
@@ -29,14 +31,21 @@ use std::sync::Arc;
 use futures_util::StreamExt as _;
 use talia_app::{Feature, Phase, Registry, ServerOptions};
 use talia_auth::LinkSessions;
-use talia_kernel::{Env, SettingsReader, WorkflowRuns};
+use talia_kernel::{
+    Dispatcher, Env, IssueActions, ProviderSnapshots, PullRequestActions, Reads, ServerLaunches,
+    SettingsReader, WorkflowRuns,
+};
+use talia_shell::ProjectShells;
 use talia_store::Store;
 
 use crate::service::{Ports, Service};
 
 /// The `workflows.*` methods. It needs `Store`, `Env` and `ServerOptions`, and
 /// wants `SettingsReader`, without which workflows are off, and `LinkSessions`,
-/// which names who answered a question.
+/// which names who answered a question. Agent steps want `ServerLaunches`,
+/// `Dispatcher`, `Reads`, `ProjectShells` and `ProviderSnapshots`.
+/// The `opened` triggers want `IssueActions`, `PullRequestActions` and
+/// `ProjectShells`.
 pub struct WorkflowsFeature;
 
 impl Feature for WorkflowsFeature {
@@ -51,6 +60,13 @@ impl Feature for WorkflowsFeature {
             options: app.needs::<ServerOptions>(),
             settings: app.wants::<dyn SettingsReader>(),
             clients: app.wants::<dyn LinkSessions>(),
+            launches: app.wants::<dyn ServerLaunches>(),
+            dispatcher: app.wants::<dyn Dispatcher>(),
+            reads: app.wants::<dyn Reads>(),
+            providers: app.wants::<dyn ProviderSnapshots>(),
+            projects: app.wants::<dyn ProjectShells>(),
+            issues: app.wants::<dyn IssueActions>(),
+            pull_requests: app.wants::<dyn PullRequestActions>(),
         }));
         rpc::register(app, &service);
         app.provides::<dyn WorkflowRuns>(Arc::new(agent::AgentRuns(service.clone())));
