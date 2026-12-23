@@ -82,6 +82,9 @@ pub struct RunTimes {
     pub status: RunStatus,
     pub started: Option<Millis>,
     pub completed: Option<Millis>,
+    /// Its workspace could not be prepared, or was stopped while it was, and that can be tried
+    /// again.
+    pub retry_preparation: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -515,6 +518,27 @@ struct Entry {
     piece: Option<Arc<Piece>>,
 }
 
+/// An item that says the preparation of a run's workspace stopped, and how.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Preparation {
+    Failed,
+    Interrupted,
+}
+
+impl Preparation {
+    fn of(item: &TurnItem) -> Option<Self> {
+        match (item.kind.as_str(), item.status.as_str()) {
+            ("error", "failed") if item.failure["code"] == "workspace_preparation_failed" => {
+                Some(Self::Failed)
+            }
+            ("command_execution", "interrupted") if item.input == "Preparing workspace" => {
+                Some(Self::Interrupted)
+            }
+            _ => None,
+        }
+    }
+}
+
 /// What upstream's rules of visibility look at.
 #[derive(Clone, Debug)]
 struct Wire {
@@ -524,6 +548,7 @@ struct Wire {
     run: Option<String>,
     node: Option<String>,
     queued: bool,
+    preparation: Option<Preparation>,
     /// The message began its turn.
     starts: bool,
     /// The agent's thread that wrote it.
@@ -587,12 +612,14 @@ fn files(item: &TurnItem) -> Vec<File> {
 impl Entry {
     fn new(mut item: TurnItem, local: bool) -> Self {
         let (native, files) = (Native::of(&item), files(&item));
+        let preparation = Preparation::of(&item);
         let piece = Piece::of(&item).map(Arc::new);
         let kind = kind(&mut item);
         let message = item.message_id.take();
         let interrupt = item.kind == "run_interrupt_request";
         let asked = item.started_at.as_ref().or(item.updated_at.as_ref());
         let wire = Wire {
+            preparation,
             asked: asked
                 .filter(|_| interrupt)
                 .and_then(|at| crate::time::millis(at)),
@@ -1370,7 +1397,12 @@ impl ThreadFold {
         ThreadView {
             id: self.id.clone(),
             items: once(items).into(),
-            runs: self.runs.iter().map(run_times).collect(),
+            runs: { self.runs.iter() }
+                .map(|run| RunTimes {
+                    retry_preparation: self.retries_preparation(run),
+                    ..run_times(run)
+                })
+                .collect(),
             queued: self.queued(starting),
             older: self.older,
             loaded: self.sequence.is_some() || !self.entries.is_empty(),
@@ -1383,6 +1415,23 @@ impl ThreadFold {
             origins: Arc::new(self.origins()),
             stop: self.run_stop(),
         }
+    }
+
+    /// `workspacePreparationRetryRunIds`: the run prepares a workspace, stopped before the agent
+    /// started, and the item that says so is here.
+    fn retries_preparation(&self, run: &Run) -> bool {
+        let preparation = &run.workspace_preparation;
+        let stopped = match run.status.as_str() {
+            _ if preparation.is_null() => return false,
+            "failed" => Preparation::Failed,
+            "interrupted" if run.started_at.is_none() && preparation["type"] == "worktree" => {
+                Preparation::Interrupted
+            }
+            _ => return false,
+        };
+        { self.entries.iter() }.any(|entry| {
+            entry.wire.preparation == Some(stopped) && entry.wire.run.as_ref() == Some(&run.id)
+        })
     }
 
     fn rewind_facts(&self) -> Facts {
@@ -1553,6 +1602,7 @@ fn run_times(run: &Run) -> RunTimes {
         status: run_status(run),
         started: optional(run.started_at.as_ref()).or(optional(run.requested_at.as_ref())),
         completed: optional(run.completed_at.as_ref()),
+        retry_preparation: false,
     }
 }
 

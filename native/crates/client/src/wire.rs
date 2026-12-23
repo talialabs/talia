@@ -498,6 +498,8 @@ pub struct Run {
     pub queue_held: Option<bool>,
     /// Its place among the runs that wait, once one was moved.
     pub queue_position: Option<i64>,
+    /// How its worktree or branch is made before the agent starts, of a run that needs that.
+    pub workspace_preparation: serde_json::Value,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]

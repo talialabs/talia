@@ -242,8 +242,14 @@ fn item_row(item: &Item, shown: &Shown) -> El {
             worked(item, shown, &line, detail)
         }
         Kind::Todo(steps) => todo(item, shown, steps),
-        Kind::Stopped(text) => notice(look, &icons::STOPPED, "Run interrupted", text, look.muted),
-        Kind::Error(failed) => failure(item, failed, shown),
+        Kind::Stopped(text) => {
+            let row = notice(look, &icons::STOPPED, "Run interrupted", text, look.muted);
+            events_view::retriable(look, row, shown.aside.events.retry.as_ref())
+        }
+        Kind::Error(failed) => {
+            let row = failure(item, failed, shown);
+            events_view::retriable(look, row, shown.aside.events.retry.as_ref())
+        }
         Kind::Notice {
             words, info, count, ..
         } => warning(look, words, *info, *count),

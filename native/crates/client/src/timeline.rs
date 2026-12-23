@@ -662,6 +662,7 @@ mod tests {
                     status: *status,
                     started: Some(0),
                     completed: (*status != RunStatus::Running).then_some(1_600),
+                    retry_preparation: false,
                 })
                 .collect(),
             older: Older::None,

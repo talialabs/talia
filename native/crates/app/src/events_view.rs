@@ -29,6 +29,8 @@ pub struct Told {
     pub held: bool,
     /// This server's name, for a move.
     pub here: String,
+    /// The run whose workspace can be prepared again, and whether that was asked for.
+    pub retry: Option<(String, bool)>,
 }
 
 impl Main {
@@ -58,11 +60,39 @@ impl Main {
                 }
             }
             Kind::Created { thread, .. } => told.opens = known(thread).is_some(),
+            Kind::Error(_) | Kind::Stopped(_) => {
+                let run = item.run.as_deref();
+                let run = run.filter(|run| self.can_prepare_again(run));
+                told.retry = run.map(|run| (run.to_owned(), self.is_preparing_again(run)));
+            }
             Kind::Wake(wake) => told.opens = wake.child.as_deref().and_then(known).is_some(),
             _ => {}
         }
         told
     }
+}
+
+/// The row, with the button that prepares its run's workspace again.
+pub fn retriable(look: &Look, row: El, retry: Option<&(String, bool)>) -> El {
+    let Some((run, asked)) = retry else {
+        return row;
+    };
+    let run = run.clone();
+    let button = Button::new("Retry")
+        .variant(ButtonVariant::Neutral)
+        .control_size(ControlSize::Small)
+        .disabled(*asked)
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.prepare_again(&run);
+            }
+        })
+        .build(&look.kit)
+        .key("prepare-again")
+        .label("Retry");
+    col()
+        .child(row)
+        .child(rune::row().pl(26.0).pb(4.0).child(button))
 }
 
 fn held_key(item: &str) -> String {
