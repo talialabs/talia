@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use serde_json::Value;
+use talia_kernel::{SecretReader, read_secret, secret_reference};
 use talia_prims::Clock;
 use talia_prims::js::trim;
 
@@ -31,6 +32,11 @@ pub trait HostSettings: Send + Sync + 'static {
     /// `sourceControlHosts.<kind>`, with the secrets it holds filled in, and
     /// `secretProviders`. `Null` when there are none.
     fn host(&self, kind: &str) -> (Value, Value);
+
+    /// What reads a saved token that names a secret.
+    fn secrets(&self) -> Option<Arc<dyn SecretReader>> {
+        None
+    }
 }
 
 #[derive(Clone)]
@@ -187,7 +193,7 @@ impl Logins {
             }
         };
         if let Some(saved) = saved
-            && let Some(token) = literal(saved, &providers)?
+            && let Some(token) = self.saved(saved, &providers).await?
         {
             return Ok(Login {
                 token,
@@ -214,6 +220,32 @@ impl Logins {
         };
         *slot = Some((self.clock.now_millis().saturating_add(ttl), found.clone()));
         found
+    }
+
+    /// A saved token, or `None` when there is none. One that names a secret
+    /// which could not be read is an error, not a reason to use another login.
+    async fn saved(&self, saved: &Value, providers: &Value) -> Result<Option<Token>, LoginError> {
+        if let Some(provider) = saved.get("provider").and_then(Value::as_str) {
+            let unresolved = || {
+                let label = providers[provider]["label"].as_str().map(trim);
+                let label = label.filter(|label| !label.is_empty()).unwrap_or(provider);
+                LoginError::new(
+                    Reason::Unauthenticated,
+                    format!(
+                        "Could not read the credential from the secret provider \"{label}\". \
+                         Unlock or fix it in Settings, then try again."
+                    ),
+                )
+            };
+            let reference = secret_reference(saved).ok_or_else(unresolved)?;
+            let secrets = self.settings.secrets();
+            let secret = read_secret(secrets.as_deref(), &reference).await;
+            let secret = secret.map_err(|_| unresolved())?;
+            let token = trim(secret.reveal());
+            return Ok((!token.is_empty()).then(|| Token::new(token)));
+        }
+        let token = saved.as_str().map(trim);
+        Ok(token.filter(|token| !token.is_empty()).map(Token::new))
     }
 
     pub(super) fn now(&self) -> i64 {
@@ -344,24 +376,4 @@ impl Logins {
         let token = token.ok_or_else(|| signed_out(forge, host, account))?;
         Ok(Token::new(token))
     }
-}
-
-/// A saved token, or `None` when there is none. One that names a secret which
-/// could not be read is an error, not a reason to use another login.
-fn literal(saved: &Value, providers: &Value) -> Result<Option<Token>, LoginError> {
-    if let Some(reference) = saved.as_object() {
-        let provider = reference.get("provider").and_then(Value::as_str);
-        let provider = provider.unwrap_or_default();
-        let label = providers[provider]["label"].as_str().map(trim);
-        let label = label.filter(|label| !label.is_empty()).unwrap_or(provider);
-        return Err(LoginError::new(
-            Reason::Unauthenticated,
-            format!(
-                "Could not read the credential from the secret provider \"{label}\". Unlock or \
-                 fix it in Settings, then try again."
-            ),
-        ));
-    }
-    let token = saved.as_str().map(trim);
-    Ok(token.filter(|token| !token.is_empty()).map(Token::new))
 }

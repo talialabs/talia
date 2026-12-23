@@ -5,9 +5,11 @@ use std::sync::{Arc, LazyLock};
 use async_trait::async_trait;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use talia_app::{EnvironmentCapabilities, Feature, Registry, RpcError, RpcRequest, ServerOptions};
+use talia_app::{
+    EnvironmentCapabilities, Feature, Registry, RpcError, RpcRequest, ServerOptions, Want,
+};
 use talia_contracts_rpc::ThreadIssueKey;
-use talia_kernel::{Env, IssueActions, OrchestrationRegistry, SettingsReader};
+use talia_kernel::{Env, IssueActions, OrchestrationRegistry, SecretReader, SettingsReader};
 use talia_pull_requests::GitHubClient;
 use talia_settings::SecretFiles;
 use talia_shell::ProjectShells;
@@ -43,7 +45,7 @@ fn decode<T: DeserializeOwned>(payload: Value) -> Result<T, RpcError> {
 }
 
 /// The hosts' logins as Settings have them, their secrets filled in.
-struct Hosts(Arc<dyn SettingsReader>);
+struct Hosts(Arc<dyn SettingsReader>, Want<dyn SecretReader>);
 
 impl HostSettings for Hosts {
     fn host(&self, kind: &str) -> (Value, Value) {
@@ -52,6 +54,10 @@ impl HostSettings for Hosts {
             serde_json::to_value(settings.source_control_hosts.get(kind)).unwrap_or_default(),
             serde_json::to_value(&settings.secret_providers).unwrap_or_default(),
         )
+    }
+
+    fn secrets(&self) -> Option<Arc<dyn SecretReader>> {
+        self.1.get().cloned()
     }
 }
 
@@ -139,6 +145,7 @@ impl Feature for IssuesFeature {
         let store = app.needs::<Store>();
         let options = app.needs::<ServerOptions>();
         let settings = app.needs::<dyn SettingsReader>();
+        let secrets = app.wants::<dyn SecretReader>();
         let kept = store.clone();
         let built: Lazy = Arc::new(LazyLock::new(Box::new(move || {
             let env = env.get();
@@ -159,7 +166,7 @@ impl Feature for IssuesFeature {
             hosts.extend(hosted_trackers(
                 Network::shared(),
                 tools,
-                Arc::new(Hosts(Arc::clone(settings.get()))),
+                Arc::new(Hosts(Arc::clone(settings.get()), secrets.clone())),
                 Arc::clone(&env.clock),
                 options.get().cwd.to_string_lossy().into_owned(),
             ));
