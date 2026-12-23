@@ -208,6 +208,14 @@ impl Checkout {
 
     async fn open(&self, input: &AgentPullRequest) -> Result<OpenedForAgent, Stopped> {
         let forge = self.changes().forge().await?;
+        // Upstream has private ones there: to say "open a public one" would
+        // publish what was to stay private.
+        if input.private && forge.kind() == "tanstack-source" {
+            let detail = "This server cannot open a private pull request on TanStack Source \
+                          yet. Nothing was pushed. Open it on source.tanstack.com. A public one \
+                          would show what the commits say.";
+            return Err(self.refused(detail.to_owned()).into());
+        }
         if input.private {
             return Err(self
                 .refused(format!(

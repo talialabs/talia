@@ -792,12 +792,12 @@ impl Listing {
         if let Some((_, own)) = own {
             return Some(own.clone());
         }
-        // Another repository of a GitLab, a Bitbucket, an Origin or TanStack
-        // Source is read and acted on through any checkout on that host, the
-        // selected project's first.
+        // Another repository of a host is read and acted on through any
+        // checkout on it, the selected project's first (`requireProject`).
+        // An Azure DevOps repository has to be the checkout's own.
         if !matches!(
             wanted_kind,
-            "gitlab" | "bitbucket" | "cursor-origin" | tanstack::KIND
+            "gitlab" | "bitbucket" | "forgejo" | "gitcafe" | "cursor-origin" | tanstack::KIND
         ) {
             return None;
         }
@@ -1065,60 +1065,69 @@ impl Listing {
             "cursor-origin" => self.origin.is_none(),
             _ => true,
         });
-        let lab = match &self.glab {
-            Some(glab) if !lab.is_empty() => {
-                self.gitlab_list(glab, &lab, raw, input.limit, cursors.as_ref())
-                    .await
+        let lab = async {
+            match &self.glab {
+                Some(glab) if !lab.is_empty() => {
+                    self.gitlab_list(glab, &lab, raw, input.limit, cursors.as_ref())
+                        .await
+                }
+                _ => Listed::default(),
             }
-            _ => Listed::default(),
         };
-        let forge = match &self.gt {
-            Some(gt) if !forge.is_empty() => {
-                self.forgejo_list(gt, &forge, raw, input.limit, cursors.as_ref())
-                    .await
+        let forge = async {
+            match &self.gt {
+                Some(gt) if !forge.is_empty() => {
+                    self.forgejo_list(gt, &forge, raw, input.limit, cursors.as_ref())
+                        .await
+                }
+                _ => Listed::default(),
             }
-            _ => Listed::default(),
         };
-        let bucket = match &self.bitbucket {
-            Some(api) if !bucket.is_empty() => {
-                self.bitbucket_list(api, &bucket, raw, input.limit, cursors.as_ref())
-                    .await
+        let bucket = async {
+            match &self.bitbucket {
+                Some(api) if !bucket.is_empty() => {
+                    self.bitbucket_list(api, &bucket, raw, input.limit, cursors.as_ref())
+                        .await
+                }
+                _ => BitbucketListed::default(),
             }
-            _ => BitbucketListed::default(),
         };
-        let (bucket, bucket_failure) = (bucket.listed, bucket.failure);
-        let azure = match &self.azure {
-            Some(pages) if !azures.is_empty() => {
-                self.azure_list(pages, &azures, raw, input.limit, cursors.as_ref())
-                    .await
+        let azure = async {
+            match &self.azure {
+                Some(pages) if !azures.is_empty() => {
+                    self.azure_list(pages, &azures, raw, input.limit, cursors.as_ref())
+                        .await
+                }
+                _ => AzureListed::default(),
             }
-            _ => AzureListed::default(),
         };
-        let (azure, azure_failure) = (azure.listed, azure.failure);
-        let cafe = match &self.gitcafe {
-            Some(api) if !cafes.is_empty() => {
-                self.gitcafe_list(api, &cafes, raw, input.limit, cursors.as_ref())
-                    .await
+        let cafe = async {
+            match &self.gitcafe {
+                Some(api) if !cafes.is_empty() => {
+                    self.gitcafe_list(api, &cafes, raw, input.limit, cursors.as_ref())
+                        .await
+                }
+                _ => GitCafeListed::default(),
             }
-            _ => GitCafeListed::default(),
         };
-        let (cafe, cafe_failure) = (cafe.listed, cafe.failure);
-        let source = match &self.hosted {
-            Some(api) if !sources.is_empty() => {
-                self.tanstack_list(api, &sources, raw, input.limit, cursors.as_ref())
-                    .await
+        let source = async {
+            match &self.hosted {
+                Some(api) if !sources.is_empty() => {
+                    self.tanstack_list(api, &sources, raw, input.limit, cursors.as_ref())
+                        .await
+                }
+                _ => TanStackListed::default(),
             }
-            _ => TanStackListed::default(),
         };
-        let (source, source_failure) = (source.listed, source.failure);
-        let origin = match &self.origin {
-            Some(pages) if !origins.is_empty() => {
-                self.origin_list(pages, &origins, raw, input.limit, cursors.as_ref())
-                    .await
+        let origin = async {
+            match &self.origin {
+                Some(pages) if !origins.is_empty() => {
+                    self.origin_list(pages, &origins, raw, input.limit, cursors.as_ref())
+                        .await
+                }
+                _ => OriginListed::default(),
             }
-            _ => OriginListed::default(),
         };
-        let (origin, origin_failure) = (origin.listed, origin.failure);
 
         let mut hosts: Vec<&str> = Vec::new();
         for repository in &supported {
@@ -1126,8 +1135,53 @@ impl Listing {
                 hosts.push(&repository.host);
             }
         }
-        let viewers: Vec<Result<String, ReadFailure>> =
-            join_all(hosts.iter().map(|host| self.viewer(host))).await;
+        let selected: Vec<&Repository> = supported
+            .iter()
+            .filter(|repository| {
+                cursors
+                    .as_ref()
+                    .is_none_or(|cursors| cursors.contains_key(&repository.key()))
+            })
+            .collect();
+        let cursor_of = |repository: &Repository| {
+            cursors
+                .as_ref()
+                .and_then(|cursors| cursors.get(&repository.key()))
+        };
+        let github = async {
+            let viewers: Vec<Result<String, ReadFailure>> =
+                join_all(hosts.iter().map(|host| self.viewer(host))).await;
+            // Repositories of one host that stopped at one time are searched
+            // together.
+            let mut groups: Vec<(String, Vec<(&Repository, &str)>)> = Vec::new();
+            for repository in &selected {
+                let at = hosts.iter().position(|each| *each == repository.host);
+                let Some(Some(Ok(viewer))) = at.map(|at| viewers.get(at)) else {
+                    continue;
+                };
+                let at = cursor_of(repository).map_or("", |c| c.updated_before.as_str());
+                let key = format!("{}\n{at}", repository.host);
+                match groups.iter_mut().find(|(each, _)| *each == key) {
+                    Some((_, group)) => group.push((repository, viewer.as_str())),
+                    None => groups.push((key, vec![(repository, viewer.as_str())])),
+                }
+            }
+            let reads = groups.iter().flat_map(|(_, group)| {
+                group
+                    .chunks(SEARCH_CHUNK)
+                    .map(|chunk| self.read_together(chunk, &input, raw, &cursors))
+            });
+            let batches: Vec<Batch> = join_all(reads).await.into_iter().flatten().collect();
+            (viewers, batches)
+        };
+        // Side by side: a host that hangs holds up no other.
+        let (lab, forge, bucket, azure, cafe, source, origin, (viewers, batches)) =
+            tokio::join!(lab, forge, bucket, azure, cafe, source, origin, github);
+        let (bucket, bucket_failure) = (bucket.listed, bucket.failure);
+        let (azure, azure_failure) = (azure.listed, azure.failure);
+        let (cafe, cafe_failure) = (cafe.listed, cafe.failure);
+        let (source, source_failure) = (source.listed, source.failure);
+        let (origin, origin_failure) = (origin.listed, origin.failure);
         let viewer_of = |host: &str| {
             let at = hosts.iter().position(|each| *each == host)?;
             viewers.get(at)
@@ -1166,20 +1220,12 @@ impl Listing {
             }));
         }
 
-        let selected: Vec<&Repository> = supported
-            .iter()
-            .filter(|repository| {
-                cursors
-                    .as_ref()
-                    .is_none_or(|cursors| cursors.contains_key(&repository.key()))
-            })
-            .collect();
-        let mut readable: Vec<(&Repository, &str)> = Vec::new();
+        let mut readable = false;
         let mut errors = Vec::new();
         let mut blocking: Vec<&ReadFailure> = Vec::new();
         for repository in &selected {
             match viewer_of(&repository.host) {
-                Some(Ok(viewer)) => readable.push((repository, viewer)),
+                Some(Ok(_)) => readable = true,
                 other => {
                     let failure = other.and_then(|viewer| viewer.as_ref().err());
                     blocking.extend(failure);
@@ -1215,7 +1261,7 @@ impl Listing {
             || cafe.read
             || source.read
             || origin.read;
-        if readable.is_empty() && !elsewhere {
+        if !readable && !elsewhere {
             let answer = json!({
                 "viewers": known,
                 "providers": providers,
@@ -1250,28 +1296,6 @@ impl Listing {
             error["listResult"] = answer;
             return Err(error);
         }
-
-        let cursor_of = |repository: &Repository| {
-            cursors
-                .as_ref()
-                .and_then(|cursors| cursors.get(&repository.key()))
-        };
-        // Repositories of one host that stopped at one time are searched together.
-        let mut groups: Vec<(String, Vec<(&Repository, &str)>)> = Vec::new();
-        for (repository, viewer) in &readable {
-            let at = cursor_of(repository).map_or("", |c| c.updated_before.as_str());
-            let key = format!("{}\n{at}", repository.host);
-            match groups.iter_mut().find(|(each, _)| *each == key) {
-                Some((_, group)) => group.push((repository, viewer)),
-                None => groups.push((key, vec![(repository, viewer)])),
-            }
-        }
-        let reads = groups.iter().flat_map(|(_, group)| {
-            group
-                .chunks(SEARCH_CHUNK)
-                .map(|chunk| self.read_together(chunk, &input, raw, &cursors))
-        });
-        let batches: Vec<Batch> = join_all(reads).await.into_iter().flatten().collect();
 
         let mut next = Map::new();
         for repository in &selected {

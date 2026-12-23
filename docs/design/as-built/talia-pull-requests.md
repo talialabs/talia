@@ -94,9 +94,9 @@ requests and pages that read and write; on Azure DevOps the reads, opening one a
   pull request is looked for through the whole list: where the server ignores `head` it is read
   once and then only what is newer, for an hour, as upstream does (tested against a server of our
   own, not recorded from upstream).
-- On a Forgejo remote, over `gt` (`forgejo_branch.rs`): the git menu opens a pull request (a
-  draft by its `WIP:` title) and finds the open one, a branch's status names it, and one is
-  opened as a thread (`gt pr checkout`, or its `refs/pull/<n>/head`). An address of another
+- On a Forgejo remote, over `gt` (`forgejo_branch.rs`): the git menu and `pull_request_create`
+  open a pull request (a draft by its `WIP:` title) and find the open one, a branch's status
+  names it, and one is opened as a thread (`gt pr checkout`, or its `refs/pull/<n>/head`). An address of another
   repository is refused; upstream reads that number in the checkout's own.
 - The pull request pages of a Bitbucket project (`bitbucket.rs`, `bitbucket_page.rs`): the list (searched and filtered by Bitbucket, carried on from page to page), a pull
   request with its statuses, line counts and conflicts, its conversation and commits, its
@@ -507,6 +507,18 @@ Not as upstream:
   sends unscoped turn refreshes until the next listing; talia always knows and scopes them.
 
 When the lookup of a branch's pull request fails, storage clean-up shows why in upstream's words for GitHub and GitLab (`branch/words.rs`, `BranchPullRequest::failure`); for Forgejo, Bitbucket, Azure DevOps and Cursor Origin it says only that the pull request could not be read, since their words were not compared.
+
+## The list over several hosts
+
+The hosts are asked side by side, GitHub among them: one that hangs holds up the asking of no
+other, and the answer takes as long as the slowest. Each keeps its own error.
+
+## A pull request of a repository no project has
+
+As upstream's `requireProject`, any checkout on the same host reads and answers it (GitLab,
+Bitbucket, Forgejo, GitCafe, Cursor Origin, TanStack Source). Azure DevOps needs a checkout of
+that repository, as upstream. Not as upstream: codeberg.org is not read without any checkout
+(bitbucket.org and source.tanstack.com are).
 
 ## Next on these forges, not begun
 

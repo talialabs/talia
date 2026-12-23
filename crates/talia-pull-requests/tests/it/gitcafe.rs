@@ -148,21 +148,26 @@ fn api(stand: &Arc<Stand>) -> Arc<Api> {
 }
 
 fn listing(fake: &Fake, stand: &Arc<Stand>) -> anyhow::Result<Arc<Listing>> {
+    listing_of(fake, stand, "web")
+}
+
+/// The listing of one project, a checkout of `acme/{name}`.
+fn listing_of(fake: &Fake, stand: &Arc<Stand>, name: &str) -> anyhow::Result<Arc<Listing>> {
     let project = serde_json::from_value(json!({
         "id": "app",
         "title": "app",
         "workspaceRoot": "/work/app",
         "repositoryIdentity": {
-            "canonicalKey": "git.cafe/acme/web",
+            "canonicalKey": format!("git.cafe/acme/{name}"),
             "locator": {
                 "source": "git-remote",
                 "remoteName": "origin",
-                "remoteUrl": "https://git.cafe/acme/web.git",
+                "remoteUrl": format!("https://git.cafe/acme/{name}.git"),
             },
             "provider": "gitcafe",
             "owner": "acme",
-            "name": "web",
-            "displayName": "acme/web",
+            "name": name,
+            "displayName": format!("acme/{name}"),
         },
         "defaultModelSelection": null,
         "scripts": [],
@@ -312,6 +317,28 @@ async fn the_pages_of_a_gitcafe_project_answer_as_upstream_does() -> anyhow::Res
     let stand = Stand::new(cases);
     let listing = listing(&fake, &stand)?;
     for case in cases {
+        check(&listing, &stand, case).await;
+    }
+    Ok(())
+}
+
+/// A pull request of a repository that no project has is read and answered
+/// through another checkout on the host, as upstream's `requireProject` does.
+#[tokio::test]
+async fn a_pull_request_of_another_gitcafe_repository_is_read() -> anyhow::Result<()> {
+    let text = include_str!("../upstream/expected/gitcafe_elsewhere.json");
+    let cases: Vec<Value> = serde_json::from_str(text)?;
+    for case in &cases {
+        let fake = Fake::start().await?;
+        let stand = Stand::new(std::slice::from_ref(case));
+        let listing = listing_of(&fake, &stand, "site")?;
+        let method = case["method"].as_str().unwrap();
+        if method == "summary" {
+            assert!(listing.linked_summary(&case["input"]).await.is_some());
+            continue;
+        }
+        // `check` makes the call: a write must not be made twice.
+        assert!(case["answer"]["error"].is_null(), "{}", case["name"]);
         check(&listing, &stand, case).await;
     }
     Ok(())
