@@ -8,6 +8,7 @@ use talia_native_client::model_list::{Entry, Line, Listed};
 use crate::app::settings::Page;
 use crate::app::{App, Main};
 use crate::look::{BADGE, Look, SMALL, TINY, TINY_MEDIUM};
+use crate::palette_view::{keycap, keys_in_model_list};
 use crate::{agent_sign, composer, icons, pane_view};
 
 /// The key of the search field.
@@ -252,6 +253,7 @@ fn model(
     model: &Listed,
     favourite: bool,
     second: bool,
+    jump: Option<String>,
 ) -> El {
     let several = main.several_has(&entry.instance, &model.slug);
     let on = several.unwrap_or_else(|| {
@@ -312,6 +314,11 @@ fn model(
         .radius(7.0)
         .items_center()
         .child(col().grow(1.0).min_w(0.0).child(name).children(provider))
+        // The keys that take it.
+        .children(jump.map(|keys| {
+            let slug = &model.slug;
+            keycap(look, &keys).key(format!("model-jump:{slug}"))
+        }))
         .child(star(look, entry, model, favourite))
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
@@ -399,6 +406,8 @@ fn lines(look: &Look, main: &Main) -> El {
     let mixed = searching || main.model_tab().is_none();
     let at = key_at(main);
     let mut rows = Vec::new();
+    // The models are numbered from the top, as `jump_model` counts them.
+    let mut number = 0;
     for line in main.model_lines() {
         let (key, el) = match line {
             Line::Model {
@@ -408,7 +417,14 @@ fn lines(look: &Look, main: &Main) -> El {
             } => {
                 let key = row_key(main, &entry.instance, &found.slug);
                 let second = mixed || found.backend.is_some();
-                (key, model(look, main, entry, &found, favourite, second))
+                number += 1;
+                let jump = (number <= 9)
+                    .then(|| keys_in_model_list(main, &format!("modelPicker.jump.{number}")))
+                    .flatten();
+                (
+                    key,
+                    model(look, main, entry, &found, favourite, second, jump),
+                )
             }
             Line::Older { key, open } => {
                 let words = if open { "Show less" } else { "Show more" };
