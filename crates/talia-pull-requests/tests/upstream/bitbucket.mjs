@@ -301,6 +301,7 @@ const CASES = [
   { name: "mine", method: "list", input: { state: "open", involvement: "authored" } },
   { name: "to review", method: "list", input: { state: "open", involvement: "reviewing" } },
   { name: "one pull request", method: "detail", input: reference },
+  { name: "the preview of one that was read", method: "preview", input: reference },
   { name: "a draft from a fork with conflicts", method: "detail", input: at(3) },
   { name: "a merged one", method: "detail", input: at(5) },
   { name: "a declined one", method: "detail", input: at(6) },
@@ -309,6 +310,7 @@ const CASES = [
   { name: "the changes of a commit", method: "diff", input: { ...reference, commit: sha("b") } },
   ...[3, 4, 5, 6].map((number) => ({ name: `the summary of ${number}`, method: "summary", input: at(number), options: fresh })),
   { name: "one that is not there", method: "detail", input: at(9) },
+  { name: "the preview of one that is not there", method: "preview", input: at(9) },
 ];
 const status = (code, on) => (url) => (on === undefined || url.pathname.endsWith(on) ? { status: code, body: { type: "error" } } : undefined);
 const FAILING = [
@@ -325,6 +327,9 @@ const FAILING = [
   { name: "a redirect elsewhere", method: "detail", input: reference, change: (url) => (url.pathname.endsWith("/pullrequests/4") ? { status: 302, headers: { location: "https://elsewhere.example.test/4" }, body: "" } : undefined) },
   { name: "no token, the list", method: "list", input: { state: "open" }, env: {}, change: status(401) },
   { name: "no token, one", method: "detail", input: reference, env: {}, change: status(401) },
+  { name: "the preview of one not read", method: "preview", input: at(3) },
+  { name: "no access, the preview", method: "preview", input: reference, change: status(403, "/pullrequests/4") },
+  { name: "no token, the preview", method: "preview", input: reference, env: {}, change: status(401) },
 ];
 
 const recorded = [];

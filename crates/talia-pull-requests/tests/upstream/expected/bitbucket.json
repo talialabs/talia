@@ -35,7 +35,7 @@
        "url": "https://ci.example.test/2"
       }
      ],
-     "observedAt": 1798007074814
+     "observedAt": 1798007470768
     }
    },
    "asked": [
@@ -124,7 +124,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:04.000Z",
-       "observedAt": 1798007074907,
+       "observedAt": 1798007470930,
        "viewerReviewRequested": true,
        "labels": []
       },
@@ -152,7 +152,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:03.000Z",
-       "observedAt": 1798007074907,
+       "observedAt": 1798007470930,
        "viewerReviewRequested": false,
        "labels": []
       }
@@ -242,7 +242,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:05.000Z",
-       "observedAt": 1798007074950,
+       "observedAt": 1798007470957,
        "viewerReviewRequested": false,
        "labels": []
       }
@@ -314,7 +314,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:07.000Z",
-       "observedAt": 1798007074955,
+       "observedAt": 1798007470962,
        "viewerReviewRequested": false,
        "labels": []
       },
@@ -342,7 +342,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:06.000Z",
-       "observedAt": 1798007074955,
+       "observedAt": 1798007470962,
        "viewerReviewRequested": false,
        "labels": []
       }
@@ -414,7 +414,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:07.000Z",
-       "observedAt": 1798007074959,
+       "observedAt": 1798007470965,
        "viewerReviewRequested": false,
        "labels": []
       },
@@ -442,7 +442,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:06.000Z",
-       "observedAt": 1798007074959,
+       "observedAt": 1798007470965,
        "viewerReviewRequested": false,
        "labels": []
       },
@@ -470,7 +470,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:05.000Z",
-       "observedAt": 1798007074959,
+       "observedAt": 1798007470965,
        "viewerReviewRequested": false,
        "labels": []
       },
@@ -498,7 +498,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:04.000Z",
-       "observedAt": 1798007074959,
+       "observedAt": 1798007470965,
        "viewerReviewRequested": true,
        "labels": []
       },
@@ -526,7 +526,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:03.000Z",
-       "observedAt": 1798007074959,
+       "observedAt": 1798007470965,
        "viewerReviewRequested": false,
        "labels": []
       }
@@ -603,7 +603,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:04.000Z",
-       "observedAt": 1798007074964,
+       "observedAt": 1798007470971,
        "viewerReviewRequested": true,
        "labels": []
       }
@@ -676,7 +676,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:04.000Z",
-       "observedAt": 1798007074970,
+       "observedAt": 1798007470982,
        "viewerReviewRequested": true,
        "labels": []
       },
@@ -704,7 +704,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:03.000Z",
-       "observedAt": 1798007074970,
+       "observedAt": 1798007470982,
        "viewerReviewRequested": false,
        "labels": []
       }
@@ -786,7 +786,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:04.000Z",
-       "observedAt": 1798007074976,
+       "observedAt": 1798007470988,
        "viewerReviewRequested": true,
        "labels": []
       },
@@ -814,7 +814,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:03.000Z",
-       "observedAt": 1798007074976,
+       "observedAt": 1798007470988,
        "viewerReviewRequested": false,
        "labels": []
       }
@@ -920,7 +920,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00.000Z",
      "updatedAt": "2026-01-02T00:00:04.000Z",
-     "observedAt": 1798007074996,
+     "observedAt": 1798007470994,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [
@@ -1027,6 +1027,35 @@
    ]
   },
   {
+   "name": "the preview of one that was read",
+   "method": "preview",
+   "input": {
+    "provider": "bitbucket",
+    "host": "bitbucket.org",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4
+   },
+   "answer": {
+    "ok": {
+     "projectId": "app",
+     "repository": "acme/web",
+     "number": 4,
+     "title": "Change 4",
+     "url": "https://bitbucket.org/acme/web/pull-requests/4",
+     "author": {
+      "login": "author-one",
+      "name": "author-one Person",
+      "avatarUrl": "https://example.test/author-one.png"
+     },
+     "state": "open",
+     "isDraft": false,
+     "createdAt": "2026-01-01T00:00:00.000Z"
+    }
+   },
+   "asked": []
+  },
+  {
    "name": "a draft from a fork with conflicts",
    "method": "detail",
    "input": {
@@ -1101,7 +1130,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00.000Z",
      "updatedAt": "2026-01-02T00:00:03.000Z",
-     "observedAt": 1798007075008,
+     "observedAt": 1798007471007,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [],
@@ -1271,7 +1300,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00.000Z",
      "updatedAt": "2026-01-02T00:00:05.000Z",
-     "observedAt": 1798007075016,
+     "observedAt": 1798007471018,
      "mergedAt": "2026-01-03T00:00:00.000Z",
      "closedAt": null,
      "reviewers": [],
@@ -1441,7 +1470,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00.000Z",
      "updatedAt": "2026-01-02T00:00:06.000Z",
-     "observedAt": 1798007075023,
+     "observedAt": 1798007471026,
      "mergedAt": null,
      "closedAt": "2026-01-03T00:00:00.000Z",
      "reviewers": [],
@@ -1818,7 +1847,7 @@
      "closedAt": null,
      "mergedAt": null,
      "updatedAt": "2026-01-02T00:00:03.000Z",
-     "observedAt": 1798007075048,
+     "observedAt": 1798007471057,
      "isDraft": true,
      "author": {
       "login": "author-one",
@@ -1878,7 +1907,7 @@
      "closedAt": null,
      "mergedAt": null,
      "updatedAt": "2026-01-02T00:00:04.000Z",
-     "observedAt": 1798007075053,
+     "observedAt": 1798007471065,
      "isDraft": false,
      "author": {
       "login": "author-one",
@@ -1938,7 +1967,7 @@
      "closedAt": null,
      "mergedAt": "2026-01-03T00:00:00.000Z",
      "updatedAt": "2026-01-02T00:00:05.000Z",
-     "observedAt": 1798007075057,
+     "observedAt": 1798007471069,
      "isDraft": false,
      "author": {
       "login": "author-one",
@@ -1998,7 +2027,7 @@
      "closedAt": "2026-01-03T00:00:00.000Z",
      "mergedAt": null,
      "updatedAt": "2026-01-02T00:00:06.000Z",
-     "observedAt": 1798007075061,
+     "observedAt": 1798007471074,
      "isDraft": false,
      "author": {
       "login": "author-one",
@@ -2092,6 +2121,50 @@
      "reply": {
       "status": 200,
       "body": "{\"values\":[{\"permission\":\"write\"}]}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "the preview of one that is not there",
+   "method": "preview",
+   "input": {
+    "provider": "bitbucket",
+    "host": "bitbucket.org",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 9
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "preview",
+     "detail": "Bitbucket returned HTTP 404.",
+     "reason": "not-found",
+     "cause": {
+      "_tag": "PullRequestProviderError",
+      "provider": "bitbucket",
+      "operation": "getChangeRequestPreview",
+      "reason": "not-found",
+      "detail": "Bitbucket returned HTTP 404.",
+      "cause": {
+       "_tag": "BitbucketResponseError",
+       "operation": "request",
+       "status": 404,
+       "responseBodyLength": 48,
+       "credentialed": true
+      }
+     }
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests/9?fields=%2Bclosed_on",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 404,
+      "body": "{\"type\":\"error\",\"error\":{\"message\":\"Not found\"}}"
      }
     }
    ]
@@ -2309,7 +2382,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00.000Z",
      "updatedAt": "2026-01-02T00:00:04.000Z",
-     "observedAt": 1798007075101,
+     "observedAt": 1798007471186,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [
@@ -2480,7 +2553,7 @@
      "closedAt": null,
      "mergedAt": null,
      "updatedAt": "2026-01-02T00:00:04.000Z",
-     "observedAt": 1798007075121,
+     "observedAt": 1798007471311,
      "isDraft": false,
      "author": {
       "login": "author-one",
@@ -2608,7 +2681,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00.000Z",
      "updatedAt": "2026-01-02T00:00:04.000Z",
-     "observedAt": 1798007075128,
+     "observedAt": 1798007471322,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [
@@ -3030,6 +3103,130 @@
       "_tag": "PullRequestProviderError",
       "provider": "bitbucket",
       "operation": "getChangeRequest",
+      "reason": "unauthenticated",
+      "detail": "Bitbucket isn't connected. Add your Bitbucket token in Settings → Source control & issues.",
+      "cause": {
+       "_tag": "BitbucketAuthenticationError",
+       "operation": "request",
+       "status": 401,
+       "credentialed": false
+      }
+     }
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests/4?fields=%2Bclosed_on",
+     "authorization": null,
+     "reply": {
+      "status": 401,
+      "body": "{\"type\":\"error\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "the preview of one not read",
+   "method": "preview",
+   "input": {
+    "provider": "bitbucket",
+    "host": "bitbucket.org",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 3
+   },
+   "answer": {
+    "ok": {
+     "projectId": "app",
+     "repository": "acme/web",
+     "number": 3,
+     "title": "Change 3",
+     "url": "https://bitbucket.org/acme/web/pull-requests/3",
+     "author": {
+      "login": "author-one",
+      "name": "author-one Person",
+      "avatarUrl": "https://example.test/author-one.png"
+     },
+     "state": "open",
+     "isDraft": true,
+     "createdAt": "2026-01-01T00:00:00.000Z"
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests/3?fields=%2Bclosed_on",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":3,\"title\":\"Change 3\",\"description\":\"What change 3 does.\",\"state\":\"OPEN\",\"draft\":true,\"author\":{\"nickname\":\"author-one\",\"display_name\":\"author-one Person\",\"account_id\":\"id-author-one\",\"uuid\":\"{uuid-author-one}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-one.png\"}}},\"source\":{\"branch\":{\"name\":\"feature/3\"},\"commit\":{\"hash\":\"cccccccccccccccccccccccccccccccccccccccc\"},\"repository\":{\"full_name\":\"fork-owner/web\"}},\"destination\":{\"branch\":{\"name\":\"main\"},\"commit\":{\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"repository\":{\"full_name\":\"acme/web\"}},\"created_on\":\"2026-01-01T00:00:00.000000+00:00\",\"updated_on\":\"2026-01-02T00:00:03.000000+00:00\",\"closed_on\":null,\"reviewers\":[],\"participants\":[],\"links\":{\"html\":{\"href\":\"https://bitbucket.org/acme/web/pull-requests/3\"}}}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "no access, the preview",
+   "method": "preview",
+   "input": {
+    "provider": "bitbucket",
+    "host": "bitbucket.org",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "preview",
+     "detail": "Your Bitbucket token can't access this repository or action.",
+     "cause": {
+      "_tag": "PullRequestProviderError",
+      "provider": "bitbucket",
+      "operation": "getChangeRequestPreview",
+      "reason": "forbidden",
+      "detail": "Your Bitbucket token can't access this repository or action.",
+      "cause": {
+       "_tag": "BitbucketAuthenticationError",
+       "operation": "request",
+       "status": 403,
+       "credentialed": true
+      }
+     }
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests/4?fields=%2Bclosed_on",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 403,
+      "body": "{\"type\":\"error\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "no token, the preview",
+   "method": "preview",
+   "input": {
+    "provider": "bitbucket",
+    "host": "bitbucket.org",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestUnavailableError",
+     "reason": "cli-unauthenticated",
+     "provider": "bitbucket",
+     "requirement": "Bitbucket isn't connected. Add your Bitbucket token in Settings → Source control & issues.",
+     "cause": {
+      "_tag": "PullRequestProviderError",
+      "provider": "bitbucket",
+      "operation": "getChangeRequestPreview",
       "reason": "unauthenticated",
       "detail": "Bitbucket isn't connected. Add your Bitbucket token in Settings → Source control & issues.",
       "cause": {

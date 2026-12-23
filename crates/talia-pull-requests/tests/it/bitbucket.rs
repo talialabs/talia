@@ -216,6 +216,7 @@ async fn the_pages_of_a_bitbucket_project_answer_as_upstream_does() -> anyhow::R
                 "detail" => listing.detail(input).await,
                 "activity" => listing.activity(input).await,
                 "checks" => listing.checks(input).await,
+                "preview" => listing.preview(input).await,
                 "changeBreakdown" => listing.change_breakdown(input).await,
                 "summary" => {
                     let read = listing.linked_summary(input).await.unwrap();

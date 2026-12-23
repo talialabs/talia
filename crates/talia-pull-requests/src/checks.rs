@@ -6,6 +6,8 @@ use serde_json::{Map, Value, json};
 
 use crate::activity::actor;
 use crate::answers::About;
+use crate::bitbucket::Bitbucket;
+use crate::bitbucket_page::{read_pull, unavailable};
 use crate::detail::{Observed, ref_key, trimmed};
 use crate::github::{Context, GitHubError, GraphQlRequest};
 use crate::list::{Listing, Repository};
@@ -109,19 +111,15 @@ impl Listing {
     /// Upstream's `pullRequests.preview`, or its error.
     pub async fn preview(&self, input: &Value) -> Result<Value, Value> {
         const OPERATION: &str = "getPullRequestPreview";
+        if let Some((api, repository)) = self.on_bitbucket(input).await {
+            return self.bitbucket_preview(api, &repository, input).await;
+        }
         let repository = self.addressed(input).await?;
         let number = input["number"].as_u64().unwrap_or_default();
-        let detail = ref_key("detail", &repository, number);
-        if let Some(held) = self.held(&detail, PREVIEW_TTL_MS, MERGED_PREVIEW_TTL_MS) {
-            let fields = PREVIEW_FIELDS
-                .into_iter()
-                .filter_map(|field| Some((field.to_owned(), held.get(field)?.clone())));
-            return Ok(Value::Object(fields.collect()));
-        }
-        let key = ref_key("preview", &repository, number);
-        if let Some(held) = self.held(&key, PREVIEW_TTL_MS, MERGED_PREVIEW_TTL_MS) {
+        if let Some(held) = self.held_preview(&repository, number) {
             return Ok(held);
         }
+        let key = ref_key("preview", &repository, number);
         let told = |error: GitHubError| failed("preview")(ReadFailure::from(error));
         let Some((owner, name)) = repository.name.split_once('/') else {
             return Err(json!({
@@ -169,6 +167,47 @@ impl Listing {
             "createdAt": pr["createdAt"],
         });
         self.hold_about(key, About::of(&repository, number), preview.clone());
+        Ok(preview)
+    }
+
+    /// A preview out of what is held: of the detail, else of an earlier one.
+    fn held_preview(&self, repository: &Repository, number: u64) -> Option<Value> {
+        let detail = ref_key("detail", repository, number);
+        if let Some(held) = self.held(&detail, PREVIEW_TTL_MS, MERGED_PREVIEW_TTL_MS) {
+            let fields = PREVIEW_FIELDS
+                .into_iter()
+                .filter_map(|field| Some((field.to_owned(), held.get(field)?.clone())));
+            return Some(Value::Object(fields.collect()));
+        }
+        let key = ref_key("preview", repository, number);
+        self.held(&key, PREVIEW_TTL_MS, MERGED_PREVIEW_TTL_MS)
+    }
+
+    async fn bitbucket_preview(
+        &self,
+        api: &Bitbucket,
+        repository: &Repository,
+        input: &Value,
+    ) -> Result<Value, Value> {
+        let number = input["number"].as_u64().unwrap_or_default();
+        if let Some(held) = self.held_preview(repository, number) {
+            return Ok(held);
+        }
+        let pull = read_pull(api, &repository.name, number).await;
+        let pull = pull.map_err(|error| unavailable(&error, "preview"))?;
+        let preview = json!({
+            "projectId": repository.project_id,
+            "repository": repository.name,
+            "number": number,
+            "title": pull.title,
+            "url": pull.url,
+            "author": pull.author,
+            "state": pull.state,
+            "isDraft": pull.is_draft,
+            "createdAt": pull.created_at,
+        });
+        let key = ref_key("preview", repository, number);
+        self.hold_about(key, About::of(repository, number), preview.clone());
         Ok(preview)
     }
 }
