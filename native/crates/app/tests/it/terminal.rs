@@ -1057,6 +1057,17 @@ fn a_split_terminal_has_up_to_four_parts_each_with_its_own_shell_and_keys() {
     assert_eq!(two.len(), 2);
     assert_eq!(active, two[1]);
     assert_eq!(typed(&runtime), "");
+    // Each shell is told its own width, about half of what the one had: the old one as a new
+    // size, the new one as it is opened.
+    let resized = calls(&runtime, "terminal.resize");
+    let opened = calls(&runtime, "terminal.open");
+    let cols = |call: &Value| call["cols"].as_u64().expect("columns");
+    let (whole, half) = (&resized[0], resized.last().expect("a size"));
+    let new = opened.last().expect("an open");
+    assert_eq!(half["terminalId"], "term-1");
+    assert_eq!(new["terminalId"], two[1].as_str());
+    assert!(cols(half) <= cols(whole) / 2, "{resized:?}");
+    assert!(cols(new) <= cols(whole) / 2, "{new}");
     assert_eq!(written_to(&mut runtime), two[1]);
     // A press in a part makes it the one in use, and its shell gets the keys.
     runtime.click(&screen(&runtime));

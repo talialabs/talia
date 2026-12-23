@@ -113,4 +113,9 @@ pub fn split(app: &mut App, dark: bool, stacked: bool) {
             "keeper@lighthouse:~/beacon$ tail -f beacon.log\r\nlit\r\n",
         );
     }
+    // A picture is of the first frame: the grids have the size of their part before it.
+    let (cols, rows) = if stacked { (59, 22) } else { (28, 46) };
+    for part in main.terminal_parts("term-1") {
+        main.terminal_measured(&part, cols, rows);
+    }
 }
