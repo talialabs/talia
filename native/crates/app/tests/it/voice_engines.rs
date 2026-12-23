@@ -6,15 +6,20 @@ use std::rc::Rc;
 use rune::{ElementInfo, Key, KeyEvent, Runtime};
 use talia_native::app::App;
 use talia_native::app::dictation::Microphone;
+use talia_native::app::settings::Page;
 use talia_native::dictation_scenes::{self, asked, engine, listed};
 use talia_native::microphone::{Opened, Recording};
 use talia_native::{SIZE, scenes};
-use talia_native_client::Event;
 use talia_native_client::dictation::{Ask, Heard, ModelChange, Way};
+use talia_native_client::{Event, Session, Store};
 use talia_native_testing::Home;
 
 use crate::window::{main_of, toast, toasted};
 use crate::{scene_with, settle};
+
+thread_local! {
+    static CLOCK: Cell<i64> = const { Cell::new(scenes::NOW) };
+}
 
 const RESTING: [(&str, &str, u64, bool); 2] = [
     ("Small", "installed", 0, true),
@@ -32,9 +37,12 @@ fn click(runtime: &mut Runtime<App>, key: &str) {
 /// The settings of a server whose engine has a model, with nothing on its way. Each test keeps
 /// what it chooses in a folder of its own.
 fn resting() -> (Home, Runtime<App>) {
-    let home = Home::new();
+    resting_in(Home::new())
+}
+
+fn resting_in(home: Home) -> (Home, Runtime<App>) {
     let folder = home.path().to_owned();
-    let mut runtime = scene_with(folder, "speech-models", SIZE, || scenes::NOW);
+    let mut runtime = scene_with(folder, "speech-models", SIZE, || CLOCK.with(Cell::get));
     answer_list(&mut runtime);
     (home, runtime)
 }
@@ -189,13 +197,25 @@ impl Mic {
 
 /// [`resting`] with a microphone that counts how often it is open.
 fn trying() -> (Home, Runtime<App>, Mic) {
-    let (home, mut runtime) = resting();
+    trying_in(Home::new())
+}
+
+fn trying_in(home: Home) -> (Home, Runtime<App>, Mic) {
+    let (home, mut runtime) = resting_in(home);
     let mic = Mic::default();
     let main = runtime.state.main_mut().expect("the main screen");
     let chosen = main.voice_choice();
     main.dictation.set_up(Some(mic.microphone()), false, chosen);
     settle(&mut runtime);
     (home, runtime, mic)
+}
+
+/// What the app does when something woke it.
+fn woken(runtime: &mut Runtime<App>) {
+    runtime.update(|app, tx| {
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    settle(runtime);
 }
 
 /// The number of the newest recording, and how it was to be written down.
@@ -278,4 +298,113 @@ fn a_test_ends_when_the_page_is_left_or_another_model_is_chosen() {
     assert_eq!(mic.0.get(), 0);
     assert!(main_of(&runtime).model_test().is_none());
     assert_eq!(engine().acceleration, "auto");
+}
+
+/// Another server is shown, or one is added: a test of a model records nothing from then on.
+#[test]
+fn another_server_closes_the_microphone_of_a_models_test() {
+    for switching in [false, true] {
+        let home = Home::new();
+        let store = Store::new(home.path().to_owned());
+        for id in ["beacon", "atlas"] {
+            let session = Session {
+                origin: "http://127.0.0.1:1".to_owned(),
+                environment_id: id.to_owned(),
+                label: id.to_owned(),
+                token: "none".into(),
+            };
+            store.save(&session).expect("kept");
+        }
+        let (_home, mut runtime, mic) = trying_in(home);
+        runtime.state.machines.current = Some("atlas".to_owned());
+        click(&mut runtime, "model-test");
+        assert_eq!(mic.0.get(), 1);
+        let (number, ..) = started(&runtime);
+        if switching {
+            runtime.update(|app, tx| app.switch_machine("beacon", tx));
+        } else {
+            runtime.update(|app, _| app.add_machine());
+        }
+        settle(&mut runtime);
+        assert_eq!(mic.0.get(), 0, "switching: {switching}");
+        let parked = runtime.state.machines.parked("atlas").expect("put aside");
+        assert!(parked.model_test().is_none());
+        let asks = asked(parked);
+        let cancelled = |ask: &&Ask| matches!(ask, Ask::Cancel { number: of } if *of == number);
+        assert!(asks.iter().any(cancelled));
+        assert!(matches!(asks.last(), Some(Ask::ModelsUnseen)));
+        if !switching {
+            // Back on it, with its page open, the models are looked at again.
+            runtime.update(App::leave_pairing);
+            settle(&mut runtime);
+            let main = main_of(&runtime);
+            assert_eq!(main.settings_page(), Some(Page::Voice));
+            let again = |ask: &&Ask| matches!(ask, Ask::Models { .. });
+            let after = asked(main).into_iter().rev();
+            let after: Vec<_> = after
+                .take_while(|ask| !matches!(ask, Ask::ModelsUnseen))
+                .collect();
+            assert!(after.iter().any(again));
+        }
+    }
+}
+
+#[test]
+fn a_look_at_the_list_that_fails_takes_nothing_away() {
+    let (_home, mut runtime, mic) = trying();
+    click(&mut runtime, "model-test");
+    let number = { asked(main_of(&runtime)).into_iter().rev() }
+        .find_map(|ask| match ask {
+            Ask::Models { number } => Some(*number),
+            _ => None,
+        })
+        .expect("asked");
+    let failed = Heard::Models(Err("Not connected.".to_owned()));
+    hear(&mut runtime, number, failed);
+    assert_eq!(mic.0.get(), 1);
+    assert!(runtime.find("model-test-stop").is_some());
+    assert!(runtime.find("model-download").is_some());
+}
+
+#[test]
+fn a_test_stops_by_itself_after_a_minute_and_says_so() {
+    let (_home, mut runtime, mic) = trying();
+    click(&mut runtime, "model-test");
+    woken(&mut runtime);
+    CLOCK.with(|clock| clock.set(clock.get() + 59_000));
+    woken(&mut runtime);
+    assert_eq!(mic.0.get(), 1);
+    assert!(runtime.find("model-test-cut").is_none());
+    CLOCK.with(|clock| clock.set(clock.get() + 1_000));
+    woken(&mut runtime);
+    assert_eq!(mic.0.get(), 0);
+    let (number, ..) = started(&runtime);
+    let finished = |ask: &&Ask| matches!(ask, Ask::Finish { number: of } if *of == number);
+    assert!(asked(main_of(&runtime)).iter().any(finished));
+    assert!(runtime.find("model-test-cut").is_some());
+}
+
+#[test]
+fn a_session_that_may_not_is_told_why_and_asked_in_words_that_hold() {
+    let (_home, mut runtime) = resting();
+    assert!(runtime.find("speech-locked").is_none());
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.may_write(Some(false));
+    settle(&mut runtime);
+    let why = element(&runtime, "speech-locked").and_then(|one| one.label);
+    assert_eq!(
+        why.as_deref(),
+        Some("This device is not allowed to change settings on atlas.")
+    );
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.may_write(Some(true));
+    main.may_read(Some(false));
+    settle(&mut runtime);
+    click(&mut runtime, "model-delete");
+    let said: Vec<String> = { runtime.elements().into_iter() }
+        .filter_map(|one| one.text)
+        .collect();
+    let said = said.join("\n");
+    assert!(said.contains("Remove Small?"), "{said}");
+    assert!(said.contains("A file that was linked from disk stays there"));
 }

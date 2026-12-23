@@ -1042,6 +1042,12 @@ impl Main {
         self.wipe_key_form();
         self.wipe_words();
         self.dictation.test = None;
+        self.leave_voice_engines();
+    }
+
+    /// The server is shown again: its models are looked at once more where their page is open.
+    pub(super) fn dictation_returns(&mut self) {
+        self.ask_models();
     }
 
     /// The screen of the same server takes the place of `old`: what was still being written down
@@ -1175,7 +1181,9 @@ impl Main {
         }
         match heard {
             Heard::Models(models) => {
-                if number == self.dictation.models_asked {
+                // A look that failed takes no list away.
+                let had = matches!(self.dictation.models, Some(Ok(_)));
+                if number == self.dictation.models_asked && !(had && models.is_err()) {
                     self.models_listed(&models);
                     self.dictation.models = Some(models);
                 }
@@ -1406,14 +1414,16 @@ impl Main {
             Some(&Phase::Silent { until }) => until,
             _ => None,
         };
-        silent.into_iter().chain(self.mic_test_changes_at()).min()
+        let test = self.mic_test_changes_at();
+        let test = test.into_iter().chain(self.model_test_changes_at());
+        silent.into_iter().chain(test).min()
     }
 
     /// What happens by itself: sound is taken, the microphone closes when its button is out of
     /// sight, a dictated message goes, a note leaves. True when something changed.
     pub fn tick_dictation(&mut self, now: Millis, tx: &mut Tx) -> bool {
         let forgot = self.forget_typed_key();
-        let tested = self.tick_mic_test(now) | self.tick_model_test();
+        let tested = self.tick_mic_test(now) | self.tick_model_test(now);
         let changed = self.where_dictated(|main| main.dictation_tick(now, tx));
         forgot || tested || changed.unwrap_or(false)
     }

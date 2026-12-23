@@ -15,6 +15,8 @@ const DOWNLOAD_PATIENCE: Duration = Duration::from_secs(30 * 60);
 const PATIENCE: Duration = Duration::from_secs(30);
 /// How often a download is looked at.
 const AGAIN: Duration = Duration::from_secs(1);
+/// And how soon a list that could not be read is asked for once more.
+const AFTER_FAILURE: Duration = Duration::from_secs(5);
 
 /// A refusal that says nothing more.
 const NOT_DONE: &str = "The server could not do that.";
@@ -86,14 +88,10 @@ pub struct EngineStatus {
 }
 
 impl Models {
-    /// Whether what was said can change with nothing asked of it: a model on its way, or one in
-    /// memory that the server lets go by itself.
+    /// Whether what was said can change with nothing asked of it: a model on its way, or a
+    /// server that says whether one is in its memory (the web app's "Model memory").
     fn can_change(&self) -> bool {
-        self.models.iter().any(Model::is_coming)
-            || matches!(
-                self.engine.model_load_state.as_deref(),
-                Some("loaded" | "busy")
-            )
+        self.models.iter().any(Model::is_coming) || self.engine.model_load_state.is_some()
     }
 }
 
@@ -164,17 +162,22 @@ async fn list(wires: &Wires) -> Result<Models, String> {
     })
 }
 
-/// Says what there is, and again as long as that can change by itself. It is ended from outside
-/// when nobody looks any more.
+/// Says what there is, and again as long as that can change by itself. A failure ends nothing:
+/// whoever has a list keeps it, and it is asked for again. It is ended from outside when nobody
+/// looks any more.
 pub(super) async fn watch(wires: Wires, number: u64) {
     loop {
         let listed = list(&wires).await;
-        let again = matches!(&listed, Ok(listed) if listed.can_change());
+        let wait = match &listed {
+            Ok(listed) if listed.can_change() => Some(AGAIN),
+            Ok(_) => None,
+            Err(_) => Some(AFTER_FAILURE),
+        };
         wires.tell(number, Heard::Models(listed));
-        if !again {
+        let Some(wait) = wait else {
             return;
-        }
-        tokio::time::sleep(AGAIN).await;
+        };
+        tokio::time::sleep(wait).await;
     }
 }
 

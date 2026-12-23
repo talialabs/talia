@@ -11,11 +11,14 @@ use talia_native_client::dictation::{
     Ask, Capabilities, Capture, Heard, Model, ModelChange, Models, NO_ANSWER, Options, Way,
     project_words,
 };
+use talia_native_client::time::Millis;
 
 use super::{Main, Notice, Open, Page};
 use crate::microphone::{Hear, Opened, REFUSED};
 
 const INTERRUPTED: &str = "Voice recording was interrupted.";
+/// How long a test records at most, in milliseconds.
+const LONGEST: Millis = 60_000;
 
 /// A model being tried: what was said to it is written under its row.
 pub struct ModelTest {
@@ -27,6 +30,10 @@ pub struct ModelTest {
     /// What a live transcription has so far: the sure part and the rest.
     partial: Option<(String, String)>,
     level: f32,
+    /// When the microphone was first seen open.
+    since: Option<Millis>,
+    /// It was stopped for having lasted so long.
+    cut: bool,
 }
 
 pub enum TryPhase {
@@ -49,6 +56,12 @@ impl ModelTest {
     pub fn partial(&self) -> Option<(&str, &str)> {
         let partial = self.partial.as_ref();
         partial.map(|(sure, rest)| (sure.as_str(), rest.as_str()))
+    }
+
+    /// It was stopped for having lasted so long.
+    #[must_use]
+    pub fn was_cut(&self) -> bool {
+        self.cut
     }
 
     /// How loud it is, from 0 to 1.
@@ -252,6 +265,8 @@ impl Main {
             open: None,
             partial: None,
             level: 0.0,
+            since: None,
+            cut: false,
         });
         self.open_model_test();
     }
@@ -412,8 +427,15 @@ impl Main {
         true
     }
 
+    /// When a running test is stopped by itself.
+    pub(super) fn model_test_changes_at(&self) -> Option<Millis> {
+        let test = self.dictation.engines.test.as_ref()?;
+        test.open.as_ref()?;
+        Some(test.since.map_or(0, |since| since + LONGEST))
+    }
+
     /// True when something changed.
-    pub(super) fn tick_model_test(&mut self) -> bool {
+    pub(super) fn tick_model_test(&mut self, now: Millis) -> bool {
         if self.dictation.engines.test.is_none() {
             return false;
         }
@@ -435,6 +457,14 @@ impl Main {
             } else if let Some(test) = &mut self.dictation.engines.test {
                 test.phase = TryPhase::Failed(REFUSED.to_owned());
             }
+            return true;
+        }
+        if let Some(test) = &mut self.dictation.engines.test
+            && test.open.is_some()
+            && now - *test.since.get_or_insert(now) >= LONGEST
+        {
+            test.cut = true;
+            self.finish_model_test();
             return true;
         }
         self.hear_model_test()

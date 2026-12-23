@@ -318,6 +318,17 @@ pub fn test_box(look: &Look, main: &Main, model: &Model) -> Option<El> {
             about = about.child(note(why, look.failed).role("alert"));
         }
     }
+    if test.was_cut() {
+        let words = "Stopped after 60 seconds.";
+        about = about.child(
+            text(words)
+                .font(TINY)
+                .color(look.muted)
+                .role("status")
+                .label(words)
+                .key("model-test-cut"),
+        );
+    }
     buttons.push(button(
         look,
         "model-test-close",

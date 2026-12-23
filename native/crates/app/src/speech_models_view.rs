@@ -120,6 +120,16 @@ fn model_row(look: &Look, main: &Main, model: &Model) -> El {
 fn consent(look: &Look, main: &Main, model: &Model, layers: &mut Vec<El>) {
     let id = model.id.clone();
     let (title, verb, what) = match &model.linked_from {
+        // A session that may not read the server's files is not told whether this one is linked.
+        None if !main.may_read_files() => (
+            format!("Remove {}?", model.name),
+            "Remove",
+            format!(
+                "{} stops using it. A file that was linked from disk stays there; a downloaded \
+                 one is deleted and can be downloaded again.",
+                main.environment
+            ),
+        ),
         Some(path) => (
             format!("Stop using your {} file?", model.name),
             "Stop using",
@@ -190,12 +200,23 @@ pub fn section(look: &Look, main: &Main, layers: &mut Vec<El>) -> Option<El> {
         "A model on {} writes down what you say there.",
         main.environment
     );
+    // Why the controls are grey.
+    let locked = (!main.may_write_settings())
+        .then(|| main.voice_setting_off("speechModelId"))
+        .flatten()
+        .map(|why| {
+            note(why.clone())
+                .key("speech-locked")
+                .role("status")
+                .label(why)
+        });
     Some(
         col()
             .key("speech-models")
             .gap(6.0)
             .child(text("Speech models").font(TITLE).color(look.text))
             .child(text(about).font(SMALL).color(look.muted).wrap())
+            .children(locked)
             .child(body)
             .child(el().h(2.0)),
     )
