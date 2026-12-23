@@ -163,3 +163,226 @@ async fn private_work_that_arrived_is_not_pushed_without_the_private_remote() {
     let heads = world.git(&remote, &["for-each-ref", "--format=%(refname)"]);
     assert_eq!(heads, "refs/heads/main");
 }
+
+/// What a push of the branch would do there: the refusal, if it is refused.
+async fn push_refusal(world: &World, folder: &Path, branch: &str) -> Option<String> {
+    let settings = GitSettings::new(environment(world.dir.path()));
+    let driver = GitDriver::new(settings, Arc::new(CountingUuids::default()));
+    let source = format!("refs/heads/{branch}");
+    let looked = driver.refuse_private_commits(folder, &source, Some(branch), Some("origin"));
+    looked.await.err().map(|error| error.to_string())
+}
+
+/// A branch with a commit of its own that git itself made from private work, as
+/// an agent does in its terminal, is refused here, so it must be there too.
+#[tokio::test]
+async fn t165d_a_branch_made_by_hand_from_a_noted_one_stays_private_there() {
+    let world = private_work(&[
+        NOTED,
+        &["switch", "--quiet", "-c", "by-hand"],
+        &["commit", "--quiet", "--allow-empty", "-m", "more"],
+    ]);
+    let here = push_refusal(&world, &world.source, "by-hand").await;
+    assert!(here.is_some(), "refused where it comes from");
+    let package = world.pack(Vec::new()).await.unwrap();
+    let applied = world.apply(&package).await.unwrap();
+    let folder = Path::new(&applied.worktree_path);
+    let there = push_refusal(&world, folder, "by-hand").await;
+    assert!(there.is_some(), "private commits may be pushed there");
+}
+
+#[tokio::test]
+async fn t165d_a_branch_made_by_hand_from_the_private_remote_stays_private_there() {
+    let world = private_work(&[
+        REMOTE,
+        &["update-ref", "refs/remotes/acme/pr", "HEAD"],
+        &[
+            "switch",
+            "--quiet",
+            "--no-track",
+            "-c",
+            "by-hand",
+            "acme/pr",
+        ],
+        &["commit", "--quiet", "--allow-empty", "-m", "more"],
+    ]);
+    let here = push_refusal(&world, &world.source, "by-hand").await;
+    assert!(here.is_some(), "refused where it comes from");
+    let package = world.pack(Vec::new()).await.unwrap();
+    let applied = world.apply(&package).await.unwrap();
+    let folder = Path::new(&applied.worktree_path);
+    let there = push_refusal(&world, folder, "by-hand").await;
+    assert!(there.is_some(), "private commits may be pushed there");
+}
+
+/// A thread on public work that had a subagent look at a private pull request.
+#[tokio::test]
+async fn t165d_a_private_subagent_does_not_make_the_threads_own_branch_private() {
+    let world = private_work(&[]);
+    let child = world.dir.path().join("child");
+    let child_name = child.to_str().unwrap();
+    let add = [
+        "worktree", "add", "--quiet", "-b", "child", child_name, "main",
+    ];
+    world.git(&world.source, &add);
+    world.git(
+        &world.source,
+        &["config", "branch.child.talia-private", NAME],
+    );
+    write(&child, "secret.txt", "of the private pull request\n");
+    world.commit(&child, "Private");
+    let here = push_refusal(&world, &world.source, "feature/move").await;
+    assert_eq!(here, None, "pushed where it comes from");
+    let moved = "t3code/moved/01234567/0-child";
+    let extra = Extra {
+        cwd: Some(child_name.to_owned()),
+        branch: moved.to_owned(),
+    };
+    let package = world.pack(vec![extra]).await.unwrap();
+    let applied = world.apply(&package).await.unwrap();
+    let folder = Path::new(&applied.worktree_path);
+    assert!(push_refusal(&world, folder, moved).await.is_some());
+    assert_eq!(push_refusal(&world, folder, "feature/move").await, None);
+}
+
+/// The same with the thread on `main`, which the other machine has too: what
+/// the person commits there later is theirs to push.
+#[tokio::test]
+async fn t165d_a_private_subagent_leaves_main_there_alone() {
+    let world = World::new();
+    let child = world.dir.path().join("child");
+    let child_name = child.to_str().unwrap();
+    let add = ["worktree", "add", "--quiet", "-b", "child", child_name];
+    world.git(&world.source, &add);
+    world.git(
+        &world.source,
+        &["config", "branch.child.talia-private", NAME],
+    );
+    write(&child, "secret.txt", "of the private pull request\n");
+    world.commit(&child, "Private");
+    let extra = Extra {
+        cwd: Some(child_name.to_owned()),
+        branch: "t3code/moved/01234567/0-child".to_owned(),
+    };
+    let package = world.pack(vec![extra]).await.unwrap();
+    world.apply(&package).await.unwrap();
+    write(&world.there, "mine.txt", "public work of the person\n");
+    world.commit(&world.there, "Mine");
+    assert_eq!(push_refusal(&world, &world.there, "main").await, None);
+}
+
+/// Over a megabyte of settings, in a repository without anything private.
+#[tokio::test]
+async fn t165d_a_repository_with_many_branches_is_handed_off() {
+    let world = private_work(&[]);
+    let config = world.source.join(".git/config");
+    let mut text = fs::read_to_string(&config).unwrap();
+    for number in 0..24_000 {
+        text.push_str(&format!(
+            "[branch \"someone/feature-{number:06}\"]\n\tremote = origin\n"
+        ));
+    }
+    fs::write(&config, text).unwrap();
+    assert_eq!(
+        push_refusal(&world, &world.source, "feature/move").await,
+        None
+    );
+    if let Err(refused) = world.pack(Vec::new()).await {
+        panic!("{}", refused.message);
+    }
+}
+
+/// Bundles nobody's talia made: names that are no repository.
+#[tokio::test]
+async fn t165d_a_made_up_private_ref_writes_only_the_note() {
+    for name in [
+        "a/b/c.private",
+        "x=y/z.private",
+        "a'b/$(id).private",
+        "nothing",
+        "acme/app",
+        "a\"b/c\".private",
+    ] {
+        let world = private_work(&[]);
+        let package = world.pack(Vec::new()).await.unwrap();
+        let prefix = format!("refs/t3code/handoff/{HANDOFF}");
+        let bundle = world.dir.path().join("made.bundle");
+        fs::write(&bundle, &package.bytes).unwrap();
+        let bundle = bundle.to_str().unwrap();
+        let all = format!("+{prefix}/*:{prefix}/*");
+        world.git(&world.source, &["fetch", "--quiet", bundle, &all]);
+        let marker = format!("{prefix}/private/{name}");
+        world.git(&world.source, &["update-ref", &marker, &package.snapshot]);
+        // One that is no part of this move.
+        let other = "refs/heads/main2";
+        world.git(&world.source, &["update-ref", other, &package.snapshot]);
+        let format = "--format=%(refname)";
+        let listed = world.git(&world.source, &["for-each-ref", format, &prefix]);
+        let mut args = vec!["bundle", "create", "--quiet", bundle];
+        args.extend(listed.lines());
+        args.push(other);
+        world.git(&world.source, &args);
+        let bytes = fs::read(bundle).unwrap();
+        let there = &world.there;
+        world.git(there, &["config", "branch.main.pushRemote", "mine"]);
+        let before = world.git(there, &["config", "--local", "--list"]);
+        let refs = world.refs_there();
+        let sent = Bundle {
+            attachment_id: "pending-bundle".to_owned(),
+            branch: package.branch.clone(),
+            tip: package.tip.clone(),
+            snapshot: package.snapshot.clone(),
+        };
+        let applied = world.apply_sent(&bytes, &sent, &[]).await.unwrap();
+        assert!(applied.unnamed_private, "{name}");
+        let after = world.git(there, &["config", "--local", "--list"]);
+        let note = "branch.feature/move.talia-private=unknown/unknown.private";
+        assert_eq!(after, format!("{before}\n{note}"), "{name}");
+        let made = format!("refs/heads/feature/move {}\n", package.tip);
+        assert_eq!(world.refs_there().replace(&made, ""), refs, "{name}");
+    }
+}
+
+/// The branch is there with its own note and `pushRemote`; the move fails late.
+#[tokio::test]
+async fn t165d_a_failed_move_leaves_the_settings_of_a_branch_there() {
+    for own in [
+        Some("acme/other.private"),
+        Some("unknown/unknown.private"),
+        None,
+    ] {
+        let world = private_work(&[NOTED]);
+        let there = &world.there;
+        world.git(there, &["branch", "feature/move", "main"]);
+        world.git(there, &["config", "branch.feature/move.pushRemote", "mine"]);
+        if let Some(own) = own {
+            let key = "branch.feature/move.talia-private";
+            world.git(there, &["config", key, own]);
+        }
+        let before = world.git(there, &["config", "--local", "--list"]);
+        let refs = world.refs_there();
+        let package = world.pack(Vec::new()).await.unwrap();
+        write(&world.worktree(), "mine.txt", "not the move's\n");
+        world.apply(&package).await.err().unwrap();
+        let after = world.git(there, &["config", "--local", "--list"]);
+        assert_eq!(after, before, "{own:?}");
+        assert_eq!(world.refs_there(), refs);
+    }
+}
+
+/// A later move of the same thread, public by now, or the branch as sent: what
+/// the person said of it there stays.
+#[tokio::test]
+async fn t165d_a_push_remote_there_is_kept_and_obeyed() {
+    let world = private_work(&[NOTED]);
+    let there = &world.there;
+    world.git(there, &["branch", "feature/move", "main"]);
+    let set = ["config", "branch.feature/move.pushRemote", "origin"];
+    world.git(there, &set);
+    let package = world.pack(Vec::new()).await.unwrap();
+    let applied = world.apply(&package).await.unwrap();
+    let folder = Path::new(&applied.worktree_path);
+    let get = ["config", "--get", "branch.feature/move.pushRemote"];
+    assert_eq!(world.git(folder, &get), "origin");
+    assert_eq!(push_refusal(&world, folder, "feature/move").await, None);
+}
