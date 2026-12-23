@@ -392,6 +392,9 @@ pub struct Behaviour {
     pub refuse_archive: bool,
     pub unload_hangs: bool,
     pub idle_timeout_ms: Option<u64>,
+    /// The account the agents were opened with, as email and workspace; `None`
+    /// for an agent that cannot tell whether its login is still current.
+    pub login: Option<(&'static str, &'static str)>,
     /// The instance's settings entry, `None` for a catalog without settings.
     pub settings: Option<Value>,
     /// What the agents were asked, as tests/upstream/runner.ts notes it.
@@ -481,6 +484,10 @@ impl SessionRuntime for Agent {
     }
     fn idle_timeout_ms(&self) -> Option<u64> {
         locked(&self.behaviour).idle_timeout_ms
+    }
+    fn is_usage_login_current(&self, retry: Option<(&str, &str)>) -> Option<bool> {
+        let login = locked(&self.behaviour).login?;
+        Some(retry.is_none_or(|retry| retry == login))
     }
     /// Every agent here can copy a session and compact the copy.
     async fn prepare_compaction(
