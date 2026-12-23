@@ -6,8 +6,8 @@
 //! put back and sent is [`written`], what is shown is [`put`].
 
 use crate::app::notices::Notice;
-use std::ops::Range;
 use rune::{Mark, MarkRange, TextEdit, Tx};
+use std::ops::Range;
 use talia_native_client::composer_tokens::{self, Kind as TokenKind};
 use talia_native_client::quotes::{self, Part, Quote};
 use talia_native_client::thread::{Item, Kind};
@@ -200,17 +200,22 @@ fn chips_due(edit: &TextEdit, skills: Skills, ended: bool) -> Vec<(Range<usize>,
     if !may && !text.contains("never print it)") {
         return Vec::new();
     }
-    let words = if ended { format!("{text} ") } else { text.to_owned() };
+    let words = if ended {
+        format!("{text} ")
+    } else {
+        text.to_owned()
+    };
     let (caret, _) = edit.range();
     let pills: Vec<Range<usize>> = edit.pills().map(|(range, _)| range).collect();
     let mut due = chips_of(&words, skills);
     due.retain(|(range, _, token)| {
         let typing = *token && !ended && range.start < caret && caret <= range.end;
-        let free = { pills.iter() }
-            .all(|pill| pill.end <= range.start || pill.start >= range.end);
+        let free = { pills.iter() }.all(|pill| pill.end <= range.start || pill.start >= range.end);
         range.end <= text.len() && free && !typing
     });
-    due.into_iter().map(|(range, label, _)| (range, label)).collect()
+    due.into_iter()
+        .map(|(range, label, _)| (range, label))
+        .collect()
 }
 
 /// Makes chips of these places, each one step to undo; the selection stays on its words.
@@ -249,7 +254,9 @@ impl Main {
     /// What the chip of `$name` says, if the thread's provider offers such a skill
     /// (`composerSkillMeta`).
     fn skill_chip(&self, name: &str) -> Option<String> {
-        let skill = self.skill_named(name).filter(|skill| skill.user_invocable)?;
+        let skill = self
+            .skill_named(name)
+            .filter(|skill| skill.user_invocable)?;
         let display = skill.display.as_deref().map(str::trim);
         let label = display.filter(|one| !one.is_empty()).unwrap_or(&skill.name);
         Some(label.to_owned())

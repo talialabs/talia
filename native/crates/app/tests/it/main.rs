@@ -43,6 +43,7 @@ mod drag;
 mod events;
 mod favicons;
 mod field;
+mod field_chips;
 mod file_page;
 mod file_tools;
 mod find;
