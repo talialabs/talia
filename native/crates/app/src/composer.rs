@@ -42,6 +42,13 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .on_edit(move |app: &mut App| app.text_in(pane, |pane| Some(&mut pane.draft)))
         .on_key_preview(key)
         .on_input_selection(typed)
+        // Also a press that moves no caret is the person's.
+        .on_input_press(|app: &mut App, _, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.touched_field();
+            }
+            false
+        })
         // A quoted answer, and another link to what goes with the words, is a chip in the field.
         .pill_icon(|link| {
             link.starts_with("[Assistant quote](")
@@ -86,6 +93,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .children(attachments::view(look, main).filter(|_| main.editing_queued().is_none()))
         .children(ask::panel(look, main))
         .children(notice)
+        .children(crate::outside_view::linked(look, main))
         .children(crate::ways_view::held(look, main))
         .children(crate::ways_view::menu(look, main, app.now))
         .child(
@@ -143,6 +151,8 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
 fn typed(app: &mut App, _: &mut Tx) {
     let now = app.time();
     if let Some(main) = app.main_mut() {
+        // Only the person's own keys and pointer come here: what the app writes does not.
+        main.touched_field();
         main.chips_for_links();
         main.typed(now);
     }
@@ -197,7 +207,10 @@ fn enter(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         }
         Return::Send { .. } if !command && !shift => false,
         Return::Send { queue } => {
-            main.send_as(tx, queue);
+            // A link's words are not sent by a key until the person has touched them.
+            if !main.holds_linked() {
+                main.send_as(tx, queue);
+            }
             true
         }
     }

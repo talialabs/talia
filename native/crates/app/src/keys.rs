@@ -4,7 +4,7 @@
 use rune::{Key, KeyEvent, Tx};
 use talia_native_client::requests::{Decision, Reply};
 
-use crate::app::{App, shortcuts};
+use crate::app::{App, Main, shortcuts};
 use crate::{ask, composer, git_actions, right_panel, tabs_view, workflows_view};
 
 /// The one character of a key, in lower case. A keyboard gives a letter typed with ⌘ or Ctrl as a
@@ -34,6 +34,10 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if app.main().is_some_and(|main| main.palette().is_some()) {
         return shortcuts::press(app, event, tx, false);
     }
+    // A link has just taken the window elsewhere: these keys were meant for what was there.
+    if !event.mods.cmd && app.main().is_some_and(Main::just_moved) {
+        return true;
+    }
     workflows_view::keys::key(app, event, tx)
         || ask::key(app, event, tx)
         || right_panel::key(app, event, tx)
@@ -49,6 +53,11 @@ fn approval(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let mods = event.mods;
     // Only while nothing has the keyboard: in the field and on a button they mean something else.
     if tx.focused().is_some() || mods.cmd || mods.alt || mods.shift {
+        return false;
+    }
+    // Nor does a Return approve while the field holds a link's words: it may be one meant to send
+    // them.
+    if event.key == Key::Enter && app.main().is_some_and(Main::holds_linked) {
         return false;
     }
     let approve = match event.key {

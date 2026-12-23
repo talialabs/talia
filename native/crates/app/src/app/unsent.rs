@@ -239,6 +239,11 @@ impl Main {
                 one.access = chosen.access.map(str::to_owned);
             }
         }
+        for (thread, one) in &mut all {
+            if self.is_unread_link(thread, &one.written.text) {
+                one.written.text.clear();
+            }
+        }
         self.unsent_new_threads(&mut all);
         for (thread, outgoing) in &self.unsent.sending {
             of(&mut all, thread).sending.push(message(outgoing));

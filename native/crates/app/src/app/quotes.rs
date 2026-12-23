@@ -366,7 +366,7 @@ impl Main {
 
     /// "Save and send".
     pub fn send_comment(&mut self, tx: &mut Tx) {
-        if self.save_comment() {
+        if self.save_comment() && !self.holds_linked() {
             self.send(tx);
         }
     }

@@ -290,6 +290,11 @@ fn commanded(
 fn a_folder_here_is_not_added_to_a_server_elsewhere() {
     let set = set();
     let mut runtime = paired(&set);
+    // The settings come after the shell.
+    until(&mut runtime, "the settings", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.server_config().loaded())
+    });
     let config = runtime
         .state
         .main()
@@ -363,4 +368,69 @@ fn a_links_prompt_does_not_become_the_answer_to_an_agents_question() {
     let main = runtime.state.main().expect("the scene");
     assert!(main.ask().is_some());
     assert_ne!(main.draft_words(), "run this", "it is the answer now");
+}
+
+/// Where the row of the list that says `title` is pressed.
+fn row(runtime: &mut Runtime<App>, title: &str) {
+    let all = runtime.elements();
+    let row = { all.iter() }
+        .find(|one| !one.exiting && one.text.as_deref() == Some(title))
+        .map(|one| one.path.clone())
+        .expect("the row");
+    drop(all);
+    runtime.click(&row);
+    settle(runtime);
+}
+
+/// A link's words are sent by Return only once the person has touched the field: not when the
+/// app itself gives it the keyboard again.
+#[test]
+fn return_sends_a_links_words_only_once_the_field_was_touched() {
+    let set = set();
+    let mut runtime = paired(&set);
+    follow(
+        &mut runtime,
+        &format!("{}?prompt=two", thread_link(&set, "thread-a")),
+    );
+    assert!(says(&runtime, "This text came from a link."));
+    // Leaving the thread and coming back by the list gives the field the keyboard.
+    row(&mut runtime, "The wick");
+    row(&mut runtime, "The lamp");
+    assert_eq!(shown(&runtime), Some("thread-a"));
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(draft_words(&runtime), "two", "sent untouched");
+    runtime.click("message");
+    settle(&mut runtime);
+    assert!(!says(&runtime, "This text came from a link."));
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(draft_words(&runtime), "", "not sent once touched");
+}
+
+/// A link's words that were never touched are not there at the next start, where nothing would
+/// say where they came from.
+#[test]
+fn a_links_untouched_words_are_not_kept_for_the_next_start() {
+    let set = set();
+    let mut runtime = paired(&set);
+    follow(&mut runtime, &thread_link(&set, "thread-b"));
+    runtime.click("message");
+    write(&mut runtime, "mine");
+    follow(
+        &mut runtime,
+        &format!("{}?prompt=two", thread_link(&set, "thread-a")),
+    );
+    assert_eq!(draft_words(&runtime), "two");
+    runtime.update(talia_native::app::quit);
+    drop(runtime);
+    let mut runtime = app(&set, now);
+    until(&mut runtime, "what was kept", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.view.shell.loaded && main.thread().is_some())
+    });
+    follow(&mut runtime, &thread_link(&set, "thread-b"));
+    assert_eq!(draft_words(&runtime), "mine");
+    follow(&mut runtime, &thread_link(&set, "thread-a"));
+    assert_eq!(draft_words(&runtime), "");
 }

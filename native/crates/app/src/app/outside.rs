@@ -7,7 +7,7 @@
 //! asks over a socket of its own ([`App::open_workspace`]) and waits to hear what became of it.
 
 use std::cmp::Reverse;
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -29,14 +29,16 @@ use super::right::Surface;
 use super::{App, Main, Phase, Screen};
 
 const WAKE: WakeKey = WakeKey::new(69);
+/// The wake-up that ends the half second after a link moved the window.
+const MOVED: WakeKey = WakeKey::new(97);
 /// How long a target waits for a server that is there, and a page for its folder to be listed.
 const PATIENCE: Millis = 30_000;
 /// How long `talia app` waits for a server: less than it is given to be answered at all.
 const COMMAND_PATIENCE: Millis = 12_000;
 /// How many targets wait at once.
 const MOST: usize = 8;
-/// How long after a link filled the pairing screen Connect takes no press: one that was under way
-/// is not a press on what the link wrote.
+/// How long after a link put something under the person's hands a press is not taken: one that was
+/// under way is not a press on what the link brought.
 const READING: Millis = 500;
 /// What a question says after another link arrived.
 const LEFT_OUT: &str = " Another link arrived: answer this, then open that one again.";
@@ -115,6 +117,40 @@ pub struct State {
     question: Option<u64>,
     /// A link whose other server the person agreed to.
     agreed: Option<String>,
+    /// What links wrote into message fields that the person has not touched since, by thread.
+    unread: HashMap<String, String>,
+    /// A link has just moved the window.
+    moved: Moment,
+}
+
+/// The half second after something came under the person's hands.
+#[derive(Default)]
+struct Moment {
+    new: bool,
+    until: Option<Millis>,
+}
+
+impl Moment {
+    fn start(&mut self) {
+        self.new = true;
+    }
+
+    fn running(&self) -> bool {
+        self.new || self.until.is_some()
+    }
+
+    /// Counts it down. True when it has only now begun.
+    fn tick(&mut self, now: Millis, tx: &mut Tx, wake: WakeKey) -> bool {
+        let begun = std::mem::take(&mut self.new);
+        if begun {
+            self.until = Some(now.saturating_add(READING));
+        }
+        match self.until {
+            Some(until) if now < until => tx.wake_at_unix_key(wake, until),
+            _ => self.until = None,
+        }
+        begun
+    }
 }
 
 struct Awaited {
@@ -415,6 +451,18 @@ fn other_server(link: &ThreadLink, current: Option<&str>) -> Option<String> {
 
 /// Opens what waits, once it can be. True when something changed.
 pub(super) fn tick(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
+    let changed = open_waiting(app, now, tx);
+    // The keyboard does not stay where a link brought something else: what was being typed is
+    // not typed into it, and a Return on its way does not send it.
+    if let Some(main) = app.main_mut()
+        && main.outside.moved.tick(now, tx, MOVED)
+    {
+        tx.blur();
+    }
+    changed
+}
+
+fn open_waiting(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
     let agreed = app.main_mut().and_then(|main| main.outside.agreed.take());
     if let Some(url) = agreed {
         app.outside.queue.push_front(Pending {
@@ -499,6 +547,47 @@ impl Main {
     #[must_use]
     pub(crate) fn page_beside_draft(&self) -> bool {
         self.new_draft().is_some() && matches!(self.surface(), Some(Surface::Browser(_)))
+    }
+
+    /// Whether a link has just moved the window: what the person does now was meant for what
+    /// was there before.
+    pub(crate) fn just_moved(&self) -> bool {
+        self.outside.moved.running()
+    }
+
+    /// Whether the message field holds what a link wrote and the person has not touched since.
+    /// Return does not send that.
+    #[must_use]
+    pub(crate) fn holds_linked(&self) -> bool {
+        if self.asking.is_some() || self.editing_queued().is_some() {
+            return false;
+        }
+        let words = self.thread_id().and_then(|id| self.outside.unread.get(id));
+        words.is_some_and(|words| self.draft_words().contains(words.as_str()))
+    }
+
+    /// The person pressed in the message field or wrote in it: what stands there is theirs.
+    pub(crate) fn touched_field(&mut self) {
+        if self.asking.is_some() || self.editing_queued().is_some() {
+            return;
+        }
+        if let Some(thread) = self.thread_id().map(str::to_owned) {
+            self.outside.unread.remove(&thread);
+        }
+    }
+
+    /// The thread's message went on a press of its button.
+    pub(super) fn linked_sent(&mut self, thread: &str) {
+        self.outside.unread.remove(thread);
+    }
+
+    /// Whether these words of the thread are a link's that the person never touched. They are not
+    /// kept for the next start, which would not know where they came from.
+    pub(super) fn is_unread_link(&self, thread: &str, words: &str) -> bool {
+        self.outside
+            .unread
+            .get(thread)
+            .is_some_and(|one| one == words)
     }
 
     fn busy_from_outside(&self) -> bool {
@@ -635,6 +724,7 @@ impl Main {
         self.close_settings();
         self.close_page();
         self.open_thread(thread);
+        self.outside.moved.start();
         if let Some(prompt) = prompt {
             self.place_prompt(Linked {
                 prompt,
@@ -696,6 +786,7 @@ impl Main {
         self.close_settings();
         self.close_page();
         self.new_thread_in(project);
+        self.outside.moved.start();
         if { self.new_draft() }.is_some_and(|draft| draft.row.project_id == project) {
             self.place_prompt(linked);
         }
@@ -737,12 +828,15 @@ impl Main {
                 "Linked prompt ready",
                 words,
                 "Replace draft",
-                move |main, _| {
+                move |main, tx| {
                     main.close_settings();
                     main.close_page();
                     main.open_thread(&thread);
                     if main.thread_id() == Some(&thread) && main.editing_queued().is_none() {
                         main.fill_field(&linked);
+                        main.outside.moved.start();
+                        tx.blur();
+                        tx.wake_at_unix_key(WAKE, 0);
                     }
                 },
             );
@@ -751,6 +845,12 @@ impl Main {
 
     fn fill_field(&mut self, linked: &Linked) {
         self.set_draft_words(&linked.prompt.text);
+        let words = self.draft_words();
+        if let Some(thread) = self.thread_id().map(str::to_owned)
+            && !words.is_empty()
+        {
+            self.outside.unread.insert(thread, words);
+        }
         let Some(provider) = &linked.provider else {
             return;
         };
@@ -786,6 +886,7 @@ impl Main {
         }
         self.close_settings();
         self.close_page();
+        self.outside.moved.start();
         if matches!(self.surface(), Some(Surface::Browser(_)))
             && let Some(thread) = self.thread_id().map(str::to_owned)
         {
