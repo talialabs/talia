@@ -284,7 +284,10 @@ fn a_key_pasted_in_the_second_pane_is_caught_there() {
         let pane = main_of(runtime).pane_ref(pane).expect("a pane");
         pane.draft.text.to_string()
     };
-    assert_eq!((words(&runtime, left), words(&runtime, right)), Default::default());
+    assert_eq!(
+        (words(&runtime, left), words(&runtime, right)),
+        Default::default()
+    );
     assert!(path_in(&runtime, right, "secure").is_some());
     assert_eq!(path_in(&runtime, left, "secure"), None);
 

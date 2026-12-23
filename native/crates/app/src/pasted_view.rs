@@ -117,7 +117,13 @@ fn card(look: &Look, main: &Main, key: &pasted::Key, duplicate: bool, busy: bool
             .key("paste")
             .disabled(busy);
         return shell
-            .child(text(AS_IS).key("warning").font(TINY).color(look.text).wrap())
+            .child(
+                text(AS_IS)
+                    .key("warning")
+                    .font(TINY)
+                    .color(look.text)
+                    .wrap(),
+            )
             .child(
                 row()
                     .key("answer")
@@ -374,9 +380,7 @@ pub fn dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
                 .child(text(PRIVACY).font(TINY).color(look.muted).wrap()),
         )
         .child(labelled("secret-value-row", "Value", value))
-        .child(
-            labelled("secret-name-row", "Name", name).children(problem),
-        )
+        .child(labelled("secret-name-row", "Name", name).children(problem))
         .child(
             row()
                 .key("secret-buttons")

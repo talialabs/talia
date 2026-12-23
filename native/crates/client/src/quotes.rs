@@ -491,6 +491,13 @@ fn boundary(prompt: &str, at: usize) -> &'static str {
     if before.is_none_or(space) { "" } else { " " }
 }
 
+/// The same for any link to something beside the words (`insertInlineContextReference`).
+#[must_use]
+pub fn reference_insertion(prompt: &str, at: usize) -> (Range<usize>, &'static str) {
+    let end = at + usize::from(prompt[at..].starts_with(' '));
+    (at..end, boundary(prompt, at))
+}
+
 /// Puts a quote into the written words at `at`, as "Cite" does: the bytes it replaces and what
 /// comes there (`insertComposerText` with `formatAssistantCitationForComposer`).
 #[must_use]

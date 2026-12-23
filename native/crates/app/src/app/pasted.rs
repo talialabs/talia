@@ -9,8 +9,8 @@ use std::collections::HashMap;
 use rune::TextEdit;
 use talia_native_client::pasted::{self, NameProblem};
 
-use super::{Main, PaneId};
 use super::quotes::written_before;
+use super::{Main, PaneId};
 use crate::app::notices::Notice;
 
 const FAILED: &str = "Could not secure all keys. Try again.";
@@ -437,8 +437,7 @@ impl Main {
         let typed = dialog.value.text.trim();
         let value = pasted::detect(typed).map_or_else(|| typed.to_owned(), |secret| secret.value);
         let name = dialog.name.text.clone();
-        self.pasted
-            .add(&dialog.thread, name, value.clone(), value);
+        self.pasted.add(&dialog.thread, name, value.clone(), value);
         self.secure_keys(dialog.thread, Some(dialog.at));
     }
 

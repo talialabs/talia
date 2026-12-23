@@ -55,7 +55,7 @@ pub struct State {
     /// The clones the server knows of.
     pub(crate) clones: Vec<ProjectClone>,
     /// A project that was added and whose new thread opens once the list has it.
-    added: Option<String>,
+    pub(super) added: Option<String>,
 }
 
 impl State {
@@ -282,6 +282,7 @@ impl Main {
             at_start: trigger::at_prompt_start(&self.draft.text, open),
             compact: said && alone,
             hide_clear: said,
+            fork: alone && self.latest_fork().is_some(),
             skills_in_slash: self.device().on("showSkillsInSlashMenu"),
             secret: self.can_store_keys(),
             projects: &projects,
@@ -400,6 +401,9 @@ impl Main {
         mentions.open = None;
         mentions.highlighted = None;
         mentions.rows.clear();
+        if pick == Pick::Fork {
+            self.fork_latest();
+        }
         if pick == Pick::Model {
             if self.menu() != Some(Menu::Model) {
                 self.open_menu(Menu::Model);
@@ -666,22 +670,6 @@ pub enum Step {
     Destination(String),
 }
 
-/// The ways to get a project, in the order they are offered.
-pub const SOURCES: [(Step, &str, &str, &str); 2] = [
-    (
-        Step::Folder,
-        "source-folder",
-        "Local folder",
-        "Browse a folder on disk",
-    ),
-    (
-        Step::Address,
-        "source-url",
-        "Git URL",
-        "Clone from a remote URL",
-    ),
-];
-
 pub struct Adding {
     pub step: Step,
     /// The path or the address.
@@ -783,6 +771,7 @@ impl Main {
             busy: false,
             base: None,
         });
+        self.ask_hosts();
         // The settings say which folder to start in.
         let call = Call::read("server.getConfig", serde_json::json!({}));
         self.call(call, |main, answer| {
@@ -829,6 +818,16 @@ impl Main {
             _ => String::new(),
         };
         adding.to(step, &start);
+        self.list_folder();
+    }
+
+    /// Opens the dialog where the clone of this address goes, with `path` offered.
+    pub(crate) fn open_destination(&mut self, address: &str, base: Option<String>, path: &str) {
+        self.open_add_project();
+        if let Some(adding) = &mut self.places.adding {
+            adding.base = base;
+            adding.to(Step::Destination(address.to_owned()), path);
+        }
         self.list_folder();
     }
 
@@ -899,11 +898,12 @@ impl Main {
 
     /// The keys of the dialog's field. True when it took this one.
     pub fn add_project_key(&mut self, event: &KeyEvent, now: Millis) -> bool {
+        let sources = self.add_sources().len();
         let Some(adding) = &mut self.places.adding else {
             return false;
         };
         let rows = match adding.step {
-            Step::Source => SOURCES.len(),
+            Step::Source => sources,
             _ => adding.folders().len(),
         };
         match event.key {
@@ -923,10 +923,7 @@ impl Main {
                 let highlighted = adding.highlighted.filter(|row| *row < rows);
                 // With Ctrl or ⌘ the typed path is taken, whatever row the keys are on.
                 match highlighted.filter(|_| !event.mods.cmd) {
-                    Some(row) if adding.step == Step::Source => {
-                        let step = SOURCES[row].0.clone();
-                        self.choose_source(step);
-                    }
+                    Some(row) if adding.step == Step::Source => self.choose_add_source(row),
                     Some(row) => {
                         let name = adding.folders().get(row).map(|one| one.name.clone());
                         if let Some(name) = name {
@@ -963,7 +960,7 @@ impl Main {
     }
 
     /// The project whose folder is this one.
-    fn project_at(&self, path: &str) -> Option<String> {
+    pub(super) fn project_at(&self, path: &str) -> Option<String> {
         let wanted = projects::normalized(path);
         let mut all = self.view.shell.projects.iter();
         let found = all.find(|one| projects::normalized(&one.workspace_root) == wanted);
@@ -1030,7 +1027,7 @@ impl Main {
         }
     }
 
-    fn project_added(&mut self, project: String) {
+    pub(crate) fn project_added(&mut self, project: String) {
         self.places.adding = None;
         self.places.added = Some(project);
         self.open_added_project();

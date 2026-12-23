@@ -249,6 +249,7 @@ impl Main {
                 .map(|message| message.text.as_str())
                 .collect();
             one.comments = self.linked_line_comments(thread, &texts);
+            one.records = self.context_records(&texts.join("\n"));
         }
         for one in self.unsent.waiting.iter().chain(&self.unsent.stash) {
             all.insert(one.thread.clone(), one.clone());
@@ -259,6 +260,7 @@ impl Main {
     /// Puts into the window what was read for a thread.
     fn bring_back(&mut self, one: Unsent) {
         let thread = one.thread;
+        self.keep_records(one.records);
         self.restore_line_comments(&thread, one.comments);
         let unsent = !one.sending.is_empty();
         // What was on its way when the app ended is taken as not arrived: it goes back into the

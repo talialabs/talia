@@ -5,15 +5,18 @@
 
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use anyhow::Context as _;
 use axum::Router;
-use axum::http::Uri;
+use axum::http::{StatusCode, Uri};
 use serde_json::{Value, json};
-use talia_app::{App, assemble};
+use talia_app::{App, Feature, Registry, Want, assemble};
 use talia_devices::{DeviceFeature, Os};
+use talia_kernel::ThreadDeviceClaims;
+use talia_model::ThreadId;
 use tokio_util::sync::CancellationToken;
 
 use crate::fakes::{Around, Settings};
@@ -27,6 +30,8 @@ struct Expo {
     /// The app of each session made, in order.
     created: Mutex<Vec<String>>,
     stopped: Mutex<Vec<String>>,
+    /// The session's agent-device daemon does not answer.
+    daemon_down: AtomicBool,
 }
 
 fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -37,6 +42,10 @@ impl Expo {
     fn answer(&self, path: &str, body: &Value, origin: &str) -> Value {
         if path == "/api" {
             return json!({ "device": "UDID-1" });
+        }
+        // The session's agent-device daemon, asked to close a claim.
+        if path == "/rpc" {
+            return json!({ "result": { "ok": true } });
         }
         let id = &body["variables"]["id"];
         let data = match body["operationName"].as_str().unwrap_or_default() {
@@ -72,6 +81,20 @@ impl Expo {
     }
 }
 
+/// Stands in for the cleanup of a deleted thread, which asks for the claims.
+#[derive(Default)]
+struct Cleanup(Mutex<Option<Want<dyn ThreadDeviceClaims>>>);
+
+impl Feature for Cleanup {
+    fn name(&self) -> &'static str {
+        "cleanup"
+    }
+
+    fn register(&self, app: &mut Registry) {
+        *locked(&self.0) = Some(app.wants::<dyn ThreadDeviceClaims>());
+    }
+}
+
 struct Server {
     dir: tempfile::TempDir,
     app: App,
@@ -79,6 +102,7 @@ struct Server {
     settings: Arc<Settings>,
     stop: CancellationToken,
     fake: tokio::task::JoinHandle<()>,
+    claims: Want<dyn ThreadDeviceClaims>,
 }
 
 impl Drop for Server {
@@ -101,8 +125,13 @@ impl Server {
         let (state, origin) = (expo.clone(), url.clone());
         let fake = Router::new().fallback(move |uri: Uri, body: String| {
             let body = serde_json::from_str(&body).unwrap_or_default();
+            let down = uri.path() == "/rpc" && state.daemon_down.load(Ordering::Relaxed);
+            let status = match down {
+                true => StatusCode::SERVICE_UNAVAILABLE,
+                false => StatusCode::OK,
+            };
             let answer = state.answer(uri.path(), &body, &origin).to_string();
-            async move { answer }
+            async move { (status, answer) }
         });
         let fake = tokio::spawn(async move {
             let _ = axum::serve(listener, fake).await;
@@ -148,7 +177,8 @@ impl Server {
             expo_url: format!("{url}/graphql"),
         };
         let threads = thread(&base.join("checkout"))?;
-        let app = assemble(&[&around, &threads, &devices])
+        let cleanup = Cleanup::default();
+        let app = assemble(&[&around, &threads, &devices, &cleanup])
             .map_err(|problems| anyhow::anyhow!("{problems:?}"))?;
         let stop = CancellationToken::new();
         for (_, _, hook) in &app.start {
@@ -156,7 +186,10 @@ impl Server {
                 .await
                 .map_err(|error| anyhow::anyhow!("{error:?}"))?;
         }
+        let claims = locked(&cleanup.0).take();
+        let claims = claims.context("the cleanup asks for no devices")?;
         Ok(Self {
+            claims,
             dir,
             app,
             expo,
@@ -239,6 +272,35 @@ async fn an_expo_simulator_is_listed_opened_and_shut_down() -> anyhow::Result<()
     let state = server.state().await?;
     assert_eq!(listed(&state), ["eas-ios", "eas-android"]);
     Ok(())
+}
+
+/// The threads that hold a device.
+fn claimed(state: &Value) -> Vec<&str> {
+    let sessions = state["sessions"].as_array().into_iter().flatten();
+    sessions
+        .filter_map(|session| session["threadId"].as_str())
+        .collect()
+}
+
+#[tokio::test]
+async fn a_cleanup_releases_the_claim_and_leaves_the_session_running() -> anyhow::Result<()> {
+    let server = Server::start(None).await?;
+    server.state().await?;
+    server.open().await?;
+    let claims = server.claims.get().context("no claims are provided")?;
+    let thread: ThreadId = serde_json::from_value(json!("thread-1"))?;
+
+    server.expo.daemon_down.store(true, Ordering::Relaxed);
+    assert!(claims.release(&thread).await.is_err());
+    assert_eq!(claimed(&server.state().await?), ["thread-1"]);
+
+    server.expo.daemon_down.store(false, Ordering::Relaxed);
+    let released = claims.release(&thread).await;
+    released.map_err(|error| anyhow::anyhow!("{error}"))?;
+    assert!(claimed(&server.state().await?).is_empty());
+    // As upstream, releasing a claim ends nothing at Expo.
+    assert!(locked(&server.expo.stopped).is_empty());
+    server.stop_server().await
 }
 
 #[tokio::test]

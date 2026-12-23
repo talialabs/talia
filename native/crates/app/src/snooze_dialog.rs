@@ -19,7 +19,7 @@ fn submit(server: &Arc<str>) -> impl Fn(&mut App, &mut Tx) + 'static {
         if let Some(main) = app.server_mut(&server)
             && main.submit_snooze_form(now)
         {
-            composer::focus(tx);
+            composer::focus_shown(app, tx);
         }
     }
 }
@@ -104,7 +104,7 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.server_mut(&cancelled) {
                 main.close_snooze_form();
-                composer::focus(tx);
+                composer::focus_shown(app, tx);
             }
         })
         .build(&look.kit)
