@@ -100,6 +100,11 @@ pub(crate) struct Turn {
     /// The newest prompt, and whether its answer was dealt with.
     pub newest: Option<(i64, CancellationToken)>,
     pub steers: Vec<PendingSteer>,
+    /// Whether the agent showed that it runs the prompt, when that was sent
+    /// and the app's notes it carried.
+    pub running: bool,
+    pub posted: i64,
+    pub offered: HashMap<String, String>,
     pub boundary: Option<Box<dyn SteerBoundary>>,
     /// The step before a steer is over; holds the reply it ended with.
     pub completed_step: Option<Option<String>>,
@@ -205,6 +210,9 @@ impl Turn {
             subagents_outlive: false,
             subagent_calls: HashSet::new(),
             cancel_check: None,
+            running: false,
+            posted: 0,
+            offered: HashMap::new(),
             stopped_calls: HashSet::new(),
             tool_started: HashMap::new(),
             skipped: HashMap::new(),

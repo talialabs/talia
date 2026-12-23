@@ -68,6 +68,7 @@ impl State {
         now: Timestamp,
         random: &dyn Random,
     ) -> Option<Follow> {
+        self.hear(flavor, session, params);
         let updates = parse(params);
         let state = updates
             .iter()
@@ -232,6 +233,7 @@ impl State {
                 if compacted {
                     // A summary does not hold the instructions.
                     state.told.remove(session);
+                    state.waited.compacted += 1;
                 }
                 // Whether the call may have started, ended or woken a subagent
                 // (`toolMayChangeOutlivingSubagents`). One that is shown as a

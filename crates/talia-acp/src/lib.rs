@@ -19,6 +19,7 @@ pub mod item;
 pub mod js;
 pub mod mcp;
 pub mod model;
+pub mod native;
 mod opening;
 pub mod permission;
 pub mod policy;

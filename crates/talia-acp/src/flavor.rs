@@ -21,6 +21,7 @@ use talia_provider::{OpenSession, RuntimePolicy};
 use crate::error::AcpError;
 use crate::js::Object;
 use crate::model::ToolCall;
+use crate::native::{PromptStart, Steering};
 use crate::policy::{Disposition, Policy};
 use crate::runtime::{Runtime, Startup, model_option, offers};
 
@@ -421,6 +422,14 @@ pub trait Flavor: Send + Sync {
     /// its commands. `update` is the `update` of its notification.
     fn reconfigured(&self, _runtime: &Runtime, _update: &Value) {}
 
+    /// The agent's request that queues a message into the running turn.
+    fn steering(&self) -> Option<&dyn Steering> {
+        None
+    }
+    /// Set where a cancel or a steer waits for the agent to start the prompt.
+    fn prompt_start(&self) -> Option<&dyn PromptStart> {
+        None
+    }
     /// Whether another message can be sent while a prompt runs.
     fn steers_with_prompt(&self, _initialized: &Value) -> bool {
         false

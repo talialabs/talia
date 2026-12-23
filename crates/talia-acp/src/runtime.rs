@@ -869,6 +869,12 @@ impl Runtime {
         *self.prompts.borrow() > 0
     }
 
+    /// Returns once the agent works on no prompt.
+    pub async fn answered(&self) {
+        let mut prompts = self.prompts.subscribe();
+        let _ = prompts.wait_for(|count| *count == 0).await;
+    }
+
     /// Asks the agent to stop its prompt and waits until it did. An agent that
     /// does not is stopped itself.
     pub async fn cancel(&self) -> Result<(), AcpError> {

@@ -98,6 +98,7 @@ pub(super) async fn open(
         skipped_servers: HashMap::new(),
         requests: IndexMap::new(),
         grants: Grants::default(),
+        waited: Default::default(),
         elicitations: 0,
     };
     let shared = Arc::new(Shared {

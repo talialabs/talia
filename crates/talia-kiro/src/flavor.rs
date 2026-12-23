@@ -8,10 +8,11 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
-use talia_acp::error::AcpError;
+use talia_acp::error::{AcpError, INTERNAL_ERROR};
 use talia_acp::flavor::{Card, Flavor, Rewrite, Start, SubagentReport, SubagentStatus};
 use talia_acp::js::Object;
 use talia_acp::model::{CallStatus, ToolCall, tool_call};
+use talia_acp::native::{PromptStart, Steering};
 use talia_acp::permission;
 use talia_acp::policy::{Disposition, Policy};
 use talia_acp::runtime::{Runtime, choices};
@@ -25,6 +26,7 @@ use talia_provider::failure::{FailureInput, provider_failure};
 use talia_provider::{OpenSession, RuntimePolicy};
 
 use crate::models::{AGENT_OPTION, DEFAULT};
+use crate::notes::{NoteFilter, shows_prompt_running};
 use crate::settings::Instance;
 use crate::status::Defaults;
 
@@ -41,6 +43,9 @@ const MODEL_OFFERED: Duration = Duration::from_secs(2);
 const LOOK_AGAIN: Duration = Duration::from_millis(20);
 /// The call of its own with which Kiro fetches an account's cloud settings.
 const CLOUD_CONFIG: &str = "fetch_cloud_config";
+const STEER_METHOD: &str = "_session/steer";
+/// Past the 0-0.5 s in which cancels were seen dropped.
+const CANCEL_HOLD: Duration = Duration::from_secs(2);
 
 #[must_use]
 pub fn command(instance: &Instance, env: Env, cwd: &str) -> Command {
@@ -70,9 +75,7 @@ fn capabilities() -> &'static ProviderCapabilities {
         let mut all: ProviderCapabilities =
             serde_json::from_str(include_str!("../data/capabilities.json"))
                 .expect("the embedded capabilities are generated and tested");
-        // Upstream steers a running turn with `_session/steer` and forks at a
-        // turn; neither is built here yet.
-        all.turns.supports_active_steering = false;
+        // Upstream forks at a turn; that is not built here yet.
         all.threads.can_fork_from_turn = false;
         all
     })
@@ -365,6 +368,7 @@ pub fn subagent(call: &ToolCall) -> Option<SubagentReport> {
 pub struct Updates {
     /// The cloud-settings calls that run, by session and call.
     hidden: HashSet<(String, String)>,
+    notes: NoteFilter,
 }
 
 impl Updates {
@@ -410,10 +414,58 @@ impl Rewrite for Updates {
             Some((id, kind)) if kind != Some("agent-subtask") => Some(id.to_owned()),
             _ => None,
         };
-        if let Some(child) = child {
-            params.insert("sessionId".to_owned(), json!(child));
-        }
+        let session = match child {
+            Some(child) => {
+                params.insert("sessionId".to_owned(), json!(child));
+                child
+            }
+            None => session,
+        };
+        self.notes.strip(&session, params);
         true
+    }
+}
+
+/// Kiro queues a steer, then reports `steering_injected` with its id once the
+/// model reads it (`kiroSteering`).
+impl Steering for Kiro {
+    fn request(&self, session: &str, text: &str) -> (&'static str, Value) {
+        let params = json!({"sessionId": session, "message": text});
+        (STEER_METHOD, params)
+    }
+
+    fn queued(&self, answer: &Value) -> Result<Option<String>, AcpError> {
+        match answer["messageId"].as_str() {
+            Some(id) if answer["queued"] == true => Ok(Some(id.to_owned())),
+            _ => Err(AcpError::request(
+                INTERNAL_ERROR,
+                "Kiro did not queue the steering message.",
+            )),
+        }
+    }
+
+    fn injected(&self, update: &Value) -> Option<String> {
+        if update["sessionUpdate"] != "session_info_update" {
+            return None;
+        }
+        let kiro = &update["_meta"]["kiro"];
+        let injected = kiro["kind"] == "steering_injected";
+        kiro["messageId"]
+            .as_str()
+            .filter(|_| injected)
+            .map(str::to_owned)
+    }
+}
+
+/// Kiro 2.27.1 can drop a cancel sent just after `session/prompt` and run the
+/// turn to completion.
+impl PromptStart for Kiro {
+    fn shows(&self, update: &Value) -> bool {
+        shows_prompt_running(update)
+    }
+
+    fn bound(&self) -> Duration {
+        CANCEL_HOLD
     }
 }
 
@@ -453,6 +505,14 @@ impl Flavor for Kiro {
             client_info: json!({"name": "t3-code", "version": "0.0.0"}),
             client_capabilities: client_capabilities(),
         })
+    }
+
+    fn steering(&self) -> Option<&dyn Steering> {
+        Some(self)
+    }
+
+    fn prompt_start(&self) -> Option<&dyn PromptStart> {
+        Some(self)
     }
 
     fn tool_exposure(&self) -> Option<&'static str> {

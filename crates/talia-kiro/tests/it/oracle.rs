@@ -6,9 +6,11 @@ use std::path::Path;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
+use talia_acp::error::AcpError;
 use talia_acp::flavor::{Rewrite, SubagentStatus};
 use talia_acp::js::Object;
 use talia_acp::model::{CallStatus, ToolCall};
+use talia_acp::native::{PromptStart, Steering};
 use talia_acp::policy::{Disposition, Policy};
 use talia_acp_registry::spawner::Marked;
 use talia_claude_cli::Env;
@@ -203,6 +205,45 @@ fn updates_are_hidden_and_rerouted_as_upstream_does() {
         assert_eq!(json!(!kept), case["dropped"], "{case}");
         if kept {
             assert_eq!(params["sessionId"], case["session"], "{case}");
+        }
+    }
+}
+
+#[test]
+fn the_steering_note_is_cut_out_as_upstream_cuts_it() {
+    for stream in list(&fixture(), "notes") {
+        let mut updates = Updates::default();
+        for one in stream.as_array().expect("a stream") {
+            let mut params = object(&one["params"]);
+            assert!(updates.update(&mut params));
+            assert_eq!(json!(params), one["shown"], "{stream}");
+        }
+    }
+}
+
+#[test]
+fn a_steer_and_a_running_prompt_are_read_as_upstream_reads_them() {
+    let kiro = crate::session::flavor();
+    for case in list(&fixture(), "seen") {
+        let update = &case["update"];
+        let injected = Steering::injected(&kiro, update);
+        assert_eq!(json!(injected), case["injected"], "{case}");
+        assert_eq!(json!(kiro.shows(update)), case["started"], "{case}");
+    }
+    for case in list(&fixture(), "answers") {
+        let (method, params) = Steering::request(&kiro, "s", "more");
+        assert_eq!(
+            json!({"method": method, "params": params}),
+            case["asked"],
+            "{case}"
+        );
+        match kiro.queued(&case["answer"]) {
+            Ok(id) => assert_eq!(json!(id), case["id"], "{case}"),
+            Err(AcpError::Request { code, message, .. }) => {
+                assert_eq!(json!(code), case["code"], "{case}");
+                assert_eq!(json!(message), case["error"], "{case}");
+            }
+            Err(error) => panic!("{error} for {case}"),
         }
     }
 }

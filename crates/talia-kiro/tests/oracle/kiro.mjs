@@ -15,6 +15,9 @@ exposing("packages/provider-kiro/src/server/adapter.ts", [
   "extractKiroSubagentUpdate",
   "normalizeKiroSessionUpdate",
   "makeKiroCloudConfigFilter",
+  "makeKiroSteeringNoteFilter",
+  "kiroSteering",
+  "isKiroPromptActivity",
 ]);
 const adapter = await load("packages/provider-kiro/src/server/adapter.ts");
 const status = await load("packages/provider-kiro/src/server/status.ts");
@@ -214,6 +217,104 @@ const updates = [
 ].map(notification);
 const hidden = adapter.makeKiroCloudConfigFilter();
 
+// The note about a steer, cut into pieces in several ways, in a session where a
+// steer was read, before that, after it was cleared and beside another one.
+const kind = (sessionId, value) => ({
+  sessionId,
+  update: { sessionUpdate: "session_info_update", _meta: { kiro: value } },
+});
+const piece = (sessionId, text) => ({
+  sessionId,
+  update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text } },
+});
+const written =
+  "Done é. \n\t[STEERING steer-7: do [it]] More [STEERINGx] [ST [STEERING steer-8: a\nb]\u3000[STEER";
+const cut = (size) => Array.from({ length: Math.ceil(written.length / size) }, (_, at) =>
+  written.slice(at * size, (at + 1) * size),
+);
+const injected = kind("root", { kind: "steering_injected", messageId: "m1" });
+const streams = [
+  ...[1, 2, 5, 13, 200].map((size) => [injected, ...cut(size).map((text) => piece("root", text))]),
+  [piece("root", written), injected, piece("other", written), piece("root", "a [STEERING steer-1")],
+  [injected, piece("root", "a [STEE"), injected, piece("root", "RING steer-1: x] b")],
+  [
+    injected,
+    piece("root", "a [STEERING steer-1"),
+    kind("root", { kind: "steering_cleared" }),
+    piece("root", ": x] b"),
+  ],
+  [
+    injected,
+    piece("root", "a ["),
+    { sessionId: "root", update: { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "[STEERING steer-1: t]" } } },
+    { sessionId: "root", update: { sessionUpdate: "agent_message_chunk", content: { type: "image", data: "", mimeType: "image/png" } } },
+    piece("root", "b"),
+  ],
+  [kind("root", { kind: 3 }), piece("root", "x [STEERING steer-1: y]")],
+];
+const notes = streams.map((stream) => {
+  const strip = adapter.makeKiroSteeringNoteFilter();
+  return stream.map((one) => ({ params: one, shown: strip(one) }));
+});
+
+const infos = [
+  { kind: "steering_injected", messageId: "m1" },
+  { kind: "steering_injected" },
+  { kind: "steering_injected", messageId: 4 },
+  { kind: "steering_cleared", messageId: "m1" },
+  { kind: "turn_start" },
+  { kind: "user_message_id_assigned", userMessageId: "u1" },
+  {},
+];
+const seen = [
+  ...infos.map((kiro) => ({ sessionUpdate: "session_info_update", _meta: { kiro } })),
+  { sessionUpdate: "session_info_update" },
+  ...[
+    "agent_message_chunk",
+    "agent_message",
+    "agent_thought_chunk",
+    "agent_thought",
+    "tool_call",
+    "tool_call_update",
+    "tool_call_content_chunk",
+    "plan_update",
+    "plan",
+    "usage_update",
+    "user_message_chunk",
+    "available_commands_update",
+  ].map((sessionUpdate) => ({ sessionUpdate, _meta: { kiro: { kind: "steering_injected", messageId: "no" } } })),
+].map((update) => ({
+  update,
+  injected: adapter.kiroSteering.injectedSteerId(notification(update)) ?? null,
+  started: adapter.isKiroPromptActivity(update),
+}));
+const queued = [
+  { queued: true, messageId: "m1" },
+  { queued: true, messageId: "" },
+  { queued: true },
+  { queued: false, messageId: "m1" },
+  { queued: "true", messageId: "m1" },
+  {},
+  null,
+];
+const answers = [];
+for (const answer of queued) {
+  let asked;
+  const runtime = {
+    request: (method, params) => {
+      asked = { method, params };
+      return Effect.succeed(answer);
+    },
+  };
+  const id = await Effect.runPromise(
+    adapter.kiroSteering.send(runtime, "s", "more").pipe(
+      Effect.map((id) => ({ id })),
+      Effect.catch((error) => Effect.succeed({ code: error.code, error: error.errorMessage })),
+    ),
+  );
+  answers.push({ answer, asked, ...id });
+}
+
 fs.writeFileSync(
   path.join(crate, "tests/fixtures/kiro.json"),
   json({
@@ -229,6 +330,9 @@ fs.writeFileSync(
       dropped: hidden(one),
       session: adapter.normalizeKiroSessionUpdate(one).sessionId,
     })),
+    notes,
+    seen,
+    answers,
   }),
 );
 process.exit(0);

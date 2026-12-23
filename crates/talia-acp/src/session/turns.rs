@@ -328,6 +328,8 @@ impl State {
     ) -> Option<Posted<impl Future<Output = Result<Value, AcpError>> + Send + use<>>> {
         let running = self.turn.as_mut().filter(|running| &running.id == turn)?;
         running.prompts += 1;
+        running.posted = now;
+        running.offered.extend(prompt.told.notes.clone());
         running.held.unsettle();
         let sequence = running.prompts;
         running.held.watched.sent(sequence, sent, now, steered);
@@ -541,7 +543,7 @@ impl Shared {
         })
     }
 
-    fn protocol_of(&self, error: AcpError) -> AdapterError {
+    pub(super) fn protocol_of(&self, error: AcpError) -> AdapterError {
         AdapterError::Protocol {
             driver: self.adapter.driver.clone(),
             detail: error.to_string(),
@@ -1152,10 +1154,7 @@ impl Shared {
             .as_ref()
             .filter(|it| self.adapter.flavor.steers_with_prompt(&it.initialized()));
         let Some(runtime) = steers else {
-            return Err(AdapterError::SteerUnsupported {
-                driver: driver.clone(),
-                thread: thread.clone(),
-            });
+            return self.steer_natively(input).await;
         };
         let failed = |cause: AdapterError| AdapterError::Steer {
             driver: driver.clone(),
@@ -1281,7 +1280,13 @@ impl Shared {
                 }
             });
         }
+        // An agent that drops an early cancel is given the time to start.
+        let answered = match &runtime {
+            Some(runtime) if prompting => !self.still_prompts(runtime, id).await,
+            _ => false,
+        };
         let stopped = match &runtime {
+            _ if answered => true,
             // Also with the prompt answered: the cancel ends the commands the
             // agent still runs. A message that takes the turn's place leaves
             // them alone.
