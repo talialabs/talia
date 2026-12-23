@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use rune::{PointerPress, TextEdit, WakeKey};
 use serde_json::{Value, json};
@@ -15,6 +15,7 @@ use talia_native_client::time::Millis;
 use talia_native_client::{Call, NOT_REACHED, Refusal, places::link};
 
 use super::Main;
+use super::notices::Notice;
 use super::right::Surface;
 
 /// The wake of the wait before what is typed is searched for.
@@ -720,8 +721,8 @@ impl Main {
             payload["reveal"] = json!(true);
         }
         self.call(Call::change(editors::OPEN, payload), move |main, answer| {
-            if answer.is_err() {
-                main.notice = Some(format!("{failed} {path}"));
+            if let Err(refusal) = answer {
+                main.notify(Notice::error(format!("{failed} {path}")).text(refusal.text));
             }
         });
     }
@@ -732,12 +733,13 @@ impl Main {
         link::file_link(path)
     }
 
-    /// "Add to chat".
+    /// "Add to chat". Quotes and other chips in the field stay.
     pub fn add_to_message(&mut self, path: &str) {
-        let draft = self.draft.text.trim_end();
+        let draft = self.draft_words();
+        let draft = draft.trim_end();
         let space = if draft.is_empty() { "" } else { " " };
         let next = format!("{draft}{space}{} ", Self::mention(path));
-        self.draft.replace_text(next);
+        self.set_draft_words(&next);
     }
 
     /// Saves a file of the project into `folder`, as a browser's download does.
@@ -749,37 +751,37 @@ impl Main {
             "disposition": "attachment"});
         let call = Call::read("assets.createUrl", json!({ "resource": resource }));
         let name = calls::name(path).to_owned();
-        let failed = |why: String| format!("Could not download file. {why}");
+        let failed = |why: String| Notice::error("Could not download file").text(why);
         self.call(call, move |main, answer| {
             let address = match answer {
                 Ok(value) => attached::address(&value).map(str::to_owned),
                 Err(refusal) => {
-                    main.notice = Some(failed(refusal.text));
+                    main.notify(failed(refusal.text));
                     return;
                 }
             };
             let Some(address) = address else {
-                main.notice = Some(failed("The file could not be loaded. Try again.".into()));
+                main.notify(failed("The file could not be loaded. Try again.".into()));
                 return;
             };
             main.get_file(
                 attached::Source::Path(address),
                 |_| None,
-                move |main, file| {
-                    let written = file.map_err(|refusal| refusal.text).and_then(|file| {
-                        write_new(&folder, &name, &file.bytes).map_err(|error| error.to_string())
-                    });
-                    match written {
-                        Ok(path) => main.browse_downloaded(&path),
-                        Err(why) => main.notice = Some(failed(why)),
+                move |main, file| match file {
+                    Ok(file) => main.save_file(folder, name, file.bytes, move |main, saved| {
+                        let notice = match saved {
+                            Ok(path) => Notice::success("File downloaded")
+                                .text(path.as_str().unwrap_or_default()),
+                            Err(refusal) => failed(refusal.text),
+                        };
+                        main.notify(notice);
+                    }),
+                    Err(refusal) => {
+                        main.notify(failed(refusal.text));
                     }
                 },
             );
         });
-    }
-
-    fn browse_downloaded(&mut self, path: &Path) {
-        self.notice = Some(format!("Downloaded to {}", path.display()));
     }
 
     // "Go to file".
@@ -1024,34 +1026,4 @@ fn step(at: usize, down: bool, count: usize) -> usize {
         (_, true) => (at + 1) % count,
         (_, false) => (at + count - 1) % count,
     }
-}
-
-/// Writes a file that was not there: `name (1).ext` when `name.ext` is taken.
-fn write_new(folder: &Path, name: &str, bytes: &[u8]) -> std::io::Result<PathBuf> {
-    use std::io::Write;
-    std::fs::create_dir_all(folder)?;
-    let (stem, ending) = match name.rsplit_once('.') {
-        Some((stem, ending)) if !stem.is_empty() => (stem, format!(".{ending}")),
-        _ => (name, String::new()),
-    };
-    for number in 0..100 {
-        let name = match number {
-            0 => name.to_owned(),
-            number => format!("{stem} ({number}){ending}"),
-        };
-        let path = folder.join(name);
-        let made = std::fs::File::options()
-            .write(true)
-            .create_new(true)
-            .open(&path);
-        match made {
-            Ok(mut file) => {
-                file.write_all(bytes)?;
-                return Ok(path);
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
-            Err(error) => return Err(error),
-        }
-    }
-    Err(std::io::ErrorKind::AlreadyExists.into())
 }

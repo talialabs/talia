@@ -348,3 +348,21 @@ fn a_file_no_message_names_is_found_by_name_and_by_content_on_a_real_server() {
     drop(runtime);
     tokio.block_on(server.kill());
 }
+
+#[test]
+fn a_mention_added_to_the_message_leaves_its_quotes_as_they_are() {
+    let mut runtime = timed("quoted");
+    let before = main_of(&runtime).draft_words();
+    assert_eq!(main_of(&runtime).draft.pills().count(), 1);
+    runtime.update(|app, _| {
+        app.main_mut()
+            .expect("the main screen")
+            .add_to_message("src/lamp.rs");
+    });
+    settle(&mut runtime);
+    let main = main_of(&runtime);
+    let words = main.draft_words();
+    assert!(words.starts_with(before.trim_end()), "{words}");
+    assert!(words.ends_with("lamp.rs](src/lamp.rs) "), "{words}");
+    assert_eq!(main.draft.pills().count(), 1);
+}

@@ -5,6 +5,7 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ops::Range;
+use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
@@ -455,6 +456,46 @@ impl Matches {
     }
 }
 
+/// Writes a file that was not there, as a browser's download does: `name (1).ext` when `name.ext`
+/// is taken. A file that could not be written whole is taken away again.
+///
+/// # Errors
+/// Whatever the folder or the disk says.
+pub fn write_new(folder: &Path, name: &str, bytes: &[u8]) -> std::io::Result<PathBuf> {
+    std::fs::create_dir_all(folder)?;
+    let (stem, ending) = match name.rsplit_once('.') {
+        Some((stem, ending)) if !stem.is_empty() => (stem, format!(".{ending}")),
+        _ => (name, String::new()),
+    };
+    for number in 0..100 {
+        let name = match number {
+            0 => name.to_owned(),
+            number => format!("{stem} ({number}){ending}"),
+        };
+        let path = folder.join(name);
+        let made = std::fs::File::options()
+            .write(true)
+            .create_new(true)
+            .open(&path);
+        match made {
+            Ok(file) => return fill(file, &path, bytes).map(|()| path),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Err(std::io::ErrorKind::AlreadyExists.into())
+}
+
+/// Writes what belongs into the file just made at `path`, and removes it if that fails.
+fn fill(mut file: impl std::io::Write, path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    file.write_all(bytes)
+        .and_then(|()| file.flush())
+        .inspect_err(|_| {
+            // The first error is the one to tell.
+            let _ = std::fs::remove_file(path);
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -587,5 +628,54 @@ mod tests {
         let found = search("/p", " lamp ", true);
         assert_eq!(found.payload["query"], "lamp");
         assert_eq!(found.payload["kind"], "file");
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_written_whole_is_taken_away() {
+        struct Full;
+        impl std::io::Write for Full {
+            fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+                Err(std::io::ErrorKind::StorageFull.into())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let folder = tempfile::tempdir().expect("a folder");
+        let made = write_new(folder.path(), "a.txt", b"first").expect("written");
+        let again = write_new(folder.path(), "a.txt", b"second").expect("written");
+        assert_eq!(made, folder.path().join("a.txt"));
+        assert_eq!(again, folder.path().join("a (1).txt"));
+        assert_eq!(std::fs::read(&made).expect("read"), b"first");
+        let half = folder.path().join("half");
+        std::fs::write(&half, b"").expect("made");
+        assert!(fill(Full, &half, b"words").is_err());
+        assert!(!half.exists());
+    }
+
+    #[test]
+    fn zz_measure() {
+        let mut all: Vec<(String, Vec<Value>)> = vec![(
+            String::new(),
+            (0..100).map(|n| folder(&format!("folder{n}"))).collect(),
+        )];
+        for n in 0..100 {
+            let at = format!("folder{n}");
+            let files = (0..50)
+                .map(|k| file(&format!("{at}/some_file_{k}.rs")))
+                .collect();
+            all.push((at, files));
+        }
+        let tree: HashMap<String, Vec<Entry>> = all
+            .iter()
+            .map(|(at, list)| (at.clone(), listed(&json!({"entries": list}), at)))
+            .collect();
+        let open: BTreeSet<String> = (0..100).map(|n| format!("folder{n}")).collect();
+        let start = std::time::Instant::now();
+        let count = lines(&tree, &open).len();
+        println!("lines {count} {:?}", start.elapsed());
+        let start = std::time::Instant::now();
+        let count = filtered(tree.values().flatten(), "file_1", &BTreeSet::new()).len();
+        println!("filtered {count} {:?}", start.elapsed());
     }
 }
