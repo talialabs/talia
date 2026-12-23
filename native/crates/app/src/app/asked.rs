@@ -235,9 +235,11 @@ impl Main {
             return;
         };
         let thread = thread.id.clone();
+        // Those of the side chats too: their cards are in the panel.
         let waiting: HashSet<String> = self
             .approvals()
             .map(|approval| approval.request.clone())
+            .chain(self.side_approvals())
             .collect();
         self.cards.retain(|request, _| waiting.contains(request));
         let asked = self.question().map(|asked| asked.request.clone());

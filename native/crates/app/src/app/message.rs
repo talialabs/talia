@@ -93,6 +93,13 @@ impl Main {
             self.launch(tx);
             return;
         }
+        // `/fork` as the whole message forks instead of being sent, as in the web app.
+        if text.eq_ignore_ascii_case("/fork") && !attached && self.approvals().next().is_none() {
+            if self.fork_latest() {
+                self.draft.replace_text("");
+            }
+            return;
+        }
         // A message while approvals wait declines them, as in the web app.
         let waiting: Vec<(String, Reply)> = self
             .approvals()
@@ -126,7 +133,8 @@ impl Main {
         self.record_branch();
         let row = self.view.shell.thread(&thread).cloned();
         let (model, access) = self.take_changes(row.as_deref());
-        let context = self.review_context(&thread, &text);
+        // The comments of the diff and the side chats that the words point at.
+        let context = self.with_thread_context(self.review_context(&thread, &text), &text);
         let message = Outgoing {
             context,
             leave_plan: row.as_ref().is_some_and(|row| row.plan_mode),
