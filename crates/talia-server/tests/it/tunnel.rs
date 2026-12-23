@@ -171,6 +171,19 @@ impl Bench {
     }
 }
 
+/// A test that fails does not get to its `stop`: end what it leaves running.
+impl Drop for Bench {
+    fn drop(&mut self) {
+        let program = self.program.display().to_string();
+        for pid in self.pids() {
+            let line = std::fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
+            if String::from_utf8_lossy(&line).contains(&program) {
+                let _ = std::process::Command::new("kill").arg(&pid).status();
+            }
+        }
+    }
+}
+
 /// Whether a process lives. Only Linux says; elsewhere what is expected.
 fn runs(pid: &str, expected: bool) -> bool {
     if !cfg!(target_os = "linux") {
@@ -543,8 +556,9 @@ async fn an_agent_outside_gets_in_with_a_code_and_not_without() {
     let parse = |answer: &Answer| talia_json::parse(&answer.body).unwrap();
 
     // Each step is found by the one before it.
-    let tools = r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#;
-    let refused = tunnel.ask("POST /mcp", &json, tools).await;
+    let hello = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":
+        "2025-06-18","capabilities":{},"clientInfo":{"name":"assistant","version":"1"}}}"#;
+    let refused = tunnel.ask("POST /mcp", &json, hello).await;
     assert_eq!(refused.status, 401);
     let metadata = "/.well-known/oauth-protected-resource/mcp";
     let named = format!(r#"resource_metadata="https://{HOST}{metadata}""#);
@@ -629,8 +643,9 @@ async fn an_agent_outside_gets_in_with_a_code_and_not_without() {
     let bearer = format!("Bearer {token}");
     let accept = ("Accept", "application/json, text/event-stream");
     let signed = [json[0], ("Authorization", bearer.as_str()), accept];
-    let tools = tunnel.ask("POST /mcp", &signed, tools).await;
-    assert_eq!(tools.status, 200, "{}", tools.body);
+    let greeted = tunnel.ask("POST /mcp", &signed, hello).await;
+    assert_eq!(greeted.status, 200, "{}", greeted.body);
+    assert!(greeted.body.contains("serverInfo"), "{}", greeted.body);
     // It opens `/mcp` and nothing else.
     let protocol = ("X-T3-Orchestration-Protocol", "2");
     let shell = [signed[1], protocol];
