@@ -3,7 +3,7 @@
 //! `TypographySettings.tsx`).
 
 use rune::{El, col, el, icon, row, text};
-use rune_kit::{Select, SelectOption, Slider};
+use rune_kit::{Menu, Placement, Select, SelectOption, Slider};
 use serde_json::{Value, json};
 use talia_native_client::appearance::{
     self, CHAT_WIDTH, CONTRAST, CONTRAST_RANGE, CONTRAST_STEP, FONT_SMOOTHING, Face,
@@ -15,6 +15,7 @@ use talia_native_client::preferences::{Device, HIDE_WINDOW_CONTROLS};
 
 use crate::app::appearance::Open;
 use crate::app::{App, Main};
+use crate::details_card_view::items_menu;
 use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM, TINY};
 use crate::motion_preview;
@@ -44,6 +45,12 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
             main,
             "html-preview-width",
             preview_width(look, main, layer),
+        ),
+        marked(
+            look,
+            main,
+            "thread-details-items",
+            thread_details(look, main, layer),
         ),
     ];
     // As the web app: only a Mac has these buttons in the window.
@@ -163,6 +170,66 @@ fn contrast(look: &Look, main: &Main) -> El {
         "Adjust the contrast of colors and borders across the interface.",
         reset,
         vec![row().gap(8.0).items_center().child(slider).child(said)],
+    )
+}
+
+/// "Thread details": how much of the card is on, and the card's own menu behind it.
+fn thread_details(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
+    let items = main.details_items();
+    let on = items.iter().filter(|(_, _, shown)| *shown).count();
+    let total = items.len();
+    let reset = (!main.card_is_first()).then(|| {
+        back(
+            look,
+            "thread-details",
+            "Reset thread details to default",
+            |app| {
+                if let Some(main) = app.main_mut() {
+                    main.reset_card();
+                }
+            },
+        )
+    });
+    let button = row()
+        .h(28.0)
+        .px(10.0)
+        .gap(8.0)
+        .radius(7.0)
+        .border(1.0, look.line)
+        .items_center()
+        .role("button")
+        .focusable(true)
+        .label(format!("Thread details: {on} of {total} on"))
+        .hover_fill(look.hover)
+        .child(
+            text(format!("{on} of {total} on"))
+                .font(TINY)
+                .color(look.text),
+        )
+        .child(icon(&icons::CHEVRON_DOWN, 12.0).color(look.muted));
+    let menu = Menu::new("thread-details-menu")
+        .label("Thread details")
+        .trigger(button)
+        .placement(Placement::BottomEnd)
+        .open(main.appearance_open() == Some(Open::ThreadDetails))
+        .on_toggle(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.toggle_appearance_list(Open::ThreadDetails);
+            }
+        })
+        .on_close(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.close_appearance_list();
+            }
+        });
+    let menu = items_menu(menu, main, Main::close_appearance_list).build(&look.kit, layer);
+    setting(
+        look,
+        "Thread details",
+        "Choose what the thread details card shows. On the card, right-click for this list or \
+         drag an item to move it.",
+        reset,
+        vec![menu],
     )
 }
 

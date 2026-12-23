@@ -38,6 +38,12 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("appearance-palette-dark", |app| {
         themes_of_palette(app, true)
     }),
+    ("appearance-thread-details", |app| {
+        thread_details(app, false)
+    }),
+    ("appearance-thread-details-dark", |app| {
+        thread_details(app, true)
+    }),
     ("appearance-theme-search", |app| search(app, false)),
     ("appearance-theme-search-dark", |app| search(app, true)),
     ("appearance-editor", |app| editor(app, false)),
@@ -156,6 +162,14 @@ fn themes_of_palette(app: &mut App, dark: bool) {
     palette_scenes::open(app, dark, "");
     if let Some(main) = app.main_mut() {
         main.palette_enter(Palette::Theme);
+    }
+}
+
+/// The row "Thread details" with the card's menu open.
+fn thread_details(app: &mut App, dark: bool) {
+    settings_scenes::page(app, dark, Page::Appearance);
+    if let Some(main) = app.main_mut() {
+        main.toggle_appearance_list(Open::ThreadDetails);
     }
 }
 

@@ -26,6 +26,8 @@ pub enum Open {
     Size(Face),
     /// The menu of the card "Light".
     LightChrome,
+    /// What the thread details card shows.
+    ThreadDetails,
 }
 
 #[derive(Default)]
