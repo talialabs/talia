@@ -88,8 +88,12 @@ Its file picker, the person's and the agent's, and copy and cut in it work as in
 - To point into a frame, the places of the frames above it are added up (`way_to`), each of them is
   asked whether something lies over the next one, and typing focuses them from the top. A turned or
   scaled frame is not asked; in one that is apart nothing is clicked, as the browser tells places
-  within it as if it were not. A page that moves a frame between the last look and the press can
-  still make the click miss (upstream guards the press in the target's document; we do not).
+  within it as if it were not.
+- A click, a hover and a drag's press are guarded in the target's document by Playwright's hit
+  target interceptor, in frames and in the page: when the first event would arrive on something
+  else, none of them gets through and the action is tried again. A press that lands in another
+  document, as when a frame moves from under the pointer altogether, is not seen by it, and is
+  reported as done, as upstream.
 
 ## Recordings
 

@@ -423,6 +423,95 @@ async fn nothing_is_clicked_in_a_frame_apart_that_is_scaled_or_turned() -> anyho
     Ok(())
 }
 
+/// Two buttons that change places as a press arrives, as often as the page
+/// was told to: what a page that watches the pointer can do between the last
+/// look at it and the press.
+const SWAPPING: &str = "<!doctype html>\
+    <style>button { position: fixed; left: 100px; width: 100px; height: 40px }</style>\
+    <button id=pay style='top:100px' onclick=\"top.postMessage('pay', '*')\">Pay</button>\
+    <button id=allow style='top:200px' onclick=\"top.postMessage('allow', '*')\">Allow</button>\
+    <script>var times = 0;\
+      addEventListener('message', (event) => { if (event.data.times) times = event.data.times; });\
+      addEventListener('pointerdown', () => { if (times-- > 0)\
+        [pay.style.top, allow.style.top] = [allow.style.top, pay.style.top]; }, true);</script>";
+
+/// Playwright's interceptor: a press that would arrive on something else is
+/// held back, and the click is tried again, in a frame apart and in the page.
+#[tokio::test]
+async fn a_press_that_would_miss_its_target_reaches_nothing() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        eprintln!("no headless shell of Playwright's: skipped");
+        return Ok(());
+    };
+    let world = World::start(&browser).await?;
+    let address = serve(&[
+        (
+            "/",
+            "<iframe style='width:600px;height:400px' src='http://b.localhost:{port}/apart'>\
+             </iframe><script>const said = []; addEventListener('message', (event) => {\
+             if (typeof event.data === 'string') said.push(event.data); });</script>",
+        ),
+        ("/apart", SWAPPING),
+        ("/page", SWAPPING),
+    ])
+    .await?;
+    let open = json!({ "url": address, "show": false });
+    let opened = world.agents.call("one", Operation::Open, open, None).await;
+    assert!(opened.is_ok(), "{opened:?}");
+    until_apart(&world, 1).await?;
+    snapshot(&world, "button \"Pay\"").await?;
+    let value = |expression: String| {
+        let agents = &world.agents;
+        async move {
+            let value = agents.value(&expression).await;
+            value.map_err(|failure| anyhow::anyhow!(failure.message))
+        }
+    };
+    let click = |locator: String, limit: u32| {
+        let input = json!({ "locator": locator, "timeoutMs": limit });
+        world.agents.call("one", Operation::Click, input, None)
+    };
+    let said = || async {
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        value("said.splice(0).join()".to_owned()).await
+    };
+    let apart = "iframe >> internal:control=enter-frame >> ";
+    for (within, to) in [(apart, "frames[0]"), ("", "window")] {
+        if within.is_empty() {
+            // The page itself, which hears its own buttons.
+            let go = format!("location.href = '{address}page'");
+            value(go).await?;
+            let wait = json!({ "locator": "#pay" });
+            let there = world.agents.call("one", Operation::WaitFor, wait, None);
+            assert!(there.await.is_ok());
+            value(
+                "window.said = []; addEventListener('message', (event) => {\
+                 if (typeof event.data === 'string') said.push(event.data); })"
+                    .to_owned(),
+            )
+            .await?;
+        }
+        let pay = format!("{within}role=button[name='Pay']");
+        // Once: the second try finds the button where it is now.
+        value(format!("{to}.postMessage({{ times: 1 }}, '*')")).await?;
+        let clicked = click(pay.clone(), 5_000).await;
+        assert!(clicked.is_ok(), "{within}: {clicked:?}");
+        assert_eq!(said().await?, "pay", "{within}");
+        // Every time: nothing is pressed, and the agent is told.
+        value(format!("{to}.postMessage({{ times: 1000 }}, '*')")).await?;
+        let clicked = click(pay, 900).await;
+        let failure = clicked.err().map(|failure| failure.tag);
+        assert_eq!(
+            failure.as_deref(),
+            Some("PreviewAutomationTimeoutError"),
+            "{within}"
+        );
+        assert_eq!(said().await?, "", "{within}");
+    }
+    world.server.shutdown().await;
+    Ok(())
+}
+
 /// The ref of the line of the tree that has `wanted`, as a locator.
 fn locator(tree: &str, wanted: &str) -> String {
     let line = tree.lines().find(|line| line.contains(wanted));
