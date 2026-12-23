@@ -43,7 +43,7 @@ const SKIPPED_SERVERS: &str = "This agent does not accept MCP servers that conne
 const BUSY_RETRY: Duration = Duration::from_secs(1);
 
 /// `acpUnfinishedStopMessage`
-fn unfinished(reason: &str) -> Option<&'static str> {
+pub(super) fn unfinished(reason: &str) -> Option<&'static str> {
     Some(match reason {
         "refusal" => {
             "The agent refused this request. The agent's next turn won't include this message or its reply."
@@ -283,6 +283,8 @@ impl State {
         self.turn_over.cancel();
         if shared.adapter.flavor.works_after_prompt() {
             self.release(turn);
+        } else if ending == Ending::Completed {
+            self.keep_for_children(turn);
         }
     }
 
@@ -463,8 +465,10 @@ impl Shared {
     ) -> Result<Prompt, AdapterError> {
         let flavor = &self.adapter.flavor;
         let dir = self.adapter.host.attachments_dir.clone();
-        let text = text_with_attachments(&message.text, &message.attachments, &dir);
-        let command = is_slash_command(talia_prims::js::trim_start(&message.text));
+        let rewritten = turn.and_then(|_| flavor.rewrite_text(&message.text));
+        let said = rewritten.as_ref().unwrap_or(&message.text);
+        let text = text_with_attachments(said, &message.attachments, &dir);
+        let command = is_slash_command(talia_prims::js::trim_start(said));
         let runtime = self.runtime();
         let initialized = runtime
             .as_ref()
@@ -772,6 +776,7 @@ impl Shared {
                 mcp,
             );
             turn.subagents_outlive = self.adapter.flavor.subagents_outlive_turns();
+            turn.inherited_subagents = std::mem::take(&mut state.work.children.left_working);
             turn.cancel_check = self.adapter.flavor.cancel_check();
             turn.outgoing = prompt
                 .as_ref()
@@ -806,6 +811,7 @@ impl Shared {
                 state.skipped_servers.insert(native.clone(), skipped);
             }
             state.turn = Some(turn);
+            state.sync_children(out, now);
             let started = match &prompt {
                 Some(prompt) => {
                     if !apps_own {

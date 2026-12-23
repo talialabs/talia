@@ -164,12 +164,64 @@ const SUMMARIES = {
   behind: summary([], [], { contractVersion: 3 }),
 };
 
-const merged = (value) => {
-  const usage = mergeUsage(
-    [{ environmentId: "e", label: "desk", summary: value }],
-    6,
-  );
+// Several servers: each its environment, its name and its answer.
+const part = (path, more = {}) => ({ source: { status: "partial", ...more.source }, print: more.print });
+const at = (time) => ({ readAt: `2026-12-21T${time}:00.000Z` });
+const claude = (model, cost, path = "/a", more = {}) =>
+  bucket("2026-12-21", "claude", model, [1, 2, 3, 4, 0], cost, { sourcePath: path, ...more });
+const TOGETHER = {
+  apart: [
+    ["a", "desk", summary([claude("m", 1)], [source("claude", "/a")])],
+    ["b", "lap", summary([claude("m", 10, "/b"), claude("n", 2, "/b")], [source("claude", "/b", { print: { hostId: "other" } })])],
+  ],
+  shared: [
+    ["a", "desk", summary([claude("m", 1)], [source("claude", "/a")], at("10:00"))],
+    ["b", "lap", summary([claude("m", 10)], [source("claude", "/a", { source: { distinctSessions: 9 } })], at("11:00"))],
+  ],
+  shared_same_time: [
+    ["b", "lap", summary([claude("m", 10)], [source("claude", "/a")])],
+    ["a", "desk", summary([claude("m", 1)], [source("claude", "/a")])],
+  ],
+  better_read_wins: [
+    ["a", "desk", summary([claude("m", 1)], [source("claude", "/a")], at("10:00"))],
+    ["b", "lap", summary([claude("m", 10)], [source("claude", "/a", part("/a"))], at("10:00"))],
+  ],
+  newer_partial_adds: [
+    ["a", "desk", summary([claude("m", 1)], [source("claude", "/a")], at("10:00"))],
+    ["b", "lap", summary([claude("m", 10), claude("new", 3)], [source("claude", "/a", part("/a", { source: { distinctSessions: 7 } }))], at("11:00"))],
+    ["c", "third", summary([claude("new", 30), claude("newer", 4)], [source("claude", "/a", part("/a"))], at("12:00"))],
+  ],
+  newer_partial_other_filter: [
+    ["a", "desk", summary([claude("m", 1)], [source("claude", "/a")], at("10:00"))],
+    ["b", "lap", summary([claude("new", 3)], [source("claude", "/a", part("/a"))], { ...at("11:00"), modelFilter: { include: ["new"] } })],
+  ],
+  older_partial_adds_nothing: [
+    ["a", "desk", summary([claude("m", 1)], [source("claude", "/a")], at("11:00"))],
+    ["b", "lap", summary([claude("new", 3)], [source("claude", "/a", part("/a"))], at("10:00"))],
+  ],
+  one_physical_two_paths: [
+    ["a", "desk", summary([claude("m", 1)], [source("claude", "/a", { print: { physicalSourceId: "p" } })], at("11:00"))],
+    ["b", "wsl", summary([claude("m", 10, "/mnt/a")], [source("claude", "/mnt/a", { print: { physicalSourceId: "p", hostId: "w" } })], at("10:00"))],
+  ],
+  unpathed_buckets: [
+    ["a", "desk", summary([bucket("2026-12-21", "codex", "g", [1, 2, 3, 4, 0], 5)], [source("codex", "/c")], at("11:00"))],
+    ["b", "lap", summary([bucket("2026-12-21", "codex", "g", [10, 2, 3, 4, 0], 7)], [source("codex", "/c")], at("10:00"))],
+  ],
+  one_behind: [
+    ["a", "desk", summary([claude("m", 1)], [source("claude", "/a")])],
+    ["b", "old", summary([claude("m", 10, "/b")], [source("claude", "/b", part("/b", { source: { message: "Half read." } }))], { contractVersion: 3 })],
+    ["c", "new", summary([claude("m", 10, "/c")], [source("claude", "/c")], { contractVersion: 9 })],
+    ["d", "older", summary([claude("o", 2, "/d")], [source("claude", "/d")], { contractVersion: 4 })],
+  ],
+};
+
+const merged = (value) => mergedOf([{ environmentId: "e", label: "desk", summary: value }]);
+
+const mergedOf = (environments) => {
+  const usage = mergeUsage(environments, 6);
   return {
+    duplicates: usage.duplicateSources,
+    mismatches: usage.contractMismatches.map((one) => [one.environmentId, one.direction]),
     cost: usage.costUsd,
     tokens: usage.totalTokens,
     sessions: usage.sessions,
@@ -195,7 +247,7 @@ const merged = (value) => {
     fast: usage.speedCost.fast,
     // The page words the warning itself (`usageFormatCopy.ts`, which needs the translator).
     messages: format.usageSourceMessages(
-      value.sources,
+      environments.flatMap((one) => one.summary.sources),
       (count) =>
         `${count} malformed or inconsistent usage ${count === 1 ? "record was" : "records were"} skipped; usage may be incomplete.`,
     ),
@@ -241,6 +293,15 @@ const out = {
   ]),
   summaries: Object.fromEntries(
     Object.entries(SUMMARIES).map(([name, value]) => [name, { summary: value, usage: merged(value) }]),
+  ),
+  together: Object.fromEntries(
+    Object.entries(TOGETHER).map(([name, all]) => [
+      name,
+      {
+        answers: all.map(([id, label, value]) => ({ id, label, summary: value })),
+        usage: mergedOf(all.map(([environmentId, label, value]) => ({ environmentId, label, summary: value }))),
+      },
+    ]),
   ),
   usd: AMOUNTS.map((value) => [value, format.formatUsd(value)]),
   count: AMOUNTS.map((value) => [value, format.formatCount(value)]),

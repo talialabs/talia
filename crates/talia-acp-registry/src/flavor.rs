@@ -21,6 +21,7 @@ use talia_prims::Clock;
 use talia_provider::{OpenSession, RuntimePolicy};
 
 use crate::agents::Shared;
+use crate::claude;
 use crate::configuration;
 use crate::copilot;
 use crate::devin;
@@ -127,12 +128,39 @@ impl Flavor for Registry {
     }
 
     fn subagent(&self, call: &ToolCall) -> Option<SubagentReport> {
+        if self.is_devin() {
+            return devin::subagent(call);
+        }
+        if self.instance.is_claude() {
+            return claude::subagent(call);
+        }
         self.instance
             .is_copilot()
             .then(|| copilot::subagent(call))?
     }
 
+    fn normalize_call(&self, call: ToolCall) -> ToolCall {
+        match self.is_devin() {
+            true => devin::named(call),
+            false => call,
+        }
+    }
+
+    fn rewrite_text(&self, text: &str) -> Option<String> {
+        if !self.is_devin() {
+            return None;
+        }
+        Some(devin::with_skills(text, self.cache().skills()))
+    }
+
+    fn subagents_need_work_state(&self) -> bool {
+        self.instance.is_claude()
+    }
+
     fn rewrite(&self) -> Option<Box<dyn Rewrite>> {
+        if self.is_devin() {
+            return Some(Box::new(devin::Routing));
+        }
         let copilot = self.instance.is_copilot();
         copilot.then(|| Box::new(copilot::Routing::default()) as Box<dyn Rewrite>)
     }
@@ -201,6 +229,9 @@ impl Flavor for Registry {
                 let mut capabilities = client_capabilities();
                 if self.instance.is_copilot() {
                     capabilities["_meta"] = copilot::client_meta();
+                }
+                if is_devin {
+                    capabilities["_meta"] = devin::client_meta();
                 }
                 capabilities
             },

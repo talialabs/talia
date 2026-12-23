@@ -85,6 +85,8 @@ pub(crate) struct Turn {
     pub subagents: IndexMap<String, Subagent>,
     /// Its subagents work on after it (`Flavor::subagents_outlive_turns`).
     pub subagents_outlive: bool,
+    /// The turn before it left a subagent at work.
+    pub inherited_subagents: bool,
     /// The calls that are shown as the subagent they are about.
     subagent_calls: HashSet<String>,
     /// How the agent says that a call was cancelled.
@@ -146,6 +148,24 @@ pub(super) fn status_name(status: Option<CallStatus>) -> &'static str {
         Some(CallStatus::RequiresAction) => "waiting",
         Some(CallStatus::InProgress) | None => "running",
     }
+}
+
+/// `shouldPersistToolUpdate`, with how many updates were not shown so far.
+pub(super) fn shows(
+    skipped: &mut usize,
+    previous: Option<&ToolCall>,
+    next: &ToolCall,
+    reported: Option<CallStatus>,
+) -> bool {
+    let shows = reported.is_some_and(CallStatus::is_terminal)
+        || previous.is_none_or(|previous| {
+            previous.status != next.status
+                || previous.title != next.title
+                || visible_output_changed(previous, next)
+        })
+        || *skipped + 1 >= SHOW_EVERY;
+    *skipped = if shows { 0 } else { *skipped + 1 };
+    shows
 }
 
 impl Turn {
@@ -216,6 +236,7 @@ impl Turn {
             tools: IndexMap::new(),
             subagents: IndexMap::new(),
             subagents_outlive: false,
+            inherited_subagents: false,
             subagent_calls: HashSet::new(),
             cancel_check: None,
             running: false,
@@ -445,22 +466,14 @@ impl Turn {
     }
 
     /// Whether an update changes what is seen (`shouldPersistToolUpdate`).
-    pub(super) fn shows(
+    fn shows(
         &mut self,
         previous: Option<&ToolCall>,
         next: &ToolCall,
         reported: Option<CallStatus>,
     ) -> bool {
         let skipped = self.skipped.entry(next.id.clone()).or_insert(0);
-        let shows = reported.is_some_and(CallStatus::is_terminal)
-            || previous.is_none_or(|previous| {
-                previous.status != next.status
-                    || previous.title != next.title
-                    || visible_output_changed(previous, next)
-            })
-            || *skipped + 1 >= SHOW_EVERY;
-        *skipped = if shows { 0 } else { *skipped + 1 };
-        shows
+        shows(skipped, previous, next, reported)
     }
 
     /// Whether the call is shown as the subagent it is about.
@@ -693,7 +706,7 @@ impl Turn {
         });
         if let Some((ending, _)) = ending {
             let partial = ending != Ending::Completed || self.counted_prompts < self.prompts;
-            let subagents = !self.subagents.is_empty();
+            let subagents = !self.subagents.is_empty() || self.inherited_subagents;
             turn["turnTokenUsage"] = token_usage(self.usage.as_ref(), subagents, partial, gemini);
             if let Some(model) = &self.executed_model {
                 turn["model"] = json!(model);
