@@ -29,7 +29,6 @@ use talia_native_client::{Action, Call, NOT_REACHED};
 
 use super::Main;
 use super::notices::Notice;
-use crate::thread::SCROLL;
 
 #[derive(Default)]
 pub struct State {
@@ -506,7 +505,7 @@ impl Main {
         self.notice = None;
         self.doubts.remove(&id);
         self.threads.menu = None;
-        tx.scroll_to_bottom(SCROLL);
+        tx.scroll_to_bottom(self.scroll_key());
         if pictures.is_empty() {
             self.send_launch(launch, json!([]));
             return;

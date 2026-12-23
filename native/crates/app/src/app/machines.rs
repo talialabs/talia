@@ -12,7 +12,6 @@ use talia_native_client::time::Millis;
 use talia_native_client::{Machine, Session, Store};
 
 use super::{App, Main, Pairing, Phase, Screen, Server};
-use crate::thread::SCROLL;
 
 /// An answer that comes sooner is the second press of a double click, which has not read the
 /// question.
@@ -190,10 +189,12 @@ impl App {
         self.tell_menu_bar();
         self.machines.current = Some(environment_id.to_owned());
         // What came in meanwhile is at the end.
-        if let Some(tx) = tx {
+        if let Some(tx) = tx
+            && let Some(main) = self.main()
+        {
             tx.settle();
-            tx.scroll_to_bottom_instant(SCROLL);
-            crate::composer::focus(tx);
+            tx.scroll_to_bottom_instant(main.scroll_key());
+            crate::composer::focus(main, tx);
         }
         true
     }

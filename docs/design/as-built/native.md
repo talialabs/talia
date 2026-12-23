@@ -548,10 +548,26 @@ is the state, `tabs_view.rs` the strip, the new tab and the menu.
 - The client follows several threads: `Action::OnScreen(threads)` (sent only while
   there is more than one pane), answered in `View::beside` by id; `DetailsOf` and
   `LoadOlderOf` name the thread.
-- Not built: any way for a person to make a second pane, dragging, "Split right" and the other entries of
-  the menu that need a second pane, several selected tabs, surfaces (diff, terminal, file, browser) and pages as
+- Not built: dragging a tab, sizes changed by hand (J6), several selected tabs, "Copy
+  link" and the like in the menu, surfaces (diff, terminal, file, browser) and pages as
   tabs, the launcher's rows for them, "No project" in the launcher, the parent's
   back link.
+
+Side by side. `lib.rs` `panes()` draws `Main::pane_columns()` (columns with their
+shares, panes with theirs) with a gap of 4 on each side of a border; `tabs_view::strip`
+is drawn for each pane, `top` says which of them has the window's corner.
+
+- "Split right", "Split down" and "Move to a new column" in a tab's menu, and the keys
+  `layout.splitRight`, `layout.splitDown` and `layout.focusLeft` and so on. The keys open
+  a new tab in a pane of its own; the menu's entries move the tab there, or do as the keys
+  if it is the only one of its pane.
+- A pane gets the keyboard from any press in it (`claims`), before the press does its
+  work. An answer or a stream in a pane never takes the keyboard.
+- The things that `tx` names are named by pane: `Main::scroll_key()`, `keyboard_key()`
+  and `composer::focus(main, tx)`. Do not write `tx.focus("message")`.
+- The details card is there only while one pane is; side by side the message field shows
+  what it has. In a pane narrower than 500 (`NARROW`) the choices under the field are
+  signs without words.
 
 Panes (`app/src/app/pane.rs`, `app/src/pane_view.rs`). `Main` holds the panes of the
 shown workspace and derefs to the one that is worked for, so `main.draft` is that
@@ -560,7 +576,7 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `right`, `terminal`
 `drafts`), because no thread is ever in two panes.
 
 - Which panes there are follows from the layout (`sync_panes`); nothing else makes or
-  closes one. `Main::open_beside` makes a second one.
+  closes one.
 - Another pane is worked for only within `in_pane`, `with_pane` (to look) and
   `App::enter_pane`, all of which go back. What is for every pane goes through
   `each_pane`. Whoever changes something for a thread asks `pane_of(thread)` first.
@@ -584,8 +600,6 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `right`, `terminal`
   keyboard only. A question that waits for a second press ends when the keyboard leaves
   (`lose_keyboard`). In a second pane's panel the virtual rows of `diff_tree`,
   `file_view` and `browse_view` and the menu of `diff_panel` will need their pane.
-- The keys `timeline` and `message`, which `tx.scroll_*` and `tx.focus` name, are the
-  same in every pane still.
 - An edit of a queued message that is not saved is lost when its pane closes; the
   message itself stays in the queue.
 

@@ -125,7 +125,7 @@ impl Main {
         self.draft.replace_text("");
         self.notice = None;
         self.doubts.remove(&thread);
-        tx.scroll_to_bottom(SCROLL);
+        tx.scroll_to_bottom(self.scroll_key());
         if let Some((request, Reply::LiveFeedback)) = waiting.first()
             && !attached
         {

@@ -27,7 +27,7 @@ pub fn toggle(main: &mut Main, now: Millis, tx: &mut Tx) {
 
 fn close(main: &mut Main, tx: &mut Tx) {
     main.close_palette();
-    composer::focus(tx);
+    composer::focus(main, tx);
 }
 
 fn input(app: &mut App) -> &mut TextEdit {

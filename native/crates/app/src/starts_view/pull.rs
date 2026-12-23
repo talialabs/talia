@@ -209,7 +209,7 @@ pub(crate) fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         if let Some(main) = app.main_mut()
             && main.close_checkout()
         {
-            composer::focus(tx);
+            composer::focus(main, tx);
         }
     };
     let local = if preparing == Some(false) {

@@ -443,7 +443,7 @@ pub fn file_buttons(app: &App, main: &Main, path: &str, dark: bool, stacked: boo
             move |app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
                     main.add_to_message(&mention);
-                    composer::focus(tx);
+                    composer::focus(main, tx);
                 }
             },
         ),
@@ -664,7 +664,7 @@ pub fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         "Add to chat",
         on(|main, path, tx| {
             main.add_to_message(path);
-            composer::focus(tx);
+            composer::focus(main, tx);
         }),
     ));
     menu.build_overlay(&app.look(dark).kit, layer);
@@ -765,7 +765,7 @@ fn picker_edit(app: &mut App) -> &mut TextEdit {
 fn close_picker(app: &mut App, tx: &mut Tx) {
     if let Some(main) = app.main_mut() {
         main.close_picker();
-        composer::focus(tx);
+        composer::focus(main, tx);
     }
 }
 
@@ -963,7 +963,7 @@ fn content_edit(app: &mut App) -> &mut TextEdit {
 fn close_search(app: &mut App, tx: &mut Tx) {
     if let Some(main) = app.main_mut() {
         main.close_content_search();
-        composer::focus(tx);
+        composer::focus(main, tx);
     }
 }
 
@@ -1257,7 +1257,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool) -> Option<El> {
 pub fn toggle_picker(main: &mut Main, tx: &mut Tx) {
     if main.picker().is_some() {
         main.close_picker();
-        composer::focus(tx);
+        composer::focus(main, tx);
     } else {
         main.open_picker();
         tx.focus_when_shown(PICKER_FIELD, false);
@@ -1268,7 +1268,7 @@ pub fn toggle_picker(main: &mut Main, tx: &mut Tx) {
 pub fn toggle_search(main: &mut Main, tx: &mut Tx) {
     if main.content_search().is_some() {
         main.close_content_search();
-        composer::focus(tx);
+        composer::focus(main, tx);
     } else {
         main.open_content_search();
         tx.focus_when_shown(SEARCH_FIELD, false);

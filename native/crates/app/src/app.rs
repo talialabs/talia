@@ -102,7 +102,6 @@ use crate::field::Field;
 use crate::look::Look;
 use crate::printed::WHOLE;
 use crate::subagent;
-use crate::thread::SCROLL;
 
 /// The one timer of the window.
 const TIME: WakeKey = WakeKey::new(1);
@@ -992,7 +991,7 @@ impl Main {
             changed |= !std::mem::take(&mut self.activity.answered);
         }
         if self.take_rewind_focus() {
-            crate::composer::focus(tx);
+            crate::composer::focus(self, tx);
         }
         if let Some(copied) = self.take_browser_copy() {
             tx.copy(copied);
@@ -1024,13 +1023,13 @@ impl Main {
         self.show_at_once(view);
         let chosen = self.selected.is_some();
         if self.view.shell.loaded && self.resume_tabs() && !chosen {
-            crate::composer::focus(tx);
+            crate::composer::focus(self, tx);
         }
         self.open_run_preview(tx);
         if !was_there && self.thread().is_some() {
             // A thread that opens is there at once, at its end.
             tx.settle();
-            tx.scroll_to_bottom_instant(SCROLL);
+            tx.scroll_to_bottom_instant(self.scroll_key());
         }
         if let Some(first) = self.thread_to_open() {
             // Nobody left a thread: what was just said stays.
@@ -1039,7 +1038,7 @@ impl Main {
             self.notice = said.or(self.notice.take());
             // Not out of the hands of somebody who types elsewhere by now.
             if !self.covered() && tx.focused().is_none() {
-                crate::composer::focus(tx);
+                crate::composer::focus(self, tx);
             }
         }
         self.tell_trial(was_loaded, was_there);
