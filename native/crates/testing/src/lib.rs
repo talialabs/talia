@@ -85,6 +85,13 @@ impl Home {
         home
     }
 
+    /// Has every answer say that the agent read 250,000 tokens for it. After [`Home::streaming`].
+    #[must_use]
+    pub fn heavy(self) -> Self {
+        std::fs::write(self.path().join("gate/heavy"), "").expect("a file");
+        self
+    }
+
     /// Starts the server with these `T3CODE_FEATURE_FLAGS`.
     #[must_use]
     pub fn feature_flags(self, flags: &str) -> Self {
@@ -309,6 +316,11 @@ impl Server {
             .args([signal, &process])
             .status();
         assert!(sent.is_ok_and(|status| status.success()), "kill {signal}");
+    }
+
+    /// Returns when it has ended, whoever ended it.
+    pub async fn ended(&mut self) {
+        self.child.wait().await.expect("it ran");
     }
 
     /// Without a chance to put anything in order.

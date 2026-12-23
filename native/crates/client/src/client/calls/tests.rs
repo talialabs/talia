@@ -134,7 +134,9 @@ fn failed(event: &Event, words: &str) -> bool {
             answer: Err(refusal),
             ..
         } => refusal.text == words,
-        Event::NotAnswered { reason, .. } | Event::Failed { reason } => reason == words,
+        Event::NotAnswered { reason, .. }
+        | Event::Failed { reason }
+        | Event::FailedAt { reason, .. } => reason == words,
         _ => false,
     }
 }
