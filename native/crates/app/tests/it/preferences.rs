@@ -658,7 +658,12 @@ fn the_snooze_choices_are_edited_a_row_at_a_time() {
     type_over(&mut runtime, "snooze-time-6", "77");
     runtime.key(KeyEvent::from(Key::Enter));
     settle(&mut runtime);
-    assert_eq!(main_of(&runtime).snooze_rows(talia_native::scenes::NOW).len(), 6);
+    assert_eq!(
+        main_of(&runtime)
+            .snooze_rows(talia_native::scenes::NOW)
+            .len(),
+        6
+    );
     assert_eq!(times(&runtime)[5], at("tomorrow", "07:30"));
 
     click(&mut runtime, "snooze-remove-6");
@@ -673,7 +678,12 @@ fn the_snooze_choices_are_edited_a_row_at_a_time() {
         text: "No.".to_owned(),
     };
     answer(&mut runtime, second, Err(refused));
-    assert_eq!(main_of(&runtime).snooze_rows(talia_native::scenes::NOW).len(), 5);
+    assert_eq!(
+        main_of(&runtime)
+            .snooze_rows(talia_native::scenes::NOW)
+            .len(),
+        5
+    );
     assert!(runtime.find("snooze-option-1").is_none(), "a new row");
 }
 
@@ -689,7 +699,9 @@ fn with_host_folders_a_clone_goes_under_the_host_and_owner() {
         main.open_add_project();
         main.choose_source(Step::Address);
         let adding = main.places.adding.as_mut().expect("the dialog");
-        adding.input.replace_text("git@github.com:owner/repo.git".to_owned());
+        adding
+            .input
+            .replace_text("git@github.com:owner/repo.git".to_owned());
         main.submit_project(now);
         let adding = main.places.adding.as_ref().expect("the dialog");
         adding.input.text.to_string()

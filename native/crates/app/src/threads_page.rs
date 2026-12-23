@@ -14,11 +14,11 @@ use crate::app::{App, Main};
 use crate::choose::access_sign;
 use crate::icons;
 use crate::look::{Look, SMALL};
-use crate::snooze_options_view;
 use crate::preferences_view::{marked, section, shared, source, way_back};
 use crate::settings_page::{
     Pick, card, heading, model_id, model_sign, models, pick, picked, setting_noted, switch,
 };
+use crate::snooze_options_view;
 
 pub(crate) fn threads(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
     if !main.server_config().loaded() {

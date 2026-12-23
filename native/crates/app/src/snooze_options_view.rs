@@ -74,7 +74,14 @@ pub(crate) fn section(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) 
         .gap(8.0)
         .children(rows)
         .child(menu)
-        .child(row().key("snooze-grow").gap(8.0).items_center().child(add).children(most))
+        .child(
+            row()
+                .key("snooze-grow")
+                .gap(8.0)
+                .items_center()
+                .child(add)
+                .children(most),
+        )
         .on_focus_within_change(|app: &mut App, within: bool, _: &mut Tx| {
             // An open list of a row is drawn outside the card and counts as inside.
             if !within
@@ -148,7 +155,7 @@ fn select(
     layer: &mut Vec<El>,
     (choice, key, name): (settings::Choice, String, &'static str),
     (list, current): (Vec<SelectOption>, usize),
-    then: impl Fn(&mut Main, usize, talia_native_client::time::Millis) + 'static,
+    then: impl Fn(&mut Main, usize, talia_native_client::time::Millis) + Clone + 'static,
 ) -> El {
     let current = current.to_string();
     Select::options(key, list)
@@ -217,9 +224,13 @@ fn line(
         },
     );
     let fields: Vec<El> = if day.is_none() {
-        let amount = field(look, &one.amount, key, ("Amount", "snooze-amount", 48.0), |main, key| {
-            main.snooze_amount_field(key)
-        });
+        let amount = field(
+            look,
+            &one.amount,
+            key,
+            ("Amount", "snooze-amount", 48.0),
+            |main, key| main.snooze_amount_field(key),
+        );
         let less = small(
             look,
             format!("snooze-less-{key}"),
@@ -263,9 +274,13 @@ fn line(
             .child(more);
         vec![stepper, unit]
     } else {
-        let time = field(look, &one.time, key, ("Time", "snooze-time", 64.0), |main, key| {
-            main.snooze_time_field(key)
-        });
+        let time = field(
+            look,
+            &one.time,
+            key,
+            ("Time", "snooze-time", 64.0),
+            |main, key| main.snooze_time_field(key),
+        );
         vec![text("at").font(SMALL).color(look.muted), time]
     };
     let said = match preview {
@@ -295,11 +310,21 @@ fn line(
         .items_center()
         .child(col().key(format!("snooze-kind-{key}")).w(120.0).child(when))
         .children(fields)
-        .child(col().key(format!("snooze-said-{key}")).grow(1.0).min_w(0.0).child(said))
+        .child(
+            col()
+                .key(format!("snooze-said-{key}"))
+                .grow(1.0)
+                .min_w(0.0)
+                .child(said),
+        )
         .child(remove)
 }
 
-fn edited(app: &mut App, key: u64, of: fn(&mut Main, u64) -> Option<&mut TextEdit>) -> &mut TextEdit {
+fn edited(
+    app: &mut App,
+    key: u64,
+    of: fn(&mut Main, u64) -> Option<&mut TextEdit>,
+) -> &mut TextEdit {
     match &mut app.screen {
         Screen::Main(main) => match of(main, key) {
             Some(field) => field,

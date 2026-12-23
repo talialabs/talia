@@ -290,9 +290,7 @@ impl Main {
                         Choice::After(amount * unit.minutes())
                     })
             }
-            Choice::At(day, _) => {
-                options::clock(&row.time.text).map(|time| Choice::At(*day, time))
-            }
+            Choice::At(day, _) => options::clock(&row.time.text).map(|time| Choice::At(*day, time)),
         };
         let next = next.unwrap_or_else(|| row.choice.clone());
         self.change_snooze_row(key, now, |_| next);
@@ -301,7 +299,13 @@ impl Main {
     /// Takes what is typed in any row: the page goes.
     pub(super) fn commit_snooze_rows(&mut self) {
         let typed = |row: &&Row| row.typed;
-        let keys: Vec<u64> = self.snooze_options.rows.iter().filter(typed).map(|row| row.key).collect();
+        let keys: Vec<u64> = self
+            .snooze_options
+            .rows
+            .iter()
+            .filter(typed)
+            .map(|row| row.key)
+            .collect();
         for key in keys {
             // Held already, by the press into the field; the time only places new rows.
             self.commit_snooze_row(key, 0);
