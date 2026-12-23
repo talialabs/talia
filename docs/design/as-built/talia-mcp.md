@@ -249,7 +249,7 @@ talia-server's `first_turn/agent_tools.rs`.
 - The OpenCode adapter does not ask for a page its agent left out of a result (`take_html_render`); the ACP adapters do.
 - A local image of a page is checked and then opened by name (`page/files.rs`), much as upstream does: one swapped for a pipe in between holds a thread for good. It takes a full-access thread.
 - The rest of preview; the rest of devices (interaction, recording).
-- The methods for events and skills.
+- The methods for skills. Events: `talia-milestones.md` (no webhooks yet).
 - MCP apps of Codex sessions.
 - For Codex: ending a turn while a delegated task will still wake the thread (`talia-claude` does it).
 - Forge detection: tools for forges count as listed for every project, as upstream does while it does not know.
