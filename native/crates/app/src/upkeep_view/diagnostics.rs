@@ -951,7 +951,7 @@ fn monitor(look: &Look, main: &Main, now: Millis) -> El {
     let intro = col()
         .key("footprint")
         .gap(3.0)
-        .child(text("T3 system footprint").font(TITLE).color(look.text))
+        .child(text("System footprint").font(TITLE).color(look.text))
         .child(quiet(
             look,
             "Live native counters for the server, providers, terminals, desktop processes, and \
@@ -1549,7 +1549,7 @@ fn attribution(look: &Look, main: &Main) -> El {
         look,
         "attribution-note",
         "Native counters identify which process is reading or writing. These application-level \
-         counters identify known T3 operations so process spikes can be correlated with specific \
+         counters identify known server operations so process spikes can be correlated with specific \
          persistence and logging paths.",
     )];
     if snapshot.is_some() {
@@ -1618,7 +1618,7 @@ fn older(look: &Look, main: &Main, now: Millis) -> El {
             "CPU Time",
             total(data.map(|one| figures::cpu_time(one.total_cpu_seconds_approx))),
             String::new(),
-            "Approximate active CPU time for the T3 server root process and its descendants \
+            "Approximate active CPU time for the server root process and its descendants \
              during the selected window. It grows only while sampled processes use CPU and older \
              samples leave as the window moves.",
         ))

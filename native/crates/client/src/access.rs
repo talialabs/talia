@@ -161,12 +161,12 @@ pub const SCOPES: &[ScopeOption] = &[
     option(
         "relay:write",
         "Manage relay",
-        "Update relay preferences or unlink T3 Connect.",
+        "Update relay preferences or unlink the relay.",
     ),
     option(
         RELAY_CONFIGURE,
         "Configure relay (admin)",
-        "Set up or replace T3 Connect, including its trusted pairing credential issuer.",
+        "Set up or replace the relay, including its trusted pairing credential issuer.",
     ),
 ];
 

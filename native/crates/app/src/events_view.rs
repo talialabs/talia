@@ -234,7 +234,7 @@ fn own(
 ) -> El {
     let look = shown.look;
     let (above, name) = match author {
-        Author::T3Code => (Some("Sent by T3 Code".to_owned()), "T3 Code".to_owned()),
+        Author::T3Code => (Some("Sent by talia".to_owned()), "talia".to_owned()),
         Author::Guest(name) => (Some(name.clone()), format!("{name} (guest)")),
         _ => (None, "You".to_owned()),
     };

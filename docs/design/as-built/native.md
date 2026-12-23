@@ -69,9 +69,15 @@ What `native/` does with a thread. The layout of the workspace is in
   only `thread.previous`/`next` come first; the rest is the app's only if that leaves the key.
 
 Row 57 (every default key): the commands whose function the app has are in `DONE`; those that only do what a command
-says are in `app/src/app/shortcuts/commands.rs`. `WAITING` gives the reason for each of the others: moving and sizing
-columns, the other workspaces, dictation, another machine's composer, themes, undoing a thread action, a rail of providers in
-the model list, search and zoom in the browser, a maximized right panel, a split terminal.
+says are in `app/src/app/shortcuts/commands.rs`. `WAITING` gives the reason for each of the others: centring a column,
+the other workspaces, the sheet of layout keys, dictation, another machine's composer, themes, a maximized right panel, a
+split terminal, a thread's own window. The unit test takes the web app's whole table, so a command without a default key
+is in one of the lists too.
+
+The switcher of recent threads (`thread.recent.next`/`previous`, which have no default key): `client/src/recent_threads.rs`
+(which threads, what a key does; recorded by `tests/upstream/recent_threads.mjs`), `app/src/app/recent.rs` and
+`app/src/recent_view.rs`. A visit is noted when the window is woken, so a thread that was left again before that is
+not among them.
 
 The settings page "Keybindings": `client/src/shortcuts/page.rs` has what its lines say (recorded by
 `tests/upstream/keys_page.mjs`), `app/src/app/shortcuts/settings.rs` the edit and the two calls
@@ -84,7 +90,6 @@ What is left of row 57:
 
 - `workspace.focusNext`/`Previous` (F6): the areas, and as the last stop the messages over the window while one is shown
   (`main.focus_notices(tx)`).
-- Switching between recent threads (hold, list, release), as `components/recentThreads/RecentThreadSwitcher.tsx`.
 - The menu bar's entries (`app/src/menu.rs`) still show and take the default keys, not the user's.
 
 ## Quoting an answer
@@ -364,18 +369,18 @@ task).
   "Linked items" panel. `app/src/app/glance.rs` asks what nobody else
   does: `pullRequests.summary` every minute for a pull request known only from
   the branch, until it is merged, and `issues.detail` once for a drawn issue
-  (closed shelves' rows are not asked about). The worktree is not on the row
+  (closed shelves' rows are not asked about). An issue whose question got no
+  answer is asked again on a new connection. The worktree is not on the row
   by default there either: only in its hover card. A press on a mark of a row of
   another server shows that server.
-- A card names its server with the icon of its kind of machine: what the user
-  chose for it, else what it found (`Config::machine`). Until its configuration
-  is heard it is a server.
-  An issue whose question got no answer is asked again on a new connection.
-  Missing: another server's drafts (only the shown server's are listed), the hover
-  lists of the badges and the hover card (a press shows the whole list), a configured row
-  layout, the earlier providers of a handed-over thread, "Waiting to sync",
-  `issues.summaries` for
-  GitLab, issue states read again.
+- A card, of a thread or a draft, names its server with the icon of its kind of
+  machine: what the user chose for it, else what it found (`Config::machine`).
+  Until its configuration is heard it is a server.
+  Missing: another server's drafts (only the shown server's are listed), the
+  hover lists of the badges and the hover card (a press shows the whole list), a
+  configured row layout, the earlier providers of a handed-over thread, "Waiting
+  to sync", `issues.summaries` for GitLab, issue states read again from time to
+  time.
 - Drafts (`app/src/app/threads/drafts.rs`, `drafts_view.rs`; the upstream file is
   `sidebar/SidebarDraftBlock.tsx`): a row for each new thread that something is
   written in, above the threads and not while searching; the latest begun first,

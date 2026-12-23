@@ -576,7 +576,7 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     }
     let look = &app.look(dark);
     let said = format!(
-        "Update the T3 Code desktop app that runs the {}? It will close and relaunch on that \
+        "Update the desktop app that runs the {}? It will close and relaunch on that \
          machine.",
         main.server_label()
     );

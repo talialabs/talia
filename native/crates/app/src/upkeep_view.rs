@@ -412,8 +412,8 @@ fn location(look: &Look, main: &Main) -> El {
         look,
         "Worktree location",
         "Folder where new worktrees are created, on any drive, such as D:\\worktrees or \
-         ~/worktrees. Existing worktrees stay where they are. Leave empty to use the T3 home \
-         folder.",
+         ~/worktrees. Existing worktrees stay where they are. Leave empty to use the \
+         server's data folder.",
         reset,
         vec![field],
     );
