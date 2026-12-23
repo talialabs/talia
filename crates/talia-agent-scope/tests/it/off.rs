@@ -88,6 +88,18 @@ async fn an_agent_starts_also_when_systemd_has_gone_meanwhile() {
     let first = world.agent("a").await.unit.unwrap();
     world.systemd.fail("run").unwrap();
     assert_eq!(start(&world.scopes, &world).await, as_asked());
+    // Protected, it would have the server's score.
+    let own = world.systemd.proc().join("4242/oom_score_adj");
+    std::fs::write(own, "-900\n").unwrap();
+    let raised = start(&world.scopes, &world).await;
+    let tells = "#!/bin/sh\nread -r score </proc/self/oom_score_adj\necho \"$score $*\"\n";
+    world.systemd.program("agent", tells).unwrap();
+    let ran = tokio::process::Command::new(&raised.command)
+        .args(&raised.args)
+        .output();
+    let said = String::from_utf8(ran.await.unwrap().stdout).unwrap();
+    assert_eq!(said, format!("300 {}\n", as_asked().args.join(" ")));
+    assert_eq!(raised.unit, None);
     // The thread's agent is no longer the one in the scope.
     assert!(!world.scopes.kill("a").await);
     world.systemd.works("run").unwrap();

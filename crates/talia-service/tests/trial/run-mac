@@ -251,6 +251,31 @@ try:
     print(said.stdout, said.stderr, flush=True)
     check("up starts it again and opens it", said.returncode == 0 and "Warning: talia serves your local networks" in said.stdout, said)
 
+    # The job is the user's: a talia with a home of its own must leave it alone.
+    before = pid()
+    other = f"{top}/other home"
+    os.makedirs(f"{other}/.local/share")
+    os.symlink(os.path.realpath(f"{home}/.local/share/talia-app"), f"{other}/.local/share/talia-app")
+    for words in (["install", "--port", str(PORT + 1)], ["restart"], ["stop"], ["uninstall"]):
+        said = run([f"{other}/.local/share/talia-app/talia", "service", *words], env={"HOME": other, "PATH": os.environ["PATH"]}, cwd=top)
+        check(f"{words[0]} from another home is refused", said.returncode == 1 and "belongs to another home" in said.stderr and pid() == before, said)
+    check("nothing was written there", not os.path.exists(f"{other}/Library"))
+    run(["launchctl", "disable", JOB])
+    said = talia("service", "restart")
+    check("a job that somebody disabled is restarted", said.returncode == 0 and pid() not in (0, before), said)
+    for seconds in (0.05, 0.2, 0.6):
+        asker = subprocess.Popen([app, "service", "restart"], env={"HOME": home, "PATH": os.environ["PATH"]}, cwd=top,
+                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(seconds)
+        asker.send_signal(signal.SIGINT)
+        asker.wait()
+        said = talia("service", "stop")
+        check(f"stop after a restart that was left after {seconds} s", said.returncode == 0 and job() is None, said)
+        time.sleep(5)
+        check("it does not come back", job() is None)
+        said = talia("service", "restart")
+        check("and starts when it is asked", said.returncode == 0 and pid() != 0, said)
+
     check("no secret in the file", SECRET not in text(plist))
     logged = text(f"{data}/userdata/logs/service.log")
     check("no way in and no secret in what it prints", not re.search("token|/pair#", logged, re.I) and SECRET not in logged, logged)

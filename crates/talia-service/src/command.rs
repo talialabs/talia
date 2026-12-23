@@ -5,6 +5,7 @@
 use std::io::Write as _;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use crate::manager::Manager;
 use crate::{APP, Answer, Around, Refused, Service, server, shown};
@@ -154,6 +155,11 @@ pub(crate) fn put(around: &Around) -> Result<String, Refused> {
     Ok(said)
 }
 
+/// How often it is looked whether anything still runs from a version once the
+/// service has ended, and how many times.
+const LOOK: Duration = Duration::from_millis(500);
+const LOOKS: u32 = 20;
+
 /// What a version consists of: what `scripts/package.sh` packs, and the second
 /// web app that docs/running.md says how to add.
 const PARTS: [&str; 4] = ["talia", "VERSION", "web", "web-redesign"];
@@ -205,22 +211,28 @@ fn is_link(path: &Path) -> bool {
     std::fs::symlink_metadata(path).is_ok_and(|about| about.is_symlink())
 }
 
-fn find(around: &Around) -> Found {
-    let command = around.home.join(BIN).join(NAME);
-    let app = around.home.join(APP);
+/// Whether `app` is the link to one of the versions, or a version itself.
+fn is_app(around: &Around, app: &Path) -> bool {
     let apps = around.home.join(APPS);
     // A link that leads elsewhere is somebody else's.
     let of_apps = || {
         let to = app.canonicalize().ok()?;
         Some(to.starts_with(apps.canonicalize().ok()?))
     };
-    let is_app = match is_link(&app) {
+    match is_link(app) {
         true => of_apps().unwrap_or_else(|| {
-            let to = std::fs::read_link(&app).unwrap_or_default();
-            app.parent().unwrap_or(&app).join(to).starts_with(&apps)
+            let to = std::fs::read_link(app).unwrap_or_default();
+            app.parent().unwrap_or(app).join(to).starts_with(&apps)
         }),
-        false => is_version(&app),
-    };
+        false => is_version(app),
+    }
+}
+
+fn find(around: &Around) -> Found {
+    let command = around.home.join(BIN).join(NAME);
+    let app = around.home.join(APP);
+    let apps = around.home.join(APPS);
+    let is_app = is_app(around, &app);
     let mut found = Found {
         command: is_ours(around, &command).then_some(command),
         app: is_app.then(|| app.clone()),
@@ -344,18 +356,34 @@ fn lock(around: &Around) -> Result<Option<std::fs::File>, Refused> {
     Ok(Some(lock))
 }
 
+/// Looks at each once more: to stop the service can have taken minutes.
 fn remove(around: &Around, found: &Found) -> Result<(), Refused> {
+    let changed = |path: &Path| {
+        Refused(format!(
+            "{} has changed meanwhile, so it stays. Look at it, then run this again.",
+            path.display()
+        ))
+    };
     for folder in &found.versions {
+        if !is_version(folder) {
+            return Err(changed(folder));
+        }
         remove_version(around, folder)?;
     }
     // Last, so that all of it is found again when something above fails.
     if let Some(app) = &found.app {
+        if !is_app(around, app) {
+            return Err(changed(app));
+        }
         match is_link(app) {
             true => std::fs::remove_file(app).map_err(|error| could_not(app, &error))?,
             false => remove_version(around, app)?,
         }
     }
     if let Some(file) = &found.command {
+        if !is_ours(around, file) {
+            return Err(changed(file));
+        }
         std::fs::remove_file(file).map_err(|error| could_not(file, &error))?;
     }
     let apps = around.home.join(APPS);
@@ -378,7 +406,12 @@ fn remove_version(around: &Around, folder: &Path) -> Result<(), Refused> {
             return std::fs::remove_dir_all(folder);
         }
         std::fs::create_dir_all(&apps)?;
-        let half = apps.join(format!(".{name}.installing"));
+        let free = |half: &PathBuf| std::fs::symlink_metadata(half).is_err();
+        let mut halves = (1..).map(|number| match number {
+            1 => apps.join(format!(".{name}.installing")),
+            _ => apps.join(format!(".{name}-{number}.installing")),
+        });
+        let half = halves.find(free).unwrap_or_default();
         std::fs::rename(folder, &half)?;
         std::fs::remove_dir_all(half)
     };
@@ -417,6 +450,15 @@ pub(crate) async fn uninstall(around: &Around, yes: bool) -> Result<String, Refu
         Some(service) => service.installed()?,
         None => None,
     };
+    if options.is_none()
+        && let Some(service) = &service
+        && service.manager.is_without_file().await
+    {
+        return Err(Refused(format!(
+            "talia runs as a service whose file is gone. Run `{}` first, then this again.",
+            around.command("service uninstall")
+        )));
+    }
     let found = find(around);
     let nothing = found.command.is_none() && found.app.is_none() && found.versions.is_empty();
     if options.is_none() && nothing {
@@ -514,14 +556,23 @@ pub(crate) async fn uninstall(around: &Around, yes: bool) -> Result<String, Refu
     if let (Some(service), Some(options)) = (&service, &options) {
         service.take_out(options).await?;
     }
-    if let Some(user) = users_of(around, &folders).first() {
-        let gone = match options {
-            Some(_) => "The service is removed. ",
-            None => "",
-        };
-        return Err(Refused(format!("{gone}{}", in_use(user))));
+    let rest = |why: Refused| match options {
+        Some(_) => Refused(format!(
+            "The service is removed, and your data stays in {}. The rest is not removed yet: {why}",
+            data.display()
+        )),
+        None => why,
+    };
+    // Helpers of agents that ended with the service can need a moment.
+    let mut looks = 0;
+    while let Some(user) = users_of(around, &folders).first() {
+        looks += 1;
+        if looks > LOOKS {
+            return Err(rest(in_use(user)));
+        }
+        around.clock.sleep(LOOK).await;
     }
-    remove(around, &found)?;
+    remove(around, &found).map_err(rest)?;
     let command = around.home.join(BIN).join(NAME);
     let left = match is_link(&command) && !command.exists() {
         true => format!(

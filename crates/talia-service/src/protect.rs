@@ -125,7 +125,7 @@ fn plan(root: &Path, uid: u32, user_units: &Path, remote: &[String]) -> Plan {
     }
 }
 
-fn quoted(path: impl AsRef<Path>) -> String {
+pub(crate) fn quoted(path: impl AsRef<Path>) -> String {
     let path = path.as_ref().display().to_string();
     format!("'{}'", path.replace('\'', "'\\''"))
 }
@@ -262,11 +262,30 @@ fn wants_scopes(root: &Path, pid: u32) -> bool {
     })
 }
 
-/// Whether it does so: systemd can have refused it, and then `talia-agent-scope`
-/// does not leave this file.
-fn has_scopes(root: &Path, options: &Install, pid: u32) -> bool {
-    let on = options.base_dir.join("userdata/agent-scopes/on");
-    wants_scopes(root, pid) && read(&on) == pid.to_string()
+/// What of talia's programs is in groups of its own.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Scoped {
+    Nothing,
+    /// The agents, but not the terminals and the browser of the preview.
+    Agents,
+    All,
+}
+
+/// Whether it does so: systemd can have refused it. `talia-agent-scope` leaves
+/// a file with the process id and its start when it works.
+fn scoped(root: &Path, options: &Install, pid: u32) -> Scoped {
+    let on = read(&options.base_dir.join("userdata/agent-scopes/on"));
+    let stat = read(&root.join(format!("proc/{pid}/stat")));
+    // The name before the bracket can hold anything.
+    let start = stat.rsplit_once(')').map_or("", |(_, rest)| rest);
+    let start = start.split_whitespace().nth(19).unwrap_or_default();
+    let words: Vec<&str> = on.split_whitespace().collect();
+    let is_its = words.len() > 1 && words[0] == pid.to_string() && words[1] == start;
+    match &words[..] {
+        _ if !wants_scopes(root, pid) || !is_its => Scoped::Nothing,
+        [_, _] => Scoped::All,
+        _ => Scoped::Agents,
+    }
 }
 
 impl Service<'_> {
@@ -327,6 +346,7 @@ impl Service<'_> {
             ));
         }
         if protect.undo {
+            self.refuse_other_home()?;
             return self.unprotect(protect, systemd).await;
         }
         let root = &self.around.root;
@@ -338,7 +358,16 @@ impl Service<'_> {
                 self.command("service restart")
             )));
         };
-        if wants_scopes(root, pid) && !has_scopes(root, &options, pid) {
+        let scoped = scoped(root, &options, pid);
+        if scoped == Scoped::Agents {
+            return Err(Refused(
+                "This version of talia starts its agents in groups of their own, but not yet its \
+                 terminals and the browser of the preview. What protects the server would protect \
+                 them as well, so there is no protection yet. Nothing was changed."
+                    .to_owned(),
+            ));
+        }
+        if wants_scopes(root, pid) && scoped == Scoped::Nothing {
             return Err(Refused(format!(
                 "talia could not start its agents in groups of their own, so what protects the \
                  server would protect them as well. {} says why, at \"Agent scopes are off\". \
@@ -424,9 +453,12 @@ impl Service<'_> {
         let all = REMOTE_ACCESS.map(str::to_owned);
         let mut plan = plan(&self.around.root, self.around.uid, folder(&unit), &all);
         // What had no score of ours is not touched.
+        // The manager always is: an undo that ended half way can have removed its
+        // file, and once the defaults are gone what it starts has its score.
+        let manager = format!("user@{}.service", self.around.uid);
         let there = |unit: &String| {
             let folder = plan.units.join(format!("{unit}.d"));
-            folder.join(DROP_IN).exists()
+            *unit == manager || folder.join(DROP_IN).exists()
         };
         plan.scored.retain(there);
         plan.system.retain(|one| one.path.exists());
@@ -464,7 +496,7 @@ impl Service<'_> {
         }
         remove(&plan.user)?;
         systemd.reload().await?;
-        if !plan.system.is_empty() {
+        if !plan.system.is_empty() || has_defaults {
             as_root(self.around, &script(&plan, true)).await?;
         }
         // Last: a manager with a low score needs it.
@@ -496,14 +528,15 @@ impl Service<'_> {
             return String::new();
         };
         let root = &self.around.root;
-        if !has_scopes(root, options, running.pid) {
+        if scoped(root, options, running.pid) != Scoped::All {
             if !self.is_protected() {
                 return String::new();
             }
             return format!(
                 "`service protect` keeps memory for the agents as well as for the server, and the \
-                 kernel can end the server as soon as them, because they are not in groups of their \
-                 own: {SCOPES} is not in {}, or systemd did not let it. Repair that, or `{}`; then \
+                 kernel can end the server as soon as them, because they are not all in groups of \
+                 their own: {SCOPES} is not in {}, systemd did not let it, or this version does \
+                 not do it for all. Repair that, or `{}`; then \
                  `{}`.\n",
                 options.base_dir.join(ENVIRONMENT_FILE).display(),
                 self.command("service protect --undo"),

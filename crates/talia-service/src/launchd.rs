@@ -18,19 +18,37 @@ use crate::{Around, Install, Refused};
 const LOOK: Duration = Duration::from_millis(200);
 const LOOKS: u32 = 600;
 
+/// How long an error of `bootout` stands before it is believed.
+const DOUBT: u32 = 25;
+
 /// Takes the job out and in again, because launchd reads its file only then.
 /// The part in brackets has left everything that ends with the server, which can
-/// have asked for this: it goes on when that is gone.
+/// have asked for this: it goes on when that is gone, and when somebody has left
+/// it with Ctrl+C. So it starts talia only while the note says that this is
+/// still wanted: a stop removes it, and a newer restart writes its own.
+/// Enabled first, because launchd does not take a disabled job and says 5 for
+/// that, as it does for one that is not quite gone. So 5 is tried again.
 const RESTART: &str = r#"(
+  domain=$1 job=$1/$2 plist=$3 note=$4 id=$5
+  there() { launchctl print "$job" >/dev/null 2>&1; }
+  wanted() { [ -f "$plist" ] && [ "$(cat "$note" 2>/dev/null)" = "$id" ]; }
+  launchctl enable "$job"
   looks=0
-  if launchctl print "$1/$2" >/dev/null 2>&1; then
-    launchctl bootout "$1/$2"
-    while launchctl print "$1/$2" >/dev/null 2>&1 && [ $looks -lt 600 ]; do
+  if there; then
+    launchctl bootout "$job"
+    while there && [ $looks -lt 600 ]; do
       sleep 0.2
       looks=$((looks + 1))
     done
   fi
-  launchctl bootstrap "$1" "$3" && echo started
+  tries=0
+  while wanted; do
+    if said=$(launchctl bootstrap "$domain" "$plist" 2>&1); then echo started; exit; fi
+    tries=$((tries + 1))
+    if [ $tries -ge 50 ]; then echo "$said"; exit; fi
+    sleep 0.2
+  done
+  echo "called off"
 ) </dev/null 2>&1 &
 "#;
 
@@ -194,8 +212,32 @@ impl<'a> Launchd<'a> {
         is_below(&said, process, server)
     }
 
-    pub async fn enable(&self) -> Result<(), Refused> {
-        self.tell(&["enable", &self.target]).await
+    /// The program of the job when its file is not [`Self::unit`]. The job is the
+    /// user's, and the file is looked for in `HOME`: a talia that is tried with a
+    /// home of its own would take the real one out.
+    pub async fn of_another_home(&self) -> Option<PathBuf> {
+        let said = self.print().await.ok()??;
+        let path = Path::new(field(&said, "path")?);
+        let real = |path: &Path| Some(path.parent()?.canonicalize().ok()?.join(path.file_name()?));
+        let own = self.unit();
+        if path == own || real(path).is_some_and(|it| Some(it) == real(&own)) {
+            return None;
+        }
+        Some(field(&said, "program").map_or_else(|| path.to_owned(), PathBuf::from))
+    }
+
+    /// Whether launchd still has the job while somebody has removed its file.
+    pub async fn is_without_file(&self) -> bool {
+        !self.unit().exists() && self.print().await.is_ok_and(|said| said.is_some())
+    }
+
+    /// The note of the restart that is wanted, beside the output of the server.
+    fn note(options: &Install) -> PathBuf {
+        unit::output_file(&options.base_dir).with_file_name("service.restart")
+    }
+
+    fn options(&self) -> Option<Install> {
+        unit::read(&std::fs::read_to_string(self.unit()).ok()?)
     }
 
     async fn tell(&self, arguments: &[&str]) -> Result<(), Refused> {
@@ -212,18 +254,17 @@ impl<'a> Launchd<'a> {
 
     pub async fn restart(&self) -> Result<(), Refused> {
         let plist = self.unit();
-        if let Some(options) = std::fs::read_to_string(&plist)
-            .ok()
-            .and_then(|text| unit::read(&text))
-        {
-            // launchd makes the file, but not its folder, and only adds to it.
-            let output = unit::output_file(&options.base_dir);
-            let made = output.parent().map_or(Ok(()), std::fs::create_dir_all);
-            made.and_then(|()| std::fs::write(&output, ""))
-                .map_err(|error| {
-                    Refused(format!("Could not write {}: {error}", output.display()))
-                })?;
-        }
+        let options = self
+            .options()
+            .ok_or_else(|| Refused(format!("Could not read {}.", plist.display())))?;
+        // launchd makes the file, but not its folder, and only adds to it.
+        let output = unit::output_file(&options.base_dir);
+        let note = Self::note(&options);
+        let id = format!("{} {}", std::process::id(), self.around.clock.now_millis());
+        let made = output.parent().map_or(Ok(()), std::fs::create_dir_all);
+        made.and_then(|()| std::fs::write(&output, ""))
+            .and_then(|()| std::fs::write(&note, &id))
+            .map_err(|error| Refused(format!("Could not write {}: {error}", output.display())))?;
         let mut command = match Path::new(PERL).exists() {
             true => {
                 let mut command = std::process::Command::new(PERL);
@@ -245,7 +286,8 @@ impl<'a> Launchd<'a> {
         }
         command
             .args(["-c", RESTART, "sh", &self.domain, LABEL])
-            .arg(&plist)
+            .args([&plist, &note])
+            .arg(&id)
             .current_dir("/")
             .stdin(Stdio::null());
         // Ends when the part in brackets has ended.
@@ -263,6 +305,13 @@ impl<'a> Launchd<'a> {
         if said.trim_end().ends_with("started") {
             return Ok(());
         }
+        if said.trim_end().ends_with("called off") {
+            return Err(Refused(
+                "Another command of `talia service` came in between, so this one did not start \
+                 talia. Look with `service status`."
+                    .to_owned(),
+            ));
+        }
         Err(Refused(format!(
             "launchd does not take {}: {}",
             plist.display(),
@@ -270,16 +319,30 @@ impl<'a> Launchd<'a> {
         )))
     }
 
+    /// It is gone when it is so twice: a restart that was left alone can have
+    /// been about to start it when its note went.
     pub async fn stop(&self) -> Result<(), Refused> {
-        if self.print().await?.is_none() {
-            return Ok(());
+        if let Some(options) = self.options() {
+            let _ = std::fs::remove_file(Self::note(&options));
         }
-        let told = self.tell(&["bootout", &self.target]).await;
-        for _ in 0..LOOKS {
+        let (mut told, mut gone) = (Ok(()), 0);
+        for look in 0..LOOKS {
             if self.print().await?.is_none() {
-                return Ok(());
+                gone += 1;
+                if gone == 2 {
+                    return Ok(());
+                }
+            } else {
+                if look == 0 || gone > 0 {
+                    told = self.tell(&["bootout", &self.target]).await;
+                }
+                gone = 0;
+                // "Operation now in progress": the server takes its time.
+                let is_final = |why: &Refused| !why.0.contains("in progress");
+                if look > DOUBT && told.as_ref().is_err_and(is_final) {
+                    return told;
+                }
             }
-            told.as_ref().map_err(|why| Refused(why.0.clone()))?;
             self.around.clock.sleep(LOOK).await;
         }
         Err(Refused(

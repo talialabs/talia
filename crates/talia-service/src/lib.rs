@@ -262,6 +262,8 @@ struct Service<'a> {
     manager: Manager<'a>,
     /// Whether this process is part of the service, and ends with it.
     inside: bool,
+    /// The program of a job that launchd has from a file elsewhere.
+    elsewhere: Option<PathBuf>,
 }
 
 /// `path` as somebody would type it.
@@ -304,10 +306,12 @@ fn indented(lines: &[String]) -> String {
 impl<'a> Service<'a> {
     async fn new(around: &'a Around, manager: Manager<'a>) -> Self {
         let inside = around.inside || manager.has_below(std::process::id()).await;
+        let elsewhere = manager.of_another_home().await;
         Self {
             around,
             manager,
             inside,
+            elsewhere,
         }
     }
 }
@@ -348,6 +352,9 @@ impl Service<'_> {
     /// user's, whatever `HOME` says: a talia that is tried with a home of its own
     /// sees the real service.
     fn of_another_home(&self) -> Option<PathBuf> {
+        if self.elsewhere.is_some() {
+            return self.elsewhere.clone();
+        }
         let text = std::fs::read_to_string(self.manager.unit()).ok()?;
         unit::read(&text)?;
         let program = unit::program(&text)?;
@@ -360,18 +367,27 @@ impl Service<'_> {
         (!is_same).then_some(program)
     }
 
+    fn refuse_other_home(&self) -> Result<(), Refused> {
+        let Some(program) = self.of_another_home() else {
+            return Ok(());
+        };
+        let home = program.ancestors().nth(4).unwrap_or(&program);
+        Err(Refused(format!(
+            "The talia service of this user belongs to another home: it runs {}, and HOME is {}. \
+             Nothing was changed. If that home was moved or is gone, this removes the service: \
+             `HOME={} {} service uninstall`",
+            program.display(),
+            self.around.home.display(),
+            protect::quoted(home),
+            protect::quoted(self.program()),
+        )))
+    }
+
     /// The installed unit. An error for one that `install` did not write, and for
     /// one of another home.
     fn installed(&self) -> Result<Option<Install>, Refused> {
+        self.refuse_other_home()?;
         let path = self.manager.unit();
-        if let Some(program) = self.of_another_home() {
-            return Err(Refused(format!(
-                "The talia service of this user belongs to another home: it runs {}, and HOME is \
-                 {}. Nothing was changed.",
-                program.display(),
-                self.around.home.display()
-            )));
-        }
         match std::fs::read_to_string(&path) {
             Ok(text) => unit::read(&text).map(Some).ok_or_else(|| {
                 Refused(format!(
@@ -927,7 +943,17 @@ impl Service<'_> {
     }
 
     async fn stop(&self) -> Result<String, Refused> {
-        self.installed()?.ok_or_else(|| self.not_installed())?;
+        if self.installed()?.is_none() {
+            if self.manager.is_without_file().await {
+                self.manager.stop().await?;
+                return Ok(
+                    "talia is stopped. The file of its service was gone, so it does not \
+                           start again by itself.\n"
+                        .to_owned(),
+                );
+            }
+            return Err(self.not_installed());
+        }
         let was = self.manager.state().await?.is_up();
         if was {
             (self.around.progress)("Stopping talia ...");
@@ -974,6 +1000,14 @@ impl Service<'_> {
             ));
         }
         let Some(options) = self.installed()? else {
+            if self.manager.is_without_file().await {
+                self.manager.stop().await?;
+                return Ok(
+                    "The service is gone: talia is stopped and does not start by itself \
+                           any more. Its file was gone before. Your data stays where it is.\n"
+                        .to_owned(),
+                );
+            }
             return Ok("talia is not installed as a service. Nothing was changed.\n".to_owned());
         };
         self.take_out(&options).await?;

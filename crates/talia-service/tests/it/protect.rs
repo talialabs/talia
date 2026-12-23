@@ -32,7 +32,10 @@ async fn machine(scopes: bool) -> Machine {
     let mut environ = b"A=b\0".to_vec();
     if scopes {
         environ.extend(b"TALIA_AGENT_SCOPES=1\0");
-        put(&on(&machine), own.to_string().as_bytes());
+        put(&on(&machine), format!("{own} 500").as_bytes());
+        let zeros = "0 ".repeat(18);
+        let stat = format!("{own} (a) b) S {zeros}500 0\n");
+        put(&root.join(format!("proc/{own}/stat")), stat.as_bytes());
     }
     put(&root.join(format!("proc/{own}/environ")), &environ);
     put(&root.join(format!("proc/{own}/oom_score_adj")), b"100\n");
@@ -158,6 +161,21 @@ async fn it_writes_the_files_and_removes_them() {
     assert_eq!(std::fs::read_dir(units(&machine)).unwrap().count(), 0);
 }
 
+/// An undo that ended when root had removed the manager's file, and nothing else.
+#[tokio::test]
+async fn an_undo_that_ended_half_way_is_ended_by_the_next() {
+    let machine = machine(true).await;
+    machine.run(YES).await.unwrap();
+    let all = units(&machine);
+    std::fs::remove_dir_all(all.join("user@1000.service.d")).unwrap();
+    std::fs::remove_dir_all(all.join("user-1000.slice.d")).unwrap();
+    let score = machine.around.root.join("proc/7/oom_score_adj");
+    std::fs::write(&score, "x").unwrap();
+    machine.run(UNDO).await.unwrap();
+    assert_eq!(std::fs::read_to_string(score).unwrap(), "-900\n");
+    assert_eq!(names(&drop_ins(&all)), Vec::<String>::new());
+}
+
 #[tokio::test]
 async fn it_changes_nothing_that_was_not_agreed_to() {
     let mut machine = machine(true).await;
@@ -210,9 +228,16 @@ async fn it_does_not_protect_agents() {
 
     // Asked for, but the one that could do it was an earlier server.
     let machine = self::machine(true).await;
-    put(&on(&machine), b"1");
+    let own = std::process::id();
+    for earlier in ["1 500".to_owned(), format!("{own} 400"), format!("{own}")] {
+        put(&on(&machine), earlier.as_bytes());
+        let refused = machine.run(YES).await.unwrap_err().to_string();
+        assert!(refused.contains("could not start its agents"), "{refused}");
+    }
+    // The terminals of the server are not.
+    put(&on(&machine), format!("{own} 500 part").as_bytes());
     let refused = machine.run(YES).await.unwrap_err().to_string();
-    assert!(refused.contains("could not start its agents"), "{refused}");
+    assert!(refused.contains("but not yet its terminals"), "{refused}");
     assert_eq!(drop_ins(&units(&machine)), []);
 
     let mac = Machine::mac();

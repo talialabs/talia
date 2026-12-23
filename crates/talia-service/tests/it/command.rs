@@ -263,7 +263,8 @@ async fn a_version_that_is_used_stays() {
     std::fs::write(own.join("cgroup"), group).unwrap();
     let refused = machine.run(REMOVE).await.unwrap_err().to_string();
     assert!(
-        refused.starts_with("The service is removed. Process 78 uses"),
+        refused.starts_with("The service is removed, and your data stays in")
+            && refused.contains("not removed yet: Process 78 uses"),
         "{refused}"
     );
     assert!(machine.unit().is_none() && apps.join("2222222/talia").exists());
@@ -301,6 +302,59 @@ async fn only_what_was_shown_goes() {
     assert!(machine.unit().is_some() && version.join("web/data").exists());
 }
 
+/// To stop talia can take minutes.
+#[tokio::test]
+async fn what_changes_while_the_service_stops_stays() {
+    for (what, change) in [
+        ("1111111", "mkdir 1/web; echo x > 1/web/statev2.sqlite"),
+        ("talia-app", "rm app; ln -s /somebody app"),
+        (".local/bin/talia", "echo '#!/bin/sh' > command"),
+    ] {
+        let machine = machine();
+        machine.run(machine.install()).await.unwrap();
+        machine.run(Command::AddCommand).await.unwrap();
+        let share = machine.home().join(".local/share");
+        let change = change
+            .replace(
+                "1/web",
+                &format!("{}/talia-apps/1111111/web", share.display()),
+            )
+            .replace(" app", &format!(" {}/talia-app", share.display()))
+            .replace("> command", &format!("> {}", command(&machine).display()));
+        machine.set("at-stop", &change);
+        let refused = machine.run(REMOVE).await.unwrap_err().to_string();
+        assert!(refused.starts_with("The service is removed"), "{refused}");
+        assert!(
+            refused.contains(&format!("{what} has changed")),
+            "{refused}"
+        );
+        match what {
+            "1111111" => {
+                assert!(share.join("talia-apps/1111111/web/statev2.sqlite").exists());
+                assert!(share.join("talia-app").exists() && command(&machine).exists());
+            }
+            "talia-app" => {
+                let to = std::fs::read_link(share.join("talia-app")).unwrap();
+                assert_eq!(to, Path::new("/somebody"));
+            }
+            _ => assert!(command(&machine).exists()),
+        }
+    }
+}
+
+#[tokio::test]
+async fn the_rest_of_an_earlier_removal_is_not_in_the_way() {
+    let machine = machine();
+    let apps = machine.home().join(".local/share/talia-apps");
+    std::fs::create_dir(apps.join(".1111111.installing")).unwrap();
+    std::fs::write(apps.join(".1111111.installing/notes"), "x").unwrap();
+    machine.run(REMOVE).await.unwrap();
+    let left = std::fs::read_dir(&apps).unwrap();
+    let mut left: Vec<_> = left.map(|entry| entry.unwrap().file_name()).collect();
+    left.sort();
+    assert_eq!(left, [".1111111.installing", ".lock"]);
+}
+
 #[tokio::test]
 async fn an_older_installation_goes_too() {
     let machine = Machine::new();
@@ -336,10 +390,29 @@ async fn the_service_of_another_home_stays() {
         Command::Restart,
         Command::Uninstall,
         machine.install(),
+        Command::Protect(Protect {
+            undo: true,
+            yes: true,
+        }),
     ] {
         let refused = machine.run(command).await.unwrap_err().to_string();
         assert!(refused.contains("belongs to another home"), "{refused}");
+        let way_out = "`HOME='/somebody' '";
+        assert!(refused.contains(way_out), "{refused}");
     }
+    // What runs here is said all the same.
+    let json = Command::Overview {
+        base_dir: machine.base_dir(),
+        json: true,
+    };
+    let said = machine.run(json).await.unwrap();
+    assert!(said.contains("\"installed\": false"), "{said}");
+    let words = Command::Overview {
+        base_dir: machine.base_dir(),
+        json: false,
+    };
+    let said = machine.run(words).await.unwrap();
+    assert!(said.contains("belongs to another home"), "{said}");
     told();
     std::fs::remove_file(machine.base_dir().join("userdata/server-runtime.json")).unwrap();
     machine.run(REMOVE).await.unwrap();

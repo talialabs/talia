@@ -145,7 +145,10 @@ impl AgentScopes {
     /// How to start the program: in a scope, or just as it was asked.
     pub async fn wrap(&self, launch: Launch<'_>) -> Launched {
         let scoped = match self.scopes() {
-            Some(scopes) => scopes.wrap(&launch).await,
+            Some(scopes) => match scopes.wrap(&launch).await {
+                Some(scoped) => Some(scoped),
+                None => scopes.raised(&launch),
+            },
             None => None,
         };
         scoped.unwrap_or_else(|| Launched {
@@ -383,6 +386,20 @@ impl Scopes {
             );
         }
         *set = Some(memory);
+    }
+
+    /// When systemd made no scope, which is likely while memory is short, and
+    /// the agent would have the score of a server that `service protect` spares.
+    fn raised(&self, launch: &Launch<'_>) -> Option<Launched> {
+        if owner::score(&self.host.proc, self.host.pid)? >= 0 {
+            return None;
+        }
+        let found = systemd::find(launch.command, launch.env)?;
+        Some(Launched {
+            command: command::SHELL.to_owned(),
+            args: command::raised(&systemd::anchored(&found)?, launch.args),
+            unit: None,
+        })
     }
 
     async fn wrap(self: &Arc<Self>, launch: &Launch<'_>) -> Option<Launched> {

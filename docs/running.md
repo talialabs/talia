@@ -132,12 +132,11 @@ also one that you started by hand, with `--json` for scripts.
 **Only `talia`:** `~/.local/share/talia-app/talia install` makes the command `talia` in `~/.local/bin`, and says
 what to type when that folder is not on your `PATH`. After that `talia service status` is enough.
 
-**When agents fill the machine's memory** (Linux), `service protect` keeps talia's server running: the kernel
-takes memory from the agents first and ends them before it. It needs the agents in groups of their own: put
-`TALIA_AGENT_SCOPES=1` into `~/.talia/service.env` and `service restart` before it; the command says so too. It
-shows every file it writes, asks, and uses `sudo` for those of the machine; it also offers to protect SSH and
-Tailscale (what you start over SSH is not protected). `service protect --undo` removes them, `service status`
-says whether it works.
+**When agents fill the machine's memory** (Linux), `service protect` is to keep talia's server running: the
+kernel takes memory from the agents first and ends them before it. It refuses in this version, because the
+terminals are still in one group with the server and would be protected with it. It will need
+`TALIA_AGENT_SCOPES=1` in `~/.talia/service.env`, shows every file it writes, asks, and uses `sudo` for those of
+the machine; `service protect --undo` removes them, `service status` says whether it works.
 
 **To remove talia:** `~/.local/share/talia-app/talia uninstall` stops and removes the service, the command and
 every installed version, after it has shown them and asked. Your data in `~/.talia` stays, and so does a folder

@@ -24,20 +24,28 @@ struct Record {
     pid_namespace: String,
 }
 
-/// In the folder of the records, with the process id of the last server whose
-/// agents were in scopes.
+/// In the folder of the records: the process id and the start of the last server
+/// whose agents were in scopes, and [`PART`] when not all of it was.
 const ON: &str = "on";
+/// `talia service protect` refuses then: what starts without a scope has the
+/// score of the server. To be taken out once the terminals and the browser of
+/// the preview start through [`crate::AgentScopes::wrap`].
+const PART: &str = " part";
 /// What upstream's server has without `service protect`.
 const USUAL_SCORE: i32 = 100;
+
+pub(crate) fn score(proc: &Path, pid: u32) -> Option<i32> {
+    let file = proc.join(pid.to_string()).join("oom_score_adj");
+    std::fs::read_to_string(file).ok()?.trim().parse().ok()
+}
 
 /// A server that `service protect` protects hands its score to what it starts.
 /// Without scopes the kernel would then spare the agents too.
 pub(crate) fn take_usual_score(proc: &Path, pid: u32) {
-    let file = proc.join(pid.to_string()).join("oom_score_adj");
-    let score = std::fs::read_to_string(&file).unwrap_or_default();
-    if score.trim().parse::<i32>().is_ok_and(|score| score < 0) {
+    if score(proc, pid).is_some_and(|score| score < 0) {
         tracing::warn!("This server is not spared when memory runs out: its agents would be too");
-        if let Err(error) = std::fs::write(&file, USUAL_SCORE.to_string()) {
+        let file = proc.join(pid.to_string()).join("oom_score_adj");
+        if let Err(error) = std::fs::write(file, USUAL_SCORE.to_string()) {
             tracing::warn!(%error, "could not change the server's OOM score");
         }
     }
@@ -116,7 +124,9 @@ impl Owners {
     /// Says that the agents of this server are in groups of their own, for
     /// `talia service protect`, which must not protect them with the server.
     pub fn say_on(&self) -> io::Result<()> {
-        std::fs::write(self.folder.join(ON), self.pid.to_string())
+        let me = self.me()?;
+        let text = format!("{} {}{PART}", me.pid, me.start_time);
+        std::fs::write(self.folder.join(ON), text)
     }
 
     /// The servers that had the state directory before and are gone, or why one

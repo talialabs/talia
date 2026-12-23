@@ -29,7 +29,8 @@ user, with systemd or, on a Mac, with launchd. Upstream: `cli/service.ts`, `clou
   or repository anywhere below: a new part has to be added to `PARTS`. The script only with exactly talia's
   text. Under the lock of `scripts/install` it looks again at all that was shown and at who uses a version, its
   program or its web app; then the service goes, and the versions, each first renamed to what `scripts/install`
-  calls half a version. The link and the command are last, so an uninstall that failed can be repeated.
+  calls half a version. Each is looked at once more just before, because a stop can take minutes. The link and
+  the command are last, so an uninstall that failed can be repeated.
 - `update.rs`: `talia service update <package>`. It runs `scripts/install`, which is compiled into the
   program (it needs python3), restarts, and waits up to half an hour for the record. When the new version
   fails, the service is stopped, `scripts/install` points the link at the version that ran before, and that
@@ -102,7 +103,14 @@ What launchd answers was measured on GitHub's Mac (macOS 15, Intel), because its
   The record of the owner tells them apart. launchd has no word for "do not try again", so both are tried for
   ever, as upstream's; `status` says why.
 - `bootstrap` of a job that is there, and of one that was disabled, both answer 5 "Input/output error".
-  So a job is enabled first.
+  So every restart enables the job first and tries again for ten seconds: once the old one is out, nothing
+  else would bring talia back before the next sign-in.
+- A restart that was left with Ctrl+C goes on by itself. Its id is in `logs/service.restart`, and it starts
+  talia only while the id is there: `stop` and `uninstall` remove it, a newer restart writes its own.
+- The job is the user's, but its file is looked for below `HOME`. `print` says where the file of the job is
+  (`path`), and a job of another home is refused by every command, as on Linux. A job whose file is gone is
+  removed by `stop` and `service uninstall`.
+- `bootout` can answer 36 "Operation now in progress" (from the review, not measured): `stop` goes on looking.
 - `XPC_SERVICE_NAME` reaches only the job's first process, so whether a command runs inside talia is seen by
   its parents (`ps`).
 - No `EnvironmentFile`: `service_env.rs` in `talia-server` reads `service.env` as systemd does (its test has
@@ -132,9 +140,11 @@ What launchd answers was measured on GitHub's Mac (macOS 15, Intel), because its
   has `TALIA_AGENT_SCOPES=1`: they would take the server's score (-900) and be kept in memory with it. The variable
   is looked for in the environment of the server that runs. For the same reason `MemoryLow` and the weights are
   in the drop-in, where upstream has them in the unit. If the scopes are on by default one day, `wants_scopes`
-  has to know that. Also refused when systemd did not let the server make them: `talia-agent-scope` leaves
-  `agent-scopes/on` with its process id only when they work. When they stop working after `protect`, the next
-  server gives itself the usual score, so that its agents are not spared. `git` still has the server's score,
+  has to know that. Also refused when systemd did not let the server make them,
+  **and in this version always**, because its terminals and the preview's browser are in the server's group: what
+  somebody builds in a terminal would be spared before anything else on the machine. `talia-agent-scope` says
+  all that in `agent-scopes/on`. When scopes stop working after `protect`, the next server gives itself the usual
+  score, so that its agents are not spared. `git` still has the server's score,
   which upstream raises.
 - `service protect` gives ssh memory but no score. sshd sets -1000 for itself and starts every session with the
   score that it was given: upstream's -900 would spare whatever somebody builds over SSH. The root script has a
@@ -143,7 +153,8 @@ What launchd answers was measured on GitHub's Mac (macOS 15, Intel), because its
 - `uninstall` refuses while a talia started by hand has the data or a version, or while `protect` is set up.
   Upstream removes everything under both.
 - systemd's manager is the user's, whatever `HOME` is. A unit whose program is in another home is another
-  installation's: every command refuses it, and `talia uninstall` says so and leaves it.
+  installation's: every command refuses it and names the way to remove it when the home was moved, `status` says
+  what runs here all the same, and `talia uninstall` leaves it.
 
 ## Missing
 
@@ -153,6 +164,8 @@ In the order in which a person would miss it:
    version: talia has no releases yet, so `service update` wants the folder of a package.
 2. On a Mac: agents that left talia's process group outlive a restart (`macos.md`), and nobody has seen it
    come back after a sign-out and sign-in, which GitHub's machine cannot do.
+   On both systems: when the terminal goes in the seconds in which a failed update is taken back, talia can
+   stay down until the next start of the machine or sign-in; `service restart` starts it.
 3. `talia update` with `--channel`, `--allow-downgrade` and `--github-token`: see 1. It says to use
    `service update`. The offer to install the command (`offerCliInstall`) is for upstream's `npx`.
 4. After an update that changes the unit itself, only `service install` writes the new one.
