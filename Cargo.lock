@@ -3682,6 +3682,8 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
+ "sysinfo",
+ "talia-agent-scope",
  "talia-app",
  "talia-claude",
  "talia-claude-cli",

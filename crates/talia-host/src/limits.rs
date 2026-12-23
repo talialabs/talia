@@ -68,12 +68,9 @@ pub(crate) fn cpu_limit(files: &dyn Files, cgroup: Option<&str>) -> Limit {
         let (quota, period) = text.trim().split_once(' ')?;
         Some(quota.parse::<u64>().ok()? as f64 / period.parse::<u64>().ok()? as f64)
     });
-    let usage = cgroup.filter(|_| quota.is_some()).and_then(|cgroup| {
-        field(
-            &files.read(&format!("{cgroup}/cpu.stat")),
-            "usage_usec ",
-        )
-    });
+    let usage = cgroup
+        .filter(|_| quota.is_some())
+        .and_then(|cgroup| field(&files.read(&format!("{cgroup}/cpu.stat")), "usage_usec "));
     Limit { quota, usage }
 }
 
@@ -170,13 +167,12 @@ pub(crate) fn cpu(files: &dyn Files) -> Option<Cpu> {
 /// The share of the processors that was busy between two readings `elapsed_ms`
 /// apart, and how many the server has: under a quota, shares of the quota.
 pub(crate) fn utilization(before: &Cpu, after: &Cpu, elapsed_ms: i64) -> (Option<f64>, usize) {
-    let host = (before.count == after.count
-        && after.total > before.total
-        && after.idle >= before.idle)
-        .then(|| {
-            let idle = (after.idle - before.idle) as f64 / (after.total - before.total) as f64;
-            (1.0 - idle).clamp(0.0, 1.0)
-        });
+    let host =
+        (before.count == after.count && after.total > before.total && after.idle >= before.idle)
+            .then(|| {
+                let idle = (after.idle - before.idle) as f64 / (after.total - before.total) as f64;
+                (1.0 - idle).clamp(0.0, 1.0)
+            });
     let Some(quota) = after.own.quota else {
         return (host, after.count);
     };
@@ -212,8 +208,8 @@ pub(crate) fn memory(
     let Some(cgroup) = server(files, &root) else {
         return (total, available.min(total));
     };
-    let outside = agents
-        .is_some_and(|slice| !format!("{root}{slice}/").starts_with(&format!("{cgroup}/")));
+    let outside =
+        agents.is_some_and(|slice| !format!("{root}{slice}/").starts_with(&format!("{cgroup}/")));
     let number = |name: &str| {
         let text = files.read(&format!("{cgroup}/{name}"));
         text.trim().parse::<u64>().ok()
