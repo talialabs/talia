@@ -533,8 +533,24 @@ impl Main {
         }
     }
 
+    /// Asks what the branches of each new thread are that has not heard yet: what comes back from
+    /// the disk at a start does so before there is a connection to ask over.
+    pub(super) fn drafts_reconnected(&mut self) {
+        let unheard = |one: &&Draft| one.stage != Stage::Started && one.refs.is_none();
+        let drafts = self.threads.drafts.iter().filter(unheard);
+        let ids: Vec<String> = drafts.map(|one| one.row.id.clone()).collect();
+        for id in ids {
+            self.ask_refs(&id);
+        }
+    }
+
     fn ask_refs(&mut self, id: &str) {
         self.ask_repositories(id);
+        // Asked once there is a connection ([`Main::drafts_reconnected`]), as the web app's query
+        // waits for one: a call now would only be told that there is none.
+        if !matches!(self.view.connection, Connection::Connected { .. }) {
+            return;
+        }
         let Some(draft) = self.threads.find(id) else {
             return;
         };

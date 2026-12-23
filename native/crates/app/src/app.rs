@@ -1627,6 +1627,7 @@ impl Main {
             self.forget_runs();
         } else if !was {
             self.trackers_reconnected();
+            self.drafts_reconnected();
             self.pages_reconnected();
             self.device_settings_reconnected();
             self.handoff.connections += 1;

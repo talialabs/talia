@@ -3,6 +3,7 @@
 
 use serde_json::{Map, Value, json};
 use talia_native_client::Call;
+use talia_native_client::connection::State as Connection;
 use talia_native_client::starts::repositories::{self, Choice, Selection};
 use talia_native_client::threads::Mode;
 
@@ -26,7 +27,7 @@ impl Main {
         if let Some(draft) = self.threads.draft_mut(id) {
             draft.tracks = git;
         }
-        if !tracked {
+        if !tracked || !matches!(self.view.connection, Connection::Connected { .. }) {
             return;
         }
         let call = Call::read("workspace.listFolders", repositories::list(&project));
