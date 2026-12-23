@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
-use talia_app::{Registry, Want};
+use talia_app::{EnvironmentCapabilities, Registry, Want};
 use talia_cmd_message::{CmdMessage, Services};
 use talia_kernel::testing::id;
 use talia_kernel::{CommandTable, DispatchError, QueueControl, ThreadGuard, WorkspaceHolds};
@@ -195,6 +195,20 @@ fn the_command_is_registered() {
     app.add(&CmdMessage);
     let commands = app.slot::<CommandTable>();
     assert!(commands.get("message.dispatch").is_some());
+}
+
+#[test]
+fn the_feature_announces_what_it_takes_and_decides() {
+    let mut app = Registry::new();
+    app.add(&CmdMessage);
+    let announced = &app.slot::<EnvironmentCapabilities>().0;
+    for name in [
+        "freshContext",
+        "inlineMessageContext",
+        "serverResolvedCommandContext",
+    ] {
+        assert_eq!(announced.get(name), Some(&true.into()), "{name}");
+    }
 }
 
 /// A newer client says which run its message retries, and reads that back to

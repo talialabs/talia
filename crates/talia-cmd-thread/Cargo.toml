@@ -18,6 +18,7 @@ serde.workspace = true
 serde_json.workspace = true
 talia-app = { path = "../talia-app" }
 talia-contracts = { path = "../talia-contracts" }
+talia-fold = { path = "../talia-fold" }
 talia-kernel = { path = "../talia-kernel" }
 talia-model = { path = "../talia-model" }
 talia-projects = { path = "../talia-projects" }
@@ -30,6 +31,5 @@ tokio = { workspace = true, features = ["fs"] }
 talia-cmd-fork = { path = "../talia-cmd-fork" }
 talia-cmd-message = { path = "../talia-cmd-message" }
 talia-engine = { path = "../talia-engine" }
-talia-fold = { path = "../talia-fold" }
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }
 tokio = { workspace = true, features = ["macros", "rt"] }

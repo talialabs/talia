@@ -38,8 +38,9 @@ requests and pages that read and write; on Azure DevOps the reads, opening one a
 - Also here: `cloneRepository`, discovery, the pull request
   of a branch for thread status and settling, checking one out as a thread, link commands.
 - `sourceControl.publishRepository` (`publish.rs`: the repository is made at GitHub, GitLab,
-  Forgejo or Bitbucket, added as a remote and pushed to, HTTPS tried after a refused SSH key; for
-  Azure DevOps and Cursor Origin it says that this is not built), `publishHost`, `star` and `starred`
+  Forgejo, Bitbucket, Azure DevOps or Cursor Origin, added as a remote and pushed to, HTTPS tried
+  after a refused SSH key; for GitCafe and TanStack Source it says that this is not built),
+  `publishHost`, `star` and `starred`
   (`account.rs`). `pingdotgg/t3code` always counts as starred, so the app never asks talia's
   users to star upstream.
 - `dyn ForgeLogins` (`discovery/claim.rs`): which forge holds a login for a host that
@@ -367,6 +368,33 @@ approves, ticks a file and merges. All of it against a server of our own, never 
   the choice of server.
 - Discovery names a Bitbucket token after the account `/user` answers with
   (`probe_bitbucket.mjs`), so the publish dialog does not offer an email address as a workspace.
+- Publishing to Azure DevOps is `az repos create` as upstream runs it (`hosted/azure.rs`,
+  `publish_azure.mjs`), with the sign-in `az` holds; talia sees no token. The organization is that
+  of a full URL, else of the checkout's Azure remote (`origin` first), else the default of
+  `az devops configure`; the project is the part before the name, else the remote's or the default
+  one. `az` takes no visibility: the project decides who sees the repository, so "private" in a
+  public project would be public. Unlike upstream, which pushes there and says nothing: when "private"
+  is asked and the answer calls the project public, the repository is made, nothing is pushed and
+  the answer says so and how to add the remote. Whether a real `az` prints `project.visibility` is
+  not known; without it the push goes ahead. The remote's address is the one `az` answers with, not
+  checked. New project does not offer Azure (upstream's client). Also unlike upstream: `organization/project/name` and a URL that is not a
+  repository of Azure are refused (upstream reads the last two parts, drops the organization and
+  can put the password of such a URL into an argument); where `az` knows no organization or
+  project the answer says what to enter; a failure that is no clear refusal says that the
+  repository may be there. Which failures are clear is read off the words of the Azure DevOps
+  extension's source, never seen from a real `az`.
+- Publishing to Cursor Origin (`hosted/origin.rs`, `publish_origin.mjs`) needs the program
+  `origin` and its own sign-in (`origin auth login`), and nothing of the Cursor agent. The token
+  that `origin auth token` prints goes into the header of requests to `https://api.cursor.com`
+  and nowhere else; it is read once an operation (upstream keeps it five minutes). The repository
+  is made and then made private, asked up to three times; when that fails nothing is pushed and
+  the answer says that the team can see it. An answer whose `visibility` is not `private` is a
+  failed try (upstream does not look), and making it and making it private go on when the client
+  leaves (upstream stops). The remote's address is the one Origin answers with, not checked. An
+  owner or a name of `.` or `..` is refused, which upstream sends to another address of the API,
+  and an unclear answer says that the repository may be there. Discovery names the account by its namespace. Unlike
+  upstream the reader gets the words of a refusal that they can do something about, and a refused
+  push does not speak of SSH keys, which Origin does not have. Never run against Origin.
 - When the repository was made and the remote cannot be added, the answer says so and where, for
   every forge. Upstream says only that the operation could not be completed.
 - A read that reuses an `etag` under the app's sign-in is not asked again with the user's own
@@ -448,5 +476,5 @@ When the lookup of a branch's pull request fails, storage clean-up shows why in 
 
 ## Next on these forges, not begun
 
-- Publishing: Azure DevOps (`az repos create`, which needs a say on which organisation and
-  project it goes to) and Cursor Origin (`OriginSourceControlProvider.ts`).
+- Publishing: GitCafe (`GitCafeSourceControlProvider.ts`) and TanStack Source
+  (`TanStackSourceSourceControlProvider.ts`).
