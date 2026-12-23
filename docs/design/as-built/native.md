@@ -462,10 +462,14 @@ Tidying the list (row 52): `client/src/tidy.rs`, `app/src/app/tidy.rs`,
   so only a server of this machine takes it, any number one after the other. A
   file dropped on a row goes to that thread's message; elsewhere on the list it
   says why not.
-- Missing: the filter by machine,
-  ordering projects by hand (the web app has it only in its folder layout, which
-  is not built), the toast "Title kept", the setting "confirm unpin". Dragging
-  into an order is `drag.rs`.
+- Filter by machine, at the foot of the projects menu, where more than one
+  server is saved: a server that is filtered out has no threads or drafts in the
+  list, no search results and no projects in the menu. Its choice of projects is
+  dropped, "New thread" asks which project, and an empty list offers "Show all
+  environments". Kept in `list.json` ("hidden").
+- Missing: ordering projects by hand (the web app has it only in its folder
+  layout, which is not built), the toast "Title kept", the setting "confirm
+  unpin". Dragging into an order is `drag.rs`.
 
 The rest of the details card (audit row 65; `app/details_card.rs`, `details_card_view.rs`,
 `client/details_card.rs`):

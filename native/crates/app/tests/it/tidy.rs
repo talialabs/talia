@@ -594,6 +594,18 @@ fn a_machine_is_filtered_out_of_the_list_and_stays_out_over_a_restart() {
     assert!(!there(&runtime, "one"));
     press(&mut runtime, "project-list");
     // Unfolded, as something is filtered out. All of them, then none.
+    let drawn = runtime.elements();
+    let keys: Vec<String> = { drawn.iter() }
+        .filter_map(|one| one.key.clone())
+        .filter(|key| key.contains("machine") || key.contains("scope") || key.contains("project"))
+        .collect();
+    let main = runtime.state.main().expect("the main screen");
+    assert!(
+        runtime.find("machines-all").is_some(),
+        "{keys:?}, hidden {:?}, open {}",
+        main.hidden_servers(),
+        main.machines_open(),
+    );
     press(&mut runtime, "machines-all");
     assert!(there(&runtime, "one") && there(&runtime, "two"));
     press(&mut runtime, "machines-all");
@@ -764,6 +776,9 @@ fn folders_dropped_on_the_list_become_projects_one_after_the_other() {
     let over = Some((x, y + 80.0));
 
     runtime.drag_files(vec![first.clone()], over);
+    // What is held over the window is heard in the frame after next where the tree had changed.
+    runtime.frame(FRAME);
+    runtime.frame(FRAME);
     settle(&mut runtime);
     let main = main_of(&runtime);
     let at = runtime.element_at(over.map_or(0.0, |at| at.0), over.map_or(0.0, |at| at.1));
