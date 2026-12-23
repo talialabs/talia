@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_acp::error::{AcpError, INVALID_PARAMS};
-use talia_acp::flavor::{Consent, Flavor, Form, Rewrite, Start, SubagentReport};
+use talia_acp::flavor::{Consent, Flavor, Form, Rewrite, SessionNotice, Start, SubagentReport};
 use talia_acp::js::Object;
 use talia_acp::model::ToolCall;
 use talia_acp::runtime::{Runtime, model_option, offers};
@@ -135,6 +135,17 @@ impl Flavor for Registry {
             matches!(stem.unwrap_or(&name), "agy" | "antigravity")
         });
         agy || self.hermes.load(Ordering::Relaxed)
+    }
+
+    /// A background agent of Copilot that finishes speaks after the turn.
+    fn wakes_after_turn(&self) -> bool {
+        self.instance.is_copilot() || self.works_after_prompt()
+    }
+
+    fn session_notice(&self, method: &str, params: &Value) -> Option<(String, SessionNotice)> {
+        self.instance
+            .is_copilot()
+            .then(|| copilot::notice(method, params))?
     }
 
     /// Of the sessions whose commands list it.
