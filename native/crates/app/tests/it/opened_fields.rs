@@ -76,10 +76,17 @@ fn talk() -> Runtime<App> {
     runtime
 }
 
+/// Where, how to get there, the presses that open it, the field.
+type Place = (
+    &'static str,
+    fn() -> Runtime<App>,
+    &'static [&'static str],
+    &'static str,
+);
+
 #[test]
 fn every_field_a_press_opens_takes_what_is_typed() {
-    // Where, the presses that open it, the field.
-    let places: [(&str, fn() -> Runtime<App>, &[&str], &str); 12] = [
+    let places: [Place; 12] = [
         ("pull title", talk, &["pull-title-edit"], "pull-title-field"),
         (
             "pull description",

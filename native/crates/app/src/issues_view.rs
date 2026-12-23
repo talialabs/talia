@@ -1264,7 +1264,7 @@ pub fn issue(app: &App, main: &Main, dark: bool, id: &str, beside: bool) -> El {
         .label(format!("Issue {}", detail.entry.display_key))
         .grow(1.0)
         .min_h(0.0)
-        .child(header(look, main, id, opened, detail, beside, app.now))
+        .child(header(app, look, main, id, opened, detail, beside))
         // Outside what scrolls, so a refusal is seen from wherever the text is read.
         .children(problems(look, opened))
         .child(
@@ -1358,14 +1358,15 @@ fn unread(look: &Look, id: &str, opened: &Opened) -> El {
 }
 
 fn header(
+    app: &App,
     look: &Look,
     main: &Main,
     id: &str,
     opened: &Opened,
     detail: &Detail,
     beside: bool,
-    now: i64,
 ) -> El {
+    let now = app.now;
     let entry = &detail.entry;
     let (sign, color) = state_sign(look, &entry.state);
     let url = entry.url.clone();
@@ -1479,7 +1480,20 @@ fn header(
                 .child(dropper(main, "issue-actions", more, Dropdown::Actions)),
         )
         .child(heading(look, id, opened, detail, &entry.title))
-        .child(dates)
+        .child(
+            col()
+                .child(dates)
+                .child(crate::workflows_view::about::section(
+                    app,
+                    main,
+                    look,
+                    talia_native_client::workflows::about::issue(
+                        &opened.reference,
+                        &entry.url,
+                        &entry.host,
+                    ),
+                )),
+        )
 }
 
 fn problems(look: &Look, opened: &Opened) -> Option<El> {
