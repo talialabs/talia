@@ -143,7 +143,7 @@ fn changed_files(raw: &Value) -> u64 {
 fn standing(
     node: &Value,
     enterprise: Option<bool>,
-) -> (Option<&'static str>, Option<&'static str>) {
+) -> (Option<&'static str>, Option<Option<&'static str>>) {
     let status = trimmed(&node["headPipeline"]["status"]).map(str::to_lowercase);
     let checks = match status.as_deref() {
         Some("success") => Some("passing"),
@@ -159,19 +159,22 @@ fn standing(
         .flatten()
         .any(|reviewer| reviewer["mergeRequestInteraction"]["reviewState"] == "REQUESTED_CHANGES");
     if asked_for_changes {
-        return (checks, Some("changes-requested"));
+        return (checks, Some(Some("changes-requested")));
     }
     let approved = node["approved"].as_bool();
     let approvals = node["approvedBy"]["nodes"].as_array().map(Vec::len);
     let (Some(approved), Some(approvals)) = (approved, approvals) else {
         return (checks, None);
     };
+    if !approved && approvals == 0 && enterprise.is_none() {
+        return (checks, None);
+    }
     let decision = if !approved && (enterprise == Some(true) || approvals > 0) {
         Some("review-required")
     } else {
         (approvals > 0).then_some("approved")
     };
-    (checks, decision)
+    (checks, Some(decision))
 }
 
 fn unavailable(error: GlabError, operation: &'static str) -> Value {
@@ -433,7 +436,7 @@ impl Listing {
             .iter()
             .filter_map(|row| row["number"].as_u64())
             .collect();
-        self.add_standing(glab, repository, &numbers, &mut rows)
+        self.add_standing(glab, repository, &numbers, &mut rows, false)
             .await;
         let filters = &input["filters"];
         rows.retain(|row| labelled(row, &filters["labels"]));
@@ -445,13 +448,15 @@ impl Listing {
     }
 
     /// Adds what the reviewers and the pipelines say to rows with these
-    /// numbers, which are shown without it when that read fails.
+    /// numbers, which are shown without it when that read fails. With `nulls`
+    /// they also say that there is nothing.
     async fn add_standing(
         &self,
         glab: &Glab,
         repository: &Repository,
         numbers: &[u64],
         rows: &mut [Value],
+        nulls: bool,
     ) {
         let numbers: Vec<String> = numbers.iter().map(u64::to_string).collect();
         let variables = json!({ "fullPath": repository.name, "iids": numbers });
@@ -470,10 +475,10 @@ impl Listing {
                 continue;
             };
             let (checks, decision) = standing(node, enterprise);
-            if let Some(checks) = checks {
+            if checks.is_some() || nulls {
                 row.insert("checksState".to_owned(), json!(checks));
             }
-            if let Some(decision) = decision {
+            if let Some(decision) = decision.filter(|it| it.is_some() || nulls) {
                 row.insert("reviewDecision".to_owned(), json!(decision));
             }
         }
@@ -527,8 +532,14 @@ impl Listing {
         row["changedFiles"] = json!(changed_files(&raw));
         row["mergedAt"] = json!(trimmed(&raw["merged_at"]));
         row["closedAt"] = json!(trimmed(&raw["closed_at"]));
-        self.add_standing(glab, repository, &[number], std::slice::from_mut(&mut row))
-            .await;
+        self.add_standing(
+            glab,
+            repository,
+            &[number],
+            std::slice::from_mut(&mut row),
+            true,
+        )
+        .await;
         Ok(row)
     }
 

@@ -175,11 +175,6 @@ fn comparable(method: &str, mut answer: Value) -> Value {
             }
             ok["observedAt"] = json!(0);
         }
-        "summary" => {
-            for key in ["observedAt", "projectId", "repository"] {
-                ok[key] = Value::Null;
-            }
-        }
         _ => {}
     }
     answer
@@ -225,6 +220,11 @@ async fn the_pages_of_a_forgejo_project_answer_as_upstream_does() -> anyhow::Res
             Ok(found) => json!({ "ok": found }),
             Err(error) => json!({ "error": error }),
         };
+        if method == "summary" {
+            // What a link keeps of it, which is all that is read.
+            crate::sync::same_summary(&said, &case["answer"]);
+            continue;
+        }
         if method == "detail" && said.get("ok").is_some() {
             // Labels are all talia writes there.
             let (ours, theirs) = (&said["ok"], &case["answer"]["ok"]);

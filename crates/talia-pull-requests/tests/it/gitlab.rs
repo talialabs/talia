@@ -322,11 +322,6 @@ fn comparable(method: &str, mut answer: Value) -> Value {
             ok["observedAt"] = json!(0);
             ok["workspaceRoot"] = Value::Null;
         }
-        "summary" => {
-            for key in ["observedAt", "projectId", "repository"] {
-                ok[key] = Value::Null;
-            }
-        }
         "diff" => ok["withheldFilesReadable"] = Value::Null,
         _ => {}
     }
@@ -466,6 +461,11 @@ async fn the_pages_of_a_gitlab_project_answer_as_upstream_does() -> anyhow::Resu
             Ok(found) => json!({ "ok": found }),
             Err(error) => json!({ "error": error }),
         };
+        if method == "summary" {
+            // What a link keeps of it, which is all that is read.
+            crate::sync::same_summary(&said, &case["answer"]);
+            continue;
+        }
         if method == "detail" {
             assert_eq!(said["ok"]["capabilities"]["actions"], json!([]));
         }

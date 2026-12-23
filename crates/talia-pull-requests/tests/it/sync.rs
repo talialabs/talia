@@ -204,6 +204,23 @@ async fn calm(syncer: &Arc<Syncer>, events: &mut UnboundedReceiver<(ThreadId, Ev
     }
 }
 
+/// A summary against upstream's: what the sync and the thread read of it.
+/// Upstream's says who wrote it and for whom; ours says a little more.
+pub fn same_summary(ours: &Value, theirs: &Value) {
+    if theirs["error"].is_object() {
+        for name in ["reason", "detail", "operation"] {
+            assert_eq!(ours["error"][name], theirs["error"][name], "{name}: {ours}");
+        }
+        return;
+    }
+    let unread = ["observedAt", "projectId", "repository", "headSha"];
+    for (name, theirs) in theirs["ok"].as_object().unwrap() {
+        if !unread.contains(&name.as_str()) {
+            assert_eq!(ours["ok"].get(name), Some(theirs), "{name}: {ours}");
+        }
+    }
+}
+
 fn key(number: u64) -> PullRequestKey {
     PullRequestKey {
         host: "github.com".to_owned(),

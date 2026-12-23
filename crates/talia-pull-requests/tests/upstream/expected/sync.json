@@ -1577,7 +1577,7 @@
       "type": "thread.pull-request-link.sync",
       "threadId": "c",
       "host": "github.com",
-      "repository": "Acme/App",
+      "repository": "acme/app",
       "number": 1,
       "snapshot": {
        "state": "open",

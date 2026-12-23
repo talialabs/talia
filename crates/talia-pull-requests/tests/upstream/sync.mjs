@@ -500,6 +500,8 @@ const record = (scenario) =>
             yield* Queue.offer(events, { type: "thread.pull-request-synced", threadId: held.id, payload: structuredClone(held) });
           } else {
             const existing = held.pullRequests.find(same);
+            // As the decider spells the key.
+            Object.assign(existing, { host: existing.host.toLowerCase(), repository: existing.repository.toLowerCase() });
             Object.assign(existing, { snapshot: command.snapshot, stack: command.stack });
             if (command.url) existing.url = command.url;
             yield* Queue.offer(events, { type: "thread.pull-request-link-updated", threadId: held.id, payload: structuredClone(existing) });
