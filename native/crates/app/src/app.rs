@@ -37,6 +37,7 @@ mod device;
 pub mod device_settings;
 pub mod devices;
 pub mod devices_fold;
+pub mod devices_rename;
 pub mod devices_tools;
 pub mod dictation;
 pub(crate) mod drag;

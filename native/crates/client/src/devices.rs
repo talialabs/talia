@@ -382,6 +382,12 @@ pub fn list_again() -> Call {
     Call::read("device.list", json!({})).within(SLOW)
 }
 
+/// The same, after the host's tools failed to start (`DeviceHostUpdates`, `supportsHostRetry`).
+#[must_use]
+pub fn retry(host: &str) -> Call {
+    Call::change("device.list", json!({"retryHostId": host})).within(SLOW)
+}
+
 /// What the setup steps switch.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Configure {

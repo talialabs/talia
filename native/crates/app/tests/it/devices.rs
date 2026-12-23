@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use rune::{Env, Ime, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
+use talia_native::app::devices::FLOAT_OVER;
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main, Server};
 use talia_native::devices_scenes::{beside, says, seen, state};
@@ -729,4 +730,73 @@ fn a_device_floats_over_the_chat_and_goes_back_into_the_panel() {
     let thread = thread(&runtime);
     server_says(&mut runtime, state(&thread, &[]));
     assert!(!named(&runtime, "Floating device preview"));
+}
+
+#[test]
+fn a_devices_tab_is_renamed_and_floating_over_chat_is_chosen_for_good() {
+    let mut runtime = scene("device");
+    let tab = "thread-tab:";
+    let elements = runtime.elements();
+    let key = { elements.iter() }
+        .filter(|one| one.accessible_name.as_deref() == Some("Pixel 9"))
+        .find_map(|one| one.key.clone().filter(|key| key.starts_with(tab)))
+        .expect("the device's tab");
+    let (x, y) = runtime.find(&key).expect("its place");
+    for _ in 0..2 {
+        runtime.pointer_down(x, y);
+        runtime.pointer_up(x, y);
+        runtime.frame(FRAME);
+    }
+    settle(&mut runtime);
+    assert!(runtime.find("device-rename").is_some());
+    enter(&mut runtime, "Test phone");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert!(runtime.find("device-rename").is_none());
+    assert!(named(&runtime, "Test phone"));
+    // An empty name gives the device's own again.
+    for _ in 0..2 {
+        runtime.pointer_down(x, y);
+        runtime.pointer_up(x, y);
+        runtime.frame(FRAME);
+    }
+    settle(&mut runtime);
+    runtime.key(KeyEvent::from(Key::Backspace));
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert!(named(&runtime, "Pixel 9"));
+    assert!(!named(&runtime, "Test phone"));
+}
+
+#[test]
+fn a_hosts_tools_that_failed_are_started_again() {
+    let mut runtime = scene("device");
+    let thread = thread(&runtime);
+    let mut failed = state(&thread, &["emulator-5554"]);
+    failed["supportsHostRetry"] = json!(true);
+    failed["hostStatuses"]["local"] = json!({"status": "failed", "detail": "No room left."});
+    server_says(&mut runtime, failed);
+    assert!(named(&runtime, "This machine: No room left."));
+    runtime.click("device-host-retry:local");
+    settle(&mut runtime);
+    let (_, payload) = calls(&runtime, "device.list").pop().expect("a call");
+    assert_eq!(payload, json!({"retryHostId": "local"}));
+    // Once at a time.
+    let before = calls(&runtime, "device.list").len();
+    runtime.click("device-host-retry:local");
+    settle(&mut runtime);
+    assert_eq!(calls(&runtime, "device.list").len(), before);
+}
+
+#[test]
+fn float_over_chat_is_kept_among_the_devices_settings() {
+    let mut runtime = scene("devices");
+    let on = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("the main screen");
+        main.device().on(FLOAT_OVER)
+    };
+    assert!(!on(&runtime));
+    runtime.click("device-switch:Float over chat");
+    settle(&mut runtime);
+    assert!(on(&runtime));
 }

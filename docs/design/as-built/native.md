@@ -281,13 +281,15 @@ input messages, the screen's sockets), `app/src/app/devices.rs`,
   tried only with scripted stand-ins.
 - The floating player is the browser's (`client/src/browser_float.rs` takes the
   shape of what it shows): "Float device over chat" in the rail's menu, and the
-  list's "Float over chat" switch for a device that is opened (kept until the
-  app quits; the web app keeps it on disk). A thread has one player, a page or a
+  list's "Float over chat" switch for a device that is opened (kept among this
+  computer's preferences, under the web app's key). A thread has one player, a page or a
   device, and a device floats only while the panel shows none.
-- Missing: the host setup and update boxes (`DeviceHostUpdates.tsx`;
-  `supportsHostRetry` is not read yet; check whether Settings needs
-  `DeviceHostAvailability.tsx` and `DeviceToolVersions.tsx`), the 3D view,
-  renaming a tab.
+- A host whose tools are installing, starting or failed has a box over the
+  panel and in the setup (`DeviceHostUpdates`), with Retry where the server
+  offers it.
+- A device's tab is renamed by a double press or its menu's "Rename"
+  (`app/devices_rename.rs`); an empty name gives the device's own again.
+- Missing: the 3D view.
 - Left of the video's row, none of it begun:
   - Recording: no record button was found in the web app's device views, so
     check what it offers for a device before building (`browserRecording.ts`
