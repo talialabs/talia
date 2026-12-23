@@ -13,6 +13,7 @@ mod pairing;
 mod server;
 mod service;
 mod sign_in;
+mod slow_list;
 mod start_stop;
 mod tailscale;
 mod token;
