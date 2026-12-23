@@ -48,6 +48,11 @@ pub(crate) async fn unwaited<T>(work: impl Future<Output = T>) -> T {
     WAITED_FOR.scope(false, work).await
 }
 
+/// Whether a person waits for the work under way.
+pub(crate) fn is_waited_for() -> bool {
+    WAITED_FOR.try_with(|waited| *waited).unwrap_or_default()
+}
+
 /// What one request's answer is noted under.
 struct Turn {
     scope: &'static str,
@@ -234,7 +239,7 @@ impl Bitbucket {
     /// asking without one are paused apart.
     fn turn(&self, changes: bool, credentialed: bool) -> Result<Turn, BitbucketError> {
         let scope = if credentialed { "" } else { "anonymous" };
-        let waited = changes || WAITED_FOR.try_with(|waited| *waited).unwrap_or_default();
+        let waited = changes || is_waited_for();
         let now = self.clock.now_millis();
         match self.limits.check(LIMITED_HOST, scope, waited, now) {
             Ok(lease) => Ok(Turn { scope, lease }),

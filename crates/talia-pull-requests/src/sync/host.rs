@@ -34,7 +34,7 @@ fn decoded(reference: &Value) -> Result<PullRequestRef, ReadFailure> {
 
 impl Listing {
     /// A linked pull request as its host has it now, or `None` for one that is
-    /// on none of GitLab, Forgejo, Bitbucket and Azure DevOps.
+    /// on none of GitLab, Forgejo, Bitbucket, Azure DevOps and Cursor Origin.
     pub async fn linked_summary(&self, reference: &Value) -> Option<Result<Value, ReadFailure>> {
         let number = reference["number"].as_u64().unwrap_or_default();
         let (repository, read) = if let Some((glab, repository)) = self.on_gitlab(reference).await {
@@ -45,6 +45,9 @@ impl Listing {
             (repository, read)
         } else if let Some((api, repository)) = self.on_bitbucket(reference).await {
             let read = self.bitbucket_summary(api, &repository, number).await;
+            (repository, read)
+        } else if let Some((pages, repository)) = self.on_origin(reference).await {
+            let read = self.origin_summary(pages, &repository, number).await;
             (repository, read)
         } else {
             let (pages, repository) = self.on_azure(reference).await?;
@@ -84,6 +87,7 @@ impl ProjectReads<'_> {
             || (self.listing.on_gitlab(reference).await.is_none()
                 && self.listing.on_forgejo(reference).await.is_none()
                 && self.listing.on_bitbucket(reference).await.is_none()
+                && self.listing.on_origin(reference).await.is_none()
                 && self.listing.on_azure(reference).await.is_none())
     }
 }

@@ -457,6 +457,9 @@ impl PullRequestCheckout for BranchLookup {
             operation: "getChangeRequest",
             reference,
         };
+        if self.of_an_origin(cwd, &repo, reference).await {
+            return self.origin_pull_request(cwd, &repo, reference).await;
+        }
         if self.of_an_azure(cwd, &repo, reference).await {
             return self.azure_pull_request(cwd, &repo, reference).await;
         }
@@ -492,6 +495,9 @@ impl PullRequestCheckout for BranchLookup {
             operation: "checkoutChangeRequest",
             reference,
         };
+        if self.of_an_origin(cwd, &repo, reference).await {
+            return self.origin_check_out(cwd, &repo, reference).await;
+        }
         if self.of_an_azure(cwd, &repo, reference).await {
             return self.azure_check_out(cwd, &repo, reference).await;
         }
@@ -621,7 +627,7 @@ impl PullRequestCheckout for BranchLookup {
     }
 
     fn repository_key(&self, url: &str) -> String {
-        let key = remote::normalize_url(url);
+        let key = crate::origin::on_git_host(remote::normalize_url(url));
         // Azure DevOps spells one repository in several ways.
         talia_fold::azure_key(&key.to_lowercase()).unwrap_or(key)
     }
