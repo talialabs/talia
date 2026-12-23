@@ -56,6 +56,8 @@ pub enum Text {
     /// The path of a secret provider, for either kind of variable.
     EnvRef(usize),
     RowRef(u64),
+    /// An argument of a local command.
+    Argument(u64),
 }
 
 /// The accent colour and its picker.
@@ -179,6 +181,8 @@ pub struct Editor {
     pub env: Vec<TextEdit>,
     pub env_sources: Vec<SourceDraft>,
     pub rows: Vec<RowDraft>,
+    /// A local command's arguments, one to a row.
+    pub arguments: Vec<(u64, TextEdit)>,
     pub models: Models,
 }
 
@@ -215,6 +219,7 @@ impl Editor {
                 })
                 .collect(),
             rows: Vec::new(),
+            arguments: Vec::new(),
             models: Models::default(),
             seen: Entry::new(),
             theirs: Entry::new(),
@@ -222,6 +227,7 @@ impl Editor {
             driver,
         };
         editor.variables_of(&entry, &theirs, rows);
+        editor.arguments_of(&[], providers::arguments(&entry), rows);
         editor.seen = entry;
         editor.theirs = theirs;
         editor
@@ -261,8 +267,34 @@ impl Editor {
             source.reseed(of(&self.seen).as_ref(), of(&entry).as_ref());
         }
         self.variables_of(&entry, &theirs, rows);
+        let before = providers::arguments(&self.seen);
+        self.arguments_of(&before, providers::arguments(&entry), rows);
         self.seen = entry;
         self.theirs = theirs;
+    }
+
+    /// The rows of a local command's arguments. One that is being typed in stays, by its place.
+    fn arguments_of(&mut self, before: &[String], now: Vec<String>, ids: &mut u64) {
+        let mut old = std::mem::take(&mut self.arguments).into_iter();
+        for (at, value) in now.iter().enumerate() {
+            let row = match old.next() {
+                Some((id, mut edit)) => {
+                    if before.get(at) == Some(&edit.text) && edit.text != *value {
+                        edit.replace_text(value.clone());
+                    }
+                    (id, edit)
+                }
+                None => {
+                    *ids += 1;
+                    (*ids, TextEdit::new(value.clone()))
+                }
+            };
+            self.arguments.push(row);
+        }
+        let typed = |(at, row): (usize, (u64, TextEdit))| {
+            (before.get(now.len() + at) != Some(&row.1.text)).then_some(row)
+        };
+        self.arguments.extend(old.enumerate().filter_map(typed));
     }
 
     fn variables_of(&mut self, entry: &Entry, theirs: &Entry, ids: &mut u64) {
@@ -616,6 +648,11 @@ impl Main {
                         Some(&editor.fields[at].1)
                     }
                     Text::Env(at) => editor.env.get(at),
+                    Text::Argument(id) => editor
+                        .arguments
+                        .iter()
+                        .find(|one| one.0 == id)
+                        .map(|one| &one.1),
                     Text::ModelFilter => Some(&editor.models.filter),
                     Text::NewModel => editor.models.adding.as_ref().map(|one| &one.input),
                     Text::Edited(part) => editor.models.editing.as_ref()?.text(part),
@@ -667,6 +704,11 @@ impl Main {
                         .find(|(one, _)| *one == key)
                         .map(|one| &mut one.1),
                     Text::Env(at) => editor.env.get_mut(at),
+                    Text::Argument(id) => editor
+                        .arguments
+                        .iter_mut()
+                        .find(|one| one.0 == id)
+                        .map(|one| &mut one.1),
                     Text::ModelFilter => Some(&mut editor.models.filter),
                     Text::NewModel => editor.models.adding.as_mut().map(|one| &mut one.input),
                     Text::Edited(part) => editor.models.editing.as_mut()?.text_mut(part),
@@ -865,6 +907,29 @@ impl Main {
         let instance = editor.instance.clone();
         self.providers.editor = Some(editor);
         self.save_entry(&instance, entry, Said::Notice(UPDATE_FAILED));
+    }
+
+    pub fn commit_arguments(&mut self) {
+        self.edit_shown(|entry, editor| {
+            let typed = editor.arguments.iter().map(|one| one.1.text.clone());
+            providers::set_arguments(entry, typed.collect());
+        });
+    }
+
+    pub fn add_argument(&mut self) {
+        self.providers.rows += 1;
+        let id = self.providers.rows;
+        if let Some(editor) = &mut self.providers.editor {
+            editor.arguments.push((id, TextEdit::new("")));
+        }
+        self.commit_arguments();
+    }
+
+    pub fn remove_argument(&mut self, id: u64) {
+        if let Some(editor) = &mut self.providers.editor {
+            editor.arguments.retain(|one| one.0 != id);
+        }
+        self.commit_arguments();
     }
 
     pub fn commit_provider_name(&mut self) {

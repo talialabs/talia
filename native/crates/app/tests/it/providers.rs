@@ -430,6 +430,44 @@ fn a_value_is_typed_while_the_answer_to_its_name_arrives() {
     assert_eq!(saved_variables(&payload)[2]["value"], TYPED);
 }
 
+#[test]
+fn a_local_agents_program_and_arguments_are_set_up_on_its_card() {
+    let mut runtime = tall("providers-agent-local");
+    let arguments = |runtime: &Runtime<App>| {
+        let editor = main_of(runtime).provider_editor().expect("a card");
+        editor.arguments.iter().map(|one| one.0).collect::<Vec<_>>()
+    };
+    let sent = |payload: &Value| {
+        payload["providerInstanceMutation"]["instance"]["config"]["commandArgs"].clone()
+    };
+    let take = |runtime: &mut Runtime<App>, number: u64, payload: &Value| {
+        let mut settings = as_it_is(runtime);
+        settings["providerInstances"]["agent"] =
+            payload["providerInstanceMutation"]["instance"].clone();
+        answer(runtime, number, Ok(settings));
+    };
+    // A new row is saved at once, and is the one that is then typed in.
+    press(&mut runtime, "provider-arg-add");
+    let (first, payload) = asked(&runtime);
+    assert_eq!(sent(&payload), json!(["acp", ""]));
+    let added = arguments(&runtime)[1];
+    press(&mut runtime, &format!("provider-arg-{added}"));
+    take(&mut runtime, first, &payload);
+    for letter in "--stdio".chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    return_key(&mut runtime);
+    let (second, payload) = asked(&runtime);
+    assert_eq!(sent(&payload), json!(["acp", "--stdio"]));
+    take(&mut runtime, second, &payload);
+
+    let kept = arguments(&runtime)[0];
+    press(&mut runtime, &format!("provider-arg-remove-{kept}"));
+    let (_, payload) = asked(&runtime);
+    assert_eq!(sent(&payload), json!(["--stdio"]));
+    assert_eq!(arguments(&runtime), [added]);
+}
+
 /// The settings the server has, as an answer says them.
 pub(crate) fn as_it_is(runtime: &Runtime<App>) -> Value {
     main_of(runtime).server_config().settings().clone()

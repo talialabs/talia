@@ -238,13 +238,7 @@ fn head(look: &Look, main: &Main, instance: &str, driver: &str) -> Option<El> {
 }
 
 /// The lines the filter leaves, each part under its name.
-fn list(
-    look: &Look,
-    main: &Main,
-    layer: &mut Vec<El>,
-    instance: &str,
-    driver: &str,
-) -> Option<El> {
+fn list(look: &Look, main: &Main, layer: &mut Vec<El>, instance: &str, driver: &str) -> Option<El> {
     let editor = main.provider_editor()?;
     let models = main.instance_models(instance, driver);
     let chosen = main.model_preferences(instance);
@@ -385,12 +379,7 @@ fn form(look: &Look, main: &Main, driver: &str) -> Option<El> {
 }
 
 /// The "Models" section of the shown instance, for a driver the app knows.
-pub(crate) fn section(
-    look: &Look,
-    main: &Main,
-    layer: &mut Vec<El>,
-    one: &Provider,
-) -> Option<El> {
+pub(crate) fn section(look: &Look, main: &Main, layer: &mut Vec<El>, one: &Provider) -> Option<El> {
     talia_native_client::providers::driver(&one.driver)?;
     let rows: Vec<El> = [
         head(look, main, &one.instance, &one.driver),

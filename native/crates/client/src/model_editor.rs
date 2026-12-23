@@ -184,7 +184,11 @@ impl Descriptor {
         let chosen = choices
             .iter()
             .position(|choice| choice["id"] == one["currentValue"])
-            .or_else(|| choices.iter().position(|choice| choice["isDefault"] == true));
+            .or_else(|| {
+                choices
+                    .iter()
+                    .position(|choice| choice["isDefault"] == true)
+            });
         Self {
             id: text(&one["id"]),
             label: text(&one["label"]),
@@ -271,7 +275,11 @@ impl Draft {
             } else {
                 own.name.clone()
             },
-            descriptors: options.into_iter().flatten().map(Descriptor::read).collect(),
+            descriptors: options
+                .into_iter()
+                .flatten()
+                .map(Descriptor::read)
+                .collect(),
         }
     }
 

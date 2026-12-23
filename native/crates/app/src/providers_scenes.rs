@@ -19,7 +19,9 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("providers-second-dark", |app| second(app, true)),
     ("providers-install", |app| install(app, false)),
     ("providers-install-dark", |app| install(app, true)),
-    ("providers-install-remove", |app| runtime_removal(app, false)),
+    ("providers-install-remove", |app| {
+        runtime_removal(app, false)
+    }),
     ("providers-install-remove-dark", |app| {
         runtime_removal(app, true)
     }),
@@ -41,6 +43,10 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     }),
     ("providers-add-agent", |app| registry(app, false, true)),
     ("providers-add-agent-dark", |app| registry(app, true, true)),
+    ("providers-agent", |app| agent(app, false, false)),
+    ("providers-agent-dark", |app| agent(app, true, false)),
+    ("providers-agent-local", |app| agent(app, false, true)),
+    ("providers-agent-local-dark", |app| agent(app, true, true)),
     ("providers-models", |app| models(app, false)),
     ("providers-models-dark", |app| models(app, true)),
     ("providers-models-add", |app| adding(app, false)),
@@ -99,6 +105,29 @@ pub(crate) fn second(app: &mut App, dark: bool) {
     }
 }
 
+/// The card of an agent of the registry, or of an installed one run as a local command.
+pub(crate) fn agent(app: &mut App, dark: bool, local: bool) {
+    open(app, dark);
+    let mut config = config();
+    let (name, set_up) = if local {
+        let set_up = json!({"source": "local", "commandPath": "dsh", "commandArgs": ["acp"]});
+        ("Local ACP", set_up)
+    } else {
+        ("Devin", json!({"agentId": "devin"}))
+    };
+    let one = json!({"instanceId": "agent", "driver": "acpRegistry", "displayName": name,
+        "enabled": true, "installed": true, "status": "ready", "models": []});
+    if let Some(providers) = config["providers"].as_array_mut() {
+        providers.push(one);
+    }
+    config["settings"]["providerInstances"]["agent"] =
+        json!({"driver": "acpRegistry", "displayName": name, "enabled": true, "config": set_up});
+    if let Some(main) = app.main_mut() {
+        main.set_config(&config);
+        main.show_provider("agent");
+    }
+}
+
 /// The second account where the server is downloading its program.
 pub(crate) fn install(app: &mut App, dark: bool) {
     open(app, dark);
@@ -106,7 +135,10 @@ pub(crate) fn install(app: &mut App, dark: bool) {
         return;
     };
     let mut config = config();
-    if let Some(one) = config["providers"].as_array_mut().and_then(|all| all.last_mut()) {
+    if let Some(one) = config["providers"]
+        .as_array_mut()
+        .and_then(|all| all.last_mut())
+    {
         one["installed"] = json!(false);
         one["setup"] = json!({"canAuthenticate": true, "canInstall": true});
     }

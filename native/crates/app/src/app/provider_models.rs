@@ -232,7 +232,12 @@ impl Main {
         let changes = self.model_preferences(&instance).forget(slug);
         self.edit_shown(|entry, editor| {
             rules::set_own(entry, &own);
-            if editor.models.editing.as_ref().is_some_and(|one| one.slug == slug) {
+            if editor
+                .models
+                .editing
+                .as_ref()
+                .is_some_and(|one| one.slug == slug)
+            {
                 editor.models.editing = None;
             }
             if let Some(form) = &mut editor.models.adding {

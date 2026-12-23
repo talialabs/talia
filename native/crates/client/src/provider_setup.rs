@@ -36,11 +36,13 @@ pub fn version_label(version: Option<&str>) -> Option<String> {
     if let Some(label) = antigravity_version(version) {
         return Some(label);
     }
-    Some(if version.starts_with(|first: char| first.is_ascii_digit()) {
-        format!("v{version}")
-    } else {
-        version.to_owned()
-    })
+    Some(
+        if version.starts_with(|first: char| first.is_ascii_digit()) {
+            format!("v{version}")
+        } else {
+            version.to_owned()
+        },
+    )
 }
 
 /// `agy_acp_server_<date>_<number>[_<candidate>]` as its date.
@@ -107,10 +109,9 @@ impl Facts<'_> {
         match install {
             None => format!("Checking {name}."),
             Some(one) => match one.total.filter(|total| *total > 0) {
-                Some(total) => format!(
-                    "Not installed ({} MB download).",
-                    total.div_ceil(1_000_000)
-                ),
+                Some(total) => {
+                    format!("Not installed ({} MB download).", total.div_ceil(1_000_000))
+                }
                 None => format!("Not installed on {place}."),
             },
         }
@@ -235,9 +236,10 @@ mod tests {
 
     #[test]
     fn says_what_the_web_app_says() {
-        let expected: Value =
-            serde_json::from_str(include_str!("../tests/upstream/expected/provider_setup.json"))
-                .unwrap();
+        let expected: Value = serde_json::from_str(include_str!(
+            "../tests/upstream/expected/provider_setup.json"
+        ))
+        .unwrap();
         for case in expected["rows"].as_array().unwrap() {
             let of = &case["of"];
             let text = |name: &str| of[name].as_str().unwrap_or_default();

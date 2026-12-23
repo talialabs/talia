@@ -49,7 +49,10 @@ fn turn_on(look: &Look, main: &Main, id: &str, driver: &str, name: &str) -> El {
 }
 
 fn runtime(look: &Look, id: &str, one: &Row) -> El {
-    let mut buttons = row().key("provider-install-buttons").gap(8.0).items_center();
+    let mut buttons = row()
+        .key("provider-install-buttons")
+        .gap(8.0)
+        .items_center();
     let mut any = false;
     if let Some(operation) = one.cancels.clone() {
         let id = id.to_owned();

@@ -41,6 +41,7 @@ enum Saves {
     Label,
     /// The wizard's id.
     Id,
+    Arguments,
 }
 
 /// `asked` by Return or "Save", and not by leaving the field.
@@ -49,6 +50,7 @@ fn save(main: &mut Main, saves: Saves, asked: bool) {
         Saves::Name => main.commit_provider_name(),
         Saves::Config(key) => main.commit_config(key),
         Saves::Env(at) => main.commit_env(at),
+        Saves::Arguments => main.commit_arguments(),
         Saves::Reference(at) => main.commit_reference(at),
         Saves::Variables if asked => main.save_variables(),
         Saves::Variables => {
@@ -349,11 +351,63 @@ fn config_rows(
     rows
 }
 
+/// "Arguments" of a local command, one to a row.
+fn arguments(look: &Look, main: &Main, editor: &Editor) -> El {
+    let rows: Vec<El> = editor
+        .arguments
+        .iter()
+        .enumerate()
+        .filter_map(|(at, &(id, _))| {
+            let number = at + 1;
+            let field = input(
+                look,
+                main,
+                Input {
+                    scope: Scope::Detail,
+                    which: Text::Argument(id),
+                    key: format!("provider-arg-{id}"),
+                    label: format!("Argument {number}"),
+                    placeholder: String::new(),
+                    saves: Saves::Arguments,
+                    secure: false,
+                },
+            )?;
+            let remove = sign(
+                look,
+                &icons::CLOSE,
+                format!("provider-arg-remove-{id}"),
+                format!("Remove argument {number}"),
+                Box::new(move |main: &mut Main| main.remove_argument(id)),
+            );
+            let row = row()
+                .key(format!("provider-arg-row-{id}"))
+                .gap(8.0)
+                .items_center()
+                .child(col().grow(1.0).min_w(0.0).child(field))
+                .child(remove);
+            Some(row)
+        })
+        .collect();
+    let add = button(
+        look,
+        "provider-arg-add",
+        "Add argument",
+        ButtonVariant::Neutral,
+        false,
+        Main::add_argument,
+    );
+    let control = col().gap(6.0).children(rows).child(row().child(add));
+    let about =
+        "One literal argument per row, in launch order. The server runs the program with them.";
+    line(look, "Arguments", about, control)
+}
+
 /// What a field's description says, with who runs what is typed.
 fn about(field: &Field) -> String {
     let runs = match field.key {
         "binaryPath" => " The server runs this program.",
         "launchArgs" => " The server runs the program with them.",
+        "commandPath" => " The server runs this program.",
         _ => "",
     };
     format!("{}{runs}", field.about)
@@ -1001,7 +1055,11 @@ pub(crate) fn sections(look: &Look, main: &Main, layer: &mut Vec<El>, one: &Prov
         let rows = if driver.kind == "codex" && main.codex_is_managed(&one.instance) {
             crate::codex_setup_view::runtime(look, main, &one.instance)
         } else {
-            config_rows(look, main, layer, Scope::Detail, driver, &entry)
+            let mut rows = config_rows(look, main, layer, Scope::Detail, driver, &entry);
+            if rules::is_local(driver, &entry) {
+                rows.push(arguments(look, main, editor));
+            }
+            rows
         };
         if !rows.is_empty() {
             sections.push(section("provider-runtime", "Runtime", rows));
