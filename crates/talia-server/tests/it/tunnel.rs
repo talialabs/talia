@@ -517,3 +517,126 @@ async fn a_killed_talia_leaves_no_second_tunnel_behind() {
     assert!(well, "{said}");
     assert!(!runs(&left, false));
 }
+
+/// As claude.ai would: from the refusal of `/mcp` to a token for it, with a
+/// person in between who has a pairing code and no session.
+#[tokio::test]
+async fn an_agent_outside_gets_in_with_a_code_and_not_without() {
+    // Of RFC 7636.
+    let verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+    let challenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
+    let back = "https://assistant.example/callback";
+    let bench = Bench::new().await;
+    bench.set_up().await;
+    let (mut server, tunnel) = bench.start().await;
+    let link = public_link(&mut server).await;
+    let (_, code) = link.split_once("#token=").unwrap();
+    connected(&server).await;
+    let header = |answer: &Answer, wanted: &str| {
+        let value = answer.head.lines().find_map(|line| {
+            let (name, value) = line.split_once(": ")?;
+            name.eq_ignore_ascii_case(wanted).then(|| value.to_owned())
+        });
+        value.unwrap_or_else(|| panic!("no {wanted}: {}", answer.head))
+    };
+    let json = [("Content-Type", "application/json")];
+    let parse = |answer: &Answer| talia_json::parse(&answer.body).unwrap();
+
+    // Each step is found by the one before it.
+    let tools = r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#;
+    let refused = tunnel.ask("POST /mcp", &json, tools).await;
+    assert_eq!(refused.status, 401);
+    let metadata = "/.well-known/oauth-protected-resource/mcp";
+    let named = format!(r#"resource_metadata="https://{HOST}{metadata}""#);
+    assert!(header(&refused, "www-authenticate").contains(&named));
+    let resource = parse(&tunnel.ask(&format!("GET {metadata}"), &[], "").await);
+    assert_eq!(resource["resource"], format!("https://{HOST}/mcp"));
+    let issuer = &resource["authorization_servers"][0];
+    assert_eq!(*issuer, format!("https://{HOST}"));
+    let endpoints = "GET /.well-known/oauth-authorization-server";
+    let endpoints = parse(&tunnel.ask(endpoints, &[], "").await);
+    let at = |name: &str| {
+        let address = endpoints[name].as_str().unwrap();
+        address
+            .strip_prefix(&format!("https://{HOST}"))
+            .unwrap()
+            .to_owned()
+    };
+
+    let client = format!(r#"{{"client_name":"Assistant","redirect_uris":["{back}"]}}"#);
+    let registered = format!("POST {}", at("registration_endpoint"));
+    let registered = tunnel.ask(&registered, &json, &client).await;
+    assert_eq!(registered.status, 201, "{}", registered.body);
+    let client = parse(&registered)["client_id"].as_str().unwrap().to_owned();
+    let query = |back: &str| {
+        format!(
+            "response_type=code&client_id={client}&redirect_uri={back}&code_challenge={challenge}\
+             &code_challenge_method=S256&state=s&resource=https://{HOST}/mcp"
+        )
+    };
+    let authorize = format!("GET {}", at("authorization_endpoint"));
+    let page = tunnel
+        .ask(&format!("{authorize}?{}", query(back)), &[], "")
+        .await;
+    assert_eq!(page.status, 302);
+    assert!(header(&page, "location").starts_with("/connect-agent?"));
+    // It sends nobody to an address the client did not register.
+    let astray = query("https://evil.example/callback");
+    let astray = tunnel.ask(&format!("{authorize}?{astray}"), &[], "").await;
+    assert_eq!(astray.status, 400);
+    assert!(!astray.head.to_ascii_lowercase().contains("location:"));
+
+    let request = serde_json::json!({
+        "response_type": "code", "client_id": client, "redirect_uri": back,
+        "code_challenge": challenge, "code_challenge_method": "S256", "state": "s",
+        "resource": format!("https://{HOST}/mcp"),
+    });
+    // The page hears who asks, and without a session no token to approve with.
+    let approval = "POST /oauth/mcp/approval";
+    let approval = tunnel.ask(approval, &json, &request.to_string()).await;
+    let approval = parse(&approval);
+    assert_eq!(approval["clientName"], "Assistant");
+    assert_eq!(approval["redirectHost"], "assistant.example");
+    assert!(approval.get("csrfToken").is_none() && approval.get("oneClickAccess").is_none());
+
+    let decide = async |decision: Value| {
+        let body = serde_json::json!({ "authorization": request, "decision": decision });
+        let line = "POST /oauth/mcp/decision";
+        tunnel.ask(line, &json, &body.to_string()).await
+    };
+    let by_code = |code: &str| serde_json::json!({ "_tag": "pairing-code", "access": "read-only", "code": code });
+    let by_session = serde_json::json!({
+        "_tag": "browser-session", "access": "read-only", "csrfToken": "guessed",
+    });
+    for wrong in [by_code("AAAAAAAAAAAA"), by_session] {
+        let refused = decide(wrong).await;
+        assert!(refused.status >= 400, "{}", refused.body);
+        assert!(!refused.body.contains("code="), "{}", refused.body);
+    }
+    let approved = parse(&decide(by_code(code)).await);
+    let approved = approved["redirectTo"].as_str().unwrap();
+    let grant = approved.strip_prefix(&format!("{back}?code=")).unwrap();
+    let grant = grant.split('&').next().unwrap();
+
+    let form = [("Content-Type", "application/x-www-form-urlencoded")];
+    let body = format!(
+        "grant_type=authorization_code&code={grant}&redirect_uri={back}&client_id={client}\
+         &code_verifier={verifier}&resource=https://{HOST}/mcp"
+    );
+    let token = tunnel.ask("POST /oauth/mcp/token", &form, &body).await;
+    assert_eq!(token.status, 200, "{}", token.body);
+    let token = parse(&token)["access_token"].as_str().unwrap().to_owned();
+    let bearer = format!("Bearer {token}");
+    let accept = ("Accept", "application/json, text/event-stream");
+    let signed = [json[0], ("Authorization", bearer.as_str()), accept];
+    let tools = tunnel.ask("POST /mcp", &signed, tools).await;
+    assert_eq!(tools.status, 200, "{}", tools.body);
+    // It opens `/mcp` and nothing else.
+    let protocol = ("X-T3-Orchestration-Protocol", "2");
+    let shell = [signed[1], protocol];
+    let shell = tunnel.ask("GET /api/orchestration/shell", &shell, "").await;
+    assert!(shell.status == 401 || shell.status == 403, "{}", shell.head);
+    // And the code was good once.
+    assert!(decide(by_code(code)).await.status >= 400);
+    server.stop().await;
+}

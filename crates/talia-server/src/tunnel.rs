@@ -47,6 +47,16 @@ pub(crate) const OPEN: &[&str] = &[
     "/oauth/mcp/decision",
     "/oauth/mcp/token",
     "/oauth/mcp/revoke",
+    // An agent outside (claude.ai, ChatGPT) signs in with these. The documents
+    // name the addresses above. The next leads to the app's page for approving,
+    // or back to an address the client registered, and the last says for that
+    // page which client asks. None gives access: the decision does, for a
+    // pairing code or a session that may approve and this page's own token.
+    "/.well-known/oauth-protected-resource",
+    "/.well-known/oauth-protected-resource/mcp",
+    "/.well-known/oauth-authorization-server",
+    "/oauth/mcp/authorize",
+    "/oauth/mcp/approval",
     "/api/peer-link/client-pairing",
     "/api/links/thread/stream",
     "/api/links/thread/history",
