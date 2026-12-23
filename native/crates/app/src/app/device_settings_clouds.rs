@@ -6,12 +6,12 @@
 use rune::TextEdit;
 use serde_json::Value;
 use talia_native_client::Refusal;
-use talia_native_client::client::NOT_REACHED;
+use talia_native_client::device_settings as hosts;
 use talia_native_client::device_settings_clouds::{self as clouds, Account, Kind};
 use talia_native_client::providers::{self, Reference};
 
 use super::Main;
-use super::device_settings::MAYBE_DONE;
+use super::device_settings::{MAYBE_DONE, title_of, unknown};
 use super::providers::{SourceAt, SourceDraft};
 
 /// How the check of a key went.
@@ -180,7 +180,7 @@ impl Main {
         }
         let id = match id {
             Some(id) => id.to_owned(),
-            None => self.new_id("host"),
+            None => hosts::host_id(&self.new_id("host")).to_owned(),
         };
         let field = |words: &str| {
             let mut edit = TextEdit::default();
@@ -311,12 +311,13 @@ impl Main {
             let check = match answer {
                 Ok(answer) if kind == Kind::Eas => KeyCheck::SignedIn(clouds::signed_in(&answer)),
                 Ok(answer) => KeyCheck::Accepted(clouds::accepted(&answer)),
-                Err(refusal) if refusal.tag == NOT_REACHED && !refusal.never_sent() => {
-                    KeyCheck::Failed("No answer came.".to_owned())
-                }
+                Err(refusal) if unknown(&refusal) => KeyCheck::Failed("No answer came.".to_owned()),
                 Err(refusal) => KeyCheck::Failed(words_of(&refusal, &secrets)),
             };
-            editor.check = Some((asked, check));
+            // A later check, of what was typed since, is not overwritten.
+            if editor.check.as_ref().is_some_and(|(of, _)| *of == asked) {
+                editor.check = Some((asked, check));
+            }
         });
     }
 
@@ -353,25 +354,45 @@ impl Main {
         let keep = editor.kept() == Some(&host[kind.key_field()]);
         let next = clouds::changed(&self.cloud_hosts(kind), kind, &host, keep);
         let label = host["label"].as_str().unwrap_or_default();
-        let title = format!("{label} was not saved");
+        let label = label.to_owned();
         if let Some(editor) = self.cloud_editor_mut() {
             editor.saving = true;
         }
-        self.write_cloud(kind, next, Some(number), title, secrets);
+        self.write_cloud(kind, next, Some(number), (label, "saved"), secrets);
     }
 
-    pub fn remove_cloud_host(&mut self, kind: Kind, id: &str) {
+    /// Asks whether this host is to be removed.
+    pub fn ask_remove_cloud_host(&mut self, kind: Kind, id: &str) {
+        if self.may_edit_clouds(kind) && !self.device_settings.writing {
+            self.device_settings.removing_cloud = Some((kind, id.to_owned()));
+        }
+    }
+
+    /// The host whose removal is asked about, while it is still there.
+    #[must_use]
+    pub fn removing_cloud_host(&self) -> Option<(Kind, Value)> {
+        let (kind, id) = self.device_settings.removing_cloud.as_ref()?;
+        let listed = self.cloud_hosts(*kind).into_iter();
+        let host = { listed }.find(|one| one["id"] == id.as_str())?;
+        Some((*kind, host))
+    }
+
+    pub fn keep_cloud_host(&mut self) {
+        self.device_settings.removing_cloud = None;
+    }
+
+    /// Removes the host that was asked about.
+    pub fn remove_cloud_host(&mut self) {
+        let found = self.removing_cloud_host();
+        self.device_settings.removing_cloud = None;
+        let Some((kind, host)) = found else { return };
         if !self.may_edit_clouds(kind) || self.device_settings.writing {
             return;
         }
-        let listed = self.cloud_hosts(kind);
-        let Some(host) = listed.iter().find(|one| one["id"] == id) else {
-            return;
-        };
-        let label = host["label"].as_str().unwrap_or_default();
-        let title = format!("{label} was not removed");
-        let next = clouds::removed(&listed, id);
-        self.write_cloud(kind, next, None, title, Vec::new());
+        let id = host["id"].as_str().unwrap_or_default();
+        let label = host["label"].as_str().unwrap_or_default().to_owned();
+        let next = clouds::removed(&self.cloud_hosts(kind), id);
+        self.write_cloud(kind, next, None, (label, "removed"), Vec::new());
     }
 
     fn write_cloud(
@@ -379,7 +400,7 @@ impl Main {
         kind: Kind,
         list: Vec<Value>,
         editor: Option<u64>,
-        title: String,
+        (label, done): (String, &'static str),
         secrets: Vec<String>,
     ) {
         self.device_settings.writing = true;
@@ -398,13 +419,13 @@ impl Main {
                     if let Some(open) = open {
                         open.saving = false;
                     }
-                    let lost = refusal.tag == NOT_REACHED && !refusal.never_sent();
-                    let words = if lost {
+                    let words = if unknown(&refusal) {
                         MAYBE_DONE.to_owned()
                     } else {
                         words_of(&refusal, &secrets)
                     };
-                    main.say_refused(title, words);
+                    let failed = format!("{label} was not {done}");
+                    main.say_refused(title_of(&refusal, failed, &label), words);
                 }
             }
         });

@@ -53,6 +53,15 @@ pub(crate) fn sh(env: &Env, cwd: &Path, script: &str) -> String {
     String::from_utf8_lossy(&output.stdout).into_owned()
 }
 
+/// GNU's `sha256sum` writes a name that holds a backslash otherwise than a
+/// Mac's does, so a snapshot's line of that file is left out there.
+fn without_escaped_sum(answer: &mut Value) {
+    if let Some(said) = answer["ok"].as_str() {
+        let kept = said.lines().filter(|line| !line.contains("  ./back\\"));
+        answer["ok"] = Value::from(kept.collect::<Vec<_>>().join("\n"));
+    }
+}
+
 fn text(input: &Value, key: &str) -> Option<String> {
     input.get(key).and_then(Value::as_str).map(str::to_owned)
 }
@@ -352,8 +361,13 @@ async fn run_case(name: &str) {
                 "error": { "tag": error.tag(), "message": error.to_string() },
             }),
         };
-        let actual: Value = serde_json::from_str(&made.normalize(&actual.to_string())).unwrap();
-        let expected = answers.next().unwrap();
+        let mut actual: Value = serde_json::from_str(&made.normalize(&actual.to_string())).unwrap();
+        let mut expected = answers.next().unwrap().clone();
+        if cfg!(target_os = "macos") {
+            without_escaped_sum(&mut actual);
+            without_escaped_sum(&mut expected);
+        }
+        let expected = &expected;
         // Compared line by line, so a failure shows where two outputs part.
         if let (Some(ours), Some(theirs)) = (actual["ok"].as_str(), expected["ok"].as_str()) {
             assert_eq!(

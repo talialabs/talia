@@ -8,7 +8,7 @@ use std::cmp::Ordering;
 use serde_json::{Map, Value, json};
 
 use crate::client::Call;
-use crate::devices::{Availability, Platform, SLOW, Service, Status};
+use crate::devices::{self, Availability, Configure, Platform, SLOW, Service, Status};
 use crate::settings;
 
 /// The setting with the hosts that are reached over SSH.
@@ -222,6 +222,30 @@ pub fn retry(host: &str) -> Call {
     Call::change("device.list", json!({"retryHostId": host})).within(SLOW)
 }
 
+/// A new host's id as the server takes it: the app's new id without its kind, whose colon the
+/// contract refuses.
+#[must_use]
+pub fn host_id(new: &str) -> &str {
+    new.rsplit_once(':').map_or(new, |(_, id)| id)
+}
+
+/// Turns the device hub on or off. Turned on from the page, devices also count as set up.
+#[must_use]
+pub fn use_devices(on: bool) -> Call {
+    let mut call = devices::configure(Configure::Enabled(on));
+    if on {
+        call.payload["onboardingCompleted"] = true.into();
+    }
+    call
+}
+
+/// Looks for the devices again, once: a look reaches other machines, so it is not repeated by
+/// itself after a broken connection.
+#[must_use]
+pub fn refresh() -> Call {
+    Call::change("device.list", json!({})).within(SLOW)
+}
+
 /// Brings the hub (`"hub"`) or agent-device (`"agent"`) of the server's machine up to date.
 #[must_use]
 pub fn update_tool(tool: &str) -> Call {
@@ -414,5 +438,35 @@ mod tests {
             let found = shown_version(&one["tool"]).map_or(Value::Null, Value::from);
             assert_eq!(found, one["shown"], "{one}");
         }
+    }
+
+    /// The pattern of a device host's id in the contract: `^[a-zA-Z0-9][a-zA-Z0-9_-]*$`.
+    fn taken_by_the_server(id: &str) -> bool {
+        id.starts_with(|one: char| one.is_ascii_alphanumeric())
+            && id
+                .chars()
+                .all(|one| one.is_ascii_alphanumeric() || one == '_' || one == '-')
+    }
+
+    #[test]
+    fn a_new_host_has_an_id_the_server_takes() {
+        let live = crate::new_id("host");
+        assert!(!taken_by_the_server(&live), "{live}");
+        assert!(taken_by_the_server(host_id(&live)), "{live}");
+        assert_eq!(host_id(&live).len(), 32);
+        assert_eq!(host_id("host-1"), "host-1");
+    }
+
+    #[test]
+    fn devices_turned_on_here_count_as_set_up_and_a_look_is_not_repeated() {
+        assert_eq!(
+            use_devices(true).payload,
+            json!({"enabled": true, "onboardingCompleted": true})
+        );
+        assert_eq!(
+            use_devices(false).payload,
+            json!({"enabled": false, "agentAccessEnabled": false})
+        );
+        assert_ne!(refresh(), crate::devices::list_again());
     }
 }

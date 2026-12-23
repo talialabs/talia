@@ -11,10 +11,10 @@ use crate::app::device_settings_clouds::{CloudEditor, KeyCheck};
 use crate::app::providers::SourceAt;
 use crate::app::{App, Main};
 use crate::device_settings_view::{Source, editable_of, seen, source};
-use crate::tools_view::managed;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TITLE};
 use crate::secret_source_view::{Referenced, reference_field, source_select};
 use crate::sign_in_view::{alert, button, over_window, words};
+use crate::tools_view::managed;
 
 /// What a select of projects shows for none of them.
 const FROM_THREAD: &str = "__thread__";
@@ -80,7 +80,7 @@ fn host_row(look: &Look, main: &Main, kind: Kind, host: &Value) -> El {
             &format!("device-retry-{id}"),
             if waiting { "Retrying…" } else { "Retry" },
             ButtonVariant::Neutral,
-            waiting,
+            waiting || !main.changes_devices(),
             move |main| main.retry_device_host(&id.clone(), &label),
         )
     });
@@ -102,7 +102,7 @@ fn host_row(look: &Look, main: &Main, kind: Kind, host: &Value) -> El {
         "Remove",
         ButtonVariant::Neutral,
         off,
-        move |main| main.remove_cloud_host(kind, &of),
+        move |main| main.ask_remove_cloud_host(kind, &of),
     );
     let mut controls: Vec<El> = retry.into_iter().collect();
     controls.push(managed(edit, lock.as_deref()));
