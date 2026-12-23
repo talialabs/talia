@@ -15,7 +15,7 @@ use rune::privacy::{self, Permission};
 use talia_native_client::client::Action;
 use talia_native_client::snapshot::{self, Ask, Desktop};
 
-use super::snapshot_settings::{self, Choices};
+use super::snapshot_settings::{self, Choices, lacks_text_leave};
 
 use super::{App, Main, Notice, conversation};
 
@@ -139,7 +139,7 @@ impl Main {
         };
         // Without the leave the picture goes alone, and that is said.
         let wanted = choices.text && desktop.can_read_text();
-        let may = wanted && privacy::status(Permission::Accessibility).is_granted();
+        let may = wanted && !lacks_text_leave(desktop.as_ref());
         let unread = wanted && !may;
         let animate = choices.animations;
         let ask = Ask {
