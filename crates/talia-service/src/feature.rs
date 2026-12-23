@@ -293,6 +293,8 @@ impl Updates {
                     installed();
                     continue;
                 }
+                // The next server has said so itself.
+                Status::Committed => return Ok(()),
                 Status::Failed | Status::RolledBack => record.reason.clone().unwrap_or_default(),
                 _ if is_over => {
                     let why = "The program that installs the update ended before it was done. The \

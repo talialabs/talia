@@ -1,0 +1,790 @@
+//! A server that runs as the service looks ahead, offers the newer release, and
+//! installs it when somebody presses (`ahead.rs`, `feature.rs`, `press.rs`).
+//! The scripted `systemd-run` only notes what it should run: [`outside`] is that
+//! program.
+
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
+
+use async_trait::async_trait;
+use serde_json::{Value, json};
+use talia_app::{
+    App, Environment, Feature, HookError, Registry, RpcError, RpcRequest, ServerOptions,
+    ServerUpdates, Want, assemble,
+};
+use talia_kernel::{Env, LifecycleNotices};
+use talia_prims::clock::Sleep;
+use talia_prims::random::SeededRandom;
+use talia_prims::uuid::Uuids;
+use talia_prims::{Clock, SystemClock};
+use talia_service::{Around, Command, SelfUpdateFeature};
+use talia_store::{HEAD, StateDir, last_migration};
+use tokio::sync::Notify;
+use tokio_util::sync::CancellationToken;
+
+use crate::fetch::{self, Hub, apps, hub, hub_with, is_untouched, of_release, packed};
+use crate::machine::{Machine, told};
+use crate::update::{app, count, database, installed, package, package_with, state};
+
+/// What upstream's web app is, and so what every client of it asks for.
+const SPEAKS: &str = "0.1.17";
+const CANNOT: &str = "talia cannot update itself. Update it on the server machine.";
+
+/// The hour is over when the test says so. Every shorter time is over at once.
+struct Hours {
+    system: SystemClock,
+    over: Arc<Notify>,
+    waits: Arc<Notify>,
+}
+
+impl Clock for Hours {
+    fn now_millis(&self) -> i64 {
+        self.system.now_millis()
+    }
+
+    fn monotonic(&self) -> Duration {
+        self.system.monotonic()
+    }
+
+    fn sleep(&self, duration: Duration) -> Sleep {
+        if duration < Duration::from_secs(60) {
+            return Box::pin(tokio::task::yield_now());
+        }
+        let over = Arc::clone(&self.over);
+        self.waits.notify_one();
+        Box::pin(async move { over.notified().await })
+    }
+}
+
+/// What the rest of a server has for the feature.
+struct Rest {
+    options: ServerOptions,
+    env: Env,
+    heard: Arc<Heard>,
+    updates: Arc<OnceLock<Want<dyn ServerUpdates>>>,
+}
+
+#[derive(Default)]
+struct Heard(Mutex<Vec<(String, Value)>>);
+
+impl LifecycleNotices for Heard {
+    fn publish_notice(&self, kind: &str, payload: Value) {
+        self.0.lock().unwrap().push((kind.to_owned(), payload));
+    }
+}
+
+struct Here;
+
+#[async_trait]
+impl Environment for Here {
+    async fn descriptor(&self) -> Result<Value, HookError> {
+        Ok(json!({ "label": "here" }))
+    }
+}
+
+impl Feature for Rest {
+    fn name(&self) -> &'static str {
+        "rest"
+    }
+
+    fn register(&self, app: &mut Registry) {
+        app.provides(Arc::new(self.options.clone()));
+        app.provides(Arc::new(self.env.clone()));
+        app.provides::<dyn LifecycleNotices>(self.heard.clone());
+        app.provides::<dyn Environment>(Arc::new(Here));
+        let _ = self.updates.set(app.wants::<dyn ServerUpdates>());
+    }
+}
+
+struct Server {
+    app: App,
+    over: Arc<Notify>,
+    waits: Arc<Notify>,
+    heard: Arc<Heard>,
+    updates: Arc<OnceLock<Want<dyn ServerUpdates>>>,
+    stop: CancellationToken,
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        self.stop.cancel();
+    }
+}
+
+impl Server {
+    async fn with(machine: &Machine, around: Around, serves: bool) -> Self {
+        let (over, waits) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
+        let clock = Arc::new(Hours {
+            system: SystemClock::new(),
+            over: Arc::clone(&over),
+            waits: Arc::clone(&waits),
+        });
+        let random = Arc::new(SeededRandom::from_number(1));
+        let (heard, updates) = (Arc::new(Heard::default()), Arc::default());
+        let rest = Rest {
+            options: ServerOptions {
+                host: Some("127.0.0.1".to_owned()),
+                port: machine.port,
+                base_dir: machine.base_dir(),
+                state_dir: machine.base_dir().join("userdata"),
+                cwd: machine.home().to_owned(),
+                static_dir: None,
+                no_browser: true,
+                auto_bootstrap_project_from_cwd: false,
+            },
+            env: Env {
+                uuids: Arc::new(Uuids::new(random, clock.clone())),
+                clock,
+            },
+            heard: Arc::clone(&heard),
+            updates: Arc::clone(&updates),
+        };
+        let feature = SelfUpdateFeature::new(Arc::new(around), SPEAKS, serves);
+        let app = assemble(&[&rest, &feature]).unwrap();
+        let stop = CancellationToken::new();
+        for (_, _, hook) in &app.start {
+            hook(stop.clone()).await.unwrap();
+        }
+        Self {
+            app,
+            over,
+            waits,
+            heard,
+            updates,
+            stop,
+        }
+    }
+
+    /// The server of the installed version, as the service.
+    async fn of(machine: &Machine) -> Self {
+        Self::with(machine, around(machine), true).await
+    }
+
+    /// Lets it look for a newer release, and waits until it has.
+    async fn hour(&self) {
+        self.waits.notified().await;
+        self.over.notify_one();
+        // The next wait begins when the look is over.
+        self.waits.notified().await;
+        self.waits.notify_one();
+    }
+
+    fn updates(&self) -> &Arc<dyn ServerUpdates> {
+        self.updates.get().unwrap().get().unwrap()
+    }
+
+    /// What it says in the place of its version.
+    fn says(&self) -> Option<String> {
+        self.updates().offer().map(|offer| offer.server_version)
+    }
+
+    async fn ask(&self, payload: Value) -> Result<Value, String> {
+        let request = RpcRequest::local("server.updateServer", payload);
+        self.app.rpc.call(request).await.map_err(reason)
+    }
+
+    /// As a client that shows how far it is.
+    async fn press(&self) -> (Vec<Value>, Result<(), String>) {
+        let payload = json!({ "targetVersion": SPEAKS });
+        let request = RpcRequest::local("server.updateServerWithProgress", payload);
+        let mut seen = Vec::new();
+        let done = self.app.rpc.stream(request, &mut seen).await;
+        (seen, done.map_err(reason))
+    }
+
+    /// The same, while the program outside does its part.
+    async fn update(&self, machine: &Machine) -> (Vec<Value>, Result<(), String>) {
+        let (pressed, _) = tokio::join!(self.press(), outside(machine));
+        pressed
+    }
+}
+
+fn reason(error: RpcError) -> String {
+    let RpcError::Fail(why) = error else {
+        panic!("{error:?}");
+    };
+    assert_eq!(why["_tag"], "ServerSelfUpdateError");
+    why["reason"].as_str().unwrap().to_owned()
+}
+
+/// Of the program that is installed.
+fn around(machine: &Machine) -> Around {
+    let folder = app(machine).canonicalize().unwrap();
+    Around {
+        own: std::fs::read_to_string(folder.join("VERSION")).unwrap(),
+        program_file: Some(folder.join("talia")),
+        ..machine.around.clone()
+    }
+}
+
+/// Which update systemd was asked to finish, once it was.
+async fn handed(machine: &Machine) -> String {
+    let file = machine.bin().join("handed");
+    loop {
+        if let Ok(id) = std::fs::read_to_string(&file) {
+            std::fs::remove_file(&file).unwrap();
+            return id;
+        }
+        tokio::task::yield_now().await;
+    }
+}
+
+async fn finish(machine: &Machine, id: &str) -> Result<String, String> {
+    let done = machine.run(Command::Finish(id.to_owned())).await;
+    done.map_err(|why| why.to_string())
+}
+
+async fn outside(machine: &Machine) -> Result<String, String> {
+    let id = handed(machine).await;
+    let done = finish(machine, &id).await;
+    machine.set("updater", "ActiveState=inactive\n");
+    done
+}
+
+fn journal(machine: &Machine) -> Value {
+    let path = machine.base_dir().join("userdata/self-update.json");
+    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+fn waiting(machine: &Machine) -> bool {
+    apps(machine).join(".waiting").exists()
+}
+
+/// Release 0.1.0 as the service, and 0.2.0 at GitHub.
+async fn machine() -> Machine {
+    let mut machine = fetch::machine().await;
+    hub("0.2.0").serve(&mut machine);
+    machine
+}
+
+fn stages() -> [Value; 2] {
+    ["downloading", "installing"].map(|stage| json!({ "type": "progress", "stage": stage }))
+}
+
+#[tokio::test]
+async fn a_newer_release_is_fetched_ahead_offered_and_installed_by_a_press() {
+    let mut machine = fetch::machine().await;
+    let hub = hub("0.2.0");
+    let asked = Arc::clone(&hub.asked);
+    hub.serve(&mut machine);
+    let server = Server::of(&machine).await;
+    assert_eq!(server.says(), None);
+    assert_eq!(server.updates().outcome(), None);
+    assert!(
+        asked.lock().unwrap().is_empty(),
+        "not before a minute is over"
+    );
+    server.hour().await;
+    // The way of `talia update`, and nothing of the person goes along.
+    assert_eq!(asked.lock().unwrap().len(), 5);
+    let asked_before = asked.lock().unwrap().clone();
+    let token = |asked: &fetch::Asked| asked.headers.contains_key("authorization");
+    assert!(!asked_before.iter().any(token));
+    assert_eq!(installed(&machine), "1111111");
+    assert_eq!(count(&machine, "restart"), 0);
+    assert!(!apps(&machine).join(".fetching").exists());
+
+    let offer = server.updates().offer().unwrap();
+    assert_eq!(offer.server_version, "talia 0.1.0 (0.2.0 is ready)");
+    assert_eq!(
+        Value::Object(offer.capabilities),
+        json!({
+            "serverSelfUpdate": "boot-service",
+            "serverSelfUpdateProgress": true,
+            "serverUpdateStaging": true,
+            "serverUpdateThreadContinuation": true,
+        })
+    );
+    // What is there is not fetched again, also not by the next start.
+    server.hour().await;
+    assert_eq!(asked.lock().unwrap().len(), 6);
+    let server = Server::of(&machine).await;
+    assert_eq!(
+        server.says().as_deref(),
+        Some("talia 0.1.0 (0.2.0 is ready)")
+    );
+
+    let staged = server.ask(json!({ "targetVersion": SPEAKS, "stageOnly": true }));
+    assert_eq!(
+        staged.await.unwrap(),
+        json!({ "targetVersion": SPEAKS, "method": "boot-service" })
+    );
+    assert_eq!(installed(&machine), "1111111");
+
+    let (seen, done) = server.update(&machine).await;
+    done.unwrap();
+    let id = journal(&machine)["id"].clone();
+    assert_eq!(seen[..2], stages());
+    assert_eq!(
+        seen[2..],
+        [
+            json!({ "type": "complete", "result": { "targetVersion": SPEAKS, "method": "boot-service", "updateId": id } })
+        ]
+    );
+    assert_eq!(installed(&machine), "2222222");
+    assert_eq!(count(&machine, "restart talia.service"), 1);
+    assert!(!waiting(&machine), "the package is a version now");
+
+    // The next server says so, and offers nothing.
+    let next = Server::of(&machine).await;
+    assert_eq!(next.says(), None);
+    assert_eq!(
+        next.updates().outcome(),
+        Some(
+            json!({ "id": id, "fromVersion": SPEAKS, "targetVersion": SPEAKS, "status": "committed" })
+        )
+    );
+    next.hour().await;
+    assert_eq!(next.says(), None);
+    let none = next
+        .ask(json!({ "targetVersion": SPEAKS }))
+        .await
+        .unwrap_err();
+    assert!(
+        none.starts_with("talia 0.2.0 is the newest version that is ready here."),
+        "{none}"
+    );
+}
+
+/// What systemd is asked for: one unit of its own, without a shell.
+#[tokio::test]
+async fn the_program_outside_is_a_unit_of_its_own_and_knows_only_the_id() {
+    let machine = machine().await;
+    let server = Server::of(&machine).await;
+    server.hour().await;
+    server.update(&machine).await.1.unwrap();
+    let calls = machine.calls();
+    let call = calls
+        .iter()
+        .find(|call| call.starts_with("systemd-run"))
+        .unwrap();
+    let home = machine.home().display();
+    let path = machine.bin().display().to_string();
+    let id = journal(&machine)["id"].as_str().unwrap().to_owned();
+    assert_eq!(
+        *call,
+        format!(
+            "systemd-run --user --unit=talia-update.service --description=An update of talia \
+             --collect --quiet --no-ask-password --service-type=exec --property=Restart=on-failure \
+             --property=RestartSec=2 --property=StartLimitIntervalSec=3600 \
+             --property=StartLimitBurst=5 --property=OnFailure=talia.service --setenv=HOME={home} \
+             --setenv=PATH={path} -- {home}/.local/share/talia-apps/1111111/talia service \
+             finish-update {id}"
+        )
+    );
+}
+
+#[tokio::test]
+async fn one_that_dies_at_its_start_makes_room_and_the_person_reads_why() {
+    let machine = machine().await;
+    database(&state(&machine), HEAD).await;
+    let server = Server::of(&machine).await;
+    server.hour().await;
+    let offered = server.says();
+    machine.set("bad-version", "2222222");
+    machine.set("journal", "it is broken\n");
+    let (seen, _) = server.update(&machine).await;
+    assert_eq!(seen[..2], stages());
+    assert_eq!(installed(&machine), "1111111");
+    assert_eq!(count(&machine, "restart talia.service"), 2);
+    assert_eq!(last_migration(&state(&machine)).unwrap(), Some(HEAD));
+
+    // The version from before starts again: it offers the same, because a client
+    // forgets what failed when the version changes.
+    let again = Server::of(&machine).await;
+    assert_eq!(again.says(), offered);
+    let outcome = again.updates().outcome().unwrap();
+    assert_eq!(outcome["status"], "rolled-back");
+    let why = outcome["reason"].as_str().unwrap();
+    assert!(
+        why.contains("does not start:\n  it is broken")
+            && why.ends_with("The version before runs again."),
+        "{why}"
+    );
+    // The program outside, started once more, has nothing left to do but that.
+    let id = outcome["id"].as_str().unwrap();
+    std::fs::remove_file(machine.bin().join("bad-version")).unwrap();
+    finish(&machine, id).await.unwrap();
+    assert_eq!(installed(&machine), "1111111");
+}
+
+#[tokio::test]
+async fn one_that_never_gets_ready_makes_room_with_its_database() {
+    let mut machine = fetch::machine().await;
+    let state = state(&machine);
+    database(&state, HEAD - 1).await;
+    let folder = tempfile::tempdir().unwrap();
+    of_release(&package_with(folder.path(), "2222222", HEAD), "0.2.0");
+    hub_with("0.2.0", packed(folder.path(), "talia-linux-x64")).serve(&mut machine);
+    let server = Server::of(&machine).await;
+    server.hour().await;
+
+    let migrated = machine.bin().join("migrated");
+    std::fs::create_dir(&migrated).unwrap();
+    database(&StateDir::new(&migrated), HEAD).await;
+    machine.set("migrated/number", &HEAD.to_string());
+    machine.set("mute-version", "2222222");
+    // Its client was told that the service restarts, and hears the end from the
+    // version that runs then.
+    server.update(&machine).await.1.unwrap();
+    assert_eq!(installed(&machine), "1111111");
+    assert_eq!(last_migration(&state).unwrap(), Some(HEAD - 1));
+    let outcome = Server::of(&machine).await.updates().outcome().unwrap();
+    assert_eq!(outcome["status"], "rolled-back");
+    let why = outcome["reason"].as_str().unwrap();
+    assert!(why.contains("It was not ready in half an hour."), "{why}");
+}
+
+/// Where it was killed, by what the journal says then.
+#[tokio::test]
+async fn a_program_outside_that_was_killed_goes_on() {
+    for killed in ["pending", "begun", "installed", "installed-and-bad"] {
+        let machine = machine().await;
+        let server = Server::of(&machine).await;
+        server.hour().await;
+        let (pressed, id) = tokio::join!(
+            async {
+                tokio::select! {
+                    _ = server.press() => panic!("nobody does it"),
+                    () = async { while !machine.bin().join("noted").exists() { tokio::task::yield_now().await } } => {}
+                }
+            },
+            async {
+                let id = handed(&machine).await;
+                machine.set("noted", "");
+                id
+            }
+        );
+        let () = pressed;
+        let mut record = journal(&machine);
+        let before = app(&machine).canonicalize().unwrap();
+        if killed != "pending" {
+            let state = machine.base_dir().join("userdata");
+            let ready = ["last-ready", "server-runtime.json"]
+                .map(|name| std::fs::read_to_string(state.join(name)).ok());
+            record["begun"] = json!({
+                "before": before, "migration": null, "copies": [], "lastReady": ready,
+            });
+            record["status"] = json!("begun");
+        }
+        if killed.starts_with("installed") {
+            record["status"] = json!("installed");
+            let new = apps(&machine).join("2222222");
+            of_release(&package(&new, "2222222"), "0.2.0");
+            std::fs::remove_file(app(&machine)).unwrap();
+            std::os::unix::fs::symlink("talia-apps/2222222", app(&machine)).unwrap();
+        }
+        let is_bad = killed.ends_with("bad");
+        if is_bad {
+            machine.set("bad-version", "2222222");
+        }
+        let path = machine.base_dir().join("userdata/self-update.json");
+        std::fs::write(path, record.to_string()).unwrap();
+
+        finish(&machine, &id).await.unwrap();
+        let (version, status) = match is_bad {
+            true => ("1111111", "rolled-back"),
+            false => ("2222222", "committed"),
+        };
+        assert_eq!(installed(&machine), version, "{killed}");
+        assert_eq!(journal(&machine)["status"], status, "{killed}");
+        assert_eq!(waiting(&machine), is_bad, "{killed}");
+        let running = std::fs::read_to_string(machine.bin().join("state")).unwrap();
+        assert!(running.contains("SubState=running"), "{killed}: {running}");
+        // Once more: it is over.
+        let starts = count(&machine, "restart talia.service");
+        if !is_bad {
+            let said = finish(&machine, &id).await.unwrap();
+            assert_eq!(said, "There is nothing to finish.\n");
+            assert_eq!(count(&machine, "restart talia.service"), starts);
+        }
+    }
+}
+
+#[tokio::test]
+async fn only_one_update_at_a_time() {
+    let machine = machine().await;
+    let server = Server::of(&machine).await;
+    server.hour().await;
+
+    // Somebody installs in a terminal.
+    let lock = std::fs::File::open(apps(&machine).join(".lock")).unwrap();
+    lock.lock().unwrap();
+    let busy = server
+        .ask(json!({ "targetVersion": SPEAKS }))
+        .await
+        .unwrap_err();
+    assert!(!busy.contains("ended without"), "{busy}");
+    assert_eq!(count(&machine, "systemd-run"), 0);
+    drop(lock);
+
+    // Two clients press.
+    let second = async {
+        let id = handed(&machine).await;
+        for stage_only in [false, true] {
+            let refused = server.ask(json!({ "targetVersion": SPEAKS, "stageOnly": stage_only }));
+            assert_eq!(
+                refused.await.unwrap_err(),
+                "A server update is already in progress."
+            );
+        }
+        finish(&machine, &id).await
+    };
+    let ((_, done), finished) = tokio::join!(server.press(), second);
+    done.unwrap();
+    finished.unwrap();
+    assert_eq!(count(&machine, "systemd-run"), 1);
+    assert_eq!(installed(&machine), "2222222");
+}
+
+#[tokio::test]
+async fn a_client_cannot_choose_what_is_installed() {
+    let machine = machine().await;
+    let server = Server::of(&machine).await;
+    server.hour().await;
+    for target in ["0.1.18", "0.0.9", "0.1.0", "../../x", "", "latest"] {
+        let refused = server
+            .ask(json!({ "targetVersion": target }))
+            .await
+            .unwrap_err();
+        assert!(
+            refused.starts_with("talia 0.2.0 is what is ready here, not "),
+            "{refused}"
+        );
+    }
+    // A package that was changed while it waited.
+    let web = apps(&machine).join(".waiting/package/VERSION");
+    std::fs::write(web, "talia 3333333\nrelease 0.3.0\n").unwrap();
+    let refused = server
+        .ask(json!({ "targetVersion": SPEAKS }))
+        .await
+        .unwrap_err();
+    assert!(refused.contains("is not whole any more"), "{refused}");
+    assert_eq!(count(&machine, "systemd-run"), 0);
+    assert_eq!(installed(&machine), "1111111");
+    // It is fetched again.
+    server.hour().await;
+    server.update(&machine).await.1.unwrap();
+    assert_eq!(installed(&machine), "2222222");
+}
+
+#[tokio::test]
+async fn systemd_that_does_not_take_it_is_said_and_the_next_press_works() {
+    let machine = machine().await;
+    let server = Server::of(&machine).await;
+    server.hour().await;
+    machine.set("no-run", "");
+    let (seen, refused) = server.press().await;
+    assert_eq!(
+        refused.unwrap_err(),
+        "systemd did not start the update: it is too busy"
+    );
+    assert_eq!(seen, stages()[..1]);
+    assert_eq!(server.updates().outcome().unwrap()["status"], "failed");
+    std::fs::remove_file(machine.bin().join("no-run")).unwrap();
+
+    // Taken, and then it ends without having done anything, as when it was
+    // killed too often.
+    let gone = async {
+        handed(&machine).await;
+        machine.set("updater", "ActiveState=failed\n");
+    };
+    let ((_, refused), ()) = tokio::join!(server.press(), gone);
+    let refused = refused.unwrap_err();
+    assert!(
+        refused.contains("ended before it was done. The version from before runs."),
+        "{refused}"
+    );
+    assert_eq!(installed(&machine), "1111111");
+
+    server.update(&machine).await.1.unwrap();
+    assert_eq!(installed(&machine), "2222222");
+}
+
+/// The client was told that the server restarts, and it did not.
+#[tokio::test]
+async fn a_client_that_waits_for_the_restart_hears_when_there_is_none() {
+    let machine = machine().await;
+    let server = Server::of(&machine).await;
+    server.hour().await;
+    machine.set("fail-restart", "");
+    server.update(&machine).await.1.unwrap();
+    while server.heard.0.lock().unwrap().is_empty() {
+        tokio::task::yield_now().await;
+    }
+    let heard = server.heard.0.lock().unwrap().clone();
+    let (kind, ready) = &heard[0];
+    assert_eq!(kind, "ready");
+    assert_eq!(ready["environment"], json!({ "label": "here" }));
+    assert_eq!(ready["updateOutcome"]["status"], "failed");
+}
+
+async fn looked(change: impl FnOnce(&mut Hub)) -> (Machine, Server) {
+    let mut machine = fetch::machine().await;
+    let mut hub = hub("0.2.0");
+    change(&mut hub);
+    hub.serve(&mut machine);
+    let server = Server::of(&machine).await;
+    server.hour().await;
+    (machine, server)
+}
+
+#[tokio::test]
+async fn what_talia_update_refuses_is_never_offered_and_not_fetched_again() {
+    // Another archive than GitHub and SHA256SUMS say.
+    let (machine, server) = looked(|hub| {
+        hub.files.get_mut(&1).unwrap()[100] ^= 1;
+    })
+    .await;
+    assert_eq!(server.says(), None);
+    assert!(is_untouched(&machine));
+
+    // Another line in SHA256SUMS, which GitHub's digest fits.
+    let asked = Arc::default();
+    let (machine, server) = looked(|hub| {
+        let archive = hub.files[&1].clone();
+        let sums = fetch::sums_of(b"another archive");
+        hub.pages = vec![fetch::listed("0.2.0", &archive, &sums)];
+        hub.files.insert(2, sums.into_bytes());
+        hub.asked = Arc::clone(&asked);
+    })
+    .await;
+    assert_eq!(server.says(), None);
+    assert!(is_untouched(&machine));
+    let archives = |asked: &Arc<Mutex<Vec<fetch::Asked>>>| {
+        let asked = asked.lock().unwrap();
+        let archive = |one: &&fetch::Asked| one.path.ends_with("/assets/1");
+        asked.iter().filter(archive).count()
+    };
+    let first = archives(&asked);
+    server.hour().await;
+    assert_eq!(archives(&asked), first, "refused once is enough");
+
+    // An older one, and the same.
+    for version in ["0.0.9", "0.1.0"] {
+        let mut machine = fetch::machine().await;
+        let hub = hub(version);
+        let asked = Arc::clone(&hub.asked);
+        hub.serve(&mut machine);
+        let server = Server::of(&machine).await;
+        server.hour().await;
+        assert_eq!(server.says(), None, "{version}");
+        assert_eq!(archives(&asked), 0, "{version}");
+        assert!(is_untouched(&machine));
+    }
+
+    // One that cannot read the data that is here.
+    let mut machine = fetch::machine().await;
+    database(&state(&machine), HEAD).await;
+    let folder = tempfile::tempdir().unwrap();
+    of_release(&package_with(folder.path(), "2222222", HEAD - 1), "0.2.0");
+    hub_with("0.2.0", packed(folder.path(), "talia-linux-x64")).serve(&mut machine);
+    let server = Server::of(&machine).await;
+    server.hour().await;
+    assert_eq!(server.says(), None);
+    assert!(is_untouched(&machine));
+}
+
+#[tokio::test]
+async fn a_talia_that_nobody_may_update_offers_nothing_and_refuses() {
+    let press = || json!({ "targetVersion": SPEAKS });
+    let machine = machine().await;
+    let release = around(&machine);
+    // By hand; built from source; from a folder of its own; a preview.
+    let by_hand = Server::with(&machine, release.clone(), false).await;
+    let from_source = Around {
+        own: "talia 1111111\nweb app 1234567\n".to_owned(),
+        ..release.clone()
+    };
+    let elsewhere = package(&machine.home().join("elsewhere"), "1111111");
+    let elsewhere = Around {
+        program_file: Some(elsewhere.join("talia")),
+        ..release.clone()
+    };
+    let preview = Around {
+        own: "talia 1111111\nrelease 0.1.0-preview.20261222.1\n".to_owned(),
+        ..release
+    };
+    let mut servers = vec![by_hand];
+    for around in [from_source, elsewhere, preview] {
+        servers.push(Server::with(&machine, around, true).await);
+    }
+    for server in &servers {
+        assert!(server.app.start.is_empty(), "it does not even look");
+        assert_eq!(server.says(), None);
+        assert_eq!(server.ask(press()).await.unwrap_err(), CANNOT);
+        let (seen, refused) = server.press().await;
+        assert_eq!((seen, refused), (vec![], Err(CANNOT.to_owned())));
+    }
+    assert!(is_untouched(&machine));
+
+    // The organisation of this machine.
+    let policy = machine.around.root.join("etc/t3code");
+    std::fs::create_dir_all(&policy).unwrap();
+    let text = r#"{"organization":"Example","limits":{"updates":{"mode":"off"}}}"#;
+    std::fs::write(policy.join("policy.json"), text).unwrap();
+    let server = Server::of(&machine).await;
+    server.hour().await;
+    assert_eq!(server.says(), None);
+    assert_eq!(
+        server.ask(press()).await.unwrap_err(),
+        "Example manages T3 Code updates."
+    );
+    assert!(is_untouched(&machine));
+    // Also when it comes while a release waits.
+    std::fs::rename(policy.join("policy.json"), policy.join("later")).unwrap();
+    server.hour().await;
+    assert!(server.says().is_some());
+    std::fs::rename(policy.join("later"), policy.join("policy.json")).unwrap();
+    server.hour().await;
+    assert_eq!(server.says(), None);
+}
+
+/// Installed at a terminal while it waits: the package goes, and so it does
+/// with the rest of talia.
+#[tokio::test]
+async fn what_waits_goes_when_nobody_needs_it() {
+    let machine = machine().await;
+    let server = Server::of(&machine).await;
+    server.hour().await;
+    assert!(waiting(&machine));
+    told();
+    fetch::update(&machine, fetch::asked_for()).await.unwrap();
+    assert_eq!(installed(&machine), "2222222");
+    let next = Server::of(&machine).await;
+    assert_eq!(next.says(), None);
+    next.hour().await;
+    assert!(!waiting(&machine));
+
+    let machine = self::machine().await;
+    let server = Server::of(&machine).await;
+    server.hour().await;
+    assert!(waiting(&machine));
+    let said = machine.run(Command::RemoveAll { yes: true }).await.unwrap();
+    assert!(!apps(&machine).exists(), "{said}");
+}
+
+/// `offer.json` says what upstream's clients make of these sentences.
+#[tokio::test]
+async fn the_sentence_is_the_one_that_was_shown_to_upstreams_clients() {
+    let recorded: Value = serde_json::from_str(include_str!("../upstream/offer.json")).unwrap();
+    assert_eq!(recorded["app"], SPEAKS);
+    let sentences: Vec<&str> = recorded["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|case| case["version"].as_str()?.strip_prefix("talia "))
+        .collect();
+    assert_eq!(sentences.len(), 2);
+    for sentence in sentences {
+        let (own, waits) = sentence.split_once(" (").unwrap();
+        let waits = waits.strip_suffix(" is ready)").unwrap();
+        let mut machine = fetch::machine().await;
+        let version = app(&machine).join("VERSION");
+        std::fs::write(version, format!("talia 1111111\nrelease {own}\n")).unwrap();
+        hub(waits).serve(&mut machine);
+        let server = Server::of(&machine).await;
+        server.hour().await;
+        assert_eq!(server.says(), Some(format!("talia {sentence}")));
+    }
+}

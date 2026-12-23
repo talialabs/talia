@@ -116,6 +116,7 @@ fn around(home: PathBuf, program: Option<PathBuf>) -> Around {
         },
         terminal: terminal(),
         interrupted,
+        patience: talia_service::NEW_VERSION_PATIENCE,
         stand_in: None,
     }
 }

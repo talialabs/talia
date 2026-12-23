@@ -52,6 +52,7 @@ pub use crate::systemd::is_inside;
 use crate::unit::EVERYWHERE;
 pub use crate::unit::{ENVIRONMENT_FILE, LABEL, UNIT, output_file};
 pub use crate::up::Up;
+pub use crate::update::PATIENCE as NEW_VERSION_PATIENCE;
 
 /// Where `scripts/install` puts the version in use, below the home. It is a
 /// link, and the service runs through it: a restart takes what it points to.
@@ -157,6 +158,7 @@ pub enum Answer {
 }
 
 /// What the commands see of the machine.
+#[derive(Clone)]
 pub struct Around {
     /// The services are launchd's: a Mac.
     pub launchd: bool,
@@ -199,6 +201,9 @@ pub struct Around {
     pub progress: fn(&str),
     /// Asks a question, with the answer of an empty line.
     pub ask: fn(&str, bool) -> Answer,
+    /// How often a new version is looked at before it counts as one that does
+    /// not get ready: [`NEW_VERSION_PATIENCE`], but in tests.
+    pub patience: u32,
     /// The system and the processor, by Rust's names.
     pub machine: (&'static str, &'static str),
     /// What the package of this program says it is, and the program's file.

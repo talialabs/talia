@@ -29,7 +29,7 @@ const COPYING: Duration = Duration::from_secs(15 * 60);
 const PRINTING: Duration = Duration::from_secs(30);
 /// How often a new version is looked at, twice a second: half an hour, which is
 /// what upstream gives one that changes a large database.
-const PATIENCE: u32 = 60 * 60;
+pub const PATIENCE: u32 = 60 * 60;
 
 /// What a change of a database takes by upstream's one measurement of a
 /// database that is larger than the memory, for each GiB (`servicePreflight.ts`).
@@ -449,13 +449,14 @@ impl Service<'_> {
 
         let started = if earlier.is_some() && Self::running_folder(&state).as_ref() == Some(&now) {
             // Started by the one that was killed. It may be changing the database.
-            self.look_after(&options, None, PATIENCE).await
+            self.look_after(&options, None, self.around.patience).await
         } else {
             note(Status::Installed, None);
             if underway.journal.is_some() {
                 self.around.clock.sleep(TELLING).await;
             }
-            self.start_within(&options, &state, PATIENCE).await
+            self.start_within(&options, &state, self.around.patience)
+                .await
         };
         let started = started.map_err(|error| {
             let back = before.as_ref().map_or_else(String::new, |before| {
