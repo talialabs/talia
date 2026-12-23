@@ -19,6 +19,7 @@ mod gitlab;
 mod linked;
 mod links;
 mod list;
+mod lookup;
 mod parts;
 mod publish;
 mod refresh;

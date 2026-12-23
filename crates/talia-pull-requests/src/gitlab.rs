@@ -266,7 +266,12 @@ impl Glab {
 
     /// A command about the merge request `reference` names, which as a URL
     /// carries a host of its own.
-    async fn about(&self, cwd: &str, reference: &str, args: &[&str]) -> Result<String, GlabError> {
+    pub(crate) async fn about(
+        &self,
+        cwd: &str,
+        reference: &str,
+        args: &[&str],
+    ) -> Result<String, GlabError> {
         let named = host_named(reference);
         self.spawn(cwd, None, named.as_deref(), args, None).await
     }

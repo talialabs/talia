@@ -24,6 +24,7 @@ pub mod github;
 mod gitlab;
 mod gitlab_page;
 mod guides;
+mod hosted;
 mod http;
 mod linked;
 mod links;

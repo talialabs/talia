@@ -17,6 +17,8 @@ use url::Url;
 use crate::forgejo_fj::{self, Keys};
 use crate::github::Transport;
 
+mod repository;
+
 const TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_BYTES: usize = 16 * 1024 * 1024;
 /// How long a token `fj` was seen to hold is not checked again.

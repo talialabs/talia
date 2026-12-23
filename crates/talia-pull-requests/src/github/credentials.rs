@@ -29,6 +29,11 @@ pub trait HostSettings: Send + Sync {
     /// `sourceControlHosts.github` and `secretProviders`, with the secrets the
     /// settings hold filled in. `Null` when there are none.
     fn github(&self) -> (Value, Value);
+
+    /// `sourceControlHosts.bitbucket` and `secretProviders`, likewise.
+    fn bitbucket(&self) -> (Value, Value) {
+        (Value::Null, Value::Null)
+    }
 }
 
 /// No settings: every host is enabled and nothing is saved.

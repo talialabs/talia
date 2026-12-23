@@ -20,7 +20,13 @@ checkout's pull requests and pages that read and change labels.
 - `dyn RepositoryCloner` for the projects' tracked clones (`clone.rs`): the lookup, git's
   progress lines read as upstream reads them (`tests/upstream/progress.mjs`), LFS downloads
   watched, HTTPS then SSH, and cancel.
-- Also here: `sourceControl.lookupRepository` and `cloneRepository`, discovery, the pull request
+- `lookupRepository` on GitHub, GitLab (`glab`), Forgejo and Gitea (`fj`/`gt`), Bitbucket (the
+  token of Settings or the environment) and Azure DevOps (`az`) (`hosted/`,
+  `forgejo/repository.rs`), held against `record.sh lookup`. As upstream, a missing program or
+  login is answered with its one fixed sentence; only "not found" and a bad name are said.
+  Not held: a repository looked up with an `fj` account that works (upstream asks it over HTTPS
+  only). `gt`'s `ssh_host` is not read, and Git Cafe and Cursor Origin are not looked up.
+- Also here: `cloneRepository`, discovery, the pull request
   of a branch for thread status and settling, checking one out as a thread, link commands.
 - `sourceControl.publishRepository` (`publish.rs`: the repository is made at GitHub or GitLab,
   added as a remote and pushed to, HTTPS tried after a refused SSH key; for another forge it says
@@ -133,7 +139,7 @@ of a shared lookup whose first reader gave up.
 - `fj`: a server mounted under a path is not found. Upstream resolves an SSH remote's web
   address from the account (`webUrl`); here such a project's host has no port, so a pull request
   link that has one is not taken for the project's. `gt`'s `ssh_host` setting is not read.
-- Bitbucket and Azure DevOps have nothing.
+- Bitbucket and Azure DevOps have only the lookup.
 - `publishHost` names no host, so GitLab's publish goes to `glab`'s default one and a client
   that names another is refused.
 - A read that reuses an `etag` under the app's sign-in is not asked again with the user's own

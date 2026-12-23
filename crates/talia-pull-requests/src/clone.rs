@@ -19,8 +19,10 @@ use tokio::sync::mpsc::UnboundedSender;
 use tokio_util::sync::CancellationToken;
 use url::Url;
 
+use crate::github::HostSettings;
 use crate::github::{Context, GitHub, GitHubError, RestRequest};
 use crate::gitlab::Glab;
+use crate::hosted::{Hosted, Urls};
 use crate::repository::{self, Locator};
 
 const CLONE_TIMEOUT: Duration = Duration::from_secs(120);
@@ -36,12 +38,20 @@ pub struct Repositories {
     pub(crate) default_host: Option<String>,
     /// What makes projects on GitLab.
     pub(crate) glab: Option<Glab>,
+    /// What looks repositories up on the other forges.
+    hosted: Option<Hosted>,
     /// Waits between looks at what Git LFS has downloaded.
     clock: Arc<dyn Clock>,
 }
 
 /// The wire form of the error.
 pub(crate) type Failure = Value;
+
+/// A failure upstream says no more of than `told`, if it says anything.
+fn unfinished(operation: &str, provider: &str, told: Option<String>) -> Failure {
+    let fixed = "The source control operation could not be completed.";
+    refused(operation, provider, told.as_deref().unwrap_or(fixed))
+}
 
 pub(crate) fn refused(operation: &str, provider: &str, detail: impl Into<String>) -> Failure {
     json!({
@@ -219,6 +229,7 @@ impl Repositories {
             cwd,
             default_host,
             glab: None,
+            hosted: None,
             clock: Arc::new(SystemClock::new()),
         }
     }
@@ -228,6 +239,19 @@ impl Repositories {
     pub fn with_gitlab(mut self, env: HashMap<String, String>) -> Self {
         let clock = Arc::clone(&self.clock);
         self.glab = Some(Glab::new(env, self.git.clone(), clock));
+        self
+    }
+
+    /// Looks up on GitLab, Forgejo, Bitbucket and Azure DevOps too, with the
+    /// programs and variables of `env` and the tokens of `settings`.
+    #[must_use]
+    pub fn with_hosts(
+        mut self,
+        env: HashMap<String, String>,
+        settings: Arc<dyn HostSettings>,
+    ) -> Self {
+        let clock = Arc::clone(&self.clock);
+        self.hosted = Some(Hosted::new(env, self.git.clone(), clock, settings));
         self
     }
 
@@ -251,30 +275,37 @@ impl Repositories {
             .as_str()
             .map_or(self.cwd.clone(), PathBuf::from);
         let asked = input["repository"].as_str().unwrap_or_default().trim();
-        self.clone_urls(provider, asked, &cwd).await
+        self.clone_urls(provider, asked, &cwd)
+            .await
+            .map_err(|told| unfinished("lookupRepository", provider, told))
     }
 
-    async fn clone_urls(&self, provider: &str, asked: &str, cwd: &Path) -> Result<Value, Failure> {
-        let failed = |detail: String, reason: Option<&str>| {
-            let mut error = json!({
-                "_tag": "SourceControlProviderError",
-                "provider": provider,
-                "operation": "getRepositoryCloneUrls",
-                "cwd": cwd.to_string_lossy(),
-                "repository": asked,
-                "detail": detail,
-            });
-            if let Some(reason) = reason {
-                error["reason"] = json!(reason);
+    /// Where the forge says `asked` is cloned from; a failure holds what
+    /// upstream tells the reader of it, if anything.
+    async fn clone_urls(
+        &self,
+        provider: &str,
+        asked: &str,
+        cwd: &Path,
+    ) -> Result<Value, Option<String>> {
+        let found = match provider {
+            "github" => self.github_urls(asked, cwd).await?,
+            _ => {
+                let hosted = self.hosted.as_ref().ok_or(None)?;
+                let cwd = cwd.to_string_lossy();
+                let found = hosted.clone_urls(provider, &cwd, asked).await;
+                found.map_err(|unanswered| unanswered.told)?
             }
-            error
         };
-        if provider != "github" {
-            return Err(failed(
-                format!("No {provider} login is available on this server."),
-                Some("unauthenticated"),
-            ));
-        }
+        Ok(json!({
+            "provider": provider,
+            "nameWithOwner": found.name_with_owner,
+            "url": found.url,
+            "sshUrl": found.ssh_url,
+        }))
+    }
+
+    async fn github_urls(&self, asked: &str, cwd: &Path) -> Result<Urls, Option<String>> {
         let host = self.host_of(cwd).await;
         let locator = match repository::parse_selector(asked, &host) {
             Some(locator) => Some(locator),
@@ -290,7 +321,7 @@ impl Repositories {
                 match one_word {
                     // A name of its own is one of the viewer's repositories.
                     true => Some(Locator {
-                        owner: self.viewer(&host, &failed).await?,
+                        owner: self.viewer(&host).await?,
                         name: bare.to_owned(),
                         host,
                     }),
@@ -299,10 +330,7 @@ impl Repositories {
             }
         };
         let Some(locator) = locator else {
-            return Err(failed(
-                "Repositories are named owner/name.".to_owned(),
-                None,
-            ));
+            return Err(Some("Repositories are named owner/name.".to_owned()));
         };
         let request = RestRequest::get(format!("repos/{}/{}", locator.owner, locator.name));
         let context = Context::new(&locator.host, "getRepository").interactive(true);
@@ -311,48 +339,35 @@ impl Repositories {
             .rest(&context, request)
             .await
             .map_err(|error| match error {
-                GitHubError::NotFound { .. } => failed(
-                    format!(
-                        "Repository {}/{} was not found. Check the owner and name and try again.",
-                        locator.owner, locator.name
-                    ),
-                    Some("not-found"),
-                ),
-                error => failed(error.to_string(), None),
+                GitHubError::NotFound { .. } => Some(format!(
+                    "Repository {}/{} was not found. Check the owner and name and try again.",
+                    locator.owner, locator.name
+                )),
+                _ => None,
             })?;
         let found = response.json().unwrap_or_default();
-        let text = |key: &str| found[key].as_str().filter(|text| !text.is_empty());
-        let (Some(name), Some(url), Some(ssh)) =
-            (text("full_name"), text("html_url"), text("ssh_url"))
-        else {
-            return Err(failed(
-                "GitHub returned an invalid repository.".to_owned(),
-                None,
-            ));
+        let text = |key: &str| {
+            let text = found[key].as_str().filter(|text| !text.is_empty());
+            text.map(str::to_owned).ok_or(None)
         };
-        Ok(json!({
-            "provider": provider,
-            "nameWithOwner": name,
-            "url": url,
-            "sshUrl": ssh,
-        }))
+        Ok(Urls {
+            name_with_owner: text("full_name")?,
+            url: text("html_url")?,
+            ssh_url: text("ssh_url")?,
+        })
     }
 
-    async fn viewer(
-        &self,
-        host: &str,
-        failed: &impl Fn(String, Option<&str>) -> Value,
-    ) -> Result<String, Failure> {
+    async fn viewer(&self, host: &str) -> Result<String, Option<String>> {
         let context = Context::new(host, "getViewer").interactive(true);
         let response = self
             .github
             .rest(&context, RestRequest::get("user"))
             .await
-            .map_err(|error| failed(error.to_string(), None))?;
+            .map_err(|_| None)?;
         response
             .json()
             .and_then(|user| user["login"].as_str().map(str::to_owned))
-            .ok_or_else(|| failed("GitHub request failed.".to_owned(), None))
+            .ok_or(None)
     }
 
     /// The host of the folder's repository, else the one `gh` is told to use.
@@ -394,7 +409,10 @@ impl Repositories {
                     "Choose a source control provider before continuing.",
                 ));
             }
-            found = self.clone_urls(named, asked.trim(), parent).await?;
+            found = self
+                .clone_urls(named, asked.trim(), parent)
+                .await
+                .map_err(|told| unfinished("cloneRepository", named, told))?;
             let key = if protocol == "https" { "url" } else { "sshUrl" };
             url = found[key].as_str().map(str::to_owned);
         }

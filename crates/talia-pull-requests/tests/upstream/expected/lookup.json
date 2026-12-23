@@ -1,0 +1,1138 @@
+[
+ {
+  "name": "gitlab: a project by its path",
+  "method": "lookup",
+  "input": {
+   "provider": "gitlab",
+   "repository": " group/sub/app "
+  },
+  "tools": {
+   "glab": "#!/bin/sh\ninput=\"\"\ncase \"$*\" in *@-*|*\"--input -\"*) while IFS= read -r line || [ -n \"$line\" ]; do input=\"$input$line\"; done ;; esac\nprintf '%s\\n' \"$* GITLAB_HOST=${GITLAB_HOST-unset} GITLAB_TOKEN=${GITLAB_TOKEN-unset}${input:+ <<$input}\" >> \"$0.asked\"\ncase \"$*\" in\n  'api projects/group%2Fsub%2Fapp') printf '%s' '{\"path_with_namespace\":\"group/sub/app\",\"web_url\":\"https://gitlab.example.test/group/sub/app\",\"http_url_to_repo\":\"https://gitlab.example.test/group/sub/app.git\",\"ssh_url_to_repo\":\"git@gitlab.example.test:group/sub/app.git\"}'; printf '%s' '' >&2; exit 0 ;;\n  *) exit 1 ;;\nesac\n"
+  },
+  "answer": {
+   "ok": {
+    "provider": "gitlab",
+    "nameWithOwner": "group/sub/app",
+    "url": "https://gitlab.example.test/group/sub/app",
+    "sshUrl": "git@gitlab.example.test:group/sub/app.git"
+   }
+  },
+  "asked": {
+   "glab": [
+    "api projects/group%2Fsub%2Fapp GITLAB_HOST=unset GITLAB_TOKEN=unset"
+   ]
+  },
+  "sent": []
+ },
+ {
+  "name": "gitlab: by a page of it, on its own host",
+  "method": "lookup",
+  "input": {
+   "provider": "gitlab",
+   "repository": "https://GitLab.Example.Test:8443/group/app/-/tree/main"
+  },
+  "tools": {
+   "glab": "#!/bin/sh\ninput=\"\"\ncase \"$*\" in *@-*|*\"--input -\"*) while IFS= read -r line || [ -n \"$line\" ]; do input=\"$input$line\"; done ;; esac\nprintf '%s\\n' \"$* GITLAB_HOST=${GITLAB_HOST-unset} GITLAB_TOKEN=${GITLAB_TOKEN-unset}${input:+ <<$input}\" >> \"$0.asked\"\ncase \"$*\" in\n  'api --hostname gitlab.example.test:8443 projects/group%2Fapp') printf '%s' '{\"path_with_namespace\":\"group/app\",\"web_url\":\"https://gitlab.example.test/group/app\",\"http_url_to_repo\":\"https://gitlab.example.test/group/app.git\",\"ssh_url_to_repo\":\"git@gitlab.example.test:group/app.git\"}'; printf '%s' '' >&2; exit 0 ;;\n  *) exit 1 ;;\nesac\n"
+  },
+  "answer": {
+   "ok": {
+    "provider": "gitlab",
+    "nameWithOwner": "group/app",
+    "url": "https://gitlab.example.test/group/app",
+    "sshUrl": "git@gitlab.example.test:group/app.git"
+   }
+  },
+  "asked": {
+   "glab": [
+    "api --hostname gitlab.example.test:8443 projects/group%2Fapp GITLAB_HOST=unset GITLAB_TOKEN="
+   ]
+  },
+  "sent": []
+ },
+ {
+  "name": "gitlab: by its clone URL",
+  "method": "lookup",
+  "input": {
+   "provider": "gitlab",
+   "repository": "https://gitlab.example.test/group/app.git"
+  },
+  "tools": {
+   "glab": "#!/bin/sh\ninput=\"\"\ncase \"$*\" in *@-*|*\"--input -\"*) while IFS= read -r line || [ -n \"$line\" ]; do input=\"$input$line\"; done ;; esac\nprintf '%s\\n' \"$* GITLAB_HOST=${GITLAB_HOST-unset} GITLAB_TOKEN=${GITLAB_TOKEN-unset}${input:+ <<$input}\" >> \"$0.asked\"\ncase \"$*\" in\n  'api --hostname gitlab.example.test projects/group%2Fapp') printf '%s' '{\"path_with_namespace\":\"group/app\",\"web_url\":\"https://gitlab.example.test/group/app\",\"http_url_to_repo\":\"https://gitlab.example.test/group/app.git\",\"ssh_url_to_repo\":\"git@gitlab.example.test:group/app.git\"}'; printf '%s' '' >&2; exit 0 ;;\n  *) exit 1 ;;\nesac\n"
+  },
+  "answer": {
+   "ok": {
+    "provider": "gitlab",
+    "nameWithOwner": "group/app",
+    "url": "https://gitlab.example.test/group/app",
+    "sshUrl": "git@gitlab.example.test:group/app.git"
+   }
+  },
+  "asked": {
+   "glab": [
+    "api --hostname gitlab.example.test projects/group%2Fapp GITLAB_HOST=unset GITLAB_TOKEN="
+   ]
+  },
+  "sent": []
+ },
+ {
+  "name": "gitlab: no such project",
+  "method": "lookup",
+  "input": {
+   "provider": "gitlab",
+   "repository": "group/gone"
+  },
+  "tools": {
+   "glab": "#!/bin/sh\ninput=\"\"\ncase \"$*\" in *@-*|*\"--input -\"*) while IFS= read -r line || [ -n \"$line\" ]; do input=\"$input$line\"; done ;; esac\nprintf '%s\\n' \"$* GITLAB_HOST=${GITLAB_HOST-unset} GITLAB_TOKEN=${GITLAB_TOKEN-unset}${input:+ <<$input}\" >> \"$0.asked\"\ncase \"$*\" in\n  'api projects/group%2Fgone') printf '%s' ''; printf '%s' 'glab: 404 Project Not Found (HTTP 404)\n' >&2; exit 1 ;;\n  *) exit 1 ;;\nesac\n"
+  },
+  "answer": {
+   "error": {
+    "_tag": "SourceControlRepositoryError",
+    "provider": "gitlab",
+    "operation": "lookupRepository",
+    "detail": "Repository group/gone was not found. Check the owner and name and try again."
+   }
+  },
+  "asked": {
+   "glab": [
+    "api projects/group%2Fgone GITLAB_HOST=unset GITLAB_TOKEN=unset"
+   ]
+  },
+  "sent": []
+ },
+ {
+  "name": "gitlab: signed out",
+  "method": "lookup",
+  "input": {
+   "provider": "gitlab",
+   "repository": "group/app"
+  },
+  "tools": {
+   "glab": "#!/bin/sh\ninput=\"\"\ncase \"$*\" in *@-*|*\"--input -\"*) while IFS= read -r line || [ -n \"$line\" ]; do input=\"$input$line\"; done ;; esac\nprintf '%s\\n' \"$* GITLAB_HOST=${GITLAB_HOST-unset} GITLAB_TOKEN=${GITLAB_TOKEN-unset}${input:+ <<$input}\" >> \"$0.asked\"\ncase \"$*\" in\n  'api projects/group%2Fapp') printf '%s' ''; printf '%s' 'glab: 401 Unauthorized (HTTP 401). Run `glab auth login` to authenticate.\n' >&2; exit 1 ;;\n  *) exit 1 ;;\nesac\n"
+  },
+  "answer": {
+   "error": {
+    "_tag": "SourceControlRepositoryError",
+    "provider": "gitlab",
+    "operation": "lookupRepository",
+    "detail": "The source control operation could not be completed."
+   }
+  },
+  "asked": {
+   "glab": [
+    "api projects/group%2Fapp GITLAB_HOST=unset GITLAB_TOKEN=unset"
+   ]
+  },
+  "sent": []
+ },
+ {
+  "name": "gitlab: no glab",
+  "method": "lookup",
+  "input": {
+   "provider": "gitlab",
+   "repository": "group/app"
+  },
+  "tools": {},
+  "answer": {
+   "error": {
+    "_tag": "SourceControlRepositoryError",
+    "provider": "gitlab",
+    "operation": "lookupRepository",
+    "detail": "The source control operation could not be completed."
+   }
+  },
+  "asked": {},
+  "sent": []
+ },
+ {
+  "name": "gitlab: an answer that is no project",
+  "method": "lookup",
+  "input": {
+   "provider": "gitlab",
+   "repository": "group/app"
+  },
+  "tools": {
+   "glab": "#!/bin/sh\ninput=\"\"\ncase \"$*\" in *@-*|*\"--input -\"*) while IFS= read -r line || [ -n \"$line\" ]; do input=\"$input$line\"; done ;; esac\nprintf '%s\\n' \"$* GITLAB_HOST=${GITLAB_HOST-unset} GITLAB_TOKEN=${GITLAB_TOKEN-unset}${input:+ <<$input}\" >> \"$0.asked\"\ncase \"$*\" in\n  'api projects/group%2Fapp') printf '%s' '{}'; printf '%s' '' >&2; exit 0 ;;\n  *) exit 1 ;;\nesac\n"
+  },
+  "answer": {
+   "error": {
+    "_tag": "SourceControlRepositoryError",
+    "provider": "gitlab",
+    "operation": "lookupRepository",
+    "detail": "The source control operation could not be completed."
+   }
+  },
+  "asked": {
+   "glab": [
+    "api projects/group%2Fapp GITLAB_HOST=unset GITLAB_TOKEN=unset"
+   ]
+  },
+  "sent": []
+ },
+ {
+  "name": "gitlab: the token is for gitlab.com",
+  "method": "lookup",
+  "input": {
+   "provider": "gitlab",
+   "repository": "group/app"
+  },
+  "env": {
+   "GITLAB_TOKEN": "made-up-gitlab-token"
+  },
+  "tools": {
+   "glab": "#!/bin/sh\ninput=\"\"\ncase \"$*\" in *@-*|*\"--input -\"*) while IFS= read -r line || [ -n \"$line\" ]; do input=\"$input$line\"; done ;; esac\nprintf '%s\\n' \"$* GITLAB_HOST=${GITLAB_HOST-unset} GITLAB_TOKEN=${GITLAB_TOKEN-unset}${input:+ <<$input}\" >> \"$0.asked\"\ncase \"$*\" in\n  'api projects/group%2Fapp') printf '%s' '{\"path_with_namespace\":\"group/app\",\"web_url\":\"https://gitlab.com/group/app\",\"http_url_to_repo\":\"https://gitlab.com/group/app.git\",\"ssh_url_to_repo\":\"git@gitlab.com:group/app.git\"}'; printf '%s' '' >&2; exit 0 ;;\n  *) exit 1 ;;\nesac\n"
+  },
+  "answer": {
+   "ok": {
+    "provider": "gitlab",
+    "nameWithOwner": "group/app",
+    "url": "https://gitlab.com/group/app",
+    "sshUrl": "git@gitlab.com:group/app.git"
+   }
+  },
+  "asked": {
+   "glab": [
+    "api projects/group%2Fapp GITLAB_HOST=unset GITLAB_TOKEN=made-up-gitlab-token"
+   ]
+  },
+  "sent": []
+ },
+ {
+  "name": "gitlab: the token is not for another host",
+  "method": "lookup",
+  "input": {
+   "provider": "gitlab",
+   "repository": "https://gitlab.example.test/group/app"
+  },
+  "env": {
+   "GITLAB_TOKEN": "made-up-gitlab-token"
+  },
+  "tools": {
+   "glab": "#!/bin/sh\ninput=\"\"\ncase \"$*\" in *@-*|*\"--input -\"*) while IFS= read -r line || [ -n \"$line\" ]; do input=\"$input$line\"; done ;; esac\nprintf '%s\\n' \"$* GITLAB_HOST=${GITLAB_HOST-unset} GITLAB_TOKEN=${GITLAB_TOKEN-unset}${input:+ <<$input}\" >> \"$0.asked\"\ncase \"$*\" in\n  'api --hostname gitlab.example.test projects/group%2Fapp') printf '%s' '{\"path_with_namespace\":\"group/app\",\"web_url\":\"https://gitlab.example.test/group/app\",\"http_url_to_repo\":\"https://gitlab.example.test/group/app.git\",\"ssh_url_to_repo\":\"git@gitlab.example.test:group/app.git\"}'; printf '%s' '' >&2; exit 0 ;;\n  *) exit 1 ;;\nesac\n"
+  },
+  "answer": {
+   "ok": {
+    "provider": "gitlab",
+    "nameWithOwner": "group/app",
+    "url": "https://gitlab.example.test/group/app",
+    "sshUrl": "git@gitlab.example.test:group/app.git"
+   }
+  },
+  "asked": {
+   "glab": [
+    "api --hostname gitlab.example.test projects/group%2Fapp GITLAB_HOST=unset GITLAB_TOKEN="
+   ]
+  },
+  "sent": []
+ },
+ {
+  "name": "gitlab: nor for the host of the folder's remote",
+  "method": "lookup",
+  "input": {
+   "provider": "gitlab",
+   "repository": "group/app"
+  },
+  "remote": "https://gitlab.example.test/group/other.git",
+  "env": {
+   "GITLAB_TOKEN": "made-up-gitlab-token"
+  },
+  "tools": {
+   "glab": "#!/bin/sh\ninput=\"\"\ncase \"$*\" in *@-*|*\"--input -\"*) while IFS= read -r line || [ -n \"$line\" ]; do input=\"$input$line\"; done ;; esac\nprintf '%s\\n' \"$* GITLAB_HOST=${GITLAB_HOST-unset} GITLAB_TOKEN=${GITLAB_TOKEN-unset}${input:+ <<$input}\" >> \"$0.asked\"\ncase \"$*\" in\n  'api projects/group%2Fapp') printf '%s' '{\"path_with_namespace\":\"group/app\",\"web_url\":\"https://gitlab.example.test/group/app\",\"http_url_to_repo\":\"https://gitlab.example.test/group/app.git\",\"ssh_url_to_repo\":\"git@gitlab.example.test:group/app.git\"}'; printf '%s' '' >&2; exit 0 ;;\n  *) exit 1 ;;\nesac\n"
+  },
+  "answer": {
+   "ok": {
+    "provider": "gitlab",
+    "nameWithOwner": "group/app",
+    "url": "https://gitlab.example.test/group/app",
+    "sshUrl": "git@gitlab.example.test:group/app.git"
+   }
+  },
+  "asked": {
+   "glab": [
+    "api projects/group%2Fapp GITLAB_HOST=unset GITLAB_TOKEN="
+   ]
+  },
+  "sent": []
+ },
+ {
+  "name": "forgejo: owner/name on gt's one server",
+  "method": "lookup",
+  "input": {
+   "provider": "forgejo",
+   "repository": "acme/app"
+  },
+  "tools": {
+   "gt": "#!/bin/sh\ninput=\"\"\ncase \"$*\" in *@-*|*\"--input -\"*) while IFS= read -r line || [ -n \"$line\" ]; do input=\"$input$line\"; done ;; esac\nprintf '%s\\n' \"$*${input:+ <<$input}\" >> \"$0.asked\"\ncase \"$*\" in\n  'version') printf '%s' 'Version: 2.0.0\n'; printf '%s' '' >&2; exit 0 ;;\n  'auth status --json host,user,active') printf '%s' '[{\"host\":\"https://code.example.test\",\"user\":\"octo\",\"active\":true}]'; printf '%s' '' >&2; exit 0 ;;\n  'api --include --host https://code.example.test --user octo --method GET https://code.example.test/api/v1/repos/acme/app') printf '%s' '{\"full_name\":\"acme/app\",\"clone_url\":\"https://code.example.test/acme/app.git\",\"ssh_url\":\"git@code.example.test:acme/app.git\"}'; printf '%s' 'HTTP/1.1 200 X\ncontent-type: application/json\n' >&2; exit 0 ;;\n  *) exit 1 ;;\nesac\n"
+  },
+  "answer": {
+   "ok": {
+    "provider": "forgejo",
+    "nameWithOwner": "acme/app",
+    "url": "https://code.example.test/acme/app.git",
+    "sshUrl": "git@code.example.test:acme/app.git"
+   }
+  },
+  "asked": {
+   "gt": [
+    "auth status --json host,user,active",
+    "auth status --json host,user,active",
+    "api --include --host https://code.example.test --user octo --method GET https://code.example.test/api/v1/repos/acme/app"
+   ]
+  },
+  "sent": []
+ },
+ {
+  "name": "forgejo: a name of one's own",
+  "method": "lookup",
+  "input": {
+   "provider": "forgejo",
+   "repository": "app.git"
+  },
+  "tools": {
+   "gt": "#!/bin/sh\ninput=\"\"\ncase \"$*\" in *@-*|*\"--input -\"*) while IFS= read -r line || [ -n \"$line\" ]; do input=\"$input$line\"; done ;; esac\nprintf '%s\\n' \"$*${input:+ <<$input}\" >> \"$0.asked\"\ncase \"$*\" in\n  'version') printf '%s' 'Version: 2.0.0\n'; printf '%s' '' >&2; exit 0 ;;\n  'auth status --json host,user,active') printf '%s' '[{\"host\":\"https://code.example.test\",\"user\":\"octo\",\"active\":true}]'; printf '%s' '' >&2; exit 0 ;;\n  'api --include --host https://code.example.test --user octo --method GET https://code.example.test/api/v1/repos/octo/app') printf '%s' '{\"full_name\":\"octo/app\",\"clone_url\":\"https://code.example.test/octo/app.git\",\"ssh_url\":\"git@code.example.test:octo/app.git\"}'; printf '%s' 'HTTP/1.1 200 X\ncontent-type: application/json\n' >&2; exit 0 ;;\n  *) exit 1 ;;\nesac\n"
+  },
+  "answer": {
+   "ok": {
+    "provider": "forgejo",
+    "nameWithOwner": "octo/app",
+    "url": "https://code.example.test/octo/app.git",
+    "sshUrl": "git@code.example.test:octo/app.git"
+   }
+  },
+  "asked": {
+   "gt": [
+    "auth status --json host,user,active",
+    "auth status --json host,user,active",
+    "api --include --host https://code.example.test --user octo --method GET https://code.example.test/api/v1/repos/octo/app"
+   ]
+  },
+  "sent": []
+ },
+ {
+  "name": "forgejo: no such repository",
+  "method": "lookup",
+  "input": {
+   "provider": "forgejo",
+   "repository": "acme/gone"
+  },
+  "tools": {
+   "gt": "#!/bin/sh\ninput=\"\"\ncase \"$*\" in *@-*|*\"--input -\"*) while IFS= read -r line || [ -n \"$line\" ]; do input=\"$input$line\"; done ;; esac\nprintf '%s\\n' \"$*${input:+ <<$input}\" >> \"$0.asked\"\ncase \"$*\" in\n  'version') printf '%s' 'Version: 2.0.0\n'; printf '%s' '' >&2; exit 0 ;;\n  'auth status --json host,user,active') printf '%s' '[{\"host\":\"https://code.example.test\",\"user\":\"octo\",\"active\":true}]'; printf '%s' '' >&2; exit 0 ;;\n  'api --include --host https://code.example.test --user octo --method GET https://code.example.test/api/v1/repos/acme/gone') printf '%s' '{}'; printf '%s' 'HTTP/1.1 404 X\ncontent-type: application/json\n' >&2; exit 1 ;;\n  *) exit 1 ;;\nesac\n"
+  },
+  "answer": {
+   "error": {
+    "_tag": "SourceControlRepositoryError",
+    "provider": "forgejo",
+    "operation": "lookupRepository",
+    "detail": "Repository acme/gone was not found. Check the owner and name and try again."
+   }
+  },
+  "asked": {
+   "gt": [
+    "auth status --json host,user,active",
+    "auth status --json host,user,active",
+    "api --include --host https://code.example.test --user octo --method GET https://code.example.test/api/v1/repos/acme/gone"
+   ]
+  },
+  "sent": []
+ },
+ {
+  "name": "forgejo: no program",
+  "method": "lookup",
+  "input": {
+   "provider": "forgejo",
+   "repository": "acme/app"
+  },
+  "tools": {},
+  "answer": {
+   "error": {
+    "_tag": "SourceControlRepositoryError",
+    "provider": "forgejo",
+    "operation": "lookupRepository",
+    "detail": "The source control operation could not be completed."
+   }
+  },
+  "asked": {},
+  "sent": []
+ },
+ {
+  "name": "forgejo: signed in nowhere",
+  "method": "lookup",
+  "input": {
+   "provider": "forgejo",
+   "repository": "acme/app"
+  },
+  "tools": {
+   "gt": "#!/bin/sh\ninput=\"\"\ncase \"$*\" in *@-*|*\"--input -\"*) while IFS= read -r line || [ -n \"$line\" ]; do input=\"$input$line\"; done ;; esac\nprintf '%s\\n' \"$*${input:+ <<$input}\" >> \"$0.asked\"\ncase \"$*\" in\n  'version') printf '%s' 'Version: 2.0.0\n'; printf '%s' '' >&2; exit 0 ;;\n  'auth status --json host,user,active') printf '%s' '[]'; printf '%s' '' >&2; exit 0 ;;\n  *) exit 1 ;;\nesac\n"
+  },
+  "answer": {
+   "error": {
+    "_tag": "SourceControlRepositoryError",
+    "provider": "forgejo",
+    "operation": "lookupRepository",
+    "detail": "The source control operation could not be completed."
+   }
+  },
+  "asked": {
+   "gt": [
+    "auth status --json host,user,active"
+   ]
+  },
+  "sent": []
+ },
+ {
+  "name": "forgejo: a gt of another make",
+  "method": "lookup",
+  "input": {
+   "provider": "forgejo",
+   "repository": "acme/app"
+  },
+  "tools": {
+   "gt": "#!/bin/sh\ninput=\"\"\ncase \"$*\" in *@-*|*\"--input -\"*) while IFS= read -r line || [ -n \"$line\" ]; do input=\"$input$line\"; done ;; esac\nprintf '%s\\n' \"$*${input:+ <<$input}\" >> \"$0.asked\"\ncase \"$*\" in\n  'version') printf '%s' ''; printf '%s' '' >&2; exit 1 ;;\n  *) exit 1 ;;\nesac\n"
+  },
+  "answer": {
+   "error": {
+    "_tag": "SourceControlRepositoryError",
+    "provider": "forgejo",
+    "operation": "lookupRepository",
+    "detail": "The source control operation could not be completed."
+   }
+  },
+  "asked": {
+   "gt": [
+    "auth status --json host,user,active"
+   ]
+  },
+  "sent": []
+ },
+ {
+  "name": "forgejo: several servers, the default one",
+  "method": "lookup",
+  "input": {
+   "provider": "forgejo",
+   "repository": "acme/app"
+  },
+  "tools": {
+   "gt": "#!/bin/sh\ninput=\"\"\ncase \"$*\" in *@-*|*\"--input -\"*) while IFS= read -r line || [ -n \"$line\" ]; do input=\"$input$line\"; done ;; esac\nprintf '%s\\n' \"$*${input:+ <<$input}\" >> \"$0.asked\"\ncase \"$*\" in\n  'version') printf '%s' 'Version: 2.0.0\n'; printf '%s' '' >&2; exit 0 ;;\n  'auth status --json host,user,active') printf '%s' '[{\"host\":\"https://one.example.test\",\"user\":\"octo\",\"active\":true},{\"host\":\"https://two.example.test\",\"user\":\"hex\",\"active\":true}]'; printf '%s' '' >&2; exit 0 ;;\n  'config get default_host') printf '%s' 'https://two.example.test/\n'; printf '%s' '' >&2; exit 0 ;;\n  'api --include --host https://two.example.test --user hex --method GET https://two.example.test/api/v1/repos/acme/app') printf '%s' '{\"full_name\":\"acme/app\",\"clone_url\":\"https://two.example.test/acme/app.git\",\"ssh_url\":\"git@two.example.test:acme/app.git\"}'; printf '%s' 'HTTP/1.1 200 X\ncontent-type: application/json\n' >&2; exit 0 ;;\n  *) exit 1 ;;\nesac\n"
+  },
+  "answer": {
+   "ok": {
+    "provider": "forgejo",
+    "nameWithOwner": "acme/app",
+    "url": "https://two.example.test/acme/app.git",
+    "sshUrl": "git@two.example.test:acme/app.git"
+   }
+  },
+  "asked": {
+   "gt": [
+    "auth status --json host,user,active",
+    "config get default_host",
+    "auth status --json host,user,active",
+    "config get default_host",
+    "api --include --host https://two.example.test --user hex --method GET https://two.example.test/api/v1/repos/acme/app"
+   ]
+  },
+  "sent": []
+ },
+ {
+  "name": "forgejo: several servers and no default",
+  "method": "lookup",
+  "input": {
+   "provider": "forgejo",
+   "repository": "acme/app"
+  },
+  "tools": {
+   "gt": "#!/bin/sh\ninput=\"\"\ncase \"$*\" in *@-*|*\"--input -\"*) while IFS= read -r line || [ -n \"$line\" ]; do input=\"$input$line\"; done ;; esac\nprintf '%s\\n' \"$*${input:+ <<$input}\" >> \"$0.asked\"\ncase \"$*\" in\n  'version') printf '%s' 'Version: 2.0.0\n'; printf '%s' '' >&2; exit 0 ;;\n  'auth status --json host,user,active') printf '%s' '[{\"host\":\"https://one.example.test\",\"user\":\"octo\",\"active\":true},{\"host\":\"https://two.example.test\",\"user\":\"octo\",\"active\":true}]'; printf '%s' '' >&2; exit 0 ;;\n  'config get default_host') printf '%s' ''; printf '%s' '' >&2; exit 1 ;;\n  *) exit 1 ;;\nesac\n"
+  },
+  "answer": {
+   "error": {
+    "_tag": "SourceControlRepositoryError",
+    "provider": "forgejo",
+    "operation": "lookupRepository",
+    "detail": "The source control operation could not be completed."
+   }
+  },
+  "asked": {
+   "gt": [
+    "auth status --json host,user,active",
+    "config get default_host"
+   ]
+  },
+  "sent": []
+ },
+ {
+  "name": "forgejo: a URL names the server",
+  "method": "lookup",
+  "input": {
+   "provider": "forgejo",
+   "repository": "https://two.example.test/acme/app.git"
+  },
+  "tools": {
+   "gt": "#!/bin/sh\ninput=\"\"\ncase \"$*\" in *@-*|*\"--input -\"*) while IFS= read -r line || [ -n \"$line\" ]; do input=\"$input$line\"; done ;; esac\nprintf '%s\\n' \"$*${input:+ <<$input}\" >> \"$0.asked\"\ncase \"$*\" in\n  'version') printf '%s' 'Version: 2.0.0\n'; printf '%s' '' >&2; exit 0 ;;\n  'auth status --json host,user,active') printf '%s' '[{\"host\":\"https://one.example.test\",\"user\":\"octo\",\"active\":true},{\"host\":\"https://two.example.test\",\"user\":\"octo\",\"active\":true}]'; printf '%s' '' >&2; exit 0 ;;\n  'api --include --host https://two.example.test --user octo --method GET https://two.example.test/api/v1/repos/acme/app') printf '%s' '{\"full_name\":\"acme/app\",\"clone_url\":\"https://two.example.test/acme/app.git\",\"ssh_url\":\"git@two.example.test:acme/app.git\"}'; printf '%s' 'HTTP/1.1 200 X\ncontent-type: application/json\n' >&2; exit 0 ;;\n  *) exit 1 ;;\nesac\n"
+  },
+  "answer": {
+   "ok": {
+    "provider": "forgejo",
+    "nameWithOwner": "acme/app",
+    "url": "https://two.example.test/acme/app.git",
+    "sshUrl": "git@two.example.test:acme/app.git"
+   }
+  },
+  "asked": {
+   "gt": [
+    "auth status --json host,user,active",
+    "auth status --json host,user,active",
+    "api --include --host https://two.example.test --user octo --method GET https://two.example.test/api/v1/repos/acme/app"
+   ]
+  },
+  "sent": []
+ },
+ {
+  "name": "forgejo: an SSH address names the server",
+  "method": "lookup",
+  "input": {
+   "provider": "forgejo",
+   "repository": "git@two.example.test:acme/app.git"
+  },
+  "tools": {
+   "gt": "#!/bin/sh\ninput=\"\"\ncase \"$*\" in *@-*|*\"--input -\"*) while IFS= read -r line || [ -n \"$line\" ]; do input=\"$input$line\"; done ;; esac\nprintf '%s\\n' \"$*${input:+ <<$input}\" >> \"$0.asked\"\ncase \"$*\" in\n  'version') printf '%s' 'Version: 2.0.0\n'; printf '%s' '' >&2; exit 0 ;;\n  'auth status --json host,user,active') printf '%s' '[{\"host\":\"https://one.example.test\",\"user\":\"octo\",\"active\":true},{\"host\":\"https://two.example.test\",\"user\":\"octo\",\"active\":true}]'; printf '%s' '' >&2; exit 0 ;;\n  'api --include --host https://two.example.test --user octo --method GET https://two.example.test/api/v1/repos/acme/app') printf '%s' '{\"full_name\":\"acme/app\",\"clone_url\":\"https://two.example.test/acme/app.git\",\"ssh_url\":\"git@two.example.test:acme/app.git\"}'; printf '%s' 'HTTP/1.1 200 X\ncontent-type: application/json\n' >&2; exit 0 ;;\n  *) exit 1 ;;\nesac\n"
+  },
+  "answer": {
+   "ok": {
+    "provider": "forgejo",
+    "nameWithOwner": "acme/app",
+    "url": "https://two.example.test/acme/app.git",
+    "sshUrl": "git@two.example.test:acme/app.git"
+   }
+  },
+  "asked": {
+   "gt": [
+    "auth status --json host,user,active",
+    "config get ssh_host --host https://one.example.test",
+    "auth status --json host,user,active",
+    "config get ssh_host --host https://one.example.test",
+    "api --include --host https://two.example.test --user octo --method GET https://two.example.test/api/v1/repos/acme/app"
+   ]
+  },
+  "sent": []
+ },
+ {
+  "name": "forgejo: a URL of a server nobody is signed in to",
+  "method": "lookup",
+  "input": {
+   "provider": "forgejo",
+   "repository": "https://three.example.test/acme/app"
+  },
+  "tools": {
+   "gt": "#!/bin/sh\ninput=\"\"\ncase \"$*\" in *@-*|*\"--input -\"*) while IFS= read -r line || [ -n \"$line\" ]; do input=\"$input$line\"; done ;; esac\nprintf '%s\\n' \"$*${input:+ <<$input}\" >> \"$0.asked\"\ncase \"$*\" in\n  'version') printf '%s' 'Version: 2.0.0\n'; printf '%s' '' >&2; exit 0 ;;\n  'auth status --json host,user,active') printf '%s' '[{\"host\":\"https://one.example.test\",\"user\":\"octo\",\"active\":true}]'; printf '%s' '' >&2; exit 0 ;;\n  *) exit 1 ;;\nesac\n"
+  },
+  "answer": {
+   "error": {
+    "_tag": "SourceControlRepositoryError",
+    "provider": "forgejo",
+    "operation": "lookupRepository",
+    "detail": "The source control operation could not be completed."
+   }
+  },
+  "asked": {
+   "gt": [
+    "auth status --json host,user,active"
+   ]
+  },
+  "sent": []
+ },
+ {
+  "name": "forgejo: an instance below a path",
+  "method": "lookup",
+  "input": {
+   "provider": "forgejo",
+   "repository": "git/acme/app"
+  },
+  "tools": {
+   "gt": "#!/bin/sh\ninput=\"\"\ncase \"$*\" in *@-*|*\"--input -\"*) while IFS= read -r line || [ -n \"$line\" ]; do input=\"$input$line\"; done ;; esac\nprintf '%s\\n' \"$*${input:+ <<$input}\" >> \"$0.asked\"\ncase \"$*\" in\n  'version') printf '%s' 'Version: 2.0.0\n'; printf '%s' '' >&2; exit 0 ;;\n  'auth status --json host,user,active') printf '%s' '[{\"host\":\"https://code.example.test/git\",\"user\":\"octo\",\"active\":true}]'; printf '%s' '' >&2; exit 0 ;;\n  'api --include --host https://code.example.test/git --user octo --method GET https://code.example.test/git/api/v1/repos/acme/app') printf '%s' '{\"full_name\":\"acme/app\",\"clone_url\":\"https://code.example.test/git/acme/app.git\",\"ssh_url\":\"git@code.example.test:acme/app.git\"}'; printf '%s' 'HTTP/1.1 200 X\ncontent-type: application/json\n' >&2; exit 0 ;;\n  *) exit 1 ;;\nesac\n"
+  },
+  "answer": {
+   "ok": {
+    "provider": "forgejo",
+    "nameWithOwner": "acme/app",
+    "url": "https://code.example.test/git/acme/app.git",
+    "sshUrl": "git@code.example.test:acme/app.git"
+   }
+  },
+  "asked": {
+   "gt": [
+    "auth status --json host,user,active",
+    "auth status --json host,user,active",
+    "api --include --host https://code.example.test/git --user octo --method GET https://code.example.test/git/api/v1/repos/acme/app"
+   ]
+  },
+  "sent": []
+ },
+ {
+  "name": "forgejo: fj signed in to two servers",
+  "method": "lookup",
+  "input": {
+   "provider": "forgejo",
+   "repository": "acme/app"
+  },
+  "files": {
+   ".local/share/forgejo-cli/keys.json": "{\"hosts\":{\"one.example.test\":{\"type\":\"Application\",\"token\":\"made-up-fj-token\"},\"two.example.test\":{\"type\":\"Application\",\"token\":\"made-up-fj-token\"}}}"
+  },
+  "tools": {
+   "fj": "#!/bin/sh\ninput=\"\"\ncase \"$*\" in *@-*|*\"--input -\"*) while IFS= read -r line || [ -n \"$line\" ]; do input=\"$input$line\"; done ;; esac\nprintf '%s\\n' \"$*${input:+ <<$input}\" >> \"$0.asked\"\ncase \"$*\" in\n  'version') printf '%s' 'fj 0.6.0\n'; printf '%s' '' >&2; exit 0 ;;\n  *) exit 1 ;;\nesac\n"
+  },
+  "answer": {
+   "error": {
+    "_tag": "SourceControlRepositoryError",
+    "provider": "forgejo",
+    "operation": "lookupRepository",
+    "detail": "The source control operation could not be completed."
+   }
+  },
+  "asked": {
+   "fj": [
+    "version"
+   ]
+  },
+  "sent": []
+ },
+ {
+  "name": "forgejo: fj is refused",
+  "method": "lookup",
+  "input": {
+   "provider": "forgejo",
+   "repository": "acme/app"
+  },
+  "files": {
+   ".local/share/forgejo-cli/keys.json": "{\"hosts\":{\"one.example.test\":{\"type\":\"Application\",\"token\":\"made-up-fj-token\"}}}"
+  },
+  "tools": {
+   "fj": "#!/bin/sh\ninput=\"\"\ncase \"$*\" in *@-*|*\"--input -\"*) while IFS= read -r line || [ -n \"$line\" ]; do input=\"$input$line\"; done ;; esac\nprintf '%s\\n' \"$*${input:+ <<$input}\" >> \"$0.asked\"\ncase \"$*\" in\n  'version') printf '%s' 'fj 0.6.0\n'; printf '%s' '' >&2; exit 0 ;;\n  '--host https://one.example.test whoami') printf '%s' ''; printf '%s' 'unauthorized\n' >&2; exit 1 ;;\n  *) exit 1 ;;\nesac\n"
+  },
+  "answer": {
+   "error": {
+    "_tag": "SourceControlRepositoryError",
+    "provider": "forgejo",
+    "operation": "lookupRepository",
+    "detail": "The source control operation could not be completed."
+   }
+  },
+  "asked": {
+   "fj": [
+    "--host https://one.example.test whoami"
+   ]
+  },
+  "sent": []
+ },
+ {
+  "name": "forgejo: keys of an fj that is gone leave gt",
+  "method": "lookup",
+  "input": {
+   "provider": "forgejo",
+   "repository": "acme/app"
+  },
+  "files": {
+   ".local/share/forgejo-cli/keys.json": "{\"hosts\":{\"one.example.test\":{\"type\":\"Application\",\"token\":\"made-up-fj-token\"}}}"
+  },
+  "tools": {
+   "gt": "#!/bin/sh\ninput=\"\"\ncase \"$*\" in *@-*|*\"--input -\"*) while IFS= read -r line || [ -n \"$line\" ]; do input=\"$input$line\"; done ;; esac\nprintf '%s\\n' \"$*${input:+ <<$input}\" >> \"$0.asked\"\ncase \"$*\" in\n  'version') printf '%s' 'Version: 2.0.0\n'; printf '%s' '' >&2; exit 0 ;;\n  'auth status --json host,user,active') printf '%s' '[{\"host\":\"https://code.example.test\",\"user\":\"octo\",\"active\":true}]'; printf '%s' '' >&2; exit 0 ;;\n  'api --include --host https://code.example.test --user octo --method GET https://code.example.test/api/v1/repos/acme/app') printf '%s' '{\"full_name\":\"acme/app\",\"clone_url\":\"https://code.example.test/acme/app.git\",\"ssh_url\":\"git@code.example.test:acme/app.git\"}'; printf '%s' 'HTTP/1.1 200 X\ncontent-type: application/json\n' >&2; exit 0 ;;\n  *) exit 1 ;;\nesac\n"
+  },
+  "answer": {
+   "ok": {
+    "provider": "forgejo",
+    "nameWithOwner": "acme/app",
+    "url": "https://code.example.test/acme/app.git",
+    "sshUrl": "git@code.example.test:acme/app.git"
+   }
+  },
+  "asked": {
+   "gt": [
+    "auth status --json host,user,active",
+    "auth status --json host,user,active",
+    "api --include --host https://code.example.test --user octo --method GET https://code.example.test/api/v1/repos/acme/app"
+   ]
+  },
+  "sent": []
+ },
+ {
+  "name": "bitbucket: workspace/repository with a token",
+  "method": "lookup",
+  "input": {
+   "provider": "bitbucket",
+   "repository": "acme/app"
+  },
+  "env": {
+   "T3CODE_BITBUCKET_ACCESS_TOKEN": "made-up-access-token"
+  },
+  "tools": {},
+  "api": [
+   200,
+   "{\"full_name\":\"acme/app\",\"links\":{\"html\":{\"href\":\"https://bitbucket.org/acme/app\"},\"clone\":[{\"name\":\"https\",\"href\":\"https://bitbucket.org/acme/app.git\"},{\"name\":\"ssh\",\"href\":\"git@bitbucket.org:acme/app.git\"}]}}"
+  ],
+  "answer": {
+   "ok": {
+    "provider": "bitbucket",
+    "nameWithOwner": "acme/app",
+    "url": "https://bitbucket.org/acme/app.git",
+    "sshUrl": "git@bitbucket.org:acme/app.git"
+   }
+  },
+  "asked": {},
+  "sent": [
+   {
+    "method": "GET",
+    "path": "/repositories/acme/app",
+    "authorization": "Bearer made-up-access-token"
+   }
+  ]
+ },
+ {
+  "name": "bitbucket: its URL, with the email and token of Settings",
+  "method": "lookup",
+  "input": {
+   "provider": "bitbucket",
+   "repository": "https://bitbucket.org/acme/app.git"
+  },
+  "env": {
+   "T3CODE_BITBUCKET_ACCESS_TOKEN": "made-up-access-token"
+  },
+  "settings": {
+   "sourceControlHosts": {
+    "bitbucket": {
+     "email": "somebody@example.test",
+     "apiToken": "made-up-api-token"
+    }
+   }
+  },
+  "tools": {},
+  "api": [
+   200,
+   "{\"full_name\":\"acme/app\",\"links\":{\"html\":{\"href\":\"https://bitbucket.org/acme/app\"},\"clone\":[{\"name\":\"https\",\"href\":\"https://bitbucket.org/acme/app.git\"},{\"name\":\"ssh\",\"href\":\"git@bitbucket.org:acme/app.git\"}]}}"
+  ],
+  "answer": {
+   "ok": {
+    "provider": "bitbucket",
+    "nameWithOwner": "acme/app",
+    "url": "https://bitbucket.org/acme/app.git",
+    "sshUrl": "git@bitbucket.org:acme/app.git"
+   }
+  },
+  "asked": {},
+  "sent": [
+   {
+    "method": "GET",
+    "path": "/repositories/acme/app",
+    "authorization": "Basic c29tZWJvZHlAZXhhbXBsZS50ZXN0Om1hZGUtdXAtYXBpLXRva2Vu"
+   }
+  ]
+ },
+ {
+  "name": "bitbucket: no clone links",
+  "method": "lookup",
+  "input": {
+   "provider": "bitbucket",
+   "repository": "acme/app"
+  },
+  "env": {
+   "T3CODE_BITBUCKET_EMAIL": "somebody@example.test",
+   "T3CODE_BITBUCKET_API_TOKEN": "made-up-api-token"
+  },
+  "tools": {},
+  "api": [
+   200,
+   "{\"full_name\":\"acme/app\",\"links\":{\"html\":{\"href\":\"https://bitbucket.org/acme/app\"}}}"
+  ],
+  "answer": {
+   "ok": {
+    "provider": "bitbucket",
+    "nameWithOwner": "acme/app",
+    "url": "https://bitbucket.org/acme/app",
+    "sshUrl": "https://bitbucket.org/acme/app"
+   }
+  },
+  "asked": {},
+  "sent": [
+   {
+    "method": "GET",
+    "path": "/repositories/acme/app",
+    "authorization": "Basic c29tZWJvZHlAZXhhbXBsZS50ZXN0Om1hZGUtdXAtYXBpLXRva2Vu"
+   }
+  ]
+ },
+ {
+  "name": "bitbucket: without a token",
+  "method": "lookup",
+  "input": {
+   "provider": "bitbucket",
+   "repository": "acme/app"
+  },
+  "tools": {},
+  "api": [
+   200,
+   "{\"full_name\":\"acme/app\",\"links\":{\"html\":{\"href\":\"https://bitbucket.org/acme/app\"},\"clone\":[{\"name\":\"https\",\"href\":\"https://bitbucket.org/acme/app.git\"},{\"name\":\"ssh\",\"href\":\"git@bitbucket.org:acme/app.git\"}]}}"
+  ],
+  "answer": {
+   "ok": {
+    "provider": "bitbucket",
+    "nameWithOwner": "acme/app",
+    "url": "https://bitbucket.org/acme/app.git",
+    "sshUrl": "git@bitbucket.org:acme/app.git"
+   }
+  },
+  "asked": {},
+  "sent": [
+   {
+    "method": "GET",
+    "path": "/repositories/acme/app",
+    "authorization": null
+   }
+  ]
+ },
+ {
+  "name": "bitbucket: no such repository",
+  "method": "lookup",
+  "input": {
+   "provider": "bitbucket",
+   "repository": "acme/gone"
+  },
+  "tools": {},
+  "api": [
+   404,
+   "{}"
+  ],
+  "answer": {
+   "error": {
+    "_tag": "SourceControlRepositoryError",
+    "provider": "bitbucket",
+    "operation": "lookupRepository",
+    "detail": "Repository acme/gone was not found. Check the owner and name and try again."
+   }
+  },
+  "asked": {},
+  "sent": [
+   {
+    "method": "GET",
+    "path": "/repositories/acme/gone",
+    "authorization": null
+   }
+  ]
+ },
+ {
+  "name": "bitbucket: the token is refused",
+  "method": "lookup",
+  "input": {
+   "provider": "bitbucket",
+   "repository": "acme/app"
+  },
+  "env": {
+   "T3CODE_BITBUCKET_ACCESS_TOKEN": "made-up-access-token"
+  },
+  "tools": {},
+  "api": [
+   401,
+   "{}"
+  ],
+  "answer": {
+   "error": {
+    "_tag": "SourceControlRepositoryError",
+    "provider": "bitbucket",
+    "operation": "lookupRepository",
+    "detail": "The source control operation could not be completed."
+   }
+  },
+  "asked": {},
+  "sent": [
+   {
+    "method": "GET",
+    "path": "/repositories/acme/app",
+    "authorization": "Bearer made-up-access-token"
+   }
+  ]
+ },
+ {
+  "name": "bitbucket: an error of theirs",
+  "method": "lookup",
+  "input": {
+   "provider": "bitbucket",
+   "repository": "acme/app"
+  },
+  "tools": {},
+  "api": [
+   500,
+   "{}"
+  ],
+  "answer": {
+   "error": {
+    "_tag": "SourceControlRepositoryError",
+    "provider": "bitbucket",
+    "operation": "lookupRepository",
+    "detail": "The source control operation could not be completed."
+   }
+  },
+  "asked": {},
+  "sent": [
+   {
+    "method": "GET",
+    "path": "/repositories/acme/app",
+    "authorization": null
+   }
+  ]
+ },
+ {
+  "name": "bitbucket: a name of its own",
+  "method": "lookup",
+  "input": {
+   "provider": "bitbucket",
+   "repository": "app"
+  },
+  "tools": {},
+  "answer": {
+   "error": {
+    "_tag": "SourceControlRepositoryError",
+    "provider": "bitbucket",
+    "operation": "lookupRepository",
+    "detail": "Bitbucket repositories must be specified as workspace/repository."
+   }
+  },
+  "asked": {},
+  "sent": []
+ },
+ {
+  "name": "azure: project/repository",
+  "method": "lookup",
+  "input": {
+   "provider": "azure-devops",
+   "repository": "Shop/site"
+  },
+  "tools": {
+   "az": "#!/bin/sh\ninput=\"\"\ncase \"$*\" in *@-*|*\"--input -\"*) while IFS= read -r line || [ -n \"$line\" ]; do input=\"$input$line\"; done ;; esac\nprintf '%s\\n' \"$*${input:+ <<$input}\" >> \"$0.asked\"\ncase \"$*\" in\n  'repos show --detect true --repository=site --project=Shop'*) printf '%s' '{\"name\":\"site\",\"project\":{\"name\":\"Shop\"},\"webUrl\":\"https://dev.azure.com/acme/Shop/_git/site\",\"remoteUrl\":\"https://acme@dev.azure.com/acme/Shop/_git/site\",\"sshUrl\":\"git@ssh.dev.azure.com:v3/acme/Shop/site\"}'; printf '%s' '' >&2; exit 0 ;;\n  *) exit 1 ;;\nesac\n"
+  },
+  "answer": {
+   "ok": {
+    "provider": "azure-devops",
+    "nameWithOwner": "Shop/site",
+    "url": "https://acme@dev.azure.com/acme/Shop/_git/site",
+    "sshUrl": "git@ssh.dev.azure.com:v3/acme/Shop/site"
+   }
+  },
+  "asked": {
+   "az": [
+    "repos show --detect true --repository=site --project=Shop --only-show-errors --output json"
+   ]
+  },
+  "sent": []
+ },
+ {
+  "name": "azure: in an Azure checkout",
+  "method": "lookup",
+  "input": {
+   "provider": "azure-devops",
+   "repository": "site"
+  },
+  "remote": "https://acme@dev.azure.com/acme/Shop/_git/site",
+  "tools": {
+   "az": "#!/bin/sh\ninput=\"\"\ncase \"$*\" in *@-*|*\"--input -\"*) while IFS= read -r line || [ -n \"$line\" ]; do input=\"$input$line\"; done ;; esac\nprintf '%s\\n' \"$*${input:+ <<$input}\" >> \"$0.asked\"\ncase \"$*\" in\n  'repos show --detect false --repository=site'*) printf '%s' '{\"name\":\"site\",\"project\":{\"name\":\"Shop\"},\"webUrl\":\"https://dev.azure.com/acme/Shop/_git/site\",\"remoteUrl\":\"https://acme@dev.azure.com/acme/Shop/_git/site\",\"sshUrl\":\"git@ssh.dev.azure.com:v3/acme/Shop/site\"}'; printf '%s' '' >&2; exit 0 ;;\n  *) exit 1 ;;\nesac\n"
+  },
+  "answer": {
+   "ok": {
+    "provider": "azure-devops",
+    "nameWithOwner": "Shop/site",
+    "url": "https://acme@dev.azure.com/acme/Shop/_git/site",
+    "sshUrl": "git@ssh.dev.azure.com:v3/acme/Shop/site"
+   }
+  },
+  "asked": {
+   "az": [
+    "repos show --detect false --repository=site --only-show-errors --output json --organization https://dev.azure.com/acme --project=Shop"
+   ]
+  },
+  "sent": []
+ },
+ {
+  "name": "azure: another project from an Azure checkout",
+  "method": "lookup",
+  "input": {
+   "provider": "azure-devops",
+   "repository": "Other/lib"
+  },
+  "remote": "https://acme@dev.azure.com/acme/Shop/_git/site",
+  "tools": {
+   "az": "#!/bin/sh\ninput=\"\"\ncase \"$*\" in *@-*|*\"--input -\"*) while IFS= read -r line || [ -n \"$line\" ]; do input=\"$input$line\"; done ;; esac\nprintf '%s\\n' \"$*${input:+ <<$input}\" >> \"$0.asked\"\ncase \"$*\" in\n  'repos show --detect false --repository=lib --project=Other'*) printf '%s' '{\"name\":\"lib\",\"project\":{\"name\":\"Other\"},\"webUrl\":\"https://dev.azure.com/acme/Other/_git/lib\",\"remoteUrl\":\"https://acme@dev.azure.com/acme/Other/_git/lib\",\"sshUrl\":\"git@ssh.dev.azure.com:v3/acme/Other/lib\"}'; printf '%s' '' >&2; exit 0 ;;\n  *) exit 1 ;;\nesac\n"
+  },
+  "answer": {
+   "ok": {
+    "provider": "azure-devops",
+    "nameWithOwner": "Other/lib",
+    "url": "https://acme@dev.azure.com/acme/Other/_git/lib",
+    "sshUrl": "git@ssh.dev.azure.com:v3/acme/Other/lib"
+   }
+  },
+  "asked": {
+   "az": [
+    "repos show --detect false --repository=lib --project=Other --only-show-errors --output json --organization https://dev.azure.com/acme"
+   ]
+  },
+  "sent": []
+ },
+ {
+  "name": "azure: by its URL",
+  "method": "lookup",
+  "input": {
+   "provider": "azure-devops",
+   "repository": "git@ssh.dev.azure.com:v3/acme/Shop/site"
+  },
+  "tools": {
+   "az": "#!/bin/sh\ninput=\"\"\ncase \"$*\" in *@-*|*\"--input -\"*) while IFS= read -r line || [ -n \"$line\" ]; do input=\"$input$line\"; done ;; esac\nprintf '%s\\n' \"$*${input:+ <<$input}\" >> \"$0.asked\"\ncase \"$*\" in\n  'repos show --detect true --repository=site --project=Shop --organization https://dev.azure.com/acme'*) printf '%s' '{\"name\":\"site\",\"project\":{\"name\":\"Shop\"},\"webUrl\":\"https://dev.azure.com/acme/Shop/_git/site\",\"remoteUrl\":\"https://acme@dev.azure.com/acme/Shop/_git/site\",\"sshUrl\":\"git@ssh.dev.azure.com:v3/acme/Shop/site\"}'; printf '%s' '' >&2; exit 0 ;;\n  *) exit 1 ;;\nesac\n"
+  },
+  "answer": {
+   "ok": {
+    "provider": "azure-devops",
+    "nameWithOwner": "Shop/site",
+    "url": "https://acme@dev.azure.com/acme/Shop/_git/site",
+    "sshUrl": "git@ssh.dev.azure.com:v3/acme/Shop/site"
+   }
+  },
+  "asked": {
+   "az": [
+    "repos show --detect true --repository=site --project=Shop --organization https://dev.azure.com/acme --only-show-errors --output json"
+   ]
+  },
+  "sent": []
+ },
+ {
+  "name": "azure: a name that az would read as a file",
+  "method": "lookup",
+  "input": {
+   "provider": "azure-devops",
+   "repository": "@secrets"
+  },
+  "tools": {
+   "az": "#!/bin/sh\ninput=\"\"\ncase \"$*\" in *@-*|*\"--input -\"*) while IFS= read -r line || [ -n \"$line\" ]; do input=\"$input$line\"; done ;; esac\nprintf '%s\\n' \"$*${input:+ <<$input}\" >> \"$0.asked\"\ncase \"$*\" in\n  'repos show --detect true --repository=@-'*) printf '%s' '{\"name\":\"site\",\"project\":{\"name\":\"Shop\"},\"webUrl\":\"https://dev.azure.com/acme/Shop/_git/site\",\"remoteUrl\":\"https://acme@dev.azure.com/acme/Shop/_git/site\",\"sshUrl\":\"git@ssh.dev.azure.com:v3/acme/Shop/site\"}'; printf '%s' '' >&2; exit 0 ;;\n  *) exit 1 ;;\nesac\n"
+  },
+  "answer": {
+   "ok": {
+    "provider": "azure-devops",
+    "nameWithOwner": "Shop/site",
+    "url": "https://acme@dev.azure.com/acme/Shop/_git/site",
+    "sshUrl": "git@ssh.dev.azure.com:v3/acme/Shop/site"
+   }
+  },
+  "asked": {
+   "az": [
+    "repos show --detect true --repository=@- --only-show-errors --output json <<@secrets"
+   ]
+  },
+  "sent": []
+ },
+ {
+  "name": "azure: no az",
+  "method": "lookup",
+  "input": {
+   "provider": "azure-devops",
+   "repository": "Shop/site"
+  },
+  "tools": {},
+  "answer": {
+   "error": {
+    "_tag": "SourceControlRepositoryError",
+    "provider": "azure-devops",
+    "operation": "lookupRepository",
+    "detail": "The source control operation could not be completed."
+   }
+  },
+  "asked": {},
+  "sent": []
+ },
+ {
+  "name": "azure: not found",
+  "method": "lookup",
+  "input": {
+   "provider": "azure-devops",
+   "repository": "Shop/gone"
+  },
+  "tools": {
+   "az": "#!/bin/sh\ninput=\"\"\ncase \"$*\" in *@-*|*\"--input -\"*) while IFS= read -r line || [ -n \"$line\" ]; do input=\"$input$line\"; done ;; esac\nprintf '%s\\n' \"$*${input:+ <<$input}\" >> \"$0.asked\"\ncase \"$*\" in\n  'repos show --detect true --repository=gone'*) printf '%s' ''; printf '%s' 'TF401019: The Git repository with name or identifier gone does not exist.\n' >&2; exit 1 ;;\n  *) exit 1 ;;\nesac\n"
+  },
+  "answer": {
+   "error": {
+    "_tag": "SourceControlRepositoryError",
+    "provider": "azure-devops",
+    "operation": "lookupRepository",
+    "detail": "The source control operation could not be completed."
+   }
+  },
+  "asked": {
+   "az": [
+    "repos show --detect true --repository=gone --project=Shop --only-show-errors --output json"
+   ]
+  },
+  "sent": []
+ },
+ {
+  "name": "azure: signed out",
+  "method": "lookup",
+  "input": {
+   "provider": "azure-devops",
+   "repository": "Shop/site"
+  },
+  "tools": {
+   "az": "#!/bin/sh\ninput=\"\"\ncase \"$*\" in *@-*|*\"--input -\"*) while IFS= read -r line || [ -n \"$line\" ]; do input=\"$input$line\"; done ;; esac\nprintf '%s\\n' \"$*${input:+ <<$input}\" >> \"$0.asked\"\ncase \"$*\" in\n  'repos show --detect true --repository=site'*) printf '%s' ''; printf '%s' 'Please run '\\''az devops login'\\''.\n' >&2; exit 1 ;;\n  *) exit 1 ;;\nesac\n"
+  },
+  "answer": {
+   "error": {
+    "_tag": "SourceControlRepositoryError",
+    "provider": "azure-devops",
+    "operation": "lookupRepository",
+    "detail": "The source control operation could not be completed."
+   }
+  },
+  "asked": {
+   "az": [
+    "repos show --detect true --repository=site --project=Shop --only-show-errors --output json"
+   ]
+  },
+  "sent": []
+ },
+ {
+  "name": "a clone of a project that is not there",
+  "method": "clone",
+  "input": {
+   "provider": "gitlab",
+   "repository": "group/gone"
+  },
+  "tools": {
+   "glab": "#!/bin/sh\ninput=\"\"\ncase \"$*\" in *@-*|*\"--input -\"*) while IFS= read -r line || [ -n \"$line\" ]; do input=\"$input$line\"; done ;; esac\nprintf '%s\\n' \"$* GITLAB_HOST=${GITLAB_HOST-unset} GITLAB_TOKEN=${GITLAB_TOKEN-unset}${input:+ <<$input}\" >> \"$0.asked\"\ncase \"$*\" in\n  'api projects/group%2Fgone') printf '%s' ''; printf '%s' 'glab: 404 Project Not Found (HTTP 404)\n' >&2; exit 1 ;;\n  *) exit 1 ;;\nesac\n"
+  },
+  "answer": {
+   "error": {
+    "_tag": "SourceControlRepositoryError",
+    "provider": "gitlab",
+    "operation": "cloneRepository",
+    "detail": "Repository group/gone was not found. Check the owner and name and try again."
+   }
+  },
+  "asked": {
+   "glab": [
+    "api projects/group%2Fgone GITLAB_HOST=unset GITLAB_TOKEN=unset"
+   ]
+  },
+  "sent": []
+ },
+ {
+  "name": "a clone with no glab",
+  "method": "clone",
+  "input": {
+   "provider": "gitlab",
+   "repository": "group/app"
+  },
+  "tools": {},
+  "answer": {
+   "error": {
+    "_tag": "SourceControlRepositoryError",
+    "provider": "gitlab",
+    "operation": "cloneRepository",
+    "detail": "The source control operation could not be completed."
+   }
+  },
+  "asked": {},
+  "sent": []
+ }
+]
