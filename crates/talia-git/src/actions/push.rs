@@ -1,7 +1,7 @@
 //! Where a branch is pushed, and the push (`resolvePushDestination` and
 //! `pushCurrentBranch`).
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 use std::time::Duration;
 
@@ -16,6 +16,8 @@ use super::watch::GitProgress;
 
 const OPERATION: &str = "GitVcsDriver.pushCurrentBranch";
 const REMOTE_TIMEOUT: Duration = Duration::from_secs(5 * 60);
+/// Enough for the refs and settings of a repository with a hundred thousand.
+const MANY: usize = 64 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PushedStatus {
@@ -118,6 +120,53 @@ fn is_private_companion(url: &str) -> bool {
             .ends_with(".private")
 }
 
+/// What a repository's settings say of its remotes and of who goes where.
+#[derive(Default)]
+struct Settings<'a> {
+    remotes: BTreeSet<&'a str>,
+    /// The private ones among them.
+    companions: BTreeSet<&'a str>,
+    /// By branch.
+    followed: HashMap<&'a str, &'a str>,
+    pushed: HashMap<&'a str, &'a str>,
+}
+
+impl<'a> Settings<'a> {
+    /// Reads what `git config -z --get-regexp` lists.
+    fn read(listing: &'a str) -> Self {
+        let mut settings = Self::default();
+        for (key, value) in listing.split('\0').filter_map(|it| it.split_once('\n')) {
+            if let Some(remote) = key.strip_prefix("remote.") {
+                let remote = remote.strip_suffix(".url").unwrap_or(remote);
+                settings.remotes.insert(remote);
+                if is_private_companion(value) {
+                    settings.companions.insert(remote);
+                }
+            } else if let Some(branch) = key.strip_prefix("branch.") {
+                if let Some(branch) = branch.strip_suffix(".pushremote") {
+                    settings.pushed.insert(branch, value);
+                } else if let Some(branch) = branch.strip_suffix(".remote") {
+                    settings.followed.insert(branch, value);
+                }
+            }
+        }
+        settings
+    }
+
+    /// The remote that `name`, a ref below `refs/remotes`, is of. One remote's
+    /// name can be the beginning of another's, so the longest counts.
+    fn remote_of(&self, name: &str) -> Option<&'a str> {
+        let mut name = name.strip_prefix("refs/remotes/")?;
+        while let Some((remote, _)) = name.rsplit_once('/') {
+            if let Some(known) = self.remotes.get(remote) {
+                return Some(known);
+            }
+            name = remote;
+        }
+        None
+    }
+}
+
 impl GitDriver {
     /// The remote git itself would push `branch` to, if one is configured.
     pub(crate) async fn configured_push_remote(
@@ -133,9 +182,10 @@ impl GitDriver {
     }
 
     /// The private repository that `branch` belongs to, unless its settings name
-    /// a push remote: what it follows is there, or it holds a commit that is
-    /// there and not at `target`, where it would go. Whatever push defaults say,
-    /// that is not for the public remote. Upstream publishes it there.
+    /// a push remote or it would go there (`target`) anyway: what it follows is
+    /// there, or it holds a commit that a branch of that repository has, here or
+    /// there, and no other remote. Whatever push defaults say, that is not for a
+    /// public remote. Upstream publishes it there.
     async fn private_remote(
         &self,
         cwd: &Path,
@@ -143,53 +193,106 @@ impl GitDriver {
         tracked: Option<&Upstream>,
         target: Option<&str>,
     ) -> Result<Option<String>> {
+        let wanted = r"^(remote\..*\.url|branch\..*\.(remote|pushremote))$";
         let listing = Exec::new(
             "GitVcsDriver.pushCurrentBranch.privateRemotes",
             cwd,
-            ["config", "--get-regexp", r"^remote\..*\.url$"],
+            ["config", "-z", "--get-regexp", wanted],
         )
-        .allow_failure();
+        .allow_failure()
+        .max_output(MANY);
         let listing = self.stdout(listing).await?;
-        let companions: Vec<&str> = { listing.lines() }
-            .filter_map(|line| line.split_once(' '))
-            .filter(|(_, url)| is_private_companion(url))
-            .filter_map(|(key, _)| key.strip_prefix("remote.")?.strip_suffix(".url"))
-            .collect();
-        let own = format!("branch.{branch}.pushRemote");
-        if companions.is_empty() || self.read_config(cwd, &own).await?.is_some() {
+        let settings = Settings::read(&listing);
+        if settings.companions.is_empty() || settings.pushed.contains_key(branch) {
             return Ok(None);
         }
-        let named = |remote: &str| companions.iter().find(|name| **name == remote);
-        if let Some(followed) = tracked.and_then(|tracked| named(&tracked.remote)) {
-            return Ok(Some((*followed).to_owned()));
+        let private = |remote: &str| settings.companions.contains(remote);
+        if let Some(tracked) = tracked.filter(|tracked| private(&tracked.remote)) {
+            return Ok(Some(tracked.remote.clone()));
         }
-        let Some(target) = target.filter(|target| named(target).is_none()) else {
+        if target.is_none_or(private) {
             return Ok(None);
-        };
-        let there = format!("--remotes={target}");
-        let missing = |from: &str| {
-            Exec::new(
-                "GitVcsDriver.pushCurrentBranch.privateCommits",
-                cwd,
-                ["rev-list", "--max-count=50000", from, "--not", &there],
-            )
-            .max_output(4 * 1024 * 1024)
-        };
+        }
+
+        let refs = Exec::new(
+            "GitVcsDriver.pushCurrentBranch.privateRefs",
+            cwd,
+            [
+                "for-each-ref",
+                "--format=%(objectname) %(refname)",
+                "refs/heads",
+                "refs/remotes",
+            ],
+        )
+        .max_output(MANY);
+        let refs = self.stdout(refs).await?;
+        let mut ours = None;
+        let mut public = BTreeSet::new();
+        let mut companions: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+        for (commit, name) in refs.lines().filter_map(|line| line.split_once(' ')) {
+            let local = name.strip_prefix("refs/heads/");
+            if local == Some(branch) {
+                ours = Some(commit);
+            }
+            let remote = match local {
+                Some(local) => { settings.pushed.get(local) }
+                    .or_else(|| settings.followed.get(local))
+                    .copied()
+                    .filter(|remote| private(remote)),
+                None => settings.remote_of(name),
+            };
+            match remote {
+                Some(remote) if private(remote) => {
+                    companions.entry(remote).or_default().insert(commit);
+                }
+                Some(_) => {
+                    public.insert(commit);
+                }
+                None => {}
+            }
+        }
         // A branch without a commit is nothing to push.
-        let ours = missing(&format!("refs/heads/{branch}")).allow_failure();
-        let ours = self.stdout(ours).await?;
+        let Some(ours) = ours else {
+            return Ok(None);
+        };
+        let ours = BTreeSet::from([ours]);
+        let ours = self.commits_beyond(cwd, &ours, &public).await?;
         let ours: HashSet<&str> = ours.lines().collect();
         if ours.is_empty() {
             return Ok(None);
         }
-        for companion in companions {
-            let private = missing(&format!("--remotes={companion}"));
-            let private = self.stdout(private).await?;
-            if private.lines().any(|commit| ours.contains(commit)) {
+        for (companion, held) in companions {
+            let held = self.commits_beyond(cwd, &held, &public).await?;
+            if held.lines().any(|commit| ours.contains(commit)) {
                 return Ok(Some(companion.to_owned()));
             }
         }
         Ok(None)
+    }
+
+    /// The commits of `from` that `public` does not have, a line each.
+    async fn commits_beyond(
+        &self,
+        cwd: &Path,
+        from: &BTreeSet<&str>,
+        public: &BTreeSet<&str>,
+    ) -> Result<String> {
+        let from = from.iter().map(|commit| format!("{commit}\n"));
+        let public = public.iter().map(|commit| format!("^{commit}\n"));
+        let revisions: String = from.chain(public).collect();
+        let listing = Exec::new(
+            "GitVcsDriver.pushCurrentBranch.privateCommits",
+            cwd,
+            [
+                "rev-list",
+                "--ignore-missing",
+                "--max-count=50000",
+                "--stdin",
+            ],
+        )
+        .stdin(revisions.as_bytes())
+        .max_output(MANY);
+        self.stdout(listing).await
     }
 
     async fn push_remote_of(

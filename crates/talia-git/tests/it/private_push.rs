@@ -236,3 +236,108 @@ async fn a_branch_is_private_while_it_holds_a_private_commit() {
     assert_eq!(target("by-hand", false).await, "origin");
     assert_eq!(target("on-main", true).await, "origin");
 }
+
+/// Where a push of `branch`, which follows nothing, goes.
+async fn goes_to(driver: &GitDriver, repo: &Path, branch: &str) -> Option<String> {
+    let target = driver.resolve_push_target(repo, branch, false).await;
+    target.unwrap().map(|target| target.remote_name)
+}
+
+/// `origin` is the user's fork and behind; the newest public commits are at
+/// `upstream`, and the private pull request was made on top of them. A new
+/// branch from the public main holds nothing private.
+#[tokio::test]
+async fn a_public_branch_ahead_of_the_users_fork_is_not_private() {
+    let dir = tempfile::tempdir().unwrap();
+    let (driver, repo) = beside_a_private_one(dir.path(), "feature/8").await;
+    for args in [
+        &["remote", "add", "upstream", "https://example.invalid/app"] as &[&str],
+        &["commit", "-q", "--allow-empty", "-m", "public, newer"],
+        &["update-ref", "refs/remotes/upstream/main", "HEAD"],
+        &["commit", "-q", "--allow-empty", "-m", "private, on it"],
+        &["update-ref", "refs/remotes/acme/feature/8", "HEAD"],
+        &["branch", "-q", "--no-track", "mine", "upstream/main"],
+    ] {
+        git(&driver, &repo, args).await;
+    }
+    assert_eq!(
+        goes_to(&driver, &repo, "mine").await.as_deref(),
+        Some("origin")
+    );
+}
+
+/// All is pushed to a fork that was added and never fetched: nothing says what
+/// it holds, and every public commit is also in the private repository.
+#[tokio::test]
+async fn a_public_branch_goes_to_a_fork_that_was_never_fetched() {
+    let dir = tempfile::tempdir().unwrap();
+    let (driver, repo) = beside_a_private_one(dir.path(), "feature/8").await;
+    for args in [
+        &["remote", "add", "fork", "https://example.invalid/fork"] as &[&str],
+        &["config", "remote.pushDefault", "fork"],
+        &["branch", "-q", "--no-track", "mine", "origin/main"],
+    ] {
+        git(&driver, &repo, args).await;
+    }
+    assert_eq!(
+        goes_to(&driver, &repo, "mine").await.as_deref(),
+        Some("fork")
+    );
+}
+
+/// The private pull request's commit was amended here and not pushed yet, so
+/// its new form is under no ref of the private repository.
+#[tokio::test]
+async fn a_branch_from_an_amended_private_branch_is_not_pushed_to_the_public_remote() {
+    let dir = tempfile::tempdir().unwrap();
+    let (driver, repo) = beside_a_private_one(dir.path(), "feature/8").await;
+    let key = format!("branch.{BRANCH}.pushRemote");
+    for args in [
+        &["switch", "-q", "--track", "-c", BRANCH, "acme/feature/8"] as &[&str],
+        &["config", &key, "acme"],
+        &["commit", "-q", "--amend", "--allow-empty", "-m", "amended"],
+        &["branch", "-q", "--no-track", "t3code/ab12cd34", BRANCH],
+    ] {
+        git(&driver, &repo, args).await;
+    }
+    let target = goes_to(&driver, &repo, "t3code/ab12cd34").await;
+    assert_ne!(target.as_deref(), Some("origin"));
+}
+
+/// A closed private pull request whose commit was still here: its branch is kept
+/// private by its settings, and nothing was fetched from the private repository.
+#[tokio::test]
+async fn a_branch_from_a_private_one_that_was_not_fetched_is_not_pushed_to_the_public_remote() {
+    let dir = tempfile::tempdir().unwrap();
+    let (driver, repo) = beside_a_private_one(dir.path(), "feature/8").await;
+    let key = format!("branch.{BRANCH}.pushRemote");
+    for args in [
+        &["branch", "-q", "--no-track", BRANCH, "acme/feature/8"] as &[&str],
+        &["config", &key, "acme"],
+        &["update-ref", "-d", "refs/remotes/acme/feature/8"],
+        &["branch", "-q", "--no-track", "t3code/ab12cd34", BRANCH],
+    ] {
+        git(&driver, &repo, args).await;
+    }
+    let target = goes_to(&driver, &repo, "t3code/ab12cd34").await;
+    assert_ne!(target.as_deref(), Some("origin"));
+}
+
+/// git lets a remote's name be the beginning of another's: `--remotes=acme` is
+/// then also what `acme/private` has.
+#[tokio::test]
+async fn a_private_remote_named_below_the_public_one_stays_private() {
+    let dir = tempfile::tempdir().unwrap();
+    let (driver, repo) = beside_a_private_one(dir.path(), "feature/8").await;
+    for args in [
+        &["branch", "-q", "--no-track", "mine", "acme/feature/8"] as &[&str],
+        &["remote", "remove", "acme"],
+        &["remote", "rename", "origin", "acme"],
+        &["remote", "add", "acme/private", PRIVATE],
+        &["update-ref", "refs/remotes/acme/private/feature/8", "mine"],
+    ] {
+        git(&driver, &repo, args).await;
+    }
+    let target = goes_to(&driver, &repo, "mine").await;
+    assert_eq!(target.as_deref(), Some("acme/private"));
+}
