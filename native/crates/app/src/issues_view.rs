@@ -1293,9 +1293,10 @@ pub fn issue(app: &App, main: &Main, dark: bool, id: &str, beside: bool) -> El {
                 .pb(16.0)
                 .gap(14.0)
                 .scroll(scrolls())
-                .child(description(look, main, id, opened, detail))
-                .children(pulls(look, detail))
-                .child(activity(look, main, id, opened, detail, app.now)),
+                // By key: a linked pull request appears above the activity.
+                .child(description(look, main, id, opened, detail).key("issue-description"))
+                .children(pulls(look, detail).map(|pulls| pulls.key("issue-pulls")))
+                .child(activity(look, main, id, opened, detail, app.now).key("issue-activity")),
         )
         .children(
             detail

@@ -91,6 +91,11 @@ fn main() -> ExitCode {
         std::process::id(),
         std::os::unix::process::parent_id(),
     );
+    // Every request of this process goes by these, a helper's too.
+    talia_net::install(talia_net::Proxies::from_variables(
+        |name| std::env::var(name).ok(),
+        Arc::new(talia_prims::SystemClock::new()),
+    ));
     // `codex` runs this program for its tokens, in an environment of its own.
     let mut args = std::env::args_os().skip(1);
     match args.next() {
