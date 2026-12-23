@@ -41,6 +41,18 @@ pub struct State {
     added: Option<String>,
 }
 
+impl State {
+    /// The attached files of a screen this one takes the place of. What was still on its way to
+    /// the server is not any more.
+    pub(super) fn take_over(&mut self, old: Self) {
+        self.attached = old.attached;
+        let files = self.attached.files.values_mut().flatten();
+        for file in files.filter(|file| file.upload == Upload::UnderWay) {
+            file.upload = Upload::Failed("Upload failed.".to_owned());
+        }
+    }
+}
+
 /// The files and thumbnails of the messages being written.
 #[derive(Default)]
 struct Attaching {
@@ -359,8 +371,11 @@ impl Main {
             return;
         }
         let (text, caret) = places::apply(&self.draft.text, &now, &pick);
-        self.draft.replace_text(text.clone());
-        self.draft.set_caret(caret);
+        // Only the word changes: the chips beside it stay.
+        let after = text.len() - caret;
+        let end = self.draft.text.len() - after;
+        self.draft.set_selection(now.start, end);
+        self.draft.insert(&text[now.start..caret]);
         let mentions = &mut self.places.mentions;
         mentions.seen = text;
         mentions.open = None;

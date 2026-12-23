@@ -257,16 +257,23 @@ const play = (scenario, dir, steps, outcome, state) =>
           const used = event.providerThread?.nativeMetadata?.claudeAttachmentBudget;
           const notes = event.providerThread?.nativeMetadata?.claudeDeliveredAppContext;
           if (!scenario.budgets || !used) return [];
-          const paths = (scenario.pathsInBudget ?? 0) * dir.length;
+          const counted = [scenario.pathsInBudget ?? 0].flat();
+          const paths = (counted[outcome.length] ?? counted[0]) * dir.length;
           return [{ ...used, bytesUsed: Math.max(0, used.bytesUsed - paths), notes }];
         });
         const usage = events.flatMap((event) => event.providerTurn?.turnTokenUsage ?? []);
+        const commands = events.flatMap(({ turnItem: item }) =>
+          scenario.commands && item?.type === "command_execution"
+            ? [{ status: item.status, input: item.input, output: item.output, exitCode: item.exitCode }]
+            : [],
+        );
         outcome.push({
           events: settled(events.map(summary)),
           ...error,
           ...(cards.length > 0 && { cards }),
           ...(usage.length > 0 && { usage }),
           ...(budgets.length > 0 && { budgets }),
+          ...(commands.length > 0 && { commands }),
           ...(offer && { offer }),
           ...(result?.success?.providerThread && rolledBack(result.success.providerThread)),
           ...(result?.success?.copy && { copied: messagesOf(result.success.copy) }),
@@ -369,6 +376,11 @@ const play = (scenario, dir, steps, outcome, state) =>
       return Effect.ensuring(copied, Effect.sync(() => void (copying = undefined)));
     };
     const act = (step) => {
+      // What a terminal's `claude --resume` left in the session meanwhile.
+      if (step.transcript) {
+        const { nativeId } = thread.currentProviderThread().nativeThreadRef;
+        return Effect.sync(() => transcript(dir, nativeId, step.transcript));
+      }
       if (step.fork) return fork(step.fork);
       if (step.rollback) return rollback(step.rollback);
       if (step.interrupt) {

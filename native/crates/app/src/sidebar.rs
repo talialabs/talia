@@ -16,6 +16,7 @@ use talia_native_client::time::{Millis, age, working};
 
 use crate::app::{App, Main, Screen};
 use crate::composer;
+use crate::environments;
 use crate::find_view;
 use crate::icons;
 use crate::keyboard_view;
@@ -50,7 +51,7 @@ type Threads = Arc<[Arc<ThreadRow>]>;
 pub fn view(app: &App, main: &Main, dark: bool) -> El {
     let look = app.look(dark);
     if main.sidebar_hidden {
-        return rail(look);
+        return rail(main, look);
     }
     let all: Vec<&Arc<ThreadRow>> = { main.view.shell.threads.iter() }
         .filter(|row| row.section != Section::Unlisted && main.in_scope(&row.project_id))
@@ -110,6 +111,7 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
         )
         .children(shelves)
         .child(connection(look, &main.view.connection))
+        .child(environments::switcher(app, main, dark))
         .child(pages_view::footer(look, main))
 }
 
@@ -159,7 +161,7 @@ fn header(look: &Look, main: &Main) -> El {
         ))
 }
 
-fn rail(look: &Look) -> El {
+fn rail(main: &Main, look: &Look) -> El {
     col()
         .key("sidebar")
         .w(RAIL)
@@ -179,6 +181,7 @@ fn rail(look: &Look) -> El {
                 }
             },
         ))
+        .child(environments::sign(main, look))
 }
 
 /// A button that is only its icon.
@@ -287,7 +290,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                         &main.environment,
                     ),
                     (
-                        thread.state as u8,
+                        thread.shown_state() as u8,
                         thread.section as u8,
                         thread.pinned,
                         settled,
@@ -422,7 +425,11 @@ fn surface(look: &Look, row: El, thread: &ThreadRow, chosen: bool) -> El {
     let row = row
         .key("card")
         .role("listitem")
-        .label(format!("{}, {}", thread.title, spoken(thread.state)))
+        .label(format!(
+            "{}, {}",
+            thread.title,
+            spoken(thread.shown_state())
+        ))
         .focus_selected(chosen)
         .radius(8.0)
         .fill(fill)
@@ -501,8 +508,11 @@ fn card(
 ) -> El {
     // A title the user need not look at now is lighter (`shouldRecedeThreadListRow`).
     let receded = !chosen
-        && !matches!(thread.state, ThreadState::NeedsInput)
-        && !matches!(thread.state, ThreadState::Completed | ThreadState::Failed);
+        && !matches!(thread.shown_state(), ThreadState::NeedsInput)
+        && !matches!(
+            thread.shown_state(),
+            ThreadState::Completed | ThreadState::Failed
+        );
     let (font, ink) = if receded {
         (BODY, look.title.alpha(0.75))
     } else {
@@ -527,7 +537,7 @@ fn card(
             if when == DELETING {
                 ThreadState::Idle
             } else {
-                thread.state
+                thread.shown_state()
             },
             when,
         ));
@@ -740,7 +750,7 @@ fn connection(look: &Look, state: &Connection) -> El {
                         }
                     }))
                     .child(button(look, "pair-again", "Pair again", |app, _| {
-                        app.pair_again();
+                        app.add_machine();
                     })),
             ),
         ),
@@ -748,7 +758,7 @@ fn connection(look: &Look, state: &Connection) -> El {
             "Not connected",
             reason,
             Some(if *pair_again {
-                button(look, "pair-again", "Pair again", |app, _| app.pair_again())
+                button(look, "pair-again", "Pair again", |app, _| app.add_machine())
             } else {
                 button(look, "retry", "Try now", |app, _| {
                     if let Some(main) = app.main_mut() {

@@ -226,6 +226,7 @@ impl Main {
             self.sync_sign_in();
             // What a provider can do decides which messages have the button to edit them.
             self.refold();
+            self.sync_browser();
         }
     }
 

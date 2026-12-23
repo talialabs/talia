@@ -9,11 +9,12 @@ use talia_native_client::issues::{
     self, Actor, Detail, Entry, Group, IssueState, Label, Order, Part, Reference, Status, Tone, Who,
 };
 
-use crate::app::issues::{self as state, Dropdown, Opened, Sub};
+use crate::app::issues::{self as state, Dropdown, IssueViews, Opened, Sub};
 use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::issue_links_view;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::saved_views_view;
 
 /// The key of the search field.
 pub const SEARCH: &str = "issue-search";
@@ -92,7 +93,7 @@ pub(crate) fn avatar(look: &Look, actor: &Actor) -> El {
         .child(text(letter.to_string()).font(TINY).color(look.muted))
 }
 
-fn person(look: &Look, actor: Option<&Actor>) -> El {
+pub(crate) fn person(look: &Look, actor: Option<&Actor>) -> El {
     let ghost = Actor {
         login: "ghost".to_owned(),
         name: None,
@@ -358,6 +359,13 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
     match main.issues.menu() {
         Some(Dropdown::Sort) => page = page.children(sorts(look, main)),
         Some(Dropdown::Filters) => page = page.children(filters(look, main)),
+        Some(Dropdown::Views) => {
+            page = page.children(
+                saved_views_view::menu::<IssueViews>(look, main)
+                    .into_iter()
+                    .flatten(),
+            );
+        }
         Some(Dropdown::Tracker) => page = page.children(trackers(look, main)),
         _ => {}
     }
@@ -443,6 +451,7 @@ fn controls(look: &Look, main: &Main) -> El {
             open,
         ))
         .child(dropper(filters, Dropdown::Filters, open))
+        .child(saved_views_view::button::<IssueViews>(look, main))
         .children(tracker)
         .child(refresh)
 }

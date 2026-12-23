@@ -1,0 +1,164 @@
+# Rune's manifest for `rune-host`, with each `workspace = true` written out so that it builds
+# outside Rune's workspace. See README.md.
+[package]
+name = "rune-host"
+version = "0.0.1"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[lib]
+doctest = false
+
+# Cargo caps the warnings of a crate from git, not of one in the tree.
+[lints.rust]
+warnings = "allow"
+
+[features]
+default = [
+    "a11y-tree",
+    "accessibility",
+    "cpu-boot",
+    "dbus",
+    "desktop-shell",
+    "devtools",
+    "headless",
+    "json",
+    "layer-effects",
+    "macos-standard-menus",
+    "media",
+    "metal-backend",
+    "partial-damage",
+    "png",
+    "retained-paint",
+    "text-edit",
+    "text-full",
+    "text-selection",
+    "virtual-list",
+    "web-video",
+    "x11",
+]
+a11y-tree = ["dep:rune-a11y", "rune-el/a11y-tree", "rune-runtime/a11y-tree"]
+accessibility = [
+    "a11y-tree",
+    "rune-a11y?/macos",
+    "rune-a11y?/windows",
+    "rune-a11y?/linux",
+    "rune-a11y?/android",
+    "rune-el/accessibility",
+    "rune-runtime/accessibility",
+]
+alloc-sites = ["procwatch/alloc-sites", "rune-gpu/test-gpu-counters", "rune-render-core/alloc-sites", "rune-render-fx?/alloc-sites"]
+cpu-boot = ["dep:rune-cpu-boot"]
+dbus = ["dep:rune-dbus", "rune-el/dbus", "rune-runtime/dbus"]
+desktop-shell = ["rune-el/desktop-shell", "rune-runtime/desktop-shell"]
+devtools = ["headless", "json", "rune-el/devtools", "rune-runtime/devtools"]
+frame-profile = ["dep:rune-json", "rune-el/frame-profile", "rune-render-core/frame-profile", "rune-render-fx?/frame-profile", "rune-runtime/frame-profile"]
+headless = ["rune-el/headless", "rune-runtime/headless"]
+hot = ["devtools", "rune-runtime/hot"]
+json = ["dep:rune-json", "rune-core/json", "rune-el/json", "rune-image/json", "rune-runtime/json"]
+keys-overlay = ["tooling"]
+layer-effects = ["rune-cpu-boot?/layer-effects", "rune-gpu/effects-shaders", "dep:rune-render-fx", "rune-render-core/uber-shaders", "rune-render-fx/uber-shaders"]
+macos-background-cursor = ["desktop-shell"]
+macos-standard-menus = ["desktop-shell"]
+native-surface = [
+    "dep:rune-media-surface",
+    "rune-el/media",
+    "rune-render-core/media", "rune-render-fx?/media",
+    "rune-runtime/media",
+]
+media = [
+    "native-surface",
+    "dep:rune-media-av",
+]
+metal-backend = ["rune-gpu/metal-backend", "rune-media-surface?/metal-backend", "rune-media-av?/metal-backend", "rune-render-core/metal-backend", "rune-render-fx?/metal-backend"]
+native-file-dialog = ["desktop-shell", "dbus", "rune-el/native-file-dialog"]
+partial-damage = ["rune-render-core/partial-damage"]
+png = ["text-full", "dep:rune-codecs", "rune-image/png", "rune-text/png", "rune-transfer/png"]
+retained-paint = ["rune-runtime/retained-paint"]
+svg-text = ["rune-image/svg-text"]
+test-gpu-noop = ["rune-gpu/test-gpu-noop", "rune-render-core/test-gpu-noop", "rune-render-fx?/test-gpu-noop"]
+# Internal test hooks enabled by `rune`'s `[dev-dependencies]` for retained unit tests.
+test-hooks = [
+    "a11y-tree",
+    "dep:rune-codecs",
+    "dep:rune-json",
+    "rune-cpu-boot?/test-hooks",
+    "rune-el/test-helpers",
+    "dep:rune-render-fx",
+    "rune-render-core/test-hooks",
+    "rune-render-fx/test-hooks",
+    "rune-runtime/test-helpers",
+    "rune-text/test-hooks",
+]
+text-compare = ["png", "json"]
+text-edit = ["text-selection", "rune-el/text-edit", "rune-runtime/text-edit"]
+text-full = ["rune-text/text-full", "rune-runtime/text-full"]
+text-selection = ["rune-runtime/text-selection"]
+tooling = ["devtools", "headless", "rune-el/tooling", "rune-runtime/tooling"]
+virtual-list = ["rune-runtime/virtual-list"]
+# Internal: enabled exclusively by the top-level `rune` crate on `wasm32` so `rune::App::new`
+# triggers `rune::__rune_ensure_el_hooks()` where `wasm-ld` lacks a pre-main `.init_array`
+# constructor. Standalone `rune-host` builds leave it off and fall back to
+# `rune_runtime::runtime::host_hooks::ensure_el_hooks()`. Never enable on standalone
+# `rune-host` WASM binaries that do not link `rune` (the extern symbol would fail to link).
+wasm-facade-bootstrap = []
+wayland-hdr10 = ["native-surface", "rune-gpu/effects-shaders"]
+web-surface = ["native-surface", "rune-media-surface?/web-surface"]
+web-video = ["media", "web-surface", "rune-media-surface?/web-video", "rune-media-av?/web-video", "rune-runtime/web-video"]
+wgpu-metal-fallback = []
+windows-system-material = ["desktop-shell", "rune-runtime/windows-system-material"]
+x11 = ["dep:rune-x11", "rune-window/x11", "rune-transfer/x11"]
+
+[dependencies]
+bytemuck = { version = "1.25", features = ["min_const_generics"] }
+procwatch = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c" }
+raw-window-handle = { version = "0.6" }
+rune-a11y = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", default-features = false, optional = true }
+rune-codecs = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", default-features = false, optional = true }
+rune-core = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", default-features = false }
+rune-cpu-boot = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", optional = true }
+rune-el = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", default-features = false }
+rune-gpu = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", default-features = false }
+rune-image = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", default-features = false }
+rune-json = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", optional = true }
+rune-media-av = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", default-features = false, optional = true }
+rune-media-surface = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", default-features = false, optional = true }
+rune-motion = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c" }
+rune-paint = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c" }
+rune-present = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", default-features = false }
+rune-render-core = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", default-features = false }
+rune-render-fx = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", default-features = false, optional = true }
+rune-runtime = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", default-features = false }
+rune-staging = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c" }
+rune-text = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", default-features = false, features = ["lite-api"] }
+rune-transfer = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", default-features = false }
+
+[target.'cfg(unix)'.dependencies]
+libc = { version = "0.2.191" }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = { version = "0.3" }
+rune-json = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c" }
+rune-window = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", default-features = false, features = ["web"] }
+web-sys = { version = "0.3", features = ["Element", "HtmlCanvasElement", "Window"] }
+
+[target.'cfg(target_vendor = "apple")'.dependencies]
+rune-objc = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", features = ["core-graphics", "foundation", "metal", "quartz-core"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+rune-objc = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", features = ["app-kit", "core-text", "core-video"] }
+rune-window = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", default-features = false, features = ["macos"] }
+
+[target.'cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))'.dependencies]
+rune-unix = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c" }
+rune-wayland = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", default-features = false, features = ["wayland"] }
+rune-window = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", default-features = false, features = ["wayland", "wayland-dlopen"] }
+rune-x11 = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", optional = true }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+rune-win32 = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c" }
+rune-window = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", default-features = false, features = ["windows"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rune-dbus = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", optional = true }

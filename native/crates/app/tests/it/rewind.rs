@@ -807,3 +807,50 @@ fn a_real_thread_goes_back_with_and_without_its_files() {
     drop(runtime);
     tokio.block_on(server.kill());
 }
+
+#[test]
+fn a_quote_in_the_message_comes_back_as_its_chip() {
+    let link = "[Assistant quote](t3-citation://v1/environment/t1/message-source\
+                ?text=two+readings&start=13&end=25&prefix=&suffix=)";
+    let sent = format!("Why {link} below the limit?");
+    let mut runtime = scene("rewind");
+    let words = sent.clone();
+    show(&mut runtime, move |thread| {
+        let mut items: Vec<_> = thread.items.to_vec();
+        let mut item: Item = (*items[2]).clone();
+        item.kind = Kind::User {
+            text: words,
+            attachments: Vec::new(),
+            context: Value::Null,
+            retried: false,
+        };
+        items[2] = Arc::new(item);
+        thread.items = items.into();
+    });
+    // Words that are written already, with a quote of their own, stay in front.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.draft.replace_text("meanwhile");
+    });
+    settle(&mut runtime);
+    let (number, _) = rewind_second(&mut runtime);
+    answer(&mut runtime, number, Ok(json!({"sequence": 1})));
+    show(&mut runtime, rewound);
+    let main = runtime.state.main().expect("main");
+    assert_eq!(main.draft_words(), format!("meanwhile\n\n{sent}"));
+    assert!(
+        !main.draft.text.contains("t3-citation"),
+        "{}",
+        main.draft.text
+    );
+    assert_eq!(main.draft.pills().count(), 1);
+
+    // A second rewind joins to the words of the field, not to what its chips show.
+    let before = main.draft_words();
+    show(&mut runtime, |thread| *thread = rewind_scenes::thread());
+    let (number, _) = rewind_second(&mut runtime);
+    answer(&mut runtime, number, Ok(json!({"sequence": 1})));
+    show(&mut runtime, rewound);
+    let main = runtime.state.main().expect("main");
+    assert_eq!(main.draft_words(), format!("{before}\n\n{AGAIN}"));
+}
