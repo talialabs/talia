@@ -145,12 +145,14 @@ fn summary(look: &Look, layers: &[&Entry], key: &str, open: bool, now: i64, wide
                 .min_w(0.0),
         )
         .child(chain(look, layers))
-        .child(icon(&icons::CHEVRON_DOWN, 13.0).color(look.faint))
+        .child(
+            text(if open { "⌃" } else { "⌄" })
+                .font(TINY)
+                .color(look.faint),
+        )
         .child(col().grow(1.0));
     if folded.all_drafts {
-        first = first
-            .child(icon(&icons::PULL_REQUEST, 12.0).color(look.muted))
-            .child(quiet(look, pull_stack_list::drafts(layers.len())));
+        first = first.child(quiet(look, pull_stack_list::drafts(layers.len())));
     }
     if named {
         first = first.child(quiet(look, format!("#{}:", worst.number)));
