@@ -495,6 +495,11 @@ async fn the_removal_of_a_locked_worktree_names_no_command() -> Result<()> {
             "--reason 'on a stick'",
             "The worktree is locked, so it stays. Lock reason: on a stick",
         ),
+        // Latin-1.
+        (
+            "--reason \"$(printf 'caf\\351')\"",
+            "The worktree is locked, so it stays. Lock reason: caf\u{fffd}",
+        ),
     ] {
         server.sh(&format!(
             "git -C repo worktree lock {lock} ../{}",
@@ -516,5 +521,47 @@ async fn the_removal_of_a_locked_worktree_names_no_command() -> Result<()> {
     server.sh(&format!("echo mine > {}/kept", folder("one")))?;
     let said = remove(&server, &at).await?.context("it is removed")?;
     assert!(said.ends_with("`git worktree remove --force`."), "{said}");
+    Ok(())
+}
+
+/// A kill between the end of the checkout and the unlock.
+#[tokio::test]
+async fn the_removal_of_a_whole_worktree_locked_in_making_names_the_unlock() -> Result<()> {
+    let server = server().await?;
+    for (name, reason) in [("one", "t3-create-test"), ("two", "initializing")] {
+        for dirty in [false, true] {
+            let name = format!("{name}-{dirty}");
+            let at = Path::new(&server.root).join(folder(&name));
+            server.sh(&format!(
+                "git -C repo worktree add -q -b {name} --lock --reason {reason} ../{}",
+                folder(&name)
+            ))?;
+            if dirty {
+                server.sh(&format!("echo mine > {}/kept", folder(&name)))?;
+            }
+
+            let said = remove(&server, &at).await?.context("it is removed")?;
+            let expected = format!(
+                "The worktree is locked, so it stays. Lock reason: {reason}. If its making \
+                 was cut off, make sure that git and its hooks have stopped and save your \
+                 work, then run `git -C '{}/repo' worktree unlock '{}'` and delete it again.",
+                server.root,
+                at.display()
+            );
+            assert_eq!(said, expected);
+            assert!(at.exists());
+
+            run_the_command(&server, &said)?;
+            let said = remove(&server, &at).await?;
+            if dirty {
+                let said = said.context("unsaved work went")?;
+                assert!(said.ends_with("`git worktree remove --force`."), "{said}");
+                assert!(at.join("kept").exists());
+            } else {
+                assert_eq!(said, None);
+                assert!(!at.exists());
+            }
+        }
+    }
     Ok(())
 }

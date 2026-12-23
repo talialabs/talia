@@ -5,6 +5,7 @@
 //! a `.git` for whole).
 
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -47,14 +48,15 @@ impl Half {
         Some(head.strip_prefix("ref: refs/heads/")?.trim_end().to_owned())
     }
 
-    fn command(&self) -> String {
+    /// `git … worktree <verb>` for it, as a person can run it.
+    fn command(&self, verb: &str) -> String {
         // Where `safe.bareRepository` is `explicit`, git does not find a bare
         // repository, or a submodule's git folder, unless it is named.
         let of = match self.common.ends_with(".git") {
             true => format!("-C {}", quoted(&self.repository)),
             false => format!("--git-dir={}", quoted(&self.common)),
         };
-        format!("`git {of} worktree remove -f -f {}`", quoted(&self.at))
+        format!("`git {of} worktree {verb} {}`", quoted(&self.at))
     }
 
     /// Why nothing may work in it, with `again` for what happens afterwards.
@@ -62,7 +64,7 @@ impl Half {
         format!(
             "git did not finish checking out this worktree. Move what is yours out of it, then \
              {} removes it{again}. {WAIT}",
-            self.command()
+            self.command("remove -f -f")
         )
     }
 }
@@ -81,13 +83,17 @@ pub async fn unfinished_worktree(folder: &Path) -> Option<String> {
 /// only the `index.lock` beside it tells. An `index.lock` alone is what a killed
 /// first `git add` leaves in a person's `--no-checkout` worktree.
 fn is_half(record: &Path) -> bool {
-    let locked = record.join("locked");
+    is_unfinished(record)
+        && fs::symlink_metadata(record.join("locked")).is_ok()
+        && (fs::symlink_metadata(record.join("index.lock")).is_ok() || is_locked_in_making(record))
+}
+
+/// Whether its lock says what git or this server says while making a worktree.
+/// A whole one has it too when the making was cut off before the unlock.
+fn is_locked_in_making(record: &Path) -> bool {
     let making =
         |reason: String| reason.trim_end() == "initializing" || reason.starts_with("t3-create-");
-    is_unfinished(record)
-        && fs::symlink_metadata(&locked).is_ok()
-        && (fs::symlink_metadata(record.join("index.lock")).is_ok()
-            || fs::read_to_string(&locked).is_ok_and(making))
+    fs::read_to_string(record.join("locked")).is_ok_and(making)
 }
 
 /// The command that removes the worktree whose top folder is `folder`, if its
@@ -98,7 +104,7 @@ pub async fn locked_worktree(folder: &Path, reason: &str) -> Option<String> {
     looked(move || {
         let found = worktree_around(&folder).filter(|it| it.at == folder)?;
         let lock = fs::read_to_string(found.record.join("locked")).ok()?;
-        (lock.trim_end() == reason).then(|| found.command())
+        (lock.trim_end() == reason).then(|| found.command("remove -f -f"))
     })
     .await
 }
@@ -234,7 +240,7 @@ impl Services {
         Some(format!(
             "git still holds the unfinished worktree of this thread, which it did not finish \
              checking out. {in_the_way}{} lets it go, and the next message makes it again. {WAIT}",
-            half.command()
+            half.command("remove -f -f")
         ))
     }
 }
@@ -255,33 +261,56 @@ async fn settled(
     Some(waited.map(|()| half).map_err(|_| StillMade))
 }
 
+/// The worktree whose top folder is `folder`, not one that it lies in, if it is
+/// half or its lock is one of a making: waited for, as [`settled`] does.
+async fn in_making(git: &GitDriver, folder: &Path) -> Option<Result<Half, StillMade>> {
+    let at = folder.to_owned();
+    settled(git, move || {
+        let found = worktree_around(&at).filter(|it| it.at == at);
+        found.filter(|it| is_half(&it.record) || is_locked_in_making(&it.record))
+    })
+    .await
+}
+
 /// [`STILL_MADE`] for a worktree that this server is still making, after
 /// waiting for that. A removal asks before it looks for programs: the git that
-/// fills the folder runs in it.
+/// fills the folder, or a hook of it, runs in it.
 pub(crate) async fn still_made(git: &GitDriver, folder: &Path) -> Option<String> {
-    let at = folder.to_owned();
-    let found = settled(git, move || half_around(&at)).await;
+    let found = in_making(git, folder).await;
     matches!(found, Some(Err(StillMade))).then(|| STILL_MADE.to_owned())
 }
 
 /// Why a worktree is not removed while it is locked or git has not finished it,
-/// or `None`. The command that removes it all the same is named only for one
-/// that [`is_half`] counts: under anyone else's lock is what they mean to keep.
+/// or `None`. `remove -f -f` is named only for one that [`is_half`] counts:
+/// under anyone else's lock is what they mean to keep. A whole one with a lock
+/// of a making gets the unlock, which deletes nothing, as upstream advises.
 pub(crate) async fn held(git: &GitDriver, folder: &Path) -> Option<String> {
-    let at = folder.to_owned();
-    // The worktree whose top folder it is, not one that it lies in.
-    let top = move || worktree_around(&at).filter(|it| it.at == at);
-    let half = top.clone();
-    match settled(git, move || half().filter(|it| is_half(&it.record))).await {
+    let found = match in_making(git, folder).await {
         Some(Err(StillMade)) => return Some(STILL_MADE.to_owned()),
-        Some(Ok(half)) => return Some(half.refusal("")),
-        None => {}
-    }
+        Some(Ok(half)) if is_half(&half.record) => return Some(half.refusal("")),
+        found => found.and_then(Result::ok),
+    };
+    let at = folder.to_owned();
     looked(move || {
-        let lock = fs::read_to_string(top()?.record.join("locked")).ok()?;
-        Some(match lock.trim() {
-            "" => "The worktree is locked, so it stays.".to_owned(),
-            reason => format!("The worktree is locked, so it stays. Lock reason: {reason}"),
+        const LOCKED: &str = "The worktree is locked, so it stays.";
+        let top = worktree_around(&at).filter(|it| it.at == at)?;
+        // Said here whatever it holds: talia-git would name `-f -f` for it.
+        let lock = match fs::read(top.record.join("locked")) {
+            Ok(lock) => String::from_utf8_lossy(&lock).into_owned(),
+            Err(error) if error.kind() == ErrorKind::NotFound => return None,
+            Err(_) => return Some(LOCKED.to_owned()),
+        };
+        let said = match lock.trim() {
+            "" => LOCKED.to_owned(),
+            reason => format!("{LOCKED} Lock reason: {reason}"),
+        };
+        Some(match found {
+            Some(cut_off) => format!(
+                "{said}. If its making was cut off, make sure that git and its hooks have \
+                 stopped and save your work, then run {} and delete it again.",
+                cut_off.command("unlock")
+            ),
+            None => said,
         })
     })
     .await
