@@ -383,6 +383,8 @@ fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -
                     (false, None)
                 };
                 let hint = app.row_hint(server, &thread.id);
+                let tinted =
+                    (app.main()).is_some_and(|main| main.device().on("sidebarThreadGroupTint"));
                 let version = (
                     (
                         &thread.title,
@@ -417,12 +419,10 @@ fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -
                     (
                         it.group.is_some(),
                         behind.get(&index).map(Value::to_string),
-                        main.device().on("sidebarThreadGroupTint"),
+                        tinted,
                     ),
                 );
                 let member = it.group.is_some();
-                let tinted =
-                    (app.main()).is_some_and(|main| main.device().on("sidebarThreadGroupTint"));
                 // A card that is dragged away goes without its group's colour.
                 let tint = { behind.get(&index).filter(|_| tinted && !lifted) }
                     .and_then(|icon| group_icon_view::tint(look, icon));
