@@ -346,7 +346,9 @@ fn panes(app: &App, main: &Main, dark: bool, beside: bool, room: f32) -> El {
             .filter_map(|(row, (id, height))| {
                 let (id, height) = (*id, *height);
                 main.with_pane(id, |main| {
-                    let shown = if main.on_new_tab() {
+                    let shown = if let Some(terminal) = main.held_terminal() {
+                        tabs_view::held(app, main, dark, terminal)
+                    } else if main.on_new_tab() {
                         tabs_view::new_tab(app, main, dark)
                     } else if let Some(draft) = main.new_draft() {
                         new_thread::view(app, main, draft, dark, narrow)
@@ -440,15 +442,19 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let listed = main.page().is_none() && new.is_none() && main.thread_row().is_some();
     // Side by side, a thread shows what the card has at its message field.
     let alone = main.panes().len() == 1;
+    // Beside a terminal stands what its thread's conversation has there.
+    let beside = main.panel_pane();
+    let has_panel = |main: &Main| main.held().is_none() && main.panel_tabs().is_some();
     let shows = listed || main.page().is_none() && main.page_beside_draft();
-    let open = shows && main.panel_tabs().is_some();
+    let open = shows && main.with_pane(beside, has_panel) == Some(true);
     // The panel takes the details card's place.
-    let offered = alone && !open && width >= panel::FITS && listed;
+    let talks = alone && main.held().is_none();
+    let offered = talks && !open && width >= panel::FITS && listed;
     let details = offered && !main.details_hidden;
     let right = open.then(|| right_panel::width(main, width));
     let thread = page.unwrap_or_else(|| {
-        let beside = right.or(details.then_some(panel::WIDTH)).unwrap_or(0.0);
-        let room = width - sidebar::width(main) - beside;
+        let taken = right.or(details.then_some(panel::WIDTH)).unwrap_or(0.0);
+        let room = width - sidebar::width(main) - taken;
         panes(app, main, dark, details || open, room)
     });
     let mut menus = Vec::new();
@@ -485,9 +491,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             thread
         })
         .children(open.then(|| right_panel::handle(main, width)))
-        .children(right.map(|wide| {
-            pane_view::own(main.pane(), right_panel::column(app, main, dark, wide))
-                .key("side-column")
+        .children(right.and_then(|wide| {
+            let column = |main: &Main| right_panel::column(app, main, dark, wide);
+            let column = main.with_pane(beside, column)?;
+            Some(pane_view::own(beside, column).key("side-column"))
         }))
         .children(details.then(|| {
             pane_view::own(main.pane(), panel::column(app, main, dark)).key("details-column")
