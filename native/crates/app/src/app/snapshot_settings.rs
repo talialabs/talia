@@ -124,6 +124,18 @@ pub fn unfit(chord: &Shortcut, rules: &[Rule]) -> Option<String> {
         let key = match key {
             " " => "space",
             "esc" => "escape",
+            // Rune's names of the symbol keys; talia's rules write the symbol.
+            "backquote" => "`",
+            "backslash" => "\\",
+            "bracketleft" => "[",
+            "bracketright" => "]",
+            "comma" => ",",
+            "equal" => "=",
+            "minus" => "-",
+            "period" => ".",
+            "quote" => "'",
+            "semicolon" => ";",
+            "slash" => "/",
             other => other,
         };
         key.strip_prefix("arrow").unwrap_or(key).to_owned()
@@ -180,8 +192,6 @@ pub struct State {
     held: Option<Shortcut>,
     /// The chord just recorded, kept once the system gives it.
     choosing: Option<Shortcut>,
-    /// Why the last one recorded was not taken, while the one before it stands.
-    pub refusal: Option<ShortcutError>,
     pub bound: Bound,
     players: [Option<AudioClipPlayer>; 2],
     /// The sound last played, or that would have been with no device to play it.
@@ -277,6 +287,7 @@ impl App {
         self.snap.bound = match result {
             _ if chord.is_none() => Bound::Off,
             Ok(()) => {
+                self.forget_snapshot_refusal();
                 if chosen {
                     self.keep_chord(chord.as_ref());
                 }
@@ -288,7 +299,9 @@ impl App {
                     self.keep_chord(Some(&before));
                     self.snap.wanted = Some(before.clone());
                     self.snap.recorder = ShortcutRecorderState::new(Some(before));
-                    self.snap.refusal = Some(error);
+                    if let Some(main) = self.main_mut() {
+                        main.refuse_snapshot_shortcut(error);
+                    }
                     Bound::On
                 }
                 _ => {
@@ -297,12 +310,24 @@ impl App {
                         self.snap.wanted.clone_from(&saved);
                         self.snap.recorder = ShortcutRecorderState::new(saved);
                     }
+                    // The page says it is not set, so none is held either.
+                    if self.snap.held.take().is_some()
+                        && let Some(hotkeys) = &self.hotkeys
+                    {
+                        hotkeys.bind(None);
+                    }
                     // Recording the same chord again tries it again.
                     self.snap.recorder.mark_unregistered();
                     Bound::Failed(error)
                 }
             },
         };
+    }
+
+    fn forget_snapshot_refusal(&mut self) {
+        if let Some(main) = self.main_mut() {
+            main.forget_snapshot_refusal();
+        }
     }
 
     fn keep_snapshot(&mut self, key: &str, value: Value) {
@@ -319,7 +344,7 @@ impl App {
     /// The recorder's answer. A chord is kept once the system has given it; where none is asked
     /// for, at once.
     pub fn set_snapshot_shortcut(&mut self, chord: Option<&Shortcut>) {
-        self.snap.refusal = None;
+        self.forget_snapshot_refusal();
         self.snap.choosing = chord.cloned();
         self.sync_snapshot_shortcut();
         // Not asked for: SnapShots are off, or may not look, or it is cleared.
@@ -338,7 +363,7 @@ impl App {
     pub fn set_snapshots_enabled(&mut self, on: bool) {
         self.keep_snapshot(ENABLED, json!(on));
         self.snap.step = None;
-        self.snap.refusal = None;
+        self.forget_snapshot_refusal();
         self.sync_snapshot_shortcut();
         if on {
             self.open_snapshot_setup(Step::Access, false);

@@ -10,7 +10,9 @@ use rune::{
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::settings::Page;
-use talia_native::app::snapshot_settings::{Bound, Choices, ENABLED, Hotkeys, Sound, Step};
+use talia_native::app::snapshot_settings::{
+    Bound, Choices, ENABLED, Hotkeys, SHORTCUT, Sound, Step,
+};
 use talia_native::{SIZE, host_with};
 use talia_native_client::send::Picture;
 use talia_native_client::snapshot::{self, Ask, Desktop, Failure, Taken};
@@ -585,7 +587,10 @@ fn a_refused_chord_leaves_the_one_that_works() {
     bound(&mut runtime, "ctrl+alt+s", Err(ShortcutError::Conflict));
     assert_eq!(chosen(&runtime).as_deref(), Some("ctrl+shift+2"));
     assert_eq!(runtime.state.snap.bound, Bound::On);
-    assert_eq!(runtime.state.snap.refusal, Some(ShortcutError::Conflict));
+    assert_eq!(
+        main_of(&runtime).snapshot_refusal(),
+        Some(&ShortcutError::Conflict)
+    );
     let shown = runtime
         .state
         .snap
@@ -599,7 +604,36 @@ fn a_refused_chord_leaves_the_one_that_works() {
     runtime.update(move |app, _| app.set_snapshot_shortcut(other().as_ref()));
     bound(&mut runtime, "ctrl+alt+s", Ok(()));
     assert_eq!(chosen(&runtime).as_deref(), Some("ctrl+alt+s"));
-    assert_eq!(runtime.state.snap.refusal, None);
+    assert_eq!(main_of(&runtime).snapshot_refusal(), None);
+
+    // Said while the page stays; the next visit starts clean.
+    runtime.update(|app, _| {
+        app.set_snapshot_shortcut("ctrl+alt+d".parse::<Shortcut>().ok().as_ref());
+    });
+    bound(&mut runtime, "ctrl+alt+d", Err(ShortcutError::Conflict));
+    assert!(main_of(&runtime).snapshot_refusal().is_some());
+    runtime.update(|app, _| app.main_mut().expect("main").close_settings());
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).snapshot_refusal(), None);
+}
+
+#[test]
+fn a_refusal_nobody_recorded_leaves_no_key_taken() {
+    let (mut runtime, keys) = holding();
+    // Another chord is in the preferences, as a second talia leaves them.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.keep_preference(SHORTCUT, json!("ctrl+alt+s"));
+        app.sync_snapshot_shortcut();
+    });
+    settle(&mut runtime);
+    assert_eq!(asked(&keys), [Some("ctrl+alt+s".to_owned())]);
+    bound(&mut runtime, "ctrl+alt+s", Err(ShortcutError::Conflict));
+    assert_eq!(asked(&keys), [None]);
+    assert_eq!(
+        runtime.state.snap.bound,
+        Bound::Failed(ShortcutError::Conflict)
+    );
 }
 
 #[test]
@@ -612,6 +646,8 @@ fn a_chord_that_other_programs_need_is_not_taken() {
         (PhysicalKeyCode::KeyC, ctrl),
         (PhysicalKeyCode::KeyC, logo),
         (PhysicalKeyCode::KeyK, logo),
+        (PhysicalKeyCode::BracketLeft, logo),
+        (PhysicalKeyCode::Slash, logo),
     ] {
         let (mut runtime, keys) = holding();
         press(&mut runtime, "snap-shot-shortcut");

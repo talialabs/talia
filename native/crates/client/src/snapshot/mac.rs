@@ -249,7 +249,13 @@ impl Desktop for Mac {
             let bounds = [window.x, window.y, window.width, window.height];
             let [x, y, w, h] = bounds.map(|side| side.to_string());
             let args = ["-l", "JavaScript", "-", &x, &y, &w, &h];
-            run(&self.osascript, &args, FLASH, LOOKUP_LIMIT).ok();
+            let osascript = self.osascript.clone();
+            let args: Vec<String> = args.iter().map(|&arg| arg.to_owned()).collect();
+            // The picture does not wait for it.
+            std::thread::spawn(move || {
+                let args: Vec<&str> = args.iter().map(String::as_str).collect();
+                run(&osascript, &args, FLASH, LOOKUP_LIMIT).ok();
+            });
         }
         // The picture of somebody's window stays in no file.
         std::fs::remove_file(&file).ok();

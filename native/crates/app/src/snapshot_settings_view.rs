@@ -144,7 +144,7 @@ fn of_shortcut(app: &App) -> Option<String> {
     if app.snap.recorder.is_recording() {
         return Some("Press your shortcut. Esc cancels.".to_owned());
     }
-    if let Some(error) = &app.snap.refusal {
+    if let Some(error) = app.main().and_then(Main::snapshot_refusal) {
         return Some(why(error));
     }
     Some(match &app.snap.bound {
