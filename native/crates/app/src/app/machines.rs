@@ -595,12 +595,12 @@ impl Main {
             }
         });
         self.take_over_files(&mut old);
+        self.take_records(&mut old);
         self.drafts = old.drafts;
         // What happened in between is told against what was seen.
         self.alerts = old.alerts;
         self.doubts = old.doubts;
         // What the chips of those drafts point at.
-        self.take_records(&mut old);
         self.review = old.review;
         self.browser_draw = std::mem::take(&mut old.browser_draw);
         self.field = old.field;
