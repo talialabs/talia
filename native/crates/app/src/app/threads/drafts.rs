@@ -10,6 +10,7 @@ use talia_native_client::glance::drafts::{has_content, preview};
 use talia_native_client::places::files::{File, Upload};
 use talia_native_client::review::Record;
 use talia_native_client::send::Picture;
+use talia_native_client::shell::ThreadRow;
 
 use super::{Draft, Stage};
 use crate::app::Main;
@@ -145,6 +146,11 @@ impl Main {
         let terminal = self.terminal_label(id);
         (has_content(&words, count) || terminal.is_some())
             .then(|| preview(&words, count, terminal.as_deref()))
+    }
+
+    /// The row of a new thread, for its card.
+    pub(crate) fn draft_thread(&self, id: &str) -> Option<&ThreadRow> {
+        self.threads.find(id).map(|draft| &draft.row)
     }
 
     /// The new threads that stand at the head of the list, the latest begun first.

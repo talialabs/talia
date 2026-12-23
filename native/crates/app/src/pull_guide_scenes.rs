@@ -10,6 +10,11 @@ pub const ALL: &[(&str, scenes::Scene)] = &[
     ("pull-guide", |app| guide(app, false)),
     ("pull-guide-dark", |app| guide(app, true)),
     ("pull-guide-none", |app| none(app, false)),
+    ("pull-guide-writing", |app| answered(app, false, writing())),
+    ("pull-guide-failed", |app| answered(app, false, failed())),
+    ("pull-guide-failed-dark", |app| {
+        answered(app, true, failed())
+    }),
 ];
 
 fn stops() -> Value {
@@ -43,6 +48,19 @@ pub fn empty() -> Value {
     json!({"guide": null, "run": null, "currentHeadSha": "abc1234"})
 }
 
+#[must_use]
+pub fn writing() -> Value {
+    json!({"guide": null, "currentHeadSha": "abc1234",
+        "run": {"_tag": "Running", "headSha": "abc1234"}})
+}
+
+#[must_use]
+pub fn failed() -> Value {
+    json!({"guide": null, "currentHeadSha": "abc1234",
+        "run": {"_tag": "Failed", "headSha": "abc1234",
+            "failedAt": "2026-12-22T10:05:00.000Z", "detail": "The model did not answer."}})
+}
+
 /// The list with the first pull request beside it, on a server with review guides switched on.
 pub fn open(app: &mut App, dark: bool, detail: &Value) {
     pulls_scenes::page(app, dark);
@@ -68,10 +86,22 @@ fn enable(main: &mut Main) {
     main.set_config(&config);
 }
 
-/// The guide read, and the diff its excerpts are cut from.
+/// The guide read, and the diff its excerpts are cut from: one of its lines is a long one.
 pub fn read(main: &mut Main) {
     issues_scenes::answer(main, "pullRequests.reviewGuide", Ok(answer()));
-    pull_code_scenes::answer(main);
+    let mut page = pull_code_scenes::page(None);
+    let long = pull_code_scenes::patch().replace(
+        "write(\"lamp\", this.on); }",
+        "write(\"lamp\", this.on, { retries: 3, fallback: this.lastKnownState }); }",
+    );
+    page["patch"] = long.into();
+    issues_scenes::answer(main, "pullRequests.invalidate", Ok(Value::Null));
+    issues_scenes::answer(
+        main,
+        "pullRequests.filesViewed",
+        Ok(pull_code_scenes::marks()),
+    );
+    issues_scenes::answer(main, "pullRequests.diff", Ok(page));
 }
 
 pub fn guide(app: &mut App, dark: bool) {
@@ -82,8 +112,12 @@ pub fn guide(app: &mut App, dark: bool) {
 }
 
 pub fn none(app: &mut App, dark: bool) {
+    answered(app, dark, empty());
+}
+
+fn answered(app: &mut App, dark: bool, answer: Value) {
     open(app, dark, &pull_code_scenes::lines_detail());
     if let Some(main) = app.main_mut() {
-        issues_scenes::answer(main, "pullRequests.reviewGuide", Ok(empty()));
+        issues_scenes::answer(main, "pullRequests.reviewGuide", Ok(answer));
     }
 }

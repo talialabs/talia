@@ -165,11 +165,19 @@ anything else reads the call.)
   default and 8 at most, 16 MiB of all of a session together; the oldest is cut, at a
   character. The last 32 released ones are kept, for the call that shows them.
 - **The end of one** is TERM to its process group and to every process that carries its
-  mark, then KILL after 5 s. It comes with `kill`, `release`, Stop, the end of the
-  session, of the agent and of talia (the watchdog pipe, if talia is killed). Upstream does
-  not end one at a soft Stop but leaves that to the agent, and at a Stop after the end of
-  the turn it does nothing if only terminals are left (`adapter.ts:14374`). talia is
-  stricter: both end them, and nothing begins again before the next turn.
+  mark, then KILL after 5 s. It comes with `kill`, `release` of a command that still runs,
+  Stop, the end of the session, of the agent and of talia (the watchdog pipe, if talia is
+  killed).
+- **`release` of a command that has ended by itself** ends its process group alone, as
+  upstream does (TERM, KILL after 5 s for what is still in it). What left the group on
+  purpose (`setsid`: a server the agent started, `tmux`, `gpg-agent`) goes on, and Stop or
+  the end of the session after it does not look for it: the terminal is gone. Upstream
+  leaves it too (`tests/oracle/terminals-detached.mjs`). Before the release, Stop and the
+  end of the session still end it by its mark.
+- Upstream does not end a terminal at a soft Stop but leaves that to the agent, and at a
+  Stop after the end of the turn it does nothing if only terminals are left
+  (`adapter.ts:14374`). talia is stricter: both end them, and nothing begins again before
+  the next turn.
 - **Not covered**: a command that both clears its environment and leaves its group. If
   talia is killed with SIGKILL, only the group ends; a child that left it (`setsid`) stays.
   On macOS a process outside the group is found and killed, but without the five seconds
