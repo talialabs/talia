@@ -33,7 +33,7 @@ pub fn card(look: &Look, main: &Main) -> Option<El> {
                     let offer = offer.clone();
                     button(
                         look,
-                        format!("use-credit:{at}"),
+                        &format!("use-credit:{at}"),
                         "Use reset",
                         ButtonVariant::Outline,
                         off,
@@ -58,9 +58,9 @@ pub fn card(look: &Look, main: &Main) -> Option<El> {
                         .gap(8.0)
                         .child(button(
                             look,
-                            format!("confirm-credit:{id}"),
+                            &format!("confirm-credit:{id}"),
                             "Use credit",
-                            ButtonVariant::Default,
+                            ButtonVariant::Submit,
                             off,
                             Main::use_credit,
                         ))

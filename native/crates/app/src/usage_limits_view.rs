@@ -489,6 +489,10 @@ pub fn body(look: &Look, main: &Main, wide: bool) -> Vec<El> {
         .iter()
         .map(|pool| pool_section(look, &view, pool, now, wide))
         .collect();
+    // Over the bars: it is what there is to do here.
+    if let Some(card) = crate::usage_credit_view::card(look, main) {
+        parts.insert(0, card);
+    }
     let quotas = view.quotas.iter().enumerate();
     parts.extend(quotas.map(|(at, source)| quota_card(look, at, source)));
     let placed = |link: &pools::Link| view.pools.iter().any(|pool| pool.driver == link.driver);
@@ -497,7 +501,6 @@ pub fn body(look: &Look, main: &Main, wide: bool) -> Vec<El> {
             .filter(|link| !placed(link))
             .map(|link| link_card(look, link)),
     );
-    parts.extend(crate::usage_credit_view::card(look, main));
     parts.extend(noticed);
     parts
 }

@@ -127,6 +127,7 @@ mod turns;
 mod updates;
 mod upkeep;
 mod usage;
+mod usage_credit;
 mod usage_rest;
 mod viewer;
 mod waits;
