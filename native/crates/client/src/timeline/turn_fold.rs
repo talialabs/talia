@@ -1016,8 +1016,17 @@ fn fold_of(
         Kind::Question(asked) => asked.waiting.pending,
         _ => false,
     });
+    // A delegated task's word of its progress stays where it is (`turnFoldWake`).
+    let progress = |at: usize| {
+        (stamp(&thread.stamps, &shown[at]).report)
+            .is_some_and(|report| report.of == "delegated_task" && report.outcome == "updated")
+    };
     let woken = turn.prompt.filter(|&at| {
-        !failed && !waits && at + 1 == turn.anchor && matches!(shown[at].kind, Kind::Wake(_))
+        !failed
+            && !waits
+            && at + 1 == turn.anchor
+            && matches!(shown[at].kind, Kind::Wake(_))
+            && !progress(at)
     });
     let foldable = hidden.iter().any(|at| !closing.contains(at)) || woken.is_some();
     let woken = woken.map(|at| {
