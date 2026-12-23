@@ -104,6 +104,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::tabs_scenes::ALL,
     crate::drag_scenes::ALL,
     crate::appearance_scenes::ALL,
+    crate::server_themes_scenes::ALL,
     crate::window_frame_scenes::ALL,
     crate::shortcuts_scenes::ALL,
     crate::snapshot_settings_scenes::ALL,
@@ -137,6 +138,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::pull_code_scenes::ALL,
     crate::pull_timeline_scenes::ALL,
     crate::pull_review_scenes::ALL,
+    crate::comment_help_scenes::ALL,
     crate::pull_branch_scenes::ALL,
     crate::pull_guide_scenes::ALL,
     crate::navigate_scenes::ALL,
@@ -355,6 +357,7 @@ const FIRST: &[(&str, Scene)] = &[
         usage_rest_scenes::prices(app, true)
     }),
     ("usage-limits", |app| usage_scenes::limits(app, false)),
+    ("usage-credit", usage_scenes::credit),
     ("usage-limits-dark", |app| usage_scenes::limits(app, true)),
     ("issues", |app| issues_scenes::page(app, false)),
     ("issues-dark", |app| issues_scenes::page(app, true)),

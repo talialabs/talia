@@ -29,6 +29,7 @@ mod children;
 mod chimes;
 pub mod code_blocks;
 pub mod codex_setup;
+pub mod comment_help;
 pub mod commits;
 pub mod companions;
 pub mod conversation;
@@ -104,6 +105,7 @@ pub mod pull_branch;
 pub mod pull_code;
 pub mod pull_edit;
 pub mod pull_guide;
+pub mod pull_guide_lines;
 pub mod pull_lines;
 pub mod pull_review;
 pub(crate) mod pull_sharing;
@@ -162,6 +164,7 @@ pub mod updater;
 pub mod updates;
 pub mod upkeep;
 pub mod usage;
+pub mod usage_credit;
 pub mod usage_many;
 pub mod usage_rest;
 pub mod usage_sources;
@@ -222,6 +225,8 @@ const HINGE: WakeKey = WakeKey::new(180);
 const ADVANCE_AFTER: Millis = 200;
 
 pub struct App {
+    /// The credits that wait, of all machines.
+    pub(crate) credit_book: usage_credit::Book,
     /// The icons of projects, which the looks draw.
     pub(crate) icons: favicons::Icons,
     pub screen: Screen,
@@ -363,6 +368,9 @@ pub struct Main {
     pub(crate) spread: spread::Machine,
     pub(crate) sharing: pull_sharing::Held,
     pub server: Server,
+    /// What a scripted server was asked.
+    #[cfg(debug_assertions)]
+    asked: crate::wire_guard::Asked,
     pub view: View,
     /// What the sidebar looks for.
     pub search: TextEdit,
@@ -424,6 +432,7 @@ pub struct Main {
     pub palette: palette::State,
     pub pasted: pasted::State,
     pub usage: usage::State,
+    pub(crate) credit: usage_credit::State,
     viewer: viewer::State,
     pub workflows: workflows::State,
     pub issues: issues::State,
@@ -435,6 +444,7 @@ pub struct Main {
     pub pull_branch: pull_branch::State,
     pub pull_guide: pull_guide::State,
     pub pull_edit: pull_edit::State,
+    pub comment_help: comment_help::State,
     pub issue_links: issue_links::State,
     pub links: links::State,
     pub thread_pulls: thread_pulls::State,
@@ -673,6 +683,7 @@ impl App {
             local_env: local_env::State::default(),
             math: rune_kit::math::Client::default(),
             sharing: pull_sharing::State::new(store.clone(), clock),
+            credit_book: usage_credit::Ledger::read(store.clone(), clock),
             store,
             choices_seen: 0,
             keeper: None,
@@ -1151,6 +1162,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     let (again, told) = app.releases_tick(app.time());
     changed |= told;
     changed |= app.updater_tick(tx);
+    changed |= app.theme_search_tick();
     if let Some(due) = again {
         tx.wake_at_unix_key(releases::WAKE, due);
     }
@@ -1173,6 +1185,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         main.each_pane(|main| changed |= main.answer_pull_reveal(tx));
     }
     // After the servers, shown or not, were heard.
+    changed |= app.tend_server_themes();
     changed |= app.relay_handoff_links();
     changed |= app.relay_adoptions();
     changed |= app.settle_profile_deletions();
@@ -1332,6 +1345,9 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         if let Some(due) = main.pull_edit_tick(now) {
             tx.wake_at_unix_key(pull_edit::WAKE, due);
         }
+        if let Some(due) = main.help_tick(now) {
+            tx.wake_at_unix_key(comment_help::WAKE, due);
+        }
         changed |= main.tick_git(now);
         main.each_pane(|main| main.resume_tick(now));
         changed |= main.access_tick(now);
@@ -1391,6 +1407,8 @@ impl Main {
             spread: spread::Machine::default(),
             sharing: pull_sharing::Held::default(),
             server,
+            #[cfg(debug_assertions)]
+            asked: crate::wire_guard::Asked::default(),
             origin: String::new(),
             closing: None,
             view: View {
@@ -1442,6 +1460,7 @@ impl Main {
             palette: palette::State::default(),
             pasted: pasted::State::default(),
             usage: usage::State::default(),
+            credit: usage_credit::State::default(),
             viewer: viewer::State::default(),
             restoring: restoring::State::default(),
             workflows: workflows::State::default(),
@@ -1454,6 +1473,7 @@ impl Main {
             pull_branch: pull_branch::State::default(),
             pull_guide: pull_guide::State::default(),
             pull_edit: pull_edit::State::default(),
+            comment_help: comment_help::State::default(),
             issue_links: issue_links::State::default(),
             links: links::State::default(),
             thread_pulls: thread_pulls::State::default(),
@@ -1535,7 +1555,11 @@ impl Main {
     pub fn act(&mut self, action: Action) {
         match &mut self.server {
             Server::Live(client) => client.act(action),
-            Server::Scripted(actions) => actions.push(action),
+            Server::Scripted(actions) => {
+                #[cfg(debug_assertions)]
+                self.asked.sent(&action);
+                actions.push(action);
+            }
         }
     }
 
@@ -1663,6 +1687,7 @@ impl Main {
             self.forget_runs();
         } else if !was {
             self.trackers_reconnected();
+            self.forget_credit_question();
             self.pages_reconnected();
             self.device_settings_reconnected();
             self.handoff.connections += 1;
@@ -1737,6 +1762,8 @@ impl Main {
 
     /// What happened once on the server.
     pub fn heard(&mut self, event: Event) {
+        #[cfg(debug_assertions)]
+        self.asked.heard(&event);
         match event {
             Event::Sent {
                 thread,

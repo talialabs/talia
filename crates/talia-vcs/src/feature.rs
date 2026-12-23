@@ -19,6 +19,7 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
 use crate::actions::GitActionHost;
+use crate::at_risk::Processes;
 use crate::auto_pull;
 use crate::broadcaster::{Broadcaster, follow_branches};
 use crate::cleanup::Fetches;
@@ -61,6 +62,7 @@ pub(crate) struct Services {
     pub neighbours: Neighbours,
     /// What a project's own commands run with.
     pub environment: Vec<(OsString, OsString)>,
+    pub processes: Processes,
     /// One layout command of a project at a time.
     pub layouts: Locks,
     /// What the storage cleanup fetched.
@@ -109,6 +111,7 @@ impl VcsStatusRefresh for Shared {
 
 struct Needs {
     environment: Vec<(OsString, OsString)>,
+    processes: Processes,
     options: Need<ServerOptions>,
     env: Need<Env>,
     store: Need<Store>,
@@ -178,6 +181,7 @@ impl Needs {
             imported: self.imported.get().cloned(),
             neighbours,
             environment: self.environment,
+            processes: self.processes,
             layouts: Locks::default(),
             fetches: Fetches::default(),
             leftovers: Leftovers::new(&options.state_dir),
@@ -229,6 +233,7 @@ fn pull_in_background(app: &mut Registry, services: &Shared) {
 /// The `vcs.*` methods and the two streams of a folder's status.
 pub struct VcsFeature {
     environment: Vec<(OsString, OsString)>,
+    processes: Processes,
 }
 
 impl VcsFeature {
@@ -236,7 +241,16 @@ impl VcsFeature {
     pub fn new(environment: impl IntoIterator<Item = (OsString, OsString)>) -> Self {
         Self {
             environment: environment.into_iter().collect(),
+            processes: Processes::default(),
         }
+    }
+
+    /// For tests: what runs is read from this folder, laid out as `/proc`, so
+    /// that a stranger's program on the machine keeps nothing.
+    #[must_use]
+    pub fn with_processes(mut self, proc: PathBuf) -> Self {
+        self.processes = Processes(Some(proc));
+        self
     }
 }
 
@@ -263,6 +277,7 @@ impl Feature for VcsFeature {
         let needs = Needs {
             stopping,
             environment: self.environment.clone(),
+            processes: self.processes.clone(),
             options: app.needs::<ServerOptions>(),
             env: app.needs::<Env>(),
             store: app.needs::<Store>(),

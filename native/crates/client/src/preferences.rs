@@ -1363,6 +1363,12 @@ impl Device {
         self.value(key) == json!(true)
     }
 
+    /// What was chosen for a key, without the table's default and without a copy of it.
+    #[must_use]
+    pub fn kept(&self, key: &str) -> Option<&Value> {
+        self.0.get(key)
+    }
+
     /// Keeps `value`, or forgets the key when it is what it would be anyway.
     pub fn set(&mut self, key: &str, value: Value) {
         if setting(key).is_some_and(|one| one.default.json() == value) || value.is_null() {
