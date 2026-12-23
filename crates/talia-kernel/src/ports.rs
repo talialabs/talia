@@ -1250,6 +1250,9 @@ pub struct WantedWorktree {
     /// The thread of the agent that asked for it, if one did. The project's own
     /// commands run for it only in full access.
     pub asked_by: Option<ThreadId>,
+    /// The worktree that a preparation which then failed had made. It is set up
+    /// again: nothing is checked out, and it is never removed.
+    pub reused: Option<MadeWorktree>,
 }
 
 /// A launch that cannot get its worktree. The message is shown to the user.
