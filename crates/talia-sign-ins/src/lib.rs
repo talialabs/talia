@@ -21,6 +21,7 @@ mod feedback;
 pub mod flow;
 mod process;
 pub mod service;
+mod terminal;
 
 use std::sync::{Arc, OnceLock};
 
