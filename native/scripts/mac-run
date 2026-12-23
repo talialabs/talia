@@ -99,15 +99,61 @@ picture() { # picture <name>
   screencapture -x "$out/$1-screen.png" 2>> "$out/capture.log" || warn "$1: the screen could not be captured: $(tail -1 "$out/capture.log")"
 }
 
+# The mean brightness of a picture, 0 (black) to 255.
+brightness() {
+  sips -s format bmp "$1" --out "$dir/brightness.bmp" > /dev/null 2>&1 || return 1
+  python3 - "$dir/brightness.bmp" <<'PY'
+import sys
+
+data = open(sys.argv[1], "rb").read()
+start = int.from_bytes(data[10:14], "little")
+size = int.from_bytes(data[28:30], "little") // 8
+# Every 101st point is enough.
+values = [sum(data[at : at + 3]) // 3 for at in range(start, len(data) - 3, size * 101)]
+print(sum(values) // len(values))
+PY
+}
+
+# Switches the whole system, and says nothing when it could not: the pictures are what is checked.
+appearance() { # appearance <Light|Dark>
+  local dark=false
+  if [ "$1" = Dark ]; then
+    dark=true
+    defaults write -g AppleInterfaceStyle Dark
+  else
+    defaults delete -g AppleInterfaceStyle 2>/dev/null
+  fi
+  # The setting alone does not reach a session that is running.
+  # A question about permission that nobody can answer must not hold up the run.
+  osascript -e "with timeout of 20 seconds" \
+    -e "tell application \"System Events\" to tell appearance preferences to set dark mode to $dark" \
+    -e "end timeout" 2>> "$out/capture.log"
+  sleep 2
+}
+
+# Whether the window's picture has the look that was asked for.
+looks() { # looks <name> <Light|Dark>
+  local light
+  [ -s "$out/$1-window.png" ] || return 0
+  if ! light=$(brightness "$out/$1-window.png"); then
+    error "$1: the picture's brightness could not be read"
+  elif [ "$2" = Dark ] && [ "$light" -ge 100 ]; then
+    error "$1: the dark picture is not dark (brightness $light of 255)"
+  elif [ "$2" = Light ] && [ "$light" -le 155 ]; then
+    error "$1: the light picture is not light (brightness $light of 255)"
+  else
+    note "        $1: brightness $light of 255"
+  fi
+}
+
 # look <name> <Light|Dark> <thread|new-thread>: starts the packaged app as a double click does.
 look() {
   local name=$1 home=$dir/$1 log=$out/$1.log want before after
   mkdir -p "$home/Library/Application Support/talia desktop"
   cp "$dir/session.json" "$home/Library/Application Support/talia desktop/session.json"
-  if [ "$2" = Dark ]; then defaults write -g AppleInterfaceStyle Dark
-  else defaults delete -g AppleInterfaceStyle 2>/dev/null; fi
+  appearance "$2"
   : > "$log"
-  if ! open -n "$app" --env "HOME=$home" --env "TALIA_TRIAL=$3" --env TALIA_MEASURE=1 --stdout "$dir/$name.out" --stderr "$log"; then
+  if ! open -n "$app" --env "HOME=$home" --env "TALIA_APP_TRIAL=$3" --env TALIA_MEASURE=1 --stdout "$dir/$name.out" --stderr "$log"; then
     error "$name: the app could not be opened"
     return
   fi
@@ -129,6 +175,7 @@ look() {
     note "ok      $name: connected"
     sleep 6
     picture "$name"
+    looks "$name" "$2"
     # At rest it must go on running, and draw nothing.
     before=$(ps -o time= -p "$pid" 2>/dev/null); sleep 20; after=$(ps -o time= -p "$pid" 2>/dev/null)
     if kill -0 "$pid" 2>/dev/null; then
@@ -147,7 +194,7 @@ look thread-light Light thread
 look thread-dark Dark thread
 look new-thread-light Light new-thread
 look new-thread-dark Dark new-thread
-defaults delete -g AppleInterfaceStyle 2>/dev/null
+appearance Light
 
 # What macOS wrote down if the app crashed.
 find "$HOME/Library/Logs/DiagnosticReports" -name 'talia-native*' -exec cp {} "$out/" \; 2>/dev/null

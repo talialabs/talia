@@ -199,6 +199,12 @@ pub fn id(issue: &Reference) -> String {
 }
 
 impl State {
+    /// The unsent comments of a screen this one takes the place of.
+    pub(super) fn take_over(&mut self, old: Self) {
+        self.drafts = old.drafts;
+        self.public = old.public;
+    }
+
     #[must_use]
     pub fn filter(&self) -> &Filter {
         &self.filter
