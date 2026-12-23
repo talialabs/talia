@@ -299,6 +299,7 @@ impl Main {
 
     fn rewind_confirmed(&mut self, confirm: &Confirm, restore_files: bool) {
         let thread = confirm.thread.clone();
+        self.renew_files();
         match self.rewind_of(confirm, restore_files) {
             Ok(mut pending) => {
                 self.notice = None;
