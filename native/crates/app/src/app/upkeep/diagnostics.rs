@@ -650,7 +650,7 @@ impl Main {
         self.upkeep.diagnostics.saving = true;
         self.upkeep.diagnostics.saved = None;
         let payload = settings::patch("observability", Value::Object(changed));
-        self.change_settings_then(payload, |main, refused| {
+        self.save_settings(payload, |main, refused| {
             if main.settings_page() != Some(Page::Diagnostics) {
                 return;
             }
@@ -663,8 +663,9 @@ impl Main {
                     main.upkeep.diagnostics.saved = Some("Saved. Restart the server to apply.");
                     main.fill_export();
                 }
-                Some(why) => {
-                    main.notify(Notice::error("Setting not saved").text(why));
+                Some(refusal) => {
+                    let notice = Notice::error(super::not_saved(refusal));
+                    main.notify(notice.text(refusal.text.clone()));
                 }
             }
         });

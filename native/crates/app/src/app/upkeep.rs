@@ -1,7 +1,8 @@
 //! Cleaning up and finding faults: the state of the pages Worktrees and Maintenance, and what
-//! changes it. Every rule is a setting of the server and is shown as the server has it: a change
-//! that is refused was never shown.
+//! changes it. Every rule is a setting of the server. It is shown as last sent, so that a second
+//! press undoes the first, and a change that is refused is taken back.
 
+use std::borrow::Cow;
 use std::time::Duration;
 
 use rune::TextEdit;
@@ -11,11 +12,11 @@ use talia_native_client::settings;
 use talia_native_client::upkeep::background::Interval;
 use talia_native_client::upkeep::{self, Age, Flag, Keep, Naming, Report, Rules};
 use talia_native_client::usage::SESSION;
-use talia_native_client::{Call, Follow, News};
+use talia_native_client::{Call, Follow, NOT_REACHED, News, Refusal};
 
 use super::Main;
 use super::notices::Notice;
-use super::settings::Page;
+use super::settings::{Choice, Page};
 
 mod background;
 pub mod diagnostics;
@@ -64,9 +65,69 @@ struct Draft {
     typed: bool,
 }
 
+/// The question before a run.
+struct Asked {
+    /// When it was first drawn, or last changed.
+    shown: Option<f64>,
+    /// The rules it was asked about.
+    rules: [Value; 3],
+    /// They changed while it was up.
+    changed: bool,
+}
+
+/// What of the settings a run goes by.
+fn run_rules(settings: &Value) -> [Value; 3] {
+    [
+        "storageCleanup",
+        "worktreeCleanup",
+        "projectSettingsOverrides",
+    ]
+    .map(|key| settings[key].clone())
+}
+
+/// The settings with a change that was sent and not answered yet.
+fn apply(settings: &mut Value, patch: &Value) {
+    for (key, value) in patch.as_object().into_iter().flatten() {
+        match value.as_object() {
+            Some(rules) if key == "storageCleanup" => {
+                for (one, value) in rules {
+                    settings[key.as_str()][one.as_str()] = value.clone();
+                }
+            }
+            _ => settings[key.as_str()] = value.clone(),
+        }
+    }
+}
+
+/// How a refused change is headed: a connection that broke may have taken it along.
+fn not_saved(refusal: &Refusal) -> &'static str {
+    if maybe_done(refusal) {
+        "Setting may not be saved"
+    } else {
+        "Setting not saved"
+    }
+}
+
+fn maybe_done(refusal: &Refusal) -> bool {
+    refusal.tag == NOT_REACHED && !refusal.never_sent()
+}
+
+/// What this connection is known to be allowed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Session {
+    #[default]
+    Asking,
+    Read,
+    Lost,
+}
+
 #[derive(Default)]
 pub struct State {
     drafts: [Draft; 11],
+    /// The changes on their way, oldest first: number and payload.
+    sent: Vec<(u64, Value)>,
+    saves: u64,
+    session: Session,
     diagnostics: diagnostics::State,
     /// The dialog of the background activity's intervals is open.
     background: bool,
@@ -86,8 +147,7 @@ pub struct State {
     /// The session may run the cleanup.
     may_run: bool,
     running: bool,
-    /// The question before a run, and when it was first drawn.
-    asking: Option<Option<f64>>,
+    asking: Option<Asked>,
 }
 
 impl Main {
@@ -104,20 +164,35 @@ impl Main {
         label.as_str().unwrap_or("this machine")
     }
 
+    /// The server's settings as they will be once it has taken what is on its way.
+    #[must_use]
+    pub fn upkeep_settings(&self) -> Cow<'_, Value> {
+        let saved = self.server_config().settings();
+        if self.upkeep.sent.is_empty() {
+            return Cow::Borrowed(saved);
+        }
+        let mut settings = saved.clone();
+        for (_, payload) in &self.upkeep.sent {
+            apply(&mut settings, &payload["patch"]);
+        }
+        Cow::Owned(settings)
+    }
+
     #[must_use]
     pub fn cleanup_rules(&self) -> Rules {
-        Rules::read(self.server_config().settings())
+        Rules::read(&self.upkeep_settings())
     }
 
     #[must_use]
     pub fn naming(&self) -> Naming {
-        let word = self.server_config().settings()["branchNamingMode"].as_str();
+        let settings = self.upkeep_settings();
+        let word = settings["branchNamingMode"].as_str();
         word.and_then(Naming::read).unwrap_or_default()
     }
 
     /// What a field holds when nobody is typing in it.
     fn saved_text(&self, field: Field) -> String {
-        let settings = self.server_config().settings();
+        let settings = self.upkeep_settings();
         let word = |key: &str, unset: &str| settings[key].as_str().unwrap_or(unset).to_owned();
         match field {
             Field::Location => word("worktreesDirectory", ""),
@@ -207,13 +282,55 @@ impl Main {
         }
     }
 
+    /// Return in a field of days saves what it shows, typed or not.
+    pub fn submit_days(&mut self, age: Age) {
+        self.upkeep.drafts[Field::Days(age).at()].typed = true;
+        self.upkeep_commit(Field::Days(age));
+    }
+
+    /// The focus has left the row of an age, whose list is `choice`.
+    pub fn leave_age_row(&mut self, age: Age, choice: Choice) {
+        // The list is part of the row, though it is drawn over the page.
+        if self.choosing() == Some(choice) {
+            return;
+        }
+        if self.upkeep.drafts[Field::Days(age).at()].typed {
+            self.upkeep_commit(Field::Days(age));
+        } else if self.cleanup_rules().age(age).is_none() {
+            // "Custom" with no number is no rule.
+            self.upkeep.custom.retain(|one| *one != age);
+        }
+    }
+
+    /// A change of the settings, with what came of it.
+    fn save_settings(
+        &mut self,
+        payload: Value,
+        then: impl FnOnce(&mut Self, Option<&Refusal>) + 'static,
+    ) {
+        let call = Call::change(settings::UPDATE, payload);
+        self.call(call, |main, answer| match answer {
+            Ok(settings) => {
+                main.settings_saved(settings);
+                then(main, None);
+            }
+            Err(refusal) => then(main, Some(&refusal)),
+        });
+    }
+
     fn save_upkeep(&mut self, payload: Value) {
-        self.change_settings_then(payload, |main, refused| {
-            if let Some(why) = refused {
-                main.notify(Notice::error("Setting not saved").text(why));
+        self.upkeep.saves += 1;
+        let number = self.upkeep.saves;
+        self.upkeep.sent.push((number, payload.clone()));
+        self.save_settings(payload, move |main, refused| {
+            main.upkeep.sent.retain(|(one, _)| *one != number);
+            if let Some(refusal) = refused {
+                let notice = Notice::error(not_saved(refusal)).text(refusal.text.clone());
+                main.notify(notice);
             }
             main.fill_upkeep();
         });
+        self.fill_upkeep();
     }
 
     pub fn set_cleanup_flag(&mut self, flag: Flag, on: bool) {
@@ -323,9 +440,18 @@ impl Main {
     /// Whether "Delete now" can be pressed.
     #[must_use]
     pub fn may_delete_now(&self) -> bool {
-        !self.upkeep.running
-            && self.upkeep.may_run
-            && upkeep::any_rule(self.server_config().settings())
+        !self.upkeep.running && self.upkeep.may_run && upkeep::any_rule(&self.upkeep_settings())
+    }
+
+    /// Why "Delete now" is grey although there is a rule.
+    #[must_use]
+    pub fn why_not_delete(&self) -> Option<&'static str> {
+        match self.upkeep.session {
+            _ if self.upkeep.may_run => None,
+            Session::Asking => Some("Checking what this connection may do…"),
+            Session::Read => Some("This connection does not have permission to run it."),
+            Session::Lost => Some("Could not check whether this connection may run it."),
+        }
     }
 
     /// Whether the session may change settings.
@@ -337,6 +463,7 @@ impl Main {
     /// Scenes and tests say it without a server.
     pub fn set_may_run_cleanup(&mut self, may: bool) {
         self.upkeep.may_run = may;
+        self.upkeep.session = Session::Read;
     }
 
     /// One value of the report's stream. Scenes give their own.
@@ -351,17 +478,27 @@ impl Main {
         self.upkeep.asking.is_some()
     }
 
+    /// Whether the rules changed while the question was up.
+    #[must_use]
+    pub fn cleanup_question_changed(&self) -> bool {
+        self.upkeep.asking.as_ref().is_some_and(|one| one.changed)
+    }
+
     /// "Delete now" was pressed: it is asked first.
     pub fn ask_delete_now(&mut self) {
         if self.may_delete_now() {
-            self.upkeep.asking = Some(None);
+            self.upkeep.asking = Some(Asked {
+                shown: None,
+                rules: run_rules(&self.upkeep_settings()),
+                changed: false,
+            });
         }
     }
 
     /// The question is on the screen.
     pub fn cleanup_question_shown(&mut self, clock: f64) {
-        if let Some(shown) = &mut self.upkeep.asking {
-            shown.get_or_insert(clock);
+        if let Some(asked) = &mut self.upkeep.asking {
+            asked.shown.get_or_insert(clock);
         }
     }
 
@@ -371,14 +508,25 @@ impl Main {
 
     /// "Delete now" of the question, pressed at `clock`.
     pub fn confirm_delete_now(&mut self, clock: f64, double_click: f64) {
-        let shown = self.upkeep.asking.flatten();
+        let shown = self.upkeep.asking.as_ref().and_then(|one| one.shown);
         if shown.is_none_or(|shown| clock - shown < double_click.max(DOUBLE_CLICK)) {
             return;
         }
-        self.upkeep.asking = None;
         if !self.may_delete_now() {
+            self.upkeep.asking = None;
             return;
         }
+        let rules = run_rules(&self.upkeep_settings());
+        if let Some(asked) = &mut self.upkeep.asking
+            && asked.rules != rules
+        {
+            // Asked again, about what would go now.
+            asked.rules = rules;
+            asked.shown = Some(clock);
+            asked.changed = true;
+            return;
+        }
+        self.upkeep.asking = None;
         self.upkeep.running = true;
         let call = Call::change(upkeep::RUN, upkeep::nothing()).within(LONGEST_RUN);
         self.call(call, |main, answer| {
@@ -399,7 +547,11 @@ impl Main {
                     main.notify(notice);
                 }
                 Err(refusal) => {
-                    let title = format!("Could not run cleanup on {machine}");
+                    let title = if maybe_done(&refusal) {
+                        format!("Cleanup may have run on {machine}")
+                    } else {
+                        format!("Could not run cleanup on {machine}")
+                    };
                     main.notify(Notice::error(title).text(refusal.text));
                 }
             }
@@ -440,7 +592,11 @@ impl Main {
         self.upkeep.lost = false;
         let follow = Follow::always(upkeep::REPORT, upkeep::nothing());
         let number = self.follow(follow, |main, news| match news {
-            News::Again => main.upkeep.lost = false,
+            News::Again => {
+                main.upkeep.lost = false;
+                // A new connection may be allowed what the last could not be asked about.
+                main.read_session();
+            }
             News::Values(values) => {
                 if let Some(value) = values.last() {
                     main.set_cleanup_report(value);
@@ -461,9 +617,13 @@ impl Main {
             Source::Own(SESSION.to_owned()),
             |_| None,
             |main, file| {
-                let session = file
+                let session: Option<Value> = file
                     .ok()
                     .and_then(|file| serde_json::from_slice(&file.bytes).ok());
+                main.upkeep.session = match session {
+                    Some(_) => Session::Read,
+                    None => Session::Lost,
+                };
                 main.upkeep.may_run = session.is_some_and(|one| upkeep::may_run(&one));
             },
         );

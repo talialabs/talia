@@ -60,17 +60,13 @@ impl Age {
     #[must_use]
     pub fn about(self) -> &'static str {
         match self {
-            Self::Inactive => "No thread activity for this long. Setting an age deletes at once.",
+            Self::Inactive => "No thread activity for this long.",
             Self::Settled => {
                 "Remove worktrees this many days after their thread settles. Set 0 days to remove \
-                 them at the next cleanup. Branches and thread history are kept. Setting an age \
-                 deletes at once."
+                 them at the next cleanup. Branches and thread history are kept."
             }
-            Self::Artifacts => {
-                "Screenshots, recordings and traces from agent browsing. Setting an age deletes at \
-                 once."
-            }
-            Self::Logs => "Current logs are always kept. Setting an age deletes at once.",
+            Self::Artifacts => "Screenshots, recordings and traces from agent browsing.",
+            Self::Logs => "Current logs are always kept.",
         }
     }
 
@@ -118,15 +114,9 @@ impl Flag {
     #[must_use]
     pub fn about(self) -> &'static str {
         match self {
-            Self::Merged => {
-                "Once the pull request for the branch is merged. Turning it on deletes at once."
-            }
-            Self::Unchanged => {
-                "No commits beyond the default branch. Turning it on deletes at once."
-            }
-            Self::Deleted => {
-                "When every thread using the worktree is deleted. Turning it on deletes at once."
-            }
+            Self::Merged => "Once the pull request for the branch is merged.",
+            Self::Unchanged => "No commits beyond the default branch.",
+            Self::Deleted => "When every thread using the worktree is deleted.",
         }
     }
 }
@@ -174,6 +164,15 @@ impl Keep {
                 "Keeps edits and untracked files. Deletes ignored files, including .env."
             }
             Self::Tracked => "Deletes untracked and ignored files, including .env.",
+        }
+    }
+
+    /// The more of a worktree's files these words let go, the higher.
+    fn weakness(self) -> u8 {
+        match self {
+            Self::AnyFiles => 0,
+            Self::Uncommitted => 1,
+            Self::Tracked => 2,
         }
     }
 
@@ -282,13 +281,31 @@ impl Rules {
     }
 }
 
-/// The projects with rules of their own that are on.
-fn own_rules(settings: &Value) -> bool {
+/// The rules of the projects that do not go by the machine's and that let worktrees go
+/// (`rules_for` in talia-storage). A project's `null` is the stored `storageCleanup`, whatever the
+/// machine's policy says.
+fn project_rules(settings: &Value) -> Vec<Rules> {
+    let machine = Rules::read(settings);
+    let machine = Rules {
+        artifacts: None,
+        logs: None,
+        ..machine
+    };
     let projects = settings["projectSettingsOverrides"].as_object();
-    projects.into_iter().flat_map(Map::values).any(|own| {
-        let policy = &own["worktreeCleanup"];
-        policy["mode"] == "custom" && worktree_rules(&policy["rules"]).lets_worktrees_go()
-    })
+    projects
+        .into_iter()
+        .flat_map(Map::values)
+        .filter_map(|own| {
+            let policy = own.as_object()?.get("worktreeCleanup")?;
+            let rules = match policy["mode"].as_str() {
+                _ if policy.is_null() => worktree_rules(&settings["storageCleanup"]),
+                Some("custom") => worktree_rules(&policy["rules"]),
+                _ => return None,
+            };
+            let differs = policy["mode"] == "custom" || rules != machine;
+            (differs && rules.lets_worktrees_go()).then_some(rules)
+        })
+        .collect()
 }
 
 /// Whether "Delete now" has anything to go by.
@@ -298,7 +315,7 @@ pub fn any_rule(settings: &Value) -> bool {
     rules.lets_worktrees_go()
         || rules.artifacts.is_some()
         || rules.logs.is_some()
-        || own_rules(settings)
+        || !project_rules(settings).is_empty()
 }
 
 /// The payload that sets one key of `storageCleanup`.
@@ -316,6 +333,12 @@ pub fn after(days: u32) -> String {
         1 => "After 1 day".to_owned(),
         days => format!("After {days} days"),
     }
+}
+
+fn lower_first(words: &str) -> String {
+    let mut letters = words.chars();
+    let first = letters.next().into_iter().flat_map(char::to_lowercase);
+    first.chain(letters).collect()
 }
 
 /// What "Delete now" asks: what goes, and what stays.
@@ -361,21 +384,47 @@ pub fn question(settings: &Value) -> Question {
             days => format!("Worktrees {days} days after their thread settled"),
         });
     }
-    let projects = own_rules(settings);
-    if projects {
+    let projects = project_rules(settings);
+    if !projects.is_empty() {
         goes.push("In projects with rules of their own: what those rules name".to_owned());
     }
-    let worktrees = rules.lets_worktrees_go() || projects;
+    let machine = rules.lets_worktrees_go();
+    let worktrees = machine || !projects.is_empty();
     if let Some(days) = rules.artifacts {
         goes.push(format!("Browser artifacts {}", older(days)));
     }
     if let Some(days) = rules.logs {
         goes.push(format!("Rotated logs {}", older(days)));
     }
+    // No rule is about these, so every run does it.
+    goes.push("Undo snapshots of threads deleted long ago".to_owned());
     let mut stays = Vec::new();
     if worktrees {
         stays.push("Branches and thread history are kept.".to_owned());
-        stays.push(rules.keep.keeps().to_owned());
+        // What the machine's sentence promises does not hold for a project that keeps less.
+        let weakest = projects
+            .iter()
+            .map(|own| own.keep)
+            .max_by_key(|keep| keep.weakness());
+        let weaker =
+            weakest.filter(|weakest| !machine || weakest.weakness() > rules.keep.weakness());
+        match weaker {
+            None => stays.push(rules.keep.keeps().to_owned()),
+            Some(weakest) if !machine => stays.push(format!(
+                "In projects with rules of their own, at the least: {}",
+                lower_first(weakest.keeps())
+            )),
+            Some(weakest) => {
+                stays.push(format!(
+                    "In projects that go by this machine's rules: {}",
+                    lower_first(rules.keep.keeps())
+                ));
+                stays.push(format!(
+                    "Projects with rules of their own may keep less. At the least there: {}",
+                    lower_first(weakest.keeps())
+                ));
+            }
+        }
     } else {
         stays.push("No worktree is deleted.".to_owned());
     }
@@ -628,6 +677,7 @@ mod tests {
                 "Worktrees whose threads are all deleted",
                 "Worktrees with no thread activity for more than 1 day",
                 "Rotated logs older than 14 days",
+                "Undo snapshots of threads deleted long ago",
             ]
         );
         assert_eq!(asked.stays.len(), 3);
@@ -636,6 +686,36 @@ mod tests {
         assert_eq!(
             files.stays,
             ["No worktree is deleted.", "Current logs are kept."]
+        );
+    }
+
+    #[test]
+    fn review_what_is_kept_holds_for_projects_with_rules_of_their_own() {
+        let mut all = settings(json!({
+            "worktreeOnMerge": true, "worktreeKeepWhen": "any-local-files",
+        }));
+        all["projectSettingsOverrides"] = json!({"p": {"worktreeCleanup": {"mode": "custom",
+            "rules": {"worktreeOnMerge": true, "worktreeKeepWhen": "uncommitted-changes"}}}});
+        let stays = question(&all).stays.join("\n");
+        // In that project ignored files such as .env go.
+        assert!(
+            stays.contains(".env") || stays.contains("project"),
+            "{stays}"
+        );
+    }
+
+    #[test]
+    fn review_a_project_that_goes_by_the_machine_s_rules_is_not_said_to_be_safe() {
+        // `rules_for` in talia-storage: a `null` of the project is `storageCleanup`'s rules.
+        let all = json!({
+            "storageCleanup": {"worktreeOnMerge": true, "logsAfterDays": 7},
+            "worktreeCleanup": {"mode": "off"},
+            "projectSettingsOverrides": {"p": {"worktreeCleanup": null}},
+        });
+        let stays = question(&all).stays;
+        assert!(
+            !stays.contains(&"No worktree is deleted.".to_owned()),
+            "{stays:?}"
         );
     }
 

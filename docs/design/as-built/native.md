@@ -605,10 +605,18 @@ the update check), "Copy Image" on a picture that waits in the message field.
 - Worktrees and Maintenance (`upkeep_view.rs`, `upkeep_view/background.rs`, `app/upkeep.rs`,
   `client/upkeep.rs`): the cleanup rules, "Delete now", the last run, place of worktrees, "Start
   from remote", submodules, branch names, background activity and its dialog, "Keep awake", the way
-  to Diagnostics. Every value is shown as the server has it, so a refused change was never shown.
+  to Diagnostics.
+- A setting is shown as **last sent** (`upkeep_settings`), so a second press undoes the first and
+  "Off" goes out while the age before it is on its way. A refusal takes it back; a broken connection
+  says it may not be saved.
 - The server cleans up **at once when a rule changes**, so turning a rule on can delete without a
-  further question (as in the web app); each such rule says so. "Delete now" asks first; the web app
-  does not.
+  further question (as in the web app); a line above the rules says so. "Delete now" asks first (the
+  web app does not), and asks again when the rules changed meanwhile.
+- A field of days is saved when the focus leaves its **row** (`leave_age_row`), not its input: a
+  half-typed "1" must not be saved on the way to the list. The list is outside the row for focus, so
+  an open list of that row counts as inside. Other fields save when the input is left; the handler
+  has to be on the input itself (`on_blur` before `build`), the box around it never has the focus.
+  Unlike the web app, leaving the window does not save a field of days.
 - Diagnostics (`upkeep_view/diagnostics.rs`, `app/upkeep/diagnostics.rs`, `client/upkeep/{diagnostics,
   telemetry,export}.rs`): every section of the web page. Both INT and KILL ask first and name the
   process (the web asks only for KILL). While the page is open the app asks again every five seconds

@@ -105,7 +105,7 @@ pub(crate) fn diagnostics(look: &Look, app: &App, main: &Main, layer: &mut Vec<E
 
 /// The rows of "Creation": where, from what, and in a fold the submodules.
 fn creation(look: &Look, main: &Main, layer: &mut Vec<El>) -> Vec<El> {
-    let settings = main.server_config().settings();
+    let settings = main.upkeep_settings();
     let mut rows = Vec::new();
     if main.can_clean("worktreesDirectory") {
         rows.push(location(look, main));
@@ -154,7 +154,8 @@ fn creation(look: &Look, main: &Main, layer: &mut Vec<El>) -> Vec<El> {
 }
 
 fn submodules(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
-    let set = main.server_config().settings()["worktreeSubmodules"].as_str();
+    let settings = main.upkeep_settings();
+    let set = settings["worktreeSubmodules"].as_str();
     let options = [
         ("recursive", "Recursive"),
         ("top-level", "Top level only"),
@@ -287,30 +288,37 @@ fn input(
         })
         .on_submit(move |app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
-                main.upkeep_commit(field);
+                match field {
+                    Field::Days(age) => main.submit_days(age),
+                    _ => main.upkeep_commit(field),
+                }
             }
         })
-        .on_edit(move |app: &mut App| edited(app, field))
-        .build(&look.kit)
-        .key(key);
-    input_events(built, field)
+        .on_edit(move |app: &mut App| edited(app, field));
+    // A field of days is saved when its row is left: its list is beside it.
+    let built = match field {
+        Field::Days(_) => built,
+        _ => built.on_blur(move |app: &mut App, _: &mut Tx| left(app, field)),
+    };
+    input_events(built.build(&look.kit).key(key), field)
 }
 
-/// Escape takes back what was typed into a field, and leaving it saves it.
+/// Escape takes back what was typed into a field.
 fn input_events(built: El, field: Field) -> El {
-    built
-        .on_key_preview(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
-            discard(app, field, event)
-        })
-        .on_focus_change(move |app: &mut App, focused: bool, _: &mut Tx| {
-            if !focused && let Some(main) = app.main_mut() {
-                main.upkeep_commit(field);
-            }
-        })
+    built.on_key_preview(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
+        discard(app, field, event)
+    })
+}
+
+/// A field was left.
+fn left(app: &mut App, field: Field) {
+    if let Some(main) = app.main_mut() {
+        main.upkeep_commit(field);
+    }
 }
 
 fn location(look: &Look, main: &Main) -> El {
-    let set = main.server_config().settings()["worktreesDirectory"]
+    let set = main.upkeep_settings()["worktreesDirectory"]
         .as_str()
         .is_some_and(|folder| !folder.is_empty());
     let reset = set.then(|| {
@@ -347,7 +355,7 @@ fn location(look: &Look, main: &Main) -> El {
 
 fn branches(look: &Look, main: &Main, layer: &mut Vec<El>) -> Vec<El> {
     let mode = main.naming();
-    let settings = main.server_config().settings();
+    let settings = main.upkeep_settings();
     let options = Naming::ALL
         .iter()
         .map(|one| SelectOption::new(one.word(), one.label()))
@@ -428,7 +436,7 @@ fn branches(look: &Look, main: &Main, layer: &mut Vec<El>) -> Vec<El> {
 }
 
 fn instructions(look: &Look, main: &Main) -> El {
-    let set = main.server_config().settings()["branchNameInstructions"]
+    let set = main.upkeep_settings()["branchNameInstructions"]
         .as_str()
         .is_some_and(|words| !words.is_empty());
     let reset = set.then(|| {
@@ -451,15 +459,11 @@ fn instructions(look: &Look, main: &Main) -> El {
             }
         })
         .on_edit(|app: &mut App| edited(app, Field::Instructions))
+        .on_blur(|app: &mut App, _: &mut Tx| left(app, Field::Instructions))
         .build(&look.kit)
         .key("branch-instructions")
         .on_key_preview(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
             discard(app, Field::Instructions, event)
-        })
-        .on_focus_change(|app: &mut App, focused: bool, _: &mut Tx| {
-            if !focused && let Some(main) = app.main_mut() {
-                main.upkeep_commit(Field::Instructions);
-            }
         });
     col()
         .key("row-branch-instructions")
@@ -576,7 +580,13 @@ fn age_row(look: &Look, main: &Main, layer: &mut Vec<El>, age: Age) -> El {
                 .child(text(unit).font(SMALL).color(look.muted)),
         );
     }
-    setting(look, age.title(), age.about(), None, controls).key(format!("row-{}", age.key()))
+    setting(look, age.title(), age.about(), None, controls)
+        .key(format!("row-{}", age.key()))
+        .on_focus_within_change(move |app: &mut App, within: bool, _: &mut Tx| {
+            if !within && let Some(main) = app.main_mut() {
+                main.leave_age_row(age, Choice::Setting(choice));
+            }
+        })
 }
 
 fn keep_row(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
@@ -649,15 +659,26 @@ fn rules(look: &Look, main: &Main, layer: &mut Vec<El>, name: &str) -> El {
             rows.push(keep_row(look, main, layer));
         }
     }
-    let all = section(look, "storage-worktrees", name, rows);
+    let warning = format!(
+        "A rule deletes at once on {}, as soon as it is turned on or its age is chosen.",
+        main.machine_name()
+    );
+    let all = col()
+        .key("storage-worktrees")
+        .gap(10.0)
+        .child(heading(look, name))
+        .child(note(look, "deletes-at-once", &warning))
+        .child(card(look, rows));
     marked(look, main, "storage-worktrees", all)
 }
 
 fn run_section(look: &Look, main: &Main, now: Millis) -> El {
     let report = main.cleanup_report();
     let (loading, lost) = main.cleanup_report_state();
-    let about = if !upkeep::any_rule(main.server_config().settings()) {
+    let about = if !upkeep::any_rule(&main.upkeep_settings()) {
         "Turn on a cleanup rule to use this.".to_owned()
+    } else if let Some(why) = main.why_not_delete() {
+        why.to_owned()
     } else if let Some(report) = report {
         report.words(now)
     } else if lost {
@@ -794,7 +815,11 @@ fn result(look: &Look, machine: &str, at: usize, entry: &Entry) -> El {
 /// What is asked before a run. The web app runs at once; this window asks, because what is deleted
 /// is gone.
 fn question(look: &Look, main: &Main) -> El {
-    let asked_of = upkeep::question(main.server_config().settings());
+    let asked_of = upkeep::question(&main.upkeep_settings());
+    let changed = main.cleanup_question_changed().then(|| {
+        let words = "The rules changed while you were asked. This is what goes by them now.";
+        note(look, "delete-now-changed", words)
+    });
     let title = format!("Delete now on {}?", main.machine_name());
     let list = |key: &str, head: &str, lines: Vec<String>| {
         col()
@@ -835,11 +860,14 @@ fn question(look: &Look, main: &Main) -> El {
         look,
         "delete-now-question",
         title,
-        vec![
-            list("delete-goes", "Deleted for good", asked_of.goes),
-            list("delete-stays", "Kept", asked_of.stays),
-            row().gap(8.0).justify_end().child(cancel).child(go),
-        ],
+        changed
+            .into_iter()
+            .chain([
+                list("delete-goes", "Deleted for good", asked_of.goes),
+                list("delete-stays", "Kept", asked_of.stays),
+                row().gap(8.0).justify_end().child(cancel).child(go),
+            ])
+            .collect(),
         Main::cleanup_question_shown,
         Main::keep_everything,
     )

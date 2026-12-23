@@ -13,7 +13,7 @@ use crate::preferences_view::marked;
 use crate::settings_page::{Pick, pick, setting, switch};
 
 pub(super) fn rows(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
-    let settings = main.server_config().settings();
+    let settings = &*main.upkeep_settings();
     let (current, about) = background::row(settings);
     let mut options: Vec<SelectOption> = Profile::ALL
         .iter()
@@ -154,6 +154,11 @@ fn interval(look: &Look, main: &Main, interval: Interval) -> El {
             }
         })
         .on_edit(move |app: &mut App| edited(app, field))
+        .on_blur(move |app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.upkeep_commit(field);
+            }
+        })
         .build(&look.kit)
         .key(format!("interval-{}", interval as usize));
     let input = input_events(input, field);

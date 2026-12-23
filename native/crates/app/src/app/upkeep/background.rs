@@ -9,13 +9,13 @@ use super::Field;
 impl Main {
     #[must_use]
     pub fn background_activity(&self) -> Activity {
-        Activity::read(self.server_config().settings())
+        Activity::read(&self.upkeep_settings())
     }
 
     /// `keepAwakeWhileAgentsWork`, on unless the server says otherwise.
     #[must_use]
     pub fn keeps_awake(&self) -> bool {
-        self.server_config().settings()["keepAwakeWhileAgentsWork"] != false
+        self.upkeep_settings()["keepAwakeWhileAgentsWork"] != false
     }
 
     pub fn set_keeps_awake(&mut self, on: bool) {
@@ -46,12 +46,12 @@ impl Main {
     }
 
     pub fn choose_shared_policy(&mut self, profile: Profile) {
-        let payload = background::choose_policy(self.server_config().settings(), profile);
+        let payload = background::choose_policy(&self.upkeep_settings(), profile);
         self.save_upkeep(payload);
     }
 
     pub fn set_background_pause(&mut self, pause: Pause, on: bool) {
-        let payload = background::set_pause(self.server_config().settings(), pause, on);
+        let payload = background::set_pause(&self.upkeep_settings(), pause, on);
         self.save_upkeep(payload);
     }
 
@@ -61,7 +61,7 @@ impl Main {
             self.fill_upkeep();
             return;
         }
-        let payload = background::set_interval(self.server_config().settings(), interval, seconds);
+        let payload = background::set_interval(&self.upkeep_settings(), interval, seconds);
         self.save_upkeep(payload);
     }
 
