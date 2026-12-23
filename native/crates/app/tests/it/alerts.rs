@@ -163,8 +163,12 @@ fn sound_only_is_heard_wherever_the_user_is_and_posts_nothing() {
     a_turn_ends(&mut runtime, "t4");
     assert_eq!(orders(&mut runtime), [Order::Chime(Kind::Completion)]);
     away(&mut runtime, true);
-    a_turn_ends(&mut runtime, "t4");
-    assert_eq!(orders(&mut runtime), [Order::Chime(Kind::Completion)]);
+    says(&mut runtime, "t2", running());
+    let mut asks = running();
+    asks["pendingRuntimeRequest"] =
+        json!({"id": "q1", "kind": "command", "createdAt": "2026-12-20T10:01:00Z"});
+    says(&mut runtime, "t2", asks);
+    assert_eq!(orders(&mut runtime), [Order::Chime(Kind::Input)]);
 }
 
 #[test]

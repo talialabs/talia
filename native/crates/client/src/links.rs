@@ -474,7 +474,7 @@ fn lends(identity: &Identity, link: &Named) -> bool {
 }
 
 /// `repositorySelector`: how the forge's own API names the project's repository.
-fn selector(identity: &Identity) -> Option<String> {
+pub(crate) fn selector(identity: &Identity) -> Option<String> {
     let owned = match (&identity.owner, &identity.name) {
         (Some(owner), Some(name)) if !owner.is_empty() && !name.is_empty() => {
             Some(format!("{owner}/{name}"))
