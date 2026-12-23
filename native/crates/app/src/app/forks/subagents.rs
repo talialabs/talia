@@ -34,7 +34,7 @@ impl App {
         let connected = matches!(there.view.connection, Connection::Connected { .. });
         Some(Elsewhere {
             title: Some(row.title.clone()),
-            working: connected && row.state.is_running() && !row.facts.blocked_on_wait(),
+            working: connected && row.is_running() && !row.facts.blocked_on_wait(),
         })
     }
 }
@@ -76,6 +76,13 @@ impl Main {
         let records = open.map(|open| &*open.subagents).unwrap_or_default();
         let workflows = open.map(|open| &*open.workflows).unwrap_or_default();
         panel::overview(id, records, &rolled_back, workflows, &children, elsewhere)
+    }
+
+    /// The thread has a tab beside the open one.
+    #[must_use]
+    pub fn subagent_is_beside(&self, thread: &str) -> bool {
+        let side = Surface::Side(thread.to_owned());
+        (self.thread_id()).is_some_and(|open| self.surfaces_of(open).contains(&side))
     }
 
     /// The thread has one to show in the panel.

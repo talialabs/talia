@@ -186,6 +186,10 @@ pub struct Abilities {
     pub stacks: bool,
     #[serde(deserialize_with = "lenient::or_default")]
     pub stack_actions: bool,
+    /// The host arms auto-merge for a layer and all below it.
+    pub stack_auto_merge: bool,
+    /// The person may rebase the stack.
+    pub stack_rebase: bool,
     pub comment: bool,
     /// The person may resolve threads; for the host's own abilities see `review`.
     pub resolve: bool,
@@ -271,6 +275,10 @@ pub struct Detail {
     pub title: String,
     pub body: String,
     pub url: String,
+    /// The folder of the repository on the server.
+    pub workspace_root: String,
+    /// `owner/name` on the host.
+    pub repository: String,
     pub author: Option<Actor>,
     pub state: String,
     pub is_draft: bool,

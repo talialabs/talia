@@ -4,6 +4,7 @@
 
 mod claim;
 mod forgejo;
+mod gitcafe;
 mod parse;
 mod probe;
 mod tanstack;
@@ -366,7 +367,7 @@ impl Discovery {
             Box::pin(self.github_item()),
             Box::pin(self.origin()),
             Box::pin(self.gitlab()),
-            Box::pin(self.tool(&GITCAFE)),
+            Box::pin(self.gitcafe()),
             Box::pin(self.tanstack()),
             Box::pin(self.forgejo()),
             Box::pin(self.tool(&AZURE)),

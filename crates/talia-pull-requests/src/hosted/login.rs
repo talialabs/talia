@@ -240,7 +240,11 @@ impl Logins {
 
     /// A saved token, or `None` when there is none. One that names a secret
     /// which could not be read is an error, not a reason to use another login.
-    async fn saved(&self, saved: &Value, providers: &Value) -> Result<Option<Token>, LoginError> {
+    pub(crate) async fn saved(
+        &self,
+        saved: &Value,
+        providers: &Value,
+    ) -> Result<Option<Token>, LoginError> {
         if let Some(provider) = saved.get("provider").and_then(Value::as_str) {
             let unresolved = || {
                 let label = providers[provider]["label"].as_str().map(trim);

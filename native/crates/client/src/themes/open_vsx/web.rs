@@ -52,11 +52,24 @@ impl Default for Net {
     }
 }
 
-fn allowed(url: &Url) -> bool {
-    url.scheme() == "https"
+/// The first address is the registry's own; after it, any `https` host the registry leads to.
+fn allowed(url: &Url, first: bool) -> bool {
+    (!first || url.host_str() == Some("open-vsx.org"))
+        && url.scheme() == "https"
         && url.username().is_empty()
         && url.password().is_none()
         && url.port_or_known_default() == Some(443)
+}
+
+/// All that is said to a host: nothing of the device, the session or a server.
+fn request(url: &Url, head: bool) -> Result<Request<Empty<Bytes>>, hyper::http::Error> {
+    Request::builder()
+        .method(if head { Method::HEAD } else { Method::GET })
+        .uri(&url[url::Position::BeforePath..url::Position::AfterQuery])
+        .header(header::HOST, url.authority())
+        .header(header::USER_AGENT, "talia")
+        .header(header::ACCEPT, "*/*")
+        .body(Empty::new())
 }
 
 fn unreachable<E>(_: E) -> Trouble {
@@ -65,8 +78,8 @@ fn unreachable<E>(_: E) -> Trouble {
 
 impl Web for Net {
     async fn ask(&self, mut url: Url, head: bool, most: u64) -> Result<Answer, Trouble> {
-        for _ in 0..=MOST_HOPS {
-            if !allowed(&url) {
+        for hop in 0..=MOST_HOPS {
+            if !allowed(&url, hop == 0) {
                 return Err(Trouble::Unreachable);
             }
             let asked = async {
@@ -76,14 +89,7 @@ impl Web for Net {
                 let made = hyper::client::conn::http1::handshake(TokioIo::new(socket)).await;
                 let (mut sender, connection) = made.map_err(unreachable)?;
                 tokio::spawn(connection);
-                let request = Request::builder()
-                    .method(if head { Method::HEAD } else { Method::GET })
-                    .uri(&url[url::Position::BeforePath..url::Position::AfterQuery])
-                    .header(header::HOST, url.authority())
-                    .header(header::USER_AGENT, "talia")
-                    .header(header::ACCEPT, "*/*")
-                    .body(Empty::<Bytes>::new())
-                    .map_err(unreachable)?;
+                let request = request(&url, head).map_err(unreachable)?;
                 sender.send_request(request).await.map_err(unreachable)
             };
             let answer = tokio::time::timeout(PATIENCE, asked).await;
@@ -122,5 +128,56 @@ impl Web for Net {
             return Ok(Answer { ok, length, body });
         }
         Err(Trouble::Unreachable)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn at(address: &str) -> Url {
+        Url::parse(address).expect("an address")
+    }
+
+    #[test]
+    fn a_request_says_only_that_talia_asks() {
+        for head in [false, true] {
+            let request = request(&at("https://open-vsx.org/api/-/search?query=night#x"), head);
+            let request = request.expect("a request");
+            assert_eq!(request.uri(), "/api/-/search?query=night");
+            let mut said: Vec<_> = { request.headers().iter() }
+                .map(|(name, value)| (name.as_str(), value.to_str().expect("text")))
+                .collect();
+            said.sort_unstable();
+            let all = [
+                ("accept", "*/*"),
+                ("host", "open-vsx.org"),
+                ("user-agent", "talia"),
+            ];
+            assert_eq!(said, all);
+        }
+    }
+
+    #[test]
+    fn it_starts_at_the_registry_and_follows_it_over_https_alone() {
+        let first = |address: &str| allowed(&at(address), true);
+        let later = |address: &str| allowed(&at(address), false);
+        assert!(first("https://open-vsx.org/api"));
+        for address in [
+            "http://open-vsx.org/api",
+            "https://open-vsx.org:8443/api",
+            "https://name:word@open-vsx.org/api",
+            "https://open-vsx.org.example.com/api",
+            "https://example.com/api",
+        ] {
+            assert!(!first(address), "{address}");
+        }
+        assert!(later("https://files.example.com/a.vsix"));
+        for address in [
+            "http://files.example.com/a.vsix",
+            "https://a:b@files.example.com/a",
+        ] {
+            assert!(!later(address), "{address}");
+        }
     }
 }

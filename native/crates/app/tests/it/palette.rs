@@ -125,23 +125,26 @@ fn it_opens_with_the_actions_and_the_threads_last_used_but_the_open_one() {
             "New thread in Lighthouse",
             "New thread in...",
             "Link pull request to thread",
+            "Show subagents",
             "Restart agent session",
+            "New thread on feat/fog-signal",
             "Pin thread",
             "Settle thread",
             "Snooze",
             "Copy other",
             "Archive thread",
             "Delete",
-            "Go to file",
-            "Search project contents",
             "Open beside…",
             "Layout…",
+            "Go to file",
+            "Search project contents",
             "Add project",
             "Change appearance",
             "Change theme",
             "Toggle theme editor",
             "Open pull requests",
             "Open issues",
+            "Use talia in another app (MCP)",
             "Open usage",
             "Focus Next Workspace Area",
             "Focus Previous Workspace Area",
@@ -176,7 +179,7 @@ fn a_list_of_choices_is_entered_and_left() {
     pick(&mut runtime, "Change appearance");
     assert_eq!(
         group(&runtime, "Change appearance"),
-        ["System", "Light", "Dark"]
+        ["System", "Light", "Black chrome", "Dark"]
     );
     press(&mut runtime, Key::Backspace);
     assert_eq!(first(&runtime), "New thread in Lighthouse");

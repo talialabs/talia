@@ -39,12 +39,50 @@ pub(crate) fn settings(app: &App, look: &Look, main: &Main, layer: &mut Vec<El>)
         })
         .collect();
     let open = main.sharing.unfolded;
-    let head = row()
-        .key("sharing-head")
+    let mut rows = Vec::new();
+    if open {
+        rows.push(note(look, "sharing-note", NOTE));
+        for (id, label, origin, permission) in machines.iter().cloned() {
+            rows.push(machine(look, main, layer, (id, label, origin, permission)));
+        }
+    }
+    let toggle = |app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            main.sharing.unfolded = !main.sharing.unfolded;
+            main.sharing.choosing = None;
+        }
+    };
+    let head = Head {
+        key: "sharing",
+        title: "Pull request sharing",
+        summary: summary(&machines),
+        control: None,
+        open,
+    };
+    Some(folded(look, head, toggle, rows))
+}
+
+/// What a folded section shows of itself: its title, what it says in short, and a control of its
+/// own that works folded and unfolded.
+pub(crate) struct Head {
+    pub(crate) key: &'static str,
+    pub(crate) title: &'static str,
+    pub(crate) summary: Vec<String>,
+    pub(crate) control: Option<El>,
+    pub(crate) open: bool,
+}
+
+/// A section that is folded until it is looked at. `rows` are what it holds when open.
+pub(crate) fn folded(look: &Look, head: Head, toggle: fn(&mut App), rows: Vec<El>) -> El {
+    let trigger = row()
+        .key(format!("{}-head", head.key))
         .role("button")
         .focusable(true)
-        .label("Pull request sharing")
-        .expanded(open)
+        .label(head.title)
+        .expanded(head.open)
+        .grow(1.0)
+        .shrink()
+        .min_w(0.0)
         .px(16.0)
         .py(10.0)
         .gap(8.0)
@@ -52,7 +90,7 @@ pub(crate) fn settings(app: &App, look: &Look, main: &Main, layer: &mut Vec<El>)
         .hover_fill(look.hover)
         .child(
             icon(
-                if open {
+                if head.open {
                     &crate::icons::CHEVRON_DOWN
                 } else {
                     &crate::icons::CHEVRON
@@ -61,43 +99,62 @@ pub(crate) fn settings(app: &App, look: &Look, main: &Main, layer: &mut Vec<El>)
             )
             .color(look.muted),
         )
+        .child(text(head.title).font(SMALL_MEDIUM).color(look.text))
         .child(
-            text("Pull request sharing")
-                .font(SMALL_MEDIUM)
-                .color(look.text),
-        )
-        .child(
-            col().grow(1.0).min_w(0.0).gap(4.0).children(
-                summary(&machines)
+            col().grow(1.0).shrink().min_w(0.0).gap(4.0).children(
+                head.summary
                     .into_iter()
-                    .map(|words| text(words).font(TINY).color(look.muted).wrap()),
+                    .map(|words| text(words).font(TINY).color(look.muted).truncate()),
             ),
         )
-        .on_press(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.sharing.unfolded = !main.sharing.unfolded;
-                main.sharing.choosing = None;
-            }
-        });
-    let mut rows = vec![head];
-    if open {
-        rows.push(
+        .on_press(move |app: &mut App| toggle(app));
+    let top = row()
+        .items_center()
+        .child(trigger)
+        .children(head.control.map(|control| el().pr(16.0).child(control)));
+    let mut all = vec![top];
+    all.extend(rows);
+    col()
+        .key(head.key)
+        .pt(12.0)
+        .child(crate::settings_page::card(look, all))
+}
+
+/// What a section says of itself, under its head.
+pub(crate) fn note(look: &Look, key: &'static str, words: &'static str) -> El {
+    col()
+        .key(key)
+        .px(16.0)
+        .py(10.0)
+        .child(text(words).font(TINY).color(look.muted).wrap())
+}
+
+/// One machine of a section: its name and address, however long, and its control.
+pub(crate) fn environment_row(
+    look: &Look,
+    key: String,
+    label: String,
+    subtitle: Option<String>,
+    control: El,
+) -> El {
+    row()
+        .key(key)
+        .px(16.0)
+        .py(10.0)
+        .gap(12.0)
+        .items_center()
+        .child(icon(&crate::icons::SERVER, 16.0).color(look.muted))
+        .child(
             col()
-                .key("sharing-note")
-                .px(16.0)
-                .py(10.0)
-                .child(text(NOTE).font(TINY).color(look.muted).wrap()),
-        );
-        for (id, label, origin, permission) in machines {
-            rows.push(machine(look, main, layer, (id, label, origin, permission)));
-        }
-    }
-    Some(
-        col()
-            .key("sharing")
-            .pt(12.0)
-            .child(crate::settings_page::card(look, rows)),
-    )
+                .grow(1.0)
+                .shrink()
+                .min_w(0.0)
+                .child(text(label).font(SMALL_MEDIUM).color(look.text).truncate())
+                .children(
+                    subtitle.map(|words| text(words).font(TINY).color(look.muted).truncate()),
+                ),
+        )
+        .child(el().child(control))
 }
 
 /// Who may do what, a line for each of the two, or "Off".
@@ -172,18 +229,5 @@ fn machine(
                 .build(&look.kit, layer)
         }
     };
-    row()
-        .key(format!("sharing:{id}"))
-        .px(16.0)
-        .py(10.0)
-        .gap(8.0)
-        .items_center()
-        .child(
-            col()
-                .min_w(0.0)
-                .child(text(label).font(SMALL).color(look.text))
-                .children(origin.map(|origin| text(origin).font(TINY).color(look.muted))),
-        )
-        .child(el().grow(1.0))
-        .child(control)
+    environment_row(look, format!("sharing:{id}"), label, origin, control)
 }

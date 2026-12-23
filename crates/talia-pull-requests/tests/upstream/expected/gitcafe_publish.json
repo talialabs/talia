@@ -1,0 +1,718 @@
+{
+ "publish": [
+  {
+   "name": "a private one",
+   "repository": "acme/new",
+   "visibility": "private",
+   "remote": null,
+   "published": {
+    "ok": {
+     "nameWithOwner": "acme/new",
+     "url": "https://git.cafe/acme/new",
+     "sshUrl": "ssh@git.cafe:acme/new.git"
+    }
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "url": "https://git.cafe/api/orgs/acme/repos",
+     "authorization": "Bearer test-token",
+     "sent": {
+      "name": "new",
+      "requestKey": "<uuid>",
+      "visibility": "private",
+      "defaultBranch": "main"
+     },
+     "reply": {
+      "status": 201,
+      "body": "{\"repoId\":\"repo-new\",\"state\":\"complete\",\"owner\":\"acme\",\"name\":\"new\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a public one",
+   "repository": "acme/new",
+   "visibility": "public",
+   "remote": null,
+   "published": {
+    "ok": {
+     "nameWithOwner": "acme/new",
+     "url": "https://git.cafe/acme/new",
+     "sshUrl": "ssh@git.cafe:acme/new.git"
+    }
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "url": "https://git.cafe/api/orgs/acme/repos",
+     "authorization": "Bearer test-token",
+     "sent": {
+      "name": "new",
+      "requestKey": "<uuid>",
+      "visibility": "public",
+      "defaultBranch": "main"
+     },
+     "reply": {
+      "status": 201,
+      "body": "{\"repoId\":\"repo-new\",\"state\":\"complete\",\"owner\":\"acme\",\"name\":\"new\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "under the names the host gives",
+   "repository": "acme/new",
+   "visibility": "private",
+   "remote": null,
+   "published": {
+    "ok": {
+     "nameWithOwner": "Acme/New",
+     "url": "https://git.cafe/Acme/New",
+     "sshUrl": "ssh@git.cafe:Acme/New.git"
+    }
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "url": "https://git.cafe/api/orgs/acme/repos",
+     "authorization": "Bearer test-token",
+     "sent": {
+      "name": "new",
+      "requestKey": "<uuid>",
+      "visibility": "private",
+      "defaultBranch": "main"
+     },
+     "reply": {
+      "status": 201,
+      "body": "{\"repoId\":\"repo-new\",\"state\":\"complete\",\"owner\":\"Acme\",\"name\":\"New\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "admitted after two looks",
+   "repository": "acme/new",
+   "visibility": "private",
+   "remote": null,
+   "published": {
+    "ok": {
+     "nameWithOwner": "acme/new",
+     "url": "https://git.cafe/acme/new",
+     "sshUrl": "ssh@git.cafe:acme/new.git"
+    }
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "url": "https://git.cafe/api/orgs/acme/repos",
+     "authorization": "Bearer test-token",
+     "sent": {
+      "name": "new",
+      "requestKey": "<uuid>",
+      "visibility": "private",
+      "defaultBranch": "main"
+     },
+     "reply": {
+      "status": 201,
+      "body": "{\"repoId\":\"repo-new\",\"state\":\"admitting\",\"owner\":\"acme\",\"name\":\"new\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/orgs/acme/admissions/repo-new",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"repoId\":\"repo-new\",\"state\":\"admitting\",\"owner\":\"acme\",\"name\":\"new\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/orgs/acme/admissions/repo-new",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"repoId\":\"repo-new\",\"state\":\"complete\",\"owner\":\"acme\",\"name\":\"new\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "blocked at once",
+   "repository": "acme/new",
+   "visibility": "private",
+   "remote": null,
+   "published": {
+    "refused": null,
+    "detail": "GitCafe repository acme/new is blocked. Check it on GitCafe before retrying."
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "url": "https://git.cafe/api/orgs/acme/repos",
+     "authorization": "Bearer test-token",
+     "sent": {
+      "name": "new",
+      "requestKey": "<uuid>",
+      "visibility": "private",
+      "defaultBranch": "main"
+     },
+     "reply": {
+      "status": 201,
+      "body": "{\"repoId\":\"repo-new\",\"state\":\"blocked\",\"owner\":\"acme\",\"name\":\"new\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "blocked after a look",
+   "repository": "acme/new",
+   "visibility": "private",
+   "remote": null,
+   "published": {
+    "refused": null,
+    "detail": "GitCafe repository acme/new is blocked. Check it on GitCafe before retrying."
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "url": "https://git.cafe/api/orgs/acme/repos",
+     "authorization": "Bearer test-token",
+     "sent": {
+      "name": "new",
+      "requestKey": "<uuid>",
+      "visibility": "private",
+      "defaultBranch": "main"
+     },
+     "reply": {
+      "status": 201,
+      "body": "{\"repoId\":\"repo-new\",\"state\":\"admitting\",\"owner\":\"acme\",\"name\":\"new\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/orgs/acme/admissions/repo-new",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"repoId\":\"repo-new\",\"state\":\"blocked\",\"owner\":\"acme\",\"name\":\"new\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "never admitted",
+   "repository": "acme/new",
+   "visibility": "private",
+   "remote": null,
+   "published": {
+    "refused": null,
+    "detail": "GitCafe repository acme/new is admitting. Check it on GitCafe before retrying."
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "url": "https://git.cafe/api/orgs/acme/repos",
+     "authorization": "Bearer test-token",
+     "sent": {
+      "name": "new",
+      "requestKey": "<uuid>",
+      "visibility": "private",
+      "defaultBranch": "main"
+     },
+     "reply": {
+      "status": 201,
+      "body": "{\"repoId\":\"repo-new\",\"state\":\"admitting\",\"owner\":\"acme\",\"name\":\"new\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/orgs/acme/admissions/repo-new",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"repoId\":\"repo-new\",\"state\":\"admitting\",\"owner\":\"acme\",\"name\":\"new\"}"
+     }
+    }
+   ],
+   "requests": 61
+  },
+  {
+   "name": "a look that fails",
+   "repository": "acme/new",
+   "visibility": "private",
+   "remote": null,
+   "published": {
+    "refused": null,
+    "detail": "No"
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "url": "https://git.cafe/api/orgs/acme/repos",
+     "authorization": "Bearer test-token",
+     "sent": {
+      "name": "new",
+      "requestKey": "<uuid>",
+      "visibility": "private",
+      "defaultBranch": "main"
+     },
+     "reply": {
+      "status": 201,
+      "body": "{\"repoId\":\"repo-new\",\"state\":\"admitting\",\"owner\":\"acme\",\"name\":\"new\"}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://git.cafe/api/orgs/acme/admissions/repo-new",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 500,
+      "body": "{\"title\":\"No\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "named by its address",
+   "repository": "https://git.cafe/acme/new.git",
+   "visibility": "private",
+   "remote": null,
+   "published": {
+    "ok": {
+     "nameWithOwner": "acme/new",
+     "url": "https://git.cafe/acme/new",
+     "sshUrl": "ssh@git.cafe:acme/new.git"
+    }
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "url": "https://git.cafe/api/orgs/acme/repos",
+     "authorization": "Bearer test-token",
+     "sent": {
+      "name": "new",
+      "requestKey": "<uuid>",
+      "visibility": "private",
+      "defaultBranch": "main"
+     },
+     "reply": {
+      "status": 201,
+      "body": "{\"repoId\":\"repo-new\",\"state\":\"complete\",\"owner\":\"acme\",\"name\":\"new\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "named by its SSH address",
+   "repository": "ssh@staging.git.cafe:acme/new.git",
+   "visibility": "private",
+   "remote": null,
+   "published": {
+    "ok": {
+     "nameWithOwner": "acme/new",
+     "url": "https://staging.git.cafe/acme/new",
+     "sshUrl": "ssh@staging.git.cafe:acme/new.git"
+    }
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "url": "https://staging.git.cafe/api/orgs/acme/repos",
+     "authorization": "Bearer test-token",
+     "sent": {
+      "name": "new",
+      "requestKey": "<uuid>",
+      "visibility": "private",
+      "defaultBranch": "main"
+     },
+     "reply": {
+      "status": 201,
+      "body": "{\"repoId\":\"repo-new\",\"state\":\"complete\",\"owner\":\"acme\",\"name\":\"new\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "beside a staging remote",
+   "repository": "acme/new",
+   "visibility": "private",
+   "remote": "https://staging.git.cafe/acme/web.git",
+   "published": {
+    "ok": {
+     "nameWithOwner": "acme/new",
+     "url": "https://staging.git.cafe/acme/new",
+     "sshUrl": "ssh@staging.git.cafe:acme/new.git"
+    }
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "url": "https://staging.git.cafe/api/orgs/acme/repos",
+     "authorization": "Bearer test-token",
+     "sent": {
+      "name": "new",
+      "requestKey": "<uuid>",
+      "visibility": "private",
+      "defaultBranch": "main"
+     },
+     "reply": {
+      "status": 201,
+      "body": "{\"repoId\":\"repo-new\",\"state\":\"complete\",\"owner\":\"acme\",\"name\":\"new\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "beside a remote of another host",
+   "repository": "acme/new",
+   "visibility": "private",
+   "remote": "git@example.test:acme/web.git",
+   "published": {
+    "ok": {
+     "nameWithOwner": "acme/new",
+     "url": "https://git.cafe/acme/new",
+     "sshUrl": "ssh@git.cafe:acme/new.git"
+    }
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "url": "https://git.cafe/api/orgs/acme/repos",
+     "authorization": "Bearer test-token",
+     "sent": {
+      "name": "new",
+      "requestKey": "<uuid>",
+      "visibility": "private",
+      "defaultBranch": "main"
+     },
+     "reply": {
+      "status": 201,
+      "body": "{\"repoId\":\"repo-new\",\"state\":\"complete\",\"owner\":\"acme\",\"name\":\"new\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a name alone",
+   "repository": "new",
+   "visibility": "private",
+   "remote": null,
+   "published": {
+    "refused": null,
+    "detail": "A GitCafe repository is named owner/name or by its git.cafe URL."
+   },
+   "asked": []
+  },
+  {
+   "name": "an address of another host",
+   "repository": "https://example.test/acme/new",
+   "visibility": "private",
+   "remote": null,
+   "published": {
+    "refused": null,
+    "detail": "A GitCafe repository is named owner/name or by its git.cafe URL."
+   },
+   "asked": []
+  },
+  {
+   "name": "the name is taken",
+   "repository": "acme/new",
+   "visibility": "private",
+   "remote": null,
+   "published": {
+    "refused": null,
+    "detail": "acme/new exists."
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "url": "https://git.cafe/api/orgs/acme/repos",
+     "authorization": "Bearer test-token",
+     "sent": {
+      "name": "new",
+      "requestKey": "<uuid>",
+      "visibility": "private",
+      "defaultBranch": "main"
+     },
+     "reply": {
+      "status": 409,
+      "body": "{\"title\":\"Conflict\",\"detail\":\"acme/new exists.\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "no right to make it",
+   "repository": "acme/new",
+   "visibility": "private",
+   "remote": null,
+   "published": {
+    "refused": null,
+    "detail": "No"
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "url": "https://git.cafe/api/orgs/acme/repos",
+     "authorization": "Bearer test-token",
+     "sent": {
+      "name": "new",
+      "requestKey": "<uuid>",
+      "visibility": "private",
+      "defaultBranch": "main"
+     },
+     "reply": {
+      "status": 403,
+      "body": "{\"title\":\"No\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a refused token",
+   "repository": "acme/new",
+   "visibility": "private",
+   "remote": null,
+   "published": {
+    "refused": null,
+    "detail": "No"
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "url": "https://git.cafe/api/orgs/acme/repos",
+     "authorization": "Bearer test-token",
+     "sent": {
+      "name": "new",
+      "requestKey": "<uuid>",
+      "visibility": "private",
+      "defaultBranch": "main"
+     },
+     "reply": {
+      "status": 401,
+      "body": "{\"title\":\"No\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "too many requests",
+   "repository": "acme/new",
+   "visibility": "private",
+   "remote": null,
+   "published": {
+    "refused": null,
+    "detail": "No"
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "url": "https://git.cafe/api/orgs/acme/repos",
+     "authorization": "Bearer test-token",
+     "sent": {
+      "name": "new",
+      "requestKey": "<uuid>",
+      "visibility": "private",
+      "defaultBranch": "main"
+     },
+     "reply": {
+      "status": 429,
+      "body": "{\"title\":\"No\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "the server fails",
+   "repository": "acme/new",
+   "visibility": "private",
+   "remote": null,
+   "published": {
+    "refused": null,
+    "detail": "No"
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "url": "https://git.cafe/api/orgs/acme/repos",
+     "authorization": "Bearer test-token",
+     "sent": {
+      "name": "new",
+      "requestKey": "<uuid>",
+      "visibility": "private",
+      "defaultBranch": "main"
+     },
+     "reply": {
+      "status": 500,
+      "body": "{\"title\":\"No\"}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "an answer that cannot be read",
+   "repository": "acme/new",
+   "visibility": "private",
+   "remote": null,
+   "published": {
+    "refused": null,
+    "detail": "GitCafe returned an unreadable response."
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "url": "https://git.cafe/api/orgs/acme/repos",
+     "authorization": "Bearer test-token",
+     "sent": {
+      "name": "new",
+      "requestKey": "<uuid>",
+      "visibility": "private",
+      "defaultBranch": "main"
+     },
+     "reply": {
+      "status": 201,
+      "body": "<html>"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a connection that is lost",
+   "repository": "acme/new",
+   "visibility": "private",
+   "remote": null,
+   "published": {
+    "refused": null,
+    "detail": "Could not reach GitCafe."
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "url": "https://git.cafe/api/orgs/acme/repos",
+     "authorization": "Bearer test-token",
+     "sent": {
+      "name": "new",
+      "requestKey": "<uuid>",
+      "visibility": "private",
+      "defaultBranch": "main"
+     },
+     "reply": {
+      "status": 0,
+      "body": ""
+     }
+    }
+   ]
+  }
+ ],
+ "accounts": [
+  {
+   "name": "signed in",
+   "saved": null,
+   "stdout": "{\"schemaVersion\":1,\"data\":{\"host\":\"https://git.cafe\",\"username\":\"octo\"}}",
+   "auth": {
+    "status": "authenticated",
+    "account": "octo",
+    "host": "git.cafe",
+    "detail": null
+   },
+   "ran": [
+    {
+     "args": "--version",
+     "token": null
+    },
+    {
+     "args": "--host https://git.cafe/api --no-input --no-update-check auth status --json",
+     "token": null
+    }
+   ]
+  },
+  {
+   "name": "with a saved token",
+   "saved": "saved-token",
+   "stdout": "{\"schemaVersion\":1,\"data\":{\"host\":\"https://git.cafe\",\"username\":\"octo\"}}",
+   "auth": {
+    "status": "authenticated",
+    "account": "octo",
+    "host": "git.cafe",
+    "detail": null
+   },
+   "ran": [
+    {
+     "args": "--version",
+     "token": "saved-token"
+    },
+    {
+     "args": "--host https://git.cafe/api --no-input --no-update-check auth status --json",
+     "token": "saved-token"
+    }
+   ]
+  },
+  {
+   "name": "with a saved token of spaces",
+   "saved": "   ",
+   "stdout": "{\"schemaVersion\":1,\"data\":{\"host\":\"https://git.cafe\",\"username\":\"octo\"}}",
+   "auth": {
+    "status": "authenticated",
+    "account": "octo",
+    "host": "git.cafe",
+    "detail": null
+   },
+   "ran": [
+    {
+     "args": "--version",
+     "token": null
+    },
+    {
+     "args": "--host https://git.cafe/api --no-input --no-update-check auth status --json",
+     "token": null
+    }
+   ]
+  },
+  {
+   "name": "signed out",
+   "saved": null,
+   "code": 4,
+   "stderr": "{\"schemaVersion\":1,\"error\":{\"code\":\"AUTHENTICATION_REQUIRED\",\"message\":\"Sign in first.\",\"status\":null}}",
+   "auth": {
+    "status": "unauthenticated",
+    "account": null,
+    "host": "git.cafe",
+    "detail": "Sign in first."
+   },
+   "ran": [
+    {
+     "args": "--version",
+     "token": null
+    },
+    {
+     "args": "--host https://git.cafe/api --no-input --no-update-check auth status --json",
+     "token": null
+    }
+   ]
+  },
+  {
+   "name": "a refused saved token",
+   "saved": "saved-token",
+   "code": 4,
+   "stderr": "{\"schemaVersion\":1,\"error\":{\"code\":\"HTTP_ERROR\",\"message\":\"Bad token.\",\"status\":401}}",
+   "auth": {
+    "status": "unauthenticated",
+    "account": null,
+    "host": "git.cafe",
+    "detail": "Bad token."
+   },
+   "ran": [
+    {
+     "args": "--version",
+     "token": "saved-token"
+    },
+    {
+     "args": "--host https://git.cafe/api --no-input --no-update-check auth status --json",
+     "token": "saved-token"
+    }
+   ]
+  }
+ ]
+}

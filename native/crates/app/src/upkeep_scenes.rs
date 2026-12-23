@@ -180,15 +180,15 @@ fn traces() -> Value {
         "topSpansByCount": [{"name": "git.status", "count": 640, "failureCount": 1,
             "averageDurationMs": 42.0, "maxDurationMs": 910.0}],
         "slowestSpans": [{"name": "provider.turn", "durationMs": 48_000,
-            "endedAt": "2026-12-22T08:59:00.000Z", "traceId": "9f1c2ab7d4e05f66", "spanId": "1a2b"}],
+            "endedAt": "2026-12-22T08:59:00.000Z", "traceId": "9f1c2ab7d4e05f669f1c2ab7d4e05f66", "spanId": "1a2b"}],
         "commonFailures": [{"name": "git.fetch", "cause": "could not reach the remote", "count": 3,
             "lastSeenAt": "2026-12-22T08:30:00.000Z"}],
         "latestFailures": [{"name": "git.fetch", "cause": "could not reach the remote",
             "durationMs": 5_000, "endedAt": "2026-12-22T08:30:00.000Z",
-            "traceId": "77aa01bc22dd33ee", "spanId": "3c4d"}],
+            "traceId": "77aa01bc22dd33ee77aa01bc22dd33ee", "spanId": "3c4d"}],
         "latestWarningAndErrorLogs": [{"spanName": "git.fetch", "level": "Warning",
             "message": "fetch timed out", "seenAt": "2026-12-22T08:30:00.000Z",
-            "traceId": "77aa01bc22dd33ee", "spanId": "3c4d"}],
+            "traceId": "77aa01bc22dd33ee77aa01bc22dd33ee", "spanId": "3c4d"}],
     })
 }
 

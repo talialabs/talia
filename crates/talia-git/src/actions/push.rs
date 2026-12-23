@@ -10,6 +10,7 @@ use crate::error::{Error, GitCommandError, GitFailureReason, Result};
 use crate::status::{RemoteStatusDetails, RemoteStatusOptions, or_default};
 use crate::worktrees::parse_remote_ref;
 
+use super::private::private_repository;
 use super::refusal;
 use super::watch::GitProgress;
 
@@ -95,28 +96,6 @@ pub(crate) fn publish_name(branch: &str, remote: &str) -> String {
         .map_or_else(|| branch.to_owned(), |found| found.branch)
 }
 
-/// The host whose private pull requests have their commits in a repository of
-/// their own, `owner/name.private`, beside the public one.
-const COMPANIONS: &str = "source.tanstack.com";
-
-fn is_private_companion(url: &str) -> bool {
-    let url = url.trim().to_ascii_lowercase();
-    let Some((host, path)) = url
-        .split_once("://")
-        .and_then(|(_, rest)| rest.split_once('/'))
-    else {
-        return false;
-    };
-    let host = host.rsplit('@').next().unwrap_or(host);
-    let host = host.split(':').next().unwrap_or(host);
-    let path = path.trim_end_matches('/');
-    host == COMPANIONS
-        && path
-            .strip_suffix(".git")
-            .unwrap_or(path)
-            .ends_with(".private")
-}
-
 impl GitDriver {
     /// The remote git itself would push `branch` to, if one is configured.
     pub(crate) async fn configured_push_remote(
@@ -144,11 +123,16 @@ impl GitDriver {
         if self.read_config(cwd, &own).await?.is_some() {
             return Ok(None);
         }
-        let url = format!("remote.{}.url", tracked.remote);
-        let url = self.read_config(cwd, &url).await?;
-        Ok(url
-            .is_some_and(|url| is_private_companion(&url))
-            .then(|| tracked.remote.clone()))
+        let private = self.is_private_remote(cwd, &tracked.remote).await?;
+        Ok(private.then(|| tracked.remote.clone()))
+    }
+
+    /// Whether `remote` is a private companion, as its address is written.
+    pub async fn is_private_remote(&self, cwd: &Path, remote: &str) -> Result<bool> {
+        let url = self
+            .read_config(cwd, &format!("remote.{remote}.url"))
+            .await?;
+        Ok(url.is_some_and(|url| private_repository(&url).is_some()))
     }
 
     async fn push_remote_of(
@@ -533,7 +517,10 @@ impl GitDriver {
             }));
         };
         let published = publish_name(branch, remote);
-        let spec = format!("refs/heads/{branch}:refs/heads/{published}");
+        let source = format!("refs/heads/{branch}");
+        let looked = self.refuse_private_commits(cwd, &source, Some(branch), Some(remote));
+        let source = looked.await?.unwrap_or(source);
+        let spec = format!("{source}:refs/heads/{published}");
         let operation = "GitVcsDriver.pushCurrentBranch.pushWithRequestedRemote";
         self.run_push(operation, cwd, &["push", "--", remote, &spec])
             .await?;
@@ -615,6 +602,13 @@ impl GitDriver {
             ));
         }
 
+        let target = destination.as_ref().map(|to| to.remote.as_str());
+        let looked = self.refuse_private_commits(cwd, &source, Some(branch), target);
+        // The branch can have moved since: what was looked at goes.
+        let looked = looked.await?;
+        let resolved = looked.is_none() || destination.is_some();
+        let source = looked.unwrap_or(source);
+
         if let Some(destination) = destination.as_ref().filter(|d| d.publishes) {
             let (remote, published) = (&destination.remote, &destination.branch);
             if let Some(upstream) = &destination.upstream {
@@ -655,7 +649,7 @@ impl GitDriver {
             });
         }
 
-        if let Some(expected) = expected_branch {
+        if let Some(expected) = expected_branch.or((!resolved).then_some(branch)) {
             // A plain push sends whatever is checked out by now.
             return Err(refuse(format!(
                 "Could not resolve where to push {expected}. Nothing was pushed."

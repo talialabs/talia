@@ -44,7 +44,7 @@ fn asked(runtime: &Runtime<App>) -> Vec<(u64, &'static str, Value)> {
 
 fn refuse(runtime: &mut Runtime<App>, number: u64, why: &str) {
     let answer = Err(Refusal {
-        tag: "Forbidden".to_owned(),
+        tag: "EnvironmentAuthorizationError".to_owned(),
         text: why.to_owned(),
     });
     runtime.update(|app, _| {
@@ -373,6 +373,29 @@ fn a_real_server_deletes_a_merged_worktree_and_keeps_one_with_local_changes() {
     });
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+#[test]
+fn a_long_trace_id_of_a_log_stays_in_its_column() {
+    let runtime = scene("settings-diagnostics");
+    let rect = |key: &str| {
+        let elements = runtime.elements();
+        let found = elements.iter().find(|one| one.key.as_deref() == Some(key));
+        found.unwrap_or_else(|| panic!("no {key}")).rect
+    };
+    let [x, _, width, _] = rect("copy-log-0");
+    // The messages of all rows start at one place: the list's cause column is further right.
+    let messages = runtime.elements();
+    let message = messages
+        .iter()
+        .find(|one| one.key.as_deref() == Some("Message"))
+        .expect("the head of the messages");
+    assert!(width > 0.0);
+    assert!(
+        x + width <= message.rect[0],
+        "{x} {width} {:?}",
+        message.rect
+    );
 }
 
 #[test]

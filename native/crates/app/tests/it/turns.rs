@@ -592,6 +592,28 @@ fn a_usage_limit_offers_to_resume_and_can_be_put_away() {
 }
 
 #[test]
+fn a_usage_limit_is_said_in_one_place() {
+    for name in ["limited", "limited-dark"] {
+        let runtime = scene(name);
+        assert!(runtime.find("limit-line").is_some());
+        assert!(
+            runtime.find("failed-run").is_none(),
+            "no \"Run failed\" beside it"
+        );
+        let shown: String = (runtime.elements().iter())
+            .filter(|one| !one.exiting)
+            .flat_map(|one| [one.label.as_deref(), one.text.as_deref()])
+            .flatten()
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(shown.contains("Reading how it decides"), "{shown}");
+        assert!(!shown.contains("This turn is paused"), "{shown}");
+        assert!(!shown.contains("Retry after"), "{shown}");
+        assert!(!shown.contains("rate limit reached"), "{shown}");
+    }
+}
+
+#[test]
 fn a_workspaces_limit_gives_the_words_for_the_admin() {
     let mut runtime = scene("limited");
     assert!(runtime.find("limit-admin").is_none());

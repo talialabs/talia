@@ -11,4 +11,5 @@ mod flow;
 mod links;
 mod oauth;
 mod service;
+mod terminal;
 mod token;

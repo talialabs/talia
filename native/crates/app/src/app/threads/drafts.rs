@@ -53,6 +53,10 @@ pub(crate) struct Discarded {
 }
 
 impl Discarded {
+    pub(crate) fn files(&self) -> &[File] {
+        &self.files
+    }
+
     /// The new thread that was thrown away, if it is this one: what is answered for it meanwhile
     /// is for its way back.
     pub(crate) fn new_thread_mut(&mut self, id: &str) -> Option<&mut Draft> {
@@ -210,6 +214,7 @@ impl Main {
             return;
         }
         let open = self.thread_id() == Some(thread);
+        self.drop_recording_of(thread);
         let words = self.own_words(thread);
         // The field is emptied before the pane goes, so that nothing puts the words back.
         self.set_own_words(thread, "");

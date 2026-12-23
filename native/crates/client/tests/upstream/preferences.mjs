@@ -47,7 +47,10 @@ const esbuild = await import(join(store, newest("esbuild"), "node_modules/esbuil
 const GT = `
 export const msg = (first, ...rest) => {
   if (typeof first === "string") return first;
-  if (Array.isArray(first)) return String.raw({ raw: first }, ...rest.map(String));
+  if (Array.isArray(first)) {
+    const said = (value) => String(value instanceof Object ? Object.values(value)[0] : value);
+    return String.raw({ raw: first }, ...rest.map(said));
+  }
   return (strings, ...values) => String.raw({ raw: strings }, ...values.map((value) => String(Object.values(value)[0])));
 };
 export const mSource = (message) => message;

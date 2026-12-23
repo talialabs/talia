@@ -1,9 +1,10 @@
 //! Fonts, sizes, themes, contrast, the width of the conversation: made-up data for its pictures.
 
-use talia_native_client::appearance::{CONTRAST, Face, SEPARATE};
+use talia_native_client::appearance::{BLACK_CHROME, CONTRAST, Face, SEPARATE};
 use talia_native_client::themes::open_vsx::Extension;
 
 use crate::app::App;
+use crate::app::appearance::Open;
 use crate::app::palette::Page as Palette;
 use crate::app::settings::Page;
 use crate::scenes::{self, Scene};
@@ -34,7 +35,30 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("appearance-large-dark", |app| large(app, true)),
     ("appearance-restore", |app| restore(app, false)),
     ("appearance-restore-dark", |app| restore(app, true)),
+    ("appearance-black", |app| {
+        settings_scenes::page(app, false, Page::Appearance);
+        black(app);
+    }),
+    ("appearance-black-options", |app| {
+        settings_scenes::page(app, false, Page::Appearance);
+        black(app);
+        if let Some(main) = app.main_mut() {
+            main.toggle_appearance_list(Open::LightChrome);
+        }
+    }),
+    ("appearance-black-thread", |app| {
+        scenes::tools(app, false);
+        black(app);
+    }),
 ];
+
+/// Black chrome, without keeping it: all scenes of a test run share the device's file.
+fn black(app: &mut App) {
+    let Some(main) = app.main() else { return };
+    let mut device = main.device().clone();
+    device.set(BLACK_CHROME, true.into());
+    app.restyle(&device);
+}
 
 /// The page with every font of its own, and "Advanced" unfolded.
 fn fonts(app: &mut App, dark: bool) {

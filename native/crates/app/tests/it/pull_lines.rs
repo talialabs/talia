@@ -257,7 +257,7 @@ fn after_a_refusal_of_a_host_that_posts_one_by_one_what_is_there_is_taken_out() 
         &mut runtime,
         "pullRequests.submitReview",
         Err(Refusal {
-            tag: "PullRequestError".to_owned(),
+            tag: "PullRequestOperationError".to_owned(),
             text: "The second comment was refused.".to_owned(),
         }),
     );
@@ -323,7 +323,7 @@ fn refused_on_gitlab(activity: &Value) -> Runtime<App> {
         &mut runtime,
         "pullRequests.submitReview",
         Err(Refusal {
-            tag: "PullRequestError".to_owned(),
+            tag: "PullRequestOperationError".to_owned(),
             text: "The second comment was refused.".to_owned(),
         }),
     );
@@ -437,7 +437,7 @@ fn nothing_is_dropped_while_on_its_way_and_the_doubt_is_on_the_disk() {
         &mut runtime,
         "pullRequests.submitReview",
         Err(Refusal {
-            tag: "PullRequestError".to_owned(),
+            tag: "PullRequestOperationError".to_owned(),
             text: "Refused.".to_owned(),
         }),
     );
@@ -556,7 +556,7 @@ fn a_file_is_not_read_by_itself_before_the_server_dropped_what_it_kept() {
         &mut runtime,
         "pullRequests.invalidate",
         Err(Refusal {
-            tag: "PullRequestError".to_owned(),
+            tag: "PullRequestOperationError".to_owned(),
             text: "No.".to_owned(),
         }),
     );
@@ -570,4 +570,24 @@ fn a_file_is_not_read_by_itself_before_the_server_dropped_what_it_kept() {
         asked(&runtime, "pullRequests.invalidate").len(),
         forgotten + 1
     );
+}
+
+#[test]
+fn what_is_written_beside_lines_is_added_for_the_agent_with_them() {
+    let mut runtime = scene("pull-lines");
+    runtime.click("pull-line-comment");
+    runtime.key(KeyEvent::from(Key::Text(" Déjà vu 🙂".to_owned())));
+    settle(&mut runtime);
+    let written = main_of(&runtime)
+        .pull_writing()
+        .map(|writing| writing.text.text.trim().to_owned())
+        .expect("a comment being written");
+    assert!(written.contains("Déjà vu 🙂"), "{written}");
+    press(&mut runtime, "pull-line-agent");
+    // A thread has the words and both chips; nothing is sent to the host.
+    assert!(asked(&runtime, "pullRequests.comment").is_empty());
+    assert!(asked(&runtime, "pullRequests.submitReview").is_empty());
+    let words = crate::beside::talk(&runtime, Main::draft_words);
+    assert!(words.starts_with(&written), "{words}");
+    assert_eq!(words.matches("](").count(), 2, "{words}");
 }

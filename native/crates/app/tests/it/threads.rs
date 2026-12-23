@@ -458,15 +458,20 @@ fn a_setup_is_cancelled_on_the_real_server() {
     assert_eq!(main.notice, None);
     let said = format!("{:?}", runtime.elements());
     assert!(!said.contains("Unknown request tag"), "{said}");
-    // The worktree went with it: the project's own folder is the only one.
+    // The worktree goes with it: the project's own folder is the only one. The
+    // server removes it after it has said that the script stopped.
     let project = home.path().join("project");
-    let listed = Command::new("git")
-        .args(["worktree", "list", "--porcelain"])
-        .current_dir(&project)
-        .output()
-        .expect("git runs");
-    let listed = String::from_utf8_lossy(&listed.stdout).into_owned();
-    assert_eq!(listed.matches("worktree ").count(), 1, "{listed}");
+    until(&mut runtime, "the worktree gone", |_| {
+        let listed = Command::new("git")
+            .args(["worktree", "list", "--porcelain"])
+            .current_dir(&project)
+            .output()
+            .expect("git runs");
+        String::from_utf8_lossy(&listed.stdout)
+            .matches("worktree ")
+            .count()
+            == 1
+    });
     drop(runtime);
     tokio.block_on(server.kill());
 }
@@ -1770,7 +1775,7 @@ fn a_message_that_comes_back_keeps_the_access_that_was_chosen() {
 #[test]
 fn edited_words_of_a_second_launch_stay_when_the_first_one_started_the_thread() {
     let refused = || Refusal {
-        tag: "OrchestratorThreadAlreadyExistsError".into(),
+        tag: "OrchestrationV2ThreadLaunchError".into(),
         text: "Failed to launch thread".into(),
     };
     for (listed_first, second) in [(true, lost()), (true, refused()), (false, lost())] {

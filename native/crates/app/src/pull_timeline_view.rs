@@ -76,6 +76,8 @@ fn failure(look: &Look, error: &str) -> El {
                 .font(TINY)
                 .color(look.failed)
                 .wrap()
+                .grow(1.0)
+                .min_w(0.0)
                 .role("alert"),
         )
         .child(link(
@@ -297,12 +299,12 @@ fn one(
             let open = main.pull_timeline_open(&key, true);
             let mut below = vec![body(look, &key, &words, open, "description")];
             if open {
-                let provider = &detail.provider;
-                below.push(crate::git_actions::pull::pulled(
+                below.push(crate::pull_media_view::pulled(
                     look,
+                    main,
+                    detail,
                     "pull-timeline-description".into(),
                     &words,
-                    provider,
                 ));
             }
             under(row, below)
@@ -390,11 +392,8 @@ fn one(
                 below.push(body(look, &key, &said, open, "review text"));
                 if open {
                     let name = format!("pull-timeline-said:{}", entry.id);
-                    below.push(crate::git_actions::pull::pulled(
-                        look,
-                        name,
-                        &said,
-                        &detail.provider,
+                    below.push(crate::pull_media_view::pulled(
+                        look, main, detail, name, &said,
                     ));
                 }
             }

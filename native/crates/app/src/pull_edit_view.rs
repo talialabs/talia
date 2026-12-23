@@ -9,9 +9,10 @@ use talia_native_client::pull_edit::{self, Person};
 use crate::app::comment_help::Field;
 use crate::app::pull_edit::{Kind, Part, Picker};
 use crate::app::{App, Main, Screen};
-use crate::git_actions::pull::{card, heading, pulled, quiet};
+use crate::git_actions::pull::{card, heading, quiet};
 use crate::issues_view::{choice, dot};
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM, TITLE};
+use crate::opened::opened_in_pane;
 use crate::pane_view;
 use crate::{comment_help_view, icons};
 
@@ -148,6 +149,7 @@ pub(crate) fn title(look: &Look, main: &Main, detail: &Detail) -> El {
         })
         .build(&look.kit)
         .key("pull-title-field");
+    let input = opened_in_pane(input, "pull-title-field");
     let ready = !typed.text.trim().is_empty();
     col().key("pull-title").gap(8.0).child(input).child(saving(
         look,
@@ -179,7 +181,9 @@ pub(crate) fn description(look: &Look, main: &Main, detail: &Detail) -> [El; 2] 
         None if detail.body.trim().is_empty() => {
             quiet(look, "No description provided.".to_owned()).key("pull-body-none")
         }
-        None => pulled(look, "pull-body".to_owned(), &detail.body, &detail.provider),
+        None => {
+            crate::pull_media_view::pulled(look, main, detail, "pull-body".to_owned(), &detail.body)
+        }
         Some(typed) => {
             let busy = main.pull_saving(Part::Body);
             let page = main.pull_key().unwrap_or_default();
@@ -199,6 +203,7 @@ pub(crate) fn description(look: &Look, main: &Main, detail: &Detail) -> [El; 2] 
                     }
                 });
             let area = comment_help_view::field(look, main, Field::Body, "pull-body-field", area);
+            let area = opened_in_pane(area, "pull-body-field");
             col()
                 .key("pull-body-editing")
                 .gap(8.0)
@@ -370,6 +375,7 @@ fn picker(
         .on_edit(query_field)
         .build(&look.kit)
         .key("pick-search");
+    let input = opened_in_pane(input, "pick-search");
     let scrim = el()
         .key("pick-scrim")
         .a11y_hidden()
