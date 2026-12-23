@@ -768,11 +768,22 @@ requests with this session, the fold of `subscribeAuthAccess`, scopes and
 words), `app/src/app/access.rs`, `access_view.rs`.
 
 - A pairing code is a `Secret` (no `Debug` output), kept only while the page is
-  open and the link holds, and is in no element's name. Changes are not sent
-  without a connection; nothing is sent twice.
+  open and the link holds. The link's text is drawn as secure revealed text, so
+  it is in no element's name, value or `Debug` output.
+- Changes are not sent without a connection (the page says so and the buttons
+  are off); nothing is sent twice. When the server wants a new pairing, the codes
+  are dropped and the lists are hidden.
+- A link's time is counted by this app's clock from when the link was first
+  heard of. The web app compares the server's `expiresAt` with its own clock;
+  here a wrong clock on either side does not end a link early or keep it.
+- A session without "View access" (or one whose stream was refused) is shown the
+  links made here, until they end.
+- Two devices of one name are told apart by the row's own line (details, last
+  seen, pairing date), which the question before revoking repeats.
 - A link names where this app reaches the server, or an address the server
   lists in `directEndpoints`; a loopback address gets no QR code, as the web
-  app. The code is made by `qrcodegen` (MIT), as the server's is.
+  app. The code is made by `qrcodegen` (MIT), as the server's is; a test reads
+  it back with `rqrr` (dev-dependency, MIT or Apache-2.0, and ISC).
 - Unlike the web app: revoking a device asks first. The web app has no button
   for this app's own access and the server refuses it; so there is none here.
   Neither has a way to rename a device.
