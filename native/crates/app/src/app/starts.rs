@@ -1,6 +1,8 @@
 //! Other ways to start a thread: without a project, from a pull request, in an earlier worktree:
 //! the state, and what changes it.
 
+pub(crate) mod pull;
+
 use std::collections::HashMap;
 
 use rune::TextEdit;
@@ -28,6 +30,8 @@ pub struct State {
     /// The project without a project, until the list has it.
     wanted: Option<Wanted>,
     asking: bool,
+    /// The pull requests a thread can start from.
+    pub pulls: pull::Pulls,
 }
 
 pub struct List {
@@ -171,9 +175,10 @@ impl Main {
         let Some(draft) = self.new_draft() else {
             return;
         };
-        let root = draft.row.root.clone();
+        let (root, project) = (draft.row.root.clone(), draft.row.project_id.clone());
         match self.threads.menu {
             Some(Menu::Base) => {
+                self.ask_open_pulls(project);
                 self.ask_folder(root);
                 self.search_refs();
             }
