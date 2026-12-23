@@ -10,7 +10,7 @@ use crate::app::comment_help::Field;
 use crate::app::commits::pulls::Page;
 use crate::app::dictation::Press;
 use crate::app::{App, Main, Screen};
-use crate::git_actions::pull::{card, heading, pulled, quiet, waiting};
+use crate::git_actions::pull::{card, heading, quiet, waiting};
 use crate::issues_view::{Reacting, reaction_bar};
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM};
 use crate::{comment_help_view, icons};
@@ -237,7 +237,7 @@ fn remark(look: &Look, main: &Main, detail: &Detail, one: &Remark, key: &str) ->
             Some((_, field)) => Some(rewriting(look, main, one, field)),
             None => (!one.body.trim().is_empty()).then(|| {
                 let key = format!("comment-body:{key}");
-                pulled(look, key, &one.body, &detail.provider)
+                crate::pull_media_view::pulled(look, main, detail, key, &one.body)
             }),
         })
         .children(reactions(look, main, &one.id, &one.reactions, can))

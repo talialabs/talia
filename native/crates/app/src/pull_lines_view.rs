@@ -64,7 +64,7 @@ pub fn card(app: &App, main: &Main, mark: &Annotation, dark: bool) -> El {
 }
 
 /// A comment that waits, with its bin. `placed` says where, when it is not under its line.
-fn held(look: &Look, main: &Main, one: &Held, placed: bool) -> El {
+pub(crate) fn held(look: &Look, main: &Main, one: &Held, placed: bool) -> El {
     let page = main.pull_key().unwrap_or_default();
     let id = one.id.clone();
     let delete = row()
@@ -240,6 +240,12 @@ fn field(look: &Look, main: &Main, writing: &Writing) -> El {
         .on_press(|app: &mut App| act(app, add_to_review))
         .build(&look.kit)
         .key("pull-line-add");
+    let agent = main.pull_key().map(|page| {
+        button("Add to agent", ButtonVariant::Neutral, empty)
+            .on_press(move |app: &mut App| act(app, |main| main.add_lines_to_agent(&page)))
+            .build(&look.kit)
+            .key("pull-line-agent")
+    });
     let cancel = button("Cancel", ButtonVariant::Ghost, false)
         .on_press(|app: &mut App| act(app, Main::cancel_pull_comment))
         .build(&look.kit)
@@ -261,6 +267,7 @@ fn field(look: &Look, main: &Main, writing: &Writing) -> El {
                     FIELD,
                 ))
                 .child(cancel)
+                .children(agent)
                 .child(add),
         )
 }

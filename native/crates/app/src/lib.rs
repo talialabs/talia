@@ -197,9 +197,12 @@ mod pull_branch_view;
 pub mod pull_code_scenes;
 mod pull_code_view;
 mod pull_edit_view;
+mod pull_guide_lines_view;
 pub mod pull_guide_scenes;
 mod pull_guide_view;
 mod pull_lines_view;
+pub mod pull_media_scenes;
+mod pull_media_view;
 pub mod pull_review_scenes;
 pub mod pull_review_view;
 mod pull_sharing_view;
@@ -238,6 +241,7 @@ pub mod secret_scenes;
 mod secret_source_view;
 mod secrets_page_scenes;
 mod secrets_page_view;
+mod server_themes_scenes;
 pub mod settings_page;
 pub mod settings_scenes;
 mod setup_card;
@@ -271,6 +275,7 @@ pub mod terminal_scenes;
 pub mod terminal_view;
 mod text_generators_view;
 mod theme_previews;
+mod theme_search_view;
 mod themes_view;
 pub mod thread;
 mod thread_groups_scenes;
@@ -707,8 +712,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .on_window_focus(|app: &mut App, focused, _: &mut Tx| app.window_focus(focused))
         .w_full()
         .h_full()
-        .fill(look.window)
-        .child(sidebar::view(app, main, dark, width))
+        .fill(app.look(app.chrome_dark(dark)).window)
+        .child(sidebar::view(app, main, app.chrome_dark(dark), width))
         // The details' column is the right part of the thread's panel, and its margin.
         .child(if details { thread.pr(0.0) } else { thread })
         .children(details.then(|| {
