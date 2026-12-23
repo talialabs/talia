@@ -18,6 +18,7 @@ use crate::scenes::{NOW, answer, item, show, thread_of, user};
 fn agent(id: &str, title: &str, state: State, said: &str) -> Arc<Item> {
     let over = !state.is_live();
     let kind = Kind::Agent(Box::new(Agent {
+        app_owned: false,
         id: id.into(),
         thread: Some(format!("{id}-thread")),
         title: title.into(),
