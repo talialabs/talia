@@ -298,12 +298,20 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   server has no `scratchWorkspaceRoot`.
 - "Previous worktree" under "Work in"; the branch list with search, pages, switch
   and create; the base branch of a new worktree with "Start from remote".
+- From a pull request, in the list of refs: a typed number, address or checkout
+  command, and the project's open requests. The dialog resolves it
+  (`git.resolvePullRequest`) and checks it out in the folder or a worktree
+  (`git.preparePullRequestThread`); the first send links the thread to it.
+  `client/src/starts/pull.rs` (checked against the web app's code by
+  `tests/upstream/pull_start.mjs`), `app/src/app/starts/pull.rs`,
+  `starts_view/pull.rs`. Unlike the web app, the dialog's buttons and the list are
+  not switched off for a session without the right to write: the server's refusal
+  is shown. A worktree made this way runs the project's setup script, and the
+  server only logs a script that did not start.
 - Not built, each with its web file under `apps/web/src/`: a new project
   (`hooks/useNewProject.ts`, `projects.createNew`); a GitHub or GitLab repository
   found by search and cloned (`CommandPalette.tsx`, `sourceControl.lookupRepository`,
-  `sourceControl.cloneRepository`; the clone's banner exists); from a pull request
-  (`PullRequestThreadDialog.tsx`, `git.resolvePullRequest`,
-  `git.preparePullRequestThread`; the thread from an issue has the picker); the
+  `sourceControl.cloneRepository`; the clone's banner exists); the
   repositories of a project of several (`hooks/useWorktreeRepositoryChoices.ts`,
   `workspace.listFolders`); the keyboard command `chat.newWithoutProject`.
 - Not built and needing a reviewer of its own, because it decides which commands
