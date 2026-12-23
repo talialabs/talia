@@ -536,6 +536,20 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
 - A new key changes the path a test clicks (`"code-0/copy"`): two shapes of one thing (a diagram and its source) are
   built alike instead.
 
+## Looking closely at pictures
+
+- `client/src/pictures.rs` (where an answer's, a tool's and a viewed picture come from), `app/src/app/viewer.rs` and
+  `viewer_view.rs` (the viewer: the thread's pictures with next and previous, the zoom of a file's picture, copy, save,
+  add to chat), `app/drawing.rs`, `draw.rs` and `draw_view.rs` (drawing on a picture of the message being written).
+- A picture with a web address is got when its answer is laid out, without credentials (`http::foreign`). Nothing
+  else asks a foreign server.
+- Rune draws only block pictures of Markdown: a picture inside a link stays its alt text. Video and audio need Rune's
+  media crates, which are off: they open in the system's player.
+- The marks are painted into the picture through an SVG of them (`svg-text`, `jpeg-encode`), words in Rune's Inter.
+  A picture over 4096 points on a side is not drawn on. The picture is fitted while it is drawn on.
+- Missing: the strip of viewed pictures under a folded group of tool calls; pictures of an answer in the side chat; a
+  picture is not asked for again when the agent writes its file anew.
+
 ## What is missing
 
 See "Against the web app" in [`../native.md`](../native.md).

@@ -29,6 +29,7 @@ png.workspace = true
 rune.workspace = true
 rune-kit.workspace = true
 rune-notify.workspace = true
+rune-text-fonts.workspace = true
 talia-native-client = { path = "../client" }
 
 [dev-dependencies]

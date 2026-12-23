@@ -20,6 +20,7 @@ pub mod conversation;
 pub mod details_card;
 pub mod devices;
 pub mod dictation;
+pub mod drawing;
 pub mod file_tools;
 pub mod find;
 pub mod first_run;

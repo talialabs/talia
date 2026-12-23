@@ -7,12 +7,13 @@ use rune::{
 };
 use talia_native_client::pictures::{self, Named};
 
+use crate::app::drawing::Drawing;
 use crate::app::file_tools::Zoomed;
 use crate::app::notices::Notice;
 use crate::app::viewer::{Open, Origin};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TINY};
-use crate::{file_tools_view, icons};
+use crate::{draw_view, file_tools_view, icons};
 
 const TILE: (f32, f32) = (56.0, 36.0);
 const GONE: &str = "Image unavailable. The file may have been moved or deleted.";
@@ -31,15 +32,26 @@ pub fn view(look: &Look, main: &Main) -> Option<El> {
             .fill(Color::BLACK.alpha(0.85))
             .role("dialog")
             .modal(true, |app: &mut App| {
-                if let Some(main) = app.main_mut() {
+                if let Some(main) = app.main_mut()
+                    && !main.escape_drawing()
+                {
                     main.close_viewer();
                 }
             })
             .on_key_preview(keys)
-            // Only a press beside everything closes.
-            .on_press(close)
+            // Only a press beside everything closes, and not while a drawing would be lost.
+            .on_press(|app: &mut App| {
+                if let Some(main) = app.main_mut()
+                    && main.drawing().is_none()
+                {
+                    main.close_viewer();
+                }
+            })
             .child(bar(look, main, open))
-            .child(stage(main, open).key(format!("stage-{}", open.at)))
+            .child(match &open.drawing {
+                Some(drawing) => draw_view::stage(look, open, drawing).key("drawing-stage"),
+                None => stage(main, open).key(format!("stage-{}", open.at)),
+            })
             .children((open.entries.len() > 1).then(|| strip(look, open)))
             .label(format!("Expanded image preview: {}", entry.name)),
     )
@@ -56,6 +68,9 @@ fn keys(app: &mut App, event: &KeyEvent, _: &mut Tx) -> bool {
     let Some(main) = app.main_mut() else {
         return false;
     };
+    if main.drawing().is_some() {
+        return draw_view::keys(main, event);
+    }
     let Some(open) = main.viewer() else {
         return false;
     };
@@ -90,13 +105,27 @@ fn disabled(one: El) -> El {
 }
 
 fn bar(look: &Look, main: &Main, open: &Open) -> El {
-    let entry = open.entry();
     let tile = open.tile();
     let count = (open.entries.len() > 1).then(|| {
         text(format!("{}/{}", open.at + 1, open.entries.len()))
             .font(TINY)
             .color(look.muted)
             .font_features([(*b"tnum", 1)])
+    });
+    if let Some(drawing) = &open.drawing {
+        return drawing_bar(look, open, drawing);
+    }
+    let draw = open.draft().then(|| {
+        let one = button(look, "draw-on-image", "Draw on image", &icons::PENCIL);
+        if tile.full.is_none() {
+            disabled(one)
+        } else {
+            one.on_press(|app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.start_drawing();
+                }
+            })
+        }
     });
     let zoom = (tile.full.as_ref()).map(|full| {
         file_tools_view::zoom_bar(look, &Zoomed::Viewer, &full.shown)
@@ -135,35 +164,57 @@ fn bar(look: &Look, main: &Main, open: &Open) -> El {
     } else {
         disabled(save)
     };
+    let back = button(look, "close-preview", "Close image preview", &icons::BACK).on_press(close);
+    titled(look, open, back)
+        .children(count)
+        .child(el().grow(1.0))
+        .children(zoom)
+        .children(draw)
+        .children(add)
+        .child(copy)
+        .child(save)
+        .children(elsewhere(look, main, open))
+}
+
+/// The bar's start: the way back and what is shown.
+fn titled(look: &Look, open: &Open, back: El) -> El {
+    let name = open.entry().name.as_str();
     row()
         .key("bar")
         .role("toolbar")
-        .label(format!("{} actions", entry.name))
+        .label(format!("{name} actions"))
         .w_full()
         .min_h(40.0)
         .px(6.0)
         .gap(6.0)
         .items_center()
+        .flex_wrap()
         .radius(12.0)
         .fill(look.panel)
         .on_press(|_: &mut App| {})
-        .child(button(look, "close-preview", "Close image preview", &icons::BACK).on_press(close))
+        .child(back)
         .child(icon(&icons::PICTURE, 14.0).color(look.muted))
         .child(
-            text(entry.name.as_str())
+            text(name)
                 .font(SMALL)
                 .color(look.text)
                 .truncate()
                 .shrink()
                 .min_w(0.0),
         )
-        .children(count)
+}
+
+/// While drawing, the bar holds the tools.
+fn drawing_bar(look: &Look, open: &Open, drawing: &Drawing) -> El {
+    let back =
+        button(look, "close-preview", "Cancel drawing", &icons::BACK).on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.cancel_drawing();
+            }
+        });
+    titled(look, open, back)
         .child(el().grow(1.0))
-        .children(zoom)
-        .children(add)
-        .child(copy)
-        .child(save)
-        .children(elsewhere(look, main, open))
+        .children(draw_view::tools(look, drawing))
 }
 
 fn tell_copied(main: &mut Main, copied: Result<(), CopyImageError>) {

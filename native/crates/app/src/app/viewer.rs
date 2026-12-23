@@ -15,6 +15,7 @@ use talia_native_client::{Call, NOT_REACHED, Refusal, file_link};
 
 use super::Main;
 use super::conversation::decode;
+use super::drawing::Drawing;
 use super::file_tools::{Shown, whole};
 use super::notices::Notice;
 
@@ -75,6 +76,8 @@ pub struct Open {
     pub entries: Vec<Entry>,
     pub at: usize,
     pub tiles: Vec<Tile>,
+    /// What is being drawn on the shown one.
+    pub drawing: Option<Drawing>,
 }
 
 impl Open {
@@ -297,6 +300,7 @@ impl Main {
             entries,
             at,
             tiles,
+            drawing: None,
         });
         self.look_at(at);
     }
@@ -304,6 +308,22 @@ impl Main {
     #[must_use]
     pub fn viewer(&self) -> Option<&Open> {
         self.viewer.open.as_ref()
+    }
+
+    pub(super) fn viewer_mut(&mut self) -> Option<&mut Open> {
+        self.viewer.open.as_mut()
+    }
+
+    /// The shown picture of the message was drawn on: it is another now.
+    pub(super) fn viewed_replaced(&mut self, origin: Origin, name: String) {
+        let Some(open) = &mut self.viewer.open else {
+            return;
+        };
+        let at = open.at;
+        open.entries[at] = Entry { origin, name };
+        open.tiles[at] = Tile::default();
+        open.drawing = None;
+        self.look_at(at);
     }
 
     pub fn close_viewer(&mut self) {
@@ -327,6 +347,15 @@ impl Main {
         };
         if at >= open.entries.len() {
             return;
+        }
+        if at != open.at
+            && let Some(drawing) = &open.drawing
+        {
+            // What was drawn is not lost by looking elsewhere: Done or Cancel first.
+            if drawing.dirty() {
+                return;
+            }
+            open.drawing = None;
         }
         open.at = at;
         // Only the shown one and its neighbours keep their pixels: they are large.

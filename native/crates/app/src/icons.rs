@@ -60,6 +60,8 @@ icons! {
     CHEVRON_UP r#"<path d="M4.25 9.75L8 6l3.75 3.75"/>"#
     SERVER r#"<rect x="2.25" y="2.75" width="11.5" height="4.5" rx="1.25"/><rect x="2.25" y="8.75" width="11.5" height="4.5" rx="1.25"/><path d="M4.75 5h.01M4.75 11h.01"/>"#
     TERMINAL r#"<rect x="2" y="3" width="12" height="10" rx="1.75"/><path d="M4.75 6.25L6.75 8l-2 1.75M8.5 10h2.5"/>"#
+    ERASER r#"<path d="M9 3l4 4-6 6H4.5L2.75 11.25a1 1 0 0 1 0-1.5zM6 6l4 4M7 13h6.5"/>"#
+    TYPE r#"<path d="M3 4.5V3h10v1.5M8 3v10M6 13h4"/>"#
     PENCIL r#"<path d="M10.75 2.75l2.5 2.5-7.5 7.5-3.25.75.75-3.25zM9.25 4.25l2.5 2.5"/>"#
     SEARCH r#"<circle cx="7" cy="7" r="4.25"/><path d="M10.25 10.25L13.5 13.5"/>"#
     PHONE r#"<rect x="4.25" y="1.75" width="7.5" height="12.5" rx="1.5"/><path d="M7.25 11.9h1.5"/>"#

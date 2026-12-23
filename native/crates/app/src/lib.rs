@@ -53,6 +53,8 @@ mod diff_panel;
 pub mod diff_scenes;
 mod diff_stat;
 mod diff_tree;
+pub mod draw;
+mod draw_view;
 pub mod environments;
 pub mod failed;
 pub mod field;

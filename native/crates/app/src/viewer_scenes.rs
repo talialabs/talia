@@ -3,13 +3,16 @@
 
 use std::sync::Arc;
 
+use rune::Phase;
 use serde_json::json;
 use talia_native_client::attached::{File, Source};
+use talia_native_client::send::Picture;
 use talia_native_client::thread::{Kind, RunStatus, Status, ToolKind};
 use talia_native_client::{Action, Event};
 
 use crate::app::viewer::Origin;
 use crate::app::{App, Main, Server};
+use crate::draw::Tool;
 use crate::scenes::{Scene, answer, item, show, thread_of, tool, user};
 
 pub(crate) const ALL: &[(&str, Scene)] = &[
@@ -17,6 +20,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("answer-pictures-dark", |app| answered(app, true)),
     ("tool-pictures", |app| looked(app, false)),
     ("tool-pictures-dark", |app| looked(app, true)),
+    ("drawing", |app| drawn(app, false)),
+    ("drawing-dark", |app| drawn(app, true)),
     ("viewer", |app| opened(app, false)),
     ("viewer-dark", |app| opened(app, true)),
 ];
@@ -142,4 +147,34 @@ fn opened(app: &mut App, dark: bool) {
         });
         serve(main);
     }
+}
+
+/// A picture of the message being written, drawn on.
+fn drawn(app: &mut App, dark: bool) {
+    answered(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    let picture = Picture::new("harbour.png", picture(640, 360, 1));
+    main.attach(picture.unwrap_or_else(|| unreachable!("a PNG")));
+    main.open_draft_picture(0);
+    serve(main);
+    main.start_drawing();
+    main.drawing_area(1200.0, 640.0);
+    let theme = [0x25, 0x63, 0xeb];
+    let drag = |main: &mut Main, from: [f32; 2], to: [f32; 2]| {
+        main.draw_pointer(Phase::Down, from, 1.0, theme);
+        main.draw_pointer(Phase::Move, [(from[0] + to[0]) / 2.0, from[1]], 1.0, theme);
+        main.draw_pointer(Phase::Up, to, 1.0, theme);
+    };
+    main.drawing_color(1);
+    drag(main, [80.0, 80.0], [240.0, 160.0]);
+    main.drawing_tool(Tool::Arrow);
+    drag(main, [200.0, 280.0], [420.0, 180.0]);
+    main.drawing_tool(Tool::Text);
+    main.draw_pointer(Phase::Down, [430.0, 130.0], 1.0, theme);
+    if let Some(input) = main.label_input() {
+        input.insert("this one");
+    }
+    main.finish_label();
 }

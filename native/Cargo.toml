@@ -58,6 +58,7 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea772
     "gif",
     "icons",
     "jpeg",
+    "jpeg-encode",
     "layer-effects",
     "macos-standard-menus",
     "metal-backend",
@@ -66,6 +67,7 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea772
     "retained-paint",
     "speech",
     "svg",
+    "svg-text",
     "text-edit",
     "text-full",
     "tt-hinting",
@@ -74,6 +76,8 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea772
     "webp",
     "x11",
 ] }
+# Only for the bytes of Rune's own Inter, which the words drawn on a picture are painted with.
+rune-text-fonts = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", default-features = false, features = ["embedded-sans"] }
 rune-notify = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c" }
 rune-kit = { package = "rune-kit-core", git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", features = ["markdown", "menu", "mermaid", "syntax"] }
 serde = { version = "1.0.229", features = ["derive"] }
