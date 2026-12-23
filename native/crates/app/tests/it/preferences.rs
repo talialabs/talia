@@ -57,10 +57,10 @@ fn the_search_is_typed_walked_and_emptied_with_the_keyboard() {
 fn a_setting_of_this_device_changes_and_goes_back() {
     let mut runtime = scene("settings-chat");
     assert!(runtime.find("reset-skills-in-slash-menu").is_none());
-    runtime.click("set-skills-in-slash-menu");
+    click(&mut runtime, "set-skills-in-slash-menu");
     settle(&mut runtime);
     assert!(!main_of(&runtime).device().on("showSkillsInSlashMenu"));
-    runtime.click("reset-skills-in-slash-menu");
+    click(&mut runtime, "reset-skills-in-slash-menu");
     settle(&mut runtime);
     assert!(main_of(&runtime).device().on("showSkillsInSlashMenu"));
 }
@@ -80,13 +80,13 @@ fn without_its_working_section_the_sidebar_lists_what_runs() {
 fn the_diff_settings_are_what_the_panel_starts_with() {
     let mut runtime = scene("settings-diffs");
     assert!(!main_of(&runtime).changes.split);
-    runtime.click("set-diff-layout-trigger");
+    click(&mut runtime, "set-diff-layout-trigger");
     settle(&mut runtime);
     runtime.click("set-diff-layout-option-1");
     settle(&mut runtime);
     assert!(main_of(&runtime).changes.split);
     assert!(!main_of(&runtime).changes.spaces);
-    runtime.click("set-hide-whitespace-changes");
+    click(&mut runtime, "set-hide-whitespace-changes");
     settle(&mut runtime);
     assert!(main_of(&runtime).changes.spaces);
 }
