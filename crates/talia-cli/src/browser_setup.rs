@@ -10,8 +10,10 @@
 //!
 //! **What root runs before it has asked**: only programs of the system's
 //! folders, by their whole path, with little of the environment. The
-//! downloaded browser lies where its owner can write, so it runs as that
-//! owner, in a session of its own ([`Host::theirs`]).
+//! downloaded browser lies where a user can write, so it runs as that user
+//! ([`owner`]), in a session of its own ([`Host::theirs`]).
+
+mod owner;
 
 use std::ffi::OsString;
 use std::io::{BufRead, IsTerminal as _, Write};
@@ -237,32 +239,34 @@ impl Host<'_> {
         }
     }
 
-    /// Whom the program at `file` runs as, when talia is root: its owner. One
-    /// of root's runs only if nobody else can have put it there.
+    /// Whom the program at `file` runs as, when talia is root: whoever can
+    /// change what is at that path ([`owner::first_user`]). Root runs one only
+    /// if nobody else can have put it there.
     async fn runs_as(&self, file: &Path) -> Result<Option<Account>, Unasked> {
         if !self.root {
             return Ok(None);
         }
-        let found = std::fs::metadata(file);
-        let owner = found
-            .map_err(|error| Unasked::Failed(error.to_string()))?
-            .uid();
-        if owner == 0 && !only_roots(file) {
+        let user = owner::first_user(file, owner::part).map_err(Unasked::Failed)?;
+        if user.is_none() && !only_roots(file) {
             return Err(Unasked::Failed(
                 "it is root's, but others can write where it is".to_owned(),
             ));
         }
-        self.account(owner).await.map(Some)
+        self.account(user.unwrap_or(0)).await.map(Some)
     }
 
-    /// Whom `fc-match` runs as, when talia is root: whoever the server's data
-    /// is of, or else whoever called.
+    /// Whom `fc-match` runs as, when talia is root: whoever can change the
+    /// server's data, or else whoever called.
     async fn data_owner(&self, data: &Path) -> Result<Option<Account>, Unasked> {
         if !self.root {
             return Ok(None);
         }
-        let there = data.ancestors().find_map(|path| path.metadata().ok());
-        let mut uid = there.map_or(0, |found| found.uid());
+        let there = data
+            .ancestors()
+            .find(|path| path.symlink_metadata().is_ok());
+        let user = there.map(|path| owner::first_user(path, owner::part));
+        let user = user.transpose().map_err(Unasked::Failed)?;
+        let mut uid = user.flatten().unwrap_or(0);
         if uid == 0 {
             let caller = self.var("SUDO_UID").and_then(|uid| uid.parse().ok());
             uid = caller.unwrap_or(0);
