@@ -1009,12 +1009,17 @@ fn a_repository_is_added_by_hand_and_removed_from_the_thread() {
     let mut runtime = scene("details-repositories-add");
     // Neither what is listed already nor a folder without a history is offered.
     let offered: Vec<String> = { runtime.elements().into_iter() }
-        .filter(|element| element.path.contains("repositories-picker/") && element.role == "menuitem")
+        .filter(|element| {
+            element.path.contains("repositories-picker/") && element.role == "menuitem"
+        })
         .filter_map(|element| element.accessible_name)
         .collect();
     assert_eq!(offered, ["lantern", "quay"]);
     let asked = calls(&runtime, "workspace.listFolders").len();
-    press(&mut runtime, "repositories-picker/add-repository:|work|lantern");
+    press(
+        &mut runtime,
+        "repositories-picker/add-repository:|work|lantern",
+    );
     assert!(runtime.find("repositories-picker").is_none());
     assert!(has(&runtime, "Repository lantern"), "{:?}", names(&runtime));
     assert_eq!(status_follows(&runtime, "/work/lantern").len(), 1);
@@ -1030,7 +1035,11 @@ fn a_repository_is_added_by_hand_and_removed_from_the_thread() {
         &mut runtime,
         "repository:|work|lantern/repository-footer/repository-remove",
     );
-    assert!(!has(&runtime, "Repository lantern"), "{:?}", names(&runtime));
+    assert!(
+        !has(&runtime, "Repository lantern"),
+        "{:?}",
+        names(&runtime)
+    );
     // It only leaves the app's list: the server is asked to do nothing.
     let since = &actions(&runtime)[before..];
     assert!(

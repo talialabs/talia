@@ -197,9 +197,7 @@ pub fn addable(app: &mut App, dark: bool) {
     main.show_on_card("repositories", true);
     allow(main, &["filesystem:read"]);
     main.toggle_repository_picker();
-    let folder = |name: &str, state: &str| {
-        json!({"name": name, "path": format!("/work/{name}"), "state": state})
-    };
+    let folder = |name: &str, state: &str| json!({"name": name, "path": format!("/work/{name}"), "state": state});
     let folders = json!({"folders": [folder("api", "git"), folder("lantern", "git"),
         folder("notes", "plain"), folder("quay", "git")]});
     let asked = last(main, |action| match action {
