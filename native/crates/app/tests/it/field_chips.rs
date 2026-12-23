@@ -6,6 +6,7 @@ use std::sync::Arc;
 use rune::{ClipboardContent, Key, KeyEvent, Mods, Runtime, clipboard};
 use serde_json::json;
 use talia_native::app::App;
+use talia_native::app::right::Surface;
 use talia_native_client::{Action, Event};
 
 use crate::window::{actions, main_of};
@@ -225,4 +226,54 @@ fn a_side_chats_field_has_chips_and_sends_the_source() {
     assert_eq!(kept.field.pills().count(), 1);
     key(&mut runtime, Key::Enter);
     assert_eq!(sent(&runtime), format!("Read {FILE} now"));
+}
+
+/// A press on the chip that the field `key` begins with.
+fn press_first_chip(runtime: &mut Runtime<App>, key: &str) {
+    runtime.frame(crate::FRAME);
+    let input = format!("{key}/scroll/input");
+    let field = { runtime.elements().into_iter() }
+        .find(|one| one.path.ends_with(&input))
+        .expect("the field")
+        .rect;
+    let [x, y] = [field[0] + 24.0, field[1] + field[3] * 0.4];
+    runtime.pointer_move(x, y);
+    runtime.frame(crate::FRAME);
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    settle(runtime);
+}
+
+fn shown_file(runtime: &Runtime<App>) -> Option<String> {
+    match main_of(runtime).surface() {
+        Some(Surface::File(path)) => Some(path.clone()),
+        _ => None,
+    }
+}
+
+#[test]
+fn a_press_on_a_files_chip_opens_the_file() {
+    let mut runtime = scene("tools");
+    runtime.click("message");
+    typed(&mut runtime, "@src/sig");
+    found(&mut runtime, "src/other.rs");
+    found(&mut runtime, "src/signal.rs");
+    key(&mut runtime, Key::Enter);
+    typed(&mut runtime, "now");
+    assert_eq!(shown_file(&runtime), None);
+    press_first_chip(&mut runtime, "message");
+    assert_eq!(shown_file(&runtime).as_deref(), Some("src/signal.rs"));
+    // The words and the chip stay as they were.
+    assert_eq!(written(&runtime), format!("{FILE} now"));
+    assert_eq!(chips(&runtime), 1);
+}
+
+#[test]
+fn a_press_on_a_skills_chip_opens_no_file() {
+    let mut runtime = scene("tools");
+    runtime.click("message");
+    typed(&mut runtime, "$tide");
+    key(&mut runtime, Key::Tab);
+    press_first_chip(&mut runtime, "message");
+    assert_eq!(shown_file(&runtime), None);
 }

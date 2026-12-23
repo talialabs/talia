@@ -7,6 +7,7 @@ use rune::image::ImageLimits;
 use rune::{Image, ImageCache, Pixels};
 use serde_json::Value;
 use talia_native_client::attached::{Decoded, File, Source};
+use talia_native_client::composer_tokens::{self, Kind as TokenKind};
 use talia_native_client::file_link::Target;
 use talia_native_client::retry::{self, Failed};
 use talia_native_client::thread::Kind;
@@ -376,6 +377,27 @@ impl Main {
             return false;
         };
         self.open_file(cwd, target);
+        true
+    }
+
+    /// A press on a file's chip in a message field opens the file (the web app's `openMention`).
+    /// False for a chip that is no file.
+    pub(crate) fn open_mention(&mut self, link: &str) -> bool {
+        let token = composer_tokens::tokens(&format!("{link} "))
+            .into_iter()
+            .next();
+        let Some(TokenKind::File(path)) = token.map(|token| token.kind) else {
+            return false;
+        };
+        let Some(cwd) = self.folder() else {
+            return false;
+        };
+        let inside = path
+            .strip_prefix(cwd.trim_end_matches('/'))
+            .and_then(|rest| rest.strip_prefix('/'));
+        let path = inside.unwrap_or(&path);
+        let path = path.strip_prefix("./").unwrap_or(path).to_owned();
+        self.open_file(cwd, Target { path, line: None });
         true
     }
 
