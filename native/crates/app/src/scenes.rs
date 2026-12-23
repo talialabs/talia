@@ -52,6 +52,7 @@ use crate::pulls_scenes;
 use crate::pullwork_scenes;
 use crate::quotes_scenes;
 use crate::release_scenes;
+use crate::rest_scenes;
 use crate::rewind_scenes;
 use crate::scheduled_scenes;
 use crate::settings_scenes;
@@ -448,6 +449,12 @@ const FIRST: &[(&str, Scene)] = &[
     ("events-senders", |app| events_scenes::senders(app, false)),
     ("events-senders-dark", |app| {
         events_scenes::senders(app, true)
+    }),
+    ("sent-comment", |app| rest_scenes::sent(app, false)),
+    ("sent-comment-dark", |app| rest_scenes::sent(app, true)),
+    ("comment-peek", |app| diff(app, false, rest_scenes::peek)),
+    ("comment-peek-dark", |app| {
+        diff(app, true, rest_scenes::peek)
     }),
     ("cite", |app| quotes_scenes::cite(app, false)),
     ("cite-dark", |app| quotes_scenes::cite(app, true)),

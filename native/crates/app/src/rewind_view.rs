@@ -3,7 +3,7 @@
 
 use rune::{Color, El, col, el, row, text};
 use rune_kit::{Button, ButtonVariant};
-use talia_native_client::rewind;
+use talia_native_client::rewind::{self, Restore};
 
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TITLE};
@@ -28,7 +28,12 @@ fn answers(press: impl Fn(&mut Main) + 'static) -> impl Fn(&mut App) + 'static {
 
 /// The confirmation over the window, when one is asked for.
 pub fn overlay(look: &Look, main: &Main) -> Option<El> {
-    let restores = main.rewind_question()?;
+    let restore = main.rewind_question()?;
+    let restores = restore.is_some();
+    let (label, about) = match restore {
+        Some(Restore::Repositories) => (rewind::RESTORE_REPOSITORIES, rewind::ABOUT_REPOSITORIES),
+        _ => (rewind::RESTORE, rewind::ABOUT),
+    };
     let cancel = button(
         look,
         "rewind-cancel",
@@ -39,13 +44,7 @@ pub fn overlay(look: &Look, main: &Main) -> Option<El> {
     .on_press(answers(Main::cancel_rewind))
     // It has the keyboard when the question opens, so that Return throws nothing away.
     .autofocus();
-    let files = button(
-        look,
-        "rewind-files",
-        rewind::RESTORE,
-        ButtonVariant::Danger,
-        restores,
-    );
+    let files = button(look, "rewind-files", label, ButtonVariant::Danger, restores);
     let files = if restores {
         files.on_press(answers(|main| main.confirm_rewind(true)))
     } else {
@@ -73,12 +72,7 @@ pub fn overlay(look: &Look, main: &Main) -> Option<El> {
         .box_shadow(look.raised_shadow)
         .modal(false, answers(Main::cancel_rewind))
         .child(text(rewind::TITLE).font(TITLE).color(look.text).wrap())
-        .child(
-            text(rewind::ABOUT)
-                .font(SMALL.lh(18.0))
-                .color(look.muted)
-                .wrap(),
-        )
+        .child(text(about).font(SMALL.lh(18.0)).color(look.muted).wrap())
         .child(
             row()
                 .gap(8.0)

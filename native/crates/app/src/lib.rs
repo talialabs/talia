@@ -142,6 +142,7 @@ mod quotes_scenes;
 pub mod quotes_view;
 mod release_scenes;
 mod release_view;
+pub mod rest_scenes;
 pub mod rewind_scenes;
 mod rewind_view;
 pub mod right_panel;
@@ -528,6 +529,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(quotes_view::toolbar(look, main, cx))
         .children(quotes_view::popover(look, main))
         .children(viewer_view::view(look, main))
+        .children(diff_comments::peek(look, main))
         .children(add_project::overlay(look, main))
         .children(find_view::scope_menu(app, main, dark))
         .children(project_menu::dialog(look, main))
