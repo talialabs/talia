@@ -206,6 +206,7 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         main.viewer_version(),
         main.links.stamp(entry.row.key()),
         main.details.get(entry.row.key()).copied(),
+        main.tall.get(entry.row.key()).copied(),
         main.html.version,
         // What a row asks for is named by its pane.
         main.pane(),

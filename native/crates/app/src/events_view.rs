@@ -290,15 +290,42 @@ pub(crate) fn steer_joins(item: &Item, shown: &Shown) -> bool {
         )
 }
 
-/// How many lines of words stay in sight of a long message.
-const FOLDED_LINES: usize = 8;
+/// How much of a long message a fold leaves in sight (the web app's `max-h-44`). A message is
+/// folded when its words are at least twice as tall (`useTallEnoughToFold`).
+const FOLDED: f32 = 176.0;
 
-/// A message is long when it is at least twice as tall as what a fold leaves of it.
-fn is_long(words: &str) -> bool {
+/// What a message is taken for before its words were laid out once, from its letters: the first
+/// frame of a long one is folded then.
+fn likely_long(words: &str) -> bool {
     // About as many letters as a line of the bubble holds.
     const WIDE: usize = 68;
     let lines = |line: &str| line.chars().count().div_ceil(WIDE).max(1);
-    words.lines().map(lines).sum::<usize>() >= 2 * FOLDED_LINES
+    words.lines().map(lines).sum::<usize>() >= 16
+}
+
+/// The words of a sent message, which say how tall they are, cut down while `folded`.
+fn measured(body: El, id: &str, long: bool, folded: bool) -> El {
+    let id = id.to_owned();
+    let words = col()
+        .key("words")
+        .on_layout_tx(
+            move |app: &mut App, [_, _, _, height]: [f32; 4], tx: &mut Tx| {
+                let tall = height >= 2.0 * FOLDED;
+                if let Some(main) = app.main_mut() {
+                    main.tall.insert(id.clone(), tall);
+                }
+                if tall == long {
+                    tx.live_only();
+                }
+            },
+        )
+        .child(body);
+    let held = col().child(words);
+    if folded {
+        held.max_h(FOLDED).clip_fade_linear(0.0, 0.0, 0.0, 28.0)
+    } else {
+        held
+    }
 }
 
 fn own(
@@ -316,21 +343,15 @@ fn own(
         _ => (None, "You".to_owned()),
     };
     let above = above.map(|above| text(above).font(TINY).color(look.muted));
-    let long = is_long(words);
+    let measure = shown.links.tall.get(&item.id).copied();
+    let long = measure.unwrap_or_else(|| likely_long(words));
     // What was sent without words shows alone, without a bubble around it; so do files whose
     // names are all the words there are.
     let cards = !matches!(author, Author::Guest(_)) && events::only_files(words, context, attached);
     let bubble = (!words.trim().is_empty() && !cards).then(|| {
         let body = body(item, shown, words, context);
         let body = navigate_view::found(look, body, &item.id, shown);
-        let body = if long && !shown.open {
-            col()
-                .max_h(FOLDED_LINES as f32 * 22.0)
-                .clip_fade_linear(0.0, 0.0, 0.0, 28.0)
-                .child(body)
-        } else {
-            body
-        };
+        let body = measured(body, &item.id, long, long && !shown.open);
         let toggles = item.id.clone();
         let more = long.then(|| {
             let words = if shown.open {

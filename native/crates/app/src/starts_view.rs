@@ -356,6 +356,27 @@ fn about(main: &Main, previous: &Previous, now: Millis) -> String {
     }
 }
 
+/// The line of an open list of the strip that takes the keyboard. The machines' is
+/// `spread_view`'s.
+pub(crate) fn first_line(main: &Main, menu: Menu) -> Option<String> {
+    let draft = main.new_draft()?;
+    match menu {
+        Menu::Mode => Some(format!("mode:{}", draft.mode().words())),
+        Menu::Base => Some("ref-search".to_owned()),
+        Menu::Repositories => repositories::first_line(main),
+        Menu::Machine => None,
+    }
+}
+
+fn close_on_escape(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let escape = event.key == Key::Escape;
+    if escape && let Some(main) = app.main_mut() {
+        main.threads.menu = None;
+        composer::focus(main, tx);
+    }
+    escape
+}
+
 /// The workspaces, and the worktree of the project's last thread.
 pub(crate) fn modes(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
     let choice = |mode: Mode, name: &'static str| {
@@ -401,6 +422,8 @@ pub(crate) fn modes(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
             )
     });
     frame(look, "Work in")
+        .focus_group()
+        .on_key_preview(close_on_escape)
         .child(choice(Mode::Checkout, here))
         .child(choice(Mode::Worktree, Mode::Worktree.words()))
         .children(previous)
