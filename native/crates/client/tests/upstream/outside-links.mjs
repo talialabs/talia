@@ -73,6 +73,46 @@ const CASES = [
   fresh("prompt=hi&provider=%20Claude%20&model=%20opus%20"),
   fresh("prompt=hi&provider=&model="),
   fresh("pr=octo/lamp%2312"),
+  fresh(`pr=${e("octo/lamp#12")}`),
+  fresh(`pr=${e("octo/lamp/12")}`),
+  fresh(`pr=${e(" Octo/Lamp#12 ")}`),
+  fresh(`pr=${e("octo/lamp.git#3")}`),
+  fresh(`pr=${e("octo/lamp#0")}`),
+  fresh(`pr=${e("octo/lamp")}`),
+  fresh(`pr=${e("-octo/lamp#1")}`),
+  fresh(`pr=${e("octo/..#1")}`),
+  fresh(`pr=${e("https://github.com/Octo/Lamp/pull/12")}`),
+  fresh(`pr=${e("https://github.com/octo/lamp/pull/12/files?x=1#y")}`),
+  fresh(`pr=${e("http://www.github.com/octo/lamp/pull/2")}`),
+  fresh(`pr=${e("https://github.acme.test/octo/lamp/pull/4")}`),
+  fresh(`pr=${e("https://acme.ghe.com/octo/lamp/pull/4")}`),
+  fresh(`pr=${e("https://gitlab.com/group/sub/lamp/-/merge_requests/7")}`),
+  fresh(`pr=${e("https://gitlab.acme.test/group/lamp/-/merge_requests/7")}`),
+  fresh(`pr=${e("https://codeberg.org/octo/lamp/pulls/5")}`),
+  fresh(`pr=${e("https://bitbucket.org/octo/lamp/pull-requests/6")}`),
+  fresh(`pr=${e("https://dev.azure.com/org/proj/_git/lamp/pullrequest/8")}`),
+  fresh(`pr=${e("https://org.visualstudio.com/proj/_git/lamp/pullrequest/8")}`),
+  fresh(`pr=${e("https://git.cafe/octo/lamp/pull/9")}`),
+  fresh(`pr=${e("https://git.cafe/octo/lamp/pulls/9")}`),
+  fresh(`pr=${e("https://source.tanstack.com/@octo/lamp/pull/10")}`),
+  fresh(`pr=${e("https://cursor.com/codebase/octo/lamp/pull/11")}`),
+  fresh(`pr=${e("https://example.test/octo/lamp/pull/1")}`),
+  fresh(`pr=${e("https://github.com/octo/lamp/issues/1")}`),
+  fresh(`pr=${e("git@github.com:octo/lamp#1")}`),
+  fresh(`pr=${e("12")}`),
+  fresh(`pr=${e("")}`),
+  fresh(`pr=${e("octo/lamp#1")}&prompt=Trim%20it&repo=lamp&provider=claude`),
+  fresh(`pr=${e("octo/lamp#1")}&prompt=%E2%80%8B`),
+  fresh(`pr=octo/lamp%231&prompt=%20`),
+  repo("https://example.test/octo/lamp"),
+  repo("https://github.com/octo/lamp/pull/12"),
+  repo("https://github.com/octo/lamp/issues/3"),
+  repo("https://gitlab.acme.test/group/lamp"),
+  repo("https://codeberg.org/octo/lamp"),
+  repo("https://bitbucket.org/octo/lamp"),
+  repo("https://dev.azure.com/org/proj/_git/lamp"),
+  repo("https://git.cafe/octo/lamp"),
+  repo("http://gitlab.com:8443/group/lamp"),
   `talia://new?prompt=${"%E2%80%8B"}&repo=lamp`,
 ];
 
@@ -100,12 +140,22 @@ function read(link) {
   if (route === "/new") {
     const result = parseNewThreadLink(search, (message) => JSON.stringify(message));
     if (!result.ok) return failed(result.error);
-    // Starting from a pull request is not made here.
-    if (result.value.kind === "pull-request") return { error: "pull-request" };
+    if (result.value.kind === "pull-request") {
+      const { pullRequest, prompt } = result.value;
+      const { host, path, url } = pullRequest.repository;
+      return {
+        pull: { host, path, clone: url, number: pullRequest.number, url: pullRequest.url },
+        prompt: shown(prompt),
+      };
+    }
     const { repository, provider, model } = result.value;
     return {
       new: shown(result.value.prompt),
-      repository: repository && { host: repository.host, path: repository.path },
+      repository: repository && {
+        host: repository.host,
+        path: repository.path,
+        clone: repository.url,
+      },
       provider,
       model,
     };
@@ -193,12 +243,25 @@ const projects = [
   project("other", "github.com/octo/lamp-2"),
   project("lab", "gitlab.com/octo/lamp"),
   project("none", null),
+  // One repository that its forge gives more than one address.
+  project("azure-old", "org.visualstudio.com/proj/_git/lamp"),
+  project("azure-ssh", "ssh.dev.azure.com/v3/org2/proj/lamp"),
+  project("azure-new", "dev.azure.com/org3/proj/_git/lamp"),
+  project("stack", "source.tanstack.com/@octo/lamp"),
+  project("alt", "altssh.gitlab.com/octo/alt"),
 ];
 const matched = [
   { host: "github.com", path: "Octo/Lamp" },
   { host: "gitlab.com", path: "octo/lamp" },
   { host: "git.cafe", path: "octo/lamp" },
   { host: "github.com", path: "octo/none" },
+  { host: "dev.azure.com", path: "org/proj/_git/lamp" },
+  { host: "org.visualstudio.com", path: "proj/_git/lamp" },
+  { host: "dev.azure.com", path: "org2/proj/_git/lamp" },
+  { host: "org3.visualstudio.com", path: "proj/_git/lamp" },
+  { host: "source.tanstack.com", path: "octo/lamp" },
+  { host: "source.tanstack.com", path: "@octo/lamp" },
+  { host: "gitlab.com", path: "octo/alt" },
 ].map((repository) => [repository, findPromptLinkProjects(projects, repository).map((p) => p.id)]);
 
 mkdirSync(new URL("expected/", import.meta.url), { recursive: true });

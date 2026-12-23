@@ -5,7 +5,9 @@
 //   PARITY RUSH   has a command run without asking first
 //   PARITY HOLD   the same as RUN, with a command that goes on until it is ended
 //   PARITY PLAN   asks for a plan; the first answer it offers ends the asking
-//   anything else answer
+//   PARITY CREW   has a subagent do something, and says a message in pieces meanwhile
+//   PARITY LATE   starts a subagent that works on after the answer
+//   anything else answer; a skill is told back as it was named
 //
 // `registry.json` is the index of the ACP Registry that both servers find.
 import { createInterface } from "node:readline";
@@ -17,7 +19,7 @@ if (process.argv.includes("--version")) {
 
 const send = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
 // Apart in time, so that both servers keep things in one order.
-const pause = () => new Promise((resolve) => setTimeout(resolve, 150));
+const pause = (ms = 150) => new Promise((resolve) => setTimeout(resolve, ms));
 
 let sessions = 0;
 let turns = 0;
@@ -32,6 +34,78 @@ const ask = (method, params) =>
     waiting.set(`ask-${asked}`, resolve);
     send({ id: `ask-${asked}`, method, params });
   });
+
+/** What Devin itself says of a subagent, on the session of its thread. */
+const of = (sessionId, agentId) => {
+  const context = { "cognition.ai/subagent_context": { parentAgentId: agentId } };
+  const update = (value) => send({ method: "session/update", params: { sessionId, update: value } });
+  return {
+    state: (status, meta) =>
+      update({ sessionUpdate: "tool_call_update", toolCallId: `launch-${agentId}`, status, _meta: meta }),
+    // The parent's own words have no `agent`.
+    say: (words, message, own = false) =>
+      update({
+        sessionUpdate: "agent_message_chunk",
+        content: { type: "text", text: words },
+        _meta: { "cognition.ai/streamingMessageId": message, ...(own ? context : {}) },
+      }),
+    call: (sessionUpdate, more, meta = {}) => update({ sessionUpdate, ...more, _meta: { ...context, ...meta } }),
+  };
+};
+
+async function launch(sessionId, agentId) {
+  of(sessionId, agentId).state("in_progress", {
+    "cognition.ai/subagent_started": {
+      agentId,
+      title: "Map the code",
+      task: "Look, then reply ONE.",
+      model: "SWE",
+      isBackground: true,
+    },
+  });
+  await pause();
+}
+
+async function finish(sessionId, agentId, success) {
+  const { say, state } = of(sessionId, agentId);
+  say("Looking ", `${agentId}-words`, true);
+  await pause();
+  say("around.", `${agentId}-words`, true);
+  await pause();
+  state(success ? "completed" : "failed", {
+    "cognition.ai/subagent_completed": { agentId, success, summary: success ? "Found ONE." : "Found nothing." },
+  });
+}
+
+async function crew(sessionId, agentId) {
+  const { say, call } = of(sessionId, agentId);
+  await launch(sessionId, agentId);
+  const command = { toolCallId: `${agentId}-pwd`, title: "Tool", kind: "execute" };
+  call("tool_call", { ...command, status: "in_progress", rawInput: { command: "echo seen" } });
+  await pause();
+  const terminal = { sessionId, ...(await ask("terminal/create", { sessionId, command: "echo seen" })).result };
+  await ask("terminal/wait_for_exit", terminal);
+  call("tool_call_update", {
+    toolCallId: command.toolCallId,
+    status: "completed",
+    content: [{ type: "terminal", terminalId: terminal.terminalId }],
+  });
+  await ask("terminal/release", terminal);
+  await pause();
+  say("Mapping (command", `${agentId}-reply`);
+  await pause();
+  call(
+    "tool_call",
+    { toolCallId: `${agentId}-find`, title: "Tool", kind: "other", status: "completed", rawInput: { name: "main" } },
+    { "cognition.ai/inferenceToolName": "find_symbol" },
+  );
+  await pause();
+  say(" -> event).", `${agentId}-reply`);
+  // Long enough for both servers to write what they hold back.
+  await pause(2000);
+  await finish(sessionId, agentId, true);
+  await pause();
+}
 
 async function prompt(sessionId, text) {
   turns += 1;
@@ -128,6 +202,14 @@ async function prompt(sessionId, text) {
       { optionId: "plan_reject", kind: "reject_once", name: "No" },
     ]);
     say(`The plan: ${answer}`);
+  } else if (text.includes("PARITY CREW")) {
+    await crew(sessionId, id("crew"));
+  } else if (text.includes("PARITY LATE")) {
+    await launch(sessionId, id("late"));
+    say("It works on.");
+    setTimeout(() => finish(sessionId, id("late"), false), 1500);
+  } else if (text.includes("review")) {
+    say(`A skill: ${text}`);
   } else {
     say("Hello from Devin.");
   }
@@ -155,7 +237,16 @@ for await (const line of createInterface({ input: process.stdin })) {
   } else if (method === "session/new") {
     sessions += 1;
     // Each thread has a process of its own.
-    reply({ sessionId: `devin-${process.env.T3CODE_THREAD_ID ?? "no-thread"}-${sessions}` });
+    const sessionId = `devin-${process.env.T3CODE_THREAD_ID ?? "no-thread"}-${sessions}`;
+    reply({ sessionId });
+    const availableCommands = [
+      { name: "review", description: "Reviews.", _meta: { "cognition.ai/category": "Skills" } },
+      { name: "status", description: "Says how it is." },
+    ];
+    send({
+      method: "session/update",
+      params: { sessionId, update: { sessionUpdate: "available_commands_update", availableCommands } },
+    });
   } else if (method === "session/load") {
     reply({});
   } else if (method === "session/cancel") {

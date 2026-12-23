@@ -21,7 +21,7 @@ use crate::client::{Call, Follow};
 /// The id of the server's own machine.
 pub const LOCAL_HOST: &str = "local";
 /// Starting a device, or installing the tools on the way, takes minutes.
-const SLOW: Duration = Duration::from_secs(10 * 60);
+pub(crate) const SLOW: Duration = Duration::from_secs(10 * 60);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Platform {
@@ -129,6 +129,8 @@ pub struct Host {
     pub kind: HostKind,
     pub platforms: Vec<Availability>,
     pub agent_tools: bool,
+    /// Which versions of the tools it has (`DeviceToolVersions`); null where nobody looked.
+    pub versions: Value,
 }
 
 impl Host {
@@ -152,6 +154,7 @@ impl Host {
                 })
             }),
             agent_tools: value["agentDeviceInstalled"] == true,
+            versions: value["tools"].clone(),
         })
     }
 }
@@ -234,6 +237,17 @@ pub struct Service {
     pub booting: Vec<(String, Device)>,
     pub onboarded: bool,
     pub agent_access: bool,
+    pub offers: Offers,
+}
+
+/// What this server can be asked to do beyond showing devices.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Offers {
+    pub host_retry: bool,
+    pub tool_update: bool,
+    pub tool_inspection: bool,
+    pub eas_hosts: bool,
+    pub simlock_hosts: bool,
 }
 
 impl Service {
@@ -273,6 +287,13 @@ impl Service {
             }),
             onboarded: value["onboardingCompleted"] == true,
             agent_access: value["agentAccessEnabled"] == true,
+            offers: Offers {
+                host_retry: value["supportsHostRetry"] == true,
+                tool_update: value["supportsToolUpdate"] == true,
+                tool_inspection: value["supportsToolInspection"] == true,
+                eas_hosts: value["supportsEasHosts"] == true,
+                simlock_hosts: value["supportsSimlockHosts"] == true,
+            },
         })
     }
 
@@ -359,6 +380,12 @@ pub fn follow_state() -> Follow {
 #[must_use]
 pub fn list_again() -> Call {
     Call::read("device.list", json!({})).within(SLOW)
+}
+
+/// The same, after the host's tools failed to start (`DeviceHostUpdates`, `supportsHostRetry`).
+#[must_use]
+pub fn retry(host: &str) -> Call {
+    Call::change("device.list", json!({"retryHostId": host})).within(SLOW)
 }
 
 /// What the setup steps switch.
