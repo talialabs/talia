@@ -5,6 +5,7 @@
 use rune::TextEdit;
 use rune_kit::Hsv;
 use serde_json::{Value, json};
+use talia_native_client::browser_draw::CHANGES_MAX;
 use talia_native_client::browser_draw::styles::{self, Field, Shown};
 
 use crate::app::Main;
@@ -84,6 +85,8 @@ pub struct State {
     alphas: [Option<f64>; 3],
     /// Which colours were set here since the fields were read.
     edited: [bool; 3],
+    /// How many changes the page has noted.
+    changes: u64,
     /// The colour whose picker is open.
     picker: Option<Field>,
     /// The choice whose list is open: the font or the weight.
@@ -101,6 +104,7 @@ impl Default for State {
             swatches: [Hsv::new(0.0, 0.0, 0.0); 3],
             alphas: [None; 3],
             edited: [false; 3],
+            changes: 0,
             picker: None,
             list: None,
         }
@@ -179,6 +183,7 @@ impl Main {
         let added = ids.iter().any(|id| !state.ids.contains(id));
         state.ids = ids;
         state.looks = message["styles"].clone();
+        state.changes = message["changes"].as_u64().unwrap_or(0);
         if state.ids.is_empty() {
             state.panel = None;
             state.picker = None;
@@ -301,6 +306,12 @@ impl Main {
     #[must_use]
     pub fn style_alpha(&self, field: Field) -> Option<f64> {
         swatch(field).and_then(|at| self.browser_style.alphas[at])
+    }
+
+    /// Whether there are more changes than go with a message.
+    #[must_use]
+    pub fn too_many_style_changes(&self) -> bool {
+        self.browser_style.changes > CHANGES_MAX as u64
     }
 
     #[must_use]

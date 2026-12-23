@@ -1,13 +1,20 @@
 //! The style panel of a marking: what its controls send to the page's script.
 
-use rune::{Key, KeyEvent, Runtime};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::sync::{Arc, Mutex};
+
+use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::{App, Server};
-use talia_native_client::Action;
+use talia_native::{SIZE, host_with};
 use talia_native_client::browser_draw::styles::Field;
+use talia_native_client::{Action, Store};
+use talia_native_testing::{Home, Server as Talia};
 
 use crate::browser_pick::say;
-use crate::{enter, scene, settle};
+use crate::server::{now, until};
+use crate::{FRAME, beside, enter, scene, settle};
 
 /// The properties that were set on the page, in the order they were sent.
 fn sets(runtime: &Runtime<App>) -> Vec<(String, String)> {
@@ -58,13 +65,13 @@ fn said(runtime: &Runtime<App>, field: Field) -> String {
 }
 
 /// The page tells the selected element's looks again, with these text and border colours.
-fn page_says(runtime: &mut Runtime<App>, color: &str, border: &str) {
+fn page_says(runtime: &mut Runtime<App>, color: &str, border: &str, changes: u64) {
     let looks = json!({
         "color": color, "background-color": "rgb(37, 99, 235)", "border-color": border,
         "rectWidth": 200, "rectHeight": 70,
     });
     let selection = json!({
-        "type": "selection", "view": [600, 760], "changes": 1, "styles": looks,
+        "type": "selection", "view": [600, 760], "changes": changes, "styles": looks,
         "elements": [{"id": "element_a", "rect": {"x": 30, "y": 408, "width": 200, "height": 70}}],
     });
     say(runtime, selection);
@@ -149,11 +156,16 @@ fn the_panels_controls_set_looks_on_the_page() {
     enter(&mut runtime, "green");
     settle(&mut runtime);
     assert_eq!(sets(&runtime)[5..], pairs(&[("color", "green")]));
-    page_says(&mut runtime, "rgb(0, 128, 0)", "rgb(0, 128, 0)");
+    page_says(&mut runtime, "rgb(0, 128, 0)", "rgb(0, 128, 0)", 1);
     assert_eq!(swatch(&runtime, Field::TextColor), "#008000");
     assert_eq!(said(&runtime, Field::TextColor), "green");
     assert_eq!(swatch(&runtime, Field::BorderColor), "#008000");
     assert_eq!(said(&runtime, Field::BorderColor), "rgb(0, 128, 0)");
+
+    // More changes than go with a message are said to be left out.
+    assert!(runtime.find("browser-style-too-many").is_none());
+    page_says(&mut runtime, "rgb(0, 128, 0)", "rgb(0, 128, 0)", 201);
+    assert!(runtime.find("browser-style-too-many").is_some());
 
     // What is done in the panel stays in it.
     assert_eq!(reached_the_page(&runtime), Vec::<String>::new());
@@ -176,4 +188,190 @@ fn the_panels_controls_set_looks_on_the_page() {
     assert!(actions.iter().any(
         |action| matches!(action, Action::Tell { message, .. } if &**message == ended.as_str())
     ));
+}
+
+/// The card's own words for its looks, spaced as nothing that rewrites them would space them.
+const WRITTEN: &str = "width:100vw;  height:100vh; background:#e8702a; color: black";
+
+/// Serves a page of one card, and keeps what the card says of itself: its `style` attribute and
+/// what its size, colour and padding come to, each time the attribute changes.
+fn own_page(said: Arc<Mutex<Vec<Value>>>) -> u16 {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
+    let port = listener.local_addr().expect("an address").port();
+    let page = format!(
+        "<!doctype html><title>Own page</title><body style=\"margin:0\">\
+         <div id=\"card\" style=\"{WRITTEN}\">Card</div><script>\
+         const card = document.getElementById('card'); let n = 0;\
+         const tell = () => {{ const now = getComputedStyle(card);\
+         fetch('/card', {{method: 'POST', body: JSON.stringify({{n: n++,\
+         attr: card.getAttribute('style'), size: now.fontSize, color: now.color,\
+         padding: now.padding}})}}); }};\
+         new MutationObserver(tell).observe(card, {{attributes: true}}); tell();\
+         </script>"
+    );
+    std::thread::spawn(move || {
+        for socket in listener.incoming() {
+            let Ok(socket) = socket else { continue };
+            let (page, said) = (page.clone(), said.clone());
+            std::thread::spawn(move || answer(socket, &page, &said));
+        }
+    });
+    port
+}
+
+fn answer(socket: TcpStream, page: &str, said: &Mutex<Vec<Value>>) {
+    let mut socket = BufReader::new(socket);
+    let (mut first, mut length) = (String::new(), 0);
+    loop {
+        let mut line = String::new();
+        if socket.read_line(&mut line).unwrap_or(0) == 0 {
+            return;
+        }
+        if line == "\r\n" {
+            break;
+        }
+        if let Some(rest) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+            length = rest.trim().parse().unwrap_or(0);
+        }
+        if first.is_empty() {
+            first = line;
+        }
+    }
+    let mut body = vec![0; length];
+    if socket.read_exact(&mut body).is_err() {
+        return;
+    }
+    let page = if first.starts_with("POST /card") {
+        if let Ok(one) = serde_json::from_slice(&body) {
+            said.lock().expect("what was said").push(one);
+        }
+        ""
+    } else {
+        page
+    };
+    let _ = write!(
+        socket.get_mut(),
+        "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\n\
+         Connection: close\r\n\r\n{page}",
+        page.len()
+    );
+}
+
+/// What the card said last: its attribute, size, colour and padding.
+fn card(said: &Mutex<Vec<Value>>) -> Option<[String; 4]> {
+    let said = said.lock().expect("what was said");
+    let last = said.iter().max_by_key(|one| one["n"].as_u64())?;
+    Some(
+        ["attr", "size", "color", "padding"]
+            .map(|name| last[name].as_str().unwrap_or_default().to_owned()),
+    )
+}
+
+/// Writes over what a field of the panel says, and Return.
+fn write_over(runtime: &mut Runtime<App>, key: &str, words: &str) {
+    press(runtime, key);
+    runtime.key(KeyEvent::from(Key::End));
+    for _ in 0..30 {
+        runtime.key(KeyEvent::from(Key::Backspace));
+    }
+    enter(runtime, words);
+    settle(runtime);
+}
+
+/// Selects the card and unfolds the panel.
+fn pick_the_card(runtime: &mut Runtime<App>) {
+    runtime.click("browser-pick");
+    until(runtime, "picking", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(talia_native::app::Main::picking_element)
+    });
+    runtime.click("browser-page");
+    until(runtime, "the selected card", |runtime| {
+        runtime.find("browser-style-toggle").is_some()
+    });
+    press(runtime, "browser-style-toggle");
+}
+
+#[test]
+fn the_panel_changes_a_real_page_and_cancel_gives_it_back() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    // Without a browser here the server would download one.
+    if !home.browser() {
+        eprintln!("no chrome-headless-shell here: skipped");
+        return;
+    }
+    let said = Arc::new(Mutex::new(Vec::new()));
+    let port = own_page(said.clone());
+    let (server, link) = tokio.block_on(async {
+        let server = Talia::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let host = host_with(Store::in_home(&home.path().join("home")), now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "a server with a browser", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some() && main.browser_supported())
+    });
+    settle(&mut runtime);
+    beside::new_tab(&mut runtime);
+    runtime.click("open:b");
+    until(&mut runtime, "a new tab", |runtime| {
+        runtime.find("browser-address").is_some()
+    });
+    runtime.click("browser-address");
+    enter(&mut runtime, &format!("localhost:{port}"));
+    until(&mut runtime, "the page and its button", |runtime| {
+        runtime.find("browser-pick").is_some() && card(&said).is_some()
+    });
+    let before = card(&said).expect("the card");
+    assert_eq!(before[0], WRITTEN);
+
+    // Size, colour and padding: the page shows each, and so does the swatch.
+    let change = |runtime: &mut Runtime<App>| {
+        pick_the_card(runtime);
+        write_over(runtime, "browser-style-Font size", "32");
+        write_over(runtime, "browser-style-Text color", "rgb(0, 0, 255)");
+        write_over(runtime, "browser-style-Padding", "8px");
+        until(runtime, "the changed card", |_| {
+            card(&said).is_some_and(|now| now[1..] == ["32px", "rgb(0, 0, 255)", "8px"])
+        });
+    };
+    change(&mut runtime);
+    assert_eq!(swatch(&runtime, Field::TextColor), "#0000ff");
+
+    // Cancel gives the page back exactly as it was.
+    runtime.click("browser-mark-cancel");
+    until(&mut runtime, "the card as it was", |_| {
+        card(&said).as_ref() == Some(&before)
+    });
+
+    // What is sent names each change, and the page is given back.
+    change(&mut runtime);
+    runtime.click("browser-mark-add");
+    until(&mut runtime, "the chip and the card as it was", |runtime| {
+        beside::talk(runtime, talia_native::app::Main::draft_words).contains("preview-annotation")
+            && card(&said).as_ref() == Some(&before)
+    });
+    let records = beside::talk(&runtime, |main| main.context_records(&main.draft_words()));
+    let changes = records[0]["styleChanges"].to_string();
+    for named in [
+        "font-size: ",
+        "→ 32px",
+        "color: ",
+        "→ rgb(0, 0, 255)",
+        "padding: ",
+        "→ 8px",
+    ] {
+        assert!(changes.contains(named), "{named}: {changes}");
+    }
+    drop(runtime);
+    tokio.block_on(server.kill());
 }

@@ -331,6 +331,7 @@ fn said(look: &Look, main: &Main, thread: &str, tab: &str) -> Option<El> {
             .key("browser-mark-said")
             .gap(6.0)
             .children(crate::browser_style_view::panel(look, main))
+            .children(crate::browser_style_view::too_many(look, main))
             .child(field)
             .child(buttons),
     )

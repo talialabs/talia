@@ -6,6 +6,7 @@ use rune_kit::{
     ColorPicker, ScrollBar, ScrollBarStyle, Select, SelectAppearance, SelectOption, Slider,
     TextInput,
 };
+use talia_native_client::browser_draw::CHANGES_MAX;
 use talia_native_client::browser_draw::styles::{FONTS, Field, OPACITY_STEPS, WEIGHTS};
 
 use crate::app::browser_style::Panel;
@@ -35,6 +36,17 @@ pub fn toggle(look: &Look, main: &Main) -> Option<El> {
             }
         });
     (main.marked_elements() > 0).then_some(button)
+}
+
+/// What does not go along, said whether the controls are unfolded or not.
+pub fn too_many(look: &Look, main: &Main) -> Option<El> {
+    main.too_many_style_changes().then(|| {
+        let words = format!("Only the first {CHANGES_MAX} style changes go with the message.");
+        el().key("browser-style-too-many")
+            .role("status")
+            .label(words.clone())
+            .child(text(words).font(TINY).color(look.muted).wrap())
+    })
 }
 
 /// The controls; none while the panel is folded or nothing is selected.

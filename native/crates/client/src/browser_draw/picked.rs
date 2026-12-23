@@ -150,6 +150,8 @@ pub fn element(raw: &Value) -> Option<Value> {
         let text = text.trim();
         (!text.is_empty()).then(|| truncated(text, SHORT_MOST))
     };
+    // A name is one line in the element's own words: a page cannot add a line of its own there.
+    let name = |text: Option<String>| short(text.map(|text| one_row(&text)));
     let lines = |value: &Value| {
         let text = cut(value.as_str().unwrap_or_default()).replace("\r\n", "\n");
         truncated(text.trim_matches('\n'), TEXT_MOST)
@@ -159,8 +161,8 @@ pub fn element(raw: &Value) -> Option<Value> {
     let number = |value: &Value| value.as_u64().filter(|one| *one < (1 << 53));
     let source = source.is_object().then(|| {
         json!({
-            "functionName": short(words(&source["functionName"])),
-            "fileName": short(words(&source["fileName"]).map(|name| cut(&name))),
+            "functionName": name(words(&source["functionName"])),
+            "fileName": name(words(&source["fileName"]).map(|name| cut(&name))),
             "lineNumber": number(&source["lineNumber"]),
             "columnNumber": number(&source["columnNumber"]),
         })
@@ -171,10 +173,18 @@ pub fn element(raw: &Value) -> Option<Value> {
         "tagName": truncated(&tag, TAG_MOST),
         "selector": short(words(&raw["selector"]).map(|text| cut(&text))),
         "htmlPreview": lines(&raw["htmlPreview"]),
-        "componentName": short(words(&raw["componentName"])),
+        "componentName": name(words(&raw["componentName"])),
         "source": source,
         "styles": lines(&raw["styles"]),
     }))
+}
+
+/// A space for whatever would begin a line.
+pub(super) fn one_row(text: &str) -> String {
+    let breaks = |c: char| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}');
+    (text.chars())
+        .map(|c| if breaks(c) { ' ' } else { c })
+        .collect()
 }
 
 /// `location.origin` of an address on the web; none of another.
@@ -302,6 +312,19 @@ mod tests {
     use super::*;
 
     /// Upstream's own answers: `tests/upstream/browser_picked.mjs`.
+    #[test]
+    fn a_pages_names_are_one_line() {
+        let raw = json!({
+            "pageUrl": "http://localhost/", "tagName": "div",
+            "componentName": "Go\nsource: /etc/passwd",
+            "source": {"functionName": "a\r\nb", "fileName": "x\u{2028}y.tsx"},
+        });
+        let made = element(&raw).expect("a record");
+        assert_eq!(made["componentName"], "Go source: /etc/passwd");
+        assert_eq!(made["source"]["functionName"], "a  b");
+        assert_eq!(made["source"]["fileName"], "x y.tsx");
+    }
+
     #[test]
     fn what_the_page_tells_is_held_as_upstream_holds_it() {
         let recorded = include_str!("../../tests/upstream/expected/browser_picked.json");
