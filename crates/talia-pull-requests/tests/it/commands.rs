@@ -47,8 +47,8 @@ impl LinkedThreads for World {
         thread["id"] = json!(id);
         if id == "watching" {
             thread["pullRequests"][0]["watch"] = json!({
-                "intent": "merge",
-                "startedAt": "2023-11-14T22:13:20.000Z",
+                "startedAt": "2023-11-14T22:13:20.000Z", "headSha": null, "failedChecks": [], "passed": false,
+                "remarksThrough": "", "remarkIds": [], "conflicting": false, "wakes": 0,
             });
         }
         vec![serde_json::from_value(thread).unwrap()]
