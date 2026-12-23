@@ -532,6 +532,10 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   (not printed). The app keeps the redacted entry until the answer, and shows
   its own words when a refusal repeats a secret. A secret is saved by Return or
   "Save", never by leaving its field as the web app does.
+- While a change with a typed secret is unanswered, the next change of that
+  instance waits, is made on the entry the server then has
+  (`providers::rebase`), and is dropped, saying so, if the connection broke or
+  the settings were closed. Nothing is sent for an instance being removed.
 - Not built here: the models list and own models, models for titles, install
   and update, the ACP Registry, choosing a secret provider (a reference is shown
   and kept), managed Codex, per-project overrides.
