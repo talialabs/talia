@@ -32,18 +32,23 @@ pub fn sign(app: &App, main: &Main, look: &Look) -> Vec<El> {
         .role("button")
         .focusable(true)
         .label("Manual update required")
-        .help(title.clone())
+        .help(title)
         .expanded(open)
         .hover_fill(look.hover)
         .child(icon(&icons::UPDATE, 16.0).color(look.waiting))
         .on_press(|app: &mut App| app.releases.open = !app.releases.open);
     // The row that goes back from a page fills the foot by itself.
     let gap = (!pages_view::covered(main)).then(|| el().key("release-gap").grow(1.0));
-    let mut shown: Vec<El> = gap.into_iter().chain([sign]).collect();
-    if open {
-        shown.push(notice(look, title, &newer.notes, newer.page.clone()));
-    }
-    shown
+    gap.into_iter().chain([sign]).collect()
+}
+
+/// The notice of the sign, over everything beside the sidebar.
+pub fn notice_layer(app: &App, main: &Main, look: &Look) -> Option<El> {
+    // Without the sidebar there is no sign to open it from.
+    let shown = app.releases.open && !main.sidebar_hidden;
+    let newer = app.releases.told().filter(|_| shown)?;
+    let title = format!("Update {} available", newer.version);
+    Some(notice(look, title, &newer.notes, newer.page.clone()))
 }
 
 fn open_page(app: &mut App, page: &str, tx: &mut Tx) {

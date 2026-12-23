@@ -553,4 +553,5 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         // Last, so that it renames nothing when it comes and goes.
         .children(code_blocks_view::picture(look, main))
         .children(window_frame_view::quit_hint(app, dark))
+        .children(release_view::notice_layer(app, main, look))
 }
