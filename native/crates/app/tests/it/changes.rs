@@ -275,6 +275,43 @@ fn the_scope_is_chosen_from_a_list() {
 }
 
 #[test]
+fn a_folder_of_repositories_shows_a_turns_patches_of_all_of_them_or_of_one() {
+    let mut runtime = scene("diff-repositories");
+    let (api, web) = ("services/api/src/signal.rs", "web/README.md");
+    assert!(!says(&runtime, "Not a git repository"));
+    // Each file is named from the project's folder.
+    assert_eq!(paths(&runtime), [api, web]);
+    runtime.click("diff-menu/section:1");
+    settle(&mut runtime);
+    assert_eq!(paths(&runtime), [web]);
+    press(&mut runtime, "Repository: web");
+    runtime.click("diff-menu/section:all");
+    settle(&mut runtime);
+    assert_eq!(paths(&runtime), [api, web]);
+}
+
+#[test]
+fn the_changes_of_a_repository_are_read_in_its_folder() {
+    let mut runtime = scene("diff-repository");
+    // A folder that is none reads the first of them, and offers no branch of its own.
+    assert!(says(&runtime, "Repository: api"));
+    assert_eq!(asked(&runtime, PREVIEW)["cwd"], "/work/api");
+    assert!(runtime.find("diff-menu/repository:folder").is_none());
+    assert!(runtime.find("diff-menu/repository:2").is_none());
+    runtime.click("diff-menu/repository:1");
+    settle(&mut runtime);
+    assert!(says(&runtime, "Repository: web"));
+    // It is read once the server has said what the folder is like.
+    assert_eq!(main_of(&runtime).diff_phase(), None);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        diff_scenes::status(main, "/work/web");
+    });
+    settle(&mut runtime);
+    assert_eq!(asked(&runtime, PREVIEW)["cwd"], "/work/web");
+}
+
+#[test]
 fn a_turn_is_read_as_one_patch() {
     let mut runtime = scene("tools");
     runtime.update(|app, _| {

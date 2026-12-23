@@ -4,11 +4,11 @@ use std::sync::Arc;
 
 use rune_kit::diff::{LineRange, LineRef, Side};
 use serde_json::{Value, json};
-use talia_native_client::Action;
-use talia_native_client::Event;
 use talia_native_client::changes::{Totals, Turn};
+use talia_native_client::rewind::Scope as Snapshots;
+use talia_native_client::{Action, Event, News};
 
-use crate::app::changes::Menu;
+use crate::app::changes::{Menu, Scope};
 use crate::app::right::Surface;
 use crate::app::{App, Main, Server};
 
@@ -187,6 +187,108 @@ pub fn scopes(app: &mut App) {
     Arc::make_mut(thread).turns = vec![turn(1, 3_600_000), turn(2, 60_000)].into();
     main.show_at_once(view);
     main.open_diff_menu(Menu::Scope);
+}
+
+/// The folders of the project of several, as `workspace.listFolders` says them.
+fn folders() -> Value {
+    let folder = |name: &str, state: &str| json!({"name": name, "path": format!("/work/{name}"), "state": state});
+    json!({"folders": [folder("api", "git"), folder("notes", "plain"), folder("web", "git")]})
+}
+
+/// A turn's patches of two repositories of the project, as `orchestration.getTurnDiff` says
+/// them.
+fn turn_of_two() -> Value {
+    let one = |name: &str, inside: &str, patch: &str| {
+        json!({"repositoryPath": format!("/work/{name}"), "name": name,
+            "relativePath": inside, "diff": patch})
+    };
+    json!({"diff": "", "repositories": [
+        one("api", "services/api", PATCH), one("web", "web", README),
+    ]})
+}
+
+/// Answers the newest follow of the status of a folder.
+pub fn status(main: &mut Main, cwd: &str) {
+    let Server::Scripted(actions) = &main.server else {
+        return;
+    };
+    let followed = actions.iter().rev().find_map(|action| match action {
+        Action::Follow { number, follow } if follow.payload["cwd"] == cwd => Some(*number),
+        _ => None,
+    });
+    let status = json!({"_tag": "snapshot",
+        "local": {"isRepo": true, "refName": "fog", "isDefaultRef": false,
+            "hasPrimaryRemote": true, "hasWorkingTreeChanges": true,
+            "workingTree": {"files": [], "fileCount": 0, "insertions": 0, "deletions": 0}},
+        "remote": null});
+    if let Some(number) = followed {
+        let news = News::Values(vec![status]);
+        main.heard(Event::Streamed { number, news });
+    }
+}
+
+/// The Diff tab of a thread in a folder that is no repository and tracks two, after turns that
+/// changed both: the latest turn's patches of them.
+pub fn several(app: &mut App) {
+    let now = app.now;
+    let Some(main) = app.main_mut() else { return };
+    let project = main.thread_row().map(|row| row.project_id.clone());
+    let mut view = main.view.clone();
+    let mut shell = (*view.shell).clone();
+    for one in &mut shell.projects {
+        if Some(&one.id) == project.as_ref() {
+            Arc::make_mut(one).tracks_folders = true;
+        }
+    }
+    view.shell = Arc::new(shell);
+    (view.changes, view.no_repository) = (None, true);
+    let Some(thread) = view.thread.as_mut() else {
+        return;
+    };
+    let thread = Arc::make_mut(thread);
+    thread.turns = vec![Turn {
+        run: "r1".into(),
+        ordinal: 1,
+        ready: false,
+        totals: Totals::default(),
+        completed: Some(now - 60_000),
+        files: Vec::new(),
+        cut: false,
+    }]
+    .into();
+    Arc::make_mut(&mut thread.rewind).scopes = ["api", "web"]
+        .map(|name| Snapshots {
+            id: name.to_owned(),
+            repository_path: Some(format!("/work/{name}")),
+            cwd: format!("/work/{name}"),
+            label: None,
+        })
+        .into();
+    main.show_at_once(view);
+    main.open_surface(Surface::Diff);
+    answer(main, "workspace.listFolders", folders());
+    answer(main, "orchestration.getTurnDiff", turn_of_two());
+}
+
+/// The same, with the list of the repositories that the turn changed.
+pub fn several_of_a_turn(app: &mut App) {
+    several(app);
+    if let Some(main) = app.main_mut() {
+        main.open_diff_menu(Menu::Sections);
+    }
+}
+
+/// The changes of the branch of one of them, with the list of the repositories.
+pub fn several_to_read(app: &mut App) {
+    several(app);
+    if let Some(main) = app.main_mut() {
+        main.choose_scope(Scope::Branch);
+        if let Some(one) = main.diff_repository() {
+            status(main, &one.cwd);
+        }
+        answer(main, "review.getDiffPreview", listed());
+        main.open_diff_menu(Menu::Repository);
+    }
 }
 
 /// The branch's commits, behind "Commits".

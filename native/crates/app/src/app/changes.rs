@@ -5,11 +5,14 @@
 //! so it stays as it was while the tab is behind another one or goes to another pane. How diffs
 //! are shown is one choice for all of them.
 
+mod repositories;
+
 use std::collections::{HashMap, HashSet};
 
 use rune::{TextEdit, Tx};
 use rune_kit::diff::{DiffMode, DiffState, FileDiff, FileStatus};
 use serde_json::Value;
+use talia_native_client::changes::repositories::Section;
 use talia_native_client::changes::{self, Against, Changed, Preview, Turn};
 use talia_native_client::changes::{base, commits, tool, tree};
 use talia_native_client::commits::refusal_words;
@@ -50,6 +53,10 @@ pub enum Menu {
     More,
     /// What the branch is compared with.
     Base,
+    /// The repositories the Git scopes can read.
+    Repository,
+    /// The repositories the shown turn changed.
+    Sections,
 }
 
 /// The call of the agent whose changes a thread's Diff tab shows.
@@ -169,6 +176,8 @@ struct Shown {
     files: Vec<File>,
     /// The list is asked for and not answered.
     asking: bool,
+    /// The patches of a turn that changed a tracked repository; none of another diff.
+    sections: Vec<Section>,
 }
 
 #[derive(Default)]
@@ -197,6 +206,10 @@ pub struct State {
     chosen_commits: HashMap<String, String>,
     /// The turn item chosen for a thread.
     chosen_calls: HashMap<String, Chosen>,
+    /// The repository the Git scopes read for a thread instead of its folder, by its path.
+    repositories: HashMap<String, String>,
+    /// The repository a thread's turn diff is narrowed to, by its section's key.
+    sections: HashMap<String, String>,
     /// The tabs that are open, by their thread.
     open: HashMap<String, Open>,
     /// What a thread without one reads.
@@ -222,6 +235,10 @@ pub struct Open {
     pub base_search: TextEdit,
     refs: Option<Refs>,
     commit_list: Option<CommitList>,
+    /// The repositories the thread reaches.
+    reached: Option<repositories::Reached>,
+    /// The status of the one that is read.
+    watched: Option<repositories::Watched>,
     /// What the list showed when it was opened; it keeps that while it is open.
     opened_commits: Option<commits::Commits>,
 }
@@ -304,6 +321,7 @@ impl Main {
 
     /// The Diff tab of a thread was closed.
     pub(super) fn forget_diff(&mut self, thread: &str) {
+        self.forget_diff_repository(thread);
         self.changes.open.remove(thread);
     }
 
@@ -357,6 +375,7 @@ impl Main {
     }
 
     pub(super) fn scope_of_the_start(&mut self, thread: String) {
+        self.changes.sections.remove(&thread);
         self.changes.scopes.insert(thread, self.changes.opens_at);
     }
 
@@ -368,6 +387,10 @@ impl Main {
         // One older turn of one thread is nothing to open other threads at.
         if !matches!(scope, Scope::Turn(Some(_)) | Scope::Commit | Scope::Call) {
             self.changes.opens_at = scope;
+        }
+        // From one turn to another the repository that is shown stays.
+        if !(matches!(scope, Scope::Turn(_)) && matches!(self.diff_scope(), Scope::Turn(_))) {
+            self.changes.sections.remove(&thread);
         }
         self.changes.scopes.insert(thread, scope);
         self.follow_diff();
@@ -462,7 +485,8 @@ impl Main {
     fn ask_commits(&mut self) {
         let row = self
             .thread_row()
-            .map(|row| (row.id.clone(), row.cwd.clone()));
+            .map(|row| row.id.clone())
+            .zip(self.diff_cwd());
         let Some((thread, cwd)) = row else {
             return;
         };
@@ -531,7 +555,8 @@ impl Main {
     pub fn search_bases(&mut self) {
         let row = self
             .thread_row()
-            .map(|row| (row.id.clone(), row.cwd.clone()));
+            .map(|row| row.id.clone())
+            .zip(self.diff_cwd());
         let Some((thread, cwd)) = row else {
             return;
         };
@@ -712,6 +737,10 @@ impl Main {
 
     /// Brings the file at `path` into view, as soon as the diff that was asked for is read.
     pub(super) fn show_in_diff(&mut self, path: String, tx: &mut Tx) {
+        // The file may sit outside the repository the view is narrowed to.
+        if self.diff_section().is_some() {
+            self.choose_section(None);
+        }
         self.diff_mut().jump = Some(path);
         self.every_pane(|main| main.take_diff_jump(tx));
     }
@@ -795,7 +824,7 @@ impl Main {
 
     fn wanted(&self) -> Option<Of> {
         let thread = self.thread_id()?.to_owned();
-        let cwd = self.thread_row()?.cwd.clone();
+        let folder = self.thread_row()?.cwd.clone();
         let what = match self.diff_scope() {
             Scope::Turn(chosen) => {
                 self.thread()?;
@@ -815,6 +844,12 @@ impl Main {
         let chosen = (what == What::Call)
             .then(|| self.changes.chosen_calls.get(&thread))
             .flatten();
+        let cwd = match what {
+            What::Checkout(_) if self.diff_resolving() => return None,
+            What::Checkout(_) => self.diff_cwd()?,
+            // A call's paths are told from the thread's folder.
+            _ => folder,
+        };
         let revision = match what {
             // A call that still runs has more to show once it ends.
             What::Call => {
@@ -830,7 +865,10 @@ impl Main {
             }
             // A commit stays as it is, and a turn's checkpoint is in `what`.
             What::Turn(_) | What::Checkout(Against::Commit) => String::new(),
-            What::Checkout(_) => self.own_changes()?.revision.clone(),
+            What::Checkout(_) => match self.diff_revision(&cwd) {
+                Some(repository) => repository?,
+                None => self.own_changes()?.revision.clone(),
+            },
         };
         let commit = self.diff_commit().map(str::to_owned);
         let call = chosen.map(|chosen| (chosen.thread.clone(), chosen.item.clone()));
@@ -857,6 +895,7 @@ impl Main {
             return;
         }
         self.leave_undone_call();
+        self.follow_diff_repositories();
         let Some(of) = self.wanted() else {
             self.diff_mut().shown = None;
             return;
@@ -904,9 +943,9 @@ impl Main {
                 && shown.spaces == of.spaces
                 && shown.what.same_changes(of.what)
         });
-        let (mut phase, preview, mut files) = match before {
-            Some(shown) => (shown.phase, shown.preview, shown.files),
-            None => (Phase::Loading, Preview::default(), Vec::new()),
+        let (mut phase, preview, mut files, sections) = match before {
+            Some(shown) => (shown.phase, shown.preview, shown.files, shown.sections),
+            None => (Phase::Loading, Preview::default(), Vec::new(), Vec::new()),
         };
         if matches!(phase, Phase::Failed(_)) {
             phase = Phase::Loading;
@@ -953,15 +992,21 @@ impl Main {
             preview,
             files,
             asking: call.is_some(),
+            sections,
         });
         self.draw_diff();
         let Some(call) = call else { return };
+        let folder = self.diff_folder_name();
         self.call(call, move |main, answer| {
             let expanded = main.changes.expanded;
+            let narrowed = main.changes.sections.get(&thread).cloned();
             let take = |open: &mut Open| {
                 let shown = open.shown.as_mut().filter(|one| one.number == number);
                 shown
-                    .map(|shown| shown.take(what, answer, expanded))
+                    .map(|shown| {
+                        let of = (folder.as_str(), narrowed.as_deref());
+                        shown.take(what, answer, expanded, of);
+                    })
                     .is_some()
             };
             main.diff_read(&thread, take, Self::draw_diff);
@@ -1073,8 +1118,24 @@ impl File {
 
 impl Shown {
     /// The answer to the question for its files.
-    fn take(&mut self, what: What, answer: Result<Value, Refusal>, expanded: bool) {
+    fn take(
+        &mut self,
+        what: What,
+        answer: Result<Value, Refusal>,
+        expanded: bool,
+        (folder, narrowed): (&str, Option<&str>),
+    ) {
         self.asking = false;
+        self.sections.clear();
+        if let (What::Turn(_), Ok(answer)) = (what, &answer) {
+            let sections = changes::repositories::sections(answer, folder);
+            if sections.iter().any(|one| one.repository.is_some()) {
+                let (preview, files) = repositories::of_sections(&sections, narrowed);
+                self.sections = sections;
+                self.show(preview, files, expanded);
+                return;
+            }
+        }
         let read = answer
             .map_err(|refusal| refusal_words(&refusal))
             .and_then(|answer| {
@@ -1095,20 +1156,22 @@ impl Shown {
                 read.ok_or_else(|| "The server's answer could not be read.".to_owned())
             });
         match read {
-            Ok((preview, mut files)) => {
-                // The files of a turn come with their patches; which are open stays.
-                for file in &mut files {
-                    let before =
-                        { self.files.iter() }.find(|before| before.entry.path == file.entry.path);
-                    file.open |= before.map_or(expanded, |before| before.open);
-                }
-                (self.phase, self.preview, self.files) = (Phase::Ready, preview, files);
-            }
+            Ok((preview, files)) => self.show(preview, files, expanded),
             Err(reason) => {
                 self.phase = Phase::Failed(reason);
                 self.files.clear();
             }
         }
+    }
+
+    /// The files that are shown from now on. Those of a turn come with their patches; which are
+    /// open stays.
+    fn show(&mut self, preview: Preview, mut files: Vec<File>, expanded: bool) {
+        for file in &mut files {
+            let before = { self.files.iter() }.find(|before| before.entry.path == file.entry.path);
+            file.open |= before.map_or(expanded, |before| before.open);
+        }
+        (self.phase, self.preview, self.files) = (Phase::Ready, preview, files);
     }
 }
 
