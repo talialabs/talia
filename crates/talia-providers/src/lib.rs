@@ -98,6 +98,7 @@ impl ProviderSnapshots for Snapshots {
                 Some(InstanceUsage {
                     snapshot: decode(of.snapshot)?,
                     readings: of.readings.into_iter().filter_map(reading).collect(),
+                    workspace: of.workspace.and_then(decode),
                     awaiting_first_check: of.awaiting_first_check,
                 })
             })

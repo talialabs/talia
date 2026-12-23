@@ -57,6 +57,12 @@ struct Unkept {
 }
 
 impl State {
+    /// A scene's other server, which was never connected.
+    pub(crate) fn hold_screen(&mut self, environment_id: &str, mut main: Box<Main>) {
+        main.aside = true;
+        self.parked.push((environment_id.to_owned(), main));
+    }
+
     /// A server waits to be saved again.
     #[must_use]
     pub fn unsaved(&self) -> bool {
@@ -284,6 +290,8 @@ impl App {
         main.each_pane(|main| main.refold());
         // The window may have been left or come back to while it was put aside.
         main.window_is(!self.away, self.time());
+        // Another running app may have changed what holds on this device.
+        main.take_up_choices();
         // One that waits to try again does so now.
         main.act(Action::RetryNow);
         // One never shown has yet to open what was open the last time.
@@ -716,6 +724,7 @@ impl Main {
                 old.drafts.insert(open, words);
             }
         });
+        let unanswered = old.handoffs_unanswered();
         // A pane that shows something else has its edits beside it.
         for pane in old.panes() {
             old.in_pane(pane, Self::put_queued_edits_aside);
@@ -741,6 +750,7 @@ impl Main {
         self.take_over_updates(old.updates);
         self.rewind.take_over(old.rewind);
         let talk_on_its_way = self.pull_talk.take_over(old.pull_talk);
+        self.pull_edit.take_over(old.pull_edit);
         self.workflows.take_over(old.workflows);
         self.browser_extras.take_over(old.browser_extras);
         self.usage.take_over(old.usage);
@@ -758,6 +768,9 @@ impl Main {
                     "It may have been done. Look at the pull request before sending it again.",
                 ),
             );
+        }
+        for notice in unanswered {
+            self.notify(notice);
         }
         self.trackers_taken_over(&old.trackers);
         self.return_launches();

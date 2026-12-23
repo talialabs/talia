@@ -35,6 +35,7 @@ impl Store {
     /// # Errors
     /// When the file cannot be written.
     pub fn keep_project_scope(&self, environment_id: &str, ids: &[String]) -> io::Result<()> {
+        let _lock = self.hold_choices()?;
         let mut all = self.scopes();
         if ids.is_empty() {
             if all.remove(environment_id).is_none() {
@@ -47,8 +48,7 @@ impl Store {
         if all.is_empty() {
             return std::fs::remove_file(file);
         }
-        self.make_folder()?;
-        std::fs::write(file, talia_json::stringify(&Value::Object(all)))
+        self.put_file(SCOPE, talia_json::stringify(&Value::Object(all)).as_bytes())
     }
 
     fn scopes(&self) -> Map<String, Value> {

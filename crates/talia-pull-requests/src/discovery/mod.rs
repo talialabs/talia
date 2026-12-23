@@ -7,7 +7,9 @@ mod parse;
 mod probe;
 
 pub use claim::Claims;
+pub(crate) use parse::gitlab_hosts;
 
+use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -168,6 +170,69 @@ const BITBUCKET_HINT: &str = "Add a Bitbucket token in Settings → Source contr
 
 const GITLAB_TOKENS: [&str; 3] = ["GITLAB_TOKEN", "GITLAB_ACCESS_TOKEN", "OAUTH_TOKEN"];
 
+/// What one `auth status` run means; a run that did not happen says why.
+async fn asked(
+    runner: &Runner,
+    cli: &Cli,
+    args: &[&str],
+    cwd: &Path,
+    env: &[(&str, &str)],
+    parse: impl Fn(&Ran) -> Auth,
+) -> Auth {
+    let ran = runner.run(cli.executable, args, cwd, env, cli.timeout);
+    match ran.await {
+        Ok(ran) => parse(&ran),
+        Err(failure) => Auth::new("unknown").detail(describe(&failure, AUTH, cli.executable, cwd)),
+    }
+}
+
+/// Who `glab` is signed in as. It reads tokens from the environment for its
+/// default host alone, so they are cleared, and a sign-in that is refused is
+/// asked about again in other forms.
+async fn gitlab_auth(runner: &Runner, cwd: &Path) -> Auth {
+    let cleared = GITLAB_TOKENS.map(|name| (name, ""));
+    let provider = &GITLAB;
+    let ask = |args, env| asked(runner, &provider.cli, args, cwd, env, provider.parse);
+    let first = ask(provider.auth_args, &cleared[..]).await;
+    if first.status != "unauthenticated" {
+        return first;
+    }
+    let retry = ask(&["auth", "status", "--all"], &cleared[..]).await;
+    if retry.status == "authenticated" {
+        return retry;
+    }
+    let with_token = GITLAB_TOKENS
+        .iter()
+        .any(|name| runner.variable(name).is_some_and(|v| !v.trim().is_empty()));
+    if with_token {
+        let host = runner.variable("GITLAB_HOST").map(str::trim);
+        let host = host.filter(|host| !host.is_empty()).unwrap_or("gitlab.com");
+        let host = host.to_lowercase();
+        let host = host.split_once("://").map_or(host.as_str(), |(_, h)| h);
+        let host = host.split('/').next().unwrap_or(host);
+        let retry = ask(&["auth", "status", "--hostname", host], &[]).await;
+        if retry.status == "authenticated" {
+            return retry;
+        }
+    }
+    first
+}
+
+/// The host of the account discovery reports for GitLab, asked as it asks.
+pub(crate) async fn gitlab_account_host(
+    env: &HashMap<String, String>,
+    clock: Arc<dyn Clock>,
+    cwd: &Path,
+) -> Option<String> {
+    let env = env.iter().map(|(name, value)| (name.into(), value.into()));
+    let runner = Runner {
+        env: env.collect(),
+        clock,
+    };
+    let auth = gitlab_auth(&runner, cwd).await;
+    auth.host.filter(|_| auth.status == "authenticated")
+}
+
 impl Discovery {
     /// `environment` is what the tools run with, `cwd` where.
     pub fn new(
@@ -263,16 +328,7 @@ impl Discovery {
         env: &[(&str, &str)],
         parse: impl Fn(&Ran) -> Auth,
     ) -> Auth {
-        match self
-            .runner
-            .run(cli.executable, args, cwd, env, cli.timeout)
-            .await
-        {
-            Ok(ran) => parse(&ran),
-            Err(failure) => {
-                Auth::new("unknown").detail(describe(&failure, AUTH, cli.executable, cwd))
-            }
-        }
+        asked(&self.runner, cli, args, cwd, env, parse).await
     }
 
     async fn probe(
@@ -326,53 +382,8 @@ impl Discovery {
         .await
     }
 
-    /// `glab` reads tokens from the environment for its default host alone, so
-    /// they are cleared, and a sign-in that is refused is asked about again in
-    /// other forms.
     async fn gitlab(&self) -> Item {
-        let cleared = GITLAB_TOKENS.map(|name| (name, ""));
-        let auth = async {
-            let provider = &GITLAB;
-            let first = self
-                .auth(
-                    &provider.cli,
-                    provider.auth_args,
-                    &self.cwd,
-                    &cleared,
-                    provider.parse,
-                )
-                .await;
-            if first.status != "unauthenticated" {
-                return first;
-            }
-            let all = ["auth", "status", "--all"];
-            let retry = self
-                .auth(&provider.cli, &all, &self.cwd, &cleared, provider.parse)
-                .await;
-            if retry.status == "authenticated" {
-                return retry;
-            }
-            let with_token = GITLAB_TOKENS.iter().any(|name| {
-                self.runner
-                    .variable(name)
-                    .is_some_and(|v| !v.trim().is_empty())
-            });
-            if with_token {
-                let host = self.runner.variable("GITLAB_HOST").map(str::trim);
-                let host = host.filter(|host| !host.is_empty()).unwrap_or("gitlab.com");
-                let host = host.to_lowercase();
-                let host = host.split_once("://").map_or(host.as_str(), |(_, h)| h);
-                let host = host.split('/').next().unwrap_or(host);
-                let named = ["auth", "status", "--hostname", host];
-                let retry = self
-                    .auth(&provider.cli, &named, &self.cwd, &[], provider.parse)
-                    .await;
-                if retry.status == "authenticated" {
-                    return retry;
-                }
-            }
-            first
-        };
+        let auth = gitlab_auth(&self.runner, &self.cwd);
         self.probe(GITLAB.kind, GITLAB.label, &GITLAB.cli, &self.cwd, auth)
             .await
     }

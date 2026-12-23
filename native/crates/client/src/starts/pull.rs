@@ -41,6 +41,24 @@ const BITBUCKET: Forge = forge("bitbucket", "Bitbucket", Term::Pull, Some("bitbu
 const AZURE: Forge = forge("azure-devops", "Azure DevOps", Term::Pull, None);
 const CURSOR_GIT_HOST: &str = "origin.cursor.com";
 
+const ALL: [Forge; 8] = [
+    GITHUB, CURSOR, GITLAB, GITCAFE, TANSTACK, FORGEJO, BITBUCKET, AZURE,
+];
+
+/// Whose mark stands before a link to a page of `host`: the forge whose public host it is, or
+/// whose public host it is under (`findByPublicDomain`).
+#[must_use]
+pub fn forge_of_domain(host: &str) -> Option<&'static str> {
+    let host = host.to_lowercase();
+    let under = |public: &str| {
+        host.strip_suffix(public)
+            .is_some_and(|rest| rest.is_empty() || rest.ends_with('.'))
+    };
+    ALL.iter()
+        .find(|one| one.public.is_some_and(under))
+        .map(|one| one.kind)
+}
+
 const fn forge(
     kind: &'static str,
     name: &'static str,
@@ -79,11 +97,7 @@ pub fn presentation(typed: &str, folder: Option<(&str, &str)>) -> (String, Term)
     let Some((kind, name)) = folder else {
         return (GITHUB.name.to_owned(), GITHUB.term);
     };
-    let known = [
-        GITHUB, CURSOR, GITLAB, GITCAFE, TANSTACK, FORGEJO, BITBUCKET, AZURE,
-    ]
-    .into_iter()
-    .find(|one| one.kind == kind);
+    let known = ALL.iter().find(|one| one.kind == kind);
     let (label, term) = known.map_or(("source control", Term::Change), |one| (one.name, one.term));
     let name = if name.is_empty() { label } else { name };
     (name.to_owned(), term)

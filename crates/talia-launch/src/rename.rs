@@ -5,7 +5,9 @@ use std::collections::HashSet;
 
 use serde_json::json;
 use talia_contracts::{
-    OrchestrationV2TurnItemStatus as ItemStatus, OrchestrationV2TurnItemSystemNotice as Notice, lit,
+    OrchestrationV2ThreadLaunchWorkspaceStrategy as WorkspaceStrategy,
+    OrchestrationV2TurnItemStatus as ItemStatus, OrchestrationV2TurnItemSystemNotice as Notice,
+    lit,
 };
 use talia_kernel::{Cause, Write, cause};
 use talia_model::*;
@@ -91,7 +93,7 @@ impl Launcher {
     ) {
         let own = &preparation.thread_id;
         let command_id = format!("{}:branch-rename", preparation.command_id);
-        let update = |thread: &ThreadId, command_id: String| {
+        let update = |thread: &ThreadId, worktree: &str, command_id: String| {
             json!({
                 "type": "thread.metadata.update",
                 "commandId": command_id,
@@ -101,15 +103,21 @@ impl Launcher {
                 "expectedWorktreePath": worktree,
             })
         };
-        let mut command = update(own, command_id.clone());
+        let mut command = update(own, worktree, command_id.clone());
         command["worktreePath"] = json!(worktree);
         if let Err(error) = self.dispatch(command).await {
             tracing::warn!(thread_id = %own, %error, "Parent thread worktree branch update failed");
         }
+        let mut shared = vec![worktree.to_owned()];
+        if matches!(preparation.strategy, WorkspaceStrategy::ExistingWorktree(_))
+            && let Some(worktrees) = self.services().worktrees.get()
+        {
+            shared.extend(worktrees.checkouts_renamed_with(worktree).await);
+        }
         // A thread may be made from one of these while they are told.
         let mut told = HashSet::from([own.clone()]);
         loop {
-            let sharing = match self.threads_on(worktree, branch, &told).await {
+            let sharing = match self.threads_on(&shared, branch, &told).await {
                 Ok(sharing) => sharing,
                 Err(error) => {
                     tracing::warn!(%error, "could not read which threads share a worktree");
@@ -119,8 +127,8 @@ impl Launcher {
             if sharing.is_empty() {
                 return;
             }
-            for thread in sharing {
-                let command = update(&thread, format!("{command_id}:{thread}"));
+            for (thread, path) in sharing {
+                let command = update(&thread, &path, format!("{command_id}:{thread}"));
                 if let Err(error) = self.dispatch(command).await {
                     tracing::warn!(thread_id = %thread, %error, "Shared thread worktree branch update failed");
                 }
@@ -129,24 +137,28 @@ impl Launcher {
         }
     }
 
-    /// The threads in the worktree that still show the old branch.
+    /// The threads in these worktrees that still show the old branch, each
+    /// with its own.
     async fn threads_on(
         &self,
-        worktree: &str,
+        worktrees: &[String],
         branch: &str,
         told: &HashSet<ThreadId>,
-    ) -> Result<Vec<ThreadId>, Underlying> {
+    ) -> Result<Vec<(ThreadId, String)>, Underlying> {
         let reads = self.services().reads.get();
         let failed = |error| Underlying::Port(cause(error));
         let users = reads.folder_users().await.map_err(failed)?;
         let mut sharing = Vec::new();
         for user in users {
-            if user.worktree_path.as_deref() != Some(worktree) || told.contains(&user.thread_id) {
+            let Some(path) = user.worktree_path else {
+                continue;
+            };
+            if !worktrees.contains(&path) || told.contains(&user.thread_id) {
                 continue;
             }
             let thread = reads.find_thread(&user.thread_id).await.map_err(failed)?;
             if thread.is_some_and(|it| it.branch.as_deref() == Some(branch)) {
-                sharing.push(user.thread_id);
+                sharing.push((user.thread_id, path));
             }
         }
         Ok(sharing)

@@ -1090,6 +1090,22 @@ fn said(answer: &Value) -> Value {
     json!({ "isError": answer["result"]["isError"], "text": text })
 }
 
+/// An agent's Stop goes no further than its own modes: a helper its user raised
+/// above them, and what that one delegated, goes on, and the caller is told.
+#[tokio::test]
+async fn a_stop_leaves_helpers_above_the_caller_and_names_them() {
+    let replayed = replay("wire/stop-rights.json", json!({})).await;
+    let written = replayed.stack.store.read(|conn| {
+        let sql = "SELECT DISTINCT stream_id FROM orchestration_events \
+             WHERE command_id LIKE 'command:mcp:%' ORDER BY 1";
+        let mut statement = conn.prepare(sql)?;
+        let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
+        Ok::<_, talia_store::Error>(rows.collect::<Result<Vec<_>, _>>()?)
+    });
+    // Nothing was written to a thread above the caller's modes, nor below one.
+    assert_eq!(written.await.unwrap(), ["t-crew", "t-crew-fine"]);
+}
+
 #[tokio::test]
 async fn force_stop_answers_as_upstreams_does() {
     replay("wire/force-stop.json", json!({})).await;

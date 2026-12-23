@@ -112,7 +112,7 @@ impl Shared {
             run: input.run_id.clone(),
             message: input.message.message_id.clone(),
         };
-        let retry = {
+        let (retry, directory) = {
             let mut state = self.lock();
             let thread = state.threads.get_mut(&native).ok_or_else(inactive)?;
             let turn = thread.turn.as_mut();
@@ -122,7 +122,8 @@ impl Shared {
                 return Ok(());
             }
             turn.steers.insert(id.clone(), steer.clone());
-            thread.stranded.shift_remove(&id)
+            let retry = thread.stranded.shift_remove(&id);
+            (retry, thread.directory.clone())
         };
         let mut submission = Submission {
             shared: self,
@@ -133,6 +134,7 @@ impl Shared {
             over: false,
         };
         let (text, files) = self.prompt(&input.message).await;
+        let skills = self.skills_mentioned(&directory, &input.message.text).await;
         // The turn may have gone, and an earlier attempt may have arrived,
         // while the files were read.
         let settled = self.update(|state, out| {
@@ -163,6 +165,9 @@ impl Shared {
         let mut body = json!({ "id": id, "text": text, "delivery": "steer" });
         if !files.is_empty() {
             body["files"] = Value::Array(files);
+        }
+        if !skills.is_empty() {
+            body["skills"] = Value::Array(skills);
         }
         let path = format!("/api/session/{}/prompt", encoded(&native));
         // Given up from here on, it may have arrived.

@@ -16,7 +16,7 @@ use talia_native_client::updates::{
     self as update, Accepted, Method, Offer, Pill, Ran, Ready, Stage, Told, Way,
 };
 use talia_native_client::usage;
-use talia_native_client::{Action, Call, Follow, News, Refusal, attached::Source};
+use talia_native_client::{Action, Call, Follow, News, Refusal};
 
 use super::settings::Page;
 use super::{App, Main, Notice};
@@ -270,21 +270,14 @@ impl Main {
 
     fn read_session(&mut self) {
         self.updates.reading = true;
-        self.get_file(
-            Source::Own(usage::SESSION.to_owned()),
-            |_| None,
-            |main, file| {
-                main.updates.reading = false;
-                let session: Option<Value> = file
-                    .ok()
-                    .and_then(|file| serde_json::from_slice(&file.bytes).ok());
-                main.updates.unread = session.is_none();
-                main.updates.session = session.map(|one| Session {
-                    maintain: update::may_maintain(&one),
-                    providers: usage::may_answer(&one),
-                });
-            },
-        );
+        self.with_session(|main, session| {
+            main.updates.reading = false;
+            main.updates.unread = session.is_none();
+            main.updates.session = session.map(|one| Session {
+                maintain: update::may_maintain(&one),
+                providers: usage::may_answer(&one),
+            });
+        });
     }
 
     // ---- The server ----

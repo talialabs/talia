@@ -669,6 +669,11 @@ impl Launcher {
         }
         let message = self.user_message(&current.thread, run).await?;
         preparation.asked_by = asking_agent(&current.thread, message.as_ref());
+        // A retry comes without what the launch knew; the message still says
+        // that nobody is there to choose repositories.
+        preparation.scheduled |= message
+            .as_ref()
+            .is_some_and(|it| matches!(it.scheduled_task_id, Some(Some(_))));
         preparation.message = message;
         self.schedule(preparation, sequence);
         Ok(())
