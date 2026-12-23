@@ -36,7 +36,8 @@ thread_local! {
 /// What the control is, without the places of what has no key.
 fn what(element: &ElementInfo) -> String {
     let keys: Vec<&str> = { element.path.split('/') }
-        .filter(|part| !part.starts_with('#'))
+        // `#1` is a place; a key that Rune has to mark as one begins with `#!`.
+        .filter(|part| !part.starts_with('#') || part.starts_with("#!"))
         .collect();
     let keys = keys.join("/");
     match element.key {

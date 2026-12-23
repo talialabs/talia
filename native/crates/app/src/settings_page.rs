@@ -593,7 +593,12 @@ fn providers(look: &Look, main: &Main) -> El {
                     main.enable_provider(&instance, &driver, !enabled);
                 }
             });
-        let line = row().px(10.0).gap(8.0).radius(8.0).items_center();
+        let line = row()
+            .key(format!("provider-line-{}", one.instance))
+            .px(10.0)
+            .gap(8.0)
+            .radius(8.0)
+            .items_center();
         let line = if on { line.fill(look.hover) } else { line };
         line.child(entry).child(switch)
     });
