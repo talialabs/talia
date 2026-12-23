@@ -547,8 +547,11 @@ impl Main {
         self.usage.loading = true;
         self.usage.rates_pending = true;
         let call = Call::read(usage::RATES, json!({}));
-        self.call(call, move |main, _| {
+        self.call(call, move |main, answer| {
             // A price list that cannot be read is no reason not to count.
+            if let Err(refusal) = &answer {
+                main.say_denied("Model prices were not refreshed", refusal);
+            }
             main.usage.rates_round = main.usage.asked + 1;
             main.load_usage(now);
         });

@@ -1199,6 +1199,203 @@ async fn a_request_the_agent_makes_again_is_shown_until_its_output_comes() {
 
 /// What a subagent says and calls in its own session is read in its thread, and
 /// not in the one that started it.
+fn task(update: &str, more: &Value) -> Value {
+    let mut told = json!({"sessionUpdate": update, "toolCallId": "task-1"});
+    for (key, value) in more.as_object().unwrap() {
+        told[key] = value.clone();
+    }
+    told
+}
+
+/// The last status and the last words of the subagent that `events` tell of.
+fn subagent_shown(events: &[AdapterEvent]) -> (Value, Value) {
+    let mut shown = (Value::Null, Value::Null);
+    for event in events {
+        match event {
+            AdapterEvent::SubagentUpdated { subagent, .. } => {
+                shown.0 = serde_json::to_value(subagent).unwrap()["status"].clone();
+            }
+            AdapterEvent::TurnItemUpdated { item, .. } => {
+                let item = serde_json::to_value(item).unwrap();
+                if item["type"] == "assistant_message" {
+                    shown.1 = item["text"].clone();
+                }
+            }
+            _ => {}
+        }
+    }
+    shown
+}
+
+/// A subagent that works on after its turn is told of again in the next one,
+/// and then said to be over by its status alone, as updates may.
+#[tokio::test]
+async fn a_subagent_of_an_earlier_turn_ends_with_a_bare_status() {
+    let agent = Agent::new(usual());
+    let flavor = Plain {
+        subagents_outlive_turns: true,
+        ..Plain::default()
+    };
+    let over = |event: &AdapterEvent| matches!(event, AdapterEvent::TurnTerminal { .. });
+    let (mut session, prompt) = running(&agent, flavor, "full-access").await;
+    let works = json!({"title": "Task", "status": "in_progress",
+        "rawInput": {"subagentSession": "child-1"}});
+    agent.update(0, "native-1", task("tool_call", &works));
+    agent.reply(&prompt, json!({"stopReason": "end_turn"}));
+    let mut events = session.until(over).await;
+    let next = session.next_turn("again");
+    let prompt = session.start(next).await;
+    agent.update(0, "native-1", task("tool_call_update", &works));
+    let ends = json!({"status": "completed"});
+    agent.update(0, "native-1", task("tool_call_update", &ends));
+    agent.reply(&prompt, json!({"stopReason": "end_turn"}));
+    events.extend(session.until(over).await);
+    assert_eq!(subagent_shown(&events).0, "completed");
+}
+
+/// A message that takes the turn's place is no Stop: the subagent works on, and
+/// what it says is read in its thread.
+#[tokio::test]
+async fn a_subagent_works_on_when_a_message_takes_the_place_of_its_turn() {
+    let agent = Agent::new(usual());
+    let flavor = Plain {
+        subagents_outlive_turns: true,
+        ..Plain::default()
+    };
+    let over = |event: &AdapterEvent| matches!(event, AdapterEvent::TurnTerminal { .. });
+    let (mut session, prompt) = running(&agent, flavor, "full-access").await;
+    let input = json!({"subagentSession": "child-1"});
+    let works = json!({"title": "Task", "status": "in_progress", "rawInput": input});
+    agent.update(0, "native-1", task("tool_call", &works));
+    let mut events = session.rest().await;
+    let replaced = session.replace();
+    agent.heard("session/cancel").await;
+    agent.reply(&prompt, json!({"stopReason": "cancelled"}));
+    events.extend(session.until(over).await);
+    replaced.await.unwrap().unwrap();
+    let next = session.next_turn("again");
+    let prompt = session.start(next).await;
+    let content = json!({"type": "text", "text": "Found it."});
+    let said = json!({"sessionUpdate": "agent_message_chunk", "content": content});
+    agent.update(0, "child-1", said);
+    let ends = json!({"status": "completed", "rawInput": input});
+    agent.update(0, "native-1", task("tool_call_update", &ends));
+    agent.reply(&prompt, json!({"stopReason": "end_turn"}));
+    let first = subagent_shown(&events).0;
+    events.extend(session.until(over).await);
+    let shown = subagent_shown(&events);
+    assert_eq!(
+        (first, shown),
+        (json!("running"), (json!("completed"), json!("Found it.")))
+    );
+}
+
+/// A turn in which a subagent of version 1 is at work, and what was shown of it.
+async fn with_a_subagent(agent: &Agent) -> (Session, talia_acp::testing::Heard, Vec<AdapterEvent>) {
+    let flavor = Plain {
+        subagents_outlive_turns: true,
+        ..Plain::default()
+    };
+    let (mut session, prompt) = running(agent, flavor, "full-access").await;
+    let works = json!({"title": "Task", "status": "in_progress",
+        "rawInput": {"subagentSession": "child-1"}});
+    agent.update(0, "native-1", task("tool_call", &works));
+    let events = session.rest().await;
+    (session, prompt, events)
+}
+
+/// The subagent says its answer, and is said to be over.
+fn finishes(agent: &Agent) {
+    let content = json!({"type": "text", "text": "Found it."});
+    let said = json!({"sessionUpdate": "agent_message_chunk", "content": content});
+    agent.update(0, "child-1", said);
+    let ends = json!({"status": "completed", "rawInput": {"subagentSession": "child-1"}});
+    agent.update(0, "native-1", task("tool_call_update", &ends));
+}
+
+fn is_over(event: &AdapterEvent) -> bool {
+    matches!(event, AdapterEvent::TurnTerminal { .. })
+}
+
+/// The next turn, run to its end.
+async fn another_turn(agent: &Agent, session: &mut Session) -> Vec<AdapterEvent> {
+    let next = session.next_turn("again");
+    let prompt = session.start(next).await;
+    agent.reply(&prompt, json!({"stopReason": "end_turn"}));
+    session.until(is_over).await
+}
+
+#[tokio::test]
+async fn stop_ends_a_subagent_of_version_1() {
+    let agent = Agent::new(usual());
+    let (mut session, prompt, mut events) = with_a_subagent(&agent).await;
+    let stopped = session.stop();
+    agent.heard("session/cancel").await;
+    agent.reply(&prompt, json!({"stopReason": "cancelled"}));
+    events.extend(session.until(is_over).await);
+    stopped.await.unwrap().unwrap();
+    assert_eq!(subagent_shown(&events).0, "interrupted");
+}
+
+#[tokio::test]
+async fn a_subagent_of_version_1_fails_with_the_process_that_ran_it() {
+    let agent = Agent::new(usual());
+    let (mut session, _prompt, mut events) = with_a_subagent(&agent).await;
+    agent.die(0);
+    events.extend(session.until(is_over).await);
+    assert_eq!(subagent_shown(&events).0, "failed");
+}
+
+/// The agent answered, so it lives, and so does what it runs.
+#[tokio::test]
+async fn a_subagent_of_version_1_works_on_after_a_prompt_the_agent_refused() {
+    let agent = Agent::new(usual());
+    let (mut session, prompt, mut events) = with_a_subagent(&agent).await;
+    let error = json!({"code": -32603, "message": "Not now."});
+    let id = &prompt.message["id"];
+    agent.send(0, &json!({"jsonrpc": "2.0", "id": id, "error": error}));
+    events.extend(session.until(is_over).await);
+    assert_eq!(subagent_shown(&events).0, "running");
+}
+
+/// What the agent says is over in the answer to its prompt is its failure, not
+/// its subagent's: what that says is read, between the turns too.
+#[tokio::test]
+async fn a_subagent_of_version_1_is_read_after_a_turn_that_ran_out() {
+    let agent = Agent::new(usual());
+    let (mut session, prompt, mut events) = with_a_subagent(&agent).await;
+    agent.reply(&prompt, json!({"stopReason": "max_tokens"}));
+    events.extend(session.until(is_over).await);
+    assert_eq!(subagent_shown(&events).0, "running");
+    finishes(&agent);
+    assert_eq!(
+        subagent_shown(&session.rest().await),
+        (json!("completed"), json!("Found it."))
+    );
+}
+
+/// After a cancel nobody asked for, nothing reads the subagent until the next
+/// turn, which shows how it ended.
+#[tokio::test]
+async fn an_end_that_nobody_reads_is_shown_by_the_next_turn() {
+    let agent = Agent::new(usual());
+    let (mut session, prompt, mut events) = with_a_subagent(&agent).await;
+    agent.reply(&prompt, json!({"stopReason": "cancelled"}));
+    session.rest().await;
+    session.clock.advance(Duration::from_secs(3)).await;
+    events.extend(session.until(is_over).await);
+    finishes(&agent);
+    let between = subagent_shown(&session.rest().await);
+    let next = subagent_shown(&another_turn(&agent, &mut session).await);
+    assert_eq!(
+        (between, next),
+        (
+            (Value::Null, Value::Null),
+            (json!("completed"), Value::Null)
+        )
+    );
+}
+
 /// Its call has returned, it speaks on, and the turn ends before the words
 /// that were held back are written.
 #[tokio::test]

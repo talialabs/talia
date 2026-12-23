@@ -345,6 +345,7 @@ fn choice(look: &Look, main: &Main, thread: &ThreadRow, lit: bool) -> El {
         .key(row_key(&thread.id))
         .role("option")
         .focusable(true)
+        .preserve_focus_on_press(true)
         .checked(lit)
         .aria_disabled(linked)
         .label(thread.title.clone())
@@ -431,6 +432,8 @@ pub fn picker(app: &App, main: &Main, dark: bool) -> Option<El> {
         .border(1.0, look.line)
         .box_shadow(look.raised_shadow)
         .modal(true, |app: &mut App| act(app, Main::stop_picking_thread))
+        // A press on a row leaves the caret in the search field.
+        .preserve_focus_on_press(true)
         .child(
             col()
                 .px(6.0)

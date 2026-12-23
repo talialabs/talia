@@ -3,14 +3,16 @@
 //! the screen, measured in both themes (`native/looks` shows both).
 
 use rune::tok::{Family, TextStyle};
-use rune::{Color, Shadow, hex};
+use rune::{Color, El, Shadow, hex};
 use rune_kit::syntax::SyntaxTheme;
 use rune_kit::{Kit, Markdown, MarkdownStyle, PaletteSeed, TextAreaMetrics};
-use talia_native_client::appearance::Typography;
+use talia_native_client::appearance::{self, Style, Typography};
 use talia_native_client::preferences::Device;
 use talia_native_client::themes::{self, Colors, Mode, color as theme_color};
 
+use crate::app::theme_previews;
 use crate::forge_signs;
+use crate::surface_style::{self, Finishes, Ground};
 
 pub struct Look {
     /// What stands for the projects (`app/favicons.rs`).
@@ -58,6 +60,9 @@ pub struct Look {
     pub(crate) code_theme: SyntaxTheme,
     /// The setting "Render math".
     pub math: bool,
+    /// Another number after every change of the colours, for what is kept of a drawing
+    /// ([`Self::versioned`]).
+    pub(crate) stamp: u64,
     /// Links, and the chips of quotes in the message field.
     pub link: Color,
     /// What one point of the app is drawn as, by the interface's font size.
@@ -74,6 +79,11 @@ pub struct Look {
     pub column: f32,
     /// [`Self::kit`] with the message field's font.
     pub field: Kit,
+    /// [`Self::kit`] as it is before the setting "Style", for the samples of the others.
+    plain: Kit,
+    /// What the styles are made from, and what the one that is worn comes to.
+    ground: Ground,
+    pub(crate) finishes: Option<Finishes>,
 }
 
 pub const BODY: TextStyle = TextStyle::new(14.0, 400.0);
@@ -287,6 +297,16 @@ fn color(text: &str) -> Color {
 }
 
 impl Look {
+    /// `version` of something drawn with this look, as another one after every change of the
+    /// colours. A `memo` and a long list keep what they built while their version stays, so
+    /// without this they would go on showing the old colours.
+    #[must_use]
+    pub(crate) fn versioned(&self, version: u64) -> u64 {
+        // The light and the dark look count apart: the system changes between them on its own.
+        let worn = self.stamp.wrapping_mul(2) + u64::from(self.kit.dark);
+        version.wrapping_add(worn.wrapping_mul(0x9E37_79B9_7F4A_7C15))
+    }
+
     /// The colours of code, for what is not Markdown.
     #[must_use]
     pub fn syntax_theme(&self) -> SyntaxTheme {
@@ -353,8 +373,67 @@ impl Look {
             }
             look.math = device.value("mathRenderingEnabled") == true;
             crate::code_colours::wear(&mut look, syntax);
+            let mode = if dark { Mode::Dark } else { Mode::Light };
+            look.ground.classic = colors.is_some()
+                && themes::chosen(device, mode)
+                    .is_some_and(|theme| theme.id == theme_previews::CLASSIC);
+            look.wear(appearance::style(device));
             look
         })
+    }
+
+    /// Puts the setting "Style" on the buttons, the surfaces, menus and dialogs.
+    fn wear(&mut self, style: Style) {
+        let Some(finishes) = surface_style::finishes(style, self.ground) else {
+            return;
+        };
+        surface_style::dress(&mut self.kit, &finishes);
+        self.raised = finishes.card.middle();
+        self.strip = finishes.tray;
+        self.bubble = finishes.bubble.middle();
+        self.raised_shadow = finishes.popover.edge();
+        self.finishes = Some(finishes);
+    }
+
+    /// The ready-made components as `style` has them, whichever is worn.
+    pub(crate) fn sample(&self, style: Style) -> Kit {
+        let mut kit = self.plain.clone();
+        if let Some(finishes) = surface_style::finishes(style, self.ground) {
+            surface_style::dress(&mut kit, &finishes);
+        }
+        kit
+    }
+
+    /// A card of the settings: `element` on the raised ground.
+    pub(crate) fn card_face(&self, element: El) -> El {
+        match &self.finishes {
+            Some(finishes) => finishes.settings.cover(element),
+            None => element.fill(self.raised),
+        }
+    }
+
+    /// The sidebar's open row.
+    pub(crate) fn open_face(&self, row: El) -> El {
+        match &self.finishes {
+            Some(finishes) => finishes.open.cover(row),
+            None => row.fill(self.card).box_shadow(self.raised_shadow),
+        }
+    }
+
+    /// What a person said.
+    pub(crate) fn bubble_face(&self, element: El) -> El {
+        match &self.finishes {
+            Some(finishes) => finishes.bubble.cover(element),
+            None => element.fill(self.bubble),
+        }
+    }
+
+    /// Where a message is written.
+    pub(crate) fn composer_face(&self, element: El) -> El {
+        match &self.finishes {
+            Some(finishes) => finishes.composer.cover(element),
+            None => element.fill(self.raised).box_shadow(self.raised_shadow),
+        }
     }
 
     /// What every Markdown of the app gets for its `words`: a source-control host's mark before a
@@ -362,6 +441,7 @@ impl Look {
     /// typesets on its own otherwise).
     #[must_use]
     pub fn typeset(&self, mut markdown: Markdown, words: &str) -> Markdown {
+        markdown = crate::broadcast_view::written(markdown);
         if words.contains("://") {
             let (dark, link) = (self.kit.dark, self.link);
             let icons = self.icons.clone();
@@ -483,6 +563,21 @@ impl Look {
             .table_column_rules(Some(of("border", "#eaeaea", "#212121")))
             .table_cell_padding(12.0, 6.5)
             .table_margin(PARAGRAPH, PARAGRAPH);
+        let themed = theme.is_some();
+        let ground = Ground {
+            dark,
+            background: panel,
+            primary: kit.c.bg_contrast,
+            words: text,
+            // The web app's `--ring`, the same in the light and the dark.
+            ring: if themed {
+                kit.c.border_focus
+            } else {
+                color("#8aa4ff")
+            },
+            themed,
+            classic: false,
+        };
         let mut field = kit.clone();
         let mut written = lined(typography.prompt, 13.0, 13.0 * 1.35);
         written.family = named(&typography.prompt_family, Family::Sans);
@@ -498,6 +593,9 @@ impl Look {
             terminal_font,
             column: typography.width.points().unwrap_or(100_000.0),
             field,
+            plain: kit.clone(),
+            ground,
+            finishes: None,
             kit,
             terminal_back: of("terminalBackground", "#f5f5f5", "#151515"),
             terminal_text: match theme {
@@ -539,6 +637,7 @@ impl Look {
             added: c("#006a0f", "#5ed56b"),
             removed: c("#ab0000", "#ff786c"),
             math: false,
+            stamp: 0,
             markdown,
             link,
         }

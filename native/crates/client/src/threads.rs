@@ -14,6 +14,7 @@ use serde_json::{Map, Value, json};
 use crate::places::files::{self, File};
 use crate::send::{Picture, upload};
 use crate::shell::{Access, ThreadRow, ThreadState};
+use crate::thread_title;
 use crate::wire::{ModelSelection, Project};
 
 /// The longest title a first message makes (`truncate`).
@@ -383,10 +384,9 @@ pub fn draft_row(id: &str, project: &Project, model: ModelSelection, access: &st
 /// The title until the server has written one (`deriveThreadTitleSeed`).
 #[must_use]
 pub fn title(text: &str, pictures: usize) -> String {
-    let words: Vec<&str> = text.split_whitespace().collect();
-    let text = words.join(" ");
+    let (text, among) = thread_title::words(text);
     if text.is_empty() {
-        return match pictures {
+        return match if among > 0 { among } else { pictures } {
             0 => NEW_THREAD,
             1 => "Attached image",
             _ => "Attached images",

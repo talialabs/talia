@@ -79,6 +79,9 @@ impl App {
         let lines = self.restore_lines(main);
         if let Some(main) = self.main_mut() {
             main.keep_settings();
+            for key in restore::UNNAMED {
+                main.keep_preference(key, Value::Null);
+            }
         }
         for (_, put) in lines {
             match put {
