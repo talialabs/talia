@@ -180,7 +180,7 @@ fn a_failure_that_the_host_said_is_not_asked_again() {
     heard(&mut runtime, INVALIDATE, Value::Null);
     let main = runtime.state.main_mut().expect("main");
     let refusal = Refusal {
-        tag: "PullRequestError".to_owned(),
+        tag: "PullRequestOperationError".to_owned(),
         text: "The host said no.".to_owned(),
     };
     issues_scenes::answer(main, "pullRequests.detail", Err(refusal));

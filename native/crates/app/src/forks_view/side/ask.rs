@@ -105,7 +105,7 @@ pub fn card(look: &Look, main: &Main, thread: &str) -> Option<El> {
             ButtonVariant::Contrast,
         ));
     let error = ask.error.as_ref().map(|error| {
-        row()
+        col()
             .key("side-question-error")
             .role("alert")
             .child(text(error.as_str()).font(TINY).color(look.failed).wrap())

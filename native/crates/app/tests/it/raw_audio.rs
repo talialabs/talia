@@ -634,7 +634,11 @@ fn a_stashed_recording_that_the_server_has_is_not_sent_again() {
     let (mut runtime, _) = ready();
     let asked = stashed_and_taken_up(&mut runtime);
     assert!(!main_of(&runtime).files_ready());
-    answered(&mut runtime, asked, Ok(json!({"relativeUrl": "/a"})));
+    answered(
+        &mut runtime,
+        asked,
+        Ok(json!({"relativeUrl": "/api/assets/t.s/voice.wav"})),
+    );
     assert!(main_of(&runtime).files_ready());
     assert_eq!(calls(&runtime, "attachments.createUploadUrl").len(), 1);
     assert_eq!(uploads(&runtime).len(), 1);

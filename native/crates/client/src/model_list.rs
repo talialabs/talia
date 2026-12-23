@@ -245,7 +245,7 @@ fn entry(config: &Value, provider: &Value) -> Entry {
         ready,
         enabled: provider["enabled"] == json!(true),
         accent: accent(&text(provider, "accentColor")),
-        initials: None,
+        initials: crate::catalog::told_apart(config, provider).then(|| initials(&name)),
         backends: list(provider, "subProviders")
             .iter()
             .map(|one| {
@@ -281,18 +281,6 @@ impl ModelList {
             let driver = drivers.iter().position(|driver| *driver == one.driver);
             (driver, one.instance != one.driver)
         });
-        let marked: Vec<Option<String>> = entries
-            .iter()
-            .map(|one| {
-                let among = entries
-                    .iter()
-                    .filter(|other| other.enabled && other.driver == one.driver);
-                (one.accent.is_some() || among.count() > 1).then(|| initials(&one.name))
-            })
-            .collect();
-        for (one, initials) in entries.iter_mut().zip(marked) {
-            one.initials = initials;
-        }
         let favourites = list(&config["settings"], "favorites");
         Self {
             providers: entries,

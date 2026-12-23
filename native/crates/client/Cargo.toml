@@ -62,5 +62,6 @@ tokio = { workspace = true, features = ["test-util"] }
 talia-native-client = { path = ".", features = ["testing"] }
 rcgen.workspace = true
 talia-native-testing = { path = "../testing" }
+talia-native-contract = { path = "../contract" }
 talia-contracts-rpc.workspace = true
 tempfile.workspace = true
