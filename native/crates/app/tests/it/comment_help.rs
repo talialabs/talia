@@ -1,0 +1,168 @@
+//! The list after `@` and `#` in the markdown fields of a pull request's page.
+
+use rune::{Key, KeyEvent, Mods, Runtime};
+use serde_json::{Value, json};
+use talia_native::app::App;
+use talia_native::app::comment_help::Field;
+use talia_native::app::pull_edit::Part;
+use talia_native::{comment_help_scenes, issues_scenes, scenes};
+
+use crate::pulls::{asked, press, says};
+use crate::window::main_of;
+use crate::{scene, scene_timed, settle};
+
+const OPTIONS: &str = "pullRequests.filterOptions";
+
+thread_local! {
+    static LATER: std::cell::Cell<i64> = const { std::cell::Cell::new(0) };
+}
+
+fn timed(name: &str) -> Runtime<App> {
+    scene_timed(name, || scenes::NOW + LATER.get())
+}
+
+fn pass(runtime: &mut Runtime<App>, time: i64) {
+    LATER.set(LATER.get() + time);
+    runtime.update(|app, tx| {
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    settle(runtime);
+}
+
+/// Turns the panel until the field is in the window, presses it and types.
+fn typed(runtime: &mut Runtime<App>, key: &str, words: &str) {
+    let found = runtime.find(key).unwrap_or_else(|| panic!("no {key}"));
+    if !(100.0..750.0).contains(&found.1) {
+        runtime.wheel(1100.0, 450.0, 450.0 - found.1);
+        settle(runtime);
+    }
+    runtime.click(key);
+    settle(runtime);
+    for letter in words.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(runtime);
+}
+
+fn key(runtime: &mut Runtime<App>, key: Key) {
+    runtime.key(KeyEvent {
+        key,
+        mods: Mods::default(),
+    });
+    settle(runtime);
+}
+
+fn answered(runtime: &mut Runtime<App>, value: Value) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    issues_scenes::answer(main, OPTIONS, Ok(value));
+    settle(runtime);
+}
+
+fn draft(runtime: &Runtime<App>) -> String {
+    main_of(runtime).pull_draft().text.to_string()
+}
+
+fn open(runtime: &Runtime<App>, login: &str) -> bool {
+    runtime
+        .find(&format!("comment-suggestion:@{login}"))
+        .is_some()
+}
+
+#[test]
+fn an_at_lists_the_users_and_return_puts_one_in_without_sending() {
+    let mut runtime = timed("pull-help");
+    typed(&mut runtime, "pull-draft", "Thanks @");
+    assert_eq!(
+        asked(&runtime, OPTIONS),
+        [json!({"kind": "authors", "projectId": "p1"})]
+    );
+    assert!(says(&runtime, "Searching users..."));
+    answered(&mut runtime, comment_help_scenes::options());
+    assert!(open(&runtime, "mira") && open(&runtime, "oskar"));
+
+    typed(&mut runtime, "pull-draft", "mi");
+    // Narrowed at once; the host is searched when the typing rests.
+    assert!(open(&runtime, "mira") && !open(&runtime, "oskar"));
+    assert_eq!(asked(&runtime, OPTIONS).len(), 1);
+    pass(&mut runtime, 250);
+    assert_eq!(
+        asked(&runtime, OPTIONS).last(),
+        Some(&json!({"kind": "authors", "projectId": "p1", "query": "mi"}))
+    );
+
+    key(&mut runtime, Key::Down);
+    key(&mut runtime, Key::Enter);
+    assert_eq!(draft(&runtime), "Thanks @milo ");
+    assert!(!open(&runtime, "mira"));
+    assert!(asked(&runtime, "pullRequests.comment").is_empty());
+    // The keyboard stays in the field.
+    typed(&mut runtime, "pull-draft", "@o");
+    assert!(open(&runtime, "oskar"));
+    press(&mut runtime, "comment-suggestion:@oskar");
+    assert_eq!(draft(&runtime), "Thanks @milo @oskar ");
+}
+
+#[test]
+fn escape_closes_the_list_and_leaves_the_comment_on_the_line() {
+    let mut runtime = scene("pull-help-lines");
+    typed(&mut runtime, "pull-line-comment", "see #");
+    answered(&mut runtime, comment_help_scenes::options());
+    assert!(says(&runtime, "A log for the keeper"));
+    key(&mut runtime, Key::Escape);
+    assert!(!says(&runtime, "A log for the keeper"));
+    let words = |runtime: &Runtime<App>| {
+        main_of(runtime)
+            .pull_writing()
+            .map(|one| one.text.text.to_string())
+    };
+    assert_eq!(words(&runtime).as_deref(), Some("see #"));
+    // The next letter opens it again, and Tab chooses.
+    typed(&mut runtime, "pull-line-comment", "4");
+    assert!(says(&runtime, "Write the state on every change"));
+    key(&mut runtime, Key::Tab);
+    assert_eq!(words(&runtime).as_deref(), Some("see #41 "));
+    // With no list, Escape is the field's again.
+    key(&mut runtime, Key::Escape);
+    assert_eq!(words(&runtime), None);
+}
+
+#[test]
+fn the_description_a_reply_and_a_rewritten_comment_complete_too() {
+    for field in [Field::Body, Field::Reply, Field::Rewrite] {
+        let mut runtime = scene("pull-help");
+        let main = runtime.state.main_mut().expect("the main screen");
+        let at = match field {
+            Field::Body => {
+                main.edit_pull(Part::Body);
+                "pull-body-field"
+            }
+            Field::Reply => {
+                main.toggle_pull_reply("t1");
+                "pull-reply"
+            }
+            _ => {
+                main.rewrite_pull_comment("c1", "Seen again tonight.");
+                "pull-comment-edit"
+            }
+        };
+        settle(&mut runtime);
+        typed(&mut runtime, at, " #1");
+        answered(&mut runtime, comment_help_scenes::options());
+        assert!(
+            runtime.find("comment-suggestion:#12").is_some(),
+            "{field:?}"
+        );
+        key(&mut runtime, Key::Enter);
+        let main = main_of(&runtime);
+        let text = main.help_edit(field).expect("the field").text.to_string();
+        assert!(text.contains("#12 "), "{field:?}: {text}");
+    }
+}
+
+#[test]
+fn a_host_that_completes_nothing_opens_no_list() {
+    let mut runtime = scene("pull-talk");
+    typed(&mut runtime, "pull-draft", "@mi #1");
+    assert!(asked(&runtime, OPTIONS).is_empty());
+    assert!(!says(&runtime, "Searching users..."));
+}

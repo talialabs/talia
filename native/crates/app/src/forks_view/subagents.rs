@@ -441,12 +441,16 @@ fn line(app: &App, main: &Main, look: &Look, one: &Line, depth: usize, open: Opt
         .gap(2.0)
         .py(6.0)
         .children([Some(first), second].into_iter().flatten());
-    // Only a machine this app is paired with can be gone to.
-    let over_there = one.remote.as_ref().filter(|_| there.is_some()).cloned();
+    // A thread on a linked machine is gone to, or read through this server.
+    let over_there = one.remote.clone();
     let words = match (card, over_there.as_ref()) {
         (Some((told, state, preview)), _) => subagent::hover(words, &told, state, spent, preview),
         (None, Some(remote)) => {
-            let hint = format!("Open on {}", remote.label);
+            let how = match there.is_some() {
+                true => "Open on",
+                false => "Read the thread on",
+            };
+            let hint = format!("{how} {}", remote.label);
             words.help(one.title.clone()).help_row(hint)
         }
         (None, None) => words.help(one.title.clone()).help_row(said),
@@ -457,9 +461,14 @@ fn line(app: &App, main: &Main, look: &Look, one: &Line, depth: usize, open: Opt
                 main.open_related(&thread);
             }
         }),
-        (None, Some(remote)) => words
-            .focusable(true)
-            .on_press(move |app: &mut App, tx: &mut Tx| subagent::open_on(app, tx, &remote)),
+        (None, Some(remote)) => {
+            let title = one.title.clone();
+            words
+                .focusable(true)
+                .on_press(move |app: &mut App, tx: &mut Tx| {
+                    subagent::open_on(app, tx, &remote, &title);
+                })
+        }
         (None, None) => words.aria_disabled(true),
     };
     // One stop of a workflow is under way at a time.

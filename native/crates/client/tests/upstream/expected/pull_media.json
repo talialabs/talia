@@ -1,0 +1,188 @@
+{
+ "media": [
+  {
+   "address": "https://github.com/user-attachments/assets/1a2b-3c_d",
+   "fetch": "https://github.com/user-attachments/assets/1a2b-3c_d"
+  },
+  {
+   "address": "https://www.github.com/user-attachments/assets/1a2b",
+   "fetch": "https://github.com/user-attachments/assets/1a2b"
+  },
+  {
+   "address": "https://github.com/user-attachments/assets/1a2b?x=1",
+   "fetch": "https://github.com/user-attachments/assets/1a2b"
+  },
+  {
+   "address": "https://github.com/user-attachments/assets/a.png",
+   "fetch": null
+  },
+  {
+   "address": "https://github.com/user-attachments/files/1/a.png",
+   "fetch": null
+  },
+  {
+   "address": "https://github.com/o/r/assets/12/ab-c",
+   "fetch": "https://github.com/o/r/assets/12/ab-c"
+  },
+  {
+   "address": "https://github.com/o/r/assets/x/ab-c",
+   "fetch": null
+  },
+  {
+   "address": "https://github.com/o/r/blob/main/a b.png",
+   "fetch": "https://raw.githubusercontent.com/o/r/main/a%20b.png"
+  },
+  {
+   "address": "https://github.com/o/r/raw/0123456789abcdef0123456789abcdef01234567/dir/a.png?raw=true",
+   "fetch": "https://raw.githubusercontent.com/o/r/0123456789abcdef0123456789abcdef01234567/dir/a.png"
+  },
+  {
+   "address": "https://github.com/o/r/raw/main/dir/",
+   "fetch": null
+  },
+  {
+   "address": "https://github.com/o/r/pull/3",
+   "fetch": null
+  },
+  {
+   "address": "https://raw.githubusercontent.com/o/r/main/a.png",
+   "fetch": "https://raw.githubusercontent.com/o/r/main/a.png"
+  },
+  {
+   "address": "https://RAW.githubusercontent.com/o/r/main/a.png?token=1",
+   "fetch": "https://raw.githubusercontent.com/o/r/main/a.png?token=1"
+  },
+  {
+   "address": "https://media.githubusercontent.com/media/o/r/main/a.png",
+   "fetch": "https://media.githubusercontent.com/media/o/r/main/a.png"
+  },
+  {
+   "address": "https://private-user-images.githubusercontent.com/1/a.png?jwt=x",
+   "fetch": null
+  },
+  {
+   "address": "http://github.com/user-attachments/assets/1a2b",
+   "fetch": null
+  },
+  {
+   "address": "https://example.com/a.png",
+   "fetch": null
+  },
+  {
+   "address": "https://gitlab.com/group/sub/project/uploads/0123456789abcdef0123456789ABCDEF/shot.png",
+   "fetch": "https://gitlab.com/group/sub/project/uploads/0123456789abcdef0123456789ABCDEF/shot.png"
+  },
+  {
+   "address": "https://gitlab.example.com:8443/-/project/42/uploads/0123456789abcdef0123456789ABCDEF/shot%20one.png",
+   "fetch": "https://gitlab.example.com:8443/-/project/42/uploads/0123456789abcdef0123456789ABCDEF/shot%20one.png"
+  },
+  {
+   "address": "https://gitlab.com/group/-/uploads/0123456789abcdef0123456789ABCDEF/shot.png",
+   "fetch": null
+  },
+  {
+   "address": "https://user@gitlab.com/g/p/uploads/0123456789abcdef0123456789ABCDEF/shot.png",
+   "fetch": null
+  },
+  {
+   "address": "https://gitlab.com/g/p/uploads/short/shot.png",
+   "fetch": null
+  },
+  {
+   "address": "https://gitlab.com/uploads/0123456789abcdef0123456789ABCDEF/shot.png",
+   "fetch": null
+  },
+  {
+   "address": "https://source.tanstack.com/@TanStack/router/assets/pr/shot.png",
+   "fetch": "https://source.tanstack.com/TanStack/router/assets/pr/shot.png"
+  },
+  {
+   "address": "https://source.tanstack.com/%40o/n/assets/a.png?v=3&x=1",
+   "fetch": "https://source.tanstack.com/o/n/assets/a.png?v=3"
+  },
+  {
+   "address": "https://source.tanstack.com/o/n/assets/a.png?v=three",
+   "fetch": "https://source.tanstack.com/o/n/assets/a.png"
+  },
+  {
+   "address": "https://source.tanstack.com:8080/o/n/assets/a.png",
+   "fetch": null
+  },
+  {
+   "address": "https://source.tanstack.com/o/n/assets/",
+   "fetch": null
+  },
+  {
+   "address": "https://source.tanstack.com/o/n/files/a.png",
+   "fetch": null
+  }
+ ],
+ "raw": [
+  {
+   "page": "https://github.com/o/r/pull/3",
+   "sha": "0123456789abcdef0123456789abcdef01234567",
+   "path": "dir/a shot#1.png",
+   "url": "https://github.com/o/r/raw/0123456789abcdef0123456789abcdef01234567/dir/a%20shot%231.png"
+  },
+  {
+   "page": "https://github.com/o/r/pull/3",
+   "sha": "0123456789abcdef0123456789abcdef01234567",
+   "path": "ü/(x)!'.png",
+   "url": "https://github.com/o/r/raw/0123456789abcdef0123456789abcdef01234567/%C3%BC/(x)!'.png"
+  },
+  {
+   "page": "https://github.com/o/r/pull/3",
+   "sha": "abc1234",
+   "path": "a.png",
+   "url": null
+  },
+  {
+   "page": "https://ghe.example.com/o/r/pull/3",
+   "sha": "0123456789abcdef0123456789abcdef01234567",
+   "path": "a.png",
+   "url": null
+  }
+ ],
+ "previewed": [
+  {
+   "path": "a.png",
+   "yes": true
+  },
+  {
+   "path": "A.PNG",
+   "yes": true
+  },
+  {
+   "path": "dir/b.jfif",
+   "yes": true
+  },
+  {
+   "path": "c.svg",
+   "yes": true
+  },
+  {
+   "path": "d.heic",
+   "yes": true
+  },
+  {
+   "path": "e.txt",
+   "yes": false
+  },
+  {
+   "path": "png",
+   "yes": false
+  },
+  {
+   "path": "f.png.bak",
+   "yes": false
+  },
+  {
+   "path": "g.webm",
+   "yes": false
+  },
+  {
+   "path": "h.TIFF",
+   "yes": true
+  }
+ ]
+}

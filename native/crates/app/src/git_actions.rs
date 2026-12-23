@@ -668,6 +668,14 @@ fn commit_dialog(look: &Look, main: &Main, layers: &mut Vec<El>) {
         .placeholder("Leave empty to auto-generate")
         .width(None)
         .auto_grow(3, 8)
+        // The field has Return before the dialog and its button do: a new line, and the commit with
+        // Cmd or Ctrl.
+        .return_inserts_newline(true)
+        .on_submit(|app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.submit_commit();
+            }
+        })
         .on_edit(|app: &mut App| match &mut app.screen {
             Screen::Main(main) => match &mut main.commits.dialog {
                 Some(dialog) => &mut dialog.message,
