@@ -243,13 +243,20 @@ task).
   status itself is `alerts::list_status`, which the notifications use too: keep
   one. The word is not stored in the row, because it depends on the connection
   and on what a subagent asks (`glance::shown` at drawing time).
-  Missing: "Monitoring" (the web app has no such word in the row), pull
-  request, linked issue, terminal, worktree and machine marks, drafts.
-  Where the web app draws them, at 6deba9acf3 under `apps/web/src/components/`:
-  `ThreadStatusIndicators.tsx:451`, `sidebar/SidebarThreadRow.tsx`,
-  `sidebar/SidebarDraftBlock.tsx:209`. Pull request states also come from
-  `pullRequests.summary` and `subscribeLinkedThreadRefreshes`, terminals from
-  the terminal metadata stream. Take drafts from where the app keeps them.
+- A row's marks, where the web app's default layout has them: a running
+  terminal, the subagents, the pull request (state colour, number, stack) and
+  the linked issues. Which pull request: `client/src/glance/marks.rs`, the
+  same cases. A press opens the thread with the terminal, the pull request's
+  page or the first issue. `app/src/app/glance.rs` asks what nobody else
+  does: `pullRequests.summary` every minute for a pull request known only from
+  the branch, until it is merged, and `issues.detail` once for a drawn issue
+  (closed shelves' rows are not asked about). The worktree is not on the row
+  by default there either: only in its hover card.
+  Missing: the pull request list of a thread (the web app opens it for a stack,
+  several links and issues), the hover lists and hover card, the machine's own
+  icon (always a cloud here), a configured row layout, `issues.summaries` for
+  GitLab, issue states read again, drafts (`sidebar/SidebarDraftBlock.tsx`
+  under `apps/web/src/components/`, at 6deba9acf3).
 - Side chats, subagents and workflow steps are in no list
   (`Section::Unlisted`), except a workflow's step while it waits for an approval
   or an answer: for the others the parent's row says it. A deletion
@@ -282,18 +289,25 @@ Not built yet (audit rows 53 and 65, none of it started here):
 Settings, "Archive": `app/src/app/archive.rs`, `archive_view.rs`,
 `client/src/archive.rs`, `tests/it/archive.rs`, scenes `archive*`.
 
-- `orchestration.getArchivedShellSnapshot` when the page opens, and again when
-  the list's stream says that a thread left it (`ShellView::removals`). A
-  thread that is back in the list is not shown, without asking again.
+- `orchestration.getArchivedShellSnapshot` when the page opens, again when the
+  list's stream says that a thread left it or sends the list whole
+  (`ShellView::removals`), and when a connection comes back. A thread that is
+  back in the list is not shown, without asking again.
+- "No archived threads" only of an answer: while it is asked and after a failed
+  asking the page says that instead, as the web app does.
 - Search, unarchive, delete, and a right-click menu with the last two. A row
   does not open its thread: the web app shows an archived thread nowhere.
-- A successful unarchive says nothing and has no undo, as in the web app; a
-  refusal is a message ("Failed to unarchive thread").
+- A successful unarchive says nothing and has no undo, as in the web app. A
+  refusal is a message, and a lost answer is said as unknown.
 - Deleting is the sidebar's question and checks (`threads/delete.rs`); there is
-  no second deletion. The worktree question holds for archived threads too:
-  `orchestration.getWorktreeThreadIds` names archived ones, so a folder that
-  another archived thread uses is not offered for removal. The web app decides
-  the same from its live and archived lists and that call.
+  no second deletion. The row is read again at the confirmation. The worktree is
+  asked about only if `orchestration.getWorktreeThreadIds` names the thread and,
+  besides it, only what goes with it. It names archived threads;
+  `getThreadFamily` does not, so the side chats and subagents archived with an
+  archived thread are taken from the archive's own lineage, as the web app does.
+- Missing: the web app draws the rows in chunks. Every row is drawn here; rows
+  drawn as they scroll into view would need the settings page's scroll to be the
+  list's.
 
 ## Starting a thread in other ways
 
@@ -494,6 +508,71 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
 - `client/src/activity.rs` sends what the web app's activity reporter sends, so
   the server fetches the open folder while the window is looked at.
 
+## Tabs and panes
+
+`client/src/tabs.rs` and `tabs/` are the web app's `layoutModel.ts`: columns of
+panes of tabs, sizes, ghosts (a tab that is only looked at), launchers. Its
+answers are recorded by `tests/upstream/tabs.mjs`. `tabs/kept.rs` keeps the
+layout and the last 20 closed tabs in `tabs.json`, by server. `app/src/app/tabs.rs`
+is the state, `tabs_view.rs` the strip, the new tab and the menu.
+
+- The open thread and the tab with the keyboard always go
+  together: whoever opens a thread ends in `Main::switch`, which gives it a tab
+  (`show_tab_of`); whoever changes the tabs goes through `rearrange`, after which
+  the thread follows. Do not set `selected` anywhere else. `put_away` is the one
+  place where a thread is left, `leave_thread` leaves it for none.
+- Settling, snoozing, archiving and deleting close the thread's tab
+  (`close_thread_tab`), as the web's `closeLayoutThread`.
+- A thread that is gone from the list loses its tab, also one that went along with a
+  deleted one or was deleted elsewhere. A new thread in its project takes the place
+  of the last tab; the web app shows an empty new tab there.
+- A side chat is never a tab: it opens its thread, with itself in the panel.
+- `mod+w` closes the shown tab of the panel first, then the thread's tab. The web
+  closes whichever has the keyboard; that comes with surfaces as tabs.
+- The client follows several threads: `Action::OnScreen(threads)` (sent only while
+  there is more than one pane), answered in `View::beside` by id; `DetailsOf` and
+  `LoadOlderOf` name the thread.
+- Not built: any way for a person to make a second pane, dragging, "Split right" and the other entries of
+  the menu that need a second pane, several selected tabs, surfaces (diff, terminal, file, browser) and pages as
+  tabs, the launcher's rows for them, "No project" in the launcher, the parent's
+  back link.
+
+Panes (`app/src/app/pane.rs`, `app/src/pane_view.rs`). `Main` holds the panes of the
+shown workspace and derefs to the one that is worked for, so `main.draft` is that
+pane's. `Pane` has what there is once for each thread on the screen; everything else
+is `Main`'s, also what is kept by thread (`field`, `places`, `right`, `terminal`,
+`drafts`), because no thread is ever in two panes.
+
+- Which panes there are follows from the layout (`sync_panes`); nothing else makes or
+  closes one. `Main::open_beside` makes a second one.
+- Another pane is worked for only within `in_pane`, `with_pane` (to look) and
+  `App::enter_pane`, all of which go back. What is for every pane goes through
+  `each_pane`. Whoever changes something for a thread asks `pane_of(thread)` first.
+- An answer runs in the pane that asked (`answer_in`). If that shows another thread by
+  now, what is said goes over the window with the thread's name (`say_in`); if it is
+  gone, the answer runs with an empty pane that is thrown away, and words that come back
+  go to the thread's draft. So an answer may write `main.notice` as before.
+- A stream is heard in its pane while that is there, else in the one with the keyboard:
+  most streams are the server's and outlive the pane. The status of the folder, the
+  setup, the shown page and the shown device are a pane's and end with it.
+- `pane_view::own` walks over what a pane has drawn and gives every handler the pane's
+  id, so a press acts there wherever the keyboard is, the screen reader's too. It does
+  not reach three things, which say their pane themselves: a field's `on_edit`
+  (`App::text_in`), rows built later (`virtual_rows`, `memo`: call `own` in the row
+  function, as `thread.rs`) and callbacks of `Tx` such as `open_files`
+  (`enter_pane`/`leave_pane`). A new kind of handler of Rune needs a line in it.
+- `Main::view` stays the server's. A pane reads its thread with `thread()`,
+  `own_changes()` and `own_detail()`, never `view.thread`.
+- Rows are keyed by `revision`, which counts from another number in each pane and server.
+- Menus, dialogs, pages, the panel and the details are drawn for the pane with the
+  keyboard only. A question that waits for a second press ends when the keyboard leaves
+  (`lose_keyboard`). In a second pane's panel the virtual rows of `diff_tree`,
+  `file_view` and `browse_view` and the menu of `diff_panel` will need their pane.
+- The keys `timeline` and `message`, which `tx.scroll_*` and `tx.focus` name, are the
+  same in every pane still.
+- An edit of a queued message that is not saved is lost when its pane closes; the
+  message itself stays in the queue.
+
 ## A thread's linked pull requests
 
 - `client/src/thread_pulls*`: the links as the shell says them, the web app's
@@ -509,6 +588,33 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   conflicts, publishing a repository, linked issues in this tab, the dialog's
   preview of the pull request's title and author, live state (the rows show what
   the server last synced), and the sort is not remembered after a restart.
+## Messages
+
+`Main::notify` (`app/notices.rs`) puts a message over everything, settings
+dialog included; `notices_view.rs` draws it. An error that is about a thread
+(a send, a fork, a compaction) stays in the thread's own strip, as in the web
+app. `notices/spoken.rs` tells a screen reader of turns that change and names
+the window after the project and the thread. Missing: the settings for what is
+read out, and a key that reaches the messages (`focus_notices` is there for it).
+
+- A spinner that turns for ever keeps a headless window from coming to rest, so
+  the loading message's icon stands still.
+
+## The window
+
+`app/window_frame.rs` keeps the window's place and the zoom in `window.json`
+(rules in `client/src/window_frame.rs`) and holds ⌘Q. Spell check is on in the
+fields one writes prose in; the menus of text and links are Rune's own, and a
+picture of a message has "Copy Image". Missing: the choice of how ⌘Q asks (it
+is always "hold", the web's default), the Help menu (all the web has in it is
+the update check), "Copy Image" on a picture that waits in the message field.
+
+- The app quits when ⌘Q is let go after the hold; the web app hides its window
+  at once and quits on the release.
+- A picture is made ready for the clipboard when the pointer or the keys come to
+  it, so that only one is kept twice in memory.
+- A headless runtime keeps no `quitted()` after `tx.quit()`; a test reads
+  `take_shell_request`.
 
 ## Without a server
 
@@ -530,6 +636,8 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   sidebar's connection line.
 - A thread that was opened from the copied list and not touched gives way to
   the first one of the server's list.
+- The tabs of the last time are shown with the copied list as they are. Those of
+  threads that are gone are closed by the server's list only.
 
 ## Files in the panel
 
@@ -541,10 +649,39 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
 - A Markdown file has Preview and Source; the choice is kept on the device.
   Preview leaves front matter out, and links and pictures start from the file's
   own folder (`tests/upstream/file_markdown.mjs`).
-- Missing in Preview: ticking a task (it writes the file, so it comes with
-  editing), `#heading` links, pictures from the web and `data:` addresses,
-  HTML such as `<img>`.
-- Not built yet: editing, CSV and TSV as a table, PDF, HTML as a page.
+- Missing in Preview: ticking a task, `#heading` links, pictures from the web
+  and `data:` addresses, HTML such as `<img>`.
+- A text file of the project is edited where it is shown (`app/file_tools/
+  edit.rs`, `client/src/file_tools/{save,text}.rs`): written 500 ms after the
+  last letter, at once on ⌘S or when the tab is left, as the web app's save
+  sessions (`tests/upstream/file_saves.mjs`). Files that are cut off (over
+  1 MiB), not text, or outside the project are only shown. Line breaks, a
+  missing last one and a byte order mark stay.
+- Unlike the web app, autosave asks when the file changed on disk meanwhile
+  ("Keep mine" / "Take the file's"): the file is read before each write and an
+  agent's change is never overwritten silently. The write also names what was
+  read (`expected`, talia's own field of `projects.writeFile`, server from
+  cbf148f38), so that server refuses a change made between the two, and it is
+  compared and asked. Known gap: an older or upstream server ignores the field,
+  and there a change within that one round trip is not seen.
+- Unsaved text stays in memory through a closed tab, another thread, a lost
+  connection, another server and pairing again (`app/file_tools/edit.rs`,
+  `take_over_files`). A server that is put aside is still written to
+  (`files_tick_all`). A write the server did not answer is sent again after 5 s
+  and said.
+- A quit with something unsaved is put off for up to 4 s while it is written;
+  what is then left is named, with "Stay" and "Quit and lose the changes"
+  (`app/file_tools/quit.rs`, Rune's `on_quit_request`). Unsaved text is not kept
+  on the device: a crash or a forced quit loses it. Removing a server says which
+  of its files are lost.
+- Tab types a tab in a file that has lines indented with one, else four spaces.
+- An open file is read again when its tab is shown, not while it stays open.
+- Not built yet: CSV and TSV as a table (100,000 rows: `virtual_rows`, a pure
+  parser in `client/`), PDF (the decoder's name, licence and size go to the lead
+  before it is added), HTML as a page (the browser surface,
+  `Surface::Browser`), ticking a task.
+- In a headless test a typed letter is in the field only after the next frame
+  (`settle`). `tests/it/file_tools.rs` has the editing on a real server.
 
 ## Opening from outside (row 69, slice 1)
 
@@ -598,6 +735,15 @@ The issues page (`issues_view.rs`, `app/issues.rs`, `client/issues.rs`) and one 
 Surprises: the web app has no "start a thread from an issue". A multi-line field of rune posts on Return unless `return_inserts_newline` is set. A refusal in `main.notice` is only drawn in the message field, so a page has to draw it itself.
 
 Only tried with scripted answers, not against a server with a fake GitHub: reactions, rewriting title or text, assignees.
+
+## Settings: defaults, theme, accounts
+
+- The web app's switch "Start from remote" (Worktrees, "Creation") is under "New threads" on the Threads page until
+  this app has that page: `settings_page::start_from_remote_row`.
+- A Codex the server runs itself is told from the user's own by the way `chatgpt-change-account` in its sign-in
+  state: both have a way `chatgpt`. Its card lists the saved ChatGPT accounts. It cannot be installed from here.
+- The rows carry the web app's setting ids (`preferences_view::marked`); the search finds them once
+  `preferences::BUILT` has `color-scheme`, `default-model`, `fallback-model`, `default-permissions`, `new-threads`.
 
 ## What is missing
 

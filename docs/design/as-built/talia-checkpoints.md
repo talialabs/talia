@@ -47,14 +47,17 @@ records and the row the client shows. Upstream: `v2/CheckpointService.ts`,
   clean one is only noted, one with uncommitted work is captured; at the end only
   those the turn changed get checkpoints. `repository_diffs.rs` gives their patches
   as `repositories` of a turn's diff.
-- `undo.rs`: a rewind with files takes only the thread's own folder back, with its
-  submodules. Every other repository that a discarded turn changed, or can have
-  changed because its snapshot failed, stays as it is and is named in
-  `rollbackUnrestored`: also a submodule without the snapshot, and one that the
-  thread does not reach any more. **Upstream puts them back in a task folder**
-  (`repositoryRewindCheckpoint`). talia does not yet: nobody keeps those folders free
-  meanwhile, and a rewind that fails halfway has to put back all of them. The app's
-  sentence for them ("had no snapshot from before these turns") is upstream's.
+- `undo.rs`: a rewind with files takes the thread's own folder back, with its
+  submodules, and in a task folder every other repository that a discarded turn
+  changed and that has a checkpoint from before (`rewind_checkpoint`; upstream's
+  `repositoryRewindCheckpoint`). All go back or none, see below. The others that a
+  discarded turn changed, or can have changed because its snapshot failed, stay and
+  are named in `rollbackUnrestored`: one without a snapshot from before, one that
+  the thread does not reach any more, and all in a plain project. A repository that
+  no discarded turn changed is not touched. Upstream restores it as well when it has
+  a checkpoint, and somebody's own work in it since is gone (recorded:
+  `undo_to_run_2_in_a_linked_folder`). `leases.rs` of `talia-vcs` keeps all the
+  checkouts free meanwhile, also those made in the folder later.
   Whether a rewind is accepted is as upstream. A project folder that is only linked
   has no checkpoint of its own; there the conversation alone goes back.
   How such a repository was before the discarded turns can be in no snapshot but
@@ -64,12 +67,16 @@ records and the row the client shows. Upstream: `v2/CheckpointService.ts`,
 - An undo that is done leaves the mark `…/pre-rewind-done-<request>`, one per folder,
   until the next one is done. The server can stop before the effect has ended, which
   then runs again after the person has worked in the folder: with the mark the files
-  stay, and when the undo is recorded too, only the refs are cleaned up. The mark is
-  in the repository and outlives the worktree. So an undo that makes the thread's own
-  checkout anew drops it first (`forget_restore`,
-  `MissingWorktree::is_own_made_again`), or the files would not be put back; and
-  before it makes the checkout, because after a kill in between nobody could tell.
-  In a checkout that was there all along the mark counts.
+  stay, and when the undo is recorded too, only the refs are cleaned up. The marks
+  are written after the last folder is back, so one of them stands for all. A server
+  that stopped between two marks writes the others when the effect runs again, and
+  drops the snapshots.
+  The mark is in the repository and outlives the worktree. An undo that makes a
+  checkout anew (`MissingWorktree::is_own_made_again`, `forget_others`) first renames
+  its mark (`-done-`, or `-begun-` if there is none) to `pre-rewind-again-<request>`, or the files would not be put back: then
+  only that folder goes back a second time, and the others keep what was done in them
+  since. It does so before it makes the checkout, because after a kill in between
+  nobody could tell. In a checkout that was there all along the mark counts.
 - The order is upstream's: the worktree is made again, then who else uses it is
   looked up, then which repositories there are (that is read from the folder), then
   the agent goes back, then the files.
@@ -88,9 +95,34 @@ records and the row the client shows. Upstream: `v2/CheckpointService.ts`,
 - `Isolation` (`isolation.rs`): files go back only in a worktree where no other
   thread works. Side chats that only answered and tasks that ended do not count.
 
-What an undo cannot lose, stricter than upstream (`restore.rs`, `rollback.rs`,
+What an undo cannot lose, stricter than upstream (`restore.rs`, `saved.rs`, `rollback.rs`,
 `talia-git/src/checkpoints/restore.rs`; `tests/it/restore.rs`):
 
+- Several folders (`restore_all`): every one is saved before the first is touched.
+  When one fails, or the undo is cancelled, all are put back, and the message names
+  the repository. One that cannot be put back does not keep the others from it. The
+  locks are taken in the order of the paths, each once. A repository whose checkpoint
+  ref is gone is not among them: it stays and is named, and the others go back
+  (upstream refuses every undo then).
+- `pre-rewind-begun-<request>` names the snapshot of the first attempt, in submodules
+  too, until the undo is done or put back. Who finds it knows that the server was
+  stopped in the middle, once or more often. Every file is then as in that snapshot or
+  as in the checkpoint, or the start of one of them, which git had not finished. If one
+  is neither, somebody changed it since, and the undo that the server repeats is
+  refused with the names from all folders (`ChangedSince`): the next one discards them
+  all. `pre-rewind-ignored-<request>` has what git ignored then: with the old
+  `.gitignore` back git sees such files, and they are nobody's work. A folder without
+  the mark, when another has it, was not looked at yet, so nobody knows what changed
+  there: refused too. The folders then stay half restored and the snapshots stay. The
+  person can confirm the undo once more, which goes on: it saves everything as it is
+  then.
+- Nobody holds back an editor or a terminal during the undo. So each folder is saved
+  a second time (`…-now`) just before git writes in it. If a file is not as in the
+  snapshot, the others are put back and the undo is refused with the names
+  (`ChangedDuring`). A folder is also looked at before it is put back: files that are
+  neither as before nor as in the checkpoint are left (`…-back` is the snapshot with
+  them in it), the snapshot stays, and the message names both. A file that somebody
+  only deleted does not count, as nothing is lost with it.
 - Before each attempt the folder is saved as `pre-rewind`, and put back from
   there when the attempt fails or is cancelled. If a `pre-rewind` is there
   already, an earlier undo could not put it back or the server ended; it stays,
@@ -108,9 +140,10 @@ What an undo cannot lose, stricter than upstream (`restore.rs`, `rollback.rs`,
   server stopped leaves what the person did in between.
 - The person is told which submodule failed, or that the files could not be saved,
   with git's own words (`ExitError::said`, which no log has).
-- When putting back fails too, the undo is not tried again: another try would take
-  the half restored folder for the person's work. The person is told the ref that
-  has it. Not when nothing changed at all, as with a locked index.
+- When putting back fails too, or somebody changed files meanwhile or since, the
+  engine does not try again (`is_final`): another try would take the folder as it is
+  for the state before the undo, and discard that. The person is told the ref that has
+  the files. Not when nothing changed at all, as with a locked index.
 - A submodule that fails makes the undo fail, and all of it is put back. Upstream
   says nothing and deletes the snapshot. `GitDriver::save_files` says which
   submodules it saved, also those that only the checkpoint has (a turn deleted
@@ -172,10 +205,14 @@ with the scripted `claude`.
 
 - A plain worktree's tracked folders are neither captured nor taken back, and
   its submodules go back with it without a word when one fails: as upstream.
-- A server that is killed while an undo changes the files does it again when it starts,
-  with what was done in between; the snapshots of both stay until it succeeds, and
-  then go. If it fails, the message names them.
-- The other repositories of a thread do not go back (`undo.rs`, above).
+- A server that is killed while an undo changes the files does not put them back when
+  it starts: it finishes the undo, or refuses (`ChangedSince`, above).
+- What somebody writes between the second look at a folder and git's write there (one
+  `git restore`) is lost with an undo that succeeds, and is in no snapshot.
+- What somebody changes after a server was killed while it saved the first folder is
+  discarded by the repeated undo: no mark says yet that it began.
+- What somebody writes in a file that git ignored before the undo, and that the undo
+  makes visible, goes with it: no snapshot has it and nothing compares it.
 - The crate makes its own `GitDriver`, so the limit of concurrent git commands
   holds per crate, not for the server.
 
@@ -219,7 +256,6 @@ time, three seconds at most. No capture waits for it.
   session. Upstream does the same.
 - After a rewind that failed and could not be undone, upstream lets the next one
   that fails put the folder back to how it was before the first, also when
-  somebody worked in it since. talia does so only when the folder is as the first
-  one left it (`pre-rewind-left`); else that work stays (`pre-rewind-since`), and
-  so does the older snapshot.
+  somebody worked in it since. talia never does: each attempt has a snapshot of its
+  own.
 - A rollback puts back contents, not what was staged, also when it fails.

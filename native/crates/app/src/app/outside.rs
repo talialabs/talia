@@ -312,7 +312,8 @@ impl Main {
                             path,
                             until: None,
                         });
-                        main.open_waiting_page();
+                        // The next tick opens it, in the pane the person is in then: this answer
+                        // runs in the pane that asked, which may show something else by now.
                     }
                 }
                 Err(refusal) => {

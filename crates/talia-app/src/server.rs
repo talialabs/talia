@@ -187,6 +187,22 @@ pub trait WelcomeTargets: Send + Sync {
     async fn targets(&self) -> Map<String, Value>;
 }
 
+/// Which rescan reads the login shell's `PATH` again. Each keeps what it read
+/// for a while of its own, as upstream's two caches do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Rescan {
+    Providers,
+    SourceControl,
+}
+
+/// `refreshPathFromLoginShell`: what the login shell names now is searched by
+/// every later lookup and by what is started afterwards. The server provides
+/// it.
+#[async_trait]
+pub trait LoginPath: Send + Sync {
+    async fn reread(&self, by: Rescan);
+}
+
 /// The usage limit sources of the settings (`usage/UsageLimitSources.ts`), for
 /// the methods of other features. `talia-limit-sources` provides it.
 #[async_trait]

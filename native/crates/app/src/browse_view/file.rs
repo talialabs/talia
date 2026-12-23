@@ -37,8 +37,16 @@ fn edit(app: &mut App) -> &mut TextEdit {
 }
 
 /// Brings the line of the current match into sight.
-fn show(tx: &mut Tx, line: Option<u32>) {
-    if let Some(line) = line {
+fn show(app: &mut App, tx: &mut Tx, line: Option<u32>) {
+    let Some(line) = line else {
+        return;
+    };
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    if main.show_match_in_editor() {
+        main.scroll_editor(tx);
+    } else {
         tx.scroll_center(line_key(line));
     }
 }
@@ -47,12 +55,12 @@ fn typed(app: &mut App, tx: &mut Tx) {
     let line = app
         .main_mut()
         .and_then(|main| main.file_find_changed(|_| {}));
-    show(tx, line);
+    show(app, tx, line);
 }
 
 fn step(app: &mut App, back: bool, tx: &mut Tx) {
     let line = app.main_mut().and_then(|main| main.step_file_find(back));
-    show(tx, line);
+    show(app, tx, line);
 }
 
 /// Return and ⌘G go to the next match, with Shift to the one before; Escape closes.
@@ -123,7 +131,7 @@ pub(crate) fn find_bar(look: &Look, main: &Main, path: &str) -> Option<El> {
             )
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 let line = app.main_mut().and_then(|main| main.file_find_changed(flip));
-                show(tx, line);
+                show(app, tx, line);
                 tx.focus(FIELD, false);
             });
         if on { one.fill(look.hover) } else { one }
