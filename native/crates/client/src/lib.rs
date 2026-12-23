@@ -50,7 +50,9 @@ mod js;
 pub mod keyboard;
 pub mod limits;
 pub mod machines;
+pub mod model_list;
 pub mod model_names;
+mod model_search;
 pub mod notices;
 pub mod offline;
 pub mod output;
@@ -106,6 +108,7 @@ pub mod window_frame;
 pub mod wire;
 pub mod work;
 pub mod workflows;
+pub mod writing;
 
 pub use client::{
     Action, Beside, Call, Client, Event, Follow, NOT_CONNECTED, NOT_REACHED, News, RunView, Script,

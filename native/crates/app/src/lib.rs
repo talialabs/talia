@@ -88,6 +88,8 @@ pub mod look;
 mod media;
 pub mod mentions;
 pub mod menu;
+mod model_picker_scenes;
+pub mod model_picker_view;
 pub mod new_thread;
 mod notices_scenes;
 mod notices_view;
@@ -170,6 +172,7 @@ mod window_frame_scenes;
 mod window_frame_view;
 pub mod workflows_scenes;
 mod workflows_view;
+mod writing_view;
 
 use app::{App, Main, Screen};
 

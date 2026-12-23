@@ -88,6 +88,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::details_card_scenes::ALL,
     crate::preferences_scenes::ALL,
     crate::providers_scenes::ALL,
+    crate::model_picker_scenes::ALL,
     crate::project_setup_scenes::ALL,
     crate::forges_scenes::ALL,
     crate::access_scenes::ALL,
@@ -1696,22 +1697,26 @@ fn two_accounts(app: &mut App) {
     let Some(main) = app.main_mut() else {
         return;
     };
-    let mut other = main.view.catalog.providers.first().cloned();
-    if let Some(other) = &mut other {
-        "codex".clone_into(&mut other.instance);
-        "Codex".clone_into(&mut other.name);
-        for (model, name) in other.models.iter_mut().zip(["GPT-6", "GPT-6 Mini"]) {
-            name.clone_into(&mut model.name);
-        }
+    let mut config = providers();
+    let mut other = config["providers"][0].clone();
+    other["instanceId"] = "codex".into();
+    other["driver"] = "codex".into();
+    other["displayName"] = "Codex".into();
+    for (at, name) in ["GPT-6", "GPT-6 Mini"].into_iter().enumerate() {
+        other["models"][at]["name"] = name.into();
     }
-    let providers = main.view.catalog.providers.iter().cloned().chain(other);
-    main.view.catalog = Arc::new(Catalog {
-        providers: providers.collect(),
-    });
+    if let Some(all) = config["providers"].as_array_mut() {
+        all.push(other);
+    }
+    main.view.catalog = Arc::new(Catalog::read(&config));
     main.open_menu(Menu::Model);
 }
 
 fn catalog() -> Catalog {
+    Catalog::read(&providers())
+}
+
+fn providers() -> serde_json::Value {
     let model = |slug: &str, name: &str| {
         serde_json::json!({"slug": slug, "name": name, "capabilities": {"optionDescriptors": [
             {"id": "effort", "label": "Effort", "type": "select", "options": [
@@ -1727,7 +1732,7 @@ fn catalog() -> Catalog {
         serde_json::json!({"name": name, "scope": scope, "shortDescription": description,
             "path": format!("/work/skills/{name}/SKILL.md"), "enabled": true})
     };
-    Catalog::read(&serde_json::json!({"providers": [
+    serde_json::json!({"providers": [
         {"instanceId": "claudeAgent", "driver": "claudeAgent", "displayName": "Claude",
          "enabled": true, "models": models,
          "slashCommands": [
@@ -1737,7 +1742,7 @@ fn catalog() -> Catalog {
          "skills": [
             skill("release-notes", "project", "Write what changed since the last version"),
             skill("tide-tables", "user", "Read the harbour's tide tables")]}
-    ]}))
+    ]})
 }
 
 fn branches() -> Vec<Branch> {

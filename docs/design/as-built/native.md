@@ -25,7 +25,7 @@ What `native/` does with a thread. The layout of the workspace is in
 | A link to a page | no underline, a globe or the GitHub mark after it | `app/src/look.rs` |
 | Model, effort, access, branch | `server.getConfig`, `vcs.listRefs`, `vcs.switchRef` | `client/src/catalog.rs`, `app/src/choose.rs` |
 | `https` servers | the system's certificates, hosted pairing links | `client/src/transport.rs`, `pairing.rs` |
-| Several servers | a list at the foot of the sidebar: switch, "Add environment", remove | `client/src/store.rs` (all that keeps a token: a file for its owner, or the Keychain in an app signed with talia's Developer ID, of which there is none yet), `app/src/environments.rs`, `app/machines.rs`, `app/keeping.rs` |
+| Several servers | a list at the foot of the sidebar: switch, "Add environment", remove | `client/src/store.rs` (all that keeps a token: a file for its owner, or the Keychain in an app signed with talia's Developer ID, of which there is none yet), `app/src/environments.rs`, `app/machines.rs`, `app/keeping.rs`, `app/one_list.rs` |
 
 ## What surprised
 
@@ -38,12 +38,6 @@ What `native/` does with a thread. The layout of the workspace is in
   terminal screen, `crates/talia-thread-stream/src/command_output`, compiled
   into the client by path. A change there is a change of the app.
 
-- The web app connects to every saved environment at once and lists their
-  threads together. This app shows one server at a time; one that was opened
-  stays connected, with what was written there, until the app is closed.
-  Notifications and the Dock number count every connected server (a click
-  switches to it); one not opened since the app started tells nothing, where
-  the web app would.
 - Rune's own drawing of a diagram it cannot draw is the bare source, with no
   head, so the app gives it a renderer of its own. A renderer, as a `diff`
   frame, keeps Rune from caching a text, so only a text with such a block has
@@ -77,12 +71,11 @@ What `native/` does with a thread. The layout of the workspace is in
 Row 57 (every default key) is not finished. Its first slice is the table above. What is left, for whoever goes on:
 
 - Commands in `WAITING` whose function the app already has, each one line in `DONE`: `thread.stop` (`Main::stop`; its `when` keeps
-  it off a terminal and a typed-in field), `modelPicker.toggle`, `composer.effort`, `composer.mode`, `composer.branch`
+  it off a terminal and a typed-in field), `composer.effort`, `composer.mode`, `composer.branch`
   (`Main::open_menu`, `field::Menu`; check in the web app which menu each one opens), `usage.*` (`Main::open_usage`),
   `preview.toggle`/`refresh`/`focusUrl` (`app/browser.rs`, whose `browser_key` still reads ⌘R and ⌘L itself),
   `appearance.cycle`. Not looked at: the other `composer.*`, `thread.copyReference` (`lib/copyThreadReference.ts`),
-  `thread.editQueuedMessage`, `thread.steerQueuedMessage`, `terminal.split*`/`next`/`previous`, `tab.new`/`next`/`previous`,
-  `modelPicker.jump`/`nextProvider`/`previousProvider`.
+  `thread.editQueuedMessage`, `thread.steerQueuedMessage`, `terminal.split*`/`next`/`previous`, `tab.new`/`next`/`previous`.
 - `workspace.focusNext`/`Previous` (F6): the areas, and as the last stop the messages over the window while one is shown
   (`main.focus_notices(tx)`, promised by the builder of the messages; not in the code yet).
 - `filePicker.toggle` and `projectSearch.toggle`: their builder adds them in `keyboard_view.rs`; move them into `DONE`.
@@ -209,6 +202,12 @@ task).
 - Missing: "Open subagent" on the row that tells of an ended one, and coloured
   shell words in the details.
 
+- A subagent's row says its model and effort, and more under the pointer
+  (`client/src/thread/agent_model.rs`, compared with the web app's code,
+  `client/tests/upstream/agent-model.mjs`). Missing there: the speed icon. A
+  provider switched off since has no lists here, so its subagent's model is
+  named from the slug.
+
 ## Threads in the list
 
 `app/src/app/threads.rs` and `threads/`, `client/src/threads/`,
@@ -240,15 +239,22 @@ task).
 - The Active list goes by each thread's key, the user's (`activeOrderKey`) or
   one made of the time it returned, and `shell::order::move_to` says what a move
   writes; both compared with the web app's code (`client/tests/upstream/`
-  `merged.mjs`, `order.mjs`). Missing: dragging it, thread groups (a Labs
-  switch), and the web app's memory of a return the server does not date (a
-  thread that stops working to ask rises to the top there, not here).
+  `merged.mjs`, `order.mjs`). Missing: dragging it and thread groups (a Labs
+  switch).
+- A thread that stops working returns to the list as of when the app saw it,
+  where the server dates nothing (it stops to ask), and one that merely stops is
+  kept on the "Working" shelf for two seconds more (`client/src/shell/returns.rs`,
+  compared with the web app's code: `returns.mjs`). Both are in memory only, as
+  there: after a restart of the app the list goes by the server's dates.
 - A row's word, the time it counts, whether the row steps back and whether it
   is on the "Working" shelf: `client/src/glance.rs`, compared with the web
   app's own code (`client/tests/upstream/glance.mjs`, scenes `states*`). The
   status itself is `alerts::list_status`, which the notifications use too: keep
   one. The word is not stored in the row, because it depends on the connection
   and on what a subagent asks (`glance::shown` at drawing time).
+- A settled thread stays settled while its subagent asks, as in the web app.
+  Its short row says so to a screen reader, and keeps a bright title for a
+  question, not for an approval (the web app's rule).
 - A row's marks, where the web app's default layout has them: a running
   terminal, the subagents, the pull request (state colour, number, stack) and
   the linked issues. Which pull request: `client/src/glance/marks.rs`, the
@@ -467,6 +473,20 @@ ended.
   (`promptSuggestionsEnabled`); Tab, → or the "⇥ Tab" button writes it, Esc puts
   that run's away.
 
+## What is written in the message field
+
+`client/src/writing.rs` has what the web app's editor does, done to plain text, and
+is compared with its code (`tests/upstream/writing.mjs`). The app's side is
+`app/src/app/writing.rs` and `app/src/writing_view.rs`.
+
+- A pasted text of 32 KiB or more, or one that would take the message past 120000
+  characters, is attached as `pasted-text.txt`. Ctrl or ⌘ with Shift and V keeps
+  it in the words. Lines pasted into a list or a quote go on with it, and code
+  takes them as they are.
+- Different: the web app keeps a numbered list pasted into a bullet list (and the
+  other way round) as a list nested in it; here the text is what was pasted. A
+  queued message that is edited takes no file, so a long paste stays text there.
+
 ## Places: the message field's menus, attachments and projects
 
 `client/src/places/` (the rules, checked against upstream's answers from
@@ -553,6 +573,22 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   person at it.
 - `client/src/activity.rs` sends what the web app's activity reporter sends, so
   the server fetches the open folder while the window is looked at.
+
+## One list for all servers
+
+At start every saved server is connected (`App::connect_others`), after the shown
+one, one after another; a vault that refuses one is not asked for the rest. Each
+has a `Main` of its own, kept aside: its list is followed, no thread is opened.
+The sidebar draws the rows of all of them as one list (`client/src/shell/across.rs`,
+held against the web app's own partition and sort). Notifications and the Dock
+number so count every server. A press on a row of a server that is not shown
+shows that server with the thread (`App::open_placed`). With one server nothing
+is different.
+
+Not yet: on a row of a server that is not shown there is no menu, snooze, settle,
+unpin or wake; the search, the project filter, the thread keys and the palette are
+the shown server's (the filter narrows each server's rows by what was chosen
+there); projects of one repository are not joined; "Back" stays on one server.
 
 ## Tabs and panes
 
@@ -781,6 +817,26 @@ runs their logic.
 - Rune's `TextArea` sends on Return unless `return_inserts_newline(true)`.
 - Missing: "Needs attention", remembered Codex approvals, a project's own
   servers, what a managed policy locks, the confirmations after a save.
+
+## The list of models
+
+`client/src/model_list.rs` is the web app's `ModelPickerContent`, its search
+(`model_search.rs`, `rankModelPickerSearch`) and what is said of models that need
+an update (`model_list/update.rs`); `tests/upstream/model_list.mjs` records the
+web app's answers. `app/src/app/model_picker.rs` is the state,
+`model_picker_view.rs` the list, which the message field and a new thread share.
+
+- Favourites are the server's `settings.favorites`, so they outlive a restart and
+  the web app shows the same.
+- The open list, of this and of the other menus of the field, belongs to its pane
+  and closes when the keyboard leaves it.
+- A search field of a menu that is not a dialog is not focused by `autofocus`:
+  whoever opens the list calls `tx.focus_when_shown(SEARCH, false)`.
+- A provider that is not ready has a tab that says why (the web app disables it
+  and says it in a tooltip).
+- Missing: one message to several models at once (the second part of row 44),
+  the "+" of the rail and the entries that set a provider up, models found in a
+  workspace, the numbers beside the rows, telling apart two equal initials.
 
 ## What happened in a thread
 

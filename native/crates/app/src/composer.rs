@@ -42,6 +42,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         .on_edit(move |app: &mut App| app.text_in(pane, |pane| Some(&mut pane.draft)))
         .on_key_preview(key)
         .on_input_selection(typed)
+        .on_input_paste(crate::writing_view::pasted)
         // A quoted answer, and another link to what goes with the words, is a chip in the field.
         .pill_icon(|link| {
             link.starts_with("[Assistant quote](")
@@ -153,6 +154,9 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if let Some(main) = app.main_mut()
         && (main.suggestion_key(event, tx) || crate::ways_view::key(main, event))
     {
+        return true;
+    }
+    if crate::writing_view::key(app, event, tx) {
         return true;
     }
     if event.key == Key::Escape
