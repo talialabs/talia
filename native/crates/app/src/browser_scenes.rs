@@ -119,6 +119,11 @@ pub fn page(app: &mut App, dark: bool) {
     painted(main);
 }
 
+/// The same page on "Desk", which has the keyboard, and on "Tower" beside it.
+pub fn on_two_servers(app: &mut App) {
+    crate::beside_scenes::both(app, |app| page(app, false), |_| {});
+}
+
 /// The watched socket is open, the page is the user's, and a picture of it has come.
 pub fn painted(main: &mut Main) {
     connected(main);

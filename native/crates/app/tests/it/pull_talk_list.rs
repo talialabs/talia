@@ -170,6 +170,35 @@ fn a_followed_link_shows_its_comment_and_one_not_read_is_asked_for() {
 }
 
 #[test]
+fn what_is_closed_after_a_followed_link_stays_closed_through_a_read() {
+    let mut runtime = shown();
+    let mut read = activity();
+    let comments = read["comments"].as_array_mut().expect("comments");
+    let review = comments.iter_mut().find(|one| one["id"] == "v1");
+    review.expect("the review")["url"] = format!("{LINK}77").into();
+    let again = |runtime: &mut Runtime<App>| {
+        runtime.state.main_mut().expect("main").refresh_pull();
+        crate::pulls::heard(runtime, "pullRequests.invalidate", Value::Null);
+        crate::pulls::heard(
+            runtime,
+            "pullRequests.detail",
+            talia_native::pull_review_scenes::talk_detail(),
+        );
+        crate::pulls::heard(runtime, "pullRequests.activity", read.clone());
+    };
+    again(&mut runtime);
+    link(&mut runtime, 77);
+    assert!(main_of(&runtime).pull_unfolded("open:v1"));
+    let main = runtime.state.main_mut().expect("main");
+    main.toggle_pull_unfolded("open:v1");
+    again(&mut runtime);
+    assert!(!main_of(&runtime).pull_unfolded("open:v1"));
+    // Following it once more opens it once more.
+    link(&mut runtime, 77);
+    assert!(main_of(&runtime).pull_unfolded("open:v1"));
+}
+
+#[test]
 fn a_conversation_that_was_not_read_offers_retry() {
     let mut runtime = shown();
     runtime.state.main_mut().expect("main").refresh_pull();
