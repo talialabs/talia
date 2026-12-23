@@ -2846,7 +2846,8 @@ pub enum SignalDelivery {
     Delivered,
     /// Nothing waits for it yet; it is kept.
     Buffered,
-    /// A retry of one that already ended its wait, or an answer to a question that has closed.
+    /// A retry of one that already ended its wait. (A new signal to a question that has closed
+    /// is kept: only a person's answer is bound to one asking.)
     AlreadyDelivered,
 }
 

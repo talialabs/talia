@@ -665,13 +665,16 @@ fn main() {
         tools: Value::Null,
         elicited: None,
     };
+    // Interrupted while a tool waited, it ends with an error: as the CLI, once
+    // its input ends, so that it still answers what is asked until then.
+    let mut failed = false;
     for line in std::io::stdin().lock().lines() {
         let Ok(line) = line else { break };
         let Ok(message) = talia_json::parse(&line) else {
             continue;
         };
         match message["type"].as_str() {
-            Some("control_request") if cli.control(&message) => std::process::exit(1),
+            Some("control_request") => failed |= cli.control(&message),
             Some("control_response") => cli.decided(&message),
             Some("user") => cli.prompt(message),
             _ => {}
@@ -683,5 +686,8 @@ fn main() {
         while linger.exists() {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
+    }
+    if failed {
+        std::process::exit(1);
     }
 }

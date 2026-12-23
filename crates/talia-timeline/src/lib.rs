@@ -2,6 +2,7 @@
 //! goes on the wire, and the history pages before the window.
 
 pub mod bounded;
+mod counts;
 pub mod dedupe;
 mod detail;
 mod error;

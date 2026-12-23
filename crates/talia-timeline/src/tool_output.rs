@@ -31,7 +31,7 @@ fn pattern(source: &str) -> Option<Regex> {
 }
 
 /// JavaScript's `\s`, which byte mode's `\s` is not.
-const SPACE: &str = "(?u:[\\t\\n\\x0B\\x0C\\r \\u{a0}\\u{1680}\\u{2000}-\\u{200a}\\u{2028}\\u{2029}\\u{202f}\\u{205f}\\u{3000}\\u{feff}])";
+pub(crate) const SPACE: &str = "(?u:[\\t\\n\\x0B\\x0C\\r \\u{a0}\\u{1680}\\u{2000}-\\u{200a}\\u{2028}\\u{2029}\\u{202f}\\u{205f}\\u{3000}\\u{feff}])";
 
 struct FailurePatterns {
     hint: Option<Regex>,
