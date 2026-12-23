@@ -858,6 +858,8 @@ fn a_model_of_another_provider_goes_with_the_next_message_in_a_mode_it_takes() {
         main.view.catalog = catalog.into();
     });
     settle(&mut runtime);
+    runtime.click("models-tab:codex");
+    settle(&mut runtime);
     runtime.click("model:codex:claude-sonnet-5-5");
     settle(&mut runtime);
     // The thread has full access, which this provider does not take.
