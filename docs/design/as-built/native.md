@@ -148,6 +148,20 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
 - Not built: Limits, the filter of providers, a model's dialog, model prices,
   several environments, keeping the chosen period and metric across starts.
 
+## Keys, notifications, "looked at"
+
+- The thread keys (`client/src/keyboard.rs`) read the server's `keybindings`, so
+  the user's own apply. ⌘K goes to the sidebar's search: there is no command
+  palette. The web's number badges on held ⌘ are not built.
+- When to tell of a thread (`client/src/alerts.rs`) is checked against the web
+  coordinator's own code (`client/tests/upstream/alerts.mjs`). Off until chosen
+  under Settings, General, as there. Not built: "Sound only", in-app toasts.
+- macOS posts only from the `talia.app` bundle (`scripts/mac-app`), after the
+  user allows it; `cargo run` can post nothing. Not tried on a Mac with a
+  person at it.
+- `client/src/activity.rs` sends what the web app's activity reporter sends, so
+  the server fetches the open folder while the window is looked at.
+
 ## What is missing
 
 See "Against the web app" in [`../native.md`](../native.md).

@@ -22,6 +22,7 @@ use talia_native_client::vcs::Changes;
 use talia_native_client::wire::ContextUsage;
 use talia_native_client::{Action, Event, RunView, View, wire};
 
+use crate::alerts_scenes;
 use crate::app::places::Step;
 use crate::app::right::Surface;
 use crate::app::settings::Page;
@@ -98,6 +99,9 @@ pub const ALL: &[(&str, Scene)] = &[
         scheduled_scenes::new_task(app, false)
     }),
     ("scheduled-edit", |app| scheduled_scenes::edit(app, true)),
+    ("settings-general", |app| {
+        alerts_scenes::settings(app, false)
+    }),
     ("settings", |app| {
         settings_scenes::page(app, false, Page::Appearance)
     }),

@@ -15,6 +15,8 @@ use talia_native_client::time::Millis;
 
 pub mod actions;
 pub mod add_project;
+mod alerts_scenes;
+mod alerts_view;
 pub mod app;
 pub mod approval;
 pub mod ask;
@@ -99,17 +101,23 @@ const FAMILIES: (&str, &str) = if cfg!(target_os = "macos") {
 #[must_use]
 pub fn host() -> Host<App> {
     let home = home();
-    host_in(Store::in_home(&home), clock, Some(home.join("Downloads")))
+    let downloads = Some(home.join("Downloads"));
+    host_in(Store::in_home(&home), clock, downloads, true)
 }
 
 /// The app with another home and another clock.
 #[must_use]
 pub fn host_with(store: Store, clock: fn() -> Millis) -> Host<App> {
-    host_in(store, clock, None)
+    host_in(store, clock, None, false)
 }
 
-/// `downloads`: where a file that is downloaded goes.
-fn host_in(store: Store, clock: fn() -> Millis, downloads: Option<PathBuf>) -> Host<App> {
+/// `downloads`: where a file that is downloaded goes. `notify`: the system is told of threads.
+fn host_in(
+    store: Store,
+    clock: fn() -> Millis,
+    downloads: Option<PathBuf>,
+    notify: bool,
+) -> Host<App> {
     let spec = AppSpec {
         min_size: Some((640.0, 420.0)),
         scenes: scenes::ALL,
@@ -139,12 +147,17 @@ fn host_in(store: Store, clock: fn() -> Millis, downloads: Option<PathBuf>) -> H
     #[cfg(feature = "tooling")]
     let host = host.settle_ready(std::time::Duration::from_secs(20), loaded);
     let handle = host.handle();
+    if notify {
+        app::alerts::listen(handle.clone());
+    }
     let menus = handle.clone();
     // Reading the session and connecting wait until there is something to look at.
-    host.on_ready(move |_| {
+    host.on_ready(move |window| {
+        let system = notify.then(|| app::alerts::System::new(window.clone(), handle.clone()));
         let menus = menus.clone();
         handle.update(|app, tx| {
             tx.instant();
+            app.notices.system = system;
             if cfg!(target_os = "macos") {
                 app.menu_bar = Some(Box::new(move |paired| {
                     // Where the menu bar cannot be changed it stays as it is.
