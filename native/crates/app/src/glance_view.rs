@@ -1,9 +1,12 @@
 //! What a row of the thread list says at a glance: what is drawn.
 
 use rune::{Color, Cycle, El, Icon, hex, icon, row, text};
+use talia_native_client::glance::marks::{IssueTone, State};
 use talia_native_client::glance::{Mark, Shown};
 use talia_native_client::time::{Millis, working};
 
+use crate::app::glance::Marks;
+use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, TINY, TINY_MEDIUM};
 
@@ -58,4 +61,99 @@ pub(crate) fn corner(look: &Look, shown: Shown, rest: &str, now: Millis) -> El {
                 .since
                 .map(|since| text(working(now - since)).font(TINY_MEDIUM).color(color)),
         )
+}
+
+/// What stands for a thread beside its agent: its running terminals, its subagents, its pull
+/// request and its issues (`SidebarThreadRow`). A settled or snoozed line has no subagents.
+pub(crate) fn marks(look: &Look, thread: &str, marks: &Marks, subagents: u64) -> Vec<El> {
+    let terminal = (marks.terminals > 0).then(|| {
+        let count = marks.terminals;
+        let es = if count == 1 { "" } else { "es" };
+        let label = format!("{count} terminal process{es} running. Open terminal");
+        pressed(look, "row-terminal", label, thread, Main::open_row_terminal)
+            .child(icon(&icons::TERMINAL, 12.0).color(look.added).cycle(PULSE))
+    });
+    let subagents = (subagents > 0).then(|| {
+        let s = if subagents == 1 { "" } else { "s" };
+        row()
+            .key("row-subagents")
+            .role("img")
+            .label(format!("{subagents} subagent{s} running"))
+            .gap(2.0)
+            .items_center()
+            .child(icon(&icons::AGENT, 12.0).color(look.muted))
+            .child(text(subagents.to_string()).font(TINY).color(look.muted))
+    });
+    let pull = marks.pull.as_ref().map(|badge| {
+        let (picture, color) = match badge.state {
+            None => (&icons::PULL_REQUEST, look.muted),
+            Some(State::Open) => (&icons::PULL_REQUEST, look.added),
+            Some(State::Draft) => (&icons::PULL_REQUEST, look.faint),
+            Some(State::Closed) => (&icons::PULL_REQUEST, look.failed),
+            Some(State::Merged) => (&icons::MERGE, merged(look)),
+        };
+        // A draft's number is as readable as any other.
+        let ink = match badge.state {
+            Some(State::Draft) | None => look.muted,
+            Some(_) => color,
+        };
+        let picture = if badge.stack { &icons::LAYERS } else { picture };
+        pressed(
+            look,
+            "row-pull",
+            badge.label.clone(),
+            thread,
+            Main::open_row_pull,
+        )
+        .child(icon(picture, 12.0).color(color))
+        .child(text(badge.text.clone()).font(TINY).color(ink))
+    });
+    let issues = marks.issues.as_ref().map(|badge| {
+        let (picture, color) = match badge.tone {
+            IssueTone::Unknown => (&icons::CIRCLE_DOT, look.muted),
+            IssueTone::Open => (&icons::CIRCLE_DOT, look.added),
+            IssueTone::Dropped => (&icons::CIRCLE_SLASH, look.faint),
+            IssueTone::Done => (&icons::CIRCLE_CHECK, merged(look)),
+        };
+        pressed(
+            look,
+            "row-issue",
+            badge.label.clone(),
+            thread,
+            Main::open_row_issue,
+        )
+        .child(icon(picture, 12.0).color(color))
+        .child(text(badge.text.clone()).font(TINY).color(look.muted))
+    });
+    [terminal, subagents, pull, issues]
+        .into_iter()
+        .flatten()
+        .collect()
+}
+
+/// The web app's colour of what was merged or done.
+fn merged(look: &Look) -> Color {
+    let tone = if look.kit.dark { "#a78bfa" } else { "#7c3aed" };
+    hex(tone).unwrap_or(look.done)
+}
+
+/// A mark that is a button of its own on the row.
+fn pressed(look: &Look, key: &str, label: String, thread: &str, press: fn(&mut Main, &str)) -> El {
+    let thread = thread.to_owned();
+    row()
+        .key(key.to_owned())
+        .role("button")
+        .focusable(true)
+        .label(label)
+        .h(16.0)
+        .px(2.0)
+        .gap(2.0)
+        .items_center()
+        .radius(4.0)
+        .hover_fill(look.hover)
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                press(main, &thread);
+            }
+        })
 }

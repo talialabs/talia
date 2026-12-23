@@ -250,7 +250,7 @@ the last one, with the settings of the turn before. So:
   Codex starts one as soon as the thread is loaded. That one is stopped too, but the
   goal stays active for the run that was cut off (`Load`), whose prompt names it.
   When that run ends without a turn, `end_restart_load` pauses the goal
-  (`talia-cmd-queue`). A Stop between two tries of such a run does not do that yet.
+  (`talia-cmd-queue`).
 
 Proof: `tests/it/goals.rs`, parity scenarios `50-codex-goals` and
 `51-codex-goal-restart`. A goal that waits for a delegated
@@ -266,28 +266,39 @@ reads them. Proof: parity scenario `52-codex-suggestion`.
 
 ## What is missing
 
+Every case of upstream's tests, with the test that shows it, is in
+[talia-codex-cases.md](talia-codex-cases.md).
+
 - A question of an MCP server that needs text from a person is cancelled, as
   upstream does. `talia-mcp` asks for no approval of its own, so upstream's
-  branch that lets such a card answer the elicitation is left out. The old `execCommandApproval` and `applyPatchApproval`
-  requests are answered with "method not found".
+  branch that lets such a card answer the elicitation is left out.
 - Whether there is a newer Codex, installing and updating it (`canInstall` is
-  false). Redeeming a reset credit. A `codex login` in a terminal is noticed
-  at the next check only. A check stops Codex at once, even while it still
-  fetches plugins.
-- Reading the config again after servers were removed. Giving the context back after a compaction by Codex before 0.171. MCP apps.
-  Audio as audio. Embeds of generated images are simplified.
+  false). Redeeming a reset credit. A `codex login` in a terminal is noticed at the
+  next check only. A check stops Codex at once, even while it still fetches plugins,
+  and each folder's skills are read by a Codex of their own.
+- Archiving a thread, and history of other agents as items (`thread/inject_items`):
+  the next slice.
+- MCP apps. Audio as audio. Embeds of generated images are simplified.
+- The plan that a turn's limits name (`usageAuthLabel`) is not kept over the next
+  check: that is the provider list's (`managedProvider.ts:371-460`).
+- A continuation that is not carried on (disabled, too often) leaves the goal of its
+  load active until the next message (`Orchestrator.ts:20494-20505`).
 
-Where to begin, in `CodexAdapter.ts` of the pin:
+## Loading
 
-- The context after an old compaction: 8812–8825.
-- Old approvals: 7526–7668. Reading the config again: 2751–2770 and 9181–9200.
-  `thread/inject_items`: 10046. Archiving threads: about 10290.
-
-The label of the account that a turn's
-limits belong to (`usageAuthLabel`) is not kept.
+- Codex keeps the config that a thread was loaded with. Before each turn the config is
+  read again, and when a server is gone from it, or the user switched the compaction
+  beside turns, the thread is let go and loaded anew (`refresh`, `session/threads.rs`).
+- Codex before 0.171 forgets the server's notes when it compacts. They go back in as
+  items after the turn (`thread/inject_items`, `session/context.rs`).
+- What a version can do is in `Version` (`session/mod.rs`).
 
 ## Deliberate differences
 
+- A turn that an earlier run left open (a Stop came before the server had read that
+  the turn began) is stopped before the next one is sent (`end_orphan`,
+  `session/turns.rs`), as `talia-claude` does. Upstream sends the new turn beside
+  it, Codex answers with the old one, and every later message is refused.
 - The texts Codex gets leave out what speaks of MCP tools talia does not have.
 - `parity/ignored.tsv` leaves out these texts and the `durationMs` of steps.
 

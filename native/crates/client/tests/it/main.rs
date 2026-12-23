@@ -171,6 +171,100 @@ async fn a_message_is_answered_and_a_turn_stopped() {
     assert!(woken.load(Ordering::Relaxed) > 4);
 }
 
+/// A thread that is shown beside the open one.
+fn beside<'a>(view: &'a View, id: &str) -> Option<&'a ThreadView> {
+    let thread = &view.beside.get(id)?.thread;
+    (thread.loaded && thread.problem.is_none()).then_some(thread)
+}
+
+fn says(thread: &ThreadView, text: &str) -> bool {
+    thread.items.iter().any(|item| said(item) == Some(text))
+}
+
+#[tokio::test]
+async fn two_threads_are_followed_at_once() {
+    const SECOND: &str = "thread-second";
+    let _turn = ONE_AT_A_TIME.lock().await;
+    let home = Home::new();
+    let server = Server::start(&home, 0).await;
+    let session = server.pair().await;
+    server.create_project(&home, &session).await;
+    server.create_thread(&session, THREAD, "First thread").await;
+    server.create_thread(&session, SECOND, "Second").await;
+    let mut client = Client::start(session, || {}).expect("a thread");
+    let both = [THREAD, SECOND].map(str::to_owned).to_vec();
+    client.act(Action::Open(Some(THREAD.to_owned())));
+    client.act(Action::OnScreen(both.clone()));
+    until(&mut client, "both threads", |view| {
+        thread(view).is_some() && beside(view, SECOND).is_some()
+    })
+    .await;
+
+    // The one beside goes on while the open one does.
+    send(&client, "one");
+    client.act(Action::Send {
+        thread: SECOND.to_owned(),
+        message: Outgoing {
+            text: "use a tool please".to_owned(),
+            ..Outgoing::default()
+        },
+    });
+    let is_tool = |item: &&Arc<Item>| matches!(item.kind, Kind::Tool(_));
+    let view = until(&mut client, "both answers", |view| {
+        let over = |thread: &ThreadView| {
+            { thread.runs.last() }.is_some_and(|run| run.status == RunStatus::Completed)
+        };
+        answered(view, "You said: one")
+            && beside(view, SECOND)
+                .is_some_and(|it| over(it) && it.items.iter().any(|item| is_tool(&item)))
+    })
+    .await;
+    let first = thread(&view).expect("just seen");
+    assert!(!first.items.iter().any(|item| is_tool(&item)));
+    let second = beside(&view, SECOND).expect("just seen");
+    assert!(!says(second, "You said: one"));
+
+    // A row of the one beside is opened there and not in the open one.
+    let tool = second
+        .items
+        .iter()
+        .find(is_tool)
+        .expect("a tool")
+        .id
+        .clone();
+    client.act(Action::DetailsOf {
+        thread: SECOND.to_owned(),
+        item: tool.clone(),
+        open: true,
+    });
+    let view = until(&mut client, "its details", |view| {
+        { view.beside.get(SECOND) }.is_some_and(|it| it.details.contains_key(&tool))
+    })
+    .await;
+    assert!(view.details.is_empty());
+
+    // The keyboard goes to the other: nothing is loaded again.
+    client.act(Action::Open(Some(SECOND.to_owned())));
+    let view = until(&mut client, "the second in front", |view| {
+        view.thread.as_ref().is_some_and(|it| it.id == SECOND)
+    })
+    .await;
+    assert!(thread(&view).is_some_and(|it| it.items.iter().any(|item| is_tool(&item))));
+    assert!(view.details.contains_key(&tool));
+    assert!(beside(&view, THREAD).is_some_and(|it| says(it, "You said: one")));
+
+    // Not shown any more: let go.
+    client.act(Action::OnScreen(vec![SECOND.to_owned()]));
+    let view = until(&mut client, "only one", |view| view.beside.is_empty()).await;
+    assert!(thread(&view).is_some());
+    // Nothing went wrong on the way.
+    let told: Vec<Event> = std::iter::from_fn(|| client.event()).collect();
+    assert!(
+        told.iter().all(|event| matches!(event, Event::Sent { .. })),
+        "{told:?}"
+    );
+}
+
 #[tokio::test]
 async fn a_restart_of_the_server_is_survived() {
     let _turn = ONE_AT_A_TIME.lock().await;

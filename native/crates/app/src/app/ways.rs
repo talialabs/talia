@@ -128,50 +128,55 @@ impl Main {
         if self.ways.held.is_empty() {
             return false;
         }
-        let connected = matches!(self.view.connection, Connection::Connected { .. });
         let mut happened = false;
         for held in std::mem::take(&mut self.ways.held) {
-            let thread = held.thread.clone();
-            let open = self.thread_id() == Some(thread.as_str());
-            let busy = open && (self.asking.is_some() || self.editing_queued().is_some());
-            let busy = busy || self.is_rewinding(&thread);
-            if busy || self.written_for(&thread) != held.message {
-                happened = true;
-                continue;
+            // Its field is that of the pane which shows it, wherever the keyboard is.
+            happened |= match self.pane_of(&held.thread) {
+                Some(pane) => self.in_pane(pane, |main| main.look_at_held(held, true, tx)),
+                None => Some(self.look_at_held(held, false, tx)),
             }
-            if !connected {
-                if open {
-                    self.notice = Some("Not sent. Not connected.".into());
-                }
-                happened = true;
-                continue;
-            }
-            let attached = self.attached_files().get(&thread);
-            match ways::files(attached.map_or(&[], Vec::as_slice)) {
-                Files::Going => self.ways.held.push(held),
-                Files::Failed(name) => {
-                    let why = format!("{name} could not be uploaded.");
-                    self.notify(Notice::error("Message not sent").text(why));
-                    happened = true;
-                }
-                Files::Up => {
-                    happened = true;
-                    if open {
-                        self.send_then(tx, held.queue, held.then);
-                    } else if self.view.shell.thread(&thread).is_some() {
-                        self.send_left(&thread, held.queue);
-                    } else {
-                        // A new thread is started from its own page only.
-                        self.notify(
-                            Notice::warning("Not sent")
-                                .text("You left the new thread before its files were uploaded.")
-                                .action("Open draft", move |main| main.open_thread(&thread)),
-                        );
-                    }
-                }
-            }
+            .unwrap_or_default();
         }
         happened
+    }
+
+    /// One message that waits, in the pane that shows its thread if one has it `open`.
+    fn look_at_held(&mut self, held: Held, open: bool, tx: &mut Tx) -> bool {
+        let thread = held.thread.clone();
+        let busy = open && (self.asking.is_some() || self.editing_queued().is_some());
+        if busy || self.is_rewinding(&thread) || self.written_for(&thread) != held.message {
+            return true;
+        }
+        if !matches!(self.view.connection, Connection::Connected { .. }) {
+            if open {
+                self.notice = Some("Not sent. Not connected.".into());
+            }
+            return true;
+        }
+        let attached = self.attached_files().get(&thread);
+        match ways::files(attached.map_or(&[], Vec::as_slice)) {
+            Files::Going => {
+                self.ways.held.push(held);
+                return false;
+            }
+            Files::Failed(name) => {
+                let why = format!("{name} could not be uploaded.");
+                self.notify(Notice::error("Message not sent").text(why));
+            }
+            Files::Up if open => {
+                self.send_then(tx, held.queue, held.then);
+            }
+            Files::Up if self.view.shell.thread(&thread).is_some() => {
+                self.send_left(&thread, held.queue);
+            }
+            // A new thread is started from its own page only.
+            Files::Up => self.notify(
+                Notice::warning("Not sent")
+                    .text("You left the new thread before its files were uploaded.")
+                    .action("Open draft", move |main| main.open_thread(&thread)),
+            ),
+        }
+        true
     }
 
     /// Sends what was written for a thread that is not open.
@@ -225,7 +230,7 @@ impl Main {
 
     /// Says that a thread started in background is there.
     pub(super) fn background_launched(&mut self, thread: &str) {
-        if self.ways.background.remove(thread) && self.thread_id() != Some(thread) {
+        if self.ways.background.remove(thread) && self.pane_of(thread).is_none() {
             let thread = thread.to_owned();
             self.notify(
                 Notice::success("Started in background")
@@ -237,7 +242,7 @@ impl Main {
     /// Says that it is not, or not known to be when it `may_run`, unless its page is open: then the
     /// field says why. False when it was not started in background.
     pub(super) fn background_refused(&mut self, thread: &str, reason: &str, may_run: bool) -> bool {
-        if !self.ways.background.remove(thread) || self.thread_id() == Some(thread) {
+        if !self.ways.background.remove(thread) || self.pane_of(thread).is_some() {
             return false;
         }
         let thread = thread.to_owned();
