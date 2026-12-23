@@ -490,7 +490,7 @@ is compared with its code (`tests/upstream/writing.mjs`). The app's side is
   quote, and an empty item leaves it. In a fenced code block Return is a line of
   code, ⌘ or Ctrl with Return sends, and two empty lines at the end leave it.
 - With the caret in a code block its language stands over the field, with the
-  web app's list to search.
+  web app's list to search; the rows have no file icons.
 - What is sent is the Markdown the web app's editor gives for the same words:
   the empty lines around lists and quotes, and the fences of code, are its own.
 - Different: the field draws no bold, lists or code boxes, so the fences are
