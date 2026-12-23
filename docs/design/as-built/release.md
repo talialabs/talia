@@ -56,7 +56,12 @@ The native app is built with `TALIA_RELEASE_VERSION` set to the release's versio
 GitHub, so `releases/latest` does not name it: whoever looks for a newer one lists
 `api.github.com/repos/talialabs/talia/releases` and leaves out drafts.
 
-talia never replaces itself: `server.updateServer` refuses as a server started by hand does
+`talia update` (talia-service, `fetch.rs`) depends on this: the tag `v<version>`, the files
+`talia-<platform>.tar.gz` with the one folder `talia-<platform>`, `SHA256SUMS`, and the line
+`release <version>` in `VERSION`. A new file beside them in a server's folder has to be added to `PARTS`
+in talia-service's `command.rs`, or `talia uninstall` leaves that version.
+
+Otherwise talia never replaces itself: `server.updateServer` refuses as a server started by hand does
 (talia-host), and the web app offers no button. talia-maintenance's updates are of the agents' CLIs.
 A person downloads the newer one and puts it in the old one's place; the README says so. `talia
 --version` prints the release from the VERSION file.

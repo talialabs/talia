@@ -181,6 +181,16 @@ What is different:
 
 ## Updating
 
+**From a release**, once there is one, as a service or not:
+
+    ~/.local/share/talia-app/talia update
+
+It finds the newest release on GitHub, checks what it downloads and installs it. As a service talia then
+restarts, after a question (`--yes` asks nothing), and goes back when the new version does not start, as
+below. Without a service it says how to start the new one. `--channel` follows another channel;
+`--allow-downgrade` also takes an older version, and is needed once to come from one that you built. For a
+release that is not public: `GH_TOKEN="$(gh auth token)" talia update`.
+
 **As a service**, in a checkout of talia with everything committed; talia goes on running until the
 new version is installed:
 
@@ -196,7 +206,7 @@ later. A package that is older than your data, or a disk without room for the co
 refused before anything stops. `service status` shows the copies that are kept, their size and age.
 Afterwards it prints the command to go back, which is the same
 one with the folder of the version before. Run it in a terminal of your own, not inside talia: the restart
-would end it. talia cannot fetch new versions by itself yet. The first version that has `service update` is
+would end it. The first version that has `service update` is
 installed the way that follows.
 
 **What you install**, in a checkout of talia with everything committed; talia can go on running:

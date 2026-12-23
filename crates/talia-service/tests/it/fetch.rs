@@ -103,7 +103,7 @@ impl Hub {
                 reply.cut = Some(self.cuts.remove(0));
             }
             if number == 1 && self.hangs.is_some() {
-                reply.cut = Some(1000);
+                reply.cut = Some(10);
                 reply.hangs = self.hangs.clone();
             }
             return reply;
@@ -376,7 +376,10 @@ async fn the_newest_release_is_fetched_checked_and_run() {
         said,
         "talia and its background service are already on 0.2.0 (stable).\n"
     );
-    // What was installed is known for a version of talia when all of it goes.
+    // What was installed is known for a version of talia when all of it goes, and
+    // so is what an update that was killed has left.
+    std::fs::create_dir(apps(&machine).join(".fetching")).unwrap();
+    std::fs::write(apps(&machine).join(".fetching/download.tar.gz"), "").unwrap();
     let said = machine.run(Command::RemoveAll { yes: true }).await.unwrap();
     assert!(!apps(&machine).exists(), "{said}");
 }
@@ -657,6 +660,9 @@ async fn a_release_is_looked_for_as_upstream_does() {
     for case in recorded["looked"].as_array().unwrap() {
         let mut machine = machine().await;
         machine.around.ask = |_, _| Answer::Said(true);
+        let version = apps(&machine).join("1111111/VERSION");
+        std::fs::write(version, "talia 1111111\nrelease 0.0.1\n").unwrap();
+        machine.around.own = "talia 1111111".to_owned();
         let hub = Hub {
             pages: case["pages"].as_array().unwrap().clone(),
             ..Hub::default()
@@ -965,8 +971,11 @@ async fn ctrl_c_leaves_nothing_behind() {
         reached.notified().await;
         let about = staging.metadata().unwrap();
         assert_eq!(about.mode() & 0o777, 0o700);
-        let archive = staging.join("download.tar.gz").metadata().unwrap();
-        assert!(archive.mode() & 0o777 == 0o600 && archive.len() != 3);
+        let archive = || staging.join("download.tar.gz").metadata().unwrap();
+        assert_eq!(archive().mode() & 0o777, 0o600);
+        while archive().len() != 10 {
+            tokio::task::yield_now().await;
+        }
         // Nobody else may work there meanwhile.
         let second = update(&machine, asked_for()).await.unwrap_err();
         assert!(

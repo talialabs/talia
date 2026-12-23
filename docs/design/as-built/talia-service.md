@@ -1,8 +1,9 @@
 # talia-service
 
 `talia service install | status | restart | stop | uninstall | update`: the server as a service of the
-user, with systemd or, on a Mac, with launchd. Upstream: `cli/service.ts`, `cloud/bootService.ts`. How a person uses it: `docs/running.md`,
-"As a service".
+user, with systemd or, on a Mac, with launchd; and `talia update`, which fetches a release. Upstream:
+`cli/service.ts`, `cloud/bootService.ts`, `cli/update.ts`. How a person uses it: `docs/running.md`,
+"As a service" and "Updating".
 
 ## What exists
 
@@ -31,11 +32,17 @@ user, with systemd or, on a Mac, with launchd. Upstream: `cli/service.ts`, `clou
   program or its web app; then the service goes, and the versions, each first renamed to what `scripts/install`
   calls half a version. Each is looked at once more just before, because a stop can take minutes. The link and
   the command are last, so an uninstall that failed can be repeated.
+- `fetch.rs`: `talia update`, see "An update from GitHub". `github.rs` asks, `release.rs` chooses,
+  `staging.rs` keeps, unpacks and checks, `progress.rs` draws.
 - `update.rs`: `talia service update <package>`. It runs `scripts/install`, which is compiled into the
   program (it needs python3), restarts, and waits up to half an hour for the record. When the new version
   fails, the service is stopped, `scripts/install` points the link at the version that ran before, and that
   one starts. When that fails too, the new one stays the installed one. Going back is the same command
   with the older version's folder.
+  Where `talia-app` is the version itself (older installations, and a download that was moved there as its
+  README says), the folder is first moved beside the versions, with the link in its place: what runs from it
+  finds the same files by the same path until the link is switched. Refused while something else than the
+  service runs from it.
 - **The database around an update.** Before anything stops, the new version is asked for its last migration
   (`talia service last-migration`; not in the usage, older ones are not asked): one older than the data is
   refused, and so is one that has to migrate with no room for the copy. The copy is the one that every
@@ -52,6 +59,63 @@ user, with systemd or, on a Mac, with launchd. Upstream: `cli/service.ts`, `clou
 - In `talia-server`: `options.rs` reads the options of `install` with the server's own parser and
   without the shell's variables; `service.rs` says what the process is; `--service` is how the unit
   starts the server.
+
+## An update from GitHub
+
+`talia update [--channel stable|nightly|preview] [--allow-downgrade] [--yes] [--github-token <token>]
+[--base-dir <dir>]`. In this order; nothing that is installed is touched before the last step:
+
+1. **Which release.** `api.github.com/repos/talialabs/talia/releases`, the pages that upstream asks for, and
+   of them the first with a version of the channel. The channel is in the version's name
+   (`-nightly.<day>.<n>`), as in upstream, and **that GitHub marks a release as a pre-release does not
+   count**: `release.yml` makes only those, so refusing them would leave nothing. It is said. Drafts
+   only for `preview` with a token.
+2. **Whether.** Already there; older than what is installed or than the program that runs, or that is no
+   release (then nobody can tell): only with `--allow-downgrade`. A preview is asked about even with `--yes`.
+   Then whether talia is a service, and what would refuse the update later. The restart is asked about.
+3. **The files.** `SHA256SUMS`, then `talia-<platform>.tar.gz`, by their numbers in the list; the addresses
+   in it are not used. At most the size in the list, and 1 GiB. A break is gone on from, three times.
+4. **The digest** of what is on the disk: against `SHA256SUMS`, which has to name the file once, and against
+   `digest` in the list, for both files, where there is one. One of another kind than SHA-256 refuses.
+5. **Unpacking**, through the same open file: only files and folders below `talia-<platform>`, at most 2 GiB
+   and 50,000 entries. `VERSION` has to name this release, once, and the head of the program this system and
+   processor.
+6. **The database**: the new program is run for its last migration, see above. The first of its bytes to run.
+7. With a service, `talia service update` with that folder. Without one, `scripts/install` alone: it is said
+   how to start it, and which server that was started by hand still runs.
+
+The folder is `~/.local/share/talia-apps/.fetching`, for the user alone, one update at a time. It goes on
+success, failure and Ctrl+C; one that was killed leaves it to the next update or to `talia uninstall`.
+
+**Requests**: `talia-net` and `talia-tls`; `https` for every address, those of redirects too. The token
+(`--github-token`, else `GH_TOKEN`, else `GITHUB_TOKEN`, as upstream) goes to `https://api.github.com` only,
+is in no text, and is taken out of the environment of every program that this crate starts. As an option it is
+in this process's own arguments, which nothing here can change: the help says so, and the commands that are
+suggested set `GH_TOKEN`, where upstream's have `--github-token $(gh auth token)`.
+
+**What the digests are good for.** They show that the file is the one that the release has: a download that
+broke, a cache or a file server that gives another one. GitHub's own `digest` also shows a file that was
+exchanged without `SHA256SUMS`. They do **not** protect against whoever can change the release: that person
+changes the file and `SHA256SUMS`, and GitHub reckons its digest anew. Then only `https` and GitHub's
+accounts stand between them and this machine.
+
+**The attestation** would: it says that `release.yml` of this repository built the file, signed through
+Sigstore. `gh attestation verify` checks it. It is possible without `gh`: the bundle is at
+`/repos/talialabs/talia/attestations/sha256:<digest>`, and what has to be checked is the certificate's chain
+to Fulcio's root, its time by Rekor's log or a timestamp, the signature over the statement, the digest in it,
+and the workflow and repository in the certificate. That needs Sigstore's roots, which change (their TUF
+repository), or a copy of them in the program. Not built. It would not stop somebody who can change `main` and
+run the workflow.
+
+**Otherwise than upstream:**
+- No answer, or no terminal without `--yes`: nothing changes. Upstream installs without the restart; here
+  the next start would then be the new version's first, with nobody there to go back.
+- Refused inside talia; upstream hands the switch to a process outside.
+- No exact version as an argument, no mirror (`T3CODE_RELEASE_BASE_URL`, managed policy), and a version that
+  was fetched before is fetched again.
+- While somebody is asked about a database of more than 32 GiB, Ctrl+C counts only after the answer.
+
+## The service
 
 **What it changes on a machine:** `~/.config/systemd/user/talia.service` (the folder is the manager's
 own answer, not the shell's `XDG_CONFIG_HOME`), the link that enables it, and whether it runs.
@@ -160,14 +224,13 @@ What launchd answers was measured on GitHub's Mac (macOS 15, Intel), because its
 
 In the order in which a person would miss it:
 
-1. An update from the web app (`serviceLauncher.ts`, `serverInstallation`), and one that fetches the new
-   version: talia has no releases yet, so `service update` wants the folder of a package.
+1. An update from the web app (`serviceLauncher.ts`, `serverInstallation`). `talia update` was never tried with
+   GitHub itself: talia has no public release yet.
 2. On a Mac: agents that left talia's process group outlive a restart (`macos.md`), and nobody has seen it
    come back after a sign-out and sign-in, which GitHub's machine cannot do.
    On both systems: when the terminal goes in the seconds in which a failed update is taken back, talia can
    stay down until the next start of the machine or sign-in; `service restart` starts it.
-3. `talia update` with `--channel`, `--allow-downgrade` and `--github-token`: see 1. It says to use
-   `service update`. The offer to install the command (`offerCliInstall`) is for upstream's `npx`.
+3. `talia update <version>`. The offer to install the command (`offerCliInstall`) is for upstream's `npx`.
 4. After an update that changes the unit itself, only `service install` writes the new one.
 5. Windows.
 
@@ -177,6 +240,8 @@ In the order in which a person would miss it:
 
 - `tests/it`: every command against a scripted `systemctl` and `loginctl`, in a temporary home. The
   programs are found by a `PATH` of the test's own, so the machine's systemd is never asked.
+- `tests/it/fetch.rs`: `talia update` against a server that answers as GitHub does, and `tests/upstream/update.mjs`
+  for what upstream's own code asks, chooses and draws.
 - `crates/talia-server/tests/it/service.rs`: the real server with `--service`.
 - `tests/it/mac.rs`: the same against a scripted `launchctl` that answers what was measured. It runs on Linux too.
 - `tests/trial/run-mac`: the real launchd, on GitHub's Mac. It refuses to run where talia is installed.
