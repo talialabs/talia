@@ -18,7 +18,12 @@ Turns a stored run in status `starting` into a running turn. Upstream:
 - `dropped.rs`: asks a session that can drop a cancelled turn's request whether
   it kept it, marks the ones it did not and starts again, so their messages go
   along. No adapter here answers yet: upstream's only one is Cursor's.
-- `load.rs`: ensure, resume, or replace a native session the agent lost.
+- `load.rs`: ensure, resume, or replace a native session the agent lost, or one
+  of Codex whose history it refuses (`rejected_history`): it still loads, but
+  every turn in it fails.
+- `context.rs`: a message that names threads goes as a reference to an agent that
+  reads them itself (`prefers_message_references`). A restart takes along the
+  steers the agent did not say it read (`restart_steer_receipts`).
 - `controls.rs`: `RunControls`, with the move to a new native session when the
   loss only shows when the prompt is sent.
 - `prompt.rs`, `notes.rs`: the text the agent gets. Chips and quoted answers in
@@ -42,9 +47,12 @@ Turns a stored run in status `starting` into a running turn. Upstream:
 - `rewound.rs`: takes that history again when a rewind happened since it was
   planned.
 - `delivery.rs`: the session wrapper that puts all of this before the user's
-  words. A handoff is stored as `pending` before the prompt goes out and as
-  `inline` once the agent took it; after a start that failed in between, the
-  next turn moves to a new session, because nobody knows what the old one holds.
+  words. An agent with `inject_history` (Codex) takes missed messages into its
+  own history instead, also before a `/compact`; one that says it cannot gets
+  them in the prompt. A handoff is stored as `pending` before it goes out, as
+  `injected` once the agent's history has it and as `inline` once the agent took
+  the prompt; after a start that failed in between, the next turn moves to a new
+  session, because nobody knows what the old one holds.
 - `settle.rs`, `failure.rs`: the error item and the ended run; redaction.
 
 `tests/upstream/record.sh` runs upstream's service over the scenarios in
@@ -82,11 +90,8 @@ person's message does this, not an agent's or a schedule's.
 
 ## What is missing without an error
 
-- History always goes into the prompt; `inject_history` (Codex) is not used.
 - After a change of model the window of the new model is known for Claude only (`getModelContextWindow`);
   OpenCode, pi and ACP agents report it with their first usage.
-- Codex only: message references, receipts for steers carried into a restart,
-  and the check for rejected history.
 - Turn analytics.
 
 ## Surprises
