@@ -29,7 +29,7 @@
 # compiles no code while it runs, and asks for no camera or other program. The server in it has none.
 #
 # sign-mac-test tries it with stand-ins for Apple's programs. macOS runs it with bash 3.2.
-set -euo pipefail
+set -Eeuo pipefail
 repository=talialabs/talia
 name=talia-mac-app-arm64
 kept=
@@ -38,6 +38,8 @@ fail() {
   [ -z "$kept" ] || printf 'sign-mac: everything is kept; to go on: %q --resume %q\n' "$0" "$kept" >&2
   exit 1
 }
+# The exit codes of other programs are not passed on: `spctl` has a 3 and `gh` a 4 of its own.
+trap 'fail "line $LINENO went wrong"' ERR
 usage() { sed -n 2,26p "$0" >&2; exit 2; }
 minutes=60 notarize=true resume=
 while [ $# -gt 0 ]; do
@@ -58,17 +60,31 @@ fi
 PATH=$PATH:/usr/libexec
 tools=$(cd "$(dirname "$0")/../../scripts/release" && pwd)
 
+work= unfinished= lock=
+clean_up() {
+  [ -z "$work" ] || rm -rf "$work"
+  [ -z "$unfinished" ] || rm -rf "$unfinished"
+  [ -z "$lock" ] || rmdir "$lock"
+}
+trap clean_up EXIT
+# One at a time for each folder: two would submit twice, or mix what they sign.
+lock() {
+  mkdir "$1.lock" || fail "another sign-mac works on $1; if none does, take $1.lock away"
+  lock=$1.lock
+}
+
 # Makes "$kept": the signed app and disk image, and in `about` what a later call has to know.
 sign() {
-  local run=$1 identity=$2 profile=${3:-talia} entitlements work about sha where team zip said is folder app version commit image
+  local run=$1 identity=$2 profile=${3:-talia} entitlements about sha where team zip said is folder app version commit image
   entitlements=$(cd "$(dirname "$0")" && pwd)/mac-app.entitlements
   [ -f "$entitlements" ] || fail "$entitlements is missing"
   [[ $run =~ ^[0-9]+$ ]] || fail "$run is not a run id"
   local to=$PWD/signed/run-$run
+  mkdir -p "$PWD/signed"
+  lock "$to"
   [ ! -e "$to" ] || fail "$to is there already: go on with --resume $to, or take it away first"
   work=$(mktemp -d)
-  # shellcheck disable=SC2064
-  trap "$(printf 'rm -rf %q %q' "$work" "$to.unfinished")" EXIT
+  unfinished=$to.unfinished
 
   # Only what main's workflow built is signed with this key. A run of a pull request is a run of this
   # repository too: one from a fork's own `main` has that branch's name, and the workflow's file and
@@ -118,12 +134,12 @@ sign() {
   codesign --verify --strict "$image"
 
   # In one step, so that a folder of this name is always whole.
-  rm -rf "$to.unfinished"
-  mkdir -p "$to.unfinished"
-  ditto "$folder" "$to.unfinished/$name"
-  ditto "$image" "$to.unfinished/$name.dmg"
-  printf '%s\n' "run $run" "version $version" "commit $commit" "profile $profile" >"$to.unfinished/about"
-  mv "$to.unfinished" "$to"
+  rm -rf "$unfinished"
+  mkdir "$unfinished"
+  ditto "$folder" "$unfinished/$name"
+  ditto "$image" "$unfinished/$name.dmg"
+  printf '%s\n' "run $run" "version $version" "commit $commit" "profile $profile" >"$unfinished/about"
+  mv "$unfinished" "$to"
   kept=$to
   echo "sign-mac: signed, and kept in $kept"
 }
@@ -133,13 +149,15 @@ if [ -z "$resume" ]; then
 else
   [ -f "$resume/about" ] && [ -d "$resume/$name/talia.app" ] && [ -f "$resume/$name.dmg" ] ||
     fail "$resume is not a folder that sign-mac kept"
-  kept=$(cd "$resume" && pwd)
+  resume=$(cd "$resume" && pwd)
+  lock "$resume"
+  kept=$resume
 fi
 told() { sed -n "s/^$1 //p" "$kept/about"; }
 version=$(told version) commit=$(told commit) profile=$(told profile)
 folder=$kept/$name app=$kept/$name/talia.app image=$kept/$name.dmg
-codesign --verify --strict "$app"
-codesign --verify --strict "$image"
+codesign --verify --strict "$app" || fail "the signature of $app is broken"
+codesign --verify --strict "$image" || fail "the signature of $image is broken"
 
 if [ "$notarize" = false ]; then
   cat <<DONE
@@ -155,7 +173,7 @@ fi
 # The id of the submission, once Apple has the whole file: notarytool prints an id before the upload
 # too, and nothing would ever be decided about one whose upload broke off.
 submission() {
-  if [ -f "$kept/submission" ]; then cat "$kept/submission"; return; fi
+  if [ -s "$kept/submission" ]; then cat "$kept/submission"; return; fi
   [ -f "$kept/submit.log" ] && grep -q 'Successfully uploaded' "$kept/submit.log" || return 0
   sed -n 's/^ *id: \([0-9A-Fa-f-]\{36\}\) *$/\1/p' "$kept/submit.log" | tail -1
 }
@@ -164,11 +182,14 @@ submission() {
 id=$(submission)
 if [ -z "$id" ]; then
   echo "sign-mac: sending the disk image to Apple's notary service"
-  xcrun notarytool submit "$image" --keychain-profile "$profile" </dev/null 2>&1 | tee "$kept/submit.log" || true
+  xcrun notarytool submit "$image" --keychain-profile "$profile" </dev/null 2>&1 | tee -a "$kept/submit.log" || true
   id=$(submission)
-  [ -n "$id" ] || fail "Apple does not have the disk image (is there a profile '$profile'?), --resume sends it again"
+  [ -n "$id" ] || fail "the upload did not end well, so Apple may not have the disk image: --resume sends it again (is there a profile '$profile'? what Apple has: xcrun notarytool history --keychain-profile $profile)"
 fi
-echo "$id" >"$kept/submission"
+if [ ! -s "$kept/submission" ]; then
+  echo "$id" >"$kept/submission.new"
+  mv "$kept/submission.new" "$kept/submission"
+fi
 
 # Only a decision ends this before the time is over: a question that got no answer says nothing.
 echo "sign-mac: submission $id; asking every 30 seconds, for up to $minutes minutes"
@@ -182,7 +203,11 @@ while :; do
   [ "$now" = "$before" ] || echo "sign-mac: $(date +%H:%M:%S) $now"
   before=$now asked=$((asked + 1))
   if [ $((SECONDS - began)) -ge $((minutes * 60)) ] || [ "$asked" -gt $((minutes * 2)) ]; then
-    echo "sign-mac: NOT DECIDED after $minutes minutes. Nothing was refused, and Apple goes on with it." >&2
+    if [ -n "$status" ]; then
+      echo "sign-mac: NOT DECIDED after $minutes minutes. Nothing was refused, and Apple goes on with it." >&2
+    else
+      echo "sign-mac: NOT DECIDED, as far as is known: after $minutes minutes there was $now" >&2
+    fi
     printf 'sign-mac: everything is kept; to go on: %q --resume %q\n' "$0" "$kept" >&2
     exit 4
   fi
@@ -202,17 +227,28 @@ staple() {
     xcrun stapler staple "$1" && xcrun stapler validate "$1" && return
     [ "$try" = 5 ] || sleep 15
   done
-  fail "there is no ticket for $1 yet"
+  fail "stapler put no ticket on $1; it says above why"
 }
 staple "$app"
-staple "$image"
+# On a copy: this image is the one that Apple accepted.
+ditto "$image" "$kept/stapling.dmg"
+staple "$kept/stapling.dmg"
+mv "$kept/stapling.dmg" "$image"
 # What Gatekeeper says on the Mac of whoever downloads it.
-spctl -a -vv -t exec "$app"
-spctl -a -vv -t open --context context:primary-signature "$image"
+gatekeeper() {
+  local file=$1 said; shift
+  said=$(spctl -a -vv "$@" "$file" 2>&1) || fail "Gatekeeper refuses $file: $said"
+  echo "$said"
+  # Switched off, it lets everything pass.
+  grep -qx 'source=Notarized Developer ID' <<<"$said" || fail "Gatekeeper does not see $file as notarized"
+}
+gatekeeper "$app" -t exec
+gatekeeper "$image" -t open --context context:primary-signature
 "$tools/mac-dmg" --check "$folder" "$image"
 out=$kept/$name.zip
-rm -f "$out"
-ditto -c -k --keepParent "$folder" "$out"
+rm -f "$kept/packing.zip"
+ditto -c -k --keepParent "$folder" "$kept/packing.zip"
+mv "$kept/packing.zip" "$out"
 shasum -a 256 "$out" "$image"
 cat <<NEXT
 sign-mac: done, signed and notarized: $out and $image

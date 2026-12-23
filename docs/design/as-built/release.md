@@ -134,7 +134,8 @@ cannot replace itself says that there is a newer one and opens its page. `talia 
   Apple had not decided after an hour. What follows the decision was tried with stand-ins (`native/scripts/sign-mac-test`).
 - The app inside the signed `.dmg` has no ticket of its own (the one of the `.zip` has): a ticket exists only after the image
   is submitted. Gatekeeper is said to take
-  the image's own for it, which Apple's page does not say: the first start on a Mac without network is not tried.
+  the image's own for it, which Apple's page does not say: the first start on a Mac without network is not tried. The app asks Gatekeeper about itself as it
+  starts (`updater/signature.rs`), so without network a copy from the image may turn its updates off until the next start.
 - `mac-dmg` has not run on a Mac: it was tried with stand-ins for `hdiutil` and `codesign`. The check lets one name of
   macOS's own pass in the image, `.fseventsd`; any other makes the first dry run fail.
 

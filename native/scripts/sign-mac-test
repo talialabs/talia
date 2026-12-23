@@ -15,8 +15,21 @@ stand_in uname <<<$'#!/bin/sh\necho Darwin'
 stand_in sleep <<<$'#!/bin/sh\necho "sleep $1" >>"$STATE/calls"'
 stand_in security <<<$'#!/bin/sh\necho \'  1) ABC "Developer ID Application: Somebody (ABCDE12345)"\''
 stand_in PlistBuddy <<<$'#!/bin/sh\necho dev.talialabs.talia.native'
-stand_in codesign <<<$'#!/bin/sh\necho "codesign $*" >>"$STATE/calls"; echo "Authority=Somebody"'
-stand_in spctl <<<$'#!/bin/sh\necho "spctl $*" >>"$STATE/calls"'
+stand_in codesign <<'S'
+#!/usr/bin/env bash
+echo "codesign $*" >>"$STATE/calls"; echo "Authority=Somebody"
+for last; do :; done
+[ ! -f "$STATE/broken" ] || [ "${last##*/}" != "$(cat "$STATE/broken")" ]
+S
+stand_in spctl <<'S'
+#!/usr/bin/env bash
+echo "spctl $*" >>"$STATE/calls"
+case $(cat "$STATE/gatekeeper" 2>/dev/null) in
+  denies) echo "rejected" >&2; exit 3 ;;
+  off) printf 'accepted\noverride=security disabled\n' >&2 ;;
+  *) printf 'accepted\nsource=Notarized Developer ID\n' >&2 ;;
+esac
+S
 stand_in ditto <<'S'
 #!/usr/bin/env bash
 set -eu
@@ -40,6 +53,7 @@ S
 stand_in gh <<'S'
 #!/usr/bin/env bash
 set -eu
+[ ! -f "$STATE/signed out" ] || exit 4
 case "$*" in
   *head_repository*) echo ".github/workflows/release.yml workflow_dispatch talialabs/talia main success" ;;
   *head_sha) echo 0123abc ;;
@@ -55,7 +69,7 @@ S
 stand_in xcrun <<'S'
 #!/usr/bin/env bash
 set -eu
-echo "$1 $2" >>"$STATE/calls"
+echo "$1 $2${3:+ ${3##*/}}" >>"$STATE/calls"
 id=11111111-2222-3333-4444-555555555555
 case "$1 $2" in
   "notarytool submit")
@@ -115,6 +129,15 @@ whole() {
   says "sign-mac: done, signed and notarized"
   called 1 "notarytool submit"
   called 3 "codesign --force"
+  # Of the last call alone.
+  local last; last=$(sed -n '/^stapler staple talia.app$/h; /^stapler staple talia.app$/!H; ${x;p;}' "$STATE/calls")
+  [ "$(grep -v '^sleep' <<<"$last" | sed 's/ \/.*\// …/' | xargs)" = "stapler staple talia.app stapler validate talia.app \
+stapler staple stapling.dmg stapler validate stapling.dmg \
+spctl -a -vv -t exec …talia.app spctl -a -vv -t open --context context:primary-signature …talia-mac-app-arm64.dmg \
+codesign --verify --strict …talia.app" ] || wrong "not stapled and asked of Gatekeeper as it should be: $last"
+  [ "$(ls -A "$kept" | xargs)" = "about submission submit.log talia-mac-app-arm64 talia-mac-app-arm64.dmg talia-mac-app-arm64.zip" ] ||
+    wrong "something is left over in the folder: $(ls -A "$kept")"
+  [ "$(ls -A "${kept%/*}")" = run-7 ] || wrong "something is left over beside the folder: $(ls -A "${kept%/*}")"
   tar -tf "$kept/talia-mac-app-arm64.zip" | grep -q '^talia-mac-app-arm64/talia.app/Contents/CodeResources$' ||
     wrong "the app in the zip has no ticket"
 }
@@ -153,7 +176,7 @@ done
 begin "an upload that broke off is sent again" Accepted
 echo "Error: the network connection was lost" >"$STATE/upload"
 ends 1 7 Somebody
-says "Apple does not have the disk image"
+says "Apple may not have the disk image"
 says "--resume"
 called 0 "notarytool info"
 rm "$STATE/upload"
@@ -175,7 +198,7 @@ whole
 rm "$kept/talia-mac-app-arm64/talia.app/Contents/CodeResources"
 echo 9 >"$STATE/late"
 ends 1 --resume "$kept"
-says "there is no ticket for"
+says "stapler put no ticket on"
 says "everything is kept"
 echo 0 >"$STATE/late"
 ends 0 --resume "$kept"
@@ -203,6 +226,71 @@ echo other >"$kept/talia-mac-app-arm64/talia.app/Contents/more"
 ends 1 --resume "$kept"
 says "the app in the image is not the one in"
 [ ! -e "$kept/talia-mac-app-arm64.zip" ] || wrong "there is a zip"
+
+begin "an id that was not written whole is taken from the log" "In Progress"
+ends 4 --wait 0 7 Somebody
+: >"$kept/submission"
+echo Accepted >"$STATE/answers"
+ends 0 --resume "$kept"
+whole
+
+begin "Gatekeeper that denies, or is switched off" Accepted
+for state in denies off; do
+  echo $state >"$STATE/gatekeeper"
+  if [ $state = denies ]; then ends 1 7 Somebody; else ends 1 --resume "$kept"; fi
+  says "Gatekeeper"
+  says "everything is kept"
+  [ ! -e "$kept/talia-mac-app-arm64.zip" ] || wrong "there is a zip"
+done
+rm "$STATE/gatekeeper"
+ends 0 --resume "$kept"
+whole
+
+begin "a signature that is broken" Accepted
+ends 0 --no-notarize 7 Somebody
+for broken in talia.app talia-mac-app-arm64.dmg; do
+  echo "$broken" >"$STATE/broken"
+  ends 1 --resume "$kept"
+  says "is broken"
+  called 0 "notarytool"
+done
+
+begin "another program's exit code is not passed on" Accepted
+: >"$STATE/signed out"
+ends 1 7 Somebody
+says "went wrong"
+[ -z "$(ls -A signed)" ] || wrong "something is left over"
+
+begin "no answer at all" network
+ends 4 --wait 0 7 Somebody
+says "as far as is known"
+says "NSURLErrorDomain error -1001"
+
+begin "two at once" Accepted
+mkdir -p signed/run-7.lock
+ends 1 7 Somebody
+says "another sign-mac works on"
+called 0 "codesign"
+rmdir signed/run-7.lock
+ends 0 --no-notarize 7 Somebody
+mkdir signed/run-7.lock
+ends 1 --resume "$kept"
+called 0 "notarytool"
+[ -d signed/run-7.lock ] || wrong "the lock of the other is gone"
+
+begin "a folder where the ticket would be" Accepted
+ends 0 --no-notarize 7 Somebody
+image=$kept/talia-mac-app-arm64.dmg folder=$kept/talia-mac-app-arm64
+check() { PATH=$top/bin:$PATH "$BASH" "$here/../../scripts/release/mac-dmg" --check "$folder" "$image" >"$STATE/said" 2>&1; }
+check || wrong "the image is refused"
+echo ticket >"$folder/talia.app/Contents/CodeResources"
+check || wrong "the ticket is refused"
+rm "$folder/talia.app/Contents/CodeResources"
+mkdir "$folder/talia.app/Contents/CodeResources"
+! check || wrong "a folder passes"
+rmdir "$folder/talia.app/Contents/CodeResources"
+ln -s "$image" "$folder/talia.app/Contents/CodeResources"
+! check || wrong "a link passes"
 
 begin "wrong arguments" Accepted
 ends 2

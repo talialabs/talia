@@ -51,7 +51,9 @@ there=$(cd "$disk" && find . -mindepth 1 -maxdepth 1 ! -name .fseventsd | LC_ALL
 [ "$(readlink "$disk/Applications")" = /Applications ] || fail "Applications in the image leads elsewhere"
 # Only the notary service's ticket may be missing there: `sign-mac` puts it into the app afterwards.
 differs=$(diff -r "$folder/talia.app" "$disk/talia.app") || [ $? = 1 ] || fail "the app in the image cannot be compared"
-[ -z "$differs" ] || [ "$differs" = "Only in $folder/talia.app/Contents: CodeResources" ] ||
+ticket=$folder/talia.app/Contents/CodeResources
+[ -z "$differs" ] ||
+  { [ "$differs" = "Only in $folder/talia.app/Contents: CodeResources" ] && [ -f "$ticket" ] && [ ! -L "$ticket" ]; } ||
   fail "the app in the image is not the one in $folder:"$'\n'"$differs"
 codesign --verify --strict "$disk/talia.app"
 # `diff` looks through links.
