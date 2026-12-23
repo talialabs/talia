@@ -144,7 +144,10 @@ async fn a_message_is_answered_and_a_turn_stopped() {
                 .is_some_and(|row| row.state.is_running())
     })
     .await;
-    assert_eq!(client.event(), None);
+    // Nothing but that the server took the two messages.
+    while let Some(event) = client.event() {
+        assert!(matches!(event, Event::Sent { .. }), "{event:?}");
+    }
     assert!(woken.load(Ordering::Relaxed) > 4);
 }
 
@@ -344,10 +347,11 @@ async fn the_card_counts_against_the_base_and_runs_an_action() {
 async fn event(client: &mut Client) -> Event {
     let waited = tokio::time::timeout(PATIENCE, async {
         loop {
-            if let Some(event) = client.event() {
-                return event;
+            match client.event() {
+                Some(Event::Sent { .. }) => {}
+                Some(event) => return event,
+                None => tokio::task::yield_now().await,
             }
-            tokio::task::yield_now().await;
         }
     });
     waited.await.expect("an event")

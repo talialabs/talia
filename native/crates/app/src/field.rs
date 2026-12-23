@@ -23,15 +23,15 @@ pub enum Menu {
 
 /// Goes with the next message; the thread then has it.
 #[derive(Default)]
-struct Chosen {
-    model: Option<ModelSelection>,
-    access: Option<&'static str>,
+pub(crate) struct Chosen {
+    pub(crate) model: Option<ModelSelection>,
+    pub(crate) access: Option<&'static str>,
 }
 
 #[derive(Default)]
 pub struct Field {
-    pictures: HashMap<String, Vec<Picture>>,
-    chosen: HashMap<String, Chosen>,
+    pub(crate) pictures: HashMap<String, Vec<Picture>>,
+    pub(crate) chosen: HashMap<String, Chosen>,
     menu: Option<Menu>,
 }
 
@@ -51,6 +51,27 @@ impl Field {
         let chosen = self.chosen.remove(&row.id).unwrap_or_default();
         let model = chosen.model.filter(|model| *model != row.selection);
         model.as_ref().map(catalog::selection)
+    }
+
+    /// What was chosen before the app was closed, as it was written then.
+    pub(crate) fn restore(
+        &mut self,
+        thread: &str,
+        model: Option<serde_json::Value>,
+        access: Option<&str>,
+    ) {
+        let model = model.and_then(|model| serde_json::from_value(model).ok());
+        let all = [
+            Access::Full,
+            Access::Auto,
+            Access::Edits,
+            Access::Supervised,
+        ];
+        let access = all.map(mode).into_iter().find(|one| Some(*one) == access);
+        if model.is_some() || access.is_some() {
+            self.chosen
+                .insert(thread.to_owned(), Chosen { model, access });
+        }
     }
 
     /// Drops what was chosen for a thread that has it by now.

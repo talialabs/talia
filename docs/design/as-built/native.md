@@ -114,6 +114,20 @@ reading only).
   its diff.
 - Of several open links the web names the top of a stack; here the newest wins.
 
+## What is not sent
+
+`client/src/unsent.rs` is all of the reading, writing and deleting;
+`app/src/app/unsent.rs` says what of the window goes there and writes it on a
+thread of its own, after a pause of 300 ms and at a quit. In the app's folder,
+`servers/<server>/drafts/` has a JSON file for each thread and the bytes of pictures
+beside them, mode 0600. A server that is removed: `Store::forget_unsent`.
+
+- A new thread that was asked for and not answered is asked for again with the
+  same ids. A message that was on its way is in its field again: if the app was
+  killed between the server taking it and saying so, it is there twice.
+- As in the web app nothing grows old. Past 100 MB of pictures and files for one
+  server, the rest is not written and the app says so.
+
 ## What is missing
 
 See "Against the web app" in [`../native.md`](../native.md).

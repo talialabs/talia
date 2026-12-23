@@ -119,6 +119,7 @@ fn host_in(store: Store, clock: fn() -> Millis, downloads: Option<PathBuf>) -> H
         app
     })
     .on_key_capture(keyboard_view::capture)
+    .on_quit(app::quit)
     .titlebar(Titlebar::new(44.0));
     // Only a Mac has a menu bar of its own here.
     let host = if cfg!(target_os = "macos") {

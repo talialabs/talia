@@ -35,6 +35,7 @@ pub mod terminal;
 pub mod threads;
 mod trial;
 pub mod turns;
+pub mod unsent;
 pub mod usage;
 pub mod workflows;
 
@@ -186,6 +187,7 @@ pub struct Main {
     pub terminal: terminal::State,
     pub threads: threads::State,
     pub turns: turns::State,
+    pub unsent: unsent::State,
 }
 
 /// What was done on an approval card.
@@ -336,6 +338,7 @@ impl App {
         let waker = self.waker.clone();
         let environment = session.label.clone();
         let origin = session.origin.clone();
+        let server = session.environment_id.clone();
         let client = Client::start(session, move || {
             if let Some(waker) = &waker {
                 waker();
@@ -347,6 +350,7 @@ impl App {
                 main.environment = environment;
                 main.sign_in = sign_in::State::at(&origin);
                 main.load_scope(self.store.clone());
+                main.keep_unsent_of(&self.store, &server);
                 main.watch_config();
                 Screen::Main(Box::new(main))
             }
@@ -431,6 +435,13 @@ impl App {
     }
 }
 
+/// Before the app is gone: what was typed last is written.
+pub fn quit(app: &mut App, _tx: &mut Tx) {
+    if let Some(main) = app.main_mut() {
+        main.flush_unsent();
+    }
+}
+
 pub fn setup(app: &mut App, waker: Waker) {
     app.waker = Some(waker);
 }
@@ -464,6 +475,10 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed |= main.tick_git(now);
     }
     changed |= app.next_change().is_some_and(|due| due <= now);
+    // After whatever changed: it looks for itself whether there is something to write.
+    if let Some(main) = app.main_mut() {
+        changed |= main.keep_unsent();
+    }
     if changed {
         app.now = now;
     }
@@ -538,6 +553,7 @@ impl Main {
             terminal: terminal::State::default(),
             threads: threads::State::default(),
             turns: turns::State::default(),
+            unsent: unsent::State::default(),
         }
     }
 
@@ -599,6 +615,7 @@ impl Main {
         }
         self.view = view;
         self.forget_started();
+        self.bring_back_waiting();
         self.launch_again();
         self.watch_setup();
         self.settle_requests();
@@ -625,11 +642,13 @@ impl Main {
     /// What happened once on the server.
     pub fn heard(&mut self, event: Event) {
         match event {
+            Event::Sent { thread, message } => self.sending_ended(&thread, &message),
             Event::NotSent {
                 thread,
                 message,
                 reason,
             } => {
+                self.sending_ended(&thread, &message);
                 self.notice = Some(format!("Not sent. {reason}"));
                 self.field.give_back(&thread, message.pictures);
                 self.give_files_back(&thread, message.files);

@@ -1,0 +1,320 @@
+//! What was not sent, kept while the app is away: what of the window's state goes to disk, how it
+//! comes back, and the thread that writes it. The files are `talia_native_client::unsent`'s.
+
+use std::collections::BTreeMap;
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread;
+use std::time::Duration;
+
+use talia_native_client::catalog;
+use talia_native_client::connection::State as Connection;
+use talia_native_client::send::Outgoing;
+use talia_native_client::store::Store;
+use talia_native_client::unsent::{Message, Shelf, Unsent, over_limit};
+
+use super::Main;
+
+/// Writing waits for a pause as long as this one, as the web app's does.
+const PAUSE: Duration = Duration::from_millis(300);
+/// After this many changes without such a pause it writes all the same.
+const MOST_PUT_OFF: u32 = 30;
+/// How long a quit waits for the disk.
+const QUIT: Duration = Duration::from_secs(3);
+
+#[derive(Default)]
+pub struct State {
+    /// None in scenes, and in tests that script the server.
+    keeper: Option<Keeper>,
+    /// What was last given to the keeper.
+    kept: Vec<Unsent>,
+    /// Messages the server has not taken yet, by thread.
+    sending: Vec<(String, Outgoing)>,
+    /// New threads read from disk, whose project the list does not show yet.
+    waiting: Vec<Unsent>,
+    /// Files read from disk that the server does not have yet: thread and tag.
+    uploads: Vec<(String, u64)>,
+    warned: bool,
+}
+
+enum Order {
+    Keep(Vec<Unsent>),
+    Flush(mpsc::Sender<()>),
+}
+
+/// The thread that writes, so that the one that draws never waits for the disk.
+struct Keeper {
+    orders: Option<mpsc::Sender<Order>>,
+    writer: Option<thread::JoinHandle<()>>,
+    failed: Arc<Mutex<Option<String>>>,
+}
+
+impl Keeper {
+    fn start(shelf: Shelf) -> Self {
+        let (orders, taken) = mpsc::channel();
+        let failed = Arc::new(Mutex::new(None));
+        let tell = Arc::clone(&failed);
+        let writer = thread::spawn(move || write(shelf, &taken, &tell));
+        Self {
+            orders: Some(orders),
+            writer: Some(writer),
+            failed,
+        }
+    }
+
+    fn send(&self, order: Order) {
+        if let Some(orders) = &self.orders {
+            // A writer that is gone has said why.
+            let _ = orders.send(order);
+        }
+    }
+
+    fn failure(&self) -> Option<String> {
+        let mut failed = self.failed.lock().unwrap_or_else(PoisonError::into_inner);
+        failed.take()
+    }
+}
+
+/// What is still to be written is written before the app goes on.
+impl Drop for Keeper {
+    fn drop(&mut self) {
+        self.orders = None;
+        if let Some(writer) = self.writer.take() {
+            let _ = writer.join();
+        }
+    }
+}
+
+fn write(mut shelf: Shelf, orders: &mpsc::Receiver<Order>, failed: &Mutex<Option<String>>) {
+    let mut next: Option<Vec<Unsent>> = None;
+    let mut put_off = 0;
+    loop {
+        let order = match next {
+            None => orders.recv().map_err(|_| RecvTimeoutError::Disconnected),
+            Some(_) => orders.recv_timeout(PAUSE),
+        };
+        let (done, ends) = match order {
+            Ok(Order::Keep(all)) => {
+                next = Some(all);
+                put_off += 1;
+                if put_off < MOST_PUT_OFF {
+                    continue;
+                }
+                (None, false)
+            }
+            Ok(Order::Flush(done)) => (Some(done), false),
+            Err(RecvTimeoutError::Timeout) => (None, false),
+            Err(RecvTimeoutError::Disconnected) => (None, true),
+        };
+        put_off = 0;
+        if let Some(all) = next.take()
+            && let Err(error) = shelf.keep(&all)
+        {
+            let mut failed = failed.lock().unwrap_or_else(PoisonError::into_inner);
+            *failed = Some(error.to_string());
+        }
+        if let Some(done) = done {
+            let _ = done.send(());
+        }
+        if ends {
+            return;
+        }
+    }
+}
+
+fn of<'a>(all: &'a mut BTreeMap<String, Unsent>, thread: &str) -> &'a mut Unsent {
+    all.entry(thread.to_owned()).or_insert_with(|| Unsent {
+        thread: thread.to_owned(),
+        ..Unsent::default()
+    })
+}
+
+fn message(outgoing: &Outgoing) -> Message {
+    Message {
+        text: outgoing.text.clone(),
+        pictures: outgoing.pictures.clone(),
+        files: outgoing.files.clone(),
+    }
+}
+
+impl Main {
+    /// Brings back what was written for this server, and keeps it from now on.
+    pub(crate) fn keep_unsent_of(&mut self, store: &Store, server: &str) {
+        let (shelf, found) = Shelf::open(store, server);
+        for one in found {
+            if one.new.is_some() {
+                self.unsent.waiting.push(one);
+            } else {
+                self.bring_back(one);
+            }
+        }
+        self.unsent.keeper = Some(Keeper::start(shelf));
+    }
+
+    /// Everything that the server has not.
+    fn unsent_now(&self) -> Vec<Unsent> {
+        let mut all = BTreeMap::new();
+        for (thread, text) in &self.drafts {
+            text.clone_into(&mut of(&mut all, thread).written.text);
+        }
+        // While a question waits the field holds its answer, and the message is beside it.
+        if let Some(open) = &self.selected {
+            let text = match &self.asking {
+                Some(asking) => asking.kept.clone(),
+                None => self.draft.text.to_string(),
+            };
+            if !text.is_empty() {
+                of(&mut all, open).written.text = text;
+            }
+        }
+        for (thread, pictures) in &self.field.pictures {
+            if !pictures.is_empty() {
+                of(&mut all, thread).written.pictures.clone_from(pictures);
+            }
+        }
+        for (thread, files) in self.attached_files() {
+            if !files.is_empty() {
+                of(&mut all, thread).written.files.clone_from(files);
+            }
+        }
+        for (thread, chosen) in &self.field.chosen {
+            if chosen.model.is_some() || chosen.access.is_some() {
+                let one = of(&mut all, thread);
+                one.model = chosen.model.as_ref().map(catalog::selection);
+                one.access = chosen.access.map(str::to_owned);
+            }
+        }
+        self.unsent_new_threads(&mut all);
+        for (thread, outgoing) in &self.unsent.sending {
+            of(&mut all, thread).sending.push(message(outgoing));
+        }
+        for one in &self.unsent.waiting {
+            all.insert(one.thread.clone(), one.clone());
+        }
+        all.into_values().filter(|one| !one.is_empty()).collect()
+    }
+
+    /// Puts into the window what was read for a thread.
+    fn bring_back(&mut self, one: Unsent) {
+        let thread = one.thread;
+        // What was on its way when the app ended is taken as not arrived: it goes back into the
+        // field, before what was written since.
+        let mut texts = Vec::new();
+        let (mut pictures, mut files) = (Vec::new(), Vec::new());
+        for mut message in one.sending.into_iter().chain([one.written]) {
+            if !message.text.is_empty() {
+                texts.push(message.text);
+            }
+            pictures.append(&mut message.pictures);
+            files.append(&mut message.files);
+        }
+        if !texts.is_empty() {
+            self.put_back(&thread, texts.join("\n\n"));
+        }
+        for picture in &pictures {
+            self.make_thumbnail(picture);
+        }
+        self.field.give_back(&thread, pictures);
+        for tag in self.restore_files(&thread, files) {
+            self.unsent.uploads.push((thread.clone(), tag));
+        }
+        self.field
+            .restore(&thread, one.model, one.access.as_deref());
+    }
+
+    /// What waits for the server's list, or for a connection.
+    pub(super) fn bring_back_waiting(&mut self) {
+        let projects = &self.view.shell.projects;
+        let (ready, waiting): (Vec<Unsent>, Vec<Unsent>) = std::mem::take(&mut self.unsent.waiting)
+            .into_iter()
+            .partition(|one| {
+                let project = one.new.as_ref().map(|new| new.project.as_str());
+                projects.iter().any(|one| Some(one.id.as_str()) == project)
+            });
+        self.unsent.waiting = waiting;
+        for mut one in ready {
+            let Some(new) = one.new.take() else { continue };
+            let mut asked = one.asked.take();
+            // Nothing was asked of the server yet: the message is the field's again.
+            if asked.as_ref().is_some_and(|asked| asked.payload.is_null())
+                && let Some(asked) = asked.take()
+            {
+                one.sending.push(asked.message);
+            }
+            let thread = one.thread.clone();
+            self.bring_back(one);
+            self.restore_new_thread(&thread, &new, asked);
+        }
+        if matches!(self.view.connection, Connection::Connected { .. }) {
+            for (thread, tag) in std::mem::take(&mut self.unsent.uploads) {
+                self.upload_file(thread, tag);
+            }
+        }
+    }
+
+    pub(super) fn sending(&mut self, thread: &str, message: &Outgoing) {
+        let sending = (thread.to_owned(), message.clone());
+        self.unsent.sending.push(sending);
+    }
+
+    /// The server has the message, or it has come back.
+    pub(super) fn sending_ended(&mut self, thread: &str, message: &Outgoing) {
+        let mut sending = self.unsent.sending.iter();
+        if let Some(at) = sending.position(|(one, sent)| one == thread && sent == message) {
+            self.unsent.sending.remove(at);
+        }
+    }
+
+    /// Throws away what was written for a thread that is gone.
+    pub(super) fn forget_unsent(&mut self, thread: &str) {
+        if self.thread_id() == Some(thread) {
+            self.park();
+            self.draft.replace_text("");
+        }
+        self.drafts.remove(thread);
+        self.field.forget(thread);
+        self.field.take(thread);
+        self.take_files(thread);
+        self.unsent.sending.retain(|(one, _)| one != thread);
+    }
+
+    /// Gives the writer what changed. True when there is something new to say.
+    pub(crate) fn keep_unsent(&mut self) -> bool {
+        let Some(failure) = self.unsent.keeper.as_ref().map(Keeper::failure) else {
+            return false;
+        };
+        let mut said = false;
+        if let Some(why) = failure {
+            self.notice = Some(format!("Drafts could not be saved. {why}"));
+            said = true;
+        }
+        let now = self.unsent_now();
+        if now != self.unsent.kept {
+            let too_much = over_limit(&now);
+            if too_much && !self.unsent.warned {
+                self.notice = Some(
+                    "Draft attachment could not be saved locally and may be lost when the app \
+                     quits."
+                        .into(),
+                );
+                said = true;
+            }
+            self.unsent.warned = too_much;
+            if let Some(keeper) = &self.unsent.keeper {
+                keeper.send(Order::Keep(now.clone()));
+            }
+            self.unsent.kept = now;
+        }
+        said
+    }
+
+    /// Writes what is still to be written and waits for it, at a quit.
+    pub(crate) fn flush_unsent(&mut self) {
+        self.keep_unsent();
+        if let Some(keeper) = &self.unsent.keeper {
+            let (done, written) = mpsc::channel();
+            keeper.send(Order::Flush(done));
+            let _ = written.recv_timeout(QUIT);
+        }
+    }
+}

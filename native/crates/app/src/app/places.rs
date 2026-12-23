@@ -466,7 +466,7 @@ impl Main {
         self.upload_file(thread, tag);
     }
 
-    fn upload_file(&mut self, thread: String, tag: u64) {
+    pub(super) fn upload_file(&mut self, thread: String, tag: u64) {
         let Some(file) = self.places.attached.file(&thread, tag) else {
             return;
         };
@@ -516,6 +516,25 @@ impl Main {
     pub fn files_ready(&self) -> bool {
         let mut files = self.files().iter();
         files.all(|file| matches!(file.upload, Upload::Done(_)))
+    }
+
+    pub(super) fn attached_files(&self) -> &HashMap<String, Vec<File>> {
+        &self.places.attached.files
+    }
+
+    /// Attaches files read from disk again. Returns those the server does not have yet.
+    pub(super) fn restore_files(&mut self, thread: &str, mut files: Vec<File>) -> Vec<u64> {
+        let attached = &mut self.places.attached;
+        let mut missing = Vec::new();
+        for file in &mut files {
+            attached.tags += 1;
+            file.tag = attached.tags;
+            if !matches!(file.upload, Upload::Done(_)) {
+                missing.push(file.tag);
+            }
+        }
+        self.give_files_back(thread, files);
+        missing
     }
 
     /// The files that go with a message that is sent now.

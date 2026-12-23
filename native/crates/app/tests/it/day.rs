@@ -5,10 +5,11 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use rune::{ElementInfo, Env, Key, KeyEvent, Mods, Runtime};
+use rune::{ElementInfo, Env, Key, KeyEvent, Mods, QuitReason, Runtime};
 use talia_native::app::App;
 use talia_native::{SIZE, host_with};
 use talia_native_client::commands::{self, Delivery};
+use talia_native_client::send::Picture;
 use talia_native_client::{Session, Store};
 use talia_native_testing::{Home, PATIENCE, Server, call};
 
@@ -16,7 +17,11 @@ use crate::{FRAME, enter, walk};
 
 /// The app as it starts, with what it kept from the last time.
 fn opened(home: &Home) -> Runtime<App> {
-    let store = Store::in_home(&home.path().join("home"));
+    opened_in(&home.path().join("home"))
+}
+
+fn opened_in(folder: &Path) -> Runtime<App> {
+    let store = Store::in_home(folder);
     let host = host_with(store, talia_native::clock);
     let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
     runtime.frame(FRAME);
@@ -29,6 +34,8 @@ struct Day {
     server: Option<Server>,
     session: Session,
     runtime: Runtime<App>,
+    /// How often the app was killed: each start after one has a folder of its own.
+    kills: usize,
 }
 
 impl Day {
@@ -51,6 +58,7 @@ impl Day {
             server: Some(server),
             session,
             runtime,
+            kills: 0,
         }
     }
 
@@ -70,6 +78,13 @@ impl Day {
         self.type_in(&link);
         self.press("button", "Connect");
         self.until("the thread list", |day| day.shows("navigation", "Threads"));
+        // A person is slower than the list and the settings; a test waits for both.
+        self.until("the server's list and settings", |day| {
+            day.runtime.state.main().is_some_and(|main| {
+                let config = main.server_config().value();
+                !main.view.shell.projects.is_empty() && !config["providers"].is_null()
+            })
+        });
     }
 
     /// Takes the server away, without a chance to put anything in order, and starts it again.
@@ -263,6 +278,78 @@ impl Day {
         });
     }
 
+    /// The app is gone without a chance to put anything in order: another starts with what is on
+    /// the disk now.
+    fn killed(&mut self) {
+        let from = self.disk();
+        self.kills += 1;
+        let store = ".local/share/talia-desktop";
+        let folder = self.home.path().join(format!("home-{}", self.kills));
+        copy(&from, &folder.join(store));
+        // What the old one does as it goes changes only its own folder.
+        self.runtime = opened_in(&folder);
+    }
+
+    /// Where the app keeps what is its own.
+    fn disk(&self) -> PathBuf {
+        let home = match self.kills {
+            0 => "home".to_owned(),
+            kills => format!("home-{kills}"),
+        };
+        self.home
+            .path()
+            .join(home)
+            .join(".local/share/talia-desktop")
+    }
+
+    /// Every draft file, one after another.
+    fn saved(&self) -> String {
+        let mut text = String::new();
+        let servers = std::fs::read_dir(self.disk().join("servers"));
+        for server in servers.into_iter().flatten().flatten() {
+            let drafts = std::fs::read_dir(server.path().join("drafts"));
+            for file in drafts.into_iter().flatten().flatten() {
+                if file
+                    .path()
+                    .extension()
+                    .is_some_and(|ending| ending == "json")
+                {
+                    text += &std::fs::read_to_string(file.path()).unwrap_or_default();
+                }
+            }
+        }
+        text
+    }
+
+    /// Pastes a picture into the open thread's field. Its name is read off its tile.
+    fn paste(&mut self, picture: fn() -> Option<Picture>) {
+        self.press("textbox", "Message");
+        self.runtime.state.clipboard = picture;
+        let mut key = KeyEvent::from(Key::Text("v".into()));
+        key.mods = Mods {
+            cmd: true,
+            ..Mods::default()
+        };
+        self.runtime.key(key);
+        self.runtime.frame(FRAME);
+    }
+
+    /// The names of the pictures attached to the open thread's field.
+    fn attached(&self) -> Vec<String> {
+        let main = self.runtime.state.main().expect("the main screen");
+        main.pictures().iter().map(|one| one.name.clone()).collect()
+    }
+
+    fn rows(&self, title: &str) -> usize {
+        { self.runtime.elements().into_iter() }
+            .filter(|element| element.role == "listitem" && !element.exiting)
+            .filter(|element| {
+                let name = element.accessible_name.as_deref();
+                name.is_some_and(|name| name.starts_with(title))
+            })
+            .count()
+    }
+
     fn end(self) {
         drop(self.runtime);
         if let Some(server) = self.server {
@@ -325,7 +412,7 @@ fn a_thread_works_from_start_to_end() {
 }
 
 #[test]
-#[ignore = "talia's server does not record `retryOfRunId` yet, so the message stands twice"]
+#[ignore = "with the server of a25b091cf the retry's message still has no `retryOfRunId`, so it stands twice"]
 fn a_retried_message_is_shown_once() {
     let mut day = Day::start(Home::new().streaming(), &THREADS[..1]);
     day.pair();
@@ -635,8 +722,10 @@ fn a_turns_changes_are_read_committed_and_pushed() {
     day.sees("lamp.txt");
     day.press("button", "Diff scope");
     day.press("menuitem", "Turn");
-    day.press("menuitemradio", "Latest turn");
+    day.press("menuitemradio", "Turn 1");
+    day.press("button", "Expand lamp.txt");
     day.sees("a line");
+    day.press("button", "Close Diff");
 
     day.press("button", "Git action options");
     day.press("menuitem", "Commit");
@@ -717,8 +806,159 @@ fn a_scheduled_task_is_written_and_run() {
     day.press("menuitem", "Run now");
     day.press("button", "Close settings");
     day.press("listitem", "Count");
-    day.sees("You said: Count the lamps.");
+    // The agent hears who sent the prompt, too.
+    day.sees("You said: [T3 Code: scheduled task");
     day.rests();
+    day.end();
+}
+
+fn copy(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).expect("a folder");
+    for entry in std::fs::read_dir(from).expect("the folder").flatten() {
+        let target = to.join(entry.file_name());
+        if entry.path().is_dir() {
+            copy(&entry.path(), &target);
+        } else if let Err(error) = std::fs::copy(entry.path(), target) {
+            // A file that was renamed over meanwhile was not there yet, as at a kill.
+            assert_eq!(error.kind(), std::io::ErrorKind::NotFound, "{error}");
+        }
+    }
+}
+
+fn png(name: &str) -> Option<Picture> {
+    Picture::new(name, b"\x89PNG\r\n\x1a\n".to_vec())
+}
+
+/// Drafts with a picture in two threads and in a new one outlive a kill. What was sent does not
+/// come back.
+#[test]
+fn a_kill_loses_nothing_that_was_not_sent() {
+    let mut day = Day::start(
+        Home::new(),
+        &[
+            ("one", "First thread", "full-access"),
+            ("two", "Second thread", "full-access"),
+            ("three", "Third thread", "full-access"),
+        ],
+    );
+    day.pair();
+    day.open("Third thread");
+    day.say("ring the bell");
+    day.sees("You said: ring the bell");
+    day.rests();
+    day.open("First thread");
+    day.type_in("about the lamp");
+    day.paste(|| png("lamp.png"));
+    day.press("button", "New thread");
+    day.type_in("count the boats");
+    day.paste(|| png("boats.png"));
+    day.open("Second thread");
+    day.type_in("about the tide");
+    day.paste(|| png("tide.png"));
+    day.until("the drafts on disk", |day| {
+        let saved = day.saved();
+        [
+            "about the lamp",
+            "count the boats",
+            "about the tide",
+            "tide.png",
+        ]
+        .iter()
+        .all(|words| saved.contains(words))
+            && !saved.contains("ring the bell")
+    });
+
+    day.killed();
+    for (title, text, picture) in [
+        ("First thread", "about the lamp", "lamp.png"),
+        ("Second thread", "about the tide", "tide.png"),
+    ] {
+        day.open(title);
+        assert_eq!(day.written(), text);
+        assert_eq!(day.attached(), [picture]);
+    }
+    day.open("Third thread");
+    assert_eq!((day.written(), day.attached().len()), (String::new(), 0));
+    day.press("button", "New thread");
+    day.until("the new thread's draft", |day| {
+        day.written() == "count the boats"
+    });
+    assert_eq!(day.attached(), ["boats.png"]);
+
+    // An orderly quit writes what was typed last, without waiting for a pause.
+    day.open("Third thread");
+    day.type_in("and the fog");
+    day.runtime.request_quit(QuitReason::User);
+    assert!(day.saved().contains("and the fog"), "{}", day.saved());
+    day.end();
+}
+
+/// A new thread the server did not answer for before a kill is started once: whether the request
+/// reached it or not.
+#[test]
+fn a_launch_that_was_not_answered_is_neither_lost_nor_started_twice() {
+    for reaches in [true, false] {
+        let mut day = Day::start(Home::new(), &THREADS[..1]);
+        day.pair();
+        day.press("button", "New thread");
+        day.press("textbox", "Message");
+        day.until("the models", |day| day.shows("button", "Model:"));
+        day.server.as_ref().expect("a server").hang();
+        enter(&mut day.runtime, "count the buoys");
+        day.until("the request on disk", |day| {
+            day.saved().contains("\"payload\":{")
+        });
+        day.killed();
+        if reaches {
+            day.server.as_ref().expect("a server").go_on();
+        } else {
+            day.restart();
+        }
+        // The stand-in agent gives every thread this title.
+        let title = "A title by the fake";
+        day.until("the thread", |day| day.rows(title) == 1);
+        day.open(title);
+        day.sees("You said: count the buoys");
+        day.rests();
+        day.linger(Duration::from_millis(500));
+        let started = (day.rows(title), day.rows("count the buoys"));
+        assert_eq!(started, (1, 0), "reaches: {reaches}. {}", day.screen());
+        assert_eq!(day.count("article", "You"), 1, "{}", day.screen());
+        day.until("nothing left on disk", |day| {
+            !day.saved().contains("count the buoys")
+        });
+        day.end();
+    }
+}
+
+/// A message and a new thread's pictures that the server had not taken are in their fields again.
+#[test]
+fn what_was_on_its_way_at_a_kill_is_in_the_field_again() {
+    let mut day = Day::start(Home::new(), &THREADS[..1]);
+    day.pair();
+    day.open("First thread");
+    day.press("textbox", "Message");
+    day.until("the models", |day| day.shows("button", "Model:"));
+    day.server.as_ref().expect("a server").hang();
+    enter(&mut day.runtime, "ring the bell");
+    day.press("button", "New thread");
+    day.type_in("count the boats");
+    day.paste(|| png("boats.png"));
+    day.press("button", "Send");
+    day.until("both on disk", |day| {
+        let saved = day.saved();
+        saved.contains("\"sending\":[{\"text\":\"ring the bell\"")
+            && saved.contains("\"asked\":{\"text\":\"count the boats\"")
+    });
+    day.killed();
+    day.restart();
+    day.open("First thread");
+    day.until("the message", |day| day.written() == "ring the bell");
+    day.press("button", "New thread");
+    day.until("the new thread's draft", |day| {
+        day.written() == "count the boats"
+    });
+    assert_eq!(day.attached(), ["boats.png"]);
     day.end();
 }
 
