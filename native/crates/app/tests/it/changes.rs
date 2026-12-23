@@ -696,12 +696,9 @@ fn the_base_of_the_branch_is_chosen_from_its_refs() {
 /// The errors of git come as the JSON of their fields.
 #[test]
 fn a_diff_that_git_refuses_says_why() {
-    let mut runtime = scene("panel");
-    press(&mut runtime, "Diff scope: Branch changes");
-    press(&mut runtime, "Commits");
-    let error = json!({"_tag": "GitCommandError", "operation": "GitVcsDriver.diff",
-        "command": "git diff", "cwd": "/work", "detail": "This branch has no base."});
-    for method in ["review.getBranchCommits", PREVIEW] {
+    let refuse = |runtime: &mut Runtime<App>, method: &str| {
+        let error = json!({"_tag": "GitCommandError", "operation": "GitVcsDriver.diff",
+            "command": "git diff", "cwd": "/work", "detail": "This branch has no base."});
         runtime.update(|app, _| {
             let main = app.main_mut().expect("the main screen");
             let refusal = Refusal {
@@ -710,10 +707,20 @@ fn a_diff_that_git_refuses_says_why() {
             };
             issues_scenes::answer(main, method, Err(refusal));
         });
-        settle(&mut runtime);
-    }
+        settle(runtime);
+    };
+    let mut runtime = scene("panel");
+    press(&mut runtime, "Diff scope: Branch changes");
+    press(&mut runtime, "Commits");
+    refuse(&mut runtime, "review.getBranchCommits");
     let said = main_of(&runtime).diff_commits();
     assert_eq!(said, Some(Err("This branch has no base.")));
+
+    // Another scope asks for its files.
+    let mut runtime = scene("panel");
+    press(&mut runtime, "Diff scope: Branch changes");
+    press(&mut runtime, "Working tree");
+    refuse(&mut runtime, PREVIEW);
     let phase = main_of(&runtime).diff_phase();
     let failed = Phase::Failed("This branch has no base.".to_owned());
     assert_eq!(phase, Some(&failed));
