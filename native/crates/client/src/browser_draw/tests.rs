@@ -122,3 +122,30 @@ fn the_ink_is_where_it_was_drawn() {
         4.0,
     );
 }
+
+#[test]
+fn no_word_of_the_page_keeps_a_hidden_letter() {
+    let odd = "Lamp\u{E0052}";
+    let made = record(&Annotation {
+        id: "a1".into(),
+        page_url: format!("http://localhost/{odd}"),
+        page_title: Some(odd.into()),
+        comment: String::new(),
+        regions: 0,
+        strokes: 0,
+        elements: vec![(
+            "e1".into(),
+            json!({"tagName": odd, "source": {"fileName": odd}}),
+        )],
+        selected: 1,
+        changes: vec![picked::StyleChange {
+            target: "e1".into(),
+            selector: Some(odd.into()),
+            property: "color".into(),
+            previous: odd.into(),
+            value: odd.into(),
+        }],
+    });
+    assert!(!made.to_string().contains('\u{E0052}'), "{made}");
+    assert_eq!(made["label"], "Lamp");
+}
