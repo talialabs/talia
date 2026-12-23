@@ -94,15 +94,4 @@
 {"diff":"@@ -2,2 +2,1 @@\n-    off();\n-    wait();\n+    on();","near":1,"found":[4,6]},
 {"diff":"@@ -1,1 +1,1 @@\n fn light() {","near":0,"found":[3,3]},
 {"diff":"@@ -21,1 +22,1 @@\n-b\n+c","near":9,"found":null}
-],
-"links":[
-{"words":"Look at [lamp.rs L2 to L4](t3-context://v1/review-comment/review-comment_c1) please","links":[["[lamp.rs L2 to L4](t3-context://v1/review-comment/review-comment_c1)","lamp.rs L2 to L4"]]},
-{"words":"[a](t3-context://v1/review-comment/review-comment_c1) [b](t3-context://v1/terminal/t-1)","links":[["[a](t3-context://v1/review-comment/review-comment_c1)","a"],["[b](t3-context://v1/terminal/t-1)","b"]]},
-{"words":"![shot.png](t3-context://v1/image/i_1) and ünï [ö](t3-context://v1/review-comment/review-comment_c1)","links":[["![shot.png](t3-context://v1/image/i_1)","shot.png"],["[ö](t3-context://v1/review-comment/review-comment_c1)","ö"]]},
-{"words":"[[inner](t3-context://v1/review-comment/review-comment_c1) [](t3-context://v1/review-comment/review-comment_c1) [  two   words  ](t3-context://v1/review-comment/review-comment_c1)","links":[["[inner](t3-context://v1/review-comment/review-comment_c1)","inner"],["[](t3-context://v1/review-comment/review-comment_c1)","review-comment"],["[  two   words  ](t3-context://v1/review-comment/review-comment_c1)","two words"]]},
-{"words":"[bad](t3-context://v1/Review/x) [bad](t3-context://v1/review-comment/a.b)","links":[]},
-{"words":"[bad](t3-context://v1/review-comment) [bad](t3-context://v1/a/b/c) [bad](t3-context://v1/review-comment/review-comment_c1 x)","links":[]},
-{"words":"[broken](t3-context://v1/review-comment/review-comment_c1","links":[]},
-{"words":"[over\ntwo](t3-context://v1/review-comment/review-comment_c1) words](t3-context://v1/review-comment/review-comment_c1)","links":[]},
-{"words":"no link at all","links":[]}
 ]}

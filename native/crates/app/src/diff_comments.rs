@@ -7,7 +7,7 @@ use rune::{El, Key, KeyEvent, Tx, col, icon, row, text};
 use rune_kit::diff::Annotation;
 use rune_kit::{Button, ButtonVariant, ControlSize, TextArea};
 use serde_json::Value;
-use talia_native_client::review;
+use talia_native_client::{quotes, review};
 
 use crate::app::review::{WRITING, Writing};
 use crate::app::{App, Main, Screen};
@@ -174,7 +174,7 @@ fn field(look: &Look, writing: &Writing) -> El {
 /// The words of a sent message with each link to its context as the chip said it.
 #[must_use]
 pub fn labelled(words: &str) -> Cow<'_, str> {
-    let links = review::links(words);
+    let links = quotes::context_links(words);
     if links.is_empty() {
         return words.into();
     }
@@ -182,7 +182,7 @@ pub fn labelled(words: &str) -> Cow<'_, str> {
     let mut at = 0;
     for link in links {
         out.push_str(&words[at..link.range.start]);
-        out.push_str(&link.label);
+        out.push_str(&link.name());
         at = link.range.end;
     }
     out.push_str(&words[at..]);

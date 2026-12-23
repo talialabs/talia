@@ -200,9 +200,8 @@ fn segment(look: &Look, bar: &Bar, one: &pools::Segment) -> El {
         .role("img")
         .label(one.spoken())
         .help(detail(one, bar.now))
-        .child(fill)
-        .children(tick)
-        .child(words)
+        .child(layer().child(fill).children(tick))
+        .child(layer().child(words))
 }
 
 fn window_card(
@@ -457,7 +456,13 @@ fn empty(look: &Look, noticed: bool) -> El {
 /// The tab's parts, from the top.
 pub fn body(look: &Look, main: &Main, wide: bool) -> Vec<El> {
     let now = main.usage.limits_now();
-    let view = pools::read(main.server_config().value(), &main.environment, &[], now);
+    let hidden: Vec<&str> = main.usage.hidden().iter().map(|one| one.driver()).collect();
+    let view = pools::read(
+        main.server_config().value(),
+        &main.environment,
+        &hidden,
+        now,
+    );
     let noticed = notices(look, &view.notices);
     if !view.has_limits() {
         let none = view.notices.is_empty();

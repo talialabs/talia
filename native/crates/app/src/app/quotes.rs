@@ -7,7 +7,6 @@
 
 use rune::{Mark, MarkRange, TextEdit, Tx};
 use talia_native_client::quotes::{self, Part, Quote};
-use talia_native_client::review;
 use talia_native_client::thread::{Item, Kind};
 
 use super::*;
@@ -56,11 +55,10 @@ impl Editor {
     }
 }
 
-fn chip(quote: &Quote) -> String {
-    let label = quote.label();
+fn chip(label: &str) -> String {
     match label.char_indices().nth(CHIP) {
         Some((end, _)) => format!("{}…", label[..end].trim_end()),
-        None => label,
+        None => label.to_owned(),
     }
 }
 
@@ -131,20 +129,14 @@ pub fn put(edit: &mut TextEdit, words: &str) {
     let mut text = String::with_capacity(words.len());
     let mut chips = Vec::new();
     let mut at = 0;
-    // Quotes, and the links to what goes beside the words, such as comments on a diff.
-    let quoted = quotes::collect(words)
-        .into_iter()
-        .map(|found| (found.range, chip(&found.quote)));
-    let pointed = review::links(words)
-        .into_iter()
-        .map(|link| (link.range, link.label));
-    let mut found: Vec<_> = quoted.chain(pointed).collect();
-    found.sort_by_key(|(range, _)| range.start);
-    for (range, label) in found {
+    for (range, label) in quotes::chips(words) {
         text.push_str(&words[at..range.start]);
         let from = text.len();
-        text.push_str(&label);
         let link = words[range.clone()].to_owned();
+        match quotes::collect(&link).first() {
+            Some(found) => text.push_str(&chip(&found.quote.label())),
+            None => text.push_str(&chip(&label)),
+        }
         chips.push(MarkRange::new(from..text.len(), Mark::Pill(link)));
         at = range.end;
     }
@@ -242,7 +234,7 @@ impl Main {
         if !lead.is_empty() {
             self.draft.insert(lead);
         }
-        self.draft.insert_pill(link.clone(), &chip(&quote));
+        self.draft.insert_pill(link.clone(), &chip(&quote.label()));
         self.draft.insert(" ");
         self.quotes.editor = Some(Editor {
             link,
@@ -264,12 +256,12 @@ impl Main {
         !ask.responding && question.is_none_or(|one| one.allow_custom_answer != Some(false))
     }
 
-    /// A press on a chip opens its comment.
-    pub fn open_comment(&mut self, link: &str, at: [f32; 2]) {
-        self.close_comment();
+    /// A press on a quote's chip opens its comment. False for a chip of something else.
+    pub fn open_comment(&mut self, link: &str, at: [f32; 2]) -> bool {
         let Some(found) = quotes::collect(link).into_iter().next() else {
-            return;
+            return false;
         };
+        self.close_comment();
         let said = found.quote.comment.clone().unwrap_or_default();
         let mut comment = TextEdit::new(said.as_str());
         comment.set_caret(said.len());
@@ -281,6 +273,7 @@ impl Main {
             confirming: false,
             at,
         });
+        true
     }
 
     /// "Save": the chip takes the comment, and the caret stands after it. False while the comment
@@ -300,7 +293,7 @@ impl Main {
         {
             if editor.changed() {
                 self.draft
-                    .replace_with_pill(range.clone(), next.link(), &chip(&next));
+                    .replace_with_pill(range.clone(), next.link(), &chip(&next.label()));
             }
             let end = self.draft.pills().find(|(one, _)| one.start == range.start);
             let end = end.map_or(range.end, |(one, _)| one.end);
@@ -379,9 +372,9 @@ impl Main {
 
     /// Links that were pasted into the field become chips, as in the web app's editor.
     pub(crate) fn chips_for_links(&mut self) {
-        let text = &self.draft.text;
-        let quoting = text.contains("](t3-citation:") && !quotes::collect(text).is_empty();
-        if !quoting && review::links(text).is_empty() {
+        let marks = ["](t3-citation:", "](t3-context:"];
+        let raw = marks.iter().any(|mark| self.draft.text.contains(mark));
+        if !raw || quotes::chips(&self.draft.text).is_empty() {
             return;
         }
         let (caret, _) = self.draft.range();
