@@ -492,3 +492,21 @@ fn a_recorded_page_that_is_left_is_put_back() {
     press(&mut runtime, "float-close");
     assert_eq!(last(&runtime), json!({"type": "pick", "on": false}));
 }
+
+/// Until the server says it picks, a press on the page is nobody's: an older one would press it.
+#[test]
+fn nothing_is_pressed_while_the_server_was_asked_and_has_not_answered() {
+    let mut runtime = scene("browser");
+    settle(&mut runtime);
+    press(&mut runtime, "browser-pick");
+    drag(&mut runtime, (0.3, 0.3), (0.3, 0.3));
+    let main = runtime.state.main().expect("the main screen");
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scripted server");
+    };
+    let pressed = actions.iter().any(|action| {
+        matches!(action, Action::Tell { message, .. }
+            if message.contains("\"down\"") || message.contains("\"up\""))
+    });
+    assert!(!pressed);
+}

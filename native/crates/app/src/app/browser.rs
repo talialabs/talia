@@ -918,6 +918,11 @@ impl Main {
         if self.mark_pointer(act, at, button) {
             return;
         }
+        // Asked to pick and not yet answered, a press belongs to neither: a server that does not
+        // know the mark it would carry would hand it to the page, and press what is there.
+        if act != Act::Move && self.asked_to_pick() && !self.mark_selects() {
+            return;
+        }
         let picking = self.mark_sent(act);
         let Some(live) = &mut self.page.live else {
             return;
