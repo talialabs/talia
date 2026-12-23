@@ -10,7 +10,7 @@ use talia_claude_cli::handlers::StderrHandler;
 use talia_claude_cli::transport::Connection;
 use talia_claude_cli::{Command, Spawner};
 use talia_model::*;
-use talia_provider::failure::UserFacing;
+use talia_provider::failure::{SignInRequired, UserFacing};
 use talia_provider::{
     AdapterError, McpSession, NativeLog, OpenAdapterSession, OpenSession, RuntimePolicy,
 };
@@ -21,7 +21,7 @@ use super::emit::{Names, record};
 use super::requests::Grants;
 use super::selection::read_modes;
 use super::{AcpAdapter, Configured, Ear, Shared, State, Undo, timer, turns};
-use crate::error::{AcpError, INVALID_PARAMS};
+use crate::error::{AUTH_REQUIRED, AcpError, INVALID_PARAMS, exited};
 use crate::flavor::Flavor;
 use crate::policy::Policy;
 use crate::runtime::{Launch, Runtime, model_option};
@@ -205,9 +205,18 @@ impl Shared {
             }
             _ => None,
         };
-        match refused.or_else(|| self.adapter.flavor.failure(&error)) {
-            Some(text) => Arc::new(UserFacing(text)),
-            None => Arc::new(error),
+        if let Some(text) = refused.or_else(|| self.adapter.flavor.failure(&error)) {
+            return Arc::new(UserFacing(text));
+        }
+        match error {
+            // Not for an agent that uses the code otherwise (Kiro).
+            AcpError::Request { code, .. }
+                if code == AUTH_REQUIRED && self.adapter.flavor.requires_sign_in(&error) =>
+            {
+                Arc::new(SignInRequired(Arc::new(error)))
+            }
+            AcpError::Exited { how, stderr } => Arc::new(exited(&how, stderr)),
+            error => Arc::new(error),
         }
     }
 

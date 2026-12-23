@@ -2096,7 +2096,9 @@ impl ReleaseReason {
 
 #[derive(Clone, Debug, thiserror::Error)]
 pub enum SessionError {
-    #[error(transparent)]
+    /// The adapter's error is the source too, so that a look through the chain
+    /// (`curatedCauseMessages`) finds it and what it wraps.
+    #[error("{0}")]
     Adapter(#[from] AdapterError),
     /// The thread's folder is gone.
     #[error("{0}")]

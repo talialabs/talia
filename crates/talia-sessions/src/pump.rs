@@ -10,9 +10,9 @@ use talia_contracts::{
 };
 use talia_kernel::*;
 use talia_model::*;
+use talia_provider::failure::{FailureInput, provider_failure};
 use talia_provider::*;
 
-use crate::failure::failure_message;
 use crate::manager::{Inner, Live, Release};
 use crate::retry::RetryWatch;
 use crate::work::RosterTask;
@@ -246,7 +246,11 @@ impl Pump {
                 .unwrap_or_else(|| self.raised(cause("Provider event stream ended unexpectedly.")));
             tracing::warn!(session = %self.live.id, error = ?error, "an agent process failed");
             // The thread shows this text; the error itself is only in the log.
-            let detail = Some(failure_message(&error));
+            let failed = provider_failure(FailureInput {
+                cause: Some(&error),
+                ..FailureInput::default()
+            });
+            let detail = Some(String::from(failed.message));
             let mut release = Release::new(ReleaseReason::RuntimeError, detail);
             release.error = Some(error);
             release
