@@ -107,8 +107,8 @@ use talia_native_client::{Action, Client, Event, Opened, Session, Store, View};
 
 use crate::field::Field;
 use crate::look::Look;
-use crate::speaker::Speaker;
 use crate::printed::WHOLE;
+use crate::speaker::Speaker;
 use crate::subagent;
 use crate::thread::SCROLL;
 

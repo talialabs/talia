@@ -207,7 +207,10 @@ fn path_in_code(code: &str) -> Option<&str> {
         return None;
     }
     let host = path.split('/').next().is_some_and(|first| {
-        first == "localhost" || [".com", ".org", ".io", ".net", ".dev"].iter().any(|end| first.ends_with(end))
+        first == "localhost"
+            || [".com", ".org", ".io", ".net", ".dev"]
+                .iter()
+                .any(|end| first.ends_with(end))
     });
     let name = path.rsplit('/').next()?;
     let extension = name.rsplit_once('.').is_some_and(|(_, extension)| {
@@ -232,8 +235,7 @@ fn names_the_file(label: &str, href: &str) -> bool {
         _ => label,
     };
     let label = label.trim_end_matches('/');
-    !label.is_empty()
-        && (target.path == label || target.path.ends_with(&format!("/{label}")))
+    !label.is_empty() && (target.path == label || target.path.ends_with(&format!("/{label}")))
 }
 
 fn percent_decoded(words: &str) -> String {
@@ -272,7 +274,11 @@ fn place(host: &str, path: &[&str]) -> Option<String> {
     }
     let gitlab = site == "GitLab";
     // GitLab nests groups, and puts `-` between a project and its pages.
-    let dash = if gitlab { path.iter().position(|part| *part == "-") } else { None };
+    let dash = if gitlab {
+        path.iter().position(|part| *part == "-")
+    } else {
+        None
+    };
     let dash = dash.filter(|at| *at > 0);
     let project = match dash {
         Some(at) => &path[..at],
@@ -304,12 +310,15 @@ fn place(host: &str, path: &[&str]) -> Option<String> {
 fn address(href: &str) -> Option<String> {
     let rest = ["http://", "https://"].iter().find_map(|scheme| {
         let head = href.get(..scheme.len())?;
-        head.eq_ignore_ascii_case(scheme).then(|| &href[scheme.len()..])
+        head.eq_ignore_ascii_case(scheme)
+            .then(|| &href[scheme.len()..])
     })?;
     let end = rest.find(['?', '#']).unwrap_or(rest.len());
     let (before, query) = rest.split_at(end);
     let (authority, path) = before.split_once('/').unwrap_or((before, ""));
-    let authority = authority.rsplit_once('@').map_or(authority, |(_, host)| host);
+    let authority = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host);
     let host = match authority.rsplit_once(':') {
         Some((host, port)) if port.chars().all(|c| c.is_ascii_digit()) => host,
         _ => authority,
@@ -506,7 +515,9 @@ pub fn speech(markdown: &str, skip_code_blocks: bool) -> String {
             Event::SoftBreak | Event::HardBreak => reading.push(added("\n")),
             Event::InlineHtml(html) | Event::Html(html) => {
                 let tag = html.trim_start_matches('<').trim_start_matches('/');
-                let br = tag.get(..2).is_some_and(|name| name.eq_ignore_ascii_case("br"));
+                let br = tag
+                    .get(..2)
+                    .is_some_and(|name| name.eq_ignore_ascii_case("br"));
                 if br && tag[2..].starts_with([' ', '/', '>', '\t', '\n']) {
                     reading.push(added("\n"));
                 }
@@ -557,7 +568,9 @@ fn sentence_end(rest: &[u16], limit: usize) -> Option<usize> {
             _ => false,
         };
         if ends {
-            let end = letters.get(after).map_or(rest.len().min(limit + 1), |next| next.0);
+            let end = letters
+                .get(after)
+                .map_or(rest.len().min(limit + 1), |next| next.0);
             if end <= limit {
                 found = Some(end);
             }
@@ -613,7 +626,9 @@ mod tests {
             for (skip, expected) in [(true, &case[1]), (false, &case[2])] {
                 let spoken = speech(answer, skip);
                 if spoken != expected.as_str().unwrap() {
-                    wrong.push(format!("{answer:?} {skip}\n  ours   {spoken:?}\n  theirs {expected}"));
+                    wrong.push(format!(
+                        "{answer:?} {skip}\n  ours   {spoken:?}\n  theirs {expected}"
+                    ));
                 }
             }
         }

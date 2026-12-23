@@ -103,7 +103,9 @@ impl App {
         if let Err(error) = self.store.keep_read_aloud(&settings)
             && let Some(main) = self.main_mut()
         {
-            main.notify(Notice::error(format!("Read aloud choice not saved: {error}")));
+            main.notify(Notice::error(format!(
+                "Read aloud choice not saved: {error}"
+            )));
         }
     }
 
@@ -140,6 +142,11 @@ impl App {
 }
 
 impl Main {
+    /// For scenes: the rows are drawn again with what was set up.
+    pub(crate) fn refold_all(&mut self) {
+        self.each_pane(Self::refold);
+    }
+
     #[must_use]
     pub fn has_speaker(&self) -> bool {
         self.read_aloud.speaker.is_some()

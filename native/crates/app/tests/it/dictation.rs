@@ -16,7 +16,7 @@ use talia_native_client::dictation::{Ask, Chosen, Failure, Heard, Provider, Way}
 use talia_native_client::thread::{Item, Kind, ThreadView};
 use talia_native_client::{Action, Event, Session, Store};
 
-use crate::window::{actions, main_of};
+use crate::window::{actions, main_of, toasted};
 use crate::{scene, settle};
 
 /// How many recordings are open now, and how many there were.
@@ -585,6 +585,33 @@ fn a_waiting_send_does_not_decline_what_came_after_it() {
     assert!(sent(&runtime).is_empty());
     assert_eq!(decided(&runtime), Vec::<String>::new());
     assert_eq!(draft(&runtime), "Go on.");
+    let (_, said) = toasted(&runtime).expect("a notice");
+    assert!(said.starts_with("Not sent:"), "{said}");
+}
+
+#[test]
+fn what_the_person_saw_when_they_pressed_return_does_not_stop_the_send() {
+    let (mut runtime, _) = ready();
+    runtime.click("message");
+    click(&mut runtime, "dictate");
+    arrives(&mut runtime, "approval", "delete");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    written(&mut runtime, "Go on.");
+    woken(&mut runtime);
+    assert_eq!(sent(&runtime), ["Go on."]);
+}
+
+#[test]
+fn a_send_that_waited_for_silence_says_it_was_not_sent() {
+    let (mut runtime, _) = ready();
+    runtime.click("message");
+    click(&mut runtime, "dictate");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    written(&mut runtime, "  ");
+    let (_, said) = toasted(&runtime).expect("a notice");
+    assert_eq!(said, "Not sent: no speech was heard.");
 }
 
 #[test]

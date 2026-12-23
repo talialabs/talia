@@ -448,9 +448,12 @@ fn answer(item: &Item, shown: &Shown) -> El {
         .gap(8.0)
         .items_center()
         .group_opacity(0.0, 1.0)
-        .children(shown.aside.reading.map(|state| {
-            read_aloud_view::button(look, &item.id, words, state)
-        }))
+        .children(
+            shown
+                .aside
+                .reading
+                .map(|state| read_aloud_view::button(look, &item.id, words, state)),
+        )
         .child(copy_button(
             look.muted,
             look.hover,

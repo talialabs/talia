@@ -8,12 +8,12 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use rune::{Tx, Waker};
 use serde_json::Value;
+use talia_native_client::client::Client;
 use talia_native_client::dictation::{
     Ask, Capabilities, Capture, Chosen, Draft, Heard, Offer, Options, Way, change, hints,
     project_words,
 };
 use talia_native_client::time::Millis;
-use talia_native_client::client::Client;
 use talia_native_client::{Action, Event, Session, sign_in};
 
 use super::notices::Notice;
@@ -584,7 +584,8 @@ impl Main {
         let run = old.dictation.run.take()?;
         match run.phase {
             Phase::Transcribing => {
-                let client = match std::mem::replace(&mut old.server, Server::Scripted(Vec::new())) {
+                let client = match std::mem::replace(&mut old.server, Server::Scripted(Vec::new()))
+                {
                     Server::Live(client) => Some(client),
                     server @ Server::Scripted(_) => {
                         old.server = server;
@@ -613,9 +614,10 @@ impl Main {
         for event in events {
             match event {
                 Event::Voice { number, heard } => self.voice_heard(number, heard),
-                event @ (Event::Sent { .. }
-                | Event::NotSent { .. }
-                | Event::NotAnswered { .. }) => self.heard(event),
+                event
+                @ (Event::Sent { .. } | Event::NotSent { .. } | Event::NotAnswered { .. }) => {
+                    self.heard(event)
+                }
                 _ => {}
             }
         }

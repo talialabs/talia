@@ -112,8 +112,8 @@ pub fn bar(look: &Look, main: &Main) -> Option<El> {
         Status::Paused => "Paused",
         Status::Playing => "Reading aloud",
     };
-    let toggle = small_button(look, "read-pause", label, sign).on_press(
-        move |app: &mut App, _: &mut Tx| {
+    let toggle =
+        small_button(look, "read-pause", label, sign).on_press(move |app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 if paused {
                     main.resume_reading();
@@ -121,8 +121,7 @@ pub fn bar(look: &Look, main: &Main) -> Option<El> {
                     main.pause_reading();
                 }
             }
-        },
-    );
+        });
     let stop = small_button(look, "read-stop", "Stop reading", &icons::STOP).on_press(
         |app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
@@ -135,7 +134,13 @@ pub fn bar(look: &Look, main: &Main) -> Option<El> {
         .role("toolbar")
         .label("Read aloud")
         .child(toggle)
-        .child(text(words).font(SMALL).color(look.text).grow(1.0).truncate())
+        .child(
+            text(words)
+                .font(SMALL)
+                .color(look.text)
+                .grow(1.0)
+                .truncate(),
+        )
         .child(speeds(look, main.read_aloud_settings().speed))
         .child(stop);
     Some(bar)

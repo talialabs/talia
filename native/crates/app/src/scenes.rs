@@ -48,6 +48,7 @@ use crate::palette_scenes;
 use crate::pulls_scenes;
 use crate::pullwork_scenes;
 use crate::quotes_scenes;
+use crate::read_aloud_scenes;
 use crate::rewind_scenes;
 use crate::scheduled_scenes;
 use crate::settings_scenes;
@@ -229,6 +230,13 @@ const FIRST: &[(&str, Scene)] = &[
         dictation_scenes::settings(app, true)
     }),
     ("voice-consent", |app| dictation_scenes::consent(app, false)),
+    ("read-aloud", |app| read_aloud_scenes::reading(app, false)),
+    ("read-aloud-dark", |app| {
+        read_aloud_scenes::reading(app, true)
+    }),
+    ("read-aloud-settings", |app| {
+        read_aloud_scenes::settings(app, false)
+    }),
     ("settings", |app| {
         settings_scenes::page(app, false, Page::Appearance)
     }),
