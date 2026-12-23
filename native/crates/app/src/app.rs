@@ -36,6 +36,7 @@ pub mod notices;
 pub mod offline;
 pub mod outside;
 pub mod pages;
+mod pane;
 pub mod places;
 pub mod preferences;
 pub mod project;
@@ -69,6 +70,7 @@ pub mod window_frame;
 pub mod workflows;
 
 use notices::Notice;
+use pane::Panes;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -164,17 +166,11 @@ pub enum Server {
 }
 
 pub struct Main {
+    /// What there is once for each thread on the screen, read and written as if it were here.
+    panes: Panes,
     pub field: Field,
     pub server: Server,
     pub view: View,
-    /// The thread the user chose. The view follows a moment later.
-    selected: Option<String>,
-    pub rows: Vec<Entry>,
-    /// Another one whenever `rows` is.
-    pub revision: u64,
-    /// Folds and tool calls the user has opened, by the key of the row.
-    pub open: HashSet<String>,
-    pub draft: TextEdit,
     /// What the sidebar looks for.
     pub search: TextEdit,
     pub sidebar_hidden: bool,
@@ -187,7 +183,6 @@ pub struct Main {
     ahead: Vec<String>,
     /// Of the threads that are not open.
     drafts: HashMap<String, String>,
-    pub notice: Option<String>,
     /// Where the server is, for one that is connected to.
     origin: String,
     /// The connection this screen took the place of, which may still give back what it had not
@@ -203,14 +198,8 @@ pub struct Main {
     pub actions_open: bool,
     /// A new action is being written.
     pub action_form: Option<crate::actions::Form>,
-    /// What was done on the card of an approval that waits, by request.
-    cards: HashMap<String, Card>,
     /// The questions that wait, by request.
     asks: HashMap<String, Ask>,
-    /// The request whose question the message field answers now.
-    asking: Option<Asking>,
-    /// When a chosen answer goes on to the next question.
-    advance_at: Option<Millis>,
     /// Who waits for the answers of [`Main::call`] and [`Main::follow`].
     waiting: calls::Waiting,
     /// One part of the app each, so that several people can work on them.
@@ -219,7 +208,6 @@ pub struct Main {
     pub keyboard: keyboard::State,
     pub rewind: rewind::State,
     pub forks: forks::State,
-    pub quotes: quotes::State,
     pub find: find::State,
     pub background: background::State,
     pub code_blocks: code_blocks::State,
@@ -235,7 +223,6 @@ pub struct Main {
     pub dictation: dictation::State,
     pub changes: changes::State,
     pub commits: commits::State,
-    pub conversation: conversation::State,
     pub places: places::State,
     pub right: right::State,
     scheduled: scheduled::State,
@@ -243,7 +230,6 @@ pub struct Main {
     sign_in: sign_in::State,
     pub terminal: terminal::State,
     pub threads: threads::State,
-    pub turns: turns::State,
     pub unsent: unsent::State,
     pub glance: glance::State,
     pub tidy: tidy::State,
@@ -647,6 +633,7 @@ impl Main {
     #[must_use]
     pub fn new(server: Server) -> Self {
         Self {
+            panes: Panes::default(),
             field: Field::default(),
             server,
             origin: String::new(),
@@ -663,11 +650,6 @@ impl Main {
                 catalog: Arc::default(),
                 branches: Arc::default(),
             },
-            selected: None,
-            rows: Vec::new(),
-            revision: 0,
-            open: HashSet::new(),
-            draft: TextEdit::new(""),
             search: TextEdit::new(""),
             sidebar_hidden: false,
             working_open: None,
@@ -676,23 +658,18 @@ impl Main {
             past: Vec::new(),
             ahead: Vec::new(),
             drafts: HashMap::new(),
-            notice: None,
             environment: String::new(),
             address: None,
             details_hidden: false,
             actions_open: false,
             action_form: None,
-            cards: HashMap::new(),
             asks: HashMap::new(),
-            asking: None,
-            advance_at: None,
             waiting: calls::Waiting::default(),
             activity: activity::State::default(),
             alerts: alerts::State::default(),
             keyboard: keyboard::State::default(),
             rewind: rewind::State::default(),
             forks: forks::State::default(),
-            quotes: quotes::State::default(),
             find: find::State::default(),
             background: background::State::default(),
             code_blocks: code_blocks::State::default(),
@@ -708,7 +685,6 @@ impl Main {
             dictation: dictation::State::default(),
             changes: changes::State::default(),
             commits: commits::State::default(),
-            conversation: conversation::State::default(),
             places: places::State::default(),
             right: right::State::default(),
             scheduled: scheduled::State::default(),
@@ -716,7 +692,6 @@ impl Main {
             sign_in: sign_in::State::default(),
             terminal: terminal::State::default(),
             threads: threads::State::default(),
-            turns: turns::State::default(),
             unsent: unsent::State::default(),
             glance: glance::State::default(),
             tidy: tidy::State::default(),
@@ -849,9 +824,8 @@ impl Main {
     /// The chosen thread, once it is loaded or known to be unreadable.
     #[must_use]
     pub fn thread(&self) -> Option<&ThreadView> {
-        let thread = self.view.thread.as_deref()?;
-        let is_chosen = Some(&thread.id) == self.selected.as_ref();
-        (is_chosen && (thread.loaded || thread.problem.is_some())).then_some(thread)
+        let thread = &**self.own_thread()?;
+        (thread.loaded || thread.problem.is_some()).then_some(thread)
     }
 
     /// What happened once on the server.

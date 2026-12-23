@@ -186,7 +186,7 @@ impl Main {
 
     /// Gets the pictures of the open thread's messages that are not here yet.
     pub(super) fn load_pictures(&mut self) {
-        let Some(thread) = self.view.thread.as_deref() else {
+        let Some(thread) = self.own_thread().cloned() else {
             return;
         };
         // Those of the thread before are forgotten: they are large.

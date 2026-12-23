@@ -224,7 +224,7 @@ fn task(look: &Look, main: &Main, now: Millis, shown: &Shown) -> El {
             .child(status())
     });
     let output = shown.output.as_deref().and_then(|item| {
-        let detail = main.view.details.get(item);
+        let detail = main.own_details().get(item);
         printed::printed(look, detail.map(|detail| &**detail)).map(|printed| {
             col()
                 .border_sides([1.0, 0.0, 0.0, 0.0], look.line)

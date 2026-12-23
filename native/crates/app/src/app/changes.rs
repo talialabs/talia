@@ -608,7 +608,7 @@ impl Main {
         let revision = match what {
             // A commit stays as it is, and a turn's checkpoint is in `what`.
             What::Turn(_) | What::Checkout(Against::Commit) => String::new(),
-            What::Checkout(_) => self.view.changes.as_ref()?.revision.clone(),
+            What::Checkout(_) => self.own_changes()?.revision.clone(),
         };
         let commit = self.diff_commit().map(str::to_owned);
         let base = (what == What::Checkout(Against::Base))

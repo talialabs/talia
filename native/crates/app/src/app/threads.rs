@@ -6,7 +6,7 @@
 
 pub mod delete;
 pub mod menu;
-mod setup;
+pub(super) mod setup;
 pub mod snooze_form;
 
 use std::collections::{BTreeMap, HashSet};
@@ -18,7 +18,7 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::places::files::File;
 use talia_native_client::send::Picture;
 use talia_native_client::shell::ThreadRow;
-use talia_native_client::threads::visit::{Due, Visits};
+use talia_native_client::threads::visit::Due;
 use talia_native_client::threads::{
     self as start, Defaults, Launch, Mode, Ref, Refs, Workspace, actions,
 };
@@ -35,10 +35,8 @@ pub struct State {
     drafts: Vec<Draft>,
     /// The list that is open beside the message field of a new thread.
     pub menu: Option<Menu>,
-    visits: Visits,
     /// The window is not the one the user is at.
     pub(super) away: bool,
-    setup: Option<setup::Watch>,
     row_menu: Option<menu::RowMenu>,
     rename: Option<menu::Rename>,
     /// "Custom snooze" while it is open.
@@ -199,10 +197,10 @@ impl Main {
         }
         let row = self.thread_id().and_then(|id| self.view.shell.thread(id));
         let Some(row) = row.cloned() else {
-            self.threads.visits.leave();
+            self.visits.leave();
             return None;
         };
-        match self.threads.visits.due(&row.id, &row.marks, now) {
+        match self.visits.due(&row.id, &row.marks, now) {
             Due::Nothing => None,
             Due::At(due) => Some(due),
             Due::Send { visited_at, opened } => {
@@ -211,7 +209,7 @@ impl Main {
                 let thread = row.id.clone();
                 self.call(Call::command(payload), move |main, answer| {
                     if answer.is_err() {
-                        main.threads.visits.lost(&thread);
+                        main.visits.lost(&thread);
                     }
                 });
                 None

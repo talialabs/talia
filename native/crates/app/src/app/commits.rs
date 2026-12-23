@@ -28,8 +28,6 @@ const PULL_WITHIN: Duration = Duration::from_secs(300);
 
 #[derive(Default)]
 pub struct State {
-    /// The status of the open thread's folder.
-    checkout: Option<Checkout>,
     /// The actions that run, by folder.
     runs: Vec<Running>,
     success: Option<Success>,
@@ -50,7 +48,7 @@ pub struct State {
     last_editor: Option<String>,
 }
 
-struct Checkout {
+pub(super) struct Checkout {
     cwd: String,
     number: u64,
     status: Option<Status>,
@@ -125,18 +123,18 @@ impl Start {
 impl Main {
     /// The folder whose status is followed.
     pub(super) fn status_folder(&self) -> Option<&str> {
-        self.commits.checkout.as_ref().map(|one| one.cwd.as_str())
+        self.checkout.as_ref().map(|one| one.cwd.as_str())
     }
 
     /// Follows the status of the open thread's folder. Called whenever the view changes.
     pub(super) fn follow_checkout(&mut self) {
         let cwd = self.thread_row().map(|row| row.cwd.as_str());
         let cwd = cwd.filter(|cwd| !cwd.is_empty());
-        if self.commits.checkout.as_ref().map(|one| one.cwd.as_str()) == cwd {
+        if self.checkout.as_ref().map(|one| one.cwd.as_str()) == cwd {
             return;
         }
         let cwd = cwd.map(str::to_owned);
-        if let Some(old) = self.commits.checkout.take() {
+        if let Some(old) = self.checkout.take() {
             self.unfollow(old.number);
         }
         self.commits.menu = false;
@@ -148,7 +146,7 @@ impl Main {
         let follow = Follow::always(STATUS, json!({ "cwd": cwd }));
         let folder = cwd.clone();
         let number = self.follow(follow, move |main, news| main.status_news(&folder, news));
-        self.commits.checkout = Some(Checkout {
+        self.checkout = Some(Checkout {
             cwd,
             number,
             status: None,
@@ -157,7 +155,7 @@ impl Main {
     }
 
     fn status_news(&mut self, cwd: &str, news: News) {
-        let Some(checkout) = self.commits.checkout.as_mut() else {
+        let Some(checkout) = self.checkout.as_mut() else {
             return;
         };
         if checkout.cwd != cwd {
@@ -195,16 +193,16 @@ impl Main {
     /// The status of the open thread's folder, once the server has said it.
     #[must_use]
     pub fn git(&self) -> Option<&Status> {
-        self.commits.checkout.as_ref()?.status.as_ref()
+        self.checkout.as_ref()?.status.as_ref()
     }
 
     #[must_use]
     pub fn git_error(&self) -> Option<&str> {
-        self.commits.checkout.as_ref()?.error.as_deref()
+        self.checkout.as_ref()?.error.as_deref()
     }
 
     fn git_cwd(&self) -> Option<&str> {
-        Some(self.commits.checkout.as_ref()?.cwd.as_str())
+        Some(self.checkout.as_ref()?.cwd.as_str())
     }
 
     fn running_here(&self) -> Option<&Running> {

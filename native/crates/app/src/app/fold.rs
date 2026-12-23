@@ -62,7 +62,7 @@ impl Main {
         let (Row::Item(item) | Row::Member(item)) = row else {
             return aside;
         };
-        let detail = |item: &str| self.view.details.get(item).cloned();
+        let detail = |item: &str| self.own_details().get(item).cloned();
         match &item.kind {
             Kind::Agent(agent) => aside.agent = Some(self.told(agent)),
             Kind::Plan { .. } => aside.said = self.turns.plan_said.get(&item.id).cloned(),
@@ -138,8 +138,9 @@ impl Main {
         }
         self.refold();
         // A tool's row is the same row, drawn in another way.
+        let version = self.revision;
         if let Some(entry) = { self.rows.iter_mut() }.find(|entry| entry.row.key() == key) {
-            entry.version = self.revision;
+            entry.version = version;
         }
     }
 

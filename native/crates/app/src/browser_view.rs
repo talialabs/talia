@@ -25,7 +25,7 @@ pub fn view(look: &Look, main: &Main, tab: &str) -> El {
             .center()
             .child(text("Opening the browser…").font(SMALL).color(look.muted));
     };
-    let live = main.browser.live.as_ref().filter(|live| live.tab == tab.id);
+    let live = main.page.live.as_ref().filter(|live| live.tab == tab.id);
     col()
         .grow(1.0)
         .min_h(0.0)
@@ -135,7 +135,7 @@ fn chrome(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>) -> El {
         let can = yours && !tab.url.is_empty();
         button(look, &icons::SYNC, "Refresh", Input::Reload, can)
     };
-    let address = TextInput::new(&main.browser.address)
+    let address = TextInput::new(&main.page.address)
         .label("Search or enter URL")
         .placeholder("Search or enter URL")
         .width(None)
@@ -144,7 +144,7 @@ fn chrome(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>) -> El {
         .select_all_on_focus(true)
         .read_only(read_only(live))
         .on_edit(|app: &mut App| match &mut app.screen {
-            Screen::Main(main) => &mut main.browser.address,
+            Screen::Main(main) => &mut main.page.address,
             Screen::Pairing(_) => &mut app.nowhere,
         })
         .on_key_preview(|app: &mut App, event: &KeyEvent, tx: &mut Tx| {
@@ -180,7 +180,7 @@ fn chrome(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>) -> El {
     };
     // The first click takes the whole address, as in a browser: a click in the field itself only
     // places the caret.
-    let first = (!main.browser.typing).then(|| {
+    let first = (!main.page.typing).then(|| {
         el().key("browser-address-first")
             .role("button")
             .label("Edit address")
@@ -191,7 +191,7 @@ fn chrome(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>) -> El {
             .on_press(|_: &mut App, tx: &mut Tx| tx.focus(ADDRESS, false))
     });
     let web = tab.url.starts_with("http://") || tab.url.starts_with("https://");
-    let outside = (web && !main.browser.typing).then(|| outside(look, &tab.url));
+    let outside = (web && !main.page.typing).then(|| outside(look, &tab.url));
     let moves = row()
         .key("browser-moves")
         .gap(2.0)
@@ -676,7 +676,7 @@ fn dialog(look: &Look, live: &Live) -> Option<El> {
             .height(28.0)
             .text_style(SMALL)
             .on_edit(|app: &mut App| match &mut app.screen {
-                Screen::Main(main) => match &mut main.browser.live {
+                Screen::Main(main) => match &mut main.page.live {
                     Some(live) => &mut live.answer,
                     None => &mut app.nowhere,
                 },

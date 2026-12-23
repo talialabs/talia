@@ -14,8 +14,6 @@ pub struct State {
     open: HashSet<(String, bool)>,
     /// The Stop sent last, by thread.
     stops: HashMap<String, Stop>,
-    /// Items whose output is asked for because open details show it.
-    followed: HashSet<String>,
 }
 
 struct Stop {
@@ -109,7 +107,7 @@ impl Main {
 
     /// Asks for the output that open details show, and lets go of what they show no more.
     pub(super) fn follow_background(&mut self) {
-        if self.background.open.is_empty() && self.background.followed.is_empty() {
+        if self.background.open.is_empty() && self.followed.is_empty() {
             return;
         }
         let (user, own) = self.background_lines();
@@ -120,13 +118,9 @@ impl Main {
             .flat_map(|line| line.tasks)
             .filter_map(|shown| shown.output)
             .collect();
-        let gone: Vec<String> = { self.background.followed.difference(&wanted) }
-            .cloned()
-            .collect();
-        let new: Vec<String> = { wanted.difference(&self.background.followed) }
-            .cloned()
-            .collect();
-        self.background.followed = wanted;
+        let gone: Vec<String> = { self.followed.difference(&wanted) }.cloned().collect();
+        let new: Vec<String> = { wanted.difference(&self.followed) }.cloned().collect();
+        self.followed = wanted;
         for item in gone {
             // The item's own row may be open, and asks for the same.
             if !self.open.contains(&item) {

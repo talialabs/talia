@@ -945,6 +945,7 @@ impl Main {
         let Some(opened) = self.issues.opened.get_mut(id) else {
             return;
         };
+        opened.problem = Some(words.clone());
         if !shown {
             let detail = opened.detail.as_ref().map(|detail| &detail.entry);
             let key = detail
@@ -952,7 +953,6 @@ impl Main {
                 .map_or(opened.reference.key.as_str(), |entry| &entry.display_key);
             self.notice = Some(format!("{key}: {words}"));
         }
-        opened.problem = Some(words);
     }
 
     /// Something was written to an issue: it and the list are read again.
