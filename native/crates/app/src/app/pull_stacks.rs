@@ -1,9 +1,9 @@
 //! Stacks in the list of pull requests: which are unfolded, and what opens from the end of a row:
-//! the layers of its stack, its checks, what its size is made of, and the menu of its number.
+//! the layers of its stack, its checks, and what its size is made of.
 
 use std::collections::{HashMap, HashSet};
 
-use rune::{PointerPress, WakeKey};
+use rune::WakeKey;
 use serde_json::Value;
 use talia_native_client::Call;
 use talia_native_client::commits::pulls::{self, Check, Detail};
@@ -41,13 +41,6 @@ pub struct Sized {
     pub entries: Vec<Entry>,
     /// It is of a folded stack, whose layers are told apart.
     pub stack: bool,
-}
-
-/// The menu of a row's number.
-#[derive(Clone, Debug)]
-pub struct NumberMenu {
-    pub entry: Entry,
-    pub at: PointerPress,
 }
 
 /// What was read of one pull request. An answer stays while it is asked for again.
@@ -91,7 +84,6 @@ pub struct State {
     breakdowns: Reads<Option<Breakdown>>,
     sized: Option<Sized>,
     size_card: Rest,
-    number_menu: Option<NumberMenu>,
 }
 
 impl State {
@@ -133,11 +125,6 @@ impl State {
         let anchor = self.size_card.shown()?;
         self.sized.as_ref().filter(|sized| sized.anchor == anchor)
     }
-
-    #[must_use]
-    pub fn number_menu(&self) -> Option<&NumberMenu> {
-        self.number_menu.as_ref()
-    }
 }
 
 impl Main {
@@ -167,6 +154,11 @@ impl Main {
         self.pulls.stacks.size_card.leave(anchor, now)
     }
 
+    /// Its card goes as if none had been up.
+    pub(super) fn drop_pull_size(&mut self) {
+        self.pulls.stacks.size_card = Rest::default();
+    }
+
     fn close_pull_size(&mut self) {
         let now = self.time_noted();
         self.pulls.stacks.size_card.close(now);
@@ -177,7 +169,7 @@ impl Main {
         let shows = self.page() == Some(Page::Pulls);
         let stacks = &mut self.pulls.stacks;
         // Nothing says that the pointer left a page that is gone.
-        if !shows && (stacks.number_menu.take().is_some() || stacks.size_card.shown().is_some()) {
+        if !shows && stacks.size_card.shown().is_some() {
             stacks.size_card.close(now);
             return (true, None);
         }
@@ -211,19 +203,6 @@ impl Main {
                 serde_json::from_value::<Option<Breakdown>>,
             );
         }
-    }
-
-    pub fn open_pull_number_menu(&mut self, entry: &Entry, at: PointerPress) {
-        self.close_pull_size();
-        self.close_pull_menu();
-        self.pulls.stacks.number_menu = Some(NumberMenu {
-            entry: entry.clone(),
-            at,
-        });
-    }
-
-    pub fn close_pull_number_menu(&mut self) {
-        self.pulls.stacks.number_menu = None;
     }
 
     /// What is shown of the stack of a row: its host's answer, and until there is one what the

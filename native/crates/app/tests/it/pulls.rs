@@ -4,7 +4,7 @@ use std::cell::Cell;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
 
-use rune::{Env, Key, KeyEvent, Runtime, clipboard};
+use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::pages::Page;
 use talia_native::app::{App, Screen, poll};
@@ -410,35 +410,6 @@ fn a_size_says_what_was_changed_while_the_pointer_rests_on_it() {
     let chosen = main_of(&runtime).pulls.chosen().map(|one| one.number);
     assert_eq!(chosen, Some(42));
     assert!(gone(&runtime, "Code 4"));
-}
-
-#[test]
-fn the_number_of_a_row_has_a_menu_of_its_own() {
-    let mut runtime = scene("pulls");
-    let number = "pull-number:github.com:Harbour/Lighthouse#42";
-    let open = |runtime: &mut Runtime<App>| {
-        let (x, y) = runtime.find(number).expect("the number");
-        runtime.secondary_down(x, y);
-        runtime.secondary_up(x, y);
-        settle(runtime);
-        assert!(says(runtime, "Open on GitHub"));
-    };
-    let board = clipboard::memory();
-    runtime.use_clipboard(&board);
-    let url = "https://github.com/Harbour/Lighthouse/pull/42";
-    open(&mut runtime);
-    assert!(main_of(&runtime).pulls.chosen().is_none());
-    press(&mut runtime, "pull-number-copy");
-    assert!(gone(&runtime, "Open on GitHub"));
-    assert_eq!(board.text().expect("copied").as_str(), url);
-    open(&mut runtime);
-    press(&mut runtime, "pull-number-open");
-    assert!(gone(&runtime, "Open on GitHub"));
-    assert_eq!(runtime.take_url_requests(), [url]);
-    open(&mut runtime);
-    runtime.key(KeyEvent::from(Key::Escape));
-    settle(&mut runtime);
-    assert!(gone(&runtime, "Open on GitHub"));
 }
 
 static PASSED: AtomicI64 = AtomicI64::new(0);

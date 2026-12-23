@@ -3,7 +3,7 @@
 //! `PullRequestStackGroup`, `PullRequestStackPopover`, `PullRequestChecksPopover`).
 
 use rune::{Align, Color, El, Icon, Tx, col, el, icon, row, text};
-use rune_kit::{HoverCard, Menu, MenuItem, Placement};
+use rune_kit::{HoverCard, Placement};
 use talia_native_client::commits::pulls::Check;
 use talia_native_client::issues::{ago, ago_millis};
 use talia_native_client::pull_breakdown::{Breakdown, Lines as Count};
@@ -15,7 +15,7 @@ use talia_native_client::time::Millis;
 
 use crate::app::notices::Notice;
 use crate::app::pages::Page;
-use crate::app::pull_stacks::{About, NumberMenu, Sized, WAKE};
+use crate::app::pull_stacks::{About, Sized, WAKE};
 use crate::app::pulls::Dropdown;
 use crate::app::{App, Main};
 use crate::diff_stat::grouped;
@@ -220,16 +220,12 @@ pub(crate) fn size(look: &Look, main: &Main, of: &[&Entry], stack: Option<&str>)
     Some(pane_view::opens(main, &key, said))
 }
 
-/// What lies over the page while the pointer rests on a size or a number's menu is open, pushed
-/// into `layer`.
+/// What lies over the page while the pointer rests on a size, pushed into `layer`.
 pub(crate) fn overlays(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     if main.page() != Some(Page::Pulls) {
         return;
     }
     let look = app.look(dark);
-    if let Some(menu) = main.pulls.stacks.number_menu() {
-        number_menu(menu).build_overlay(&look.kit, layer);
-    }
     let Some(sized) = main.pulls.stacks.sized() else {
         return;
     };
@@ -325,42 +321,6 @@ fn breakdown(look: &Look, known: &Breakdown, total: Option<Count>) -> El {
         put(count("Total", total));
     }
     row().children(columns)
-}
-
-/// The right-click menu of a row's number (`showPullRequestLinkContextMenu`).
-fn number_menu(menu: &NumberMenu) -> Menu {
-    let NumberMenu { entry, at } = menu;
-    let host = pull_review::host_name(&entry.provider).unwrap_or("host");
-    let (copied, opened) = (entry.url.clone(), entry.url.clone());
-    Menu::new("pull-number-menu")
-        .label(format!("Actions for #{}", entry.number))
-        .at(at.x, at.y)
-        .open(true)
-        .on_close(|app: &mut App| act(app, Main::close_pull_number_menu))
-        .item(
-            MenuItem::new("Copy link")
-                .key("pull-number-copy")
-                .icon(&icons::COPY)
-                .on_select_tx(move |app: &mut App, tx: &mut Tx| {
-                    tx.copy(copied.clone());
-                    act(app, Main::close_pull_number_menu);
-                }),
-        )
-        .item(
-            MenuItem::new(format!("Open on {host}"))
-                .key("pull-number-open")
-                .icon(&icons::EXTERNAL)
-                .on_select_tx(move |app: &mut App, tx: &mut Tx| {
-                    let refused = tx.open_url(&opened).is_err();
-                    act(app, |main| {
-                        main.close_pull_number_menu();
-                        if refused {
-                            let notice = Notice::error("Could not open the link");
-                            main.notify(notice.text(opened.clone()));
-                        }
-                    });
-                }),
-        )
 }
 
 /// The line up the stack with this layer's node on it; it ends at the top layer's node.

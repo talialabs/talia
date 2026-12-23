@@ -1,0 +1,243 @@
+//! The lists of the new-thread screen with the keyboard alone: arrows, Home, End, a first letter,
+//! Return, Escape, and where the keyboard goes then.
+
+use rune::{Key, KeyEvent, Mods, Runtime};
+use serde_json::json;
+use talia_native::app::App;
+use talia_native_client::{Action, Event};
+
+use crate::window::actions;
+use crate::{scene, settle};
+
+fn focused(runtime: &Runtime<App>) -> String {
+    let elements = runtime.elements();
+    let focused = elements.iter().find(|element| element.focused);
+    focused
+        .map(|element| element.path.clone())
+        .unwrap_or_default()
+}
+
+fn on(runtime: &Runtime<App>, key: &str) {
+    let at = focused(runtime);
+    assert!(at.ends_with(key), "the keyboard is at {at:?}, not {key}");
+}
+
+fn in_the_field(runtime: &Runtime<App>) {
+    let at = focused(runtime);
+    assert!(at.contains("message"), "the keyboard is at {at:?}");
+}
+
+fn label(runtime: &Runtime<App>, key: &str) -> String {
+    let elements = runtime.elements();
+    let element = elements.iter().find(|one| one.key.as_deref() == Some(key));
+    element
+        .and_then(|one| one.label.clone())
+        .unwrap_or_default()
+}
+
+fn click(runtime: &mut Runtime<App>, key: &str) {
+    assert!(runtime.find(key).is_some(), "no {key}");
+    runtime.click(key);
+    settle(runtime);
+}
+
+fn stroke(runtime: &mut Runtime<App>, key: Key) {
+    runtime.key(KeyEvent::from(key));
+    settle(runtime);
+}
+
+fn letter(runtime: &mut Runtime<App>, letter: &str) {
+    stroke(runtime, Key::Text(letter.to_owned()));
+}
+
+/// ⌘⇧ on a Mac and Ctrl+Shift elsewhere, with a letter.
+fn shortcut(runtime: &mut Runtime<App>, letter: char) {
+    let mac = cfg!(target_os = "macos");
+    let mods = Mods {
+        cmd: true,
+        ctrl: !mac,
+        logo: mac,
+        shift: true,
+        ..Mods::default()
+    };
+    let key = Key::Command(letter);
+    runtime.key(KeyEvent { key, mods });
+    settle(runtime);
+}
+
+#[test]
+fn work_in_is_chosen_with_the_keys() {
+    let mut runtime = scene("start-modes");
+    // The scene has the list open: closed, and opened by a press.
+    click(&mut runtime, "env-mode");
+    click(&mut runtime, "env-mode");
+    on(&runtime, "mode:Current checkout");
+    stroke(&mut runtime, Key::Down);
+    on(&runtime, "mode:New worktree");
+    stroke(&mut runtime, Key::Down);
+    on(&runtime, "previous-worktree");
+    stroke(&mut runtime, Key::Down);
+    on(&runtime, "mode:Current checkout");
+    stroke(&mut runtime, Key::Up);
+    on(&runtime, "previous-worktree");
+    stroke(&mut runtime, Key::Home);
+    on(&runtime, "mode:Current checkout");
+    stroke(&mut runtime, Key::End);
+    on(&runtime, "previous-worktree");
+    letter(&mut runtime, "n");
+    on(&runtime, "mode:New worktree");
+    stroke(&mut runtime, Key::Enter);
+    assert!(runtime.find("mode:New worktree").is_none());
+    assert_eq!(label(&runtime, "env-mode"), "Work in: New worktree");
+    in_the_field(&runtime);
+
+    shortcut(&mut runtime, 'x');
+    on(&runtime, "mode:New worktree");
+    stroke(&mut runtime, Key::Escape);
+    assert!(runtime.find("mode:New worktree").is_none());
+    assert_eq!(label(&runtime, "env-mode"), "Work in: New worktree");
+    in_the_field(&runtime);
+}
+
+/// The server answers the last request for the refs.
+fn refs_arrive(runtime: &mut Runtime<App>) {
+    let asked = actions(runtime)
+        .iter()
+        .rev()
+        .find_map(|action| match action {
+            Action::Call { number, call } if call.method == "vcs.listRefs" => Some(*number),
+            _ => None,
+        });
+    let number = asked.expect("the refs are asked for");
+    let answer = Ok(json!({"isRepo": true, "refs": [
+        {"name": "feat/fog-signal", "current": true},
+        {"name": "main", "isDefault": true},
+    ]}));
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            main.heard(Event::Answered { number, answer });
+        }
+    });
+    settle(runtime);
+}
+
+#[test]
+fn the_list_of_refs_that_a_shortcut_opens_takes_the_keys() {
+    let mut runtime = scene("start-refs");
+    click(&mut runtime, "base-branch");
+    shortcut(&mut runtime, 'g');
+    // The keyboard is in the field's own input.
+    on(&runtime, "ref-search/value/input");
+    // The list asks for the refs anew.
+    refs_arrive(&mut runtime);
+    // From the chosen ref to the one below it.
+    stroke(&mut runtime, Key::Down);
+    stroke(&mut runtime, Key::Enter);
+    assert!(runtime.find("ref-search").is_none());
+    // A worktree from the default branch starts from the server's copy of it.
+    assert_eq!(
+        label(&runtime, "base-branch"),
+        "Base branch: From main (remote)"
+    );
+    in_the_field(&runtime);
+}
+
+#[test]
+fn repositories_are_ticked_with_the_keys() {
+    let mut runtime = scene("start-repositories");
+    click(&mut runtime, "repositories");
+    click(&mut runtime, "repositories");
+    let first = focused(&runtime);
+    assert!(
+        first.contains("repository:") && first.ends_with("api"),
+        "{first}"
+    );
+    stroke(&mut runtime, Key::Down);
+    let second = focused(&runtime);
+    // A path's strokes are written out in an element's address.
+    assert!(second.ends_with("apps%2Fweb"), "{second}");
+    let before = label(&runtime, "repositories");
+    stroke(&mut runtime, Key::Enter);
+    assert_ne!(label(&runtime, "repositories"), before);
+    assert_eq!(focused(&runtime), second, "the list stays open");
+    stroke(&mut runtime, Key::Escape);
+    assert!(runtime.find("repository-all").is_none());
+    in_the_field(&runtime);
+}
+
+#[test]
+fn a_machine_is_chosen_with_the_keys() {
+    let mut runtime = scene("spread");
+    shortcut(&mut runtime, 'h');
+    on(&runtime, "run-on:auto");
+    stroke(&mut runtime, Key::Home);
+    let first = focused(&runtime);
+    assert!(first.contains("run-on:env-"), "{first}");
+    stroke(&mut runtime, Key::Down);
+    assert_ne!(focused(&runtime), first);
+    // The pins are no stops of the arrows.
+    assert!(!focused(&runtime).contains("run-on-pin"));
+    stroke(&mut runtime, Key::Home);
+    stroke(&mut runtime, Key::Enter);
+    assert!(runtime.find("run-on:auto").is_none());
+    assert!(!label(&runtime, "run-on").contains("Auto"));
+    in_the_field(&runtime);
+}
+
+#[test]
+fn the_effort_is_chosen_with_the_keys_and_stepped_also_for_a_provider_that_is_off() {
+    let mut runtime = scene("model-provider-missing");
+    shortcut(&mut runtime, 'e');
+    on(&runtime, "option:effort:Medium");
+    stroke(&mut runtime, Key::Down);
+    on(&runtime, "option:effort:High");
+    stroke(&mut runtime, Key::Enter);
+    assert_eq!(label(&runtime, "effort"), "Effort: High");
+    in_the_field(&runtime);
+
+    click(&mut runtime, "effort");
+    on(&runtime, "option:effort:High");
+    stroke(&mut runtime, Key::Home);
+    on(&runtime, "option:effort:Low");
+    stroke(&mut runtime, Key::Escape);
+    assert_eq!(label(&runtime, "effort"), "Effort: High");
+    in_the_field(&runtime);
+
+    // The keys that step the effort without a list.
+    let mods = Mods {
+        ctrl: true,
+        shift: true,
+        ..Mods::default()
+    };
+    let key = Key::Command(',');
+    runtime.key(KeyEvent { key, mods });
+    settle(&mut runtime);
+    assert_eq!(label(&runtime, "effort"), "Effort: Medium");
+}
+
+#[test]
+fn access_is_chosen_with_the_keys() {
+    let mut runtime = scene("new-thread");
+    click(&mut runtime, "access");
+    let chosen = focused(&runtime);
+    assert!(chosen.contains("access:"), "{chosen}");
+    stroke(&mut runtime, Key::Home);
+    on(&runtime, "access:approval-required");
+    stroke(&mut runtime, Key::Down);
+    on(&runtime, "access:auto-accept-edits");
+    stroke(&mut runtime, Key::Enter);
+    assert_eq!(label(&runtime, "access"), "Access: Auto-accept edits");
+    in_the_field(&runtime);
+}
+
+#[test]
+fn a_branch_is_reached_with_the_keys() {
+    let mut runtime = scene("tools");
+    shortcut(&mut runtime, 'g');
+    let current = focused(&runtime);
+    assert!(current.contains("branch:"), "{current}");
+    stroke(&mut runtime, Key::Down);
+    assert_ne!(focused(&runtime), current);
+    stroke(&mut runtime, Key::Escape);
+    in_the_field(&runtime);
+}

@@ -464,7 +464,6 @@ const FIRST: &[(&str, Scene)] = &[
         pulls_scenes::stack(app, true, true)
     }),
     ("pulls-stack-layers", pulls_scenes::stack_layers),
-    ("pulls-number-menu", pulls_scenes::number_menu),
     ("pulls-size", |app| pulls_scenes::sizes(app, false, false)),
     ("pulls-size-stack", |app| {
         pulls_scenes::sizes(app, true, false)
@@ -662,7 +661,10 @@ const FIRST: &[(&str, Scene)] = &[
     ("events-running-dark", |app| {
         events_scenes::running(app, true)
     }),
+    ("events-steer", |app| events_scenes::steer(app, false)),
+    ("events-steer-dark", |app| events_scenes::steer(app, true)),
     ("events-senders", |app| events_scenes::senders(app, false)),
+    ("events-tall", |app| events_scenes::tall(app, false)),
     ("events-senders-dark", |app| {
         events_scenes::senders(app, true)
     }),
@@ -1045,6 +1047,7 @@ const FIRST: &[(&str, Scene)] = &[
     ("output-dark", |app| output(app, true)),
     ("approval", |app| approval(app, false)),
     ("approval-dark", |app| approval(app, true)),
+    ("approval-long", approval_of_a_long_command),
     ("approval-change", approval_of_a_change),
     ("question", |app| question(app, false)),
     ("question-dark", |app| question(app, true)),
@@ -1190,6 +1193,7 @@ fn pull(app: &mut App, dark: bool) {
     main.open_pull();
     let check = |name: &str, status: &str, description: &str| serde_json::json!({"name": name, "status": status, "description": description, "url": null});
     let detail = serde_json::json!({
+        "provider": "github",
         "title": "Start the fog signal at once",
         "body": "The signal waited for **two** readings. It now starts with the first one.",
         "url": "https://github.com/keeper/lighthouse/pull/12",
@@ -1378,6 +1382,7 @@ pub(crate) fn item(id: &str, run: &str, status: Status, kind: Kind) -> Arc<Item>
 
 pub(crate) fn user(id: &str, run: &str, text: &str) -> Arc<Item> {
     let kind = Kind::User {
+        steer: None,
         text: text.into(),
         attachments: Vec::new(),
         context: serde_json::Value::Null,
@@ -1505,7 +1510,7 @@ pub(crate) fn tools(app: &mut App, dark: bool) {
 }
 
 /// The panel beside the thread, at the changes.
-fn diff(app: &mut App, dark: bool, then: fn(&mut App)) {
+pub(crate) fn diff(app: &mut App, dark: bool, then: fn(&mut App)) {
     tools(app, dark);
     then(app);
 }
@@ -1910,6 +1915,7 @@ fn sent_pictures(app: &mut App, dark: bool) {
     };
     let sent = |id: &str, run: &str, words: &str, attachments: Vec<serde_json::Value>| {
         let kind = Kind::User {
+            steer: None,
             text: words.into(),
             attachments,
             context: serde_json::Value::Null,
@@ -2108,6 +2114,23 @@ pub(crate) fn approval(app: &mut App, dark: bool) {
         ),
     ];
     show(app, dark, thread_of(items, &[("r1", RunStatus::Running)]));
+}
+
+/// A long script that waits, with characters in it that a screen would not draw.
+fn approval_of_a_long_command(app: &mut App) {
+    let lines = "echo \"a line of the script\" >> run.log\n".repeat(3_000);
+    let command = format!(
+        "cat > run.sh <<'EOF'\n# tides \u{202e}only\u{2066}\u{200b}\n{lines}EOF\nrm -rf data/tides-2019"
+    );
+    let mut kind = asks_to("delete", "command", &command, waiting(Reply::LiveFeedback));
+    if let Kind::Approval(approval) = &mut kind {
+        approval.reason = "Removes the tables of 2019.".into();
+    }
+    let items = vec![
+        user("ask", "r1", "Write the script and run it."),
+        item("delete", "r1", Status::Running, kind),
+    ];
+    show(app, false, thread_of(items, &[("r1", RunStatus::Running)]));
 }
 
 /// A change to two files that waits, with its diff shown.

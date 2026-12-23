@@ -1,9 +1,7 @@
 //! The page of all pull requests (`PullRequestsPage`): search, sort, filters, saved views and the
 //! list under its headings.
 
-use rune::{
-    Color, El, Icon, Key, KeyEvent, PointerPress, Side, TextEdit, Tx, col, el, icon, row, text,
-};
+use rune::{Color, El, Icon, Key, KeyEvent, Side, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
 use talia_native_client::issues::ago;
 use talia_native_client::pull_list::{Entry, Group, Involvement, Label, ListState, Sort};
@@ -21,6 +19,7 @@ use crate::pages_view::{self, Beside};
 use crate::pane_view;
 use crate::pulls_stack_view;
 use crate::saved_views_view;
+use crate::small_menu_view::pull_number;
 
 /// The key of the search field.
 pub const SEARCH: &str = "pull-search";
@@ -817,6 +816,15 @@ pub(crate) fn sized(look: &Look, additions: u64, deletions: u64) -> Option<El> {
     })
 }
 
+/// A row's number.
+fn number(look: &Look, one: &Entry) -> El {
+    let words = text(format!("#{}", one.number))
+        .key(format!("pull-number:{}", one.key()))
+        .font(TINY)
+        .color(look.muted);
+    pull_number(words, one.number, &one.url, &one.provider)
+}
+
 /// What the two lines of a row say.
 pub(crate) struct Lines<'a> {
     /// Whose title, author and branch.
@@ -899,19 +907,11 @@ fn line(look: &Look, main: &Main, one: &Entry, now: i64, rail: Option<El>) -> El
         marks.extend(pulls_stack_view::chip(look, main, one));
     }
     marks.extend(pulls_stack_view::size(look, main, &[one], None));
-    let numbered = one.clone();
     let shown = lines(
         look,
         Lines {
             of: one,
-            number: text(format!("#{}", one.number))
-                .font(TINY)
-                .color(look.muted)
-                .nowrap()
-                .key(format!("pull-number:{}", one.key()))
-                .on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
-                    act(app, |main| main.open_pull_number_menu(&numbered, at));
-                }),
+            number: number(look, one),
             marks,
             labels: one.labels.iter().collect(),
             state: pulls_stack_view::standing(look, main, one, "", ""),

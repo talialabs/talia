@@ -68,6 +68,11 @@ impl Main {
         self.issue_links.card.leave(issue, now)
     }
 
+    /// It goes as if none had been up.
+    pub(super) fn drop_issue_card(&mut self) {
+        self.issue_links.card = Rest::default();
+    }
+
     pub fn close_issue_card(&mut self, now: Millis) {
         self.issue_links.card.close(now);
     }
