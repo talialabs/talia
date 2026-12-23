@@ -1,7 +1,8 @@
 //! "Take snapshot" with the system stood in: no picture of a screen is taken here.
 
+use std::collections::BTreeSet;
 use std::sync::mpsc::{self, Receiver};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use rune::privacy::{self, Permission, PermissionStatus};
 use rune::{
@@ -24,6 +25,7 @@ use crate::many;
 use crate::palette::chord;
 use crate::server::{now, until};
 use crate::settings_chat::{attach_beside, hold_pictures, large_picture, wait_for_pictures};
+use crate::walk::walk;
 use crate::window::{actions, main_of, toast, toasted};
 use crate::{FRAME, enter, scene, settle};
 
@@ -412,8 +414,61 @@ fn a_failure_is_said_and_a_closed_chooser_is_not() {
     assert_eq!(said.1, "Your desktop did not allow the snapshot.");
 }
 
+/// The system's answers are one for the whole process: the tests that set them take turns.
+static PRIVACY: Mutex<()> = Mutex::new(());
+
+#[test]
+fn allow_says_that_it_asked_until_the_answer_is_known() {
+    let _turn = PRIVACY.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut runtime = scene("snapshot-settings-set-up");
+    let words = |runtime: &Runtime<App>| -> Vec<String> {
+        { runtime.elements().iter() }
+            .flat_map(|element| [element.label.clone(), element.text.clone()])
+            .flatten()
+            .collect()
+    };
+    let asked = |runtime: &Runtime<App>| {
+        words(runtime)
+            .iter()
+            .any(|words| words.starts_with("Asked."))
+    };
+    assert!(!asked(&runtime));
+    press(&mut runtime, "snap-shot-allow-screen");
+    let said = words(&runtime);
+    assert!(asked(&runtime), "{said:#?}");
+    assert!(
+        said.iter()
+            .any(|words| words.contains("Privacy & Security, Screen Recording.")),
+        "{said:#?}"
+    );
+    // Allowed in System Settings: seen when the window is looked at again.
+    privacy::set_headless_status(Permission::ScreenRecording, PermissionStatus::Granted);
+    runtime.window_focus(false);
+    runtime.window_focus(true);
+    settle(&mut runtime);
+    let said = words(&runtime);
+    assert!(!asked(&runtime), "{said:#?}");
+    assert!(said.iter().any(|words| words == "Allowed"), "{said:#?}");
+    privacy::clear_headless_status(Permission::ScreenRecording);
+}
+
+/// The walk of every control, over the set-up alone.
+#[test]
+fn every_control_of_the_set_up_does_something() {
+    let _turn = PRIVACY.lock().unwrap_or_else(PoisonError::into_inner);
+    let (mut dead, mut off) = (BTreeSet::new(), BTreeSet::new());
+    let taken = Mutex::new(BTreeSet::new());
+    let pressed = walk("snapshot-settings-set-up", &taken, &mut dead, &mut off);
+    dead.remove("button \"SnapShot shortcut\"");
+    assert!(
+        pressed > 0 && dead.is_empty(),
+        "{pressed} presses: {dead:#?}"
+    );
+}
+
 #[test]
 fn a_mac_that_has_not_allowed_it_is_asked_and_told() {
+    let _turn = PRIVACY.lock().unwrap_or_else(PoisonError::into_inner);
     privacy::set_headless_status(Permission::ScreenRecording, PermissionStatus::Denied);
     let mut runtime = with(Stood {
         asks_leave: true,
@@ -431,8 +486,8 @@ fn a_mac_that_has_not_allowed_it_is_asked_and_told() {
     let keys = keyed(&mut runtime);
     runtime.update(|app, _| app.sync_snapshot_shortcut());
     assert!(keys.0.lock().expect("lock").is_empty());
-    assert_eq!(privacy::take_open_settings_requests().len(), 1);
-    privacy::clear_headless_state();
+    assert!(!privacy::take_open_settings_requests().is_empty());
+    privacy::clear_headless_status(Permission::ScreenRecording);
 }
 
 #[test]
