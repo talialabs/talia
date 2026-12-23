@@ -294,7 +294,12 @@ impl Main {
         self.close_tab_menu();
         self.close_page();
         self.arrange_with(change);
-        self.follow_tab();
+        if self.is_front() || self.keeps_keyboard().is_some() {
+            self.follow_tab();
+        } else {
+            // The keyboard has left the pane in which this was done.
+            self.follow_front();
+        }
     }
 
     /// [`Main::rearrange`] for the user going to a tab: a conversation that comes to the front
@@ -342,7 +347,7 @@ impl Main {
         }
     }
 
-    fn follow_tab(&mut self) {
+    pub(super) fn follow_tab(&mut self) {
         let shown = self.shown_tab().map(|tab| tab.content.clone());
         match shown {
             Some(Content::Chat(target)) => self.open_thread(id_of(&target)),

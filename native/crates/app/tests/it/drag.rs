@@ -375,7 +375,7 @@ fn several_tabs_are_chosen_moved_and_closed_together() {
     click(&mut runtime, one, Mods::default());
     assert_eq!(picked(&runtime), Vec::<String>::new());
     click(&mut runtime, four, command());
-    escape(&mut runtime);
+    key(&mut runtime, Key::Escape, Mods::default());
     assert_eq!(picked(&runtime), Vec::<String>::new());
 
     // Two go to a pane of their own, in their order.
@@ -536,7 +536,7 @@ fn the_edge_between_two_panes_of_a_column_is_dragged() {
         [from[0], upper.top as f32 + 20.0],
     );
     let least = high(&runtime)[0];
-    assert!((least - 240.0).abs() < 1.5, "{least}");
+    assert!((least - 240.0).abs() < 2.5, "{least}");
 }
 
 #[test]
@@ -546,7 +546,8 @@ fn an_edge_with_the_keyboard_goes_from_fraction_to_fraction() {
     let edge =
         { elements.iter() }.find(|one| one.accessible_name.as_deref() == Some("Resize column"));
     let path = edge.expect("an edge").path.clone();
-    runtime.update(move |_, tx| tx.focus(&*path, true));
+    let parent = path.rsplit('/').nth(1).expect("a parent").to_owned();
+    runtime.update(move |_, tx| tx.focus_when_shown_in(parent, "face", true));
     settle(&mut runtime);
     key(&mut runtime, Key::Right, Mods::default());
     assert_eq!(

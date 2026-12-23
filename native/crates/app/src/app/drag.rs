@@ -15,6 +15,8 @@ use super::*;
 /// How high the row with the tabs is, at the top of a pane that is the first of its column, and of
 /// one below another, with the half of the gap that is its own.
 const HEADS: [f64; 2] = [44.0, 40.0];
+/// From a pane to the middle of what is between two columns.
+const HALF_GAP: f64 = 4.0;
 /// A column's room before anything is drawn.
 const ROOM: f64 = 1000.0;
 
@@ -457,33 +459,32 @@ impl Main {
         let grabbed = self.drag.sized.as_ref().map(|sized| &sized.edge);
         let edge = grabbed.or(self.drag.stepped.as_ref())?;
         let layout = self.drawn_layout()?;
-        let all = self.panes_frame()?;
-        let (wide, high) = (all.right - all.left, all.bottom - all.top);
         let columns = &layout.workspace().columns;
-        let share = |index: usize| share_of_column(layout, &columns[index].id).unwrap_or_default();
-        let before = |index: usize| all.left + (0..index).map(share).sum::<f64>() * wide;
         let stepped = grabbed.is_none();
+        let frame = |pane: &str| self.drag.panes.get(pane);
         match edge {
             Edge::Column(id) => {
-                let index = columns.iter().position(|column| column.id == *id)?;
+                let column = columns.iter().find(|column| column.id == *id)?;
+                let all = self.panes_frame()?;
+                let across = all.bottom - all.top;
                 Some(Guide {
                     upright: true,
-                    at: [before(index + 1), all.top + high / 2.0],
-                    across: high,
-                    share: share(index),
+                    at: [
+                        frame(&column.panes.first()?.id)?.right + HALF_GAP,
+                        all.top + across / 2.0,
+                    ],
+                    across,
+                    share: share_of_column(layout, id)?,
                     stepped,
                 })
             }
             Edge::Pane(id) => {
-                let at = layout.find_pane(id)?;
-                let above = &columns.get(at.column)?.panes[..=at.pane];
-                let down: f64 = above.iter().map(|pane| pane.size).sum();
-                let across = share(at.column) * wide;
+                let above = frame(id)?;
                 Some(Guide {
                     upright: false,
-                    at: [before(at.column) + across / 2.0, all.top + down * high],
-                    across,
-                    share: above.last()?.size,
+                    at: [(above.left + above.right) / 2.0, above.bottom],
+                    across: above.right - above.left,
+                    share: layout.pane_at(layout.find_pane(id)?).size,
                     stepped,
                 })
             }
