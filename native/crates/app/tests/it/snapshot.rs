@@ -42,8 +42,9 @@ impl Desktop for Stood {
         let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
         png.extend([0, 0, 0, 4, 0, 0, 0, 3, 8, 6, 0, 0, 0]);
         if self.large {
-            let rgba = vec![200; 3000 * 1500 * 4];
-            png = rune::image::encode_png_rgba8(3000, 1500, &rgba).expect("a PNG");
+            // Large enough that it is still being made smaller when "send" is pressed.
+            let rgba = vec![200; 6000 * 4000 * 4];
+            png = rune::image::encode_png_rgba8(6000, 4000, &rgba).expect("a PNG");
         }
         Ok(Taken {
             png,
@@ -274,7 +275,8 @@ fn a_snapshot_still_being_made_smaller_at_the_press_takes_the_message_back() {
     runtime.click("message");
     enter(&mut runtime, "The chart.");
     press(&mut runtime, "send");
-    assert!(main_of(&runtime).sending_is_held());
+    let coming = main_of(&runtime).pictures_coming(&thread);
+    assert!(main_of(&runtime).sending_is_held(), "coming: {coming}");
     wait_for_pictures(&mut runtime, &thread);
     assert!(!main_of(&runtime).sending_is_held());
     let why = "A snapshot was not ready when you pressed send. Look at it, then send again.";
