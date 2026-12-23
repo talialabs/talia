@@ -12,6 +12,7 @@ use talia_native::app::settings::Page;
 use talia_native::{SIZE, host_with};
 use talia_native_client::Store;
 use talia_native_client::device_settings_clouds::{Kind, has_key};
+use talia_native_client::usage::iso;
 use talia_native_testing::{Home, Server, ask};
 
 use crate::server::{has_answer, now, until};
@@ -374,4 +375,108 @@ fn an_expo_and_a_simlock_host_are_saved_changed_and_removed_on_a_real_server() {
     drop(runtime);
     drop(session);
     tokio.block_on(server.kill());
+}
+
+/// One made-up answer of one session, and a price list new enough to be kept: the server asks
+/// nobody outside.
+fn spent(home: &Home, id: &str, input: u64) {
+    let written = now() - 3_600_000;
+    let write = |path: &str, text: String| {
+        let path = home.path().join(path);
+        std::fs::create_dir_all(path.parent().expect("a folder")).expect("folders");
+        std::fs::write(path, text).expect("a file");
+    };
+    let line = json!({"type": "assistant", "timestamp": iso(written), "sessionId": id,
+        "requestId": id, "message": {"id": id, "model": "claude-opus-5-5",
+        "usage": {"input_tokens": input, "output_tokens": input / 10}}});
+    write(
+        &format!("home/.claude/projects/lighthouse/{id}.jsonl"),
+        format!("{line}\n"),
+    );
+    let prices = json!({"fetchedAtMs": now(), "document": {"claude-opus-5-5":
+        {"input_cost_per_token": 0.000_005, "output_cost_per_token": 0.000_025}}});
+    write("base/userdata/usage-model-rates.json", prices.to_string());
+}
+
+fn figure(runtime: &Runtime<App>) -> Option<String> {
+    let all = runtime.elements().into_iter();
+    let found = { all }.find(|element| element.key.as_deref() == Some("usage-figure"));
+    found.and_then(|element| element.accessible_name.or(element.text))
+}
+
+#[test]
+fn usage_of_two_real_servers_is_added_up_and_an_own_price_is_saved_on_both() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (here, there) = (Home::new(), Home::new());
+    set(&here, "environmentName", "Desk".into());
+    set(&there, "environmentName", "Tower".into());
+    spent(&here, "desk-1", 1_000_000);
+    spent(&there, "tower-1", 2_000_000);
+    let (desk, tower, sessions, links) = tokio.block_on(async {
+        let desk = Server::start(&here, 0).await;
+        let tower = Server::start(&there, 0).await;
+        let (mut sessions, mut links) = (Vec::new(), Vec::new());
+        for server in [&desk, &tower] {
+            let session = server.pair().await;
+            links.push(server.new_pairing_url(&session).await);
+            sessions.push(session);
+        }
+        (desk, tower, sessions, links)
+    });
+    let mut runtime = app(&here);
+    paired(&mut runtime, &links[0]);
+    runtime.update(|app, _| app.add_machine());
+    settle(&mut runtime);
+    paired(&mut runtime, &links[1]);
+    until(&mut runtime, "the second server", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.environment == "Tower" && main.server_config().loaded())
+    });
+
+    press(&mut runtime, "open-usage");
+    // Each server's agents are asked about once.
+    let start = std::time::Instant::now();
+    press(&mut runtime, "usage-cost");
+    while figure(&runtime).as_deref() != Some("$22.50") {
+        assert!(
+            start.elapsed() < talia_native_testing::PATIENCE,
+            "the sum: {:?}",
+            figure(&runtime)
+        );
+        if runtime.find("usage-grant").is_some() {
+            runtime.click("usage-grant");
+        }
+        runtime.frame(FRAME);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+
+    press(&mut runtime, "usage-prices-open");
+    until(&mut runtime, "leave to write to both", |runtime| {
+        let table = runtime.state.main().and_then(|main| main.price_table());
+        table.is_some_and(|table| {
+            table.targets.len() == 2 && table.targets.iter().all(|one| one.unavailable.is_none())
+        })
+    });
+    press(&mut runtime, "prices-add");
+    write_in(&mut runtime, "price-new:1-Model", "claude-opus-5-5");
+    write_in(&mut runtime, "price-new:1-Rate(0)", "1");
+    write_in(&mut runtime, "price-new:1-Rate(1)", "1");
+    press(&mut runtime, "prices-save");
+    let price = json!({"inputCostPerMillionTokens": 1, "outputCostPerMillionTokens": 1});
+    let kept = |at: usize| {
+        let none = json!({});
+        let call = ask(&sessions[at], "server.getSettings", &none);
+        tokio.block_on(call)["usagePriceOverrides"]["claude-opus-5-5"].clone()
+    };
+    until(&mut runtime, "the price on both", |_| {
+        kept(0) == price && kept(1) == price
+    });
+    press(&mut runtime, "prices-close");
+    until(&mut runtime, "the sum by the own price", |runtime| {
+        figure(runtime).as_deref() == Some("$3.30")
+    });
+    drop(runtime);
+    drop(sessions);
+    tokio.block_on(desk.kill());
+    tokio.block_on(tower.kill());
 }
