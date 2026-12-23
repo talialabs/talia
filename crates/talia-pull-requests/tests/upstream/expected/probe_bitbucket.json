@@ -1,0 +1,181 @@
+[
+ {
+  "name": "an API token of an account",
+  "env": {
+   "T3CODE_BITBUCKET_EMAIL": "you@example.test",
+   "T3CODE_BITBUCKET_API_TOKEN": "invented"
+  },
+  "status": 200,
+  "body": {
+   "username": "octo",
+   "display_name": "Octo",
+   "account_id": "1"
+  },
+  "auth": {
+   "status": "authenticated",
+   "account": "octo",
+   "host": "bitbucket.org",
+   "detail": null
+  },
+  "asked": [
+   "/2.0/user"
+  ]
+ },
+ {
+  "name": "no username",
+  "env": {
+   "T3CODE_BITBUCKET_EMAIL": "you@example.test",
+   "T3CODE_BITBUCKET_API_TOKEN": "invented"
+  },
+  "status": 200,
+  "body": {
+   "display_name": "Octo Cat",
+   "account_id": "1"
+  },
+  "auth": {
+   "status": "authenticated",
+   "account": "Octo Cat",
+   "host": "bitbucket.org",
+   "detail": null
+  },
+  "asked": [
+   "/2.0/user"
+  ]
+ },
+ {
+  "name": "an account id alone",
+  "env": {
+   "T3CODE_BITBUCKET_ACCESS_TOKEN": "invented"
+  },
+  "status": 200,
+  "body": {
+   "account_id": "1"
+  },
+  "auth": {
+   "status": "authenticated",
+   "account": "1",
+   "host": "bitbucket.org",
+   "detail": null
+  },
+  "asked": [
+   "/2.0/user"
+  ]
+ },
+ {
+  "name": "no name at all",
+  "env": {
+   "T3CODE_BITBUCKET_EMAIL": "you@example.test",
+   "T3CODE_BITBUCKET_API_TOKEN": "invented"
+  },
+  "status": 200,
+  "body": {},
+  "auth": {
+   "status": "authenticated",
+   "account": null,
+   "host": "bitbucket.org",
+   "detail": null
+  },
+  "asked": [
+   "/2.0/user"
+  ]
+ },
+ {
+  "name": "a blank name",
+  "env": {
+   "T3CODE_BITBUCKET_EMAIL": "you@example.test",
+   "T3CODE_BITBUCKET_API_TOKEN": "invented"
+  },
+  "status": 200,
+  "body": {
+   "username": " ",
+   "display_name": "Octo"
+  },
+  "auth": {
+   "status": "unknown",
+   "account": "you@example.test",
+   "host": "bitbucket.org",
+   "detail": "An API token is configured."
+  },
+  "asked": [
+   "/2.0/user"
+  ]
+ },
+ {
+  "name": "refused",
+  "env": {
+   "T3CODE_BITBUCKET_EMAIL": "you@example.test",
+   "T3CODE_BITBUCKET_API_TOKEN": "invented"
+  },
+  "status": 401,
+  "body": {
+   "error": {
+    "message": "no"
+   }
+  },
+  "auth": {
+   "status": "unknown",
+   "account": "you@example.test",
+   "host": "bitbucket.org",
+   "detail": "An API token is configured."
+  },
+  "asked": [
+   "/2.0/user"
+  ]
+ },
+ {
+  "name": "an access token refused",
+  "env": {
+   "T3CODE_BITBUCKET_ACCESS_TOKEN": "invented"
+  },
+  "status": 403,
+  "body": {
+   "error": {
+    "message": "no"
+   }
+  },
+  "auth": {
+   "status": "unknown",
+   "account": null,
+   "host": "bitbucket.org",
+   "detail": "An access token is configured."
+  },
+  "asked": [
+   "/2.0/user"
+  ]
+ },
+ {
+  "name": "unreachable",
+  "env": {
+   "T3CODE_BITBUCKET_EMAIL": "you@example.test",
+   "T3CODE_BITBUCKET_API_TOKEN": "invented"
+  },
+  "status": 0,
+  "body": null,
+  "auth": {
+   "status": "unknown",
+   "account": "you@example.test",
+   "host": "bitbucket.org",
+   "detail": "An API token is configured."
+  },
+  "asked": [
+   "/2.0/user"
+  ]
+ },
+ {
+  "name": "nothing set up",
+  "env": {},
+  "status": 200,
+  "body": {
+   "username": "octo",
+   "display_name": "Octo",
+   "account_id": "1"
+  },
+  "auth": {
+   "status": "unauthenticated",
+   "account": null,
+   "host": "bitbucket.org",
+   "detail": "Add a Bitbucket token in Settings → Source control & issues, or set the T3CODE_BITBUCKET_* environment variables on the server."
+  },
+  "asked": []
+ }
+]

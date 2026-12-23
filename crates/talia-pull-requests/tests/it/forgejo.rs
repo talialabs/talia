@@ -55,7 +55,7 @@ fn git(folder: &Path, args: &[&str]) {
     assert!(done.status.success(), "{args:?}: {done:?}");
 }
 
-fn program(home: &Path, script: &str) -> anyhow::Result<()> {
+pub(crate) fn program(home: &Path, script: &str) -> anyhow::Result<()> {
     let gt = home.join("gt");
     std::fs::write(&gt, script)?;
     std::fs::set_permissions(&gt, std::fs::Permissions::from_mode(0o755))?;
@@ -64,7 +64,7 @@ fn program(home: &Path, script: &str) -> anyhow::Result<()> {
 
 /// A `gt` that answers what upstream's was answered in one case when the
 /// expectations were recorded (`upstream/forgejo.mjs`), and notes each call.
-fn replay(home: &Path, case: &Value) -> anyhow::Result<()> {
+pub(crate) fn replay(home: &Path, case: &Value) -> anyhow::Result<()> {
     let mut replies = String::new();
     for (at, one) in case["asked"].as_array().into_iter().flatten().enumerate() {
         let reply = &one["reply"];
