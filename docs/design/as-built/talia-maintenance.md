@@ -13,15 +13,20 @@ neither, as upstream.
   command for each. `tests/upstream/make-installs.mjs` records upstream's
   answers for made-up installations.
 - Antigravity: an `agy` on PATH from Google's installer runs `agy update`, any
-  other one is for its owner. The server's own download is replaced by
-  `talia-install` (`AgentDownloads`): the release lands beside the old one, so
-  nothing waits and no session is held. A `binaryPath` in the settings gets no
-  note, as upstream.
+  other one is for its owner. A `binaryPath` in the settings gets no note, as
+  upstream.
+- The server's own downloads (Antigravity, and the Codex of an account whose
+  login the server keeps) are replaced by `talia-install` (`AgentDownloads`,
+  asked by driver): the release lands beside the old one, so nothing waits and
+  no session is held. Codex's releases are compared as versions, and with update
+  checks off nothing is said of them; Antigravity takes any other release as
+  newer. The person's own `codex`, run for such an account, is offered nothing.
 - Pi: as the others, and `pi update --self` where no package holds it. Pi's
   binary release refuses that, unless Pi was told its own update command.
 - `latest.rs`: the newest release, asked of whoever installed it (`npm`,
   `pnpm`, `bun`, `brew`, Claude's, fx's or Antigravity's release channel),
-  kept for an hour.
+  kept for an hour. So is how it was installed, which an update finds out
+  afresh.
 - `run.rs`: one update at a time for an installation, not while one of its
   agents works, with upstream's messages in the snapshot's `updateState`. The
   installer goes on when the client leaves, and is killed when the server stops,
@@ -59,8 +64,6 @@ neither, as upstream.
   the lock folder) is neither written nor waited for: a session can start while
   another server on the machine installs that program. Within one server
   sessions, titles and commit messages wait.
-- A managed Codex (`setupMode: "managed"`) is not updated: talia has no download
-  of its own for it here. Upstream replaces it, by itself too.
 - Only an installation talia knows how to update is asked for a newer release,
   except fx's, Antigravity's and Pi's: upstream also says of the other
   providers' that a newer one is out.

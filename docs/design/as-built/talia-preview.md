@@ -150,6 +150,20 @@ The headless shell cannot show a PDF. A document of the server's own assets that
 as a stand-in at its address, and the client shows the file (`browser/pdf.rs`, answers compared with
 upstream's own). Another PDF is downloaded; so is a pop-up opened straight onto an asset.
 
+## The preview tunnel
+
+`GET /api/preview/tunnel?port=` (`tunnel.rs`) carries a remote desktop's preview to a loopback port
+of this machine, one connection per WebSocket, for a session with `terminal:operate`; never to
+talia's own port. It ends with the session, with `enablePreviewTunnel` and with the server, and the
+capability `previewTunnelSetting` says that the switch is honoured. After its close the server reads
+on until the client's, since a socket dropped with bytes unread loses what was still on the way. No
+count of tunnels is kept, as upstream; each takes two files (talia-server raises its limit).
+
+Differs from upstream: an organisation's policy (`limits.previewTunnel: false`) does not close it,
+as talia reads no managed policy anywhere. A stop reaches the tunnels when the preview's stop hook
+runs, after that of the agents' sessions, so they carry on while those end; new ones are refused
+from the start of the stop.
+
 ## The browser's download
 
 The browser is checked against upstream's size and SHA-256 before anything is unpacked. Beyond

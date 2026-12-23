@@ -34,12 +34,17 @@ fn differences(path: &str, ours: &Value, theirs: &Value, out: &mut Vec<String>) 
 /// decoder fills them in. `talia-contracts` has only the filled-in form.
 fn with_decoding_defaults(write: &Value) -> Value {
     let command_id = write.get("commandId").cloned();
+    // A message the queue sends leaves them out here as upstream does.
+    let sends = command_id
+        .as_ref()
+        .and_then(Value::as_str)
+        .is_some_and(|id| id.starts_with("server:"));
     let mut write = json!({ "events": write["events"], "effects": write["effects"] });
     if let Some(command_id) = command_id {
         write["commandId"] = command_id;
     }
     for event in write["events"].as_array_mut().unwrap() {
-        if event["type"] != "provider-thread.updated" {
+        if sends || event["type"] != "provider-thread.updated" {
             continue;
         }
         let payload = event["payload"].as_object_mut().unwrap();
@@ -166,6 +171,15 @@ cases! {
     unread_failed: "unread-failed",
     unread_stopped: "unread-stopped",
     unread_stopped_goes_on: "unread-stopped-goes-on",
+    dropped_steer: "dropped-steer",
+    dropped_steer_promoted: "dropped-steer-promoted",
+    dropped_steer_archived: "dropped-steer-archived",
+    dropped_steer_two: "dropped-steer-two",
+    voice_title: "voice-title",
+    voice_title_chips: "voice-title-chips",
+    voice_title_words: "voice-title-words",
+    voice_title_picture: "voice-title-picture",
+    voice_title_renamed: "voice-title-renamed",
 }
 
 /// The run that went on after a restart failed: the case's own event says so, the
@@ -183,6 +197,10 @@ async fn check_retry(name: &str, retried: bool) {
     let theirs: Vec<Value> = theirs.map(with_decoding_defaults).collect();
     assert_eq!(world.writes(), theirs, "{name}");
     assert_eq!(world.writes().len(), usize::from(retried), "{name}");
+    // Work that the load kept going has no turn to come.
+    let run = failure["events"][0]["payload"]["id"].as_str().unwrap();
+    let ended = world.sessions.restart_loads().last().cloned();
+    assert_eq!(ended, (!retried).then(|| format!("end {run}")), "{name}");
 }
 
 macro_rules! continuations {

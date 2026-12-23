@@ -1,4 +1,5 @@
 mod agent_folders;
+mod auto_pull;
 mod branch_sync;
 mod cleanup;
 mod cleanup_folders;
