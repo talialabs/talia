@@ -431,8 +431,10 @@ pub fn action_button(
 pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) -> El {
     let (main, beside) = (shown.links, shown.beside);
     let words = &*main.relabelled(words);
+    // What is played stands under the answer, not in its words.
+    let written = talia_native_client::pictures::without_players(words);
     let code = &main.code_blocks;
-    let count = answer::texts(words).len();
+    let count = answer::texts(&written).len();
     // What the find in the thread looks for, and which of this item's hits it is at.
     // It looks in the thread, not in what stands beside it.
     let find = main.navigate.find.as_ref().filter(|_| beside.is_none());
@@ -500,7 +502,7 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) 
         .py(2.0)
         .role("article")
         .label("Answer")
-        .children(answer::parts(words, &folds, &text));
+        .children(answer::parts(&written, &folds, &text));
     // What it names is got when it is on screen, as a page's pictures are.
     if streaming || !words.contains("![") {
         return answer;
