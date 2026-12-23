@@ -11,10 +11,17 @@ The environment and home are handed in (`Machine`), so tests use a temporary one
   no agent is run.
 - `server.getProcessDiagnostics`: the processes below the server, read from `/proc`
   when asked and named as upstream's monitor names them (never by command line).
+  On a Mac through `talia-telemetry`'s port of that monitor's collection.
 - `server.getHostResources`: CPU over 200 ms, memory, the free room of the disk
   with the server's files, and the local volumes. An answer holds for 5 s, as in
   upstream (`tests/upstream/make-load.mjs`). The volumes (`mounts.rs`) are checked
   against upstream's parser by `tests/upstream/make-mounts.mjs`.
+  In a container or a service with limits the processors and the memory are those
+  of the cgroup's `cpu.max` and `memory.max` (`limits.rs`; version 2 only, as
+  upstream). On a Mac (`mac.rs`): `vm_stat`, `sysctl`, `/sbin/mount` and the
+  system's count of busy processors. `tests/upstream/make-resources.mjs` records
+  upstream's answers for made-up Linux machines and a Mac. No Mac was used by
+  hand, and no real container.
 - `server.getDatabaseStorage` and `server.reclaimDatabaseSpace`, with the
   `databaseStorage` capability. The app only speaks up for a database that cannot
   shrink by itself: talia's can, one that `talia import` brought may not. Upstream
@@ -100,8 +107,6 @@ The environment and home are handed in (`Machine`), so tests use a temporary one
 - Upstream also traces what happens inside a call; `talia-server` writes one
   span for a call, with what was logged while answering it, and a record of its
   own for a warning from elsewhere (`tracefile.rs`).
-- Linux only: elsewhere process diagnostics say so and host resources fail.
-- `server.getHostResources` ignores the cgroup's limits.
 - The warning is for Linux: macOS has upstream's own path through its monitor.
 
 - Icons of servers with an address: upstream fetches them from the network.
