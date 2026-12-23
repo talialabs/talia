@@ -365,21 +365,6 @@ impl ServerBrowser {
             "Target.targetCreated" if event.params["targetInfo"]["type"] == "page" => {
                 self.window_opened(&browser, &event.params["targetInfo"]);
             }
-            "Target.attachedToTarget" if event.params["targetInfo"]["type"] == "service_worker" => {
-                let session = event.params["sessionId"].as_str().unwrap_or_default();
-                // The headless shell serves no badges to service workers and
-                // kills one that asks for one (upstream's `stubWorkerBadges`).
-                drop(browser.connection.send(
-                    session,
-                    "Runtime.evaluate",
-                    json!({ "expression": BADGE_STUB }),
-                ));
-                drop(browser.connection.send(
-                    session,
-                    "Runtime.runIfWaitingForDebugger",
-                    json!({}),
-                ));
-            }
             "Target.targetInfoChanged" => {
                 self.window_shows(&browser, &event.params["targetInfo"]);
             }
@@ -749,7 +734,7 @@ impl ServerBrowser {
                 "autoAttach": true,
                 "waitForDebuggerOnStart": true,
                 "flatten": true,
-                "filter": [{ "type": "service_worker" }],
+                "filter": [{ "type": "service_worker" }, { "type": "page" }],
             }),
         );
         timeout(&*self.clock, ANSWER_LIMIT, attaching)
@@ -1092,12 +1077,51 @@ impl ServerBrowser {
 }
 
 /// Passes on what one browser says of its pages, until it ends.
+/// Lets go of a target the browser holds for us. Only service workers are
+/// wanted, but the browser holds new windows back whether or not the filter
+/// attaches them, so pages are attached too, to be let go.
+fn release(browser: &Running, params: &Value) {
+    let send = |session: &str, method: &str, params: Value| {
+        drop(browser.connection.send(session, method, params));
+    };
+    let session = params["sessionId"].as_str().unwrap_or_default();
+    match params["targetInfo"]["type"].as_str() {
+        Some("service_worker") => {
+            // The headless shell serves no badges to service workers and
+            // kills one that asks for one (upstream's `stubWorkerBadges`).
+            send(
+                session,
+                "Runtime.evaluate",
+                json!({ "expression": BADGE_STUB }),
+            );
+            send(session, "Runtime.runIfWaitingForDebugger", json!({}));
+        }
+        // Not held: one of the sessions we attach to pages ourselves.
+        Some("page") if params["waitingForDebugger"] == true => {
+            send(session, "Runtime.runIfWaitingForDebugger", json!({}));
+            send(
+                BROWSER,
+                "Target.detachFromTarget",
+                json!({ "sessionId": session }),
+            );
+        }
+        _ => {}
+    }
+}
+
 async fn forward(
     pages: mpsc::UnboundedSender<Heard>,
     browser: Weak<Running>,
     mut events: mpsc::UnboundedReceiver<cdp::Event>,
 ) {
     while let Some(event) = events.recv().await {
+        // Here and not in `hear`, which may itself be waiting on the page
+        // that is held.
+        if event.method == "Target.attachedToTarget"
+            && let Some(browser) = browser.upgrade()
+        {
+            release(&browser, &event.params);
+        }
         let _ = pages.send((browser.clone(), Some(event)));
     }
     let _ = pages.send((browser, None));

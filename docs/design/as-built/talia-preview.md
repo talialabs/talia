@@ -189,6 +189,8 @@ quality 50, and 200 ms after the last picture it is full size again with a sharp
 (`motion.rs`, its counting held against the timings of upstream's two tests). A service worker is
 given a `setAppBadge` that does nothing before it starts, as the headless shell would end it for
 asking (upstream's `stubWorkerBadges`).
+To be that early the browser holds what is new until it is resumed, and it holds a window a script
+opens even when the filter attaches no pages: pages are attached too, only to be let go at once.
 
 ## Missing
 
