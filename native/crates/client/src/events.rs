@@ -355,6 +355,8 @@ pub struct Held {
     pub code: String,
     /// The skill this is, whose description and instructions the provider's list has.
     pub skill: Option<String>,
+    /// The card of an annotation, which shows it in place of the fields above.
+    pub annotation: Option<crate::browser_draw::card::Card>,
 }
 
 /// What a card says of a picked element: its component, the file and line it is from, and the
@@ -405,6 +407,7 @@ pub fn held(context: &Value) -> Vec<Held> {
                     note: String::new(),
                     code: text("text"),
                     skill: None,
+                    annotation: None,
                 })
             }
             "element" => Some(Held {
@@ -415,6 +418,7 @@ pub fn held(context: &Value) -> Vec<Held> {
                 },
                 code: text("htmlPreview"),
                 skill: None,
+                annotation: None,
             }),
             "preview-annotation" => {
                 let elements = record["elements"].as_array().into_iter().flatten();
@@ -424,6 +428,10 @@ pub fn held(context: &Value) -> Vec<Held> {
                     note: text("comment"),
                     code: lines.collect::<Vec<_>>().join("\n"),
                     skill: None,
+                    annotation: crate::browser_draw::card::card(
+                        record,
+                        records.map_or(&[][..], Vec::as_slice),
+                    ),
                 })
             }
             "skill" => {
@@ -437,6 +445,7 @@ pub fn held(context: &Value) -> Vec<Held> {
                     note: String::new(),
                     code: String::new(),
                     skill: Some(name),
+                    annotation: None,
                 })
             }
             _ => None,

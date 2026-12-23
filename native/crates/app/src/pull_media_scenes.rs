@@ -73,8 +73,8 @@ pub fn page() -> Value {
     json!({"patch": patch, "truncated": false, "nextCursor": null})
 }
 
-/// The Code tab of it, everything answered but the pictures.
-pub fn open(app: &mut App, dark: bool) {
+/// The page of it with this said, everything of the pull request answered.
+pub fn said(app: &mut App, dark: bool, detail: &Value, activity: &Value) {
     pulls_scenes::page(app, dark);
     let Some(main) = app.main_mut() else { return };
     main.keep_preference("diffFilesCollapsed", false.into());
@@ -83,7 +83,13 @@ pub fn open(app: &mut App, dark: bool) {
     let first = entries.find(|one| one.number == 44).cloned();
     let Some(first) = first else { return };
     main.select_pull(&first);
-    scenes::answer_pull(main, &detail(), &activity());
+    scenes::answer_pull(main, detail, activity);
+}
+
+/// The Code tab of it, everything answered but the pictures.
+pub fn open(app: &mut App, dark: bool) {
+    said(app, dark, &detail(), &activity());
+    let Some(main) = app.main_mut() else { return };
     main.choose_pull_tab(Tab::Code);
     issues_scenes::answer(main, "pullRequests.invalidate", Ok(Value::Null));
     issues_scenes::answer(
@@ -94,8 +100,11 @@ pub fn open(app: &mut App, dark: bool) {
     issues_scenes::answer(main, talia_native_client::pull_code::DIFF, Ok(page()));
 }
 
-fn key(source: &str) -> Key {
+/// What the page shown asks for the picture `source` by.
+#[must_use]
+pub fn key(main: &Main, source: &str) -> Key {
     Key {
+        page: main.shown_pull().map(|shown| shown.key).unwrap_or_default(),
         cwd: "/work/lighthouse".to_owned(),
         repository: "Harbour/Lighthouse".to_owned(),
         source: source.to_owned(),
@@ -105,7 +114,7 @@ fn key(source: &str) -> Key {
 fn want(main: &mut Main) {
     let changed = format!("https://github.com/Harbour/Lighthouse/raw/{HEAD}/art/lamp.png");
     for source in [ATTACHED, OPEN, &changed] {
-        main.want_pull_picture(key(source));
+        main.want_pull_picture(&key(main, source));
     }
     viewer_scenes::serve(main);
 }

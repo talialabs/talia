@@ -8,6 +8,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::Heard;
+use super::browser::{Benchmark, Tier};
 use super::desk::{Missed, Wires};
 
 /// As long as a large model may take over a slow link (`INFERENCE_OR_DOWNLOAD_TIMEOUT_MS`).
@@ -36,6 +37,11 @@ pub struct Model {
     pub recommended: bool,
     /// The file of the person's own that is used in place of a download.
     pub linked_from: Option<String>,
+    /// The codes of the languages it speaks.
+    pub languages: Vec<String>,
+    pub supports_streaming: bool,
+    pub supports_translation: bool,
+    pub benchmark: Option<Benchmark>,
 }
 
 impl Model {
@@ -85,6 +91,30 @@ pub struct EngineStatus {
     pub supports_streaming: bool,
     /// A file that is on the server's disk can be used.
     pub supports_model_linking: bool,
+    /// `cpu` or `accelerated`: which reference machine's speed is shown.
+    pub benchmark_tier: String,
+}
+
+impl EngineStatus {
+    #[must_use]
+    pub fn tier(&self) -> Option<Tier> {
+        match self.benchmark_tier.as_str() {
+            "cpu" => Some(Tier::Cpu),
+            "accelerated" => Some(Tier::Accelerated),
+            _ => None,
+        }
+    }
+
+    /// What an older server leaves out, as the web app's contract fills it in.
+    fn filled(mut self) -> Self {
+        if self.benchmark_tier.is_empty() {
+            let processor = self.acceleration == "cpu"
+                || (self.acceleration == "auto" && self.gpu_devices.is_empty());
+            let tier = if processor { "cpu" } else { "accelerated" };
+            tier.clone_into(&mut self.benchmark_tier);
+        }
+        self
+    }
 }
 
 impl Models {
@@ -151,14 +181,14 @@ async fn list(wires: &Wires) -> Result<Models, String> {
             ..Models::default()
         });
     }
-    let engine = serde_json::from_value(status).map_err(|_| unreadable())?;
+    let engine: EngineStatus = serde_json::from_value(status).map_err(|_| unreadable())?;
     let answer = wires.get("/api/voice/models").await;
     let answer = answer.map_err(missed)?.ok_or_else(unreadable)?;
     let models = serde_json::from_value(answer["models"].clone()).map_err(|_| unreadable())?;
     Ok(Models {
         unsupported: None,
         models,
-        engine,
+        engine: engine.filled(),
     })
 }
 
