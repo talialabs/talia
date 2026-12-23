@@ -82,8 +82,8 @@ impl fmt::Display for Report {
         if !self.sign_ins.is_empty() {
             writeln!(
                 f,
-                "\nSign in to these issue trackers again, in the settings. Added accounts and which \
-                 project reads what are kept:"
+                "\nSign in to these issue trackers again, under Settings → Source Control → Issue \
+                 trackers. Added accounts and which project reads what are kept:"
             )?;
             for sign_in in &self.sign_ins {
                 let tracker = match sign_in.tracker.as_str() {

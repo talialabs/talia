@@ -131,12 +131,16 @@ async fn issue_tracker_accounts_are_kept_without_their_keys() {
         binding("p:old", "jira", "'work'"),
     ];
     home.database().execute_batch(&rows.concat()).unwrap();
-    for name in [
-        "issue-tracker-linear-token.bin",
-        "issue-tracker-linear-account-later-token.bin",
-    ] {
+    // As upstream's server names them (`tests/home/secret-names.mjs`).
+    let files: Value =
+        serde_json::from_str(include_str!("../fixtures/issue-tracker-secrets.json")).unwrap();
+    let files: Vec<&str> = { files.as_array().unwrap().iter() }
+        .map(|each| each["file"].as_str().unwrap())
+        .collect();
+    for name in &files {
         home.write(&format!("from/userdata/secrets/{name}"), "never");
     }
+    let source = contents(&home.from());
 
     let report = home.import().await.unwrap();
     let sign_in = |tracker: &str, added, projects: &[&str]| SignIn {
@@ -147,6 +151,7 @@ async fn issue_tracker_accounts_are_kept_without_their_keys() {
     assert_eq!(
         report.sign_ins,
         [
+            sign_in("jira", None, &[]),
             sign_in("jira", Some(1), &[]),
             sign_in("linear", None, &["app", "web"]),
             sign_in("linear", Some(1), &[]),
@@ -168,7 +173,10 @@ async fn issue_tracker_accounts_are_kept_without_their_keys() {
     assert_eq!(count("issue_tracker_accounts"), 3);
     assert_eq!(count("issue_tracker_bindings"), 4);
     let secrets = home.to().join("userdata/secrets");
-    assert!(!secrets.join("issue-tracker-linear-token.bin").exists());
+    for name in files {
+        assert!(!secrets.join(name).exists(), "{name}");
+    }
+    assert_eq!(contents(&home.from()), source);
 }
 
 #[tokio::test(flavor = "multi_thread")]

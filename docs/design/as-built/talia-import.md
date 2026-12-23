@@ -10,6 +10,7 @@ goes on that the other server still does. For users: `docs/running.md`.
 | `files.rs`, `settings.rs` | attachments, themes, keybindings, settings; what is left out |
 | `park.rs` | stops all work in the copy |
 | `shared.rs` | `imported.json` and `ImportedWork`: what both servers still use |
+| `sign_ins.rs` | the issue trackers to sign in to again |
 | `report.rs` | what the command prints |
 | `legacy/` | threads in T3 Code's old format, converted by the server (not by the command) |
 
@@ -32,6 +33,12 @@ goes on that the other server still does. For users: `docs/running.md`.
   copy on write. Attachments are addressed by id, so no path needs rewriting.
 - **Not copied**: secrets, sessions, pairing links and sign-ins (rows deleted with `secure_delete`), the
   environment id, logs, caches, browser artifacts, workflow definitions. Each secret that settings name is listed.
+- **Issue trackers** (`sign_ins.rs`): the added accounts and the bindings are kept, no key. The report lists each
+  sign-in to repeat (first account, added account by its place in the settings) and the projects that read it.
+  Which first accounts had a key is told from the names of the source's secret files, as upstream names them
+  (`tests/home/secret-names.mjs`). The web app shows such a row as not connected, and a key entered there goes
+  to the same account id (`talia-issues`, `tests/it/trackers.rs`), so the bindings work at once. Such a row has
+  no account name, and upstream's app offers no way to remove it before somebody signs in.
 - **Settings with their default again**: those that make a server remove, pull or update something shared by itself,
   and those that hold a path or an address outwards.
 - **Parked**: `Recovery::recover` with continuation off ends the turns as after a crash. Then the queue, unread

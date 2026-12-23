@@ -5,6 +5,8 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use talia_store::{Error, Store};
 
 /// One sign-in that the copy lacks.
@@ -21,14 +23,19 @@ pub struct SignIn {
 }
 
 /// The trackers whose first account has a key in the source. Only the names of
-/// the files are looked at.
+/// the files are looked at: upstream's `issueTrackerSecretName` has the tracker
+/// in base64url.
 fn first_accounts(source_state: &Path) -> Vec<String> {
     let entries = fs::read_dir(source_state.join("secrets"));
     let entries = entries.into_iter().flatten().flatten();
     let tracker = |name: &str| {
-        let tracker = name.strip_prefix("issue-tracker-")?;
-        let tracker = tracker.strip_suffix("-token.bin")?;
-        (!tracker.contains("-account-")).then(|| tracker.to_owned())
+        let kind = name.strip_prefix("issue-tracker-")?;
+        let kind = kind.strip_suffix("-token.bin")?;
+        // An added account's name has more in it, and no tracker decodes from that.
+        if kind.contains("-account-") {
+            return None;
+        }
+        String::from_utf8(URL_SAFE_NO_PAD.decode(kind).ok()?).ok()
     };
     entries
         .filter_map(|entry| tracker(entry.file_name().to_str()?))

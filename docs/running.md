@@ -322,6 +322,10 @@ in what both work with:
   tasks go on in T3 Code only. In the copy such a turn ended with "Server restarted", and
   scheduled tasks are switched off.
 
+- Issue trackers (Linear, Jira): their keys are not copied. Enter each again under
+  Settings → Source Control → Issue trackers; the import names them. Added accounts and which project
+  reads what are kept, so the projects list their issues as soon as the key is in.
+
 `--from` and `--to` name other folders than `~/.t3` and `~/.talia`.
 
 ## More about the server
