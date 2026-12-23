@@ -284,8 +284,7 @@ pub(super) fn azure(ran: &Ran) -> Auth {
     }
 }
 
-/// Cursor Origin. Upstream then names the account by its namespace, which
-/// talia does not ask for.
+/// Cursor Origin. What names the account is asked of its API.
 pub(super) fn origin(ran: &Ran) -> Auth {
     let status: Option<Value> = serde_json::from_str(&ran.stdout).ok();
     let Some(authenticated) = status.as_ref().and_then(|s| s["authenticated"].as_bool()) else {

@@ -23,6 +23,9 @@ pub enum AcpError {
     Exited { how: String, stderr: String },
     #[error("ACP input stream ended.")]
     Ended,
+    /// The client does not run the agent like this, in words for the user.
+    #[error("{0}")]
+    Refused(String),
     #[error("The agent sent a protocol line that is too large.")]
     LineTooLong,
     /// The client gave up on the agent.
