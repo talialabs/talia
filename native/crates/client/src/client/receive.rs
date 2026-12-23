@@ -17,8 +17,18 @@ impl Worker {
                 for value in values {
                     // An item this client cannot read must not hide the others.
                     match serde_json::from_str::<ShellItem>(value.get()) {
-                        Ok(item) => changed |= self.shell.apply(item),
-                        Err(_) => anew |= self.shell.unread(),
+                        Ok(item) => {
+                            changed |= self.shell.apply(item);
+                            if let Some(kept) = &mut self.kept {
+                                kept.list_item(&value);
+                            }
+                        }
+                        Err(_) => {
+                            anew |= self.shell.unread();
+                            if let Some(kept) = &mut self.kept {
+                                kept.list_unread();
+                            }
+                        }
                     }
                 }
                 if changed {
@@ -79,7 +89,12 @@ impl Worker {
                         .map_err(|error| Gap(error.to_string()))
                         .and_then(|item| thread.apply(item));
                     match applied {
-                        Ok(change) => changed |= change,
+                        Ok(change) => {
+                            changed |= change;
+                            if change && let Some(kept) = &mut self.kept {
+                                kept.thread_item(&value);
+                            }
+                        }
                         Err(Gap(reason)) if thread.sequence().is_none() => {
                             thread.set_problem(format!("This thread cannot be read: {reason}"));
                             changed = true;
@@ -91,6 +106,9 @@ impl Worker {
                     }
                 }
                 if changed {
+                    if let Some(kept) = &mut self.kept {
+                        kept.thread_changed(thread.is_settled());
+                    }
                     self.publish_thread();
                     // An item that ended is asked about once more.
                     self.ask_details(link).await?;

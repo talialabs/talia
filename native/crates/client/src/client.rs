@@ -7,6 +7,7 @@
 mod act;
 mod calls;
 mod details;
+mod kept;
 mod receive;
 mod run;
 
@@ -32,12 +33,13 @@ use crate::catalog::{self, Branch, Catalog};
 use crate::commands;
 use crate::connection::{self, Effect, State, step};
 use crate::http::{self, HttpError, PROTOCOL};
+use crate::offline::Keeper;
 use crate::output::Detail;
 use crate::requests::Decision;
 use crate::rpc::{Conversation, Message, Received, Refusal, RequestId, socket_url};
 use crate::send::{Outgoing, Sending};
 use crate::shell::{ShellFold, ShellView};
-use crate::store::Session;
+use crate::store::{Session, Store};
 use crate::thread::{Gap, ThreadFold, ThreadView};
 use crate::transport::{self, Trust};
 use crate::vcs::{self, Changes};
@@ -215,7 +217,20 @@ impl Client {
         session: Session,
         wake: impl Fn() + Send + Sync + 'static,
     ) -> std::io::Result<Self> {
-        Self::launch(session, Trust::default(), wake)
+        Self::launch(session, Trust::default(), None, wake)
+    }
+
+    /// [`Client::start`], keeping a copy of the list and the opened threads beside the sessions of
+    /// `store`, which is shown until the server has spoken. See [`crate::offline`].
+    ///
+    /// # Errors
+    /// As [`Client::start`].
+    pub fn start_keeping(
+        session: Session,
+        store: Store,
+        wake: impl Fn() + Send + Sync + 'static,
+    ) -> std::io::Result<Self> {
+        Self::launch(session, Trust::default(), Some(store), wake)
     }
 
     /// [`Client::start`] with a certificate of a test's own.
@@ -228,14 +243,16 @@ impl Client {
         trust: Trust,
         wake: impl Fn() + Send + Sync + 'static,
     ) -> std::io::Result<Self> {
-        Self::launch(session, trust, wake)
+        Self::launch(session, trust, None, wake)
     }
 
     fn launch(
         session: Session,
         trust: Trust,
+        store: Option<Store>,
         wake: impl Fn() + Send + Sync + 'static,
     ) -> std::io::Result<Self> {
+        let kept = store.map(|store| Keeper::new(store, &session));
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()?;
@@ -265,6 +282,7 @@ impl Client {
             run: None,
             commands: Vec::new(),
             followed: Vec::new(),
+            kept,
         };
         // Nobody waits for the thread: it ends by itself once the client is gone, and whoever
         // drops the client may be the thread that draws.
@@ -379,6 +397,8 @@ struct Worker {
     run: Option<Run>,
     commands: Vec<Command>,
     followed: Vec<Followed>,
+    /// The copy of the list and the opened threads, when one is kept.
+    kept: Option<Keeper>,
 }
 
 /// The app is gone.
@@ -450,6 +470,7 @@ fn fraction() -> f64 {
 
 impl Worker {
     async fn run(mut self) {
+        self.show_kept_list().await;
         loop {
             let event = match self.attempt().await {
                 Ok(event) => event,
@@ -480,6 +501,7 @@ impl Worker {
                     Action::RetryNow => return Ok(connection::Event::RetryNow),
                     Action::Open(thread) => {
                         self.open(thread);
+                        self.show_kept_thread().await;
                     }
                     Action::Send { thread, message } => self.not_sent(thread, message, "Not connected."),
                     Action::Branches { .. } => {}
@@ -536,6 +558,7 @@ impl Worker {
                 action = self.inbox.recv() => match action.ok_or(Closed)? {
                     Action::Open(thread) => {
                         self.open(thread);
+                        self.show_kept_thread().await;
                     }
                     Action::Send { thread, message } => self.not_sent(thread, message, "Not connected."),
                     Action::Stop { .. }
@@ -599,6 +622,9 @@ impl Worker {
             pages,
         };
         let ended = self.converse(&mut link, &mut incoming).await;
+        if let Some(kept) = &mut self.kept {
+            kept.flush();
+        }
         // Whatever was under way on this socket gets no answer any more.
         self.lose_calls();
         self.details.forget_requests();
@@ -636,6 +662,7 @@ impl Worker {
                 Some(pinged) => pinged + PING_TIMEOUT,
                 None => link.heard + PING_AFTER,
             };
+            let write = self.kept.as_ref().and_then(Keeper::due);
             let step = tokio::select! {
                 frame = link.socket.next() => {
                     link.heard = Instant::now();
@@ -667,6 +694,12 @@ impl Worker {
                 }
                 () = at(deadline) => {
                     self.expire();
+                    Ok(())
+                }
+                () = at(write) => {
+                    if let Some(kept) = &mut self.kept {
+                        kept.write_due();
+                    }
                     Ok(())
                 }
             };

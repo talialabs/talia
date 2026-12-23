@@ -34,6 +34,7 @@ impl Worker {
                 for request in self.open(thread) {
                     link.interrupt(request).await?;
                 }
+                self.show_kept_thread().await;
                 self.subscribe_thread(link).await?;
                 self.subscribe_vcs(link).await
             }
@@ -248,6 +249,9 @@ impl Worker {
             return Vec::new();
         }
         let ends = self.details.clear();
+        if let Some(kept) = &mut self.kept {
+            kept.opened(thread.as_deref());
+        }
         self.thread = thread.map(ThreadFold::new);
         self.publish_thread();
         self.publish_details();

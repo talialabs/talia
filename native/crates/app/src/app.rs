@@ -70,6 +70,7 @@ use std::sync::Arc;
 use rune::{Latest, TextEdit, Tx, WakeKey, Waker};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::http::pair_blocking;
+use talia_native_client::offline::sweep_later as sweep_copies;
 use talia_native_client::output::Detail;
 use talia_native_client::requests::{self, Answer, Approval, Asked, Decision, Reply};
 use talia_native_client::send::{Outgoing, Picture};
@@ -388,6 +389,7 @@ impl App {
 
     /// After the first frame: goes on with the session of the last time.
     pub fn resume(&mut self) {
+        sweep_copies(&self.store);
         if let Some(session) = self.store.load() {
             self.enter(session);
         }
@@ -399,7 +401,7 @@ impl App {
         let environment = session.label.clone();
         self.machines.current = Some(session.environment_id.clone());
         let origin = session.origin.clone();
-        let client = Client::start(session, move || {
+        let client = Client::start_keeping(session, self.store.clone(), move || {
             if let Some(waker) = &waker {
                 waker();
             }

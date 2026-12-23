@@ -408,6 +408,8 @@ pub struct ShellFold {
     sequence: Option<i64>,
     /// The sequence before the first item that could not be read, since the last snapshot.
     unread: Option<i64>,
+    /// What is here came from the copy on this computer: no stream goes on from it.
+    copied: bool,
     projects: Vec<Arc<Project>>,
     threads: HashMap<String, Thread>,
     rows: HashMap<String, Arc<ThreadRow>>,
@@ -489,7 +491,12 @@ impl ShellFold {
     /// that a snapshot mends it.
     #[must_use]
     pub fn resume_after(&self) -> Option<i64> {
-        self.sequence.filter(|_| self.unread.is_none())
+        { self.sequence }.filter(|_| self.unread.is_none() && !self.copied)
+    }
+
+    /// After a kept list was put in: it is shown, and the next subscription asks for all of it.
+    pub(crate) fn set_copied(&mut self) {
+        self.copied = true;
     }
 
     fn is_new(&mut self, sequence: i64) -> bool {
@@ -503,6 +510,7 @@ impl ShellFold {
     fn restore(&mut self, snapshot: ShellSnapshot) {
         self.sequence = Some(snapshot.snapshot_sequence);
         self.unread = None;
+        self.copied = false;
         self.projects = snapshot.projects.into_iter().map(Arc::new).collect();
         self.threads = snapshot
             .threads

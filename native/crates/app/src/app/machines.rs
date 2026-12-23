@@ -4,6 +4,7 @@
 
 use rune::Tx;
 use talia_native_client::client::Action;
+use talia_native_client::offline::sweep_later as sweep_copies;
 use talia_native_client::time::Millis;
 use talia_native_client::{Machine, Session};
 
@@ -196,6 +197,7 @@ impl App {
             return;
         }
         drop(self.machines.take(environment_id));
+        sweep_copies(&self.store);
         if self.machines.current.as_deref() == Some(environment_id) {
             self.machines.current = None;
             self.screen = Screen::Pairing(Box::default());
