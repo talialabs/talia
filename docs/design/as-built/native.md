@@ -2407,16 +2407,12 @@ only, in the web too, so there is nothing to store for them.
 
 What is left, with the web files (`apps/web/src/components/settings/`, commit `6deba9acf3`):
 
-In progress: merge method, agent credits, writing style, writer model and review guides are written
-(`trackers_writing_view.rs`, entries in `client/src/preferences.rs`), not yet compiled or tested.
+Also built: how commits and pull requests are written (style, own instructions, templates,
+writer model), review guides with their model and instructions, agent credits and the default
+merge method (`trackers_writing_view.rs`, rows of `client/src/preferences.rs`).
 
 - GitHub's account selection rules: `SourceControlAccountSettings.tsx` and its `.logic.ts`.
 - Signing in with the GitHub app: `SourceControlAppSignInSettings.tsx`.
-- Writing style for commits and pull requests (`sourceControlWritingStyle`: mode, custom
-  instructions, follow templates) and the writer model: `SourceControlWritingSettings.tsx`.
-- Review guides (`reviewGuidesEnabled`, instructions, model): the same file.
-- Merge method (`pullRequestMergeMethod`, null is "last used"; the app already obeys it):
-  `ProjectDefaultsSettings.tsx`.
 - Projects bound to a tracker's scopes (`issueTrackers.bindProject`; the list's `bindings`
   and `accountBindings`): `ProjectBindings` in `IssueTrackerSettings.tsx`, logic in
   `packages/client-runtime/src/state/issueTrackers.ts`. The app only counts them.
