@@ -258,11 +258,13 @@ impl Main {
         if self.settings_page() != Some(Page::Scheduled) && !card {
             return None;
         }
+        let copied = (self.task_editor()).and_then(|editor| editor.hook.changes_at(now));
         let tasks = &self.scheduled()?.tasks;
         (tasks.iter())
             .filter(|task| task.enabled)
             .filter_map(|task| task.next_run)
             .map(|then| now + scheduled::relative_changes_in(then, now))
+            .chain(copied)
             .min()
     }
 }
