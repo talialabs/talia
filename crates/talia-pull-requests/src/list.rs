@@ -95,6 +95,18 @@ impl Repository {
         let name = self.keyed.as_ref().unwrap_or(&self.name);
         format!("{} {}", self.host, name.to_lowercase())
     }
+
+    /// How GitHub is asked for anything of this repository: under the login
+    /// that Settings choose for it (`withRepositoryAccount`).
+    pub(crate) fn context<'a>(&'a self, operation: &'a str) -> Context<'a> {
+        Context::new(&self.host, operation).repository(&self.name)
+    }
+
+    /// The repositories read with one credential, which share a viewer, a
+    /// search and a count (upstream's `credentialKey`).
+    fn account(&self) -> (&str, &str) {
+        (&self.host, &self.login)
+    }
 }
 
 /// Where the last slice of a repository ended.
@@ -1032,7 +1044,7 @@ impl Listing {
             max_bytes: None,
             timeout: None,
         };
-        let context = Context::new(&repository.host, "getPullRequestWatchFingerprint");
+        let context = repository.context("getPullRequestWatchFingerprint");
         let answer = self.github.graphql(&context, request).await;
         let data = answer.and_then(crate::github::GraphQlAnswer::strict);
         let data = match data {
@@ -1081,7 +1093,10 @@ impl Listing {
         cafes.retain(|repository| cafe_served(&repository.host));
         let sources = of(tanstack::KIND);
         let origins = of("cursor-origin");
-        let (supported, mut unimplemented) = partition(found);
+        let (mut supported, mut unimplemented) = partition(found);
+        for repository in &mut supported {
+            repository.login = self.read_as(repository).await;
+        }
         unimplemented.retain(|(host, kind, _)| match kind.as_str() {
             "gitlab" => self.glab.is_none(),
             "forgejo" => self.gt.is_none(),
@@ -1156,10 +1171,14 @@ impl Listing {
             }
         };
 
-        let mut hosts: Vec<&str> = Vec::new();
+        // By account, each with the repository its viewer is asked with.
+        let mut accounts: Vec<&Repository> = Vec::new();
         for repository in &supported {
-            if !hosts.contains(&repository.host.as_str()) {
-                hosts.push(&repository.host);
+            let account = repository.account();
+            match accounts.iter_mut().find(|each| each.account() == account) {
+                Some(first) if repository.name < first.name => *first = repository,
+                Some(_) => {}
+                None => accounts.push(repository),
             }
         }
         let selected: Vec<&Repository> = supported
@@ -1177,17 +1196,18 @@ impl Listing {
         };
         let github = async {
             let viewers: Vec<Result<String, ReadFailure>> =
-                join_all(hosts.iter().map(|host| self.viewer(host))).await;
-            // Repositories of one host that stopped at one time are searched
-            // together.
+                join_all(accounts.iter().map(|first| self.viewer(first))).await;
+            // Repositories of one account that stopped at one time are
+            // searched together.
             let mut groups: Vec<(String, Vec<(&Repository, &str)>)> = Vec::new();
             for repository in &selected {
-                let at = hosts.iter().position(|each| *each == repository.host);
+                let account = repository.account();
+                let at = accounts.iter().position(|each| each.account() == account);
                 let Some(Some(Ok(viewer))) = at.map(|at| viewers.get(at)) else {
                     continue;
                 };
                 let at = cursor_of(repository).map_or("", |c| c.updated_before.as_str());
-                let key = format!("{}\n{at}", repository.host);
+                let key = format!("{}\n{}\n{at}", account.0, account.1);
                 match groups.iter_mut().find(|(each, _)| *each == key) {
                     Some((_, group)) => group.push((repository, viewer.as_str())),
                     None => groups.push((key, vec![(repository, viewer.as_str())])),
@@ -1209,29 +1229,46 @@ impl Listing {
         let (cafe, cafe_failure) = (cafe.listed, cafe.failure);
         let (source, source_failure) = (source.listed, source.failure);
         let (origin, origin_failure) = (origin.listed, origin.failure);
-        let viewer_of = |host: &str| {
-            let at = hosts.iter().position(|each| *each == host)?;
+        let viewer_of = |repository: &Repository| {
+            let account = repository.account();
+            let at = accounts.iter().position(|each| each.account() == account)?;
             viewers.get(at)
         };
 
         let mut providers = Vec::new();
         let mut known = Map::new();
-        for (host, viewer) in hosts.iter().zip(&viewers) {
-            let detail = match viewer {
-                Ok(login) => {
-                    known.insert((*host).to_owned(), json!(login));
+        let mut hosts: Vec<&str> = Vec::new();
+        for first in &accounts {
+            if !hosts.contains(&first.host.as_str()) {
+                hosts.push(&first.host);
+            }
+        }
+        for host in hosts {
+            let of_host = accounts.iter().zip(&viewers);
+            let of_host = of_host.filter(|(first, _)| first.host == host);
+            // One account of the host that answers makes it usable.
+            let login = of_host.clone().find_map(|(_, viewer)| viewer.as_ref().ok());
+            let failure = of_host
+                .clone()
+                .find_map(|(_, viewer)| viewer.as_ref().err());
+            let detail = match (login, failure) {
+                (Some(login), _) => {
+                    known.insert(host.to_owned(), json!(login));
                     Value::Null
                 }
-                Err(failure) => json!(requirement(&failure.reason).unwrap_or(&failure.detail)),
+                (None, Some(failure)) => {
+                    json!(requirement(&failure.reason).unwrap_or(&failure.detail))
+                }
+                (None, None) => Value::Null,
             };
-            let count = supported.iter().filter(|r| r.host == *host).count();
+            let count = supported.iter().filter(|r| r.host == host).count();
             providers.push(json!({
                 "host": host,
                 "kind": "github",
                 "searchesOnHost": true,
                 "actions": ACTIONS,
                 "projectCount": count,
-                "configured": viewer.is_ok(),
+                "configured": login.is_some(),
                 "detail": detail,
             }));
         }
@@ -1251,7 +1288,7 @@ impl Listing {
         let mut errors = Vec::new();
         let mut blocking: Vec<&ReadFailure> = Vec::new();
         for repository in &selected {
-            match viewer_of(&repository.host) {
+            match viewer_of(repository) {
                 Some(Ok(_)) => readable = true,
                 other => {
                     let failure = other.and_then(|viewer| viewer.as_ref().err());
@@ -1326,7 +1363,7 @@ impl Listing {
 
         let mut next = Map::new();
         for repository in &selected {
-            let unread = !matches!(viewer_of(&repository.host), Some(Ok(_)));
+            let unread = !matches!(viewer_of(repository), Some(Ok(_)));
             if unread && let Some(cursor) = raw["cursors"].get(repository.key()) {
                 next.insert(repository.key(), cursor.clone());
             }
@@ -1552,18 +1589,23 @@ impl Listing {
         Some((found.host.clone(), found.name_with_owner()))
     }
 
-    pub(crate) async fn viewer(&self, host: &str) -> Result<String, ReadFailure> {
+    /// Who `repository` is read as.
+    pub(crate) async fn viewer(&self, repository: &Repository) -> Result<String, ReadFailure> {
+        let host = &repository.host;
         let now = self.clock.now_millis();
         // Whose answer it is goes by the token asked with.
-        let credential = self.github.credential(host, None).await;
-        let token = credential.map(|c| c.fingerprint).unwrap_or_default();
+        let token = self.read_as(repository).await;
         let held = format!("{host}\n{token}");
         if let Some((at, login)) = lock(&self.viewers).get(&held)
             && now - at < VIEWER_TTL_MS
         {
             return Ok(login.clone());
         }
-        let context = Context::new(host, "getRoutingIdentity").interactive(true);
+        // Without a login for the repository the host's own is asked.
+        let context = Context {
+            repository: (!token.is_empty()).then_some(repository.name.as_str()),
+            ..Context::new(host, "getRoutingIdentity").interactive(true)
+        };
         let response = self.github.rest(&context, RestRequest::get("user")).await?;
         let login = response
             .json()
@@ -1577,9 +1619,10 @@ impl Listing {
         Ok(login)
     }
 
+    /// One query about `repository`, whose answer may have no errors.
     pub(crate) async fn graphql(
         &self,
-        host: &str,
+        repository: &Repository,
         operation: &str,
         name: &str,
         query: &str,
@@ -1592,13 +1635,13 @@ impl Listing {
             max_bytes: None,
             timeout: None,
         };
-        let context = Context::new(host, operation);
+        let context = repository.context(operation);
         self.github.graphql(&context, request).await?.strict()
     }
 
     async fn search(
         &self,
-        host: &str,
+        of: &Repository,
         operation: &str,
         stacks: bool,
         variables: Value,
@@ -1614,16 +1657,15 @@ impl Listing {
                 include_str!("github/queries/search.graphql"),
             )
         };
-        let data = self
-            .graphql(host, operation, name, query, variables)
-            .await?;
+        let data = self.graphql(of, operation, name, query, variables).await?;
         Ok(data["search"].clone())
     }
 
-    /// `searchPullRequests`: one search over several repositories of a host.
+    /// `searchPullRequests`: one search over several repositories that are read
+    /// as one login, that of the first of them.
     async fn search_across(
         &self,
-        host: &str,
+        first: &Repository,
         repositories: &[&str],
         input: &Input,
         viewer: &str,
@@ -1633,6 +1675,7 @@ impl Listing {
         let Some(q) = search_query(repositories, input, viewer, cursor) else {
             return Ok(None);
         };
+        let host = first.host.as_str();
         let stacks = host.eq_ignore_ascii_case("github.com");
         let ended_short = Mutex::new(false);
         let wanted = (input.limit + 1).min(SEARCH_MAX_ROWS) + seen.len();
@@ -1641,14 +1684,14 @@ impl Listing {
             |after, rows| {
                 let (q, ended_short) = (&q, &ended_short);
                 async move {
-                    let first = rows.clamp(1, SEARCH_MAX_ROWS);
+                    let rows = rows.clamp(1, SEARCH_MAX_ROWS);
                     let variables =
-                        json!({ "q": q, "first": first, "after": after, "stats": false });
+                        json!({ "q": q, "first": rows, "after": after, "stats": false });
                     let found = self
-                        .search(host, "searchPullRequests", stacks, variables)
+                        .search(first, "searchPullRequests", stacks, variables)
                         .await?;
                     let mut page = rows::slice(&found, host);
-                    if page.end.is_some() && page.raw < first {
+                    if page.end.is_some() && page.raw < rows {
                         *lock(ended_short) = true;
                         page.end = None;
                     }
@@ -1726,7 +1769,7 @@ impl Listing {
                     let variables =
                         json!({ "q": q, "first": first, "after": after, "stats": true });
                     let found = self
-                        .search(host, "listPullRequests", false, variables)
+                        .search(repository, "listPullRequests", false, variables)
                         .await?;
                     Ok(rows::slice(&found, host))
                 }
@@ -1785,7 +1828,7 @@ impl Listing {
                             });
                             let data = self
                                 .graphql(
-                                    host,
+                                    repository,
                                     "listPullRequests",
                                     "PullRequestList",
                                     include_str!("github/queries/list.graphql"),
@@ -1815,16 +1858,15 @@ impl Listing {
         };
         let mut page = listed;
         if host.eq_ignore_ascii_case("github.com") && !page.rows.is_empty() {
-            self.add_stacks(host, &repository.name, &mut page.rows)
-                .await;
+            self.add_stacks(repository, &mut page.rows).await;
         }
         Ok(page)
     }
 
     /// Where each row stands in a stack. Without an answer the rows stay as
     /// they are.
-    async fn add_stacks(&self, host: &str, repository: &str, rows: &mut [ListRow]) {
-        let Some((owner, name)) = repository.split_once('/') else {
+    async fn add_stacks(&self, repository: &Repository, rows: &mut [ListRow]) {
+        let Some((owner, name)) = repository.name.split_once('/') else {
             return;
         };
         for chunk in rows.chunks_mut(SEARCH_CHUNK) {
@@ -1847,7 +1889,7 @@ impl Listing {
             );
             let answered = self
                 .graphql(
-                    host,
+                    repository,
                     "listPullRequestStackMemberships",
                     "PullRequestStackMembership",
                     &query,
@@ -1855,7 +1897,7 @@ impl Listing {
                 )
                 .await;
             let Ok(data) = answered else {
-                tracing::warn!(host, "pull request stack membership enrichment failed");
+                tracing::warn!(host = %repository.host, "pull request stack membership enrichment failed");
                 continue;
             };
             for (at, row) in chunk.iter_mut().enumerate() {
@@ -1868,7 +1910,7 @@ impl Listing {
     }
 
     /// Asks again for what GitHub had not worked out when it listed the rows.
-    async fn resolve_mergeability(&self, host: &str, rows: &mut [ListRow]) {
+    async fn resolve_mergeability(&self, of: &Repository, rows: &mut [ListRow]) {
         let pending = |row: &ListRow| {
             row.fields["state"] == "open" && row.fields["mergeability"] == "unknown"
         };
@@ -1887,7 +1929,7 @@ impl Listing {
         let _ = talia_prims::timeout(self.clock.as_ref(), MERGEABILITY_DELAY, never).await;
         let batches = join_all(ids.chunks(SEARCH_CHUNK).map(|chunk| async move {
             let asked = self.graphql(
-                host,
+                of,
                 "listMergeability",
                 "PullRequestMergeability",
                 include_str!("github/queries/mergeability.graphql"),
@@ -1945,14 +1987,7 @@ impl Listing {
         };
         let names = [repository.name.as_str()];
         let found = self
-            .search_across(
-                &repository.host,
-                &names,
-                &input,
-                viewer,
-                None,
-                &HashSet::new(),
-            )
+            .search_across(repository, &names, &input, viewer, None, &HashSet::new())
             .await;
         match found {
             Ok(page) => {
@@ -1977,8 +2012,7 @@ impl Listing {
         let observed = self.clock.now_millis();
         match self.list_one(repository, input, viewer, cursor).await {
             Ok(mut page) => {
-                self.resolve_mergeability(&repository.host, &mut page.rows)
-                    .await;
+                self.resolve_mergeability(repository, &mut page.rows).await;
                 if page.continues {
                     request_viewer(&mut page.rows, input, viewer);
                 }
@@ -2097,7 +2131,7 @@ impl Listing {
             let cursor = cursor_of(first);
             let observed = self.clock.now_millis();
             let searched = self
-                .search_across(&first.host, &names, input, viewer, cursor, &seen)
+                .search_across(first, &names, input, viewer, cursor, &seen)
                 .await;
             let Ok(Some(mut page)) = searched else {
                 return join_all(chunk.iter().map(|(repository, viewer)| {
@@ -2132,7 +2166,7 @@ impl Listing {
                     unresolved.insert(name);
                 }
             }
-            self.resolve_mergeability(&first.host, &mut page.rows).await;
+            self.resolve_mergeability(first, &mut page.rows).await;
             request_viewer(&mut page.rows, input, viewer);
             let boundary = page.rows.iter().map(|row| row.updated_at.as_str()).min();
 
