@@ -158,8 +158,8 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         Page::Access => access_view::page(look, app, main, &mut layer),
         Page::Secrets => secrets_page_view::page(look, main),
         Page::Maintenance => upkeep_view::maintenance(look, app, main, &mut layer),
-        Page::Labs => preferences_view::page(look, main, &mut layer, "labs"),
         Page::Diagnostics => upkeep_view::diagnostics(look, app, main, &mut layer),
+        Page::Labs => crate::labs_view::page(look, main, &mut layer),
         Page::About => updates_view::page(look, app, main),
         Page::Archived => archive_view::page(look, app, main, &mut layer),
         Page::Links => col()
