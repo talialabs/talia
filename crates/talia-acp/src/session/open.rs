@@ -88,6 +88,7 @@ pub(super) async fn open(
         background: Default::default(),
         transcripts: Default::default(),
         carried: Vec::new(),
+        carried_quiet: false,
         turn_over: CancellationToken::new(),
         usage: HashMap::new(),
         metadata: HashMap::new(),

@@ -1267,11 +1267,11 @@ async fn a_subagent_works_on_when_a_message_takes_the_place_of_its_turn() {
     let input = json!({"subagentSession": "child-1"});
     let works = json!({"title": "Task", "status": "in_progress", "rawInput": input});
     agent.update(0, "native-1", task("tool_call", &works));
-    session.rest().await;
+    let mut events = session.rest().await;
     let replaced = session.replace();
     agent.heard("session/cancel").await;
     agent.reply(&prompt, json!({"stopReason": "cancelled"}));
-    let mut events = session.until(over).await;
+    events.extend(session.until(over).await);
     replaced.await.unwrap().unwrap();
     let next = session.next_turn("again");
     let prompt = session.start(next).await;

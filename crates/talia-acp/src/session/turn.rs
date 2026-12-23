@@ -87,6 +87,10 @@ pub(crate) struct Turn {
     pub subagents: IndexMap<String, Subagent>,
     /// Its subagents work on after it (`Flavor::subagents_outlive_turns`).
     pub subagents_outlive: bool,
+    /// Stop, or the loss of what ran them, ends them with the turn.
+    pub subagents_end: bool,
+    /// It failed as the agent says, so what they say is still read after it.
+    pub subagents_heard: bool,
     /// The turn before it left a subagent at work.
     pub inherited_subagents: bool,
     /// The calls that are shown as the subagent they are about.
@@ -265,6 +269,8 @@ impl Turn {
             tools: IndexMap::new(),
             subagents: IndexMap::new(),
             subagents_outlive: false,
+            subagents_end: false,
+            subagents_heard: false,
             inherited_subagents: false,
             cut_short: false,
             subagent_calls: HashSet::new(),
