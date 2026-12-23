@@ -128,6 +128,7 @@ mod secrets;
 mod secrets_page;
 mod served;
 mod server;
+mod server_themes;
 mod settings;
 mod settings_chat;
 mod shortcuts;
