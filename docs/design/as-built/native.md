@@ -1603,10 +1603,19 @@ samples, where the transcript goes, the microphone), `app/src/app/dictation.rs`,
   named in a secret vault (a saved one is replaced, and the dialog says so),
   OpenRouter's sign-in and model picker. Tried against talia's server with
   made-up keys; the refusals and the policy only with stand-ins.
-- Not built: the rest of the web's voice settings (dictionary, cleanup,
-  translation to English), linking a model file, searching and sorting
-  the models, their benchmarks, the web's setup window, the level line over the
-  field, the shortcut, the button's context menu.
+- The server's engine (`app/dictation/engines.rs`, `voice_engines_view.rs`):
+  streaming, hardware, unloading, "Unload now", a model file already there, and
+  "Test model", which records, shows the words and stops by itself after a
+  minute. Leaving the page or the server closes its microphone.
+- The model browser (`client/src/dictation/browser.rs`, `voice_models_view.rs`)
+  is held to the web's own code over talia's catalog: search, languages, four
+  orders, "Downloaded only", badges, the server's benchmarks. The person's own
+  language is the system locale's. The choices are forgotten with the page.
+  Differs: a download is a line of percent, not a bar; badges have no icons.
+  "Model memory" is asked for while the page is open (no Advanced fold here).
+  All of it was tried against a scripted server only.
+- Not built: the web's setup window, the level line over the field, the
+  shortcut, the button's context menu.
 - A waiting send that is dropped says why. Pairing the server again keeps the
   words still being written: the old connection is held until they are there.
 
@@ -1621,7 +1630,7 @@ heard. The draft is the one of when the recording began, as are the consent, ins
 cue. A dictated comment on a quote is cleaned the same way. "Use a separate cleanup model" and
 its model and effort are a setting of the server, shown locked to a connection that may not change
 settings.
-Missing: raw audio, the model test and the engine rows.
+Missing: raw audio.
 
 Under it stands the "Shared dictionary" (the server's `speechProjectCustomWords`), and with a
 project picked in the page's head the "Project dictionary": it shows the server's list until the
