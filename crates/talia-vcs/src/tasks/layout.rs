@@ -15,6 +15,7 @@ use super::remove::{ELSEWHERE, checkouts, is_gone, lies_in};
 use super::repositories::project_file;
 use super::{Folder, Operation, TaskError, approvals};
 use crate::feature::Services;
+use crate::restore_tasks::is_empty_folder;
 
 /// `LAYOUT_COMMAND_TIMEOUT_MS`.
 const TIMEOUT: Duration = Duration::from_secs(600);
@@ -57,6 +58,18 @@ impl From<LayoutError> for TaskError {
     fn from(error: LayoutError) -> Self {
         let (LayoutError::Failed(error) | LayoutError::Unfinished(error)) = error;
         error
+    }
+}
+
+/// Makes the folder, with its parents. True when it was not there.
+async fn make_folder(folder: &Path) -> std::io::Result<bool> {
+    if let Some(parent) = folder.parent() {
+        tokio::fs::create_dir_all(parent).await?;
+    }
+    match tokio::fs::create_dir(folder).await {
+        Ok(()) => Ok(true),
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
+        Err(error) => Err(error),
     }
 }
 
@@ -225,43 +238,60 @@ impl Services {
             }
             Some(Cleared::Run(command)) => command,
         };
-        let made = tokio::fs::create_dir_all(&folder.root).await;
-        made.map_err(|error| error.to_string())?;
-        let Some(turn) = self.layout_turn(&folder.project_root, cancel).await else {
-            return Ok(());
-        };
-        let cleared = self.still_cleared(folder, Kind::Create, &asker, &command);
-        if let Err(reason) = cleared.await {
-            left_out(reason);
-            return Ok(());
-        }
-        // Stricter than upstream: a command that begins with an empty folder
-        // would take the work of what is still there.
-        if !self.all_saved(folder).await {
-            left_out("the folder holds work that is nowhere else.");
-            return Ok(());
-        }
-        let repositories = folder.repositories.iter();
-        let repositories: Vec<_> = repositories.map(|it| it.repository_path.clone()).collect();
-        let run = LayoutRun {
-            operation: Operation::Create,
-            command: &command,
-            folder,
-            branch,
-            base_branch: None,
-            repositories: &repositories,
-            checkouts: &checkouts(folder),
-            cancel,
-        };
-        match self.run_layout(&turn, run).await {
-            Ok(()) => Ok(()),
-            Err(LayoutError::Failed(error)) => {
-                tracing::warn!(%error, root = folder.root, "the layout command failed at a restore");
-                Ok(())
+        let root = Path::new(&folder.root);
+        // Made before the wait, as upstream does.
+        let made = make_folder(root).await;
+        let mut is_ours = made.map_err(|error| error.to_string())?;
+        let ran = async {
+            let Some(turn) = self.layout_turn(&folder.project_root, cancel).await else {
+                return Ok(false);
+            };
+            let cleared = self.still_cleared(folder, Kind::Create, &asker, &command);
+            if let Err(reason) = cleared.await {
+                left_out(reason);
+                return Ok(false);
             }
-            // What git did not finish would count as whole.
-            Err(LayoutError::Unfinished(error)) => Err(error.detail),
+            // Whoever had the turn before may have taken theirs away.
+            let made = make_folder(root).await;
+            is_ours |= made.map_err(|error| error.to_string())?;
+            // Stricter than upstream: a command that begins with an empty
+            // folder would take the work of what is still there. A new one that
+            // is still empty holds nobody's.
+            if !(is_ours && is_empty_folder(root).await) && !self.all_saved(folder).await {
+                left_out("the folder holds work that is nowhere else.");
+                return Ok(false);
+            }
+            let repositories = folder.repositories.iter();
+            let repositories: Vec<_> = repositories.map(|it| it.repository_path.clone()).collect();
+            let run = LayoutRun {
+                operation: Operation::Create,
+                command: &command,
+                folder,
+                branch,
+                base_branch: None,
+                repositories: &repositories,
+                checkouts: &checkouts(folder),
+                cancel,
+            };
+            match self.run_layout(&turn, run).await {
+                Ok(()) => Ok(true),
+                Err(LayoutError::Failed(error)) => {
+                    tracing::warn!(%error, root = folder.root, "the layout command failed at a restore");
+                    Ok(false)
+                }
+                // What git did not finish would count as whole.
+                Err(LayoutError::Unfinished(error)) => Err(error.detail),
+            }
         }
+        .await;
+        // Where the folder is a checkout itself, one that stayed empty would
+        // pass for a person's at the next restore and keep the command from
+        // running. Only an empty folder goes.
+        let is_checkout = checkouts(folder).iter().any(|(_, it)| *it == folder.root);
+        if is_ours && is_checkout && !matches!(ran, Ok(true)) {
+            let _ = tokio::fs::remove_dir(root).await;
+        }
+        ran.map(drop)
     }
 
     /// Runs the approved text in the project folder.

@@ -25,15 +25,20 @@ async fn in_the_way(worktree: &Path) -> Option<String> {
     match tokio::fs::symlink_metadata(worktree).await {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         Err(error) => Some(error.to_string()),
-        Ok(found) => {
-            let is_empty = found.is_dir()
-                && match tokio::fs::read_dir(worktree).await {
-                    Ok(mut entries) => matches!(entries.next_entry().await, Ok(None)),
-                    Err(_) => false,
-                };
-            (!is_empty).then(|| "something else is in its place".to_owned())
+        Ok(_) => {
+            (!is_empty_folder(worktree).await).then(|| "something else is in its place".to_owned())
         }
     }
+}
+
+/// A folder with nothing in it. Not a link to one, and not when in doubt.
+pub(crate) async fn is_empty_folder(folder: &Path) -> bool {
+    let found = tokio::fs::symlink_metadata(folder).await;
+    found.is_ok_and(|it| it.is_dir())
+        && match tokio::fs::read_dir(folder).await {
+            Ok(mut entries) => matches!(entries.next_entry().await, Ok(None)),
+            Err(_) => false,
+        }
 }
 
 async fn is_removed(worktree: &str) -> bool {
