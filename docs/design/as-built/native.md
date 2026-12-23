@@ -1977,6 +1977,12 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   not reached it is lost, with the refusal said; the web app is the same (its command fails with
   "… is not connected." and nothing is kept).
 
+Threads also has the snooze choices (`snooze_options.rs` in the client, `app/snooze_options.rs`,
+`snooze_options_view.rs`; the list every snooze menu reads), "Clone into host folders" (the clone
+path of "Add project" and of a looked-up repository, `places/clone_layout.rs`) and "Suggest next
+prompt". A snooze row keeps its place while it is edited and is sorted when the focus leaves the
+list. "Custom snooze" leads to the choices only for the shown server.
+
 A setting is offered only when what it sets exists here. Missing, with whose row it is:
 
 - General: project grouping, project order, navigation entries (52). Join requests (T3 Connect).
@@ -1985,8 +1991,7 @@ A setting is offered only when what it sets exists here. Missing, with whose row
 - Chat: rich text (51), image resizing, side chats' place (64), opening at your last message,
   tool calls in chat, screen reader announcements and window title (58).
 - Diffs: opening panels by itself, pull requests opened here.
-- Threads: project defaults (73), prompt suggestions (43), snooze presets, clone into host
-  folders.
+- Threads: project defaults (73).
 - Appearance but light/dark and word wrap: 55; thread details: 65.
 - Providers, also compact idle threads, usage providers, text generators, automatic CLI updates,
   health check interval: 72. Source control, all rows: 74. Access, all rows: 75. Secrets: 76.

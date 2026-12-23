@@ -203,6 +203,7 @@ pub mod sidebar;
 pub mod sign_in_scenes;
 mod sign_in_view;
 mod snooze_dialog;
+mod snooze_options_view;
 pub mod speaker;
 mod speech_models_view;
 mod spread_scenes;

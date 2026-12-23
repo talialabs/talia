@@ -125,6 +125,9 @@ pub enum Choice {
     Scope,
     /// A select of the settings' table, by the setting's id.
     Setting(&'static str),
+    /// The two selects of a row of the snooze choices, by the row.
+    SnoozeWhen(u64),
+    SnoozeUnit(u64),
 }
 
 /// A thread counts as recent for this long, when a provider to switch to is chosen.
@@ -215,6 +218,7 @@ impl Main {
         self.usage_settings_opened();
         self.links_opened();
         self.close_menu();
+        self.snooze_options.settle();
         self.sync_fields();
         self.sync_sign_in();
         self.sync_scheduled();
