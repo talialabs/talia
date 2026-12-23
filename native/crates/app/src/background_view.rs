@@ -7,7 +7,7 @@ use talia_native_client::background::{Kind, Line, RunStop, Shown, elapsed, elaps
 use talia_native_client::time::Millis;
 
 use crate::app::{App, Main};
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::look::{Look, TINY, TINY_MEDIUM};
 use crate::{icons, printed};
 
 /// The lines: first the one that needs the user.
@@ -34,7 +34,7 @@ fn stopping(look: &Look, main: &Main, now: Millis, stop: &RunStop) -> El {
     };
     let why = stop.unresponsive.then(|| {
         text("It may be short on memory. Force stop kills its processes.")
-            .font(SMALL)
+            .font(TINY)
             .color(look.muted)
             .min_w(0.0)
             .truncate()
@@ -83,7 +83,7 @@ fn stopping(look: &Look, main: &Main, now: Millis, stop: &RunStop) -> El {
                 .min_w(0.0)
                 .gap(8.0)
                 .items_center()
-                .child(text(title).font(SMALL_MEDIUM).color(look.text))
+                .child(text(title).font(TINY_MEDIUM).color(look.text))
                 .children(why),
         )
         .children(time)
@@ -105,14 +105,14 @@ fn line(look: &Look, main: &Main, now: Millis, line: &Line, stops: bool) -> El {
         .items_center()
         .child(
             text(line.title.as_str())
-                .font(SMALL_MEDIUM)
+                .font(TINY_MEDIUM)
                 .color(look.text)
                 .min_w(0.0)
                 .truncate(),
         )
         .children(line.detail.as_deref().map(|detail| {
             text(detail)
-                .font(SMALL)
+                .font(TINY)
                 .color(look.muted)
                 .min_w(0.0)
                 .grow(1.0)
@@ -229,20 +229,22 @@ fn panel(look: &Look, main: &Main, now: Millis, line: &Line) -> El {
                 }),
             None => entry,
         };
-        branch(look, entry)
+        (shown.task.id.clone(), entry)
     });
     let others = others
         .into_iter()
-        .map(|shown| branch(look, task(look, main, now, shown)));
+        .map(|shown| (shown.task.id.clone(), task(look, main, now, shown)));
     let watches = watches.into_iter().map(|shown| {
-        branch(
-            look,
-            text(shown.label.as_str())
-                .font(TINY)
-                .color(look.muted)
-                .wrap(),
-        )
+        let words = text(shown.label.as_str())
+            .font(TINY)
+            .color(look.muted)
+            .wrap();
+        (shown.task.id.clone(), words)
     });
+    let entries: Vec<(String, El)> = agents.chain(others).chain(watches).collect();
+    let count = entries.len();
+    let entries = (entries.into_iter().enumerate())
+        .map(|(at, (id, entry))| branch(look, &id, entry, at + 1 == count));
     col()
         .key(if line.for_user {
             "user-action-work"
@@ -258,23 +260,29 @@ fn panel(look: &Look, main: &Main, now: Millis, line: &Line) -> El {
         .pl(13.0)
         .pr(8.0)
         .pb(6.0)
-        .gap(4.0)
         .children(heading)
-        .children(agents)
-        .children(others)
-        .children(watches)
+        .children(entries)
 }
 
-/// One entry under its line, set in with the stroke that joins it to the sign above.
-fn branch(look: &Look, child: El) -> El {
+/// One entry under its line, set in on the stroke that joins it to the sign above. The stroke goes
+/// on past every entry but the last.
+fn branch(look: &Look, id: &str, child: El, last: bool) -> El {
+    let stroke = look.muted.alpha(0.45);
+    let on = (!last).then(|| el().w(1.0).grow(1.0).fill(stroke));
     row()
+        .key(format!("entry:{id}"))
         .gap(8.0)
         .child(
-            el().w(10.0)
-                .h(12.0)
-                .border_sides([0.0, 0.0, 1.0, 1.0], look.line),
+            col()
+                .w(10.0)
+                .child(
+                    el().w(10.0)
+                        .h(12.0)
+                        .border_sides([0.0, 0.0, 1.0, 1.0], stroke),
+                )
+                .children(on),
         )
-        .child(col().grow(1.0).min_w(0.0).child(child))
+        .child(col().grow(1.0).min_w(0.0).pb(4.0).child(child))
 }
 
 /// A command or a monitor: what it is for, the command, and what it has printed.

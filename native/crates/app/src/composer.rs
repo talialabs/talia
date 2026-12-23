@@ -81,6 +81,8 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         .children(notice)
         .child(
             row()
+                // What stands above comes and goes; a press on Send or Stop must not miss.
+                .key("written-row")
                 .pl(6.0)
                 .pr(8.0)
                 .py(8.0)
