@@ -107,7 +107,6 @@ async fn a_thread_the_server_ends_is_read_on_from_where_it_stopped() {
             .await
             .unwrap();
         actions.send(Action::Close).unwrap();
-        while server.next().await.is_some_and(|frame| frame.is_ok()) {}
     });
     assert!(matches!(ended, Ended::Closed));
 }
@@ -136,7 +135,6 @@ async fn a_stream_of_a_side_chat_is_asked_again_unless_it_is_refused_for_good() 
         let again = tokio::time::timeout(Duration::from_secs(8), asked(&mut server, THREAD));
         assert!(again.await.is_err());
         actions.send(Action::Close).unwrap();
-        while server.next().await.is_some_and(|frame| frame.is_ok()) {}
     });
     assert!(matches!(ended, Ended::Closed));
     let news: Vec<News> = std::iter::from_fn(|| said.try_recv().ok())
