@@ -29,8 +29,8 @@ does a method the contract does not have, or has as the other kind.
   closes none. It also sets `TCP_NODELAY`, as Node's servers do: without it a
   second small write waits for the client's answer to the first.
 - **Strangers** (`deadline.rs`): until something vouches for a request (a session, a
-  ticket, a signed address, a hook's token, an agent's bearer, a code that was
-  good), its body has 15 s instead of 300 and, after the first second, needs one of
+  ticket, the address of an upload, a hook's token, an agent's bearer, a code that
+  was good), its body has 15 s instead of 300 and, after the first second, needs one of
   at most 128 places while it is awaited, or it is answered with 503. A sign-in's
   body comes with its head, so it needs none, also while others hold all of them. A
   new route that checks a credential of its own kind calls
@@ -52,14 +52,24 @@ does a method the contract does not have, or has as the other kind.
   and 128 more are kept: whoever comes when strangers hold all of theirs has 3 s to
   send a head, and stays only if it is vouched for; others get a 503. While it is
   so crowded, `front.rs` asks who sends each request before its route, because the
-  web app's files ask nobody. Known connections and sockets are not counted. When
+  web app's files ask nobody; the web feature then opens no file for a stranger.
+  Whoever has a signed address to read from is a stranger too: it may have been
+  passed on, and is valid for an hour. Known connections and sockets are not counted. When
   the kept places are taken as well, the next one waits in the system's queue: a
   flood that comes again and again still makes people wait, but not long.
 - **A stranger that does not read** is let go when it has taken nothing of an answer
   for 60 s. "Nothing" is seen in steps of about 64 KB (`TCP_NOTSENT_LOWAT`, Linux;
   elsewhere in steps of what the system buffers). A known connection may stop
-  reading, as a paused video does. hyper keeps at most 64 KiB each way of a
+  reading, as a paused video does, and so may one that reads a signed address or
+  speech (`BodyDeadline::allow_pauses_for`). hyper keeps at most 64 KiB each way of a
   connection; a longer head gets a 431 (Node: over 16 KiB).
+- **What strangers can still do**: hold all of their 896 places for as long as they
+  go on, by reading 64 KB a minute, or by asking for something small every 100 s,
+  which is as cheap; a limit on the speed of reading would not change it. Until they
+  stop, a browser that is not signed in cannot load the page to pair a new device (it
+  gets a 503). Whoever is signed in notices nothing, and a pairing code sent straight
+  to the server is still taken. Behind a tunnel all of them come from loopback, so
+  telling them apart by address is for whatever stands in front.
 - **Methods** (`methods.rs`): for each of the 281 methods, decode the payload
   with `talia-schema` (a misfit is a defect in upstream's words), authorize,
   call. **`RpcRequest::payload` is the decoded value**: a handler need not decode

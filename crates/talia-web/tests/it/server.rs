@@ -5,10 +5,13 @@ use std::collections::{BTreeMap, HashMap};
 use std::io::Write as _;
 use std::sync::Arc;
 
+use axum::body::Body;
+use axum::extract::Request;
+use axum::handler::Handler;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
-use talia_app::{RpcError, RpcRequest};
+use talia_app::{BodyDeadline, RpcError, RpcRequest};
 use talia_prims::{SeededRandom, Uuids};
 
 use crate::support::{Answer, Server, facts};
@@ -469,4 +472,40 @@ async fn an_uploaded_document_has_its_text_beside_it() {
         .join(format!("{id}.docx-v33.txt"));
     let text = std::fs::read_to_string(sidecar).expect("the text is there when the upload ends");
     assert_eq!(text, "Hello from a document");
+}
+
+/// While strangers hold all their connections, nobody they are opens a file,
+/// and an address that was signed says nothing about who has it.
+#[tokio::test]
+async fn a_stranger_too_many_gets_no_file() {
+    let site = tempfile::tempdir().expect("a folder");
+    std::fs::write(site.path().join("index.html"), "the app").expect("a page");
+    let server = Server::start(Some(site.path().to_owned())).await;
+    let id = "thread-00000000-0000-4000-8000-000000000001";
+    let attachments = server.state_dir.join("attachments");
+    std::fs::create_dir_all(&attachments).expect("a folder");
+    std::fs::write(attachments.join(format!("{id}.png")), "pixels").expect("a file");
+    let resource = json!({ "resource": { "_tag": "attachment", "attachmentId": id } });
+    let issued = call(&server, "assets.createUrl", resource).await;
+    let signed = issued["value"]["relativeUrl"].as_str().expect("a URL");
+
+    let ask = async |path: &str, asked: &BodyDeadline| {
+        let mut request = Request::new(Body::empty());
+        *request.uri_mut() = path.parse().expect("an address");
+        request.extensions_mut().insert(asked.clone());
+        let web = server.app.fallback.clone().expect("the web fallback");
+        Handler::call(web, request, ()).await.status().as_u16()
+    };
+    for path in ["/", "/.well-known/t3/environment", signed] {
+        let asked = BodyDeadline::default();
+        assert_eq!(ask(path, &asked).await, 200, "{path}");
+        assert!(!asked.vouched());
+        assert_eq!(asked.pauses_allowed(), path == signed);
+
+        let asked = BodyDeadline::default();
+        asked.crowd();
+        assert_eq!(ask(path, &asked).await, 503, "{path}");
+        asked.vouch();
+        assert_eq!(ask(path, &asked).await, 200, "{path}");
+    }
 }

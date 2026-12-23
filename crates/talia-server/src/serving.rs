@@ -9,7 +9,8 @@
 //! in, to hear who it is, and only stay if it is somebody who is known. Known
 //! ones are not counted, and neither is a socket. A stranger's is closed when it
 //! has taken nothing of an answer for [`STALLED`]; a known one may stop reading,
-//! as a player does that was paused.
+//! as a player does that was paused, and so may one that is sent what a signed
+//! address opens, though it counts.
 
 use std::convert::Infallible;
 use std::io;
@@ -148,7 +149,8 @@ struct Standing {
     places: Places,
     /// `None` while it is somebody's who is known.
     place: Mutex<Option<Place>>,
-    known: AtomicBool,
+    /// It may stop reading.
+    pauses: AtomicBool,
 }
 
 impl Standing {
@@ -176,10 +178,10 @@ impl Standing {
     /// After a request was answered. False when the connection has to go: it is
     /// a stranger's, and there are too many. One that was somebody's can be a
     /// stranger's next, since a tunnel uses its connections for everybody.
-    fn settle(&self, known: bool) -> bool {
+    fn settle(&self, asked: &BodyDeadline) -> bool {
         let mut place = self.place();
-        self.known.store(known, Ordering::Release);
-        if known {
+        self.pauses.store(asked.pauses_allowed(), Ordering::Release);
+        if asked.vouched() {
             *place = None;
             return true;
         }
@@ -189,7 +191,7 @@ impl Standing {
 
 type Alarm = Pin<Box<dyn Future<Output = ()> + Send>>;
 
-/// A connection that fails when its client is a stranger and takes nothing for
+/// A connection that fails when its client may not pause and takes nothing for
 /// [`STALLED`]. One with nothing to send may be silent as long as it likes.
 struct Watched {
     stream: TcpStream,
@@ -204,7 +206,7 @@ impl Watched {
         cx: &mut Context<'_>,
         written: Poll<io::Result<usize>>,
     ) -> Poll<io::Result<usize>> {
-        if written.is_ready() || self.standing.known.load(Ordering::Acquire) {
+        if written.is_ready() || self.standing.pauses.load(Ordering::Acquire) {
             self.stalled = None;
             return written;
         }
@@ -293,7 +295,7 @@ where
         let standing = Standing {
             places: places.clone(),
             place: Mutex::new(Some(place)),
-            known: AtomicBool::new(false),
+            pauses: AtomicBool::new(false),
         };
         let app = app.clone();
         tokio::spawn(connection(stream, peer, app, standing, Arc::clone(&clock)));
@@ -314,7 +316,7 @@ async fn answer(
     request.extensions_mut().insert(asked.clone());
     let from = Sender::of(request.headers(), request.extensions());
     let Ok(response) = app.call(request).await;
-    if standing.settle(asked.vouched()) {
+    if standing.settle(&asked) {
         return response;
     }
     let refusals = &standing.places.refusals;
@@ -409,8 +411,14 @@ mod tests {
         clock: &ManualClock,
     ) -> SocketAddr {
         async fn large(crowd: Option<Extension<BodyDeadline>>, uri: Uri) -> Body {
-            if let (Some(Extension(asked)), Some("known")) = (crowd, uri.query()) {
-                asked.vouch();
+            match (crowd, uri.query()) {
+                (Some(Extension(asked)), Some("known")) => asked.vouch(),
+                (Some(Extension(asked)), Some("signed")) => {
+                    let mut extensions = axum::http::Extensions::new();
+                    extensions.insert(asked);
+                    BodyDeadline::allow_pauses_for(&extensions);
+                }
+                _ => {}
             }
             let pieces =
                 (0..LARGE / 65_536).map(|_| Ok::<_, io::Error>(Bytes::from(vec![7; 65_536])));
@@ -605,6 +613,20 @@ mod tests {
         let mut client = stops_reading(at, "/large?known").await;
         tokio::time::sleep(Duration::from_millis(200)).await;
         clock.advance(STALLED * 10).await;
+        assert!(drain(&mut client).await >= LARGE);
+    }
+
+    /// Whoever has a signed address may be anybody.
+    #[tokio::test]
+    async fn who_reads_a_signed_address_may_stop_and_is_counted() {
+        let clock = ManualClock::at(0);
+        let at = serve_most(None, (1, 1), &clock).await;
+        let mut client = stops_reading(at, "/large?signed").await;
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        clock.advance(STALLED * 10).await;
+        let mut next = TcpStream::connect(at).await.unwrap();
+        next.write_all(REQUEST).await.unwrap();
+        assert!(heard(&mut next, "\r\n\r\n").await.contains("503"));
         assert!(drain(&mut client).await >= LARGE);
     }
 
