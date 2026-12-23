@@ -13,6 +13,7 @@ use talia_native_client::shell::groups::{Group, groups};
 use talia_native_client::shell::{self, Section, ThreadRow};
 use talia_native_client::time::Millis;
 
+use super::settings::Page;
 use super::thread_groups::Entry;
 use super::tidy::working_shelf;
 use super::{App, Main, Screen};
@@ -112,6 +113,19 @@ impl App {
         found.map(|(server, screen)| (Arc::from(server), screen))
     }
 
+    /// Opens the settings page of a project of any server, and shows that server.
+    pub(crate) fn open_project_page_on(&mut self, server: &str, project: &str, tx: &mut Tx) {
+        if server != self.shown_server()
+            && let Some(main) = self.main_mut()
+        {
+            main.close_settings();
+        }
+        self.open_there(server, tx, |main| {
+            main.open_settings(Page::Projects);
+            main.open_project_page(project);
+        });
+    }
+
     /// What a field on a server's screen holds, to write in it.
     pub(crate) fn text_on(
         &mut self,
@@ -209,7 +223,7 @@ impl App {
         let lists = self
             .every_screen(main)
             .map(|(server, screen)| (server, &screen.view.shell.projects[..]));
-        groups(lists, self.shown_server())
+        groups(lists, self.shown_server(), &main.grouping_rules())
     }
 
     /// With one server each project keeps its own title.

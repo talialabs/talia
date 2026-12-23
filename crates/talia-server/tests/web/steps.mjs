@@ -596,6 +596,264 @@ async function longThread(walk) {
 }
 
 /**
+ * Gives each turn of a thread as many commands as `count(turn)` says, in place of
+ * the one it ran: `echo <turn>-<row>`, for a server that is down.
+ */
+function moreCommands(sandbox, threadId, count) {
+  const database = new DatabaseSync(join(sandbox.base, "userdata", "statev2.sqlite"));
+  const table = "orchestration_v2_projection_turn_items";
+  try {
+    database.exec("BEGIN");
+    const ran = database
+      .prepare(`SELECT * FROM ${table} WHERE thread_id = ? AND json_extract(payload_json, '$.input') = 'cat build.log' ORDER BY ordinal`)
+      .all(threadId);
+    const names = Object.keys(ran[0]);
+    const insert = database.prepare(`INSERT INTO ${table} (${names.join(", ")}) VALUES (${names.map(() => "?").join(", ")})`);
+    const move = database.prepare(
+      `UPDATE ${table} SET ordinal = ordinal + ?1, payload_json = json_set(payload_json, '$.ordinal', ordinal + ?1)
+       WHERE run_id = ?2 AND ordinal > ?3`,
+    );
+    const remove = database.prepare(`DELETE FROM ${table} WHERE turn_item_id = ?`);
+    ran.forEach((row, at) => {
+      const turn = at + 1;
+      move.run(count(turn), row.run_id, row.ordinal);
+      remove.run(row.turn_item_id);
+      for (let n = 1; n <= count(turn); n += 1) {
+        const input = `echo ${turn}-${n}`;
+        const own = { turn_item_id: `${row.turn_item_id}-${n}`, ordinal: row.ordinal + n };
+        // The app shows what the agent says that a command does.
+        const told = JSON.parse(row.payload_json.replaceAll("Show the log", input));
+        const payload = { ...told, id: own.turn_item_id, ordinal: own.ordinal, input, output: "" };
+        const made = { ...row, ...own, payload_json: JSON.stringify(payload) };
+        insert.run(...names.map((name) => made[name]));
+      }
+    });
+    database.exec("COMMIT");
+    return ran.map((row) => row.run_id);
+  } finally {
+    database.close();
+  }
+}
+
+/**
+ * A thread whose turns ran up to 200 commands: the server sends the finished ones
+ * folded, and a fold brings all it hides when somebody opens it, whatever happens
+ * to the thread and to the connection meanwhile.
+ */
+async function foldedWork(walk) {
+  const { settle, shoot, sandbox, origin } = walk;
+  const main = walk.page;
+  const turns = 12;
+  const count = (turn) => (turn % 3 === 1 ? 60 : 200);
+  await newThread(walk);
+  for (let turn = 1; turn <= turns; turn += 1) {
+    await send(main, `PARITY LOG turn ${turn} of folds`);
+    await said(main, `PARITY LOG turn ${turn} of folds`).waitFor();
+    await main.getByText("Read the log.", { exact: true }).last().waitFor();
+    await main.getByRole("button", { name: "Stop generation" }).waitFor({ state: "hidden" });
+    await settle(400);
+  }
+  const { pathname } = new URL(main.url());
+  const threadId = decodeURIComponent(pathname.split("/").at(-1));
+  let runs;
+  await walk.restart(() => {
+    runs = moreCommands(sandbox, threadId, count);
+  });
+  assert.equal(runs.length, turns);
+  await main.goto(origin); // it holds the thread as it was
+
+  const follow = (page) => {
+    const seen = { said: "", opened: [] };
+    page.on("websocket", (socket) =>
+      socket.on("framereceived", ({ payload }) => {
+        // A long answer comes in several frames.
+        seen.said += String(payload);
+      }),
+    );
+    page.on("response", (response) => {
+      const url = new URL(response.url());
+      if (url.pathname.endsWith("/history")) seen.opened.push(`${url.searchParams.get("view") ?? "older"} ${response.status()}`);
+    });
+    return seen;
+  };
+  const fold = (page, turn) => page.locator(`[data-timeline-row-id="turn-fold:${runs[turn - 1]}"]`).getByRole("button").first();
+  /** The commands of an opened turn: its list draws those in sight, so it is scrolled from its first to its last. */
+  const commands = async (page, turn) => {
+    const list = page.getByRole("region", { name: "Tool calls" }).filter({ hasText: `echo ${turn}-` }).first();
+    if ((await list.count()) === 0) return [];
+    await list.evaluate((box) => box.scrollIntoView({ block: "center" }));
+    const found = [];
+    for (let at = 0, end = 1; at < end; at += 100) {
+      await list.evaluate((box, at) => (box.scrollTop = at), at);
+      await delay(60);
+      const seen = await list.evaluate((box) => {
+        // Rows out of sight may be anywhere: the list uses them again.
+        const { top, bottom } = box.getBoundingClientRect();
+        const rows = [...box.querySelectorAll('button, [role="button"]')]
+          .map((row) => [row.getBoundingClientRect().top, row.innerText])
+          .filter(([at]) => at > top - 10 && at < bottom);
+        return { rows: rows.sort(([a], [b]) => a - b).map(([, text]) => text), end: box.scrollHeight - box.clientHeight + 100 };
+      });
+      end = seen.end;
+      for (const text of seen.rows) {
+        const [, of, n] = /echo (\d+)-(\d+)/.exec(text) ?? [];
+        if (Number(of) === turn && !found.includes(Number(n))) found.push(Number(n));
+      }
+    }
+    walk.detail(`turn ${turn}: ${found.length} commands, ${found[0]} to ${found.at(-1)}`);
+    return found;
+  };
+  const all = (turn) => Array.from({ length: count(turn) }, (_, at) => at + 1);
+  const shows = async (page, turn, why) => {
+    let found;
+    const read = async () => {
+      // An opened fold has its commands in a group, which opens too.
+      const group = page.getByRole("button", { name: /^Ran \d+ commands/, expanded: false });
+      if (await group.count()) await group.first().click();
+      found = await commands(page, turn);
+      return found.length === count(turn);
+    };
+    await waitUntil(read, `every command of turn ${turn}, ${why}`, 30_000).catch(
+      async (error) => {
+        await shoot(`fold-of-turn-${turn}`, page);
+        walk.detail(await page.getByRole("region", { name: "Conversation" }).ariaSnapshot());
+        throw new Error(`${error.message}: found ${JSON.stringify(found)}`);
+      },
+    );
+    assert.deepEqual(found, all(turn), `turn ${turn} in its order, ${why}`);
+  };
+
+  const line = await lineTo(walk.port);
+  const page = await walk.open(await main.context().cookies(), line.origin);
+  try {
+    const seen = follow(page);
+    const here = page.getByRole("region", { name: "Conversation" });
+    await page.goto(`${line.origin}${pathname}`);
+    await said(page, `turn ${turns} of folds`).waitFor();
+    await settle();
+    await shoot("folded", page);
+    const times = (words) => seen.said.split(words).length - 1;
+    // What only the snapshot of a thread says.
+    const snapshots = () => times('"hasMoreHistory":');
+    const folds = times('"deferredWork":');
+    walk.detail(`opened with ${snapshots()} snapshots and ${folds} folds in ${seen.said.length} characters; ${seen.opened}`);
+    assert.ok(snapshots() === 1 && folds > 0, "the socket sends finished work folded");
+    assert.ok(!seen.said.includes("echo 12-100"), "and not what a fold hides");
+
+    /** The list draws the rows near the window only. */
+    const scrollTo = async (turn, by) => {
+      await here.hover();
+      for (let time = 0; time < 200 && (await fold(page, turn).count()) === 0; time += 1) {
+        await page.mouse.wheel(0, by);
+        await delay(100);
+      }
+      await fold(page, turn).waitFor();
+    };
+
+    // A fold of a turn in sight.
+    await fold(page, 12).click();
+    await shows(page, 12, "opened");
+    // Reading the rows makes the window tall, which brings older pages too.
+    const ofWork = () => seen.opened.filter((one) => one.startsWith("work"));
+    assert.ok(ofWork().length > 0 && ofWork().every((one) => one === "work 200"), `pages: ${seen.opened}`);
+    await shoot("fold-open", page);
+
+    // A turn while it and one before it are open. The app closes the newest turn's when
+    // another turn begins, on upstream's server too.
+    await fold(page, 9).scrollIntoViewIfNeeded();
+    await fold(page, 9).click();
+    await shows(page, 9, "opened");
+    const outside = async (at = page) => (await conversation(at)).filter((text) => !/^(Worked for|Ran \d+ commands|echo )/.test(text));
+    const open = async (turn) => {
+      await fold(page, turn).scrollIntoViewIfNeeded();
+      const already = (await fold(page, turn).getAttribute("aria-expanded")) === "true";
+      if (!already) await fold(page, turn).click();
+      walk.detail(`the fold of turn ${turn} was ${already ? "open" : "closed"}`);
+    };
+    const before = await outside();
+    await send(page, "Hello while a fold is open");
+    await said(page, "Hello while a fold is open").waitFor();
+    await here.getByText(HELLO).last().waitFor();
+    await page.getByRole("button", { name: "Stop generation" }).waitFor({ state: "hidden" });
+    await settle();
+    const after = await outside();
+    assert.deepEqual(after.slice(0, before.length), before, "a new turn leaves what was there");
+    for (const turn of [9, 12]) {
+      await open(turn);
+      await shows(page, turn, "after a new turn");
+    }
+
+    // The same page anew, and up to the thread's first turns in older pages, folded too.
+    await page.reload();
+    await said(page, "Hello while a fold is open").waitFor();
+    await settle();
+    seen.opened = [];
+    await scrollTo(2, -1_500);
+    await settle(1_000);
+    await shoot("fold-older", page);
+    assert.ok(seen.opened.includes("older 200"), `pages: ${seen.opened}`);
+    await fold(page, 2).scrollIntoViewIfNeeded();
+    await fold(page, 2).click();
+    await shows(page, 2, "from an older page");
+    walk.detail(`loaded ${seen.opened}`);
+    assert.ok(seen.opened.every((one) => one.endsWith(" 200")), `pages: ${seen.opened}`);
+
+    // The line is cut while a fold is being opened, and so much happens meanwhile that
+    // the stream begins with a snapshot when it is back. The page of the fold comes then.
+    let release;
+    const held = new Promise((done) => (release = done));
+    let asked = 0;
+    await page.route(/\/history\?.*view=work/, async (route) => {
+      asked += 1;
+      if (asked === 1) await held;
+      await route.continue();
+    });
+    await scrollTo(11, 500);
+    await fold(page, 11).scrollIntoViewIfNeeded();
+    await fold(page, 11).click();
+    await waitUntil(() => asked === 1, "the page asks for the fold");
+    line.sleep();
+    await page.context().setOffline(true);
+    await main.goto(`${origin}${pathname}`);
+    for (let turn = 1; turn <= 5; turn += 1) {
+      await send(main, `PARITY LOG turn ${turn} without the other page`);
+      await said(main, `PARITY LOG turn ${turn} without the other page`).waitFor();
+      await main.getByRole("button", { name: "Stop generation" }).waitFor({ state: "hidden" });
+      await settle(400);
+    }
+    const earlier = snapshots();
+    line.wake();
+    await page.context().setOffline(false);
+    await waitUntil(() => snapshots() > earlier, "the stream begins with a snapshot", 60_000);
+    await settle();
+    walk.detail(`back with ${snapshots() - earlier} snapshots, and the fold was asked for ${asked} times`);
+    release();
+    await settle();
+    await shoot("fold-after-a-snapshot", page);
+    // The app may say that the work changed, and asks for another click.
+    const again = page.getByRole("button", { name: /Click to retry/ });
+    const changed = await again.count();
+    walk.detail(`the page ${changed ? "asks to load the fold again" : "says nothing of the fold"}, asked for ${asked} times`);
+    if (changed) await again.first().click();
+    await shows(page, 11, "opened again after a snapshot");
+    await settle();
+    await shoot("fold-again", page);
+    await page.getByRole("button", { name: "Scroll to end" }).click();
+    await said(page, "PARITY LOG turn 5 without the other page").waitFor();
+    let [mine, there] = [];
+    await waitUntil(async () => {
+      [mine, there] = [await outside(), await outside(main)];
+      return mine.length === there.length;
+    }, "both pages have loaded the thread", 30_000).catch(() => {});
+    assert.deepEqual(mine, there, "both pages show the whole thread");
+    assert.ok(there.includes("PARITY LOG turn 1 of folds"));
+  } finally {
+    await page.context().close();
+    line.close();
+  }
+}
+
+/**
  * Brings the list of threads to the front and answers its button for a new one. A
  * reload can keep the sidebar put away: it is still there, off to the side of the window.
  */
@@ -7230,6 +7488,7 @@ const STEPS = [
   { name: "the agent resumes", run: resume, needs: ["the same after a restart"], real: "only" },
   { name: "a tool of the server itself", run: sendToUser, needs: ["the same after a restart"], real: "only" },
   { name: "a long thread", run: longThread, needs: ["a tool, a stop and an answer"] },
+  { name: "a thread of finished work, folded", run: foldedWork, needs: ["add a project"] },
   { name: "a widget for the phone's Home Screen", run: homeWidget, needs: ["add a project"] },
   { name: "a permission question", run: permission, needs: ["add a project"] },
   { name: "a question of an MCP server", run: elicitation, needs: ["add a project"] },

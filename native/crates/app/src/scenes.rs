@@ -135,6 +135,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::pull_timeline_scenes::ALL,
     crate::pull_review_scenes::ALL,
     crate::pull_branch_scenes::ALL,
+    crate::pull_guide_scenes::ALL,
     crate::navigate_scenes::ALL,
 ];
 
@@ -330,6 +331,9 @@ const FIRST: &[(&str, Scene)] = &[
     ("usage-access", |app| usage_scenes::access(app, false)),
     ("usage-model", |app| usage_scenes::model(app, false)),
     ("usage-model-dark", |app| usage_scenes::model(app, true)),
+    ("usage-many-prices", |app| {
+        usage_many_scenes::prices(app, false)
+    }),
     ("usage-many", |app| usage_many_scenes::answered(app, false)),
     ("usage-many-dark", |app| {
         usage_many_scenes::answered(app, true)
