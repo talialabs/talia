@@ -440,10 +440,10 @@ fn outlined(look: &Look, main: &Main, drawn: El, id: &str, count: u64) -> El {
     let writing = main.pull_replying().is_some() || main.pull_rewriting().is_some();
     let to = key.clone();
     let reveal = el().key(format!("pull-reveal:{count}")).h(0.0).on_mount(
-        move |_: &mut App, tx: &mut Tx| {
+        move |app: &mut App, tx: &mut Tx| {
             tx.scroll_into_view(to.clone());
-            if !writing {
-                tx.focus(to.clone(), false);
+            if let Some(main) = app.main().filter(|_| !writing) {
+                pane_view::focus(main, tx, &to);
             }
         },
     );
