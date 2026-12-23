@@ -18,6 +18,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use serde_json::json;
+use talia_agent_scope::AgentScopes;
 use talia_app::{
     ConfigParts, EnvironmentCapabilities, Feature, Phase, Registry, RpcError, RpcRequest,
     ServerOptions,
@@ -59,7 +60,7 @@ impl Machine {
 
 pub struct HostFeature(pub Machine);
 
-pub use export::Exports;
+pub use export::{BrowserRecords, Exports, check_export_environment};
 
 impl Default for HostFeature {
     fn default() -> Self {
@@ -136,6 +137,7 @@ impl Feature for HostFeature {
             self.0.var(pressure::ROOT),
             app.needs::<Env>(),
             options.clone(),
+            app.wants::<AgentScopes>(),
         );
         app.slot::<ConfigParts>()
             .0
@@ -152,10 +154,8 @@ impl Feature for HostFeature {
             let (resources, env) = (Arc::clone(&resources), env.clone());
             let server = server.clone();
             async move {
-                let now = env.get().clock.now_millis();
-                tokio::task::spawn_blocking(move || resources.read(now, &server.get().base_dir))
-                    .await
-                    .map_err(lost)?
+                let base = server.get().base_dir.clone();
+                resources.read(env.get().clock.as_ref(), base).await
             }
         });
 

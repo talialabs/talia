@@ -1,4 +1,4 @@
-//! A terminal in the panel: its grid of letters, what the keyboard and the pointer do on it, and
+//! A terminal: its grid of letters, what the keyboard and the pointer do on it, and
 //! the question before one is closed.
 
 use std::rc::Rc;
@@ -22,7 +22,7 @@ const FONT: TextStyle = TextStyle::new(13.0, 400.0)
     .lh(LINE)
     .features("'liga' 0, 'calt' 0");
 const LINE: f32 = 17.0;
-/// Between the panel's edge and the letters.
+/// Between the pane's edge and the letters.
 const PAD_X: f32 = 12.0;
 const PAD_Y: f32 = 8.0;
 /// Letters of the line that is measured to know how wide one is.
@@ -43,12 +43,10 @@ const PALETTE: [[u32; 16]; 2] = [
 /// What the keys of the grids begin with.
 pub(crate) const KEYS: &str = "screen:";
 
-/// The key of the grid of a terminal of the open thread, which takes the keyboard. Terminals are
-/// numbered in each thread, and the keyboard must not go over to another thread's of the same
-/// number.
+/// The key of the grid of a terminal, which takes the keyboard.
 #[must_use]
-pub fn key(main: &Main, terminal: &str) -> String {
-    format!("{KEYS}{terminal}@{}", main.thread_id().unwrap_or_default())
+pub fn key(terminal: &str) -> String {
+    format!("{KEYS}{terminal}")
 }
 
 fn ink(look: &Look, color: Ink) -> Color {
@@ -72,20 +70,19 @@ fn ink(look: &Look, color: Ink) -> Color {
 }
 
 /// The key of the field that searches a terminal.
-fn find_key(thread: &str, terminal: &str) -> String {
-    format!("terminal-find:{terminal}@{thread}")
+fn find_key(terminal: &str) -> String {
+    format!("terminal-find:{terminal}")
 }
 
 fn open_find(main: &mut Main, tx: &mut Tx, terminal: &str) {
     main.open_terminal_find(terminal);
-    let thread = main.thread_id().unwrap_or_default();
-    tx.focus_when_shown(find_key(thread, terminal), false);
+    tx.focus_when_shown(find_key(terminal), false);
 }
 
 fn close_find(app: &mut App, tx: &mut Tx, terminal: &str) {
     if let Some(main) = app.main_mut() {
         main.close_terminal_find(terminal);
-        tx.focus(key(main, terminal), false);
+        tx.focus(key(terminal), false);
     }
 }
 
@@ -110,12 +107,9 @@ fn find_button(
 }
 
 /// Where the field's words are.
-fn query_field(
-    thread: String,
-    terminal: String,
-) -> impl for<'a> Fn(&'a mut App) -> &'a mut TextEdit {
+fn query_field(terminal: String) -> impl for<'a> Fn(&'a mut App) -> &'a mut TextEdit {
     move |app| match &mut app.screen {
-        Page::Main(main) => match main.terminal_query_of(&thread, &terminal) {
+        Page::Main(main) => match main.terminal_query(&terminal) {
             Some(query) => query,
             None => &mut app.nowhere,
         },
@@ -124,8 +118,8 @@ fn query_field(
 }
 
 /// `FindBar.tsx`: over the grid, above and to the right.
-fn find_bar(look: &Look, find: &Find, thread: &str, terminal: &str) -> El {
-    let query = query_field(thread.to_owned(), terminal.to_owned());
+fn find_bar(look: &Look, find: &Find, terminal: &str) -> El {
+    let query = query_field(terminal.to_owned());
     let (edited, pressed) = (terminal.to_owned(), terminal.to_owned());
     let field = TextInput::new(&find.query)
         .label("Find in terminal")
@@ -140,7 +134,7 @@ fn find_bar(look: &Look, find: &Find, thread: &str, terminal: &str) -> El {
             }
         })
         .build(&look.kit)
-        .key(find_key(thread, terminal))
+        .key(find_key(terminal))
         .grow(1.0)
         .min_w(0.0);
     let count = text(find.count()).font(SMALL).color(if find.nothing() {
@@ -220,7 +214,7 @@ fn menu(look: &Look, main: &Main, layers: &mut Vec<El>) {
         return;
     };
     let terminal = offers.terminal.clone();
-    let grid = key(main, &terminal);
+    let grid = key(&terminal);
     let item = |words: &'static str, on: bool, run: fn(&mut Main, &mut Tx, &str)| {
         let (of, grid) = (terminal.clone(), grid.clone());
         MenuItem::new(words)
@@ -251,6 +245,8 @@ fn menu(look: &Look, main: &Main, layers: &mut Vec<El>) {
             offers.selected,
             |main, tx, terminal| {
                 if main.terminal_add_to_chat(terminal) {
+                    // Of the thread's conversation, not of the pane with the terminal.
+                    main.focus_pane(main.panel_pane());
                     composer::focus(main, tx);
                 }
             },
@@ -480,7 +476,7 @@ fn part(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
         terminal.to_owned(),
         terminal.to_owned(),
     );
-    let own = key(main, terminal);
+    let own = key(terminal);
     let mut grid = el()
         .key(own.clone())
         .role("textbox")
@@ -539,7 +535,8 @@ fn part(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
                 let at = cell(screen, wide, drag.x, drag.y);
                 match drag.phase {
                     Phase::Down => {
-                        tx.focus(own.clone(), false);
+                        // Another thread's can have the same id.
+                        tx.focus_in(main.pane_key(), own.clone(), false);
                         main.terminal_press(&pointer, at, drag.clicks, drag.press_mods.shift);
                     }
                     Phase::Move => {
@@ -623,7 +620,7 @@ fn part(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
     });
     let find = main
         .terminal_find(terminal)
-        .map(|find| find_bar(look, find, main.thread_id().unwrap_or_default(), terminal));
+        .map(|find| find_bar(look, find, terminal));
     col()
         .grow(1.0)
         .min_h(0.0)
@@ -645,22 +642,15 @@ fn part(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
 
 /// Shows a terminal and gives it the keyboard, or hides it. False where there is no panel to see.
 pub(crate) fn toggle(app: &mut App, tx: &mut Tx) -> bool {
-    // The settings page is in front of the panel.
+    // The settings page is in front of the panes.
     let shown = app.main_mut().filter(|main| main.settings_page().is_none());
     let Some(main) = shown else {
         return false;
     };
-    if let Some(terminal) = main.toggle_terminal() {
-        tx.focus(key(main, &terminal), false);
+    if main.toggle_terminal() {
+        composer::focus(main, tx);
     }
     true
-}
-
-/// Gives the keyboard to the terminal in use of the tab that is shown, once it is drawn.
-pub(crate) fn focus_shown(main: &Main, tx: &mut Tx) {
-    if let Some(terminal) = main.shown_terminal() {
-        tx.focus_when_shown(key(main, &terminal), false);
-    }
 }
 
 fn button(
@@ -706,7 +696,7 @@ pub fn layers(app: &App, main: &Main, dark: bool) -> Vec<El> {
                 .on_press(|app: &mut App, tx: &mut Tx| {
                     if let Some(main) = app.main_mut() {
                         main.confirm_close_terminal();
-                        focus_shown(main, tx);
+                        composer::focus(main, tx);
                     }
                 })
                 .build(&look.kit)

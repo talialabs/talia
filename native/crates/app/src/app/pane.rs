@@ -14,6 +14,8 @@ use std::cell::Cell;
 use talia_native_client::threads::visit::Visits;
 use talia_native_client::vcs::Changes;
 
+use super::companions::Held;
+use super::right::Surface;
 use super::*;
 
 /// One pane of one server, for as long as it is there.
@@ -28,6 +30,8 @@ pub struct Pane {
     closed: bool,
     /// The thread the user chose. The view follows a moment later.
     pub(super) selected: Option<String>,
+    /// What it shows instead of a conversation; nothing is `selected` then.
+    pub(super) held: Option<Held>,
     pub rows: Vec<Entry>,
     /// Another one whenever `rows` is.
     pub revision: u64,
@@ -35,6 +39,9 @@ pub struct Pane {
     pub open: HashSet<String>,
     pub draft: TextEdit,
     pub notice: Option<String>,
+    /// The list that is open under the message field, and where the list of models is.
+    pub(crate) menu: Option<crate::field::Menu>,
+    pub(crate) models: model_picker::State,
     /// What was done on the card of an approval that waits, by request.
     pub(super) cards: HashMap<String, Card>,
     /// The request whose question the message field answers now.
@@ -50,8 +57,11 @@ pub struct Pane {
     /// Items whose output is asked for because open details show it.
     pub(super) followed: HashSet<String>,
     pub conversation: conversation::State,
+    /// The next prompt that is heard for its thread.
+    pub(super) suggestion: Option<ways::Suggestion>,
     pub quotes: quotes::State,
     pub turns: turns::State,
+    pub writing: writing::State,
     /// The browser tab its panel shows, and the device.
     pub page: browser::Shown,
     /// What that tab asks of the person, and the menus of its panel.
@@ -66,10 +76,15 @@ impl Pane {
         &self.place
     }
 
-    /// The thread it shows.
+    /// The thread whose conversation it shows.
     #[must_use]
     pub fn thread(&self) -> Option<&str> {
         self.selected.as_deref()
+    }
+
+    /// What was asked for its conversation can still be said there.
+    fn shows(&self, asker: &Asker) -> bool {
+        self.held.is_none() && self.selected == asker.thread
     }
 
     fn new() -> Self {
@@ -80,12 +95,15 @@ impl Pane {
             place: String::new(),
             closed: false,
             selected: None,
+            held: None,
             rows: Vec::new(),
             // Rows are keyed by this count: two panes, or two servers, must not share one.
             revision: id << 32,
             open: HashSet::new(),
             draft: TextEdit::new(""),
             notice: None,
+            menu: None,
+            models: model_picker::State::default(),
             cards: HashMap::new(),
             asking: None,
             advance_at: None,
@@ -94,8 +112,10 @@ impl Pane {
             visits: Visits::default(),
             followed: HashSet::new(),
             conversation: conversation::State::default(),
+            suggestion: None,
             quotes: quotes::State::default(),
             turns: turns::State::default(),
+            writing: writing::State::default(),
             page: browser::Shown::default(),
             extras: browser_extras::State::default(),
             device: devices::Shown::default(),
@@ -267,6 +287,16 @@ impl Main {
         format!("pane:{}", self.panes.all[self.panes.front].place)
     }
 
+    /// The terminal that pane shows.
+    #[must_use]
+    pub fn keyboard_terminal(&self) -> Option<&str> {
+        let held = self.panes.all[self.panes.front].held.as_ref()?;
+        match &held.surface {
+            Surface::Terminal(tab) => Some(self.active_in(&held.thread, tab)),
+            _ => None,
+        }
+    }
+
     /// The key of the pane's scrolled rows.
     #[must_use]
     pub fn scroll_key(&self) -> String {
@@ -305,7 +335,7 @@ impl Main {
         self.panes.all[self.panes.front].id == pane
     }
 
-    /// The pane that shows a thread. There is never more than one.
+    /// The pane that shows a thread's conversation. There is never more than one.
     #[must_use]
     pub fn pane_of(&self, thread: &str) -> Option<PaneId> {
         let mut open = self.panes.open();
@@ -348,21 +378,45 @@ impl Main {
         Some(look(self))
     }
 
+    /// The pane whose state the panel at the right is drawn from: beside a terminal that of its
+    /// thread's conversation.
+    #[must_use]
+    pub fn panel_pane(&self) -> PaneId {
+        let of = self.held().and_then(|held| self.pane_of(&held.thread));
+        of.unwrap_or(self.id)
+    }
+
+    /// The panel at the right is this pane's.
+    pub(super) fn has_panel(&self) -> bool {
+        let front = self.panes.all[self.panes.front].id;
+        self.with_pane(front, Self::panel_pane) == Some(self.id) && self.held.is_none()
+    }
+
     /// The open panes but the one that is worked for.
     pub(super) fn other_panes(&self) -> impl Iterator<Item = &Pane> {
         let own = self.id;
         self.panes.open().filter(move |pane| pane.id != own)
     }
 
-    /// In every pane, one after another.
+    /// In every pane with a conversation, one after another.
     pub(super) fn each_pane(&mut self, mut run: impl FnMut(&mut Self)) {
         for id in self.panes() {
-            self.in_pane(id, &mut run);
+            self.in_pane(id, |main| {
+                if main.held.is_none() {
+                    run(main);
+                }
+            });
         }
     }
 
-    /// What every pane says to a question.
+    /// What every pane with a conversation says to a question.
     pub(super) fn of_panes<T>(&self, mut look: impl FnMut(&Self) -> T) -> Vec<T> {
+        let look = |main: &Self| main.held.is_none().then(|| look(main));
+        self.of_all_panes(look).into_iter().flatten().collect()
+    }
+
+    /// And also those that show something else.
+    pub(super) fn of_all_panes<T>(&self, mut look: impl FnMut(&Self) -> T) -> Vec<T> {
         let panes = self.panes().into_iter();
         panes
             .filter_map(|id| self.with_pane(id, &mut look))
@@ -387,7 +441,7 @@ impl Main {
     pub(super) fn asker(&self) -> Asker {
         self.panes.late.clone().unwrap_or_else(|| Asker {
             pane: self.id,
-            thread: self.selected.clone(),
+            thread: self.thread_id().map(str::to_owned),
         })
     }
 
@@ -397,7 +451,7 @@ impl Main {
     pub(super) fn answer_in(&mut self, asker: Asker, run: impl FnOnce(&mut Self)) {
         let there = self.panes.find(asker.pane);
         self.behind(|main| match there {
-            Some(at) if main.panes.all[at].selected == asker.thread => main.at_pane(at, run),
+            Some(at) if main.panes.all[at].shows(&asker) => main.at_pane(at, run),
             Some(at) => main.at_pane(at, |main| {
                 let said = main.notice.take();
                 main.answer_late(asker, run);
@@ -498,25 +552,30 @@ impl Main {
             self.panes.front = front;
         }
         self.panes.sweep();
+        let was = { self.with_pane(left, |main| main.thread_id().map(str::to_owned)) }.flatten();
+        for pane in self.panes() {
+            self.in_pane(pane, |main| main.held = main.tab_held());
+        }
         let front = self.panes.all[self.panes.front].id;
         if front != left {
             self.in_pane(left, Self::lose_keyboard);
-            let thread = self.panes.all[self.panes.front].selected.clone();
-            if let Some(thread) = thread {
+            let thread = self.with_pane(front, |main| main.thread_id().map(str::to_owned));
+            if let Some(thread) = thread.flatten().filter(|id| Some(id) != was.as_ref()) {
                 self.act(Action::Open(self.streamed_thread(&thread)));
             }
         }
         self.follow_tabs_behind();
         if front != left {
-            self.in_pane(front, Self::load_shown_file);
+            self.in_pane(self.panel_pane(), Self::load_shown_file);
         }
+        self.forget_unseen_runs();
         self.tell_followed();
     }
 
     /// Shows in the other panes the thread of their tab.
     fn follow_tabs_behind(&mut self) {
         let here = self.id;
-        let others = self.of_panes(|main| (main.id, main.tab_thread()));
+        let others = self.of_all_panes(|main| (main.id, main.tab_thread()));
         let others: Vec<_> = { others.into_iter() }
             .filter(|(pane, _)| *pane != here)
             .collect();
@@ -528,7 +587,8 @@ impl Main {
             self.in_pane(*pane, |main| {
                 // What a new tab was opened from stays behind it, as long as it is a tab there.
                 let stays = main.selected == *thread
-                    || thread.is_none() && main.selected.as_ref().is_none_or(|id| main.has_tab(id));
+                    || main.on_new_tab()
+                        && main.selected.as_ref().is_none_or(|id| main.has_tab(id));
                 if !stays {
                     main.put_away();
                     main.refold();
@@ -548,8 +608,12 @@ impl Main {
     pub(super) fn tell_followed(&mut self) {
         let mut threads = Vec::new();
         if self.panes.open().count() > 1 {
-            let shown = self.of_panes(|main| main.streamed_thread(main.thread_id()?));
-            threads.extend(shown.into_iter().flatten());
+            let shown = self.of_all_panes(|main| main.streamed_thread(main.thread_id()?));
+            for thread in shown.into_iter().flatten() {
+                if !threads.contains(&thread) {
+                    threads.push(thread);
+                }
+            }
         }
         if self.panes.told != threads {
             self.panes.told.clone_from(&threads);
@@ -559,16 +623,13 @@ impl Main {
 
     /// What waits for a second press here waits no longer.
     fn lose_keyboard(&mut self) {
+        self.menu = None;
         self.commits.question = None;
         self.rewind.confirm = None;
         self.commits.menu = false;
         self.commits.editors_open = false;
         self.disarm_pulls();
         self.threads.menu = None;
-        self.terminal.closing = None;
-        self.close_terminal_menu();
-        // Its terminals are not drawn now, so a shell for the line would open later.
-        self.forget_runs();
     }
 
     /// The pane is gone: what is written in it is kept, and what it follows ends.
@@ -579,20 +640,21 @@ impl Main {
         self.watch_setup();
         self.watch_shown_tab();
         self.watch_device(None);
+        self.follow_suggestion();
     }
 
     /// What the server has sent of the pane's thread.
     pub(super) fn own_thread(&self) -> Option<&Arc<ThreadView>> {
-        let id = self.selected.as_ref()?;
-        let front = self.view.thread.as_ref().filter(|thread| thread.id == *id);
+        let id = self.thread_id()?;
+        let front = self.view.thread.as_ref().filter(|thread| thread.id == id);
         front.or_else(|| Some(&self.view.beside.get(id)?.thread))
     }
 
     /// The view's own parts are those of the pane with the keyboard, also of a thread that is only
     /// begun; those of the others are beside it.
     fn is_in_view(&self) -> bool {
-        let shown = self.view.thread.as_ref().map(|thread| &thread.id);
-        shown.map_or(self.is_front(), |id| Some(id) == self.selected.as_ref())
+        let shown = self.view.thread.as_ref().map(|thread| &*thread.id);
+        shown.map_or(self.is_front(), |id| Some(id) == self.thread_id())
     }
 
     /// The changes in its folder.
@@ -600,7 +662,7 @@ impl Main {
         if self.is_in_view() {
             return self.view.changes.as_ref();
         }
-        let beside = self.view.beside.get(self.selected.as_ref()?)?;
+        let beside = self.view.beside.get(self.thread_id()?)?;
         beside.changes.as_ref()
     }
 
@@ -609,11 +671,7 @@ impl Main {
         if self.is_in_view() {
             return self.view.details.get(item);
         }
-        self.view
-            .beside
-            .get(self.selected.as_ref()?)?
-            .details
-            .get(item)
+        self.view.beside.get(self.thread_id()?)?.details.get(item)
     }
 
     /// A row of its thread was opened or closed.

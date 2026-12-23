@@ -48,6 +48,7 @@ const payloads = [
   ["assetsCreateUrl", { resource: { _tag: "project-favicon", cwd: "/tmp" } }],
   ["assetsCreateUrl", { resource: { _tag: "native-app-icon", app: { _tag: "app-path", path: "/Applications/A.app" } } }],
   ["assetsCreateUrl", { resource: { _tag: "native-app-icon", app: { _tag: "app-id", appId: "com.example.a" } } }],
+  ["assetsCreateUrl", { resource: { _tag: "native-app-icon", app: { _tag: "display-name", displayName: "A" } } }],
   ["assetsCreateUrl", { resource: { _tag: "environment-theme-background", themeId: "theme" } }],
   ["assetsCreateUrl", { resource: { _tag: "github-media", cwd: "/tmp", url: "https://example.com/a.png" } }],
   ["assetsCreateUrl", { resource: { _tag: "new-kind" } }],

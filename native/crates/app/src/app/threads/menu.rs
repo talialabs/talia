@@ -165,11 +165,13 @@ impl Main {
     }
 
     fn send_row_action(&mut self, row: &Arc<ThreadRow>, action: RowAction, payload: Value) {
-        // Where the user goes if the open thread leaves the list (`settleAndAdvance`).
+        // Where the user goes if the open thread leaves the list (`settleAndAdvance`). One of a
+        // server that is not shown is not open in the window.
         let leaves = matches!(
             action,
             RowAction::Settle | RowAction::Snooze | RowAction::Archive
-        ) && self.thread_id() == Some(row.id.as_str());
+        ) && !self.aside
+            && self.thread_id() == Some(row.id.as_str());
         let next = leaves.then(|| self.after(&row.id)).flatten();
         let (id, project) = (row.id.clone(), row.project_id.clone());
         self.call(Call::command(payload), move |main, answer| {

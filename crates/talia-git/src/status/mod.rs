@@ -3,6 +3,7 @@
 
 mod branch;
 mod fetch;
+mod files;
 mod index;
 pub(crate) mod parse;
 mod poll;
@@ -596,29 +597,24 @@ impl GitDriver {
             stats?
         };
         lfs.remove().await;
-        let mut totals: Vec<(String, u64, u64)> = Vec::new();
-        for stat in stats {
-            // A skipped refresh can leave a touched file looking changed.
-            if skipped
-                && stat.additions == 0
-                && stat.deletions == 0
-                && !read.changed.contains(&stat.path)
-            {
-                if let Some(index) = &index {
-                    self.status.index.forget(index);
-                }
-                continue;
-            }
-            match totals.iter_mut().find(|(path, ..)| *path == stat.path) {
-                Some((_, insertions, deletions)) => {
-                    *insertions += stat.additions;
-                    *deletions += stat.deletions;
-                }
-                None => totals.push((stat.path, stat.additions, stat.deletions)),
-            }
+        let changed = std::mem::take(&mut read.changed);
+        let statuses = std::mem::take(&mut read.statuses);
+        // A moment of work for a very large change, mostly the sorting.
+        let counted = tokio::task::spawn_blocking(move || {
+            files::changed_files(stats, &changed, &statuses, skipped)
+        });
+        let files::ChangedFiles {
+            files,
+            insertions,
+            deletions,
+            stale,
+        } = counted.await.map_err(|error| {
+            let operation = "GitVcsDriver.statusDetails";
+            GitCommandError::new(operation, "git", cwd, error.to_string())
+        })?;
+        if stale && let Some(index) = &index {
+            self.status.index.forget(index);
         }
-        let insertions = totals.iter().map(|t| t.1).sum();
-        let deletions = totals.iter().map(|t| t.2).sum();
 
         let is_default = read
             .branch
@@ -669,27 +665,6 @@ impl GitDriver {
             ahead_count = base_ahead;
             behind_count = 0;
         }
-
-        let status_of = |path: &str| {
-            let status = read.statuses.get(path)?;
-            Some(Some((*status).to_owned()))
-        };
-        let file = |path: &str, insertions, deletions| VcsStatusLocalResultWorkingTreeFilesItem {
-            path: path.to_owned(),
-            insertions,
-            deletions,
-            status: status_of(path),
-        };
-        let mut files: Vec<VcsStatusLocalResultWorkingTreeFilesItem> = totals
-            .iter()
-            .map(|(path, insertions, deletions)| file(path, *insertions, *deletions))
-            .collect();
-        for path in &read.changed {
-            if !totals.iter().any(|(listed, ..)| listed == path) {
-                files.push(file(path, 0, 0));
-            }
-        }
-        files.sort_by(|a, b| talia_prims::collate::locale_compare(&a.path, &b.path));
 
         Ok(StatusDetails {
             is_repo: true,

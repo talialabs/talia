@@ -32,6 +32,15 @@ impl Main {
         group.map_or_else(|| vec![tab.to_owned()], |group| group.parts.clone())
     }
 
+    /// The terminal in use of a tab of any thread.
+    pub(in crate::app) fn active_in<'a>(&'a self, thread: &str, tab: &'a str) -> &'a str {
+        let group = self
+            .terminal
+            .groups
+            .get(&(thread.to_owned(), tab.to_owned()));
+        group.map_or(tab, |group| &group.active)
+    }
+
     /// The terminal of a tab that is in use.
     #[must_use]
     pub fn terminal_active(&self, tab: &str) -> String {
@@ -53,10 +62,7 @@ impl Main {
     /// The terminal in use of the tab that the panel shows.
     #[must_use]
     pub fn shown_terminal(&self) -> Option<String> {
-        match self.surface() {
-            Some(Surface::Terminal(tab)) => Some(self.terminal_active(tab)),
-            _ => None,
-        }
+        self.held_terminal().map(|tab| self.terminal_active(tab))
     }
 
     /// The tab that holds a terminal of this thread.
@@ -73,7 +79,7 @@ impl Main {
             return;
         };
         let tab = self.terminal_tab(thread, terminal);
-        self.open_surface(Surface::Terminal(tab));
+        self.open_terminal_tab(&tab);
         self.activate_terminal(terminal);
     }
 
@@ -89,13 +95,12 @@ impl Main {
         }
     }
 
-    /// The panel shows a terminal tab that has room for another part.
+    /// The pane shows a terminal tab that has room for another part.
     #[must_use]
     pub fn can_split_terminal(&self) -> bool {
-        let Some(Surface::Terminal(tab)) = self.surface() else {
-            return false;
-        };
-        self.terminal_parts(tab).len() < MOST_PARTS && self.terminal_place().is_some()
+        let tab = self.held_terminal();
+        tab.is_some_and(|tab| self.terminal_parts(tab).len() < MOST_PARTS)
+            && self.terminal_place().is_some()
     }
 
     /// A new shell beside the one in use, or under it. The whole tab goes the way of the last
@@ -104,14 +109,12 @@ impl Main {
         if !self.can_split_terminal() {
             return None;
         }
-        let Some(Surface::Terminal(tab)) = self.surface() else {
-            return None;
-        };
-        let key = self.term_id(&tab.clone())?;
+        let tab = self.held_terminal()?.to_owned();
+        let key = self.term_id(&tab)?;
         let new = self.free_terminal_id()?;
         let group = { self.terminal.groups.entry(key.clone()) }.or_insert_with(|| Group {
             parts: vec![key.1],
-            active: String::new(),
+            active: tab,
             vertical: false,
         });
         group.parts.push(new.clone());
@@ -120,18 +123,10 @@ impl Main {
         Some(new)
     }
 
-    /// To the next part of the tab, or the one before. Returns it.
-    pub fn step_terminal(&mut self, back: bool) -> Option<String> {
-        let Some(Surface::Terminal(tab)) = self.surface() else {
-            return None;
-        };
-        let parts = self.terminal_parts(tab);
-        let active = self.terminal_active(tab);
-        let at = parts.iter().position(|one| *one == active)?;
-        let step = if back { parts.len() - 1 } else { 1 };
-        let next = parts[(at + step) % parts.len()].clone();
-        self.activate_terminal(&next);
-        Some(next)
+    /// The terminals of a thread's tabs, part after part.
+    pub(in crate::app) fn terminals_to_step(&self, thread: &str) -> Vec<String> {
+        let tabs = self.terminals_of(thread).into_iter();
+        tabs.flat_map(|tab| self.parts_in(thread, &tab)).collect()
     }
 
     /// Takes one terminal of a thread away, without asking: its part of the tab, or the tab when

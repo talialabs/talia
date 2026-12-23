@@ -3,6 +3,7 @@
 
 use rune::{PointerPress, TextEdit};
 use serde_json::{Value, json};
+use talia_native_client::tabs::Direction;
 use talia_native_client::terminal::{Match, context};
 
 use super::Id;
@@ -79,17 +80,6 @@ impl Main {
     /// The field of the search, to be edited.
     pub(crate) fn terminal_query(&mut self, terminal: &str) -> Option<&mut TextEdit> {
         let id = self.term_id(terminal)?;
-        self.terminal.finds.get_mut(&id).map(|find| &mut find.query)
-    }
-
-    /// The field of the search of a terminal of any thread: a field is asked for its text without
-    /// its pane.
-    pub(crate) fn terminal_query_of(
-        &mut self,
-        thread: &str,
-        terminal: &str,
-    ) -> Option<&mut TextEdit> {
-        let id = (thread.to_owned(), terminal.to_owned());
         self.terminal.finds.get_mut(&id).map(|find| &mut find.query)
     }
 
@@ -214,7 +204,8 @@ impl Main {
             at: menu.at,
             selected: menu.selected.is_some(),
             // A queued message that is edited carries the records it was sent with.
-            chat: self.editing_queued().is_none(),
+            chat: self.with_pane(self.panel_pane(), |main| main.editing_queued().is_none())
+                == Some(true),
             paste: term.opened,
         })
     }
@@ -244,8 +235,26 @@ impl Main {
         }
     }
 
-    /// Puts the selection into the message field as a chip. False when it could not.
+    /// Puts the selection into the message field of the thread's conversation as a chip. One that is
+    /// not on the screen is shown, beside the terminal when it has no tab
+    /// (`addTerminalContextFromChat`). False when it could not.
     pub fn terminal_add_to_chat(&mut self, terminal: &str) -> bool {
+        let Some(thread) = self.held().map(|held| held.thread.clone()) else {
+            return self.put_selection(terminal);
+        };
+        if self.pane_of(&thread).is_none() {
+            if self.tab_of(&thread).is_some() {
+                self.open_thread(&thread);
+            } else {
+                self.open_beside(&thread, Direction::Left);
+            }
+        }
+        let pane = self.pane_of(&thread);
+        let added = pane.and_then(|pane| self.in_pane(pane, |main| main.put_selection(terminal)));
+        added == Some(true)
+    }
+
+    fn put_selection(&mut self, terminal: &str) -> bool {
         let Some(id) = self.term_id(terminal) else {
             return false;
         };
@@ -313,6 +322,12 @@ impl Main {
             }
         }
         records
+    }
+
+    /// The records of the screen this one takes the place of, for the chips of its drafts.
+    pub(crate) fn take_over_records(&mut self, old: &mut Self) {
+        let records = std::mem::take(&mut old.terminal.records);
+        self.terminal.records.extend(records);
     }
 
     /// Takes back records that were kept on disk.

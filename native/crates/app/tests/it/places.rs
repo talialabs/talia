@@ -813,6 +813,10 @@ fn a_real_server_hands_a_thread_over_to_another_providers_model() {
     });
 
     runtime.click("model");
+    until(&mut runtime, "the other account", |runtime| {
+        runtime.find("models-tab:claude_work").is_some()
+    });
+    runtime.click("models-tab:claude_work");
     until(&mut runtime, "the other account's models", |runtime| {
         runtime
             .find("model:claude_work:claude-sonnet-5-5")
@@ -853,6 +857,8 @@ fn a_model_of_another_provider_goes_with_the_next_message_in_a_mode_it_takes() {
         }
         main.view.catalog = catalog.into();
     });
+    settle(&mut runtime);
+    runtime.click("models-tab:codex");
     settle(&mut runtime);
     runtime.click("model:codex:claude-sonnet-5-5");
     settle(&mut runtime);

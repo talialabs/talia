@@ -17,7 +17,8 @@ pub enum Surface {
     Side(String),
     /// What has changed: of the branch, of the folder, or of a turn.
     Diff,
-    /// A terminal of the thread, by its id.
+    /// A terminal of the thread, by its id. It has a tab of its own beside the thread
+    /// ([`super::companions`]) and is never one of the panel's.
     Terminal(String),
     /// A file, by its path in the thread's folder.
     File(String),
@@ -120,18 +121,17 @@ impl Main {
         Some(self.right.threads.entry(thread).or_default())
     }
 
+    /// What the open thread has tabs for, also while the panel is put away.
+    pub(super) fn tabs_of_thread(&self) -> &[Surface] {
+        self.tabs().map_or(&[], |tabs| &tabs.surfaces)
+    }
+
     /// The panel's tabs and which of them is shown, while the panel is there. None shown: the list
     /// of what can be opened.
     #[must_use]
     pub fn panel_tabs(&self) -> Option<(&[Surface], Option<&Surface>)> {
         let tabs = self.tabs().filter(|tabs| tabs.open)?;
         Some((&tabs.surfaces, tabs.surfaces.get(tabs.active)))
-    }
-
-    /// The open thread's tabs, also while the panel is put away.
-    #[must_use]
-    pub(super) fn tabs_of_thread(&self) -> &[Surface] {
-        self.tabs().map_or(&[], |tabs| &tabs.surfaces)
     }
 
     /// The tab that is shown.
@@ -143,6 +143,10 @@ impl Main {
     /// Opens the panel at this tab, which is added if it is not there.
     pub fn open_surface(&mut self, surface: Surface) {
         self.right.adding = false;
+        if let Surface::Terminal(terminal) = &surface {
+            self.open_terminal_tab(terminal);
+            return;
+        }
         let Some(tabs) = self.tabs_mut() else { return };
         let id = surface.id();
         let known = tabs.surfaces.iter().position(|one| one.id() == id);
@@ -224,16 +228,25 @@ impl Main {
     /// Takes a tab away, asking first where that would end a shell. With the last one the panel
     /// goes.
     pub fn close_surface(&mut self, id: &str) {
-        let Some(thread) = self.thread_id().map(str::to_owned) else {
-            return;
-        };
-        if !self.keeps_tab(&thread, id) {
-            self.drop_surface(&thread, id);
+        if let Some(thread) = self.thread_id().map(str::to_owned) {
+            self.close_surface_of(&thread, id);
+        }
+    }
+
+    /// [`Main::close_surface`] of any thread.
+    pub(super) fn close_surface_of(&mut self, thread: &str, id: &str) {
+        if !self.keeps_tab(thread, id) {
+            self.drop_surface(thread, id);
         }
     }
 
     /// Takes a tab of a thread away, without asking.
     pub(super) fn drop_surface(&mut self, thread: &str, id: &str) {
+        if let Some(terminal) = id.strip_prefix("terminal:") {
+            self.drop_terminal_tab(thread, id);
+            self.closed_terminal_tab(thread, terminal);
+            return;
+        }
         let Some(tabs) = self.right.threads.get_mut(thread) else {
             return;
         };
@@ -306,6 +319,10 @@ impl Main {
 
     /// The tab that is shown is another one: what it needs from the server is asked for.
     fn shown_surface(&mut self) {
+        self.in_pane(self.panel_pane(), Self::follow_surface);
+    }
+
+    fn follow_surface(&mut self) {
         self.disarm_pulls();
         self.follow_diff();
         self.load_shown_file();
@@ -318,9 +335,6 @@ impl Main {
 
     /// A tab has gone.
     fn closed_surface(&mut self, thread: &str, surface: &Surface) {
-        if let Surface::Terminal(terminal) = surface {
-            self.closed_terminal_tab(thread, terminal);
-        }
         if let Surface::File(path) = surface {
             self.forget_file(path);
         }

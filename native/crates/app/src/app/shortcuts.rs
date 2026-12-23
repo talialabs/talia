@@ -12,12 +12,16 @@
 //! does not repeat a command. A condition of a binding that [`Main::key_context`] does not fill in
 //! is false.
 
+mod commands;
+pub mod settings;
+
 use std::rc::Rc;
 
 use rune::{Key, KeyEvent, Tx};
 use serde_json::Value;
 use talia_native_client::browser::Input;
 use talia_native_client::preferences::Return;
+use talia_native_client::settings::Appearance;
 use talia_native_client::shortcuts::{self, Context, Rule, Stroke};
 use talia_native_client::tabs::Direction;
 use talia_native_client::time::Millis;
@@ -25,18 +29,24 @@ use talia_native_client::time::Millis;
 use crate::app::browser::{ADDRESS, PAGE};
 use crate::app::notices::Notice;
 use crate::app::pages::Page;
-use crate::app::right::Surface;
+use crate::app::settings::Page as SettingsPage;
+use crate::app::usage::Metric;
 use crate::app::ways::Then;
 use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::{
-    browse_view, composer, palette_view, quotes_view, right_panel, tabs_view, terminal_view,
+    browse_view, composer, model_picker_view, palette_view, quotes_view, right_panel, tabs_view,
+    terminal_view,
 };
 
 #[derive(Default)]
 pub struct State {
     /// The rules in effect, with the server's list they were made from.
     rules: Option<(Value, Rc<[Rule]>)>,
+    /// When the key that runs now went down.
+    now: Millis,
+    /// The Keybindings page of the settings.
+    settings: settings::State,
 }
 
 /// Where the keys of a command work.
@@ -53,8 +63,11 @@ enum Reach {
 /// What a command does. False when there is nothing to do.
 type Run = fn(&mut Main, &mut Tx) -> bool;
 
-/// The commands this app has. `thread.jump.1` to `9` stand together as `thread.jump`.
+/// The commands this app has. `thread.jump.1` to `9` stand together as `thread.jump`, and so do
+/// those of `modelPicker.jump`.
 const DONE: &[(&str, Reach, Run)] = &[
+    // Done in [`press`]: the appearance is the whole app's.
+    ("appearance.cycle", Reach::Everywhere, |_, _| false),
     // Over the file that is shown; there is no search in the conversation yet.
     ("chat.find", Reach::Thread, browse_view::find_in_file),
     ("thread.copyReference", Reach::Thread, |main, tx| {
@@ -70,23 +83,17 @@ const DONE: &[(&str, Reach, Run)] = &[
         quotes_view::cite(main, tx);
         true
     }),
+    ("chat.new", Reach::List, new_thread),
     ("chat.newLocal", Reach::List, |main, tx| {
         main.new_thread_here();
         composer::focus(main, tx);
         true
     }),
-    ("chat.newWithoutProject", Reach::List, |main, tx| {
-        let started = main.new_without_project();
-        if started {
-            composer::focus(main, tx);
-        }
-        started
-    }),
-    ("chat.new", Reach::List, |main, tx| {
-        main.new_thread();
-        composer::focus(main, tx);
-        true
-    }),
+    (
+        "chat.newWithoutProject",
+        Reach::List,
+        commands::new_without_project,
+    ),
     ("composer.sendAndNewThread", Reach::Thread, |main, tx| {
         send_on(main, tx, Then::New)
     }),
@@ -99,9 +106,71 @@ const DONE: &[(&str, Reach, Run)] = &[
     }),
     ("composer.stash", Reach::Thread, |main, _| main.stash_key()),
     ("commandPalette.toggle", Reach::Everywhere, |_, _| false),
+    ("layout.moveLeft", Reach::List, |main, _| {
+        main.lay_out("layout.moveLeft")
+    }),
+    ("layout.moveRight", Reach::List, |main, _| {
+        main.lay_out("layout.moveRight")
+    }),
+    ("layout.moveUp", Reach::List, |main, _| {
+        main.lay_out("layout.moveUp")
+    }),
+    ("layout.moveDown", Reach::List, |main, _| {
+        main.lay_out("layout.moveDown")
+    }),
+    ("layout.focusFirstColumn", Reach::List, |main, _| {
+        main.lay_out("layout.focusFirstColumn")
+    }),
+    ("layout.focusLastColumn", Reach::List, |main, _| {
+        main.lay_out("layout.focusLastColumn")
+    }),
+    ("layout.cycleColumnWidth", Reach::List, |main, _| {
+        main.lay_out("layout.cycleColumnWidth")
+    }),
+    ("layout.pullLeft", Reach::List, |main, _| {
+        main.lay_out("layout.pullLeft")
+    }),
+    ("layout.pullRight", Reach::List, |main, _| {
+        main.lay_out("layout.pullRight")
+    }),
+    ("workspace.focusNext", Reach::List, |main, tx| {
+        main.focus_area(false, tx)
+    }),
+    ("workspace.focusPrevious", Reach::List, |main, tx| {
+        main.focus_area(true, tx)
+    }),
+    ("composer.branch", Reach::Thread, |main, _| {
+        commands::branch_menu(main)
+    }),
+    ("composer.decreaseEffort", Reach::Thread, |main, _| {
+        commands::step_effort(main, true)
+    }),
+    ("composer.effort", Reach::Thread, |main, _| {
+        commands::effort_menu(main)
+    }),
+    ("composer.increaseEffort", Reach::Thread, |main, _| {
+        commands::step_effort(main, false)
+    }),
+    ("composer.mode", Reach::Thread, |main, _| {
+        commands::access_menu(main)
+    }),
+    ("composer.previousWorktree", Reach::Thread, |main, _| {
+        commands::previous_worktree(main)
+    }),
+    (
+        "composer.sendAlternate",
+        Reach::Thread,
+        commands::send_alternate,
+    ),
+    ("composer.workspace", Reach::Thread, |main, _| {
+        commands::workspace_menu(main)
+    }),
     ("diff.toggle", Reach::Thread, |main, _| {
         right_panel::toggle_diff(main);
         true
+    }),
+    ("git.commitPush", Reach::Thread, |main, _| {
+        main.commit_push_by_key()
     }),
     ("editor.openFavorite", Reach::Thread, |main, _| {
         let there = main.preferred_editor().is_some();
@@ -109,6 +178,25 @@ const DONE: &[(&str, Reach, Run)] = &[
             main.open_folder(None);
         }
         there
+    }),
+    // A number's own line: [`Main::run_command`] takes it.
+    ("modelPicker.jump", Reach::Thread, |_, _| false),
+    ("modelPicker.nextProvider", Reach::Thread, |main, _| {
+        step_models(main, true)
+    }),
+    ("modelPicker.previousProvider", Reach::Thread, |main, _| {
+        step_models(main, false)
+    }),
+    ("modelPicker.toggle", Reach::Thread, |main, tx| {
+        if !commands::model_menu(main) {
+            return false;
+        }
+        if main.menu() == Some(Menu::Model) {
+            tx.focus_when_shown(model_picker_view::SEARCH, false);
+        } else {
+            composer::focus(main, tx);
+        }
+        true
     }),
     ("navigation.back", Reach::Everywhere, |main, _| {
         if main.settings_page().is_some() {
@@ -131,6 +219,9 @@ const DONE: &[(&str, Reach, Run)] = &[
     ("filePicker.toggle", Reach::Thread, |main, tx| {
         browse_view::toggle_picker(main, tx);
         true
+    }),
+    ("preview.toggle", Reach::Thread, |main, _| {
+        commands::toggle_preview(main)
     }),
     // The preview's, while the page or its address has the keyboard. The web app has no find bar
     // for a page the server draws.
@@ -168,6 +259,15 @@ const DONE: &[(&str, Reach, Run)] = &[
         browse_view::toggle_search(main, tx);
         true
     }),
+    // Also on the pull requests' page.
+    (
+        "pullRequest.copyNumber",
+        Reach::List,
+        commands::copy_pull_number,
+    ),
+    ("pullRequests.toggle", Reach::Thread, |main, _| {
+        commands::toggle_linked_pulls(main)
+    }),
     ("rightPanel.toggle", Reach::Thread, |main, tx| {
         right_panel::toggle(main, tx);
         true
@@ -176,6 +276,7 @@ const DONE: &[(&str, Reach, Run)] = &[
         main.sidebar_hidden = !main.sidebar_hidden;
         true
     }),
+    ("layout.fill", Reach::List, tabs_view::fill),
     ("layout.focusDown", Reach::List, |main, tx| {
         tabs_view::go(main, tx, Direction::Down)
     }),
@@ -204,25 +305,23 @@ const DONE: &[(&str, Reach, Run)] = &[
     }),
     // Closing asks first: it ends the shell.
     ("terminal.close", Reach::Thread, |main, tx| {
-        let open = main.shown_terminal();
-        if let Some(terminal) = &open {
+        let terminal = main.shown_terminal();
+        if let Some(terminal) = &terminal {
             main.close_terminal(terminal);
-            terminal_view::focus_shown(main, tx);
+            composer::focus(main, tx);
         }
-        open.is_some()
+        terminal.is_some()
     }),
     ("terminal.new", Reach::Thread, |main, tx| {
         main.new_terminal();
-        if let Some(terminal) = main.shown_terminal() {
-            tx.focus(terminal_view::key(main, &terminal), false);
-        }
+        composer::focus(main, tx);
         true
     }),
     ("terminal.next", Reach::Thread, |main, tx| {
-        step_part(main, tx, false)
+        commands::step_terminal(main, tx, false)
     }),
     ("terminal.previous", Reach::Thread, |main, tx| {
-        step_part(main, tx, true)
+        commands::step_terminal(main, tx, true)
     }),
     ("terminal.split", Reach::Thread, |main, tx| {
         split(main, tx, false)
@@ -231,10 +330,13 @@ const DONE: &[(&str, Reach, Run)] = &[
         split(main, tx, true)
     }),
     ("terminal.toggle", Reach::Thread, |main, tx| {
-        if let Some(terminal) = main.toggle_terminal() {
-            tx.focus(terminal_view::key(main, &terminal), false);
+        if main.toggle_terminal() {
+            composer::focus(main, tx);
         }
         true
+    }),
+    ("thread.editQueuedMessage", Reach::Thread, |main, _| {
+        commands::edit_queued(main)
     }),
     ("thread.jump", Reach::List, |_, _| false),
     ("thread.next", Reach::List, |main, tx| step(main, tx, false)),
@@ -245,83 +347,92 @@ const DONE: &[(&str, Reach, Run)] = &[
     ("thread.settle", Reach::Thread, |main, _| {
         main.thread_key("s")
     }),
-    ("usage.open", Reach::List, |_, _| false),
+    ("thread.steerQueuedMessage", Reach::Thread, |main, _| {
+        commands::steer_queued(main)
+    }),
+    ("thread.stop", Reach::Thread, |main, _| commands::stop(main)),
+    ("threadPanel.toggle", Reach::Thread, |main, _| {
+        commands::toggle_details(main)
+    }),
+    ("usage.cost", Reach::List, |main, tx| {
+        commands::usage_metric(main, tx, Metric::Cost)
+    }),
+    ("usage.limits", Reach::List, |main, tx| {
+        commands::usage_metric(main, tx, Metric::Limits)
+    }),
+    ("usage.open", Reach::List, |main, _| {
+        main.open_usage(main.shortcuts.now);
+        true
+    }),
+    ("usage.period.day", Reach::List, |main, _| {
+        commands::usage_days(main, 1)
+    }),
+    ("usage.period.month", Reach::List, |main, _| {
+        commands::usage_days(main, 30)
+    }),
+    ("usage.period.quarter", Reach::List, |main, _| {
+        commands::usage_days(main, 90)
+    }),
+    ("usage.period.week", Reach::List, |main, _| {
+        commands::usage_days(main, 7)
+    }),
+    ("usage.tokens", Reach::List, |main, tx| {
+        commands::usage_metric(main, tx, Metric::Tokens)
+    }),
     ("view.reopenClosed", Reach::List, tabs_view::reopen),
 ];
 
 /// The default commands whose function the app does not have. Their keys do nothing here.
 pub const WAITING: &[&str] = &[
-    "appearance.cycle",
-    "composer.branch",
-    "composer.decreaseEffort",
-    "composer.dictation",
-    "composer.effort",
+    // No composer for another machine.
     "composer.host",
-    "composer.increaseEffort",
-    "composer.mode",
-    "composer.previousWorktree",
-    "composer.sendAlternate",
-    "composer.workspace",
+    // Its key can also be held while one talks (`useDictationShortcut.ts`); only the button is built.
+    "composer.dictation",
+    // Centring a column, the other workspaces and the list of the keys are not built.
     "layout.centerColumn",
-    "layout.cycleColumnWidth",
-    "layout.fill",
-    "layout.focusFirstColumn",
-    "layout.focusLastColumn",
     "layout.focusWorkspaceDown",
     "layout.focusWorkspaceUp",
-    "layout.moveDown",
-    "layout.moveLeft",
-    "layout.moveRight",
     "layout.moveToWorkspaceDown",
     "layout.moveToWorkspaceUp",
-    "layout.moveUp",
     "layout.moveWorkspaceDown",
     "layout.moveWorkspaceUp",
     "layout.overview",
-    "layout.pullLeft",
-    "layout.pullRight",
     "layout.shortcutSheet",
-    "modelPicker.jump",
-    "modelPicker.nextProvider",
-    "modelPicker.previousProvider",
-    "modelPicker.toggle",
-    "preview.toggle",
-    "pullRequest.copyNumber",
-    "pullRequests.toggle",
+    // The right panel cannot be maximized.
     "rightPanel.toggleMaximized",
+    // No themes beyond light and dark.
     "theme.select",
     "themeEditor.toggle",
-    "thread.editQueuedMessage",
-    "thread.steerQueuedMessage",
-    "thread.stop",
+    // Nothing keeps what a thread action undid.
     "thread.undo",
-    "threadPanel.toggle",
-    "usage.cost",
-    "usage.limits",
-    "usage.period.day",
-    "usage.period.month",
-    "usage.period.quarter",
-    "usage.period.week",
-    "usage.tokens",
-    "workspace.focusNext",
-    "workspace.focusPrevious",
 ];
 
 fn split(main: &mut Main, tx: &mut Tx, vertical: bool) -> bool {
-    let new = main.split_terminal(vertical);
-    if new.is_some() {
-        terminal_view::focus_shown(main, tx);
+    if main.split_terminal(vertical).is_some() {
+        composer::focus(main, tx);
     }
     // Also at the limit the keys are the app's, as in the web app.
-    matches!(main.surface(), Some(Surface::Terminal(_)))
+    main.held_terminal().is_some()
 }
 
-fn step_part(main: &mut Main, tx: &mut Tx, back: bool) -> bool {
-    let went = main.step_terminal(back).is_some();
-    if went {
-        terminal_view::focus_shown(main, tx);
+fn new_thread(main: &mut Main, tx: &mut Tx) -> bool {
+    main.new_thread();
+    composer::focus(main, tx);
+    true
+}
+
+/// `appearance.cycle`, in the web app's order; there is no black chrome here.
+fn cycle_appearance(app: &mut App) -> bool {
+    let (next, name) = match app.appearance() {
+        Appearance::System => (Appearance::Light, "Light"),
+        Appearance::Light => (Appearance::Dark, "Dark"),
+        Appearance::Dark => (Appearance::System, "System"),
+    };
+    app.set_appearance(next);
+    if let Some(main) = app.main_mut() {
+        main.notify(Notice::success(format!("Appearance: {name}")).lasting(1500));
     }
-    went
+    true
 }
 
 fn zoom(main: &mut Main, inwards: Option<bool>) -> bool {
@@ -338,6 +449,14 @@ fn step(main: &mut Main, tx: &mut Tx, back: bool) -> bool {
         composer::focus(main, tx);
     }
     went
+}
+
+fn step_models(main: &mut Main, next: bool) -> bool {
+    let open = main.menu() == Some(Menu::Model);
+    if open {
+        main.step_model_tab(next);
+    }
+    open
 }
 
 /// Sends the message and goes where `then` says.
@@ -366,9 +485,28 @@ fn numbered(command: &str) -> (&str, Option<usize>) {
 /// app's listeners are; without, it is what that has left. True when a command took it.
 pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -> bool {
     let now = app.time();
+    // Under a question about a thread of a server that is not shown, as under one of its own.
+    if app
+        .machines
+        .parked_screens()
+        .any(|main| main.asking_delete().is_some() || main.snooze_form().is_some())
+    {
+        return false;
+    }
     let Some(main) = app.main_mut() else {
         return false;
     };
+    // A key that is being recorded is nothing else.
+    if first && main.records(tx) {
+        if tx.key_repeat() {
+            return true;
+        }
+        if let Some(name) = name(&event.key) {
+            let code = tx.physical_key().map(|code| format!("{code:?}"));
+            main.record_key(stroke(&name, code.as_deref(), event, tx));
+        }
+        return true;
+    }
     let Some(command) = main.shortcut(event, tx) else {
         return false;
     };
@@ -397,27 +535,26 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     if first && (kept || command == "thread.stop") {
         return false;
     }
+    if command == "appearance.cycle" {
+        return tx.key_repeat() || cycle_appearance(app);
+    }
     main.run_command(&command, now, tx)
 }
 
 impl Main {
+    /// Whether the settings are waiting for the keys of a binding.
+    fn records(&self, tx: &Tx) -> bool {
+        self.settings_page() == Some(SettingsPage::Keybindings)
+            && self.binding_edit().is_some_and(|edit| edit.recording)
+            && tx.focused() == Some(settings::CAPTURE)
+    }
+
     /// The command of a key press.
     pub(crate) fn shortcut(&mut self, event: &KeyEvent, tx: &Tx) -> Option<String> {
         let name = name(&event.key)?;
         let code = tx.physical_key().map(|code| format!("{code:?}"));
-        let mods = event.mods;
+        let stroke = stroke(&name, code.as_deref(), event, tx);
         let mac = cfg!(target_os = "macos");
-        let stroke = Stroke {
-            key: &name,
-            code: code.as_deref(),
-            base: tx.key_base(),
-            // Off macOS Rune reports Control as `cmd` too.
-            meta: mods.logo || mac && mods.cmd,
-            ctrl: mods.ctrl || !mac && mods.cmd,
-            shift: mods.shift,
-            alt: mods.alt,
-            alt_graph: tx.key_modifier_state().alt_graph(),
-        };
         let context = self.key_context(tx, mac);
         let rules = self.rules();
         shortcuts::command(&rules, stroke, context).map(str::to_owned)
@@ -454,7 +591,7 @@ impl Main {
             draft_thread_route: self.new_draft().is_some(),
             model_picker_open: self.menu() == Some(Menu::Model),
             usage_page_open: self.page() == Some(Page::Usage),
-            preview_focus: focused.is_some_and(|key| key == PAGE || key == ADDRESS),
+            preview_focus: tx.focus_within(PAGE) || tx.focus_within(ADDRESS),
             assistant_selection: self.citable().is_some(),
         }
     }
@@ -484,6 +621,7 @@ impl Main {
         if tx.key_repeat() {
             return true;
         }
+        self.shortcuts.now = now;
         if palette {
             // One of these windows at a time.
             if self.picker().is_some() {
@@ -495,11 +633,6 @@ impl Main {
             palette_view::toggle(self, now, tx);
             return true;
         }
-        // It has to be told what time it is.
-        if name == "usage.open" {
-            self.open_usage(now);
-            return true;
-        }
         match number {
             Some(number) if name == "thread.jump" => {
                 let went = self.jump_thread(number);
@@ -508,8 +641,38 @@ impl Main {
                 }
                 went
             }
+            Some(number) if name == "modelPicker.jump" => {
+                let open = self.menu() == Some(Menu::Model);
+                if open {
+                    self.jump_model(number);
+                    composer::focus(self, tx);
+                }
+                open
+            }
+            // In a terminal's pane they are for its thread's conversation, but for its own.
+            _ if matches!(reach, Reach::Thread) && !name.starts_with("terminal.") => {
+                let pane = self.panel_pane();
+                self.in_pane(pane, |main| run(main, tx)) == Some(true)
+            }
             _ => run(self, tx),
         }
+    }
+}
+
+/// A press in the words of a browser's event.
+fn stroke<'a>(name: &'a str, code: Option<&'a str>, event: &KeyEvent, tx: &Tx) -> Stroke<'a> {
+    let mods = event.mods;
+    let mac = cfg!(target_os = "macos");
+    Stroke {
+        key: name,
+        code,
+        base: tx.key_base(),
+        // Off macOS Rune reports Control as `cmd` too.
+        meta: mods.logo || mac && mods.cmd,
+        ctrl: mods.ctrl || !mac && mods.cmd,
+        shift: mods.shift,
+        alt: mods.alt,
+        alt_graph: tx.key_modifier_state().alt_graph(),
     }
 }
 
@@ -544,10 +707,12 @@ mod tests {
 
     #[test]
     fn every_default_command_is_done_or_waits_and_none_both() {
-        let commands: BTreeSet<&str> = shortcuts::defaults()
+        let mut commands: BTreeSet<&str> = shortcuts::defaults()
             .iter()
             .map(|rule| numbered(&rule.command).0)
             .collect();
+        // It has no key until one is given to it.
+        commands.insert("git.commitPush");
         let done: BTreeSet<&str> = DONE.iter().map(|(name, ..)| *name).collect();
         let waiting: BTreeSet<&str> = WAITING.iter().copied().collect();
         assert_eq!(

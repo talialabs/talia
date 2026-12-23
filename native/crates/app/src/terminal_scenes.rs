@@ -36,7 +36,7 @@ fn last(main: &Main, stream: bool) -> Option<u64> {
     })
 }
 
-/// A thread with a terminal in the panel, its shell having printed `history`.
+/// A thread with a terminal below it, its shell having printed `history`.
 pub fn open(app: &mut App, dark: bool, history: &str) {
     scenes::tools(app, dark);
     let Some(main) = app.main_mut() else { return };

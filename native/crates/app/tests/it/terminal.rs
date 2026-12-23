@@ -1,4 +1,4 @@
-//! A terminal in the panel: what its keys send, the question before it is closed, and one shell of
+//! A terminal in its tab below its thread: what its keys send, the question before it is closed, and one shell of
 //! the real server from the first letter to the last.
 
 use std::time::{Duration, Instant};
@@ -6,10 +6,11 @@ use std::time::{Duration, Instant};
 use rune::{ClipboardContent, Env, Key, KeyEvent, Mods, Runtime, WheelEvent};
 use serde_json::{Value, json};
 use talia_native::app::right::Surface;
-use talia_native::app::{App, Server};
-use talia_native::{SIZE, host_with, terminal_scenes, terminal_view};
+use talia_native::app::{App, Main, Server};
+use talia_native::{SIZE, host_with, terminal_scenes};
 use talia_native_client::Store;
 use talia_native_client::connection::State as Connection;
+use talia_native_client::tabs::{Content, Tab};
 use talia_native_client::terminal::Color;
 use talia_native_client::thread::Kind;
 use talia_native_client::{Action, Call, Event, NOT_REACHED, News, Refusal};
@@ -17,21 +18,7 @@ use talia_native_testing::{Home, PATIENCE, Server as Talia};
 
 use crate::{FRAME, enter, scene, settle};
 
-/// The key of the grid of a terminal of the open thread.
-fn screen_of(runtime: &Runtime<App>, terminal: &str) -> String {
-    terminal_view::key(runtime.state.main().expect("main"), terminal)
-}
-
-fn screen(runtime: &Runtime<App>) -> String {
-    screen_of(runtime, "term-1")
-}
-
-/// The key of the field of the search.
-fn search_key(runtime: &Runtime<App>) -> String {
-    let main = runtime.state.main().expect("main");
-    let thread = main.thread_id().expect("a thread");
-    format!("terminal-find:term-1@{thread}")
-}
+const SCREEN: &str = "screen:term-1";
 
 /// The payloads of the calls of one method that the app has asked for.
 fn calls(runtime: &Runtime<App>, method: &str) -> Vec<Value> {
@@ -82,7 +69,38 @@ fn key(runtime: &mut Runtime<App>, key: Key, mods: Mods) {
     settle(runtime);
 }
 
-/// The panel is as wide as it is, so the shell is told how many letters fit.
+/// The key of a terminal's tab.
+fn tab(runtime: &Runtime<App>, terminal: &str) -> String {
+    let main = runtime.state.main().expect("main");
+    let surface = format!("terminal:{terminal}");
+    let is_it =
+        |tab: &&Tab| matches!(&tab.content, Content::Surface { surface: of, .. } if *of == surface);
+    let mut panes = main.panes().into_iter();
+    let found = panes.find_map(|pane| {
+        main.with_pane(pane, |main| {
+            let tabs = &main.tab_pane()?.tabs;
+            tabs.iter().find(is_it).map(|tab| tab.id.clone())
+        })?
+    });
+    format!("thread-tab:{}", found.expect("a tab"))
+}
+
+/// The path of its cross.
+fn cross(runtime: &Runtime<App>, terminal: &str) -> String {
+    let tab = format!("{}/", tab(runtime, terminal));
+    let elements = runtime.elements();
+    let mut paths = elements.iter().map(|one| one.path.to_string());
+    let found = paths.find(|path| path.contains(&tab) && path.ends_with("/close"));
+    found.expect("a cross")
+}
+
+fn close(runtime: &mut Runtime<App>, terminal: &str) {
+    let cross = cross(runtime, terminal);
+    runtime.click(&cross);
+    settle(runtime);
+}
+
+/// The pane is as wide as it is, so the shell is told how many letters fit.
 #[test]
 fn the_view_tells_the_shell_its_size() {
     let mut runtime = scene("terminal");
@@ -91,21 +109,24 @@ fn the_view_tells_the_shell_its_size() {
     let size = sizes.last().expect("the measured size");
     let cols = size["cols"].as_u64().expect("columns");
     let rows = size["rows"].as_u64().expect("rows");
-    assert!((40..=90).contains(&cols), "{cols} columns");
-    assert!((30..=60).contains(&rows), "{rows} rows");
+    assert!((80..=200).contains(&cols), "{cols} columns");
+    assert!((8..=40).contains(&rows), "{rows} rows");
 
-    // A wider panel has more columns.
-    runtime.update(|app, _| app.main_mut().expect("main").resize_panel(0.65));
+    // The panel takes some of its width.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.open_surface(Surface::Diff);
+    });
     settle(&mut runtime);
-    let wider = calls(&runtime, "terminal.resize");
-    assert!(wider.last().expect("a size")["cols"].as_u64() > Some(cols));
+    let narrower = calls(&runtime, "terminal.resize");
+    assert!(narrower.last().expect("a size")["cols"].as_u64() < Some(cols));
 }
 
 #[test]
 fn keys_go_to_the_shell_also_those_the_app_uses() {
     let mut runtime = scene("terminal");
     answer(&mut runtime);
-    runtime.click(&screen(&runtime));
+    runtime.click(SCREEN);
     settle(&mut runtime);
     // Off a Mac, Control comes with `cmd`, and its letter as a command.
     let ctrl = Mods {
@@ -125,10 +146,7 @@ fn keys_go_to_the_shell_also_those_the_app_uses() {
     key(&mut runtime, Key::Enter, Mods::default());
     assert_eq!(typed(&runtime), "\x03\x02\x16\t\x1b\x1b[Aé\r");
     let main = runtime.state.main().expect("main");
-    assert_eq!(
-        main.surface(),
-        Some(&Surface::Terminal("term-1".to_owned()))
-    );
+    assert_eq!(main.held_terminal(), Some("term-1"));
 
     // With ⌘ it is the app's: on a Mac ⌘W asks to close the tab (`terminal.close`). Elsewhere ⌘ is
     // the Super key, which nothing is bound to.
@@ -146,23 +164,22 @@ fn keys_go_to_the_shell_also_those_the_app_uses() {
 fn a_terminal_is_closed_only_after_the_question() {
     let mut runtime = scene("terminal");
     answer(&mut runtime);
-    runtime.click("tab:terminal:term-1/close");
-    settle(&mut runtime);
+    close(&mut runtime, "term-1");
     assert!(calls(&runtime, "terminal.close").is_empty());
     runtime.click("close-cancel");
     settle(&mut runtime);
     assert!(runtime.find("close-confirm").is_none());
-    assert!(runtime.find(&screen(&runtime)).is_some());
+    assert!(runtime.find(SCREEN).is_some());
 
-    runtime.click("tab:terminal:term-1/close");
-    settle(&mut runtime);
+    close(&mut runtime, "term-1");
     runtime.click("close-confirm");
     settle(&mut runtime);
     let closed = calls(&runtime, "terminal.close");
     assert_eq!(closed.len(), 1);
     assert_eq!(closed[0]["terminalId"], "term-1");
     assert_eq!(closed[0]["deleteHistory"], true);
-    assert!(runtime.find("right-panel").is_none());
+    assert_eq!(runtime.state.main().expect("main").held_terminal(), None);
+    assert_eq!(runtime.state.main().expect("main").panes().len(), 1);
 }
 
 /// The server closes the shells of a settled thread itself and keeps what they printed.
@@ -185,7 +202,7 @@ fn a_shell_the_server_closed_keeps_its_history() {
         { app.main_mut().expect("main") }.heard(Event::Streamed { number, news });
     });
     settle(&mut runtime);
-    assert!(runtime.find(&screen(&runtime)).is_none(), "its tab goes");
+    assert!(runtime.find(SCREEN).is_none(), "its tab goes");
     assert!(calls(&runtime, "terminal.close").is_empty());
 }
 
@@ -193,8 +210,7 @@ fn a_shell_the_server_closed_keeps_its_history() {
 fn a_close_that_is_not_answered_is_not_sent_again() {
     let mut runtime = scene("terminal");
     answer(&mut runtime);
-    runtime.click("tab:terminal:term-1/close");
-    settle(&mut runtime);
+    close(&mut runtime, "term-1");
     runtime.click("close-confirm");
     settle(&mut runtime);
     let main = runtime.state.main().expect("main");
@@ -232,13 +248,13 @@ fn a_terminal_that_is_still_opening_is_closed_only_after_the_question() {
     settle(&mut runtime);
     assert_eq!(calls(&runtime, "terminal.open").len(), 1);
     let main = runtime.state.main().expect("main");
-    let tab = main.surface().map(Surface::id).expect("a tab");
-    runtime.click(&format!("tab:{tab}/close"));
-    settle(&mut runtime);
+    let terminal = main.held_terminal().expect("a terminal").to_owned();
+    close(&mut runtime, &terminal);
     assert!(runtime.find("close-confirm").is_some());
     runtime.click("close-confirm");
     settle(&mut runtime);
-    assert!(runtime.find("right-panel").is_none());
+    assert_eq!(runtime.state.main().expect("main").held_terminal(), None);
+    assert_eq!(runtime.state.main().expect("main").panes().len(), 1);
     // The shell that opens after all is ended.
     assert!(calls(&runtime, "terminal.close").is_empty());
     answer(&mut runtime);
@@ -274,8 +290,7 @@ fn the_question_is_about_the_terminal_it_will_close() {
         });
     });
     settle(&mut runtime);
-    runtime.click("tab:terminal:term-1/close");
-    settle(&mut runtime);
+    close(&mut runtime, "term-1");
     runtime.update(|app, _| app.main_mut().expect("main").open_thread("t2"));
     settle(&mut runtime);
     assert!(
@@ -302,22 +317,20 @@ fn a_terminal_stays_while_the_server_cannot_be_told_to_end_it() {
     let away = Connection::Connecting { failures: 1 };
 
     gone(&mut runtime, away.clone());
-    runtime.click("tab:terminal:term-1/close");
-    settle(&mut runtime);
+    close(&mut runtime, "term-1");
     assert!(runtime.find("close-confirm").is_none());
-    assert!(runtime.find(&screen(&runtime)).is_some());
+    assert!(runtime.find(SCREEN).is_some());
     let main = runtime.state.main().expect("main");
     let said = "Not connected: the terminal stays open until its shell can be ended.";
     assert_eq!(main.notices_said()[0].1, said);
 
     // Nor when the connection is lost while the question is open.
     gone(&mut runtime, Connection::Connected { failures: 0 });
-    runtime.click("tab:terminal:term-1/close");
-    settle(&mut runtime);
+    close(&mut runtime, "term-1");
     gone(&mut runtime, away);
     runtime.click("close-confirm");
     settle(&mut runtime);
-    assert!(runtime.find(&screen(&runtime)).is_some());
+    assert!(runtime.find(SCREEN).is_some());
     assert!(calls(&runtime, "terminal.close").is_empty());
 }
 
@@ -346,10 +359,10 @@ fn named(runtime: &Runtime<App>, name: &str) -> bool {
 fn the_search_counts_its_matches_and_steps_through_them() {
     let mut runtime = scene("terminal");
     answer(&mut runtime);
-    runtime.click(&screen(&runtime));
+    runtime.click(SCREEN);
     settle(&mut runtime);
     command_letter(&mut runtime, 'f');
-    assert!(runtime.find(&search_key(&runtime)).is_some());
+    assert!(runtime.find(&"terminal-find:term-1").is_some());
     let count = |runtime: &Runtime<App>| {
         let main = runtime.state.main().expect("main");
         main.terminal_find("term-1").expect("the bar").count()
@@ -377,7 +390,7 @@ fn the_search_counts_its_matches_and_steps_through_them() {
 
     // Escape gives the keyboard back to the shell, and Ctrl+C is the shell's again.
     key(&mut runtime, Key::Escape, Mods::default());
-    assert!(runtime.find(&search_key(&runtime)).is_none());
+    assert!(runtime.find(&"terminal-find:term-1").is_none());
     let ctrl = Mods {
         cmd: true,
         ctrl: true,
@@ -391,7 +404,7 @@ fn the_search_counts_its_matches_and_steps_through_them() {
 fn a_selection_goes_into_the_message_with_its_record() {
     let mut runtime = scene("terminal");
     answer(&mut runtime);
-    let (x, y) = runtime.find(&screen(&runtime)).expect("the grid");
+    let (x, y) = runtime.find(SCREEN).expect("the grid");
     let press = |runtime: &mut Runtime<App>| {
         runtime.secondary_down(x, y);
         runtime.secondary_up(x, y);
@@ -404,7 +417,9 @@ fn a_selection_goes_into_the_message_with_its_record() {
     press(&mut runtime);
     runtime.click("terminal-menu-Add to chat");
     settle(&mut runtime);
+    // Into the conversation, which has the keyboard now.
     let main = runtime.state.main().expect("main");
+    assert_eq!(main.held_terminal(), None);
     let words = main.draft_words();
     assert!(words.starts_with("[Terminal 1 lines 1-"), "{words}");
     assert!(
@@ -452,7 +467,7 @@ fn a_selection_goes_into_the_message_with_its_record() {
 fn an_entry_that_has_nothing_to_take_does_nothing() {
     let mut runtime = scene("terminal");
     answer(&mut runtime);
-    let (x, y) = runtime.find(&screen(&runtime)).expect("the grid");
+    let (x, y) = runtime.find(SCREEN).expect("the grid");
     runtime.secondary_down(x, y);
     runtime.secondary_up(x, y);
     settle(&mut runtime);
@@ -512,7 +527,7 @@ fn what_scrolled_away_comes_back_and_is_selected_copied_and_pasted() {
     answer(&mut runtime);
     let end = first_line(&runtime);
 
-    let (x, y) = runtime.find(&screen(&runtime)).expect("the grid");
+    let (x, y) = runtime.find(SCREEN).expect("the grid");
     // Ten lines of 17 points; positive moves the words down, towards what scrolled away.
     runtime.wheel_event(WheelEvent::new(0.0, 170.0).at(x, y));
     settle(&mut runtime);
@@ -524,13 +539,13 @@ fn what_scrolled_away_comes_back_and_is_selected_copied_and_pasted() {
     assert_eq!(number(&first_line(&runtime)) + 10, number(&end));
 
     // A drag selects, two presses a word.
-    let from = point(&runtime, &screen(&runtime), 0, 0, false);
-    let to = point(&runtime, &screen(&runtime), 3, 1, true);
+    let from = point(&runtime, SCREEN, 0, 0, false);
+    let to = point(&runtime, SCREEN, 3, 1, true);
     drag(&mut runtime, from, to);
     let top = number(&first_line(&runtime));
     let selected = copied(&mut runtime).expect("copied");
     assert_eq!(selected, format!("line {top} of it\nline"));
-    let word = point(&runtime, &screen(&runtime), 1, 2, false);
+    let word = point(&runtime, SCREEN, 1, 2, false);
     for _ in 0..2 {
         runtime.pointer_down(word.0, word.1);
         runtime.frame(FRAME);
@@ -539,7 +554,7 @@ fn what_scrolled_away_comes_back_and_is_selected_copied_and_pasted() {
     }
     assert_eq!(copied(&mut runtime).as_deref(), Some("line"));
     // A single click selects nothing.
-    let elsewhere = point(&runtime, &screen(&runtime), 8, 4, false);
+    let elsewhere = point(&runtime, SCREEN, 8, 4, false);
     drag(&mut runtime, elsewhere, elsewhere);
     assert_eq!(copied(&mut runtime), None);
 
@@ -559,13 +574,35 @@ fn what_scrolled_away_comes_back_and_is_selected_copied_and_pasted() {
     assert_eq!(first_line(&runtime), end);
 }
 
+/// Chosen in the panel's list, it opens below the thread and has the keyboard.
+#[test]
+fn a_terminal_from_the_panel_s_list_has_the_keyboard() {
+    let mut runtime = scene("light");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.open_surface(Surface::Diff);
+        main.right.adding = true;
+    });
+    settle(&mut runtime);
+    runtime.click("open:terminal:");
+    settle(&mut runtime);
+    let main = runtime.state.main().expect("main");
+    let shown: Vec<_> = { main.panes().into_iter() }
+        .map(|pane| main.with_pane(pane, |main| main.held_terminal().map(str::to_owned)))
+        .collect();
+    assert_eq!(main.panes().len(), 2, "{shown:?}");
+    assert!(main.held_terminal().is_some(), "{shown:?}");
+    key(&mut runtime, Key::Text("a".to_owned()), Mods::default());
+    answer(&mut runtime);
+    key(&mut runtime, Key::Text("b".to_owned()), Mods::default());
+    assert!(typed(&runtime).ends_with('b'), "{:?}", typed(&runtime));
+}
+
 #[test]
 fn several_terminals_have_numbers_and_each_its_own_shell() {
     let mut runtime = scene("terminal");
     answer(&mut runtime);
-    runtime.click("add-surface");
-    settle(&mut runtime);
-    runtime.click("open:terminal:");
+    runtime.update(|app, _| app.main_mut().expect("main").new_terminal());
     settle(&mut runtime);
     answer(&mut runtime);
     let opened = calls(&runtime, "terminal.open");
@@ -573,17 +610,19 @@ fn several_terminals_have_numbers_and_each_its_own_shell() {
     let second = opened[1]["terminalId"].as_str().expect("an id");
     assert!(second.starts_with("term-2"), "{second}");
     let main = runtime.state.main().expect("main");
-    let (tabs, shown) = main.panel_tabs().expect("the panel");
-    assert_eq!(tabs.len(), 2);
-    assert_eq!(shown, Some(&Surface::Terminal(second.to_owned())));
+    // Both in the pane below the thread.
+    assert_eq!(main.panes().len(), 2);
+    assert_eq!(main.tab_pane().expect("a pane").tabs.len(), 2);
+    assert_eq!(main.held_terminal(), Some(second));
     assert_eq!(main.terminal_title(second), "Terminal 2");
     // What is typed goes to the one that is shown.
-    runtime.click(&screen_of(&runtime, second));
+    runtime.click(&format!("screen:{second}"));
     settle(&mut runtime);
     key(&mut runtime, Key::Text("a".to_owned()), Mods::default());
     let writes = calls(&runtime, "terminal.write");
     assert_eq!(writes.last().expect("a write")["terminalId"], second);
-    runtime.click("tab:terminal:term-1");
+    let first = tab(&runtime, "term-1");
+    runtime.click(&first);
     settle(&mut runtime);
     key(&mut runtime, Key::Text("b".to_owned()), Mods::default());
     let writes = calls(&runtime, "terminal.write");
@@ -615,10 +654,7 @@ struct Real {
 }
 
 fn shown_surface(runtime: &Runtime<App>) -> Option<String> {
-    match runtime.state.main()?.surface()? {
-        Surface::Terminal(id) => Some(id.clone()),
-        _ => None,
-    }
+    runtime.state.main()?.held_terminal().map(str::to_owned)
 }
 
 impl Real {
@@ -654,6 +690,10 @@ impl Real {
             runtime.find("open:terminal:").is_some()
         });
         runtime.click("open:terminal:");
+        // A press arranges the tabs; what a pane shows follows at the next look.
+        until(&mut runtime, "a terminal's tab", |runtime| {
+            shown_surface(runtime).is_some()
+        });
         let id = shown_surface(&runtime).expect("a terminal's tab");
         // The id has a random end until the server's list is there.
         assert!(id.starts_with("term-1"), "{id}");
@@ -730,6 +770,8 @@ fn a_shell_of_the_server_is_typed_into_resized_interrupted_and_closed() {
         let main = app.main_mut().expect("main");
         main.terminal_select_all(&id);
         assert!(main.terminal_add_to_chat(&id));
+        // The menu goes to the conversation, too.
+        main.focus_pane(main.panel_pane());
         main.send(tx);
     });
     until(
@@ -754,7 +796,7 @@ fn a_shell_of_the_server_is_typed_into_resized_interrupted_and_closed() {
             })
         },
     );
-    real.runtime.click(&screen_of(&real.runtime, &real.id));
+    real.runtime.click(&format!("screen:{}", real.id));
 
     // Ctrl+C ends what runs.
     real.run("echo go; sleep 600", "\ngo");
@@ -769,7 +811,7 @@ fn a_shell_of_the_server_is_typed_into_resized_interrupted_and_closed() {
     });
     real.run("echo back-$((1+1))", "back-2");
 
-    // The shell knows the size of what is drawn, also after the panel is dragged.
+    // The shell knows the size of what is drawn, also after the panel beside it is dragged.
     let told = |real: &mut Real, mark: &str| {
         let main = real.runtime.state.main().expect("main");
         let size = main.terminal(&real.id).expect("a terminal").screen.size;
@@ -779,7 +821,7 @@ fn a_shell_of_the_server_is_typed_into_resized_interrupted_and_closed() {
     };
     let narrow = told(&mut real, "first");
     real.runtime
-        .update(|app, _| app.main_mut().expect("main").resize_panel(0.7));
+        .update(|app, _| app.main_mut().expect("main").resize_panel(0.2));
     real.runtime.frame(FRAME);
     real.runtime.frame(FRAME);
     let wide = told(&mut real, "second");
@@ -787,7 +829,8 @@ fn a_shell_of_the_server_is_typed_into_resized_interrupted_and_closed() {
 
     // Closing asks, and ends the shell.
     let id = real.id.clone();
-    real.runtime.click(&format!("tab:terminal:{id}/close"));
+    let cross = cross(&real.runtime, &id);
+    real.runtime.click(&cross);
     until(&mut real.runtime, "the question", |runtime| {
         runtime.find("close-confirm").is_some()
     });
@@ -832,7 +875,7 @@ fn full_screen_programs_take_the_screen_the_cursor_keys_and_the_mouse() {
         "printf '\\033[?1000h\\033[?1006h'; echo ready; cat -v",
         "\nready",
     );
-    let key = screen_of(&real.runtime, &real.id);
+    let key = format!("screen:{}", real.id);
     real.runtime.click(&key);
     real.until_shown("^[[<0;");
     real.runtime.key(KeyEvent {
@@ -859,9 +902,9 @@ fn a_terminal_is_still_there_after_the_server_was_away() {
     let server = real.server.take().expect("a server");
     let port = server.port();
     real.tokio.block_on(server.kill());
-    // Narrower while nobody is there.
+    // Wider while nobody is there.
     real.runtime
-        .update(|app, _| app.main_mut().expect("main").resize_panel(0.3));
+        .update(|app, _| app.main_mut().expect("main").resize_panel(0.2));
     for _ in 0..100 {
         real.runtime.frame(FRAME);
         std::thread::sleep(Duration::from_millis(5));
@@ -999,7 +1042,7 @@ fn a_path_that_is_no_file_is_no_link_and_an_early_click_waits() {
 fn clear_sends_the_shells_own_key() {
     let mut runtime = scene("terminal");
     answer(&mut runtime);
-    runtime.click(&screen(&runtime));
+    runtime.click(SCREEN);
     let ctrl = Mods {
         cmd: true,
         ctrl: true,
@@ -1018,9 +1061,7 @@ fn clear_sends_the_shells_own_key() {
 /// The parts of the tab that is shown, and the one in use.
 fn parts(runtime: &Runtime<App>) -> (Vec<String>, String) {
     let main = runtime.state.main().expect("main");
-    let Some(Surface::Terminal(tab)) = main.surface() else {
-        panic!("no terminal tab");
-    };
+    let tab = main.held_terminal().expect("a terminal tab");
     (main.terminal_parts(tab), main.terminal_active(tab))
 }
 
@@ -1048,7 +1089,7 @@ fn control(runtime: &mut Runtime<App>, letter: char, shift: bool) {
 fn a_split_terminal_has_up_to_four_parts_each_with_its_own_shell_and_keys() {
     let mut runtime = scene("terminal");
     answer(&mut runtime);
-    runtime.click(&screen(&runtime));
+    runtime.click(SCREEN);
     settle(&mut runtime);
     // The keys of a split are the app's also while a shell has the keyboard.
     control(&mut runtime, 'd', false);
@@ -1070,7 +1111,7 @@ fn a_split_terminal_has_up_to_four_parts_each_with_its_own_shell_and_keys() {
     assert!(cols(new) <= cols(whole) / 2, "{new}");
     assert_eq!(written_to(&mut runtime), two[1]);
     // A press in a part makes it the one in use, and its shell gets the keys.
-    runtime.click(&screen(&runtime));
+    runtime.click(SCREEN);
     settle(&mut runtime);
     assert_eq!(parts(&runtime).1, "term-1");
     assert_eq!(written_to(&mut runtime), "term-1");
@@ -1084,12 +1125,11 @@ fn a_split_terminal_has_up_to_four_parts_each_with_its_own_shell_and_keys() {
     assert_eq!(calls(&runtime, "terminal.open").len(), 4);
     let main = runtime.state.main().expect("main");
     assert!(!main.can_split_terminal());
-    let (tabs, _) = main.panel_tabs().expect("the panel");
-    assert_eq!(tabs.len(), 1);
+    assert_eq!(main.tab_pane().expect("a pane").tabs.len(), 1);
     // One under another now: their middles are in one column.
     let middles: Vec<f32> = four
         .iter()
-        .map(|one| runtime.find(&screen_of(&runtime, one)).expect("a part").0)
+        .map(|one| runtime.find(&format!("screen:{one}")).expect("a part").0)
         .collect();
     assert!(
         middles.windows(2).all(|two| two[0] == two[1]),
@@ -1101,7 +1141,7 @@ fn a_split_terminal_has_up_to_four_parts_each_with_its_own_shell_and_keys() {
 fn closing_a_part_leaves_the_others_and_closing_the_tab_asks_once_for_all() {
     let mut runtime = scene("terminal");
     answer(&mut runtime);
-    runtime.click(&screen(&runtime));
+    runtime.click(SCREEN);
     settle(&mut runtime);
     control(&mut runtime, 'd', false);
     answer(&mut runtime);
@@ -1110,7 +1150,7 @@ fn closing_a_part_leaves_the_others_and_closing_the_tab_asks_once_for_all() {
     let (three, _) = parts(&runtime);
 
     // The first, whose id the tab keeps.
-    runtime.click(&screen(&runtime));
+    runtime.click(SCREEN);
     settle(&mut runtime);
     control(&mut runtime, 'w', false);
     runtime.click("close-confirm");
@@ -1128,11 +1168,11 @@ fn closing_a_part_leaves_the_others_and_closing_the_tab_asks_once_for_all() {
     answer(&mut runtime);
     let opened = calls(&runtime, "terminal.open");
     assert_ne!(opened.last().expect("an open")["terminalId"], "term-1");
-    runtime.click("tab:terminal:term-1");
+    let first = tab(&runtime, "term-1");
+    runtime.click(&first);
     settle(&mut runtime);
 
-    runtime.click("tab:terminal:term-1/close");
-    settle(&mut runtime);
+    close(&mut runtime, "term-1");
     let main = runtime.state.main().expect("main");
     let (title, _) = main.closing_question().expect("the question");
     assert_eq!(title, "Close 2 terminals?");
@@ -1140,8 +1180,7 @@ fn closing_a_part_leaves_the_others_and_closing_the_tab_asks_once_for_all() {
     settle(&mut runtime);
     assert_eq!(calls(&runtime, "terminal.close").len(), 3);
     let main = runtime.state.main().expect("main");
-    let (tabs, _) = main.panel_tabs().expect("the panel");
-    assert_eq!(tabs.len(), 1);
+    assert_eq!(main.tab_pane().expect("a pane").tabs.len(), 1);
 }
 
 #[test]
@@ -1177,36 +1216,36 @@ fn the_palette_splits_the_terminal_that_is_shown() {
 fn each_pane_splits_and_types_into_its_own_threads_terminals() {
     let mut runtime = scene("beside-streaming");
     let main = runtime.state.main_mut().expect("main");
-    let panes = main.panes();
-    let threads: Vec<String> = panes
-        .iter()
-        .map(|pane| {
-            main.in_pane(*pane, |main| main.thread_id().expect("a thread").to_owned())
-                .expect("the pane")
+    let chats = main.panes();
+    for pane in &chats {
+        main.in_pane(*pane, Main::new_terminal);
+    }
+    settle(&mut runtime);
+    answer(&mut runtime);
+    let main = runtime.state.main().expect("main");
+    let shown: Vec<_> = { main.panes().into_iter() }
+        .filter_map(|pane| {
+            main.with_pane(pane, |main| {
+                main.held_terminal()?;
+                Some((pane, main.thread_id()?.to_owned()))
+            })?
         })
         .collect();
-    let mut grids = Vec::new();
-    for (pane, thread) in panes.iter().zip(&threads) {
+    assert_eq!(shown.len(), 2, "{shown:?}");
+    for (pane, thread) in &shown {
         let main = runtime.state.main_mut().expect("main");
         main.focus_pane(*pane);
-        main.open_surface(Surface::Terminal("term-1".to_owned()));
+        settle(&mut runtime);
+        // The key splits the terminals of the pane that has the keyboard, and no other's.
+        let main = runtime.state.main_mut().expect("main");
+        assert_eq!(main.terminal_parts("term-1"), ["term-1"], "{thread}");
+        assert!(main.split_terminal(false).is_some(), "{thread}");
         settle(&mut runtime);
         answer(&mut runtime);
-        let key_of = screen(&runtime);
-        runtime.click(&key_of);
-        settle(&mut runtime);
-        key(&mut runtime, Key::Text("a".to_owned()), Mods::default());
-        let writes = calls(&runtime, "terminal.write");
-        assert_eq!(writes.last().expect("a write")["threadId"], thread.as_str());
-        grids.push(key_of);
+        assert_eq!(parts(&runtime).0.len(), 2);
+        let opened = calls(&runtime, "terminal.open");
+        assert_eq!(opened.last().expect("an open")["threadId"], thread.as_str());
     }
-    assert_ne!(grids[0], grids[1]);
-    control(&mut runtime, 'd', false);
-    answer(&mut runtime);
-    assert_eq!(parts(&runtime).0.len(), 2);
-    runtime.state.main_mut().expect("main").focus_pane(panes[0]);
-    settle(&mut runtime);
-    assert_eq!(parts(&runtime).0, ["term-1"]);
 }
 
 #[test]
