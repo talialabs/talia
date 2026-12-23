@@ -283,6 +283,7 @@ impl App {
                 main.forget_runs();
                 main.aside = true;
                 main.drop_tracker_form();
+                main.drop_cloud_editor();
                 self.machines.parked.push((id, main));
                 self.sync_forwards();
             }
