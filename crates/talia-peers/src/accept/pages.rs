@@ -116,7 +116,7 @@ pub(super) async fn authorize(accept: Arc<Accept>, parts: Parts, _: Body) -> Ans
     for (name, value) in url::form_urlencoded::parse(given.as_bytes()) {
         request.set(&name, value.into_owned());
     }
-    Ok(match accept.authorization(urls, request) {
+    Ok(match accept.asked_on_a_page(&parts, urls, request) {
         Ok(_) => moved(&match &query {
             Some(query) => format!("{APPROVAL_PAGE}?{query}"),
             None => APPROVAL_PAGE.to_owned(),
@@ -155,7 +155,7 @@ pub(super) async fn approval(accept: Arc<Accept>, parts: Parts, body: Body) -> A
     let request: AuthorizationRequest = read_json(&parts, body).await?;
     let urls = urls(&parts);
     let environment_host = host(&urls.issuer);
-    let authorization = match accept.authorization(urls, request) {
+    let authorization = match accept.asked_on_a_page(&parts, urls, request) {
         Ok(authorization) => authorization,
         Err(NotAuthorized::Page(message)) => return Err(not_approved(&message)),
         Err(NotAuthorized::Redirect(url)) => {

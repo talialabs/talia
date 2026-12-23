@@ -1,6 +1,6 @@
 # The server on macOS: the workspace is built and its tests run. A file of its own, because a run
 # takes long and five macOS jobs run at most at once. Started by hand or by a push to ci-mac/<name>, not on
-# main: 68 tests are known to fail (docs/design/as-built/macos.md), and a run that is always red says nothing.
+# main: some tests are known to fail (docs/design/as-built/macos.md), and a run that is always red says nothing.
 name: macOS
 
 on:

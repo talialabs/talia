@@ -5,10 +5,12 @@ use rune::{El, Tx, col, el, icon, row, text};
 use rune_kit::Spinner;
 use talia_native_client::shell::Asking;
 use talia_native_client::thread::Item;
-use talia_native_client::thread::agent::{Agent, State, elapsed};
+use talia_native_client::thread::agent::{Agent, Remote, State, elapsed};
 use talia_native_client::thread::agent_model;
+use talia_native_client::time::Millis;
+use talia_native_client::workflows::tool::Member;
 
-use crate::app::App;
+use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::rows::{self, Shown};
@@ -33,6 +35,54 @@ pub(crate) fn sign(look: &Look, driver: &str, size: f32) -> El {
     } else {
         icon(&icons::AGENT, size).color(look.muted)
     }
+}
+
+/// The account a workflow's agents work with: that of the record of the workflow.
+pub(crate) fn workflow_instance<'a>(main: &'a Main, workflow: &str) -> Option<&'a str> {
+    let mut records = main.thread()?.subagents.iter();
+    let record = records.find(|record| record.id == workflow)?;
+    let chosen = record.model_selection.as_ref();
+    (chosen.map(|selection| selection.instance_id.as_str()))
+        .or(record.provider_instance_id.as_deref())
+}
+
+/// The hover card of an agent of a workflow.
+pub(crate) fn member_hover(
+    line: El,
+    main: &Main,
+    instance: &str,
+    member: &Member,
+    now: Millis,
+) -> El {
+    let provider = main.catalog().provider(instance);
+    let selection = member.selection(instance);
+    let model = member.model.as_deref().unwrap_or_default();
+    let told = Told {
+        title: member.label.clone(),
+        about: agent_model::hover_model(provider, instance, model, selection.as_ref()),
+        ..Told::default()
+    };
+    let preview = agent_model::preview(
+        member.state.is_over(),
+        member.result.as_deref().unwrap_or_default(),
+        member.prompt.as_deref().unwrap_or_default(),
+    );
+    let spent = if member.cached {
+        Some("Cached".to_owned())
+    } else {
+        member.elapsed(now).map(elapsed)
+    };
+    let state = agent_model::hover_state(member.state.shown(), false);
+    hover(line, &told, state, spent, preview)
+}
+
+/// The provider's sign with how it is doing at its corner.
+pub(crate) fn avatar(look: &Look, driver: &str, state: State) -> El {
+    let corner = el().absolute(11.0, 11.0).child(state_mark(look, state));
+    el().size(25.0, 25.0)
+        .center()
+        .child(sign(look, driver, 14.0))
+        .child(corner)
 }
 
 fn state_mark(look: &Look, state: State) -> El {
@@ -105,6 +155,7 @@ pub fn line(item: &Item, agent: &Agent, shown: &Shown) -> El {
                 .min_w(0.0)
                 .truncate(),
         )
+        .children((agent.remote.as_ref()).map(|remote| small(format!("on {}", remote.label))))
         .child(
             text(second)
                 .font(SMALL)
@@ -127,7 +178,22 @@ pub fn line(item: &Item, agent: &Agent, shown: &Shown) -> El {
         None => line,
     };
     let Some(thread) = agent.thread.clone() else {
-        return col().child(line);
+        // A task on a linked machine opens there, if this app is paired with it too.
+        let paired = |id: &str| shown.machines.iter().any(|one| one.environment_id == id);
+        let there = { agent.remote.clone() }.filter(|remote| paired(&remote.environment_id));
+        return col().child(match there {
+            Some(remote) => line
+                .role("button")
+                .focusable(true)
+                .label(format!("Open {}", agent.title))
+                .help_row(format!("Open on {}", remote.label))
+                .hover_fill(look.hover)
+                .on_press(move |app: &mut App, tx: &mut Tx| {
+                    rows::hold(app, tx);
+                    open_on(app, tx, &remote);
+                }),
+            None => line,
+        });
     };
     let other = thread.clone();
     // The list gives a row its room below, which must not squeeze the line's fixed height.
@@ -148,6 +214,19 @@ pub fn line(item: &Item, agent: &Agent, shown: &Shown) -> El {
                 }
             }),
     )
+}
+
+/// Goes to the thread of a task on a linked machine, on that machine's screen.
+pub(crate) fn open_on(app: &mut App, tx: &mut Tx, remote: &Remote) {
+    if app.server_screen(&remote.environment_id).is_none() {
+        if let Some(main) = app.main_mut() {
+            let words = format!("Could not open: {} is not connected.", remote.label);
+            main.say(None, words);
+        }
+        return;
+    }
+    let thread = remote.thread_id.clone();
+    app.open_there(&remote.environment_id, tx, |main| main.open_thread(&thread));
 }
 
 /// "Show 4 more" under the first few subagents of a turn.

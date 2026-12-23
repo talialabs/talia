@@ -137,10 +137,17 @@ pub struct Shown {
     pub(super) preview: Option<super::file_tools::Preview>,
 }
 
-/// Reads a picture of the page and hands it to the image that shows it.
-fn painter(into: Pixels, tap: Tap) -> Paint {
+/// The same, with every picture also going to the tab's recording.
+fn recorded(paint: Paint, tap: Tap) -> Paint {
     Arc::new(move |jpeg: &[u8]| {
         tap.seen(jpeg);
+        paint(jpeg)
+    })
+}
+
+/// Reads a picture of the page and hands it to the image that shows it.
+pub(super) fn painter(into: Pixels) -> Paint {
+    Arc::new(move |jpeg: &[u8]| {
         let decoded = super::conversation::decode(jpeg, DECODE, DECODE)?;
         let (width, height) = decoded.size;
         into.set(width, height, decoded.rgba);
@@ -527,7 +534,10 @@ impl Main {
         let most = whole(area.width * area.scale, area.height * area.scale);
         let watch = Watch {
             path: browser::path(&thread, &tab, most),
-            paint: painter(picture.clone(), self.browser.records.tap(&thread, &tab)),
+            paint: recorded(
+                painter(picture.clone()),
+                self.browser.records.tap(&thread, &tab),
+            ),
         };
         self.page.live = Some(Live {
             thread,
@@ -987,59 +997,18 @@ impl Main {
 
     /// A key went down or up on the page.
     pub fn browser_key(&mut self, down: bool, event: &KeyEvent) -> Pressed {
-        let mods = event.mods;
-        let shortcut = mods.cmd && !mods.shift;
-        let sent = match &event.key {
-            Key::Command(c) => {
-                let c = c.to_ascii_lowercase();
-                match c {
-                    // The app's own.
-                    'w' | 'n' | 'j' if shortcut => return Pressed::No,
-                    'b' if mods.alt => return Pressed::No,
-                    'v' if shortcut => return if down { Pressed::Paste } else { Pressed::Done },
-                    _ => typed(&c.to_string(), false),
-                }
-            }
-            Key::Escape if mods.shift => {
-                return if down { Pressed::Leave } else { Pressed::Done };
-            }
-            Key::Text(text) => typed(text, !mods.cmd),
-            Key::Enter => named("Enter", 13, Some("\r")),
-            Key::Backspace => named("Backspace", 8, None),
-            Key::Delete => named("Delete", 46, None),
-            Key::Tab => named("Tab", 9, None),
-            Key::Escape => named("Escape", 27, None),
-            Key::Left => named("ArrowLeft", 37, None),
-            Key::Up => named("ArrowUp", 38, None),
-            Key::Right => named("ArrowRight", 39, None),
-            Key::Down => named("ArrowDown", 40, None),
-            Key::Home => named("Home", 36, None),
-            Key::End => named("End", 35, None),
-            Key::PageUp => named("PageUp", 33, None),
-            Key::PageDown => named("PageDown", 34, None),
-            _ => return Pressed::No,
+        let (input, (key, code, key_code)) = match page_key(down, event) {
+            Ok(sent) => sent,
+            Err(pressed) => return pressed,
         };
-        let Typed {
-            key,
-            code,
-            key_code,
-            text,
-        } = sent;
         if let Some(live) = &mut self.page.live {
             live.keys
                 .retain(|(name, at, _)| *name != key || *at != code);
             if down {
-                live.keys.push((key.clone(), code.clone(), key_code));
+                live.keys.push((key, code, key_code));
             }
         }
-        self.tell_browser(&Input::Key {
-            down,
-            key,
-            code,
-            key_code,
-            text: text.filter(|_| down),
-            modifiers: modifiers(mods.alt, mods.ctrl, mods.logo, mods.shift),
-        });
+        self.tell_browser(&input);
         Pressed::Done
     }
 
@@ -1062,6 +1031,61 @@ impl Main {
         };
         self.tell_browser(&Input::Select { id: menu.id, index });
     }
+}
+
+/// What a key pressed on a page shown here sends to it, with the key's name, code and number. `Err`
+/// for one that stays in the app.
+pub(super) fn page_key(
+    down: bool,
+    event: &KeyEvent,
+) -> Result<(Input, (String, String, u32)), Pressed> {
+    let mods = event.mods;
+    let shortcut = mods.cmd && !mods.shift;
+    let sent = match &event.key {
+        Key::Command(c) => {
+            let c = c.to_ascii_lowercase();
+            match c {
+                // The app's own.
+                'w' | 'n' | 'j' if shortcut => return Err(Pressed::No),
+                'b' if mods.alt => return Err(Pressed::No),
+                'v' if shortcut => return Err(if down { Pressed::Paste } else { Pressed::Done }),
+                _ => typed(&c.to_string(), false),
+            }
+        }
+        Key::Escape if mods.shift => {
+            return Err(if down { Pressed::Leave } else { Pressed::Done });
+        }
+        Key::Text(text) => typed(text, !mods.cmd),
+        Key::Enter => named("Enter", 13, Some("\r")),
+        Key::Backspace => named("Backspace", 8, None),
+        Key::Delete => named("Delete", 46, None),
+        Key::Tab => named("Tab", 9, None),
+        Key::Escape => named("Escape", 27, None),
+        Key::Left => named("ArrowLeft", 37, None),
+        Key::Up => named("ArrowUp", 38, None),
+        Key::Right => named("ArrowRight", 39, None),
+        Key::Down => named("ArrowDown", 40, None),
+        Key::Home => named("Home", 36, None),
+        Key::End => named("End", 35, None),
+        Key::PageUp => named("PageUp", 33, None),
+        Key::PageDown => named("PageDown", 34, None),
+        _ => return Err(Pressed::No),
+    };
+    let Typed {
+        key,
+        code,
+        key_code,
+        text,
+    } = sent;
+    let input = Input::Key {
+        down,
+        key: key.clone(),
+        code: code.clone(),
+        key_code,
+        text: text.filter(|_| down),
+        modifiers: modifiers(mods.alt, mods.ctrl, mods.logo, mods.shift),
+    };
+    Ok((input, (key, code, key_code)))
 }
 
 /// A key as the web names it.

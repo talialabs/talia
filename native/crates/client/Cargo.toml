@@ -23,6 +23,7 @@ rusty_h264-decoder.workspace = true
 rusty_h264-encoder.workspace = true
 alacritty_terminal.workspace = true
 base64.workspace = true
+flate2.workspace = true
 futures-util.workspace = true
 getrandom.workspace = true
 http-body-util.workspace = true

@@ -45,6 +45,7 @@ use crate::dictation_scenes;
 use crate::diff_scenes;
 use crate::environments;
 use crate::events_scenes;
+use crate::favicons_scenes;
 use crate::field::Menu;
 use crate::find_scenes;
 use crate::forks_scenes;
@@ -55,6 +56,7 @@ use crate::issue_links_scenes;
 use crate::issues_scenes;
 use crate::link_scenes;
 use crate::links_scenes;
+use crate::mcp_frame_scenes;
 use crate::mcp_sign_in_scenes;
 use crate::palette_scenes;
 use crate::pasted_scenes;
@@ -97,6 +99,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::thread_groups_scenes::ALL,
     crate::archive_scenes::ALL,
     crate::tabs_scenes::ALL,
+    crate::drag_scenes::ALL,
     crate::appearance_scenes::ALL,
     crate::window_frame_scenes::ALL,
     crate::shortcuts_scenes::ALL,
@@ -343,6 +346,7 @@ const FIRST: &[(&str, Scene)] = &[
     ("issue-linked", |app| issues_scenes::linked(app, false)),
     ("issue-beside", |app| issues_scenes::beside(app, false)),
     ("issue-beside-dark", |app| issues_scenes::beside(app, true)),
+    ("site-icons", |app| favicons_scenes::sites(app, false)),
     ("links", |app| links_scenes::answered(app, false)),
     ("links-dark", |app| links_scenes::answered(app, true)),
     ("links-pull", |app| links_scenes::pull(app, false)),
@@ -377,6 +381,13 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("html-page", |app| html_scenes::page(app, false)),
     ("html-page-dark", |app| html_scenes::page(app, true)),
+    ("html-page-large", |app| html_scenes::large(app, true)),
+    ("mcp-app", |app| mcp_frame_scenes::app(app, false)),
+    ("mcp-app-copier", mcp_frame_scenes::copier),
+    ("mcp-app-dark", |app| mcp_frame_scenes::app(app, true)),
+    ("mcp-app-asks", mcp_frame_scenes::asks),
+    ("mcp-app-full", mcp_frame_scenes::full),
+    ("mcp-app-side", mcp_frame_scenes::side),
     ("pulls", |app| pulls_scenes::page(app, false)),
     ("pulls-dark", |app| pulls_scenes::page(app, true)),
     ("pulls-chosen", |app| pulls_scenes::chosen(app, false)),
@@ -682,6 +693,18 @@ const FIRST: &[(&str, Scene)] = &[
     ("subagent-panel", |app| subagent_scenes::panel(app, false)),
     ("subagent-panel-dark", |app| {
         subagent_scenes::panel(app, true)
+    }),
+    ("subagent-panel-workflow", |app| {
+        subagent_scenes::panel_workflow(app, false)
+    }),
+    ("subagent-panel-workflow-dark", |app| {
+        subagent_scenes::panel_workflow(app, true)
+    }),
+    ("subagent-panel-linked", |app| {
+        subagent_scenes::linked(app, false)
+    }),
+    ("subagent-panel-linked-dark", |app| {
+        subagent_scenes::linked(app, true)
     }),
     ("subagent-asks", |app| subagent_scenes::asking(app, false)),
     ("subagent-approvals", |app| {
@@ -1079,6 +1102,7 @@ fn shell(first: ThreadState) -> ShellView {
             project_icon: None,
             tracks_folders: false,
             pinned: false,
+            archived: false,
             workspace_root: format!("/work/{}", title.to_lowercase().replace(' ', "-")),
         })
     };

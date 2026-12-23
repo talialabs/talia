@@ -1,0 +1,316 @@
+{
+ "hosts": [
+  {
+   "host": "github.com",
+   "public": true
+  },
+  {
+   "host": "example.com",
+   "public": true
+  },
+  {
+   "host": "Example.COM",
+   "public": true
+  },
+  {
+   "host": "docs.rs.",
+   "public": true
+  },
+  {
+   "host": "a..",
+   "public": false
+  },
+  {
+   "host": "localhost",
+   "public": false
+  },
+  {
+   "host": "x.localhost",
+   "public": false
+  },
+  {
+   "host": "printer.local",
+   "public": false
+  },
+  {
+   "host": "box",
+   "public": false
+  },
+  {
+   "host": "home.arpa",
+   "public": false
+  },
+  {
+   "host": "a.home.arpa",
+   "public": false
+  },
+  {
+   "host": "box.tail.ts.net",
+   "public": false
+  },
+  {
+   "host": "nas.lan",
+   "public": false
+  },
+  {
+   "host": "a.internal",
+   "public": false
+  },
+  {
+   "host": "a.intranet.example.org",
+   "public": false
+  },
+  {
+   "host": "corp.example.org",
+   "public": false
+  },
+  {
+   "host": "a.corp",
+   "public": false
+  },
+  {
+   "host": "a.onion",
+   "public": false
+  },
+  {
+   "host": "a.test",
+   "public": false
+  },
+  {
+   "host": "a.example",
+   "public": false
+  },
+  {
+   "host": "a.invalid",
+   "public": false
+  },
+  {
+   "host": "test",
+   "public": false
+  },
+  {
+   "host": "latest.io",
+   "public": true
+  },
+  {
+   "host": "myhome.io",
+   "public": true
+  },
+  {
+   "host": "8.8.8.8",
+   "public": true
+  },
+  {
+   "host": "10.1.2.3",
+   "public": false
+  },
+  {
+   "host": "127.0.0.1",
+   "public": false
+  },
+  {
+   "host": "0.0.0.0",
+   "public": false
+  },
+  {
+   "host": "100.64.0.1",
+   "public": false
+  },
+  {
+   "host": "100.128.0.1",
+   "public": true
+  },
+  {
+   "host": "172.16.0.1",
+   "public": false
+  },
+  {
+   "host": "172.32.0.1",
+   "public": true
+  },
+  {
+   "host": "192.168.1.1",
+   "public": false
+  },
+  {
+   "host": "169.254.1.1",
+   "public": false
+  },
+  {
+   "host": "198.18.0.1",
+   "public": false
+  },
+  {
+   "host": "198.20.0.1",
+   "public": true
+  },
+  {
+   "host": "224.0.0.1",
+   "public": false
+  },
+  {
+   "host": "192.0.0.9",
+   "public": false
+  },
+  {
+   "host": "192.0.2.1",
+   "public": false
+  },
+  {
+   "host": "192.88.99.1",
+   "public": false
+  },
+  {
+   "host": "198.51.100.1",
+   "public": false
+  },
+  {
+   "host": "203.0.113.1",
+   "public": false
+  },
+  {
+   "host": "[::1]",
+   "public": false
+  },
+  {
+   "host": "[::]",
+   "public": false
+  },
+  {
+   "host": "[fe80::1]",
+   "public": false
+  },
+  {
+   "host": "[fd00::1]",
+   "public": false
+  },
+  {
+   "host": "[2001:4860:4860::8888]",
+   "public": true
+  },
+  {
+   "host": "[2001:db8::1]",
+   "public": false
+  },
+  {
+   "host": "[2002::1]",
+   "public": false
+  },
+  {
+   "host": "[3fff::1]",
+   "public": false
+  },
+  {
+   "host": "[2001:1::1]",
+   "public": true
+  },
+  {
+   "host": "[2001:1::4]",
+   "public": false
+  },
+  {
+   "host": "[2001:2::1]",
+   "public": false
+  },
+  {
+   "host": "[2001:3::1]",
+   "public": true
+  },
+  {
+   "host": "[2001:20::1]",
+   "public": true
+  },
+  {
+   "host": "[64:ff9b::808:808]",
+   "public": true
+  },
+  {
+   "host": "[64:ff9b::a00:1]",
+   "public": false
+  },
+  {
+   "host": "[::ffff:8.8.8.8]",
+   "public": true
+  },
+  {
+   "host": "[::ffff:10.0.0.1]",
+   "public": false
+  },
+  {
+   "host": "[4000::1]",
+   "public": false
+  },
+  {
+   "host": "100.100.100.100",
+   "public": false
+  }
+ ],
+ "pages": [
+  {
+   "page": "https://github.com/a/b",
+   "asked": "https://t2.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&nfrp=2&url=http%3A%2F%2Fgithub.com&size=32"
+  },
+  {
+   "page": "http://docs.rs:8080/x?y#z",
+   "asked": "https://t2.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&nfrp=2&url=http%3A%2F%2Fdocs.rs&size=32"
+  },
+  {
+   "page": "https://user:secret@example.org/p",
+   "asked": "https://t2.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&nfrp=2&url=http%3A%2F%2Fexample.org&size=32"
+  },
+  {
+   "page": "ftp://example.org/",
+   "asked": null
+  },
+  {
+   "page": "mailto:a@example.org",
+   "asked": null
+  },
+  {
+   "page": "https://localhost:3000/",
+   "asked": null
+  },
+  {
+   "page": "https://nas.lan/",
+   "asked": null
+  },
+  {
+   "page": "https://bücher.de/x",
+   "asked": "https://t2.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&nfrp=2&url=http%3A%2F%2Fxn--bcher-kva.de&size=32"
+  },
+  {
+   "page": "nonsense",
+   "asked": null
+  },
+  {
+   "page": "https://[2001:4860:4860::8888]/",
+   "asked": "https://t2.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&nfrp=2&url=http%3A%2F%2F%5B2001%3A4860%3A4860%3A%3A8888%5D&size=32"
+  },
+  {
+   "page": "https://8.8.8.8/",
+   "asked": "https://t2.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&nfrp=2&url=http%3A%2F%2F8.8.8.8&size=32"
+  }
+ ],
+ "urls": [
+  {
+   "url": "/api/assets/t0k/v0123-favicon.png",
+   "missing": false,
+   "revision": "v0123-favicon.png"
+  },
+  {
+   "url": "/api/assets/t0k/project-favicon-missing",
+   "missing": true,
+   "revision": "project-favicon-missing"
+  },
+  {
+   "url": "/api/assets/t0k/project-favicon-missing?x=1",
+   "missing": true,
+   "revision": "project-favicon-missing"
+  },
+  {
+   "url": "/api/assets/t0k/logo.svg#a/b",
+   "missing": false,
+   "revision": "logo.svg"
+  }
+ ]
+}

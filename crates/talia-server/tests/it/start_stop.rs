@@ -81,7 +81,10 @@ async fn the_folder_belongs_to_one_server_and_survives_it() {
         "userdata/server-owner-machines",
     ] {
         assert!(folders.contains(&name), "upstream has no {name}");
-        assert!(home.base_dir().join(name).is_dir(), "no {name}");
+        // The machines that own a home are named on Linux only, as upstream has it.
+        if cfg!(target_os = "linux") || name != "userdata/server-owner-machines" {
+            assert!(home.base_dir().join(name).is_dir(), "no {name}");
+        }
     }
     let runtime = state.join("server-runtime.json");
     assert_eq!(mode(&runtime), recorded["runtimeState"]["mode"]);
