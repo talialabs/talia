@@ -14,7 +14,9 @@ use talia_native_client::usage::{self, Answer, Ask, Usage, Window};
 
 use super::pages::Page;
 use super::usage::Metric;
+use super::usage_rest::{Outcome, Place};
 use super::{App, Main};
+use talia_native_client::usage::prices::Target;
 
 /// What the page keeps about the machines.
 #[derive(Debug, Default)]
@@ -192,6 +194,12 @@ impl App {
 
     /// Asks the machines that are not shown for what the page shows. True when something was asked.
     pub(crate) fn usage_tick(&mut self, now: Millis) -> bool {
+        let priced = self.prices_tick(now);
+        self.follow_tick(now) || priced
+    }
+
+    /// Asks the other chosen machines for what the shown page reads.
+    fn follow_tick(&mut self, now: Millis) -> bool {
         let round = self.usage_round();
         let Some(main) = self.main() else {
             return false;
@@ -518,5 +526,174 @@ fn mismatch(label: &str, direction: &str) -> String {
         format!(
             "This client is older than the server on {label}; its usage is excluded from totals."
         )
+    }
+}
+
+impl App {
+    /// The machines "Apply to" offers, as they are now, kept in the shown screen's dialog. A screen
+    /// that waits for a save hears what came of it.
+    pub(super) fn prices_tick(&mut self, now: Millis) -> bool {
+        let settled = self.collect_price_writes(now);
+        let Some(main) = self.main() else {
+            return settled;
+        };
+        let Some(editor) = main.prices_editor() else {
+            return settled;
+        };
+        let machines = self.usage_machines();
+        let places: Vec<Place> = { machines.iter() }
+            .map(|one| Place {
+                id: one.id.clone(),
+                shown: one.shown,
+                target: one.main.map_or_else(
+                    || Target {
+                        label: one.label.clone(),
+                        unavailable: Some("Offline".to_owned()),
+                        ..Target::default()
+                    },
+                    Main::own_price_target,
+                ),
+            })
+            .collect();
+        if editor.places() == places {
+            return settled;
+        }
+        let first = editor.places().is_empty();
+        // The dialog begins with the page's choice.
+        let left_out = first.then(|| main.usage.many.left_out.clone());
+        if first {
+            let others: Vec<String> = { places.iter() }
+                .filter(|one| !one.shown)
+                .map(|one| one.id.clone())
+                .collect();
+            for id in others {
+                if let Some(main) = self.parked_screen(&id) {
+                    main.check_session();
+                }
+            }
+        }
+        if let Some(main) = self.main_mut() {
+            main.price_places(places, left_out);
+        }
+        true
+    }
+
+    /// The screen of a machine that is not shown.
+    fn parked_screen(&mut self, id: &str) -> Option<&mut Main> {
+        let mut parked = self.machines.parked_mut();
+        parked.find(|(one, _)| *one == id).map(|(_, main)| main)
+    }
+
+    /// "Apply to": all machines, or none.
+    pub fn apply_prices_to_all(&mut self, all: bool) {
+        let Some(main) = self.main_mut() else {
+            return;
+        };
+        let left_out = match main.prices_editor() {
+            Some(editor) if !all => editor.places().iter().map(|one| one.id.clone()).collect(),
+            _ => BTreeSet::new(),
+        };
+        main.leave_out_of_prices(left_out);
+    }
+
+    /// "Apply to": one machine in or out.
+    pub fn toggle_price_place(&mut self, id: &str) {
+        let Some(main) = self.main_mut() else {
+            return;
+        };
+        let Some(editor) = main.prices_editor() else {
+            return;
+        };
+        let mut left_out: BTreeSet<String> = { editor.places().iter() }
+            .filter(|one| !editor.chosen(&one.id))
+            .map(|one| one.id.clone())
+            .collect();
+        if !left_out.remove(id) {
+            left_out.insert(id.to_owned());
+        }
+        main.leave_out_of_prices(left_out);
+    }
+
+    /// "Save changes", or "Retry failed saves": each machine is written over its own connection and
+    /// answers for itself.
+    pub fn save_prices(&mut self) {
+        let origin = self.usage_round().0;
+        let Some(main) = self.main_mut() else {
+            return;
+        };
+        let Some((number, drafts, ids)) = main.begin_price_save(&origin) else {
+            return;
+        };
+        for id in ids {
+            let shown = id == origin;
+            let screen = if shown {
+                self.main_mut()
+            } else {
+                self.parked_screen(&id)
+            };
+            if let Some(screen) = screen {
+                screen.write_prices(&origin, number, &drafts);
+            }
+        }
+    }
+
+    /// Takes what the machines answered to the saves that wait, on every screen.
+    fn collect_price_writes(&mut self, now: Millis) -> bool {
+        let machines = self.usage_machines();
+        let ids: Vec<(String, bool)> = { machines.iter() }
+            .map(|one| (one.id.clone(), one.shown))
+            .collect();
+        drop(machines);
+        let mut changed = false;
+        for (origin, shown) in &ids {
+            let screen = if *shown {
+                self.main()
+            } else {
+                self.machines.parked(origin)
+            };
+            let Some(editor) = screen.and_then(|one| one.usage.prices.as_ref()) else {
+                continue;
+            };
+            let Some(attempt) = &editor.attempt else {
+                continue;
+            };
+            let number = attempt.number;
+            let mut news = Vec::new();
+            for one in &attempt.destinations {
+                if one.outcome != Outcome::Saving {
+                    continue;
+                }
+                let there = ids.iter().find(|(id, _)| *id == one.id);
+                let there = there.and_then(|(id, shown)| {
+                    if *shown {
+                        self.main()
+                    } else {
+                        self.machines.parked(id)
+                    }
+                });
+                let outcome = match there {
+                    None => Outcome::Failed("Not saved: Environment removed".to_owned()),
+                    Some(there) => { there.usage.price_writes.get(origin) }
+                        .filter(|write| write.0 == number)
+                        .map_or(Outcome::Unknown, |write| write.1.clone()),
+                };
+                if outcome != Outcome::Saving {
+                    news.push((one.id.clone(), outcome));
+                }
+            }
+            if news.is_empty() {
+                continue;
+            }
+            let screen = if *shown {
+                self.main_mut()
+            } else {
+                self.parked_screen(origin)
+            };
+            if let Some(screen) = screen {
+                screen.heard_price_writes(&news, now);
+                changed = true;
+            }
+        }
+        changed
     }
 }
