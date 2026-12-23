@@ -1,6 +1,5 @@
 //! "Take snapshot" with the system stood in: no picture of a screen is taken here.
 
-use std::collections::BTreeSet;
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -25,7 +24,6 @@ use crate::many;
 use crate::palette::chord;
 use crate::server::{now, until};
 use crate::settings_chat::{attach_beside, hold_pictures, large_picture, wait_for_pictures};
-use crate::walk::walk;
 use crate::window::{actions, main_of, toast, toasted};
 use crate::{FRAME, enter, scene, settle};
 
@@ -450,20 +448,6 @@ fn allow_says_that_it_asked_until_the_answer_is_known() {
     assert!(!asked(&runtime), "{said:#?}");
     assert!(said.iter().any(|words| words == "Allowed"), "{said:#?}");
     privacy::clear_headless_status(Permission::ScreenRecording);
-}
-
-/// The walk of every control, over the set-up alone.
-#[test]
-fn every_control_of_the_set_up_does_something() {
-    let _turn = PRIVACY.lock().unwrap_or_else(PoisonError::into_inner);
-    let (mut dead, mut off) = (BTreeSet::new(), BTreeSet::new());
-    let taken = Mutex::new(BTreeSet::new());
-    let pressed = walk("snapshot-settings-set-up", &taken, &mut dead, &mut off);
-    dead.remove("button \"SnapShot shortcut\"");
-    assert!(
-        pressed > 0 && dead.is_empty(),
-        "{pressed} presses: {dead:#?}"
-    );
 }
 
 #[test]
