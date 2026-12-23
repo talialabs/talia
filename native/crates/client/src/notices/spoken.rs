@@ -192,11 +192,7 @@ pub struct Seen {
 pub type Others = HashMap<String, Seen>;
 
 /// What is said of threads other than the open one. The first look at a thread says nothing.
-pub fn others(
-    previous: &Others,
-    threads: &[Thread],
-    open: Option<&str>,
-) -> (Others, Option<String>) {
+pub fn others(previous: &Others, threads: &[Thread], shown: &[&str]) -> (Others, Option<String>) {
     let mut memory = Others::new();
     let mut said = Vec::new();
     for thread in threads {
@@ -219,7 +215,8 @@ pub fn others(
         let Some(before) = before else {
             continue;
         };
-        if open == Some(thread.id.as_str()) || thread.snoozed {
+        // What is on the screen says it for itself.
+        if shown.contains(&thread.id.as_str()) || thread.snoozed {
             continue;
         }
         if let Some(asked) = thread.request
@@ -239,19 +236,33 @@ pub fn others(
     (memory, said)
 }
 
-/// The window's title: the open thread and its project, or the app's name.
+/// The window's title (`resolveWindowTitle`): the open thread and its project, or the app's name.
+/// `reader` is the title for a screen reader, which reads from the start: what the thread is
+/// doing, then the thread, then the project.
 #[must_use]
-pub fn window_title(app: &str, project: Option<&str>, thread: Option<&str>) -> String {
+pub fn window_title(
+    app: &str,
+    project: Option<&str>,
+    thread: Option<&str>,
+    reader: Option<Option<&str>>,
+) -> String {
     let thread = thread.map(str::trim).unwrap_or_default();
+    let status = reader.flatten();
+    let said = |words: String| match status {
+        Some(status) => format!("{status}: {words}"),
+        None => words,
+    };
     if thread.is_empty() {
-        return app.to_owned();
+        return said(app.to_owned());
     }
     let project = project.map(str::trim).unwrap_or_default();
-    if project.is_empty() {
+    said(if project.is_empty() {
         thread.to_owned()
+    } else if reader.is_some() {
+        format!("{thread} - {project}")
     } else {
         format!("{project} / {thread}")
-    }
+    })
 }
 
 #[cfg(test)]

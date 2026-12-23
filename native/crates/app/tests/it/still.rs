@@ -49,6 +49,11 @@ fn what(element: &ElementInfo) -> String {
     }
 }
 
+/// For a test that draws one screen after another, each its own.
+pub(crate) fn forget() {
+    PLACES.with_borrow_mut(HashMap::clear);
+}
+
 pub(crate) fn watch(runtime: &Runtime<App>) {
     let mut here: HashMap<String, Option<String>> = HashMap::new();
     for element in runtime.elements() {

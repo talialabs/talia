@@ -14,6 +14,8 @@ use talia_native_client::browser::{
     self, Act, Button, Control, Controller, Input, LocalServer, Mouse, Paint, Said, Seen,
     SelectMenu, Tab, Tabs, Watch, modifiers,
 };
+use talia_native_client::browser_record::Tap;
+use talia_native_client::browser_settings;
 use talia_native_client::client::Action;
 use talia_native_client::time::Millis;
 use talia_native_client::{News, Refusal};
@@ -97,7 +99,7 @@ impl Live {
 pub struct State {
     /// The events of all threads' tabs are followed.
     following: bool,
-    threads: HashMap<String, Tabs>,
+    pub(super) threads: HashMap<String, Tabs>,
     /// Whose list was asked for.
     asked: HashSet<String>,
     /// The tabs that have had their place in the panel, with the last request to be shown.
@@ -111,7 +113,8 @@ pub struct State {
     servers_stream: Option<u64>,
     watches: u64,
     /// What the page copied, for the clipboard.
-    copied: Option<String>,
+    pub(super) copied: Option<String>,
+    pub(super) records: super::browser_record::State,
 }
 
 /// The page in a pane.
@@ -135,6 +138,14 @@ pub struct Shown {
     pub(super) preview: Option<super::file_tools::Preview>,
 }
 
+/// The same, with every picture also going to the tab's recording.
+fn recorded(paint: Paint, tap: Tap) -> Paint {
+    Arc::new(move |jpeg: &[u8]| {
+        tap.seen(jpeg);
+        paint(jpeg)
+    })
+}
+
 /// Reads a picture of the page and hands it to the image that shows it.
 pub(super) fn painter(into: Pixels) -> Paint {
     Arc::new(move |jpeg: &[u8]| {
@@ -153,67 +164,6 @@ pub(super) fn painter(into: Pixels) -> Paint {
 fn whole(width: f32, height: f32) -> (u32, u32) {
     let side = |side: f32, most: f32| side.round().clamp(1.0, most) as u32;
     (side(width, MOST.0), side(height, MOST.1))
-}
-
-/// `encodeURIComponent`.
-fn component(text: &str) -> String {
-    let mut out = String::new();
-    for byte in text.bytes() {
-        if byte.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&byte) {
-            out.push(char::from(byte));
-        } else {
-            out.push_str(&format!("%{byte:02X}"));
-        }
-    }
-    out
-}
-
-/// What the address bar opens for what was typed (`resolveAddressBarInput`, with the web app's
-/// default search engine): the address, which the server completes, or a search. `None` for a
-/// scheme that no browser tab opens.
-#[must_use]
-pub fn address_for(typed: &str) -> Option<String> {
-    let typed = typed.trim();
-    let lower = typed.to_ascii_lowercase();
-    if lower.starts_with("http:") || lower.starts_with("https:") || lower.contains("://") {
-        let web = lower.starts_with("http:") || lower.starts_with("https:");
-        return web.then(|| typed.to_owned());
-    }
-    const OTHERS: [&str; 12] = [
-        "about:",
-        "blob:",
-        "chrome:",
-        "data:",
-        "file:",
-        "ftp:",
-        "javascript:",
-        "mailto:",
-        "sms:",
-        "ssh:",
-        "tel:",
-        "view-source:",
-    ];
-    if OTHERS.iter().any(|scheme| lower.starts_with(scheme)) {
-        return None;
-    }
-    let authority = typed.split(['/', '?', '#']).next().unwrap_or_default();
-    let (host, port) = match authority.rsplit_once(':') {
-        Some((host, port)) if port.parse::<u16>().is_ok() => (host, true),
-        _ => (authority, false),
-    };
-    let local = host == "localhost" || host.ends_with(".localhost") || host.starts_with('[');
-    let dotted = host.contains('.') && !host.starts_with('.');
-    let spaced = typed.contains(char::is_whitespace);
-    let address = if spaced {
-        local && typed.len() > authority.len()
-    } else {
-        local || port || dotted
-    };
-    Some(if address {
-        typed.to_owned()
-    } else {
-        format!("https://duckduckgo.com/?q={}", component(typed))
-    })
 }
 
 impl Main {
@@ -238,6 +188,13 @@ impl Main {
     pub(super) fn browser_url(&self, thread: &str, tab: &str) -> String {
         let tab = { self.browser.threads.get(thread) }.and_then(|tabs| tabs.get(tab));
         tab.map(|tab| tab.url.clone()).unwrap_or_default()
+    }
+
+    /// The id of the profile a tab is in.
+    pub(super) fn browser_profile_of(&self, thread: &str, tab: &str) -> Option<String> {
+        let shown = &self.browser.threads.get(thread)?.get(tab)?.shown;
+        let built_in = shown.profile.map(str::to_lowercase);
+        shown.made_profile.clone().or(built_in)
     }
 
     /// The tab has no address yet.
@@ -291,6 +248,7 @@ impl Main {
             main.watch_shown_tab();
         });
         self.close_loose_file_pages();
+        self.settle_recordings();
         self.every_pane(Self::show_address);
         self.every_pane(Self::sync_browser_extras);
     }
@@ -427,9 +385,25 @@ impl Main {
         self.new_browser_tab_in(thread, url, said);
     }
 
-    /// A page that was closed opens again, as a new tab.
-    pub(super) fn reopen_browser_tab(&mut self, thread: String, url: Option<String>) {
-        self.new_browser_tab_in(thread, url, |refusal| Notice::error(refused(refusal)));
+    /// [`Main::new_browser_tab`] in a chosen profile.
+    pub fn new_browser_tab_in_profile(&mut self, profile: &str) {
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        let said = |refusal: &Refusal| Notice::error(refused(refusal));
+        self.new_browser_tab_with(thread, None, Some(profile), said);
+    }
+
+    /// A page that was closed opens again, as a new tab in the profile it had: never with other
+    /// sign-ins. None is kept of tabs closed by an earlier version.
+    pub(super) fn reopen_browser_tab(
+        &mut self,
+        thread: String,
+        url: Option<String>,
+        profile: Option<&str>,
+    ) {
+        let said = |refusal: &Refusal| Notice::error(refused(refusal));
+        self.new_browser_tab_with(thread, url, profile, said);
     }
 
     /// [`Main::new_browser_tab`] for a thread that need not be the open one, saying `failed` where
@@ -440,9 +414,24 @@ impl Main {
         url: Option<String>,
         failed: fn(&Refusal) -> Notice,
     ) {
+        self.new_browser_tab_with(thread, url, None, failed);
+    }
+
+    /// The same, in a profile that need not be the default one.
+    fn new_browser_tab_with(
+        &mut self,
+        thread: String,
+        url: Option<String>,
+        profile: Option<&str>,
+        failed: fn(&Refusal) -> Notice,
+    ) {
         self.browser.opening += 1;
         let launcher = self.right.launcher.clone();
-        let call = browser::open(&thread, url.as_deref());
+        let mut call = browser::open(&thread, url.as_deref());
+        browser_settings::open_with(&mut call, self.device());
+        if let Some(profile) = profile {
+            call.payload["profileId"] = profile.into();
+        }
         self.call(call, move |main, answer| {
             main.browser.opening = main.browser.opening.saturating_sub(1);
             match answer {
@@ -506,9 +495,10 @@ impl Main {
             return;
         }
         if let Some(live) = self.page.live.take() {
-            self.act(Action::Unwatch {
-                number: live.number,
-            });
+            let number = live.number;
+            if !self.browser.records.keeps(&live.thread, &live.tab, number) {
+                self.act(Action::Unwatch { number });
+            }
         }
         let (Some((thread, tab)), Some(area)) = (wanted, self.page.area) else {
             return;
@@ -522,7 +512,10 @@ impl Main {
         let most = whole(area.width * area.scale, area.height * area.scale);
         let watch = Watch {
             path: browser::path(&thread, &tab, most),
-            paint: painter(picture.clone()),
+            paint: recorded(
+                painter(picture.clone()),
+                self.browser.records.tap(&thread, &tab),
+            ),
         };
         self.page.live = Some(Live {
             thread,
@@ -619,7 +612,8 @@ impl Main {
         if typed.trim().is_empty() {
             return;
         }
-        match address_for(&typed) {
+        let template = browser_settings::search_template(self.device());
+        match browser_settings::address_for(&typed, &template) {
             Some(url) => self.browse_to(url),
             None => {
                 self.notify(Notice::warning(INVALID));
