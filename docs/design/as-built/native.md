@@ -4028,10 +4028,13 @@ connection. A terminal that a pane
 draws is opened only once its server is connected, and one that was not reached is opened again;
 a command that waits for its shell is still refused at once and is not run later by itself.
 
-Not covered: after a later break, only the pages with their own reading again on reconnect do so
+Not covered: after a later break or a failed first attempt, only the pages with their own reading
+again on reconnect do so
 (the pages beside the sidebar with their panel, a pull request with its diff and guide, linked
 issues, relatives' titles). A page closed while its read was held still gets it sent, and the
-answer changes nothing.
+answer changes nothing. A "not reached" end of a stream is heard before the values of that stream
+that came in the same turn as the new connection, which are then dropped (that takes a connection,
+values and a break between two turns).
 
 
 After a start the list and the opened threads come from the copy on this computer, and every request
