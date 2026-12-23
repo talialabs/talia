@@ -23,7 +23,7 @@ fn colour(look: &Look, state: Option<&str>) -> rune::Color {
 }
 
 /// Whether an address the host sent is one for a browser; nothing else is handed to the system.
-fn web(url: &str) -> bool {
+pub(crate) fn web(url: &str) -> bool {
     url.starts_with("https://") || url.starts_with("http://")
 }
 

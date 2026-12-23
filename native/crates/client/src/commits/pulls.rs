@@ -161,6 +161,31 @@ pub struct Check {
 }
 
 impl Check {
+    /// What a list says of it (`pullRequestCheckStatusLabel`).
+    #[must_use]
+    pub fn status_words(&self) -> &'static str {
+        match self.status.as_str() {
+            "pending" => "Running",
+            "action-required" if self.waits_for_approval() => "Awaiting approval",
+            "action-required" => "Awaiting action",
+            "success" => "Passed",
+            "failure" => "Failed",
+            "cancelled" => "Cancelled",
+            "skipped" => "Skipped",
+            _ => "Neutral",
+        }
+    }
+
+    /// Whether it needs a person, runs, or is over: 0, 1 and 2 (`groupPullRequestChecks`).
+    #[must_use]
+    pub fn stage(&self) -> u8 {
+        match self.status.as_str() {
+            "failure" | "cancelled" | "action-required" => 0,
+            "pending" => 1,
+            _ => 2,
+        }
+    }
+
     /// A run of a workflow that waits to be let run.
     fn waits_for_approval(&self) -> bool {
         self.status == "action-required"

@@ -885,9 +885,12 @@ pub fn why(refusal: &Refusal) -> String {
 /// `just now`, `5m ago`, `3d ago`.
 #[must_use]
 pub fn ago(then: &str, now: Millis) -> String {
-    let Some(then) = millis(then) else {
-        return String::new();
-    };
+    millis(then).map_or_else(String::new, |then| ago_millis(then, now))
+}
+
+/// [`ago`], of a time that is a number already.
+#[must_use]
+pub fn ago_millis(then: Millis, now: Millis) -> String {
     match age(then, now).as_str() {
         "now" => "just now".to_owned(),
         age => format!("{age} ago"),

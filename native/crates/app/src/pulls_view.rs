@@ -4,8 +4,9 @@
 use rune::{Color, El, Icon, Key, KeyEvent, Side, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
 use talia_native_client::issues::ago;
-use talia_native_client::pull_list::{Entry, Group, Involvement, ListState, Sort};
+use talia_native_client::pull_list::{Entry, Group, Involvement, Label, ListState, Sort};
 use talia_native_client::pull_query::Filters;
+use talia_native_client::pull_stack::{self, Item};
 
 use crate::app::pages::Page;
 use crate::app::pulls::{Dropdown, PullViews, Sub, WAKE};
@@ -15,13 +16,14 @@ use crate::issues_view::{button, chevron, dot, entry, page_notice, scrolls, tool
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::pages_view::{self, Beside};
 use crate::pane_view;
+use crate::pulls_stack_view;
 use crate::saved_views_view;
 
 /// The key of the search field.
 pub const SEARCH: &str = "pull-search";
 const LIST: f32 = 1000.0;
 
-fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
+pub(crate) fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
     if let Some(main) = app.main_mut() {
         change(main);
     }
@@ -92,6 +94,14 @@ pub fn view(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         Some(Dropdown::Filters) => page = page.children(filters(look, main)),
         Some(Dropdown::Views) => {
             let menu = saved_views_view::menu::<PullViews>(look, main);
+            page = page.children(menu.into_iter().flatten());
+        }
+        Some(Dropdown::Stack) => {
+            let menu = pulls_stack_view::layers(look, main, app.now);
+            page = page.children(menu.into_iter().flatten());
+        }
+        Some(Dropdown::Checks) => {
+            let menu = pulls_stack_view::checks(look, main);
             page = page.children(menu.into_iter().flatten());
         }
         None => {}
@@ -201,6 +211,18 @@ fn list(look: &Look, key: &str, label: &str, rows: Vec<El>) -> El {
 
 /// A list under the button of this key, and what closes it on a press beside it.
 pub(crate) fn dropdown(look: &Look, main: &Main, key: &str, label: &str, rows: Vec<El>) -> [El; 2] {
+    floating(look, main, key, label, rows, (250.0, rune::Align::End))
+}
+
+/// [`dropdown`], of this width and at this end of the button.
+pub(crate) fn floating(
+    look: &Look,
+    main: &Main,
+    key: &str,
+    label: &str,
+    rows: Vec<El>,
+    (wide, align): (f32, rune::Align),
+) -> [El; 2] {
     let scrim = el()
         .key("pull-scrim")
         .a11y_hidden()
@@ -209,10 +231,10 @@ pub(crate) fn dropdown(look: &Look, main: &Main, key: &str, label: &str, rows: V
         .h_full()
         .anchored_backdrop(pane_view::way_back(main, key))
         .on_press(|app: &mut App| act(app, Main::close_pull_menu));
-    let list = list(look, "pull-menu", label, rows).anchored(
+    let list = list(look, "pull-menu", label, rows).w(wide).anchored(
         pane_view::way_back(main, key),
         Side::Bottom,
-        rune::Align::End,
+        align,
         4.0,
     );
     [scrim, list]
@@ -675,16 +697,29 @@ fn listed(look: &Look, main: &Main, now: i64) -> Vec<El> {
     }
     for group in &groups {
         rows.extend(head(look, group));
-        let chosen = main.pulls.chosen();
-        rows.extend(group.entries.iter().map(|one| {
-            let line =
-                line(look, one, now).children(crate::pull_review_view::quick(look, main, one));
-            if chosen.is_some_and(|chosen| chosen.is(one)) {
-                line.a11y_selected(true).fill(look.hover)
-            } else {
-                line
+        for item in pull_stack::folded(&group.entries) {
+            match item {
+                Item::Row(one) => rows.push(whole(look, main, one, now, None)),
+                Item::Stack { key, layers } => {
+                    let last = layers.len() - 1;
+                    rows.extend(pulls_stack_view::stack(
+                        look,
+                        main,
+                        &key,
+                        &layers,
+                        now,
+                        || {
+                            { layers.iter().enumerate() }
+                                .map(|(index, one)| {
+                                    let rail = pulls_stack_view::rail(look, one, index == last);
+                                    whole(look, main, one, now, Some(rail))
+                                })
+                                .collect()
+                        },
+                    ));
+                }
             }
-        }));
+        }
     }
     if state.has_more() {
         rows.push(
@@ -742,58 +777,38 @@ fn sign(look: &Look, one: &Entry) -> (&'static Icon, Color, &'static str) {
     }
 }
 
-/// What its checks and reviews say, at the row's end.
-fn status(look: &Look, one: &Entry) -> Vec<El> {
-    let mut parts = Vec::new();
-    let marked = |words: &'static str, sign: &'static Icon, color: Color| {
-        el().role("img")
-            .label(words)
-            .help(words)
-            .child(icon(sign, 13.0).color(color))
-    };
-    if one.state == "open" && one.mergeability == "conflicting" {
-        parts.push(marked("Has conflicts", &icons::CIRCLE_SLASH, look.failed));
+/// How much it changes, where that is known.
+pub(crate) fn sized(look: &Look, additions: u64, deletions: u64) -> Vec<El> {
+    if additions + deletions == 0 {
+        return Vec::new();
     }
-    match one.checks_state.as_deref() {
-        Some("passing") => parts.push(marked("Checks passed", &icons::CHECK, look.done)),
-        Some("failing") => parts.push(marked("Checks failed", &icons::CLOSE, look.failed)),
-        Some("pending") => parts.push(marked("Checks running", &icons::TIMER, look.waiting)),
-        _ => {}
-    }
-    match one.review_decision.as_deref() {
-        Some("approved") => {
-            parts.push(marked("Approved", &icons::CIRCLE_CHECK, look.done));
-        }
-        Some("changes-requested") => {
-            parts.push(marked("Changes requested", &icons::COMMENT, look.failed));
-        }
-        _ => {}
-    }
-    if one.additions + one.deletions > 0 {
-        parts.push(
-            row()
-                .gap(4.0)
-                .child(
-                    text(format!("+{}", one.additions))
-                        .font(TINY)
-                        .color(look.done),
-                )
-                .child(
-                    text(format!("−{}", one.deletions))
-                        .font(TINY)
-                        .color(look.failed),
-                ),
-        );
-    }
-    parts
+    let count = |words: String, color: Color| text(words).font(TINY).color(color);
+    vec![
+        row()
+            .gap(4.0)
+            .child(count(format!("+{additions}"), look.done))
+            .child(count(format!("−{deletions}"), look.failed)),
+    ]
 }
 
-fn line(look: &Look, one: &Entry, now: i64) -> El {
-    let (glyph, color, words) = sign(look, one);
+/// What the two lines of a row say.
+pub(crate) struct Lines<'a> {
+    /// Whose title, author and branch.
+    pub of: &'a Entry,
+    pub number: El,
+    /// At the end of the first line.
+    pub marks: Vec<El>,
+    pub labels: Vec<&'a Label>,
+    /// Where it stands, before the time.
+    pub state: Option<El>,
+    pub time: String,
+}
+
+pub(crate) fn lines(look: &Look, said: Lines<'_>) -> El {
+    let one = said.of;
     let author = one.author.as_ref().map_or("ghost", |author| &author.login);
     let small = |words: String| text(words).font(TINY).color(look.muted).truncate();
-    let pressed = one.clone();
-    let labels = { one.labels.iter() }.take(3).map(|label| {
+    let labels = { said.labels.into_iter() }.take(3).map(|label| {
         row()
             .gap(4.0)
             .items_center()
@@ -810,9 +825,9 @@ fn line(look: &Look, one: &Entry, now: i64) -> El {
                 .truncate()
                 .min_w(0.0),
         )
-        .child(small(format!("#{}", one.number)))
+        .child(said.number)
         .child(col().grow(1.0))
-        .children(status(look, one));
+        .children(said.marks);
     let second = row()
         .gap(8.0)
         .items_center()
@@ -821,7 +836,63 @@ fn line(look: &Look, one: &Entry, now: i64) -> El {
         .child(small(format!("{} → {}", one.head_branch, one.base_branch)).min_w(0.0))
         .children(labels)
         .child(col().grow(1.0))
-        .child(small(ago(&one.updated_at, now)));
+        .children(said.state)
+        .child(small(said.time));
+    col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(3.0)
+        .child(first)
+        .child(second)
+}
+
+/// A row with its quick actions, marked while its page is beside the list. `rail`: it is a layer
+/// of an unfolded stack.
+fn whole(look: &Look, main: &Main, one: &Entry, now: i64, rail: Option<El>) -> El {
+    let quick = crate::pull_review_view::quick(look, main, one);
+    let line = line(look, main, one, now, rail).children(quick);
+    if main.pulls.chosen().is_some_and(|chosen| chosen.is(one)) {
+        line.a11y_selected(true).fill(look.hover)
+    } else {
+        line
+    }
+}
+
+fn line(look: &Look, main: &Main, one: &Entry, now: i64, rail: Option<El>) -> El {
+    let (glyph, color, words) = sign(look, one);
+    let pressed = one.clone();
+    let mut marks = Vec::new();
+    if rail.is_none() {
+        marks.extend(pulls_stack_view::chip(look, main, one));
+    }
+    marks.extend(sized(look, one.additions, one.deletions));
+    let shown = lines(
+        look,
+        Lines {
+            of: one,
+            number: text(format!("#{}", one.number))
+                .font(TINY)
+                .color(look.muted)
+                .truncate(),
+            marks,
+            labels: one.labels.iter().collect(),
+            state: pulls_stack_view::standing(look, main, one, "", ""),
+            time: ago(&one.updated_at, now),
+        },
+    );
+    let conflicts = one.state == "open" && !one.is_draft && one.mergeability == "conflicting";
+    // In a stack the node of the rail stands there, and the line goes on past the row's edges.
+    let sign = if rail.is_some() {
+        el().w(16.0)
+    } else {
+        el().pt(2.0)
+            .child(icon(glyph, 16.0).color(color))
+            .children(conflicts.then(|| {
+                icon(&icons::WARNING, 11.0)
+                    .color(look.failed)
+                    .absolute(8.0, 9.0)
+            }))
+    };
     row()
         .key(format!("pull:{}", one.key()))
         .role("link")
@@ -836,13 +907,7 @@ fn line(look: &Look, one: &Entry, now: i64) -> El {
         .radius(8.0)
         .hover_fill(look.hover)
         .on_press(move |app: &mut App| act(app, |main| main.select_pull(&pressed)))
-        .child(el().pt(2.0).child(icon(glyph, 16.0).color(color)))
-        .child(
-            col()
-                .grow(1.0)
-                .min_w(0.0)
-                .gap(3.0)
-                .child(first)
-                .child(second),
-        )
+        .children(rail)
+        .child(sign)
+        .child(shown)
 }

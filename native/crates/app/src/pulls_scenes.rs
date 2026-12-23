@@ -22,6 +22,8 @@ struct Row {
     checks: Option<&'static str>,
     label: Option<(&'static str, &'static str)>,
     size: (u64, u64),
+    /// Its place in the stack of two, the bottom one first.
+    layer: Option<u32>,
 }
 
 const PLAIN: Row = Row {
@@ -36,6 +38,7 @@ const PLAIN: Row = Row {
     checks: None,
     label: None,
     size: (0, 0),
+    layer: None,
 };
 
 const ROWS: [Row; 5] = [
@@ -60,6 +63,7 @@ const ROWS: [Row; 5] = [
         checks: Some("passing"),
         label: Some(("harbour", "1d76db")),
         size: (118, 30),
+        layer: Some(1),
         ..PLAIN
     },
     Row {
@@ -110,7 +114,9 @@ fn entry(row: &Row) -> Value {
         "createdAt": "2026-12-01T08:00:00.000Z",
         "updatedAt": format!("2026-12-{:02}T09:30:00.000Z", row.day),
         "viewerReviewRequested": row.asks_me, "labels": labels,
-        "reviewDecision": row.review, "checksState": row.checks
+        "reviewDecision": row.review, "checksState": row.checks,
+        "stack": row.layer.map(|position| json!({"number": 7, "position": position,
+            "size": 3, "base": "main"}))
     })
 }
 
@@ -131,8 +137,41 @@ pub fn listing(involvement: &str) -> Value {
     })
 }
 
+/// The list with two layers of one stack in it.
+#[must_use]
+pub fn stacked(involvement: &str) -> Value {
+    let mut listing = listing(involvement);
+    for row in listing["entries"].as_array_mut().into_iter().flatten() {
+        let position = match row["number"].as_u64() {
+            Some(35) => 1,
+            Some(37) => 2,
+            _ => continue,
+        };
+        row["stack"] = json!({"number": 9, "position": position, "size": 3, "base": "main"});
+    }
+    listing
+}
+
+/// The stack of #42 as its host answers it.
+#[must_use]
+pub fn layers() -> Value {
+    let layer = |number: u64, title: &str, state: &str, draft: bool| {
+        json!({"number": number, "title": title, "state": state, "isDraft": draft,
+            "headBranch": format!("work/{number}")})
+    };
+    json!({"id": "7", "number": 7, "url": "https://github.com/Harbour/Lighthouse/stacks/7",
+        "base": "main", "layers": [
+            layer(42, ROWS[1].title, "open", false),
+            layer(43, "Two tones, one for each side", "open", false),
+            layer(45, "Stop the horn when it clears", "open", true)]})
+}
+
 /// Answers every list that was asked for and not yet heard of.
 pub fn answer(main: &mut Main) {
+    answer_with(main, listing);
+}
+
+fn answer_with(main: &mut Main, listing: fn(&str) -> Value) {
     // A list's answer can ask for further lists.
     let mut heard = Vec::new();
     loop {
@@ -166,6 +205,31 @@ pub fn page(app: &mut App, dark: bool) {
         main.open_page(Page::Pulls);
         answer(main);
     }
+}
+
+/// The page with a stack folded into one row, or with its layers under it.
+pub fn stack(app: &mut App, unfolded: bool) {
+    scenes::tools(app, false);
+    let Some(main) = app.main_mut() else { return };
+    main.open_page(Page::Pulls);
+    answer_with(main, stacked);
+    if unfolded {
+        main.toggle_pull_stack("github.com:Harbour/Lighthouse#stack9");
+    }
+}
+
+/// The page with the layers of a row's stack open.
+pub fn stack_layers(app: &mut App) {
+    page(app, false);
+    let Some(main) = app.main_mut() else { return };
+    let groups = main.pulls.groups();
+    let mut entries = groups.iter().flat_map(|group| &group.entries);
+    let Some(one) = entries.find(|one| one.stack.is_some()).cloned() else {
+        return;
+    };
+    let anchor = format!("pull-stack:{}", one.key());
+    main.toggle_pull_row_menu(Dropdown::Stack, &anchor, &one);
+    crate::issues_scenes::answer(main, "pullRequests.stack", Ok(layers()));
 }
 
 /// The first of them as its page is answered.

@@ -438,6 +438,9 @@ const FIRST: &[(&str, Scene)] = &[
     ("pulls-dark", |app| pulls_scenes::page(app, true)),
     ("pulls-chosen", |app| pulls_scenes::chosen(app, false)),
     ("pulls-chosen-dark", |app| pulls_scenes::chosen(app, true)),
+    ("pulls-stack", |app| pulls_scenes::stack(app, false)),
+    ("pulls-stack-open", |app| pulls_scenes::stack(app, true)),
+    ("pulls-stack-layers", pulls_scenes::stack_layers),
     ("pulls-filter-labels", |app| {
         pulls_scenes::filter_labels(app, false)
     }),

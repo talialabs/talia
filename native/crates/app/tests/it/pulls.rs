@@ -7,7 +7,8 @@ use serde_json::{Value, json};
 use talia_native::app::pages::Page;
 use talia_native::app::{App, Screen};
 use talia_native::{SIZE, host_with, issues_scenes, pulls_scenes, scenes};
-use talia_native_client::{Action, Store};
+use talia_native_client::workflows::Pull;
+use talia_native_client::{Action, Refusal, Store};
 use talia_native_testing::{Home, Server};
 
 use crate::issues::{GitHub, scripted_gh};
@@ -194,6 +195,121 @@ fn the_next_page_is_asked_from_where_the_last_ended_and_put_after_it() {
     );
     assert!(runtime.find(&row(12)).is_some());
     assert!(runtime.find("pull-more").is_none());
+}
+
+/// Whether nothing of this name is shown.
+fn gone(runtime: &Runtime<App>, words: &str) -> bool {
+    !says(runtime, words)
+}
+
+#[test]
+fn a_row_says_where_its_pull_request_stands() {
+    let mut runtime = scene("pulls");
+    for words in [
+        "Your review",
+        "Ready to merge, Checks: All checks have passed",
+        "Checks failing, Checks: Some checks were not successful",
+        "Conflicts with main",
+    ] {
+        assert!(says(&runtime, words), "{words}");
+    }
+    // The first that is so is said, and no other.
+    assert!(gone(&runtime, "Changes requested") && gone(&runtime, "Checks running"));
+    // One that is alone here keeps the mark of its stack.
+    assert!(says(&runtime, "Stack 7, layer 1 of 3"));
+
+    let checks = "pull-checks-of:github.com:Harbour/Lighthouse#40";
+    press(&mut runtime, checks);
+    assert!(says(&runtime, "Loading checks…"));
+    // The row itself was not pressed.
+    assert!(runtime.find("pull-page").is_none());
+    let sent = asked(&runtime, "pullRequests.detail");
+    let sent = sent.last().expect("the checks were asked for");
+    assert_eq!(
+        (&sent["number"], &sent["allowStale"]),
+        (&json!(40), &json!(false))
+    );
+    let check = |name: &str, status: &str| {
+        json!({"name": name, "status": status, "description": null,
+            "url": "https://ci.example/1"})
+    };
+    let checked = json!({"checks": [check("build", "success"), check("tides", "failure")]});
+    heard(&mut runtime, "pullRequests.detail", checked);
+    assert!(says(&runtime, "tides, Failed") && gone(&runtime, "build, Passed"));
+    press(&mut runtime, "pull-checks-all");
+    assert!(height_of(&runtime, "pull-check:0") < height_of(&runtime, "pull-check:1"));
+    assert!(says(&runtime, "build, Passed") && says(&runtime, "Details of tides"));
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(runtime.find("pull-menu").is_none());
+}
+
+#[test]
+fn the_mark_of_a_stack_opens_its_layers_and_a_layer_its_page() {
+    let mut runtime = scene("pulls");
+    let mark = "pull-stack:github.com:Harbour/Lighthouse#42";
+    press(&mut runtime, mark);
+    assert!(says(&runtime, "Loading stack…"));
+    heard(&mut runtime, "pullRequests.stack", pulls_scenes::layers());
+    // The top one is first.
+    let (top, bottom) = ("pull-layer:45", "pull-layer:42");
+    assert!(height_of(&runtime, top) < height_of(&runtime, bottom));
+    assert!(says(&runtime, "Stop the horn when it clears, Draft"));
+
+    // Asked again, the last answer stays, and a refusal is said beside it.
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    press(&mut runtime, mark);
+    assert!(says(&runtime, "Refreshing…") && runtime.find(top).is_some());
+    let main = runtime.state.main_mut().expect("the main screen");
+    let refused = Refusal {
+        tag: String::new(),
+        text: "no answer".to_owned(),
+    };
+    issues_scenes::answer(main, "pullRequests.stack", Err(refused));
+    settle(&mut runtime);
+    assert!(says(&runtime, "May be stale"));
+    press(&mut runtime, "pull-stack-retry");
+    heard(&mut runtime, "pullRequests.stack", pulls_scenes::layers());
+    assert!(gone(&runtime, "May be stale"));
+
+    press(&mut runtime, "pull-layer:43");
+    assert!(runtime.find("pull-menu").is_none());
+    let chosen = main_of(&runtime).pulls.chosen().map(|one| one.number);
+    assert_eq!(chosen, Some(43));
+}
+
+#[test]
+fn the_layers_of_a_stack_are_one_row_until_it_is_unfolded() {
+    const STACK: &str = "github.com:Harbour/Lighthouse#stack9";
+    let mut runtime = scene("pulls-stack");
+    assert!(runtime.find(&row(35)).is_none() && runtime.find(&row(37)).is_none());
+    assert!(says(&runtime, "Stack of 2 pull requests from #35"));
+    // It speaks for the layer that holds it up.
+    assert!(says(&runtime, "#37: Conflicts with main"));
+
+    let fold = format!("pull-fold:{STACK}");
+    press(&mut runtime, &fold);
+    // The bottom one is first, and neither says again what the rows round it say.
+    assert!(height_of(&runtime, &row(35)) < height_of(&runtime, &row(37)));
+    assert!(gone(&runtime, "Stack 9, layer"));
+    press(&mut runtime, &row(35));
+    let chosen = main_of(&runtime).pulls.chosen().map(|one| one.number);
+    assert_eq!(chosen, Some(35));
+    press(&mut runtime, &fold);
+    assert!(runtime.find(&row(35)).is_none());
+
+    // One opened from elsewhere shows where it is.
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.close_chosen_pull();
+    main.show_pull_page(Pull {
+        project: "p1".to_owned(),
+        host: Some("github.com".to_owned()),
+        repository: "Harbour/Lighthouse".to_owned(),
+        number: 37,
+    });
+    settle(&mut runtime);
+    assert!(runtime.find(&row(37)).is_some());
 }
 
 static PASSED: AtomicI64 = AtomicI64::new(0);

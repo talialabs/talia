@@ -210,6 +210,7 @@ mod pull_talk_view;
 pub mod pull_timeline_scenes;
 mod pull_timeline_view;
 pub mod pulls_scenes;
+mod pulls_stack_view;
 pub mod pulls_view;
 mod pullwork_scenes;
 mod pullwork_view;

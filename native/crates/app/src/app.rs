@@ -110,6 +110,7 @@ pub mod pull_lines;
 pub mod pull_media;
 pub mod pull_review;
 pub(crate) mod pull_sharing;
+pub mod pull_stacks;
 pub mod pull_talk;
 pub mod pull_timeline;
 pub mod pulls;
