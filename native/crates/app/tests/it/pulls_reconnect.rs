@@ -174,6 +174,11 @@ fn a_failure_that_the_host_said_is_not_asked_again() {
     let mut runtime = scene("pulls-chosen");
     let main = runtime.state.main_mut().expect("main");
     main.open_page(Page::Pulls);
+    answer_page(&mut runtime);
+    let main = runtime.state.main_mut().expect("main");
+    main.refresh_pull();
+    heard(&mut runtime, INVALIDATE, Value::Null);
+    let main = runtime.state.main_mut().expect("main");
     let refusal = Refusal {
         tag: "PullRequestError".to_owned(),
         text: "The host said no.".to_owned(),
