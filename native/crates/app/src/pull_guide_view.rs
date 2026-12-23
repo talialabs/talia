@@ -8,7 +8,7 @@ use talia_native_client::pull_guide::{self, Answer, Guide, Stop};
 
 use crate::app::pull_guide::Page;
 use crate::app::{App, Main};
-use crate::git_actions::pull::{card, heading, pulled, quiet};
+use crate::git_actions::pull::{card, heading, quiet};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 
@@ -353,7 +353,8 @@ fn one_stop(
             at + 1 >= count,
             move |main| main.choose_pull_stop(next),
         ));
-    let words = |key: String, words: &str| pulled(look, key, words, &detail.provider);
+    let words =
+        |key: String, words: &str| crate::pull_media_view::pulled(look, main, detail, key, words);
     let mut view = col()
         .gap(10.0)
         .child(top)
