@@ -140,6 +140,8 @@ pub enum Kind {
     Agent(Box<Agent>),
     Approval(Approval),
     Question(Asked),
+    /// The agent asked to move the thread to another machine.
+    HandoffRequest(Box<crate::handoff::Asked>),
     Todo(Vec<(String, Status)>),
     /// The user stopped the turn.
     Stopped(String),
@@ -443,6 +445,9 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
                 waiting: Waiting::default(),
             }))
         }
+        "handoff_request" => Some(Kind::HandoffRequest(Box::new(crate::handoff::Asked::of(
+            item,
+        )))),
         "checkpoint" | "run_interrupt_request" | "handoff" | "thread_created" => None,
         // A card it has no screen for yet, or a kind that is newer than it.
         _ => Some(Kind::Unshown),

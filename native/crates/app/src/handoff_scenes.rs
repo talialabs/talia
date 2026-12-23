@@ -4,7 +4,8 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use talia_native_client::client::Event;
-use talia_native_client::handoff::Handoff;
+use talia_native_client::handoff::{Asked, Handoff};
+use talia_native_client::thread::{Kind, RunStatus, Status};
 
 use crate::app::settings::Page;
 use crate::app::{App, Main, Server};
@@ -60,6 +61,46 @@ pub(crate) fn question(app: &mut App, dark: bool) {
         "vcs.refreshStatus",
         json!({"isRepo": true, "refName": "horn/clock", "hasWorkingTreeChanges": true,
             "workingTree": {"files": [{"path": "a"}, {"path": "b"}]}}),
+    );
+}
+
+/// The agent asked to move its thread, and suggests Tower.
+pub(crate) fn asked(app: &mut App, dark: bool) {
+    let asked = Asked {
+        thread: "t1".into(),
+        status: "pending".into(),
+        environment_id: Some("env-tower".into()),
+        ..Asked::default()
+    };
+    let items = vec![
+        scenes::user("ask", "r0", "Go on with this on the big machine."),
+        scenes::item(
+            "move",
+            "r0",
+            Status::Running,
+            Kind::HandoffRequest(Box::new(asked)),
+        ),
+    ];
+    let thread = scenes::thread_of(items, &[("r0", RunStatus::Running)]);
+    scenes::show(app, dark, thread);
+    let Some(main) = app.main_mut() else { return };
+    let mut config = settings_scenes::config(20);
+    config["environment"] = json!({"capabilities": {"peerLinks": true}});
+    main.set_config(&config);
+    main.move_card_shown("move", "t1");
+    answer(
+        main,
+        "threadHandoff.options",
+        json!({"options": [
+            {"environmentId": "env-tower", "label": "Tower", "projectId": null,
+             "reason": "Choose the destination project for this thread.",
+             "projectSelectionRequired": true, "projectChoices": [
+                {"id": "p1", "title": "Lighthouse", "workspaceRoot": "/srv/lighthouse"},
+                {"id": "p2", "title": "Lighthouse notes", "workspaceRoot": "/srv/notes"},
+             ]},
+            {"environmentId": "env-buoy", "label": "Buoy", "projectId": null,
+             "reason": "Not answering right now."},
+        ]}),
     );
 }
 

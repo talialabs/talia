@@ -151,7 +151,16 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
                     || entry.counts_seconds())
                 .then_some(app.now / 1_000);
                 let drawn = (main.pictures_arrived(), main.code_blocks.version());
-                let deps = (entry.version, dark, now, tight, drawn);
+                // An agent's ask to move changes with what is done at its card.
+                let asked = match &entry.row {
+                    Row::Item(item) => match &item.kind {
+                        Kind::HandoffRequest(asked) => Some((item, asked)),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                let moving = asked.map(|_| main.move_cards_revision());
+                let deps = (entry.version, dark, now, tight, (drawn, moving));
                 let card = (first_sent == Some(index))
                     .then(|| main.setup_card())
                     .flatten();
@@ -164,7 +173,12 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
                     found,
                 );
                 memo(entry.row.key(), deps, || {
-                    let row = rows::view(&entry.row, &shown);
+                    let row = match asked {
+                        Some((item, asked)) => {
+                            crate::handoff_card_view::view(shown.look, main, item, asked)
+                        }
+                        None => rows::view(&entry.row, &shown),
+                    };
                     let row = if found {
                         find_view::mark(shown.look, row)
                     } else {

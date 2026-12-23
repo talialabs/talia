@@ -11,7 +11,7 @@ use crate::app::{App, Main};
 use crate::composer;
 use crate::look::{Look, SMALL_MEDIUM, TINY, TITLE};
 
-type Press = Box<dyn Fn(&mut Main)>;
+pub(crate) type Press = Box<dyn Fn(&mut Main)>;
 type Pressed = Box<dyn Fn(&mut App, &mut Tx)>;
 
 fn act(app: &mut App, act: impl FnOnce(&mut Main)) {
@@ -35,7 +35,7 @@ pub(crate) fn said(words: impl Into<String>, color: Color) -> El {
 }
 
 /// One of the things to choose from. Where it cannot be chosen it says why.
-fn choice(
+pub(crate) fn choice(
     look: &Look,
     key: String,
     name: &str,
@@ -308,6 +308,9 @@ pub fn banner(app: &App, look: &Look, main: &Main) -> Option<El> {
                 .child(text(words).font(SMALL_MEDIUM).color(look.title).wrap()),
         );
     }
+    if let Some(banner) = adopt_banner(look, main) {
+        return Some(banner);
+    }
     let handoff = main.open_handoff()?;
     let thread = main.thread_id()?.to_owned();
     let machine = handoff.label.clone();
@@ -396,6 +399,44 @@ pub fn banner(app: &App, look: &Look, main: &Main) -> Option<El> {
             .items_center()
             .child(written)
             .children(buttons),
+    )
+}
+
+/// A thread that came over a limited link, with the way to take it over.
+fn adopt_banner(look: &Look, main: &Main) -> Option<El> {
+    let origin = main.adoptable()?;
+    let thread = main.thread_id()?.to_owned();
+    let title = "This thread was moved here over a limited link";
+    let about = format!(
+        "Its agent can change only what {origin} started here and cannot use this machine's \
+         links, until you make it a normal thread."
+    );
+    let button = Button::new("Make it a normal thread")
+        .variant(ButtonVariant::Ghost)
+        .disabled(main.adopting(&thread))
+        .on_press({
+            let thread = thread.clone();
+            move |app: &mut App| act(app, |main| main.adopt(&thread))
+        })
+        .build(&look.kit)
+        .key(format!("handoff-adopt:{thread}"));
+    let written = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(2.0)
+        .child(text(title).font(SMALL_MEDIUM).color(look.title).wrap())
+        .child(said(about, look.muted));
+    Some(
+        row()
+            .key("handoff-banner")
+            .role("group")
+            .label(title)
+            .px(14.0)
+            .py(8.0)
+            .gap(10.0)
+            .items_center()
+            .child(written)
+            .child(button),
     )
 }
 

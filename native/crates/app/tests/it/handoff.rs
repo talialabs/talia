@@ -298,6 +298,48 @@ fn a_session_that_may_not_move_threads_is_not_offered_it() {
 }
 
 #[test]
+fn an_agents_ask_is_answered_once_with_what_the_card_names() {
+    let mut runtime = scene("handoff-asked");
+    let go = "move-ask-go:move:env-tower:p2";
+    assert!(
+        runtime.find(go).is_none(),
+        "Move before a project is chosen"
+    );
+    press(&mut runtime, "move-ask-project:p2");
+    press(&mut runtime, go);
+    let sent = calls(&runtime, "threadHandoff.start");
+    let [(number, payload, again)] = sent.as_slice() else {
+        panic!("{sent:?}");
+    };
+    assert_eq!(
+        *payload,
+        json!({"threadId": "t1", "environmentId": "env-tower", "projectId": "p2",
+               "turnItemId": "move"})
+    );
+    assert!(!again, "a move must not be sent again by itself");
+    let number = *number;
+    // Busy: nothing more goes out.
+    runtime.click("move-ask-decline:move");
+    settle(&mut runtime);
+    assert!(calls(&runtime, "threadHandoff.cancel").is_empty());
+    answer(&mut runtime, number, refused("", "Tower has no room."));
+    assert!(says(&runtime, "Tower has no room."));
+    press(&mut runtime, "move-ask-decline:move");
+    let sent = calls(&runtime, "threadHandoff.cancel");
+    let [(number, payload, _)] = sent.as_slice() else {
+        panic!("{sent:?}");
+    };
+    assert_eq!(*payload, json!({"threadId": "t1", "turnItemId": "move"}));
+    let number = *number;
+    answer(
+        &mut runtime,
+        number,
+        refused(NOT_REACHED, "The connection broke."),
+    );
+    assert!(says(&runtime, "Look at the thread once connected"));
+}
+
+#[test]
 fn the_menu_of_a_row_opens_the_question() {
     let mut runtime = scene("handoff");
     press(&mut runtime, "handoff-cancel");

@@ -248,6 +248,8 @@ fn item_row(item: &Item, shown: &Shown) -> El {
         Kind::Stopped(text) => notice(look, &icons::STOPPED, "Run interrupted", text, look.muted),
         Kind::Error(text) => failure(look, text),
         Kind::Notice(text) => notice(look, &icons::NOTICE, "", text, look.muted),
+        // Drawn with what is done at it (`handoff_card_view`).
+        Kind::HandoffRequest(_) => el(),
         Kind::Unshown => unshown(look, item.status == Status::Running),
         Kind::Wake(wake) => {
             let line = Line {
