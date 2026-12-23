@@ -449,7 +449,9 @@ impl Main {
             _ => 0.0,
         };
         let mut changed = false;
-        if now >= reading.metered + EVERY {
+        // Nothing measured and nothing to fall from: the meter rests, as for a system voice.
+        let measured = timed.is_some_and(|timed| !timed.levels.is_empty());
+        if (measured || reading.level > 0.0) && now >= reading.metered + EVERY {
             reading.metered = now;
             #[expect(clippy::cast_precision_loss, reason = "a few milliseconds")]
             let level = smooth(reading.level, loud, EVERY as f32);

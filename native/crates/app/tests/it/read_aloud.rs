@@ -305,7 +305,7 @@ fn the_word_being_said_is_marked_and_the_meter_moves() {
         ("It works now. See", "works")
     );
     assert!(main.reading_levels().last().is_some_and(|loud| *loud > 0.0));
-    assert!(label(&runtime, "read-wave").is_some());
+    assert!(runtime.find("read-wave").is_some());
     click(&mut runtime, "read-stop");
     assert_eq!(main_of(&runtime).said_in("answer"), None);
 }
