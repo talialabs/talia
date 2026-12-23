@@ -82,14 +82,160 @@ fn a_process_is_found_by_its_folder_and_its_mark() {
     let Folder::In(cwd) = &found[&sleeper.pid()] else {
         panic!("{found:?}");
     };
-    assert!(is_within(cwd, &folder), "{cwd:?}");
-    assert!(!is_within(cwd, &folder.join("other")));
+    assert_eq!(is_within(cwd, &folder), Some(true), "{cwd:?}");
+    assert_eq!(is_within(cwd, &folder.join("other")), Some(false));
     assert!(carrying(&format!("TALIA_MAC_TEST={mark}")).contains(&sleeper.pid()));
     // Not by a part of the entry.
     assert!(!carrying(&format!("TALIA_MAC_TEST={mark}0")).contains(&sleeper.pid()));
     assert!(!carrying(&format!("MAC_TEST={mark}")).contains(&sleeper.pid()));
-    assert!(!command_line(sleeper.pid()).is_empty());
     let pid = sleeper.pid();
     drop(sleeper);
     assert_eq!(folders(&[pid])[&pid], Folder::Gone);
+}
+
+/// A list that `ps` did not finish is no list.
+#[test]
+fn half_a_list_is_none() {
+    let start = "Wed Dec 23 08:05:09 2026";
+    let whole = format!("1 0 0 1 Ss {start} launchd\n7 1 501 7 S {start} talia\n");
+    assert_eq!(table(&whole, 7).map(|all| all.len()), Some(2));
+    assert_eq!(table(&whole, 8), None, "without the one that asks");
+    assert_eq!(table(&format!("{whole}9 1 50"), 7), None, "a line cut off");
+    assert_eq!(table("", 7), None);
+}
+
+#[test]
+fn a_program_that_is_missing_fails_or_hangs_says_nothing() {
+    let limit = Duration::from_secs(30);
+    assert_eq!(said(&mut Command::new("/nowhere/ps"), limit), None);
+    let failed = said(Command::new("/bin/sh").args(["-c", "exit 1"]), limit);
+    assert_eq!(failed, Some((false, String::new())));
+    let mut hangs = Command::new("/bin/sh");
+    hangs.args(["-c", "exec sleep 600"]);
+    assert_eq!(said(&mut hangs, Duration::from_millis(20)), None);
+}
+
+#[test]
+fn only_a_path_from_the_root_is_a_folder() {
+    let at = |cwd: Option<&str>, gone| folder_of(cwd.map(Path::new), || gone);
+    assert_eq!(at(Some("/a"), false), Folder::In("/a".into()));
+    for none in [None, Some(""), Some("a")] {
+        assert_eq!(at(none, false), Folder::Unknown, "{none:?}");
+        assert_eq!(at(none, true), Folder::Gone, "{none:?}");
+    }
+}
+
+/// Another name for the folder counts; one that cannot be looked at does not
+/// say no.
+#[test]
+fn a_folder_that_cannot_be_looked_at_cannot_be_told() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let real = folder.path().join("real");
+    std::fs::create_dir_all(real.join("inside")).expect("made");
+    std::os::unix::fs::symlink(&real, folder.path().join("link")).expect("linked");
+    let link = folder.path().join("link/inside");
+    assert_eq!(is_within(&link, &real), Some(true));
+    assert_eq!(is_within(&real, &folder.path().join("gone")), Some(false));
+    // Too long a name cannot be looked up at all.
+    let long = folder.path().join("a".repeat(300));
+    assert_eq!(is_within(&real, &long), None);
+    assert_eq!(is_within(&long, &real), None);
+}
+
+/// Upstream's rows (`ClaudeAgentSdkQueryRunner.test.ts`, "spares LaunchServices
+/// .app bundles but still stops other marked macOS jobs").
+#[test]
+fn an_app_that_was_opened_is_spared() {
+    let row = |pid, parent| Process {
+        pid,
+        parent,
+        user: 501,
+        group: pid,
+        zombie: false,
+        started: None,
+        name: String::new(),
+    };
+    let all = [
+        row(4728, 1),
+        row(4729, 4728),
+        row(5100, 1),
+        row(6001, 6000),
+        row(7000, 1),
+    ];
+    let marked = [4728, 4729, 5100, 6001];
+    let app = "/Applications/My App.app/Contents/MacOS/My App";
+    let known = |_: &BTreeSet<i32>| {
+        HashMap::from([
+            (4728, app.to_owned()),
+            (5100, "/usr/local/bin/node".to_owned()),
+        ])
+    };
+    assert_eq!(to_end(&marked, &all, 2, known), [5100, 6001]);
+    // A program that is not known spares what launchd holds, never a job under
+    // a parent that lives.
+    assert_eq!(to_end(&marked, &all, 2, |_| HashMap::new()), [6001]);
+}
+
+/// The server can itself be an app's: all below it is its agents'.
+#[test]
+fn what_is_below_the_server_is_ended() {
+    let row = |pid, parent| Process {
+        pid,
+        parent,
+        user: 501,
+        group: pid,
+        zombie: false,
+        started: None,
+        name: String::new(),
+    };
+    let all = [row(10, 1), row(11, 10), row(12, 11), row(13, 12)];
+    let asked = |_: &BTreeSet<i32>| -> HashMap<i32, String> { panic!("nothing is under launchd") };
+    assert_eq!(to_end(&[12, 13], &all, 11, asked), [12, 13]);
+    assert!(is_app("/a/B.APP/Contents/macos/b"));
+    for no in [
+        "node",
+        "/.app/Contents/MacOS/x",
+        "/a/B.app/Contents/MacOS/",
+        "/a/B.app/Contents/Resources/x",
+    ] {
+        assert!(!is_app(no), "{no}");
+    }
+}
+
+/// A real Mac: what is orphaned goes to launchd, and only the app stays.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_real_app_is_spared_and_a_job_is_not() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let folder = folder.path().canonicalize().expect("its path");
+    let own = std::env::current_exe().expect("this program");
+    let bundle = folder.join("Some.app/Contents/MacOS");
+    std::fs::create_dir_all(&bundle).expect("a bundle");
+    let (app, job) = (bundle.join("Some"), folder.join("job"));
+    let mark = format!("app-{}", std::process::id());
+    let [app, job] = [app, job].map(|program| {
+        std::fs::copy(&own, &program).expect("copied");
+        // The shell ends at once, and launchd takes what it started.
+        let said = Command::new("/bin/sh")
+            .args([
+                "-c",
+                "\"$0\" tests::sleeps --exact --ignored >/dev/null 2>&1 & echo $!",
+            ])
+            .arg(&program)
+            .env("TALIA_MAC_TEST", &mark)
+            .output()
+            .expect("started");
+        let pid = String::from_utf8_lossy(&said.stdout).trim().parse::<i32>();
+        pid.expect("its number")
+    });
+    let line = format!("TALIA_MAC_TEST={mark}");
+    while !(carrying(&line).contains(&app) && carrying(&line).contains(&job)) {
+        std::thread::yield_now();
+    }
+    end_marked(&line);
+    while !is_gone(job) {
+        std::thread::yield_now();
+    }
+    assert!(!is_gone(app), "the app is the person's");
+    let _ = Pid::from_raw(app).map(|pid| kill_process(pid, Signal::KILL));
 }

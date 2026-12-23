@@ -268,12 +268,8 @@ async fn read_stderr(
 pub fn kill_marked(marker: &str) {
     let line = format!("{PROCESS_MARKER}={marker}");
     if cfg!(target_os = "macos") {
-        for pid in talia_mac::carrying(&line)
-            .into_iter()
-            .filter_map(Pid::from_raw)
-        {
-            let _ = kill_process(pid, Signal::KILL);
-        }
+        // But an app that the agent opened, as upstream has it.
+        talia_mac::end_marked(&line);
         return;
     }
     let wanted = line.into_bytes();

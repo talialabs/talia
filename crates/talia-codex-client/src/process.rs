@@ -74,7 +74,7 @@ pub trait Control: Send + Sync {
     /// SIGKILL to the process and its group, without waiting.
     fn kill(&self);
     /// Whether it has processes of its own beside it in its group, such as the
-    /// git of a plugin marketplace. Only known where there is a `/proc`.
+    /// git of a plugin marketplace.
     async fn busy(&self) -> bool {
         false
     }
@@ -98,8 +98,8 @@ struct Watcher {
 }
 
 /// Starts the shell that ends the group and what carries the marker once the pipe
-/// to it closes without a line, as it does when talia is killed. Where there is
-/// no `/proc` it could find nothing.
+/// to it closes without a line, as it does when talia is killed. It reads `/proc`,
+/// or `ps` on a Mac, and does nothing elsewhere.
 ///
 /// It is started after the app-server, whose group it joins. A talia that is
 /// killed in between leaves an app-server that was asked for nothing yet, and
@@ -280,12 +280,8 @@ async fn read_stderr(mut pipe: ChildStderr, tail: &Mutex<String>) {
 fn kill_marked(marker: &str) {
     let line = format!("{PROCESS_MARKER}={marker}");
     if cfg!(target_os = "macos") {
-        for pid in talia_mac::carrying(&line)
-            .into_iter()
-            .filter_map(Pid::from_raw)
-        {
-            let _ = kill_process(pid, Signal::KILL);
-        }
+        // But an app that the agent opened, as upstream has it.
+        talia_mac::end_marked(&line);
         return;
     }
     let wanted = line.into_bytes();

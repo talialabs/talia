@@ -8,7 +8,7 @@
 //! for the removal after that question, and for the storage cleanup. Whatever
 //! else can hold work belongs in there, not in one of the two.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::ErrorKind;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
@@ -176,68 +176,47 @@ struct Table {
     folders: HashMap<i32, Folder>,
 }
 
-/// [`may_hide_in`] on a Mac, which has no `ssh` part of a session to know: all
-/// that a Mac hides counts by these rules.
-fn may_hide_in_table(
-    table: &Table,
-    process: &Process,
-    command_line: &dyn Fn(i32) -> Vec<u8>,
-    folder: &Path,
-) -> bool {
-    if SESSION_PROGRAMS.contains(&process.name.as_str()) {
-        return false;
-    }
-    let made = match std::fs::metadata(folder) {
-        Ok(found) => found.created().ok(),
-        Err(error) if error.kind() == ErrorKind::NotFound => return false,
-        Err(_) => None,
-    };
-    let mut at = process;
-    loop {
-        if contains(&command_line(at.pid), folder.as_os_str().as_bytes()) {
-            return true;
-        }
-        let parent = table.all.iter().find(|it| it.pid == at.parent);
-        match parent {
-            Some(parent) if parent.pid > 1 => at = parent,
-            _ => break,
-        }
-        if matches!(table.folders.get(&at.pid), Some(Folder::In(_))) {
-            // Were it in the folder, it would have been found itself.
-            return false;
-        }
-    }
-    match (made, process.started) {
-        (Some(made), Some(started)) => started + START_IS_ABOUT >= made,
-        _ => true,
-    }
-}
-
-/// [`program_in`] by what a Mac says.
-fn program_in_table(
-    table: &Table,
-    command_line: &dyn Fn(i32) -> Vec<u8>,
-    folder: &Path,
-) -> Option<Program> {
+/// [`program_in`] by what a Mac says. It tells the folder of every process of
+/// the same user, so one whose folder it does not tell may work here: the rules
+/// by which Linux's hidden processes are let pass are not for it.
+fn program_in_table(table: &Table, folder: &Path) -> Option<Program> {
     let program = |process: &Process, is_hidden| Program {
         name: process.name.clone(),
         pid: process.pid.unsigned_abs(),
         is_hidden,
     };
-    let mut hidden = Vec::new();
+    let mut hidden = None;
     for process in &table.all {
         match table.folders.get(&process.pid) {
-            Some(Folder::In(works_in)) if talia_mac::is_within(works_in, folder) => {
-                return Some(program(process, false));
-            }
-            Some(Folder::Unknown) => hidden.push(process),
-            _ => {}
+            Some(Folder::In(works_in)) => match talia_mac::is_within(works_in, folder) {
+                Some(true) => return Some(program(process, false)),
+                Some(false) => {}
+                None => hidden = hidden.or(Some(process)),
+            },
+            Some(Folder::Unknown) => hidden = hidden.or(Some(process)),
+            Some(Folder::Gone) | None => {}
         }
     }
-    hidden
-        .into_iter()
-        .find(|process| may_hide_in_table(table, process, command_line, folder))
-        .map(|process| program(process, true))
+    hidden.map(|process| program(process, true))
+}
+
+/// A process that has ended since the list was made has no folder to tell, and
+/// on a busy machine there is mostly one. `None` when that cannot be told.
+fn ended_meanwhile(folders: &mut HashMap<i32, Folder>) -> Option<()> {
+    let unknown = |it: &Folder| *it == Folder::Unknown;
+    if !folders.values().any(unknown) {
+        return Some(());
+    }
+    let now = talia_mac::processes()?;
+    let alive: HashSet<i32> = { now.iter().filter(|it| !it.zombie) }
+        .map(|it| it.pid)
+        .collect();
+    for (pid, folder) in folders {
+        if unknown(folder) && !alive.contains(pid) {
+            *folder = Folder::Gone;
+        }
+    }
+    Some(())
 }
 
 /// `None` when a Mac does not let it be told.
@@ -250,14 +229,14 @@ fn program_on_mac(folder: &Path) -> Option<Option<Program>> {
         .filter(|process| process.user == user && !process.zombie)
         .map(|process| process.pid)
         .collect();
-    let folders = talia_mac::folders(&mine);
+    let mut folders = talia_mac::folders(&mine);
+    ended_meanwhile(&mut folders)?;
     // Its own folder is one that a Mac surely tells.
     if !matches!(folders.get(&own), Some(Folder::In(_))) {
         return None;
     }
     let table = Table { all, folders };
-    let command_line = |pid| talia_mac::command_line(pid);
-    Some(program_in_table(&table, &command_line, folder))
+    Some(program_in_table(&table, folder))
 }
 
 /// A program that works in the folder, or `None` when this system does not let
@@ -301,7 +280,12 @@ async fn look(folder: &Path) -> Result<Option<Program>, ()> {
             Ok(program_in(Path::new("/proc"), &folder))
         }
     });
-    found.await.unwrap_or(Ok(None))
+    // A look that did not end has seen nothing, which to a Mac is not "nobody".
+    let lost = match cfg!(target_os = "macos") {
+        true => Err(()),
+        false => Ok(None),
+    };
+    found.await.unwrap_or(lost)
 }
 
 /// What a worktree has that would go with it.
@@ -626,51 +610,31 @@ mod tests {
     }
 
     #[test]
-    fn on_a_mac_the_same_rules_hold() {
+    fn on_a_mac_a_folder_that_is_not_told_keeps_it() {
         let folder = tempfile::tempdir().expect("a folder");
         let worktree = folder.path().join("worktree");
         std::fs::create_dir(&worktree).expect("a worktree");
         let made = std::fs::metadata(&worktree).and_then(|it| it.created());
         let table = table(&worktree, made.expect("a time"));
-        let none = |_| Vec::new();
-        let found = |table: &Table, command_line: &dyn Fn(i32) -> Vec<u8>| {
-            program_in_table(table, command_line, &worktree).map(|it| (it.pid, it.is_hidden))
+        let found = |programs: &[(i32, i32, &str, i64, Option<&str>)]| {
+            program_in_table(&table(programs), &worktree).map(|it| (it.pid, it.is_hidden))
         };
-        // Seen there; seen elsewhere.
-        let seen = table(&[
+        // Seen there; seen elsewhere. One that is seen there is the one named.
+        let seen = [
             (7, 1, "a b", 5, None),
             (8, 1, "vim", 5, Some("worktree/src")),
-        ]);
-        assert_eq!(found(&seen, &none), Some((8, false)));
-        assert_eq!(
-            found(&table(&[(8, 1, "vim", 5, Some("elsewhere"))]), &none),
-            None
-        );
-        // Hidden: newer than the folder, older than it, or in every session.
-        let hidden = table(&[(7, 1, "node", 5, None)]);
-        assert_eq!(found(&hidden, &none), Some((7, true)));
-        assert_eq!(found(&table(&[(7, 1, "node", -3600, None)]), &none), None);
-        assert_eq!(found(&table(&[(7, 1, "ssh-agent", 5, None)]), &none), None);
-        // Its parents say where it was started, unless a command names the folder.
-        let child = table(&[
+        ];
+        assert_eq!(found(&seen), Some((8, false)));
+        assert_eq!(found(&[(8, 1, "vim", 5, Some("elsewhere"))]), None);
+        // Not told: also what Linux would let pass, as older than the folder,
+        // in every session, or started by one that is seen elsewhere.
+        assert_eq!(found(&[(7, 1, "node", -3600, None)]), Some((7, true)));
+        assert_eq!(found(&[(7, 1, "ssh-agent", 5, None)]), Some((7, true)));
+        let child = [
             (7, 1, "bash", 5, Some("elsewhere")),
             (8, 7, "node", 5, None),
-        ]);
-        assert_eq!(found(&child, &none), None);
-        let command = worktree.as_os_str().as_bytes().to_vec();
-        let named = move |pid| {
-            if pid == 8 {
-                command.clone()
-            } else {
-                Vec::new()
-            }
-        };
-        assert_eq!(found(&child, &named), Some((8, true)));
-        // Older than the folder, but a command on the way names it.
-        let old = table(&[(7, 1, "node", -3600, None)]);
-        let command = worktree.as_os_str().as_bytes().to_vec();
-        let named = move |_| command.clone();
-        assert_eq!(found(&old, &named), Some((7, true)));
+        ];
+        assert_eq!(found(&child), Some((8, true)));
     }
 
     /// The real processes of the machine the test runs on.

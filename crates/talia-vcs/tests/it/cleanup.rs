@@ -336,7 +336,6 @@ async fn only_worktrees_of_the_projects_repository_go() -> Result<()> {
     Ok(())
 }
 
-#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn a_program_in_it_keeps_it() -> Result<()> {
     let server = server().await?;
