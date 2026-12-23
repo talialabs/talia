@@ -194,6 +194,11 @@ impl Main {
 
     fn not_deleted(&mut self, thread: &str, why: &str) {
         self.threads.deleting.remove(thread);
+        // The line above the composer of a server that is not shown is not seen.
+        if self.aside {
+            self.notify(Notice::error("The thread was not deleted").text(why));
+            return;
+        }
         self.notice = Some(format!("The thread was not deleted. {why}"));
     }
 

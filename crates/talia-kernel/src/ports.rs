@@ -2170,6 +2170,12 @@ pub trait AgentDownloads: Send + Sync {
 /// adapter's `continuation_key`. Keys may come in any order.
 #[async_trait]
 pub trait ProviderStatus: Send + Sync {
+    /// For a driver that sees by itself that what a check would find has
+    /// changed, such as a sign-in in a terminal: each message asks for one.
+    /// Asked before each check; the first answer is the only one.
+    fn outside_changes(&self) -> Option<tokio::sync::mpsc::Receiver<()>> {
+        None
+    }
     /// The program that ran the last check, where the settings do not name it
     /// and only the driver knows which one is taken.
     fn program(&self) -> Option<RunningProgram> {

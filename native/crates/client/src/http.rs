@@ -85,8 +85,42 @@ pub(crate) async fn transfer(
         .header("x-t3-orchestration-protocol", PROTOCOL)
         .body(Full::new(body))
         .map_err(|error| failed(&error))?;
+    send_one(patience, origin, &url, trust, request, LARGEST_ANSWER).await
+}
+
+/// A `GET` that needs no sign-in and tells nothing of whoever asks: only `agent` goes with it.
+/// An answer of more than `largest` bytes is not read, and nobody is followed elsewhere.
+pub(crate) async fn public(
+    url: &Url,
+    trust: &Trust,
+    agent: &str,
+    largest: usize,
+) -> Result<(StatusCode, Bytes), HttpError> {
+    let at = url.as_str();
+    let request = Request::builder()
+        .uri(&url[url::Position::BeforePath..url::Position::AfterQuery])
+        .header(header::HOST, url.authority())
+        .header(header::USER_AGENT, agent)
+        .header(header::ACCEPT, "application/json")
+        .body(Full::new(Bytes::new()))
+        .map_err(|error| HttpError::Unreachable(at.to_owned(), error.to_string()))?;
+    send_one(PATIENCE, at, url, trust, request, largest).await
+}
+
+/// One request on a connection of its own, and its whole answer.
+async fn send_one(
+    patience: Duration,
+    origin: &str,
+    url: &Url,
+    trust: &Trust,
+    request: Request<Full<Bytes>>,
+    largest: usize,
+) -> Result<(StatusCode, Bytes), HttpError> {
+    let failed = |error: &dyn std::fmt::Display| {
+        HttpError::Unreachable(origin.to_owned(), error.to_string())
+    };
     let answer = async {
-        let socket = transport::open(&url, trust)
+        let socket = transport::open(url, trust)
             .await
             .map_err(|error| failed(&error))?;
         let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(socket))
@@ -99,7 +133,7 @@ pub(crate) async fn transfer(
             .await
             .map_err(|error| failed(&error))?;
         let status = answer.status();
-        let body = Limited::new(answer.into_body(), LARGEST_ANSWER)
+        let body = Limited::new(answer.into_body(), largest)
             .collect()
             .await
             .map_err(|error| HttpError::Unreadable(error.to_string()))?
@@ -140,6 +174,71 @@ pub async fn file(origin: &str, trust: &Trust, path: &str) -> Result<Vec<u8>, Ht
     Ok(ask(origin, trust, request, String::new()).await?.to_vec())
 }
 
+/// The largest picture taken from the web, and how many times it may say "over there".
+const LARGEST_FOREIGN: usize = 32 * 1024 * 1024;
+const MOST_HOPS: usize = 5;
+const FOREIGN_PATIENCE: Duration = Duration::from_secs(30);
+
+/// A picture on the web that an answer names. Nothing of a session or of this app's protocol goes
+/// with the request: it is what a browser's `<img>` asks, without cookies.
+///
+/// # Errors
+/// When it is not there, is too large or is not asked for in time.
+pub async fn foreign(address: &str, trust: &Trust) -> Result<Vec<u8>, HttpError> {
+    let asked = async {
+        let mut url = Url::parse(address)
+            .map_err(|error| HttpError::Unreachable(address.to_owned(), error.to_string()))?;
+        for _ in 0..=MOST_HOPS {
+            let origin = url.origin().ascii_serialization();
+            let failed = |error: &dyn std::fmt::Display| {
+                HttpError::Unreachable(origin.clone(), error.to_string())
+            };
+            let path = &url[url::Position::BeforePath..url::Position::AfterQuery];
+            let request = Request::builder()
+                .uri(path)
+                .header(header::HOST, url.authority())
+                .header(header::USER_AGENT, crate::rpc::AGENT)
+                .header(header::ACCEPT, "image/*,*/*;q=0.8")
+                .body(Full::new(Bytes::new()))
+                .map_err(|error| failed(&error))?;
+            // A name and password in the address are not sent.
+            let socket = transport::open(&url, trust)
+                .await
+                .map_err(|error| failed(&error))?;
+            let (mut sender, connection) =
+                hyper::client::conn::http1::handshake(TokioIo::new(socket))
+                    .await
+                    .map_err(|error| failed(&error))?;
+            tokio::spawn(connection);
+            let answer = sender
+                .send_request(request)
+                .await
+                .map_err(|error| failed(&error))?;
+            let status = answer.status();
+            if status.is_redirection() {
+                let to = answer.headers().get(header::LOCATION);
+                let to = to.and_then(|to| to.to_str().ok());
+                url = to
+                    .and_then(|to| url.join(to).ok())
+                    .ok_or(HttpError::Status(status))?;
+                continue;
+            }
+            if !status.is_success() {
+                return Err(HttpError::Status(status));
+            }
+            let body = Limited::new(answer.into_body(), LARGEST_FOREIGN)
+                .collect()
+                .await
+                .map_err(|error| HttpError::Unreadable(error.to_string()))?;
+            return Ok(body.to_bytes().to_vec());
+        }
+        Err(HttpError::Unreadable("Too many redirects.".to_owned()))
+    };
+    tokio::time::timeout(FOREIGN_PATIENCE, asked)
+        .await
+        .map_err(|_| HttpError::Silent)?
+}
+
 /// What the server answers to this session.
 ///
 /// # Errors
@@ -154,6 +253,30 @@ pub(crate) async fn own_file(
         .uri(path)
         .header(header::AUTHORIZATION, format!("Bearer {token}"));
     Ok(ask(origin, trust, request, String::new()).await?.to_vec())
+}
+
+/// A request of the server's API with this session: a `GET`, or a `POST` of a JSON body.
+pub(crate) async fn own_json(
+    session: &Session,
+    trust: &Trust,
+    path: &str,
+    body: Option<serde_json::Value>,
+) -> Result<Bytes, HttpError> {
+    let request = Request::builder()
+        .uri(path)
+        .header(header::AUTHORIZATION, format!("Bearer {}", session.token));
+    let (request, body) = match body {
+        Some(body) => (
+            request
+                .method(Method::POST)
+                .header(header::CONTENT_TYPE, "application/json"),
+            body.to_string(),
+        ),
+        None => (request, String::new()),
+    };
+    // With the length even of nothing: a `POST` without one is waited for.
+    let request = request.header(header::CONTENT_LENGTH, body.len());
+    ask(&session.origin, trust, request, body).await
 }
 
 /// As long as a large attachment may take over a slow link.

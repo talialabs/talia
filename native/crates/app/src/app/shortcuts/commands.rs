@@ -149,23 +149,6 @@ pub(super) fn step_effort(main: &mut Main, down: bool) -> bool {
         .is_some()
 }
 
-/// `modelPicker.jump.N`: the model with this number in the open list, counting from 1.
-pub(super) fn jump_model(main: &mut Main, number: usize) -> bool {
-    if main.menu() != Some(Menu::Model) {
-        return false;
-    }
-    let mut models = main.catalog().providers.iter().flat_map(|provider| {
-        let models = provider.models.iter();
-        models.map(move |model| (&provider.instance, &model.slug))
-    });
-    let at = number.checked_sub(1).and_then(|at| models.nth(at));
-    let Some((instance, slug)) = at.map(|(one, two)| (one.clone(), two.clone())) else {
-        return false;
-    };
-    main.choose_model(&instance, &slug);
-    true
-}
-
 /// `usage.cost`, `usage.tokens` and `usage.limits`: on the usage page, outside its fields.
 pub(super) fn usage_metric(main: &mut Main, tx: &mut Tx, metric: Metric) -> bool {
     let there = main.page() == Some(Page::Usage) && !tx.text_focused();
