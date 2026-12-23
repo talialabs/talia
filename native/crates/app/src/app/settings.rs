@@ -47,7 +47,6 @@ const NOT_BUILT: &[Page] = &[
     Page::Maintenance,
     Page::Diagnostics,
     Page::About,
-    Page::Archived,
 ];
 
 impl Page {
@@ -192,10 +191,12 @@ impl Main {
         self.settings.page = Some(page);
         self.settings.choosing = None;
         self.settings.problem = None;
+        self.usage_settings_opened();
         self.close_menu();
         self.sync_fields();
         self.sync_sign_in();
         self.sync_scheduled();
+        self.sync_archive();
     }
 
     pub fn close_settings(&mut self) {
@@ -206,6 +207,7 @@ impl Main {
         self.settings.choosing = None;
         self.close_sign_in();
         self.sync_scheduled();
+        self.sync_archive();
     }
 
     #[must_use]
@@ -306,6 +308,7 @@ impl Main {
             self.sync_fields();
             self.sync_sign_in();
             self.sync_browser();
+            self.usage_settings_arrived();
         }
     }
 

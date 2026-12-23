@@ -294,14 +294,105 @@ pub fn plain(text: &str) -> String {
     out
 }
 
-/// The message with each link as the words of its chip, for a line of a list.
+/// A link to something the words have beside them, such as a comment on a diff
+/// (`collectComposerContextReferences`): `[label](t3-context://v1/<kind>/<id>)`.
+#[derive(Debug, PartialEq, Eq)]
+pub struct ContextLink<'a> {
+    pub range: Range<usize>,
+    pub label: &'a str,
+    pub kind: &'a str,
+    pub id: &'a str,
+}
+
+impl ContextLink<'_> {
+    /// What its chip says (`sanitizeComposerContextLabel`).
+    #[must_use]
+    pub fn name(&self) -> String {
+        let words: Vec<&str> = { self.label.split(|c| space(c) || c == '\\') }
+            .filter(|word| !word.is_empty())
+            .collect();
+        if words.is_empty() {
+            self.kind.to_owned()
+        } else {
+            words.join(" ")
+        }
+    }
+}
+
+/// The context links of a text, without those in a closed block of code.
+#[must_use]
+pub fn context_links(text: &str) -> Vec<ContextLink<'_>> {
+    const HREF: &str = "](t3-context://v1/";
+    let kind_of = |kind: &str| {
+        let mut bytes = kind.bytes();
+        bytes.next().is_some_and(|one| one.is_ascii_lowercase())
+            && kind.len() <= 40
+            && bytes.all(|one| one.is_ascii_lowercase() || one.is_ascii_digit() || one == b'-')
+    };
+    let id_of = |id: &str| {
+        let fits = |one: u8| one.is_ascii_alphanumeric() || one == b'_' || one == b'-';
+        !id.is_empty() && id.len() <= 128 && id.bytes().all(fits)
+    };
+    let mut found = Vec::new();
+    let mut from = 0;
+    while let Some(at) = text[from..].find(HREF) {
+        let close = from + at;
+        from = close + HREF.len();
+        let before = &text[..close];
+        let open = before.rfind(['[', ']', '\n']);
+        let Some(open) = open.filter(|&open| before[open..].starts_with('[')) else {
+            continue;
+        };
+        let label = &before[open + 1..];
+        let rest = &text[from..];
+        let end = rest.find(|letter: char| space(letter) || letter == ')');
+        let Some(end) = end.filter(|&end| rest[end..].starts_with(')')) else {
+            continue;
+        };
+        let Some((kind, id)) = rest[..end].split_once('/') else {
+            continue;
+        };
+        if units(label) > 512 || !kind_of(kind) || !id_of(id) {
+            continue;
+        }
+        // A picture's `!` belongs to its link.
+        let start = open - usize::from(text[..open].ends_with('!'));
+        // Upstream looks at the blocks only while a fence's marks still follow.
+        let marks = |marks| text[start..].contains(marks);
+        if (marks("```") || marks("~~~")) && stream::in_code(text, start) {
+            continue;
+        }
+        from += end + 1;
+        found.push(ContextLink {
+            range: start..from,
+            label,
+            kind,
+            id,
+        });
+    }
+    found
+}
+
+/// What the words show as chips: where each link stands, and what its chip says.
+#[must_use]
+pub fn chips(text: &str) -> Vec<(Range<usize>, String)> {
+    let quotes = collect(text).into_iter();
+    let quotes = quotes.map(|found| (found.range, found.quote.label()));
+    let records = context_links(text).into_iter();
+    let records = records.map(|link| (link.range.clone(), link.name()));
+    let mut chips: Vec<_> = quotes.chain(records).collect();
+    chips.sort_by_key(|(range, _)| range.start);
+    chips
+}
+
+/// The words with every link as what its chip says.
 #[must_use]
 pub fn labelled(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut at = 0;
-    for Found { range, quote } in collect(text) {
+    for (range, label) in chips(text) {
         out.push_str(&text[at..range.start]);
-        out.push_str(&quote.label());
+        out.push_str(&label);
         at = range.end;
     }
     out.push_str(&text[at..]);

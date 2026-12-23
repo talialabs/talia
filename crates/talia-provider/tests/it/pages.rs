@@ -36,16 +36,14 @@ fn a_page_is_found_again_as_upstream_finds_it() {
     for (number, case) in cases.iter().enumerate() {
         let thread = ThreadId::try_from(format!("thread-{number}")).unwrap();
         for (at, shown) in case["keep"].as_array().unwrap().iter().enumerate() {
-            let mut input = input(shown);
-            let html = input.remove("html").unwrap();
             let reference = json!({ "attachmentId": format!("page-{at}") });
-            sessions.record_page(&thread, &input, html.as_str().unwrap(), reference);
+            sessions.record_html_render(&thread, &input(shown), reference);
         }
         for (turn, asked) in case["take"].as_array().unwrap().iter().enumerate() {
             let reported = asked["reported"]
                 .as_u64()
                 .map(|at| json!({ "attachmentId": format!("page-{at}") }));
-            let got = sessions.take_page(&thread, &input(asked), reported.as_ref());
+            let got = sessions.take_html_render(&thread, &input(asked), reported.as_ref());
             let got = got.map_or(Value::Null, |page| page["attachmentId"].clone());
             assert_eq!(got, asked["got"], "{}, ask {turn}", case["name"]);
         }

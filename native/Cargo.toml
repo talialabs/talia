@@ -3,6 +3,8 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
+# Rune's crate with one repair; see its README.md.
+exclude = ["vendor"]
 
 [workspace.package]
 edition = "2024"
@@ -19,6 +21,8 @@ arboard = "3.6"
 png = "0.18"
 # Only the tests make certificates.
 rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring"] }
+# Already there for TLS; the names of the offline copy's files are digests.
+ring = "0.17"
 # TLS with ring and the system's certificates, as the server has it: no C toolchain beyond the
 # compiler that links, on macOS and on Linux.
 rustls = { version = "0.23.48", default-features = false, features = ["ring", "std", "tls12"] }
@@ -102,3 +106,7 @@ incremental = true
 [profile.release]
 debug = false
 strip = "symbols"
+
+# A covered window burns a core without it. Delete when Rune has the repair.
+[patch."https://github.com/anomalyco/rune"]
+rune-host = { path = "vendor/rune-host" }

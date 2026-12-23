@@ -17,13 +17,14 @@ mod records;
 mod scan;
 mod speeds;
 mod store;
+mod summaries;
 mod summary;
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
 use base64::Engine as _;
@@ -54,6 +55,7 @@ use prices::{Age, Prices};
 use rates::Table;
 use records::{Provider, Record};
 use scan::Library;
+use summaries::Summaries;
 use summary::{Rules, Sum, Window};
 
 const VERSION: u64 = 6;
@@ -176,7 +178,7 @@ pub struct Usage {
     store: Want<Store>,
     machine: Machine,
     source: Arc<dyn PriceSource>,
-    prices: OnceCell<Arc<Prices>>,
+    prices: Arc<OnceCell<Arc<Prices>>>,
     host_id: OnceCell<TrimmedNonEmptyString>,
     library: Arc<Mutex<Library>>,
     saver: Arc<Saver>,
@@ -318,6 +320,11 @@ const LAST_SAVE: Duration = Duration::from_secs(3);
 #[derive(Default)]
 struct Saver {
     library: Arc<Mutex<Library>>,
+    /// The last daily answers, saved after what they were made from.
+    summaries: Arc<Mutex<Summaries>>,
+    prices: Arc<OnceCell<Arc<Prices>>>,
+    /// The library's count of changes when the saved scan had been read.
+    loaded_at: Arc<OnceLock<u64>>,
     /// Held while writing: two writes of one file would cross.
     writing: Mutex<()>,
     /// Whether a save is waiting for its time.
@@ -330,10 +337,34 @@ impl Saver {
         self.pending.store(false, Ordering::SeqCst);
         let saved = tokio::task::spawn_blocking(move || {
             store::save(&state_dir, &self.writing, &self.library);
+            self.save_summaries(&state_dir);
         });
         if let Err(error) = saved.await {
             tracing::warn!(%error, "what was read is not saved");
         }
+    }
+
+    /// Saves the answers beside what they were made from, once that is on
+    /// the disk. Blocks.
+    fn save_summaries(&self, state_dir: &std::path::Path) {
+        let lock = || self.library.lock().unwrap_or_else(PoisonError::into_inner);
+        let generation = {
+            let library = lock();
+            if library.changed {
+                return;
+            }
+            library.generation.load(Ordering::SeqCst)
+        };
+        let Some(prices) = self.prices.get() else {
+            return;
+        };
+        let pricing = serde_json::to_value(prices.describe()).unwrap_or_default();
+        let old = self.loaded_at.get() == Some(&generation) && !prices.fetched_here();
+        let _one = self.writing.lock().unwrap_or_else(PoisonError::into_inner);
+        self.summaries
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .save(state_dir, generation, &pricing["fetchedAt"], old);
     }
 
     /// The save of a server that stops.
@@ -392,6 +423,15 @@ fn retention(settings: &Want<dyn SettingsReader>) -> Option<Kept> {
     Some(settings.usage_history_retention_days.clone())
 }
 
+/// Reads what an earlier run saved, once.
+fn load(library: &mut Library, state_dir: &std::path::Path, loaded_at: &OnceLock<u64>) {
+    if !library.loaded {
+        store::load(state_dir, library);
+        library.loaded = true;
+        loaded_at.get_or_init(|| library.generation.load(Ordering::SeqCst));
+    }
+}
+
 /// Forgets what was written before `cutoff`, unless the user has changed how
 /// long to keep it since the request `asked`. Compared with the library held,
 /// as another request may have held it for a whole scan.
@@ -413,6 +453,10 @@ struct Reading {
     since: i64,
     rules: Rules,
     folders: Vec<Source>,
+    /// The programs of Muses that have not said yet where their sessions are.
+    pending: Vec<PathBuf>,
+    /// Set once the saved scan has been read, with the count of changes then.
+    loaded_at: Arc<OnceLock<u64>>,
     host_id: TrimmedNonEmptyString,
     /// Saved usage of deleted transcripts written to before it is not kept.
     cutoff: i64,
@@ -533,10 +577,7 @@ impl Reading {
             let mounts = std::fs::read_to_string(physical::MOUNTS).unwrap_or_default();
             (scope, mounts)
         });
-        if !library.loaded {
-            store::load(&self.state_dir, library);
-            library.loaded = true;
-        }
+        load(library, &self.state_dir, &self.loaded_at);
         let sources = self.sources(library);
         let remember = provisional && self.may_remember(&sources, library);
         // What one database says about a model holds for all.
@@ -627,15 +668,27 @@ impl Reading {
         let mut sum = Sum::new(&self.window, &self.rules, table);
         let mut sources = Vec::new();
         let moved = moved_sessions(read);
-        for Read {
-            provider,
-            folder,
-            volume,
-            physical,
-            remembered,
-            found,
-        } in read
+        // After the folders of transcripts, before those of databases.
+        let after = read
+            .iter()
+            .position(|read| matches!(read.provider, Provider::OpenCode | Provider::Antigravity))
+            .unwrap_or(read.len());
+        let mut after_pending = None;
+        for (
+            index,
+            Read {
+                provider,
+                folder,
+                volume,
+                physical,
+                remembered,
+                found,
+            },
+        ) in read.iter().enumerate()
         {
+            if index == after {
+                after_pending = Some(sources.len());
+            }
             let path = folder.to_string_lossy();
             let mut scanned = 0;
             let mut malformed = 0;
@@ -712,6 +765,29 @@ impl Reading {
                     })
                 .then_some(lit::True),
             });
+        }
+        let at = after_pending.unwrap_or(sources.len());
+        for (index, binary) in self.pending.iter().enumerate() {
+            let path = NonBlankString::new(binary.to_string_lossy()).ok()?;
+            sources.insert(
+                at + index,
+                UsageSource {
+                    fingerprint: UsageSourceFingerprint {
+                        host_id: self.host_id.clone(),
+                        provider: UsageProviderKind::Muse,
+                        resolved_home_path: path,
+                        volume_id: String::new(),
+                        physical_source_id: None,
+                    },
+                    status: UsageSourceStatus::Ok,
+                    scanned_files: 0,
+                    skipped_files: 0,
+                    malformed_records: 0,
+                    distinct_sessions: 0,
+                    message: None,
+                    refreshing: Some(lit::True),
+                },
+            );
         }
         Some((sum.finish(), sources))
     }
@@ -799,7 +875,7 @@ impl Usage {
             store: app.wants(),
             machine,
             source,
-            prices: OnceCell::new(),
+            prices: Arc::clone(&saver.prices),
             host_id: OnceCell::new(),
             library: Arc::clone(&saver.library),
             saver,
@@ -858,10 +934,16 @@ impl Usage {
         self.host_id.get_or_try_init(make).await.cloned()
     }
 
-    /// Where the sessions of each Muse that is on are, as Muse says.
-    async fn muse_sessions(&self, settings: Option<&ServerSettings>) -> HashMap<String, PathBuf> {
+    /// Where the sessions of each Muse that is on are, as Muse says; and the
+    /// programs of those that have not said yet, unless they are waited for.
+    async fn muse_sessions(
+        &self,
+        settings: Option<&ServerSettings>,
+        wait: bool,
+    ) -> (HashMap<String, PathBuf>, HashMap<String, PathBuf>) {
         let given = settings.map(|settings| &settings.provider_instances);
         let mut found = HashMap::new();
+        let mut asking = HashMap::new();
         for (id, instance) in given.into_iter().flatten() {
             let wanted = instance.driver.as_str() == "muse"
                 && instance.usage_access != Some(ProviderUsageAccess::Denied)
@@ -876,18 +958,24 @@ impl Usage {
             let entry = serde_json::to_value(instance).unwrap_or_default();
             let env = self.environment(&entry, |_| true);
             let command = muse::binary(&entry["config"], &self.machine.home);
-            let clock = &*self.env.get().clock;
+            let clock = &self.env.get().clock;
             let cwd = &self.options.get().cwd;
             let state_dir = &self.options.get().state_dir;
             let home = self
                 .muse_homes
-                .home(&command, &env, cwd, clock, state_dir)
+                .home(&command, &env, cwd, clock, state_dir, wait)
                 .await;
-            if let Some(home) = home {
-                found.insert(id.as_str().to_owned(), home.join("sessions"));
+            match home {
+                muse::Found::Home(home) => {
+                    found.insert(id.as_str().to_owned(), home.join("sessions"));
+                }
+                muse::Found::Asking => {
+                    asking.insert(id.as_str().to_owned(), PathBuf::from(command));
+                }
+                muse::Found::Nothing => {}
             }
         }
-        found
+        (found, asking)
     }
 
     /// The accounts that are on (`usageInstances`), each driver's in the order
@@ -1248,6 +1336,18 @@ impl Usage {
         let settings = self.settings.get().map(|settings| settings.current());
         let provisional = input.provisional.flatten() == Some(true)
             && input.await_refresh.flatten() != Some(true);
+        // Before the saved scan is read, a page that asks for something for
+        // the moment gets the last daily answer, and asks again.
+        let hourly = input.resolution.flatten() == Some(UsageResolution::Hour);
+        if provisional
+            && !hourly
+            && self.saver.loaded_at.get().is_none()
+            && let Some(mut answer) = self.saved_answer(&input, settings.as_deref()).await?
+        {
+            let now = self.env.get().clock.now_millis();
+            answer["scanDurationMs"] = json!((now - started).max(0));
+            return Ok(unchanged(answer, &input));
+        }
         // A page that may have an answer as old as `maxStaleMs` gets the last
         // one, if it was asked the same and nothing has changed since.
         let max_stale = input.max_stale_ms.flatten().filter(|_| !provisional);
@@ -1265,13 +1365,24 @@ impl Usage {
                 return Ok(unchanged(answer, &input));
             }
         }
-        let muse = self.muse_sessions(settings.as_deref()).await;
+        let wait = input.await_refresh.flatten() == Some(true);
+        let (muse, asking) = self.muse_sessions(settings.as_deref(), wait).await;
         let accounts = self.accounts(settings.as_deref(), &muse);
         let folders: Vec<Source> = accounts
             .iter()
             .filter(|account| account.access == Some(ProviderUsageAccess::Allowed))
             .flat_map(|account| account.folders.iter().cloned())
             .collect();
+        let mut pending: Vec<PathBuf> = Vec::new();
+        for account in &accounts {
+            let allowed = account.access == Some(ProviderUsageAccess::Allowed);
+            if allowed
+                && let Some(binary) = asking.get(&account.id)
+                && !pending.contains(binary)
+            {
+                pending.push(binary.clone());
+            }
+        }
         let rules = Rules {
             overrides: settings
                 .as_deref()
@@ -1305,6 +1416,8 @@ impl Usage {
             rules,
             host_id: self.host_id().await?,
             folders,
+            pending,
+            loaded_at: Arc::clone(&self.saver.loaded_at),
             state_dir: self.options.get().state_dir.clone(),
             scope: self.scope(),
         });
@@ -1355,6 +1468,15 @@ impl Usage {
         }
         answer["accessRequests"] = json!(Self::requests(&accounts));
         answer["revision"] = json!(revision);
+        if !remembered && settled(&answer) && !hourly {
+            let key = summaries::key(&input, settings.as_deref());
+            if let Some(key) = key {
+                let made = self.generation.load(Ordering::SeqCst);
+                let summaries = &self.saver.summaries;
+                let mut summaries = summaries.lock().unwrap_or_else(PoisonError::into_inner);
+                summaries.remember(key, answer.clone(), made);
+            }
+        }
         if !remembered && settled(&answer) {
             let asked = self.asked(&input, settings.as_deref()).await?;
             let mut answers = self.answers.lock().unwrap_or_else(PoisonError::into_inner);
@@ -1369,6 +1491,39 @@ impl Usage {
             }
         }
         Ok(unchanged(answer, &input))
+    }
+
+    /// The answer an earlier run saved for `input`, while the saved scan is
+    /// read meanwhile.
+    async fn saved_answer(
+        &self,
+        input: &UsageSummaryInput,
+        settings: Option<&ServerSettings>,
+    ) -> Result<Option<Value>, RpcError> {
+        let Some(key) = summaries::key(input, settings) else {
+            return Ok(None);
+        };
+        let state_dir = self.options.get().state_dir.clone();
+        let summaries = Arc::clone(&self.saver.summaries);
+        let held = state_dir.clone();
+        let answer = tokio::task::spawn_blocking(move || {
+            let mut summaries = summaries.lock().unwrap_or_else(PoisonError::into_inner);
+            summaries.load(&held);
+            summaries.saved(&key, &held)
+        })
+        .await
+        .map_err(die)?;
+        if answer.is_some() {
+            let library = Arc::clone(&self.library);
+            let loaded_at = Arc::clone(&self.saver.loaded_at);
+            tokio::task::spawn_blocking(move || {
+                let mut library = library.lock().unwrap_or_else(PoisonError::into_inner);
+                load(&mut library, &state_dir, &loaded_at);
+            });
+            let prices = Arc::clone(self.prices().await);
+            tokio::spawn(async move { prices.load().await });
+        }
+        Ok(answer)
     }
 
     /// What an answer is of: the question, the settings, the prices and what was
@@ -1505,6 +1660,7 @@ mod tests {
                 records: Vec::new(),
                 malformed: Vec::new(),
             }),
+            position: None,
         };
         library
             .lock()

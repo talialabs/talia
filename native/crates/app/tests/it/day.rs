@@ -2,12 +2,15 @@
 //! can see, by role and name, and type on the keyboard; nothing here calls the app's methods.
 
 use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use rune::{ElementInfo, Env, Key, KeyEvent, Mods, Runtime};
+use rune::{ElementInfo, Env, Key, KeyEvent, Mods, QuitReason, Runtime};
 use talia_native::app::App;
 use talia_native::{SIZE, host_with};
 use talia_native_client::commands::{self, Delivery};
+use talia_native_client::connection::State as Connection;
+use talia_native_client::send::Picture;
 use talia_native_client::{Session, Store};
 use talia_native_testing::{Home, PATIENCE, Server, call};
 
@@ -15,7 +18,11 @@ use crate::{FRAME, enter, walk};
 
 /// The app as it starts, with what it kept from the last time.
 fn opened(home: &Home) -> Runtime<App> {
-    let store = Store::in_home(&home.path().join("home"));
+    opened_in(&home.path().join("home"))
+}
+
+fn opened_in(folder: &Path) -> Runtime<App> {
+    let store = Store::in_home(folder);
     let host = host_with(store, talia_native::clock);
     let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
     runtime.frame(FRAME);
@@ -28,6 +35,8 @@ struct Day {
     server: Option<Server>,
     session: Session,
     runtime: Runtime<App>,
+    /// How often the app was killed: each start after one has a folder of its own.
+    kills: usize,
 }
 
 impl Day {
@@ -50,6 +59,7 @@ impl Day {
             server: Some(server),
             session,
             runtime,
+            kills: 0,
         }
     }
 
@@ -69,6 +79,13 @@ impl Day {
         self.type_in(&link);
         self.press("button", "Connect");
         self.until("the thread list", |day| day.shows("navigation", "Threads"));
+        // A person is slower than the list and the settings; a test waits for both.
+        self.until("the server's list and settings", |day| {
+            day.runtime.state.main().is_some_and(|main| {
+                let config = main.server_config().value();
+                !main.view.shell.projects.is_empty() && !config["providers"].is_null()
+            })
+        });
     }
 
     /// Takes the server away, without a chance to put anything in order, and starts it again.
@@ -262,6 +279,84 @@ impl Day {
         });
     }
 
+    /// The app is gone without a chance to put anything in order. Gives the folder with what was
+    /// on the disk then, to start the next one from.
+    fn dies(&mut self) -> PathBuf {
+        let from = self.disk();
+        self.kills += 1;
+        let folder = self.home.path().join(format!("home-{}", self.kills));
+        copy(&from, &folder.join(".local/share/talia-desktop"));
+        // What the old one does as it goes changes only its own folder.
+        self.runtime = opened_in(&self.home.path().join("nobody"));
+        folder
+    }
+
+    /// Killed, and started again.
+    fn killed(&mut self) {
+        let folder = self.dies();
+        self.runtime = opened_in(&folder);
+    }
+
+    /// Where the app keeps what is its own.
+    fn disk(&self) -> PathBuf {
+        let home = match self.kills {
+            0 => "home".to_owned(),
+            kills => format!("home-{kills}"),
+        };
+        self.home
+            .path()
+            .join(home)
+            .join(".local/share/talia-desktop")
+    }
+
+    /// Every draft file, one after another.
+    fn saved(&self) -> String {
+        let mut text = String::new();
+        let servers = std::fs::read_dir(self.disk().join("servers"));
+        for server in servers.into_iter().flatten().flatten() {
+            let drafts = std::fs::read_dir(server.path().join("drafts"));
+            for file in drafts.into_iter().flatten().flatten() {
+                if file
+                    .path()
+                    .extension()
+                    .is_some_and(|ending| ending == "json")
+                {
+                    text += &std::fs::read_to_string(file.path()).unwrap_or_default();
+                }
+            }
+        }
+        text
+    }
+
+    /// Pastes a picture into the open thread's field. Its name is read off its tile.
+    fn paste(&mut self, picture: fn() -> Option<Picture>) {
+        self.press("textbox", "Message");
+        self.runtime.state.clipboard = picture;
+        let mut key = KeyEvent::from(Key::Text("v".into()));
+        key.mods = Mods {
+            cmd: true,
+            ..Mods::default()
+        };
+        self.runtime.key(key);
+        self.runtime.frame(FRAME);
+    }
+
+    /// The names of the pictures attached to the open thread's field.
+    fn attached(&self) -> Vec<String> {
+        let main = self.runtime.state.main().expect("the main screen");
+        main.pictures().iter().map(|one| one.name.clone()).collect()
+    }
+
+    fn rows(&self, title: &str) -> usize {
+        { self.runtime.elements().into_iter() }
+            .filter(|element| element.role == "listitem" && !element.exiting)
+            .filter(|element| {
+                let name = element.accessible_name.as_deref();
+                name.is_some_and(|name| name.starts_with(title))
+            })
+            .count()
+    }
+
     fn end(self) {
         drop(self.runtime);
         if let Some(server) = self.server {
@@ -324,7 +419,7 @@ fn a_thread_works_from_start_to_end() {
 }
 
 #[test]
-#[ignore = "talia's server does not record `retryOfRunId` yet, so the message stands twice"]
+#[ignore = "with the server of a25b091cf the retry's message still has no `retryOfRunId`, so it stands twice"]
 fn a_retried_message_is_shown_once() {
     let mut day = Day::start(Home::new().streaming(), &THREADS[..1]);
     day.pair();
@@ -360,10 +455,10 @@ fn a_turn_is_answered_and_added_to() {
     day.sees("The first");
     day.queue("never mind");
     day.sees("never mind");
-    day.press("button", "Remove");
+    day.press("button", "Remove queued message");
     day.gone("never mind");
     day.queue("and after that");
-    day.until("the queued message", |day| day.shows("button", "Steer"));
+    day.until("the queued message", |day| day.shows("button", "Send now"));
     day.home.release(1);
     day.home.release(2);
     day.sees("The first answer.");
@@ -374,7 +469,7 @@ fn a_turn_is_answered_and_added_to() {
     day.say("wait for me");
     day.until("a running turn", |day| day.shows("button", "Stop"));
     day.queue("go on now");
-    day.press("button", "Steer");
+    day.press("button", "Send now");
     day.sees("You said: go on now");
     day.rests();
     day.end();
@@ -386,10 +481,21 @@ fn the_server_restarts_in_the_middle_of_an_answer() {
     let mut day = Day::start(Home::new().streaming(), &THREADS[..1]);
     day.pair();
     day.say("stream Half of it| and the rest.");
-    day.sees("Half of it");
+    // The answer, and not the message that asks for it: a message whose turn has not begun is held
+    // by the server that comes back, as upstream's does.
+    let answered = |day: &Day| {
+        { day.runtime.elements().into_iter() }
+            .filter_map(|element| element.text)
+            .any(|text| text.trim_start().starts_with("Half of it"))
+    };
+    day.until("the first half", answered);
     day.restart();
+    day.until("the connection", |day| {
+        let main = day.runtime.state.main().expect("the main screen");
+        matches!(main.view.connection, Connection::Connected { .. })
+    });
     day.rests();
-    assert!(day.reads("Half of it"), "{}", day.screen());
+    assert!(answered(&day), "{}", day.screen());
     day.say("Are you back?");
     day.sees("You said: Are you back?");
     day.rests();
@@ -585,25 +691,366 @@ impl Day {
     }
 }
 
-/// A checkout with a change in it, so that there is a diff.
-fn repository(home: &Home) {
+/// What git prints in `folder`, run as the person who keeps the project.
+fn git(home: &Home, folder: &Path, args: &[&str]) -> String {
+    let done = std::process::Command::new("git")
+        .args(args)
+        .current_dir(folder)
+        .env("HOME", home.path().join("home"))
+        .output()
+        .expect("git runs");
+    assert!(done.status.success(), "git {args:?}: {done:?}");
+    String::from_utf8_lossy(&done.stdout).trim().to_owned()
+}
+
+/// Makes the project's folder a checkout with one commit, pushed to a remote of its own, and gives
+/// that remote's folder.
+fn repository(home: &Home) -> PathBuf {
     let folder = home.path().join("project");
-    let git = |args: &[&str]| {
-        let done = std::process::Command::new("git")
-            .args(args)
-            .current_dir(&folder)
-            .env("HOME", home.path().join("home"))
-            .output()
-            .expect("git runs");
-        assert!(done.status.success(), "git {args:?}: {done:?}");
-    };
-    git(&["init", "-b", "main"]);
-    git(&["config", "user.name", "Keeper"]);
-    git(&["config", "user.email", "keeper@example.invalid"]);
+    let remote = home.path().join("remote.git");
+    let identity = "[user]\n\tname = Keeper\n\temail = keeper@example.invalid\n";
+    std::fs::write(home.path().join("home/.gitconfig"), identity).expect("who commits");
+    let bare = remote.to_str().expect("a path");
+    git(home, home.path(), &["init", "--quiet", "--bare", bare]);
+    git(home, &folder, &["init", "--quiet", "--initial-branch=main"]);
     std::fs::write(folder.join("tides.txt"), "high at six\n").expect("a file");
-    git(&["add", "."]);
-    git(&["commit", "-m", "The tides"]);
-    std::fs::write(folder.join("tides.txt"), "high at seven\n").expect("a file");
+    git(home, &folder, &["add", "-A"]);
+    git(home, &folder, &["commit", "--quiet", "--message=The tides"]);
+    git(home, &folder, &["remote", "add", "origin", bare]);
+    git(
+        home,
+        &folder,
+        &["push", "--quiet", "--set-upstream", "origin", "main"],
+    );
+    remote
+}
+
+/// A turn writes a file; its diff is read, and the change is committed and pushed.
+#[test]
+fn a_turns_changes_are_read_committed_and_pushed() {
+    let home = Home::new();
+    let remote = repository(&home);
+    let mut day = Day::start(home, &[("one", "First thread", "full-access")]);
+    day.pair();
+    day.say("write lamp.txt");
+    day.sees("You said: write lamp.txt");
+    day.rests();
+
+    day.press("button", "Changes");
+    day.sees("lamp.txt");
+    day.press("button", "Diff scope");
+    day.press("menuitem", "Turn");
+    day.press("menuitemradio", "Turn 1");
+    day.press("button", "Expand lamp.txt");
+    day.sees("a line");
+    day.press("button", "Close Diff");
+
+    day.press("button", "Git action options");
+    day.press("menuitem", "Commit");
+    day.press("textbox", "Commit message (optional)");
+    day.type_in("Light the lamp");
+    day.press("button", "Commit");
+    day.sees("Committed ");
+    let folder = day.home.path().join("project");
+    assert_eq!(
+        git(&day.home, &folder, &["log", "-1", "--format=%s"]),
+        "Light the lamp"
+    );
+    day.press("button", "Push");
+    // The default branch is pushed only after a yes.
+    day.linger(Duration::from_millis(400));
+    day.press("button", "Push to");
+    day.until("the push", |day| {
+        git(&day.home, &remote, &["log", "-1", "--format=%s", "main"]) == "Light the lamp"
+    });
+    day.end();
+}
+
+/// A thread started in a worktree of its own is deleted, and its worktree with it.
+#[test]
+fn a_thread_in_its_own_worktree_is_deleted_with_it() {
+    let home = Home::new();
+    repository(&home);
+    let mut day = Day::start(home, &THREADS[..1]);
+    day.pair();
+    day.press("button", "New thread");
+    day.press("button", "Work in");
+    day.press("menuitemradio", "New worktree");
+    day.say("Count the lamps");
+    day.sees("You said: Count the lamps");
+    day.rests();
+    let folder = day.home.path().join("project");
+    let trees = |day: &Day| {
+        git(&day.home, &folder, &["worktree", "list", "--porcelain"])
+            .lines()
+            .filter(|line| line.starts_with("worktree "))
+            .count()
+    };
+    assert_eq!(trees(&day), 2, "a worktree was made");
+
+    // A right click on its row, which is the first, opens its menu.
+    let row = day.control("listitem", "").expect("the newest row");
+    let [x, y, w, h] = row.rect;
+    day.runtime.secondary_down(x + w / 2.0, y + h / 2.0);
+    day.runtime.secondary_up(x + w / 2.0, y + h / 2.0);
+    day.press("menuitem", "Delete");
+    // A question takes no answer at once, so that a double click cannot give it.
+    day.linger(Duration::from_millis(400));
+    day.press("button", "Delete thread");
+    day.linger(Duration::from_millis(400));
+    day.press("button", "Delete worktree");
+    day.until("the worktree gone", |day| trees(day) == 1);
+    day.until("the row gone", |day| {
+        day.count("button", "Delete thread") == 0
+    });
+    day.open("First thread");
+    day.end();
+}
+
+/// A task is written in the settings and run once; its thread holds the answer.
+#[test]
+fn a_scheduled_task_is_written_and_run() {
+    let mut day = Day::start(Home::new(), &THREADS[..1]);
+    day.pair();
+    day.press("button", "Settings");
+    day.press("button", "Scheduled");
+    day.press("button", "New task");
+    day.press("textbox", "Name");
+    day.type_in("Count");
+    day.press("textbox", "Prompt");
+    day.type_in("Count the lamps.");
+    day.press("button", "Create task");
+    day.press("button", "Actions for Count");
+    day.press("menuitem", "Run now");
+    day.press("button", "Close settings");
+    day.press("listitem", "Count");
+    // The agent hears who sent the prompt, too.
+    day.sees("You said: [T3 Code: scheduled task");
+    day.rests();
+    day.end();
+}
+
+fn copy(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).expect("a folder");
+    for entry in std::fs::read_dir(from).expect("the folder").flatten() {
+        let target = to.join(entry.file_name());
+        if entry.path().is_dir() {
+            copy(&entry.path(), &target);
+        } else if let Err(error) = std::fs::copy(entry.path(), target) {
+            // A file that was renamed over meanwhile was not there yet, as at a kill.
+            assert_eq!(error.kind(), std::io::ErrorKind::NotFound, "{error}");
+        }
+    }
+}
+
+fn png(name: &str) -> Option<Picture> {
+    Picture::new(name, b"\x89PNG\r\n\x1a\n".to_vec())
+}
+
+/// Drafts with a picture in two threads and in a new one outlive a kill. What was sent does not
+/// come back.
+#[test]
+fn a_kill_loses_nothing_that_was_not_sent() {
+    let mut day = Day::start(
+        Home::new(),
+        &[
+            ("one", "First thread", "full-access"),
+            ("two", "Second thread", "full-access"),
+            ("three", "Third thread", "full-access"),
+        ],
+    );
+    day.pair();
+    day.open("Third thread");
+    day.say("ring the bell");
+    day.sees("You said: ring the bell");
+    day.rests();
+    day.open("First thread");
+    day.type_in("about the lamp");
+    day.paste(|| png("lamp.png"));
+    day.press("button", "New thread");
+    day.type_in("count the boats");
+    day.paste(|| png("boats.png"));
+    day.open("Second thread");
+    day.type_in("about the tide");
+    day.paste(|| png("tide.png"));
+    day.until("the drafts on disk", |day| {
+        let saved = day.saved();
+        [
+            "about the lamp",
+            "count the boats",
+            "about the tide",
+            "tide.png",
+        ]
+        .iter()
+        .all(|words| saved.contains(words))
+            && !saved.contains("ring the bell")
+    });
+
+    day.killed();
+    for (title, text, picture) in [
+        ("First thread", "about the lamp", "lamp.png"),
+        ("Second thread", "about the tide", "tide.png"),
+    ] {
+        day.open(title);
+        assert_eq!(day.written(), text);
+        assert_eq!(day.attached(), [picture]);
+    }
+    day.open("Third thread");
+    assert_eq!((day.written(), day.attached().len()), (String::new(), 0));
+    day.press("button", "New thread");
+    day.until("the new thread's draft", |day| {
+        day.written() == "count the boats"
+    });
+    assert_eq!(day.attached(), ["boats.png"]);
+
+    // An orderly quit writes what was typed last, without waiting for a pause.
+    day.open("Third thread");
+    day.type_in("and the fog");
+    day.runtime.request_quit(QuitReason::User);
+    assert!(day.saved().contains("and the fog"), "{}", day.saved());
+    day.end();
+}
+
+/// A new thread the server did not answer for before a kill is not lost, not started twice and not
+/// sent by itself: it is there if the request reached the server, and else in its field.
+#[test]
+fn a_launch_that_was_not_answered_is_neither_lost_nor_started_twice_nor_sent_by_itself() {
+    // The stand-in agent gives every thread this title.
+    let title = "A title by the fake";
+    for reaches in [true, false] {
+        let mut day = Day::start(Home::new(), &THREADS[..1]);
+        day.pair();
+        day.press("button", "New thread");
+        day.press("textbox", "Message");
+        day.until("the models", |day| day.shows("button", "Model:"));
+        day.server.as_ref().expect("a server").freeze();
+        enter(&mut day.runtime, "count the buoys");
+        day.until("the request on disk", |day| {
+            day.saved()
+                .contains("\"asked\":{\"text\":\"count the buoys\"")
+        });
+        let folder = day.dies();
+        if reaches {
+            day.server.as_ref().expect("a server").go_on();
+            // It reads what was sent to it and starts the thread.
+            day.linger(Duration::from_secs(2));
+        } else {
+            day.restart();
+        }
+        day.runtime = opened_in(&folder);
+        if reaches {
+            day.until("the thread", |day| day.rows(title) == 1);
+        } else {
+            day.sees("Not sent. talia was closed before the server answered.");
+            day.linger(Duration::from_secs(1));
+            assert_eq!(day.rows(title), 0, "{}", day.screen());
+            day.press("button", "New thread");
+            day.until("the message in its field", |day| {
+                day.written() == "count the buoys"
+            });
+            day.press("button", "Send");
+        }
+        day.until("the thread", |day| day.rows(title) == 1);
+        day.open(title);
+        day.sees("You said: count the buoys");
+        day.rests();
+        assert_eq!(day.written(), "", "reaches: {reaches}");
+        assert_eq!(day.rows(title), 1, "reaches: {reaches}. {}", day.screen());
+        assert_eq!(day.count("article", "You"), 1, "{}", day.screen());
+        day.until("nothing left on disk", |day| {
+            !day.saved().contains("count the buoys")
+        });
+        day.end();
+    }
+}
+
+/// A message and a new thread's pictures that the server had not taken are in their fields again.
+#[test]
+fn what_was_on_its_way_at_a_kill_is_in_the_field_again() {
+    let mut day = Day::start(Home::new(), &THREADS[..1]);
+    day.pair();
+    day.open("First thread");
+    day.press("textbox", "Message");
+    day.until("the models", |day| day.shows("button", "Model:"));
+    day.server.as_ref().expect("a server").freeze();
+    enter(&mut day.runtime, "ring the bell");
+    day.press("button", "New thread");
+    day.type_in("count the boats");
+    day.paste(|| png("boats.png"));
+    day.press("button", "Send");
+    day.until("both on disk", |day| {
+        let saved = day.saved();
+        saved.contains("\"sending\":[{\"text\":\"ring the bell\"")
+            && saved.contains("\"asked\":{\"text\":\"count the boats\"")
+    });
+    day.killed();
+    day.restart();
+    day.open("First thread");
+    day.until("the message", |day| day.written() == "ring the bell");
+    day.sees("Not sent. talia was closed before the server answered.");
+    day.press("button", "New thread");
+    day.until("the new thread's draft", |day| {
+        day.written() == "count the boats"
+    });
+    assert_eq!(day.attached(), ["boats.png"]);
+    day.end();
+}
+
+/// A draft with a quote comes back after a kill, the quote as a chip.
+#[test]
+fn a_draft_with_a_quote_outlives_a_kill() {
+    let quote = "[Assistant quote](t3-citation://v1/environment/t1/message-source\
+                 ?text=Hi&start=0&end=2&prefix=&suffix=)";
+    let mut day = Day::start(Home::new(), &THREADS);
+    day.pair();
+    day.open("First thread");
+    day.press("textbox", "Message");
+    day.type_in(&format!("about {quote} this"));
+    day.open("Second thread");
+    day.until("the draft on disk", |day| {
+        day.saved().contains("t3-citation")
+    });
+    day.killed();
+    day.open("First thread");
+    let words = day
+        .runtime
+        .state
+        .main()
+        .expect("the main screen")
+        .draft_words();
+    assert_eq!(words, format!("about {quote} this"));
+    assert!(!day.written().contains("t3-citation"), "{}", day.written());
+    day.end();
+}
+
+/// Pairing a server again keeps what is written for it, once; removing it takes its drafts along.
+#[test]
+fn drafts_stay_through_a_new_pairing_and_go_with_their_server() {
+    let mut day = Day::start(Home::new(), &THREADS[..1]);
+    day.pair();
+    day.open("First thread");
+    day.press("textbox", "Message");
+    day.type_in("about the lamp");
+    day.paste(|| png("lamp.png"));
+    day.runtime.update(|app, _| app.add_machine());
+    day.runtime.frame(FRAME);
+    let server = day.server.as_ref().expect("a server");
+    let link = day.tokio.block_on(server.new_pairing_url(&day.session));
+    day.press("textbox", "Pairing link");
+    day.type_in(&link);
+    day.press("button", "Connect");
+    day.until("the thread list", |day| day.shows("navigation", "Threads"));
+    day.open("First thread");
+    assert_eq!(day.written(), "about the lamp");
+    assert_eq!(day.attached(), ["lamp.png"]);
+    day.until("the draft on disk", |day| day.saved().contains("lamp.png"));
+
+    let id = day.session.environment_id.clone();
+    day.runtime.update(|app, tx| app.remove_machine(&id, tx));
+    day.runtime.frame(FRAME);
+    assert_eq!(day.saved(), "");
+    assert!(!day.disk().join("servers").join(&id).join("drafts").exists());
+    day.end();
 }
 
 #[test]
@@ -611,6 +1058,7 @@ fn repository(home: &Home) {
 fn every_control_of_the_main_path_does_something() {
     let home = Home::new().streaming();
     repository(&home);
+    std::fs::write(home.path().join("project/tides.txt"), "high at seven\n").expect("a file");
     let mut day = Day::start(home, &THREADS);
     day.pair();
     let mut dead = Vec::new();

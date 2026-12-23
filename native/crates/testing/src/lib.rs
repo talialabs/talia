@@ -222,6 +222,24 @@ impl Server {
         port.and_then(|port| port.parse().ok()).expect("a port")
     }
 
+    /// Stops it where it is, as a server that hangs: what it is sent waits, and nothing is
+    /// answered until [`Server::go_on`] or it is killed.
+    pub fn freeze(&self) {
+        self.signal("-STOP");
+    }
+
+    pub fn go_on(&self) {
+        self.signal("-CONT");
+    }
+
+    fn signal(&self, signal: &str) {
+        let process = self.child.id().expect("it runs").to_string();
+        let sent = std::process::Command::new("kill")
+            .args([signal, &process])
+            .status();
+        assert!(sent.is_ok_and(|status| status.success()), "kill {signal}");
+    }
+
     /// Without a chance to put anything in order.
     pub async fn kill(mut self) {
         self.child.kill().await.expect("it ran");

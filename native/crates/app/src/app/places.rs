@@ -1,5 +1,6 @@
 //! What the message field suggests: which list is open, what is in it, and what choosing does.
 
+use crate::app::notices::Notice;
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
@@ -39,6 +40,18 @@ pub struct State {
     pub(crate) clones: Vec<ProjectClone>,
     /// A project that was added and whose new thread opens once the list has it.
     added: Option<String>,
+}
+
+impl State {
+    /// The attached files of a screen this one takes the place of. What was still on its way to
+    /// the server is not any more.
+    pub(super) fn take_over(&mut self, old: Self) {
+        self.attached = old.attached;
+        let files = self.attached.files.values_mut().flatten();
+        for file in files.filter(|file| file.upload == Upload::UnderWay) {
+            file.upload = Upload::Failed("Upload failed.".to_owned());
+        }
+    }
 }
 
 /// The files and thumbnails of the messages being written.
@@ -473,7 +486,7 @@ impl Main {
         self.upload_file(thread, tag);
     }
 
-    fn upload_file(&mut self, thread: String, tag: u64) {
+    pub(super) fn upload_file(&mut self, thread: String, tag: u64) {
         let Some(file) = self.places.attached.file(&thread, tag) else {
             return;
         };
@@ -523,6 +536,30 @@ impl Main {
     pub fn files_ready(&self) -> bool {
         let mut files = self.files().iter();
         files.all(|file| matches!(file.upload, Upload::Done(_)))
+    }
+
+    pub(super) fn attached_files(&self) -> &HashMap<String, Vec<File>> {
+        &self.places.attached.files
+    }
+
+    /// Gives files read from disk their numbers in this app.
+    pub(super) fn tag_files(&mut self, files: &mut [File]) {
+        let attached = &mut self.places.attached;
+        for file in files {
+            attached.tags += 1;
+            file.tag = attached.tags;
+        }
+    }
+
+    /// Attaches files read from disk again. Returns those the server does not have yet.
+    pub(super) fn restore_files(&mut self, thread: &str, mut files: Vec<File>) -> Vec<u64> {
+        self.tag_files(&mut files);
+        let missing = { files.iter() }
+            .filter(|file| !matches!(file.upload, Upload::Done(_)))
+            .map(|file| file.tag)
+            .collect();
+        self.give_files_back(thread, files);
+        missing
     }
 
     /// The files that go with a message that is sent now.
@@ -943,7 +980,9 @@ impl Main {
                 adding.busy = false;
                 adding.error = Some(format!("{title}: {why}"));
             }
-            None => self.notice = Some(format!("{title}: {why}")),
+            None => {
+                self.notify(Notice::error(title).text(why));
+            }
         }
     }
 

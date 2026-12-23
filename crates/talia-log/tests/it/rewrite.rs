@@ -181,3 +181,25 @@ async fn an_older_snapshot_of_a_run_keeps_the_newer_usage() {
     assert_eq!(written[0]["contextUsage"]["usedTokens"], 7);
     assert_eq!(written[0]["updatedAt"], "2026-12-21T12:00:00.000Z");
 }
+
+/// `tests/upstream/carry.mjs` records what the redesign stores.
+#[tokio::test]
+async fn usage_between_two_summaries_keeps_what_fills_the_window() {
+    let recorded: Vec<Value> =
+        serde_json::from_str(include_str!("../upstream/expected/carry.json")).unwrap();
+    for case in recorded {
+        let h = Harness::new().await;
+        for turn in case["stored"].as_array().unwrap() {
+            h.seed_provider_turn("thread:a", turn).await;
+        }
+        let incoming = &case["incoming"];
+        let mut event = about("thread:a", "event:1", "provider-turn.updated", incoming);
+        event.draft.driver = Some(crate::harness::id("claudeAgent"));
+        let written = write(&h, one(event)).await;
+        assert_eq!(
+            written[0]["tokenUsage"]["breakdown"], case["written"]["tokenUsage"]["breakdown"],
+            "{}",
+            case["name"]
+        );
+    }
+}

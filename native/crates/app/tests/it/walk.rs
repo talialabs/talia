@@ -100,7 +100,9 @@ fn focused(runtime: &Runtime<App>) -> Option<String> {
 pub(crate) fn chosen(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
     { runtime.accessibility_tree().nodes.into_iter() }.any(|(_, node)| {
         node.label() == element.accessible_name.as_deref()
-            && format!("{:?}", node.toggled()) == "Some(True)"
+            && (format!("{:?}", node.toggled()) == "Some(True)"
+                // The tab that is shown already.
+                || element.role == "tab" && node.is_selected() == Some(true))
     })
 }
 

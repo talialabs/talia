@@ -489,6 +489,8 @@ fn is_default(key: &str, value: &Value) -> bool {
     match key {
         "contextUsage" | "goal" => value.is_null(),
         "extensionStatuses" | "pendingBackgroundTasks" => *value == json!([]),
+        // The redesign's: what filled a compacted conversation no longer holds.
+        "breakdown" => *value == json!([]),
         _ => false,
     }
 }

@@ -1,0 +1,13 @@
+[
+  {"args": ["feedback", "list"]},
+  {"args": ["feedback", "list", "--json"]},
+  {"args": ["feedback", "--kind", "bug", "--subject", "t3 thread send", "--expected", "The message is queued.", "--actual", "It was sent at once.", "--workaround", "Waited first."]},
+  {"args": ["feedback", "--kind", "confusing", "--subject", "no such thing", "--expected", "A flag named --wait.", "--actual", "None."]},
+  {"args": ["feedback", "list"]},
+  {"args": ["feedback", "list", "--json"]},
+  {"args": ["feedback", "--kind", "nope", "--subject", "general", "--expected", "a", "--actual", "b"]},
+  {"args": ["feedback", "--subject", "general", "--expected", "a", "--actual", "b"]},
+  {"args": ["feedback", "--kind", "bug", "--subject", "general", "--expected", "a"]},
+  {"args": ["feedback", "--kind", "bug", "--kind", "other", "--subject", "general", "--expected", "a", "--actual", "b"]},
+  {"args": ["feedback", "lsit"]}
+]

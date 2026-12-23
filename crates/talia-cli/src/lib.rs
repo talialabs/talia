@@ -5,11 +5,13 @@
 mod access_text;
 mod auth;
 mod browser;
+mod browser_setup;
 mod change;
 mod commands;
 mod doctor;
 mod environment;
 mod failure;
+mod feedback;
 mod http;
 mod links;
 mod mcp;
@@ -126,8 +128,12 @@ async fn command(line: &Line, around: &Around) -> Result<(), Failure> {
         Some("thread") => thread::run(line, around).await,
         Some("workflow") => workflow::run(line, around).await,
         Some("project") => project::run(line, around).await,
+        Some("browser") if line.path.get(1) == Some(&"setup") => {
+            browser_setup::run(line, around).await
+        }
         Some("browser") => browser::run(line, around).await,
         Some("trace") => trace::run(line, around),
+        Some("feedback") => feedback::run(line, around).await,
         Some("mcp") => mcp_url::run(line, around).await,
         Some("usage") => usage::run(line, around).await,
         Some("doctor") => doctor::run(line, around).await,
