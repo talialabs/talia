@@ -691,7 +691,12 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
 
 - The thread keys (`client/src/keyboard.rs`) read the server's `keybindings`, so
   the user's own apply. ⌘K goes to the sidebar's search: there is no command
-  palette. The web's number badges on held ⌘ are not built.
+  palette.
+- While the modifiers of the `thread.jump.N` keys are held for 200 ms, each row
+  shows the keys that open it, numbered in the order the jump goes by (with
+  several servers, the one list). Over a focused terminal none show. Draft rows
+  have no number, as the jump does not count them. Not tried with a held key on
+  a Mac.
 - When to tell of a thread (`client/src/alerts.rs`) is checked against the web
   coordinator's own code (`client/tests/upstream/alerts.mjs`). Off until chosen
   under Settings, General, as there. Not built: "Sound only", in-app toasts.
