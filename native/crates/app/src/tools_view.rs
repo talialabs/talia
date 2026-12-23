@@ -31,8 +31,13 @@ pub(crate) fn tools(look: &Look, _app: &App, main: &Main, layer: &mut Vec<El>) -
                 .items_center()
                 .gap(8.0)
                 .child(heading(look, "MCP servers").grow(1.0))
-                .child(add),
+                // Until the settings are here, a new name could be one that is taken.
+                .children(main.server_config().loaded().then_some(add)),
         )
+        .child(about(
+            look,
+            "Agents that already run keep the servers they started with.",
+        ))
         .child(servers(look, main).key("mcp-servers"))
         .child(agents(look, main, layer).key("mcp-agents"))
 }
@@ -64,6 +69,15 @@ fn about(look: &Look, words_: &str) -> El {
         .font(SMALL.lh(18.0))
         .color(look.muted)
         .wrap()
+}
+
+const GATEWAY: &str = "Agents reach HTTP MCP servers through talia, which signs them in and keeps \
+    the sign-in out of the agent's config. Servers signed in elsewhere sign in again here. Open \
+    threads switch over when their agent restarts.";
+
+/// A line under a field.
+fn hint(look: &Look, words_: &str) -> El {
+    text(words_.to_owned()).font(TINY).color(look.muted).wrap()
 }
 
 /// The list of the server's own servers.
@@ -115,12 +129,12 @@ fn servers(look: &Look, main: &Main) -> El {
                 .gap(12.0)
                 .items_center()
                 .child(
-                    text(said)
-                        .font(TINY)
-                        .color(look.muted)
-                        .wrap()
+                    col()
                         .grow(1.0)
-                        .min_w(0.0),
+                        .min_w(0.0)
+                        .gap(4.0)
+                        .child(hint(look, said))
+                        .child(hint(look, GATEWAY)),
                 )
                 .child(button(
                     look,
@@ -698,7 +712,7 @@ fn sign_in_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
             );
     }
     if let Step::Failed { why, .. } = &signing_in.step {
-        content = content.child(alert(look, why));
+        content = content.child(alert(look, why).key("mcp-sign-in-failure"));
     }
     let cancel = button(
         look,
@@ -729,7 +743,14 @@ fn sign_in_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
             Main::finish_sign_in,
         )
     };
-    content = content.child(row().gap(8.0).justify_end().child(cancel).child(go));
+    content = content.child(
+        row()
+            .key("mcp-sign-in-buttons")
+            .gap(8.0)
+            .justify_end()
+            .child(cancel)
+            .child(go),
+    );
     Some(over_window(
         look,
         "MCP sign-in",
@@ -782,8 +803,9 @@ fn server_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
         });
     let removed = editor
         .removed
-        .then(|| alert(look, "This MCP server no longer exists."));
-    let failure = editor.failure.as_deref().map(|why| alert(look, why));
+        .then(|| alert(look, "This MCP server no longer exists.").key("mcp-form-gone"));
+    let failure = editor.failure.as_deref();
+    let failure = failure.map(|why| alert(look, why).key("mcp-form-failure"));
     let off = editor.saving || editor.removed;
     let save = if matches!(editor.mode, Mode::Edit(_)) {
         "Save"
@@ -828,8 +850,10 @@ fn server_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
     ))
 }
 
+/// Keyed, so that a field keeps its place when others come and go before it.
 fn labelled(look: &Look, label: &str, control: El, problem: Option<Problem>) -> El {
     col()
+        .key(label.to_owned())
         .gap(5.0)
         .child(text(label.to_owned()).font(SMALL_MEDIUM).color(look.text))
         .child(control)
@@ -959,6 +983,10 @@ fn form_fields(look: &Look, editor: &Editor, problem: Option<Problem>) -> El {
     }
     if http {
         let url = plain(look, editor, Field::Url, "mcp-url", "URL", "https://");
+        let url = col().gap(5.0).child(url).child(hint(
+            look,
+            "Saved and shown as written. Put a secret in a header.",
+        ));
         fields = fields.child(labelled(
             look,
             "URL",
@@ -980,12 +1008,11 @@ fn form_fields(look: &Look, editor: &Editor, problem: Option<Problem>) -> El {
             command,
             of(&|one| one == Problem::Command),
         ));
-        fields = fields.child(labelled(
+        let args = col().gap(5.0).child(arguments(look, editor)).child(hint(
             look,
-            "Arguments, one per line",
-            arguments(look, editor),
-            None,
+            "Saved and shown as written. Put a secret in a variable.",
         ));
+        fields = fields.child(labelled(look, "Arguments, one per line", args, None));
         // What agents will run, all of it, however long.
         if let Some(line) = tools::command_line(&editor.form()) {
             fields = fields.child(
@@ -1209,12 +1236,23 @@ fn registration(look: &Look, editor: &Editor, problem: Option<Problem>) -> El {
         "Token endpoint, if not on the issuer's address",
         "https://",
     );
+    let mut secret = col().gap(5.0).child(input(look, editor, secret));
+    if editor.retype_secret {
+        secret = secret.child(row().child(button(
+            look,
+            "mcp-client-secret-none",
+            "Use no client secret",
+            ButtonVariant::Neutral,
+            false,
+            Main::leave_out_mcp_client_secret,
+        )));
+    }
     all = all
         .child(labelled(look, "Client ID", id, of(Problem::ClientId)))
         .child(labelled(
             look,
             "Client secret",
-            input(look, editor, secret),
+            secret,
             of(Problem::ClientSecret),
         ))
         .child(labelled(

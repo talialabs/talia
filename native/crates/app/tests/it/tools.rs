@@ -12,7 +12,7 @@ use talia_native::app::settings::Page;
 use talia_native::app::tools::Field;
 use talia_native::{SIZE, host_with};
 use talia_native_client::thread::Kind;
-use talia_native_client::{Action, Call, Event, Refusal, Store};
+use talia_native_client::{Action, Call, Event, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, Server};
 
 use crate::server::{now, until};
@@ -92,6 +92,10 @@ fn the_page_lists_both_kinds_of_server_and_drops_what_was_typed_when_left() {
     let words = said(&runtime);
     assert!(words.contains("Needs sign-in"), "{words}");
     assert!(words.contains("uvx weather-mcp --units metric"), "{words}");
+    assert!(
+        words.contains("keep the servers they started with"),
+        "{words}"
+    );
 
     click(&mut runtime, "mcp-add");
     write(&mut runtime, "mcp-name", "beacon");
@@ -115,6 +119,7 @@ fn a_new_server_shows_its_whole_command_and_keeps_its_secret_to_one_call() {
 
     write(&mut runtime, "mcp-name", "beacon");
     write(&mut runtime, "mcp-command", "python3");
+    assert!(said(&runtime).contains("Put a secret in a variable."));
     write(&mut runtime, "mcp-args", "beacon.py\n--title\nNorth lamp");
     let words = said(&runtime);
     assert!(
@@ -269,12 +274,249 @@ fn an_agents_server_is_added_only_from_the_dialog() {
 fn with_the_gateway_off_the_page_offers_to_turn_it_on() {
     let mut runtime = scene("settings-tools-off");
     assert!(!there(&runtime, "mcp-tracker/actions/mcp-sign-in"));
+    let words = said(&runtime);
+    assert!(words.contains("Open threads switch over"), "{words}");
     click(&mut runtime, "mcp-gateway-on");
     let calls = sent(&runtime);
     let [(_, call)] = &calls[..] else {
         panic!("one call, not {}", calls.len());
     };
     assert_eq!(call.payload, json!({"patch": {"mcpGatewayEnabled": true}}));
+}
+
+// ---- the dialog and the settings that changed under it ----
+
+fn settings_now(runtime: &Runtime<App>) -> Value {
+    main_of(runtime).server_config().settings().clone()
+}
+
+/// The settings change as if someone else had saved them.
+fn elsewhere(runtime: &mut Runtime<App>, change: impl FnOnce(&mut Value)) {
+    let mut config = main_of(runtime).server_config().value().clone();
+    change(&mut config["settings"]);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.set_config(&config);
+    settle(runtime);
+}
+
+/// The connection breaks before the newest of the calls is answered.
+fn lose_answer(runtime: &mut Runtime<App>) {
+    let number = sent(runtime).last().expect("a call").0;
+    let answer = Err(Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: "The connection broke.".to_owned(),
+    });
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.heard(Event::Answered { number, answer });
+    settle(runtime);
+}
+
+fn replace(runtime: &mut Runtime<App>, field: Field, words: &str) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    let editor = main.mcp_editor_mut().expect("the dialog");
+    editor.edit_mut(field).expect("a field").replace_text(words);
+    settle(runtime);
+}
+
+#[test]
+fn a_saved_secret_renamed_elsewhere_is_not_stored_empty() {
+    let mut runtime = scene("settings-tools");
+    click(&mut runtime, "mcp-files/actions/mcp-edit");
+    elsewhere(&mut runtime, |settings| {
+        settings["mcpServers"]["files"]["transport"]["env"][0]["name"] = "NEW_TOKEN".into();
+    });
+    click(&mut runtime, "mcp-save");
+    assert!(sent(&runtime).is_empty(), "{:?}", sent(&runtime));
+    let words = said(&runtime);
+    assert!(
+        words.contains("This server was changed elsewhere."),
+        "{words}"
+    );
+    assert!(words.contains("Enter a value, or remove it."), "{words}");
+}
+
+#[test]
+fn a_saved_client_secret_removed_elsewhere_is_not_taken_as_there() {
+    let mut runtime = scene("settings-tools");
+    elsewhere(&mut runtime, |settings| {
+        settings["mcpServers"]["tracker"]["transport"]["oauth"] = json!({
+            "clientId": "lamp",
+            "clientSecret": {"value": "", "sensitive": true, "valueRedacted": true},
+        });
+    });
+    click(&mut runtime, "mcp-tracker/actions/mcp-edit");
+    elsewhere(&mut runtime, |settings| {
+        let oauth = &mut settings["mcpServers"]["tracker"]["transport"]["oauth"];
+        oauth
+            .as_object_mut()
+            .expect("a client")
+            .remove("clientSecret");
+    });
+    click(&mut runtime, "mcp-save");
+    assert!(sent(&runtime).is_empty(), "{:?}", sent(&runtime));
+    let words = said(&runtime);
+    assert!(
+        words.contains("It was not saved: enter it again."),
+        "{words}"
+    );
+}
+
+#[test]
+fn a_server_switched_off_elsewhere_stays_off_after_a_save() {
+    let mut runtime = scene("settings-tools");
+    click(&mut runtime, "mcp-files/actions/mcp-edit");
+    elsewhere(&mut runtime, |settings| {
+        settings["mcpServers"]["files"]["enabled"] = false.into();
+    });
+    click(&mut runtime, "mcp-save");
+    let calls = sent(&runtime);
+    let (_, call) = calls.last().expect("the save");
+    assert_eq!(
+        call.payload["patch"]["mcpServers"]["files"]["enabled"],
+        false
+    );
+}
+
+#[test]
+fn a_rename_whose_answer_was_lost_does_not_name_the_old_place_again() {
+    let mut runtime = scene("settings-tools");
+    click(&mut runtime, "mcp-files/actions/mcp-edit");
+    replace(&mut runtime, Field::VariableName(1), "NEW_TOKEN");
+    click(&mut runtime, "mcp-save");
+    let env =
+        |call: &Call| call.payload["patch"]["mcpServers"]["files"]["transport"]["env"][0].clone();
+    assert_eq!(
+        env(&sent(&runtime)[0].1)["storedAs"]["variable"],
+        "FILES_TOKEN"
+    );
+
+    // The answer is lost before the settings say what was done.
+    lose_answer(&mut runtime);
+    click(&mut runtime, "mcp-save");
+    assert_eq!(sent(&runtime).len(), 1, "{:?}", sent(&runtime));
+    assert!(said(&runtime).contains("Enter a value, or remove it."));
+
+    write(&mut runtime, "mcp-variable-value", SECRET);
+    click(&mut runtime, "mcp-save");
+    let calls = sent(&runtime);
+    assert_eq!(calls.len(), 2);
+    assert_eq!(
+        env(&calls[1].1),
+        json!({"name": "NEW_TOKEN", "value": SECRET, "sensitive": true})
+    );
+}
+
+#[test]
+fn nothing_is_added_before_the_settings_are_here() {
+    let mut runtime = scene("settings-tools");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.set_config(&Value::Null);
+    settle(&mut runtime);
+    assert!(!there(&runtime, "mcp-add"));
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.add_mcp_server();
+    assert!(main_of(&runtime).mcp_editor().is_none());
+}
+
+/// Adds a server at an address and answers that it was saved.
+fn added_at_an_address(runtime: &mut Runtime<App>) {
+    click(runtime, "mcp-add");
+    click(runtime, "mcp-kind/mcp-kind-url");
+    write(runtime, "mcp-name", "beacon");
+    write(runtime, "mcp-url", "https://beacon.example.com/mcp");
+    click(runtime, "mcp-save");
+    let mut settings = settings_now(runtime);
+    settings["mcpServers"]["beacon"] = json!({"enabled": true, "transport":
+        {"type": "http", "url": "https://beacon.example.com/mcp", "headers": []}});
+    answer(runtime, Ok(settings));
+}
+
+fn offers_sign_in_to_beacon(runtime: &mut Runtime<App>) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.set_servers(&json!({"enabled": true, "servers": [{
+        "name": "beacon", "summary": "https://beacon.example.com/mcp", "signIn": "signed-out",
+    }]}));
+    settle(runtime);
+}
+
+#[test]
+fn a_new_servers_sign_in_takes_nothing_elses_place() {
+    let mut runtime = scene("settings-tools");
+    added_at_an_address(&mut runtime);
+    click(&mut runtime, "mcp-add");
+    offers_sign_in_to_beacon(&mut runtime);
+    assert!(main_of(&runtime).mcp_sign_in().is_none());
+    // It is dropped, not held back for later: the row has its button.
+    click(&mut runtime, "mcp-cancel");
+    offers_sign_in_to_beacon(&mut runtime);
+    assert!(main_of(&runtime).mcp_sign_in().is_none());
+    assert!(there(&runtime, "mcp-beacon/actions/mcp-sign-in"));
+}
+
+#[test]
+fn a_refusal_after_cancel_is_still_said() {
+    let mut runtime = scene("settings-tools");
+    click(&mut runtime, "mcp-add");
+    write(&mut runtime, "mcp-name", "beacon");
+    write(&mut runtime, "mcp-command", "beacon");
+    click(&mut runtime, "mcp-add-variable");
+    write(&mut runtime, "mcp-variable-name", "LAMP_KEY");
+    write(&mut runtime, "mcp-variable-value", SECRET);
+    click(&mut runtime, "mcp-save");
+    click(&mut runtime, "mcp-cancel");
+    answer(&mut runtime, Err(&format!("No room for {SECRET}.")));
+    let words = said(&runtime);
+    assert!(words.contains("Couldn't save beacon."), "{words}");
+    assert!(!words.contains(SECRET), "{words}");
+}
+
+#[test]
+fn a_confirmed_removal_is_finished_after_the_page_is_left() {
+    let mut runtime = scene("settings-tools");
+    click(&mut runtime, "mcp-harbour-docs/actions/mcp-remove");
+    click(&mut runtime, "mcp-remove-yes");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::General);
+    settle(&mut runtime);
+    answer(&mut runtime, Ok(json!({})));
+    let calls = sent(&runtime);
+    let (_, call) = calls.last().expect("the removal");
+    assert_eq!(
+        call.payload,
+        json!({"patch": {"mcpServers": {"harbour-docs": null}}})
+    );
+}
+
+#[test]
+fn a_saved_secret_is_not_left_looking_like_plain_text() {
+    let mut runtime = scene("settings-tools");
+    click(&mut runtime, "mcp-files/actions/mcp-edit");
+    write(&mut runtime, "mcp-variable-value", SECRET);
+    click(&mut runtime, "mcp-variable-1/mcp-variable-secret");
+    assert!(!said(&runtime).contains(SECRET));
+    // Unticked, it is plain text, which has to be typed: the saved secret is not sent along.
+    click(&mut runtime, "mcp-save");
+    assert!(sent(&runtime).is_empty(), "{:?}", sent(&runtime));
+    assert!(said(&runtime).contains("Enter a value, or remove it."));
+}
+
+#[test]
+fn a_client_secret_typed_by_mistake_can_be_left_out() {
+    let mut runtime = scene("settings-tools");
+    click(&mut runtime, "mcp-tracker/actions/mcp-edit");
+    click(&mut runtime, "mcp-registration/mcp-registration-manual");
+    write(&mut runtime, "mcp-client-id", "lamp");
+    write(&mut runtime, "mcp-client-secret", SECRET);
+    click(&mut runtime, "mcp-save");
+    answer(&mut runtime, Err("Not now."));
+    click(&mut runtime, "mcp-save");
+    assert_eq!(sent(&runtime).len(), 1);
+    click(&mut runtime, "mcp-client-secret-none");
+    click(&mut runtime, "mcp-save");
+    let calls = sent(&runtime);
+    assert_eq!(calls.len(), 2);
+    let oauth = &calls[1].1.payload["patch"]["mcpServers"]["tracker"]["transport"]["oauth"];
+    assert_eq!(*oauth, json!({"clientId": "lamp"}));
 }
 
 // ---- the real server ----

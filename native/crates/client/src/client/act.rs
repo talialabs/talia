@@ -234,15 +234,8 @@ impl Worker {
         payload: Value,
         origin: Origin,
     ) -> Result<(), Ended> {
-        let timeout = COMMAND_TIMEOUT;
-        let call = Call {
-            method,
-            payload,
-            again: false,
-            changes: true,
-            timeout,
-        };
-        self.start(link, call, origin).await
+        self.start(link, Call::change(method, payload), origin)
+            .await
     }
 
     /// [`Worker::call`] for a read.

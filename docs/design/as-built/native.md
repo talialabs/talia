@@ -575,7 +575,10 @@ runs their logic.
 - A secret is in a masked field, goes in one `server.updateSettings` marked
   `Call::secret` (its payload is not in `Debug`) and is emptied if that fails.
 - A change reaches agents that start afterwards; one that already runs keeps
-  its servers, as the server has it.
+  its servers, as the server has it, and the page says so.
+- A dialog can be older than the settings. A save of an edit is held against what
+  is there now: a changed transport is not sent ("changed elsewhere"), since a
+  kept secret that is gone would be stored empty. The web app sends it.
 - Beside the web app: the dialog shows the whole command, a row has a switch,
   and "Turn on MCP gateway" stands where the web says to open Labs.
 - Rune's `TextArea` sends on Return unless `return_inserts_newline(true)`.

@@ -11,10 +11,16 @@ use talia_native_client::sign_in::is_web_address;
 use talia_native_client::tools::{
     self, Form, Found, Kind, Listed, Problem, SignIn as Held, Variable,
 };
-use talia_native_client::{Call, Refusal};
+use talia_native_client::{Call, NOT_REACHED, Refusal};
 
 use super::Main;
 use super::settings::Page;
+
+const CHANGED: &str = "This server was changed elsewhere. Close this and open it again.";
+
+fn not_saved(name: &str) -> String {
+    format!("Couldn't save {name}.")
+}
 
 /// The dialog of a server: added by hand, edited, or taken from an agent's config.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -82,11 +88,13 @@ pub struct Editor {
     client_id: TextEdit,
     client_secret: TextEdit,
     pub secret_saved: bool,
-    retype_secret: bool,
+    pub retype_secret: bool,
     issuer: TextEdit,
     token_endpoint: TextEdit,
     /// The switch of the server being edited or taken over.
     enabled: bool,
+    /// The transport of the server being edited, as the dialog was opened with it.
+    opened: Value,
     /// The address the server was saved with: a new one strands its sign-in.
     address: Option<String>,
     next_row: u64,
@@ -119,6 +127,7 @@ impl Editor {
             issuer: field(&form.issuer, false),
             token_endpoint: field(&form.token_endpoint, false),
             enabled,
+            opened: Value::Null,
             address,
             next_row: 0,
             attempted: false,
@@ -211,6 +220,34 @@ impl Editor {
             retype_secret: self.retype_secret,
             issuer: self.issuer.text.clone(),
             token_endpoint: self.token_endpoint.text.clone(),
+        }
+    }
+
+    /// Gives up the saved secrets that are not in `transport`: sent as kept, the server would
+    /// store them empty.
+    fn meet(&mut self, transport: &Value) {
+        let there = tools::form("", Some(transport));
+        for row in &mut self.rows {
+            let held = |one: &Variable| one.saved_as == row.saved_as;
+            if row.keeps_saved() && !there.variables.iter().any(held) {
+                row.saved_as = None;
+                row.retype = true;
+            }
+        }
+        if self.secret_saved && self.client_secret.text.is_empty() && !there.secret_saved {
+            self.secret_saved = false;
+            self.retype_secret = true;
+        }
+    }
+
+    /// After a lost answer the save may have been done, and then a secret it moved to a new name is
+    /// no longer under the old one.
+    fn forget_moved(&mut self) {
+        for row in &mut self.rows {
+            if row.keeps_saved() && row.saved_as.as_deref() != Some(row.name.text.trim()) {
+                row.saved_as = None;
+                row.retype = true;
+            }
         }
     }
 
@@ -380,7 +417,11 @@ impl Main {
         self.tools.checking = None;
         if let Some((name, offers)) = next {
             self.tools.sign_in_next = None;
-            if offers {
+            // It takes nothing's place; the row keeps its button.
+            let free = self.tools.signing_in.is_none()
+                && self.tools.editor.is_none()
+                && self.tools.removal.is_none();
+            if offers && free {
                 self.begin_sign_in(&name);
             }
         }
@@ -476,8 +517,11 @@ impl Main {
         self.tools.editor = Some(Box::new(Editor::new(session, mode, form, enabled)));
     }
 
-    /// "Add server".
+    /// "Add server". Not before the settings say which names are taken.
     pub fn add_mcp_server(&mut self) {
+        if !self.server_config().loaded() {
+            return;
+        }
         self.open_editor(Mode::Add, tools::form("", None), true);
     }
 
@@ -489,11 +533,17 @@ impl Main {
         let form = tools::form(name, Some(&config["transport"]));
         let enabled = tools::switched_on(config);
         self.open_editor(Mode::Edit(name.to_owned()), form, enabled);
+        if let Some(editor) = &mut self.tools.editor {
+            editor.opened = config["transport"].clone();
+        }
     }
 
     /// "Add" of a server found in an agent: the dialog, filled with what the agent has. Nothing is
     /// added until it is saved.
     pub fn take_agent_server(&mut self, at: usize) {
+        if !self.server_config().loaded() {
+            return;
+        }
         let taken = self.server_names();
         let Some(found) = self.tools.found.as_ref().and_then(|all| all.get(at)) else {
             return;
@@ -556,12 +606,24 @@ impl Main {
             return;
         }
         row.sensitive = !row.sensitive;
+        // Unticked, a saved secret is not kept: the plain value is typed.
+        if !row.sensitive && row.saved_as.take().is_some() {
+            row.retype = true;
+        }
         row.value = if row.sensitive {
             field(&row.value.text, true)
         } else {
             row.value.replace_text("");
             field("", false)
         };
+    }
+
+    /// Saves no client secret, for a client that has none.
+    pub fn leave_out_mcp_client_secret(&mut self) {
+        if let Some(editor) = &mut self.tools.editor {
+            editor.client_secret.replace_text("");
+            editor.retype_secret = false;
+        }
     }
 
     /// What stops the dialog's save, once one was asked for.
@@ -579,23 +641,36 @@ impl Main {
         tools::problem(&editor.form(), &taken)
     }
 
-    /// "Add server" or "Save" of the dialog.
+    /// "Add server" or "Save" of the dialog. The dialog may be older than the settings, so an
+    /// edit is held against what is there now.
     pub fn save_mcp_server(&mut self) {
-        let Some(editor) = self.tools.editor.as_deref() else {
-            return;
-        };
-        let stopped = editor.saving || editor.removed || self.draft_problem(editor).is_some();
-        if let Some(editor) = &mut self.tools.editor {
-            editor.attempted = true;
-        }
-        if stopped {
+        if !self.server_config().loaded() {
             return;
         }
+        let configs = tools::configs(self.server_config().settings());
         let Some(editor) = &mut self.tools.editor else {
             return;
         };
-        editor.saving = true;
+        if editor.saving || editor.removed {
+            return;
+        }
+        editor.attempted = true;
         editor.failure = None;
+        if let Mode::Edit(name) = &editor.mode
+            && let Some(now) = configs.get(name)
+        {
+            editor.meet(&now["transport"]);
+            if now["transport"] != editor.opened {
+                editor.failure = Some(CHANGED.to_owned());
+                return;
+            }
+            editor.enabled = tools::switched_on(now);
+        }
+        let stopped = self.mcp_problem().is_some();
+        let Some(editor) = self.tools.editor.as_mut().filter(|_| !stopped) else {
+            return;
+        };
+        editor.saving = true;
         let form = editor.form();
         let name = form.name.trim().to_owned();
         let session = editor.session;
@@ -605,10 +680,11 @@ impl Main {
         let new_address = tools::address(&config).map(str::to_owned);
         // The sign-in belongs to the address: moved, the old one goes first.
         let moved = !added && editor.address.is_some() && editor.address != new_address;
+        let saved = name.clone();
         let save = move |main: &mut Main| {
             let http = new_address.is_some();
             main.call(call, move |main, answer| {
-                main.mcp_saved(session, &name, added && http, answer);
+                main.mcp_saved(session, &saved, added && http, answer);
             });
         };
         let old = match &editor.mode {
@@ -619,9 +695,9 @@ impl Main {
             self.call(tools::sign_out(&old, false), move |main, answer| {
                 match answer {
                     Ok(_) if main.editor_of(session).is_some() => save(main),
-                    Ok(_) => {}
+                    Ok(_) => main.settings_failed(not_saved(&name)),
                     // Nothing secret was sent: what was typed stays.
-                    Err(refusal) => main.mcp_failed(session, &refusal, false),
+                    Err(refusal) => main.mcp_failed(session, &name, &refusal, false),
                 }
             });
         } else {
@@ -636,14 +712,20 @@ impl Main {
             .filter(|editor| editor.session == session)
     }
 
-    fn mcp_failed(&mut self, session: u64, refusal: &Refusal, sent: bool) {
+    fn mcp_failed(&mut self, session: u64, name: &str, refusal: &Refusal, sent: bool) {
         let Some(editor) = self.editor_of(session) else {
+            // The dialog is gone, and with it what was typed, so the server's words, which may
+            // repeat it, are left out.
+            self.settings_failed(not_saved(name));
             return;
         };
         editor.saving = false;
         editor.failure = Some(tools::without_secrets(&refusal.text, &editor.form()));
         if sent && !refusal.never_sent() {
             editor.forget_typed();
+            if refusal.tag == NOT_REACHED {
+                editor.forget_moved();
+            }
         }
     }
 
@@ -667,7 +749,7 @@ impl Main {
                     self.check_servers();
                 }
             }
-            Err(refusal) => self.mcp_failed(session, &refusal, true),
+            Err(refusal) => self.mcp_failed(session, name, &refusal, true),
         }
     }
 
@@ -732,7 +814,7 @@ impl Main {
         let remove = |main: &mut Main, name: String| {
             main.call(tools::remove(&name), move |main, answer| match answer {
                 Ok(settings) => {
-                    main.tools.removal = None;
+                    main.close_removal(&name);
                     main.settings_saved(settings);
                 }
                 Err(refusal) => main.removal_failed(&name, &refusal),
@@ -742,9 +824,8 @@ impl Main {
             let signing_out = name.clone();
             self.call(tools::sign_out(&signing_out, true), move |main, answer| {
                 match answer {
-                    // The page that asked may be gone: then the server stays.
-                    Ok(_) if main.tools.removal.is_some() => remove(main, name),
-                    Ok(_) => {}
+                    // It was confirmed: it goes on, also when the page has closed.
+                    Ok(_) => remove(main, name),
                     Err(refusal) => main.removal_failed(&name, &refusal),
                 }
             });
@@ -753,8 +834,12 @@ impl Main {
         }
     }
 
+    fn close_removal(&mut self, name: &str) {
+        self.tools.removal.take_if(|one| one.name == name);
+    }
+
     fn removal_failed(&mut self, name: &str, refusal: &Refusal) {
-        self.tools.removal = None;
+        self.close_removal(name);
         self.settings_failed(format!("Couldn't remove {name}: {}", refusal.text));
     }
 
