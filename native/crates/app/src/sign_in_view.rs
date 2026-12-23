@@ -106,30 +106,32 @@ pub fn account(look: &Look, main: &Main, id: &str) -> Option<El> {
         .then(|| signed_in_as(look, main, id, "account-email", ""))
         .flatten()
         .unwrap_or_else(|| words(look, account.description(&main.environment)));
-    Some(card(look, main, "Account", line, buttons))
+    Some(card(look, main, "Account", line, buttons, false))
 }
 
-/// The card: its title and the line under it, the buttons, and what went wrong.
-fn card(look: &Look, main: &Main, title: &str, line: El, buttons: Vec<El>) -> El {
+/// The card: its title and the line under it, the buttons, and what went wrong. Buttons with long
+/// words stand `below`, where they leave the title its room.
+fn card(look: &Look, main: &Main, title: &str, line: El, buttons: Vec<El>, below: bool) -> El {
     let problem = (main.sign_in_dialog().is_none() && main.account_picker().is_none())
         .then(|| main.sign_in_problem())
         .flatten();
+    let words = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(2.0)
+        .child(strong(look, title))
+        .child(line);
+    let top = row().gap(12.0).items_center().child(words);
+    let (beside, under) = if below {
+        (Vec::new(), buttons)
+    } else {
+        (buttons, Vec::new())
+    };
+    let under = (!under.is_empty()).then(|| row().key("account-actions").gap(8.0).children(under));
     framed(look)
         .key("account")
-        .child(
-            row()
-                .gap(12.0)
-                .items_center()
-                .child(
-                    col()
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .gap(2.0)
-                        .child(strong(look, title))
-                        .child(line),
-                )
-                .children(buttons),
-        )
+        .child(top.children(beside))
+        .children(under)
         .children(problem.map(|problem| alert(look, problem)))
 }
 
@@ -249,7 +251,7 @@ fn chatgpt(look: &Look, main: &Main, account: &Account<'_>) -> El {
     let warning = account
         .signed_out_locally()
         .map(|words| alert(look, words).key("account-warning"));
-    card(look, main, "ChatGPT account", line, buttons).children(warning)
+    card(look, main, "ChatGPT account", line, buttons, true).children(warning)
 }
 
 /// The saved accounts, one to connect.
