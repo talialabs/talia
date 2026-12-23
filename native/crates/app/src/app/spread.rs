@@ -802,6 +802,8 @@ impl Main {
         }
         self.leave_checkout(id);
         self.finish_recording_of(id);
+        // First of all that goes: without it nothing is taken from here.
+        let placed = self.remove_draft(id)?;
         let words = std::mem::take(&mut self.draft);
         let pictures = self.field.take(id);
         let files = self.take_files(id);
@@ -812,10 +814,8 @@ impl Main {
             main.new_tab();
             main.leave_thread();
         });
-        let placed = self.remove_draft(id)?;
         self.drafts.remove(id);
         self.forget_unsent(id);
-        self.selected = None;
         let (model, access) = chosen.map_or((None, None), |one| (one.model, one.access));
         Some(Carried {
             id: id.to_owned(),
