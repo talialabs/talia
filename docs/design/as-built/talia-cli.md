@@ -77,14 +77,23 @@ Upstream's, on upstream's own made-up machines (`tests/oracle/browser-setup.mjs`
 differences:
 
 - As root it lists what it is about to run (and the profile it would write) and asks; upstream
-  just does it. No answer is a no, so a script says `yes | sudo talia browser setup`.
-- Under `sudo` the downloaded browser and `ldd` run as whoever called, not as root: they lie in
-  the user's own folder.
-- As root, programs come from the system's folders, whatever `PATH` was carried through `sudo`.
+  just does it. No answer is a no, so a script says `yes | sudo talia browser setup`; what is
+  typed or piped then does not reach apt or dpkg.
+- Root takes programs from `/usr/sbin`, `/usr/bin`, `/sbin` and `/bin` only, by whole path (not
+  `/usr/local`, which some machines let a user write), and hands them little of its environment.
+- The downloaded browser and `ldd` run as the owner of the browser's file, with no further groups
+  and in a session of their own (`setsid`); one of root's runs only where root alone can write.
+  `fc-match` runs the same way, as whoever the server's data is of.
+- A check that could not be made is said, and the host is then not called ready.
+- A half-written profile of talia's is written anew, and one that would not load is removed.
 - A `t3-chrome-headless-shell` profile T3 Code wrote covers the same files, so it is loaded
   instead of adding talia's.
 
-Never run for real here: tests make up the machine.
+Never run for real here: tests make up the machine, without root, so that root's further groups
+are dropped is by the standard library's word only. Not handled: when T3 Code's setup runs after
+talia's, both profiles exist for one program and setup does not say so (remove one of them); and
+where programs live elsewhere (NixOS), root finds none, takes fonts for missing and cannot load
+the profile.
 
 ## Hidden commands of upstream that are not built
 
