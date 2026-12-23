@@ -274,9 +274,6 @@ impl App {
         };
         let left_out = main.usage.many.left_out.clone();
         let shown = self.machines.current.clone().unwrap_or_default();
-        let known: Vec<String> = { self.usage_machines().into_iter() }
-            .map(|one| one.id)
-            .collect();
         // Also a machine that is not ticked, where a credit's lock waits for its reading.
         let reached: Vec<String> = { self.usage_machines().into_iter() }
             .filter(|one| {
@@ -288,13 +285,13 @@ impl App {
         if reached.contains(&shown)
             && let Some(main) = self.main_mut()
         {
-            main.refresh_limits_for(now, false, &known);
+            main.refresh_limits(now, false);
         }
         for (id, other) in self.machines.parked_mut() {
             if reached.iter().any(|one| one == id)
                 && matches!(other.view.connection, Connection::Connected { .. })
             {
-                other.refresh_limits_for(now, false, &known);
+                other.refresh_limits(now, false);
             }
         }
     }

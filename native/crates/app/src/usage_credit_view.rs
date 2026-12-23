@@ -72,10 +72,7 @@ pub fn card(app: &App, look: &Look, main: &Main) -> Option<El> {
                             Button::new("Use credit")
                                 .variant(ButtonVariant::Submit)
                                 .disabled(off)
-                                .on_press(|app: &mut App| {
-                                    let now = app.time();
-                                    app.use_credit(now);
-                                })
+                                .on_press(App::use_credit)
                                 .build(&look.kit)
                                 .key(format!("confirm-credit:{id}")),
                         )

@@ -2,13 +2,14 @@
 //! that did not come the limits are read again before another can be sent.
 
 use std::cell::RefCell;
+use std::io;
 use std::rc::{Rc, Weak};
 
 use serde_json::{Value, json};
 use talia_native_client::time::{Millis, millis};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::usage::pools::{self, Offer};
-use talia_native_client::{Call, Refusal, tools, trackers, updates};
+use talia_native_client::{Call, Refusal, Store, tools, trackers, updates};
 
 use crate::app::pages::Page;
 use crate::app::usage::Metric;
@@ -16,28 +17,25 @@ use crate::app::{App, Main};
 
 const CONSUME: &str = "provider.consumeResetCredit";
 
-/// How long after sending a person's refresh can say that nothing was used: the server's
-/// redemption takes at most 20 s, its confirmation some 10 s more.
+/// How long after a redemption ended a check can say what it did: the server's redemption takes
+/// at most 20 s, its confirmation some 10 s more.
 const SETTLED: Millis = 60_000;
 
 /// A credit on its way or one that may have been used: nothing more is redeemed for its login
-/// until it is known.
+/// until a check made well after has read that login.
 pub(super) struct Lock {
     id: u64,
     /// Alive while the screen it was sent from waits for the answer.
     running: Weak<()>,
-    /// The environment it was sent to.
-    machine: String,
+    /// When the answer came or was given up; none while it is on its way.
+    ended: Option<Millis>,
     driver: String,
-    /// The login's address; empty where the server says none.
+    /// The login's address. Where the server says none, the machine, the instance and the whole
+    /// key stand for the login.
     email: String,
+    machine: String,
     input: Value,
     login: String,
-    /// Whose the machine it was sent to said it was, and the credits it said were left.
-    own: Option<(String, u64)>,
-    /// When the limits it was sent over were read.
-    read: Millis,
-    sent: Millis,
 }
 
 impl Lock {
@@ -45,12 +43,52 @@ impl Lock {
         self.running.strong_count() > 0
     }
 
-    /// Whether the offer may spend the same credit. A login is its driver and address, whatever
-    /// workspace each machine knows it by.
     fn holds(&self, offer: &Offer) -> bool {
-        let here = self.machine == offer.machine;
-        (!self.email.is_empty() && self.driver == offer.driver && self.email == email_of(offer))
-            || (here && (self.login == offer.login || self.input == offer.input))
+        if self.email.is_empty() {
+            let same =
+                |key: &str| self.input[key] == offer.input[key];
+            self.machine == offer.machine
+                && self.login == offer.login
+                && ["instanceId", "sourceId", "accountId"].into_iter().all(same)
+        } else {
+            self.driver == offer.driver && self.email == email_of(offer)
+        }
+    }
+
+    /// Where this machine's configuration has the login, as the inputs that name it.
+    fn places(&self, config: &Value, machine: &str) -> Vec<Value> {
+        if !self.email.is_empty() {
+            return signed_in(config, &self.driver, &self.email);
+        }
+        if self.machine != machine {
+            return Vec::new();
+        }
+        let mut input = self.input.clone();
+        if let Some(input) = input.as_object_mut() {
+            input.remove("creditId");
+        }
+        vec![input]
+    }
+
+    /// Whether what `config` or an answer says of `input` is still this login.
+    fn read_of(&self, config: &Value, input: &Value) -> bool {
+        let Some(found) = pools::redeemed_for(config, input) else {
+            return false;
+        };
+        let address = found["auth"]["email"]
+            .as_str()
+            .or_else(|| found["email"].as_str())
+            .unwrap_or_default();
+        let print = found["usageLimits"]["credentialFingerprint"].as_str();
+        address.trim().to_lowercase() == self.email
+            && (!self.email.is_empty()
+                || !self.login.contains(":credential:")
+                || print.is_some_and(|print| self.login.contains(&format!("credential:{print}"))))
+    }
+
+    fn kept(&self) -> Value {
+        json!({"driver": self.driver, "email": self.email, "machine": self.machine,
+            "input": self.input, "login": self.login, "ended": self.ended})
     }
 }
 
@@ -58,17 +96,72 @@ fn email_of(offer: &Offer) -> &str {
     offer.login.split_once('\n').map_or("", |(_, email)| email)
 }
 
-/// The locks of all machines. The app keeps them, so that a machine that is removed or paired
-/// again loses none; every screen has the same list.
+/// The locks of all machines. The app keeps them and writes them down, so that neither a machine
+/// that is removed nor a restart loses one; every screen has the same list.
 #[derive(Default)]
 pub(crate) struct Ledger {
     next: u64,
     locks: Vec<Lock>,
     /// Logins whose limits are to be read again on every machine: driver and address.
     applied: Vec<(String, String)>,
+    kept_in: Option<(Store, fn() -> Millis)>,
 }
 
 pub(crate) type Book = Rc<RefCell<Ledger>>;
+
+impl Ledger {
+    /// What was written down before. One that was on its way then has ended by now.
+    pub(crate) fn read(store: Store, clock: fn() -> Millis) -> Book {
+        let mut book = Ledger::default();
+        for one in store.credit_locks().as_array().into_iter().flatten() {
+            let text = |key: &str| one[key].as_str().unwrap_or_default().to_owned();
+            book.next += 1;
+            book.locks.push(Lock {
+                id: book.next,
+                running: Weak::new(),
+                ended: Some(one["ended"].as_i64().unwrap_or_else(clock)),
+                driver: text("driver"),
+                email: text("email"),
+                machine: text("machine"),
+                input: one["input"].clone(),
+                login: text("login"),
+            });
+        }
+        book.kept_in = Some((store, clock));
+        Rc::new(RefCell::new(book))
+    }
+
+    fn save(&self) -> io::Result<()> {
+        let Some((store, _)) = &self.kept_in else {
+            return Ok(());
+        };
+        let locks = self.locks.iter().map(Lock::kept).collect();
+        store.keep_credit_locks(&Value::Array(locks))
+    }
+
+    /// Notes when the redemptions that are no longer waited for ended.
+    fn note_ended(&mut self) {
+        let Some(now) = self.kept_in.as_ref().map(|(_, clock)| clock()) else {
+            return;
+        };
+        let mut noted = false;
+        for one in &mut self.locks {
+            if one.ended.is_none() && !one.running() {
+                (one.ended, noted) = (Some(now), true);
+            }
+        }
+        // What could not be written is in memory, and read as ended at the next start.
+        if noted {
+            let _ = self.save();
+        }
+    }
+
+    fn drop_lock(&mut self, id: u64) {
+        self.locks.retain(|one| one.id != id);
+        // One that stays on disk only holds until the next refresh.
+        let _ = self.save();
+    }
+}
 
 /// What a person's refresh may open.
 pub(super) struct Due {
@@ -76,8 +169,6 @@ pub(super) struct Due {
     input: Value,
     /// The reading has to be newer than this.
     before: Millis,
-    /// Read on the machine it was sent to.
-    own: bool,
 }
 
 #[derive(Default)]
@@ -125,6 +216,7 @@ impl App {
 
     /// Gives every screen the app's list of locks, and tells it which machine it is.
     pub(super) fn credit_bind(&mut self) {
+        self.credit_book.borrow_mut().note_ended();
         let book = self.credit_book.clone();
         let shown = self.machines.current.clone().unwrap_or_default();
         if let Some(main) = self.main_mut() {
@@ -184,23 +276,19 @@ impl App {
         )
     }
 
-    /// A credit may have been used, and reading the limits again is how to know.
+    /// A credit that is offered waits, and reading the limits again is how to open it.
     #[must_use]
     pub fn credit_unsure(&self) -> bool {
-        (self.credit_book.borrow().locks.iter()).any(|one| !one.running())
+        (self.credit_offers().iter()).any(|offer| self.credit_held(offer).is_some())
             && !self.main().is_some_and(|main| main.usage.limits_refreshing())
     }
 
-    /// Whether a refresh of the person's has to reach this screen, chosen or not: it was sent
-    /// the credit, or the machine that was is removed and this one has the login.
+    /// Whether a refresh of the person's has to reach this screen, chosen or not: it has a
+    /// login that waits.
     pub(super) fn credit_waits_for(&self, machine: &str, screen: &Main) -> bool {
-        let known = self.usage_machines();
         let config = screen.server_config().value();
-        (self.credit_book.borrow().locks.iter()).any(|one| {
-            one.machine == machine
-                || (!known.iter().any(|other| other.id == one.machine)
-                    && !signed_in(config, &one.driver, &one.email).is_empty())
-        })
+        (self.credit_book.borrow().locks.iter())
+            .any(|one| !one.running() && !one.places(config, machine).is_empty())
     }
 
     #[must_use]
@@ -225,7 +313,7 @@ impl App {
     }
 
     /// Uses the credit that was asked about, if it is still offered as it was.
-    pub fn use_credit(&mut self, now: Millis) {
+    pub fn use_credit(&mut self) {
         let Some(main) = self.main_mut() else {
             return;
         };
@@ -250,7 +338,7 @@ impl App {
         }
         self.credit_bind();
         if let Some(screen) = self.usage_screen(&asked.machine) {
-            screen.send_credit(asked, now);
+            screen.send_credit(asked);
         }
     }
 }
@@ -294,9 +382,8 @@ impl Main {
         self.credit.asked = None;
     }
 
-    fn send_credit(&mut self, asked: Offer, now: Millis) {
+    fn send_credit(&mut self, asked: Offer) {
         let running = Rc::new(());
-        let config = self.server_config().value();
         let id = {
             let mut book = self.credit.book.borrow_mut();
             book.next += 1;
@@ -304,15 +391,19 @@ impl Main {
             book.locks.push(Lock {
                 id,
                 running: Rc::downgrade(&running),
-                machine: asked.machine.clone(),
+                ended: None,
                 driver: asked.driver.clone(),
                 email: email_of(&asked).to_owned(),
-                read: pools::checked_at(config, &asked.input).unwrap_or(Millis::MIN),
-                own: pools::own_credits(config, &asked.input),
+                machine: asked.machine.clone(),
                 input: asked.input.clone(),
                 login: asked.login.clone(),
-                sent: now,
             });
+            // Written down before it goes, or it does not go.
+            if let Err(error) = book.save() {
+                book.locks.retain(|one| one.id != id);
+                self.credit.said = Some(format!("Not sent: it could not be noted ({error})."));
+                return;
+            }
             id
         };
         self.credit.running = Some(running);
@@ -332,8 +423,10 @@ impl Main {
                     if outcome.is_none() {
                         main.keep_lock();
                     } else {
-                        let applied = result["outcome"] == "reset";
-                        main.drop_lock(id, applied);
+                        if result["outcome"] == "reset" {
+                            main.read_everywhere(id);
+                        }
+                        main.credit.book.borrow_mut().drop_lock(id);
                     }
                     main.credit.said = said.or_else(|| outcome.map(str::to_owned)).or_else(|| {
                         Some(
@@ -346,21 +439,19 @@ impl Main {
         });
     }
 
-    fn drop_lock(&mut self, id: u64, applied: bool) {
+    fn read_everywhere(&mut self, id: u64) {
         let mut book = self.credit.book.borrow_mut();
-        if applied
-            && let Some(lock) = book.locks.iter().find(|one| one.id == id)
+        if let Some(lock) = book.locks.iter().find(|one| one.id == id)
             && !lock.email.is_empty()
         {
             let login = (lock.driver.clone(), lock.email.clone());
             book.applied.push(login);
         }
-        book.locks.retain(|one| one.id != id);
     }
 
     fn credit_failed(&mut self, id: u64, refusal: &Refusal) {
         if refusal.never_sent() {
-            self.drop_lock(id, false);
+            self.credit.book.borrow_mut().drop_lock(id);
             self.credit.said = Some("Not sent: there is no connection.".to_owned());
             return;
         }
@@ -376,7 +467,7 @@ impl Main {
     /// The lock stays. What is read now may show the credit as gone; reading alone opens
     /// nothing.
     fn keep_lock(&mut self) {
-        self.open_credit_locks();
+        self.credit.book.borrow_mut().note_ended();
         self.read_credits_again();
     }
 
@@ -385,51 +476,27 @@ impl Main {
         self.call(Call::read(pools::REFRESH, payload), |_, _| {});
     }
 
-    /// Opens what a reading with fewer credits than at sending accounts for.
-    pub(super) fn open_credit_locks(&mut self) {
-        let machine = &self.credit.machine;
-        let config = self.server_config().value();
-        self.credit.book.borrow_mut().locks.retain(|one| {
-            if one.running() || one.machine != *machine {
-                return true;
-            }
-            let now = pools::own_credits(config, &one.input);
-            !matches!((&one.own, now), (Some((whose, before)), Some((email, left)))
-                if email == *whose && left < *before)
-        });
-    }
-
-    /// The locks that a person's refresh, begun `now`, may open here. `known` are the machines
-    /// the app has: the lock of one that was removed opens on another that has the login.
-    pub(super) fn credit_refresh_begins(&self, now: Millis, known: &[String]) -> Vec<Due> {
+    /// The locks that a person's refresh, begun `now`, may open with what this machine reads.
+    pub(super) fn credit_refresh_begins(&self, now: Millis) -> Vec<Due> {
         let config = self.server_config().value();
         let mut due = Vec::new();
         for one in &self.credit.book.borrow().locks {
-            if one.running() || now - one.sent < SETTLED {
+            let Some(ended) = one.ended.filter(|ended| now - ended >= SETTLED) else {
                 continue;
-            }
-            if one.machine == self.credit.machine {
-                // A source's accounts reach the configuration after the answer, so theirs is the
-                // time at sending: their credit is sent by its id, and no second one goes with it.
-                let shown = pools::checked_at(config, &one.input)
-                    .filter(|_| !one.input["sourceId"].is_string());
+            };
+            for input in one.places(config, &self.credit.machine) {
+                // A source's accounts are not in the answer: what the configuration says of
+                // them counts, and only a check made late enough.
+                let before = if input["sourceId"].is_string() {
+                    ended + SETTLED
+                } else {
+                    pools::checked_at(config, &input).unwrap_or(Millis::MIN)
+                };
                 due.push(Due {
                     lock: one.id,
-                    input: one.input.clone(),
-                    before: shown.map_or(one.read, |at| at.max(one.read)),
-                    own: true,
+                    input,
+                    before,
                 });
-            } else if !known.contains(&one.machine) {
-                for instance in signed_in(config, &one.driver, &one.email) {
-                    let input = json!({"instanceId": instance});
-                    let before = pools::checked_at(config, &input).unwrap_or(Millis::MIN);
-                    due.push(Due {
-                        lock: one.id,
-                        input,
-                        before,
-                        own: false,
-                    });
-                }
             }
         }
         due
@@ -438,20 +505,22 @@ impl Main {
     /// The person's refresh answered: opens what it has read since.
     pub(super) fn credit_refreshed(&mut self, due: &[Due], answer: &Value) {
         let config = self.server_config().value();
-        self.credit.book.borrow_mut().locks.retain(|one| {
-            !due.iter().filter(|due| due.lock == one.id).any(|due| {
-                let source = due.own && due.input["sourceId"].is_string();
-                let (read, email) = if source {
-                    let own = pools::own_credits(config, &due.input);
-                    (pools::checked_at(config, &due.input), own.map(|own| own.0))
-                } else {
-                    (read_by(answer, &due.input), email_in(answer, &due.input))
-                };
-                // Of the same login still: another one's reading says nothing about this.
-                let same = one.email.is_empty() || email.is_some_and(|email| email == one.email);
-                same && read.is_some_and(|read| read > due.before)
+        let opened: Vec<u64> = (self.credit.book.borrow().locks.iter())
+            .filter(|one| {
+                due.iter().filter(|due| due.lock == one.id).any(|due| {
+                    let (of, read) = if due.input["sourceId"].is_string() {
+                        (config, pools::checked_at(config, &due.input))
+                    } else {
+                        (answer, read_by(answer, &due.input))
+                    };
+                    one.read_of(of, &due.input) && read.is_some_and(|read| read > due.before)
+                })
             })
-        });
+            .map(|one| one.id)
+            .collect();
+        for id in opened {
+            self.credit.book.borrow_mut().drop_lock(id);
+        }
     }
 
     /// A question is not left waiting on a page or a tab that was left, or on a connection
@@ -471,24 +540,28 @@ fn read_by(answer: &Value, input: &Value) -> Option<Millis> {
     pools::checked_at(answer, input).filter(|read| *read == checked)
 }
 
-/// The instances that are signed in to this address with this driver.
-fn signed_in(config: &Value, driver: &str, email: &str) -> Vec<String> {
+/// The instances and source accounts signed in to this address with this driver, as the inputs
+/// that name them.
+fn signed_in(config: &Value, driver: &str, email: &str) -> Vec<Value> {
+    let here = |one: &Value, address: &Value| {
+        let address = address.as_str().unwrap_or_default().trim().to_lowercase();
+        !email.is_empty() && one["driver"] == driver && address == email
+    };
     let providers = config["providers"].as_array().into_iter().flatten();
-    let found = providers.filter(|one| {
-        let address = one["auth"]["email"].as_str().unwrap_or_default();
-        !email.is_empty() && one["driver"] == driver && address.trim().to_lowercase() == email
-    });
+    let mut found: Vec<Value> = providers
+        .filter(|one| here(one, &one["auth"]["email"]))
+        .map(|one| json!({"instanceId": one["instanceId"]}))
+        .collect();
+    let sources = config["usageLimitSources"].as_array().into_iter().flatten();
+    for source in sources {
+        let accounts = source["accounts"].as_array().into_iter().flatten();
+        found.extend(
+            accounts
+                .filter(|one| here(one, &one["email"]))
+                .map(|one| json!({"sourceId": source["id"], "accountId": one["id"]})),
+        );
+    }
     found
-        .filter_map(|one| one["instanceId"].as_str().map(str::to_owned))
-        .collect()
-}
-
-/// The address an answer says the instance is signed in to.
-fn email_in(answer: &Value, input: &Value) -> Option<String> {
-    let mut providers = answer["providers"].as_array()?.iter();
-    let provider = providers.find(|one| one["instanceId"] == input["instanceId"])?;
-    let email = provider["auth"]["email"].as_str()?;
-    Some(email.trim().to_lowercase())
 }
 
 impl State {
@@ -508,6 +581,51 @@ impl State {
 mod tests {
     use super::*;
     use crate::app::Server;
+    use talia_native_client::Action;
+
+    fn offer() -> Offer {
+        Offer {
+            driver: "codex".to_owned(),
+            login: "codex:someone@example.com\nsomeone@example.com".to_owned(),
+            who: String::new(),
+            summary: String::new(),
+            about: String::new(),
+            action: "Use",
+            input: json!({"instanceId": "codex"}),
+            machine: String::new(),
+        }
+    }
+
+    #[test]
+    fn a_lock_is_read_again_after_a_restart() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let mut main = Main::new(Server::Scripted(Vec::new()));
+        main.credit.book = Ledger::read(Store::new(folder.path()), || 5);
+        main.send_credit(offer());
+        // Quit with the answer still out.
+        let again = Ledger::read(Store::new(folder.path()), || 9);
+        let again = again.borrow();
+        assert_eq!(again.locks.len(), 1);
+        assert_eq!(again.locks[0].ended, Some(9));
+        assert!(again.locks[0].holds(&offer()));
+    }
+
+    #[test]
+    fn a_credit_whose_lock_cannot_be_noted_is_not_sent() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let file = folder.path().join("a-file");
+        std::fs::write(&file, "").expect("written");
+        let mut main = Main::new(Server::Scripted(Vec::new()));
+        main.credit.book = Ledger::read(Store::new(file.join("in-it")), || 5);
+        main.send_credit(offer());
+        let Server::Scripted(actions) = &main.server else {
+            panic!("a scripted server");
+        };
+        let sent = |one: &Action| matches!(one, Action::Call { call, .. } if call.method == CONSUME);
+        assert!(!actions.iter().any(sent));
+        assert!(main.credit_said().expect("words").starts_with("Not sent"));
+        assert!(main.credit.book.borrow().locks.is_empty());
+    }
 
     #[test]
     fn a_credit_that_may_be_used_stays_locked_after_pairing_again() {
@@ -516,14 +634,12 @@ mod tests {
         old.credit.book.borrow_mut().locks.push(Lock {
             id: 1,
             running: Rc::downgrade(&running),
-            machine: "there".to_owned(),
+            ended: None,
             driver: "codex".to_owned(),
             email: "someone@example.com".to_owned(),
+            machine: "there".to_owned(),
             input: json!({"instanceId": "codex"}),
             login: "someone".to_owned(),
-            own: None,
-            read: 5,
-            sent: 7,
         });
         old.credit.running = Some(running);
         let mut new = Main::new(Server::Scripted(Vec::new()));

@@ -1518,22 +1518,9 @@ pub fn offers(places: &[Place<'_>], hidden: &[&str], now: Millis) -> Vec<Offer> 
     found
 }
 
-/// Whose one environment says `input` redeems for, and the reset credits it says are left.
-#[must_use]
-pub fn own_credits(config: &Value, input: &Value) -> Option<(String, u64)> {
-    let found = redeemed_for(config, input)?;
-    let email = if input["sourceId"].is_string() {
-        &found["email"]
-    } else {
-        &found["auth"]["email"]
-    };
-    let left = found["usageLimits"]["resetCredits"]["availableCount"].as_u64()?;
-    checked_at(config, input)?;
-    Some((email.as_str().unwrap_or_default().to_lowercase(), left))
-}
-
 /// The instance, or the source's account, that `input` redeems for.
-fn redeemed_for<'a>(config: &'a Value, input: &Value) -> Option<&'a Value> {
+#[must_use]
+pub fn redeemed_for<'a>(config: &'a Value, input: &Value) -> Option<&'a Value> {
     if input["sourceId"].is_string() {
         let mut sources = list(config, "usageLimitSources").iter();
         let source = sources.find(|one| one["id"] == input["sourceId"])?;

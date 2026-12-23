@@ -757,6 +757,8 @@ impl App {
         self.removed_here(environment_id);
         self.start_here();
         self.sync_forwards();
+        // A redemption sent from there is not waited for any more.
+        self.credit_bind();
         for notice in lost {
             match &mut self.screen {
                 Screen::Main(main) => {

@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use talia_native::app::usage::Metric;
 use talia_native::app::{App, Main, Server};
 use talia_native::{scenes, usage_scenes};
+use talia_native_client::connection::State as Connection;
 use talia_native_client::usage::pools::REFRESH;
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 
@@ -183,21 +184,51 @@ fn a_failed_read_opens_nothing() {
 }
 
 #[test]
-fn a_reading_with_a_credit_less_opens_the_lock_for_good() {
+fn only_a_persons_refresh_opens() {
+    static PASSED: AtomicI64 = AtomicI64::new(0);
+    let mut runtime = scene_timed("usage-limits", || scenes::NOW + PASSED.load(SeqCst));
+    lose_the_first(&mut runtime, |_| ());
+    PASSED.store(61_000, SeqCst);
+    reported(&mut runtime, |provider| {
+        if provider["driver"] == "codex" {
+            read_at("2099-01-01T00:00:00.000Z")(provider);
+            provider["usageLimits"]["resetCredits"]["availableCount"] = json!(1);
+        }
+    });
+    assert!(held(&mut runtime));
+}
+
+#[test]
+fn a_refresh_soon_after_the_redemption_ended_does_not_open() {
+    static PASSED: AtomicI64 = AtomicI64::new(0);
+    let mut runtime = scene_timed("usage-limits", || scenes::NOW + PASSED.load(SeqCst));
+    // The answer is given up on long after sending.
+    lose_the_first(&mut runtime, |_| PASSED.store(100_000, SeqCst));
+    PASSED.store(130_000, SeqCst);
+    refresh(&mut runtime, read_at("2099-01-01T00:00:00.000Z"));
+    assert!(held(&mut runtime));
+    PASSED.store(161_000, SeqCst);
+    refresh(&mut runtime, read_at("2099-01-02T00:00:00.000Z"));
+    assert!(!held(&mut runtime));
+}
+
+#[test]
+fn another_login_on_the_same_instance_is_free() {
     let mut runtime = scene("usage-limits");
     lose_the_first(&mut runtime, |_| ());
-    let count = |count: u64| {
+    let signed_in = |email: &'static str| {
         move |provider: &mut Value| {
             if provider["driver"] == "codex" {
-                provider["usageLimits"]["resetCredits"]["availableCount"] = json!(count);
+                provider["auth"]["email"] = json!(email);
             }
         }
     };
-    reported(&mut runtime, count(0));
-    assert!(!runtime.state.credit_unsure());
-    // One that is granted later is not held.
-    reported(&mut runtime, count(1));
+    reported(&mut runtime, signed_in("other@example.org"));
     assert!(!held(&mut runtime));
+    assert!(!runtime.state.credit_unsure());
+    reported(&mut runtime, signed_in("codex@example.com"));
+    assert!(held(&mut runtime));
+    assert!(runtime.state.credit_unsure());
 }
 
 #[test]
@@ -239,7 +270,7 @@ fn a_question_is_not_answered_for_another_login() {
     reported(&mut runtime, |provider| {
         provider["auth"]["email"] = json!("other@example.org");
     });
-    runtime.state.use_credit(scenes::NOW);
+    runtime.state.use_credit();
     settle(&mut runtime);
     assert!(sent(&runtime, CONSUME).is_empty(), "{asked:?}");
     assert_eq!(
@@ -263,7 +294,7 @@ fn a_question_about_limits_that_changed_sends_nothing() {
         .configured(&json!({"type": "providerStatuses", "payload": {"providers": []}}));
     settle(&mut runtime);
     assert!(runtime.find(&key).is_none());
-    runtime.state.use_credit(scenes::NOW);
+    runtime.state.use_credit();
     settle(&mut runtime);
     assert!(sent(&runtime, CONSUME).is_empty());
 }
@@ -488,4 +519,20 @@ fn an_applied_reset_is_read_again_on_every_machine_with_the_login() {
     runtime.state.credit_tick();
     assert!(refreshes(main_of(&runtime)) > desk);
     assert!(refreshes(tower(&mut runtime)) > other);
+}
+
+#[test]
+fn another_machine_opens_it_while_the_sending_one_is_away() {
+    static PASSED: AtomicI64 = AtomicI64::new(0);
+    let timed = scene_timed("usage-many", || scenes::NOW + PASSED.load(SeqCst));
+    let mut runtime = set_up(timed, [(EARLIER, SHARED), (LATER, SHARED)]);
+    answer_reads(&mut runtime);
+    use_the_first_offer(&mut runtime, 0);
+    lose_towers(&mut runtime);
+    tower(&mut runtime).view.connection = Connection::Connecting { failures: 1 };
+    assert!(held(&mut runtime));
+    PASSED.store(61_000, SeqCst);
+    answer_reads(&mut runtime);
+    refresh(&mut runtime, read_at("2099-01-01T00:00:00.000Z"));
+    assert!(!held(&mut runtime));
 }
