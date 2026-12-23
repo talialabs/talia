@@ -100,6 +100,8 @@ mod find_scenes;
 pub mod find_view;
 mod first_run_scenes;
 mod first_run_view;
+mod folders_scenes;
+mod folders_view;
 mod forge_signs;
 mod forges_scenes;
 mod forks_scenes;
@@ -251,6 +253,7 @@ mod ssh_scenes;
 mod ssh_view;
 mod starts_scenes;
 mod starts_view;
+mod strip_view;
 pub mod subagent;
 mod subagent_scenes;
 pub mod surfaces;
@@ -655,6 +658,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let mut menus = Vec::new();
     row_menu::view(app, main, dark, &mut menus);
     thread_groups_view::menus(app, main, dark, &mut menus);
+    folders_view::menus(app, main, dark, &mut menus);
     // The menus of the pages, whose presses are of the pane each belongs to.
     for pane in main.panes() {
         let mut browser = Vec::new();
