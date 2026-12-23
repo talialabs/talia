@@ -54,6 +54,7 @@ const GROUPS: &[(&str, &[(Page, &Icon)])] = &[
             (Page::Providers, &icons::AGENT),
             (Page::Tools, &icons::PLUG),
             (Page::Threads, &icons::THREADS),
+            (Page::Browser, &icons::GLOBE),
             (Page::Scheduled, &icons::TIMER),
         ],
     ),
@@ -78,6 +79,7 @@ const GROUPS: &[(&str, &[(Page, &Icon)])] = &[
         &[
             (Page::Maintenance, &icons::HAMMER),
             (Page::Diagnostics, &icons::CHART),
+            (Page::Labs, &icons::FLASK),
             (Page::About, &icons::INFO),
             (Page::Archived, &icons::ARCHIVE),
         ],
@@ -132,7 +134,16 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
     let body = match page {
         Page::General => preferences_view::general(look, app, main, &mut layer),
         Page::Appearance => appearance(look, app, main, &mut layer),
-        Page::Voice => dictation_view::page(look, main, &mut layer),
+        Page::Voice => col()
+            .gap(24.0)
+            .children(
+                main.has_microphone()
+                    .then(|| dictation_view::page(look, main, &mut layer)),
+            )
+            .children(
+                main.has_speaker()
+                    .then(|| crate::read_aloud_view::settings(look, main, &mut layer)),
+            ),
         Page::Providers => providers(look, main, &mut layer),
         Page::Threads => threads_page::threads(look, main, &mut layer),
         Page::Scheduled => scheduled_view::page(look, main, &mut layer, app.now),
@@ -145,7 +156,18 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         Page::Worktrees => upkeep_view::worktrees(look, app, main, &mut layer),
         Page::Access => access_view::page(look, app, main, &mut layer),
         Page::Secrets => secrets_page_view::page(look, main),
-        Page::Maintenance => upkeep_view::maintenance(look, app, main, &mut layer),
+        Page::Maintenance => col()
+            .key("settings-maintenance-pages")
+            .gap(16.0)
+            .child(upkeep_view::maintenance(look, app, main, &mut layer))
+            .child(preferences_view::page(
+                look,
+                main,
+                &mut layer,
+                "maintenance",
+            )),
+        Page::Browser => preferences_view::page(look, main, &mut layer, "browser"),
+        Page::Labs => preferences_view::page(look, main, &mut layer, "labs"),
         Page::Diagnostics => upkeep_view::diagnostics(look, app, main, &mut layer),
         Page::About => {
             let rest = updates_view::page(look, app, main, &mut layer);
@@ -222,6 +244,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
             .child(sheet)
             .children(layer)
             .children(providers_view::dialogs(look, main, window))
+            .children(crate::codex_setup_view::dialog(look, main, window))
             .children(sign_in_view::dialogs(look, main, window))
             .children(trackers_view::question(look, main, window))
             .children(access_view::dialogs(look, main, window))
@@ -310,7 +333,7 @@ fn nav(look: &Look, main: &Main, page: Page) -> El {
             // that has secret providers turned on.
             let offered = |one: Page| match one {
                 Page::Links => main.links_offered(),
-                Page::Voice => main.has_microphone(),
+                Page::Voice => main.has_microphone() || main.has_speaker(),
                 Page::Secrets => one == page || main.offers_secrets(),
                 _ => true,
             };

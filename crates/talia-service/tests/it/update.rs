@@ -11,7 +11,7 @@ use crate::machine::{Machine, told};
 use crate::options;
 
 /// As `scripts/package.sh` makes them, with a program that says who it is.
-fn package(at: &Path, commit: &str) -> PathBuf {
+pub fn package(at: &Path, commit: &str) -> PathBuf {
     const PROGRAM: &str = "#!/bin/sh\ncase $1 in\n  --version) cat \"$(dirname \"$0\")/VERSION\" ;;\n  *) echo \"talia service\" ;;\nesac\n";
     std::fs::create_dir_all(at.join("web")).unwrap();
     std::fs::write(at.join("web/index.html"), commit).unwrap();
@@ -27,7 +27,7 @@ fn package(at: &Path, commit: &str) -> PathBuf {
 }
 
 /// As above, of a version that brings this migration.
-fn package_with(at: &Path, commit: &str, migration: u32) -> PathBuf {
+pub fn package_with(at: &Path, commit: &str, migration: u32) -> PathBuf {
     let made = package(at, commit);
     let program = at.join("talia");
     let says = std::fs::read_to_string(&program)
@@ -37,22 +37,22 @@ fn package_with(at: &Path, commit: &str, migration: u32) -> PathBuf {
     made
 }
 
-async fn database(state: &StateDir, migration: u32) {
+pub async fn database(state: &StateDir, migration: u32) {
     let mut options = Options::new(state.clone());
     options.migrate_through = migration;
     Store::open(options).await.unwrap().close().await;
 }
 
-fn state(machine: &Machine) -> StateDir {
+pub fn state(machine: &Machine) -> StateDir {
     StateDir::new(machine.base_dir().join("userdata"))
 }
 
-fn app(machine: &Machine) -> PathBuf {
+pub fn app(machine: &Machine) -> PathBuf {
     machine.home().join(".local/share/talia-app")
 }
 
 /// The version that `talia-app` points to.
-fn installed(machine: &Machine) -> String {
+pub fn installed(machine: &Machine) -> String {
     let folder = app(machine).canonicalize().unwrap();
     folder.file_name().unwrap().to_str().unwrap().to_owned()
 }
@@ -78,7 +78,7 @@ async fn refused(machine: &Machine, package: &Path) -> String {
     ran.unwrap_err().to_string()
 }
 
-fn count(machine: &Machine, what: &str) -> usize {
+pub fn count(machine: &Machine, what: &str) -> usize {
     let calls = machine.calls();
     calls.iter().filter(|call| call.contains(what)).count()
 }
@@ -325,12 +325,36 @@ async fn what_cannot_be_updated_is_refused_and_goes_on() {
     assert!(no_web.contains(&copy), "{no_web}");
     assert_eq!(installed(&machine), "1111111");
     assert_eq!(count(&machine, "restart talia.service"), before);
+}
 
-    // Older installations.
+/// As in older installations, and where a download was put by hand.
+#[tokio::test]
+async fn a_folder_in_the_place_of_the_link_becomes_the_version_to_go_back_to() {
+    let (machine, new) = machine().await;
     std::fs::remove_file(app(&machine)).unwrap();
+    std::fs::remove_dir_all(machine.home().join(".local/share/talia-apps")).unwrap();
     package(&app(&machine), "1111111");
-    let folder = refused(&machine, &new).await;
-    assert!(folder.contains("is a folder"), "{folder}");
+    // Something else than the service uses its web app.
+    let process = machine.around.root.join("proc/4242");
+    std::fs::create_dir_all(&process).unwrap();
+    let web = app(&machine).join("web");
+    let words = format!("talia\0--static-dir\0{}", web.display());
+    std::fs::write(process.join("cmdline"), words).unwrap();
+    let used = refused(&machine, &new).await;
+    assert!(used.contains("Process 4242 uses"), "{used}");
+    assert!(app(&machine).is_dir() && !app(&machine).is_symlink());
+
+    std::fs::remove_dir_all(process).unwrap();
+    machine.set("bad-version", "2222222");
+    let failed = refused(&machine, &new).await;
+    assert!(
+        failed.contains("talia 1111111, web app 1234567 runs again"),
+        "{failed}"
+    );
+    assert_eq!(installed(&machine), "1111111");
+    std::fs::remove_file(machine.bin().join("bad-version")).unwrap();
+    machine.run(Command::Update(new)).await.unwrap();
+    assert_eq!(installed(&machine), "2222222");
 }
 
 #[tokio::test]

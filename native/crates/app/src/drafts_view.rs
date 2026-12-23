@@ -7,12 +7,10 @@ use rune_kit::{Menu, MenuEntry, MenuItem};
 use crate::app::threads::drafts::DraftRow;
 use crate::app::{App, Main};
 use crate::look::{BODY, Look, TINY};
-use crate::{composer, icons, sidebar};
+use crate::sidebar::{CARD, PITCH};
+use crate::{composer, glance_view, icons, sidebar};
 
 pub const KEY: &str = "draft-menu";
-const CARD: f32 = 60.0;
-/// A card and the space around it.
-const PITCH: f32 = 65.0;
 
 /// The rows, and a line under them; none without drafts.
 pub fn rows(look: &Look, main: &Main, drafts: &[DraftRow]) -> Option<El> {
@@ -43,7 +41,6 @@ fn one(look: &Look, main: &Main, draft: &DraftRow) -> El {
         .w_full()
         .gap(6.0)
         .items_center()
-        .child(icon(&icons::PENCIL, 12.0).color(look.waiting))
         .child(sidebar::badge(look, project))
         .child(
             text(project)
@@ -52,6 +49,14 @@ fn one(look: &Look, main: &Main, draft: &DraftRow) -> El {
                 .grow(1.0)
                 .truncate(),
         );
+    // In the corner, where a thread's card says how it is doing; "Discard draft" takes its place
+    // under the pointer.
+    let mark = row()
+        .gap(4.0)
+        .items_center()
+        .child(icon(&icons::PENCIL, 12.0).color(look.waiting))
+        .child(text("Draft").font(TINY).color(look.muted));
+    let head = head.child(mark.group_opacity(1.0, 0.0));
     let id = draft.id.clone();
     let discard = sidebar::small(look, "draft-discard", "Discard draft")
         .w(20.0)
@@ -109,6 +114,21 @@ fn one(look: &Look, main: &Main, draft: &DraftRow) -> El {
                     .grow(1.0)
                     .truncate(),
             ),
+        )
+        .child(
+            row()
+                .mt(2.0)
+                .h(16.0)
+                .gap(6.0)
+                .items_center()
+                .child(glance_view::machine(look, main.server_config().machine()))
+                .child(
+                    text(main.environment.as_str())
+                        .font(TINY)
+                        .color(look.muted)
+                        .grow(1.0)
+                        .truncate(),
+                ),
         );
     let card = if draft.open {
         card.box_shadow(look.raised_shadow)

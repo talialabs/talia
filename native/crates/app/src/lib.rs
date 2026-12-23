@@ -22,6 +22,7 @@ pub mod actions_scenes;
 pub mod add_project;
 mod alerts_scenes;
 mod alerts_view;
+mod answer;
 pub mod app;
 mod appearance_scenes;
 mod appearance_view;
@@ -29,6 +30,7 @@ pub mod approval;
 pub mod archive_scenes;
 mod archive_view;
 pub mod ask;
+pub mod attached_view;
 pub mod attachments;
 pub mod background_scenes;
 pub mod background_view;
@@ -47,6 +49,8 @@ pub mod clipboard;
 mod clone_banner;
 mod code_blocks_scenes;
 mod code_blocks_view;
+pub mod codex_setup_scenes;
+mod codex_setup_view;
 pub mod compaction;
 pub mod composer;
 mod delete_dialog;
@@ -99,12 +103,14 @@ pub mod keyboard_view;
 pub mod keys;
 pub mod kit;
 pub mod limits;
+mod link_menu_view;
 mod linking_view;
 mod links_scenes;
 mod links_view;
 pub mod look;
 mod many_scenes;
 mod many_view;
+mod mcp_apps_view;
 mod media;
 pub mod mentions;
 pub mod menu;
@@ -113,6 +119,7 @@ mod model_picker_scenes;
 pub mod model_picker_view;
 pub mod navigate_scenes;
 pub mod navigate_view;
+mod network_view;
 pub mod new_thread;
 mod notices_scenes;
 mod notices_view;
@@ -136,8 +143,11 @@ mod project_setup_view;
 mod provider_models_view;
 mod providers_scenes;
 mod providers_view;
+mod publish_scenes;
+mod publish_view;
 pub mod pull_review_scenes;
 pub mod pull_review_view;
+mod pull_talk_view;
 pub mod pulls_scenes;
 pub mod pulls_view;
 mod pullwork_scenes;
@@ -145,6 +155,10 @@ mod pullwork_view;
 mod queue_view;
 mod quotes_scenes;
 pub mod quotes_view;
+pub mod read_aloud_scenes;
+mod read_aloud_view;
+mod recent_scenes;
+mod recent_view;
 mod release_scenes;
 mod release_view;
 pub mod rest_scenes;
@@ -169,6 +183,8 @@ pub mod sidebar;
 pub mod sign_in_scenes;
 mod sign_in_view;
 mod snooze_dialog;
+pub mod speaker;
+mod speech_models_view;
 mod starts_scenes;
 mod starts_view;
 pub mod subagent;
@@ -180,6 +196,8 @@ pub mod terminal_scenes;
 pub mod terminal_view;
 mod themes_view;
 pub mod thread;
+mod thread_groups_scenes;
+mod thread_groups_view;
 mod thread_menu_scenes;
 mod thread_menu_view;
 mod thread_pulls_scenes;
@@ -200,6 +218,8 @@ mod upkeep_view;
 mod usage_chart;
 mod usage_limits_view;
 mod usage_model_view;
+pub mod usage_rest_scenes;
+mod usage_rest_view;
 pub mod usage_scenes;
 pub mod usage_view;
 pub mod viewer_scenes;
@@ -284,12 +304,16 @@ fn host_in(
         // Only the app itself, the one that also notifies, records: a picture or a test is
         // given no microphone.
         app.microphone = notify.then(|| Rc::new(microphone::open) as app::dictation::Microphone);
+        app.speaker = notify.then(speaker::machine);
         app.here.config = here;
         app
     })
     .on_key_capture(keyboard_view::capture)
-    .on_modifiers(|app: &mut App, mods, _| {
+    .on_modifiers(|app: &mut App, mods, tx| {
+        let now = app.time();
+        app.recent_modifiers(mods, tx);
         if let Some(main) = app.main_mut() {
+            main.hold_modifiers(mods, now, tx);
             main.set_pull_speed(mods.shift && !(mods.cmd || mods.ctrl || mods.alt));
             main.alternate_held = mods.cmd || mods.ctrl;
         }
@@ -308,9 +332,13 @@ fn host_in(
     // Only a Mac has a menu bar of its own here.
     let host = if cfg!(target_os = "macos") {
         let standard = host.standard_menus();
-        menu::items(false, talia_native_client::shortcuts::defaults())
-            .into_iter()
-            .fold(standard, Host::menu_item)
+        menu::items(
+            false,
+            app::releases::built_as().is_some(),
+            talia_native_client::shortcuts::defaults(),
+        )
+        .into_iter()
+        .fold(standard, Host::menu_item)
     } else {
         host
     };
@@ -332,7 +360,8 @@ fn host_in(
             if cfg!(target_os = "macos") {
                 app.menu_bar = Some(Box::new(move |paired, rules| {
                     // Where the menu bar cannot be changed it stays as it is.
-                    let _ = menus.set_menu(menu::items(paired, rules));
+                    let released = app::releases::built_as().is_some();
+                    let _ = menus.set_menu(menu::items(paired, released, rules));
                 }));
             }
             app.resume();
@@ -470,6 +499,17 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         }
         Screen::Main(main) => main,
     };
+    // The settings, when the welcome sent the user there, lie over the app as ever.
+    if let Some(welcome) = &main.first_run.welcome
+        && main.settings_page().is_none()
+    {
+        let page = first_run_view::welcome(app, main, welcome, dark, cx.window_size()).grow(1.0);
+        return (col().w_full().h_full().child(page))
+            .on_window_focus(|app: &mut App, focused, _: &mut Tx| app.window_focus(focused))
+            .children(file_tools_view::quit_dialog(app, dark))
+            .children(workflows_view::parting(app, look, cx.window_size()))
+            .children(window_frame_view::quit_hint(app, dark));
+    }
     let width = cx.window_size().0;
     let new = main.new_draft();
     let page = pages_view::view(app, main, dark, width);
@@ -488,7 +528,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let right = open.then(|| right_panel::width(main, width));
     let thread = page.unwrap_or_else(|| {
         let taken = right.or(details.then_some(panel::WIDTH)).unwrap_or(0.0);
-        let room = width - sidebar::width(main) - taken;
+        let room = width - sidebar::width(main, width) - taken;
         panes(app, main, dark, details || open, room)
     });
     let mut menus = Vec::new();
@@ -499,10 +539,12 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let pane = main.pane();
     menus.extend(browser.into_iter().map(|menu| pane_view::own(pane, menu)));
     drafts_view::menu(app, main, dark, &mut menus);
+    details_card_view::menu(app, main, dark, cx.window_size(), &mut menus);
     tabs_view::menu(app, main, dark, &mut menus);
     thread_pulls_view::menus(app, main, dark, &mut menus);
     code_blocks_view::layers(app, main, dark, cx.window_size(), &mut menus);
     links_view::card(app, main, dark, &mut menus);
+    link_menu_view::view(app, main, dark, &mut menus);
     browse_view::menu(app, main, dark, &mut menus);
     if details {
         issue_links_view::hover_card(app, main, dark, &mut menus);
@@ -514,13 +556,14 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     updates_view::dialog(app, main, dark, &mut questions);
     many_view::question(app, main, dark, &mut questions);
     starts_view::dialog(app, main, dark, &mut questions);
+    thread_groups_view::dialog(app, main, dark, &mut questions);
     questions.extend(file_tools_view::quit_dialog(app, dark));
     row()
         .on_window_focus(|app: &mut App, focused, _: &mut Tx| app.window_focus(focused))
         .w_full()
         .h_full()
         .fill(look.window)
-        .child(sidebar::view(app, main, dark))
+        .child(sidebar::view(app, main, dark, width))
         // The details' column is the right part of the thread's panel, and its margin.
         .child(if details || open {
             thread.pr(0.0)
@@ -556,6 +599,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(issue_links_view::picker(app, main, dark))
         .children(workflows_view::dialogs(look, main, cx.window_size()))
         .children(thread_pulls_view::dialog(app, main, dark))
+        .children(publish_view::dialog(app, main, dark))
         .children(handoff_view::dialog(app, main, dark))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
         .children(pages_view::overlay(app, main, dark, cx.window_size()))
@@ -568,6 +612,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(questions)
         .children(themes_view::editor(app, dark, cx.window_size().1))
         .children(notices_view::view(app, main, dark, width))
+        .children(recent_view::overlay(app, main, dark))
         // Last, so that it renames nothing when it comes and goes.
         .children(code_blocks_view::picture(look, main))
         .children(window_frame_view::quit_hint(app, dark))

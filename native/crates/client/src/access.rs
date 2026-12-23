@@ -465,17 +465,26 @@ pub enum Ask {
     },
     /// Every other device, and every open link.
     RevokeOthers,
+    /// A code that approves an agent's sign-in over MCP, at one level.
+    ApprovalCode {
+        access: &'static str,
+    },
 }
 
 /// The answer to an [`Ask`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Reply {
-    /// The scopes of this session.
-    Session(Vec<String>),
+    /// The scopes of this session, and the server's sign-in policy.
+    Session {
+        scopes: Vec<String>,
+        policy: Option<String>,
+    },
     Link(NewLink),
     /// False when there was nothing left to revoke: a link was used or over, a device gone.
     Revoked(bool),
     RevokedOthers(u64),
+    /// An approval code: one use, and as short-lived as a pairing link.
+    Code(Secret),
 }
 
 /// A link just made, with its code.
@@ -496,7 +505,7 @@ impl Ask {
     fn path(&self) -> &'static str {
         match self {
             Self::Session => "/api/auth/session",
-            Self::Link { .. } => "/api/auth/pairing-token",
+            Self::Link { .. } | Self::ApprovalCode { .. } => "/api/auth/pairing-token",
             Self::RevokeLink { .. } => "/api/auth/pairing-links/revoke",
             Self::RevokeClient { .. } => "/api/auth/clients/revoke",
             Self::RevokeOthers => "/api/auth/clients/revoke-others",
@@ -517,6 +526,7 @@ impl Ask {
             Self::RevokeLink { id } => Some(json!({ "id": id })),
             Self::RevokeClient { session_id } => Some(json!({ "sessionId": session_id })),
             Self::RevokeOthers => Some(json!({})),
+            Self::ApprovalCode { access } => Some(json!({ "access": access })),
         }
     }
 
@@ -528,7 +538,10 @@ impl Ask {
                 if answer["authenticated"].as_bool() != Some(true) {
                     return None;
                 }
-                Reply::Session(scopes_of(answer))
+                Reply::Session {
+                    scopes: scopes_of(answer),
+                    policy: words(&answer["auth"], "policy"),
+                }
             }
             Self::Link { .. } => Reply::Link(NewLink {
                 id: words(answer, "id")?,
@@ -539,6 +552,7 @@ impl Ask {
                 Reply::Revoked(answer["revoked"].as_bool()?)
             }
             Self::RevokeOthers => Reply::RevokedOthers(answer["revokedCount"].as_u64()?),
+            Self::ApprovalCode { .. } => Reply::Code(Secret::new(words(answer, "credential")?)),
         })
     }
 }

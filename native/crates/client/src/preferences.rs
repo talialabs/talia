@@ -49,10 +49,14 @@ pub const BUILT: &[&str] = &[
     "notifications-only-when-needed",
     "working-shelf",
     "delete-confirmation",
+    "terminal-close-confirmation",
+    "quit-confirmation",
+    "in-app-notifications",
     // Chat
     "send-shortcut",
     "skills-in-slash-menu",
     "follow-up-behavior",
+    "side-thread-open-target",
     // Threads
     "add-project-starts-in",
     "new-threads",
@@ -80,9 +84,34 @@ pub const BUILT: &[&str] = &[
     "storage-worktrees",
     "storage-worktree-keep-when",
     "storage-delete-now",
+    "worktree-submodules",
+    "provider-update-checks",
+    "continue-threads-after-server-update",
+    "background-activity",
+    "keep-awake-while-agents-work",
+    "diagnostics",
     // Secrets
     "secret-providers",
     "secret-providers-add",
+    "storage-artifacts",
+    // Switches of the server, on pages of their own or under the above.
+    "agent-browser-access",
+    "provider-update-checks",
+    "continue-threads-after-server-update",
+    "keep-awake-while-agents-work",
+    "workflows-beta",
+    "mcp-gateway-beta",
+    "guest-links",
+    // Pages others built, found by their name: the page opens, no row is marked.
+    "keybindings",
+    "providers",
+    "mcp-servers",
+    "scheduled-tasks",
+    "source-control",
+    "issue-trackers",
+    "voice-transcription-destination",
+    "app-version",
+    "archive",
 ];
 
 /// A setting as the search knows it.
@@ -377,6 +406,19 @@ pub const TABLE: &[Setting] = &[
         with: None,
     },
     Setting {
+        id: "terminal-close-confirmation",
+        page: "general",
+        section: "Confirmations",
+        key: "confirmTerminalClose",
+        held: Held::Device,
+        about: "Ask before closing terminals and stopping their running processes.",
+        label: "Confirm terminal close",
+        reset: "Reset terminal close confirmation to default",
+        control: Control::Switch,
+        default: Val::Bool(true),
+        with: None,
+    },
+    Setting {
         id: "add-project-starts-in",
         page: "threads",
         section: "New projects",
@@ -511,6 +553,23 @@ pub const TABLE: &[Setting] = &[
         with: None,
     },
     Setting {
+        id: "side-thread-open-target",
+        page: "chat",
+        section: "Subagents and side chats",
+        key: "sideThreadOpenTarget",
+        held: Held::Device,
+        // Said for what is chosen: `about`.
+        about: "",
+        label: "Open subagents and side chats in",
+        reset: "Reset where subagents and side chats open to default",
+        control: Control::Select(choices![
+            Val::Text("panel") => "Side panel",
+            Val::Text("main") => "Main view",
+        ]),
+        default: Val::Text("panel"),
+        with: None,
+    },
+    Setting {
         id: "diff-layout",
         page: "diffs",
         section: "Diffs",
@@ -569,6 +628,97 @@ pub const TABLE: &[Setting] = &[
             Val::Text("blue-orange") => "Blue & orange",
         ]),
         default: Val::Text("red-green"),
+        with: None,
+    },
+    Setting {
+        id: "agent-browser-access",
+        page: "browser",
+        section: "Agents",
+        key: "enableAgentBrowserAccess",
+        held: Held::Server,
+        about: "Allow agents to use the shared browser. Projects can override it.",
+        label: "Agent browser access",
+        reset: "Reset default browser access to default",
+        control: Control::Switch,
+        default: Val::Bool(true),
+        with: None,
+    },
+    Setting {
+        id: "provider-update-checks",
+        page: "maintenance",
+        section: "This server",
+        key: "enableProviderUpdateChecks",
+        held: Held::Server,
+        about: "Check installed provider CLIs for newer available versions and fetch model catalog updates. When off, new models may not appear.",
+        label: "Check provider versions",
+        reset: "Reset provider update checks to default",
+        control: Control::Switch,
+        default: Val::Bool(true),
+        with: None,
+    },
+    Setting {
+        id: "continue-threads-after-server-update",
+        page: "maintenance",
+        section: "This server",
+        key: "continueThreadsAfterServerUpdate",
+        held: Held::Server,
+        about: "Automatically resume interrupted threads after an update, crash, or machine restart.",
+        label: "Continue threads after restarts",
+        reset: "Reset continue threads after restarts to default",
+        control: Control::Switch,
+        default: Val::Bool(true),
+        with: None,
+    },
+    Setting {
+        id: "keep-awake-while-agents-work",
+        page: "maintenance",
+        section: "This server",
+        key: "keepAwakeWhileAgentsWork",
+        held: Held::Server,
+        about: "Stop the computer from going to sleep while agents are working, and let it sleep once they finish. Closing a laptop lid still puts it to sleep.",
+        label: "Keep awake while agents work",
+        reset: "Reset keep awake while agents work to default",
+        control: Control::Switch,
+        default: Val::Bool(true),
+        with: None,
+    },
+    Setting {
+        id: "workflows-beta",
+        page: "labs",
+        section: "Beta",
+        key: "workflowsEnabled",
+        held: Held::Server,
+        about: "Run multi-step workflows from files in the workflows folder of this server's T3 home. While off, nothing in that folder runs; runs wait until it is on again.",
+        label: "Workflows",
+        reset: "Reset workflows to default",
+        control: Control::Switch,
+        default: Val::Bool(false),
+        with: None,
+    },
+    Setting {
+        id: "mcp-gateway-beta",
+        page: "labs",
+        section: "Beta",
+        key: "mcpGatewayEnabled",
+        held: Held::Server,
+        about: "Agents reach HTTP MCP servers through talia, which signs them in and keeps the sign-in out of the agent's config. Servers signed in elsewhere sign in again here. Open threads switch over when their agent restarts.",
+        label: "MCP gateway",
+        reset: "Reset MCP gateway to default",
+        control: Control::Switch,
+        default: Val::Bool(false),
+        with: None,
+    },
+    Setting {
+        id: "guest-links",
+        page: "labs",
+        section: "Beta",
+        key: "guestSharingEnabled",
+        held: Held::Server,
+        about: "Share a thread with a guest who watches it live in a browser and sends messages you approve. Sign in to T3 Connect to use guest links.",
+        label: "Guest links",
+        reset: "Reset guest links to default",
+        control: Control::Switch,
+        default: Val::Bool(false),
         with: None,
     },
 ];
@@ -765,10 +915,11 @@ pub fn is_default(setting: &Setting, value: &Value) -> bool {
 /// What the line under a title says. Most say one thing.
 #[must_use]
 pub fn about(setting: &Setting, device: &Device) -> String {
-    if setting.key != "followUpBehavior" {
-        return setting.about.to_owned();
+    match setting.key {
+        "followUpBehavior" => follow_up(device),
+        "sideThreadOpenTarget" => side_target(device),
+        _ => setting.about.to_owned(),
     }
-    follow_up(device)
 }
 
 /// The same for a setting of the server, whose words may say what its value does.
@@ -782,6 +933,25 @@ pub fn about_value(setting: &Setting, value: &Value, device: &Device) -> String 
     } else {
         "Each paragraph or code block appears as soon as it is complete.".to_owned()
     }
+}
+
+/// Without the web app's words for the middle button and linked environments, which do nothing
+/// here.
+fn side_target(device: &Device) -> String {
+    let key = if cfg!(target_os = "macos") {
+        "⌘"
+    } else {
+        "Ctrl"
+    };
+    let other = if device.is("sideThreadOpenTarget", Val::Text("main")) {
+        "side panel"
+    } else {
+        "main view"
+    };
+    format!(
+        "Where a click opens a subagent or a side chat. {key}-click opens it in the {other} \
+         instead."
+    )
 }
 
 fn follow_up(device: &Device) -> String {

@@ -4,6 +4,8 @@
 //! ready again, and only one of the new version (or the launcher's word that it did not work)
 //! ends it. Nothing here starts an update by itself: every path begins at a press.
 
+pub mod install;
+
 use std::collections::HashSet;
 use std::time::Duration;
 
@@ -100,6 +102,8 @@ pub struct State {
     dismissed: HashSet<String>,
     /// The success that is shown and when it goes.
     passing: Option<(Vec<String>, Millis)>,
+    /// Programs that are installed or removed.
+    pub installs: install::State,
 }
 
 impl State {
@@ -111,6 +115,10 @@ impl State {
     #[must_use]
     pub fn confirming(&self) -> bool {
         self.confirming.is_some()
+    }
+
+    fn session_read(&self) -> bool {
+        self.session.is_some()
     }
 
     /// The session may update the agents' programs.
@@ -127,6 +135,13 @@ impl State {
     #[must_use]
     pub fn updating_all(&self) -> bool {
         self.all.is_some()
+    }
+}
+
+impl Main {
+    /// Whether a question about an update or an installed program waits for its answer.
+    pub(crate) fn asks_about_update(&self) -> bool {
+        self.updates.confirming() || self.updates.installs.removing().is_some()
     }
 }
 
@@ -169,7 +184,9 @@ impl Main {
     fn installing(&self) -> impl Iterator<Item = &Value> {
         { self.providers_said().as_array().into_iter().flatten() }.filter(|one| {
             let instance = one["instanceId"].as_str().unwrap_or_default();
-            update::active(one) || self.updates.asked(instance)
+            update::active(one)
+                || self.updates.asked(instance)
+                || self.updates.installs.busy(instance)
         })
     }
 
@@ -181,14 +198,19 @@ impl Main {
         }
         // The restart would end an installer that runs there.
         let mut names: Vec<String> = Vec::new();
+        let mut updating = false;
         for one in self.installing() {
+            let instance = one["instanceId"].as_str().unwrap_or_default();
+            updating |= update::active(one) || self.updates.asked(instance);
             let name = driver_name(one["driver"].as_str().unwrap_or_default()).to_owned();
             if !names.contains(&name) {
                 names.push(name);
             }
         }
         if !names.is_empty() {
-            return Some(format!("Wait for the update of {}", update::listed(&names)));
+            let what = if updating { "update" } else { "installation" };
+            let names = update::listed(&names);
+            return Some(format!("Wait for the {what} of {names}"));
         }
         let why = match &self.updates.session {
             Some(session) if session.maintain => return None,
@@ -206,6 +228,7 @@ impl Main {
             .filter_map(|one| one["driver"].as_str())
             .collect();
         { update::one_click(self.providers_said()).into_iter() }
+            .filter(|_| !self.server_updating())
             .filter(|one| !busy.contains(one["driver"].as_str().unwrap_or_default()))
             .collect()
     }
@@ -268,6 +291,13 @@ impl Main {
         self.read_session();
     }
 
+    /// Reads what this session may do, unless that is known or asked.
+    fn need_session(&mut self) {
+        if self.updates.session.is_none() && !self.updates.reading && !self.updates.unread {
+            self.read_session();
+        }
+    }
+
     fn read_session(&mut self) {
         self.updates.reading = true;
         self.get_file(
@@ -324,7 +354,7 @@ impl Main {
         }
     }
 
-    fn server_updating(&self) -> bool {
+    pub(crate) fn server_updating(&self) -> bool {
         self.updates.run().is_some_and(|run| run.failed.is_none())
     }
 
@@ -420,6 +450,7 @@ impl Main {
         self.updates.after = old.after;
         self.updates.dismissed = old.dismissed;
         self.updates.presses = old.presses;
+        self.take_over_installs(old.installs);
         let Some(mut run) = old.run else {
             return;
         };
@@ -624,7 +655,12 @@ impl Main {
 
     /// The press of a card's button: "Update now", "Install v1", "Reinstall".
     pub fn update_provider(&mut self, instance: &str) {
-        if !self.updates.may_manage() || self.updates.asked(instance) {
+        // A restart of the server would end the installer, and one installer at a time.
+        if !self.updates.may_manage()
+            || self.updates.asked(instance)
+            || self.updates.installs.busy(instance)
+            || self.server_updating()
+        {
             return;
         }
         let Some(provider) = self.provider_said(instance) else {

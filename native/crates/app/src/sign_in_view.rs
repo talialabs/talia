@@ -7,6 +7,7 @@ use rune_kit::{Button, ButtonVariant, Select, SelectOption, TextInput};
 use talia_native_client::sign_in::{self, Account, Auth, Step, Subject};
 use talia_native_client::usage;
 
+use crate::app::codex_setup;
 use crate::app::settings::Page;
 use crate::app::{App, Main, Screen};
 use crate::icons;
@@ -62,12 +63,19 @@ fn framed(look: &Look) -> El {
 
 /// The "Account" card of one provider, with what can be done about its sign-in.
 pub fn account(look: &Look, main: &Main, id: &str) -> Option<El> {
-    let subject = main.sign_in_subject(id).filter(Subject::has_account)?;
+    let subject = main.sign_in_subject(id)?;
+    let managed = codex_setup::is_chatgpt(main, &subject);
+    if !subject.has_account() {
+        return managed.then(|| {
+            let line = words(look, "Preparing sign-in.");
+            card(look, main, "ChatGPT account", line, Vec::new(), true)
+        });
+    }
     let account = Account {
         subject: &subject,
         auth: main.auth(id),
     };
-    if account.auth.is_some_and(Auth::has_chatgpt_accounts) {
+    if managed || account.auth.is_some_and(Auth::has_chatgpt_accounts) {
         return Some(chatgpt(look, main, &account));
     }
     let off = main.sign_in_stopped();
@@ -189,19 +197,46 @@ fn signed_in_as(look: &Look, main: &Main, id: &str, key: &str, end: &str) -> Opt
 fn chatgpt(look: &Look, main: &Main, account: &Account<'_>) -> El {
     let subject = account.subject;
     let id = subject.instance.as_str();
-    let off = main.sign_in_stopped();
-    // The server cannot run what is off or not there.
-    let unready = off || !subject.enabled || !subject.installed;
+    let managed = codex_setup::is_chatgpt(main, subject);
+    let install = main.codex_install(id);
+    let busy = main.codex_setup_pending();
+    let off = main.sign_in_stopped() || busy;
+    // The server cannot run what is off or not there; a Codex it installs may be got first.
+    let unready = off
+        || !subject.enabled
+        || if managed {
+            install.is_none_or(|install| install.installed.is_none() && !main.codex_can_install(id))
+        } else {
+            !subject.installed
+        };
     let press = |key: &str, label: &str, variant, off, then: fn(&mut Main, &str)| {
         let instance = id.to_owned();
         button(look, key, label, variant, off, move |main| {
             then(main, &instance);
         })
     };
+    let installing = install.filter(|install| install.active());
     let mut buttons = Vec::new();
     if account.active() {
         buttons.extend(under_way(look, id, off));
+    } else if installing.is_some() {
+        buttons.push(press(
+            "codex-install-cancel",
+            "Cancel",
+            ButtonVariant::Neutral,
+            busy,
+            Main::cancel_codex_install,
+        ));
     } else if account.signed_in() {
+        if install.is_some_and(|install| install.update_available()) {
+            buttons.push(press(
+                "codex-update",
+                "Update Codex",
+                ButtonVariant::Neutral,
+                off || !subject.enabled,
+                |main, id| main.install_codex(id, None),
+            ));
+        }
         buttons.push(press(
             "account-change",
             "Change account",
@@ -232,18 +267,36 @@ fn chatgpt(look: &Look, main: &Main, account: &Account<'_>) -> El {
             "Use a different account",
             ButtonVariant::Ghost,
             unready,
-            |main, id| main.sign_in_with(id, sign_in::OTHER_ACCOUNT),
+            |main, id| main.connect_chatgpt(id, sign_in::OTHER_ACCOUNT),
         ));
     } else {
+        let label = if busy {
+            "Setting up..."
+        } else {
+            "Continue with ChatGPT"
+        };
         buttons.push(press(
             "account-sign-in",
-            "Continue with ChatGPT",
+            label,
             ButtonVariant::Neutral,
             unready,
-            |main, id| main.sign_in_with(id, sign_in::CHATGPT),
+            |main, id| main.connect_chatgpt(id, sign_in::CHATGPT),
         ));
     }
-    let line = match account.chatgpt_description(main.sign_in_method()) {
+    // A new account is one of ChatGPT; it has no other Codex to go to.
+    let fresh = main.codex_account().and_then(|one| one.instance.as_deref()) == Some(id);
+    if managed && !fresh && installing.is_none() && !account.active() && !account.signed_in() {
+        buttons.push(press(
+            "codex-use-existing",
+            "Use existing CLI",
+            ButtonVariant::Ghost,
+            busy,
+            |main, id| main.set_codex_mode(id, false),
+        ));
+    }
+    let progress = installing.and_then(|install| install.progress_words());
+    let asked = account.chatgpt_description(main.sign_in_method());
+    let line = match progress.or(asked) {
         Some(line) => words(look, line),
         None => signed_in_as(look, main, id, "account-email", ".")
             .unwrap_or_else(|| words(look, "Signed in with ChatGPT.")),
@@ -251,7 +304,13 @@ fn chatgpt(look: &Look, main: &Main, account: &Account<'_>) -> El {
     let warning = account
         .signed_out_locally()
         .map(|words| alert(look, words).key("account-warning"));
-    card(look, main, "ChatGPT account", line, buttons, true).children(warning)
+    let problem = main
+        .codex_setup_problem()
+        .filter(|_| managed)
+        .map(|words| alert(look, words).key("codex-setup-problem"));
+    card(look, main, "ChatGPT account", line, buttons, true)
+        .children(warning)
+        .children(problem)
 }
 
 /// The saved accounts, one to connect.

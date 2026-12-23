@@ -122,12 +122,42 @@ const published: ReadonlyArray<unknown> = [
     ...workflowEnvelope("workflow.run_started:workflow-run:b", 12, "workflow-run:b", "workflow-run:a"),
     type: "workflow.run_started",
   },
+  {
+    ...threadEnvelope("thread.guest_request:guest:one", 13, "thread:parent"),
+    actor: { type: "guest", id: "share:one", label: "Sam" },
+    type: "thread.guest_request",
+    shareId: "share:one",
+    guestMessageId: "guest:one",
+  },
+  {
+    ...threadEnvelope("thread.guest_request_resolved:guest:one", 14, "thread:parent"),
+    actor: { type: "user" },
+    type: "thread.guest_request_resolved",
+    shareId: "share:one",
+    guestMessageId: "guest:one",
+    resolution: "dismissed",
+  },
+  {
+    ...threadEnvelope("pr.watch_wake:message:one", 15, "thread:fork"),
+    actor: { type: "system", label: "pull request watch" },
+    type: "pr.watch_wake",
+    pullRequests: [
+      { host: "github.com", repository: "me/app", number: 7 },
+      { host: "github.com", repository: "me/app", number: 8 },
+    ],
+    outcome: "updated",
+    summary: "#7, #8: new comments",
+    watchEnded: false,
+  },
 ];
 
 const types = [
   "thread.run_settled",
   "thread.needs_input",
   "thread.input_resolved",
+  "thread.guest_request",
+  "thread.guest_request_resolved",
+  "pr.watch_wake",
   "workflow.run_started",
   "workflow.needs_input",
   "workflow.input_resolved",
@@ -238,7 +268,7 @@ it.effect("talia: MCP events", () =>
       // What the server tells of itself, with Workflows on.
       yield* settings.updateSettings({ workflowsEnabled: true });
       const listed = yield* call("events/list", "events/list");
-      expect(listed.result.events.length).toBe(9 + 3);
+      expect(listed.result.events.length).toBe(12);
       writeJson("events.json", listed.result.events);
       yield* call("events/list, an agent of a thread", "events/list", {}, "thread-claude");
       yield* call("events/list with a cursor", "events/list", { cursor: "x" });

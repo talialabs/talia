@@ -348,6 +348,22 @@ const inners = [
     },
   },
   { message: "a plain error with token=abc" },
+  // An ACP agent's process exit and its errors. Its output never shows.
+  { _tag: "AcpProcessExitedError", code: 1, stderr: "Authorization: Bearer abc sk-abcdefghijklmnop1234" },
+  { _tag: "AcpProcessExitedError", code: 1, stderr: "Error: EPERM: operation not permitted" },
+  { _tag: "AcpProcessExitedError", signal: "SIGKILL", stderr: "the agent's secret" },
+  { _tag: "AcpProcessExitedError" },
+  { _tag: "AcpRequestError", code: -32000, message: "agent's own words token=abc123" },
+  { _tag: "AcpRequestError", code: -32603, message: "agent's own words" },
+  // The errors of a change of agent, and a compaction nobody can do.
+  { _tag: "ContextHandoffBudgetError" },
+  { _tag: "ContextHandoffBackgroundWorkError" },
+  { _tag: "ContextHandoffDeliveryUncertainError" },
+  {
+    _tag: "ProviderCompactionUnsupportedError",
+    message:
+      "This provider does not support /compact. Start a new thread to continue with a fresh context.",
+  },
 ];
 
 for (const inner of inners) {

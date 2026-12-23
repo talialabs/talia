@@ -9,6 +9,7 @@ use talia_contracts::{
 };
 use talia_kernel::{RecordFilter, cause};
 use talia_model::*;
+use talia_provider::failure::HANDOFF_BACKGROUND_WORK;
 use talia_provider::*;
 
 use crate::delivery::{Parcel, Prompt};
@@ -21,8 +22,6 @@ use crate::starter::{Halt, Start};
 
 const LOAD_FAILURE: &str = "provider-thread-load-failure";
 const LOAD_TITLE: &str = "Provider turn failed to start";
-
-const BACKGROUND_WORK: &str = "The target provider still has background work running. Wait for it to finish or stop it before retrying the handoff.";
 
 /// The native thread of a turn.
 pub(crate) struct Loaded {
@@ -77,7 +76,7 @@ impl Start {
         // The agent loads such a session and then refuses every turn in it.
         let rejected = self.rejected_history(session).await?;
         if rejected && session.has_background_work(Some(stored)).await {
-            let error = KnownFailure(BACKGROUND_WORK.into());
+            let error = KnownFailure(HANDOFF_BACKGROUND_WORK.into());
             let error = self.turn_start_error(session, cause(error));
             return Err(self.load_failed(error).await);
         }
@@ -92,7 +91,7 @@ impl Start {
                     return Ok(Loaded::same(loaded, earlier));
                 }
                 if session.has_background_work(Some(&loaded)).await {
-                    let error = KnownFailure(BACKGROUND_WORK.into());
+                    let error = KnownFailure(HANDOFF_BACKGROUND_WORK.into());
                     let error = self.turn_start_error(session, cause(error));
                     return Err(self.load_failed(error).await);
                 }

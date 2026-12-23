@@ -6,6 +6,11 @@
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
+pub mod background;
+pub mod diagnostics;
+pub mod export;
+pub mod telemetry;
+
 use crate::attached::bytes;
 use crate::issues::ago;
 use crate::settings;
@@ -586,9 +591,10 @@ impl Naming {
     }
 }
 
-/// Whether the session may run the cleanup (`settings:write`, as `sessionGrantsScope` reads it).
+/// Whether the session holds `scope` (`sessionGrantsScope`); `parent` is what gave it on a server
+/// without `permissions`.
 #[must_use]
-pub fn may_run(session: &Value) -> bool {
+pub fn grants(session: &Value, scope: &str, parent: &str) -> bool {
     let holds = |key: &str, scope: &str| {
         let list = session[key].as_array();
         list.is_some_and(|list| list.iter().any(|one| one == scope))
@@ -597,11 +603,16 @@ pub fn may_run(session: &Value) -> bool {
         return false;
     }
     if session["permissions"].is_array() {
-        return holds("permissions", "settings:write");
+        return holds("permissions", scope);
     }
-    holds("scopes", "settings:write")
-        || (session["auth"]["serverUpdateScope"].is_null()
-            && holds("scopes", "orchestration:operate"))
+    holds("scopes", scope)
+        || (session["auth"]["serverUpdateScope"].is_null() && holds("scopes", parent))
+}
+
+/// Whether the session may run the cleanup and change the settings.
+#[must_use]
+pub fn may_run(session: &Value) -> bool {
+    grants(session, "settings:write", "orchestration:operate")
 }
 
 /// The payload of [`RUN`] and of [`REPORT`].
