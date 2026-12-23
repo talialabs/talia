@@ -2487,6 +2487,7 @@ dependencies = [
  "serde_json",
  "talia-acp",
  "talia-acp-bridge",
+ "talia-agent-scope",
  "talia-claude",
  "talia-claude-cli",
  "talia-contracts",
@@ -2602,6 +2603,7 @@ dependencies = [
  "talia-model",
  "talia-prims",
  "talia-provider",
+ "talia-timeline",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -3225,6 +3227,7 @@ dependencies = [
  "serde_json",
  "talia-acp",
  "talia-acp-registry",
+ "talia-agent-scope",
  "talia-app",
  "talia-claude",
  "talia-claude-cli",
@@ -3500,6 +3503,7 @@ dependencies = [
  "serde_json",
  "talia-acp",
  "talia-acp-registry",
+ "talia-agent-scope",
  "talia-app",
  "talia-claude",
  "talia-claude-cli",
@@ -3584,6 +3588,7 @@ dependencies = [
  "anyhow",
  "async-trait",
  "axum",
+ "flate2",
  "futures-util",
  "http-body-util",
  "hyper",
@@ -3600,6 +3605,7 @@ dependencies = [
  "talia-json",
  "talia-kernel",
  "talia-prims",
+ "talia-provider",
  "talia-providers",
  "tempfile",
  "tokio",
@@ -3756,6 +3762,7 @@ dependencies = [
  "serde_json",
  "talia-acp",
  "talia-acp-registry",
+ "talia-agent-scope",
  "talia-app",
  "talia-claude",
  "talia-claude-events",
@@ -3796,6 +3803,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "talia-acp",
+ "talia-agent-scope",
  "talia-app",
  "talia-claude",
  "talia-claude-events",
@@ -3869,6 +3877,7 @@ dependencies = [
  "serde",
  "serde_json",
  "talia-acp-registry",
+ "talia-agent-scope",
  "talia-app",
  "talia-claude",
  "talia-claude-cli",
@@ -4006,6 +4015,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "talia-contracts",
+ "talia-json",
  "talia-model",
  "talia-prims",
  "thiserror 2.0.21",
@@ -4285,6 +4295,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-secrets"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "regex",
+ "rustix",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-kernel",
+ "talia-prims",
+ "talia-provider",
+ "tempfile",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "talia-server"
 version = "0.0.0"
 dependencies = [
@@ -4362,6 +4390,7 @@ dependencies = [
  "talia-schedules",
  "talia-schema",
  "talia-search",
+ "talia-secrets",
  "talia-service",
  "talia-session-effects",
  "talia-sessions",
@@ -4476,7 +4505,9 @@ dependencies = [
  "talia-contracts",
  "talia-json",
  "talia-kernel",
+ "talia-prims",
  "talia-schema",
+ "talia-secrets",
  "talia-store",
  "tempfile",
  "thiserror 2.0.21",
@@ -4943,7 +4974,6 @@ dependencies = [
  "futures-util",
  "notify",
  "regex",
- "rustix",
  "serde",
  "serde_json",
  "sha2",

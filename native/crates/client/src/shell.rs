@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use crate::alerts::Facts;
 use crate::background::{self, Task};
 use crate::forks::lineage::Kin;
+use crate::thread_pulls::identity;
 use crate::threads::snooze;
 use crate::time::{Millis, optional};
 use crate::wire::{Location, ModelSelection, Project, ShellItem, ShellSnapshot, Thread};
@@ -144,6 +145,8 @@ pub struct ThreadRow {
     pub facts: Facts,
     /// The pull request its card names.
     pub pull: Option<crate::commits::pulls::PullRef>,
+    /// Its linked pull requests, the dismissed ones among them.
+    pub pulls: Arc<Vec<crate::thread_pulls::Link>>,
     /// Listed first, apart from how it is doing.
     pub pinned: bool,
     /// What the thread's row says still runs. None while a run is live, when the row leaves it
@@ -205,6 +208,7 @@ impl ThreadRow {
             marks: Watermarks::default(),
             facts: Facts::default(),
             pull: None,
+            pulls: Arc::default(),
             pinned: false,
             background: None,
             settled: false,
@@ -487,13 +491,15 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         awake: (awake, if pinned { order } else { order.max(until) }),
     });
     let order = snooze.as_ref().map_or(order, |snooze| -snooze.until);
+    let links: Vec<_> = thread.pull_requests.iter().map(Into::into).collect();
     let pull = crate::commits::pulls::of_thread(
-        &thread.pull_requests,
+        &links,
         thread.linked_pull_request.as_ref(),
         thread.branch_pull_request.as_ref(),
     );
     ThreadRow {
         pull,
+        pulls: Arc::new(thread.pull_requests.clone()),
         id: thread.id.clone(),
         title: thread.title.clone(),
         project: project.map_or_else(String::new, |project| project.title.clone()),
@@ -603,13 +609,12 @@ impl ShellFold {
     /// Whether the view changed.
     pub fn apply(&mut self, item: ShellItem) -> bool {
         match item {
-            // It only says which repositories the projects are, which nothing shows yet.
+            // It only says which repositories the projects are.
             ShellItem::Snapshot {
-                resolved_roots: Some(_),
-                ..
-            }
-            | ShellItem::Synchronized
-            | ShellItem::Other => false,
+                snapshot,
+                resolved_roots: Some(roots),
+            } => identity::resolve(&mut self.projects, &snapshot.projects, &roots),
+            ShellItem::Synchronized | ShellItem::Other => false,
             ShellItem::Snapshot { snapshot, .. } => {
                 self.restore(snapshot);
                 true
@@ -618,8 +623,12 @@ impl ShellFold {
                 self.is_new(sequence);
                 false
             }
-            ShellItem::ProjectUpdated { sequence, project } => {
+            ShellItem::ProjectUpdated {
+                sequence,
+                mut project,
+            } => {
                 self.is_new(sequence) && {
+                    identity::retain(&self.projects, &mut project);
                     let known = self.projects.iter().position(|old| old.id == project.id);
                     match known {
                         Some(index) => self.projects[index] = Arc::new(project),
@@ -683,7 +692,12 @@ impl ShellFold {
     fn restore(&mut self, snapshot: ShellSnapshot) {
         self.sequence = Some(snapshot.snapshot_sequence);
         self.unread = None;
-        self.projects = snapshot.projects.into_iter().map(Arc::new).collect();
+        let known = std::mem::take(&mut self.projects);
+        let projects = snapshot.projects.into_iter().map(|mut project| {
+            identity::retain(&known, &mut project);
+            Arc::new(project)
+        });
+        self.projects = projects.collect();
         self.threads = snapshot
             .threads
             .into_iter()

@@ -4,6 +4,7 @@
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -87,6 +88,10 @@ impl ProcessControl for Watched {
 
     async fn wait(&self) -> ExitStatus {
         self.control.wait().await
+    }
+
+    fn gone(&self) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+        self.control.gone()
     }
 
     async fn stderr_tail(&self) -> String {
