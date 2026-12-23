@@ -1306,6 +1306,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
         stop: None,
         tasks: None,
         resume: Default::default(),
+        stamps: Default::default(),
     }
 }
 
