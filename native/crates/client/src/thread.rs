@@ -356,8 +356,10 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
             instance: text(&mut item.provider_instance_id),
             driver: text(&mut item.driver),
             model: String::new(),
+            selection: None,
             turn: item.provider_turn_id.clone(),
             state: agent::State::read(&item.status),
+            interrupted: item.status == "interrupted",
         }))),
         "dynamic_tool" => {
             let name = item.tool_name.take().or_else(|| item.title.take());

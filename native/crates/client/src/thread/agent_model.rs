@@ -87,39 +87,33 @@ pub fn slug_name(slug: &str) -> String {
     if !makes.iter().any(|make| digit_after(make).is_some()) {
         return slug.to_owned();
     }
-    let parts: Vec<&str> = dotted(name);
+    let name = dotted(name);
     let capital = |part: &str| {
         let mut signs = part.chars();
         let first = signs.next().into_iter().flat_map(char::to_uppercase);
         first.chain(signs).collect::<String>()
     };
-    let named: Vec<String> = parts.into_iter().map(capital).collect();
+    let named: Vec<String> = name.split('-').map(capital).collect();
     format!("{prefix}{}", named.join(" "))
 }
 
-/// The parts of `claude-opus-4-6`, with its two version numbers as `4.6`.
-fn dotted(name: &str) -> Vec<&str> {
+/// `claude-opus-4-6` with its two version numbers as `4.6`; another name as it is.
+fn dotted(name: &str) -> String {
     let parts: Vec<&str> = name.split('-').collect();
     let digits = |part: &str| !part.is_empty() && part.bytes().all(|one| one.is_ascii_digit());
     let version = parts.len() >= 4
         && parts[0].eq_ignore_ascii_case("claude")
         && !parts[1].is_empty()
         && parts[1].bytes().all(|one| one.is_ascii_alphabetic())
-        && digits(parts[2]);
-    if !version {
-        return parts;
+        && digits(parts[2])
+        // The second number is one or two digits, and a `[` may follow it.
+        && { parts[3].split('[').next() }.is_some_and(|minor| digits(minor) && minor.len() <= 2);
+    let mut name = name.to_owned();
+    if version {
+        let hyphen = parts[0].len() + parts[1].len() + parts[2].len() + 2;
+        name.replace_range(hyphen..=hyphen, ".");
     }
-    // The second number is one or two digits, and a `[` may follow it.
-    let minor = parts[3].split('[').next().unwrap_or_default();
-    if !digits(minor) || minor.len() > 2 {
-        return parts;
-    }
-    // Both stand in one piece of the name, with the hyphen between them.
-    let start = parts[0].len() + parts[1].len() + 2;
-    let end = start + parts[2].len() + 1 + parts[3].len();
-    let mut out = vec![parts[0], parts[1], &name[start..end]];
-    out.extend(&parts[4..]);
-    out
+    name
 }
 
 /// What a selection says for one option, `ultracode` as the effort it stands for.
@@ -234,7 +228,7 @@ pub fn hover_model(
         || model.map_or_else(|| "Not reported".to_owned(), slug_name),
         |listed| listed.short.clone(),
     );
-    if let Some(label) = provider.and_then(|provider| provider.label.as_deref()) {
+    if let Some(label) = provider.and_then(|provider| provider.badge.as_deref()) {
         words = format!("{words} · {label}");
     }
     // The effort only of a selection that is about this model and this account.
@@ -285,8 +279,9 @@ pub fn elsewhere(parent: Place, child: Place) -> Vec<String> {
 
 /// The state in the hover text's words.
 #[must_use]
-pub fn hover_state(state: State) -> &'static str {
+pub fn hover_state(state: State, interrupted: bool) -> &'static str {
     match state {
+        State::Stopped if interrupted => "Interrupted",
         State::Queued => "Pending",
         State::Running => "Running",
         State::Waiting => "Waiting",
@@ -351,4 +346,113 @@ pub fn preview(over: bool, result: &str, progress: &str) -> Option<String> {
         first
     };
     short(text).filter(|line| !crate::thread::agent::ended_note(line))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::Catalog;
+    use serde_json::json;
+
+    /// What the web app's own code gives (`tests/upstream/agent-model.mjs`).
+    fn web() -> Value {
+        let text = include_str!("../../tests/upstream/expected/agent-model.json");
+        serde_json::from_str(text).unwrap()
+    }
+
+    fn catalog(web: &Value) -> Catalog {
+        let providers: Vec<Value> = { web["models"].as_object().unwrap().iter() }
+            .map(|(driver, models)| {
+                json!({"instanceId": driver, "driver": driver, "models": models})
+            })
+            .collect();
+        Catalog::read(&json!({ "providers": providers }))
+    }
+
+    fn cases<'a>(web: &'a Value, of: &str) -> &'a [Value] {
+        web[of].as_array().unwrap()
+    }
+
+    fn selection(value: &Value) -> ModelSelection {
+        serde_json::from_value(value.clone()).unwrap()
+    }
+
+    #[test]
+    fn a_slug_nobody_lists_is_named_as_the_web_app_names_it() {
+        for case in cases(&web(), "slugs") {
+            let slug = case["slug"].as_str().unwrap();
+            assert_eq!(slug_name(slug), case["name"], "{slug}");
+        }
+    }
+
+    #[test]
+    fn a_rows_effort_is_the_web_apps() {
+        let web = web();
+        let catalog = catalog(&web);
+        for case in cases(&web, "efforts") {
+            let provider = catalog.provider(case["driver"].as_str().unwrap()).unwrap();
+            let slug = case["slug"].as_str().unwrap();
+            let found = effort(provider, &selection(&case["selection"]), slug);
+            assert_eq!(found.as_deref(), case["effort"].as_str(), "{case}");
+        }
+        for case in cases(&web, "stated") {
+            let slug = case["slug"].as_str();
+            let model = slug.and_then(|slug| {
+                { catalog.providers.iter() }.find_map(|provider| provider.known(slug))
+            });
+            let found = stated_effort(&selection(&case["selection"]), model);
+            assert_eq!(found.as_deref(), case["effort"].as_str(), "{case}");
+        }
+    }
+
+    #[test]
+    fn the_hover_text_names_the_model_and_the_other_place_as_the_web_app_does() {
+        let web = web();
+        let catalog = catalog(&web);
+        for case in cases(&web, "metadata") {
+            let driver = case["driver"].as_str();
+            let provider = driver.and_then(|driver| catalog.provider(driver));
+            let chosen = case["selected"].as_str().map(|model| ModelSelection {
+                instance_id: "another".to_owned(),
+                model: model.to_owned(),
+                options: Vec::new(),
+            });
+            let model = case["model"].as_str().unwrap_or_default();
+            let words = hover_model(provider, "one", model, chosen.as_ref());
+            assert_eq!(words, case["label"], "{case}");
+
+            let project = &case["childProject"];
+            let parent = at(&case["parent"], "Lighthouse", "/work/lighthouse");
+            let child = at(
+                &case["child"],
+                project["title"].as_str().unwrap(),
+                project["workspaceRoot"].as_str().unwrap(),
+            );
+            let rows = elsewhere(parent, child);
+            assert_eq!(json!(rows), case["rows"], "{case}");
+        }
+    }
+
+    /// A thread's place, in a project of this name and folder.
+    fn at<'a>(thread: &'a Value, project_title: &'a str, root: &'a str) -> Place<'a> {
+        let worktree = thread["worktreePath"].as_str();
+        Place {
+            project: thread["projectId"].as_str().unwrap(),
+            project_title,
+            folder: worktree.unwrap_or(root),
+            branch: thread["branch"].as_str(),
+            worktree: worktree.is_some(),
+        }
+    }
+
+    #[test]
+    fn the_hover_texts_line_is_the_web_apps() {
+        for case in cases(&web(), "texts") {
+            let status = case["status"].as_str().unwrap();
+            let over = matches!(status, "completed" | "failed" | "cancelled" | "interrupted");
+            let text = |of: &str| case[of].as_str().unwrap_or_default();
+            let found = preview(over, text("result"), text("progress"));
+            assert_eq!(found.as_deref(), case["preview"].as_str(), "{case}");
+        }
+    }
 }

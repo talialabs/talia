@@ -75,6 +75,8 @@ pub struct Agent {
     /// The provider's turn that started it: those of one turn are one batch.
     pub turn: Option<String>,
     pub state: State,
+    /// Stopped by an interrupt, which the hover text says instead of "Cancelled".
+    pub interrupted: bool,
 }
 
 /// What the server records about a subagent beside its row.
@@ -96,6 +98,7 @@ impl Agent {
     pub(crate) fn told(&mut self, record: &Record) {
         if !record.status.is_empty() {
             self.state = State::read(&record.status);
+            self.interrupted = record.status == "interrupted";
         }
         if let Some(thread) = &record.child_thread_id {
             self.thread.get_or_insert_with(|| thread.clone());
