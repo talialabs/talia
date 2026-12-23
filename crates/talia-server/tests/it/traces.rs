@@ -2,6 +2,8 @@
 //! made-up traces collector, and what a made-up metrics collector is sent of the
 //! server by the time it has stopped.
 
+#![allow(clippy::unwrap_used)]
+
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader};
 use tokio::net::TcpListener;
