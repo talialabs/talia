@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::pages::Page;
 use talia_native::app::palette::Shape;
+use talia_native::app::right::Surface;
 use talia_native::scenes::NOW;
 
 use crate::window::main_of;
@@ -29,6 +30,11 @@ const PRESENT: &[(&str, &str)] = &[
     ("action:open-file-picker", "Go to file"),
     ("action:search-project-contents", "Search project contents"),
     ("action:add-project", "Add project"),
+    (
+        "action:workspace-focus:${direction}",
+        "Focus Next Workspace Area",
+    ),
+    ("action:project-pin", "Pin project"),
     ("action:pull-requests", "Open pull requests"),
     ("action:issues", "Open issues"),
     ("action:usage", "Open usage"),
@@ -39,6 +45,9 @@ const PRESENT: &[(&str, &str)] = &[
 /// The entries the app has that the thread of this scene has nothing for.
 const ELSEWHERE: &[&str] = &[
     "action:copy-thread-link",
+    "action:choose-workspace",
+    "action:copy-prompt-link",
+    "action:copy-prompt-link-with-context",
     "action:open-thread-pull-requests",
     "action:workflows",
 ];
@@ -52,24 +61,19 @@ const ABSENT: &[&str] = &[
     "action:add-project:connect-environment",
     "action:add-project:wsl-folder",
     "action:new-project",
-    "action:choose-workspace",
     "action:triage",
     "action:custom-frontend",
     "action:use-custom-frontend",
     "action:restore-bundled-frontend",
     "find-current-thread",
     "find-in-browser-page",
-    "action:copy-prompt-link",
-    "action:copy-prompt-link-with-context",
     "action:open-thread-subagents",
     "action:share-thread-with-guest",
     "action:terminal-split",
     "action:terminal-split-vertical",
     "action:toggle-boring-sidebar",
     "action:use-in-another-app",
-    "action:workspace-focus:${direction}",
     "action:design-system",
-    "action:project-pin",
 ];
 
 fn expected() -> Value {
@@ -101,7 +105,11 @@ fn opened() -> Runtime<App> {
     let mut runtime = scene("tools");
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
-        let config = json!({"scratchWorkspaceRoot": "/home/keeper/scratch", "settings": {}});
+        let config = json!({
+            "scratchWorkspaceRoot": "/home/keeper/scratch",
+            "settings": {},
+            "environment": {"capabilities": {"projectOrganization": true}},
+        });
         main.set_config(&config);
         main.origin = "https://box.example".to_owned();
     });
@@ -185,13 +193,17 @@ fn the_entries_have_the_web_apps_titles_order_and_keys() {
         seen.push(value);
         let (title, _, keys) = web(value);
         // Titles with a name in them are built by the web app as it runs.
+        // The pin's and the focus entries' titles are chosen as the list is built.
         if let Some(title) = title {
             assert_eq!(here, title, "{value}");
         }
         let at = place(&runtime, here).unwrap_or_else(|| panic!("no {here}"));
         assert!(at >= last, "{here} is out of order: {:?}", rows(&runtime));
         last = at;
-        assert_eq!(rows(&runtime)[at].1, keys.as_deref(), "{here}");
+        // Where the web app chooses the keys as it runs, the recording has none.
+        if !value.contains("${") {
+            assert_eq!(rows(&runtime)[at].1, keys.as_deref(), "{here}");
+        }
     }
     assert_eq!(seen.len(), PRESENT.len());
 }
@@ -393,4 +405,237 @@ fn workflows_are_listed_only_where_the_server_runs_them() {
     }
     pick(&mut runtime, "Open workflows");
     assert_eq!(main_of(&runtime).page(), Some(Page::Workflows));
+}
+
+fn search(runtime: &mut Runtime<App>, words: &str) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let input = main.palette_input().expect("the field");
+        *input = rune::TextEdit::new(words);
+        main.palette_changed(NOW);
+    });
+}
+
+/// Closes the palette, does `change` to the app, and opens it again.
+fn again(runtime: &mut Runtime<App>, change: impl FnOnce(&mut talia_native::app::Main)) {
+    press(runtime, Key::Escape);
+    runtime.update(|app, _| change(app.main_mut().expect("the main screen")));
+    settle(runtime);
+    chord(runtime, 'k', false);
+}
+
+fn layout(runtime: &Runtime<App>) -> (usize, String) {
+    let main = main_of(runtime);
+    let pane = main.tab_pane().expect("a pane").id.clone();
+    (main.panes().len(), pane)
+}
+
+#[test]
+fn the_layouts_commands_are_listed_where_they_change_something() {
+    let mut runtime = opened();
+    pick(&mut runtime, "Layout\u{2026}");
+    // One pane: there is nowhere to go and nothing to move it past.
+    assert_eq!(place(&runtime, "Focus pane on the left"), None);
+    assert_eq!(place(&runtime, "Move pane right"), None);
+    let (panes, _) = layout(&runtime);
+    pick(&mut runtime, "New pane to the right");
+    assert_eq!(layout(&runtime).0, panes + 1);
+    let right = layout(&runtime).1;
+    chord(&mut runtime, 'k', false);
+    // The nested rows are found from the first page.
+    search(&mut runtime, "focus pane on the left");
+    pick(&mut runtime, "Layout Focus pane on the left");
+    assert_ne!(layout(&runtime).1, right);
+    // The pane with the keyboard is the one an entry acts on.
+    chord(&mut runtime, 'k', false);
+    pick(&mut runtime, "Layout\u{2026}");
+    assert_eq!(place(&runtime, "Focus pane on the left"), None);
+    assert!(place(&runtime, "Focus pane on the right").is_some());
+}
+
+#[test]
+fn a_surface_is_opened_beside_the_chat() {
+    let mut runtime = opened();
+    pick(&mut runtime, "Open beside\u{2026}");
+    pick(&mut runtime, "Files");
+    let shown = main_of(&runtime).surface().map(|one| one.id());
+    assert_eq!(shown.as_deref(), Some("files"));
+}
+
+#[test]
+fn the_keyboard_goes_round_the_parts_of_the_window() {
+    let mut runtime = opened();
+    pick(&mut runtime, "Focus Previous Workspace Area");
+    let elements = runtime.elements();
+    let focused = elements.iter().find(|element| element.focused);
+    let path = focused.map(|one| one.path.clone()).unwrap_or_default();
+    assert!(path.split('/').any(|step| step == "sidebar"), "{path}");
+}
+
+#[test]
+fn a_project_is_pinned_where_the_server_keeps_pins() {
+    assert!(place(&opened(), "Pin project").is_some());
+    let mut runtime = opened();
+    pick(&mut runtime, "Pin project");
+    let (number, payload) = asked(&runtime, "projects.mutate").pop().expect("asked");
+    assert_eq!(payload["type"], "project.update");
+    assert_eq!(payload["pinned"], true);
+    answered(&mut runtime, number, Ok(json!({"sequence": 1})));
+    let mut old = scene("tools");
+    chord(&mut old, 'k', false);
+    assert_eq!(place(&old, "Pin project"), None);
+}
+
+#[test]
+fn the_thread_can_be_snoozed_and_its_id_copied() {
+    let mut runtime = opened();
+    let thread = main_of(&runtime).thread_id().expect("a thread").to_owned();
+    pick(&mut runtime, "Copy other");
+    pick(&mut runtime, "Thread ID");
+    assert_eq!(copied(&mut runtime), Some(thread));
+    let mut runtime = opened();
+    if place(&runtime, "Snooze").is_some() {
+        pick(&mut runtime, "Snooze");
+        assert!(place(&runtime, "Custom\u{2026}").is_some());
+        pick(&mut runtime, "Custom\u{2026}");
+        assert!(main_of(&runtime).snooze_form().is_some());
+    } else {
+        panic!("an idle thread can be snoozed: {:?}", rows(&runtime));
+    }
+}
+
+#[test]
+fn a_setting_is_found_by_its_words_and_opened_there() {
+    let mut runtime = opened();
+    assert_eq!(place(&runtime, "Fallback model"), None);
+    search(&mut runtime, "fallback model");
+    pick(&mut runtime, "Fallback model");
+    assert!(main_of(&runtime).settings_page().is_some());
+}
+
+#[test]
+fn a_prompt_link_carries_what_is_written() {
+    let mut runtime = opened();
+    assert_eq!(place(&runtime, "Copy prompt link"), None);
+    again(&mut runtime, |main| {
+        main.draft.insert("Trim the wick");
+    });
+    pick(&mut runtime, "Copy prompt link");
+    let link = copied(&mut runtime).expect("a link");
+    assert_eq!(link, "https://box.example/new?prompt=Trim+the+wick");
+}
+
+#[test]
+fn the_workspace_of_a_new_thread_is_chosen_from_it() {
+    let mut runtime = opened();
+    assert_eq!(place(&runtime, "Choose workspace"), None);
+    again(&mut runtime, |main| {
+        let project = main.thread_row().expect("a thread").project_id.clone();
+        main.new_thread_in(&project);
+    });
+    pick(&mut runtime, "Choose workspace");
+    // The list under "Work in" is open.
+    let elements = runtime.elements();
+    assert!(elements.iter().any(|one| one.path.contains("mode:")));
+}
+
+/// Opens the palette over a scene and copies with its row of this name.
+fn copy_of(
+    name: &str,
+    change: impl FnOnce(&mut talia_native::app::Main),
+    row: &str,
+) -> (Runtime<App>, String) {
+    let mut runtime = scene(name);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.origin = "https://box.example".to_owned();
+        change(main);
+    });
+    settle(&mut runtime);
+    chord(&mut runtime, 'k', false);
+    pick(&mut runtime, row);
+    let value = copied(&mut runtime).expect("something copied");
+    (runtime, value)
+}
+
+#[test]
+fn what_the_side_panel_shows_is_what_is_copied() {
+    let (runtime, url) = copy_of("browser", |_| {}, "Copy browser URL");
+    let main = main_of(&runtime);
+    let Some(Surface::Browser(tab)) = main.surface() else {
+        panic!("a browser tab");
+    };
+    assert_eq!(main.browser_tab(tab).map(|tab| &tab.url), Some(&url));
+    let (runtime, url) = copy_of("issue-beside", |_| {}, "Copy issue link");
+    let issues = &main_of(&runtime).thread_row().expect("a thread").issues;
+    assert!(issues.iter().any(|one| one.url == url), "{url}");
+    let commit = |main: &mut talia_native::app::Main| main.choose_commit("4f2a9c1e");
+    let (_, sha) = copy_of("diff", commit, "Copy commit SHA");
+    assert_eq!(sha, "4f2a9c1e");
+    let side = |main: &mut talia_native::app::Main| {
+        main.open_surface(Surface::Side("t4".to_owned()));
+    };
+    let (_, link) = copy_of("tools", side, "Copy thread");
+    assert!(link.ends_with("/t4"), "{link}");
+}
+
+#[test]
+fn a_copied_thread_link_is_a_chip_when_pasted_into_a_message() {
+    let (runtime, link) = copy_of("links", |_| {}, "Copy thread");
+    assert!(main_of(&runtime).thread_link(&link).is_some(), "{link}");
+}
+
+/// The layout's commands of the web app that need a filled pane or rows of workspaces.
+const NO_LAYOUT: &[&str] = &[
+    "layout.fill",
+    "layout.centerColumn",
+    "layout.overview",
+    "layout.focusWorkspaceDown",
+    "layout.focusWorkspaceUp",
+    "layout.moveToWorkspaceDown",
+    "layout.moveToWorkspaceUp",
+    "layout.moveWorkspaceDown",
+    "layout.moveWorkspaceUp",
+];
+
+#[test]
+fn the_two_lists_hold_what_the_web_apps_hold() {
+    let all = expected();
+    let mut runtime = opened();
+    for list in ["layoutList", "open-besideList"] {
+        let here = text(&all["lists"][list]["title"]);
+        for term in all["lists"][list]["terms"].as_array().expect("terms") {
+            search(&mut runtime, text(term));
+            assert!(place(&runtime, here).is_some(), "{here} by {term}");
+        }
+    }
+    // A second pane, so that there is somewhere to go.
+    search(&mut runtime, "");
+    pick(&mut runtime, "Layout\u{2026}");
+    pick(&mut runtime, "New pane to the right");
+    chord(&mut runtime, 'k', false);
+    pick(&mut runtime, "Layout\u{2026}");
+    let listed: Vec<(String, Option<&str>)> = rows(&runtime);
+    let layout = all["lists"]["layout"].as_array().expect("layout");
+    let mut last = 0;
+    for one in layout {
+        let (command, title) = (text(&one["command"]), text(&one["title"]));
+        let at = listed.iter().position(|row| row.0 == title);
+        if NO_LAYOUT.contains(&command) {
+            assert_eq!(at, None, "{title}");
+        } else if let Some(at) = at {
+            // Only what changes something is listed; what is, stands in order with its key.
+            assert!(at >= last, "{title} is out of order: {listed:?}");
+            last = at;
+            assert_eq!(listed[at].1, Some(command), "{title}");
+        }
+    }
+    let known = |title: &str| layout.iter().any(|one| one["title"] == title);
+    assert!(listed.iter().all(|row| known(&row.0)), "{listed:?}");
+    let mut runtime = opened();
+    pick(&mut runtime, "Open beside\u{2026}");
+    let beside = all["lists"]["beside"].as_array().expect("beside");
+    for (name, _) in rows(&runtime) {
+        assert!(beside.iter().any(|one| one["title"] == *name), "{name}");
+    }
 }
