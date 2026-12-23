@@ -11,7 +11,7 @@ mod receive;
 mod run;
 
 use calls::Followed;
-pub use calls::{Call, Follow, NOT_REACHED, News};
+pub use calls::{Call, Follow, NOT_CONNECTED, NOT_REACHED, News};
 use run::Run;
 pub use run::{RunView, Script};
 
@@ -692,7 +692,7 @@ impl Worker {
 
     async fn subscribe_shell(&mut self, link: &mut Link) -> Result<(), Ended> {
         let mut payload = json!({"requestCompletionMarker": true, "omitIdleSubagents": true});
-        if let Some(sequence) = self.shell.sequence() {
+        if let Some(sequence) = self.shell.resume_after() {
             payload["afterSequence"] = sequence.into();
         }
         link.shell = link
