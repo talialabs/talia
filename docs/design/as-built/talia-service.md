@@ -90,8 +90,8 @@ user, with systemd or, on a Mac, with launchd; and `talia update`, which fetches
 6. **The database**: the new program is run for its last migration, see above. The first of its bytes to run.
    Room for the copy of the database is asked for with the installer's own copy of the package counted.
 7. With a service, `talia service update` with that folder. Without one, `scripts/install` alone: it is said
-   how to start it, which server that was started by hand still runs and what stopping that interrupts, where
-   the old version is, and the command to go back (`ln -sfn <old version> ~/.local/share/talia-app`).
+   how to start it, which server (started by hand, or inside the Mac app) still runs and what stopping that
+   interrupts, where the old version is, and the command to go back (`ln -sfn <old version> ~/.local/share/talia-app`).
 
 Ctrl+C after the first change: nothing goes back by itself. The text says so, with the command to go back.
 
