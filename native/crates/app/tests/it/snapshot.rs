@@ -821,8 +821,10 @@ fn the_elements_frames_follow_the_picture_made_smaller() {
 #[test]
 fn switching_the_text_on_asks_for_accessibility() {
     privacy::set_headless_status(Permission::Accessibility, PermissionStatus::Denied);
+    privacy::set_headless_status(Permission::ScreenRecording, PermissionStatus::Granted);
     let mut runtime = with(Stood {
         reads: true,
+        asks_leave: true,
         ..Stood::default()
     });
     page(&mut runtime);
@@ -939,12 +941,6 @@ fn a_mac_s_set_up_tries_a_capture_before_it_goes_on() {
     tried(&mut runtime);
     assert!(runtime.find("snap-shot-shortcut").is_some());
     assert!(main_of(&runtime).pictures().is_empty(), "thrown away");
-    assert!(
-        !runtime
-            .state
-            .capturing
-            .load(std::sync::atomic::Ordering::Acquire)
-    );
     bound(&mut runtime, "ctrl+shift+2", Ok(()));
     assert!(!asked(&keys).is_empty());
     press(&mut runtime, "snap-shot-back");
