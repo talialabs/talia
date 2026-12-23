@@ -269,3 +269,69 @@ fn a_key_written_in_the_servers_keybindings_file_works_in_the_window() {
     drop(runtime);
     tokio.block_on(async { drop(server) });
 }
+
+#[test]
+fn held_modifiers_show_on_each_row_the_keys_that_open_it_after_a_moment() {
+    let mut runtime = scene("tools");
+    let hold = |runtime: &mut Runtime<App>, mods: Mods| {
+        runtime.update(move |app, tx| app.hold_modifiers(mods, tx));
+        settle(runtime);
+    };
+    let later = |runtime: &mut Runtime<App>, after: i64| {
+        runtime.update(move |app, _| {
+            let now = app.time();
+            app.hints_due(now + after);
+        });
+        settle(runtime);
+    };
+    let shown = |runtime: &Runtime<App>| {
+        let order = main_of(runtime).listed_order().into_iter();
+        order
+            .map(|id| runtime.state.row_hint("", &id))
+            .collect::<Vec<_>>()
+    };
+    hold(&mut runtime, primary());
+    later(&mut runtime, 100);
+    assert!(shown(&runtime).iter().all(Option::is_none), "not so soon");
+    later(&mut runtime, 200);
+    let first = if cfg!(target_os = "macos") {
+        "⌘1"
+    } else {
+        "Ctrl+1"
+    };
+    assert_eq!(shown(&runtime)[0].as_deref(), Some(first));
+    let drawn = (runtime.elements().into_iter())
+        .filter(|one| one.key.as_deref() == Some("jump-hint"))
+        .count();
+    assert!(drawn > 1, "{drawn}");
+    // With Shift too they are other keys.
+    let shifted = Mods {
+        shift: true,
+        ..primary()
+    };
+    hold(&mut runtime, shifted);
+    assert!(shown(&runtime).iter().all(Option::is_none));
+    hold(&mut runtime, primary());
+    later(&mut runtime, 200);
+    hold(&mut runtime, Mods::default());
+    assert!(shown(&runtime).iter().all(Option::is_none), "let go");
+    drop(runtime);
+
+    // A draft's row stands first, and has the first keys.
+    let mut runtime = scene("drafts");
+    hold(&mut runtime, primary());
+    later(&mut runtime, 200);
+    let draft = main_of(&runtime).listed_drafts()[0].id.clone();
+    assert_eq!(runtime.state.row_hint("", &draft).as_deref(), Some(first));
+    let elements = runtime.elements();
+    let keyed = |key: &str| {
+        (elements
+            .iter()
+            .filter(|one| one.key.as_deref() == Some(key)))
+        .map(|one| one.rect)
+        .collect::<Vec<_>>()
+    };
+    let row = keyed(&format!("draft-{draft}"))[0];
+    let within = |hint: &[f32; 4]| hint[1] >= row[1] && hint[1] + hint[3] <= row[1] + row[3];
+    assert!(keyed("jump-hint").iter().any(within), "on the draft's row");
+}

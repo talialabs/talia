@@ -29,6 +29,16 @@ const CHECKOUTS_AT_ONCE: usize = 4;
 /// UTF-8 bytes of the branch in the folder's name.
 const BRANCH_IN_NAME: usize = 23;
 
+/// A branch this attempt made in `repository`.
+#[derive(Clone, Debug)]
+pub(crate) struct MadeBranch {
+    pub repository: String,
+    /// Where git started it: it goes only while it still points there. `None`
+    /// for what the project's layout command made, which git cannot tell from
+    /// another's.
+    pub started_at: Option<String>,
+}
+
 /// Told as soon as the folder is recorded, so that a caller that is cancelled
 /// knows what there is.
 pub(crate) type OnClaimed = Arc<dyn Fn(&Folder, &str) + Send + Sync>;
@@ -57,9 +67,24 @@ pub(crate) struct Creation {
 #[derive(Default)]
 struct Made {
     /// The repositories where this call made the branch.
-    made_in: Vec<String>,
+    made_in: Vec<MadeBranch>,
     /// The project's create command was started.
     laid_out: bool,
+}
+
+impl Made {
+    /// Notes the branch git started in `repository` at `started_at`, when
+    /// none of that name was there before this attempt.
+    fn note(&mut self, missing_in: &[String], repository: &str, started_at: Option<String>) {
+        if let Some(started_at) = started_at
+            && missing_in.iter().any(|it| it == repository)
+        {
+            self.made_in.push(MadeBranch {
+                repository: repository.to_owned(),
+                started_at: Some(started_at),
+            });
+        }
+    }
 }
 
 /// How the checkouts went.
@@ -75,7 +100,7 @@ pub(crate) struct Created {
     pub folder: Folder,
     pub branch: String,
     /// The repositories with a checkout where this call made the branch.
-    pub made_in: Vec<String>,
+    pub made_in: Vec<MadeBranch>,
     /// Found repositories that could not get a worktree, and why.
     pub skipped: Vec<(String, String)>,
     /// The project's own command made the checkouts.
@@ -312,7 +337,7 @@ impl Services {
                 // A later name is checked as free only where there is a
                 // checkout, and a removal deletes the branch wherever this
                 // lists (`launchRepositories`).
-                made_in.retain(|repository| {
+                made_in.retain(|MadeBranch { repository, .. }| {
                     (folder.project_is_worktree && *repository == folder.project_root)
                         || folder
                             .repositories
@@ -392,13 +417,12 @@ impl Services {
                 path: Some(folder.project_path.clone()),
             };
             let settings = self.worktree_settings(&plan.project_root).await;
+            let at = self.commit_at(&plan.project_root, &request.ref_name).await;
             let (progress, branched) = noting_branch(creation.progress.clone());
             let made =
                 worktree_base::create_worktree(&git, &request, &settings, Some(&progress)).await;
-            let ours = missing_in.contains(&plan.project_root);
-            if ours && may_have_branched(&made, &branched) {
-                taken.made_in.push(plan.project_root.clone());
-            }
+            let started_at = at.filter(|_| branched.load(Ordering::Relaxed));
+            taken.note(missing_in, &plan.project_root, started_at);
             made.map_err(|error| create_failed(detail_of(&error)))?;
         } else {
             let (source, target) = (
@@ -452,13 +476,14 @@ impl Services {
                 .collect();
             let mut running = stream::iter(checkouts).buffer_unordered(CHECKOUTS_AT_ONCE);
             let mut failed = Vec::new();
-            while let Some((repository, worktree, made)) = running.next().await {
+            while let Some((repository, worktree, made, started_at)) = running.next().await {
+                // Whatever came of the checkout: a folder that is given up
+                // takes the branch back, and one that goes on drops it from
+                // the list when it has no checkout there.
+                taken.note(missing_in, &repository.path, started_at);
                 match made {
                     Ok(Some(started_at_origin)) => {
                         from_origin |= started_at_origin;
-                        if missing_in.contains(&repository.path) {
-                            taken.made_in.push(repository.path.clone());
-                        }
                         folder.repositories.push(Repository {
                             repository_path: repository.path.clone(),
                             worktree_path: worktree,
@@ -478,10 +503,9 @@ impl Services {
             failed.sort_by(|left, right| left.0.path.cmp(&right.0.path));
             let mut fatal = None;
             let mut leavable = Vec::new();
-            for (repository, worktree, (error, ours)) in failed {
+            for (repository, worktree, error) in failed {
                 // git keeps a worktree whose post-checkout hook failed.
-                let removed = self
-                    .discard_checkout(folder, &repository.path, &worktree, None)
+                self.discard_checkout(folder, &repository.path, &worktree, None)
                     .await;
                 let detail = format!(
                     "Could not create the {} worktree: {}",
@@ -493,17 +517,14 @@ impl Services {
                     leavable.push((repository, detail));
                     continue;
                 }
-                if removed && ours && missing_in.contains(&repository.path) {
-                    taken.made_in.push(repository.path.clone());
-                }
                 fatal.get_or_insert(detail);
             }
             if let Some(detail) = fatal {
                 return Err(TaskError::new(Operation::Create, detail));
             }
             go_on()?;
-            // Their branches stay: git does not say whether this call made
-            // one, nor what a hook has put on it.
+            // The folder goes on without them, and their branches stay: what a
+            // hook has put on one is in no other place.
             for (repository, detail) in leavable {
                 tracing::warn!(
                     repository = repository.path,
@@ -548,20 +569,21 @@ impl Services {
     ) -> (
         &'a Tracked,
         String,
-        Result<Option<bool>, (talia_git::Error, bool)>,
+        talia_git::Result<Option<bool>>,
+        Option<String>,
     ) {
         // Nothing more is begun once the creation is cancelled.
         if covered || creation.cancel.is_cancelled() || occupied(Path::new(&worktree)) {
-            return (repository, worktree, Ok(None));
+            return (repository, worktree, Ok(None), None);
         }
-        let made = self
+        let (made, started_at) = self
             .add_checkout(git, creation, &repository.path, &worktree, branch)
             .await;
-        (repository, worktree, made.map(Some))
+        (repository, worktree, made.map(Some), started_at)
     }
 
     /// One repository's worktree, and whether it starts at what the remote has.
-    /// An error says whether git may have made the branch before it failed.
+    /// With it the commit at which git said it started the branch, if it did.
     async fn add_checkout(
         &self,
         git: &GitDriver,
@@ -569,7 +591,7 @@ impl Services {
         repository: &str,
         worktree: &str,
         branch: &str,
-    ) -> Result<bool, (talia_git::Error, bool)> {
+    ) -> (talia_git::Result<bool>, Option<String>) {
         let start = self
             .repository_start(
                 git,
@@ -577,8 +599,11 @@ impl Services {
                 creation.start_from_origin,
                 normalized(creation.base_branch.as_deref()).as_deref(),
             )
-            .await
-            .map_err(|error| (error, false))?;
+            .await;
+        let start = match start {
+            Ok(start) => start,
+            Err(error) => return (Err(error), None),
+        };
         if let Some(parent) = Path::new(worktree).parent() {
             // A failure shows when git makes the worktree.
             let _ = std::fs::create_dir_all(parent);
@@ -593,10 +618,20 @@ impl Services {
             path: Some(worktree.to_owned()),
         };
         let settings = self.worktree_settings(repository).await;
+        let at = self.commit_at(repository, &request.ref_name).await;
         let (progress, branched) = noting_branch(None);
         let made = worktree_base::create_worktree(git, &request, &settings, Some(&progress)).await;
-        let ours = may_have_branched(&made, &branched);
-        made.map(|_| from_origin).map_err(|error| (error, ours))
+        let started_at = at.filter(|_| branched.load(Ordering::Relaxed));
+        (made.map(|_| from_origin), started_at)
+    }
+
+    /// The commit a new branch would start at, to tell later whether it moved.
+    pub(super) async fn commit_at(&self, repository: &str, start: &str) -> Option<String> {
+        let found = self
+            .workflow
+            .git
+            .resolve_commit(Path::new(repository), start);
+        found.await.ok()
     }
 
     /// The project's own command makes the checkouts; what it made where a
@@ -648,7 +683,12 @@ impl Services {
         taken.laid_out = true;
         let ran = self.run_layout(&turn, run).await;
         drop(turn);
-        taken.made_in.extend(new_in);
+        taken
+            .made_in
+            .extend(new_in.into_iter().map(|repository| MadeBranch {
+                repository,
+                started_at: None,
+            }));
         let mut refused = Vec::new();
         for repository in &plan.tracked {
             let worktree = folder.mapped(repository);
@@ -718,6 +758,18 @@ impl Services {
     }
 }
 
+/// Whether `branch` still points at `commit`: nobody has committed to it.
+pub(super) async fn still_at(
+    git: &GitDriver,
+    repository: &str,
+    branch: &str,
+    commit: &str,
+) -> bool {
+    let name = format!("refs/heads/{branch}");
+    let found = git.resolve_commit(Path::new(repository), &name).await;
+    found.is_ok_and(|at| at == commit)
+}
+
 /// The git folder the checkouts of one repository share.
 pub(super) async fn common_dir(git: &GitDriver, checkout: &str) -> Option<PathBuf> {
     let found = git.detect_repository(Path::new(checkout)).await.ok()??;
@@ -727,7 +779,7 @@ pub(super) async fn common_dir(git: &GitDriver, checkout: &str) -> Option<PathBu
 
 /// Progress that notes when git has made the branch, and passes all on to
 /// `then`.
-fn noting_branch(then: Option<WorktreeProgress>) -> (WorktreeProgress, Arc<AtomicBool>) {
+pub(super) fn noting_branch(then: Option<WorktreeProgress>) -> (WorktreeProgress, Arc<AtomicBool>) {
     let branched = Arc::new(AtomicBool::new(false));
     let noted = Arc::clone(&branched);
     let progress: WorktreeProgress = Arc::new(move |event| {
@@ -739,20 +791,6 @@ fn noting_branch(then: Option<WorktreeProgress>) -> (WorktreeProgress, Arc<Atomi
         }
     });
     (progress, branched)
-}
-
-/// Whether a creation that ended as `made` may have left a branch of its own.
-/// Not when git refused to make it, since another creation made it first; and
-/// after a cancel only when git has said that it made it (`madeBranch`), since
-/// the cancel can land before git was asked.
-fn may_have_branched<T>(made: &talia_git::Result<T>, branched: &AtomicBool) -> bool {
-    match made {
-        Err(talia_git::Error::Git(error)) => {
-            error.operation != "GitVcsDriver.createWorktree.createBranch"
-        }
-        Err(error) if error.is_cancelled() => branched.load(Ordering::Relaxed),
-        _ => true,
-    }
 }
 
 /// `None` when the repository has no branch of this name.

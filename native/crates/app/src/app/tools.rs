@@ -348,6 +348,8 @@ pub struct State {
     projects: BTreeMap<String, Own>,
     /// The servers being signed out of, each with its project when it is one's own.
     signing_out: HashSet<(Option<String>, String)>,
+    /// The remembered approvals are unfolded.
+    approvals_open: bool,
     /// A server just added at an address: its sign-in starts once the list offers one.
     sign_in_next: Option<String>,
     /// Numbers dialogs, requests of the list and sign-in attempts.
@@ -803,6 +805,26 @@ impl Main {
 
     pub fn turn_mcp_gateway_on(&mut self) {
         self.change_tools(tools::turn_gateway_on());
+    }
+
+    /// The tools Codex may call without asking.
+    #[must_use]
+    pub fn codex_approvals(&self) -> Vec<tools::Approval> {
+        tools::approvals(self.server_config().settings())
+    }
+
+    #[must_use]
+    pub fn codex_approvals_open(&self) -> bool {
+        self.tools.approvals_open
+    }
+
+    pub fn toggle_codex_approvals(&mut self) {
+        self.tools.approvals_open = !self.tools.approvals_open;
+    }
+
+    /// "Revoke" of one approval, "Reset all" of every one.
+    pub fn revoke_codex_approvals(&mut self, approvals: &[tools::Approval]) {
+        self.change_tools(tools::revoke(approvals));
     }
 
     #[must_use]

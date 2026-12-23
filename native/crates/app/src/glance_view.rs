@@ -42,6 +42,12 @@ fn sign(look: &Look, mark: Mark) -> (&'static Icon, Color) {
     }
 }
 
+/// The sign of a word by itself.
+pub(crate) fn sign_of(look: &Look, mark: Mark) -> El {
+    let (picture, color) = sign(look, mark);
+    icon(picture, 14.0).color(color)
+}
+
 /// The corner of a card: the word of the row, with how long it has been so, else `rest`, which is
 /// its age.
 pub(crate) fn corner(look: &Look, shown: Shown, rest: &str, now: Millis) -> El {
