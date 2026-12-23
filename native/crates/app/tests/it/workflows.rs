@@ -1129,7 +1129,7 @@ fn a_draft_on_a_server_that_is_not_shown_is_asked_about() {
 
 #[test]
 fn a_narrow_window_shows_the_list_or_the_picked_row() {
-    let folder = std::env::temp_dir().join("talia-native-no-session-here");
+    let folder = crate::scene_folder();
     let host = host_with(Store::new(folder), || scenes::NOW);
     let mut runtime = host.headless_runtime((760.0, 600.0), Env::new(false, 1.0));
     let (_, fill) = { scenes::ALL.iter() }

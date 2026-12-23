@@ -152,6 +152,7 @@ fn panel(look: &Look, main: &Main, now: Millis, line: &Line) -> El {
                 .focusable(true)
                 .label(label.as_str())
                 .hover_fill(look.hover)
+                .on_secondary_press(crate::small_menu_view::side(&thread))
                 .on_press(move |app: &mut App| {
                     if let Some(main) = app.main_mut() {
                         main.open_related(&thread);

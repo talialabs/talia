@@ -1826,6 +1826,15 @@ is the state, `tabs_view.rs` the strip, the new tab and the menu.
 - Not built: "Copy
   link" and the like in the menu, "No project" in the launcher, the parent's back link.
 
+- A tab's menu (`tabs_view::entries`) is the web app's for a tab of a pane
+  (`showLayoutTabMenu`): "Open in main view" of a side chat or subagent, "Keep open",
+  "Rename" of a device and "Copy path" of a file first, then what moves and closes
+  tabs; a thread's tab has these inside the thread's menu, with its "Copy link".
+  "Close to the right", "Close all" and "Duplicate" are not in it: the web app has
+  them only in its pop-out window and beside its pull request and issue pages.
+- Not built: "Mute tab" (the web app's needs Electron's audio; the server's browser
+  has no call for it), "No project" in the launcher, the parent's back link.
+
 Side by side. `lib.rs` `panes()` draws `Main::pane_columns()` (columns with their
 shares, panes with theirs) with a gap of 4 on each side of a border; `tabs_view::strip`
 is drawn for each pane, `top` says which of them has the window's corner.
@@ -3112,7 +3121,15 @@ the web app does it).
 - A file is bounded (256 KiB, 100 files and themes, names of 48, the nesting
   `serde_json` follows) and checked; only a plain file is read, and nothing it
   names is followed. `collection`, `css` and `syntax` are kept, and exported
-  again, but the last two are not yet used.
+  again; `css` is not yet used.
+- Code is coloured as the web app's two palettes have it
+  (`client/src/code_colours.rs`, recorded by `tests/upstream/code_colours.mjs`),
+  and a theme's `syntax` takes the whole palette's place, in code blocks, the
+  diffs, the file pane and the editors (`app/src/code_colours.rs` puts them on
+  the look). Rune tells 17 kinds of token apart, so a theme's finer names fall
+  to their kind; it has no italics, a Markdown code block no bold, and code no
+  kind names is the theme's `foreground` only in such a block. The theme editor's
+  preview shows the code colours of the theme that is edited.
 - The choice is per appearance (`themeLight`, `themeDark`), so a theme of one
   appearance takes that one only. `look.rs` maps the theme's roles to the look
   as the web app's sheet maps them to its variables.
@@ -3158,7 +3175,7 @@ has no surface style and animates no panel, so neither setting is shown, and no
 Missing against the web app: the icons of search results (a palette sign
 instead); `color()` of culori's own `--hsv`, `--lab-d65` and `--lch-d65`; a
 theme's style sheet; editing a theme's name into another installed one does not
-merge them; code colours (built beside this).
+merge them.
 
 ### The themes of a server
 
@@ -3771,6 +3788,17 @@ worktrees name no base and the server decides, as in the web app (`planComposerT
   says it of its primary server; here each server's notice is on that server's screen.
 
 Tried with the scripted server only.
+
+## Menus of a right press on what had none
+
+- One small menu (`app/small_menu.rs`, `small_menu_view.rs`): a list of words and acts at the pointer, one of which may have a list beside it. The web app's words and order.
+- A picture or video of a message: its full and relative path or address, "Open in file viewer", "Save image" or "Save video", "Copy image". A sent video is only saved.
+- A pull request's number (the list, the page, its code): "Copy link", "Open on GitHub" (or the host's name). A right press on a row of the thread's "Pull requests" opens that row's menu at the pointer.
+- A branch's name (the details card, both lists of branches, the new thread's button): "Copy branch name".
+- A row that opens a subagent or side chat: "Open in side panel", "Open in main view".
+- The microphone while it works: "Finish voice input", "Cancel voice input".
+- A workflow file's title: "Copy path", and "Open", "Reveal in …" and "Open with" where the server can.
+- A thread that the sidebar's search found: the thread's menu, for that one alone and without "Rename".
 
 ## Calls of the server's own tools (213)
 
