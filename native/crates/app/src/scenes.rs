@@ -147,6 +147,10 @@ pub const ALL: &[(&str, Scene)] = &[
     ("issue-cards-dark", |app| {
         issue_links_scenes::cards(app, true)
     }),
+    ("issue-hover", |app| issue_links_scenes::hover(app, false)),
+    ("issue-hover-dark", |app| {
+        issue_links_scenes::hover(app, true)
+    }),
     ("issue-picker", |app| issue_links_scenes::picker(app, false)),
     ("issue-picker-dark", |app| {
         issue_links_scenes::picker(app, true)
