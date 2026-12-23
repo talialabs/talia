@@ -438,6 +438,18 @@ fn a_system_that_cannot_has_no_row_for_it() {
         .iter()
         .any(|action| matches!(action, Action::SnapShot { .. }));
     assert!(!asked);
+
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.open_settings(Page::Keybindings);
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("nav-keybindings").is_some());
+    assert!(runtime.find("nav-snap-shot").is_none());
+    runtime.state.snapshots = Some(Arc::new(Stood::default()));
+    settle(&mut runtime);
+    runtime.update(|_, _| {});
+    assert!(runtime.find("nav-snap-shot").is_some());
 }
 
 #[test]

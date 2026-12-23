@@ -2782,9 +2782,15 @@ on another system there is no row. The server drops `source` when it saves the f
 - One capture at a time. A picture file that a run left by ending mid-capture is swept at the
   next start.
 - A Mac without Screen Recording is asked for it and its settings are opened.
+- Settings has a SnapShots page (`snapshot_settings_view.rs`): the switch and its set-up, the global
+  shortcut with its recorder, the capture's sound and the flash over the window. Where there is no
+  way of taking a picture (anywhere but a Mac) the list of pages has no row for it.
+- Upstream's default shortcut is both Shift keys, which this app's host cannot hear: ours is
+  Control+Shift+2.
 
 Missing: app text and the app's icon, "Copy snapshot", Linux, bringing a picture back with its
 `source` when a sent message is rewound.
 
 Not verified: nothing here has taken a picture of a real screen, and the lookup script has not run
-against a real window list. A person has to try both, and the permission, on a Mac.
+against a real window list. No real global shortcut was registered, no sound heard and no flash
+seen; the page itself has not been looked at. A person has to try all of it on a Mac.

@@ -198,7 +198,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
                 }
             }
         })
-        .child(nav(look, main, page))
+        .child(nav(look, app, main, page))
         .child(
             col()
                 .grow(1.0)
@@ -293,7 +293,7 @@ fn header(look: &Look, main: &Main, page: Page, layer: &mut Vec<El>) -> El {
         )
 }
 
-fn nav(look: &Look, main: &Main, page: Page) -> El {
+fn nav(look: &Look, app: &App, main: &Main, page: Page) -> El {
     let item = |one: Page, sign: &'static Icon| {
         let on = one == page;
         let entry = row()
@@ -335,6 +335,8 @@ fn nav(look: &Look, main: &Main, page: Page) -> El {
                 Page::Links => main.links_offered(),
                 Page::Voice => main.has_microphone() || main.has_speaker(),
                 Page::Secrets => one == page || main.offers_secrets(),
+                // A system that cannot take a picture has no row that leads nowhere.
+                Page::SnapShots => app.snapshots.is_some(),
                 _ => true,
             };
             let mut shown = pages

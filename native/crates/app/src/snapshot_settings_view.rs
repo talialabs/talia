@@ -300,7 +300,8 @@ fn setup(look: &Look, app: &App, step: Step) -> El {
                 app.open_snapshot_setup(Step::Shortcut, was_on);
             },
         )),
-        Step::Shortcut => complete(app).then(|| {
+        // Not before the system has said that the shortcut is taken.
+        Step::Shortcut => (!waiting && app.snap.bound == Bound::On).then(|| {
             button(
                 look,
                 "snap-shot-done",
@@ -336,9 +337,11 @@ fn setup(look: &Look, app: &App, step: Step) -> El {
         .child(text("Set up snapshots").font(TITLE).color(look.muted))
         .child(text(title).font(TITLE).color(look.text))
         .child(said(look, words))
-        .children(middle)
+        .children(middle.map(|middle| middle.key("snap-shot-step")))
         .child(
+            // Keyed, so that the buttons stay put when a step has something above them.
             row()
+                .key("snap-shot-buttons")
                 .gap(8.0)
                 .pt(6.0)
                 .justify_end()
