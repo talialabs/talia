@@ -83,6 +83,7 @@ mod notices;
 mod offline;
 mod one_list;
 mod outside;
+mod page_files;
 mod pages;
 mod palette;
 mod palette_rest;
