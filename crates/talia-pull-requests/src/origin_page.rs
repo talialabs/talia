@@ -507,16 +507,16 @@ impl Listing {
         if let Some(held) = self.held(&key, ttl, ttl) {
             return Ok(held);
         }
-        let mark = about.as_ref().map(|about| self.mark(about));
+        let about = about.map(|about| {
+            let mark = self.mark(&about);
+            (about, mark)
+        });
         let found = Box::pin(read).await?;
         match about {
             _ if found.is_null() => {}
             None => self.hold(key, found.clone()),
             // Not what was read before the pull request was changed.
-            Some(about) if Some(self.mark(&about)) == mark => {
-                self.hold_about(key, about, found.clone());
-            }
-            Some(_) => {}
+            Some((about, mark)) => self.hold_read(key, about, mark, found.clone()),
         }
         Ok(found)
     }
@@ -671,17 +671,13 @@ impl Listing {
         let (of_pull, merges, viewer) = join3(
             of_pull,
             self.origin_merges(pages, repository),
-            // Who reads is not what a person waits for: a pause leaves it out.
+            // Who reads is not what a person waits for: without it the page is
+            // shown all the same.
             unwaited(pages.origin.viewer(cwd)),
         )
         .await;
         let (pull, checks, avatars, mergeability) = of_pull?;
         let merges = merges?;
-        let viewer = match viewer {
-            Ok(viewer) => Some(viewer),
-            Err(error) if error.kind == Kind::RateLimited => None,
-            Err(error) => return Err(error),
-        };
         let mut detail = Value::Object(pull.fields(&avatars));
         let own = json!({
             "provider": PROVIDER,
@@ -694,7 +690,6 @@ impl Listing {
             "body": pull.body.as_deref().unwrap_or_default(),
             "mergeability": mergeability,
             "changedFiles": pull.changed_files(),
-            "headSha": pull.head.sha,
             "updatedAt": pull.updated_at(),
             "observedAt": self.clock.now_millis(),
             "mergedAt": pull.merged_at(),
@@ -707,7 +702,11 @@ impl Listing {
         if let (Some(detail), Value::Object(own)) = (detail.as_object_mut(), own) {
             detail.extend(own);
         }
-        if let Some(viewer) = viewer {
+        // An optional field is left out, as a client reads no null there.
+        if let Some(head) = pull.head_sha() {
+            detail["headSha"] = json!(head);
+        }
+        if let Ok(viewer) = viewer {
             detail["viewer"] = json!(viewer);
         }
         Ok(detail)
@@ -740,10 +739,12 @@ impl Listing {
         if let Some(held) = self.held(&key, CHECKS_TTL_MS, CHECKS_TTL_MS) {
             return Ok(held);
         }
+        let about = About::of(repository, number);
+        let mark = self.mark(&about);
         let at = self.clock.now_millis();
         let mut checks = self.origin_checks(pages, repository, number).await?;
         checks["observedAt"] = json!(at);
-        self.hold_about(key, About::of(repository, number), checks.clone());
+        self.hold_read(key, about, mark, checks.clone());
         Ok(checks)
     }
 
@@ -757,6 +758,8 @@ impl Listing {
         if let Some(held) = self.held_preview(repository, number) {
             return Ok(held);
         }
+        let about = About::of(repository, number);
+        let mark = self.mark(&about);
         let asked = number.to_string();
         let read = async {
             let pull = self.origin_pull(pages, repository, number).await?;
@@ -778,7 +781,7 @@ impl Listing {
         let preview = pages.origin.guarded(false, read).await;
         let preview = preview.map_err(|error| unavailable(&error, "preview"))?;
         let key = ref_key("preview", repository, number);
-        self.hold_about(key, About::of(repository, number), preview.clone());
+        self.hold_read(key, about, mark, preview.clone());
         Ok(preview)
     }
 
@@ -832,12 +835,13 @@ impl Listing {
         if let Some(held) = self.held(&key, TTL_MS, TTL_MS) {
             return Some(Ok(held));
         }
+        let about = About::of(&repository, number);
+        let mark = self.mark(&about);
         let read = self.origin_summarized(pages, &repository, number).await;
         let read = read.map_err(|error| unavailable(&error, "summary"));
         if let Ok(summary) = &read {
-            let about = About::of(&repository, number);
             self.readings.note(about.clone(), summary);
-            self.hold_about(key, about, summary.clone());
+            self.hold_read(key, about, mark, summary.clone());
         }
         Some(read)
     }

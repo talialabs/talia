@@ -672,6 +672,11 @@ impl Listing {
     /// a pull request of it.
     pub(crate) async fn on_origin(&self, input: &Value) -> Option<(&OriginPages, Repository)> {
         let pages = self.origin.as_ref()?;
+        // Origin has one host: another's needs no look at the projects.
+        let host = input["host"].as_str();
+        if host.is_some_and(|host| !host.eq_ignore_ascii_case(crate::origin::HOST)) {
+            return None;
+        }
         Some((pages, self.of_kind("cursor-origin", input).await?))
     }
 
@@ -851,8 +856,27 @@ impl Listing {
         self.hold_entry(key, Some(about), answer);
     }
 
-    fn hold_entry(&self, key: String, about: Option<About>, value: Value) {
+    /// The same for an answer whose read began at `mark`: not held when the
+    /// pull request was forgotten meanwhile, since it may lack what was done.
+    pub(crate) fn hold_read(&self, key: String, about: About, mark: u64, answer: Value) {
         let mut cache = lock(&self.cache);
+        // Whoever forgets marks first and clears this cache then.
+        if self.mark(&about) == mark {
+            self.put(&mut cache, key, Some(about), answer);
+        }
+    }
+
+    fn hold_entry(&self, key: String, about: Option<About>, value: Value) {
+        self.put(&mut lock(&self.cache), key, about, value);
+    }
+
+    fn put(
+        &self,
+        cache: &mut IndexMap<String, Answered>,
+        key: String,
+        about: Option<About>,
+        value: Value,
+    ) {
         cache.shift_remove(&key);
         while cache.len() >= CACHE_CAPACITY {
             cache.shift_remove_index(0);
