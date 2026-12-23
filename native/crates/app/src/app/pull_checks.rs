@@ -93,8 +93,8 @@ impl Main {
     }
 
     /// "Fix" on a failing run: the task goes into the message of the thread beside the page,
-    /// else of a new one in the project, to be read over and sent. `run` names the line that
-    /// was pressed, so that a newer read cannot put another under the press.
+    /// else into a new one on the request's own checkout, to be read over and sent. `run` names
+    /// the line that was pressed, so that a newer read cannot put another under the press.
     pub fn fix_pull_check(&mut self, page: &str, run: &Run) {
         let Some(shown) = self.shown_pull().filter(|shown| shown.key == page) else {
             return;
@@ -109,17 +109,21 @@ impl Main {
         else {
             return;
         };
-        let prompt = pull_checks::fix_prompt(&detail.url, check);
+        let here = self.hands_off();
+        let prompt = pull_checks::fix_prompt(&detail.url, check, here);
         let record = pullwork::context_record(&Subject::of(detail, shown.number));
-        let thread = if self.hands_off() {
-            self.thread_id().map(str::to_owned)
-        } else {
-            let project = shown.payload["projectId"].as_str().map(str::to_owned);
-            project.and_then(|project| self.asked_thread(&project))
-        };
-        let Some(thread) = thread else { return };
-        let added = "The task is in the composer. Read it over, then send.";
-        self.write_for_thread(&thread, &prompt, vec![record], added);
+        if !here {
+            let url = detail.url.clone();
+            self.hand_to_checkout(&shown, &url, prompt, vec![record]);
+        } else if let Some(thread) = self.thread_id().map(str::to_owned) {
+            self.write_for_thread(
+                &thread,
+                &prompt,
+                vec![record],
+                "Added to the composer",
+                "The task is in the composer. Read it over, then send.",
+            );
+        }
     }
 
     /// What a read of the list newer than the page's own says of the shown pull request's

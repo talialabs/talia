@@ -275,8 +275,14 @@ fn a_thread_is_answered_and_resolved() {
     reach(&mut runtime, "pull-resolve:t1");
     let sent = asked(&runtime, "pullRequests.setThreadResolution");
     assert_eq!(sent[0]["resolved"], true);
-    // The resolved one is folded, and can be opened and unresolved.
+    // The resolved one is left out until asked for, then in the folded end, where it can be
+    // opened and unresolved.
     assert!(runtime.find("pull-resolve:t2").is_none());
+    reach(&mut runtime, "pull-talk-filter");
+    press(&mut runtime, "pull-talk-resolved");
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    reach(&mut runtime, "pull-talk-fold");
     reach(&mut runtime, "pull-unfold:t2");
     reach(&mut runtime, "pull-resolve:t2");
     let sent = asked(&runtime, "pullRequests.setThreadResolution");
@@ -767,6 +773,20 @@ fn reviewers_are_asked_only_by_the_button_that_names_them() {
     let sent = asked(&runtime, "pullRequests.requestReviewers");
     assert_eq!(sent[1]["reviewers"], json!([{"id": "U1", "kind": "user"}]));
     assert_eq!(sent[1]["requested"], true);
+}
+
+#[test]
+fn escape_closes_a_list_of_the_pull_request_from_its_search_field() {
+    for scene_name in ["pull-reviewers", "pull-labels"] {
+        let mut runtime = scene(scene_name);
+        typed(&mut runtime, "pick-search", "l");
+        runtime.key(KeyEvent::from(Key::Escape));
+        settle(&mut runtime);
+        assert!(runtime.find("pick-menu").is_none(), "{scene_name}");
+        assert!(runtime.find("pick-scrim").is_none(), "{scene_name}");
+        // Nobody is asked by leaving.
+        assert!(asked(&runtime, "pullRequests.requestReviewers").is_empty());
+    }
 }
 
 #[test]

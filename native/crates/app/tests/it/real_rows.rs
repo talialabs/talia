@@ -1,7 +1,7 @@
 //! Rows that were only tried with scripted answers, once each against a real server. Its `gh` is
 //! a program of the test that answers for the made-up `Acme/App`.
 
-use rune::{Env, Runtime};
+use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::{App, Screen};
 use talia_native::{SIZE, host_with};
@@ -389,7 +389,14 @@ fn a_pull_request_is_reviewed_on_a_real_server() {
     real.press("pull-resolve:T_1");
     let sent = real.sent("ResolveReviewThread");
     assert_eq!(sent["variables"], json!({"threadId": "T_1"}));
-    // Resolved, it folds.
+    // Resolved, it leaves the conversation, as in the web app; asked for, it is in the folded end.
+    until(&mut real.runtime, "the thread left out", |runtime| {
+        runtime.find("pull-reply:T_1").is_none()
+    });
+    real.press("pull-talk-filter");
+    real.press("pull-talk-resolved");
+    real.runtime.key(KeyEvent::from(Key::Escape));
+    real.press("pull-talk-fold");
     real.reads("Show 3 comments");
 
     real.press("pull-labels");
@@ -493,6 +500,7 @@ fn lines_are_opened_a_question_asked_and_reviewers_named_on_a_real_server() {
     let sent = real.sent("POST /repos/Acme/App/pulls/7/requested_reviewers");
     assert_eq!(sent["reviewers"], json!(["toucher"]), "{sent}");
 
+    real.press("pull-more-actions");
     real.press("pull-ask-question");
     until(&mut real.runtime, "the question in a thread", |runtime| {
         let words = main_of(runtime).draft_words();

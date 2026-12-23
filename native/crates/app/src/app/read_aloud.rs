@@ -3,22 +3,37 @@
 //! One reading in a window, of one answer of one thread. It goes on while its thread is shown and
 //! ends with that, as the web app's ends with its timeline.
 
+use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
 
-use rune::Waker;
+use rune::{Tx, WakeKey, Waker};
 use talia_native_client::Action;
 use talia_native_client::read_aloud::{
-    Ask, Catalog, Heard, Provider, Recording, SERVED_PIECE, SYSTEM_PIECE, Settings, pieces, speech,
+    Ask, Catalog, Formula, Heard, Level, Mark, Provider, Recording, SERVED_PIECE, SYSTEM_PIECE,
+    Settings, Timings, Word, byte_at, estimate, formulas, level_at, mark, pieces, smooth, spoken,
+    word_at,
 };
+use talia_native_client::time::Millis;
 
 use super::notices::Notice;
 use super::{App, Main};
 use crate::speaker::{Playing, Speaker};
 
+/// The meter and the marked word move with what is heard.
+const HEARD: WakeKey = WakeKey::new(257);
+/// How often, in milliseconds, as upstream's `READ_ALOUD_LEVEL_INTERVAL_MS`.
+const EVERY: Millis = 50;
+/// The bars of the meter, as many as show of upstream's `VoiceWaveform`.
+pub const BARS: usize = 12;
+
 /// A server's speech is fetched whole before it is heard, so it is asked for in shorter pieces
 /// than the server takes: the first words come soon.
 const FETCHED_PIECE: usize = 2_000;
 const _: () = assert!(FETCHED_PIECE <= SERVED_PIECE);
+
+/// The reading that is a voice being tried in the settings: of no thread, under this name.
+const PREVIEW: &str = "read-aloud-preview";
+const SAMPLE: &str = "This is talia. Your agent’s response is ready to read aloud.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
@@ -38,6 +53,8 @@ pub struct State {
     /// A hosted provider waits for the user's word on the settings page.
     confirming: Option<Provider>,
     reading: Option<Reading>,
+    /// Why the voice could not be tried, said beside its button.
+    preview_error: Option<String>,
     next: u64,
 }
 
@@ -51,17 +68,49 @@ struct Question {
 struct Reading {
     thread: String,
     item: String,
+    markdown: String,
+    /// The server is asked for the words of its formulas; nothing is read until it has answered.
+    wording: Option<u64>,
     pieces: Vec<String>,
+    /// What the server said of each piece's words and loudness, by piece.
+    timed: HashMap<usize, Timed>,
+    /// The second of the recording that is heard, at this much of the player's own count.
+    mark_of: (f32, f32),
+    /// The word being said, as a byte of the piece.
+    word: Option<usize>,
+    mark: Option<Mark>,
+    meter: VecDeque<f32>,
+    level: f32,
+    metered: Millis,
     /// The piece that is heard, or is to be.
     at: usize,
     playing: Option<Box<dyn Playing>>,
     /// The speed the provider made what is heard at.
     made_at: f32,
+    /// How fast the player plays it.
+    rate: f32,
     /// The question under way, and the piece it is for.
     asked: Option<(u64, usize)>,
     /// What came for a piece that is not heard yet.
     ready: Option<(usize, Result<Recording, String>)>,
     paused: bool,
+}
+
+#[derive(Default)]
+struct Timed {
+    /// The number of the question that made the piece.
+    number: u64,
+    words: Vec<Word>,
+    levels: Vec<Level>,
+}
+
+impl Reading {
+    /// The second of the recording that is heard now.
+    fn second(&self) -> f32 {
+        let (second, counted) = self.mark_of;
+        let heard = self.playing.as_ref().map_or(0.0, |playing| playing.heard());
+        second + (heard - counted).max(0.0) * self.rate
+    }
 }
 
 impl State {
@@ -206,7 +255,12 @@ impl Main {
                 &settings.voice,
                 settings.skip_code_blocks,
             );
-        if other {
+        // A tried voice stops at any change: what is heard would not be what is chosen.
+        let changed = old != *settings;
+        if changed {
+            self.read_aloud.preview_error = None;
+        }
+        if other || changed && self.previewing() {
             self.stop_reading();
         } else if old.speed.to_bits() != settings.speed.to_bits() {
             self.change_speed();
@@ -258,30 +312,175 @@ impl Main {
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return;
         };
-        self.stop_reading();
-        let settings = &self.read_aloud.settings;
-        let limit = if settings.provider.served() {
-            FETCHED_PIECE
-        } else {
-            SYSTEM_PIECE
-        };
-        let pieces = pieces(&speech(markdown, settings.skip_code_blocks), limit);
-        if pieces.is_empty() {
-            return;
+        // What the answer shows typeset is said in words.
+        let typeset = self.device().value("mathRenderingEnabled") == true;
+        self.start_reading(thread, item, markdown, typeset);
+    }
+
+    /// A voice is being tried in the settings.
+    #[must_use]
+    pub fn previewing(&self) -> bool {
+        let reading = self.read_aloud.reading.as_ref();
+        reading.is_some_and(|reading| reading.item == PREVIEW)
+    }
+
+    #[must_use]
+    pub fn preview_error(&self) -> Option<&str> {
+        self.read_aloud.preview_error.as_deref()
+    }
+
+    /// The button that tries the chosen voice with a sentence, or stops it.
+    pub fn press_preview(&mut self) {
+        self.read_aloud.preview_error = None;
+        if self.previewing() {
+            self.stop_reading();
+        } else if self.reads_aloud() {
+            self.start_reading(String::new(), PREVIEW, SAMPLE, false);
         }
+    }
+
+    fn start_reading(&mut self, thread: String, item: &str, markdown: &str, typeset: bool) {
+        self.stop_reading();
+        let skip = self.read_aloud.settings.skip_code_blocks;
+        let provider = self.read_aloud.settings.provider;
+        let asked = if typeset {
+            formulas(markdown, skip)
+        } else {
+            Vec::new()
+        };
+        let wording = (!asked.is_empty()).then(|| self.read_aloud.number());
         self.read_aloud.reading = Some(Reading {
             thread,
             item: item.to_owned(),
-            pieces,
+            markdown: markdown.to_owned(),
+            wording,
+            pieces: Vec::new(),
+            timed: HashMap::new(),
+            mark_of: (0.0, 0.0),
+            word: None,
+            mark: None,
+            meter: VecDeque::new(),
+            level: 0.0,
+            metered: 0,
             at: 0,
             playing: None,
             made_at: 1.0,
+            rate: 1.0,
             asked: None,
             ready: None,
             paused: false,
         });
+        match wording {
+            Some(number) => {
+                self.act(Action::ReadAloud(Ask::Formulas {
+                    number,
+                    provider,
+                    formulas: asked,
+                }));
+                self.each_pane(Self::refold);
+            }
+            None => self.read_words(&[]),
+        }
+    }
+
+    /// Cuts the answer into what a voice is given, with `words` for its formulas in order, and
+    /// begins.
+    fn read_words(&mut self, words: &[Option<String>]) {
+        let settings = &self.read_aloud.settings;
+        let (skip, limit) = (
+            settings.skip_code_blocks,
+            if settings.provider.served() {
+                FETCHED_PIECE
+            } else {
+                SYSTEM_PIECE
+            },
+        );
+        let typeset = self.device().value("mathRenderingEnabled") == true;
+        let Some(reading) = &mut self.read_aloud.reading else {
+            return;
+        };
+        reading.wording = None;
+        let mut next = words.iter();
+        let mut word = |_: &Formula| next.next().cloned().flatten();
+        let typeset = typeset && reading.item != PREVIEW;
+        let text = spoken(
+            &reading.markdown,
+            skip,
+            typeset.then_some(&mut word as &mut dyn FnMut(&Formula) -> Option<String>),
+        );
+        reading.pieces = pieces(&text, limit);
+        if reading.pieces.is_empty() {
+            return self.stop_reading();
+        }
         self.go_on_reading();
         self.each_pane(Self::refold);
+    }
+
+    /// The word of the answer being read that is marked, if this is that answer.
+    #[must_use]
+    pub fn said_in(&self, item: &str) -> Option<&Mark> {
+        self.reading_of(item)?;
+        self.read_aloud.reading.as_ref()?.mark.as_ref()
+    }
+
+    /// How loud the reading has been lately, the newest last.
+    #[must_use]
+    pub fn reading_levels(&self) -> Vec<f32> {
+        let reading = self.read_aloud.reading.as_ref();
+        reading.map_or_else(Vec::new, |reading| reading.meter.iter().copied().collect())
+    }
+
+    /// Moves the meter and the marked word to what is heard. True when either changed.
+    fn follow_voice(&mut self, now: Millis, tx: &mut Tx) -> bool {
+        let Some(reading) = &mut self.read_aloud.reading else {
+            return false;
+        };
+        let Some(playing) = &reading.playing else {
+            return false;
+        };
+        let second = reading.second();
+        let timed = reading.timed.get(&reading.at);
+        let said = playing.word().or_else(|| {
+            let word = word_at(&timed?.words, second)?;
+            Some(byte_at(&reading.pieces[reading.at], word.start))
+        });
+        let loud = match timed {
+            Some(timed) if !reading.paused => level_at(&timed.levels, second),
+            _ => 0.0,
+        };
+        let mut changed = false;
+        // Nothing measured and nothing to fall from: the meter rests, as for a system voice.
+        let measured = timed.is_some_and(|timed| !timed.levels.is_empty());
+        if (measured || reading.level > 0.0) && now >= reading.metered + EVERY {
+            reading.metered = now;
+            #[expect(clippy::cast_precision_loss, reason = "a few milliseconds")]
+            let level = smooth(reading.level, loud, EVERY as f32);
+            reading.level = if level < 0.01 { 0.0 } else { level };
+            let flat = reading.level == 0.0 && reading.meter.iter().all(|bar| *bar == 0.0);
+            reading.meter.push_back(reading.level);
+            while reading.meter.len() > BARS {
+                reading.meter.pop_front();
+            }
+            changed = !flat;
+        }
+        if said != reading.word {
+            reading.word = said;
+            let markdown = &reading.markdown;
+            let shown = |words: &str| {
+                rune_kit::markdown::find(markdown, words, rune_kit::markdown::Case::Insensitive)
+                    .len()
+            };
+            let next = said.and_then(|byte| mark(&reading.pieces, reading.at, byte, shown));
+            // A word the answer does not show leaves the sentence marked.
+            if next.is_some() {
+                reading.mark = next;
+                changed = true;
+            }
+        }
+        if !reading.paused || reading.level > 0.0 {
+            tx.wake_at_unix_key(HEARD, now + EVERY);
+        }
+        changed
     }
 
     pub fn pause_reading(&mut self) {
@@ -311,15 +510,25 @@ impl Main {
         let Some(reading) = self.read_aloud.reading.take() else {
             return;
         };
-        if let Some((number, _)) = reading.asked {
+        // Questions for a piece, for formulas, and for the timings of pieces made.
+        let asked = reading.asked.map(|(number, _)| number);
+        let timed = reading.timed.values().map(|timed| timed.number);
+        // The piece that is asked for is timed under the same number.
+        let timed = timed.filter(|number| asked != Some(*number));
+        for number in timed.chain(reading.wording).chain(asked) {
             self.act(Action::ReadAloud(Ask::Cancel { number }));
         }
         self.each_pane(Self::refold);
     }
 
     fn reading_failed(&mut self, why: &str) {
+        let preview = self.previewing();
         self.stop_reading();
-        self.notify(Notice::error(format!("Could not read aloud: {why}")));
+        if preview {
+            self.read_aloud.preview_error = Some(why.to_owned());
+        } else {
+            self.notify(Notice::error(format!("Could not read aloud: {why}")));
+        }
     }
 
     /// Plays the piece that is due when it is there, and asks for what is wanted next.
@@ -332,6 +541,9 @@ impl Main {
         let Some(reading) = &mut self.read_aloud.reading else {
             return;
         };
+        if reading.pieces.is_empty() {
+            return;
+        }
         let served = settings.provider.served();
         if reading.playing.is_none() {
             let made = if !served {
@@ -342,8 +554,8 @@ impl Main {
                 ready.map(|(_, answer)| {
                     answer.and_then(|recording| {
                         reading.made_at = recording.made_at.value();
-                        let rate = settings.speed / reading.made_at;
-                        speaker.recording(&recording.mp3, rate, waker)
+                        reading.rate = settings.speed / reading.made_at;
+                        speaker.recording(&recording.mp3, reading.rate, waker)
                     })
                 })
             } else {
@@ -354,6 +566,8 @@ impl Main {
                     if !reading.paused {
                         playing.play();
                     }
+                    reading.mark_of = (0.0, playing.heard());
+                    reading.word = None;
                     reading.playing = Some(playing);
                 }
                 Some(Err(why)) => return self.reading_failed(&why),
@@ -370,6 +584,11 @@ impl Main {
         let number = self.read_aloud.number();
         if let Some(reading) = &mut self.read_aloud.reading {
             reading.asked = Some((number, wanted));
+            let timed = Timed {
+                number,
+                ..Timed::default()
+            };
+            reading.timed.insert(wanted, timed);
         }
         self.act(Action::ReadAloud(Ask::Make {
             number,
@@ -385,10 +604,13 @@ impl Main {
             return;
         };
         let rate = speed / reading.made_at;
+        let second = reading.second();
         let Some(playing) = &mut reading.playing else {
             return;
         };
         if playing.set_rate(rate) {
+            reading.mark_of = (second, playing.heard());
+            reading.rate = rate;
             return;
         }
         // A system voice cannot change what it says: it starts again from its word.
@@ -410,6 +632,13 @@ impl Main {
                     asked.answer = Some(answer);
                 }
             }
+            Heard::Formulas(words) => {
+                let reading = self.read_aloud.reading.as_ref();
+                if reading.is_some_and(|reading| reading.wording == Some(number)) {
+                    self.read_words(&words);
+                }
+            }
+            Heard::Timings(timings) => self.take_timings(number, timings),
             Heard::Recording(answer) => {
                 let Some(reading) = &mut self.read_aloud.reading else {
                     return;
@@ -426,15 +655,39 @@ impl Main {
         }
     }
 
+    fn take_timings(&mut self, number: u64, timings: Timings) {
+        let Some(reading) = &mut self.read_aloud.reading else {
+            return;
+        };
+        let pieces = &reading.pieces;
+        let found = reading.timed.iter_mut().find(|one| one.1.number == number);
+        let Some((piece, timed)) = found else {
+            return;
+        };
+        timed.words.extend(timings.words);
+        timed.levels.extend(timings.levels);
+        // A provider that times no words: they are spread over the audio by their length.
+        if timings.done
+            && timed.words.is_empty()
+            && let (Some(seconds), Some(text)) = (timings.duration_seconds, pieces.get(*piece))
+        {
+            timed.words = estimate(text, seconds);
+        }
+    }
+
     /// What happens by itself: a piece ends and the next one starts, or the thread is not shown
     /// any more. True when something changed.
-    pub fn tick_read_aloud(&mut self) -> bool {
+    pub fn tick_read_aloud(&mut self, now: Millis, tx: &mut Tx) -> bool {
         let Some(reading) = &self.read_aloud.reading else {
             return false;
         };
-        let unseen = self.settings_page().is_some()
-            || self.covers_panes()
-            || self.pane_of(&reading.thread).is_none();
+        let unseen = if reading.item == PREVIEW {
+            self.settings_page() != Some(super::settings::Page::Voice)
+        } else {
+            self.settings_page().is_some()
+                || self.covers_panes()
+                || self.pane_of(&reading.thread).is_none()
+        };
         if unseen {
             self.stop_reading();
             return true;
@@ -443,7 +696,7 @@ impl Main {
             return false;
         };
         let Some(ended) = reading.playing.as_mut().and_then(|playing| playing.ended()) else {
-            return false;
+            return self.follow_voice(now, tx);
         };
         if let Err(why) = ended {
             self.reading_failed(&why);

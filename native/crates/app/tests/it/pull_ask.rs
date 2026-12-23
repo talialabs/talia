@@ -26,6 +26,12 @@ fn reach(runtime: &mut Runtime<App>, key: &str) {
     press(runtime, key);
 }
 
+/// An item of the header's menu of more actions.
+fn pick(runtime: &mut Runtime<App>, key: &str) {
+    reach(runtime, "pull-more-actions");
+    press(runtime, key);
+}
+
 /// A thread with its pull request open beside it, a comment and all.
 fn beside() -> Runtime<App> {
     beside_with(talk_activity())
@@ -59,13 +65,15 @@ fn words(runtime: &Runtime<App>) -> String {
 fn a_question_and_an_explanation_go_into_the_thread_beside() {
     let mut runtime = beside();
     let thread = main_of(&runtime).thread_id().map(str::to_owned);
-    reach(&mut runtime, "pull-ask-question");
+    pick(&mut runtime, "pull-ask-question");
     let asked = words(&runtime);
     assert!(
         asked.contains("pull-request-context") && asked.contains("#52"),
         "{asked}"
     );
-    reach(&mut runtime, "pull-explain");
+    // What it says of that lies over the menu's button.
+    press(&mut runtime, "notice-1/close");
+    pick(&mut runtime, "pull-explain");
     assert!(words(&runtime).contains("Explain this pull request."));
     assert_eq!(main_of(&runtime).thread_id().map(str::to_owned), thread);
 }
@@ -87,26 +95,12 @@ fn a_remark_goes_to_the_chat_with_its_pull_request_once() {
 fn from_the_list_of_all_a_new_thread_takes_the_question() {
     let mut runtime = scene("pull-branch");
     assert!(runtime.find("pull-chat:c1").is_none());
-    reach(&mut runtime, "pull-explain");
+    pick(&mut runtime, "pull-explain");
     let main = main_of(&runtime);
     assert!(main.page().is_none());
     assert!(main.new_draft().is_some());
     let asked = words(&runtime);
     assert!(asked.contains("Explain this pull request."), "{asked}");
-}
-
-#[test]
-fn check_out_opens_the_dialog_with_the_address() {
-    let mut runtime = scene("pull-branch");
-    reach(&mut runtime, "pull-checkout");
-    let main = main_of(&runtime);
-    assert!(main.new_draft().is_some());
-    let dialog = main.starts.pulls.dialog.as_ref().expect("the dialog");
-    assert!(
-        dialog.field.text.ends_with("/pull/44"),
-        "{}",
-        dialog.field.text
-    );
 }
 
 #[test]

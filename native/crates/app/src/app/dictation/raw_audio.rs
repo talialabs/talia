@@ -2,19 +2,23 @@
 //! transcription service hears it. It is a recording like any other until it ends (one at a time,
 //! the same ways to stop and cancel it).
 //!
-//! A person's voice. It is a file of the message: kept in the drafts on this machine, sent to the
-//! thread's server as every attached file is, and, when the person throws it away, deleted there
-//! too ([`Main::release_recordings`]).
+//! A person's voice. It is a file of the message: kept in the drafts on this machine, and sent to
+//! the thread's server as every attached file is.
+//!
+//! Here too, of every attached file: when the person throws it away the server's copy, which no
+//! message has claimed, is deleted ([`Main::release_uploads`]), unless something else still holds
+//! it.
 
 use std::collections::{HashMap, HashSet};
 
 use serde_json::json;
 use talia_native_client::Call;
 use talia_native_client::places::files::{File, Upload};
-use talia_native_client::raw_audio::{MOST_SAMPLES, accepts_audio, is_recording, name, wav};
+use talia_native_client::raw_audio::{MOST_SAMPLES, accepts_audio, name, wav};
 
 use super::{Main, Phase, Sending};
 use crate::app::notices::Notice;
+use crate::app::places::EXPIRED;
 use crate::app::settings::Page;
 
 const TOLD: &str = "This model accepts audio. You can turn on raw audio in Voice settings.";
@@ -27,10 +31,8 @@ const BEFORE_EDIT: &str = "The recording is attached to the thread's own message
 const NOT_OPEN: &str = "Nothing was recorded: the microphone was not open yet.";
 const NO_SOUND: &str = "No speech heard: no recording was attached.";
 const UNVERIFIED: &str = "Uploaded file could not be verified. Retry when the server reconnects.";
-const EXPIRED: &str = "Uploaded file expired. Remove it and attach it again.";
-const NOT_DELETED: &str = "The server did not confirm that the removed recording was deleted.";
 
-/// What is known of the recordings the server was given.
+/// What is known of the files the server was given.
 #[derive(Default)]
 pub(super) struct Sent {
     /// The server's name for each, by the file's number: known before the bytes are there.
@@ -99,10 +101,10 @@ impl Main {
         }
     }
 
-    /// The thread's draft is thrown away, or the thread is gone: so is the sound being recorded
-    /// for it, which would else be attached and sent to the server afterwards.
+    /// The thread's draft is thrown away, or the thread is gone: so is what is being recorded
+    /// for it, which would else keep the microphone open and, as a file, be sent afterwards.
     pub(in crate::app) fn drop_recording_of(&mut self, thread: &str) {
-        if self.records_for(thread) {
+        if self.dictation.thread() == Some(thread) {
             self.cancel_dictation();
         }
     }
@@ -117,7 +119,9 @@ impl Main {
     /// Something is being said for this thread's message, and is not yet in it.
     pub(in crate::app) fn is_dictating_for(&self, thread: &str) -> bool {
         let run = self.dictation.run.as_ref();
+        let going = self.dictation.send_now.as_ref();
         run.is_some_and(|run| run.thread == thread && run.is_busy())
+            || going.is_some_and(|send| send.thread == thread)
     }
 
     /// A queued message is taken up to be written anew: what is being recorded goes into the
@@ -216,18 +220,15 @@ impl Main {
         });
     }
 
-    /// The server has named the upload of a recording. False when it was thrown away meanwhile:
-    /// its sound is not sent.
-    pub(in crate::app) fn recording_named(&mut self, tag: u64, name: &str, id: &str) -> bool {
-        if !is_recording(name) {
-            return true;
-        }
+    /// The server has named an upload. False when its file was thrown away meanwhile: its bytes
+    /// are not sent.
+    pub(in crate::app) fn upload_named(&mut self, tag: u64, id: &str) -> bool {
         let sent = &mut self.dictation.sent;
         let before = sent.ids.insert(tag, id.to_owned());
         let wanted = !sent.thrown.contains(&tag);
         // Sent again after a try whose end was not heard: what that one left goes.
         if let Some(before) = before.filter(|before| before != id) {
-            self.delete_upload(&before);
+            self.delete_unheld(&before);
         }
         if !wanted {
             self.delete_upload(id);
@@ -235,8 +236,8 @@ impl Main {
         wanted
     }
 
-    /// An upload ended: what arrived of a recording that was thrown away meanwhile is deleted.
-    pub(in crate::app) fn recording_arrived(&mut self, tag: u64) {
+    /// An upload ended: what arrived of a file that was thrown away meanwhile is deleted.
+    pub(in crate::app) fn upload_arrived(&mut self, tag: u64) {
         let sent = &self.dictation.sent;
         if sent.thrown.contains(&tag)
             && let Some(id) = sent.ids.get(&tag).cloned()
@@ -245,10 +246,10 @@ impl Main {
         }
     }
 
-    /// The person has thrown these files away. Of the recordings among them the server's copy,
-    /// which no message has claimed, is deleted too (`releaseDraftAttachment`).
-    pub(in crate::app) fn release_recordings(&mut self, files: &[File]) {
-        for file in files.iter().filter(|file| is_recording(&file.name)) {
+    /// These files were taken out of a draft. The server's copy, which no message has claimed,
+    /// is deleted too (`releaseDraftAttachment`).
+    pub(in crate::app) fn release_uploads(&mut self, files: &[File]) {
+        for file in files {
             let sent = &mut self.dictation.sent;
             sent.thrown.insert(file.tag);
             let id = match &file.upload {
@@ -256,9 +257,40 @@ impl Main {
                 _ => sent.ids.get(&file.tag).cloned(),
             };
             if let Some(id) = id {
-                self.delete_upload(&id);
+                self.delete_unheld(&id);
             }
         }
+    }
+
+    /// These files are about to be uploaded anew: the copies the server has go. A file of which
+    /// only the id was kept cannot be uploaded anew, so that copy is the only one, and stays.
+    pub(in crate::app) fn release_sent_anew(&mut self, files: &[File]) {
+        let anew = files.iter().filter(|file| !file.bytes.is_empty());
+        self.release_uploads(&anew.cloned().collect::<Vec<_>>());
+    }
+
+    /// Deletes an upload that a file no longer names, unless something else does: a draft, a
+    /// message that waits or is on its way, the stash, or what can still be brought back.
+    fn delete_unheld(&mut self, id: &str) {
+        if !self.holds_upload(id) {
+            self.delete_upload(id);
+        }
+    }
+
+    fn holds_upload(&self, id: &str) -> bool {
+        let named = |file: &File| matches!(&file.upload, Upload::Done(held) if held == id);
+        let attached = self.attached_files().values().flatten();
+        let mut going = attached.filter(|file| {
+            let sent = self.dictation.sent.ids.get(&file.tag);
+            sent.is_some_and(|sent| sent == id)
+        });
+        going.next().is_some()
+            || self.discarded_files().any(named)
+            || self.unsent_now().iter().any(|one| {
+                let messages = [Some(&one.written), one.asked.as_ref()];
+                let mut messages = messages.into_iter().flatten().chain(&one.sending);
+                messages.any(|message| message.files.iter().any(named))
+            })
     }
 
     /// Asks the server whether it still has an upload (`verifyPersistedAttachmentUpload`): the
@@ -284,13 +316,46 @@ impl Main {
         });
     }
 
+    /// Silent when the server does not confirm it, as the web app is: it deletes an upload that
+    /// no message names after a day by itself.
     fn delete_upload(&mut self, id: &str) {
         let call = Call::change("attachments.delete", json!({ "attachmentId": id }));
-        self.call(call, |main, answer| {
-            if answer.is_err() {
-                let why = "An upload that no message names is deleted there after a day.";
-                main.notify(Notice::error(NOT_DELETED).text(why));
+        self.call(call, |_, _| {});
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use talia_native_client::Action;
+
+    use super::*;
+    use crate::app::Server;
+
+    fn kept(tag: u64, bytes: &[u8], id: &str) -> File {
+        let mut file = File::new(tag, "notes.txt", bytes.to_vec());
+        file.upload = Upload::Done(id.to_owned());
+        file
+    }
+
+    /// The ids `attachments.delete` was called with.
+    fn deleted(main: &Main) -> Vec<String> {
+        let Server::Scripted(acts) = &main.server else {
+            panic!("a scripted server");
+        };
+        let calls = acts.iter().filter_map(|act| match act {
+            Action::Call { call, .. } if call.method == "attachments.delete" => {
+                call.payload["attachmentId"].as_str().map(str::to_owned)
             }
+            _ => None,
         });
+        calls.collect()
+    }
+
+    #[test]
+    fn the_copy_of_a_file_that_cannot_be_sent_anew_stays() {
+        let mut main = Main::new(Server::Scripted(Vec::new()));
+        // Only the second one's id was kept over a restart.
+        main.release_sent_anew(&[kept(1, b"here", "a1"), kept(2, b"", "a2")]);
+        assert_eq!(deleted(&main), ["a1"]);
     }
 }

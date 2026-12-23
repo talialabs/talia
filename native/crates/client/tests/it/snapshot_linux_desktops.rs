@@ -131,6 +131,7 @@ impl Place {
             running: Arc::new(AtomicBool::new(true)),
             not_process: None,
             flash,
+            text: false,
         }
     }
 }

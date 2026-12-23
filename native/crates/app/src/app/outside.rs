@@ -1145,7 +1145,7 @@ impl Main {
                             main.forget_coming(&thread);
                             main.field.take(&thread);
                             let files = main.take_files(&thread);
-                            main.release_recordings(&files);
+                            main.release_uploads(&files);
                             main.fill_field(&linked);
                             main.outside.moved.start();
                         }

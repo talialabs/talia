@@ -279,6 +279,16 @@ fn in_a_low_window_the_looks_scroll_and_the_buttons_stay_in_sight() {
     assert_eq!(sets(&runtime), pairs(&[("gap", "0px 2px")]));
 }
 
+#[test]
+fn the_count_has_room_beside_the_panels_buttons() {
+    let mut runtime = scene("browser-style");
+    settle(&mut runtime);
+    // As wide as "12 elements" is drawn.
+    let [x, _, wide, _] = place(&runtime, "browser-mark-count").expect("the count");
+    let [toggle, ..] = place(&runtime, "browser-style-toggle").expect("the button");
+    assert!(wide >= 80.0 && x + wide <= toggle, "{x} {wide} {toggle}");
+}
+
 /// Serves a page of one card, and keeps what the card says of itself: its `style` attribute and
 /// what its size, colour and padding come to, each time the attribute changes.
 fn own_page(said: Arc<Mutex<Vec<Value>>>) -> u16 {
@@ -434,6 +444,8 @@ fn the_panel_changes_a_real_page_and_cancel_gives_it_back() {
     assert_eq!(swatch(&runtime, Field::TextColor), "#0000ff");
 
     // Cancel gives the page back exactly as it was.
+    // The panel's buttons take no press just after it came.
+    crate::browser_pick::once_live(&mut runtime);
     runtime.click("browser-mark-cancel");
     until(&mut runtime, "the card as it was", |_| {
         card(&said).as_ref() == Some(&before)
@@ -441,11 +453,13 @@ fn the_panel_changes_a_real_page_and_cancel_gives_it_back() {
 
     // What is sent names each change, and the page is given back.
     change(&mut runtime);
+    crate::browser_pick::once_live(&mut runtime);
     runtime.click("browser-mark-add");
-    until(&mut runtime, "the chip and the card as it was", |runtime| {
-        beside::talk(runtime, talia_native::app::Main::draft_words).contains("preview-annotation")
-            && card(&said).as_ref() == Some(&before)
+    until(&mut runtime, "the card as it was", |runtime| {
+        runtime.find("browser-mark-add").is_none() && card(&said).as_ref() == Some(&before)
     });
+    // In one pane the page lies over the conversation, whose field has the chip.
+    beside::open_conversation(&mut runtime);
     let records = beside::talk(&runtime, |main| main.context_records(&main.draft_words()));
     let changes = records[0]["styleChanges"].to_string();
     for named in [
