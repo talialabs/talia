@@ -238,7 +238,7 @@ impl Main {
         let (id, project) = (row.id.clone(), row.project_id.clone());
         let batch = self.sending_batch(row, action);
         let undo = self.before_row_action(row, action, leaves);
-        self.call(Call::command(payload), move |main, answer| {
+        self.triage(payload, move |main, answer| {
             let refused = answer.err().map(|refusal| refusal.text);
             let failed = main.row_answered(batch, &id, action, refused);
             if failed {

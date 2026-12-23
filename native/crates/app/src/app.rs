@@ -71,6 +71,7 @@ pub mod navigate;
 pub mod notices;
 pub mod offline;
 pub(crate) mod one_list;
+pub mod outbox;
 pub mod outside;
 pub mod pages;
 pub mod palette;
@@ -87,6 +88,7 @@ pub mod providers;
 pub mod publish;
 pub mod pull_code;
 pub mod pull_edit;
+pub mod pull_lines;
 pub mod pull_review;
 pub mod pull_talk;
 pub mod pull_timeline;
@@ -413,6 +415,7 @@ pub struct Main {
     pub ways: ways::State,
     pub glance: glance::State,
     pub tidy: tidy::State,
+    pub(crate) outbox: outbox::Outbox,
     pub thread_menu: thread_menu::State,
     pub archive: archive::State,
     pub tabs: tabs::State,
@@ -794,6 +797,7 @@ impl App {
         let reading = self.store.read_aloud();
         main.read_aloud = read_aloud::State::of(self.speaker.clone(), self.waker.clone(), reading);
         main.keep_unsent_of(&self.store, &environment_id, restore);
+        main.load_outbox(&self.store, &environment_id, self.clock);
         main.watch_config();
         main.watch_clones();
         main.window_is(!self.away, self.time());
@@ -1359,6 +1363,7 @@ impl Main {
             ways: ways::State::default(),
             glance: glance::State::default(),
             tidy: tidy::State::default(),
+            outbox: outbox::Outbox::default(),
             thread_menu: thread_menu::State::default(),
             archive: archive::State::default(),
             tabs: tabs::State::default(),
@@ -1523,6 +1528,7 @@ impl Main {
         }
         let was = matches!(self.view.connection, Connection::Connected { .. });
         let before = std::mem::replace(&mut self.view, view).shell;
+        self.outbox_heard();
         self.settle_unanswered();
         self.field.settle(&self.view.shell);
         if !matches!(self.view.connection, Connection::Connected { .. }) {
