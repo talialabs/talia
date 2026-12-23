@@ -28,7 +28,10 @@ pub mod http;
 pub mod issues;
 /// What the ranking of [`palette`] needs of JavaScript's strings: the server's file.
 #[path = "../../../../crates/talia-search/src/js.rs"]
-#[allow(dead_code, reason = "the server uses parts of it that a client does not")]
+#[allow(
+    dead_code,
+    reason = "the server uses parts of it that a client does not"
+)]
 mod js;
 pub mod keyboard;
 pub mod limits;

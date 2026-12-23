@@ -1,4 +1,4 @@
-//! The keys for threads: next, previous, by number, search.
+//! The keys for threads: next, previous, by number; the arrows in the search.
 
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
@@ -114,11 +114,10 @@ fn a_number_opens_the_thread_in_that_place_and_a_folded_shelf_is_not_counted() {
 }
 
 #[test]
-fn the_search_key_goes_to_the_search_and_the_arrows_choose_a_result() {
+fn the_arrows_choose_a_result_of_the_search() {
     let mut runtime = scene("tools");
-    runtime.click("hide-sidebar");
+    runtime.click("search");
     settle(&mut runtime);
-    letter(&mut runtime, 'k');
     assert!(
         focused(&runtime).contains("search"),
         "{}",
@@ -144,7 +143,8 @@ fn the_search_key_goes_to_the_search_and_the_arrows_choose_a_result() {
         focused(&runtime)
     );
     // Escape empties the search, and the next one leaves it.
-    letter(&mut runtime, 'k');
+    runtime.click("search");
+    settle(&mut runtime);
     press(&mut runtime, Key::Text("h".into()), Mods::default());
     press(&mut runtime, Key::Escape, Mods::default());
     assert_eq!(&*main_of(&runtime).search.text, "");

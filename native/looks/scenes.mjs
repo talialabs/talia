@@ -57,6 +57,34 @@ export const SCENES = [
       return draw([fold, group, call, wheel, { t: 2.2, type: "pointer-leave" }]);
     },
   },
+  {
+    name: "palette",
+    thread: "fog",
+    expect: "All 14 tests",
+    what: "The command palette as it opens",
+    web: async (page) => {
+      await page.keyboard.press("Control+k");
+      await pause(page);
+    },
+    app: (draw) => draw([{ t: 0.5, type: "key", name: "k", cmd: true }]),
+  },
+  {
+    name: "palette-search",
+    thread: "fog",
+    expect: "All 14 tests",
+    what: "The command palette searched",
+    web: async (page) => {
+      await page.keyboard.press("Control+k");
+      await pause(page);
+      await page.keyboard.type("tide");
+      await pause(page);
+    },
+    app: (draw) =>
+      draw([
+        { t: 0.5, type: "key", name: "k", cmd: true },
+        { t: 1, type: "type", text: "tide" },
+      ]),
+  },
   { name: "approval", thread: "tides", expect: "May I remove them?", what: "A command that waits for approval" },
   { name: "working", thread: "buoys", expect: "I'll read the new chart", what: "A turn that is at work" },
   { name: "failed", thread: "tide-log", expect: "read the log first", what: "A turn that failed, with its error" },

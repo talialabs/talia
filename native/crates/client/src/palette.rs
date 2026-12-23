@@ -10,16 +10,28 @@ use crate::shell::ThreadRow;
 use crate::time::Millis;
 
 #[path = "../../../../crates/talia-search/src/palette/field.rs"]
-#[allow(dead_code, reason = "the server uses parts of it that a client does not")]
+#[allow(
+    dead_code,
+    reason = "the server uses parts of it that a client does not"
+)]
 mod field;
 #[path = "../../../../crates/talia-search/src/palette/fold.rs"]
-#[allow(dead_code, reason = "the server uses parts of it that a client does not")]
+#[allow(
+    dead_code,
+    reason = "the server uses parts of it that a client does not"
+)]
 mod fold;
 #[path = "../../../../crates/talia-search/src/palette/message.rs"]
-#[allow(dead_code, reason = "the server uses parts of it that a client does not")]
+#[allow(
+    dead_code,
+    reason = "the server uses parts of it that a client does not"
+)]
 mod message;
 #[path = "../../../../crates/talia-search/src/palette/thread.rs"]
-#[allow(dead_code, reason = "the server uses parts of it that a client does not")]
+#[allow(
+    dead_code,
+    reason = "the server uses parts of it that a client does not"
+)]
 mod thread;
 
 /// The threads listed without a query (`RECENT_THREAD_LIMIT`).
@@ -78,7 +90,10 @@ pub fn picked_query(query: &str) -> String {
     thread::picked_query(query)
 }
 
-#[allow(clippy::cast_precision_loss, reason = "a time in milliseconds is exact")]
+#[allow(
+    clippy::cast_precision_loss,
+    reason = "a time in milliseconds is exact"
+)]
 fn millis(at: Millis) -> f64 {
     at as f64
 }
@@ -357,9 +372,8 @@ fn messages(query: &Query, hits: &[Hit]) -> Vec<usize> {
         .into_iter()
         .filter(|&at| {
             let title = thread::score(&query.threads, &subjects[at], query.now, false, false);
-            title.is_none_or(|title| {
-                hits[at].quality >= PHRASE && title.quality < field::WHOLE_NAME
-            })
+            title
+                .is_none_or(|title| hits[at].quality >= PHRASE && title.quality < field::WHOLE_NAME)
         })
         .take(MESSAGES)
         .collect()

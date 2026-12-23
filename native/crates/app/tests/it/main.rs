@@ -24,6 +24,7 @@ mod keyboard;
 mod keys;
 mod machines;
 mod pages;
+mod palette;
 mod places;
 mod read_aloud;
 mod requests;
