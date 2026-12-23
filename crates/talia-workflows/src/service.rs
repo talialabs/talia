@@ -96,8 +96,8 @@ impl Service {
             .is_some_and(|settings| settings.current().workflows_enabled)
     }
 
-    /// What the steps about issues and pull requests act through, when the
-    /// server has all of it.
+    /// Where opened issues and pull requests are looked for, when the server
+    /// has all of it.
     fn forge(&self) -> Option<Forge> {
         let ports = &self.ports;
         Some(Forge {
