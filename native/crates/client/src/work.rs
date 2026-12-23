@@ -305,6 +305,7 @@ mod tests {
             started: None,
             completed: None,
             kind: Kind::Tool(tool),
+            message: None,
         })
     }
 

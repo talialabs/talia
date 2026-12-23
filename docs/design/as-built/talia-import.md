@@ -24,7 +24,8 @@ goes on that the other server still does. For users: `docs/running.md`.
 - **Target**: empty, or `--replace`, which keeps the old state folder as `userdata.backup-<time>`. A server that
   runs on it is refused. A failed import leaves the target as it was. Only `userdata` is replaced:
   talia's own worktrees stay below its home.
-- **Copied**: the database, `attachments`, `themes`, `keybindings.json`, `settings.json`. Files are never
+- **Copied**: the database, `attachments`, `themes`, `keybindings.json`, `settings.json`, the Usage page's saved
+  reading and price list (`usage-*.json`, so that deleted transcripts still count). Files are never
   hard-linked, since each server writes and deletes its own; `fs::copy` shares blocks on file systems that
   copy on write. Attachments are addressed by id, so no path needs rewriting.
 - **Not copied**: secrets, sessions, pairing links and sign-ins (rows deleted with `secure_delete`), the
@@ -73,7 +74,11 @@ upstream's `LegacyV1ThreadImporter`, and `ImportFeature` runs it in every server
 The old tables are only read. A conversion that stops goes on where it was. Clients are told through the
 lifecycle event `legacyThreadMigration`, their "Migrating threads" toast.
 
-One difference: upstream writes a shell and the note that its transcript is missing in one transaction. Here the
+A thread whose old row does not read (a blank project id, bytes for a title, broken JSON of a pull request) is
+left out with a warning and tried again at the next start; an error of the database still stops the start.
+Upstream stops the start for both. Such a thread counts in the toast again at every start.
+
+One difference more: upstream writes a shell and the note that its transcript is missing in one transaction. Here the
 note comes first, so a stop in between leaves a thread without a shell, which the next start does.
 
 ## Proof

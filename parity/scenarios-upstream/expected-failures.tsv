@@ -35,7 +35,6 @@ issues-comment-error-drops-operation-prefix	issues not built
 issues-failed-refresh-keeps-loaded-comments	issues not built
 issues-refresh-discards-pending-older-comments	issues not built
 issues-refresh-ignores-stale-load-more	issues not built
-issues-refresh-reads-new-azure-state	issues not built
 issues-retry-keeps-pending-environment	issues not built
 issues-shortcut-toggles-right-panel	issues not built
 issues-shows-failed-refresh	issues not built
@@ -116,7 +115,6 @@ folder-project-pull-request-link-shows-hover-card	no generic ACP agent: the Repl
 fork-title-follows-language	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 fork-title-regenerates-from-inherited-history	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 held-scheduled-occurrence	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-hermes-wrapper-keeps-background-reply	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 history-reveals-thread-after-pull-requests	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 history-reveals-thread-after-unsent-draft	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 home-link-keeps-open-draft-in-history	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
@@ -204,7 +202,6 @@ rtf-preview-decodes-gb18030	no generic ACP agent: the Replay (dev) agent and the
 rtf-preview-keeps-named-text-characters	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 sandbox-file-link-opens-preview	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 saved-file-shows-external-edit	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-scheduled-worktree-keeps-many-tracked-repositories	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 scratch-folder-follows-language	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 scroll-to-end-stays-with-its-thread	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 semicolon-csv-after-blank-line	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
@@ -220,7 +217,6 @@ side-chat-retry-does-not-leave-empty-fork	no generic ACP agent: the Replay (dev)
 side-panel-preserves-reading-position	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 side-panel-scroll-arrows-hide-when-tabs-fit	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 side-panel-tab-drag-stays-with-its-thread	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-steered-compact-waits-for-turn	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 successful-autosave-clears-outdated-save-error	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 terminal-answers-query-after-output-backlog	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 terminal-bare-filename-opens-its-location	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
@@ -271,9 +267,8 @@ ignored-file-search-reaches-large-inventory	not looked into
 labs-boring-sidebar-read-only-in-project	not looked into
 long-pr-description-keeps-video-preview	not looked into
 pr-video-url-inside-inline-code	not looked into
-returning-to-draft-finds-new-tracked-repository	not looked into
+returning-to-draft-finds-new-tracked-repository	upstream's server fails it here too, on the same screen: the workspace chip it waits for is not shown once the folders are read
 volta-script-shim-offers-volta-update	not looked into
-pi-catalog-gap-keeps-chosen-model	OpenCode and Pi providers not built
 failed-pr-checkout-keeps-unsent-prompt	pull requests: the scenario's forge login or list is not picked up (GitLab, Forgejo, GitHub)
 pr-checkout-keeps-moved-draft-branch	pull requests: the scenario's forge login or list is not picked up (GitLab, Forgejo, GitHub)
 slower-pull-request-reference-keeps-newer-selection	pull requests: the scenario's forge login or list is not picked up (GitLab, Forgejo, GitHub)
@@ -281,7 +276,6 @@ cleanup-skips-dangling-log-symlink	storage cleanup and log retention not built
 orphan-worktree-cleanup-refreshes-size	storage cleanup and log retention not built
 restored-settings-directory-stays-live	storage cleanup and log retention not built
 corrected-telemetry-url-can-be-tested	telemetry and resource diagnostics not built
-usage-counts-pi-session-directory-with-escaped-space	usage page counts nothing from the seeded session folders
 usage-provider-share-follows-app-language	usage page counts nothing from the seeded session folders
 voice-download-equal-size-still-in-progress	voice input not built
 voice-language-filter-search-takes-keyboard-open	voice input not built

@@ -30,20 +30,32 @@ and what it stands on. What is special about one agent is a `Flavor`:
   the end of a turn is taken over by the thread's selection (`selection.rs`).
 - Subagents (`session/subagents.rs`): a call that the flavor reads as one is a thread
   and a task of its own instead of a tool row. They are idle when the turn ends, and
-  interrupted after Stop.
+  interrupted after Stop. Where the flavor's subagents outlive turns, a completed turn
+  leaves them running and `session/carried.rs` keeps them until the agent's own
+  notification (`Rewrite::notified`) says they are over, or Stop or the process ends
+  them.
 - After the prompt (`session/background.rs`), for a flavor that says it
   `works_after_prompt`: the turn stays open while a command or a subagent works or a
   reply is not over, then ends 3 s after the last word (2 min while a reply is open); a
   command that is silent for 30 min is no longer waited for. What the agent says or asks
   with no turn is held and asks for one (`Continuations`). The flavor's records say which
   subagents still work, sleep or were killed, also for those of earlier turns.
+- `/compact` goes to an agent that compacts by its own command only if it offers
+  one, and a completed one is shown as "Context compacted".
 - `Flavor`: how the agent is started, which mode a policy means, how a model is
   chosen, what a message sent into a turn does, and a `Rewrite` that puts the
   agent's updates into the general form before they are read.
 
 - `servers.rs`: the MCP servers a session is given. A stdio command is named by its
   absolute path, and `Flavor::loaded_mcp_servers` names what the agent's own
-  configuration has already, which is not given again.
+  configuration has already, which is not given again. An agent that takes no MCP
+  over HTTP is given `talia acp-mcp-bridge` (`talia-acp-bridge`) in place of each
+  server it could not reach, and in its environment what `acp-mcp-call` needs; a
+  call it makes from its shell is shown as a call of that tool.
+- A call of `html_render` that the agent reports without its page (Antigravity puts a summary
+  where the result was) gets the page back from `McpSessions`, found by what the call was given
+  (`session/pages.rs`; the matching is in `talia-provider/src/pages.rs` and compared with
+  upstream's `McpProviderSessions` there).
 
 Another ACP agent is a `Flavor`, a `ProviderStatus` and a `DriverFactory`.
 
@@ -66,15 +78,30 @@ Another ACP agent is a `Flavor`, a `ProviderStatus` and a `DriverFactory`.
   a turn), the parts of a tool call sent one by one, its terminals.
 - Of work after the prompt, what only other agents than `agy` have: monitors and
   background tasks named by the agent, work states of the second protocol.
-- **Subagents' words**: what one does is not in its thread (upstream also writes its
-  result there as an answer). Talia's ingestion does not unsettle a settled subagent
-  thread whose work is resumed.
-- No watch for an agent that has gone silent, no notice of a retry, of a model other
-  than the chosen one, or of an MCP server the agent cannot reach.
+- **Subagents**: what one says and calls in its own session is read in its thread
+  only while a turn that knows it runs; what arrives before the call that names it
+  is dropped. Of the agents from the registry only Copilot's subagents are read
+  (`talia-acp-registry/src/copilot.rs`). Missing:
+  - ACP's standard `subagent_update` and `session_message` (version 2,
+    `subagentSessions.ts`). It is all upstream has for Droid, OMP, OpenCode and
+    other agents: none of them names subagents its own way.
+  - Claude (`claudeAcp.ts`, the `Agent`/`Task` calls). Upstream reads them only of
+    a version 2 session, which it asks for with `CLAUDE_AGENT_ACP_EXPERIMENTAL_V2=1`.
+    Talia does not set it, and could not yet: it drops `tool_call_content_chunk`.
+  - Devin (`extractDevinSubagentUpdate`).
+  - Kiro's subagents go idle at the end of a turn, where upstream leaves them
+    running.
+  - Talia's ingestion does not unsettle a settled subagent thread whose work is
+    resumed.
+- Of Copilot, beside subagents: a turn does not end on `assistant.idle` while an
+  async shell holds the prompt, a finished background agent does not wake the
+  thread, and its compaction notices are not shown.
+- No watch for an agent that has gone silent (upstream has one for Antigravity).
 - `terminal/*` is not offered. Prompt suggestions are not asked for. A question that
   opens a web page is declined.
-- `acp-mcp-call` (tools for agents without MCP over HTTP) and the text about it.
-- Audio in the general prompt; `/compact` has no item of its own.
+- MCP over the protocol itself (`mcpCapabilities.acp`): such an agent gets the
+  bridge.
+- Audio in the general prompt.
 
 ## What surprised us
 

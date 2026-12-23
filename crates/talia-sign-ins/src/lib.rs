@@ -34,7 +34,8 @@ use talia_antigravity::managed::Runtimes;
 use talia_app::{Feature, Phase, Registry, RpcRequest, ServerOptions};
 use talia_codex::managed::{Account, Login, Logins, Programs};
 use talia_kernel::{
-    Cause, Env, ProviderSnapshots, Reads, Sessions, SettingsReader, SignInGate, SignInPass,
+    Cause, Credentials, Env, ProviderSnapshots, Reads, Sessions, SettingsReader, SignInGate,
+    SignInPass,
 };
 use talia_model::ProviderInstanceId;
 
@@ -72,6 +73,10 @@ impl SignInGate for Gate {
     ) -> BoxFuture<'a, Result<bool, String>> {
         let service = (self.0.0)();
         Box::pin(async move { service.prompt_command(instance, text, sent_by_person).await })
+    }
+
+    fn credentials(&self, instance: &ProviderInstanceId) -> Option<Credentials> {
+        (self.0.0)().credentials(instance)
     }
 }
 

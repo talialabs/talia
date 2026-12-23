@@ -117,6 +117,8 @@ pub struct ThreadRow {
     pub root: String,
     /// The project's actions.
     pub actions: Arc<Vec<ProjectAction>>,
+    /// The issues it is linked to.
+    pub issues: Arc<Vec<crate::issues::Link>>,
     pub state: ThreadState,
     /// Why its last run failed (`lastError`).
     pub error: Option<String>,
@@ -167,6 +169,7 @@ impl ThreadRow {
             runs_under: None,
             root: String::new(),
             actions: Arc::default(),
+            issues: Arc::default(),
             state,
             error: None,
             section: Section::of(state, false, false),
@@ -360,6 +363,7 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
                     .collect(),
             )
         }),
+        issues: Arc::new(thread.issues.clone()),
         state,
         error: thread.last_error.clone().filter(|error| !error.is_empty()),
         section,

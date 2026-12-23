@@ -7,6 +7,7 @@ mod capabilities;
 mod environment;
 mod feedback;
 mod forge;
+mod guides;
 mod handoff;
 mod html;
 mod issues;
@@ -21,6 +22,7 @@ mod secret;
 mod tasks;
 mod themes;
 mod threads;
+mod widgets;
 mod workflows;
 mod worktrees;
 
@@ -29,9 +31,10 @@ use std::sync::Arc;
 use serde_json::{Map, Value, json};
 use talia_app::{Feature, Registry};
 use talia_kernel::{
-    DelegatedTasks, Dispatcher, EventSink, LinkedEnvironments, Reads, Sessions, SettingsReader,
-    ThreadWorktrees, WorkflowRuns, WorktreeRestore,
+    DelegatedTasks, Dispatcher, EventSink, LinkedEnvironments, PageRenderer, Reads, Sessions,
+    SettingsReader, ThreadWorktrees, WorkflowRuns, WorktreeRestore,
 };
+use talia_provider::McpSessions;
 use talia_shell::ProjectShells;
 use tokio::sync::OnceCell;
 use tokio::sync::Semaphore;
@@ -39,8 +42,10 @@ use tokio::sync::Semaphore;
 use self::access::Services;
 use self::routed::{Check, add_routed};
 use self::tasks::{Task, TaskTool};
+pub use self::widgets::WidgetToolsFeature;
 use self::worktrees::{Worktree, WorktreeTool};
 use crate::catalogue::DEFINITIONS;
+use crate::preview_themes::PreviewThemes;
 use crate::secrets::Secrets;
 use crate::tool::{Tool, ToolCall, ToolError, ToolOutput, add_open_tool, add_tool};
 
@@ -57,6 +62,9 @@ fn services(app: &mut Registry) -> Arc<Services> {
         settings: app.wants::<dyn SettingsReader>(),
         projects: app.wants::<dyn ProjectShells>(),
         linked: app.wants::<dyn LinkedEnvironments>(),
+        renderer: app.wants::<dyn PageRenderer>(),
+        themes: app.wants::<PreviewThemes>(),
+        sessions: app.wants::<McpSessions>(),
         environment_id: OnceCell::new(),
         history: Semaphore::new(access::HISTORY_READS),
     })
@@ -104,6 +112,7 @@ impl Feature for AgentToolsFeature {
         schedules::register(app, &services);
         pull_requests::register(app, &services);
         forge::register(app, &services);
+        guides::register(app, &services);
         issues::register(app, &services);
         pending::register(app, &services);
         projects::register(app, &services);

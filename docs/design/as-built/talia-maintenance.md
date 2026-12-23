@@ -1,7 +1,10 @@
 # talia-maintenance
 
-Which newer release of a provider's CLI is out, and the settings' one-click
-update (`server.updateProvider`), for Claude, Codex and OpenCode.
+Which newer release of a provider's CLI is out, the settings' one-click update
+(`server.updateProvider`) and the updates that run by themselves
+(`autoUpdateProviders`, off by default), for Claude, Codex, OpenCode, fx, Pi and
+Antigravity. Kiro (it updates itself) and agents of the ACP registry offer
+neither, as upstream.
 
 ## What exists
 
@@ -9,15 +12,45 @@ update (`server.updateProvider`), for Claude, Codex and OpenCode.
   program's own installer, npm, pnpm, Bun, Yarn or Homebrew, with upstream's
   command for each. `tests/upstream/make-installs.mjs` records upstream's
   answers for made-up installations.
+- Antigravity: an `agy` on PATH from Google's installer runs `agy update`, any
+  other one is for its owner. A `binaryPath` in the settings gets no note, as
+  upstream.
+- The server's own downloads (Antigravity, and the Codex of an account whose
+  login the server keeps) are replaced by `talia-install` (`AgentDownloads`,
+  asked by driver): the release lands beside the old one, so nothing waits and
+  no session is held. Codex's releases are compared as versions, and with update
+  checks off nothing is said of them; Antigravity takes any other release as
+  newer. The person's own `codex`, run for such an account, is offered nothing.
+- Pi: as the others, and `pi update --self` where no package holds it. Pi's
+  binary release refuses that, unless Pi was told its own update command.
 - `latest.rs`: the newest release, asked of whoever installed it (`npm`,
-  `pnpm`, `bun`, `brew`, Claude's release channel), kept for an hour.
+  `pnpm`, `bun`, `brew`, Claude's, fx's or Antigravity's release channel),
+  kept for an hour. So is how it was installed, which an update finds out
+  afresh.
 - `run.rs`: one update at a time for an installation, not while one of its
   agents works, with upstream's messages in the snapshot's `updateState`. The
-  installer goes on when the client leaves. From the check for running work to
+  installer goes on when the client leaves, and is killed when the server stops,
+  as upstream. A release that the model manifest rates broken or unsupported is
+  not installed. Homebrew is asked again after the wait, and talia does not
+  refresh it until `brew upgrade` has run. From the check for running work to
   the end no session of the installation's instances opens, and their idle
   agents are ended first (`talia-sessions/src/holds.rs`).
 - `machine_lock.rs`: upstream's lock under `$TMPDIR/t3code-provider-updates`,
-  so that talia and T3 Code never replace one installation at once.
+  so that talia and T3 Code never replace one installation at once, and its work
+  lease, which says that a server's agents work. talia holds one while a run or
+  an awaited background task is open and a minute after, whatever its settings,
+  and while it cannot read whether there is one. A folder that another server
+  took for nobody's is neither renewed nor removed. Upstream's reader is run on
+  talia's lease by an ignored test (`upstream_reads_the_lease_that_talia_holds`).
+- Without the lock against other servers, which is when its folder cannot be
+  made, an update that nobody asked for is dropped. Upstream's goes on.
+- `auto.rs` (`ProviderAutoUpdate.ts`): five minutes after the start and then
+  every half hour. A release is installed once it has been the newest for a day,
+  only while nothing works here or in another server's lease, and asked again
+  right before the installer runs; if it may not, the instances show what they
+  showed before. A failed one is retried once, a day later. What was seen is in
+  memory: a restart starts the day again. `tests/upstream/make-auto.mjs` records
+  what upstream's sweep asks for.
 - An OpenCode 2 release is neither offered nor installed: talia cannot run it,
   and it converts the shared database for good.
 - `talia-providers` asks for the advisory after each check, without holding the
@@ -27,15 +60,23 @@ update (`server.updateProvider`), for Claude, Codex and OpenCode.
 
 ## What is missing
 
-- Only an installation talia knows how to update is asked for a newer release.
-  Upstream also says of the others that a newer one is out.
-- mise, Vite+, Volta, MacPorts and Windows installations are not recognised.
+- The mark that upstream's servers leave while they install (`installing-…` in
+  the lock folder) is neither written nor waited for: a session can start while
+  another server on the machine installs that program. Within one server
+  sessions, titles and commit messages wait.
+- Only an installation talia knows how to update is asked for a newer release,
+  except fx's, Antigravity's and Pi's: upstream also says of the other
+  providers' that a newer one is out.
+- mise, Vite+, Volta, MacPorts and Windows installations are not recognised
+  (MacPorts is for fx and Pi, mise for fx).
 - Installing a chosen version (`targetVersion`): talia has no list of
   compatible versions. `canInstallVersion` is false.
-- Automatic updates (`autoUpdateProviders`).
-- Another server's agents on the same CLI are not seen; only its updates are,
-  through the lock.
-- `brew update` is not run before asking Homebrew for its newest release.
+- An update asked from the settings does not look at other servers' leases, as
+  upstream's does not.
+- With Homebrew the refresh (`brew update --auto-update`) runs as the release is
+  asked for, at most once a minute, not only on upstream's provider refresh.
+  `brew upgrade` is run with `HOMEBREW_NO_AUTO_UPDATE=1`, which upstream does not
+  set: without it another release than the checked one could be installed.
 
 ## What surprised us
 

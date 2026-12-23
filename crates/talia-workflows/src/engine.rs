@@ -7,14 +7,14 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
 use futures_util::future::BoxFuture;
 use serde_json::{Map, Value, json};
 use sha2::{Digest as _, Sha256};
-use talia_kernel::Env;
-use talia_prims::DateTimeUtc;
+use talia_kernel::{Env, SettingsReader};
+use talia_prims::{DateTimeUtc, Zone};
 use talia_store::Store;
 use tokio::sync::{broadcast, watch};
 
@@ -94,6 +94,12 @@ pub(crate) struct Engine {
     pub(crate) rates: Rates,
     /// Set by [`Engine::stop`]: nothing is driven after it.
     closed: AtomicBool,
+    /// Itself, for what has to go on apart from the call that began it.
+    pub(crate) me: Weak<Engine>,
+    /// How many skipped runs are kept is asked of them.
+    pub(crate) settings: Option<Arc<dyn SettingsReader>>,
+    /// The server's clock on the wall, which `daily` goes by.
+    pub(crate) zone: Zone,
 }
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -134,8 +140,13 @@ impl Engine {
         host: Arc<Host>,
         definitions: Arc<Definitions>,
         changes: broadcast::Sender<String>,
+        settings: Option<Arc<dyn SettingsReader>>,
+        zone: Zone,
     ) -> Arc<Self> {
-        let engine = Arc::new(Self {
+        let engine = Arc::new_cyclic(|me| Self {
+            me: me.clone(),
+            settings,
+            zone,
             store,
             env,
             host: host.clone(),
@@ -165,7 +176,11 @@ impl Engine {
         work: impl FnOnce(&mut Writer<'_, '_>) -> talia_store::Result<T> + Send + 'static,
     ) -> talia_store::Result<T> {
         let at = self.now().format_iso();
-        runs::write(&self.store, &self.changes, run_id, at, work).await
+        let (result, freed) = runs::write(&self.store, &self.changes, run_id, at, work).await?;
+        if freed {
+            self.places_freed().await?;
+        }
+        Ok(result)
     }
 
     pub(crate) async fn row(&self, run_id: &str) -> talia_store::Result<Option<store::RunRow>> {
@@ -437,6 +452,10 @@ impl Engine {
         if row.ended_at.is_some() || row.status == "paused" || *interrupted.borrow() {
             return Ok(());
         }
+        // A resumed run goes on once it has its places again.
+        if self.places_returning(run_id).await? {
+            return Ok(());
+        }
         // A run of a version that no file defines any more waits for it.
         let Some(definition) = self.registered().get(&row.engine_tag).cloned() else {
             return Ok(());
@@ -600,6 +619,10 @@ impl Engine {
                 return Ok(());
             }
         }
+        // The places its pause gave up come back first, in its old turn.
+        if self.places_first(&row.run_id).await? {
+            return Ok(());
+        }
         self.write(&row.run_id, |run| run.unheld()).await?;
         self.dispatch(&row.run_id);
         Ok(())
@@ -727,6 +750,8 @@ impl Engine {
     /// over and cleanups that failed.
     pub(crate) async fn sweep(self: &Arc<Self>) -> Result<(), RunError> {
         self.expire().await?;
+        self.places_swept().await?;
+        self.fire_schedules().await?;
         let registered = self.registered();
         let at = self.now();
         let on_end: Vec<String> = registered
@@ -779,6 +804,7 @@ impl Engine {
                 }
             }
         }
+        self.prune().await?;
         Ok(())
     }
 
@@ -786,6 +812,7 @@ impl Engine {
     /// one, and what waited for a definition goes on.
     pub(crate) async fn reloaded(self: &Arc<Self>) -> Result<(), RunError> {
         hooks::keep(self).await?;
+        self.keep_triggers().await?;
         let registered = self.registered();
         let stale: Vec<String> = locked(&self.drivers)
             .iter()
@@ -838,6 +865,11 @@ impl Engine {
             "wait.reopen" => return self.reopen(run_id, fields).await,
             "wait.close" => return self.close_wait(run_id, fields).await,
             "sleep" => return self.sleep(run_id, fields).await,
+            "place.left" => {
+                let name = text(&fields.remove("name").unwrap_or(Value::Null));
+                self.place_left(run_id, &name).await.map_err(failed)?;
+                return Ok(Value::Null);
+            }
             _ => {}
         }
         let mut take = |name: &str| fields.remove(name).unwrap_or(Value::Null);
