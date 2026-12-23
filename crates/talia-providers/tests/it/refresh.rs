@@ -620,6 +620,18 @@ async fn a_folder_something_wrote_into_is_read_again() {
     assert_eq!(skills(&list), ["linked", "own"]);
     let rescanned = claude(&list)["workspaceRescannedAt"].clone();
     assert!(rescanned.is_string(), "{rescanned}");
+    // One instance can say it for itself, as when a session of it has started
+    // (`workspaceRescans`). The machine is not asked again for that.
+    link(&tree, "hooked");
+    let checked = claude(&list)["checkedAt"].clone();
+    let path = tree.to_string_lossy();
+    providers.rescan_instance_workspace("codex", &path).await;
+    assert_eq!(skills(&providers.current()), ["linked", "own"]);
+    providers
+        .rescan_instance_workspace("claudeAgent", &path)
+        .await;
+    assert_eq!(skills(&providers.current()), ["hooked", "linked", "own"]);
+    assert_eq!(claude(&providers.current())["checkedAt"], checked);
     // It stays through a check of the machine.
     providers.refresh(None).await;
     assert_eq!(

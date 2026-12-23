@@ -1113,11 +1113,25 @@ impl Providers {
     /// when, so that a client that kept the old answer asks again.
     pub async fn rescan_workspace(&self, cwd: &str) {
         for slot in self.slots() {
-            let read = lock(&slot.folders).offers(cwd).is_some();
-            let reading = lock(&slot.scans).contains_key(cwd);
-            if slot.instance.enabled() && (read || reading) {
-                self.scan(&slot, cwd, Why::Rescan).await;
-            }
+            self.reread(&slot, cwd).await;
+        }
+    }
+
+    /// [`Self::rescan_workspace`] for the one instance that says its folder
+    /// changed (`workspaceRescans`).
+    pub async fn rescan_instance_workspace(&self, instance: &str, cwd: &str) {
+        let mut slots = self.slots().into_iter();
+        if let Some(slot) = slots.find(|slot| slot.instance.id == instance) {
+            self.reread(&slot, cwd).await;
+        }
+    }
+
+    /// Only a folder that was asked about: a rescan adds none.
+    async fn reread(&self, slot: &Arc<Slot>, cwd: &str) {
+        let read = lock(&slot.folders).offers(cwd).is_some();
+        let reading = lock(&slot.scans).contains_key(cwd);
+        if slot.instance.enabled() && (read || reading) {
+            self.scan(slot, cwd, Why::Rescan).await;
         }
     }
 
