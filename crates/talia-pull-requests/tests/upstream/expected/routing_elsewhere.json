@@ -1,0 +1,55 @@
+[
+ {
+  "name": "github.com with no checkout",
+  "method": "routing",
+  "input": {
+   "projectId": "ent",
+   "repository": "Other/Repo",
+   "number": 7,
+   "host": "github.com"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "GET",
+     "path": "/user",
+     "body": null
+    },
+    "reply": {
+     "status": 200,
+     "body": {
+      "id": 42,
+      "login": "octo"
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "host": "github.com",
+    "provider": "github",
+    "accountId": "42",
+    "viewer": "octo",
+    "projectTitle": "ent",
+    "workspaceRoot": "/work/ent"
+   }
+  }
+ },
+ {
+  "name": "github.com with no checkout, a project nobody has",
+  "method": "routing",
+  "input": {
+   "projectId": "gone",
+   "repository": "Other/Repo",
+   "number": 7,
+   "host": "github.com"
+  },
+  "exchanges": [],
+  "answer": {
+   "error": {
+    "_tag": "PullRequestUnavailableError",
+    "reason": "provider-unsupported"
+   }
+  }
+ }
+]

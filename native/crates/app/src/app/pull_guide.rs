@@ -40,12 +40,16 @@ pub struct Page {
     pub answer: Option<Answer>,
     /// The last read failed.
     pub error: Option<String>,
+    /// The last read got no connection to the server: [`Main::lost_on`].
+    lost: Option<u64>,
     /// The read under way.
     reading: Option<u64>,
     /// The press under way.
     starting: Option<u64>,
     /// "Technical details" of a failed run are unfolded.
     pub why_open: bool,
+    /// The list of stops is open, where the tab is too narrow to keep it beside.
+    pub rail_open: bool,
 }
 
 impl Page {
@@ -133,6 +137,15 @@ impl Main {
         self.read_guide(shown.key, shown.payload);
     }
 
+    /// Reads it once more where it was lost with the connection and is in front.
+    pub(super) fn guide_reconnected(&mut self) {
+        let shown = self.shown_pull();
+        let page = shown.and_then(|shown| self.pull_guide.pages.get(&shown.key));
+        if page.is_some_and(|page| self.reached_since(page.lost)) {
+            self.load_pull_guide();
+        }
+    }
+
     /// The diff comes in pages: the next ones are read until the files of the stop are there.
     pub(crate) fn want_guide_files(&mut self) {
         if self.pull_tab() != Tab::Guide {
@@ -163,9 +176,11 @@ impl Main {
             return;
         }
         page.reading = Some(number);
+        page.lost = None;
         self.call(
             Call::read(pull_guide::READ, payload),
             move |main, answer| {
+                let lost = answer.as_ref().err().and_then(|one| main.lost_on(one));
                 let Some(page) = main.pull_guide.pages.get_mut(&key) else {
                     return;
                 };
@@ -173,6 +188,7 @@ impl Main {
                     return;
                 }
                 page.reading = None;
+                page.lost = lost;
                 let read = answer
                     .map_err(|refusal| refusal_words(&refusal))
                     .and_then(|value| {
@@ -346,6 +362,13 @@ impl Main {
         }
     }
 
+    /// "Stop 1 of 3" in a narrow tab: the list of stops, of the page it was drawn for.
+    pub fn toggle_pull_guide_rail(&mut self, page: &str) {
+        if let Some(held) = self.pull_guide.pages.get_mut(page) {
+            held.rail_open = !held.rail_open;
+        }
+    }
+
     /// Goes to this stop; the one left behind on the way forward has been read.
     pub fn choose_pull_stop(&mut self, to: usize) {
         let Some(at) = self.guide_at() else {
@@ -356,6 +379,10 @@ impl Main {
             progress.seen.insert(progress.position);
         }
         progress.position = to;
+        let page = self.pull_key();
+        if let Some(held) = page.and_then(|page| self.pull_guide.pages.get_mut(&page)) {
+            held.rail_open = false;
+        }
         self.want_guide_files();
     }
 
