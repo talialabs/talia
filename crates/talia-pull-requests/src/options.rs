@@ -16,7 +16,7 @@ use talia_prims::collate::locale_compare_base;
 use crate::detail::{nodes, trimmed};
 use crate::gitcafe::GitCafe;
 use crate::gitcafe_options;
-use crate::github::{Context, GitHubError, GraphQlRequest};
+use crate::github::{GitHubError, GraphQlRequest};
 use crate::list::{Listing, Repository, partition};
 
 const LIMIT: usize = 100;
@@ -250,7 +250,7 @@ impl Listing {
                 max_bytes: None,
                 timeout: None,
             };
-            let context = Context::new(&repository.host, operation).interactive(true);
+            let context = repository.context(operation).interactive(true);
             self.github.graphql(&context, request).await?.strict()
         };
         let named = json!({ "owner": owner, "name": name, "query": query });

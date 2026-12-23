@@ -793,6 +793,13 @@ impl Main {
             return;
         };
         self.follow_terminals();
+        // One that is only drawn waits for the connection, which comes back here: asked without
+        // one it would stay refused. A command that waits for its shell is told at once.
+        if !matches!(self.view.connection, Connection::Connected { .. })
+            && !self.terminal.to_run.contains_key(&id)
+        {
+            return;
+        }
         // `confirm_splits` comes back to it when the list has come.
         if self.terminal.unconfirmed.contains(&id) {
             return;
@@ -804,6 +811,14 @@ impl Main {
         self.call(
             Call::change("terminal.open", payload),
             move |main, answer| {
+                // Nothing reached the server: there is no shell, and nothing was typed. Kept as
+                // not started, it is opened again with the connection.
+                if answer.as_ref().is_err_and(Refusal::never_sent)
+                    && !main.terminal.to_run.contains_key(&id)
+                {
+                    main.terminal.terms.remove(&id);
+                    return;
+                }
                 let Some(term) = main.term_mut(&id) else {
                     // Its tab was closed meanwhile.
                     if answer.is_ok() {

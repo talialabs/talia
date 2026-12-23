@@ -47,8 +47,7 @@ fn unreadable(operation: &str, read: &str) -> Value {
 impl Listing {
     async fn get(
         &self,
-        repository: &Repository,
-        operation: &str,
+        context: Context<'_>,
         path: String,
         max_bytes: Option<usize>,
     ) -> Result<RestResponse, GitHubError> {
@@ -56,7 +55,6 @@ impl Listing {
         if let Some(max_bytes) = max_bytes {
             request.max_bytes = Some(max_bytes);
         }
-        let context = Context::new(&repository.host, operation).interactive(true);
         self.github.rest(&context, request).await
     }
 
@@ -126,7 +124,7 @@ impl Listing {
         let stacks = format!("repos/{}/stacks", repository.name);
         let path = format!("{stacks}?pull_request={number}");
         // The list is polled for a linked pull request, so ask conditionally.
-        let context = Context::new(&repository.host, READ).interactive(true);
+        let context = repository.context(READ).interactive(true);
         let first = match self.github.revalidated(&context, &path).await {
             Ok(body) => body,
             Err(GitHubError::NotFound { .. }) => return Ok(Value::Null),
@@ -141,7 +139,7 @@ impl Listing {
         };
         // The list leaves out titles and drafts.
         let path = format!("{stacks}/{of}");
-        let detailed = match self.get(repository, READ, path, None).await {
+        let detailed = match self.get(context, path, None).await {
             Ok(response) => response,
             Err(GitHubError::NotFound { .. }) => return Ok(Value::Null),
             Err(error) => return Err(failure("stack", error)),
@@ -187,8 +185,11 @@ impl Listing {
             path.push_str("&commit_oid=");
             path.push_str(&crate::remote::encode_component(head));
         }
+        // The one read of a repository that upstream leaves to the host's own
+        // login: `getChangeRequestArtifacts` has no `inRepository`.
+        let context = Context::new(&repository.host, READ).interactive(true);
         let response = self
-            .get(&repository, READ, path, Some(PAGE_BYTES))
+            .get(context, path, Some(PAGE_BYTES))
             .await
             .map_err(artifacts_failure)?;
         let next = response

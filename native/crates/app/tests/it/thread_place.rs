@@ -1,0 +1,217 @@
+//! Where the conversation stands while pages of older turns arrive: what is read stays where it
+//! is, and reaching the top asks for one page, not for all of them.
+
+use std::sync::Arc;
+
+use rune::{Key, KeyEvent, Runtime};
+use serde_json::json;
+use talia_native::app::App;
+use talia_native_client::Action;
+use talia_native_client::thread::{Item, ThreadView};
+
+use crate::window::actions;
+use crate::{FRAME, scene, settle};
+
+/// The conversation's middle in the window of the scenes.
+const OVER: (f32, f32) = (600.0, 400.0);
+
+/// Changes the thread as the client's next view does.
+fn view(runtime: &mut Runtime<App>, change: impl FnOnce(&mut ThreadView)) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        let mut thread = view.thread.as_deref().expect("a thread").clone();
+        change(&mut thread);
+        view.thread = Some(Arc::new(thread));
+        main.show_at_once(view);
+    });
+    drawn(runtime);
+}
+
+/// Lets what a layout asks for happen.
+fn drawn(runtime: &mut Runtime<App>) {
+    for _ in 0..120 {
+        runtime.frame(FRAME);
+    }
+    settle(runtime);
+}
+
+/// A page of older turns arrives: twenty messages before those that were there.
+fn older_page(runtime: &mut Runtime<App>, page: &str) {
+    view(runtime, |thread| {
+        let mut items: Vec<Arc<Item>> = (0..20)
+            .map(|n| {
+                let mut new = (*thread.items[0]).clone();
+                new.id = format!("{page}-{n}");
+                new.message = Some(new.id.clone());
+                Arc::new(new)
+            })
+            .collect();
+        items.extend(thread.items.iter().cloned());
+        thread.items = items.into();
+    });
+}
+
+/// How far down the window an element starts.
+fn top(runtime: &Runtime<App>, key: &str) -> f32 {
+    let found = (runtime.elements().into_iter()).find(|one| one.key.as_deref() == Some(key));
+    found.unwrap_or_else(|| panic!("no {key}")).rect[1]
+}
+
+/// How often the page before was asked for.
+fn asked(runtime: &Runtime<App>) -> usize {
+    let asked = actions(runtime).iter();
+    asked
+        .filter(|action| matches!(action, Action::LoadOlder))
+        .count()
+}
+
+fn to_the_top(runtime: &mut Runtime<App>) {
+    runtime.wheel(OVER.0, OVER.1, 100_000.0);
+    drawn(runtime);
+}
+
+/// With the reader at the top, a page arrives: the first message that was in sight stays where
+/// it is, and nothing more is asked for until the reader goes up again.
+fn stays_when_a_page_comes(runtime: &mut Runtime<App>) {
+    assert!(
+        asked(runtime) > 0,
+        "reaching the top asks for the page before"
+    );
+    let before = top(runtime, "ask-0");
+    let so_far = asked(runtime);
+    older_page(runtime, "older");
+    let after = top(runtime, "ask-0");
+    assert!((after - before).abs() < 1.0, "{before} became {after}");
+    assert_eq!(
+        asked(runtime),
+        so_far,
+        "one page for one arrival at the top"
+    );
+}
+
+#[test]
+fn a_thread_keeps_its_place_when_the_wheel_reached_the_top() {
+    let mut runtime = scene("turns-older");
+    to_the_top(&mut runtime);
+    stays_when_a_page_comes(&mut runtime);
+    // Going up again asks for the next page, and that one leaves the place too.
+    let so_far = asked(&runtime);
+    to_the_top(&mut runtime);
+    assert!(asked(&runtime) > so_far);
+    let before = top(&runtime, "older-0");
+    older_page(&mut runtime, "oldest");
+    let after = top(&runtime, "older-0");
+    assert!((after - before).abs() < 1.0, "{before} became {after}");
+}
+
+#[test]
+fn a_thread_keeps_its_place_at_a_larger_text_size() {
+    let mut runtime = scene("turns-older");
+    runtime.state.set_look("fontSizeInterface", json!(20));
+    drawn(&mut runtime);
+    to_the_top(&mut runtime);
+    stays_when_a_page_comes(&mut runtime);
+}
+
+#[test]
+fn a_thread_keeps_its_place_when_home_reached_the_top() {
+    let mut runtime = scene("turns-older");
+    runtime.update(|_, tx| tx.blur());
+    runtime.pointer_move(OVER.0, OVER.1);
+    runtime.key(KeyEvent::from(Key::Home));
+    drawn(&mut runtime);
+    stays_when_a_page_comes(&mut runtime);
+}
+
+#[test]
+fn a_thread_keeps_its_place_when_page_up_reached_the_top() {
+    let mut runtime = scene("turns-older");
+    runtime.update(|_, tx| tx.blur());
+    runtime.pointer_move(OVER.0, OVER.1);
+    for _ in 0..40 {
+        if asked(&runtime) > 0 {
+            break;
+        }
+        runtime.key(KeyEvent::from(Key::PageUp));
+        drawn(&mut runtime);
+    }
+    // The rest of the way to the top.
+    runtime.key(KeyEvent::from(Key::PageUp));
+    drawn(&mut runtime);
+    stays_when_a_page_comes(&mut runtime);
+}
+
+#[test]
+fn a_thread_stays_at_its_end_while_a_page_comes_and_the_answer_grows() {
+    let mut runtime = scene("turns-older");
+    drawn(&mut runtime);
+    assert!(
+        runtime.find("to-end").is_none(),
+        "a thread opens at its end"
+    );
+    let low = top(&runtime, "answer-39");
+    older_page(&mut runtime, "older");
+    assert!(runtime.find("to-end").is_none());
+    assert!((top(&runtime, "answer-39") - low).abs() < 1.0);
+    view(&mut runtime, |thread| {
+        let mut items = thread.items.to_vec();
+        let mut more = (**items.last().expect("an answer")).clone();
+        more.id = "answer-more".into();
+        more.message = Some(more.id.clone());
+        items.push(Arc::new(more));
+        thread.items = items.into();
+    });
+    assert!(runtime.find("to-end").is_none(), "the view follows");
+    assert!(runtime.find("answer-more").is_some());
+}
+
+#[test]
+fn a_thread_shorter_than_the_window_stays_at_its_end_as_its_pages_come() {
+    let mut runtime = scene("turns-older");
+    view(&mut runtime, |thread| {
+        let items = thread.items[thread.items.len() - 2..].to_vec();
+        thread.items = items.into();
+    });
+    assert!(
+        asked(&runtime) > 0,
+        "a first page that fills no window is followed"
+    );
+    older_page(&mut runtime, "older");
+    assert!(runtime.find("to-end").is_none(), "still at the end");
+    assert!(runtime.find("answer-39").is_some());
+}
+
+#[test]
+fn a_thread_keeps_its_place_after_going_to_its_first_message() {
+    let mut runtime = scene("turns-older");
+    runtime.update(|app, tx| {
+        let main = app.main_mut().expect("the main screen");
+        main.go_to_turn(0);
+        talia_native::navigate_view::show(main, tx);
+    });
+    drawn(&mut runtime);
+    stays_when_a_page_comes(&mut runtime);
+}
+
+#[test]
+fn a_thread_loads_earlier_messages_by_a_press_and_by_return() {
+    let mut runtime = scene("turns-older");
+    to_the_top(&mut runtime);
+    let so_far = asked(&runtime);
+    let (x, y) = runtime.find("earlier").expect("the row");
+    runtime.pointer_move(x, y);
+    settle(&mut runtime);
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    settle(&mut runtime);
+    assert_eq!(asked(&runtime), so_far + 1);
+    runtime.update(|_, tx| tx.focus("earlier", true));
+    settle(&mut runtime);
+    let mut on = None;
+    runtime.update(|_, tx| on = tx.focused().map(str::to_owned));
+    assert_eq!(on.as_deref(), Some("earlier"), "the keyboard is on the row");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(asked(&runtime), so_far + 2);
+}

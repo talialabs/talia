@@ -86,6 +86,20 @@ pub(crate) fn is_own(row: &Row) -> bool {
         if matches!(item.kind, Kind::User { author: Author::You, .. }))
 }
 
+/// Whether the last of `down_to`, the rows of a list from its first, stands before the first
+/// message of a list that has earlier ones: the row that loads them, and the headings of a turn
+/// whose start they hold. The list holds none of these still as a page comes before it, or the
+/// reader would be left at the top and ask for every page in turn.
+pub(crate) fn heads<'a>(mut down_to: impl Iterator<Item = &'a Row>) -> bool {
+    let message = |row: &Row| {
+        matches!(
+            row,
+            Row::Item(_) | Row::Answer(_) | Row::Member(_) | Row::Card { .. }
+        )
+    };
+    matches!(down_to.next(), Some(Row::Older(_))) && down_to.all(|row| !message(row))
+}
+
 pub fn view(row: &Row, shown: &Shown) -> El {
     let look = shown.look;
     match row {
@@ -222,17 +236,24 @@ fn earlier(look: &Look, older: Older) -> El {
         Older::Loading => "Loading earlier messages…",
         Older::More | Older::None => "Load earlier messages",
     };
-    row().h(44.0).center().child(
-        text(words)
-            .key("earlier")
-            .font(SMALL)
-            .color(look.muted)
-            .on_press(|app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.load_older();
-                }
-            }),
-    )
+    let button = row()
+        .key("earlier")
+        .role("button")
+        .focusable(true)
+        .press_on_return()
+        .label(words)
+        .h(28.0)
+        .px(10.0)
+        .radius(8.0)
+        .items_center()
+        .hover_fill(look.hover)
+        .child(text(words).font(SMALL).color(look.muted))
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.load_older();
+            }
+        });
+    row().h(44.0).center().child(button)
 }
 
 fn fold(look: &Look, key: &str, label: &str, open: bool, diff: Option<(u64, u64)>) -> El {

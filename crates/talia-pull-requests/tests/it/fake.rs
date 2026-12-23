@@ -13,7 +13,9 @@ use axum::extract::{Request, State};
 use axum::response::Response;
 use serde_json::{Value, json};
 use talia_prims::ManualClock;
-use talia_pull_requests::github::{Endpoints, GhProcess, GitHub, GitHubConfig, NoSettings};
+use talia_pull_requests::github::{
+    Endpoints, GhProcess, GitHub, GitHubConfig, HostSettings, NoSettings,
+};
 use tokio::sync::oneshot;
 
 /// The clock's start in every test, as in the recorders.
@@ -32,6 +34,38 @@ case "$1 $2" in
   *) exit 1 ;;
 esac
 "#;
+
+/// `gh` with a token of each login, `token-<login>`, `octo` the active one.
+pub const GH_OF_MANY: &str = r#"#!/bin/sh
+case "$1 $2" in
+  "auth token")
+    case "$*" in
+      *"--user "*) for last; do :; done; echo "token-$last" ;;
+      *) echo token-octo ;;
+    esac ;;
+  "config get") echo octo ;;
+  *) exit 1 ;;
+esac
+"#;
+
+/// The logins Settings choose for repositories of github.com, and none for the
+/// host.
+#[derive(Clone, Default)]
+pub struct Chosen(Arc<Mutex<Value>>);
+
+impl Chosen {
+    pub fn choose(&self, repositories: Value) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = repositories;
+    }
+}
+
+impl HostSettings for Chosen {
+    fn github(&self) -> (Value, Value) {
+        let repositories = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let host = json!({ "repositories": *repositories });
+        (json!({ "hosts": { "github.com": host } }), Value::Null)
+    }
+}
 
 #[derive(Clone, Debug)]
 pub struct Answer {
@@ -76,6 +110,26 @@ impl Seen {
         let found = self.headers.iter().find(|(key, _)| key == name);
         found.map(|(_, value)| value.as_str())
     }
+
+    /// The login whose token [`GH_OF_MANY`] gave it.
+    pub fn login(&self) -> &str {
+        let sent = self.header("authorization").unwrap_or_default();
+        sent.strip_prefix("Bearer token-").unwrap_or(sent)
+    }
+
+    /// The name of its query, or its path.
+    pub fn operation(&self) -> &str {
+        operation(&self.path, &self.body)
+    }
+}
+
+/// The name of a request's query, or its path.
+pub fn operation<'a>(path: &'a str, body: &'a Value) -> &'a str {
+    let Some(query) = body["query"].as_str() else {
+        return path;
+    };
+    let name = query.split(['(', '{']).next().unwrap_or_default();
+    name.split_whitespace().last().unwrap_or_default()
 }
 
 type Handler = Box<dyn FnMut(&Seen) -> Option<Answer> + Send>;
@@ -268,6 +322,23 @@ impl Fake {
 
     fn github_at(&self, endpoints: impl Fn(&str) -> Endpoints + Send + Sync + 'static) -> GitHub {
         self.configured(self.env(), endpoints)
+    }
+
+    /// A client that asks for a repository as the login chosen for it.
+    pub fn github_as(&self, chosen: &Chosen) -> anyhow::Result<GitHub> {
+        let gh = self.dir.path().join("gh-of-many");
+        std::fs::write(&gh, GH_OF_MANY)?;
+        std::fs::set_permissions(&gh, std::fs::Permissions::from_mode(0o755))?;
+        Ok(GitHub::new(GitHubConfig {
+            gh: GhProcess {
+                program: gh.into(),
+                env: self.env(),
+                cwd: self.dir.path().to_owned(),
+            },
+            clock: Arc::new(self.clock.clone()),
+            settings: Arc::new(chosen.clone()),
+            endpoints: Arc::new(self.endpoints()),
+        }))
     }
 
     fn configured(
