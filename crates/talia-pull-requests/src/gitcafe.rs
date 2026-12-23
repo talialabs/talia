@@ -161,8 +161,12 @@ impl GitCafe {
         let text = self.api.request(Forge::GitCafe, host, method, path, body);
         // Every answer of the host is an object; another would be written into
         // or read as if it said nothing.
-        let answer: Value = serde_json::from_str(&text.await?).map_err(|_| unreadable())?;
-        answer.is_object().then_some(answer).ok_or_else(unreadable)
+        let answer: Option<Value> = serde_json::from_str(&text.await?).ok();
+        // A write that was answered so may have been made.
+        answer.filter(Value::is_object).ok_or_else(|| ApiError {
+            unclear: method != "GET",
+            ..unreadable()
+        })
     }
 
     pub(crate) async fn get(&self, host: &str, path: &str) -> Result<Value, ApiError> {

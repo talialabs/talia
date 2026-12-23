@@ -28,7 +28,7 @@ use crate::github::rows::{self, ListRow, Slice};
 use crate::github::{Context, GitHub, GitHubError, GraphQlRequest, HostSettings, RestRequest};
 use crate::gitlab::Glab;
 use crate::gitlab_page::Listed;
-use crate::hosted::Api;
+use crate::hosted::{Api, Forge};
 use crate::kept::Kept;
 use crate::origin::OriginHost;
 use crate::origin_page::{OriginListed, OriginPages};
@@ -37,6 +37,8 @@ use crate::routing::Identity;
 use crate::sign_in::SignIn;
 use crate::summary::{ReadFailure, Reason};
 use crate::sync::Notices;
+use crate::tanstack;
+use crate::tanstack_page::TanStackListed;
 use crate::watch::Fingerprint;
 use crate::{remote, repository};
 
@@ -165,6 +167,8 @@ pub struct Listing {
     /// What reads those on Azure DevOps.
     azure: Option<AzurePages>,
     gitcafe: Option<GitCafe>,
+    /// What reads those on TanStack Source.
+    hosted: Option<Arc<Api>>,
     /// What reads those on Cursor Origin.
     origin: Option<OriginPages>,
     /// Knows what the app's sign-in reaches.
@@ -562,6 +566,7 @@ impl Listing {
             bitbucket: None,
             azure: None,
             gitcafe: None,
+            hosted: None,
             origin: None,
             sign_in: None,
             identities: Mutex::default(),
@@ -662,6 +667,13 @@ impl Listing {
         self
     }
 
+    /// Also lists and shows the projects on TanStack Source, asked with `api`.
+    #[must_use]
+    pub fn with_hosted(mut self, api: Arc<Api>) -> Self {
+        self.hosted = Some(api);
+        self
+    }
+
     /// The reader of Azure DevOps and the project's repository there, when
     /// `input` names a pull request of an Azure DevOps project, by its name or
     /// by its path.
@@ -722,16 +734,31 @@ impl Listing {
         let api = self.bitbucket.as_ref()?;
         let repository = match self.of_kind("bitbucket", input).await {
             Some(repository) => repository,
-            None => self.on_public_bitbucket(input).await?,
+            None => self.on_public_host(input, "bitbucket.org").await?,
         };
         api.serves(&repository.host).then_some((api, repository))
     }
 
-    /// The repository that `input` names on bitbucket.org, read for the
-    /// selected project.
-    async fn on_public_bitbucket(&self, input: &Value) -> Option<Repository> {
+    /// The same for TanStack Source.
+    pub(crate) async fn on_tanstack(&self, input: &Value) -> Option<(&Api, Repository)> {
+        let api = self.hosted.as_deref()?;
+        let host = input["host"].as_str();
+        if host.is_some_and(|host| Forge::TanStackSource.host(host).is_none()) {
+            return None;
+        }
+        let repository = match self.of_kind(tanstack::KIND, input).await {
+            Some(repository) => repository,
+            None => self.on_public_host(input, tanstack::HOST).await?,
+        };
+        Forge::TanStackSource.host(&repository.host)?;
+        Some((api, repository))
+    }
+
+    /// The repository that `input` names on `public`, read for the selected
+    /// project.
+    async fn on_public_host(&self, input: &Value, public: &str) -> Option<Repository> {
         let host = input["host"].as_str()?.to_lowercase();
-        if host != "bitbucket.org" {
+        if host != public {
             return None;
         }
         let id = input["projectId"].as_str()?;
@@ -765,10 +792,13 @@ impl Listing {
         if let Some((_, own)) = own {
             return Some(own.clone());
         }
-        // Another repository of a GitLab, a Bitbucket or an Origin is read and
-        // acted on through any checkout on that host, the selected project's
-        // first.
-        if !matches!(wanted_kind, "gitlab" | "bitbucket" | "cursor-origin") {
+        // Another repository of a GitLab, a Bitbucket, an Origin or TanStack
+        // Source is read and acted on through any checkout on that host, the
+        // selected project's first.
+        if !matches!(
+            wanted_kind,
+            "gitlab" | "bitbucket" | "cursor-origin" | tanstack::KIND
+        ) {
             return None;
         }
         let host = host?;
@@ -951,6 +981,7 @@ impl Listing {
             || self.on_bitbucket(input).await.is_some()
             || self.on_azure(input).await.is_some()
             || self.on_gitcafe(input).await.is_some()
+            || self.on_tanstack(input).await.is_some()
             || self.on_origin(input).await.is_some()
         {
             return Ok(None);
@@ -1021,6 +1052,7 @@ impl Listing {
         let mut cafes = of("gitcafe");
         let cafe_served = |host: &str| self.gitcafe.is_some() && GitCafe::serves(host);
         cafes.retain(|repository| cafe_served(&repository.host));
+        let sources = of(tanstack::KIND);
         let origins = of("cursor-origin");
         let (supported, mut unimplemented) = partition(found);
         unimplemented.retain(|(host, kind, _)| match kind.as_str() {
@@ -1029,6 +1061,7 @@ impl Listing {
             "bitbucket" => !served(host),
             "azure-devops" => self.azure.is_none(),
             "gitcafe" => !cafe_served(host),
+            tanstack::KIND => self.hosted.is_none(),
             "cursor-origin" => self.origin.is_none(),
             _ => true,
         });
@@ -1070,6 +1103,14 @@ impl Listing {
             _ => GitCafeListed::default(),
         };
         let (cafe, cafe_failure) = (cafe.listed, cafe.failure);
+        let source = match &self.hosted {
+            Some(api) if !sources.is_empty() => {
+                self.tanstack_list(api, &sources, raw, input.limit, cursors.as_ref())
+                    .await
+            }
+            _ => TanStackListed::default(),
+        };
+        let (source, source_failure) = (source.listed, source.failure);
         let origin = match &self.origin {
             Some(pages) if !origins.is_empty() => {
                 self.origin_list(pages, &origins, raw, input.limit, cursors.as_ref())
@@ -1161,11 +1202,19 @@ impl Listing {
         known.extend(cafe.viewers);
         providers.extend(cafe.providers);
         errors.extend(cafe.errors);
+        known.extend(source.viewers);
+        providers.extend(source.providers);
+        errors.extend(source.errors);
         known.extend(origin.viewers);
         providers.extend(origin.providers);
         errors.extend(origin.errors);
-        let elsewhere =
-            lab.read || forge.read || bucket.read || azure.read || cafe.read || origin.read;
+        let elsewhere = lab.read
+            || forge.read
+            || bucket.read
+            || azure.read
+            || cafe.read
+            || source.read
+            || origin.read;
         if readable.is_empty() && !elsewhere {
             let answer = json!({
                 "viewers": known,
@@ -1184,6 +1233,7 @@ impl Listing {
                 .map(|failure| unavailable(&failure, "list"))
                 .or_else(|| azure_failure.map(|it| crate::azure_page::unavailable(it, "list")))
                 .or_else(|| cafe_failure.map(|it| crate::gitcafe_page::unavailable(&it, "list")))
+                .or_else(|| source_failure.map(|it| tanstack::unavailable(&it, "list")))
                 .or_else(|| origin_failure.map(|it| crate::origin::unavailable(&it, "list")));
             let asks = |wire: &Value| wire["_tag"] == "PullRequestUnavailableError";
             let mut error = match (unusable, of_bucket) {
@@ -1235,18 +1285,21 @@ impl Listing {
         next.extend(bucket.next);
         next.extend(azure.next);
         next.extend(cafe.next);
+        next.extend(source.next);
         next.extend(origin.next);
         let mut entries = lab.entries;
         entries.extend(forge.entries);
         entries.extend(bucket.entries);
         entries.extend(azure.entries);
         entries.extend(cafe.entries);
+        entries.extend(source.entries);
         entries.extend(origin.entries);
         let mut truncated = lab.truncated
             || forge.truncated
             || bucket.truncated
             || azure.truncated
             || cafe.truncated
+            || source.truncated
             || origin.truncated;
         for batch in batches {
             if let Some(cursor) = batch.next_cursor {

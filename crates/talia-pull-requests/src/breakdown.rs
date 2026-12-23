@@ -143,7 +143,7 @@ fn kind(path: &str) -> &'static str {
     }
 }
 
-fn summarized(files: &[Value]) -> Value {
+pub(crate) fn summarized(files: &[Value]) -> Value {
     let mut buckets = [[0_u64; 2]; KINDS.len()];
     for file in files {
         let kind = kind(file["path"].as_str().unwrap_or_default());
@@ -171,6 +171,18 @@ impl Listing {
             || self.on_origin(input).await.is_some()
         {
             return Ok(Value::Null);
+        }
+        if let Some((api, repository)) = self.on_tanstack(input).await {
+            let number = input["number"].as_u64().unwrap_or_default();
+            let key = ref_key("breakdown", &repository, number);
+            if let Some(held) = self.held(&key, TTL_MS, TTL_MS) {
+                return Ok(held);
+            }
+            let about = About::of(&repository, number);
+            let mark = self.mark(&about);
+            let breakdown = self.tanstack_breakdown(api, &repository, number).await?;
+            self.hold_read(key, about, mark, breakdown.clone());
+            return Ok(breakdown);
         }
         let repository = self.addressed(input).await?;
         let number = input["number"].as_u64().unwrap_or_default();

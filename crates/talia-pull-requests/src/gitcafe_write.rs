@@ -7,7 +7,7 @@ use crate::act::Refused;
 use crate::gitcafe::{GitCafe, pull_path};
 use crate::gitcafe_json as said;
 use crate::gitcafe_page::unavailable;
-use crate::hosted::{ApiError, HostReason};
+use crate::hosted::ApiError;
 use crate::list::{Listing, Repository};
 use crate::origin::UNCLEAR;
 
@@ -29,15 +29,6 @@ pub(crate) fn capabilities() -> Value {
         "reviewers": { "request": false, "listCandidates": false, "searchCandidates": false },
         "edit": { "changeRequest": false, "comment": false },
     })
-}
-
-/// Whether a write that failed so may have been made: the host broke down, or
-/// no answer it can be told by came.
-pub(crate) fn unclear(error: &ApiError) -> bool {
-    match error.status {
-        Some(status) => status >= 500,
-        None => error.reason == HostReason::Failed,
-    }
 }
 
 struct Written<'a> {
@@ -87,7 +78,7 @@ impl Written<'_> {
         let host = &self.repository.host;
         let sent = self.api.send(host, "POST", &path, Some(body)).await;
         sent.map(drop).map_err(|mut error| {
-            if unclear(&error) {
+            if error.unclear {
                 error.detail = format!("{} {UNCLEAR}", error.detail);
             }
             self.failed(&error)

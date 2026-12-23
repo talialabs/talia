@@ -463,6 +463,9 @@ impl Listing {
         if let Some((_, repository)) = self.on_gitcafe(input).await {
             return Ok(repository);
         }
+        if let Some((_, repository)) = self.on_tanstack(input).await {
+            return Ok(repository);
+        }
         if let Some((_, repository)) = self.on_origin(input).await {
             return Ok(repository);
         }
@@ -502,6 +505,11 @@ impl Listing {
         }
         if let Some((api, repository)) = self.on_gitcafe(input).await {
             let detail = self.gitcafe_detail(api, &repository, input).await?;
+            self.see(key, about, mark, &detail, || ());
+            return Ok(detail);
+        }
+        if let Some((api, repository)) = self.on_tanstack(input).await {
+            let detail = self.tanstack_detail(api, &repository, input).await?;
             self.see(key, about, mark, &detail, || ());
             return Ok(detail);
         }
@@ -588,6 +596,13 @@ impl Listing {
         if let Some((api, repository)) = self.on_bitbucket(input).await {
             self.release(&key);
             let detail = self.bitbucket_detail(api, &repository, input).await;
+            let detail = detail.map_err(|error| ReadFailure::of_wire(&error))?;
+            self.see(&key, about, mark, &detail, || ());
+            return Ok(detail);
+        }
+        if let Some((api, repository)) = self.on_tanstack(input).await {
+            self.release(&key);
+            let detail = self.tanstack_detail(api, &repository, input).await;
             let detail = detail.map_err(|error| ReadFailure::of_wire(&error))?;
             self.see(&key, about, mark, &detail, || ());
             return Ok(detail);

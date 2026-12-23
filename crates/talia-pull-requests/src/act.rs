@@ -215,6 +215,11 @@ impl Listing {
             self.gitcafe_act(method, api, &repository, input).await?;
             return Ok(repository.root);
         }
+        if let Some((api, repository)) = self.on_tanstack(input).await {
+            let root = repository.root.clone();
+            self.tanstack_act(method, api, &repository, input).await?;
+            return Ok(root);
+        }
         if let Some((api, repository)) = self.on_bitbucket(input).await {
             let root = repository.root.clone();
             waited_for(self.bitbucket_act(method, api, &repository, input)).await?;
@@ -293,6 +298,14 @@ impl Listing {
                 return Err(Refused::say(method, detail).0);
             }
             return waited_for(self.bitbucket_candidates(api, &repository, input)).await;
+        }
+        if self.on_tanstack(input).await.is_some() {
+            let detail = if method == "labelCandidates" {
+                "This host cannot change the labels on a change request."
+            } else {
+                "This host cannot say who may review a change request."
+            };
+            return Err(Refused::say(method, detail).0);
         }
         if let Some((pages, repository)) = self.on_azure(input).await {
             // Azure DevOps names nobody and no label to choose from: both are

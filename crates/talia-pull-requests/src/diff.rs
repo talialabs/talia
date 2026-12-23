@@ -91,6 +91,7 @@ impl Listing {
             && self.on_bitbucket(&input).await.is_none()
             && self.on_azure(&input).await.is_none()
             && self.on_gitcafe(&input).await.is_none()
+            && self.on_tanstack(&input).await.is_none()
         {
             let wanted = wanted.to_lowercase();
             input["commit"] = json!(self.listed_commit(&input, "diff", &wanted).await?);
@@ -109,6 +110,8 @@ impl Listing {
         } else if let Some((_, repository)) = self.on_azure(input).await {
             repository
         } else if let Some((_, repository)) = self.on_gitcafe(input).await {
+            repository
+        } else if let Some((_, repository)) = self.on_tanstack(input).await {
             repository
         } else if let Some((_, repository)) = self.on_origin(input).await {
             repository
@@ -157,6 +160,8 @@ impl Listing {
             self.azure_diff(pages, &repository, input).await?
         } else if let Some((api, repository)) = self.on_gitcafe(input).await {
             self.gitcafe_diff(api, &repository, input).await?
+        } else if let Some((api, repository)) = self.on_tanstack(input).await {
+            self.tanstack_diff(api, &repository, input).await?
         } else if let Some((pages, repository)) = self.on_origin(input).await {
             self.origin_diff(pages, &repository, input).await?
         } else {
@@ -193,6 +198,25 @@ impl Listing {
     /// an earlier diff past its time.
     pub(crate) async fn changes_file(&self, input: &Value) -> Result<bool, Value> {
         let wanted = json!([input["oldPath"], input["newPath"]]);
+        // TanStack Source lists the files whole, apart from the patch, which
+        // may leave some out. A diff already read is answered from its patch.
+        if let Some((api, repository)) = self.on_tanstack(input).await {
+            let number = input["number"].as_u64().unwrap_or_default();
+            let key = paths_key(input, &repository.login);
+            let slice = match self.held(&key, TTL_MS, TTL_MS) {
+                Some(slice) => slice,
+                None => {
+                    let about = About::of(&repository, number);
+                    let mark = self.mark(&about);
+                    let listed = self.tanstack_changed_paths(api, &repository, number);
+                    let slice = json!({ "files": listed.await?, "nextCursor": null });
+                    self.hold_read(key, about, mark, slice.clone());
+                    slice
+                }
+            };
+            let files = slice["files"].as_array();
+            return Ok(files.is_some_and(|files| files.contains(&wanted)));
+        }
         let mut page = Map::new();
         for field in ["projectId", "repository", "host", "number", "commit"] {
             if let Some(value) = input.get(field) {
