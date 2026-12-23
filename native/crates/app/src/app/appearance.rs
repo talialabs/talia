@@ -10,7 +10,7 @@ use super::{App, Main};
 mod themes;
 
 pub(crate) use themes::own_look;
-pub use themes::{Answer, Editor, GROUPS, Imports, SIMPLE};
+pub use themes::{Editor, GROUPS, SIMPLE, Shelf};
 
 /// A list of the page that can be open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,27 +25,18 @@ pub struct State {
     open: Option<Open>,
     /// "Advanced" of Typography is unfolded.
     advanced: bool,
-    pub imports: Imports,
+    themes: Shelf,
 }
 
 impl Main {
     #[must_use]
-    pub fn theme_imports(&self) -> &Imports {
-        &self.appearance.imports
-    }
-
-    pub fn theme_paste(&mut self) -> &mut rune::TextEdit {
-        &mut self.appearance.imports.paste
-    }
-
-    pub fn toggle_theme_paste(&mut self) {
-        self.appearance.imports.pasting = !self.appearance.imports.pasting;
-        self.appearance.imports.said.clear();
+    pub fn theme_shelf(&self) -> &Shelf {
+        &self.appearance.themes
     }
 
     /// Asks before a theme is removed; none takes the question back.
     pub fn ask_to_remove_theme(&mut self, id: Option<&str>) {
-        self.appearance.imports.removing = id.map(str::to_owned);
+        self.appearance.themes.removing = id.map(str::to_owned);
     }
 
     #[must_use]

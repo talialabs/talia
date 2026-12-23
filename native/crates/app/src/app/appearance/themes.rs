@@ -1,15 +1,14 @@
-//! Themes: choosing, importing, keeping and editing them. What is installed is kept with the other
+//! Themes: choosing, copying, keeping and editing them. What is installed is kept with the other
 //! settings of this device (`themePalette.ts` keeps it in the browser).
 
 use std::collections::BTreeMap;
-use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use rune::TextEdit;
 use serde_json::{Value, json};
 use talia_native_client::themes::{self, Colors, Mode, Theme, color};
 
-use crate::app::{App, Main, Notice, Screen};
+use crate::app::{App, Main, Notice};
 
 /// The two colours of a guided theme.
 pub const SIMPLE: [(&str, &str); 2] = [("canvas", "Background"), ("accent", "Accent")];
@@ -204,33 +203,13 @@ impl Editor {
     }
 }
 
-/// An imported theme whose id is taken, until the person says which stays.
+/// What the list of themes says and asks.
 #[derive(Default)]
-pub struct Imports {
-    pub waiting: Vec<Theme>,
-    /// What the last import said of what it did not take, or took.
+pub struct Shelf {
+    /// What became of the last copy.
     pub said: Vec<(String, bool)>,
-    pub paste: TextEdit,
-    pub pasting: bool,
     /// Whose removal is asked about.
     pub removing: Option<String>,
-}
-
-/// A theme file from disk, read only as far as one may be long.
-fn read(path: &Path) -> Result<Theme, String> {
-    let unread = || "Could not read that file.".to_owned();
-    let about = std::fs::metadata(path).map_err(|_| unread())?;
-    // A pipe or a device never ends.
-    if !about.is_file() {
-        return Err(unread());
-    }
-    let file = std::fs::File::open(path).map_err(|_| unread())?;
-    let mut bytes = Vec::new();
-    let most = u64::try_from(themes::LARGEST_FILE).unwrap_or(u64::MAX);
-    file.take(most + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|_| unread())?;
-    themes::parse_file(&bytes).map_err(|refused| refused.0)
 }
 
 impl Main {
@@ -273,20 +252,8 @@ impl Main {
         Ok(())
     }
 
-    fn say_import(&mut self, words: String, failed: bool) {
-        self.appearance.imports.said.push((words, failed));
-    }
-
-    /// Installs a theme that was read, or asks what to do where its id is taken.
-    fn take_theme(&mut self, theme: Theme) {
-        if self.is_taken(&theme.id) {
-            self.appearance.imports.waiting.push(theme);
-            return;
-        }
-        match self.put_theme(&theme) {
-            Ok(()) => self.say_import(format!("{} added", theme.label), false),
-            Err(words) => self.say_import(words, true),
-        }
+    fn say_of_themes(&mut self, words: String, failed: bool) {
+        self.appearance.themes.said.push((words, failed));
     }
 }
 
@@ -317,79 +284,11 @@ impl App {
         self.wear();
     }
 
-    /// The text of a theme file that was pasted.
-    pub fn import_pasted_theme(&mut self) {
-        let Some(main) = self.main_mut() else {
-            return;
-        };
-        main.appearance.imports.said.clear();
-        let text = main.appearance.imports.paste.text.clone();
-        match themes::parse_file(text.as_bytes()) {
-            Ok(theme) => {
-                main.appearance.imports.paste.replace_text(String::new());
-                main.appearance.imports.pasting = false;
-                main.take_theme(theme);
-            }
-            Err(refused) => main.say_import(refused.0, true),
-        }
-        self.wear();
-    }
-
-    /// Theme files the person chose.
-    pub fn import_theme_files(&mut self, paths: &[PathBuf]) {
-        let Some(main) = self.main_mut() else {
-            return;
-        };
-        main.appearance.imports.said.clear();
-        main.appearance.imports.waiting.clear();
-        // More than the library holds is not read.
-        for path in paths.iter().take(themes::MOST_THEMES) {
-            match read(path) {
-                Ok(theme) => main.take_theme(theme),
-                Err(words) => {
-                    let name = path.file_name().unwrap_or_default().to_string_lossy();
-                    main.say_import(format!("{name}: {words}"), true);
-                }
-            }
-        }
-        self.wear();
-    }
-
-    /// Of the first imported theme whose id is taken: it replaces the installed one, both stay, or
-    /// it is not taken.
-    pub fn answer_import(&mut self, answer: Answer) {
-        let Some(main) = self.main_mut() else {
-            return;
-        };
-        if main.appearance.imports.waiting.is_empty() {
-            return;
-        }
-        let mut theme = main.appearance.imports.waiting.remove(0);
-        if answer == Answer::Skip {
-            return;
-        }
-        if answer == Answer::Keep {
-            let installed = themes::installed(main.device());
-            let Some(name) = themes::copy_name(&theme.label, &installed) else {
-                let words = format!("Too many copies of \"{}\".", theme.label);
-                main.say_import(words, true);
-                return;
-            };
-            theme.id = themes::id_from_name(&name);
-            theme.label = name;
-        }
-        match main.put_theme(&theme) {
-            Ok(()) => main.say_import(format!("{} added", theme.label), false),
-            Err(words) => main.say_import(words, true),
-        }
-        self.wear();
-    }
-
     pub fn remove_theme(&mut self, id: &str) {
         let Some(main) = self.main_mut() else {
             return;
         };
-        main.appearance.imports.removing = None;
+        main.appearance.themes.removing = None;
         let gone = Value::from(id);
         let mut library = main.library();
         library.retain(|one| one.get("id") != Some(&gone));
@@ -417,10 +316,10 @@ impl App {
             label: name,
             ..source
         };
-        main.appearance.imports.said.clear();
+        main.appearance.themes.said.clear();
         match main.put_theme(&theme) {
-            Ok(()) => main.say_import(format!("{} added", theme.label), false),
-            Err(words) => main.say_import(words, true),
+            Ok(()) => main.say_of_themes(format!("{} added", theme.label), false),
+            Err(words) => main.say_of_themes(words, true),
         }
     }
 
@@ -501,14 +400,6 @@ impl App {
         }
     }
 
-    /// The field a theme's file is pasted into.
-    pub fn theme_paste_field(&mut self) -> &mut TextEdit {
-        match &mut self.screen {
-            Screen::Main(main) => main.theme_paste(),
-            Screen::Pairing(_) => &mut self.nowhere,
-        }
-    }
-
     /// The name's field of the editor.
     pub fn theme_name(&mut self) -> &mut TextEdit {
         match self.theme_editor.as_mut() {
@@ -568,14 +459,6 @@ impl App {
             editor.problem = Some(words);
         }
     }
-}
-
-/// What a person answers to an import whose id is taken.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Answer {
-    Replace,
-    Keep,
-    Skip,
 }
 
 /// The app's own look as a theme.

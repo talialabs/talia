@@ -1414,23 +1414,28 @@ on) are not of row 55.
 ### Themes
 
 The web app keeps the chosen theme in the browser, so the desktop app cannot read
-it: the built-in themes are chosen here by name, and one of the person's own
-comes over as the file the web app exports.
+it: the built-in themes are chosen here by name. A theme of the person's own
+cannot be brought over yet: **importing a theme file comes later**. The reader of
+the file (`themes::parse_file`) is there and tested, and the page's import was
+taken out in the commit "native: the theme import waits"; undoing that commit
+brings it back (it was never compiled).
 
 - `client/src/themes/` reads colours, theme files, the two-colour "vivid" theme
   and one changed colour as `themeColors.ts` and `themeFile.ts` do; the built-in
   themes are generated from the web app's source
   (`tests/upstream/themes.mjs`, which also writes the expected answers).
-- A file is bounded (256 KiB, 100 themes, names of 48), checked, and only its
+- A theme file is bounded (256 KiB, names of 48), checked, and only its
   name, appearance and colours are kept. `css` and `syntax` are dropped.
 - The choice is per appearance (`themeLight`, `themeDark`), so a theme of one
   appearance takes that one only. `look.rs` maps the theme's roles to the look
   as the web app's sheet maps them to its variables.
+- A theme can be copied, edited, exported to a file and removed; 100 are kept
+  at most.
 - The editor lies over the window and the app wears the draft at once. It is
   opened by "New theme", "Edit" and `themeEditor.toggle`; `theme.select` opens
   the palette's list of themes.
 
-Missing against the web app: `lab()`, `lch()` and `color()` in a file; a theme's
+Missing against the web app: importing and pasting a theme file; `lab()`, `lch()` and `color()` in a file; a theme's
 style sheet and code colours; the themes a server publishes (`t3 theme set`);
 editing a theme's name into another installed one does not merge them; black
 chrome; the search of Open VSX and VS Code theme import.

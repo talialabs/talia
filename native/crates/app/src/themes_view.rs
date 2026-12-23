@@ -1,11 +1,11 @@
-//! The themes of the page Appearance (`ThemeSettings.tsx`, `ThemeImportDialog.tsx`) and the theme
+//! The themes of the page Appearance (`ThemeSettings.tsx`) and the theme
 //! editor, which lies over the window so that what it changes is seen (`ThemeEditorPanel.tsx`).
 
 use rune::{El, FileDialogOptions, ScrollSpec, TextEdit, Tx, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, TextArea, TextInput};
+use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
 use talia_native_client::themes::{self, Mode, Theme};
 
-use crate::app::appearance::{Answer, Editor, GROUPS, SIMPLE, own_look};
+use crate::app::appearance::{Editor, GROUPS, SIMPLE, own_look};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, painted};
 use crate::settings_page::{CONTENT, card, heading, switch};
@@ -110,7 +110,7 @@ fn entry(look: &Look, main: &Main, id: &str, theme: &Theme, installed: bool, wid
                 .color(look.muted),
         )
         .on_press(move |app: &mut App| app.choose_theme(&chosen));
-    let removing = main.theme_imports().removing.as_deref() == Some(id);
+    let removing = main.theme_shelf().removing.as_deref() == Some(id);
     let actions = if removing {
         let gone = id.to_owned();
         vec![
@@ -191,10 +191,9 @@ fn entry(look: &Look, main: &Main, id: &str, theme: &Theme, installed: bool, wid
         )
 }
 
-/// What an import said, and what it asks.
-fn answers(look: &Look, main: &Main) -> Vec<El> {
-    let imports = main.theme_imports();
-    let mut rows: Vec<El> = (imports.said.iter().enumerate())
+/// What became of a copy.
+fn said(look: &Look, main: &Main) -> Vec<El> {
+    (main.theme_shelf().said.iter().enumerate())
         .map(|(at, (words, failed))| {
             row()
                 .key(format!("theme-said-{at}"))
@@ -209,109 +208,15 @@ fn answers(look: &Look, main: &Main) -> Vec<El> {
                         .wrap(),
                 )
         })
-        .collect();
-    if let Some(theme) = imports.waiting.first() {
-        let words = format!("A theme named \"{}\" is already installed.", theme.label);
-        let answer = |key: &str, words: &str, answer: Answer| {
-            act(look, key.to_owned(), words, move |app| {
-                app.answer_import(answer);
-            })
-        };
-        rows.push(
-            row()
-                .key("theme-taken")
-                .role("alert")
-                .label(words.clone())
-                .px(16.0)
-                .py(8.0)
-                .gap(8.0)
-                .items_center()
-                .child(
-                    text(words)
-                        .font(SMALL)
-                        .color(look.text)
-                        .wrap()
-                        .grow(1.0)
-                        .min_w(0.0),
-                )
-                .child(answer("theme-replace", "Replace it", Answer::Replace))
-                .child(answer("theme-keep-both", "Keep both", Answer::Keep))
-                .child(answer("theme-skip", "Skip", Answer::Skip)),
-        );
-    }
-    rows
+        .collect()
 }
 
-fn paste_field(app: &mut App) -> &mut TextEdit {
-    app.theme_paste_field()
-}
-
-/// The ways to get a theme of one's own.
-fn bring(look: &Look, main: &Main) -> Vec<El> {
-    let choose = button("Import theme file", ButtonVariant::Neutral)
-        .on_press(|_: &mut App, tx: &mut Tx| {
-            let options = FileDialogOptions {
-                filters: vec![("Theme files".to_owned(), vec!["json".to_owned()])],
-                ..FileDialogOptions::default()
-            };
-            tx.open_files(options, |app: &mut App, chosen, _: &mut Tx| {
-                if let Ok(Some(paths)) = chosen {
-                    app.import_theme_files(&paths);
-                }
-            });
-        })
-        .build(&look.kit)
-        .key("theme-import");
-    let pasting = main.theme_imports().pasting;
-    let paste = act(look, "theme-paste".to_owned(), "Paste a theme", |app| {
-        if let Some(main) = app.main_mut() {
-            main.toggle_theme_paste();
-        }
-    });
+/// The way to a theme of one's own.
+fn bring(look: &Look) -> El {
     let new = act(look, "theme-new".to_owned(), "New theme", |app| {
         app.edit_theme(None);
     });
-    let mut rows = vec![
-        row()
-            .key("theme-bring")
-            .px(16.0)
-            .py(12.0)
-            .gap(8.0)
-            .child(choose)
-            .child(paste.expanded(pasting))
-            .child(new),
-    ];
-    if pasting {
-        let empty = main.theme_imports().paste.text.trim().is_empty();
-        let field = TextArea::new(&main.theme_imports().paste)
-            .label("Theme JSON")
-            .placeholder(
-                "{ \"version\": 1, \"name\": \"…\", \"appearance\": \"dark\", \"colors\": {} }",
-            )
-            .width(None)
-            .rows(6)
-            .on_edit(paste_field)
-            .build(&look.kit)
-            .key("theme-pasted");
-        rows.push(
-            col()
-                .key("theme-pasting")
-                .px(16.0)
-                .py(12.0)
-                .gap(8.0)
-                .child(field)
-                .child(
-                    row().child(
-                        button("Add theme", ButtonVariant::Contrast)
-                            .disabled(empty)
-                            .on_press(|app: &mut App| app.import_pasted_theme())
-                            .build(&look.kit)
-                            .key("theme-add"),
-                    ),
-                ),
-        );
-    }
-    rows
+    row().key("theme-bring").px(16.0).py(12.0).child(new)
 }
 
 /// The themes of the page Appearance.
@@ -341,8 +246,8 @@ pub(crate) fn section(look: &Look, main: &Main) -> El {
     }
     let grid = col().key("themes").padding(16.0).gap(8.0).children(rows);
     let mut held = vec![grid];
-    held.extend(answers(look, main));
-    held.extend(bring(look, main));
+    held.extend(said(look, main));
+    held.push(bring(look));
     col()
         .key("appearance-themes")
         .gap(10.0)
