@@ -7,58 +7,102 @@ use rustix::fs::{CWD, RenameFlags, renameat_with};
 use rustix::io::Errno;
 use talia_store::StateDir;
 
+use crate::OWNER_FILES;
 use crate::error::{Error, Result, file};
 
-/// Moves `staging` to `state`, and what is there now to `backup`.
-pub(crate) fn put(staging: &Path, state: &Path, backup: Option<&Path>) -> Result<()> {
+/// Exchanges two folders in one step.
+type Swap = fn(&Path, &Path) -> Result<(), Errno>;
+
+/// Moves `staging` to `state`. What is there now goes to `backup`. With no
+/// `backup` it is a folder that was looked at and found without data: it is
+/// removed, but for anything that came into it since, which goes to `spare`.
+/// Says where the old folder is now.
+pub(crate) fn put(
+    staging: &Path,
+    state: &Path,
+    backup: Option<&Path>,
+    spare: &Path,
+) -> Result<Option<PathBuf>> {
+    put_by(staging, state, backup, spare, |a, b| {
+        renameat_with(CWD, a, CWD, b, RenameFlags::EXCHANGE)
+    })
+}
+
+fn put_by(
+    staging: &Path,
+    state: &Path,
+    backup: Option<&Path>,
+    spare: &Path,
+    swap: Swap,
+) -> Result<Option<PathBuf>> {
     let put = |error| file("put in place", state)(error);
     if !StateDir::new(staging).database().is_file() {
         return Err(Error::NoDatabase(staging.to_owned()));
     }
-    let Some(backup) = backup else {
-        return instead_of_unused(staging, state).map_err(put);
-    };
+    if backup.is_none() && state.symlink_metadata().is_err() {
+        fs::rename(staging, state).map_err(put)?;
+        return Ok(None);
+    }
     // The two change places in one step: whenever the import is killed, there
     // is data in the place, and what a later import removes is not the old. The
     // name between the steps is not the backup's, which would call the new copy
     // the old data.
-    let mut between = backup.as_os_str().to_owned();
+    let aside = backup.unwrap_or(spare);
+    let mut between = aside.as_os_str().to_owned();
     between.push(".swapping");
-    let between = Path::new(&between);
-    fs::rename(staging, between).map_err(put)?;
-    let Err(error) = renameat_with(CWD, between, CWD, state, RenameFlags::EXCHANGE) else {
-        return fs::rename(between, backup).map_err(file("move away", between));
+    let between = PathBuf::from(between);
+    fs::rename(staging, &between).map_err(put)?;
+    let old = match swap(&between, state) {
+        Ok(()) => between,
+        Err(error) => {
+            fs::rename(&between, staging).map_err(put)?;
+            if !matches!(error, Errno::INVAL | Errno::NOSYS | Errno::NOTSUP) {
+                return Err(put(error.into()));
+            }
+            // Not every file system can do that.
+            fs::rename(state, aside).map_err(file("move away", state))?;
+            fs::rename(staging, state).map_err(|error| {
+                let _ = fs::rename(aside, state);
+                put(error)
+            })?;
+            aside.to_owned()
+        }
     };
-    fs::rename(between, staging).map_err(put)?;
-    if !matches!(error, Errno::INVAL | Errno::NOSYS | Errno::NOTSUP) {
-        return Err(put(error.into()));
+    if backup.is_none() && clear(&old) {
+        return Ok(None);
     }
-    // Not every file system can do that.
-    fs::rename(state, backup).map_err(file("move away", state))?;
-    fs::rename(staging, state).map_err(|error| {
-        let _ = fs::rename(backup, state);
-        put(error)
-    })
+    if old != aside {
+        fs::rename(&old, aside).map_err(file("move away", &old))?;
+    }
+    Ok(Some(aside.to_owned()))
 }
 
-/// Moves `staging` to `state`, where there is nothing or a folder with no data:
-/// that of the owner lock the import holds.
-fn instead_of_unused(staging: &Path, state: &Path) -> std::io::Result<()> {
-    if state.symlink_metadata().is_err() {
-        return fs::rename(staging, state);
-    }
-    match renameat_with(CWD, staging, CWD, state, RenameFlags::EXCHANGE) {
-        // A later import would remove it too.
-        Ok(()) => {
-            let _ = fs::remove_dir_all(staging);
-            Ok(())
+/// Removes the owner lock and empty folders from `folder`, and `folder` itself
+/// if that was all. Nothing else is removed. Says whether nothing of anybody's
+/// is left.
+fn clear(folder: &Path) -> bool {
+    let Ok(entries) = fs::read_dir(folder) else {
+        return false;
+    };
+    let mut cleared = true;
+    for entry in entries {
+        let Ok(entry) = entry else {
+            return false;
+        };
+        let (name, path) = (entry.file_name(), entry.path());
+        let name = name.to_string_lossy();
+        let is_folder = entry.file_type().is_ok_and(|kind| kind.is_dir());
+        if name.starts_with(OWNER_FILES) {
+            let _ = fs::remove_file(&path).or_else(|_| fs::remove_dir_all(&path));
+        } else if is_folder {
+            cleared &= clear(&path);
+        } else {
+            // What NFS and FUSE call a removed file that is still open.
+            cleared &= name.starts_with(".nfs") || name.starts_with(".fuse_hidden");
         }
-        Err(Errno::INVAL | Errno::NOSYS | Errno::NOTSUP) => {
-            fs::remove_dir_all(state)?;
-            fs::rename(staging, state)
-        }
-        Err(error) => Err(error.into()),
     }
+    // Not empty only with such a file, or with something that came just now.
+    cleared && (fs::remove_dir(folder).is_ok() || fs::read_dir(folder).is_ok())
 }
 
 /// The old data that an import with `--replace` moved away and then did not get
@@ -91,7 +135,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let [new, state] = ["new", "state"].map(|name| dir.path().join(name));
         fs::create_dir(&new).unwrap();
-        let refused = put(&new, &state, None);
+        let refused = put(&new, &state, None, &dir.path().join("spare"));
         assert!(matches!(refused, Err(Error::NoDatabase(_))), "{refused:?}");
         assert!(!state.exists());
     }
@@ -118,16 +162,38 @@ mod tests {
                 missing
             });
             for _ in 0..5_000 {
-                put(&new, &state, Some(&old)).unwrap();
+                put(&new, &state, Some(&old), &old).unwrap();
                 assert!(old.join("mine").exists() && !new.exists());
                 fs::rename(&old, &new).unwrap();
-                put(&new, &state, Some(&old)).unwrap();
+                put(&new, &state, Some(&old), &old).unwrap();
                 fs::rename(&old, &new).unwrap();
             }
             done.store(true, Ordering::Relaxed);
             watching.join().unwrap()
         });
         assert_eq!(missing, 0);
+    }
+
+    #[test]
+    fn where_folders_cannot_change_places_the_old_one_is_moved_away_first() {
+        for written in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let [new, state, spare] = ["new", "state", "spare"].map(|name| dir.path().join(name));
+            fs::create_dir(&new).unwrap();
+            fs::write(StateDir::new(&new).database(), "").unwrap();
+            let owner = talia_store::OwnerLock::acquire(&StateDir::new(&state)).unwrap();
+            if written {
+                fs::create_dir(state.join("secrets")).unwrap();
+                fs::write(state.join("secrets/token"), "made up").unwrap();
+            }
+            let refuse: Swap = |_, _| Err(Errno::INVAL);
+            let kept = put_by(&new, &state, None, &spare, refuse).unwrap();
+            drop(owner);
+            assert!(StateDir::new(&state).database().is_file());
+            assert_eq!(kept, written.then(|| spare.clone()));
+            assert_eq!(spare.join("secrets/token").exists(), written);
+            assert_eq!(spare.exists(), written);
+        }
     }
 
     #[test]

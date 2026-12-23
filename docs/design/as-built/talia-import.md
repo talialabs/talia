@@ -45,10 +45,13 @@ goes on that the other server still does. For users: `docs/running.md`.
   runs on it is refused at the start. The import holds the owner lock of `userdata` from its start to its end,
   also in an empty folder, for which it makes `userdata` with the lock in it, so that no server of another
   version starts either. A `userdata` with only that lock, logs and empty folders (a killed first import, a
-  server start that was refused) counts as no `userdata`: it is exchanged and removed, with no backup. A `userdata` that something is mounted on cannot be exchanged and is
-  refused at the start (not tried with a volume of a container). A refused or failed
+  server start that was refused; empty `caches` and `worktrees` beside it too) counts as no `userdata` and is
+  exchanged. Of the old folder only the lock and empty folders are removed: if anything else is in it, also what
+  came in while the import ran, it becomes `userdata.backup-<time>` and the report names it. A `userdata` that
+  something is mounted on cannot be exchanged and is refused at the start (not tried with a volume of a
+  container). A refused or failed
   import leaves the target as it was: the folders that this run made for it go again while they are empty
-  (`remove_dir`, never a recursive delete), and one that was there stays (`tests/it/refused.rs`). A run that is
+  (`remove_dir`; only the lock of a `userdata` made by this run is removed with it), and one that was there stays (`tests/it/refused.rs`). A run that is
   killed cleans up nothing. Old and new change places in one step (`RENAME_EXCHANGE`), so an import that is killed
   leaves one of them there; only on a file system that cannot do that are there two steps, and between them
   no `userdata`: a server that starts so warns and names the backup (`left_aside`). Between the steps the new

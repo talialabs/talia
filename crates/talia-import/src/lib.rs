@@ -24,6 +24,7 @@ use std::fs;
 use std::io::ErrorKind;
 use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 use std::path::{Component, Path, PathBuf};
+use std::time::Duration;
 
 use talia_kernel::Env;
 use talia_store::{HEAD, OwnerLock, StateDir, Store};
@@ -56,8 +57,8 @@ pub struct Import {
 /// Hears what the import does next.
 pub type Progress = Box<dyn Fn(&str) + Send + Sync>;
 
-/// Copies a home. Until all of it is done nothing in the target changes, and no
-/// server can start on what is there.
+/// Copies a home. Until all of it is done no data in the target changes, and no
+/// server can start on it: `userdata` is made where there is none, for its lock.
 ///
 /// # Errors
 ///
@@ -72,10 +73,12 @@ pub async fn import(import: Import, env: &Env, progress: Progress) -> Result<Rep
     });
     let mut plan = joined(plan.await)?;
     let made = plan.fill(env, now, &progress).await;
-    let result = match made {
-        Ok(made) => place::put(&plan.staging, &plan.state, plan.backup.as_deref()).map(|()| made),
-        Err(error) => Err(error),
-    };
+    let result = made.and_then(|mut report| {
+        let backup = plan.backup.as_deref();
+        // Also what came into the folder while the import ran.
+        report.backup = place::put(&plan.staging, &plan.state, backup, &plan.spare)?;
+        Ok(report)
+    });
     match result {
         Ok(_) => plan.claim.keep(),
         // The first error is the one to tell.
@@ -144,7 +147,7 @@ impl Drop for Made {
 
 /// The target, while the import works on it.
 struct Claim {
-    /// Declared first, so dropped first: removed while the locks are still held.
+    /// Removed, unless the import is kept, while the locks are still held.
     state: Option<MadeState>,
     made: Made,
     /// The lock a server holds on the data, so that none starts on it: one of
@@ -195,12 +198,18 @@ struct MadeState {
 }
 
 /// The names of the owner lock and what a server keeps beside it.
-const OWNER_FILES: &str = "server-owner";
+pub(crate) const OWNER_FILES: &str = "server-owner";
 
-impl Drop for MadeState {
+impl Drop for Claim {
     fn drop(&mut self) {
-        if self.lock
-            && let Ok(entries) = fs::read_dir(&self.path)
+        let Some(made) = self.state.take() else {
+            return;
+        };
+        // A lock file that is not the one this import holds is somebody else's.
+        let ours = self._owner.as_ref().is_some_and(OwnerLock::is_current);
+        if made.lock
+            && ours
+            && let Ok(entries) = fs::read_dir(&made.path)
         {
             for entry in entries.flatten() {
                 if entry.file_name().to_string_lossy().starts_with(OWNER_FILES) {
@@ -209,8 +218,8 @@ impl Drop for MadeState {
                 }
             }
         }
-        if self.folder {
-            let _ = fs::remove_dir(&self.path);
+        if made.folder {
+            let _ = fs::remove_dir(&made.path);
         }
     }
 }
@@ -234,20 +243,21 @@ fn is_mount(folder: &Path, parent: &Path) -> bool {
     matches!((device(folder), device(parent)), (Ok(a), Ok(b)) if a != b)
 }
 
+/// Whether there are only folders in `folder`.
+fn holds_no_file(folder: &Path) -> bool {
+    fs::read_dir(folder).is_ok_and(|mut entries| {
+        entries.all(|entry| {
+            entry.is_ok_and(|entry| {
+                entry.file_type().is_ok_and(|kind| kind.is_dir()) && holds_no_file(&entry.path())
+            })
+        })
+    })
+}
+
 /// Whether `state` is a folder with no data in it: nothing but the owner lock
 /// that a killed import left, and what a server that was turned away by it
 /// makes before it asks for the lock.
 fn is_unused(state: &Path) -> bool {
-    fn holds_no_file(folder: &Path) -> bool {
-        fs::read_dir(folder).is_ok_and(|mut entries| {
-            entries.all(|entry| {
-                entry.is_ok_and(|entry| {
-                    entry.file_type().is_ok_and(|kind| kind.is_dir())
-                        && holds_no_file(&entry.path())
-                })
-            })
-        })
-    }
     state.symlink_metadata().is_ok_and(|found| found.is_dir())
         && fs::read_dir(state).is_ok_and(|mut entries| {
             entries.all(|entry| {
@@ -271,6 +281,8 @@ struct Plan {
     staging: PathBuf,
     /// Where the state folder that is there now goes.
     backup: Option<PathBuf>,
+    /// Where it goes if there is something in it after all.
+    spare: PathBuf,
 }
 
 /// The path with the links of the part that exists resolved.
@@ -343,12 +355,21 @@ async fn write_anew(store: &Store, into: &Path, progress: &Progress) -> Result<b
 /// the folder's own, so it leaves no file, and the system lets it go when the
 /// process ends.
 fn lock_target(target: &Path) -> Result<fs::File> {
+    lock_target_waiting(target, || std::thread::sleep(Duration::from_millis(10)))
+}
+
+/// A server that starts asks for this lock and lets go at once (`is_running`):
+/// about a quarter of a second of `pause`s is waited for that.
+fn lock_target_waiting(target: &Path, mut pause: impl FnMut()) -> Result<fs::File> {
     let folder = fs::File::open(target).map_err(file("open", target))?;
-    match folder.try_lock() {
-        Ok(()) => Ok(folder),
-        Err(fs::TryLockError::WouldBlock) => Err(Error::Importing(target.to_owned())),
-        Err(fs::TryLockError::Error(error)) => Err(file("lock", target)(error)),
+    for _ in 0..25 {
+        match folder.try_lock() {
+            Ok(()) => return Ok(folder),
+            Err(fs::TryLockError::WouldBlock) => pause(),
+            Err(fs::TryLockError::Error(error)) => return Err(file("lock", target)(error)),
+        }
     }
+    Err(Error::Importing(target.to_owned()))
 }
 
 /// Puts the new file where the database is, which is closed.
@@ -398,10 +419,14 @@ impl Plan {
         if talia_store::is_owner_lock_held(&StateDir::new(&state))? {
             return Err(Error::InUse(target));
         }
-        let unused = is_unused(&state);
-        if unused {
+        if is_unused(&state) {
             found.retain(|name| name != "userdata");
         }
+        // A server that was turned away leaves these empty beside `userdata`.
+        found.retain(|name| {
+            !(["caches", "worktrees"].iter().any(|made| name == made)
+                && holds_no_file(&target.join(name)))
+        });
         if !import.replace && !found.is_empty() {
             return Err(Error::NotEmpty(target));
         }
@@ -423,13 +448,18 @@ impl Plan {
             .filter(|c| c.is_ascii_digit() || *c == 'T')
             .take("20261222T010203".len())
             .collect();
-        let there = !unused && state.symlink_metadata().is_ok();
         if state.is_dir() || state.symlink_metadata().is_err() {
             claim.own(&state, &target)?;
         }
+        // Looked at again now that no server can write here.
+        let there = !is_unused(&state) && state.symlink_metadata().is_ok();
+        if there && !import.replace {
+            return Err(Error::NotEmpty(target));
+        }
         // Only the state moves: other servers' and talia's own worktrees below
         // the home are registered in their repositories under their paths.
-        let backup = there.then(|| target.join(format!("userdata.backup-{stamp}")));
+        let spare = target.join(format!("userdata.backup-{stamp}"));
+        let backup = there.then(|| spare.clone());
         let plan = Self {
             claim,
             staging: target.join(format!("{STAGING}{stamp}")),
@@ -437,6 +467,7 @@ impl Plan {
             target,
             state,
             backup,
+            spare,
         };
         Ok(plan)
     }
@@ -604,6 +635,52 @@ impl Plan {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A claim that made `userdata` and its lock, and then somebody else's lock
+    /// file where that one was.
+    fn claim_with_a_foreign_lock(target: &Path) -> (Claim, PathBuf) {
+        let state = target.join("userdata");
+        let mut claim = Claim {
+            state: None,
+            made: Made(Vec::new()),
+            _owner: None,
+            _lock: lock_target(target).unwrap(),
+        };
+        claim.own(&state, target).unwrap();
+        let lock = StateDir::new(&state).owner_lock();
+        // Kept, so that the new file cannot be the old one's number.
+        fs::rename(&lock, target.join("ours")).unwrap();
+        fs::write(&lock, "").unwrap();
+        (claim, lock)
+    }
+
+    #[test]
+    fn a_lock_file_that_is_not_the_imports_stays() {
+        for kept in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let (mut claim, lock) = claim_with_a_foreign_lock(dir.path());
+            if kept {
+                claim.keep();
+            }
+            drop(claim);
+            assert!(lock.exists(), "kept: {kept}");
+        }
+    }
+
+    #[test]
+    fn a_server_that_only_asks_does_not_refuse_an_import() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut asking = Some(fs::File::open(dir.path()).unwrap());
+        asking.as_ref().unwrap().try_lock_shared().unwrap();
+        lock_target_waiting(dir.path(), || drop(asking.take())).unwrap();
+
+        let held = lock_target(dir.path()).unwrap();
+        let mut waited = 0;
+        let refused = lock_target_waiting(dir.path(), || waited += 1);
+        assert!(matches!(refused, Err(Error::Importing(_))), "{refused:?}");
+        assert_eq!(waited, 25);
+        drop(held);
+    }
 
     #[cfg(target_os = "linux")]
     #[test]
