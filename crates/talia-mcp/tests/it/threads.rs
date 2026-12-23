@@ -370,8 +370,8 @@ struct Stack {
     dispatcher: Mutex<Option<Need<dyn Dispatcher>>>,
     /// The server also signs MCP servers in.
     signing: bool,
-    /// The server has the `home_widgets` flag.
-    widgets: bool,
+    /// The widget features are there, with this list of flags.
+    widgets: Option<Option<String>>,
     project_root: String,
     /// A linked environment, when the test has one.
     there: Option<Arc<There>>,
@@ -420,9 +420,9 @@ impl Feature for Stack {
         if self.signing {
             talia_mcp::McpSignInFeature::default().register(app);
         }
-        if self.widgets {
+        if let Some(flags) = &self.widgets {
             talia_widgets::WidgetsFeature.register(app);
-            talia_mcp::WidgetToolsFeature::new(Some("home_widgets")).register(app);
+            talia_mcp::WidgetToolsFeature::new(flags.as_deref()).register(app);
         }
     }
 }
@@ -483,6 +483,29 @@ impl Stage {
         let cards = cards.iter().map(|card| serde_json::from_str(card).unwrap());
         cards.collect()
     }
+
+    /// The stored events of a thread's sign-in cards, how many of them name a
+    /// command, and the receipts such a command would have.
+    pub async fn sign_in_writes(&self, thread: &str) -> (i64, i64, i64) {
+        let thread = thread.to_owned();
+        let read = self.stack.store.read(move |conn| {
+            let sql = "SELECT count(*), count(command_id), \
+                   (SELECT count(*) FROM orchestration_command_receipts \
+                    WHERE command_id LIKE 'command:mcp-gateway:%') \
+                 FROM orchestration_events \
+                 WHERE stream_id = ?1 AND payload_json LIKE '%\"mcpSignIn\"%'";
+            let row = conn.query_row(sql, [thread], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+            })?;
+            Ok::<_, talia_store::Error>(row)
+        });
+        read.await.unwrap()
+    }
+}
+
+/// [`stage`] over a recording the test has changed.
+pub async fn stage_of(recorded: Value, settings: Value) -> Stage {
+    staged_from(recorded, settings, false, None).await
 }
 
 async fn staged(name: &str, settings: Value, signing: bool) -> Stage {
@@ -517,8 +540,12 @@ async fn staged_from(
         sink: Mutex::default(),
         dispatcher: Mutex::default(),
         signing,
-        // The recording made with the flag on is the one that says how the flag is read.
-        widgets: recorded["flags"].is_array(),
+        // The recording made with the flag on is the one that says how the flag is read;
+        // a test may give it another list.
+        widgets: recorded["flags"].is_array().then(|| {
+            let other = recorded.get("flagList").map(|list| list.as_str());
+            other.unwrap_or(Some("home_widgets")).map(str::to_owned)
+        }),
         project_root: recorded["projectRoot"]
             .as_str()
             .unwrap_or("/work")
