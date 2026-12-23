@@ -325,6 +325,7 @@ fn item_row(item: &Item, shown: &Shown) -> El {
             };
             html_view::row(look, page, shown.html, spot, shown.dark)
         }
+        Kind::HomeWidget => home_widget(look),
         Kind::App(app) => {
             let spot = html::Spot {
                 pane: shown.links.pane(),
@@ -847,6 +848,35 @@ fn failure(item: &Item, failed: &Failure, shown: &Shown) -> El {
         .child(head)
         .children(detail)
         .children(verify)
+}
+
+/// A widget an agent saved for a phone (`HomeWidgetTimelineRow`): nothing here can place it.
+fn home_widget(look: &Look) -> El {
+    row()
+        .mx(4.0)
+        .px(12.0)
+        .py(10.0)
+        .gap(12.0)
+        .items_center()
+        .radius(12.0)
+        .border(1.0, look.line)
+        .fill(look.card)
+        .child(icon(&icons::LAYOUT, 16.0).color(look.muted))
+        .child(
+            col()
+                .min_w(0.0)
+                .grow(1.0)
+                .child(text("Home Screen widget").font(SMALL_MEDIUM).color(look.text))
+                .child(
+                    text(
+                        "Home Screen widgets aren't supported on this platform. The next version \
+                         of the phone app can add this widget.",
+                    )
+                    .font(TINY)
+                    .color(look.muted)
+                    .wrap(),
+                ),
+        )
 }
 
 /// A notice of the server: what it warns of, or only tells.

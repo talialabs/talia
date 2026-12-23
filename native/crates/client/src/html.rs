@@ -30,15 +30,15 @@ pub struct Page {
     pub thread: String,
 }
 
-/// Whether a tool's name is this server's `html_render`, in any provider's spelling.
-fn is_render(name: &str) -> bool {
+/// Whether a tool's name is this server's `tool`, in any provider's spelling.
+fn is_tool(name: &str, tool: &str) -> bool {
     let name = name.trim();
     let name = name
         .strip_suffix(" completed")
         .or_else(|| name.strip_suffix(" complete"))
         .unwrap_or(name)
         .trim();
-    let Some(before) = name.strip_suffix("html_render") else {
+    let Some(before) = name.strip_suffix(tool) else {
         // Code mode names the call by what ran it.
         return name == "execute";
     };
@@ -59,10 +59,22 @@ fn pixels(height: f64, most: f64) -> u32 {
     height.round().clamp(MIN_HEIGHT, most) as u32
 }
 
+/// Whether a finished tool call saved a widget for a phone's home screen
+/// (`homeWidgetIdFromToolItem`), which only a phone can place.
+#[must_use]
+pub fn saved_home_widget(name: &str, output: &Value, status: &str) -> bool {
+    let id = (output["widget"].as_object())
+        .map_or(&output["homeWidgetId"], |widget| &widget["id"]);
+    status == "completed"
+        && is_tool(name, "t3_widget_set")
+        && output["isError"] != true
+        && (id.as_str()).is_some_and(|id| !id.trim().is_empty() && id.len() <= 256)
+}
+
 /// The page a finished tool call shows, if it shows one (`htmlRenderFromToolItem`).
 #[must_use]
 pub fn of(name: &str, output: &Value, status: &str, thread: &str) -> Option<Page> {
-    if status != "completed" || !is_render(name) || output["isError"] == true {
+    if status != "completed" || !is_tool(name, "html_render") || output["isError"] == true {
         return None;
     }
     let said = &output["htmlRender"];
@@ -401,5 +413,20 @@ mod tests {
         picture.extend_from_slice(&5000u32.to_be_bytes());
         assert_eq!(page_height(&picture), Some(5000));
         assert_eq!(page_height(&picture[..44]), None);
+    }
+
+    #[test]
+    fn a_saved_widget_is_known_as_the_web_app_knows_it() {
+        let said: Value =
+            serde_json::from_str(include_str!("../tests/upstream/expected/home_widget.json"))
+                .unwrap();
+        for one in said.as_array().unwrap() {
+            let name = one["toolName"].as_str().unwrap();
+            assert_eq!(
+                saved_home_widget(name, &one["output"], "completed"),
+                one["widget"] == true,
+                "{one}"
+            );
+        }
     }
 }

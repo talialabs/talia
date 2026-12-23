@@ -1483,6 +1483,7 @@ fn header(
             main,
             look,
             talia_native_client::workflows::about::issue(&opened.reference, &entry.url, &entry.host),
+            (8.0, 0.0),
         )))
 }
 
