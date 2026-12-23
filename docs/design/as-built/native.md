@@ -284,8 +284,15 @@ task).
 - The Active list goes by each thread's key, the user's (`activeOrderKey`) or
   one made of the time it returned, and `shell::order::move_to` says what a move
   writes; both compared with the web app's code (`client/tests/upstream/`
-  `merged.mjs`, `order.mjs`). Missing: dragging it and thread groups (a Labs
-  switch).
+  `merged.mjs`, `order.mjs`). A card is dragged to another place
+  (`app/src/app/drag.rs`, `shell::order::drop_at`): among the active or the
+  pinned threads of every server, and from one block to the other, which pins or
+  unpins it. A line shows where it goes; the list reads so at once (`Held`) and
+  goes back with a message if a server refuses. As in the web app nothing else is
+  dragged until the servers have it. Not built: dragging to or from the shelves
+  (the web app settles, un-settles and wakes by a drop), and a row that scrolls
+  out of the list while dragged keeps the place it had. Missing:
+  thread groups (a Labs switch).
 - A thread that stops working returns to the list as of when the app saw it,
   where the server dates nothing (it stops to ask), and one that merely stops is
   kept on the "Working" shelf for two seconds more (`client/src/shell/returns.rs`,

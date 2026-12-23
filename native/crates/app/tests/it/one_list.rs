@@ -323,3 +323,89 @@ fn one_repository_is_one_project_and_the_thread_keys_go_through_every_server() {
         b.kill().await;
     });
 }
+
+/// Where a thread's card is.
+fn card(runtime: &Runtime<App>, thread: &str) -> [f32; 4] {
+    let card = format!("{thread}/card");
+    let elements = runtime.elements();
+    let found = elements.iter().find(|one| one.path.ends_with(&card));
+    found.expect("the thread's row").rect
+}
+
+fn pinned(runtime: &Runtime<App>, thread: &str) -> bool {
+    let card = format!("{thread}/card/");
+    let elements = runtime.elements();
+    let mut marks = elements.iter().filter(|one| one.path.ends_with("/unpin"));
+    marks.any(|one| one.path.contains(&card))
+}
+
+fn above(runtime: &Runtime<App>, first: &str, second: &str) -> bool {
+    card(runtime, first)[1] < card(runtime, second)[1]
+}
+
+/// Drags the card of `thread` to the upper part of the card of `onto`.
+fn drag_above(runtime: &mut Runtime<App>, thread: &str, onto: &str) {
+    let [x, y, _, h] = card(runtime, thread);
+    let to = card(runtime, onto)[1] + 8.0;
+    runtime.pointer_down(x + 40.0, y + h / 2.0);
+    runtime.frame(FRAME);
+    runtime.pointer_move(x + 40.0, to);
+    settle(runtime);
+    assert!(runtime.find("drop-line").is_some(), "no line");
+    runtime.pointer_up(x + 40.0, to);
+    settle(runtime);
+}
+
+#[test]
+fn a_dragged_row_is_placed_among_the_threads_of_every_server() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    let (a, link_a) = serve(&tokio, &first, "one", "First thread");
+    let (b, link_b) = serve(&tokio, &second, "two", "Second thread");
+    let store = Store::in_home(&own.path().join("home"));
+    let (_, id_b) = pair_both(&store, &link_a, &link_b);
+    let mut runtime = started(&store);
+    until(&mut runtime, "both servers' threads", |runtime| {
+        open(runtime) == Some("two") && runtime.find("one/card").is_some()
+    });
+    settle(&mut runtime);
+    let (top, under) = if above(&runtime, "one", "two") {
+        ("one", "two")
+    } else {
+        ("two", "one")
+    };
+
+    drag_above(&mut runtime, under, top);
+    // It stands there at once, and nothing was opened.
+    assert!(above(&runtime, under, top));
+    assert_eq!(runtime.state.machines.current.as_ref(), Some(&id_b));
+    assert!(runtime.find("drop-line").is_none());
+    // Its server has it so: a second start reads that from there.
+    let mut other = started(&store);
+    until(&mut other, "the order from the servers", |other| {
+        other.find("one/card").is_some()
+            && other.find("two/card").is_some()
+            && above(other, under, top)
+    });
+    drop(other);
+    settle(&mut runtime);
+    assert!(above(&runtime, under, top));
+
+    // Pinned by its menu, the other can be given to the pinned block, which pins the one dragged.
+    right_click(&mut runtime, under);
+    choose(&mut runtime, "Pin");
+    until(&mut runtime, "the pin", |runtime| pinned(runtime, under));
+    drag_above(&mut runtime, top, under);
+    until(&mut runtime, "both pinned", |runtime| {
+        pinned(runtime, top) && above(runtime, top, under)
+    });
+    drop(runtime);
+
+    // The order is the servers' now.
+    let mut runtime = started(&store);
+    until(&mut runtime, "the order after a start", |runtime| {
+        pinned(runtime, "one") && pinned(runtime, "two") && above(runtime, top, under)
+    });
+    tokio.block_on(a.kill());
+    tokio.block_on(b.kill());
+}
