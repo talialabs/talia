@@ -334,9 +334,17 @@ impl Inner {
         };
         // Upstream has no other value here: it has no restart of its own.
         meter::count(&meter::TERMINAL_SESSIONS, &[("lifecycle", "started")]);
-        let started = tokio::task::spawn_blocking(move || spec.run())
-            .await
-            .unwrap_or_else(|error| Err(error.to_string()));
+        let refused = match &self.config.worktrees.0 {
+            Some(worktrees) => worktrees.unfinished(&spec.cwd).await,
+            None => None,
+        };
+        // Told as a shell that did not start, which shows its message.
+        let started = match refused {
+            Some(why) => Err(why),
+            None => tokio::task::spawn_blocking(move || spec.run())
+                .await
+                .unwrap_or_else(|error| Err(error.to_string())),
+        };
 
         let mut state = self.state();
         let epoch = state.next_id();
