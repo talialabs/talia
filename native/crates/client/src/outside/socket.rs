@@ -206,8 +206,14 @@ fn listen(path: &Path) -> io::Result<UnixListener> {
 
 fn send(mut stream: UnixStream, request: &Request) -> Sent {
     let gone = |error: &io::Error| {
-        use io::ErrorKind::{BrokenPipe, ConnectionReset, UnexpectedEof};
-        matches!(error.kind(), BrokenPipe | ConnectionReset | UnexpectedEof)
+        use io::ErrorKind::{BrokenPipe, ConnectionReset, InvalidInput, UnexpectedEof};
+        // A Mac refuses to set a time limit on a socket whose other end is gone,
+        // which reads as invalid input.
+        let kind = error.kind();
+        matches!(
+            kind,
+            BrokenPipe | ConnectionReset | UnexpectedEof | InvalidInput
+        )
     };
     let wire = Wire {
         version: 1,
