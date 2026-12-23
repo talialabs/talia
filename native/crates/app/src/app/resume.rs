@@ -30,6 +30,26 @@ pub struct Offer {
 }
 
 impl Main {
+    /// "Compact idle threads", for every provider that has no choice of its own.
+    #[must_use]
+    pub fn idle_compaction(&self) -> resume::Mode {
+        resume::global_mode(self.server_config().settings())
+    }
+
+    /// Whether the server knows all three choices.
+    #[must_use]
+    pub fn reads_compaction_modes(&self) -> bool {
+        resume::reads_modes(self.server_config().settings())
+    }
+
+    pub fn set_idle_compaction(&mut self, mode: resume::Mode) {
+        if !self.may_write_settings() {
+            return;
+        }
+        let patch = resume::patch(self.server_config().settings(), mode);
+        self.change_settings(patch);
+    }
+
     /// What the message field offers for the open thread.
     #[must_use]
     pub fn compaction_offer(&self) -> Option<Offer> {
