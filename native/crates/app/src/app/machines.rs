@@ -542,7 +542,7 @@ impl App {
 
 impl Main {
     /// What was written and attached on the screen this one takes the place of.
-    fn take_over(&mut self, mut old: Main) {
+    pub(super) fn take_over(&mut self, mut old: Main) {
         // What its connections have said by now goes over with the rest.
         old.hear_while_away();
         old.hear_closing();
@@ -561,6 +561,7 @@ impl Main {
                 old.drafts.insert(open, words);
             }
         });
+        let unanswered = old.handoffs_unanswered();
         self.take_over_files(&mut old);
         self.drafts = old.drafts;
         // What happened in between is told against what was seen.
@@ -578,6 +579,9 @@ impl Main {
         // Before anything is said here: going to a thread puts away what was said.
         if let Some(open) = open {
             self.switch(&open);
+        }
+        for notice in unanswered {
+            self.notify(notice);
         }
         self.return_launches();
         self.asks = old.asks;

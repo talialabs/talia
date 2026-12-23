@@ -340,6 +340,34 @@ fn an_agents_ask_is_answered_once_with_what_the_card_names() {
 }
 
 #[test]
+fn a_thread_from_a_limited_link_is_taken_over_once() {
+    let mut runtime = scene("handoff-adopt");
+    assert!(says(
+        &runtime,
+        "This thread was moved here over a limited link"
+    ));
+    let thread = open_thread(&runtime);
+    let key = format!("handoff-adopt:{thread}");
+    press(&mut runtime, &key);
+    // Busy: a second press sends nothing.
+    runtime.click(&key);
+    settle(&mut runtime);
+    let sent = calls(&runtime, "threadHandoff.adopt");
+    let [(number, payload, again)] = sent.as_slice() else {
+        panic!("{sent:?}");
+    };
+    assert_eq!(*payload, json!({ "threadId": thread }));
+    assert!(!again);
+    answer(&mut runtime, *number, refused(NOT_REACHED, "Broke."));
+    let said = notices(&runtime);
+    assert!(
+        said.iter()
+            .any(|one| one.contains("No answer about making it a normal thread")),
+        "{said:?}"
+    );
+}
+
+#[test]
 fn the_menu_of_a_row_opens_the_question() {
     let mut runtime = scene("handoff");
     press(&mut runtime, "handoff-cancel");
@@ -421,7 +449,9 @@ fn a_code_is_for_one_address_and_leaves_the_field_when_sent() {
     answer(&mut runtime, *number, refused(NOT_REACHED, "Broke."));
     let said = notices(&runtime);
     assert!(
-        said.iter().any(|one| one.contains("it may have been done")),
+        said.iter().any(|one| one.contains("No answer about linking https://anchor.example.testx")
+            && one.contains("It may have been done.")
+            && one.contains("may still be alive")),
         "{said:?}"
     );
     // The dialog stays for another try, without the used code.

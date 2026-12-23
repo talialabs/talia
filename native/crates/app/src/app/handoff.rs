@@ -225,7 +225,8 @@ impl Main {
         if let Some(card) = self.handoff.cards.get_mut(item) {
             change(card);
             self.handoff.revision += 1;
-            self.revision += 1;
+            // The same thread may be open in two panes.
+            self.each_pane(|pane| pane.revision += 1);
         }
     }
 
@@ -420,6 +421,19 @@ impl Main {
         });
     }
 
+    /// The server is being paired again: what to say of the moves and links that were sent to
+    /// it, since their answers will not come.
+    pub(super) fn handoffs_unanswered(&self) -> Vec<Notice> {
+        let moves = self.handoff.moving.iter().map(|(thread, label)| {
+            let title = self.view.shell.thread(thread).map(|row| row.title.clone());
+            let title = title.unwrap_or_else(|| "a thread".to_owned());
+            Notice::warning(format!("No answer about moving “{title}” to {label}"))
+                .text(LOOK)
+                .stays()
+        });
+        moves.chain(self.links_unanswered()).collect()
+    }
+
     /// Ties an unanswered move to the one the row shows, and forgets it once that one is no
     /// longer under way. Called on every news of the threads.
     pub(super) fn settle_moves(&mut self) {
@@ -572,6 +586,38 @@ impl App {
             && let Some(main) = self.main_mut()
         {
             main.open_thread(thread);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::Server;
+
+    #[test]
+    fn pairing_again_says_of_each_thing_sent_that_no_answer_will_come() {
+        let mut old = Main::new(Server::Scripted(Vec::new()));
+        old.handoff.moving.insert("t".into(), "Tower".into());
+        old.ask_link();
+        if let Some(form) = &mut old.handoff.link.form {
+            form.address.replace_text("https://anchor.example.test/x");
+        }
+        old.link_address_changed();
+        if let Some(form) = &mut old.handoff.link.form {
+            form.code.replace_text("CODE");
+        }
+        old.send_link();
+        let mut new = Main::new(Server::Scripted(Vec::new()));
+        new.take_over(old);
+        let said: Vec<_> = { new.notices_said().into_iter() }
+            .map(|(_, title, _)| title)
+            .collect();
+        for title in [
+            "No answer about moving “a thread” to Tower",
+            "No answer about linking https://anchor.example.test",
+        ] {
+            assert!(said.iter().any(|one| one == title), "{said:?}");
         }
     }
 }

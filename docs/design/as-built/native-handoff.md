@@ -23,12 +23,18 @@ What exists (web: `ThreadHandoffDialog`, `ThreadHandoffBanner`, `LinkedEnvironme
   named where this app has opened that machine. A session without `orchestration:operate` is not
   offered the entry.
 
-Missing: getting the pairing code from a machine the app is paired with, linking back, linking
-several at once, linking through another link, "Add project and move", picking a project where the
-server offers none (the machine cannot be chosen then), "Make it a normal thread"
-(`threadHandoff.adopt`), the agent's request card, taking unsent drafts along, reading a moved
-thread over the link without being paired, following a moved thread by itself ("Open on …" is
-pressed), file names in the question, adding over SSH, load balancing.
+- An agent's ask to move (`HandoffRequestCard`), among the thread's rows: the machines, a project
+  where the server asks for one, "Move" and "Not now" (`threadHandoff.start` with the item's id,
+  `.cancel`), each sent once; answered, or of a forked-from thread, it is one line.
+- "Make it a normal thread" over a thread that came over a limited link (`threadHandoff.adopt`).
+- A link with no answer is a warning that stays, as for Forget. Pairing the same server again says
+  of every move, link and forget still under way that no answer will come.
+
+Missing: "Add project and move", "Link and move" (getting the pairing code from a machine the app
+is paired with, so the card lists only linked machines), linking back, linking several at once,
+linking through another link, picking a project where the server offers none, taking unsent drafts
+along, reading a moved thread over the link without being paired, following a moved thread by
+itself ("Open on …" is pressed), file names in the question, adding over SSH, load balancing.
 
 Surprised: settings is an overlay, so a dialog of a settings page has to be drawn inside it, or it
 lies under the page and takes no keys.
