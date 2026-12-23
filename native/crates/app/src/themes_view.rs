@@ -79,8 +79,27 @@ fn halves(look: &Look, key: &str, id: &str, theme: &Theme, picked: [bool; 2]) ->
         .children(circles)
 }
 
+/// The theme worn in light and in dark mode, by what the device keeps of the choice.
+type Worn = [Option<String>; 2];
+
+fn worn_now(main: &Main) -> Worn {
+    Mode::BOTH.map(|mode| {
+        themes::chosen(main.device(), mode)?;
+        let held = main.device().value(themes::half(mode));
+        held.as_str().map(str::to_owned)
+    })
+}
+
 /// One theme: its colours, its name, and what can be done with it. `id` is "" for the app's own.
-fn entry(look: &Look, main: &Main, id: &str, theme: &Theme, installed: bool, width: f32) -> El {
+fn entry(
+    look: &Look,
+    main: &Main,
+    on: &Worn,
+    id: &str,
+    theme: &Theme,
+    installed: bool,
+    width: f32,
+) -> El {
     let key = if id.is_empty() { "t3-code" } else { id }.to_owned();
     // The own look's card turns to the classic colours, and is then the classic theme's.
     let classic = id.is_empty() && main.classic_shown();
@@ -97,11 +116,7 @@ fn entry(look: &Look, main: &Main, id: &str, theme: &Theme, installed: bool, wid
     } else {
         theme.label.clone()
     };
-    let worn = Mode::BOTH.map(|mode| {
-        let held = main.device().value(themes::half(mode));
-        let held = held.as_str().unwrap_or_default();
-        themes::chosen(main.device(), mode).map_or(id.is_empty(), |_| held == id)
-    });
+    let worn = [0, 1].map(|at| on[at].as_deref().map_or(id.is_empty(), |held| held == id));
     let in_use = match worn {
         [true, true] => Some("In use"),
         [true, false] => Some("In use in light mode"),
@@ -535,15 +550,20 @@ pub(crate) fn section(look: &Look, main: &Main) -> El {
     let installed = themes::installed(main.device());
     let width = (CONTENT - 2.0 * 16.0 - 2.0 - (ACROSS - 1) as f32 * 8.0) / ACROSS as f32;
     let own = own_look();
-    let mut cards = vec![entry(look, main, "", &own, false, width)];
+    let on = worn_now(main);
+    let mut cards = vec![entry(look, main, &on, "", &own, false, width)];
     // The classic colours are not a card of their own: the own look's turns to them.
     let built = themes::built_in()
         .iter()
         .filter(|theme| theme.id != CLASSIC);
-    cards.extend(built.map(|theme| entry(look, main, &theme.id, theme, false, width)));
+    cards.extend(built.map(|theme| entry(look, main, &on, &theme.id, theme, false, width)));
     let published = themes::published(main.device());
-    cards.extend((published.iter()).map(|theme| entry(look, main, &theme.id, theme, false, width)));
-    cards.extend((installed.iter()).map(|theme| entry(look, main, &theme.id, theme, true, width)));
+    cards.extend(
+        (published.iter()).map(|theme| entry(look, main, &on, &theme.id, theme, false, width)),
+    );
+    cards.extend(
+        (installed.iter()).map(|theme| entry(look, main, &on, &theme.id, theme, true, width)),
+    );
     let mut rows = Vec::new();
     let mut cards = cards.into_iter();
     loop {
