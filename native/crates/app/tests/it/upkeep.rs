@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use talia_native::app::settings::Page;
 use talia_native::app::{App, Server};
 use talia_native::{SIZE, host_with};
+use talia_native_client::attached::{File, Source};
 use talia_native_client::threads::actions::archive;
 use talia_native_client::{Action, Event, Refusal, Store};
 use talia_native_testing::{Home, PROJECT, Server as Talia, call};
@@ -805,4 +806,95 @@ fn delete_now_waits_for_a_rule_that_is_on_its_way() {
     click(&mut runtime, "delete-now-confirm");
     let calls = asked(&runtime);
     assert_eq!(calls.last().map(|one| one.1), Some(RUN), "{calls:?}");
+}
+
+/// With the question `question` up, ⌘K and "back" do nothing, Tab stays in it and Escape ends it.
+fn holds_the_keys(runtime: &mut Runtime<App>, question: &str) {
+    runtime.update(|app, _| {
+        let rule = |command: &str, key: &str| {
+            json!({"command": command, "shortcut": {"key": key, "metaKey": false,
+                "ctrlKey": false, "shiftKey": false, "altKey": false, "modKey": true}})
+        };
+        let rules = json!([
+            rule("navigation.back", "["),
+            rule("commandPalette.toggle", "k")
+        ]);
+        // Not a whole configuration: that is a new connection, which takes a question away.
+        let event = json!({"version": 1, "type": "keybindingsUpdated",
+            "payload": {"keybindings": rules, "issues": []}});
+        app.main_mut().expect("the main screen").configured(&event);
+    });
+    settle(runtime);
+    assert!(runtime.find(question).is_some(), "no {question}");
+    let page = main_of(runtime).settings_page();
+
+    crate::keyboard::letter(runtime, 'k');
+    crate::keyboard::letter(runtime, '[');
+    assert!(main_of(runtime).palette().is_none(), "{question}");
+    assert_eq!(main_of(runtime).settings_page(), page, "{question}");
+    assert!(runtime.find(question).is_some(), "{question}");
+
+    let mut stops = std::collections::BTreeSet::new();
+    for _ in 0..3 {
+        runtime.key(KeyEvent::from(Key::Tab));
+        settle(runtime);
+        let focused = { runtime.elements().into_iter() }.find(|element| element.focused);
+        let path = focused.map(|element| element.path).unwrap_or_default();
+        assert!(path.contains(question), "{question}: {path}");
+        stops.insert(path);
+    }
+    assert!(stops.len() > 1, "{question}: {stops:?}");
+
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(runtime);
+    assert!(runtime.find(question).is_none(), "{question}");
+    // The keys are the app's again.
+    crate::keyboard::letter(runtime, 'k');
+    assert!(main_of(runtime).palette().is_some(), "{question}");
+}
+
+#[test]
+fn no_key_reaches_beneath_the_question_of_delete_now() {
+    let mut runtime = scene("settings-maintenance");
+    click(&mut runtime, "delete-now");
+    holds_the_keys(&mut runtime, "delete-now-question");
+}
+
+#[test]
+fn no_key_reaches_beneath_the_question_of_a_signal() {
+    let mut runtime = scene("settings-diagnostics");
+    click(&mut runtime, "SIGINT-700");
+    holds_the_keys(&mut runtime, "signal-question");
+}
+
+#[test]
+fn no_key_reaches_beneath_the_question_of_an_update() {
+    let mut runtime = scene("update-desktop");
+    // The scene answers only the newest question about the session, which need not be the
+    // updates': answer them all, then press "Update".
+    let asked: Vec<u64> = { crate::window::actions(&runtime).iter() }
+        .filter_map(|action| match action {
+            Action::Fetch {
+                number,
+                source: Source::Own(_),
+                ..
+            } => Some(*number),
+            _ => None,
+        })
+        .collect();
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        for number in asked {
+            let session = json!({"authenticated": true,
+                "permissions": ["environment:maintain", "providers:manage"]});
+            let file = Ok(File {
+                bytes: session.to_string().into_bytes().into(),
+                decoded: None,
+            });
+            main.heard(Event::Fetched { number, file });
+        }
+        main.update_server();
+    });
+    settle(&mut runtime);
+    holds_the_keys(&mut runtime, "update-question");
 }
