@@ -13,7 +13,7 @@ Settings > Labs is on.
   guest's name and messages are commands and events of the thread
   (`talia-cmd-thread`, `talia-cmd-message`, rules in `talia-rules/src/guest.rs`),
   compared with upstream's decisions in those crates' `tests/`.
-- Ten routes below `/api/guest` (`http.rs`): redeem, session, events, messages,
+- Ten routes below `/api/guest` (`http/`): redeem, session, events, messages,
   item, history, command-output, render, attachments, media. The page itself is
   the web app's.
 
