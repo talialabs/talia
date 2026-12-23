@@ -226,7 +226,7 @@ impl ThreadMilestones {
                 continue;
             }
             pending.push((id.clone(), share_id.clone()));
-            let submitted = DateTimeUtc::parse(&message.submitted_at);
+            let submitted = DateTimeUtc::parse(&message.submitted_at).map(Timestamp::from);
             if waited(&id) || submitted.is_none_or(|at| at < self.since()) {
                 continue;
             }
