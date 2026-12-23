@@ -20,6 +20,8 @@ pub struct Child<'a> {
     pub updated: Option<Millis>,
     /// When the running turn began.
     pub since: Option<Millis>,
+    /// The agent's own program runs it, so there is no thread of the server's to stop.
+    pub provider: bool,
 }
 
 /// What a row's Stop stops.
@@ -40,7 +42,10 @@ pub struct Line {
     /// Its own thread, where it has one.
     pub thread: Option<String>,
     pub title: String,
+    /// What it is doing; [`Line::shown`] is what the row says.
     pub status: State,
+    /// Idle and kept alive.
+    pub parked: bool,
     pub active: bool,
     /// Those it started itself.
     pub children: usize,
@@ -49,6 +54,18 @@ pub struct Line {
     pub completed: Option<Millis>,
     /// One line of what came of it, or of what it is doing.
     pub preview: Option<String>,
+}
+
+impl Line {
+    /// A parked agent is idle but alive: its row says it waits.
+    #[must_use]
+    pub fn shown(&self) -> State {
+        if self.status == State::Idle && self.parked {
+            State::Waiting
+        } else {
+            self.status
+        }
+    }
 }
 
 struct Node {
@@ -112,7 +129,8 @@ fn prompt_title(prompt: &str) -> String {
     format!("{cut}...")
 }
 
-/// `subagentDetailPreview`, as the panel cuts it down.
+/// `subagentDetailPreview`, then the panel's own `formatCompactPreview`. The row cuts the line to
+/// its width, so the 280 the web cuts at is not repeated here.
 fn preview(record: &Record, state: State) -> Option<String> {
     let (result, progress) = (record.result.as_deref(), record.progress.as_deref());
     let (first, then) = if state.is_over() {
@@ -121,7 +139,74 @@ fn preview(record: &Record, state: State) -> Option<String> {
         (progress, result)
     };
     let detail = named(first).or_else(|| named(then))?;
-    agent::card_detail(&agent::head(detail))
+    compact(
+        &agent::head(detail)
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" "),
+    )
+}
+
+/// `formatCompactPreview`: without the note on the model, links as their words, no signs of weight.
+fn compact(raw: &str) -> Option<String> {
+    let linked = without_addresses(without_model_note(raw));
+    let cleaned: String = (linked.chars())
+        .filter(|sign| !matches!(sign, '*' | '`' | '#'))
+        .collect();
+    let cleaned = cleaned.trim();
+    agent::card_detail(if cleaned.is_empty() { raw } else { cleaned })
+}
+
+/// The server's `Requested model …; the provider reported running ….` before what was done.
+fn without_model_note(text: &str) -> &str {
+    let lower = text.to_ascii_lowercase();
+    let note = || -> Option<usize> {
+        let asked = "requested model ";
+        let rest = lower.strip_prefix(asked)?;
+        let semicolon = rest.find([';', '\n'])?;
+        if semicolon == 0 || !rest[semicolon..].starts_with(';') {
+            return None;
+        }
+        let after = rest[semicolon + 1..].trim_start();
+        let name = after.strip_prefix("the provider reported running ")?;
+        let line = &name[..name.find('\n').unwrap_or(name.len())];
+        let stop = (line.match_indices('.').map(|(at, _)| at)).find(|&at| {
+            let next = name[at + 1..].chars().next();
+            at > 0 && next.is_none_or(char::is_whitespace)
+        })?;
+        Some(lower.len() - name.len() + stop + 1)
+    };
+    match note() {
+        Some(end) => text[end..].trim_start(),
+        None => text,
+    }
+}
+
+/// `[words](address)` as its words, also where the text was cut inside the address.
+fn without_addresses(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(open) = rest.find('[') {
+        let inside = &rest[open + 1..];
+        let link = inside.find(']').filter(|&close| close > 0).and_then(|close| {
+            let address = inside[close + 1..].strip_prefix('(')?;
+            let after = match address.find(|sign: char| sign == ')' || sign.is_whitespace()) {
+                Some(end) => address[end..].strip_prefix(')')?,
+                None => "",
+            };
+            Some((&inside[..close], after))
+        });
+        out.push_str(&rest[..open]);
+        if let Some((words, after)) = link {
+            out.push_str(words);
+            rest = after;
+        } else {
+            out.push('[');
+            rest = inside;
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 impl<'a> Known<'a> {
@@ -157,7 +242,9 @@ impl<'a> Known<'a> {
         let completed = record
             .filter(|_| !active)
             .and_then(|record| at(record.completed_at.as_ref()));
-        let updated = record.and_then(|record| at(record.updated_at.as_ref()));
+        let updated = record
+            .filter(|_| again.is_none())
+            .and_then(|record| at(record.updated_at.as_ref()));
         let sorted = [
             started,
             completed,
@@ -197,13 +284,6 @@ impl<'a> Known<'a> {
                 named(prompt).map(|_| prompt_title(prompt.unwrap_or_default()))
             })
             .unwrap_or_else(|| "Subagent".to_owned());
-        // A parked agent is idle but alive.
-        let parked = record.is_some_and(|record| record.parked == Some(true));
-        let shown = if state == State::Idle && parked {
-            State::Waiting
-        } else {
-            state
-        };
         Node {
             busy: active || under.iter().any(|node| node.busy),
             sorted,
@@ -212,7 +292,8 @@ impl<'a> Known<'a> {
                 depth,
                 thread: own.thread.map(str::to_owned),
                 title: agent::title(&title),
-                status: shown,
+                status: state,
+                parked: record.is_some_and(|record| record.parked == Some(true)),
                 active,
                 children: under.len(),
                 stop: self.stop(record, own.thread, active),
@@ -244,7 +325,8 @@ impl<'a> Known<'a> {
                 return None;
             }
         }
-        let thread = thread.filter(|thread| active && self.children.contains_key(thread))?;
+        let own = |thread: &&str| (self.children.get(thread)).is_some_and(|child| !child.provider);
+        let thread = thread.filter(|thread| active && own(thread))?;
         Some(Target::Thread {
             thread: thread.to_owned(),
         })
@@ -438,4 +520,103 @@ pub fn summary(lines: &[Line]) -> (String, String) {
         .collect();
     let s = if lines.len() == 1 { "" } else { "s" };
     (said.join(" · "), format!("{} subagent{s}", lines.len()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde::Deserialize;
+
+    #[derive(Deserialize)]
+    struct Thread {
+        id: String,
+        parent: String,
+        title: String,
+        status: String,
+        created: Option<Millis>,
+        updated: Option<Millis>,
+        since: Option<Millis>,
+        provider: bool,
+    }
+
+    #[derive(Debug, Deserialize, PartialEq)]
+    struct Row {
+        key: String,
+        depth: usize,
+        thread: Option<String>,
+        title: String,
+        status: String,
+        active: bool,
+        children: usize,
+        stop: Option<String>,
+        started: Option<Millis>,
+        completed: Option<Millis>,
+        preview: Option<String>,
+    }
+
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Case {
+        records: Vec<Record>,
+        rolled_back: Vec<String>,
+        threads: Vec<Thread>,
+        rows: Vec<Row>,
+        summary: String,
+        total: usize,
+    }
+
+    fn row(line: &Line) -> Row {
+        Row {
+            key: line.key.clone(),
+            depth: line.depth,
+            thread: line.thread.clone(),
+            title: line.title.clone(),
+            status: format!("{:?}", line.status),
+            active: line.active,
+            children: line.children,
+            stop: line.stop.as_ref().map(|stop| match stop {
+                Target::Workflow { id } => format!("workflow:{id}"),
+                Target::Run { id, .. } => format!("subagent:{id}"),
+                Target::Thread { thread } => format!("thread:{thread}"),
+            }),
+            started: line.started,
+            completed: line.completed,
+            preview: line.preview.clone(),
+        }
+    }
+
+    /// The web app's own rows of made-up records and threads (`tests/upstream/subagents_panel.mjs`).
+    #[test]
+    fn rows_as_the_web_app_makes_them() {
+        let expected = include_str!("../../tests/upstream/expected/subagents-panel.json");
+        let cases: Vec<Case> = serde_json::from_str(expected).expect("the expected rows");
+        assert!(cases.len() > 300);
+        for (index, case) in cases.into_iter().enumerate() {
+            let records: Vec<Arc<Record>> = case.records.into_iter().map(Arc::new).collect();
+            let rolled_back = case.rolled_back.iter().map(String::as_str).collect();
+            let children: Vec<Child> = (case.threads.iter())
+                .map(|one| Child {
+                    id: &one.id,
+                    parent: &one.parent,
+                    title: &one.title,
+                    status: &one.status,
+                    created: one.created,
+                    updated: one.updated,
+                    since: one.since,
+                    provider: one.provider,
+                })
+                .collect();
+            let lines = overview("t0", &records, &rolled_back, &[], &children);
+            let mut rows = case.rows;
+            for row in &mut rows {
+                row.status = format!("{:?}", State::read(&row.status));
+            }
+            let made: Vec<Row> = lines.iter().map(row).collect();
+            assert_eq!(made, rows, "case {index}");
+            if case.total > 0 {
+                assert_eq!(summary(&lines).0, case.summary, "case {index}");
+            }
+            assert_eq!(lines.len(), case.total, "case {index}");
+        }
+    }
 }

@@ -25,6 +25,7 @@ impl Main {
                     created: row.kin.created,
                     updated: Some(row.at),
                     since: row.since,
+                    provider: row.runs_under.is_some(),
                 })
             })
             .collect();

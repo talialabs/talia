@@ -81,12 +81,12 @@ fn line(app: &App, main: &Main, look: &Look, one: &Line) -> El {
     let until = one.completed.or_else(|| one.active.then_some(app.now));
     let took = one.started.zip(until);
     let took = took.map(|(from, to)| elapsed(to - from));
-    let said = attention.unwrap_or_else(|| one.status.label());
+    let said = attention.unwrap_or_else(|| one.shown().label());
     let state = match took {
         Some(took) => format!("{said} · {took}"),
         None => said.to_owned(),
     };
-    let ink = match (attention, one.status) {
+    let ink = match (attention, one.shown()) {
         (Some(_), _) => look.waiting,
         (None, State::Failed) => look.failed,
         _ => look.muted,
@@ -118,7 +118,7 @@ fn line(app: &App, main: &Main, look: &Look, one: &Line) -> El {
         .child(el().grow(1.0))
         .child(small(state).color(ink));
     let preview = one.preview.clone().map(|preview| {
-        let ink = match one.status {
+        let ink = match one.shown() {
             State::Failed => look.failed,
             _ => look.muted,
         };
