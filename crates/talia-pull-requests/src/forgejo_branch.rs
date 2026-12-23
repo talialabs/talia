@@ -29,7 +29,9 @@ pub(crate) struct Unfiltered(tokio::sync::Mutex<Held>);
 /// Every pull request of one repository.
 #[derive(Default)]
 struct Held {
-    pulls: HashMap<i64, Value>,
+    /// Only what is matched: a repository can hold thousands, and the server's
+    /// whole answer for each is many times this.
+    pulls: HashMap<i64, HeadPullRequest>,
     /// The newest `updated_at` on the first page when it was last read.
     newest: Option<i64>,
     read_at: i64,
@@ -201,16 +203,15 @@ impl ForgejoCli {
         let target = self.target_at(cwd, remote_url).await?;
         let (owner, branch) = split(selector);
         let state = if open_only { "open" } else { "all" };
-        let matching = |raw: &Value| {
-            pull_request(raw).filter(|pr| {
-                pr.head_ref == branch
-                    && owner.is_none_or(|owner| {
-                        let head = pr.head_owner.as_deref();
-                        head.is_some_and(|head| head.eq_ignore_ascii_case(owner))
-                    })
-                    && (!open_only || pr.state == State::Open)
-            })
+        let matches = |pr: &HeadPullRequest| {
+            pr.head_ref == branch
+                && owner.is_none_or(|owner| {
+                    let head = pr.head_owner.as_deref();
+                    head.is_some_and(|head| head.eq_ignore_ascii_case(owner))
+                })
+                && (!open_only || pr.state == State::Open)
         };
+        let matching = |raw: &Value| pull_request(raw).filter(&matches);
         let key = format!("{}\n{}", target.base_url, target.repository);
         let mut known = lock(&self.unfiltered).get(&key).cloned();
         let mut first = None;
@@ -244,8 +245,12 @@ impl ForgejoCli {
         let known = known.unwrap_or_default();
         let mut held = known.0.lock().await;
         self.read_all(cwd, &target, &mut held, first).await?;
-        let mut candidates: Vec<HeadPullRequest> =
-            held.pulls.values().filter_map(&matching).collect();
+        let mut candidates: Vec<HeadPullRequest> = held
+            .pulls
+            .values()
+            .filter(|pr| matches(pr))
+            .cloned()
+            .collect();
         candidates.sort_by_key(|pr| Reverse((pr.updated_at.unwrap_or(0), pr.number)));
         let mut found = Vec::new();
         for candidate in candidates {
@@ -299,8 +304,9 @@ impl ForgejoCli {
                 || since.is_some_and(|since| updated.iter().any(|at| *at < since));
             all.extend(
                 listed
-                    .into_iter()
-                    .filter_map(|raw| Some((raw["number"].as_i64()?, raw))),
+                    .iter()
+                    .filter_map(pull_request)
+                    .map(|pr| (pr.number, pr)),
             );
             // Only the first page's: a later one can hold updates newer than
             // it, which pushed down what is not read yet.
