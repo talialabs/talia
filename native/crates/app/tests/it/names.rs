@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use rune::{ElementInfo, Key, KeyEvent};
 use talia_native::scenes;
 
-use crate::{scene, settle};
+use crate::{scene, settle, still};
 
 const CONTROLS: &[&str] = &[
     "button",
@@ -46,6 +46,7 @@ fn found(faults: &mut BTreeMap<String, String>, what: &str, scene: &str, element
 fn every_control_and_dialog_of_every_scene_has_a_name() {
     let mut faults = BTreeMap::new();
     for (name, _) in scenes::ALL {
+        still::forget();
         let runtime = scene(name);
         for element in runtime.elements() {
             if element.exiting || element.inert {
@@ -67,6 +68,7 @@ fn every_control_and_dialog_of_every_scene_has_a_name() {
 fn a_dialog_does_not_let_the_keyboard_out() {
     let mut faults = BTreeMap::new();
     for (name, _) in scenes::ALL {
+        still::forget();
         let mut runtime = scene(name);
         let dialogs = |elements: &[ElementInfo]| {
             { elements.iter() }
