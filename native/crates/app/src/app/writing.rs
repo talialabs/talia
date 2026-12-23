@@ -271,7 +271,11 @@ impl Main {
                     return true;
                 }
                 let name = writing::file_name(self.files().iter().map(|file| file.name.as_str()));
+                let (held, size) = (self.files().len(), text.len() as u64);
                 self.attach_file(&name, text.into_bytes());
+                if self.files().len() > held {
+                    self.tell_pasted_file(&name, size);
+                }
                 return true;
             }
         }
@@ -286,6 +290,19 @@ impl Main {
         }
         self.change_words(&change);
         true
+    }
+
+    /// That a long paste became a file, and the key that would have kept it in the words.
+    fn tell_pasted_file(&mut self, name: &str, size: u64) {
+        let keys = if cfg!(target_os = "macos") {
+            "\u{2318}\u{21e7}V"
+        } else {
+            "Ctrl+Shift+V"
+        };
+        let size = talia_native_client::attached::bytes(size);
+        let why = format!("Use {keys} to keep a large paste inline. {size}");
+        let notice = Notice::info(format!("Large paste attached as {name}"));
+        self.notify(notice.text(why).no_copy());
     }
 
     /// "Paste as plain text": into the words however long it is, never a file.

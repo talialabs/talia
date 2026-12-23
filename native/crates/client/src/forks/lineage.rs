@@ -66,6 +66,12 @@ pub struct Transfer {
     pub source_thread_id: String,
     pub target_thread_id: String,
     pub status: String,
+    pub source_provider_instance_id: Option<String>,
+    /// Where of the source it was taken.
+    pub source_point: serde_json::Value,
+    pub resolution: serde_json::Value,
+    /// How full the source's context was.
+    pub source_token_usage: Option<crate::wire::TokenUsage>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
