@@ -1,7 +1,7 @@
 //! A thread's pull request: its row in the card and its page in the panel.
 
 use crate::app::notices::Notice;
-use rune::{El, ScrollSpec, Tx, col, el, icon, row, text};
+use rune::{El, ScrollSpec, Tx, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Markdown, Spinner};
 use talia_native_client::commits::pulls::{self, Check, Detail, PullRef};
 use talia_native_client::pull_branch;
@@ -13,7 +13,7 @@ use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 
 /// The colour a pull request's state is drawn in.
-fn colour(look: &Look, state: Option<&str>) -> rune::Color {
+pub(crate) fn colour(look: &Look, state: Option<&str>) -> rune::Color {
     match state {
         Some("open") => look.done,
         Some("merged") => look.working,
@@ -23,7 +23,7 @@ fn colour(look: &Look, state: Option<&str>) -> rune::Color {
 }
 
 /// Whether an address the host sent is one for a browser; nothing else is handed to the system.
-fn web(url: &str) -> bool {
+pub(crate) fn web(url: &str) -> bool {
     url.starts_with("https://") || url.starts_with("http://")
 }
 
@@ -63,7 +63,13 @@ pub fn card_row(look: &Look, pull: &PullRef) -> El {
         })
 }
 
-fn button(look: &Look, key: &str, words: &str, variant: ButtonVariant, run: fn(&mut Main)) -> El {
+pub(crate) fn button(
+    look: &Look,
+    key: &str,
+    words: &str,
+    variant: ButtonVariant,
+    run: fn(&mut Main),
+) -> El {
     Button::new(words)
         .variant(variant)
         .on_press(move |app: &mut App| {
@@ -174,77 +180,19 @@ pub fn view(app: &App, look: &Look, main: &Main) -> El {
             )),
         _ => waiting(look, "Loading pull request…"),
     };
-    col()
+    let scroller = col()
         .key("pull-page")
         .grow(1.0)
         .min_h(0.0)
         .scroll(ScrollSpec {
             stick_bottom: false,
         })
-        .child(col().w_full().px(20.0).py(16.0).child(body))
+        .child(col().w_full().px(20.0).py(16.0).child(body));
+    crate::pull_head_view::framed(app, look, main, scroller)
 }
 
 fn loaded(app: &App, look: &Look, main: &Main, page: &Page, detail: &Detail) -> El {
-    let author = detail
-        .author
-        .as_ref()
-        .map_or("ghost", |author| author.login.as_str());
-    let files = if detail.changed_files == 1 {
-        "1 file".to_owned()
-    } else {
-        format!("{} files", detail.changed_files)
-    };
-    let url = detail.url.clone();
-    let head = col()
-        .gap(8.0)
-        .child(
-            row()
-                .gap(8.0)
-                .items_center()
-                .child(
-                    icon(&icons::PULL_REQUEST, 14.0)
-                        .color(colour(look, Some(detail.state.as_str()))),
-                )
-                .child(
-                    text(detail.state_words())
-                        .font(TINY_MEDIUM)
-                        .color(colour(look, Some(detail.state.as_str()))),
-                )
-                .child(el().grow(1.0))
-                .child(button(
-                    look,
-                    "pull-refresh",
-                    "Refresh",
-                    ButtonVariant::Ghost,
-                    Main::refresh_pull,
-                ))
-                .child(
-                    Button::new("Open in browser")
-                        .variant(ButtonVariant::Ghost)
-                        .on_press(move |app: &mut App, tx: &mut Tx| {
-                            if !(web(&url) && tx.open_url(&url).is_ok())
-                                && let Some(main) = app.main_mut()
-                            {
-                                main.notify(
-                                    Notice::error("Unable to open link").text(url.to_string()),
-                                );
-                            }
-                        })
-                        .build(&look.kit)
-                        .key("pull-browser"),
-                ),
-        )
-        .child(crate::pull_edit_view::title(look, main, detail))
-        .child(quiet(
-            look,
-            format!("{author} · {} → {}", detail.head_branch, detail.base_branch),
-        ))
-        .child(quiet(
-            look,
-            format!("+{} −{} · {files}", detail.additions, detail.deletions),
-        ))
-        .children(crate::pull_ask_view::actions(look, main, detail))
-        .children(crate::pull_branch_view::more(look, main, page, detail));
+    let head = crate::pull_head_view::head(app, look, main, page, detail);
 
     let description = card(look)
         .children(crate::pull_edit_view::description(look, main, detail))
