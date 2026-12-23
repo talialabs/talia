@@ -74,11 +74,6 @@ requests and pages that read and write; on Azure DevOps the reads, opening one a
   a bare path of three parts or more is taken for `host/group/project` where the first part
   names a host glab knows, and a URL is read as its host and its whole path at any depth
   (less a configured subfolder). Not run: no `glab` is on this machine.
-- Files ticked as viewed on GitLab and Forgejo (`viewed_kept.rs`): upstream's table
-  `pull_request_files_viewed`, under the host's login; a file is `dismissed` when the head's
-  blob (GitLab's GraphQL, Forgejo's `.diff`) is not the one that was ticked. Upstream holds
-  those blobs for a minute; they are asked again here. A read that began before a write is
-  not held (`filesViewedEpoch`).
 - The pull request pages of a Forgejo or Gitea project, over `gt` (`forgejo.rs`,
   `forgejo_page.rs`, `forgejo_checks.rs`): the list (carried on from page to page), a pull
   request with its statuses and the ones the branch requires, its conversation with reactions,
@@ -98,10 +93,6 @@ requests and pages that read and write; on Azure DevOps the reads, opening one a
 - A check's log and running its pipeline again, for the agents' tools (`bitbucket_logs.rs`). A
   re-run is one POST; a pipeline with variables is refused, as upstream. A finished log is
   followed to the server that stores it, without the token (`Bitbucket::log`).
-- Files ticked as viewed there (`viewed_here.rs`): Bitbucket keeps none, so this server does, in
-  `pull_request_files_viewed`, by the account signed in and the blob each file had. A file whose
-  blob changed reads `dismissed`. The head's blobs are held for a minute, without upstream's
-  serving of an older answer while it reads again.
 - After a 429 from Bitbucket, reads that nobody waits for are not asked until the time it named,
   or 30 s and doubling (`bitbucket.rs`, the same memory as GitHub's, `github/limits.rs`). The
   detail, conversation and checks of an open page, and every change, still go out.
@@ -131,6 +122,12 @@ requests and pages that read and write; on Azure DevOps the reads, opening one a
   SSH names of the key file and a match without the port are for SSH remotes, for `gt` too. A page
   names a host, so the checkout's remotes say which of the two it is. `fj` is run first to renew the token, and its checkout is git's
   own fetch of `refs/pull/<n>/head` into `pulls/<n>`, which leaves an existing branch alone.
+- Files ticked as viewed on GitLab, Bitbucket, Forgejo, Gitea and Azure DevOps (`viewed_here.rs`), which
+  keep no ticks of their own: this server does, in `pull_request_files_viewed`, by the account
+  signed in and the blob each file had. A file whose blob changed reads `dismissed`. The head's
+  blobs are held for a minute, without upstream's serving of an older answer while it reads
+  again. Held on each host against its script of `tests/upstream`. GitLab is asked for the blobs
+  of the ticked paths alone.
 - One open page costs GitHub what upstream's does, request for request (counted in the walk on
   the same fake): 8 to open (core, file counts, two run lists, conversation, review threads,
   commit counts, stack), 2 more for the Code tab (diff, viewed files), then 3 about every 38 s

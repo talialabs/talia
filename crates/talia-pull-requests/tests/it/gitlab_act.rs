@@ -154,7 +154,7 @@ fn listing_on(
     )
     .with_gitlab(env);
     Ok(Arc::new(match store {
-        Some(store) => listing.with_ticks(store),
+        Some(store) => listing.with_store(store),
         None => listing,
     }))
 }
