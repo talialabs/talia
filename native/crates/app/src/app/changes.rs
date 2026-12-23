@@ -12,7 +12,7 @@ use rune_kit::diff::{DiffMode, DiffState, FileDiff, FileStatus};
 use serde_json::Value;
 use talia_native_client::changes::{self, Against, Changed, Preview, Turn};
 use talia_native_client::changes::{base, commits, tool, tree};
-use talia_native_client::commits::refusal_words;
+use talia_native_client::commits::{editors, refusal_words};
 use talia_native_client::thread::{RunStatus, Status};
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, Refusal};
@@ -635,6 +635,28 @@ impl Main {
                 .or_else(|| self.chosen_diff_base())
                 .unwrap_or("Automatic"),
         )
+    }
+
+    /// Where a changed file is in the thread's folder, from the path the changes name it
+    /// by: the repository's, and of a tool call also the whole one. None for one outside.
+    #[must_use]
+    pub fn changed_in_folder(&self, path: &str) -> Option<String> {
+        let cwd = self.thread_row()?.cwd.trim_end_matches('/');
+        let root = self.git().and_then(|status| status.root.as_deref());
+        let whole = match root {
+            _ if path.starts_with('/') => path.to_owned(),
+            Some(root) => editors::join(root, path),
+            None => return Some(path.to_owned()),
+        };
+        let under = whole.strip_prefix(cwd)?.strip_prefix('/')?;
+        Some(under.to_owned())
+    }
+
+    /// Opens a changed file's tab, as pressing its name over its lines does.
+    pub fn open_changed_page(&mut self, path: &str) {
+        if let Some(path) = self.changed_in_folder(path) {
+            self.open_file_tab(&path, false);
+        }
     }
 
     pub fn toggle_file(&mut self, index: usize) {

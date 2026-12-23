@@ -334,7 +334,10 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         let look = app.look(dark);
         pane_view::later(app, pane, |main| {
             let file = main.diff_files().get(index);
-            file.map_or_else(el, |file| on_ground(look, name(look, index, file, narrow)))
+            file.map_or_else(el, |file| {
+                let opens = main.changed_in_folder(&file.entry.path).is_some();
+                on_ground(look, name(look, index, file, narrow, opens))
+            })
         })
     })
     // "+" beside a line, while no comment is being written.
@@ -419,7 +422,7 @@ pub(crate) fn on_ground(look: &Look, header: El) -> El {
 }
 
 /// The line a file is listed with, which opens and closes it.
-fn name(look: &Look, index: usize, file: &File, narrow: bool) -> El {
+fn name(look: &Look, index: usize, file: &File, narrow: bool, opens: bool) -> El {
     let entry = &file.entry;
     let shown = if narrow {
         entry.path.rsplit('/').next().unwrap_or(&entry.path)
@@ -448,6 +451,41 @@ fn name(look: &Look, index: usize, file: &File, narrow: bool) -> El {
                 look.removed,
             ))
     });
+    // The name opens the file, one outside the thread's folder has no tab to open.
+    let shown = text(shown.to_owned())
+        .font(SMALL)
+        .color(look.text)
+        .truncate_head()
+        .min_w(0.0);
+    let shown = if opens {
+        let path = entry.path.clone();
+        row()
+            .key(format!("file-open:{index}"))
+            .role("link")
+            .focusable(true)
+            .label(format!("Open {}", entry.path))
+            .min_w(0.0)
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.open_changed_page(&path);
+                }
+            })
+            .child(shown)
+    } else {
+        shown
+    };
+    let path = entry.path.clone();
+    let copy = el()
+        .key(format!("file-copy:{index}"))
+        .role("button")
+        .focusable(true)
+        .label("Copy file path")
+        .size(20.0, 20.0)
+        .radius(5.0)
+        .center()
+        .hover_fill(look.hover)
+        .on_press(move |_: &mut App, tx: &mut Tx| tx.copy(path.clone()))
+        .child(icon(&icons::COPY, 12.0).color(look.muted));
     row()
         .key(format!("file:{index}"))
         .role("button")
@@ -467,13 +505,8 @@ fn name(look: &Look, index: usize, file: &File, narrow: bool) -> El {
         })
         .child(icon(chevron, 13.0).color(ink))
         .child(icon(which, 14.0).color(ink))
-        .child(
-            text(shown.to_owned())
-                .font(SMALL)
-                .color(look.text)
-                .truncate_head()
-                .min_w(0.0),
-        )
+        .child(shown)
+        .child(copy)
         .children(file.cut.then(|| {
             el().key("cut")
                 .role("img")

@@ -16,6 +16,7 @@ use talia_native_client::{Action, Event, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, PATIENCE, Server};
 
 use crate::server::{command_of, now, until};
+use crate::sign_in::click;
 use crate::{FRAME, beside, enter, scene, settle};
 
 fn says(runtime: &rune::Runtime<talia_native::app::App>, label: &str) -> bool {
@@ -964,4 +965,29 @@ fn a_diff_that_could_not_be_read_without_a_connection_is_read_on_the_next() {
     settle(&mut runtime);
     show(&mut runtime, Connection::Connected { failures: 0 });
     assert_eq!(previews(&runtime).len(), before.len() + 1);
+}
+
+#[test]
+fn a_files_header_copies_its_path_and_its_name_opens_it() {
+    let mut runtime = scene("diff");
+    let board = clipboard::memory();
+    runtime.use_clipboard(&board);
+    let path = runtime.state.main().expect("the main screen").diff_files()[0]
+        .entry
+        .path
+        .clone();
+    let open = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("the main screen");
+        main.diff_files()[0].open
+    };
+    let before = open(&runtime);
+    click(&mut runtime, "file-copy:0");
+    assert_eq!(copied(&board).as_deref(), Some(path.as_str()));
+    assert_eq!(open(&runtime), before, "copying does not fold the file");
+    click(&mut runtime, "file-open:0");
+    let main = runtime.state.main().expect("the main screen");
+    assert_eq!(
+        main.surface().map(|surface| surface.id()),
+        Some(format!("file:{path}"))
+    );
 }
