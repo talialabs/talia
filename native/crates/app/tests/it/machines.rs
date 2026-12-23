@@ -2,18 +2,20 @@
 
 use std::cell::Cell;
 
-use rune::{Env, Key, KeyEvent, Runtime};
+use rune::{ClipboardContent, Env, Key, KeyEvent, Mods, Runtime};
+use talia_native::app::right::Surface;
 use talia_native::app::threads::Stage;
-use talia_native::app::{App, Screen};
+use talia_native::app::{App, Screen, Server as Shown};
 use talia_native::{SIZE, host_with};
 use talia_native_client::Store;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::send::Picture;
 use talia_native_client::time::Millis;
+use talia_native_client::{Action, Event, News};
 use talia_native_testing::{Home, Server};
 
 use crate::server::{now, until};
-use crate::{FRAME, enter, scene};
+use crate::{FRAME, enter, scene, settle};
 
 /// The open thread of the shown server.
 fn open(runtime: &Runtime<App>) -> Option<&str> {
@@ -325,6 +327,8 @@ fn a_new_thread_that_was_not_answered_is_not_sent_to_a_new_address() {
     });
     let thread = begin(&mut runtime);
     write(&mut runtime, "start this");
+    let new = runtime.state.main().and_then(|main| main.thread_id());
+    assert_eq!(new, Some(thread.as_str()));
 
     // Sent to a server that hangs and then goes: no answer comes, and it waits for a connection.
     let was = server.origin.clone();
@@ -365,7 +369,11 @@ fn a_new_thread_that_was_not_answered_is_not_sent_to_a_new_address() {
             matches!(main.view.connection, Connection::Connected { .. }) && main.view.shell.loaded
         })
     });
-    show_new(&mut runtime, &thread);
+    // Nothing was done since: the thread that was open is open, and it says what happened.
+    let main = runtime.state.main().expect("a server is shown");
+    assert_eq!(main.thread_id(), Some(thread.as_str()));
+    let said = main.notice.clone().unwrap_or_default();
+    assert!(said.starts_with("Not sent."), "{said:?}");
     assert_eq!(stage(&runtime), Some(Stage::Writing));
     assert_eq!(draft(&runtime), "start this");
     let main = runtime.state.main().expect("a server is shown");
@@ -471,4 +479,212 @@ fn what_was_under_way_comes_back_when_the_server_is_paired_again() {
     drop(runtime);
     tokio.block_on(server.kill());
     tokio.block_on(other.kill());
+}
+
+#[test]
+fn a_paste_goes_only_to_the_shell_it_was_asked_for() {
+    let mut runtime = scene("terminal");
+    let main = runtime.state.main().expect("main");
+    let first = main.thread_id().expect("a thread").to_owned();
+    let Shown::Scripted(actions) = &main.server else {
+        panic!("a scripted server");
+    };
+    let metadata = { actions.iter() }
+        .find_map(|action| match action {
+            Action::Follow { number, follow } if follow.method == "subscribeTerminalMetadata" => {
+                Some(*number)
+            }
+            _ => None,
+        })
+        .expect("the list is followed");
+    // Once the server has listed the shells, a new one has a plain number.
+    runtime.update(|app, _| {
+        let news = News::Values(vec![serde_json::json!({"type": "snapshot", "terminals": [{
+            "threadId": first, "terminalId": "term-1", "label": "cargo",
+            "hasRunningSubprocess": false,
+        }]})]);
+        let main = app.main_mut().expect("main");
+        main.heard(Event::Streamed {
+            number: metadata,
+            news,
+        });
+        main.open_thread("t2");
+        main.new_terminal();
+        main.terminal_measured("term-1", 60, 30);
+    });
+    settle(&mut runtime);
+    let main = runtime.state.main().expect("main");
+    let tab = main.surface().map(Surface::id);
+    assert!(main.terminal("term-1").is_some(), "{tab:?}");
+
+    runtime.update(|app, _| app.main_mut().expect("main").open_thread(&first));
+    settle(&mut runtime);
+    runtime.click("screen:term-1");
+    settle(&mut runtime);
+    let paste = Mods {
+        cmd: true,
+        ctrl: true,
+        shift: true,
+        ..Mods::default()
+    };
+    runtime.key(KeyEvent {
+        key: Key::Command('v'),
+        mods: paste,
+    });
+    settle(&mut runtime);
+    let asked = runtime.take_clipboard_read_requests();
+    let read = asked.first().expect("the clipboard is read");
+    // Another thread is opened before the system has answered.
+    runtime.update(|app, _| app.main_mut().expect("main").open_thread("t2"));
+    settle(&mut runtime);
+    runtime.complete_clipboard_read(read.id, ClipboardContent::new("rm -r ."));
+    settle(&mut runtime);
+    let main = runtime.state.main().expect("main");
+    let Shown::Scripted(actions) = &main.server else {
+        panic!("a scripted server");
+    };
+    let written = { actions.iter() }
+        .filter(
+            |action| matches!(action, Action::Call { call, .. } if call.method == "terminal.write"),
+        )
+        .count();
+    assert_eq!(written, 0);
+}
+
+#[test]
+fn what_is_said_of_a_pairing_that_was_not_kept_stays() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (home, own) = (Home::new(), Home::new());
+    let (server, links) = serve_two(&tokio, &home);
+    let store = Store::in_home(&own.path().join("home"));
+    // A folder stands where the new file is written first, so the session cannot be kept.
+    let kept = if cfg!(target_os = "macos") {
+        "Library/Application Support/talia desktop"
+    } else {
+        ".local/share/talia-desktop"
+    };
+    let stands = own
+        .path()
+        .join("home")
+        .join(kept)
+        .join("sessions.json.new/x");
+    std::fs::create_dir_all(stands).expect("a folder");
+
+    let host = host_with(store, standing);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &links[0]);
+    until(&mut runtime, "the server", |runtime| {
+        open(runtime).is_some()
+    });
+    let main = runtime.state.main().expect("a server is shown");
+    let said = main.notice.clone().unwrap_or_default();
+    assert!(said.starts_with("You will have to pair again"), "{said:?}");
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+#[test]
+fn going_back_to_a_server_keeps_its_project_filter() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    let (one, links) = serve_two(&tokio, &first);
+    let (two, link, environment) = tokio.block_on(async {
+        let server = Server::start(&second, 0).await;
+        let session = server.pair().await;
+        server.create_project(&second, &session).await;
+        server
+            .create_thread(&session, "mine", "In the filter")
+            .await;
+        let folder = second.path().join("other");
+        std::fs::create_dir_all(&folder).expect("a folder");
+        let project = serde_json::json!({
+            "type": "project.create", "commandId": "command-other",
+            "projectId": "project-other", "title": "Other",
+            "workspaceRoot": folder.display().to_string(),
+        });
+        talia_native_testing::call(&session, "projects.mutate", &project).await;
+        // The newest, so the first of the list, and outside the filter.
+        let thread = serde_json::json!({
+            "type": "thread.create", "createdBy": "user", "creationSource": "web",
+            "commandId": "command-theirs", "threadId": "theirs", "projectId": "project-other",
+            "title": "Outside it",
+            "modelSelection": {"instanceId": "claudeAgent", "model": "claude-opus-5-5"},
+            "runtimeMode": "full-access", "interactionMode": "default",
+            "branch": null, "worktreePath": null,
+        });
+        talia_native_testing::call(&session, "orchestration.dispatchCommand", &thread).await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link, session.environment_id)
+    });
+    let store = Store::in_home(&own.path().join("home"));
+    store
+        .keep_project_scope(&environment, &[talia_native_testing::PROJECT.to_owned()])
+        .expect("kept");
+
+    let host = host_with(store.clone(), standing);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &links[0]);
+    until(&mut runtime, "the first server", |runtime| {
+        open(runtime).is_some()
+    });
+    runtime.click("environments");
+    runtime.click("add-environment");
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    // Left before its list has loaded.
+    until(&mut runtime, "the second server's screen", |runtime| {
+        let current = runtime.state.machines.current.as_deref();
+        runtime.state.main().is_some() && current == Some(environment.as_str())
+    });
+    let other = { store.machines().into_iter() }
+        .find(|machine| machine.environment_id != environment)
+        .expect("the first server");
+    runtime.update(|app, tx| app.switch_machine(&other.environment_id, tx));
+    until(&mut runtime, "its list, while it is not shown", |runtime| {
+        let parked = runtime.state.machines.parked(&environment);
+        parked.is_some_and(|main| main.view.shell.loaded && main.view.shell.threads.len() == 2)
+    });
+    runtime.update(|app, tx| app.switch_machine(&environment, tx));
+    until(&mut runtime, "a thread", |runtime| open(runtime).is_some());
+    assert_eq!(open(&runtime), Some("mine"));
+    assert_eq!(
+        store.project_scope(&environment),
+        [talia_native_testing::PROJECT]
+    );
+    drop(runtime);
+    tokio.block_on(one.kill());
+    tokio.block_on(two.kill());
+}
+
+#[test]
+fn the_rail_says_which_server_is_shown_and_that_it_is_not_reached() {
+    let mut runtime = scene("tools");
+    let shows = |runtime: &Runtime<App>, words: &str| {
+        let mut elements = runtime.elements().into_iter();
+        elements.any(|one| one.accessible_name.as_deref() == Some(words))
+    };
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.sidebar_hidden = true;
+        main.environment = "Workshop".to_owned();
+        main.view.connection = Connection::Connected { failures: 0 };
+    });
+    settle(&mut runtime);
+    assert!(shows(&runtime, "Workshop"));
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.view.connection = Connection::Waiting {
+            failures: 2,
+            reason: "gone".to_owned(),
+        };
+    });
+    settle(&mut runtime);
+    assert!(shows(&runtime, "Workshop · Not connected"));
+    runtime.click("rail-environment");
+    settle(&mut runtime);
+    assert!(runtime.find("environment-list").is_some());
 }

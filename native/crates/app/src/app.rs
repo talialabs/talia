@@ -41,6 +41,7 @@ pub mod workflows;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use rune::{Latest, TextEdit, Tx, WakeKey, Waker};
 use talia_native_client::connection::State as Connection;
@@ -360,10 +361,14 @@ impl App {
         self.screen = match client {
             Ok(client) => {
                 let mut main = Main::new(Server::Live(client));
+                // Rows are keyed by this count: two servers must not share one.
+                static SERVERS: AtomicU64 = AtomicU64::new(0);
+                main.revision = SERVERS.fetch_add(1, Ordering::Relaxed) << 32;
                 main.environment = environment;
                 main.origin.clone_from(&origin);
                 main.sign_in = sign_in::State::at(&origin);
-                main.load_scope(self.store.clone());
+                let of = self.machines.current.clone().unwrap_or_default();
+                main.load_scope(self.store.clone(), of);
                 main.watch_config();
                 Screen::Main(Box::new(main))
             }
@@ -602,14 +607,24 @@ impl Main {
             tx.scroll_to_bottom_instant(SCROLL);
         }
         if self.selected.is_none()
-            && let Some(first) = { self.view.shell.threads.iter() }
-                .find(|row| row.section != Section::Unlisted && self.in_scope(&row.project_id))
+            && let Some(first) = self.first_to_open()
         {
-            let first = first.id.clone();
+            // Nobody left a thread: what was just said stays.
+            let said = self.notice.take();
             self.switch(&first);
+            self.notice = said.or(self.notice.take());
             crate::composer::focus(tx);
         }
         self.tell_trial(was_loaded, was_there);
+    }
+
+    /// The thread a screen without one opens: the first that is listed and that the project
+    /// filter shows.
+    fn first_to_open(&self) -> Option<String> {
+        let mut listed = self.view.shell.threads.iter();
+        let first =
+            listed.find(|row| row.section != Section::Unlisted && self.in_scope(&row.project_id));
+        first.map(|row| row.id.clone())
     }
 
     /// [`Main::show`] before there is a window.

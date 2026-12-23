@@ -170,12 +170,8 @@ fn open(app: &mut App, tx: &mut Tx, link: &str) {
 fn launch(app: &mut App, tx: &mut Tx, link: &str) {
     let asked_from = app.place();
     let asked = tx.open_url_redacted_then(link, move |app: &mut App, result, _| {
-        // It is said where it was asked, not on another server's screen.
-        if app.place() != asked_from {
-            return;
-        }
-        if let (Err(_), Some(main)) = (result, app.main_mut()) {
-            main.sign_in_failed_to(NOT_OPENED);
+        if result.is_err() {
+            app.browser_did_not_open(&asked_from, NOT_OPENED);
         }
     });
     if let (Err(_), Some(main)) = (asked, app.main_mut()) {

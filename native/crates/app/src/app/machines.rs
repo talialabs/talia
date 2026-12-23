@@ -14,6 +14,9 @@ use crate::thread::SCROLL;
 /// question.
 const READING: Millis = 500;
 
+/// The server and the thread that are shown.
+pub(crate) type Place = (Option<String>, Option<String>);
+
 #[derive(Default)]
 pub struct State {
     /// Every paired server, without its token. Read from the store when it changes.
@@ -87,9 +90,8 @@ impl App {
         // One that waits to try again does so now.
         main.act(Action::RetryNow);
         if main.thread_id().is_none()
-            && let Some(first) = main.view.shell.threads.first()
+            && let Some(first) = main.first_to_open()
         {
-            let first = first.id.clone();
             main.open_thread(&first);
         }
         self.screen = Screen::Main(main);
@@ -167,7 +169,8 @@ impl App {
         let Screen::Pairing(pairing) = &mut self.screen else {
             return;
         };
-        if matches!(pairing.phase, Phase::Replace { asked, .. } if now - asked < READING) {
+        if matches!(pairing.phase, Phase::Replace { asked, .. } if (0..READING).contains(&(now - asked)))
+        {
             return;
         }
         match std::mem::take(&mut pairing.phase) {
@@ -179,9 +182,19 @@ impl App {
 
     /// The server and the thread that are shown: an answer that comes later is for these only.
     #[must_use]
-    pub(crate) fn place(&self) -> (Option<String>, Option<String>) {
+    pub(crate) fn place(&self) -> Place {
         let thread = self.main().and_then(Main::thread_id);
         (self.machines.current.clone(), thread.map(str::to_owned))
+    }
+
+    /// A browser that did not open is told of where it was asked for, not on another server's
+    /// screen.
+    pub(crate) fn browser_did_not_open(&mut self, asked_from: &Place, words: &str) {
+        if self.place() == *asked_from
+            && let Some(main) = self.main_mut()
+        {
+            main.sign_in_failed_to(words);
+        }
     }
 
     pub fn ask_to_remove(&mut self, environment_id: Option<&str>) {
@@ -229,15 +242,22 @@ impl Main {
         old.hear_closing();
         // An answer in the field stays with its question; the message comes back.
         old.park();
-        if let Some(open) = old.selected.take()
+        old.stop_writing();
+        let open = old.selected.take();
+        if let Some(open) = &open
             && !old.draft.text.is_empty()
         {
-            old.drafts.insert(open, old.draft.text.to_string());
+            old.drafts.insert(open.clone(), old.draft.text.to_string());
         }
         self.drafts = old.drafts;
         self.field = old.field;
         self.places.take_over(old.places);
         self.threads.take_over(old.threads);
+        self.issues.take_over(old.issues);
+        // Before anything is said here: going to a thread puts away what was said.
+        if let Some(open) = open {
+            self.switch(&open);
+        }
         self.return_unstored();
         self.asks = old.asks;
         for ask in self.asks.values_mut() {
@@ -288,6 +308,9 @@ impl Main {
 
 #[cfg(test)]
 mod tests {
+    use rune::TextEdit;
+    use talia_native_client::Store;
+
     use super::*;
     use crate::app::Ask;
 
@@ -305,5 +328,43 @@ mod tests {
         let ask = &new.asks["request"];
         assert!(!ask.responding);
         assert_eq!(ask.index, 1);
+    }
+
+    #[test]
+    fn what_was_typed_since_stays_also_where_the_thread_is_closed() {
+        let mut main = Main::new(Server::Scripted(Vec::new()));
+        main.drafts.insert("t".into(), "typed since".into());
+        main.put_back("t", "sent before".into());
+        assert_eq!(main.drafts["t"], "sent before\n\ntyped since");
+    }
+
+    #[test]
+    fn an_unsent_issue_comment_goes_over() {
+        let mut old = Main::new(Server::Scripted(Vec::new()));
+        old.write_comment("issue");
+        old.issues.comment = TextEdit::new("half a comment");
+        let mut new = Main::new(Server::Scripted(Vec::new()));
+        new.take_over(old);
+        new.write_comment("issue");
+        assert_eq!(&*new.issues.comment.text, "half a comment");
+    }
+
+    #[test]
+    fn a_browser_that_did_not_open_is_told_of_only_where_it_was_asked_for() {
+        let folder = std::env::temp_dir().join("talia-native-no-session-here");
+        let mut app = App::new(Store::new(folder), || 0);
+        app.screen = Screen::Main(Box::new(Main::new(Server::Scripted(Vec::new()))));
+        app.machines.current = Some("one".into());
+        let asked_from = app.place();
+        app.machines.current = Some("other".into());
+        app.browser_did_not_open(&asked_from, "no browser");
+        assert!(
+            app.main()
+                .is_some_and(|main| main.sign_in_problem().is_none())
+        );
+        app.machines.current = Some("one".into());
+        app.browser_did_not_open(&asked_from, "no browser");
+        let said = app.main().and_then(Main::sign_in_problem);
+        assert_eq!(said, Some("no browser"));
     }
 }

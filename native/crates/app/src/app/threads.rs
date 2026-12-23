@@ -529,7 +529,6 @@ impl Main {
         }
     }
 
-    /// Nothing was started: the message is the field's again.
     /// Nothing goes by itself to an address the user has not sent it to: a launch that was not
     /// answered goes back into its field.
     pub(super) fn hold_launches(&mut self) {
@@ -554,6 +553,7 @@ impl Main {
         }
     }
 
+    /// Nothing was started: the message is the field's again.
     fn launch_failed(&mut self, launch: &Launch, pictures: Vec<Picture>, reason: &str) {
         if let Some(draft) = self.threads.find_mut(&launch.thread) {
             draft.stage = Stage::Writing;

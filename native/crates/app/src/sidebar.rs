@@ -51,7 +51,7 @@ type Threads = Arc<[Arc<ThreadRow>]>;
 pub fn view(app: &App, main: &Main, dark: bool) -> El {
     let look = app.look(dark);
     if main.sidebar_hidden {
-        return rail(look);
+        return rail(main, look);
     }
     let all: Vec<&Arc<ThreadRow>> = { main.view.shell.threads.iter() }
         .filter(|row| row.section != Section::Unlisted && main.in_scope(&row.project_id))
@@ -161,7 +161,7 @@ fn header(look: &Look, main: &Main) -> El {
         ))
 }
 
-fn rail(look: &Look) -> El {
+fn rail(main: &Main, look: &Look) -> El {
     col()
         .key("sidebar")
         .w(RAIL)
@@ -181,6 +181,7 @@ fn rail(look: &Look) -> El {
                 }
             },
         ))
+        .child(environments::sign(main, look))
 }
 
 /// A button that is only its icon.

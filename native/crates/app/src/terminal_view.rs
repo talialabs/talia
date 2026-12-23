@@ -263,8 +263,13 @@ pub fn body(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
                 }
                 Pressed::Paste => {
                     let of = keys.clone();
+                    // Terminals are numbered in each thread: the same number is another shell
+                    // of another thread or server.
+                    let from = app.place();
                     tx.read_clipboard(move |app: &mut App, content, _| {
-                        if let Some(main) = app.main_mut() {
+                        if app.place() == from
+                            && let Some(main) = app.main_mut()
+                        {
                             main.terminal_paste(&of, content.text());
                         }
                     });
