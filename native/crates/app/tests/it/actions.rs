@@ -35,6 +35,17 @@ fn answer(runtime: &mut Runtime<App>, number: u64, answer: Result<Value, Refusal
     settle(runtime);
 }
 
+/// A scene whose server has told its configuration, so that what it answers to a save is kept.
+fn configured(name: &str) -> Runtime<App> {
+    let mut runtime = scene(name);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_config(&json!({"settings": {}}));
+    });
+    settle(&mut runtime);
+    runtime
+}
+
 fn press(runtime: &mut Runtime<App>, key: &str) {
     assert!(runtime.find(key).is_some(), "no {key}");
     runtime.click(key);
@@ -61,7 +72,7 @@ fn names(list: &Value) -> Vec<&str> {
 
 #[test]
 fn an_edit_is_saved_once_and_the_form_goes_when_the_server_has_it() {
-    let mut runtime = scene("actions");
+    let mut runtime = configured("actions");
     press(&mut runtime, "actions");
     press(&mut runtime, "edit-action-1");
     // The name has the keyboard.
@@ -123,12 +134,14 @@ fn deleting_asks_first_and_a_double_click_does_not_answer() {
     let mut runtime = scene("actions");
     press(&mut runtime, "actions");
     press(&mut runtime, "edit-action-0");
-    press(&mut runtime, "delete-action");
-    assert!(runtime.find("action-question").is_some());
     // At once: the second press of the double click that asked.
+    runtime.click("delete-action");
+    runtime.frame(FRAME);
+    assert!(runtime.find("action-question").is_some());
     runtime.click("confirm-delete-action");
     settle(&mut runtime);
-    assert!(calls(&runtime, "server.updateSettings").is_empty());
+    let taken = calls(&runtime, "server.updateSettings");
+    assert!(taken.is_empty(), "{taken:?}");
     assert!(runtime.find("action-question").is_some());
 
     runtime.frame(1.0);
@@ -154,7 +167,7 @@ fn deleting_asks_first_and_a_double_click_does_not_answer() {
 
 #[test]
 fn what_the_repository_offers_is_shown_with_its_command_and_taken_in() {
-    let mut runtime = scene("actions-menu");
+    let mut runtime = configured("actions-menu");
     let names_shown: Vec<String> = runtime
         .elements()
         .into_iter()
