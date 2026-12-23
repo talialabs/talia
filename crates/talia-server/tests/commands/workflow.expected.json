@@ -1,0 +1,397 @@
+[
+ {
+  "args": [
+   "workflow",
+   "list"
+  ],
+  "code": 0,
+  "stdout": "",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "workflow",
+   "list",
+   "--json"
+  ],
+  "code": 0,
+  "stdout": "[]\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "workflow",
+   "list",
+   "--status",
+   "nope"
+  ],
+  "code": 1,
+  "stdout": "<help>\n",
+  "stderr": "\nERROR\n  Invalid value for flag --status: \"nope\". Expected: \"running\" | \"waiting\" | \"paused\" | \"completed\" | \"stopped\" | \"skipped\" | \"cancelled\"\n"
+ },
+ {
+  "args": [
+   "workflow",
+   "list",
+   "--limit",
+   "501"
+  ],
+  "code": 1,
+  "stdout": "<help>\n",
+  "stderr": "\nERROR\n  Invalid value for flag --limit: \"501\". Expected: Schema validation failed: Expected a value between 1 and 500\n"
+ },
+ {
+  "args": [
+   "workflow",
+   "show"
+  ],
+  "code": 1,
+  "stdout": "<help>\n",
+  "stderr": "\nERROR\n  Missing required argument: run\n"
+ },
+ {
+  "args": [
+   "workflow",
+   "show",
+   "nope"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "Workflow run nope was not found.\n"
+ },
+ {
+  "args": [
+   "workflow",
+   "start",
+   "nope"
+  ],
+  "code": 1,
+  "stdout": "<help>\n",
+  "stderr": "\nERROR\n  Missing required flag: --key\n"
+ },
+ {
+  "args": [
+   "workflow",
+   "start",
+   "nope",
+   "--key",
+   "k"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "No workflow named nope is registered.\n"
+ },
+ {
+  "args": [
+   "workflow",
+   "start",
+   "nope",
+   "--key",
+   " "
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "--key cannot be blank.\n"
+ },
+ {
+  "args": [
+   "workflow",
+   "start",
+   "nope",
+   "--key",
+   "k",
+   "--input",
+   "{"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "--input is not valid JSON.\n"
+ },
+ {
+  "args": [
+   "workflow",
+   "resume",
+   "nope"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "Workflow run nope was not found.\n"
+ },
+ {
+  "args": [
+   "workflow",
+   "cancel",
+   "nope",
+   "--reason",
+   "x"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "Workflow run nope was not found.\n"
+ },
+ {
+  "args": [
+   "workflow",
+   "signal",
+   "{",
+   "--run",
+   "a",
+   "--wait",
+   "b"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "The value is not valid JSON.\n"
+ },
+ {
+  "args": [
+   "workflow",
+   "signal",
+   "1"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "Address a signal with --run and --wait, or with --workflow and --channel.\n"
+ },
+ {
+  "args": [
+   "workflow",
+   "signal",
+   "1",
+   "--run",
+   "a"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "Address a signal with --run and --wait, or with --workflow and --channel.\n"
+ },
+ {
+  "args": [
+   "workflow",
+   "signal",
+   "1",
+   "--run",
+   "a",
+   "--wait",
+   "b",
+   "--workflow",
+   "w"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "Address a signal with --run and --wait, or with --workflow and --channel, not both.\n"
+ },
+ {
+  "args": [
+   "workflow",
+   "withdraw"
+  ],
+  "code": 1,
+  "stdout": "<help>\n",
+  "stderr": "\nERROR\n  Missing required flag: --run\n"
+ },
+ {
+  "args": [
+   "workflow",
+   "questions"
+  ],
+  "code": 0,
+  "stdout": "",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "workflow",
+   "questions",
+   "--json"
+  ],
+  "code": 0,
+  "stdout": "[]\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "workflow",
+   "hooks"
+  ],
+  "code": 0,
+  "stdout": "",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "workflow",
+   "store",
+   "list"
+  ],
+  "code": 0,
+  "stdout": "",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "workflow",
+   "store",
+   "set",
+   "a.b",
+   "{\"on\":true}"
+  ],
+  "code": 0,
+  "stdout": "Set a.b.\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "workflow",
+   "store",
+   "set",
+   "a.c",
+   "3"
+  ],
+  "code": 0,
+  "stdout": "Set a.c.\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "workflow",
+   "store",
+   "list"
+  ],
+  "code": 0,
+  "stdout": "a.b\n{\"on\":true}\na.c\n3\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "workflow",
+   "store",
+   "list",
+   "a.b",
+   "--json"
+  ],
+  "code": 0,
+  "stdout": "[{\"key\":\"a.b\",\"value\":{\"on\":true}}]\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "workflow",
+   "store",
+   "set",
+   "a",
+   "{"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "The value is not valid JSON.\n"
+ },
+ {
+  "args": [
+   "workflow",
+   "store",
+   "delete",
+   "a.b"
+  ],
+  "code": 0,
+  "stdout": "Deleted a.b.\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "workflow",
+   "store",
+   "list"
+  ],
+  "code": 0,
+  "stdout": "a.c\n3\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "workflow",
+   "start",
+   "idle",
+   "--key",
+   "k",
+   "--json"
+  ],
+  "code": 0,
+  "stdout": "",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "workflow",
+   "show",
+   "$run"
+  ],
+  "code": 0,
+  "stdout": "<run>  running    idle  idle k\n  running    step   wait\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "workflow",
+   "list"
+  ],
+  "code": 0,
+  "stdout": "<run>  running    idle  idle k\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "workflow",
+   "list",
+   "--status",
+   "running",
+   "--limit",
+   "1"
+  ],
+  "code": 0,
+  "stdout": "<run>  running    idle  idle k\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "workflow",
+   "resume",
+   "$run"
+  ],
+  "code": 0,
+  "stdout": "<run>  running    idle  idle k\n  running    step   wait\n",
+  "stderr": "Run <run> is running; nothing to resume.\n"
+ },
+ {
+  "args": [
+   "workflow",
+   "cancel",
+   "$run",
+   "--reason",
+   "enough"
+  ],
+  "code": 0,
+  "stdout": "<run>  cancelled  idle  idle k  enough\n  failed     step   wait  cancelled\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "workflow",
+   "cancel",
+   "$run"
+  ],
+  "code": 0,
+  "stdout": "<run>  cancelled  idle  idle k  enough\n  failed     step   wait  cancelled\n",
+  "stderr": "Run <run> is cancelled; nothing to cancel.\n"
+ },
+ {
+  "args": [
+   "workflow",
+   "show",
+   "$run"
+  ],
+  "code": 0,
+  "stdout": "<run>  cancelled  idle  idle k  enough\n  failed     step   wait  cancelled\n",
+  "stderr": ""
+ }
+]

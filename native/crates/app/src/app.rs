@@ -83,6 +83,8 @@ pub struct App {
     pub clipboard: fn() -> Option<Picture>,
     /// Where a file that is downloaded goes. Without one there is nothing to download with.
     pub downloads: Option<PathBuf>,
+    /// Told whether there is a server whenever the screen changes: the menu bar of a Mac.
+    pub menu_bar: Option<Box<dyn Fn(bool)>>,
     store: Store,
     waker: Option<Waker>,
     /// What this device does about notifications.
@@ -280,6 +282,7 @@ impl App {
             screen: Screen::Pairing(Box::default()),
             clipboard: crate::clipboard::picture,
             downloads: None,
+            menu_bar: None,
             looks: [Look::new(false), Look::new(true)],
             dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
@@ -354,6 +357,13 @@ impl App {
             }
             Err(error) => Screen::Pairing(Box::new(Pairing::refused("", &error.to_string()))),
         };
+        self.tell_menu_bar();
+    }
+
+    fn tell_menu_bar(&self) {
+        if let Some(menu_bar) = &self.menu_bar {
+            menu_bar(self.main().is_some());
+        }
     }
 
     pub fn pair(&mut self) {
@@ -382,6 +392,7 @@ impl App {
     /// it: a server that is only out of reach for a while must not have to be paired again.
     pub fn pair_again(&mut self) {
         self.screen = Screen::Pairing(Box::default());
+        self.tell_menu_bar();
     }
 
     /// When something drawn changes by itself: the age of a thread, or the length of a running turn.
