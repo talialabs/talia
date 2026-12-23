@@ -41,8 +41,13 @@ fn press(runtime: &mut Runtime<App>, pane: PaneId, path: &str) {
 fn path_in(runtime: &Runtime<App>, pane: PaneId, path: &str) -> Option<String> {
     let place = main_of(runtime).pane_ref(pane)?.place();
     let (inside, end) = (format!("pane:{place}/"), format!("/{path}"));
+    // As the window looks for a path: what has no name is left out.
+    let named = |full: &str| -> String {
+        let parts = full.split('/').filter(|part| !part.starts_with('#'));
+        parts.collect::<Vec<_>>().join("/")
+    };
     let elements = runtime.elements();
-    let is_it = |found: &&str| found.contains(&inside) && found.ends_with(&end);
+    let is_it = |found: &&str| found.contains(&inside) && named(found).ends_with(&end);
     { elements.iter().map(|one| &*one.path) }
         .find(is_it)
         .map(str::to_owned)
@@ -418,31 +423,36 @@ fn a_file_of_the_other_pane_is_neither_read_nor_written_with_every_news() {
 /// The thread on the right has two finished turns and can go back.
 fn with_turns(runtime: &mut Runtime<App>) -> (PaneId, PaneId) {
     let panes = both(runtime);
-    let main = main_mut(runtime);
-    main.set_config(&json!({"providers": [{"instanceId": "claudeAgent"}]}));
     let mut thread = rewind_scenes::thread();
     "t3".clone_into(&mut thread.id);
     let facts = Arc::make_mut(&mut thread.rewind);
     "t3".clone_into(&mut facts.thread.id);
     facts.agents[0].app_thread_id = Some("t3".to_owned());
-    show_right(main, thread);
-    settle(runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_config(&json!({"providers": [{"instanceId": "claudeAgent"}]}));
+    });
+    show_right(runtime, thread);
     panes
 }
 
 /// The server's next word about the thread on the right, which is idle.
-fn show_right(main: &mut Main, thread: ThreadView) {
-    let mut view = main.view.clone();
-    let idle = view.shell.thread("t1").expect("t1").state;
-    let shell = Arc::make_mut(&mut view.shell);
-    for row in &mut shell.threads {
-        if row.id == "t3" {
-            Arc::make_mut(row).state = idle;
+fn show_right(runtime: &mut Runtime<App>, thread: ThreadView) {
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        let idle = view.shell.thread("t1").expect("t1").state;
+        let shell = Arc::make_mut(&mut view.shell);
+        for row in &mut shell.threads {
+            if row.id == "t3" {
+                Arc::make_mut(row).state = idle;
+            }
         }
-    }
-    let beside = Arc::make_mut(&mut view.beside);
-    beside.get_mut("t3").expect("t3").thread = Arc::new(thread);
-    main.show_at_once(view);
+        let beside = Arc::make_mut(&mut view.beside);
+        beside.get_mut("t3").expect("t3").thread = Arc::new(thread);
+        main.show_at_once(view);
+    });
+    settle(runtime);
 }
 
 #[test]
@@ -460,14 +470,12 @@ fn a_thread_goes_back_in_its_pane_and_leaves_the_keyboard_where_it_is() {
     assert_eq!(call.payload["threadId"], "t3");
     let answer = Ok(json!({"sequence": 1}));
     main_mut(&mut runtime).heard(Event::Answered { number, answer });
-    let main = main_mut(&mut runtime);
-    let mut thread = (*main.view.beside["t3"].thread).clone();
+    let mut thread = (*main_of(&runtime).view.beside["t3"].thread).clone();
     let facts = Arc::make_mut(&mut thread.rewind);
     "rolled_back".clone_into(&mut facts.runs[1].status);
     facts.agents[0].last_run_ordinal = Some(1);
     thread.items = thread.items.iter().take(2).cloned().collect();
-    show_right(main, thread);
-    settle(&mut runtime);
+    show_right(&mut runtime, thread);
     let main = main_of(&runtime);
     let words = |pane| &*main.pane_ref(pane).expect("a pane").draft.text;
     assert_eq!(words(right), "Start it with the first reading.");
