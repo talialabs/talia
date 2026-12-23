@@ -3,6 +3,7 @@
 //! equal values in equal key order.
 
 mod command_output;
+mod fold;
 mod http;
 mod projection;
 mod slow;

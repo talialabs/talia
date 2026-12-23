@@ -14,7 +14,7 @@ use talia_store::Store;
 use talia_store::rusqlite::{Connection, OptionalExtension as _, params_from_iter};
 use talia_timeline::history::{HistoryRequest, history_page};
 use talia_timeline::paging::Cursor;
-use talia_timeline::{Item, WireOptions};
+use talia_timeline::{Item, WireOptions, Work};
 use tokio::task::JoinSet;
 
 use crate::backlog::Backlog;
@@ -233,6 +233,7 @@ impl SharedThreads {
             conversation_only: false,
             through_entry_id: None,
             detach: false,
+            work: Work::Whole,
         };
         let wire = WireOptions {
             compact_item_bodies,

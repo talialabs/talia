@@ -15,6 +15,7 @@ use talia_store::rusqlite::types::Value;
 use talia_store::rusqlite::{Connection, OptionalExtension};
 
 use crate::error::{Error, Result};
+use crate::fold;
 use crate::item::{self, Item};
 use crate::projection::{Projection, VisibleItem};
 use crate::rows::{id, id_list, named, named_all, named_items};
@@ -257,7 +258,7 @@ impl StandIns {
 }
 
 /// A column's text as one of the words a field takes.
-fn word<T: DeserializeOwned>(text: &str) -> Result<T> {
+pub(crate) fn word<T: DeserializeOwned>(text: &str) -> Result<T> {
     Ok(T::deserialize(StrDeserializer::<serde_json::Error>::new(
         text,
     ))?)
@@ -529,6 +530,9 @@ pub fn selected(
 /// The turn items of a window.
 pub fn window_items(conn: &Connection, thread_id: &ThreadId, window: &Window) -> Result<Vec<Item>> {
     let rows = window::retained_rows(conn, thread_id, window)?;
+    if let Some(turns) = &rows.folds {
+        return fold::window::items(conn, thread_id, &rows, turns);
+    }
     named_items(
         conn,
         &format!("{}{}", rows.cte, window::RETAINED_ITEMS),

@@ -6,6 +6,7 @@ mod counts;
 pub mod dedupe;
 mod detail;
 mod error;
+mod fold;
 pub mod history;
 pub mod item;
 pub mod paging;
@@ -24,6 +25,7 @@ pub mod wire;
 
 pub use detail::{detail, turn_item};
 pub use error::{Error, Result};
+pub use fold::{DeferredWork, Fold, Work};
 pub use item::Item;
 pub use projection::{Projection, VisibleItem};
 pub use read::{

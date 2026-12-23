@@ -147,7 +147,7 @@ fn expand_all(value: &mut Value) {
 }
 
 /// A server over a recording's rows, signing key and time of day.
-async fn server(recording: &Value) -> anyhow::Result<(TempDir, MethodRouter)> {
+pub(crate) async fn server(recording: &Value) -> anyhow::Result<(TempDir, MethodRouter)> {
     let directory = tempfile::tempdir()?;
     let state = directory.path().join("userdata");
     std::fs::create_dir_all(state.join("secrets"))?;
@@ -195,7 +195,7 @@ async fn server(recording: &Value) -> anyhow::Result<(TempDir, MethodRouter)> {
     Ok((directory, any_service(router)))
 }
 
-fn request(recorded: &Value) -> anyhow::Result<Request> {
+pub(crate) fn request(recorded: &Value) -> anyhow::Result<Request> {
     let mut request = Request::builder()
         .method(recorded["method"].as_str().unwrap_or("GET"))
         .uri(recorded["path"].as_str().unwrap_or_default());
@@ -244,7 +244,10 @@ fn without_trace(body: String) -> String {
 }
 
 /// The answer in the recordings' shape.
-async fn answer(router: MethodRouter, request: Request) -> anyhow::Result<(Value, String)> {
+pub(crate) async fn answer(
+    router: MethodRouter,
+    request: Request,
+) -> anyhow::Result<(Value, String)> {
     let response = router.call(request, ()).await;
     let status = response.status().as_u16();
     let headers = response.headers().clone();
@@ -343,6 +346,41 @@ macro_rules! recordings {
         )*
     };
 }
+
+pub(crate) fn packed(file: &[u8]) -> anyhow::Result<String> {
+    let mut text = String::new();
+    flate2::read::GzDecoder::new(file).read_to_string(&mut text)?;
+    Ok(text)
+}
+
+/// The recordings of folded work, which are packed.
+macro_rules! packed_recordings {
+    ($($test:ident: $file:literal),* $(,)?) => {
+        $(
+            #[tokio::test]
+            async fn $test() -> anyhow::Result<()> {
+                let file = include_bytes!(concat!("../http/", $file, ".json.gz"));
+                check($file, &packed(file)?).await
+            }
+        )*
+    };
+}
+
+packed_recordings!(
+    folded_mixed: "folded-mixed",
+    folded_replies: "folded-replies",
+    folded_blocked: "folded-blocked",
+    folded_attempts: "folded-attempts",
+    folded_helpers: "folded-helpers",
+    folded_live: "folded-live",
+    folded_agents: "folded-agents",
+    folded_many: "folded-many",
+    folded_family: "folded-family",
+    folded_family_later: "folded-family-later",
+    folded_changing: "folded-changing",
+    folded_changing_later: "folded-changing-later",
+    folded_changing_undone: "folded-changing-undone",
+);
 
 recordings!(
     synthetic: "synthetic",

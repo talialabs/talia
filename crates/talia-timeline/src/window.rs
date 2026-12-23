@@ -1,11 +1,15 @@
 //! Which turn items a snapshot window holds (`retainedWindowRows`,
-//! `ProjectionStore.ts:4247`), without upstream's deferred-work modes.
+//! `ProjectionStore.ts:4247`). A window whose work is folded is chosen in
+//! `fold/window.rs`.
+
+use std::collections::HashMap;
 
 use talia_model::{RunId, ThreadId, TurnItemId};
 use talia_store::rusqlite::Connection;
 use talia_store::rusqlite::types::Value;
 
 use crate::error::Result;
+use crate::fold::{self, DeferredWork, Fold};
 use crate::policy;
 
 /// Where a history read starts, in whichever thread of a fork chain.
@@ -30,18 +34,36 @@ pub struct Window {
     /// Read the thread's records but none of its items.
     pub suppress_local: bool,
     pub history_anchor: Option<HistoryAnchor>,
+    /// Leave finished work behind the first row of it.
+    pub fold: Option<Fold>,
 }
 
 /// The items history may show, under the column names the window queries use.
-fn eligible_items(index: &str, index_predicate: &str) -> String {
+/// Folding also asks which attempt a row belongs to.
+pub(crate) fn eligible_items(index: &str, index_predicate: &str, folds: bool) -> String {
+    let (attempt_columns, attempt_joins) = if folds {
+        (
+            ",
+    attempt.attempt_id, attempt.status AS attempt_status",
+            "
+  LEFT JOIN orchestration_v2_projection_nodes AS node ON node.node_id = item.node_id
+  LEFT JOIN orchestration_v2_projection_run_attempts AS attempt ON attempt.attempt_id = (
+    SELECT attempt_id FROM orchestration_v2_projection_run_attempts
+    WHERE run_id = item.run_id AND root_node_id = COALESCE(node.root_node_id, item.node_id)
+    ORDER BY attempt_ordinal DESC LIMIT 1
+  )",
+        )
+    } else {
+        ("", "")
+    };
     format!(
         "
   SELECT item.rowid AS item_rowid, item.payload_json, item.ordinal, item.turn_item_id,
     item.run_id, item.node_id, item.type, item.status, item.inline_work_output,
-    run.status AS run_status
+    run.status AS run_status{attempt_columns}
   FROM orchestration_v2_projection_turn_items AS item {index}
   LEFT JOIN orchestration_v2_projection_runs AS run
-    ON run.run_id = item.run_id
+    ON run.run_id = item.run_id{attempt_joins}
   WHERE item.thread_id = :thread
     AND {index_predicate}
     AND item.ordinal <= COALESCE(
@@ -130,29 +152,32 @@ fn eligible_items(index: &str, index_predicate: &str) -> String {
 pub struct WindowRows {
     pub cte: String,
     pub params: Vec<(&'static str, Value)>,
+    /// Of a folded window, the folds that hold more than work by the id of
+    /// their first row. The others are the clause's `deferred_work`.
+    pub folds: Option<HashMap<String, DeferredWork>>,
 }
 
-fn optional(value: Option<&str>) -> Value {
+pub(crate) fn optional(value: Option<&str>) -> Value {
     value.map_or(Value::Null, |text| Value::Text(text.to_owned()))
 }
 
-pub fn retained_rows(
-    conn: &Connection,
-    thread_id: &ThreadId,
-    window: &Window,
-) -> Result<WindowRows> {
-    // eligible_scan is eligible read from migration 139's window index, which
-    // holds every column a scan by ordinal reads.
-    let eligible = format!(
+/// `eligible`, and `eligible_scan`: the same read from migration 139's window
+/// index, which holds every column a scan by ordinal reads.
+pub(crate) fn eligible(folds: bool) -> String {
+    format!(
         "WITH eligible AS NOT MATERIALIZED ({}),
         eligible_scan AS NOT MATERIALIZED ({})",
-        eligible_items("", "1"),
+        eligible_items("", "1", folds),
         eligible_items(
             "INDEXED BY orchestration_v2_projection_turn_items_window_ordinal_idx",
             "item.inline_work_output >= 0",
+            folds,
         ),
-    );
-    let mut params = vec![
+    )
+}
+
+pub(crate) fn base_params(thread_id: &ThreadId, window: &Window) -> Vec<(&'static str, Value)> {
+    vec![
         (":thread", Value::Text(thread_id.as_str().to_owned())),
         (
             ":anchor",
@@ -186,11 +211,12 @@ pub fn retained_rows(
             ":turn_row_limit",
             Value::Integer(policy::TURN_SNAPSHOT_ROW_LIMIT),
         ),
-    ];
-    // Resolved apart from the rows: repeating the clause exceeds SQLite's
-    // subquery limit.
-    let anchors = format!(
-        "{eligible}, run_starts AS (
+    ]
+}
+
+/// The turn starts the window is measured by, up to `boundary(ordinal)`, where
+/// its rows begin, and `user_anchors(ordinal)`.
+pub(crate) const TURN_ANCHORS: &str = "run_starts AS (
           -- A wake (PR watch, task completion) starts its run with a notification
           -- instead of a user message. Read the first input of each run, newest
           -- run first, and add the notifications to the user-message turn starts.
@@ -251,28 +277,18 @@ pub fn retained_rows(
             ELSE 0
           END AS ordinal
           FROM user_anchors
-        )
-        SELECT ordinal, (SELECT MAX(ordinal) FROM user_anchors) AS latest FROM boundary"
-    );
-    let mut statement = conn.prepare_cached(&anchors)?;
-    for (name, value) in &params {
-        if let Some(index) = statement.parameter_index(name)? {
-            statement.raw_bind_parameter(index, value)?;
-        }
-    }
-    let mut rows = statement.raw_query();
-    let (start, latest): (Option<i64>, Option<i64>) = match rows.next()? {
-        Some(row) => (row.get(0)?, row.get(1)?),
-        None => (None, None),
-    };
-    params.push((":start", Value::Integer(start.unwrap_or(0).max(0))));
-    params.push((":latest", latest.map_or(Value::Null, Value::Integer)));
+        )";
 
-    let cte = format!(
-        "{eligible}, window_items AS NOT MATERIALIZED (
-          SELECT item_rowid, ordinal, turn_item_id, run_id, type
-          FROM eligible_scan
-        ), latest_user_turn AS (
+/// From `window_items` to `retained`. A `long_turn` takes the row limit
+/// whatever fits.
+pub(crate) fn selected_rows(long_turn: bool) -> String {
+    let long_turn = if long_turn {
+        "\n            WHEN 1 THEN :row_limit"
+    } else {
+        ""
+    };
+    format!(
+        "latest_user_turn AS (
           -- Mirrors selectOlderTimelinePage: whole turns while the newest user
           -- turn fits the turn row budget, otherwise the window pages from inside
           -- that turn with the row limit.
@@ -290,7 +306,7 @@ pub fn retained_rows(
           WHERE ordinal >= :start
           ORDER BY ordinal DESC, turn_item_id DESC
           LIMIT CASE
-            WHEN :row_limit = 0 THEN 0
+            WHEN :row_limit = 0 THEN 0{long_turn}
             WHEN (SELECT row_count FROM latest_user_turn) BETWEEN 1 AND :turn_rows
               THEN :turn_row_limit
             ELSE :row_limit
@@ -318,8 +334,51 @@ pub fn retained_rows(
           ) AS latest
           ORDER BY ordinal ASC, turn_item_id ASC
         )"
+    )
+}
+
+pub fn retained_rows(
+    conn: &Connection,
+    thread_id: &ThreadId,
+    window: &Window,
+) -> Result<WindowRows> {
+    if let Some(fold) = window.fold {
+        return fold::window::retained_rows(conn, thread_id, window, fold);
+    }
+    let eligible = eligible(false);
+    let mut params = base_params(thread_id, window);
+    // Resolved apart from the rows: repeating the clause exceeds SQLite's
+    // subquery limit.
+    let anchors = format!(
+        "{eligible}, {TURN_ANCHORS}
+        SELECT ordinal, (SELECT MAX(ordinal) FROM user_anchors) AS latest FROM boundary"
     );
-    Ok(WindowRows { cte, params })
+    let mut statement = conn.prepare_cached(&anchors)?;
+    for (name, value) in &params {
+        if let Some(index) = statement.parameter_index(name)? {
+            statement.raw_bind_parameter(index, value)?;
+        }
+    }
+    let mut rows = statement.raw_query();
+    let (start, latest): (Option<i64>, Option<i64>) = match rows.next()? {
+        Some(row) => (row.get(0)?, row.get(1)?),
+        None => (None, None),
+    };
+    params.push((":start", Value::Integer(start.unwrap_or(0).max(0))));
+    params.push((":latest", latest.map_or(Value::Null, Value::Integer)));
+
+    let cte = format!(
+        "{eligible}, window_items AS NOT MATERIALIZED (
+          SELECT item_rowid, ordinal, turn_item_id, run_id, type
+          FROM eligible_scan
+        ), {}",
+        selected_rows(false)
+    );
+    Ok(WindowRows {
+        cte,
+        params,
+        folds: None,
+    })
 }
 
 /// The payloads of the retained rows, oldest first.

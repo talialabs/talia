@@ -43,6 +43,7 @@ impl Input {
             user_turn_limit: Some(policy::PAGE.max_user_turns),
             prune_off_window_messages: self.prune(),
             detach_prompt: self.accept_history_gap,
+            fold: None,
         }
     }
 
