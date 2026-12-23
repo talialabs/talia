@@ -51,6 +51,13 @@ async fn install_and_everything_after_it() {
         changes(&machine)[2..],
         [format!("bootout {job}"), bootstrap.clone()]
     );
+    // A terminal of talia, where this can be typed, ends all of its session.
+    #[cfg(target_os = "linux")]
+    {
+        let started_by = std::fs::read_to_string(machine.bin().join("bootstrapper")).unwrap();
+        let own = rustix::process::getsid(None).unwrap().to_string();
+        assert_ne!(started_by.split(' ').nth(3), Some(own.as_str()));
+    }
     let said = machine.run(Command::Stop).await.unwrap();
     assert!(
         said.contains("starts again when you sign in to this Mac, or with"),

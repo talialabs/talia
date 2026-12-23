@@ -86,7 +86,8 @@ What launchd answers was measured on GitHub's Mac (macOS 15, Intel), because its
 - It reads the plist only when the job is taken in, so every restart is `bootout`, waiting until `print` no
   longer finds the job (two to three seconds, `bootout` does not wait), and `bootstrap`. `bootout` kills
   the job's process group, and with it a `talia service restart` typed in a terminal inside talia. So these
-  steps run in a shell with a group of its own, which goes on when the asker is gone.
+  steps run in a shell that goes on when the asker is gone. It needs a session of its own, not only a group:
+  the server ends all that is in the session of a terminal. macOS has no `setsid`, so its `perl` does that.
 - A program that is not there and a server that ends with 78 look the same (`last exit code = 78: EX_CONFIG`).
   The record of the owner tells them apart. launchd has no word for "do not try again", so both are tried for
   ever, as upstream's; `status` says why.

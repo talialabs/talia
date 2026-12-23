@@ -74,6 +74,7 @@ case "$1" in
   enable) rm -f "$here/disabled" ;;
   bootout) rm "$here/job" ;;
   bootstrap)
+    if [ -r /proc/$$/stat ]; then sed 's/.*) //' /proc/$$/stat > "$here/bootstrapper"; fi
     if [ -e "$here/job" ] || [ -e "$here/disabled" ]; then echo "Bootstrap failed: 5: Input/output error" >&2; exit 5; fi
     if [ -e "$here/bad" ] && grep -q -f "$here/bad" "$3"; then
       cp "$here/bad-job" "$here/job"; echo "it is broken" >> "$(cat "$here/output-at")"; exit 0
