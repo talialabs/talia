@@ -221,7 +221,9 @@ pub fn stack(app: &mut App, unfolded: bool, dark: bool) {
 /// The page with the layers of a row's stack open.
 pub fn stack_layers(app: &mut App) {
     page(app, false);
+    let now = app.time();
     let Some(main) = app.main_mut() else { return };
+    main.note_time(now);
     let groups = main.pulls.groups();
     let mut entries = groups.iter().flat_map(|group| &group.entries);
     let Some(one) = entries.find(|one| one.stack.is_some()).cloned() else {

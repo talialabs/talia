@@ -105,9 +105,19 @@ pub fn view(app: &App, main: &Main, dark: bool, wide: f32) -> El {
             let menu = pulls_stack_view::checks(look, main);
             page = page.children(menu.into_iter().flatten());
         }
-        None => {}
+        None => return page,
     }
-    page
+    // The button under which the list opened keeps the keyboard.
+    page.on_key(|app: &mut App, event: &KeyEvent, _: &mut Tx| closes(app, event))
+}
+
+/// Escape closes the list that is open.
+fn closes(app: &mut App, event: &KeyEvent) -> bool {
+    let escape = event.key == Key::Escape;
+    if escape {
+        act(app, Main::close_pull_menu);
+    }
+    escape
 }
 
 fn controls(look: &Look, main: &Main) -> El {
@@ -200,13 +210,7 @@ fn list(look: &Look, key: &str, label: &str, rows: Vec<El>) -> El {
         .fill(look.raised)
         .border(1.0, look.edge)
         .box_shadow(look.raised_shadow)
-        .on_key(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
-            if event.key != Key::Escape {
-                return false;
-            }
-            act(app, Main::close_pull_menu);
-            true
-        })
+        .on_key(|app: &mut App, event: &KeyEvent, _: &mut Tx| closes(app, event))
         .children(rows)
 }
 
@@ -441,13 +445,7 @@ fn pick_search(look: &Look, main: &Main, words: &str) -> El {
         .leading_icon(&icons::SEARCH)
         .leading_icon_size(14.0)
         .on_edit(pick_field)
-        .on_key_preview(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
-            if event.key != Key::Escape {
-                return false;
-            }
-            act(app, Main::close_pull_menu);
-            true
-        })
+        .on_key_preview(|app: &mut App, event: &KeyEvent, _: &mut Tx| closes(app, event))
         .build(&look.kit)
         .key("pull-pick-search")
         .radius(7.0);
