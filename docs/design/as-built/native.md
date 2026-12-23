@@ -1390,7 +1390,8 @@ samples, where the transcript goes, the microphone), `app/src/app/dictation.rs`,
 Page Voice also holds "Your dictionary" (this device; other spellings; at most 100 words) and the
 switches translate (only where the server's model translates), silence filtering (off for OpenAI)
 and filler words; all go with each recording. Spellings are not brought to one Unicode form, as the
-web app does. Missing: cleanup, the project's dictionary editor, raw audio, the shortcut's mode,
+web app does. The dictation shortcut's mode (Auto, Hold, Toggle) is chosen there too.
+Missing: cleanup, the project's dictionary editor, raw audio,
 the model test and the engine rows.
 
 ## Reading aloud

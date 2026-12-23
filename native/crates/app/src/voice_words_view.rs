@@ -209,7 +209,7 @@ fn shortcut(look: &Look, main: &Main) -> El {
     let buttons = modes.map(|(mode, key, name)| {
         Button::new(name.to_owned())
             .variant(if mode == now {
-                ButtonVariant::Secondary
+                ButtonVariant::Neutral
             } else {
                 ButtonVariant::Ghost
             })
