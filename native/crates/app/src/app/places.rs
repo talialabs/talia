@@ -282,6 +282,7 @@ impl Main {
             compact: said && alone,
             hide_clear: said,
             skills_in_slash: self.device().on("showSkillsInSlashMenu"),
+            secret: self.can_store_keys(),
             projects: &projects,
             // What another folder's search found is not offered.
             found: if found.0 == thread.cwd { &found.2 } else { &[] },
@@ -402,6 +403,9 @@ impl Main {
             if self.menu() != Some(Menu::Model) {
                 self.open_menu(Menu::Model);
             }
+        } else if pick == Pick::Secret {
+            // The key goes where "/secret" was typed.
+            self.open_add_secret(Some(now.start));
         } else {
             tx.focus(FIELD, false);
         }

@@ -114,7 +114,7 @@ pub fn written(edit: &TextEdit) -> String {
 }
 
 /// The same of what stands before byte `end` of the field.
-fn written_before(edit: &TextEdit, end: usize) -> String {
+pub(super) fn written_before(edit: &TextEdit, end: usize) -> String {
     let mut out = String::with_capacity(end);
     let mut at = 0;
     for (range, link) in edit.pills().filter(|(range, _)| range.end <= end) {
@@ -373,7 +373,7 @@ impl Main {
 
     /// Links that were pasted into the field become chips, as in the web app's editor.
     pub(crate) fn chips_for_links(&mut self) {
-        let marks = ["](t3-citation:", "](t3-context:"];
+        let marks = ["](t3-citation:", "](t3-context:", "never print it)"];
         let raw = marks.iter().any(|mark| self.draft.text.contains(mark));
         if !raw || quotes::chips(&self.draft.text).is_empty() {
             return;

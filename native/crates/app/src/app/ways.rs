@@ -153,6 +153,11 @@ impl Main {
             }
             return true;
         }
+        if self.has_keys(&thread) {
+            let why = "Secure or remove pending keys before sending.";
+            self.notify(Notice::error("Message not sent").text(why));
+            return true;
+        }
         let attached = self.attached_files().get(&thread);
         match ways::files(attached.map_or(&[], Vec::as_slice)) {
             Files::Going => {

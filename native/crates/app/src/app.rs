@@ -41,6 +41,7 @@ pub mod outside;
 pub mod pages;
 pub mod palette;
 mod pane;
+pub mod pasted;
 pub mod places;
 pub mod preferences;
 pub mod project;
@@ -247,6 +248,7 @@ pub struct Main {
     pub read_aloud: read_aloud::State,
     pub pages: pages::State,
     pub palette: palette::State,
+    pub pasted: pasted::State,
     pub usage: usage::State,
     pub workflows: workflows::State,
     pub issues: issues::State,
@@ -923,6 +925,7 @@ impl Main {
             read_aloud: read_aloud::State::default(),
             pages: pages::State::default(),
             palette: palette::State::default(),
+            pasted: pasted::State::default(),
             usage: usage::State::default(),
             workflows: workflows::State::default(),
             issues: issues::State::default(),

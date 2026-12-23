@@ -17,6 +17,7 @@ fn sign(sign: Sign) -> &'static Icon {
         Sign::File => &icons::FILE,
         Sign::Folder => &icons::FOLDER,
         Sign::Model => &icons::AGENT,
+        Sign::Secret => &icons::KEY,
         Sign::Command => &icons::TERMINAL,
         Sign::Skill => &icons::TOOL,
     }

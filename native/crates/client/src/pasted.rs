@@ -59,6 +59,14 @@ pub struct Paste {
     pub rest: String,
 }
 
+/// Not the rest of the paste: what stays in the message is the person's own.
+impl fmt::Debug for Paste {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut paste = out.debug_struct("Paste");
+        paste.field("lines", &self.lines).finish_non_exhaustive()
+    }
+}
+
 /// The shape of one provider's keys.
 struct Shape {
     name: &'static str,

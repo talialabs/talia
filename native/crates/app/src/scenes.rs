@@ -42,6 +42,7 @@ use crate::handoff_scenes;
 use crate::issue_links_scenes;
 use crate::issues_scenes;
 use crate::palette_scenes;
+use crate::pasted_scenes;
 use crate::pulls_scenes;
 use crate::quotes_scenes;
 use crate::rewind_scenes;
@@ -439,6 +440,10 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("palette", |app| palette_scenes::open(app, false, "")),
     ("palette-dark", |app| palette_scenes::open(app, true, "")),
+    ("pasted-keys", |app| pasted_scenes::keys(app, false)),
+    ("pasted-keys-dark", |app| pasted_scenes::keys(app, true)),
+    ("add-secret", |app| pasted_scenes::add(app, false)),
+    ("add-secret-dark", |app| pasted_scenes::add(app, true)),
     ("palette-search", |app| {
         palette_scenes::open(app, false, "lamp")
     }),

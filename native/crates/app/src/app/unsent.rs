@@ -349,6 +349,7 @@ impl Main {
         self.drafts.remove(thread);
         self.doubts.remove(thread);
         self.forget_line_comments(thread);
+        self.forget_keys(thread);
         self.field.forget(thread);
         self.field.take(thread);
         self.take_files(thread);

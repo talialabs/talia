@@ -1,7 +1,10 @@
 //! The message field. While a turn runs, a message goes into it; the round button then stops it
 //! unless there is something to send.
 
-use rune::{El, FileDialogOptions, Key, KeyEvent, PointerPress, Tx, col, el, icon, row, text};
+use rune::{
+    ClipboardContent, El, FileDialogOptions, Key, KeyEvent, PointerPress, Tx, col, el, icon, row,
+    text,
+};
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::places::clones::ProjectClone;
@@ -14,7 +17,7 @@ use crate::app::threads::Stage;
 use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::look::{COLUMN, COLUMN_PAD, Look, TINY};
-use crate::{ask, attachments, choose, icons, keys, limits, mentions, queue_view};
+use crate::{ask, attachments, choose, icons, keys, limits, mentions, pasted_view, queue_view};
 
 pub const FIELD: &str = "message";
 
@@ -42,10 +45,15 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         .on_edit(move |app: &mut App| app.text_in(pane, |pane| Some(&mut pane.draft)))
         .on_key_preview(key)
         .on_input_selection(typed)
+        .on_input_paste(pasted)
         // A quoted answer, and another link to what goes with the words, is a chip in the field.
         .pill_icon(|link| {
-            link.starts_with("[Assistant quote](")
-                .then_some(&icons::QUOTE)
+            if link.starts_with("[Assistant quote](") {
+                Some(&icons::QUOTE)
+            } else {
+                // A saved key.
+                link.ends_with("never print it)").then_some(&icons::KEY)
+            }
         })
         .pill_colors(look.link.alpha(0.0), Some(look.link))
         .pill_copy_text(|link| Some(link.to_owned()))
@@ -102,7 +110,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
                 .children(
                     main.editing_queued()
                         .is_none()
-                        .then(|| attach(look, is_there)),
+                        .then(|| attach(look, main, is_there)),
                 )
                 .child(action(look, main)),
         )
@@ -133,9 +141,17 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
                 .child(
                     choose::line(look, main, details).children(crate::ways_view::badge(look, main)),
                 )
+                // Keys that were pasted wait under the field.
+                .children(pasted_view::view(look, main))
                 .children(main.suggestions().map(|shown| mentions::view(look, &shown)))
                 .on_key(choose::key),
         )
+}
+
+/// A pasted key stays out of the field.
+fn pasted(app: &mut App, content: &ClipboardContent, _: &mut Tx) -> bool {
+    let main = app.main_mut();
+    main.is_some_and(|main| main.paste_keys(content.text()))
 }
 
 /// The field's text or caret changed.
@@ -202,7 +218,7 @@ fn enter(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     }
 }
 
-fn attach(look: &Look, on: bool) -> El {
+fn attach(look: &Look, main: &Main, on: bool) -> El {
     let button = el()
         .key("attach")
         .role("button")
@@ -215,25 +231,31 @@ fn attach(look: &Look, on: bool) -> El {
     if !on {
         return button;
     }
-    button.on_press(|app: &mut App, tx: &mut Tx| {
-        let asked_from = app.place();
-        let pane = app.main().map(Main::pane);
-        tx.open_files(
-            FileDialogOptions::default(),
-            move |app: &mut App, chosen, _: &mut Tx| {
-                let Some(entered) = pane.and_then(|pane| app.enter_pane(pane)) else {
-                    return;
-                };
-                // The files were chosen for the thread the button was pressed on.
-                if app.place() == asked_from
-                    && let (Some(main), Ok(Some(paths))) = (app.main_mut(), chosen)
-                {
-                    main.attach_files(&paths);
-                }
-                app.leave_pane(entered);
-            },
-        );
-    })
+    if main.can_store_keys() {
+        return pasted_view::attach(look, main, button);
+    }
+    button.on_press(pick_files)
+}
+
+/// Opens the system's dialog for files that go with the message.
+pub(crate) fn pick_files(app: &mut App, tx: &mut Tx) {
+    let asked_from = app.place();
+    let pane = app.main().map(Main::pane);
+    tx.open_files(
+        FileDialogOptions::default(),
+        move |app: &mut App, chosen, _: &mut Tx| {
+            let Some(entered) = pane.and_then(|pane| app.enter_pane(pane)) else {
+                return;
+            };
+            // The files were chosen for the thread the button was pressed on.
+            if app.place() == asked_from
+                && let (Some(main), Ok(Some(paths))) = (app.main_mut(), chosen)
+            {
+                main.attach_files(&paths);
+            }
+            app.leave_pane(entered);
+        },
+    );
 }
 
 /// What the empty field says.
@@ -286,7 +308,8 @@ fn action(look: &Look, main: &Main) -> El {
     let asked = matches!(asked, Some(Stage::Asked(_)));
     let moved = main.handoff_closes_composer();
     let can = has_text && connected && !failed && held.is_none() && !asked && !moved;
-    let can = can && !main.sending_is_held() && !main.rewinding();
+    let blocked = main.keys_block();
+    let can = can && !main.sending_is_held() && !main.rewinding() && blocked.is_none();
     // Into the turn that runs, or behind it: the "Follow-up behavior".
     let queues = main.follow_up_queues(false);
     let (name, sign) = if editing {
@@ -299,7 +322,7 @@ fn action(look: &Look, main: &Main) -> El {
         ("Send", &icons::SEND)
     };
     let send = round(look, "send", name, sign, can);
-    let send = match held {
+    let send = match blocked.or(held) {
         Some(why) => send.help(why),
         None if moved => send.help("This thread moves to another machine, or has moved there."),
         None if !connected => {

@@ -76,6 +76,11 @@ impl Main {
 
     /// `queue` has the message wait for the running turn to end.
     pub fn send_as(&mut self, tx: &mut Tx, queue: bool) {
+        // Nothing goes while a pasted key waits.
+        if let Some(why) = self.keys_block() {
+            self.notify(Notice::error(why));
+            return;
+        }
         if self.asking.is_some() {
             self.advance();
             return;
@@ -98,6 +103,10 @@ impl Main {
             return false;
         }
         if self.rewinding() {
+            return true;
+        }
+        if let Some(why) = self.keys_block() {
+            self.notify(Notice::error(why));
             return true;
         }
         let text = self.draft_words().trim().to_owned();

@@ -10,6 +10,7 @@ use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::Markdown;
 use talia_native_client::attached::{self, Attached};
 use talia_native_client::background::Wake;
+use talia_native_client::pasted;
 use talia_native_client::thread::{Item, Kind, Older, Status, Tool};
 use talia_native_client::time::{Millis, clock, duration};
 use talia_native_client::timeline::Row;
@@ -266,6 +267,8 @@ fn item_row(item: &Item, shown: &Shown) -> El {
 }
 
 fn user(item: &Item, words: &str, attached: &[Attached], comments: Vec<El>, shown: &Shown) -> El {
+    // A saved key shows by its name; copying the message keeps the reference.
+    let named = pasted::named(words);
     let look = shown.look;
     // What was sent without words shows alone, without a bubble around it.
     let bubble = (!words.trim().is_empty()).then(|| {
@@ -277,8 +280,8 @@ fn user(item: &Item, words: &str, attached: &[Attached], comments: Vec<El>, show
             .py(10.0)
             .radius(14.0)
             .fill(look.bubble)
-            .child(quotes_view::sent(look, words).unwrap_or_else(|| {
-                text(words)
+            .child(quotes_view::sent(look, &named).unwrap_or_else(|| {
+                text(named.clone())
                     .font(BODY.lh(22.0))
                     .color(look.text)
                     .wrap_anywhere()
