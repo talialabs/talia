@@ -13,7 +13,6 @@ use talia_kernel::{
 };
 use talia_launch::names::{BranchNames, NameRequest};
 use talia_model::*;
-use talia_store::Query as _;
 
 use crate::late::{Fakes, Server, launch};
 use crate::world::{lock, parse};
