@@ -321,6 +321,7 @@ impl App {
         main.take_up_choices();
         // One that waits to try again does so now.
         main.act(Action::RetryNow);
+        main.dictation_returns();
         // One never shown has yet to open what was open the last time.
         if main.view.shell.loaded {
             main.resume_tabs();
@@ -738,6 +739,10 @@ impl App {
         // What kept its drafts has ended with its screen, so nothing is written behind this.
         let forgotten = self.store.forget_unsent(environment_id);
         let forgotten = forgotten.and(self.store.forget_pull_drafts(environment_id));
+        let forgotten = forgotten.and(
+            self.store
+                .keep_stacks_sent(environment_id, &Default::default()),
+        );
         if let_go {
             self.tell_menu_bar();
             if let Some(tx) = tx {
@@ -863,7 +868,10 @@ impl Main {
         let talk_on_its_way = self.pull_talk.take_over(old.pull_talk);
         self.pull_edit.take_over(old.pull_edit);
         self.pull_guide.take_over(old.pull_guide);
-        let branch_on_its_way = self.pull_branch.take_over(&old.pull_branch);
+        let branch_on_its_way = self.pull_branch.take_over(&old.pull_branch)
+            | self
+                .pull_stack
+                .take_over(std::mem::take(&mut old.pull_stack));
         self.pull_code.take_over(old.pull_code);
         self.workflows.take_over(old.workflows);
         self.browser_extras.take_over(old.browser_extras);

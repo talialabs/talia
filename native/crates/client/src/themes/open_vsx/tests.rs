@@ -183,3 +183,117 @@ fn a_collection_takes_the_place_of_the_one_before_it() {
     assert_eq!(downloads_words(1_234.0), "1.2K");
     assert_eq!(downloads_words(999_999.0), "1M");
 }
+
+/// A package of files that are not packed.
+fn package_of(files: &[(String, String)]) -> Vec<u8> {
+    let (mut held, mut listed) = (Vec::new(), Vec::new());
+    for (name, text) in files {
+        let at = u32::try_from(held.len()).expect("small");
+        let sizes = [u32::try_from(text.len()).expect("small"); 2];
+        let name = format!("extension/{name}");
+        let length = u16::try_from(name.len()).expect("short");
+        held.extend(0x0403_4b50_u32.to_le_bytes());
+        held.extend([0; 26]);
+        held.extend(text.bytes());
+        listed.extend(0x0201_4b50_u32.to_le_bytes());
+        listed.extend([0; 16]);
+        listed.extend(sizes.iter().flat_map(|one| one.to_le_bytes()));
+        listed.extend(length.to_le_bytes());
+        listed.extend([0; 12]);
+        listed.extend(at.to_le_bytes());
+        listed.extend(name.bytes());
+    }
+    let (start, size) = (held.len(), listed.len());
+    held.extend(listed);
+    held.extend(0x0605_4b50_u32.to_le_bytes());
+    held.extend([0; 8]);
+    for one in [size, start] {
+        held.extend(u32::try_from(one).expect("small").to_le_bytes());
+    }
+    held.extend([0; 2]);
+    held
+}
+
+/// Themes that each include the file before them, `named` of them told by the manifest.
+fn chain(files: usize, named: &[usize]) -> Vec<u8> {
+    let listed: Vec<Value> = named
+        .iter()
+        .map(|at| serde_json::json!({"label": format!("T{at}"), "path": format!("./f{at}.json")}))
+        .collect();
+    let manifest = serde_json::json!({
+        "publisher": "pub", "name": "good", "version": "1.2.0", "license": "MIT",
+        "contributes": {"themes": listed},
+    });
+    let mut all = vec![("package.json".to_owned(), manifest.to_string())];
+    for at in 0..files {
+        let mut theme = serde_json::json!({
+            "colors": {"editor.background": "#000000"},
+            "tokenColors": [
+                vec![0; 1_000],
+                {"scope": "comment", "settings": {"foreground": format!("#0000{at:02x}")}},
+            ],
+        });
+        if at > 0 {
+            theme["include"] = Value::String(format!("./f{}.json", at - 1));
+        }
+        all.push((format!("f{at}.json"), theme.to_string()));
+    }
+    package_of(&all)
+}
+
+fn pub_good() -> Extension {
+    let mut extension = Extension::made_up("pub", "good", "", 0.0);
+    extension.version = "1.2.0".to_owned();
+    extension.license = "MIT".to_owned();
+    extension
+}
+
+#[test]
+fn a_chain_of_includes_is_as_long_as_one_theme_may_have() {
+    // Every theme is read with its own chain: the later one's last rule wins.
+    let made = package::themes(&chain(8, &[3, 7]), &pub_good()).expect("two themes");
+    let written: Vec<String> = made.iter().map(Theme::file).collect();
+    assert_eq!(written.len(), 2);
+    assert!(written[0].contains("#000003") && !written[0].contains("#000007"));
+    assert!(written[1].contains("#000007"));
+
+    // Themes that go on where another one ended would hold the whole package once per theme.
+    let longer = package::themes(&chain(15, &[7, 14]), &pub_good());
+    assert!(longer.is_err());
+}
+
+#[test]
+fn what_is_read_again_counts_again() {
+    let manifest = |times: usize| {
+        let one = serde_json::json!({"label": "T", "path": "./f.json"});
+        let manifest = serde_json::json!({
+            "publisher": "pub", "name": "good", "version": "1.2.0", "license": "MIT",
+            "contributes": {"themes": vec![one; times]},
+        });
+        ("package.json".to_owned(), manifest.to_string())
+    };
+    // A file of 200 KB that is not packed.
+    let theme = serde_json::json!({
+        "colors": {"editor.background": "#000000"}, "rest": "a".repeat(200 * 1024),
+    });
+    let theme = ("f.json".to_owned(), theme.to_string());
+    let read = |times| {
+        let package = package_of(&[manifest(times), theme.clone()]);
+        package::themes(&package, &pub_good()).map(|themes| themes.len())
+    };
+    assert_eq!(read(10).ok(), Some(10));
+    assert!(read(40).is_err());
+}
+
+#[test]
+fn of_a_rule_only_what_colours_code_is_kept() {
+    let junk = serde_json::json!({
+        "scope": ["comment", 1, [2]], "name": [0, 0],
+        "settings": {"foreground": "#fff", "fontStyle": [1], "background": [0, 0]},
+    });
+    let kept = serde_json::json!({
+        "scope": ["comment"], "settings": {"foreground": "#fff", "fontStyle": null},
+    });
+    assert_eq!(package::rule(&junk), Some(kept));
+    assert_eq!(package::rule(&serde_json::json!([0, 0])), None);
+}

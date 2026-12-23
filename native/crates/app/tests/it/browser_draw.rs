@@ -9,7 +9,7 @@ use talia_native::{SIZE, host_with};
 use talia_native_client::{Action, Store};
 use talia_native_testing::{Home, Server as Talia};
 
-use crate::browser_pick::{drag, press, say, shows, start};
+use crate::browser_pick::{drag, marking_scene, once_live, press, press_panel, say, shows, start};
 use crate::server::{now, until};
 use crate::{FRAME, beside, enter, scene, settle};
 
@@ -38,7 +38,7 @@ fn agent_takes(runtime: &mut Runtime<App>) {
 
 #[test]
 fn a_page_the_agent_moves_is_drawn_on_and_goes_with_the_message() {
-    let mut runtime = scene("browser");
+    let mut runtime = marking_scene();
     settle(&mut runtime);
     agent_takes(&mut runtime);
     press(&mut runtime, "browser-pick");
@@ -55,7 +55,7 @@ fn a_page_the_agent_moves_is_drawn_on_and_goes_with_the_message() {
     drag(&mut runtime, (0.45, 0.55), (0.45, 0.55));
     assert_eq!(main(&runtime).marked(), 1);
 
-    press(&mut runtime, "browser-mark-add");
+    press_panel(&mut runtime, "browser-mark-add");
     assert!(!main(&runtime).picking_element());
     let words = beside::talk(&runtime, Main::draft_words);
     assert!(
@@ -150,6 +150,7 @@ fn a_drawing_on_a_real_page_is_taken_by_the_server() {
     });
     runtime.click("browser-mark-tool:Draw");
     drag(&mut runtime, (0.2, 0.3), (0.5, 0.4));
+    once_live(&mut runtime);
     runtime.click("browser-mark-send");
     until(&mut runtime, "the message in the thread", |runtime| {
         let main = runtime.state.main().expect("the main screen");

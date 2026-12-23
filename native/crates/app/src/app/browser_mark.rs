@@ -26,6 +26,9 @@ pub const STROKE: f64 = 4.0;
 pub const EDGE: f64 = 2.0;
 
 /// Why only boxes and lines can be marked.
+/// How long the panel's buttons take no press after it came: it may come under the pointer between
+/// the two presses of a double click.
+const GUARDED: Millis = 400;
 const NOT_YOURS: &str = "Take control of the page to select elements";
 const NO_ANSWER: &str = "The page did not answer, so no element can be selected";
 const TOO_OLD: &str = "This machine's server cannot pick elements. Update talia there.";
@@ -88,6 +91,8 @@ struct Marking {
     picks: bool,
     /// The comment was given the keyboard, which happens once.
     asked_to_type: bool,
+    /// When the panel that is shown came.
+    shown: Option<Millis>,
     /// Why it has not, where it has not.
     why: Option<&'static str>,
     /// Where the selected elements are, in pixels of the page's view.
@@ -177,10 +182,29 @@ impl Main {
 
     /// The panel was laid out. True the first time of a marking, when its comment takes the
     /// keyboard: as the first thing is chosen.
-    pub fn mark_panel_laid(&mut self, height: f32) -> bool {
+    pub fn mark_panel_laid(&mut self, height: f32, now: Millis) -> bool {
         self.browser_mark.panel = height;
-        let on = self.marking_mut();
-        on.is_some_and(|on| !std::mem::replace(&mut on.asked_to_type, true))
+        let Some(on) = self.marking_mut() else {
+            return false;
+        };
+        on.shown.get_or_insert(now);
+        !std::mem::replace(&mut on.asked_to_type, true)
+    }
+
+    /// Whether the panel has been there long enough for a press to be meant for it.
+    #[must_use]
+    pub fn mark_buttons_live(&self, now: Millis) -> bool {
+        let shown = self.marking().and_then(|on| on.shown);
+        shown.is_none_or(|at| now - at >= GUARDED)
+    }
+
+    /// With nothing marked the panel is gone, and the next one comes anew.
+    fn mark_emptied(&mut self) {
+        if self.marked() == 0
+            && let Some(on) = self.marking_mut()
+        {
+            on.shown = None;
+        }
     }
 
     /// How many elements are selected.
@@ -258,6 +282,7 @@ impl Main {
                             "x": at.0, "y": at.1}));
                     } else {
                         erase_mark(&mut on.marks, at);
+                        self.mark_emptied();
                     }
                 } else {
                     on.drag = vec![at];
@@ -319,6 +344,7 @@ impl Main {
         if let Some(on) = self.marking_mut() {
             erase_mark(&mut on.marks, at);
         }
+        self.mark_emptied();
     }
 
     /// Whether what is selected is on its way to the message.
@@ -399,6 +425,7 @@ impl Main {
         self.browser_mark.on = Some(Marking {
             picks,
             asked_to_type: false,
+            shown: None,
             why,
             places: Vec::new(),
             socket,
@@ -536,6 +563,7 @@ impl Main {
             on.places = places;
             self.style_selection(message);
         }
+        self.mark_emptied();
     }
 
     /// A page that went to another address may have lost what was selected: the server is asked.

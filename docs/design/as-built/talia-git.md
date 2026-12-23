@@ -74,6 +74,31 @@ stop twice) does not, and a child that ignores SIGTERM stays then. git acts on
 SIGTERM within milliseconds but not at once: a git started in the same folder
 in that moment can find the lock and fail (a checkpoint capture tries again).
 
+## The checkout cache (`fastWorktreeCheckout`)
+
+`checkout_cache/` is upstream's `worktreeCheckoutCache.ts`, under
+`<base>/caches/worktree-checkouts`. Only macOS can clone a folder
+(`rustix::fs::fclonefileat` on a descriptor of the folder, file or link), so
+only there is the capability sent; elsewhere the setting does nothing. All its
+deletes and renames are in `disk.rs`, but for the rollback's
+`git worktree remove --force --force` (`git.rs`).
+
+Unlike upstream:
+
+- A worktree that is being filled is locked and its `index` takes its name
+  last, so a killed server leaves what reads as half made. The rollback removes
+  it with the lock on. After a kill while moving from an older cached commit,
+  talia does not clean up by itself: the person removes the worktree with the
+  command in the sentence. The rollback moves the files out one by one, so it
+  deletes the record's `index` first.
+- A build whose checkout settings changed meanwhile is dropped (upstream
+  publishes it under the old fingerprint).
+- `attr.tree` and `refs/replace` make the cache step aside.
+- A folder that is already there, though empty, is left to `git worktree add`.
+
+As upstream: a file changed in the cache with the same size and time is not
+noticed, and a sparse worktree is checked out by git.
+
 ## Approved push hooks
 
 `actions/hooks.rs` is `readPushHooks` and the approved push of
@@ -116,18 +141,41 @@ What an approval does not hold, all as upstream:
   commits in a repository of its own (`owner/name.private`). A branch that follows that
   repository is pushed there, whatever its name and the push defaults; upstream publishes it to
   the public remote. Any other push is looked at first (`actions/private.rs`): one that would
-  take a commit known here only from the private repository somewhere else is refused, with the
-  reason and the way out, and so is one where that cannot be told. Known from it is what its
-  refs hold or held, and local branches that go there. Public is what the target has, and the
-  public repository beside the private one. The branch's own `pushRemote` is the user's word and
-  wins; `talia-git-actions` (`keep_private`) sets it to the private remote, for git's own push
-  too. A repository without a private remote is not looked at beyond its list of remotes. Not
-  known: a commit whose private branch, with its log, or whose remote was removed.
+  take private work somewhere else is refused, with the reason and the way out.
+  - Private is what the private repository's refs hold or held and the local branches that go
+    there: the commits, their files and folders, and the same commits written again (author,
+    time and subject stay in a rebase). A branch is private too while git's own words in its log
+    show that it was made from, or merged with, something of the private remote that is not
+    public, and it was at no public commit since; what a reset took away counts only by its files.
+  - Public is what the target has, and the public repository beside the private one. A file or folder
+    that matches a private one is looked up in the public history before it counts.
+  - The branch's own `pushRemote` is the user's word and wins. `talia-git-actions`
+    (`keep_private`) sets it to the private remote, for git's own push too, and with it the note
+    `branch.<name>.talia-private`, which stays when the remote is removed.
+  - The commit that was looked at is what is pushed, so a hook then sees it instead of the
+    branch's name.
+  - A repository without a private remote and without a note is pushed as before.
+  - `publish_refusal` asks the same before `publishRepository` makes a repository.
+  - Not known, and so pushed: private work in a repository whose private remote was removed, on a
+    branch without the note (made by hand); private work whose refs are pruned and that was
+    written again with another subject and other files, or fetched without a branch or a remote
+    that names it (`FETCH_HEAD`); private refs fetched to a place outside `refs/remotes/`; a private remote that only ssh's settings or another
+    worktree's settings name; an `origin` that was the private repository and was given the
+    public address; a `git push` in a terminal.
+  - Refused though public: a branch with a commit or a file that the private side has and the
+    target does not have yet, as when a private pull request was made on unpushed work, or a
+    short file (`.nvmrc`) that is the same on both sides.
+- That note goes along (`actions/note.rs`). A branch talia makes from a local branch with it
+  gets it too (new worktree, `create_branch`, `create_ref`, the git menu's branch for a commit, a
+  recreated worktree; `git branch -m` moves it by itself), and one that cannot be given it is not
+  kept. A TanStack Source checkout of a `.private` head writes it, and a move takes it to the
+  other machine (`talia-handoff.md`). A branch made from a remote's ref or a commit gets none.
+  Reading it is one `git config` per new branch (about 5 ms on the loaded build machine).
 - Status differs from upstream where it only costs speed or disk: repository paths
   and the base branch are not cached. A failed branch listing is retried at once, where
   upstream repeats the error for 30 seconds.
 - Speed only: upstream's kept capture index
-  (`copyCheckpointRefIfUnchanged` goes with it) and its checkout cache.
+  (`copyCheckpointRefIfUnchanged` goes with it).
 - Repository hook limits beyond the approved push and the status fetch (which
   gets no hook file and no hook of Git's configuration, also of a bare
   repository's own, which upstream does not find), and macOS and Windows

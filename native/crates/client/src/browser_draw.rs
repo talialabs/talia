@@ -6,6 +6,7 @@
 
 use serde_json::{Value, json};
 
+pub mod card;
 pub mod picked;
 pub mod place;
 pub mod styles;

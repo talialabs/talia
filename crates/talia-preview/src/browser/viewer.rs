@@ -13,6 +13,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::motion::Motion;
 use super::sign_in::DialogAnswer;
+use super::snapshot::SHRINK_IMAGE;
 use super::tab::Tab;
 use super::text;
 use crate::address;
@@ -28,6 +29,9 @@ const SETTLE: Duration = Duration::from_millis(200);
 /// browser's own popup, longer labels are cut.
 pub(crate) const SELECT_OPTION_LIMIT: usize = 10_000;
 pub(crate) const SELECT_LABEL_LIMIT: usize = 150;
+/// How long a still may take, and how much of that its shrinking.
+const STILL_TIMEOUT: Duration = Duration::from_secs(2);
+const SHRINK_TIMEOUT: Duration = Duration::from_millis(500);
 
 /// What goes to a viewer's socket.
 #[derive(Debug)]
@@ -450,7 +454,10 @@ impl Viewer {
         true
     }
 
-    /// One picture of the page as it is now.
+    /// One picture of the page as it is now (`captureViewport` of
+    /// `preview/ServerBrowserPage.ts`). Never with a clip scale: Chromium then
+    /// lays the page out at the picture's size, for good when two such
+    /// pictures are taken at once. The picture is shrunk afterwards.
     async fn still(&self, tab: &Tab) {
         let live = {
             let state = self.lock();
@@ -459,43 +466,27 @@ impl Viewer {
             }
             state.live
         };
-        if tab.dialog().is_some() {
-            return;
-        }
-        let Ok(metrics) = self.call(tab, "Page.getLayoutMetrics", json!({})).await else {
+        let deadline = tab.clock.monotonic() + STILL_TIMEOUT;
+        let params = json!({ "format": "jpeg", "quality": self.quality });
+        let shot = self.call(tab, "Page.captureScreenshot", params);
+        let Some(Ok(mut shot)) = talia_prims::timeout(&*tab.clock, STILL_TIMEOUT, shot).await
+        else {
             return;
         };
-        let view = &metrics["cssVisualViewport"];
-        let (width, height) = (
-            number(&view["clientWidth"], 0.0),
-            number(&view["clientHeight"], 0.0),
-        );
-        if width <= 0.0 || height <= 0.0 {
+        let Value::String(mut data) = shot["data"].take() else {
             return;
+        };
+        // A dialog holds up the page, which does the shrinking.
+        if tab.dialog().is_none() {
+            let budget = SHRINK_TIMEOUT.min(deadline.saturating_sub(tab.clock.monotonic()));
+            let shrinking = self.shrunk(tab, &data);
+            if let Some(Ok(Some(small))) =
+                talia_prims::timeout(&*tab.clock, budget, shrinking).await
+            {
+                data = small;
+            }
         }
-        let (max_width, max_height) = self.lock().max;
-        let dsf = tab.device_scale();
-        let scale = (f64::from(max_width) / (width * dsf))
-            .min(f64::from(max_height) / (height * dsf))
-            .min(1.0);
-        let shot = self.call(
-            tab,
-            "Page.captureScreenshot",
-            json!({
-                "format": "jpeg",
-                "quality": self.quality,
-                "clip": {
-                    "x": number(&view["pageX"], 0.0),
-                    "y": number(&view["pageY"], 0.0),
-                    "width": width,
-                    "height": height,
-                    "scale": scale,
-                },
-            }),
-        );
-        let shot = talia_prims::timeout(&*tab.clock, Duration::from_secs(2), shot).await;
-        let Some(Ok(shot)) = shot else { return };
-        let Ok(data) = STANDARD.decode(shot["data"].as_str().unwrap_or_default()) else {
+        let Ok(data) = STANDARD.decode(data) else {
             return;
         };
         {
@@ -507,6 +498,49 @@ impl Viewer {
             state.last.clone_from(&data);
         }
         self.push(Output::Frame { data, ack: None });
+    }
+
+    /// The JPEG `data` made to fit what this viewer takes, in a world of the
+    /// page's own; `None` when it fits as it is.
+    async fn shrunk(&self, tab: &Tab, data: &str) -> Result<Option<String>, CdpError> {
+        let size = STANDARD.decode(data).ok().and_then(|jpeg| jpeg_size(&jpeg));
+        let Some((width, height)) = size else {
+            return Ok(None);
+        };
+        let (max_width, max_height) = self.lock().max;
+        if width <= max_width && height <= max_height {
+            return Ok(None);
+        }
+        let scale = (f64::from(max_width) / f64::from(width))
+            .min(f64::from(max_height) / f64::from(height));
+        let side = |side: u32| {
+            // Both are small and positive.
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let side = (f64::from(side) * scale).round() as u32;
+            side.max(1)
+        };
+        let tree = self.call(tab, "Page.getFrameTree", json!({})).await?;
+        let world = json!({
+            "frameId": tree["frameTree"]["frame"]["id"],
+            "worldName": "talia-preview-screenshot",
+        });
+        let world = self.call(tab, "Page.createIsolatedWorld", world).await?;
+        let shrink = json!({
+            "functionDeclaration": SHRINK_IMAGE,
+            "executionContextId": world["executionContextId"],
+            "arguments": [
+                { "value": data }, { "value": "image/jpeg" },
+                { "value": side(width) }, { "value": side(height) },
+                { "value": (f64::from(self.quality) / 100.0).clamp(0.01, 1.0) },
+            ],
+            "awaitPromise": true,
+            "returnByValue": true,
+        });
+        let mut answer = self.call(tab, "Runtime.callFunctionOn", shrink).await?;
+        Ok(match answer["result"]["value"].take() {
+            Value::String(small) => Some(small),
+            _ => None,
+        })
     }
 
     pub(crate) async fn set_paused(&self, tab: &Tab, paused: bool) {
@@ -1021,3 +1055,19 @@ pub(crate) const REACT_GRAB: &str = include_str!("../../data/react_grab.js");
 pub(crate) const GUARD_SELECT: &str = include_str!("../../data/guard_select.js");
 pub(crate) const OFFER_SELECT_MENU: &str = include_str!("../../data/offer_select_menu.js");
 pub(crate) const CHOOSE_SELECT_OPTION: &str = include_str!("../../data/choose_select_option.js");
+
+/// The width and height a JPEG's frame header says.
+fn jpeg_size(jpeg: &[u8]) -> Option<(u32, u32)> {
+    let mut at = 2;
+    while let Some(&[0xff, marker, high, low]) = jpeg.get(at..at + 4) {
+        if matches!(marker, 0xc0..=0xcf) && !matches!(marker, 0xc4 | 0xc8 | 0xcc) {
+            let side = |from: usize| {
+                let bytes = jpeg.get(from..from + 2)?;
+                Some(u32::from(u16::from_be_bytes([bytes[0], bytes[1]])))
+            };
+            return Some((side(at + 7)?, side(at + 5)?));
+        }
+        at += 2 + usize::from(u16::from_be_bytes([high, low]));
+    }
+    None
+}
