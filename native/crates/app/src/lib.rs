@@ -118,6 +118,8 @@ mod project_setup_scenes;
 mod project_setup_view;
 mod providers_scenes;
 mod providers_view;
+pub mod pull_code_scenes;
+mod pull_code_view;
 pub mod pull_review_scenes;
 pub mod pull_review_view;
 pub mod pulls_scenes;

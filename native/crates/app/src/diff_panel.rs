@@ -427,7 +427,7 @@ fn name(look: &Look, index: usize, file: &File, narrow: bool) -> El {
         .children(counts)
 }
 
-fn status(look: &Look, entry: &Changed) -> (&'static Icon, rune::Color) {
+pub(crate) fn status(look: &Look, entry: &Changed) -> (&'static Icon, rune::Color) {
     match entry.change_type.as_deref() {
         Some("new") => (&icons::FILE_ADDED, look.added),
         Some("deleted") => (&icons::FILE_REMOVED, look.removed),

@@ -1,0 +1,867 @@
+//! The Code tab of a pull request's page: what of its diff has been read, which files are
+//! marked as viewed, which are folded and which commit is shown.
+
+use std::collections::{HashMap, HashSet};
+
+use rune::Tx;
+use rune_kit::diff::{DiffMode, DiffState, FileDiff, LineKind};
+use serde_json::Value;
+use talia_native_client::changes::tree;
+use talia_native_client::commits::refusal_words;
+use talia_native_client::pull_code::{self as code, Commit, Folds, Viewed, order};
+use talia_native_client::{Call, NOT_REACHED};
+
+use super::Main;
+use super::commits::pulls::Shown;
+use super::notices::Notice;
+
+/// The commits the list of scopes begins with, and how many more "Show more" adds.
+pub const COMMITS: usize = 10;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Tab {
+    #[default]
+    Summary,
+    Code,
+}
+
+/// A file the host kept back, asked for on its own.
+#[derive(Debug)]
+pub enum Withheld {
+    Loading,
+    Failed,
+    /// There is no text diff of it.
+    Empty,
+    Read(Box<FileDiff>),
+}
+
+/// A file of the diff as it is listed.
+#[derive(Debug)]
+pub struct File {
+    pub path: String,
+    pub old_path: Option<String>,
+    /// `new`, `deleted`, `rename-pure`, `rename-changed` or `change`.
+    pub change: &'static str,
+    pub additions: u64,
+    pub deletions: u64,
+    pub test: bool,
+    pub folded: bool,
+    revision: Option<String>,
+    pub patch: FileDiff,
+}
+
+/// The Code tab of one pull request.
+#[derive(Default)]
+pub struct Code {
+    commit: Option<String>,
+    /// The head and time of change that the diff was read for.
+    stamp: Option<(Option<String>, Option<String>)>,
+    /// Which load of the diff this is: answers to an earlier one are dropped.
+    number: u64,
+    /// The pages read, each with the cursor it was asked with.
+    slices: Vec<(Option<String>, code::Page)>,
+    /// The page asked for and not answered.
+    asking: Option<Option<String>>,
+    error: Option<String>,
+    pub viewed: Viewed,
+    pub viewed_error: Option<String>,
+    folds: Folds,
+    withheld: HashMap<String, Withheld>,
+    /// The file whose box was pressed last: a press with Shift marks up to it.
+    marked: Option<String>,
+    files: Vec<File>,
+    hidden_tests: usize,
+    /// Counts what changes the files that the view is given.
+    version: u64,
+    /// The reader asked for all of it again: once the page has been read.
+    again: bool,
+}
+
+impl Code {
+    #[must_use]
+    pub fn files(&self) -> &[File] {
+        &self.files
+    }
+
+    #[must_use]
+    pub fn hidden_tests(&self) -> usize {
+        self.hidden_tests
+    }
+
+    #[must_use]
+    pub fn commit(&self) -> Option<&str> {
+        self.commit.as_deref()
+    }
+
+    /// Whether the first page is still to come.
+    #[must_use]
+    pub fn loading(&self) -> bool {
+        self.slices.is_empty() && self.error.is_none()
+    }
+
+    /// Why the diff, or the rest of it, could not be read.
+    #[must_use]
+    pub fn error(&self) -> Option<&str> {
+        self.error.as_deref()
+    }
+
+    #[must_use]
+    pub fn asking(&self) -> bool {
+        self.asking.is_some()
+    }
+
+    #[must_use]
+    pub fn next_cursor(&self) -> Option<&str> {
+        self.slices.last()?.1.next_cursor.as_deref()
+    }
+
+    /// Whether the host left some of it out.
+    #[must_use]
+    pub fn truncated(&self) -> bool {
+        self.slices.iter().any(|(_, page)| page.truncated)
+    }
+
+    #[must_use]
+    pub fn withheld(&self, path: &str) -> Option<&Withheld> {
+        self.withheld.get(path)
+    }
+
+    /// Whether files that the host kept back can be asked for one at a time.
+    #[must_use]
+    pub fn withheld_readable(&self) -> bool {
+        { self.slices.first() }.is_some_and(|(_, page)| page.withheld_files_readable)
+    }
+
+    /// Whether the host left this file's lines out.
+    #[must_use]
+    pub fn omitted(&self, path: &str) -> bool {
+        { self.slices.iter() }
+            .flat_map(|(_, page)| &page.omitted_file_stats)
+            .any(|one| one.path == path)
+    }
+}
+
+pub struct State {
+    /// The tab chosen on each page, by the page's key.
+    tabs: HashMap<String, Tab>,
+    code: HashMap<String, Code>,
+    /// What `pullRequests.activity` answered last, by page.
+    activity: HashMap<String, Value>,
+    /// What the view draws the files from.
+    pub diff: DiffState,
+    /// What it holds: whose, and which version.
+    drawn: Option<(String, u64, bool)>,
+    pub tree: bool,
+    pub tree_width: Option<f32>,
+    closed: HashSet<String>,
+    picked: Option<String>,
+    pub hide_tests: bool,
+    /// The panel's own word on wrapping and white space, where it has one.
+    wrap: Option<bool>,
+    spaces: Option<bool>,
+    /// The list of the commits, and how many it shows.
+    pub menu: Option<usize>,
+    pub more: bool,
+    loads: u64,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        Self {
+            tabs: HashMap::new(),
+            code: HashMap::new(),
+            activity: HashMap::new(),
+            diff: DiffState::default(),
+            drawn: None,
+            tree: false,
+            tree_width: None,
+            closed: HashSet::new(),
+            picked: None,
+            hide_tests: false,
+            wrap: None,
+            spaces: None,
+            menu: None,
+            more: false,
+            loads: 0,
+        }
+    }
+}
+
+/// `git diff -w`: the lines of a hunk that differ only in white space are one line, the new one.
+fn without_spaces(mut file: FileDiff) -> FileDiff {
+    let squeeze = |text: &str| {
+        let mut line: String = text
+            .chars()
+            .filter(|c| !matches!(c, ' ' | '\t' | '\r' | '\n'))
+            .collect();
+        line.push('\n');
+        line
+    };
+    for hunk in &mut file.hunks {
+        let has = |kind| hunk.lines.iter().any(|line| line.kind == kind);
+        if !has(LineKind::Added) || !has(LineKind::Removed) {
+            continue;
+        }
+        let side = |kind: LineKind| {
+            { hunk.lines.iter() }
+                .filter(|line| line.kind == kind || line.kind == LineKind::Context)
+                .collect::<Vec<_>>()
+        };
+        let (old, new) = (side(LineKind::Removed), side(LineKind::Added));
+        let joined = |lines: &[&rune_kit::diff::DiffLine]| {
+            lines
+                .iter()
+                .map(|line| squeeze(&line.text))
+                .collect::<String>()
+        };
+        let again = FileDiff::from_texts("a", &joined(&old), &joined(&new));
+        // Lines the second look does not list are the same on both sides.
+        let mut removed = vec![false; old.len()];
+        let mut added = vec![false; new.len()];
+        for line in again.hunks.iter().flat_map(|hunk| &hunk.lines) {
+            match line.kind {
+                LineKind::Removed => {
+                    if let Some(at) = line.old_line.and_then(|n| removed.get_mut(n as usize - 1)) {
+                        *at = true;
+                    }
+                }
+                LineKind::Added => {
+                    if let Some(at) = line.new_line.and_then(|n| added.get_mut(n as usize - 1)) {
+                        *at = true;
+                    }
+                }
+                LineKind::Context => {}
+            }
+        }
+        let (mut i, mut j) = (0, 0);
+        let mut lines = Vec::new();
+        while i < old.len() || j < new.len() {
+            if i < old.len() && removed[i] {
+                let mut line = old[i].clone();
+                line.kind = LineKind::Removed;
+                line.new_line = None;
+                lines.push(line);
+                i += 1;
+            } else if j < new.len() && added[j] {
+                let mut line = new[j].clone();
+                line.kind = LineKind::Added;
+                line.old_line = None;
+                lines.push(line);
+                j += 1;
+            } else if i < old.len() && j < new.len() {
+                let mut line = new[j].clone();
+                line.kind = LineKind::Context;
+                line.old_line = old[i].old_line;
+                lines.push(line);
+                i += 1;
+                j += 1;
+            } else {
+                break;
+            }
+        }
+        hunk.lines = lines;
+    }
+    file
+}
+
+fn change_of(file: &FileDiff) -> &'static str {
+    use rune_kit::diff::FileStatus;
+    match file.status {
+        FileStatus::Added => "new",
+        FileStatus::Deleted => "deleted",
+        FileStatus::Renamed | FileStatus::Copied if file.hunks.is_empty() => "rename-pure",
+        FileStatus::Renamed | FileStatus::Copied => "rename-changed",
+        FileStatus::Modified => "change",
+    }
+}
+
+/// The places of these files in review order.
+fn ordered(files: &[FileDiff]) -> Vec<usize> {
+    let sides = |file: &FileDiff, skip: LineKind| {
+        let mut lines = Vec::new();
+        let mut hunks = Vec::new();
+        for hunk in &file.hunks {
+            hunks.push(lines.len());
+            let shown = hunk.lines.iter().filter(|line| line.kind != skip);
+            lines.extend(shown.map(|line| line.text.clone()));
+        }
+        (lines, hunks)
+    };
+    let held: Vec<_> = { files.iter() }
+        .map(|file| (sides(file, LineKind::Removed), sides(file, LineKind::Added)))
+        .collect();
+    let of: Vec<order::File<'_>> = { files.iter().zip(&held) }
+        .map(|(file, (added, removed))| order::File {
+            path: file.path(),
+            added: order::Side {
+                lines: added.0.iter().map(String::as_str).collect(),
+                hunks: added.1.clone(),
+            },
+            removed: order::Side {
+                lines: removed.0.iter().map(String::as_str).collect(),
+                hunks: removed.1.clone(),
+            },
+        })
+        .collect();
+    order::review_order(&of)
+}
+
+impl Main {
+    #[must_use]
+    pub fn pull_tab(&self) -> Tab {
+        let chosen = self
+            .shown_pull()
+            .and_then(|shown| self.pull_code.tabs.get(&shown.key).copied());
+        chosen.unwrap_or_default()
+    }
+
+    pub fn choose_pull_tab(&mut self, tab: Tab) {
+        let Some(shown) = self.shown_pull() else {
+            return;
+        };
+        self.disarm_pulls();
+        self.pull_code.menu = None;
+        self.pull_code.more = false;
+        self.pull_code.tabs.insert(shown.key, tab);
+        self.follow_pull_code();
+    }
+
+    /// The Code tab of the page that is shown.
+    #[must_use]
+    pub fn pull_code(&self) -> Option<&Code> {
+        self.pull_code.code.get(&self.shown_pull()?.key)
+    }
+
+    fn pull_code_mut(&mut self) -> Option<(Shown, &mut Code)> {
+        let shown = self.shown_pull()?;
+        let code = self.pull_code.code.get_mut(&shown.key)?;
+        Some((shown, code))
+    }
+
+    /// The commits of the pull request, the newest first.
+    #[must_use]
+    pub fn pull_commits(&self) -> Vec<Commit> {
+        let provider = { self.pull_page() }
+            .and_then(|page| page.detail.as_ref())
+            .map(|detail| detail.provider.clone());
+        let activity =
+            { self.shown_pull() }.and_then(|shown| self.pull_code.activity.get(&shown.key));
+        match (provider, activity) {
+            (Some(provider), Some(activity)) => code::commits(&provider, activity),
+            _ => Vec::new(),
+        }
+    }
+
+    /// What a page's activity said, for the tabs that show it.
+    pub(crate) fn hear_pull_activity(&mut self, key: &str, answer: &Value) {
+        self.pull_code
+            .activity
+            .insert(key.to_owned(), answer.clone());
+    }
+
+    /// Reads what the Code tab shows, unless it has been read for what the page shows. To be
+    /// called whenever the view, the tab or an answer changes.
+    pub(crate) fn follow_pull_code(&mut self) {
+        let Some(shown) = self.shown_pull() else {
+            self.pull_code.menu = None;
+            self.pull_code.more = false;
+            return;
+        };
+        if self.pull_code.tabs.get(&shown.key) != Some(&Tab::Code) {
+            return;
+        }
+        let Some(page) = self.pull_page_of(&shown.key) else {
+            return;
+        };
+        let Some(detail) = page.detail.as_ref().filter(|d| d.capabilities.diff) else {
+            return;
+        };
+        if page.reading {
+            return;
+        }
+        let stamp = (detail.head_sha.clone(), detail.updated_at.clone());
+        let marks = detail.capabilities.viewed_files.is_some();
+        let code = self.pull_code.code.entry(shown.key.clone()).or_default();
+        if code.again || code.stamp.as_ref() != Some(&stamp) {
+            let again = std::mem::take(&mut code.again);
+            if again {
+                code.slices.clear();
+                code.withheld.clear();
+                code.version += 1;
+            }
+            code.stamp = Some(stamp);
+            // One that only the other pages hold is not read again for this.
+            let key = shown.key.clone();
+            for (other, code) in &mut self.pull_code.code {
+                if *other != key {
+                    code.stamp = None;
+                    code.slices.clear();
+                    code.files.clear();
+                    code.withheld.clear();
+                    code.asking = None;
+                }
+            }
+            self.load_pull_diff(&shown);
+            if marks {
+                self.read_viewed(&shown);
+            }
+        }
+        self.draw_pull_code();
+    }
+
+    /// The first page, for a new load.
+    fn load_pull_diff(&mut self, shown: &Shown) {
+        self.pull_code.loads += 1;
+        let number = self.pull_code.loads;
+        let Some(code) = self.pull_code.code.get_mut(&shown.key) else {
+            return;
+        };
+        code.number = number;
+        code.asking = None;
+        code.error = None;
+        self.ask_pull_slice(shown, None);
+    }
+
+    fn ask_pull_slice(&mut self, shown: &Shown, cursor: Option<String>) {
+        let Some(code) = self.pull_code.code.get_mut(&shown.key) else {
+            return;
+        };
+        if code.asking.is_some() {
+            return;
+        }
+        code.asking = Some(cursor.clone());
+        code.error = None;
+        let number = code.number;
+        let payload = code::diff_payload(
+            &shown.payload,
+            cursor.as_deref(),
+            code.commit.as_deref(),
+            None,
+        );
+        let key = shown.key.clone();
+        self.call(Call::read(code::DIFF, payload), move |main, answer| {
+            let Some(code) = main.pull_code.code.get_mut(&key) else {
+                return;
+            };
+            if code.number != number {
+                return;
+            }
+            code.asking = None;
+            let read = answer
+                .map_err(|refusal| refusal_words(&refusal))
+                .and_then(|answer| {
+                    serde_json::from_value::<code::Page>(answer)
+                        .map_err(|_| "The server's answer could not be read.".to_owned())
+                });
+            match read {
+                Ok(page) => {
+                    let at = code.slices.iter().position(|(held, _)| *held == cursor);
+                    match at {
+                        // A page that has changed takes the later ones with it: their cursors
+                        // are of the diff it was part of.
+                        Some(at) if code.slices[at].1 != page => {
+                            code.slices.truncate(at);
+                            code.slices.push((cursor, page));
+                        }
+                        Some(_) => return,
+                        None => code.slices.push((cursor, page)),
+                    }
+                    code.version += 1;
+                }
+                Err(reason) => code.error = Some(reason),
+            }
+            main.follow_pull_code();
+        });
+    }
+
+    /// "Load more files", and "Retry" after it failed.
+    pub fn load_more_pull_diff(&mut self) {
+        let Some((shown, code)) = self.pull_code_mut() else {
+            return;
+        };
+        let cursor = code.next_cursor().map(str::to_owned);
+        if cursor.is_some() || code.slices.is_empty() {
+            self.ask_pull_slice(&shown, cursor);
+        }
+    }
+
+    /// Reads all of it again, from the host.
+    pub fn refresh_pull_code(&mut self) {
+        if let Some((_, code)) = self.pull_code_mut() {
+            code.again = true;
+        }
+        self.refresh_pull();
+    }
+
+    /// One commit's changes, or all of them.
+    pub fn choose_pull_commit(&mut self, commit: Option<String>) {
+        self.pull_code.menu = None;
+        let Some((_, code)) = self.pull_code_mut() else {
+            return;
+        };
+        if code.commit == commit {
+            return;
+        }
+        code.commit = commit;
+        code.folds = Folds::default();
+        code.stamp = None;
+        code.again = true;
+        self.follow_pull_code();
+    }
+
+    pub fn load_withheld(&mut self, path: &str) {
+        let Some((shown, code)) = self.pull_code_mut() else {
+            return;
+        };
+        if matches!(code.withheld.get(path), Some(Withheld::Loading)) {
+            return;
+        }
+        code.withheld.insert(path.to_owned(), Withheld::Loading);
+        code.version += 1;
+        let number = code.number;
+        let payload = code::diff_payload(&shown.payload, None, code.commit.as_deref(), Some(path));
+        let (key, path) = (shown.key.clone(), path.to_owned());
+        self.call(Call::read(code::DIFF, payload), move |main, answer| {
+            let Some(code) = main.pull_code.code.get_mut(&key) else {
+                return;
+            };
+            if code.number != number {
+                return;
+            }
+            let read = answer
+                .ok()
+                .and_then(|answer| serde_json::from_value::<code::Page>(answer).ok());
+            let read = match read {
+                None => Withheld::Failed,
+                Some(page) => match rune_kit::diff::parse(&page.patch).into_iter().next() {
+                    Some(file) if !file.hunks.is_empty() => Withheld::Read(Box::new(file)),
+                    _ => Withheld::Empty,
+                },
+            };
+            code.withheld.insert(path, read);
+            code.version += 1;
+            main.follow_pull_code();
+        });
+        self.follow_pull_code();
+    }
+
+    fn read_viewed(&mut self, shown: &Shown) {
+        let Some(code) = self.pull_code.code.get_mut(&shown.key) else {
+            return;
+        };
+        let number = code.viewed.read_asked();
+        let key = shown.key.clone();
+        let call = Call::read(code::FILES_VIEWED, shown.payload.clone());
+        self.call(call, move |main, answer| {
+            let Some(code) = main.pull_code.code.get_mut(&key) else {
+                return;
+            };
+            match answer {
+                Ok(answer) => {
+                    if code.viewed.read(number, &answer) {
+                        code.viewed_error = None;
+                    } else {
+                        code.viewed_error = Some("The answer could not be read.".to_owned());
+                    }
+                }
+                Err(refusal) => code.viewed_error = Some(refusal_words(&refusal)),
+            }
+            code.version += 1;
+            main.follow_pull_code();
+        });
+    }
+
+    /// The "viewed" box of a file. With Shift it takes the files from the one pressed last.
+    pub fn toggle_viewed(&mut self, path: &str, range: bool) {
+        let expanded = self.changes.expanded_by_default();
+        let Some((shown, code)) = self.pull_code_mut() else {
+            return;
+        };
+        let at = |path: &str| code.files.iter().position(|file| file.path == path);
+        let Some(index) = at(path) else {
+            return;
+        };
+        let viewed = !code.viewed.is_viewed(path);
+        let from = if range {
+            code.marked.as_deref().and_then(at).unwrap_or(index)
+        } else {
+            index
+        };
+        code.marked = Some(path.to_owned());
+        let whole = code.commit.is_none();
+        for file in &code.files[from.min(index)..=from.max(index)] {
+            // A commit's diff names that commit's version of the file, not the head's.
+            let revision = file.revision.clone().filter(|_| whole);
+            code.viewed.press(&file.path, viewed, revision);
+            let decided = code.folds.decided(file.test, !expanded);
+            code.folds
+                .choose(&file.path, file.test, decided.then_some(viewed));
+        }
+        code.version += 1;
+        self.write_viewed(&shown);
+        self.follow_pull_code();
+    }
+
+    /// Sends what was pressed, one write at a time.
+    fn write_viewed(&mut self, shown: &Shown) {
+        let Some(code) = self.pull_code.code.get_mut(&shown.key) else {
+            return;
+        };
+        let Some(presses) = code.viewed.take() else {
+            return;
+        };
+        let payload = code::set_payload(&shown.payload, &presses);
+        let shown = shown.clone();
+        let call = Call::change(code::SET_FILES_VIEWED, payload);
+        self.call(call, move |main, answer| {
+            let Some(code) = main.pull_code.code.get_mut(&shown.key) else {
+                return;
+            };
+            let refused = answer.err();
+            code.viewed.wrote(refused.is_none());
+            code.version += 1;
+            if let Some(refusal) = refused {
+                let title = if refusal.tag == NOT_REACHED && !refusal.never_sent() {
+                    "No answer came; the files may have been marked"
+                } else {
+                    "Could not update viewed files"
+                };
+                main.notify(Notice::error(title).text(refusal_words(&refusal)));
+            }
+            main.read_viewed(&shown);
+            main.write_viewed(&shown);
+            main.follow_pull_code();
+        });
+    }
+
+    pub fn toggle_pull_file(&mut self, index: usize) {
+        let Some((_, code)) = self.pull_code_mut() else {
+            return;
+        };
+        let Some(file) = code.files.get(index) else {
+            return;
+        };
+        code.folds.choose(&file.path, file.test, Some(!file.folded));
+        code.version += 1;
+        self.follow_pull_code();
+    }
+
+    /// Folds every file, or opens every one if all are folded.
+    pub fn toggle_all_pull_files(&mut self) {
+        self.pull_code.more = false;
+        let hide = self.pull_code.hide_tests;
+        let Some((_, code)) = self.pull_code_mut() else {
+            return;
+        };
+        let folded = !code.files.iter().all(|file| file.folded);
+        let shown: Vec<String> = { code.files.iter() }
+            .filter(|file| file.test)
+            .map(|file| file.path.clone())
+            .collect();
+        code.folds.all(folded, hide.then_some(shown.as_slice()));
+        code.version += 1;
+        self.follow_pull_code();
+    }
+
+    pub fn toggle_hide_tests(&mut self) {
+        self.pull_code.more = false;
+        self.pull_code.hide_tests = !self.pull_code.hide_tests;
+        if let Some((_, code)) = self.pull_code_mut() {
+            code.version += 1;
+        }
+        self.follow_pull_code();
+    }
+
+    #[must_use]
+    pub fn pull_code_wraps(&self) -> bool {
+        self.pull_code.wrap.unwrap_or(!self.changes.unwrapped)
+    }
+
+    #[must_use]
+    pub fn pull_code_shows_spaces(&self) -> bool {
+        self.pull_code.spaces.unwrap_or(self.changes.spaces)
+    }
+
+    pub fn toggle_pull_wrap(&mut self) {
+        self.pull_code.more = false;
+        self.pull_code.wrap = Some(!self.pull_code_wraps());
+        self.follow_pull_code();
+    }
+
+    pub fn toggle_pull_spaces(&mut self) {
+        self.pull_code.more = false;
+        self.pull_code.spaces = Some(!self.pull_code_shows_spaces());
+        if let Some((_, code)) = self.pull_code_mut() {
+            code.version += 1;
+        }
+        self.follow_pull_code();
+    }
+
+    /// The lines of the list beside the diff.
+    #[must_use]
+    pub fn pull_tree(&self) -> Vec<tree::Line> {
+        let files = self.pull_code().map_or(&[][..], Code::files);
+        let paths: Vec<&str> = files.iter().map(|file| file.path.as_str()).collect();
+        tree::lines(&paths, &self.pull_code.closed)
+    }
+
+    #[must_use]
+    pub fn pull_picked(&self) -> Option<&str> {
+        self.pull_code.picked.as_deref()
+    }
+
+    pub fn toggle_pull_folder(&mut self, path: &str) {
+        if !self.pull_code.closed.remove(path) {
+            self.pull_code.closed.insert(path.to_owned());
+        }
+    }
+
+    #[must_use]
+    pub fn some_pull_folder_closed(&self) -> bool {
+        let files = self.pull_code().map_or(&[][..], Code::files);
+        let paths: Vec<&str> = files.iter().map(|file| file.path.as_str()).collect();
+        { tree::folders(&paths).iter() }.any(|folder| self.pull_code.closed.contains(folder))
+    }
+
+    pub fn toggle_all_pull_folders(&mut self) {
+        let open = self.some_pull_folder_closed();
+        let files = self.pull_code().map_or(&[][..], Code::files);
+        let paths: Vec<&str> = files.iter().map(|file| file.path.as_str()).collect();
+        for folder in tree::folders(&paths) {
+            if open {
+                self.pull_code.closed.remove(&folder);
+            } else {
+                self.pull_code.closed.insert(folder);
+            }
+        }
+    }
+
+    /// A file picked in the list is opened and brought to the top of the diff.
+    pub fn pick_pull_file(&mut self, index: usize, tx: &mut Tx) {
+        let Some(file) = self.pull_code().and_then(|code| code.files.get(index)) else {
+            return;
+        };
+        let (path, folded) = (file.path.clone(), file.folded);
+        self.pull_code.picked = Some(path);
+        if folded {
+            self.toggle_pull_file(index);
+        }
+        self.pull_code.diff.scroll_to_file(index, tx);
+    }
+
+    /// Makes the list of files from the pages read, and gives it to the view.
+    fn draw_pull_code(&mut self) {
+        let Some(shown) = self.shown_pull() else {
+            return;
+        };
+        let (spaces, hide, split, wrap, expanded) = (
+            self.pull_code_shows_spaces(),
+            self.pull_code.hide_tests,
+            self.changes.split,
+            self.pull_code_wraps(),
+            self.changes.expanded_by_default(),
+        );
+        let Some(code) = self.pull_code.code.get_mut(&shown.key) else {
+            return;
+        };
+        let mode = if split {
+            DiffMode::Split
+        } else {
+            DiffMode::Unified
+        };
+        let drawn = Some((shown.key.clone(), code.version, expanded));
+        if self.pull_code.drawn == drawn {
+            self.pull_code.diff.set_mode(mode);
+            self.pull_code.diff.set_wrap(wrap);
+            return;
+        }
+        let mut stats = HashMap::new();
+        for one in code.slices.iter().flat_map(|(_, p)| &p.omitted_file_stats) {
+            stats.insert(one.path.clone(), (one.additions, one.deletions));
+        }
+        let mut revisions = HashMap::new();
+        let mut parsed = Vec::new();
+        for (_, page) in &code.slices {
+            revisions.extend(code::revisions(&page.patch));
+            parsed.extend(rune_kit::diff::parse(&page.patch));
+        }
+        let order = ordered(&parsed);
+        let mut parsed: Vec<Option<FileDiff>> = parsed.into_iter().map(Some).collect();
+        let mut files = Vec::new();
+        code.hidden_tests = 0;
+        for at in order {
+            let Some(mut patch) = parsed.get_mut(at).and_then(Option::take) else {
+                continue;
+            };
+            let path = patch.path().to_owned();
+            let test = code::is_test(&path);
+            if hide && test {
+                code.hidden_tests += 1;
+                continue;
+            }
+            let (mut additions, mut deletions) =
+                (patch.additions() as u64, patch.deletions() as u64);
+            if additions == 0
+                && deletions == 0
+                && let Some(withheld) = stats.get(&path)
+            {
+                (additions, deletions) = *withheld;
+            }
+            if let Some(Withheld::Read(whole)) = code.withheld.get(&path)
+                && patch.hunks.is_empty()
+            {
+                patch = (**whole).clone();
+            } else if !spaces {
+                patch = without_spaces(patch);
+            }
+            let stale = code.viewed.is_stale(&path);
+            let viewed = code.viewed.is_viewed(&path) && !stale;
+            let folded = code.folds.folded(&path, test, viewed, !expanded);
+            files.push(File {
+                old_path: patch.old_path.clone().filter(|old| *old != path),
+                change: change_of(&patch),
+                revision: revisions.get(&path).cloned(),
+                additions,
+                deletions,
+                test,
+                folded,
+                path,
+                patch,
+            });
+        }
+        let diff = &mut self.pull_code.diff;
+        diff.set_files(files.iter().map(|file| file.patch.clone()).collect());
+        diff.set_mode(mode);
+        diff.set_wrap(wrap);
+        for (index, file) in files.iter().enumerate() {
+            diff.set_collapsed(index, file.folded);
+        }
+        code.files = files;
+        self.pull_code.drawn = drawn;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_change_of_white_space_alone_is_no_change() {
+        let patch = "diff --git a/a b/a\nindex 1..2 100644\n--- a/a\n+++ b/a\n@@ -1,3 +1,3 @@\n \
+                     one\n-two\n-three\n+  two\n+four\n";
+        let file = rune_kit::diff::parse(patch).remove(0);
+        let shown = without_spaces(file);
+        let kinds: Vec<_> = { shown.hunks[0].lines.iter() }
+            .map(|line| (line.kind, line.text.trim_end().to_owned()))
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                (LineKind::Context, "one".to_owned()),
+                (LineKind::Context, "  two".to_owned()),
+                (LineKind::Removed, "three".to_owned()),
+                (LineKind::Added, "four".to_owned()),
+            ]
+        );
+    }
+}

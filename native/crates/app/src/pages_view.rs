@@ -17,7 +17,7 @@ const ENTRIES: &[Page] = &[Page::Pulls, Page::Issues, Page::Workflows, Page::Usa
 pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> Option<El> {
     match main.page()? {
         Page::Issues => Some(issues_view::view(app, main, dark, window)),
-        Page::Pulls => Some(pulls_view::view(app, main, dark)),
+        Page::Pulls => Some(pulls_view::view(app, main, dark, window)),
         Page::Workflows => Some(workflows_view::page(app, main, dark)),
         // A new tab is drawn in its pane.
         Page::NewTab | Page::Usage => None,

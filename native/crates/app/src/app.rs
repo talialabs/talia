@@ -50,6 +50,7 @@ pub mod preferences;
 pub mod project;
 pub mod project_setup;
 pub mod providers;
+pub mod pull_code;
 pub mod pull_review;
 pub mod pulls;
 pub mod pullwork;
@@ -263,6 +264,7 @@ pub struct Main {
     pub workflows: workflows::State,
     pub issues: issues::State,
     pub pulls: pulls::State,
+    pub pull_code: pull_code::State,
     pub pull_review: pull_review::State,
     pub issue_links: issue_links::State,
     pub links: links::State,
@@ -979,6 +981,7 @@ impl Main {
             workflows: workflows::State::default(),
             issues: issues::State::default(),
             pulls: pulls::State::default(),
+            pull_code: pull_code::State::default(),
             pull_review: pull_review::State::default(),
             issue_links: issue_links::State::default(),
             links: links::State::default(),
@@ -1148,6 +1151,7 @@ impl Main {
         self.find_target();
         self.reveal_thread();
         self.follow_diff();
+        self.follow_pull_code();
         self.open_added_project();
         self.open_scratch();
         self.each_pane(Self::load_linked_issues);

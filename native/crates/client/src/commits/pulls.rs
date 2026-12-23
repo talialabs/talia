@@ -182,6 +182,10 @@ pub struct Abilities {
     /// The host has stacks of pull requests, and merges them.
     pub stacks: bool,
     pub stack_actions: bool,
+    /// There is a diff to read.
+    pub diff: bool,
+    /// Where marks of viewed files are kept, `host` or `environment`; none where they cannot be.
+    pub viewed_files: Option<String>,
 }
 
 /// Where the host's merge queue has it.
@@ -206,6 +210,8 @@ pub struct MergeCapabilities {
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Detail {
+    /// `github`, `gitlab` and so on.
+    pub provider: String,
     pub title: String,
     pub body: String,
     pub url: String,

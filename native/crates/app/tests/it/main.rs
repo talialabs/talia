@@ -52,6 +52,7 @@ mod places;
 mod preferences;
 mod project_setup;
 mod providers;
+mod pull_code;
 mod pull_review;
 mod pulls;
 mod pullwork;

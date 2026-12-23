@@ -456,7 +456,10 @@ impl Main {
                 return;
             };
             match answer {
-                Ok(answer) => page.said = Some(pulls::conversation(&answer)),
+                Ok(answer) => {
+                    page.said = Some(pulls::conversation(&answer));
+                    main.hear_pull_activity(&key, &answer);
+                }
                 Err(refusal) => page.said_error = Some(refusal_words(&refusal)),
             }
         });
