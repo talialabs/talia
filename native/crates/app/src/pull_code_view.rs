@@ -784,6 +784,11 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32, marks: bool) -> El {
     .key("pull-diff")
     .focusable(true)
     .header_height(ROW)
+    .on_fetch_text(move |app: &mut App, file, _| {
+        pane_view::act_in(app, pane, |app| {
+            act(app, |main| main.read_pull_context(file));
+        });
+    })
     .comment_filter(move |_, _| free)
     .on_comment(move |app: &mut App, lines, tx: &mut Tx| {
         pane_view::act_in(app, pane, |app| {

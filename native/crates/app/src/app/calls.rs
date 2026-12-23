@@ -166,6 +166,18 @@ impl Main {
         });
     }
 
+    /// Asks the client for work that answers with an [`Event::Answered`], as [`Main::call`] does.
+    pub(crate) fn ask_client(
+        &mut self,
+        action: impl FnOnce(u64) -> Action,
+        then: impl FnOnce(&mut Self, Result<Value, Refusal>) + 'static,
+    ) {
+        let number = self.waiting.next();
+        let asker = self.asker();
+        self.waiting.calls.insert(number, (asker, Box::new(then)));
+        self.act(action(number));
+    }
+
     /// Saves a download of a preview tab, or gives its picker files.
     pub(super) fn browser_file(
         &mut self,

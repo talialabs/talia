@@ -55,6 +55,7 @@ use crate::requests::Decision;
 use crate::rpc::{Conversation, Message, Received, Refusal, RequestId};
 use crate::send::{Outgoing, Sending};
 use crate::shell::{ShellFold, ShellView};
+use crate::snapshot;
 use crate::store::{Session, Store};
 use crate::thread::{Gap, ThreadFold, ThreadView};
 use crate::time::Millis;
@@ -219,6 +220,13 @@ pub enum Action {
         folder: PathBuf,
         name: String,
         bytes: Arc<[u8]>,
+    },
+    /// Takes a picture of a window ([`crate::snapshot`]). Answered by an [`Event::Answered`].
+    SnapShot {
+        number: u64,
+        desktop: Arc<dyn snapshot::Desktop>,
+        ask: snapshot::Ask,
+        captured_at: String,
     },
     /// Dictation. What it hears are [`Event::Voice`].
     Voice(dictation::Ask),
@@ -738,6 +746,12 @@ impl Worker {
                         name,
                         bytes,
                     } => self.save(number, folder, name, bytes),
+                    Action::SnapShot {
+                        number,
+                        desktop,
+                        ask,
+                        captured_at,
+                    } => self.snap_shot(number, desktop, ask, captured_at),
                     Action::Upload {
                         number,
                         path,
@@ -833,6 +847,12 @@ impl Worker {
                         name,
                         bytes,
                     } => self.save(number, folder, name, bytes),
+                    Action::SnapShot {
+                        number,
+                        desktop,
+                        ask,
+                        captured_at,
+                    } => self.snap_shot(number, desktop, ask, captured_at),
                     Action::Upload {
                         number,
                         path,
@@ -1093,6 +1113,23 @@ impl Worker {
         });
     }
 
+    /// Takes a picture beside the socket: the system can ask the person first.
+    fn snap_shot(
+        &self,
+        number: u64,
+        desktop: Arc<dyn snapshot::Desktop>,
+        ask: snapshot::Ask,
+        captured_at: String,
+    ) {
+        let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
+        tokio::task::spawn_blocking(move || {
+            let answer = snapshot::answer(desktop.as_ref(), &ask, &captured_at);
+            // Nobody listens when the app is closing.
+            let _ = events.send(Event::Answered { number, answer });
+            wake();
+        });
+    }
+
     /// Dictation, beside the socket.
     fn voice(&mut self, ask: dictation::Ask) {
         let wires = dictation::Wires {
@@ -1342,6 +1379,14 @@ fn answer_command(action: Action, id: &str) -> Option<(Value, Origin)> {
     })
 }
 
+/// What the web gave, or the refusal that stands for all that can go wrong there.
+fn taken(got: Result<Vec<u8>, HttpError>) -> Result<Arc<[u8]>, Refusal> {
+    got.map(Arc::from).map_err(|error| Refusal {
+        tag: String::new(),
+        text: error.to_string(),
+    })
+}
+
 async fn fetch(keys: &Keys, source: Source, decode: Decoder) -> Result<File, Refusal> {
     let bytes: Arc<[u8]> = match source {
         Source::File(bytes) => bytes,
@@ -1352,15 +1397,8 @@ async fn fetch(keys: &Keys, source: Source, decode: Decoder) -> Result<File, Ref
             Arc::default()
         }
         // As a browser's broken picture, whatever went wrong: it is not asked again by itself.
-        Source::Web(address) => match http::foreign(&address, keys.trust()).await {
-            Ok(bytes) => bytes.into(),
-            Err(error) => {
-                return Err(Refusal {
-                    tag: String::new(),
-                    text: error.to_string(),
-                });
-            }
-        },
+        Source::Web(address) => taken(http::foreign(&address, keys.trust()).await)?,
+        Source::AgentIcon(address) => taken(http::agent_icon(&address, keys.trust()).await)?,
         Source::Own(path) => match http::own_file(keys, &path).await {
             Ok(bytes) => bytes.into(),
             Err(error) => return Err(calls::not_reached(&error.to_string())),

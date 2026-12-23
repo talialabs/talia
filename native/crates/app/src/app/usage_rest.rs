@@ -134,6 +134,8 @@ pub struct Editor {
     /// The write that is under way, by its number.
     saving: Option<u64>,
     tried: u64,
+    /// The field whose list of model names is open.
+    suggesting: Option<(String, Part)>,
     /// What the last save came to.
     said: Option<Said>,
 }
@@ -158,6 +160,11 @@ impl Editor {
     #[must_use]
     pub fn said(&self) -> Option<&Said> {
         self.said.as_ref()
+    }
+
+    #[must_use]
+    pub fn suggesting(&self, id: &str, part: Part) -> bool {
+        { self.suggesting.as_ref() }.is_some_and(|(row, of)| row == id && *of == part)
     }
 
     /// The rows that change something.
@@ -392,6 +399,30 @@ impl Main {
         }
         row.last[at] = text;
         row.typed[at] = true;
+        editor.said = None;
+    }
+
+    /// Opens or closes the list of names of one field.
+    pub fn suggest_price_names(&mut self, at: Option<(&str, Part)>) {
+        if let Some(editor) = &mut self.usage.prices {
+            editor.suggesting = at.map(|(id, part)| (id.to_owned(), part));
+        }
+    }
+
+    /// A name of the list was taken into its field.
+    pub fn take_price_name(&mut self, id: &str, part: Part, name: &str) {
+        let Some(editor) = &mut self.usage.prices else {
+            return;
+        };
+        editor.suggesting = None;
+        if editor.saving() {
+            return;
+        }
+        let Some(row) = editor.rows.iter_mut().find(|row| row.id == id) else {
+            return;
+        };
+        row.show(part, name);
+        row.typed[part.at()] = true;
         editor.said = None;
     }
 

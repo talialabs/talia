@@ -3,7 +3,7 @@
 
 use rune::{El, col, row, text};
 use rune_kit::{Button, ButtonVariant};
-use talia_native_client::commits::pulls::Detail;
+use talia_native_client::commits::pulls::{self, Detail};
 use talia_native_client::{pull_branch, pull_review};
 
 use crate::app::commits::pulls::{Page, Stack};
@@ -27,19 +27,33 @@ pub(crate) fn behind(look: &Look, main: &Main, page: &Page, detail: &Detail) -> 
     };
     let running = main.pull_branch_running();
     let busy = running.is_some() || page.merging || !page.fresh;
+    let armed = main.pull_rebase_armed();
     let buttons = { behind.methods.iter() }
         .filter(|_| main.pull_may_write())
         .map(|method| {
             let (method, drawn) = ((*method).to_owned(), drawn.clone());
             let key = format!("pull-update:{method}");
-            Button::new(pull_branch::update_words(&method))
+            let rebase = method == "rebase";
+            let words = if armed && method == "rebase" {
+                "Confirm rebase?"
+            } else {
+                pull_branch::update_words(&method)
+            };
+            let button = Button::new(words)
                 .variant(ButtonVariant::Neutral)
                 .disabled(busy)
                 .on_press(move |app: &mut App| {
-                    act(app, |main| main.update_pull_branch(&drawn, &method));
+                    let now = app.time();
+                    act(app, |main| main.update_pull_branch(&drawn, &method, now));
                 })
                 .build(&look.kit)
-                .key(key)
+                .key(key);
+            // The other button of the two must not take the question back before it is asked.
+            if rebase {
+                ends_question(button, "update-branch")
+            } else {
+                button
+            }
         });
     let said = text(said)
         .font(SMALL)
@@ -49,34 +63,82 @@ pub(crate) fn behind(look: &Look, main: &Main, page: &Page, detail: &Detail) -> 
     let line = col().key("pull-behind").gap(6.0).child(said);
     let updating = (running == Some("update-branch"))
         .then(|| text("Updating the branch…").font(SMALL).color(look.muted));
+    // What a rebase does, said once it is asked about.
+    let question = armed.then(|| {
+        let mut words = pull_branch::REBASE_QUESTION.to_owned();
+        match page.stack {
+            _ if !detail.may_be_stacked() => {}
+            Stack::Alone => {}
+            Stack::Stacked => words.push_str(" The layers above it stay on the old commits."),
+            _ => words.push_str(" In a stack, the layers above stay on the old commits."),
+        }
+        said_beside(look, "pull-rebase-question", words)
+    });
     Some(
         line.child(row().key("pull-updates").gap(8.0).children(buttons))
+            .children(question)
             .children(updating),
     )
+}
+
+fn said_beside(look: &Look, key: &str, words: String) -> El {
+    let words = text(words).font(SMALL).color(look.waiting).wrap();
+    col().key(key).child(words.role("status"))
+}
+
+/// A question ends with a press anywhere else.
+fn ends_question(button: El, action: &'static str) -> El {
+    button.on_any_press(move |app: &mut App, _, at, _| {
+        if at.x < 0.0 || at.y < 0.0 || at.x > at.w || at.y > at.h {
+            act(app, |main| {
+                main.disarm_pull_question(action);
+            });
+        }
+    })
 }
 
 /// Switching auto-merge on, on a second press, or off; taking it out of the merge queue.
 pub(crate) fn auto_merge(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El> {
     let may = |action| pull_review::can_perform(detail, action);
-    let stacked = detail.may_be_stacked() && page.stack != Stack::Alone;
-    if !main.pull_may_write() || stacked || detail.head_sha.is_none() {
+    if !main.pull_may_write() || detail.state != "open" {
         return None;
     }
-    let off = may("disable-auto-merge");
-    if !off && !may("enable-auto-merge") {
+    let running = main.pull_branch_running();
+    let queued = detail.merge_queue.is_some();
+    // The host is going to merge it: what is offered is taking that back.
+    let waiting = queued || detail.auto_merge_enabled == Some(true);
+    let off = waiting && may("disable-auto-merge");
+    if waiting && !off {
+        let words = "You need write access on this repository to stop it being merged for you \
+                     once it is ready.";
+        return Some(said_beside(look, "pull-auto-row", words.to_owned()));
+    }
+    let stacked = detail.may_be_stacked() && page.stack != Stack::Alone;
+    let in_stack = stacked && page.stack == Stack::Stacked && page.stack_number.is_some();
+    if off && queued && in_stack {
+        let words = "It is queued as part of a stack; take it out in the browser.";
+        return Some(said_beside(look, "pull-auto-row", words.to_owned()));
+    }
+    // Switching off names the stack, so it waits to know it.
+    let unknown = (off && stacked && !in_stack).then_some(if page.stack == Stack::Unknown {
+        "Checking stack membership…"
+    } else {
+        "Couldn't check stack membership"
+    });
+    let enabling = running == Some("enable-auto-merge");
+    if !off && !enabling && (stacked || detail.head_sha.is_none() || !may("enable-auto-merge")) {
         return None;
     }
     let drawn = Drawn {
         page: main.pull_key()?,
         head: page.seen_head().map(str::to_owned),
     };
-    let running = main.pull_branch_running();
     let armed = main.pull_auto_armed();
     let first = pull_branch::auto_merge_first(detail);
     let words = match running {
         Some("enable-auto-merge") => "Enabling...",
         Some("disable-auto-merge") => "Disabling...",
-        _ if off && detail.merge_queue.is_some() => "Remove from queue",
+        _ if off && queued => "Remove from queue",
         _ if off => "Disable auto-merge",
         _ if armed => "Confirm auto-merge?",
         _ if first => "Auto-merge",
@@ -87,9 +149,14 @@ pub(crate) fn auto_merge(look: &Look, main: &Main, page: &Page, detail: &Detail)
     } else {
         ButtonVariant::Neutral
     };
+    // With one way of merging nothing else on the page says which it is.
+    let named = match detail.merge_methods()[..] {
+        [method] if !off => Some(format!("{words}: {}", pulls::method_words(method))),
+        _ => None,
+    };
     let button = Button::new(words)
         .variant(variant)
-        .disabled(running.is_some() || page.merging || !page.fresh)
+        .disabled(running.is_some() || page.merging || !page.fresh || unknown.is_some())
         .on_press(move |app: &mut App| {
             let now = app.time();
             act(app, |main| {
@@ -101,14 +168,29 @@ pub(crate) fn auto_merge(look: &Look, main: &Main, page: &Page, detail: &Detail)
             });
         })
         .build(&look.kit)
-        .key(if off { "pull-auto-off" } else { "pull-auto" })
-        // The question ends with a press anywhere else.
-        .on_any_press(|app: &mut App, _, at, _| {
-            if at.x < 0.0 || at.y < 0.0 || at.x > at.w || at.y > at.h {
-                act(app, |main| {
-                    main.disarm_pull_branch();
-                });
-            }
-        });
-    Some(row().key("pull-auto-row").child(button))
+        .key(if off { "pull-auto-off" } else { "pull-auto" });
+    // Only the button that asks: the rebase's question must survive this one.
+    let button = if off {
+        button
+    } else {
+        ends_question(button, "enable-auto-merge")
+    };
+    let button = match named {
+        Some(named) => button.label(named),
+        None => button,
+    };
+    let question = (armed && !off).then(|| {
+        let words = pull_branch::auto_merge_question(detail);
+        said_beside(look, "pull-auto-question", words)
+    });
+    Some(
+        col()
+            .key("pull-auto-row")
+            .gap(6.0)
+            .child(row().child(button))
+            .children(question)
+            .children(
+                unknown.map(|words| said_beside(look, "pull-auto-unknown", words.to_owned())),
+            ),
+    )
 }

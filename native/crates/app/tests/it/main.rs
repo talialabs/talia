@@ -34,6 +34,7 @@ mod conversation;
 mod covered;
 mod day;
 mod details_card;
+mod device_settings;
 mod devices;
 mod devices_tools;
 mod dictation;
@@ -115,6 +116,7 @@ mod settings;
 mod settings_chat;
 mod shortcuts;
 mod sign_in;
+mod snapshot;
 mod split;
 mod spread;
 mod ssh;
@@ -138,6 +140,7 @@ mod updater;
 mod updates;
 mod upkeep;
 mod usage;
+mod usage_last;
 mod usage_rest;
 mod viewer;
 mod waiting;
@@ -151,6 +154,16 @@ mod workflows;
 mod writing;
 
 const FRAME: f64 = 1.0 / 60.0;
+
+/// Where the app of this home folder keeps what is its own, as `Store::in_home` has it: not the
+/// same folder on macOS.
+pub(crate) fn kept_folder(home: &std::path::Path) -> std::path::PathBuf {
+    home.join(if cfg!(target_os = "macos") {
+        "Library/Application Support/talia desktop"
+    } else {
+        ".local/share/talia-desktop"
+    })
+}
 
 fn scene(name: &str) -> Runtime<App> {
     scene_timed(name, || scenes::NOW)

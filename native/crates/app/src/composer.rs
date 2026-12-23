@@ -209,7 +209,10 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                     main.thread_id()
                         .and_then(|thread| pasted_view::view(look, main, &Place::message(thread))),
                 )
-                .children(main.suggestions().map(|shown| mentions::view(look, &shown)))
+                .children(
+                    main.suggestions()
+                        .map(|shown| mentions::view(look, main, &shown)),
+                )
                 .on_key(choose::key),
         ))
 }

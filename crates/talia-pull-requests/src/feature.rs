@@ -1,5 +1,6 @@
 //! What this crate adds to the server.
 
+use crate::hosted::{Api, LoginSettings, Logins, Network, Processes};
 use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -70,7 +71,6 @@ use crate::github::{
     AppConfig, EndpointsFor, GhProcess, GitHub, GitHubConfig, HostSettings, Web, api_endpoints,
     decoded_settings, detached, web_address,
 };
-use crate::hosted::{Api, LoginSettings, Logins, Network, Processes};
 use crate::links::{self, PullRequestCommands};
 use crate::live::Live;
 use crate::media::{self, Fetcher};
@@ -133,6 +133,7 @@ impl WatchHost for Shared {
             || listing.on_forgejo(reference).await.is_some()
             || listing.on_bitbucket(reference).await.is_some()
             || listing.on_azure(reference).await.is_some()
+            || listing.on_gitcafe(reference).await.is_some()
             || listing.on_tanstack(reference).await.is_some()
             || listing.on_origin(reference).await.is_some()
         {
@@ -781,6 +782,7 @@ impl Needs {
         .with_forgejo(glab_env.clone())
         .with_bitbucket(glab_env.clone(), Arc::clone(&settings))
         .with_azure(glab_env.clone())
+        .with_gitcafe(Arc::clone(&hosted))
         .with_hosted(hosted)
         .with_origin(origin)
         .with_gitlab(glab_env)
@@ -1133,6 +1135,9 @@ impl PullRequestActions for Shared {
                 if let Some(read) = self.0.listing.asked_azure_summary(&input).await {
                     return read;
                 }
+                if let Some(read) = self.0.listing.gitcafe_asked_summary(&input).await {
+                    return read.map_err(|failure| failure.wire());
+                }
                 if let Some(read) = self.0.listing.asked_origin_summary(&input).await {
                     return read;
                 }
@@ -1315,6 +1320,14 @@ fn register_methods(app: &mut Registry, services: &Shared) {
             }
             if let Some(read) = shared.0.listing.asked_azure_summary(&request.payload).await {
                 return read.map_err(RpcError::Fail);
+            }
+            if let Some(read) = shared
+                .0
+                .listing
+                .gitcafe_asked_summary(&request.payload)
+                .await
+            {
+                return read.map_err(|failure| RpcError::Fail(failure.wire()));
             }
             if let Some(read) = shared
                 .0

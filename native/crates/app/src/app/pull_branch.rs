@@ -17,8 +17,8 @@ use super::pages::Page;
 
 /// The host's work on an action can take a while.
 const ACT_WITHIN: Duration = Duration::from_secs(120);
-/// How long auto-merge asks to be pressed again, as the merge button does.
-const ASKS_FOR: Millis = 3_000;
+/// How long a button asks to be pressed again: there is a sentence beside it to read.
+const ASKS_FOR: Millis = 8_000;
 /// A second press sooner than this is the same hand still pressing.
 const TOO_SOON: Millis = 400;
 
@@ -30,9 +30,10 @@ pub struct State {
     armed: Option<Armed>,
 }
 
-/// "Auto-merge" asks to be pressed again: what the first press named.
+/// A button asks to be pressed again: what the first press named.
 struct Armed {
     page: String,
+    action: &'static str,
     head: String,
     method: String,
     at: Millis,
@@ -67,13 +68,60 @@ impl Main {
     /// Whether "Auto-merge" waits for its second press.
     #[must_use]
     pub fn pull_auto_armed(&self) -> bool {
+        self.pull_branch_asks("enable-auto-merge")
+    }
+
+    /// Whether "Update with rebase" waits for its second press.
+    #[must_use]
+    pub fn pull_rebase_armed(&self) -> bool {
+        self.pull_branch_asks("update-branch")
+    }
+
+    fn pull_branch_asks(&self, action: &str) -> bool {
         let shown = self.shown_pull().map(|shown| shown.key);
-        { self.pull_branch.armed.as_ref() }
-            .is_some_and(|armed| shown.as_deref() == Some(armed.page.as_str()))
+        { self.pull_branch.armed.as_ref() }.is_some_and(|armed| {
+            armed.action == action && shown.as_deref() == Some(armed.page.as_str())
+        })
     }
 
     pub(crate) fn disarm_pull_branch(&mut self) -> bool {
         self.pull_branch.armed.take().is_some()
+    }
+
+    /// The one button's question alone: the other's button is a press elsewhere to it.
+    pub(crate) fn disarm_pull_question(&mut self, action: &str) {
+        if { self.pull_branch.armed.as_ref() }.is_some_and(|armed| armed.action == action) {
+            self.pull_branch.armed = None;
+        }
+    }
+
+    pub(super) fn disarm_pull_branch_of(&mut self, key: &str) {
+        if { self.pull_branch.armed.as_ref() }.is_some_and(|armed| armed.page == key) {
+            self.pull_branch.armed = None;
+        }
+    }
+
+    /// What was confirmed on this page is not sent after all.
+    pub(super) fn pull_branch_unsent(&mut self, key: &str) {
+        self.pull_branch.running.remove(key);
+    }
+
+    /// Whether this press answers the question; the first one asks it.
+    fn pull_branch_confirmed(&mut self, asked: Armed) -> bool {
+        let now = asked.at;
+        let first = { self.pull_branch.armed.as_ref() }.filter(|one| {
+            one.page == asked.page
+                && one.action == asked.action
+                && one.head == asked.head
+                && one.method == asked.method
+                && now < one.at + ASKS_FOR
+        });
+        let Some(first) = first else {
+            self.disarm_pulls();
+            self.pull_branch.armed = Some(asked);
+            return false;
+        };
+        now >= first.at + TOO_SOON
     }
 
     pub(super) fn pull_branch_tick(&mut self, now: Millis) -> bool {
@@ -106,11 +154,17 @@ impl Main {
             && pull_review::can_perform(detail, action)
             && (action == "update-branch"
                 || !detail.may_be_stacked()
-                || page.stack == Stack::Alone);
+                || page.stack == Stack::Alone
+                // A stack is switched off by its number, and not out of the queue.
+                || action == "disable-auto-merge"
+                    && page.stack == Stack::Stacked
+                    && page.stack_number.is_some()
+                    && detail.merge_queue.is_none());
         may.then_some(shown)
     }
 
-    pub fn update_pull_branch(&mut self, drawn: &Drawn, method: &str) {
+    pub fn update_pull_branch(&mut self, drawn: &Drawn, method: &str, now: Millis) {
+        self.note_time(now);
         let Some(shown) = self.branch_page(drawn, "update-branch") else {
             return;
         };
@@ -119,6 +173,18 @@ impl Main {
             .and_then(|page| page.detail.as_ref())
             .is_some_and(|detail| pull_review::update_methods(detail).contains(&method));
         if !offered {
+            return;
+        }
+        // A rebase rewrites what is on the host: it is asked twice.
+        if method == "rebase"
+            && !self.pull_branch_confirmed(Armed {
+                page: shown.key.clone(),
+                action: "update-branch",
+                head: drawn.head.clone().unwrap_or_default(),
+                method: method.to_owned(),
+                at: now,
+            })
+        {
             return;
         }
         let payload = pull_branch::payload(
@@ -132,7 +198,8 @@ impl Main {
         self.send_pull_branch(shown, "update-branch", payload, hint);
     }
 
-    /// The first press asks, a second one while it asks switches auto-merge on.
+    /// The first press asks, a second one while it asks reads the pull request again and
+    /// switches auto-merge on if it still is what was asked about: the host may merge at once.
     pub fn enable_pull_auto_merge(&mut self, drawn: &Drawn, now: Millis) {
         self.note_time(now);
         let Some(shown) = self.branch_page(drawn, "enable-auto-merge") else {
@@ -141,50 +208,45 @@ impl Main {
         let (Some(method), Some(head)) = (self.merge_method(), drawn.head.clone()) else {
             return;
         };
-        let asked = { self.pull_branch.armed.as_ref() }.filter(|one| {
-            one.page == shown.key
-                && one.head == head
-                && one.method == method
-                && now < one.at + ASKS_FOR
+        let confirmed = self.pull_branch_confirmed(Armed {
+            page: shown.key.clone(),
+            action: "enable-auto-merge",
+            head,
+            method: method.clone(),
+            at: now,
         });
-        let Some(asked) = asked else {
-            self.disarm_pulls();
-            self.pull_branch.armed = Some(Armed {
-                page: shown.key,
-                head,
-                method,
-                at: now,
-            });
-            return;
-        };
-        if now < asked.at + TOO_SOON {
+        if !confirmed || self.pull_page().is_some_and(|page| page.reading) {
             return;
         }
-        let payload = pull_branch::payload(
-            shown.payload.clone(),
-            "enable-auto-merge",
-            Some(&method),
-            None,
-            Some(&head),
-        );
-        self.send_pull_branch(shown, "enable-auto-merge", payload, None);
+        self.disarm_pulls();
+        self.pull_branch.tries += 1;
+        let number = self.pull_branch.tries;
+        self.pull_branch
+            .running
+            .insert(shown.key.clone(), (number, "enable-auto-merge"));
+        self.confirm_merge(shown, method, true, now);
     }
 
     pub fn disable_pull_auto_merge(&mut self, drawn: &Drawn) {
         let Some(shown) = self.branch_page(drawn, "disable-auto-merge") else {
             return;
         };
-        let payload = pull_branch::payload(
+        let mut payload = pull_branch::payload(
             shown.payload.clone(),
             "disable-auto-merge",
             None,
             None,
             None,
         );
+        let page = self.pull_page();
+        let stack = page.filter(|page| page.stack == Stack::Stacked);
+        if let Some(number) = stack.and_then(|page| page.stack_number) {
+            payload["stackNumber"] = number.into();
+        }
         self.send_pull_branch(shown, "disable-auto-merge", payload, None);
     }
 
-    fn send_pull_branch(
+    pub(super) fn send_pull_branch(
         &mut self,
         shown: Shown,
         action: &'static str,
@@ -212,6 +274,9 @@ impl Main {
             main.pull_branch.running.remove(&shown.key);
             let which = format!("#{}", shown.number);
             match answer {
+                // Merged, queued, on or off: the read that follows says which.
+                Ok(_)
+                    if action != "update-branch" && main.report_auto_merge(&shown.key, action) => {}
                 Ok(_) => {
                     let words = pull_review::done_words(action, &kind);
                     main.notify(Notice::success(words).text(which));

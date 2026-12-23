@@ -8,11 +8,13 @@ use talia_native_client::settings::{self, Appearance, Provider, Tone};
 use talia_native_client::wire::ModelSelection;
 
 use crate::access_view;
+use crate::agent_sign;
 use crate::app::settings::{Choice, Page};
 use crate::app::{App, Main};
 use crate::appearance_view;
 use crate::archive_view;
 use crate::browser_settings_view;
+use crate::device_settings_view;
 use crate::dictation_view;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
@@ -57,6 +59,7 @@ const GROUPS: &[(&str, &[(Page, &Icon)])] = &[
             (Page::Tools, &icons::PLUG),
             (Page::Threads, &icons::THREADS),
             (Page::Browser, &icons::GLOBE),
+            (Page::Devices, &icons::PHONE),
             (Page::Scheduled, &icons::TIMER),
         ],
     ),
@@ -160,6 +163,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         Page::Worktrees => upkeep_view::worktrees(look, app, main, &mut layer),
         Page::Access => access_view::page(look, app, main, &mut layer),
         Page::Secrets => secrets_page_view::page(look, main),
+        Page::Devices => device_settings_view::page(look, main),
         Page::Maintenance => upkeep_view::maintenance(look, app, main, &mut layer),
         Page::Diagnostics => upkeep_view::diagnostics(look, app, main, &mut layer),
         Page::Labs => crate::labs_view::page(look, main, &mut layer),
@@ -253,6 +257,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
             .children(access_view::dialogs(look, main, window))
             .children(tools_view::dialogs(look, main, window))
             .children(secrets_page_view::dialogs(look, main, window))
+            .children(device_settings_view::dialogs(look, main, window))
             .children(scheduled_view::dialogs(look, main, window))
             .children(schedule_form_view::dialog(look, main, window, app.now))
             .children(project_setup_view::dialogs(look, main, window))
@@ -671,10 +676,12 @@ fn providers(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
             .gap(10.0)
             .items_center()
             .child(
-                icon(sign(&one.driver), 16.0).color(if one.driver == "claudeAgent" {
-                    look.claude
-                } else {
-                    look.muted
+                agent_sign::of(look, main, &one.instance, 16.0, look.muted).unwrap_or_else(|| {
+                    icon(sign(&one.driver), 16.0).color(if one.driver == "claudeAgent" {
+                        look.claude
+                    } else {
+                        look.muted
+                    })
                 }),
             )
             .child(
@@ -815,7 +822,10 @@ fn detail(look: &Look, main: &Main, one: &Provider) -> El {
                 .h(24.0)
                 .gap(8.0)
                 .items_center()
-                .child(icon(sign(&one.driver), 16.0).color(look.muted))
+                .child(
+                    agent_sign::of(look, main, &one.instance, 16.0, look.muted)
+                        .unwrap_or_else(|| icon(sign(&one.driver), 16.0).color(look.muted)),
+                )
                 .child(
                     text(one.name.clone())
                         .font(TITLE)
@@ -917,6 +927,9 @@ pub(crate) fn picked(id: &str, current: Option<&ModelSelection>) -> Option<Model
 
 /// The sign of the provider a model is of.
 pub(crate) fn model_sign(look: &Look, main: &Main, instance: &str) -> El {
+    if let Some(own) = agent_sign::of(look, main, instance, 14.0, look.muted) {
+        return own;
+    }
     let all = settings::providers(main.server_config());
     let driver = all
         .iter()

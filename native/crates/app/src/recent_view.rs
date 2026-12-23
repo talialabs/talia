@@ -150,7 +150,11 @@ fn line(
         .items_center()
         .child(dim(thread.project.clone()))
         .children(server.clone().map(&dim))
-        .child(palette_view::mark(look, &thread.provider));
+        .child(palette_view::mark(
+            look,
+            app.server_screen(&stop.0).unwrap_or(main),
+            &thread.provider,
+        ));
     let sign = match app.server_screen(&stop.0) {
         Some(screen) => icon::of(look, screen, &thread.project_id, 16.0),
         None => el().size(16.0, 16.0),

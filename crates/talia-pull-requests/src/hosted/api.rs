@@ -29,15 +29,18 @@ pub struct ApiError {
     /// The request may have arrived and been done: no answer, a 5xx, or a
     /// success that could not be read.
     pub unclear: bool,
+    /// The HTTP status, when the host answered with a refusal.
+    pub status: Option<u16>,
 }
 
 impl ApiError {
-    fn failed(detail: impl Into<String>) -> Self {
+    pub(crate) fn failed(detail: impl Into<String>) -> Self {
         Self {
             reason: Reason::Failed,
             detail: detail.into(),
             retry_at: None,
             unclear: false,
+            status: None,
         }
     }
 }
@@ -123,6 +126,7 @@ impl Api {
             detail: error.message,
             retry_at: None,
             unclear: false,
+            status: None,
         })?;
         let (root, below) = match forge {
             Forge::GitCafe => ("/api", "/api/"),
@@ -145,6 +149,7 @@ impl Api {
             let answer = self.http.send(request).await;
             let answer = answer.map_err(|_| ApiError {
                 unclear: true,
+                status: None,
                 ..unreachable()
             })?;
             match redirect(method, &url, &answer, below).filter(|_| hops < MAX_REDIRECTS) {
@@ -185,6 +190,7 @@ impl Api {
             detail,
             retry_at,
             unclear: answer.status >= 500,
+            status: Some(answer.status),
         })
     }
 }
