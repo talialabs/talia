@@ -900,8 +900,10 @@ checked against upstream's answers from `tests/upstream/review.mjs`),
   request's `checks` and changed files, where a silent gap would mislead.
 - `client/src/contract_tests.rs` makes each answer from the contract's schema: everything, the least, and at each place
   that allows it a `null` or an unknown word. A new answer of git, pull requests or issues gets one line there.
-- `Refusal::text` is JSON for an error without a `message` (all of git's). `commits::refusal_words` says it in words;
-  never show `text` itself for a call of this area.
+- 97 of the contract's error classes carry no `message` on the wire: upstream's classes make it of their fields.
+  `client/src/refusals.rs` has those sentences, and `Refusal::text` is made of them where the answer comes in
+  (`rpc.rs said`). Only what `refusals::read` names stays JSON there, because the app reads its fields: show it with
+  `commits::refusal_words` or the words of its page. `tests/upstream/refusals.mjs` records what upstream says.
 
 ## The pull requests page and its page of one (rows 62, 63)
 
@@ -1030,11 +1032,15 @@ timeline and body previews are held against the web's code by
   the two texts are those of the patch (`client/src/pull_code/context.rs`, held
   against the web app's `reproducesPatch`). A line outside the hunks takes no
   comment, and a conversation on one stays above the diff.
-- Left out of this version: pictures in the diff.
-- Left out of this version: editing a held comment (remove it and write it again).
+- Pictures of the page (`client/src/pull_media.rs`, held against the web app's
+  media addresses by `tests/upstream/pull_media.mjs`; `app/src/app/pull_media.rs`,
+  `pull_media_view.rs`, scenes `pull-media*`): a changed picture of the diff as
+  it stands in the shown commit (GitHub only, and no "before", as in the web
+  app), and the pictures a text names, fetched by the server where the host asks
+  for a sign-in. Videos stay links, and a picture's authored width is not kept.
+  The web app has no upload into a comment, and no edit of a held one.
 - Left out of this version: completion of names in a comment's field.
 - Left out of this version: dictation in it.
-- Left out of this version: the diff settings changing a tab that is open.
 - Not built in Timeline: avatars, where it was scrolled to.
 
 ## Project actions
@@ -1391,11 +1397,11 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   say "Unavailable", as the web app's do.
 - The price fields offer the model names seen in the sessions of the chosen
   machines, behind a button beside the field (the web uses `datalist`s).
-- Not built yet (web files under `apps/web/src/components/usage/` unless said):
-  - Redeeming a reset credit (they are only counted; it spends a credit, so ask
-    first and send once): `UsageLimits.tsx` (`useResetCredit`, `OUTCOME_TEXT`),
-    `UsageLimitsPooled.tsx`, and `consumeResetCredit` in
-    `packages/client-runtime/src/state/server.ts`.
+- A banked reset credit is redeemed after a question, once (`app/usage_credit.rs`).
+  After an unsure answer the login (driver and address; without one the machine,
+  instance and key) waits on every machine. The list is kept on disk
+  (`credit-locks.json`) and opens only on a person's refresh that reads that
+  login, anywhere, a minute after the redemption ended.
 
 ## Provider instances
 
@@ -1407,8 +1413,11 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   a turn on it.
 - A typed secret is in its secure field, then in one `Call` marked `private()`
   (not printed). The app keeps the redacted entry until the answer, and shows
-  its own words when a refusal repeats a secret. A secret is saved by Return or
-  "Save", never by leaving its field as the web app does.
+  its own words when a refusal repeats a secret. A secret is saved by Return,
+  "Save" and by every way out of its field, as the web app saves it on blur. A
+  quit asks first when a typed one cannot be sent, and waits (500 ms at most)
+  until what was sent has been written to the connection; a refusal that comes
+  after the quit is not seen.
 - While a change with a typed secret is unanswered, the next change of that
   instance waits, is made on the entry the server then has
   (`providers::rebase`), and is dropped, saying so, if the connection broke or
@@ -2302,6 +2311,10 @@ Only tried with scripted answers, not against a server with a fake GitHub: react
   ChatGPT accounts.
 - The rows carry the web app's setting ids (`preferences_view::marked`); the search finds them once
   `preferences::BUILT` has `color-scheme`, `default-model`, `fallback-model`, `default-permissions`, `new-threads`.
+- Every row this app draws of the web app's list is in `BUILT` (`every_row_drawn_here_is_found_and_gone_to`): a
+  new row takes its id there and `marked`, or `around` for a row with a key of its own. A found row of a project
+  opens the open thread's project, else the first; "Git fetch interval" is in a dialog, so the row that opens it
+  is marked.
 
 ## Browsing the project's files
 
@@ -2437,6 +2450,8 @@ runs their logic.
   server from an agent's config (the dialog, filled; nothing is added until saved).
 - A secret is in a masked field, goes in one `server.updateSettings` marked
   `Call::private` (its payload is not in `Debug`) and is emptied if that fails.
+  Unticking "Secret" shows what was typed and keeps it, as the web app does; a
+  saved secret is never here to be shown.
 - A change reaches agents that start afterwards; one that already runs keeps
   its servers, as the server has it, and the page says so.
 - A dialog can be older than the settings. A save of an edit is held against what
@@ -2660,8 +2675,8 @@ app (`--release-version`, `--finish-update`). Scenes `release-fetched`, `release
 
 Missing or not tried:
 
-- **No Mac build updates itself yet**: `TEAM` in `client/src/store.rs` is empty, so every Mac copy keeps the notice. The
-  Mac's way was never run with a signed app; its decisions are tested with stand-ins for `codesign`, `spctl` and `plutil`.
+- **No Mac build has updated itself yet**: `TEAM` in `client/src/store.rs` names the team since Dec 23, but no signed app was
+  made so far. The Mac's way was never run with one; its decisions are tested with stand-ins for `codesign`, `spctl` and `plutil`.
 - Upstream's managed policy for updates (`DesktopUpdatePolicy.ts`): talia's server has none.
 - On a Mac whose displays sleep the first frame may not count as shown. A good version would then be ended after 60 s and
   the one before come back. To be tried on a Mac before `TEAM` is set.
@@ -2888,6 +2903,18 @@ the web app does it).
 - `rune::Color` is linear light. Numbers in sRGB (a theme's) go in through
   `Color::srgba_u8`, and what the web app mixes in sRGB is encoded first.
 
+VS Code theme files (`themes/vscode.rs`, `vscodeThemeImport.ts`) are taken by
+"Add theme" too; `include` is not followed for a file picked by hand, as the web
+app does not.
+
+"Search community themes" (`themes/open_vsx/`) asks open-vsx.org from the device,
+as the web app asks from the page: up to eight openly licensed extensions, the
+package checked against its SHA-256 and the ZIP limits, read in memory only.
+`include` and `.tmTheme` files of a package are read. An installed package is
+replaced as a whole, after a question. A download cannot be stopped; closing the
+dialog drops its result. `tests/upstream/open_vsx.mjs` records the web app's own
+answers. No test asks the real registry.
+
 #### How a theme looks before it is chosen
 
 - The tiles of "Appearance mode" are the web app's pictures of a window
@@ -2907,10 +2934,29 @@ Previews of settings (`SurfaceStylePreview`, `PanelAnimationsPreview`): the app
 has no surface style and animates no panel, so neither setting is shown, and no
 "HTML preview width": a page is drawn in the column.
 
-Missing against the web app: `lab()`, `lch()` and `color()` in a file; a theme's
-style sheet and code colours; the themes a server publishes (`t3 theme set`);
-editing a theme's name into another installed one does not merge them; black
-chrome; the search of Open VSX and VS Code theme files.
+Missing against the web app: the icons of search results (a palette sign
+instead); `color()` of culori's own `--hsv`, `--lab-d65` and `--lch-d65`; a
+theme's style sheet; editing a theme's name into another installed one does not
+merge them; code colours and black chrome (built beside this).
+
+### The themes of a server
+
+As in the web app, one server speaks for the themes: the one on this computer
+(the one the app looks after, else another saved at a loopback address),
+whichever server is shown. A server elsewhere is not asked for its themes.
+
+- What it publishes is kept in the device's settings (`environmentThemes`), so
+  the chosen theme is still worn while it is not there. A theme that does not
+  read is left out; all together stay within 2 MiB. One installed under the same
+  id stands for the server's.
+- Its default theme and mode are applied once for each time they were set
+  (`defaultThemeApplied`, `defaultAppearanceApplied`, by server). A default that
+  names a theme that is not there yet waits for it.
+- `client/src/themes/published.rs`, `app/src/app/appearance/server_themes.rs`;
+  what the web app's code makes of both is recorded by
+  `tests/upstream/environment_themes.mjs`. The image published beside a theme
+  is not fetched: the web app shows it only where the theme's style sheet asks,
+  and that sheet is not applied here.
 
 ## Compacting idle threads
 
@@ -3183,6 +3229,10 @@ account rules per host, owner and repository, and the tracker scopes a project r
 (`client/src/trackers_rules.rs`, held against the web app's code, `app/trackers/rules.rs`,
 `trackers_view/rules.rs`).
 
+An account's login is neither drawn nor said until it is asked for: a "Signed in as" line
+or a GitHub account line is a button that shows its own, and the account rules have one eye
+for all of theirs, as in the web app. Leaving the page hides them again.
+
 What is left, with the web files (`apps/web/src/components/settings/`, commit `6deba9acf3`):
 
 - Signing in with the GitHub app is not in this version, and the page has no button for it:
@@ -3448,3 +3498,14 @@ changed (`Main::follow_drafts`). The Diff tab, linked issues and relatives' titl
 read again on the next connection. Sent before the folder of a project of several was read, the new
 worktrees name no base and the server decides, as in the web app (`planComposerTurn`,
 `worktreeLaunchWithoutBaseRef`).
+
+## Workflow runs on an issue and a pull request, a widget's line, old threads brought over
+
+- `client/src/workflows/about.rs`, `app/workflows/about.rs`: `WorkflowRunsAbout.tsx`. The runs of the server whose
+  page is open; a press opens the run on the workflows page. Without runs nothing is drawn, not even the room.
+- `Kind::HomeWidget`: the line for a home screen widget an agent saved (`HomeWidgetTimelineRow`). Placing one is
+  upstream's phone app only.
+- `app/restoring.rs`: `LegacyThreadMigrationToast`, from `legacyThreadMigration` of the lifecycle stream. The web app
+  says it of its primary server; here each server's notice is on that server's screen.
+
+Tried with the scripted server only.

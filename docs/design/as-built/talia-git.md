@@ -137,10 +137,17 @@ What an approval does not hold, all as upstream:
   differs: a `.keep` is not taken over. A server that is killed leaves the folder
   (`objects/tmp_objdir-talia-*`) for `git gc`. Not tested: alternates, the sealed
   second fetch, a promisor remote, a fetch ended by the time limit.
-- A push differs in one case, on purpose: a branch that follows a private pull request's
-  repository (`owner/name.private` of TanStack Source) is published there, whatever its name
-  and the push defaults; upstream publishes it to the public remote. A `pushRemote` of the
-  branch wins. `talia-git-actions` (`keep_private`) also sets one, for git's own push.
+- A push differs in one case, on purpose. A private pull request of TanStack Source has its
+  commits in a repository of its own (`owner/name.private`). A branch that follows that
+  repository is pushed there, whatever its name and the push defaults; upstream publishes it to
+  the public remote. Any other push is looked at first (`actions/private.rs`): one that would
+  take a commit known here only from the private repository somewhere else is refused, with the
+  reason and the way out, and so is one where that cannot be told. Known from it is what its
+  refs hold or held, and local branches that go there. Public is what the target has, and the
+  public repository beside the private one. The branch's own `pushRemote` is the user's word and
+  wins; `talia-git-actions` (`keep_private`) sets it to the private remote, for git's own push
+  too. A repository without a private remote is not looked at beyond its list of remotes. Not
+  known: a commit whose private branch, with its log, or whose remote was removed.
 - Status differs from upstream where it only costs speed or disk: repository paths
   and the base branch are not cached. A failed branch listing is retried at once, where
   upstream repeats the error for 30 seconds.

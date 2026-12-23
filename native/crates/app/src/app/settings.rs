@@ -353,6 +353,8 @@ impl Main {
     }
 
     pub fn show_provider(&mut self, instance: &str) {
+        // Still the card of the provider that goes.
+        self.commit_typed_secrets();
         self.settings.provider = Some(instance.to_owned());
         self.sync_sign_in();
         self.sync_providers();
@@ -433,7 +435,11 @@ impl Main {
 
     /// Follows the server's configuration from now on: every new connection asks again.
     pub fn watch_config(&mut self) {
-        let follow = Follow::always(settings::SUBSCRIBE, settings::subscribe());
+        let mut asked = settings::subscribe();
+        if self.publishes_themes() {
+            asked["environmentThemes"] = true.into();
+        }
+        let follow = Follow::always(settings::SUBSCRIBE, asked);
         self.follow(follow, |main, news| {
             if let News::Values(events) = news {
                 for event in &events {
@@ -445,6 +451,7 @@ impl Main {
 
     /// Takes one item of the configuration's stream. Scenes and tests give their own.
     pub fn configured(&mut self, event: &Value) {
+        self.heard_themes(event);
         if event["type"] == "snapshot" {
             self.access_extras_heard();
         }
