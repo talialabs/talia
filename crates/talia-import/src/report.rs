@@ -19,7 +19,8 @@ pub struct Report {
     pub threads: i64,
     /// Threads in the format before, which talia converts when it starts.
     pub old_threads: i64,
-    /// Threads at work that have a record that cannot be read.
+    /// Threads that have a record that cannot be read: those at work, and those
+    /// that the thread list cannot show.
     pub unreadable: Vec<Unreadable>,
     pub attachments: usize,
     pub stopped: Stopped,
@@ -143,7 +144,7 @@ impl Report {
         )?;
         tell(
             true,
-            "Not copied: these threads were at work and cannot be read. The other app still has them:",
+            "Not copied: these threads, which cannot be read. The other app still has them:",
         )
     }
 }

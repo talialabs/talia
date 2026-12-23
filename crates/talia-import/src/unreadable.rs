@@ -1,8 +1,9 @@
-//! Threads that were at work and have a record that cannot be read. Recovery
-//! ends the work of a thread from its records, so these get their rest from
-//! their rows: every status, in its column and in the record where that is JSON.
-//! If the thread list cannot show the thread afterwards, or something of it
-//! could still start, the thread is deleted in the copy.
+//! Threads with a record that cannot be read. Recovery ends the work of a thread
+//! from its records, so those that were at work get their rest from their rows:
+//! every status, in its column and in the record where that is JSON.
+//! If something of such a thread could still start, it is deleted in the copy,
+//! and so is every thread that the list cannot show, at work or not: one of them
+//! and the list has none at all.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -118,11 +119,7 @@ impl<'a> Aside<'a> {
         };
         tracing::warn!(thread_id = %id, %records, "a thread at work has a record that cannot be read");
         let (thread_id, now) = (id.to_string(), self.env.now().to_string());
-        let title = self.store.read({
-            let id = thread_id.clone();
-            move |conn| title(conn, &id)
-        });
-        let title = title.await?.unwrap_or_default();
+        let title = self.title(id).await?;
         let was_rolling_back = self.rollbacks.contains(id);
         let rest = self.store.write({
             let id = thread_id.clone();
@@ -154,8 +151,7 @@ impl<'a> Aside<'a> {
         Ok(())
     }
 
-    /// Leaves out what is not at rest, or what the thread list cannot show: one
-    /// such thread and the list has none at all.
+    /// Leaves out what is not at rest, and what the thread list cannot show.
     pub async fn finish(mut self) -> Result<Vec<Unreadable>> {
         let mut at_work = self.reads.threads_to_recover().await.map_err(park)?;
         at_work.extend(
@@ -174,12 +170,43 @@ impl<'a> Aside<'a> {
             if at_rest && matches!(self.list.thread_shell(id.as_str()).await, Ok(Some(_))) {
                 continue;
             }
-            self.delete(&id).await?;
-            if let Some(thread) = self.threads.get_mut(&id) {
-                thread.left_out = true;
+            self.leave_out(id).await?;
+        }
+        if self.list.thread_snapshot().await.is_err() {
+            for id in self.store.read(|conn| ids(conn, SHOWN)).await? {
+                if self.list.thread_shell(&id).await.is_err() {
+                    self.leave_out(ThreadId::new(id).map_err(park)?).await?;
+                }
             }
+            // No thread is to blame for what is left.
+            self.list.thread_snapshot().await.map_err(park)?;
         }
         Ok(self.threads.into_values().collect())
+    }
+
+    async fn leave_out(&mut self, id: ThreadId) -> Result<()> {
+        self.delete(&id).await?;
+        if let Some(thread) = self.threads.get_mut(&id) {
+            thread.left_out = true;
+            return Ok(());
+        }
+        let records = unreadable_records(&self.reads, &id).await;
+        let records = records.unwrap_or_else(|| "what the thread list shows of it".to_owned());
+        tracing::warn!(thread_id = %id, %records, "the thread list cannot show a thread");
+        let thread = Unreadable {
+            title: self.title(&id).await?,
+            id: id.to_string(),
+            records,
+            left_out: true,
+        };
+        self.threads.insert(id, thread);
+        Ok(())
+    }
+
+    async fn title(&self, id: &ThreadId) -> Result<String> {
+        let id = id.to_string();
+        let title = self.store.read(move |conn| title(conn, &id));
+        Ok(title.await?.unwrap_or_default())
     }
 
     async fn delete(&self, id: &ThreadId) -> Result<()> {
@@ -195,13 +222,31 @@ pub(crate) fn ids(conn: &Connection, sql: &str) -> Result<Vec<String>, talia_sto
     Ok(ids.collect::<Result<_, _>>()?)
 }
 
+/// The threads that the list has.
+const SHOWN: &str = "SELECT thread_id FROM orchestration_v2_projection_threads
+    WHERE deleted_at IS NULL ORDER BY thread_id";
+
 fn title(conn: &Connection, id: &str) -> Result<Option<String>, talia_store::Error> {
     let sql = "SELECT title FROM orchestration_v2_projection_threads WHERE thread_id = ?1";
     let title = conn.query_row(sql, [id], |row| row.get(0));
     Ok(title.optional()?)
 }
 
+/// Its open runs end with it: recovery skips a deleted thread, and what keeps
+/// the machine awake or an agent from its update counts every run. Not as
+/// cancelled: of those an index reads the record, which may be no JSON.
 fn delete(tx: &mut WriteTx<'_>, id: &str, now: &str) -> Result<(), talia_store::Error> {
+    tx.execute(
+        &format!(
+            "UPDATE orchestration_v2_projection_runs
+             SET status = 'interrupted', completed_at = ?2,
+                 payload_json = CASE WHEN json_valid(payload_json)
+                   THEN json_set(payload_json, '$.status', 'interrupted', '$.completedAt', ?2)
+                   ELSE payload_json END
+             WHERE thread_id = ?1 AND (status = 'queued' OR {OPEN_RUN})"
+        ),
+        params![id, now],
+    )?;
     tx.execute(
         "UPDATE orchestration_v2_projection_threads
          SET deleted_at = ?2,
@@ -383,3 +428,7 @@ fn watched(conn: &Connection, id: &str) -> Result<Vec<i64>, talia_store::Error> 
     let places = statement.query_map([id], |row| row.get(0))?;
     Ok(places.collect::<Result<_, _>>()?)
 }
+
+#[cfg(test)]
+#[path = "unreadable_tests.rs"]
+mod tests;

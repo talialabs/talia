@@ -5,12 +5,13 @@ goes on that the other server still does. For users: `docs/running.md`.
 
 | File | |
 |---|---|
-| `lib.rs` | the order of things: checks, copy into `userdata.importing-<time>`, migrate, park, rename |
+| `lib.rs` | the order of things: checks, copy into `userdata.importing-<time>`, migrate, park |
+| `place.rs` | the last step: old and new change places |
 | `source.rs` | reads the source; copies its database |
 | `files.rs`, `settings.rs` | attachments, themes, keybindings, settings; what is left out |
 | `antigravity.rs` | the conversations of `agy`, without its login |
 | `park.rs` | stops all work in the copy |
-| `unreadable.rs` | threads at work with a record that cannot be read |
+| `unreadable.rs` | threads with a record that cannot be read |
 | `shared.rs` | `imported.json` and `ImportedWork`: what both servers still use |
 | `report.rs` | what the command prints |
 | `legacy/` | threads in T3 Code's old format, converted by the server (not by the command) |
@@ -26,7 +27,10 @@ goes on that the other server still does. For users: `docs/running.md`.
   size the new file has: SQLite tells nothing during a backup in one step, and in several steps each write of the
   running app would start it over.
 - **Target**: empty, or `--replace`, which keeps the old state folder as `userdata.backup-<time>`. A server that
-  runs on it is refused. A failed import leaves the target as it was. Only `userdata` is replaced:
+  runs on it is refused, and none can start on it: the import holds its owner lock until the end. A failed import
+  leaves the target as it was. Old and new change places in one step (`RENAME_EXCHANGE`), so an import that is killed
+  leaves one of them there; only on a file system that cannot do that are there two steps, and between them
+  no `userdata`. Only `userdata` is replaced:
   talia's own worktrees stay below its home.
 - **Copied**: the database, `attachments`, `themes`, `keybindings.json`, `settings.json`, the Usage page's saved
   reading and price list (`usage-*.json`, so that deleted transcripts still count). Files are never
@@ -51,9 +55,12 @@ goes on that the other server still does. For users: `docs/running.md`.
 - **A record that cannot be read** in a thread at work: recovery stops at the first such thread and names it.
   The import then ends that thread by its rows (every status, in the column and in the JSON) and starts
   recovery again. Left out (deleted in the copy) is one that still counts as at work afterwards, or that the thread list
-  (`talia-shell`) cannot show: a row it cannot read empties the whole list. The report names each with the kind
+  (`talia-shell`) cannot show: a row it cannot read empties the whole list. So the import reads the list
+  once at the end, and if that fails asks for each thread alone, at work or not. The open runs of a thread that is
+  left out end too: `talia-host` keeps the machine awake for every open run, also of a deleted thread. The report names each with the kind
   of record, not with the error, which may quote it. If all of the thread can be read, the failure is another one and
-  refuses the import. A broken record in a thread at rest is not looked for: it is copied as it is.
+  refuses the import. A broken record that neither
+  recovery nor the list reads is not looked for: it is copied as it is.
 - **Counted**: threads in the old format too, said as such. **Named**: attachments that were there before the
   database was copied and are gone afterwards, and Codex accounts whose login the app keeps itself (`setupMode: "managed"`).
 

@@ -10,6 +10,7 @@ mod error;
 mod files;
 mod legacy;
 mod park;
+mod place;
 mod report;
 mod settings;
 mod shared;
@@ -23,7 +24,7 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Component, Path, PathBuf};
 
 use talia_kernel::Env;
-use talia_store::{HEAD, StateDir, Store};
+use talia_store::{HEAD, OwnerLock, StateDir, Store};
 
 pub use antigravity::Antigravity;
 pub use error::{Error, Result};
@@ -50,7 +51,8 @@ pub struct Import {
 /// Hears what the import does next.
 pub type Progress = Box<dyn Fn(&str) + Send + Sync>;
 
-/// Copies a home. Until all of it is done nothing in the target changes.
+/// Copies a home. Until all of it is done nothing in the target changes, and no
+/// server can start on what is there.
 ///
 /// # Errors
 ///
@@ -62,16 +64,17 @@ pub async fn import(import: Import, env: &Env, progress: Progress) -> Result<Rep
         let now = now.clone();
         move || Plan::make(&import, &now)
     });
-    let plan = joined(plan.await)?;
+    let (plan, lock) = joined(plan.await)?;
     let made = plan.fill(env, now, &progress).await;
     let result = match made {
-        Ok(made) => plan.put_in_place().map(|()| made),
+        Ok(made) => place::put(&plan.staging, &plan.state, plan.backup.as_deref()).map(|()| made),
         Err(error) => Err(error),
     };
     if result.is_err() {
         // The first error is the one to tell.
         let _ = fs::remove_dir_all(&plan.staging);
     }
+    drop(lock);
     result
 }
 
@@ -145,7 +148,9 @@ fn megabytes(bytes: u64) -> String {
 }
 
 impl Plan {
-    fn make(import: &Import, now: &str) -> Result<Self> {
+    /// Also locks the data that is replaced: a server that starts meanwhile (a
+    /// service does so by itself) would go on writing into the backup.
+    fn make(import: &Import, now: &str) -> Result<(Self, Option<OwnerLock>)> {
         let source = Source::find(&import.from)?;
         let target = resolved(&import.to)?;
         if target.starts_with(source.home()) || source.home().starts_with(&target) {
@@ -157,9 +162,15 @@ impl Plan {
         if !import.replace && !found.is_empty() {
             return Err(Error::NotEmpty(target));
         }
-        if talia_store::is_owner_lock_held(&StateDir::new(&state))? {
-            return Err(Error::InUse(target));
-        }
+        let lock = match state.is_dir() {
+            true => match OwnerLock::acquire(&StateDir::new(&state)) {
+                Err(talia_store::Error::ServerAlreadyRunning(_)) => {
+                    return Err(Error::InUse(target));
+                }
+                lock => Some(lock?),
+            },
+            false => None,
+        };
         fs::create_dir_all(&target).map_err(file("create", &target))?;
         // Migrating and stopping work rewrites part of the copy, and keeps the
         // old pages in the log until the end.
@@ -189,13 +200,14 @@ impl Plan {
             .symlink_metadata()
             .is_ok()
             .then(|| target.join(format!("userdata.backup-{stamp}")));
-        Ok(Self {
+        let plan = Self {
             staging: target.join(format!("{STAGING}{stamp}")),
             source,
             target,
             state,
             backup,
-        })
+        };
+        Ok((plan, lock))
     }
 
     async fn fill(&self, env: &Env, now: String, progress: &Progress) -> Result<Report> {
@@ -313,17 +325,5 @@ impl Plan {
             removed.map_err(file("remove", &path))?;
         }
         Ok(())
-    }
-
-    fn put_in_place(&self) -> Result<()> {
-        if let Some(backup) = &self.backup {
-            fs::rename(&self.state, backup).map_err(file("move away", &self.state))?;
-        }
-        fs::rename(&self.staging, &self.state).map_err(|error| {
-            if let Some(backup) = &self.backup {
-                let _ = fs::rename(backup, &self.state);
-            }
-            file("put in place", &self.state)(error)
-        })
     }
 }

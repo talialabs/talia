@@ -93,7 +93,7 @@ impl Home {
         self.run(false, progress).await
     }
 
-    async fn run(&self, replace: bool, progress: Progress) -> Result<Report> {
+    pub async fn run(&self, replace: bool, progress: Progress) -> Result<Report> {
         let import = Import {
             from: self.from(),
             to: self.to(),

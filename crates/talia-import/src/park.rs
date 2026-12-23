@@ -132,7 +132,7 @@ fn has_table(conn: &Connection, table: &str) -> Result<bool, talia_store::Error>
     Ok(found.is_some())
 }
 
-/// Threads whose rollback was asked for and not done yet.
+/// Threads, but for deleted ones, whose rollback was asked for and not done yet.
 type Rollbacks = BTreeSet<ThreadId>;
 
 /// What [`stop_rows`] did.
@@ -159,7 +159,10 @@ fn stop_rows(tx: &mut WriteTx<'_>, now: &str) -> Result<Rows, talia_store::Error
     let rollbacks = {
         let mut open = tx.prepare(
             "SELECT DISTINCT thread_id FROM orchestration_v2_effect_outbox
-             WHERE status IN ('pending', 'running') AND effect_type = 'provider-thread.rollback'",
+             WHERE status IN ('pending', 'running') AND effect_type = 'provider-thread.rollback'
+               AND thread_id IN (
+                 SELECT thread_id FROM orchestration_v2_projection_threads
+                 WHERE deleted_at IS NULL)",
         )?;
         let ids = open.query_map([], |row| row.get::<_, String>(0))?;
         let ids = ids.collect::<Result<Vec<_>, _>>()?;

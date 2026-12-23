@@ -21,13 +21,17 @@ async fn broken(table: &str, which: &str, record: &str) -> Home {
     let db = home.database();
     load(&db);
     add_the_rest(&db);
+    break_record(&db, table, which, record);
+    drop(db);
+    home
+}
+
+fn break_record(db: &Connection, table: &str, which: &str, record: &str) {
     let sql =
         format!("UPDATE orchestration_v2_projection_{table} SET payload_json = ?1 WHERE {which}");
     // The search has nothing to do with records that a trigger cannot read.
     let changed = db.execute(&sql, [record]).unwrap();
     assert!(changed > 0, "{table}");
-    drop(db);
-    home
 }
 
 fn open_rows(db: &Connection, thread: &str) -> Vec<&'static str> {
@@ -91,10 +95,12 @@ async fn imported(home: &mut Home, case: &str) -> Report {
         expected.retain(|id| *id != thread.id);
     }
     assert_eq!(listed(home).await, expected, "{case}");
-    if !thread.left_out {
-        let left = open_rows(&home.imported(), &thread.id);
-        assert!(left.is_empty(), "{case}: {left:?}");
+    let mut left = open_rows(&home.imported(), &thread.id);
+    if thread.left_out {
+        // Of a deleted thread only these count as work.
+        left.retain(|table| *table == "runs");
     }
+    assert!(left.is_empty(), "{case}: {left:?}");
     // The other app's part of the text comes after the names.
     let text = report.to_string();
     let named = format!("  {} ({}): ", thread.title, thread.id);
@@ -153,7 +159,10 @@ async fn a_thread_that_would_break_the_list_stays_behind() {
         ("threads", ASKING, "{}"),
         ("threads", ASKING, "no JSON"),
         ("provider_threads", ASKING, "no JSON"),
+        // Its rows cannot be put to rest: an index reads the record.
         ("runs", ASKING, "no JSON"),
+        // Recovery has no use for this one.
+        ("messages", ASKING, "no JSON"),
     ] {
         let mut home = broken(table, which, record).await;
         let report = imported(&mut home, table).await;
@@ -162,6 +171,44 @@ async fn a_thread_that_would_break_the_list_stays_behind() {
         let text = report.to_string();
         assert!(text.contains("The other app still has them:"), "{text}");
     }
+}
+
+/// One such thread, and the list would show none.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_idle_thread_that_would_break_the_list_stays_behind() {
+    const IDLE: &str = "thread_id = 'parity-tree'";
+    for (table, record, records) in [
+        ("threads", "{}", "its own record"),
+        ("runs", "no JSON", "one of its turns"),
+        ("messages", "no JSON", "one of its messages"),
+        ("provider_threads", "no JSON", "one of its agent sessions"),
+        ("provider_sessions", "no JSON", "one of its agent processes"),
+    ] {
+        let mut home = Home::at(HEAD).await;
+        {
+            let db = home.database();
+            load(&db);
+            break_record(&db, table, IDLE, record);
+        }
+        let report = imported(&mut home, table).await;
+        let thread = &report.unreadable[0];
+        assert_eq!((thread.id.as_str(), thread.left_out), ("parity-tree", true));
+        assert_eq!(thread.records, records, "{table}");
+        assert_eq!(report.threads, 2, "{table}");
+    }
+}
+
+/// It is not in the list of the other app either.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_thread_deleted_long_ago_is_not_named() {
+    let home = broken("runs", &format!("run_id = '{RUN}'"), "{}").await;
+    let deleted = "UPDATE orchestration_v2_projection_threads
+         SET deleted_at = updated_at,
+             payload_json = json_set(payload_json, '$.deletedAt', updated_at)
+         WHERE thread_id = 'parity-tree'";
+    home.database().execute(deleted, []).unwrap();
+    let report = home.import().await.unwrap();
+    assert_eq!(report.unreadable, []);
 }
 
 /// What a thread waits for or offers is ended after recovery, which has nothing

@@ -69,7 +69,13 @@ More on the import:
 
 - A folder that talia already uses is refused. To import again, stop talia and add `--replace`:
   that puts away everything made in talia since, accounts and threads too, in
-  `~/.talia/userdata.backup-<time>`, and starts again from what T3 Code has now.
+  `~/.talia/userdata.backup-<time>`, and starts again from what T3 Code has now. Until the import is
+  done, talia cannot be started on that folder; it says that one is running already.
+- One thread with a damaged record does not stop the import, which names it and what of it is damaged.
+  A thread that the list on the left cannot show is not copied, because the whole list would
+  stay empty. One that was at work is copied with its work stopped, but may not open or take a message.
+  Other damage is found only where it stops a thread at work from being ended: damage in the finished
+  part of that thread, or in a thread that was not at work, is copied as it is and not named.
 - It needs one and a half times the size of `~/.t3/userdata/statev2.sqlite` plus that of
   `~/.t3/userdata/attachments` and of Antigravity's conversations, and says so if there is less. A database of 5 GB took 15 to
   18 seconds here with little else going on, one of 1 GB up to 70 seconds on a busy disk.
@@ -319,9 +325,12 @@ in what both work with:
 - "Create PR" in the git menu asks nothing: it pushes the branch and creates the pull request.
 - Claude's sessions, Codex's and Antigravity's conversations: the first message in an imported thread
   goes on in a copy, so both apps can continue the same thread, each its own way. Antigravity's login
-  is not copied: sign in again in Settings → Providers first.
+  is not copied: sign in again in Settings → Providers first. The folder that Antigravity keeps for
+  each conversation (`brain/<id>`: plans, notes, pictures) is copied whole, with whatever the agent
+  wrote there, so also a password or key if it wrote one down.
 - Turns that ran, queued messages, scheduled tasks, pull request watches and delegated
-  tasks go on in T3 Code only. In the copy such a turn ended with "Server restarted".
+  tasks go on in T3 Code only. In the copy such a turn ended with "Server restarted"; in a
+  thread with a damaged record it says "cancelled".
 - Switched off in the copy, and named by the import, so that not both apps do it. Switch it off in
   T3 Code before you switch it on here:
   - "Automatically pull" of each project: Settings → Source control, for all or for the project you
