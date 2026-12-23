@@ -390,6 +390,8 @@ impl Main {
                 scan.provided = Some(provided);
             }
         }
+        // A `$skill` that was written before the provider's skills were known.
+        self.chips_for_links();
         self.list();
     }
 
@@ -707,8 +709,10 @@ impl Main {
         let end = self.draft.text.len() - after;
         self.draft.set_selection(now.start, end);
         self.draft.insert(&text[now.start..caret]);
+        self.chips_for_links();
+        let seen = self.draft.text.to_string();
         let mentions = &mut self.places.mentions;
-        mentions.seen = text;
+        mentions.seen = seen;
         mentions.open = None;
         mentions.highlighted = None;
         mentions.rows.clear();

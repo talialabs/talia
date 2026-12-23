@@ -63,6 +63,10 @@ pub(crate) fn pill_sign(link: &str) -> Option<&'static Icon> {
         Some(&icons::KEY)
     } else if link.contains("](t3-context://v1/terminal/") {
         Some(&icons::TERMINAL)
+    } else if link.starts_with('$') {
+        Some(&icons::ZAP)
+    } else if link.starts_with('@') || link.starts_with('[') && !link.contains("](t3-") {
+        Some(&icons::FILE)
     } else {
         None
     }

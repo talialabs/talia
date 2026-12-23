@@ -6,7 +6,9 @@
 //! put back and sent is [`written`], what is shown is [`put`].
 
 use crate::app::notices::Notice;
+use std::ops::Range;
 use rune::{Mark, MarkRange, TextEdit, Tx};
+use talia_native_client::composer_tokens::{self, Kind as TokenKind};
 use talia_native_client::quotes::{self, Part, Quote};
 use talia_native_client::thread::{Item, Kind};
 
@@ -132,19 +134,49 @@ pub(super) fn written_before(edit: &TextEdit, end: usize) -> String {
     out
 }
 
-/// Shows written words in a field: each quote's link as its chip. The caret goes to the end.
+/// What a skill's chip says, for a name the provider offers; none otherwise.
+type Skills<'a> = &'a dyn Fn(&str) -> Option<String>;
+
+/// The places of raw words that are chips, in order: each with what its chip says, and whether the
+/// words name a file or a skill.
+fn chips_of(words: &str, skills: Skills) -> Vec<(Range<usize>, String, bool)> {
+    let mut chips: Vec<_> = (quotes::chips(words).into_iter())
+        .map(|(range, label)| {
+            let quote = quotes::collect(&words[range.clone()]).into_iter().next();
+            let label = quote.map_or(label, |found| found.quote.label());
+            (range, chip(&label), false)
+        })
+        .collect();
+    let quoted = chips.len();
+    for token in composer_tokens::tokens(words) {
+        let label = match &token.kind {
+            TokenKind::File(path) => Some(composer_tokens::base_name(path).to_owned()),
+            TokenKind::Skill(name) => skills(name),
+        };
+        let apart = { chips[..quoted].iter() }
+            .all(|(range, ..)| range.end <= token.range.start || range.start >= token.range.end);
+        if let Some(label) = label.filter(|_| apart) {
+            chips.push((token.range, chip(&label), true));
+        }
+    }
+    chips.sort_by_key(|(range, ..)| range.start);
+    chips
+}
+
+/// Shows written words in a field: each link to a quote, a file or what else goes with the words
+/// as its chip. The caret goes to the end.
 pub fn put(edit: &mut TextEdit, words: &str) {
     let mut text = String::with_capacity(words.len());
     let mut chips = Vec::new();
     let mut at = 0;
-    for (range, label) in quotes::chips(words) {
+    // The end of sent words was trimmed: a link to a file may stand at it (`restoreTrailingTokenSpace`).
+    let ended = format!("{words} ");
+    let found = chips_of(&ended, &|_| None).into_iter();
+    for (range, label, _) in found.filter(|(range, ..)| range.end <= words.len()) {
         text.push_str(&words[at..range.start]);
         let from = text.len();
+        text.push_str(&label);
         let link = words[range.clone()].to_owned();
-        match quotes::collect(&link).first() {
-            Some(found) => text.push_str(&chip(&found.quote.label())),
-            None => text.push_str(&chip(&label)),
-        }
         chips.push(MarkRange::new(from..text.len(), Mark::Pill(link)));
         at = range.end;
     }
@@ -153,6 +185,51 @@ pub fn put(edit: &mut TextEdit, words: &str) {
     if !chips.is_empty() {
         edit.set_marks(chips);
     }
+}
+
+/// What of the raw words in a field is to become chips now: none of what is one already, and no
+/// file or skill the caret is still in. With `ended` the words are finished, so that one may stand
+/// at their end.
+fn chips_due(edit: &TextEdit, skills: Skills, ended: bool) -> Vec<(Range<usize>, String)> {
+    // After an undo the words stay as they were taken back to.
+    if edit.history_len().1 > 0 {
+        return Vec::new();
+    }
+    let text = &*edit.text;
+    let may = text.contains(['@', '$', '€', '£', '¥']) || text.contains("](");
+    if !may && !text.contains("never print it)") {
+        return Vec::new();
+    }
+    let words = if ended { format!("{text} ") } else { text.to_owned() };
+    let (caret, _) = edit.range();
+    let pills: Vec<Range<usize>> = edit.pills().map(|(range, _)| range).collect();
+    let mut due = chips_of(&words, skills);
+    due.retain(|(range, _, token)| {
+        let typing = *token && !ended && range.start < caret && caret <= range.end;
+        let free = { pills.iter() }
+            .all(|pill| pill.end <= range.start || pill.start >= range.end);
+        range.end <= text.len() && free && !typing
+    });
+    due.into_iter().map(|(range, label, _)| (range, label)).collect()
+}
+
+/// Makes chips of these places, each one step to undo; the selection stays on its words.
+fn make_chips(edit: &mut TextEdit, chips: Vec<(Range<usize>, String)>) {
+    if chips.is_empty() {
+        return;
+    }
+    let (mut start, mut end) = edit.range();
+    for (range, label) in chips.into_iter().rev() {
+        let link = edit.text[range.clone()].to_owned();
+        let moved = |at: usize| match at {
+            at if at >= range.end => at + label.len() - range.len(),
+            at if at > range.start => range.start + label.len(),
+            at => at,
+        };
+        (start, end) = (moved(start), moved(end));
+        edit.replace_with_pill(range.clone(), link, &label);
+    }
+    edit.set_selection(start, end);
 }
 
 impl Main {
@@ -165,6 +242,17 @@ impl Main {
     /// Shows written words in the message field.
     pub(crate) fn set_draft_words(&mut self, words: &str) {
         put(&mut self.draft, words);
+        let due = chips_due(&self.draft, &|name| self.skill_chip(name), true);
+        make_chips(&mut self.draft, due);
+    }
+
+    /// What the chip of `$name` says, if the thread's provider offers such a skill
+    /// (`composerSkillMeta`).
+    fn skill_chip(&self, name: &str) -> Option<String> {
+        let skill = self.skill_named(name).filter(|skill| skill.user_invocable)?;
+        let display = skill.display.as_deref().map(str::trim);
+        let label = display.filter(|one| !one.is_empty()).unwrap_or(&skill.name);
+        Some(label.to_owned())
     }
 
     /// The thread's own draft while the field holds something else: a queued message's words, or
@@ -481,9 +569,22 @@ impl Main {
         }
     }
 
-    /// Links that were pasted into the field become chips, as in the web app's editor.
+    /// Links, files and skills that stand in the field as words become chips, as in the web app's
+    /// editor.
     pub(crate) fn chips_for_links(&mut self) {
-        links_to_chips(&mut self.draft);
+        let due = chips_due(&self.draft, &|name| self.skill_chip(name), false);
+        make_chips(&mut self.draft, due);
+    }
+
+    /// The same in the field of a side chat or a subagent.
+    pub(crate) fn chips_in_side(&mut self, thread: &str) {
+        let Some(field) = self.side_chat(thread).map(|chat| &chat.field) else {
+            return;
+        };
+        let due = chips_due(field, &|name| self.skill_chip(name), false);
+        if let Some(field) = self.side_field(thread) {
+            make_chips(field, due);
+        }
     }
 }
 
@@ -495,17 +596,8 @@ fn in_words(words: &mut String, change: impl FnOnce(&mut TextEdit)) {
     *words = written(&edit);
 }
 
-/// The links in a field that are not chips yet become chips; the caret stays where it was.
+/// The links in a field that are not chips yet become chips, where no skills are known.
 pub(crate) fn links_to_chips(edit: &mut TextEdit) {
-    // The last is how a saved key's reference ends.
-    let marks = ["](t3-citation:", "](t3-context:", "never print it)"];
-    let raw = marks.iter().any(|mark| edit.text.contains(mark));
-    if !raw || quotes::chips(&edit.text).is_empty() {
-        return;
-    }
-    let (caret, _) = edit.range();
-    let after = edit.text.len() - caret;
-    let words = written(edit);
-    put(edit, &words);
-    edit.set_caret(edit.text.len().saturating_sub(after));
+    let due = chips_due(edit, &|_| None, false);
+    make_chips(edit, due);
 }
