@@ -1437,7 +1437,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     activity::tick(app, now, tx);
     if let Some(main) = app.main_mut() {
         changed |= main.tick_dictation(now, tx);
-        changed |= main.tick_read_aloud();
+        changed |= main.tick_read_aloud(now, tx);
         main.send_marked(now, tx);
     }
     if let Some(way) = app.main_mut().and_then(Main::take_voice_enable) {

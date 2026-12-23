@@ -452,6 +452,11 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) 
         .filter(|find| find.row.as_deref() == Some(id))
         .and_then(|find| find.hit.as_ref().map(|hit| hit.occurrence));
     let seen = Cell::new(0);
+    // What is being said aloud, unless the find marks its own words.
+    let said = main
+        .said_in(id)
+        .filter(|_| beside.is_none() && looked.is_none());
+    let heard = Cell::new(0);
     let write = |index: usize, part: &tables::Part, small: Option<&MarkdownStyle>| {
         let key = if index == 0 {
             format!("text:{id}")
@@ -473,6 +478,15 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) 
                 let marked =
                     navigate_view::marked(look, written, part.words, words, at, &mut before);
                 seen.set(before);
+                marked
+            }
+            None => written,
+        };
+        let written = match said {
+            Some(mark) => {
+                let mut before = heard.get();
+                let marked = read_aloud_view::marked(look, written, part.words, mark, &mut before);
+                heard.set(before);
                 marked
             }
             None => written,
