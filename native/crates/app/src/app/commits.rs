@@ -28,8 +28,6 @@ const PULL_WITHIN: Duration = Duration::from_secs(300);
 
 #[derive(Default)]
 pub struct State {
-    /// The status of the open thread's folder.
-    checkout: Option<Checkout>,
     /// The actions that run, by folder.
     runs: Vec<Running>,
     success: Option<Success>,
@@ -50,7 +48,7 @@ pub struct State {
     last_editor: Option<String>,
 }
 
-struct Checkout {
+pub(super) struct Checkout {
     cwd: String,
     number: u64,
     status: Option<Status>,
@@ -64,6 +62,7 @@ struct Running {
     thread: Option<String>,
     /// The message typed for it.
     message: Option<String>,
+    by_key: bool,
     progress: Progress,
 }
 
@@ -96,6 +95,7 @@ pub struct Question {
     cwd: String,
     action: Stacked,
     branch: String,
+    by_key: bool,
 }
 
 /// What an action is started with.
@@ -107,6 +107,8 @@ struct Start {
     expected_branch: Option<String>,
     /// The question about the default branch has been answered, or is not to be asked.
     confirmed: bool,
+    /// Its result is said over the window: the buttons, which say it otherwise, may be hidden.
+    by_key: bool,
 }
 
 impl Start {
@@ -118,6 +120,7 @@ impl Start {
             feature_branch: false,
             expected_branch: None,
             confirmed: false,
+            by_key: false,
         }
     }
 }
@@ -125,30 +128,33 @@ impl Start {
 impl Main {
     /// The folder whose status is followed.
     pub(super) fn status_folder(&self) -> Option<&str> {
-        self.commits.checkout.as_ref().map(|one| one.cwd.as_str())
+        self.checkout.as_ref().map(|one| one.cwd.as_str())
     }
 
     /// Follows the status of the open thread's folder. Called whenever the view changes.
     pub(super) fn follow_checkout(&mut self) {
         let cwd = self.thread_row().map(|row| row.cwd.as_str());
         let cwd = cwd.filter(|cwd| !cwd.is_empty());
-        if self.commits.checkout.as_ref().map(|one| one.cwd.as_str()) == cwd {
+        if self.checkout.as_ref().map(|one| one.cwd.as_str()) == cwd {
             return;
         }
         let cwd = cwd.map(str::to_owned);
-        if let Some(old) = self.commits.checkout.take() {
+        if let Some(old) = self.checkout.take() {
             self.unfollow(old.number);
         }
-        self.commits.menu = false;
-        self.commits.editors_open = false;
-        self.commits.dialog = None;
-        self.commits.question = None;
-        self.commits.excluded.clear();
+        // Those are of the pane with the keyboard.
+        if self.is_front() {
+            self.commits.menu = false;
+            self.commits.editors_open = false;
+            self.commits.dialog = None;
+            self.commits.question = None;
+            self.commits.excluded.clear();
+        }
         let Some(cwd) = cwd else { return };
         let follow = Follow::always(STATUS, json!({ "cwd": cwd }));
         let folder = cwd.clone();
         let number = self.follow(follow, move |main, news| main.status_news(&folder, news));
-        self.commits.checkout = Some(Checkout {
+        self.checkout = Some(Checkout {
             cwd,
             number,
             status: None,
@@ -157,7 +163,7 @@ impl Main {
     }
 
     fn status_news(&mut self, cwd: &str, news: News) {
-        let Some(checkout) = self.commits.checkout.as_mut() else {
+        let Some(checkout) = self.checkout.as_mut() else {
             return;
         };
         if checkout.cwd != cwd {
@@ -177,7 +183,8 @@ impl Main {
             .status
             .as_ref()
             .and_then(|one| one.ref_name.clone());
-        if let Some(dialog) = self.commits.dialog.as_mut()
+        if self.is_front()
+            && let Some(dialog) = self.commits.dialog.as_mut()
             && dialog.branch != branch
         {
             dialog.branch = branch;
@@ -195,16 +202,16 @@ impl Main {
     /// The status of the open thread's folder, once the server has said it.
     #[must_use]
     pub fn git(&self) -> Option<&Status> {
-        self.commits.checkout.as_ref()?.status.as_ref()
+        self.checkout.as_ref()?.status.as_ref()
     }
 
     #[must_use]
     pub fn git_error(&self) -> Option<&str> {
-        self.commits.checkout.as_ref()?.error.as_deref()
+        self.checkout.as_ref()?.error.as_deref()
     }
 
     fn git_cwd(&self) -> Option<&str> {
-        Some(self.commits.checkout.as_ref()?.cwd.as_str())
+        Some(self.checkout.as_ref()?.cwd.as_str())
     }
 
     fn running_here(&self) -> Option<&Running> {
@@ -335,6 +342,20 @@ impl Main {
         self.start_action(Start::new(action));
     }
 
+    /// `git.commitPush`. False when the list of actions does not offer it now.
+    pub(super) fn commit_push_by_key(&mut self) -> bool {
+        let offered = self.git_items().commit_push;
+        if offered.is_none_or(|item| item.why.is_some()) {
+            return false;
+        }
+        self.commits.menu = false;
+        self.start_action(Start {
+            by_key: true,
+            ..Start::new(Stacked::CommitPush)
+        });
+        true
+    }
+
     fn start_action(&mut self, start: Start) {
         if self.git_busy() {
             return;
@@ -355,6 +376,7 @@ impl Main {
                 cwd,
                 action: start.action,
                 branch,
+                by_key: start.by_key,
             });
             return;
         }
@@ -378,6 +400,7 @@ impl Main {
             term: status.term(),
             thread,
             message: start.message,
+            by_key: start.by_key,
             progress: Progress::default(),
         });
         let follow = Follow::once(Run::METHOD, run.payload());
@@ -397,6 +420,7 @@ impl Main {
             feature_branch,
             expected_branch: Some(question.branch),
             confirmed: true,
+            by_key: question.by_key,
             ..Start::new(question.action)
         });
     }
@@ -431,6 +455,7 @@ impl Main {
                 if done.committed {
                     self.commits.excluded.clear();
                 }
+                let said_in = run.thread.clone();
                 if let Some((thread, branch)) = run.thread.zip(done.branch) {
                     let command = self.new_id("command");
                     let payload = commands::branch(&command, &thread, &branch);
@@ -445,6 +470,18 @@ impl Main {
                 } else {
                     (done.title, done.description)
                 };
+                if run.by_key {
+                    let notice = Notice::success(title);
+                    let notice = match description {
+                        Some(words) => notice.text(words),
+                        None => notice,
+                    };
+                    self.notify(match said_in {
+                        Some(thread) => notice.in_thread(thread),
+                        None => notice,
+                    });
+                    return;
+                }
                 self.commits.success = Some(Success {
                     cwd: run.cwd,
                     title,
@@ -557,7 +594,7 @@ impl Main {
         self.open_path(&path, None, "Unable to open file");
     }
 
-    pub(super) fn open_path(
+    pub(crate) fn open_path(
         &mut self,
         path: &str,
         editor: Option<&'static str>,

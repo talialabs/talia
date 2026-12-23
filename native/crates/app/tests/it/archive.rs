@@ -5,7 +5,8 @@ use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::settings::Page;
 use talia_native::archive_scenes::snapshot;
-use talia_native_client::{Action, Call, Event, Refusal};
+use talia_native_client::connection::State as Connection;
+use talia_native_client::{Action, Call, Event, NOT_REACHED, Refusal};
 use talia_native_testing::{Home, PROJECT, Server, call};
 
 use crate::server::until;
@@ -116,6 +117,18 @@ fn unarchiving_asks_once_and_says_what_failed() {
     assert!(said(&runtime, "It is gone."));
     assert_eq!(calls(&runtime, SNAPSHOT).len(), before);
 
+    // The answer was lost: it may have been done.
+    click(&mut runtime, "unarchive-a1");
+    let lost = Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: "The connection broke.".into(),
+    };
+    answer(&mut runtime, method, Err(lost));
+    assert!(said(
+        &runtime,
+        "It is not known whether the thread was unarchived"
+    ));
+
     click(&mut runtime, "unarchive-a1");
     answer(&mut runtime, method, Ok(json!({"sequence": 4})));
     // A success is not said, as in the web app.
@@ -132,13 +145,120 @@ fn a_failed_load_is_said_and_an_empty_archive_shows_what_archives() {
     assert!(runtime.find("archive-empty").is_some());
     assert!(runtime.find("archive-search").is_none());
 
-    // Asked again at the next opening; the answer before it is kept until then.
+    // Asked again at the next opening. Until the answer it is not said that there is nothing,
+    // and after a failure neither.
     let main = runtime.state.main_mut().expect("the main screen");
     main.close_settings();
     main.open_settings(Page::Archived);
     settle(&mut runtime);
+    assert!(runtime.find("archive-loading").is_some());
+    assert!(runtime.find("archive-empty").is_none());
     answer(&mut runtime, SNAPSHOT, Err(refusal("No database.")));
-    assert!(runtime.find("archive-empty").is_some());
+    assert!(runtime.find("archive-empty").is_none());
+    assert!(runtime.find("archive-failed").is_some());
+    assert!(said(&runtime, "No database."));
+}
+
+fn connection(runtime: &mut Runtime<App>, state: Connection) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut view = main.view.clone();
+    view.connection = state;
+    main.show_at_once(view);
+    settle(runtime);
+}
+
+#[test]
+fn a_page_opened_without_a_connection_asks_once_there_is_one() {
+    let mut runtime = scene("archive-empty");
+    let waiting = || Connection::Waiting {
+        failures: 2,
+        reason: "gone".to_owned(),
+    };
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.close_settings();
+    connection(&mut runtime, waiting());
+    let before = calls(&runtime, SNAPSHOT).len();
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::Archived);
+    settle(&mut runtime);
+    let offline = Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: "Not connected.".into(),
+    };
+    answer(&mut runtime, SNAPSHOT, Err(offline));
+    assert_eq!(calls(&runtime, SNAPSHOT).len(), before + 1);
+
+    connection(&mut runtime, Connection::Connected { failures: 0 });
+    assert_eq!(calls(&runtime, SNAPSHOT).len(), before + 2);
+    answer(&mut runtime, SNAPSHOT, Ok(snapshot()));
+    assert_eq!(rows(&runtime), ["a1", "a2", "a3"]);
+    // Losing it asks nothing, and coming back asks again.
+    connection(&mut runtime, waiting());
+    assert_eq!(calls(&runtime, SNAPSHOT).len(), before + 2);
+    connection(&mut runtime, Connection::Connected { failures: 0 });
+    assert_eq!(calls(&runtime, SNAPSHOT).len(), before + 3);
+}
+
+/// The server's answer with the first thread in a worktree of its own, and with `more` threads.
+fn in_a_worktree(more: &[Value]) -> Value {
+    let mut answered = snapshot();
+    let threads = answered["threads"].as_array_mut().expect("the threads");
+    threads[0]["worktreePath"] = "/trees/lamp".into();
+    threads.extend_from_slice(more);
+    answered
+}
+
+/// A connection that drops and comes back, on which the page asks again.
+fn reconnect(runtime: &mut Runtime<App>) {
+    let waiting = Connection::Waiting {
+        failures: 1,
+        reason: "gone".to_owned(),
+    };
+    connection(runtime, waiting);
+    connection(runtime, Connection::Connected { failures: 0 });
+}
+
+const FAMILY: &str = "orchestration.getThreadFamily";
+const OCCUPANTS: &str = "orchestration.getWorktreeThreadIds";
+
+/// A side chat archived with its thread goes with it, though the server's family does not name
+/// it: it is not another thread in the folder.
+#[test]
+fn a_side_chat_archived_with_its_thread_is_nobody_else_in_the_worktree() {
+    let mut runtime = scene("archive");
+    let mut side = in_a_worktree(&[])["threads"][0].clone();
+    side["id"] = "s1".into();
+    side["lineage"] = json!({"parentThreadId": "a1", "sideChat": true});
+    reconnect(&mut runtime);
+    answer(&mut runtime, SNAPSHOT, Ok(in_a_worktree(&[side])));
+    click(&mut runtime, "delete-archived-a1");
+    wait_out_a_double_click(&mut runtime);
+    click(&mut runtime, "delete-confirm");
+    answer(&mut runtime, FAMILY, Ok(json!({"threads": []})));
+    let users = json!({"threadIds": ["a1", "s1"]});
+    answer(&mut runtime, OCCUPANTS, Ok(users));
+    assert!(runtime.find("delete-worktree").is_some());
+}
+
+/// The thread may have moved between the first press and the confirmation, and a server that does
+/// not name it among those in the folder speaks of another folder.
+#[test]
+fn the_worktree_question_is_about_the_thread_as_it_is_at_the_confirmation() {
+    for (users, asked) in [(json!(["a1"]), true), (json!([]), false)] {
+        let mut runtime = scene("archive");
+        // Not in a worktree yet when the deletion is asked for.
+        click(&mut runtime, "delete-archived-a1");
+        reconnect(&mut runtime);
+        answer(&mut runtime, SNAPSHOT, Ok(in_a_worktree(&[])));
+        wait_out_a_double_click(&mut runtime);
+        click(&mut runtime, "delete-confirm");
+        answer(&mut runtime, FAMILY, Ok(json!({"threads": []})));
+        let (_, call) = calls(&runtime, OCCUPANTS).pop().expect("asked");
+        assert_eq!(call.payload, json!({"worktreePath": "/trees/lamp"}));
+        answer(&mut runtime, OCCUPANTS, Ok(json!({"threadIds": users})));
+        assert_eq!(runtime.find("delete-worktree").is_some(), asked);
+        assert_eq!(commands(&runtime).is_empty(), asked);
+    }
 }
 
 #[test]

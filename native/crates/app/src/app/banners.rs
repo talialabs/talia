@@ -11,6 +11,7 @@ use talia_native_client::turns::banners::{self, FORCE_STOP, Goal, GoalLine, Limi
 use talia_native_client::turns::plan;
 
 use super::Main;
+use super::notices::Notice;
 
 #[derive(Default)]
 pub struct State {
@@ -69,13 +70,23 @@ impl Main {
         }
         let payload = banners::force_stop(&thread, &stop.run);
         self.turns.banners.forcing = Some(thread);
-        self.notice = None;
         self.call(Call::change(FORCE_STOP, payload), |main, answer| {
             main.turns.banners.forcing = None;
-            main.notice = match answer {
-                Ok(answer) => banners::forced(&answer),
-                Err(refusal) => Some(format!("Could not force stop the agent. {}", refusal.text)),
-            };
+            match answer {
+                Ok(answer) => {
+                    if let Some((title, text)) = banners::forced(&answer) {
+                        let notice = Notice::info(title);
+                        main.notify(match text {
+                            Some(text) => notice.text(text),
+                            None => notice,
+                        });
+                    }
+                }
+                Err(refusal) => {
+                    let notice = Notice::error("Could not force stop the agent");
+                    main.notify(notice.text(refusal.text));
+                }
+            }
         });
     }
 
@@ -122,7 +133,7 @@ impl Main {
         self.notice = None;
         self.call(Call::command(message), move |main, answer| {
             if answer.is_err() {
-                main.notice = Some(failed.to_owned());
+                main.say(Some(&thread), failed);
             }
         });
     }
@@ -131,7 +142,7 @@ impl Main {
     fn branches(&self) -> Option<(String, String)> {
         let row = self.thread_row()?;
         // Without the folder's own status there is nothing to say and nothing to record.
-        let changes = self.view.changes.as_ref();
+        let changes = self.own_changes();
         let checkout = changes.filter(|checkout| checkout.cwd == row.cwd)?;
         let (was, now) = banners::branch_mismatch(
             row.branch.as_deref(),
@@ -182,7 +193,7 @@ impl Main {
         let Some((was, now)) = self.branches() else {
             return;
         };
-        let dirty = self.view.changes.as_ref().is_some_and(|one| one.dirty);
+        let dirty = self.own_changes().is_some_and(|one| one.dirty);
         if dirty && !confirmed {
             self.turns.banners.restoring = Some(self.branch_key(&was, &now));
             return;
@@ -267,11 +278,11 @@ impl Main {
             main.turns.banners.limiting = None;
             if let Err(refusal) = answer {
                 let what = if resume {
-                    "Could not change auto-resume."
+                    "Could not change auto-resume"
                 } else {
-                    "Could not snooze thread."
+                    "Could not snooze thread"
                 };
-                main.notice = Some(format!("{what} {}", refusal.text));
+                main.notify(Notice::error(what).text(refusal.text));
             }
         });
     }

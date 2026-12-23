@@ -42,6 +42,12 @@ impl State {
     pub fn quit_hint(&self) -> Option<Hint> {
         self.quit.hint()
     }
+
+    /// How ⌘Q is confirmed.
+    #[must_use]
+    pub fn confirm_quit(&self) -> Confirm {
+        self.kept.confirm
+    }
 }
 
 /// The window's place as the system takes it.
@@ -98,10 +104,10 @@ pub fn quitting(app: &mut App, _: &mut Tx) {
 /// ⌘Q and the keys that follow it, before the menu hears of them. "Quit" in a menu stays immediate.
 pub fn quit_key(app: &mut App, event: QuitKeyEvent, tx: &mut Tx) -> QuitKeyResponse {
     let now = (app.clock)();
+    let confirm = app.window_frame.kept.confirm;
     let quit = &mut app.window_frame.quit;
     let did = match event {
-        // The web app's default; its other two have no settings here yet.
-        QuitKeyEvent::Pressed => quit.pressed(Confirm::Hold, now),
+        QuitKeyEvent::Pressed => quit.pressed(confirm, now),
         QuitKeyEvent::Released | QuitKeyEvent::Cancelled => quit.released(now),
     };
     follow(app, did, tx);
@@ -113,7 +119,7 @@ pub fn quit_key(app: &mut App, event: QuitKeyEvent, tx: &mut Tx) -> QuitKeyRespo
 
 fn follow(app: &mut App, did: Did, tx: &mut Tx) {
     // `Tx::quit` asks nobody, so the files with something unsaved are asked about here.
-    if did == Did::Quit && matches!(app.quit_asked(tx), QuitResponse::Quit) {
+    if did == Did::Quit && super::quit_requested(app, tx) == QuitResponse::Quit {
         app.keep_window();
         tx.quit();
     }
@@ -162,6 +168,15 @@ impl App {
 
     pub fn zoom_reset(&mut self) {
         self.set_zoom(Zoom::default());
+    }
+
+    pub fn set_confirm_quit(&mut self, confirm: Confirm) {
+        if self.window_frame.kept.confirm != confirm {
+            self.window_frame.kept.confirm = confirm;
+            // A press that was waiting for its second is forgotten with the old way.
+            self.window_frame.quit = Quit::default();
+            self.keep_window();
+        }
     }
 
     fn set_zoom(&mut self, zoom: Zoom) {

@@ -344,7 +344,9 @@ impl ThreadQuery {
     }
 }
 
-fn thread_fields(thread: &Subject) -> Vec<Weighted> {
+/// A subject's fields, each folded when first matched: listed once, they serve
+/// every later letter.
+pub(crate) fn thread_fields(thread: &Subject) -> Vec<Weighted> {
     let mut fields = vec![Weighted::new(&thread.title, 1.0).mid_word()];
     for pull in &thread.pull_requests {
         fields.push(Weighted::new(format!("#{}", pull.number), 1.0));
@@ -429,16 +431,18 @@ fn explains(query: &PreparedQuery, thread: &Subject, typos: bool) -> bool {
 
 /// Scores a thread for a query, or `None` when it does not match. `picks` is
 /// off where a pick would show up unexplained, as in an agent's search.
+/// `fields` are [`thread_fields`] of the subject, or of one that differs only
+/// in what its messages say.
 pub(crate) fn score(
     query: &ThreadQuery,
     thread: &Subject,
+    fields: &[Weighted],
     now: f64,
     typos: bool,
     picks: bool,
 ) -> Option<ThreadMatch> {
     let query = &query.0;
-    let fields = thread_fields(thread);
-    let field_match = match_fields(&query.fields, &fields, typos);
+    let field_match = match_fields(&query.fields, fields, typos);
     let linked = query
         .item
         .as_ref()

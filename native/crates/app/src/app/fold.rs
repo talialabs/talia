@@ -10,7 +10,7 @@ use talia_native_client::wire::ModelSelection;
 impl Main {
     pub(super) fn refold(&mut self) {
         let asks = { self.thread_row() }.is_some_and(|row| row.state == ThreadState::NeedsInput);
-        let thread = self.thread();
+        let thread = self.thread().filter(|_| self.held.is_none());
         let mut rows = thread.map_or_else(Vec::new, |thread| {
             rows_with(thread, &self.open, asks, &self.asking_subagents(thread))
         });
@@ -62,8 +62,9 @@ impl Main {
         let (Row::Item(item) | Row::Member(item)) = row else {
             return aside;
         };
-        let detail = |item: &str| self.view.details.get(item).cloned();
+        let detail = |item: &str| self.own_detail(item).cloned();
         match &item.kind {
+            Kind::User { .. } => aside.rewind = self.rewind_button(&item.id),
             Kind::Agent(agent) => aside.agent = Some(self.told(agent)),
             Kind::Plan { .. } => aside.said = self.turns.plan_said.get(&item.id).cloned(),
             Kind::Tool(_) if self.open.contains(&item.id) => {
@@ -134,12 +135,13 @@ impl Main {
         };
         if self.rows.iter().any(is_tool) {
             let item = key.to_owned();
-            self.act(Action::Details { item, open });
+            self.act_details(item, open);
         }
         self.refold();
         // A tool's row is the same row, drawn in another way.
+        let version = self.revision;
         if let Some(entry) = { self.rows.iter_mut() }.find(|entry| entry.row.key() == key) {
-            entry.version = self.revision;
+            entry.version = version;
         }
     }
 
@@ -148,7 +150,10 @@ impl Main {
         let older = self.thread().map(|thread| thread.older);
         let asks = matches!(older, Some(Older::More | Older::Failed));
         if asks {
-            self.act(Action::LoadOlder);
+            match self.selected.clone() {
+                Some(thread) if !self.is_front() => self.act(Action::LoadOlderOf(thread)),
+                _ => self.act(Action::LoadOlder),
+            }
         }
         asks
     }

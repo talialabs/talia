@@ -322,9 +322,11 @@ impl GitDriver {
     async fn fetch_for_status(&self, common_dir: &Path, remote: &str) -> Result<Env> {
         let cwd = Self::folder_of(common_dir);
         let ssh = self.fetch_ssh_env(cwd, common_dir).await?;
-        // A background poll must not start the repository's hooks.
-        let mut args: Vec<OsString> = vec!["-c".into(), "core.hooksPath=/dev/null".into()];
-        args.extend(git_dir_args(Some(common_dir)));
+        // A background poll must not start the repository's hooks: no hook file
+        // and none that Git's configuration defines. Upstream reads those
+        // before the fetch too.
+        let quiet = self.without_hooks_of(cwd).await?;
+        let mut args = git_dir_args(Some(common_dir));
         args.extend(
             [
                 "fetch",
@@ -342,7 +344,7 @@ impl GitDriver {
             .env(&ssh)
             .timeout(FETCH_TIMEOUT)
             .fallback("Background Git fetch exited with a non-zero status.");
-        let fetched = self.run_git(exec).await;
+        let fetched = quiet.run_git(exec).await;
         // A fetch may have moved some refs before it failed.
         self.refs_changed(common_dir);
         fetched.map(|_| ssh)

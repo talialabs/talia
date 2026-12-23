@@ -15,7 +15,8 @@ use talia_git::GIT_INDEX_LOCKED_DETAIL;
 use talia_kernel::testing::{FakeSession, id};
 use talia_kernel::{
     Cause, Dispatcher, EffectRequest, Env, EventSink, FolderLease, FolderLeases, FolderUser,
-    MissingWorktree, ProjectFolders, Reads, ReplacedFolder, SessionError, WorktreeRestore,
+    KeptByUndos, MissingWorktree, ProjectFolders, Reads, ReplacedFolder, SessionError, UndoAttempt,
+    WorktreeRestore,
 };
 use talia_model::*;
 use talia_vcs::Leases;
@@ -26,7 +27,7 @@ use super::world::parse;
 use crate::imported::All;
 use crate::restore::git_that;
 
-const FAILED: &str = "The provider could not roll back this conversation. Try again; if it keeps failing, check the provider and server logs.";
+pub const FAILED: &str = "The provider could not roll back this conversation. Try again; if it keeps failing, check the provider and server logs.";
 
 impl Accepted {
     /// The message of the one `checkpoint.rollback.fail` that was sent.
@@ -315,7 +316,7 @@ async fn an_undo_that_fails_later_says_what_an_earlier_attempt_left() {
     let expected = format!("{FAILED} An earlier attempt was interrupted");
     assert!(told.starts_with(&expected), "{told}");
     assert!(
-        told.contains(&format!(" under {before} and {before}-2, here")),
+        told.contains(&format!(" under {before} and {before}-2, there")),
         "{told}"
     );
 
@@ -409,8 +410,8 @@ async fn an_undo_that_is_dropped_keeps_the_folder_until_it_is_whole() {
 }
 
 /// The thread's worktree is gone, or only files are left of it. Notes what
-/// happens to it.
-struct Missing(MissingWorktree, Arc<Mutex<Vec<&'static str>>>);
+/// happens to it. The last is how many folders an undo that works keeps.
+struct Missing(MissingWorktree, Arc<Mutex<Vec<&'static str>>>, usize);
 
 struct Left(Arc<Mutex<Vec<&'static str>>>);
 
@@ -433,6 +434,7 @@ impl WorktreeRestore for Missing {
         _: &Thread,
         missing: MissingWorktree,
         _: Option<Arc<FolderLease>>,
+        _: UndoAttempt,
     ) -> Result<Option<Box<dyn ReplacedFolder>>, Cause> {
         self.1.lock().unwrap().push("made");
         let left = || Box::new(Left(self.1.clone())) as Box<dyn ReplacedFolder>;
@@ -441,6 +443,28 @@ impl WorktreeRestore for Missing {
             MissingWorktree::Leftover | MissingWorktree::SetAside
         );
         Ok(has_left.then(left))
+    }
+    async fn kept_by_undos(
+        &self,
+        _: &Thread,
+        request: &CommandId,
+        only_new: bool,
+        most: usize,
+    ) -> KeptByUndos {
+        assert_eq!(request.as_str(), "command:rollback");
+        let notes = self.1.lock().unwrap();
+        let count = if self.2 > 0 {
+            // They are told of once the undo is over with the folders.
+            assert!(only_new && notes.contains(&"discarded"));
+            self.2
+        } else {
+            usize::from(notes.contains(&"dropped") && !notes.contains(&"discarded"))
+        };
+        let folder = |nth| format!("/made/up/.replaced-one-{nth}");
+        KeptByUndos {
+            named: (1..=count.min(most)).map(folder).collect(),
+            more: count.saturating_sub(most),
+        }
     }
 }
 
@@ -476,7 +500,7 @@ fn missing(
         change(agent);
     };
     let mut case = Accepted::with("restores-files", change, None);
-    case.rollback.worktrees = Want::ready(Arc::new(Missing(missing, notes.clone())) as _);
+    case.rollback.worktrees = Want::ready(Arc::new(Missing(missing, notes.clone(), 0)) as _);
     (case, notes)
 }
 
@@ -539,6 +563,7 @@ impl WorktreeRestore for Project {
         _: &Thread,
         _: MissingWorktree,
         _: Option<Arc<FolderLease>>,
+        _: UndoAttempt,
     ) -> Result<Option<Box<dyn ReplacedFolder>>, Cause> {
         if !self.worktree.join(".git").exists() {
             // A server killed after this finds a worktree, and the mark would say
@@ -630,6 +655,63 @@ async fn the_checkouts_of_a_task_are_there_before_others_are_looked_for() {
     assert_eq!(*notes.lock().unwrap(), ["made"]);
 }
 
+/// The thread shows it after the last turn that is left, or alone.
+#[tokio::test]
+async fn an_undo_that_works_tells_what_it_kept() {
+    let folders = |named: &str| {
+        format!(
+            "Files that were in the way are kept in {named}. Some may exist nowhere else, so look before you delete them."
+        )
+    };
+    let ways = [
+        (0, None),
+        (1, Some("/made/up/.replaced-one-1")),
+        (
+            3,
+            Some("/made/up/.replaced-one-1, /made/up/.replaced-one-2 and /made/up/.replaced-one-3"),
+        ),
+        (
+            5,
+            Some(
+                "/made/up/.replaced-one-1, /made/up/.replaced-one-2, /made/up/.replaced-one-3 and 2 more",
+            ),
+        ),
+    ];
+    for (count, named) in ways {
+        let (mut case, notes) = missing(MissingWorktree::Leftover, true, |_| {});
+        let worktrees = Missing(MissingWorktree::Leftover, notes, count);
+        case.rollback.worktrees = Want::ready(Arc::new(worktrees) as _);
+        case.run(false).await.unwrap();
+        assert_eq!(case.told(), None);
+        let items = case.events("turn-item.updated");
+        let items = items.iter().map(|event| &event["payload"]);
+        let notices = Vec::from_iter(items.filter(|item| item["type"] == "system_notice"));
+        let Some(named) = named else {
+            assert!(notices.is_empty(), "{notices:?}");
+            continue;
+        };
+        assert_eq!(notices.len(), 1);
+        let notice = notices[0];
+        assert_eq!(notice["message"], folders(named));
+        assert_eq!(notice["title"], "Files kept");
+        assert_eq!(notice["id"], "turn-item:undo-kept:command:rollback");
+        // Last, and in a run that is still there.
+        let last = case
+            .written()
+            .last()
+            .map(stored::to_value)
+            .unwrap()
+            .unwrap();
+        assert_eq!(&last["payload"], notice);
+        let gone = case.events("run.updated");
+        assert!(!gone.is_empty());
+        assert!(
+            gone.iter()
+                .all(|run| run["payload"]["id"] != notice["runId"])
+        );
+    }
+}
+
 /// What is left of a folder is removed only once the files are back.
 #[tokio::test]
 async fn a_folder_set_aside_for_an_undo_is_given_back_if_it_fails() {
@@ -646,6 +728,11 @@ async fn a_folder_set_aside_for_an_undo_is_given_back_if_it_fails() {
     let (case, notes) = missing(MissingWorktree::Leftover, false, |_| {});
     case.run(false).await.unwrap_err();
     assert_eq!(*notes.lock().unwrap(), ["made", "opened", "dropped"]);
+    // Nothing deletes what is kept, so the person has to know of it.
+    let expected = format!(
+        "{FAILED} Files that were in the way are kept in /made/up/.replaced-one-1. Some may exist nowhere else, so look before you delete them."
+    );
+    assert_eq!(case.told().unwrap(), expected);
 
     let (case, notes) = missing(MissingWorktree::Leftover, true, |_| {});
     std::fs::write(case.place.repo().join(".git/index.lock"), "").unwrap();

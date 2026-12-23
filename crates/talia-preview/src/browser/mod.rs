@@ -25,12 +25,13 @@ mod windows;
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use talia_agent_scope::AgentScopes;
 use talia_prims::{Clock, DateTimeUtc, UuidSource, timeout};
 use tokio::sync::{OnceCell, mpsc};
 
@@ -56,6 +57,7 @@ pub struct Config {
     pub state_dir: PathBuf,
     /// The environment the browser starts with.
     pub environment: Vec<(OsString, OsString)>,
+    pub scopes: AgentScopes,
 }
 
 #[derive(Clone, Debug, thiserror::Error)]
@@ -172,6 +174,8 @@ pub struct ServerBrowser {
     downloads: Downloads,
     /// The windows pages opened.
     windows: Windows,
+    /// What sets this machine up for the browser.
+    setup_command: String,
 }
 
 impl ServerBrowser {
@@ -195,7 +199,11 @@ impl ServerBrowser {
         let (pages, heard) = mpsc::unbounded_channel();
         let profiles = reported::Reported::load(&config.state_dir);
         let downloads = Downloads::new(&config.state_dir);
+        let executable = std::env::current_exe().unwrap_or_else(|_| "talia".into());
+        let setup_command =
+            chrome::setup_command(&executable, &config.environment, &config.base_dir);
         Arc::new_cyclic(|me| Self {
+            setup_command,
             profiles,
             downloads,
             windows: Windows::default(),
@@ -230,6 +238,25 @@ impl ServerBrowser {
 
     fn tabs(&self) -> MutexGuard<'_, HashMap<Key, Arc<Slot>>> {
         self.tabs.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The command that sets this machine up for the browser.
+    #[must_use]
+    pub fn setup_command(&self) -> &str {
+        &self.setup_command
+    }
+
+    /// Says at the start what a person has to run before any tab can open.
+    pub fn warn_of_a_blocked_sandbox(&self) {
+        if cfg!(target_os = "linux")
+            && sandbox_wanted(&self.config.environment)
+            && chrome::sandbox_blocked(Path::new("/"))
+        {
+            tracing::warn!(
+                "This host blocks the sandbox talia's browser runs in, so browser tabs and HTML previews will not start. Run `{}` once to allow it.",
+                self.setup_command
+            );
+        }
     }
 
     /// Follows the sessions until the server stops.
@@ -673,12 +700,13 @@ impl ServerBrowser {
             sandbox: sandbox_wanted(&self.config.environment),
             environment: self.config.environment.clone(),
             user_agent: chrome::user_agent(),
+            scopes: self.config.scopes.clone(),
         };
         let browser = match launch(&asked).await {
             Ok(browser) => Arc::new(browser),
             Err(LaunchError::Died { output }) => {
                 return Err(TabError::Browser(
-                    chrome::diagnose(&executable, &output).await,
+                    chrome::diagnose(&executable, &output, &self.setup_command).await,
                 ));
             }
             Err(error) => return Err(failed(error)),

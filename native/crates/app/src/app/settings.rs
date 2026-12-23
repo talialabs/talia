@@ -17,6 +17,7 @@ use super::{App, Main};
 pub enum Page {
     General,
     Appearance,
+    Voice,
     Providers,
     Threads,
     Scheduled,
@@ -33,18 +34,12 @@ pub enum Page {
     Diagnostics,
     About,
     Archived,
+    /// The machines the server is linked with.
+    Links,
 }
 
 /// Pages the web app has and this app does not show yet: whoever builds one takes its line away.
-const NOT_BUILT: &[Page] = &[
-    Page::Keybindings,
-    Page::Tools,
-    Page::Projects,
-    Page::SourceControl,
-    Page::Access,
-    Page::Secrets,
-    Page::About,
-];
+const NOT_BUILT: &[Page] = &[Page::Projects, Page::Access, Page::Secrets];
 
 impl Page {
     /// The page's name in an element's key.
@@ -53,6 +48,7 @@ impl Page {
         match self {
             Self::General => "general",
             Self::Appearance => "appearance",
+            Self::Voice => "voice",
             Self::Providers => "providers",
             Self::Threads => "threads",
             Self::Scheduled => "scheduled",
@@ -69,6 +65,7 @@ impl Page {
             Self::Diagnostics => "diagnostics",
             Self::About => "about",
             Self::Archived => "archived",
+            Self::Links => "links",
         }
     }
 
@@ -77,6 +74,7 @@ impl Page {
         match self {
             Self::General => "General",
             Self::Appearance => "Appearance",
+            Self::Voice => "Voice",
             Self::Providers => "Providers",
             Self::Threads => "Threads",
             Self::Scheduled => "Scheduled tasks",
@@ -93,6 +91,7 @@ impl Page {
             Self::Diagnostics => "Diagnostics",
             Self::About => "About",
             Self::Archived => "Archive",
+            Self::Links => "Linked machines",
         }
     }
 
@@ -113,6 +112,10 @@ pub enum Choice {
     FallbackEffort,
     Access,
     Workspace,
+    TextModel,
+    TextModelEffort,
+    /// For which project the page is.
+    Scope,
     /// A select of the settings' table, by the setting's id.
     Setting(&'static str),
 }
@@ -196,27 +199,43 @@ impl Main {
     }
 
     pub fn open_settings(&mut self, page: Page) {
+        // What was typed on the page that goes is sent, while it is still that page's.
+        self.commit_typed();
         self.unmark_setting();
         self.settings.page = Some(page);
         self.settings.choosing = None;
         self.settings.problem = None;
         self.usage_settings_opened();
+        self.links_opened();
         self.close_menu();
+        self.sync_fields();
         self.sync_sign_in();
         self.sync_scheduled();
+        if page == Page::Voice {
+            self.ask_voice_again();
+        }
+        self.sync_providers();
+        self.sync_tools();
         self.sync_upkeep();
         self.sync_archive();
+        self.sync_trackers();
     }
 
     pub fn close_settings(&mut self) {
+        self.commit_typed();
         self.clear_search();
         self.unmark_setting();
+        self.leave_scope();
         self.settings.page = None;
         self.settings.choosing = None;
+        self.links_left();
         self.close_sign_in();
         self.sync_scheduled();
+        self.sync_providers();
+        self.sync_tools();
         self.sync_upkeep();
         self.sync_archive();
+        self.sync_trackers();
     }
 
     #[must_use]
@@ -242,6 +261,16 @@ impl Main {
         self.settings.problem = Some(why);
     }
 
+    /// Before a change is sent: what the last one could not do is no longer said.
+    pub(super) fn settings_trying(&mut self) {
+        self.settings.problem = None;
+    }
+
+    /// The shown provider is gone.
+    pub(super) fn forget_provider(&mut self) {
+        self.settings.provider = None;
+    }
+
     #[must_use]
     pub fn server_config(&self) -> &Config {
         &self.settings.config
@@ -255,6 +284,7 @@ impl Main {
     pub fn show_provider(&mut self, instance: &str) {
         self.settings.provider = Some(instance.to_owned());
         self.sync_sign_in();
+        self.sync_providers();
     }
 
     /// The provider whose state the page shows: the chosen one, else the first.
@@ -272,38 +302,37 @@ impl Main {
         if self.settings.config.saved(settings) {
             self.settings.reread();
             self.aim_drafts();
+            self.sync_tools();
             self.follow_action_form();
         }
     }
 
     /// Changes settings of the server; the web app hears of it from the server.
     pub fn change_settings(&mut self, payload: Value) {
-        self.change_settings_then(payload, |_, _| {});
+        self.change_settings_then(payload, |_| {});
     }
 
-    /// As [`Main::change_settings`]; `then` runs after the answer, with why it was refused.
-    pub fn change_settings_then(
+    /// The same, and `answered` hears that the server has spoken.
+    pub(super) fn change_settings_then(
         &mut self,
         payload: Value,
-        then: impl FnOnce(&mut Self, Option<&str>) + 'static,
+        answered: impl FnOnce(&mut Self) + 'static,
     ) {
         self.settings.problem = None;
         let call = Call::change(settings::UPDATE, payload);
-        self.call(call, |main, answer| match answer {
-            Ok(settings) => {
-                main.settings_saved(settings);
-                then(main, None);
+        self.call(call, |main, answer| {
+            answered(main);
+            match answer {
+                Ok(settings) => main.settings_saved(settings),
+                Err(refusal) => main.settings.problem = Some(refusal.text),
             }
-            Err(refusal) => {
-                main.settings.problem = Some(refusal.text.clone());
-                then(main, Some(&refusal.text));
-            }
+            // A field whose value was refused shows again what holds.
+            main.sync_fields();
         });
     }
 
-    pub fn enable_provider(&mut self, instance: &str, driver: &str, on: bool) {
-        let payload = settings::enable(&self.settings.config, instance, driver, on);
-        self.change_settings(payload);
+    pub(super) fn clear_settings_problem(&mut self) {
+        self.settings.problem = None;
     }
 
     /// Follows the server's configuration from now on: every new connection asks again.
@@ -329,11 +358,25 @@ impl Main {
             // Also when only the providers changed: a thread that is begun before the server has
             // looked at them has no model until then.
             self.aim_drafts();
+            self.aim_new_task();
+            self.sync_fields();
             self.sync_sign_in();
+            // What a provider can do decides which messages have the button to edit them.
+            self.refold();
+            self.watch_voice();
+            self.sync_providers();
             self.sync_browser();
+            self.sync_updates();
             self.fill_upkeep();
             self.usage_settings_arrived();
+            self.sync_tools();
+            if event["type"] == "snapshot" {
+                self.check_move_session();
+                // A new connection: an open page of links asks again.
+                self.links_opened();
+            }
             self.follow_action_form();
+            self.sync_forget();
         }
     }
 

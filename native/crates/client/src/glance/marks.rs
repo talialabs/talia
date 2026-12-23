@@ -1,0 +1,335 @@
+//! The pull request and the issues a row names (`ThreadPullRequestBadgeControl`,
+//! `ThreadLinkedIssueBadgeControl`, and the rules of `source-control-core`'s
+//! `threadPullRequests`; the stacks are [`thread_pulls::chains`]). The server is taken to keep
+//! several links per thread, which talia's does.
+
+use serde_json::Value;
+
+use crate::commits::pulls::{Linked, reference};
+use crate::issues::IssueState;
+use crate::thread_pulls::{self, Chain, Link};
+use crate::time::millis;
+
+/// Asks the host how one pull request stands.
+pub const SUMMARY: &str = "pullRequests.summary";
+
+/// How old an answer of [`SUMMARY`] may be before it is asked for again. A merged one is final.
+pub const SUMMARY_EVERY: i64 = 60_000;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum State {
+    Open,
+    Draft,
+    Closed,
+    Merged,
+}
+
+impl State {
+    #[must_use]
+    pub fn of(state: &str, draft: bool) -> Self {
+        match state {
+            "merged" => Self::Merged,
+            "closed" => Self::Closed,
+            _ if draft => Self::Draft,
+            _ => Self::Open,
+        }
+    }
+
+    fn word(self) -> &'static str {
+        match self {
+            Self::Open => "open",
+            Self::Draft => "draft",
+            Self::Closed => "closed",
+            Self::Merged => "merged",
+        }
+    }
+}
+
+/// How the host says one pull request stands.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Summary {
+    pub state: State,
+    pub title: String,
+}
+
+impl Summary {
+    #[must_use]
+    pub fn read(answer: &Value) -> Option<Self> {
+        let draft = answer["isDraft"].as_bool().unwrap_or(false);
+        Some(Self {
+            state: State::of(answer["state"].as_str()?, draft),
+            title: answer["title"].as_str().unwrap_or_default().to_owned(),
+        })
+    }
+}
+
+/// One pull request, as far as a row has to know it.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Target {
+    pub host: Option<String>,
+    pub repository: String,
+    pub number: u64,
+    pub url: String,
+}
+
+impl Target {
+    /// The payload of [`SUMMARY`], for a thread of the project `project`.
+    #[must_use]
+    pub fn payload(&self, project: &str) -> Value {
+        reference(project, &self.repository, self.number, self.host.as_deref())
+    }
+
+    /// `MR` on GitLab, `PR` elsewhere.
+    fn term(&self) -> &'static str {
+        if self.url.contains("/-/merge_requests/") {
+            "MR"
+        } else {
+            "PR"
+        }
+    }
+}
+
+/// What the thread itself says of its pull requests.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Pulls {
+    /// The current one of its links.
+    pub current: Option<(Target, Option<Summary>)>,
+    /// With no link, the one of its branch, of which only the host can say how it stands.
+    pub branch: Option<Target>,
+    /// How many links it shows.
+    links: usize,
+    /// They are the layers of one stack.
+    stack: bool,
+    /// The state of all of them together.
+    all: Option<State>,
+}
+
+/// The badge of a row.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Badge {
+    /// None while nobody has said.
+    pub state: Option<State>,
+    pub stack: bool,
+    pub text: String,
+    /// What a screen reader is told.
+    pub label: String,
+    /// The one a press opens.
+    pub target: Target,
+    /// It stands for several, so the web app's press opens their list.
+    pub several: bool,
+}
+
+impl Pulls {
+    #[must_use]
+    pub fn of(links: &[Link], branch: Option<&Linked>) -> Self {
+        let visible: Vec<&Link> = thread_pulls::visible(links).collect();
+        if visible.is_empty() {
+            return Self {
+                branch: branch.map(|found| Target {
+                    host: host_of(&found.url),
+                    repository: found.repository.clone(),
+                    number: found.number,
+                    url: found.url.clone(),
+                }),
+                ..Self::default()
+            };
+        }
+        let chains = thread_pulls::chains(links);
+        let current = current(&visible, &chains).map(|link| {
+            let target = Target {
+                host: Some(link.host.clone()).filter(|host| !host.is_empty()),
+                repository: link.repository.clone(),
+                number: link.number,
+                url: link.url.clone(),
+            };
+            let summary = link.snapshot.as_ref().map(|snapshot| Summary {
+                state: State::of(&snapshot.state, snapshot.is_draft),
+                title: snapshot.title.clone(),
+            });
+            (target, summary)
+        });
+        // A link without a snapshot counts as open, and not as a draft.
+        let states = || {
+            visible.iter().map(|link| match &link.snapshot {
+                Some(snapshot) => State::of(&snapshot.state, snapshot.is_draft),
+                None => State::Open,
+            })
+        };
+        let all = if states().all(|state| state == State::Draft) {
+            State::Draft
+        } else if states().any(|state| matches!(state, State::Open | State::Draft)) {
+            State::Open
+        } else if states().all(|state| state == State::Merged) {
+            State::Merged
+        } else {
+            State::Closed
+        };
+        Self {
+            current,
+            branch: None,
+            links: visible.len(),
+            stack: visible.len() > 1 && chains.len() == 1,
+            all: Some(all),
+        }
+    }
+
+    /// The badge, with what the host answered about [`Pulls::branch`].
+    #[must_use]
+    pub fn badge(&self, answered: Option<&Summary>) -> Option<Badge> {
+        let (target, summary) = match &self.current {
+            Some((target, summary)) => (target, summary.as_ref()),
+            None => (self.branch.as_ref()?, Some(answered?)),
+        };
+        let (term, number) = (target.term(), target.number);
+        let tooltip = match summary {
+            Some(summary) => {
+                let state = match summary.state {
+                    State::Open => "Open",
+                    State::Draft => "Draft",
+                    State::Closed => "Closed",
+                    State::Merged => "Merged",
+                };
+                format!("{term} #{number} - {state}: {}", summary.title)
+            }
+            None => format!("{term} #{number}, status pending"),
+        };
+        let others = self.links.saturating_sub(1);
+        let all = self.all.filter(|_| others > 0);
+        let (state, text, label) = match all {
+            Some(all) if self.stack => {
+                let what = if term == "MR" { "merge" } else { "pull" };
+                let label = format!("Stack of {} {what} requests, {}", self.links, all.word());
+                (Some(all), self.links.to_string(), label)
+            }
+            Some(all) => {
+                let label = format!(
+                    "{tooltip}, and {others} more linked; overall {}",
+                    all.word()
+                );
+                (Some(all), format!("+{}", self.links), label)
+            }
+            None => (summary.map(|one| one.state), number.to_string(), tooltip),
+        };
+        Some(Badge {
+            state,
+            stack: all.is_some() && self.stack,
+            text,
+            label,
+            target: target.clone(),
+            several: all.is_some(),
+        })
+    }
+}
+
+/// The host of an `https://host/…` address.
+fn host_of(url: &str) -> Option<String> {
+    let rest = url.split_once("://")?.1;
+    let host = rest.split('/').next()?;
+    (!host.is_empty()).then(|| host.to_owned())
+}
+
+fn open(link: &Link) -> bool {
+    link.snapshot
+        .as_ref()
+        .is_none_or(|snapshot| snapshot.state == "open")
+}
+
+/// `resolveThreadCurrentPullRequestLink`.
+fn current<'a>(links: &[&'a Link], chains: &[Chain<'a>]) -> Option<&'a Link> {
+    let opened = links.iter().filter(|link| open(link)).count();
+    if opened == 1 {
+        return links.iter().copied().find(|link| open(link));
+    }
+    let from_top = |chain: &Chain<'a>| {
+        let mut layers: Vec<(usize, usize)> = (chain.depths.iter().copied()).zip(0..).collect();
+        layers.sort_unstable_by(|a, b| b.cmp(a));
+        let found: Vec<&'a Link> = { layers.into_iter() }
+            .filter_map(|(_, place)| chain.layers.get(place).copied())
+            .collect();
+        found.into_iter()
+    };
+    if opened > 1 {
+        // The top of the chain that was linked to last.
+        let mut best: Option<(i64, &'a Link)> = None;
+        for chain in chains {
+            let layers: Vec<&Link> = { from_top(chain) }.filter(|link| open(link)).collect();
+            let newest = { layers.iter() }
+                .map(|link| millis(&link.linked_at).unwrap_or_default())
+                .max();
+            if let (Some(newest), Some(&top)) = (newest, layers.first())
+                && best.is_none_or(|(found, _)| newest > found)
+            {
+                best = Some((newest, top));
+            }
+        }
+        return best.map(|best| best.1);
+    }
+    if let [chain] = chains {
+        return from_top(chain).next();
+    }
+    let updated = |link: &Link| {
+        let updated = link.snapshot.as_ref().and_then(|s| s.updated_at.as_deref());
+        millis(updated.unwrap_or(&link.linked_at)).unwrap_or_default()
+    };
+    let mut latest = *links.first()?;
+    for &link in links {
+        if updated(link) > updated(latest) {
+            latest = link;
+        }
+    }
+    Some(latest)
+}
+
+/// How an issue badge is coloured (`issueStatePresentation`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum IssueTone {
+    /// Nobody has said.
+    Unknown,
+    Open,
+    /// Closed as not to be done.
+    Dropped,
+    Done,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct IssueBadge {
+    pub tone: IssueTone,
+    pub text: String,
+    pub label: String,
+}
+
+/// The badge of a thread's issues, with what the trackers said of each, in the same order.
+#[must_use]
+pub fn issue_badge(
+    issues: &[crate::issues::Link],
+    states: &[Option<&IssueState>],
+) -> Option<IssueBadge> {
+    let first = issues.first()?;
+    let said = || states.iter().copied().flatten();
+    let all = states.len() == issues.len() && states.iter().all(Option::is_some);
+    let dropped = |state: &&IssueState| {
+        (state.close_reason.as_deref()).is_some_and(|reason| reason != "completed")
+    };
+    let state = (said().find(|state| state.category == "open")).or_else(|| {
+        all.then(|| said().find(dropped).or_else(|| said().next()))
+            .flatten()
+    });
+    let tone = match state {
+        None => IssueTone::Unknown,
+        Some(state) if state.category == "open" => IssueTone::Open,
+        Some(state) if dropped(&state) => IssueTone::Dropped,
+        Some(_) => IssueTone::Done,
+    };
+    let (text, label) = if issues.len() == 1 {
+        let key = &first.display_key;
+        let word = state.map_or_else(String::new, |state| format!(", {}", state.name));
+        (
+            key.strip_prefix('#').unwrap_or(key).to_owned(),
+            format!("Issue {key}: {}{word}", first.title),
+        )
+    } else {
+        let count = issues.len();
+        (format!("+{count}"), format!("{count} linked issues"))
+    };
+    Some(IssueBadge { tone, text, label })
+}

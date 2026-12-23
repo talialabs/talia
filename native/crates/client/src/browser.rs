@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
 
+use crate::browser_extras::{self, Shown};
 use crate::client::{Call, Follow};
 
 pub use stream::{Paint, Seen, Watch};
@@ -39,6 +40,8 @@ pub struct Tab {
     pub reveal: Option<String>,
     /// Whether that asks to show it also over what is shown.
     pub forced: bool,
+    /// Its size, colours and zoom, and the file it turned out to be.
+    pub shown: Shown,
 }
 
 impl Tab {
@@ -63,6 +66,7 @@ impl Tab {
             hidden: snapshot["reveal"] == false,
             reveal: snapshot["revealRequest"]["id"].as_str().map(str::to_owned),
             forced: snapshot["revealRequest"]["force"] == true,
+            shown: Shown::read(snapshot),
         })
     }
 
@@ -165,6 +169,7 @@ impl Tabs {
                         code: event["code"].as_i64().unwrap_or_default(),
                         description: words("description"),
                     });
+                    tab.shown.download = browser_extras::file(&event["download"]);
                     tab.back = event["canGoBack"] == true;
                     tab.forward = event["canGoForward"] == true;
                 }
@@ -188,12 +193,24 @@ pub struct LocalServer {
     pub port: u16,
     pub url: String,
     pub process: Option<String>,
+    pub pid: Option<u32>,
+    /// The thread whose terminal started it.
+    pub terminal_thread: Option<String>,
+    /// The thread whose agent started it.
+    pub agent_thread: Option<String>,
 }
 
 impl LocalServer {
     #[must_use]
     pub fn address(&self) -> String {
         format!("{}:{}", self.host, self.port)
+    }
+
+    /// A terminal or the agent of this thread started it.
+    #[must_use]
+    pub fn of(&self, thread: &str) -> bool {
+        let starters = [&self.terminal_thread, &self.agent_thread];
+        starters.iter().any(|one| one.as_deref() == Some(thread))
     }
 }
 
@@ -215,10 +232,38 @@ pub fn local_servers(item: &Value) -> Vec<LocalServer> {
             port,
             url: url.to_owned(),
             process: one["processName"].as_str().map(str::to_owned),
+            pid: one["pid"].as_u64().and_then(|pid| pid.try_into().ok()),
+            terminal_thread: one["terminal"]["threadId"].as_str().map(str::to_owned),
+            agent_thread: one["agent"]["threadId"].as_str().map(str::to_owned),
         };
         servers.insert((port, host.to_owned()), server);
     }
     servers.into_values().collect()
+}
+
+/// Ends the server that the process `pid` runs on this port.
+#[must_use]
+pub fn stop_local_server(pid: u32, port: u16) -> Call {
+    Call::change("preview.stopLocalServer", json!({"pid": pid, "port": port}))
+}
+
+/// Why a server was not stopped, in the web app's words; none for another failure.
+#[must_use]
+pub fn not_stopped(error: &str) -> Option<&'static str> {
+    let error: Value = serde_json::from_str(error).ok()?;
+    if error["_tag"] != "PreviewStopLocalServerError" {
+        return None;
+    }
+    Some(match error["reason"].as_str()? {
+        "not-found" => "This server is no longer running.",
+        "shared-group" => {
+            "This server shares a process group with talia, an agent, or a terminal shell, \
+             so it can't be stopped on its own."
+        }
+        "unsupported" => "Stopping servers is not supported on this environment's platform.",
+        "signal-failed" => "The server's processes could not be signaled.",
+        _ => return None,
+    })
 }
 
 /// A new tab of a thread's browser, on an address or blank.

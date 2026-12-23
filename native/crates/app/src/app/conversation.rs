@@ -107,6 +107,8 @@ pub struct State {
     pictures: HashMap<String, Loaded>,
     /// Counts what came, so that rows are drawn again.
     arrived: u64,
+    /// The picture of the message field that is ready to be copied.
+    attached: Option<(Arc<[u8]>, Image)>,
     preview: Option<Preview>,
     /// Makes what the clipboard takes.
     images: Option<ImageCache>,
@@ -158,23 +160,39 @@ impl Main {
             return;
         };
         let (model, access) = self.take_changes(Some(&row));
-        if let Some(access) = access {
-            let id = self.new_id("command");
-            let set = commands::access(&id, &row.id, access);
-            self.call(Call::command(set), |main, answer| {
-                if let Err(refusal) = answer {
-                    main.notice = Some(refusal.text);
-                }
-            });
-        }
         let id = self.new_id("command");
         let message = retry::payload(&id, &row.id, &failed, model.as_ref());
         self.notice = None;
         self.conversation.retrying = Some(failed.run);
-        self.call(Call::command(message), |main, answer| {
+        let thread = row.id.clone();
+        // On its way from here on, so that nobody goes back in the thread between the two calls.
+        self.message_sent_off(&thread);
+        let Some(access) = access else {
+            self.send_again(thread, message);
+            return;
+        };
+        // The message goes only once the thread has the access: never with more than was chosen.
+        let id = self.new_id("command");
+        let set = commands::access(&id, &row.id, access);
+        self.call(Call::command(set), |main, answer| match answer {
+            Ok(_) => main.send_again(thread, message),
+            Err(refusal) => {
+                main.conversation.retrying = None;
+                main.message_answered(&thread, None);
+                main.say_not_sent(&thread, &refusal.text, false);
+            }
+        });
+    }
+
+    fn send_again(&mut self, thread: String, message: Value) {
+        self.call(Call::command(message), move |main, answer| {
+            let taken = answer.as_ref().ok();
+            let sequence = taken.and_then(|answer| answer["sequence"].as_i64());
+            main.message_answered(&thread, sequence);
             if let Err(refusal) = answer {
                 main.conversation.retrying = None;
-                main.notice = Some(format!("Not sent. {}", refusal.text));
+                let maybe = refusal.tag == NOT_REACHED && !refusal.never_sent();
+                main.say_not_sent(&thread, &refusal.text, maybe);
             }
         });
     }
@@ -191,7 +209,7 @@ impl Main {
 
     /// Gets the pictures of the open thread's messages that are not here yet.
     pub(super) fn load_pictures(&mut self) {
-        let Some(thread) = self.view.thread.as_deref() else {
+        let Some(thread) = self.own_thread().cloned() else {
             return;
         };
         // Those of the thread before are forgotten: they are large.
@@ -291,6 +309,25 @@ impl Main {
             })
     }
 
+    /// The same for a picture that goes with the message being written.
+    pub fn arm_attached(&mut self, file: &Arc<[u8]>) {
+        if self.armed_attached(file).is_some() {
+            return;
+        }
+        let conversation = &mut self.conversation;
+        let images = conversation
+            .images
+            .get_or_insert_with(|| ImageCache::new(Arc::new(|| {})));
+        let image = images.load(Arc::clone(file));
+        conversation.attached = Some((Arc::clone(file), image));
+    }
+
+    #[must_use]
+    pub fn armed_attached(&self, file: &Arc<[u8]>) -> Option<&Image> {
+        let (of, image) = self.conversation.attached.as_ref()?;
+        Arc::ptr_eq(of, file).then_some(image)
+    }
+
     pub fn preview_picture(&mut self, id: &str) {
         let Some(Loaded::Ready(picture)) = self.conversation.pictures.get(id) else {
             return;
@@ -380,9 +417,11 @@ impl Main {
         self.conversation.jump = line;
     }
 
-    /// Reads the file of the tab that is shown, if it is not here.
+    /// Reads the file of the tab that is shown, if it is not here. Only the panel beside the pane
+    /// with the keyboard is drawn: a file of another one is not shown, and what is typed in it is
+    /// written as it is left.
     pub(super) fn load_shown_file(&mut self) {
-        if self.follow_file_tools() {
+        if !self.has_panel() || self.follow_file_tools() {
             return;
         }
         let Some(Surface::File(path)) = self.surface() else {

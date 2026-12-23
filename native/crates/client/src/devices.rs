@@ -3,6 +3,7 @@
 
 pub mod input;
 pub mod screen;
+mod video;
 pub mod words;
 
 use std::collections::HashMap;

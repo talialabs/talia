@@ -75,14 +75,16 @@ struct Asked {
     changed: bool,
 }
 
+/// The keys of the settings a run goes by.
+const RUN_KEYS: [&str; 3] = [
+    "storageCleanup",
+    "worktreeCleanup",
+    "projectSettingsOverrides",
+];
+
 /// What of the settings a run goes by.
 fn run_rules(settings: &Value) -> [Value; 3] {
-    [
-        "storageCleanup",
-        "worktreeCleanup",
-        "projectSettingsOverrides",
-    ]
-    .map(|key| settings[key].clone())
+    RUN_KEYS.map(|key| settings[key].clone())
 }
 
 /// The settings with a change that was sent and not answered yet.
@@ -440,14 +442,27 @@ impl Main {
     /// Whether "Delete now" can be pressed.
     #[must_use]
     pub fn may_delete_now(&self) -> bool {
-        !self.upkeep.running && self.upkeep.may_run && upkeep::any_rule(&self.upkeep_settings())
+        !self.upkeep.running
+            && self.upkeep.may_run
+            && !self.rules_on_their_way()
+            && upkeep::any_rule(&self.upkeep_settings())
+    }
+
+    /// Whether a change of what a run goes by is not answered yet: the server may still delete by
+    /// the old rules.
+    fn rules_on_their_way(&self) -> bool {
+        { self.upkeep.sent.iter() }.any(|(_, payload)| {
+            RUN_KEYS
+                .iter()
+                .any(|key| payload["patch"].get(key).is_some())
+        })
     }
 
     /// Why "Delete now" is grey although there is a rule.
     #[must_use]
     pub fn why_not_delete(&self) -> Option<&'static str> {
         match self.upkeep.session {
-            _ if self.upkeep.may_run => None,
+            _ if self.upkeep.may_run => self.rules_on_their_way().then_some("Saving the rules…"),
             Session::Asking => Some("Checking what this connection may do…"),
             Session::Read => Some("This connection does not have permission to run it."),
             Session::Lost => Some("Could not check whether this connection may run it."),
@@ -510,6 +525,10 @@ impl Main {
     pub fn confirm_delete_now(&mut self, clock: f64, double_click: f64) {
         let shown = self.upkeep.asking.as_ref().and_then(|one| one.shown);
         if shown.is_none_or(|shown| clock - shown < double_click.max(DOUBLE_CLICK)) {
+            return;
+        }
+        // The question stays up until the server has the rules it names.
+        if self.rules_on_their_way() {
             return;
         }
         if !self.may_delete_now() {
@@ -595,7 +614,7 @@ impl Main {
             News::Again => {
                 main.upkeep.lost = false;
                 // A new connection may be allowed what the last could not be asked about.
-                main.read_session();
+                main.read_upkeep_session();
             }
             News::Values(values) => {
                 if let Some(value) = values.last() {
@@ -608,11 +627,11 @@ impl Main {
             }
         });
         self.upkeep.following = Some(number);
-        self.read_session();
+        self.read_upkeep_session();
     }
 
     /// Whether this session may run the cleanup and save the export.
-    fn read_session(&mut self) {
+    fn read_upkeep_session(&mut self) {
         self.get_file(
             Source::Own(SESSION.to_owned()),
             |_| None,

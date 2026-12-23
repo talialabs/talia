@@ -124,6 +124,7 @@ rows by themselves; settings keys and MCP tools need `covers`.
 | `id(name)`, `now()`, `project`, `model`    | the same ids and folder layout on both sides        |
 | `claudeReceived(match)`, `releaseClaude()` | wait for, and unblock, the fake CLI                 |
 | `codexReceived(match)`, `releaseCodex()`   | the same for the scripted `codex`                   |
+| `events({path, headers})`                  | server-sent events: `items`, `waitFor()`, `close()`; the scenario records what matters |
 | `restart()`                                | stop the server and start it on the same state      |
 
 Payloads and flows the web app uses are in `scenarios/shared/flows.mjs`. The fake
@@ -146,6 +147,10 @@ among the other events is then not compared (`lib/run/racing.mjs`), everything
 else about them is. In every scenario a text delta that carries its turn item
 along is compared as the two it could have been: which it is depends on whether
 the server read both events at once.
+
+A scenario with `tunnel: "<name>"` starts servers that have that public name
+already, with `fake-cloudflared/cloudflared.mjs` as their `cloudflared`. Nothing
+comes through it: the scenario sends the headers a tunnel would.
 
 Upstream's writer keeps one of two writes of a thing that wait for it together.
 A scenario where that happens says why in `uncounted`: the state at the end and

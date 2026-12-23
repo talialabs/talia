@@ -1,1 +1,471 @@
 //! Tabs and split panes: several threads, terminals, diffs and pages at once, kept over a restart: what is drawn.
+
+use rune::{El, Key, KeyEvent, PointerPress, ScrollSpec, TextStyle, Tx, col, el, icon, row, text};
+use rune_kit::{Menu, MenuItem};
+use talia_native_client::tabs::{Content, Direction, Tab};
+
+use crate::app::right::Surface;
+use crate::app::{App, Main};
+use crate::look::{COLUMN_PAD, Look, SMALL_MEDIUM, TINY};
+use crate::{composer, icons, sidebar, terminal_view};
+
+/// The list of a new tab, which has the keyboard when it opens.
+const NEW_TAB: &str = "new-tab-list";
+const MENU: &str = "tab-menu";
+/// The widest a tab's title is while it is not shown, and while it is.
+const TITLES: (f32, f32) = (160.0, 272.0);
+
+fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
+    if let Some(main) = app.main_mut() {
+        change(main);
+    }
+}
+
+/// [`act`], after which the keyboard goes to the shown tab.
+fn act_there(app: &mut App, tx: &mut Tx, change: impl FnOnce(&mut Main)) {
+    if let Some(main) = app.main_mut() {
+        change(main);
+        focus(main, tx);
+    }
+}
+
+/// The keyboard goes where the shown tab wants it.
+fn focus(main: &Main, tx: &mut Tx) {
+    if main.on_new_tab() {
+        tx.focus_when_shown_in(main.keyboard_key(), NEW_TAB, false);
+    } else {
+        composer::focus(main, tx);
+    }
+}
+
+/// The row over a pane, with its tabs. That of an upper one is a part of the window's bar.
+pub fn top(app: &App, main: &Main, dark: bool) -> El {
+    row()
+        .h(if main.is_at_top() { 44.0 } else { 36.0 })
+        .items_end()
+        .window_drag()
+        .children(strip(app, main, dark))
+}
+
+/// The tabs over the thread, and "+".
+fn strip(app: &App, main: &Main, dark: bool) -> Option<El> {
+    let look = app.look(dark);
+    let pane = main.tab_pane()?;
+    let tabs = pane
+        .tabs
+        .iter()
+        .map(|one| tab(look, main, one, pane.active.as_ref() == Some(&one.id)));
+    let add = el()
+        .key("new-tab")
+        .role("button")
+        .focusable(true)
+        .label("New tab")
+        .help("New tab")
+        .size(24.0, 24.0)
+        .mb(6.0)
+        .ml(8.0)
+        .radius(8.0)
+        .center()
+        .hover_fill(look.hover)
+        .on_press(|app: &mut App, tx: &mut Tx| {
+            act_there(app, tx, Main::new_tab);
+        })
+        .child(icon(&icons::PLUS, 14.0).color(look.muted));
+    let tabs = row()
+        .key("tabs")
+        .role("tablist")
+        .label("Open tabs")
+        .min_w(0.0)
+        .h(36.0)
+        .scroll_x()
+        .children(tabs);
+    Some(
+        row()
+            .key("tab-strip")
+            .grow(1.0)
+            .min_w(0.0)
+            .items_end()
+            .child(tabs)
+            .child(add),
+    )
+}
+
+/// A tab. Its sign gives way to a cross under the pointer, as in the web app.
+fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
+    let name = main.tab_name(tab);
+    let sign = match name.project {
+        _ if tab.content.is_launcher() => icon(&icons::SQUARE_DASHED, 14.0).color(look.muted),
+        _ if matches!(tab.content, Content::Surface { .. }) => {
+            icon(&icons::TERMINAL, 14.0).color(look.muted)
+        }
+        _ if name.draft => icon(&icons::SQUARE_PEN, 14.0).color(look.muted),
+        Some(project) => sidebar::badge(look, project),
+        None => el(),
+    };
+    let closes = main.can_close_tab(&tab.id);
+    let hides = if closes { 0.0 } else { 1.0 };
+    let id = tab.id.clone();
+    let cross = closes.then(|| {
+        el().key("close")
+            .role("button")
+            .focusable(true)
+            .label(format!("Close {}", name.title))
+            .absolute(0.0, 0.0)
+            .size(16.0, 16.0)
+            .radius(4.0)
+            .center()
+            .group_opacity(0.0, 1.0)
+            .hover_fill(look.hover)
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                act_there(app, tx, |main| main.close_tab(&id));
+            })
+            .child(icon(&icons::CLOSE, 12.0).color(look.muted))
+    });
+    // Of several panes only the one with the keyboard has strong tabs.
+    let ink = match (main.is_front(), shown) {
+        (true, true) => look.text,
+        (true, false) | (false, true) => look.muted,
+        (false, false) => look.faint,
+    };
+    let font: TextStyle = if main.shows_ghost(&tab.id) {
+        SMALL_MEDIUM.italic()
+    } else {
+        SMALL_MEDIUM
+    };
+    let face = row()
+        .key(if shown { "tab" } else { "other" })
+        .h(36.0)
+        .px(10.0)
+        .gap(7.0)
+        .items_center()
+        .corners([9.0, 9.0, 0.0, 0.0])
+        .child(
+            el().size(16.0, 16.0)
+                .child(
+                    el().absolute(0.0, 0.0)
+                        .size(16.0, 16.0)
+                        .center()
+                        .group_opacity(1.0, hides)
+                        .child(sign),
+                )
+                .children(cross),
+        )
+        .child(crate::thread_menu_view::tab_title(
+            look,
+            main,
+            &tab.id,
+            text(name.title.clone().into_owned())
+                .font(font)
+                .color(ink)
+                .max_w(if shown { TITLES.1 } else { TITLES.0 })
+                .truncate(),
+        ));
+    let [show, keep, close, menu] = std::array::from_fn(|_| tab.id.clone());
+    let ghost = tab.is_ghost();
+    row()
+        .key(format!("thread-tab:{}", tab.id))
+        .role("tab")
+        .focusable(true)
+        .label(name.title.clone().into_owned())
+        .a11y_selected(shown)
+        .hover_group()
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            if !(shown && crate::thread_menu_view::press_title(app, tx, &show)) {
+                act_there(app, tx, |main| main.show_tab(&show));
+            }
+        })
+        .on_double_press(move |app: &mut App| act(app, |main| main.keep_tab(&keep)))
+        .on_middle_press(move |app: &mut App, tx: &mut Tx| {
+            act_there(app, tx, |main| main.close_tab(&close));
+        })
+        .on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
+            let now = app.now;
+            act(app, |main| main.open_tab_menu(&menu, at, now));
+        })
+        .help(match (ghost, name.project) {
+            (true, Some(project)) => {
+                format!("{project} / {}\nDouble-click to keep open", name.title)
+            }
+            (_, Some(project)) => format!("{project} / {}", name.title),
+            _ => name.title.clone().into_owned(),
+        })
+        .child(if shown { face.fill(look.panel) } else { face })
+}
+
+/// Whether [`entries`] has any.
+pub(crate) fn has_entries(main: &Main) -> bool {
+    main.tab_menu().is_some_and(|(tab, _)| {
+        tab.is_ghost()
+            || main.can_close_tab(&tab.id)
+            || main.tab_pane().is_some_and(|pane| pane.tabs.len() > 1)
+    })
+}
+
+/// What the menu of a thread begins with when it is its tab's.
+pub fn entries(main: &Main, menu: Menu) -> Menu {
+    let Some((tab, _)) = main.tab_menu() else {
+        return menu;
+    };
+    let [keep, close, others, right, down, column, fill] = std::array::from_fn(|_| tab.id.clone());
+    let mut menu = menu;
+    if tab.is_ghost() {
+        menu = menu.item(MenuItem::new("Keep open").on_select_tx(
+            move |app: &mut App, _: &mut Tx| {
+                act(app, |main| main.keep_tab(&keep));
+            },
+        ));
+    }
+    menu = menu
+        .item(
+            MenuItem::new("Split right").on_select_tx(move |app: &mut App, tx: &mut Tx| {
+                act_there(app, tx, |main| main.split_tab(&right, Direction::Right));
+            }),
+        )
+        .item(
+            MenuItem::new("Split down").on_select_tx(move |app: &mut App, tx: &mut Tx| {
+                act_there(app, tx, |main| main.split_tab(&down, Direction::Down));
+            }),
+        );
+    let siblings = main.tab_pane().is_some_and(|pane| pane.tabs.len() > 1);
+    if siblings || main.panes().len() > 1 {
+        menu = menu.item(MenuItem::new("Move to a new column").on_select_tx(
+            move |app: &mut App, tx: &mut Tx| {
+                act_there(app, tx, |main| main.tab_to_column(&column));
+            },
+        ));
+    }
+    if main.panes().len() > 1 {
+        // The menu is of any tab of the pane, and the one that fills has the keyboard.
+        let shown = main.tab_pane().and_then(|pane| pane.active.as_ref()) == Some(&tab.id);
+        let filled = shown && main.is_filled();
+        let words = if filled {
+            "Show every pane"
+        } else {
+            "Fill the window"
+        };
+        menu = menu.item(
+            MenuItem::new(words).on_select_tx(move |app: &mut App, tx: &mut Tx| {
+                act_there(app, tx, |main| {
+                    main.show_tab(&fill);
+                    main.fill(!filled);
+                });
+            }),
+        );
+    }
+    if main.can_close_tab(&tab.id) {
+        menu = menu.item(
+            MenuItem::new("Close").on_select_tx(move |app: &mut App, tx: &mut Tx| {
+                act_there(app, tx, |main| main.close_tab(&close));
+            }),
+        );
+    }
+    if siblings {
+        menu = menu.item(MenuItem::new("Close others").on_select_tx(
+            move |app: &mut App, tx: &mut Tx| {
+                act_there(app, tx, |main| main.close_other_tabs(&others));
+            },
+        ));
+    }
+    menu
+}
+
+/// The menu of a tab that is no thread of the list; that of a thread is `row_menu`'s.
+pub fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
+    let other = main.row_menu().is_none() && main.title_menu().is_none();
+    let Some((tab, at)) = main.tab_menu().filter(|_| other) else {
+        return;
+    };
+    let menu = Menu::new(MENU)
+        .label(format!("Actions for {}", main.tab_name(tab).title))
+        .at(at.x, at.y)
+        .open(true)
+        .focus_return(composer::FIELD)
+        .on_close(|app: &mut App| act(app, Main::close_tab_menu));
+    entries(main, menu).build_overlay(&app.look(dark).kit, layer);
+}
+
+/// A pane that shows a terminal of a thread instead of its conversation.
+pub fn held(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
+    let look = app.look(dark);
+    col()
+        .grow(1.0)
+        .min_w(0.0)
+        .h_full()
+        .pr(8.0)
+        .pb(8.0)
+        .child(top(app, main, dark))
+        .child(
+            col()
+                .key("panel")
+                .grow(1.0)
+                .min_h(0.0)
+                .fill(look.panel)
+                .corners(corners(main))
+                .clip_rounded(12.0)
+                .child(terminal_view::body(app, main, dark, terminal)),
+        )
+}
+
+/// A new tab: the projects a thread can be started in (`NewTabLauncher`).
+pub fn new_tab(app: &App, main: &Main, dark: bool) -> El {
+    let look = app.look(dark);
+    let here = main.thread_row().map(|row| row.project_id.clone());
+    let projects = main.view.shell.projects.iter().map(|project| {
+        let id = project.id.clone();
+        let button = line(look, format!("start:{}", project.id), &project.title);
+        let button = if here.as_ref() == Some(&project.id) {
+            button.fill(look.card)
+        } else {
+            button
+        };
+        button
+            .child(sidebar::badge(look, &project.title))
+            .child(words(look, &project.title))
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                act_there(app, tx, |main| main.new_thread_in(&id));
+            })
+    });
+    let add = line(look, "start-add".to_owned(), "Add project")
+        .child(
+            el().size(16.0, 16.0)
+                .center()
+                .child(icon(&icons::FOLDER, 16.0).color(look.muted)),
+        )
+        .child(words(look, "Add project"))
+        .on_press(|app: &mut App| act(app, Main::open_add_project));
+    // It takes the keyboard, so that Escape closes the tab again.
+    let list = col()
+        .key(NEW_TAB)
+        .role("group")
+        .label("New tab")
+        .focusable(true)
+        .w_full()
+        .max_w(440.0)
+        .gap(2.0)
+        .py(24.0)
+        .child(
+            row()
+                .px(10.0)
+                .pb(4.0)
+                .child(text("Start a thread in").font(TINY).color(look.muted)),
+        )
+        .children(projects)
+        .child(el().mx(10.0).my(4.0).h(1.0).fill(look.line))
+        .child(add);
+    col()
+        .grow(1.0)
+        .min_w(0.0)
+        .h_full()
+        .pr(8.0)
+        .pb(8.0)
+        .child(top(app, main, dark))
+        .child(
+            col()
+                .key("panel")
+                .role("main")
+                .grow(1.0)
+                .min_h(0.0)
+                .corners(corners(main))
+                .fill(look.panel)
+                .clip_rounded(12.0)
+                .items_center()
+                .px(COLUMN_PAD)
+                .scroll(ScrollSpec {
+                    stick_bottom: false,
+                })
+                .child(list),
+        )
+}
+
+/// The corners of what the tabs stand on: the shown tab, if it is the first, goes on into it.
+#[must_use]
+pub fn corners(main: &Main) -> [f32; 4] {
+    let first = main
+        .tab_pane()
+        .is_some_and(|pane| pane.tabs.first().map(|tab| &tab.id) == pane.active.as_ref());
+    [if first { 0.0 } else { 12.0 }, 12.0, 12.0, 12.0]
+}
+
+fn line(look: &Look, key: String, name: &str) -> El {
+    row()
+        .key(key)
+        .role("button")
+        .focusable(true)
+        .label(name.to_owned())
+        .h(34.0)
+        .px(10.0)
+        .gap(10.0)
+        .radius(8.0)
+        .items_center()
+        .hover_fill(look.hover)
+}
+
+fn words(look: &Look, name: &str) -> El {
+    text(name.to_owned())
+        .font(SMALL_MEDIUM)
+        .color(look.text)
+        .truncate()
+}
+
+/// A new tab in a pane of its own: `mod+\\`.
+pub fn split(main: &mut Main, tx: &mut Tx, side: Direction) -> bool {
+    main.new_pane(side);
+    focus(main, tx);
+    true
+}
+
+/// The keyboard goes to the pane beside, above or below.
+pub fn go(main: &mut Main, tx: &mut Tx, direction: Direction) -> bool {
+    let went = main.go_to_pane(direction);
+    if went {
+        focus(main, tx);
+    }
+    // Also at the edge: the keys mean nothing else.
+    true
+}
+
+/// `mod+alt+f`: the pane with the keyboard fills the window, or every pane is shown again.
+pub fn fill(main: &mut Main, _: &mut Tx) -> bool {
+    main.fill(!main.is_filled());
+    true
+}
+
+/// `mod+w`: the tab of the panel first, as long as that is no tab of this strip, then the shown one.
+pub fn close(main: &mut Main, tx: &mut Tx) -> bool {
+    let surface = { main.surface() }.filter(|_| main.page().is_none() && main.held().is_none());
+    if let Some(surface) = surface.map(Surface::id) {
+        main.close_surface(&surface);
+        return true;
+    }
+    let done = main.close_shown_tab();
+    if done {
+        focus(main, tx);
+    }
+    done
+}
+
+pub fn new(main: &mut Main, tx: &mut Tx) -> bool {
+    main.new_tab();
+    focus(main, tx);
+    true
+}
+
+pub fn step(main: &mut Main, tx: &mut Tx, back: bool) -> bool {
+    main.step_tab(back);
+    focus(main, tx);
+    true
+}
+
+pub fn reopen(main: &mut Main, tx: &mut Tx) -> bool {
+    let done = main.reopen_tab();
+    if done {
+        focus(main, tx);
+    }
+    done
+}
+
+/// Escape on a new tab closes it.
+pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let there = event.key == Key::Escape && tx.focused() == Some(NEW_TAB);
+    there && app.main_mut().is_some_and(|main| close(main, tx))
+}

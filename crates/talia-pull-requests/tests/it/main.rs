@@ -6,7 +6,9 @@
 mod act;
 mod activity;
 mod agent_env;
+mod answers;
 mod around;
+mod bitbucket;
 mod branch;
 mod claim;
 mod clone;
@@ -25,6 +27,7 @@ mod list;
 mod lookup;
 mod parts;
 mod publish;
+mod rebase;
 mod refresh;
 mod settlement;
 mod signin;

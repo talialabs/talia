@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use serde_json::json;
 
+use crate::app::starts::create::Form;
 use crate::app::threads::Menu;
 use crate::app::{App, Main};
 use crate::scenes::{Scene, answer_call, tools};
@@ -18,7 +19,35 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("start-pulls-dark", |app| pulls(app, true)),
     ("start-checkout", |app| checkout(app, false)),
     ("start-checkout-dark", |app| checkout(app, true)),
+    ("start-add", |app| adding(app, false)),
+    ("start-new-project", |app| new_project(app, false)),
+    ("start-new-project-dark", |app| new_project(app, true)),
+    ("start-lookup", |app| lookup(app, false)),
+    ("start-repositories", |app| several(app, false)),
+    ("start-repositories-dark", |app| several(app, true)),
 ];
+
+/// A new worktree of a project whose folder is none itself and tracks repositories in it.
+fn several(app: &mut App, dark: bool) {
+    let Some(main) = writing(app, dark) else {
+        return;
+    };
+    let mut shell = (*main.view.shell).clone();
+    let Some(first) = shell.projects.first_mut() else {
+        return;
+    };
+    let project = Arc::make_mut(first);
+    project.tracks_folders = true;
+    let (id, root) = (project.id.clone(), project.workspace_root.clone());
+    main.view.shell = Arc::new(shell);
+    main.new_thread_in(&id);
+    answer_call(main, "vcs.listRefs", json!({"isRepo": false, "refs": []}));
+    let folder = |name: &str, inside: &str| json!({"path": format!("{root}/{inside}"), "name": name, "state": "git"});
+    let folders = json!({"folders": [folder("api", "api"), folder("web", "apps/web")]});
+    answer_call(main, "workspace.listFolders", folders);
+    main.choose_mode(talia_native_client::threads::Mode::Worktree);
+    main.open_draft_menu(Menu::Repositories);
+}
 
 /// A new thread of a project that is a repository, one of whose threads works in a worktree.
 fn writing(app: &mut App, dark: bool) -> Option<&mut Main> {
@@ -121,4 +150,47 @@ fn checkout(app: &mut App, dark: bool) {
     let found = json!({"pullRequest": {"number": 42, "title": "Trim the wick before dusk",
         "url": REQUEST, "baseBranch": "main", "headBranch": "wick-trim", "state": "open"}});
     answer_call(main, "git.resolvePullRequest", found);
+}
+
+/// The dialog that adds a project, on a server that makes new ones and knows two code hosts.
+fn adding(app: &mut App, dark: bool) {
+    let Some(main) = writing(app, dark) else {
+        return;
+    };
+    main.set_config(&json!({"newProjectsRoot": "/home/keeper/projects",
+        "settings": {"offeredSourceControlProviders": {"gitlab": true}}}));
+    main.open_add_project();
+    let signed_in = |kind: &str, label: &str, status: &str| {
+        json!({"kind": kind, "label": label, "status": "available", "installHint": "",
+            "auth": {"status": status, "account": {"_tag": "Some", "value": "keeper"},
+            "detail": {"_tag": "None"}}})
+    };
+    let hosts = json!({"sourceControlProviders": [
+        signed_in("github", "GitHub", "authenticated"),
+        signed_in("gitlab", "GitLab", "unauthenticated"),
+    ]});
+    answer_call(main, "server.discoverSourceControl", hosts);
+}
+
+fn new_project(app: &mut App, dark: bool) {
+    adding(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    main.open_new_project();
+    if let Some(Form::New { name, publish, .. }) = &mut main.starts.making.form {
+        name.replace_text("Lamp room".to_owned());
+        *publish = true;
+    }
+    let hosts = json!({"sourceControlProviders": [{"kind": "github", "label": "GitHub",
+        "status": "available", "installHint": "", "auth": {"status": "authenticated",
+        "account": {"_tag": "Some", "value": "keeper"}, "detail": {"_tag": "None"}}}]});
+    answer_call(main, "server.discoverSourceControl", hosts);
+}
+
+fn lookup(app: &mut App, dark: bool) {
+    adding(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.choose_add_source(3);
+    }
 }

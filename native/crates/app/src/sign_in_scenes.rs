@@ -71,3 +71,53 @@ pub fn dialog(app: &mut App, dark: bool) {
         main.signing(&waiting());
     }
 }
+
+/// The settings' configuration with a Codex that the server runs, signed in to ChatGPT or not.
+#[must_use]
+pub fn chatgpt_config(signed_in: bool) -> Value {
+    let mut config = settings_scenes::config(46);
+    let codex = &mut config["providers"][1];
+    codex["setup"] = json!({"canAuthenticate": true});
+    codex["auth"] = if signed_in {
+        json!({"status": "authenticated", "label": "ChatGPT Plus Subscription",
+            "email": "keeper@example.com", "canLogout": true})
+    } else {
+        codex["status"] = "error".into();
+        json!({"status": "unauthenticated"})
+    };
+    config
+}
+
+/// The sign-in's state of that Codex, with the accounts the server has saved.
+#[must_use]
+pub fn chatgpt_state(phase: &str) -> Value {
+    json!({"instanceId": "codex", "phase": phase, "flowId": null, "authorizationUrl": null,
+        "expiresAt": null, "message": null,
+        "methods": [
+            {"id": "chatgpt", "name": "Sign in with ChatGPT",
+             "accountEmail": "keeper@example.com"},
+            {"id": "chatgpt-change-account", "name": "Use a different ChatGPT account"},
+            {"id": "chatgpt-profile:one", "name": "keeper@example.com · Personal",
+             "accountEmail": "keeper@example.com", "canRemove": false},
+            {"id": "chatgpt-profile:two", "name": "ChatGPT account · Lighthouse",
+             "canRemove": true}]})
+}
+
+/// The providers' page at that Codex.
+pub fn chatgpt(app: &mut App, dark: bool, signed_in: bool) {
+    signed_out(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.set_config(&chatgpt_config(signed_in));
+        main.open_settings(Page::Providers);
+        main.show_provider("codex");
+        main.signing(&chatgpt_state("idle"));
+    }
+}
+
+/// The saved accounts, over the page.
+pub fn accounts(app: &mut App, dark: bool) {
+    chatgpt(app, dark, true);
+    if let Some(main) = app.main_mut() {
+        main.open_account_picker("codex");
+    }
+}

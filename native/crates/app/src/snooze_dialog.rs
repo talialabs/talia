@@ -15,7 +15,7 @@ fn submit(app: &mut App, tx: &mut Tx) {
     if let Some(main) = app.main_mut()
         && main.submit_snooze_form(now)
     {
-        composer::focus(tx);
+        composer::focus(main, tx);
     }
 }
 
@@ -55,6 +55,7 @@ fn input(look: &Look, form: &Form, field: Field) -> El {
 }
 
 pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
+    crate::thread_menu_view::dialog(app, main, dark, layer);
     let Some(form) = main.snooze_form() else {
         return;
     };
@@ -94,7 +95,7 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         .on_press(|app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.close_snooze_form();
-                composer::focus(tx);
+                composer::focus(main, tx);
             }
         })
         .build(&look.kit)

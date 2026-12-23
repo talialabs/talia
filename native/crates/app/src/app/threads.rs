@@ -6,7 +6,7 @@
 
 pub mod delete;
 pub mod menu;
-mod setup;
+pub(super) mod setup;
 pub mod snooze_form;
 
 use std::collections::{BTreeMap, HashSet};
@@ -18,7 +18,7 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::places::files::File;
 use talia_native_client::send::Picture;
 use talia_native_client::shell::ThreadRow;
-use talia_native_client::threads::visit::{Due, Visits};
+use talia_native_client::threads::visit::Due;
 use talia_native_client::threads::{
     self as start, Defaults, Launch, Mode, Ref, Refs, Workspace, actions,
 };
@@ -28,18 +28,16 @@ use talia_native_client::wire::{ModelSelection, Project};
 use talia_native_client::{Action, Call, NOT_REACHED};
 
 use super::Main;
-use crate::thread::SCROLL;
+use super::notices::Notice;
 
 #[derive(Default)]
 pub struct State {
     drafts: Vec<Draft>,
     /// The list that is open beside the message field of a new thread.
     pub menu: Option<Menu>,
-    visits: Visits,
     /// The window is not the one the user is at.
     pub(super) away: bool,
-    setup: Option<setup::Watch>,
-    row_menu: Option<menu::RowMenu>,
+    pub(super) row_menu: Option<menu::RowMenu>,
     rename: Option<menu::Rename>,
     /// "Custom snooze" while it is open.
     snooze_form: Option<snooze_form::Form>,
@@ -53,18 +51,13 @@ pub struct State {
 pub enum Menu {
     Mode,
     Base,
+    Repositories,
 }
 
 impl State {
-    /// The new threads of a screen this one takes the place of. A launch that was not answered is
-    /// sent again.
+    /// The new threads of a screen this one takes the place of.
     pub(super) fn take_over(&mut self, old: Self) {
         self.drafts = old.drafts;
-        for draft in &mut self.drafts {
-            if let Some(launching) = &mut draft.launching {
-                launching.asked = false;
-            }
-        }
     }
 }
 
@@ -85,21 +78,24 @@ pub struct Draft {
     pub stage: Stage,
     /// The launch that the server has not answered.
     launching: Option<Launching>,
+    /// The launch whose answer was lost, until the list shows its thread.
+    unconfirmed: Option<Launching>,
     /// A new worktree is made for it, which the server tells about as it goes.
     prepares: bool,
     /// The address and the branch of the pull request that was checked out for it.
     pub(super) checkout: Option<(String, String)>,
+    /// The project tracks a repository in one of its folders, so a new worktree can be asked
+    /// for where its own folder is none.
+    pub(super) tracks: bool,
 }
 
+#[derive(Clone)]
 struct Launching {
     text: String,
     pictures: Vec<Picture>,
     files: Vec<File>,
-    /// Sent again as it is, with its `commandId`: the server starts the thread once. Null while the
-    /// server takes the pictures.
-    payload: Value,
-    /// It is on its way; else it waits for the connection.
-    asked: bool,
+    /// False while the server takes the pictures: the launch has not gone.
+    sent: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -118,7 +114,8 @@ impl Draft {
     #[must_use]
     pub fn mode(&self) -> Mode {
         // A folder without git can only work in itself, and so can a thread that took a worktree.
-        if self.worktree.is_some() || self.refs.as_ref().is_some_and(|refs| !refs.is_repo) {
+        let plain = self.refs.as_ref().is_some_and(|refs| !refs.is_repo);
+        if self.worktree.is_some() || (plain && !self.tracks) {
             return Mode::Checkout;
         }
         self.mode.unwrap_or(self.defaults.mode)
@@ -158,9 +155,17 @@ impl Draft {
     }
 }
 
+const UNKNOWN_LAUNCH: &str = "It is not known whether the thread was started.";
+const STARTED_BEFORE: &str = "The thread was started. Look at it before you send these words.";
+
 impl State {
     fn find(&self, id: &str) -> Option<&Draft> {
         self.drafts.iter().find(|draft| draft.row.id == id)
+    }
+
+    fn unconfirmed(&self, id: &str) -> Option<&Launching> {
+        let draft = self.drafts.iter().find(|draft| draft.row.id == id);
+        draft.and_then(|draft| draft.unconfirmed.as_ref())
     }
 
     fn find_mut(&mut self, id: &str) -> Option<&mut Draft> {
@@ -204,19 +209,20 @@ impl Main {
         }
         let row = self.thread_id().and_then(|id| self.view.shell.thread(id));
         let Some(row) = row.cloned() else {
-            self.threads.visits.leave();
+            self.visits.leave();
             return None;
         };
-        match self.threads.visits.due(&row.id, &row.marks, now) {
+        match self.visits.due(&row.id, &row.marks, now) {
             Due::Nothing => None,
             Due::At(due) => Some(due),
             Due::Send { visited_at, opened } => {
                 let command = self.new_id("command");
                 let payload = actions::visit(&command, &row.id, &visited_at, opened);
                 let thread = row.id.clone();
-                self.call(Call::command(payload), move |main, answer| {
+                // No press of a person: it may arrive twice.
+                self.call(Call::command(payload).repeatable(), move |main, answer| {
                     if answer.is_err() {
-                        main.threads.visits.lost(&thread);
+                        main.visits.lost(&thread);
                     }
                 });
                 None
@@ -244,6 +250,7 @@ impl Main {
 
     /// The drafts the list now has as threads are done with.
     pub(super) fn forget_started(&mut self) {
+        self.titles_answered();
         let shell = &self.view.shell;
         { &mut self.threads.drafts }.retain(|draft| {
             matches!(draft.stage, Stage::Sending(_) | Stage::Asked(_))
@@ -307,8 +314,10 @@ impl Main {
                 refs: None,
                 stage: Stage::Writing,
                 launching: None,
+                unconfirmed: None,
                 prepares: false,
                 checkout: None,
+                tracks: false,
             };
             draft.aim(
                 &project,
@@ -318,6 +327,7 @@ impl Main {
             self.threads.drafts.push(draft);
             id
         });
+        self.give_tab_to(&id);
         self.open_thread(&id);
         self.ask_refs(&id);
     }
@@ -389,6 +399,7 @@ impl Main {
     }
 
     fn ask_refs(&mut self, id: &str) {
+        self.ask_repositories(id);
         let Some(draft) = self.threads.find(id) else {
             return;
         };
@@ -404,7 +415,7 @@ impl Main {
             }
             match answer {
                 Ok(answer) => draft.refs = Some(Refs::read(&answer)),
-                Err(refusal) => main.notice = Some(refusal.text),
+                Err(refusal) => main.say(None, refusal.text),
             }
         });
     }
@@ -451,11 +462,25 @@ impl Main {
             draft.refs.as_ref().is_none_or(|refs| refs.is_repo),
             draft.from_origin(),
         );
+        let several = draft.tracks && worktree && draft.held().is_none();
+        let plain = draft.refs.as_ref().is_some_and(|refs| !refs.is_repo);
+        let from_origin = draft.from_origin();
         let (id, project) = (draft.row.id.clone(), draft.row.project_id.clone());
         if !matches!(self.view.connection, Connection::Connected { .. }) {
             self.notice = Some("Not sent. Not connected.".into());
             return;
         }
+        let workspace = if several {
+            talia_native_client::starts::repositories::workspace(
+                workspace,
+                plain,
+                &self.repository_base(&project),
+                from_origin,
+                self.sent_repositories(&project),
+            )
+        } else {
+            workspace
+        };
         let Some(workspace) = workspace else {
             self.notice = Some("Select a base branch before sending in New worktree mode.".into());
             return;
@@ -469,7 +494,7 @@ impl Main {
             return;
         };
         let text = self.draft_words().trim().to_owned();
-        let context = self.review_context(&id, &text);
+        let context = self.message_context(&id, &text);
         let launch = Launch {
             context,
             thread: id.clone(),
@@ -488,21 +513,24 @@ impl Main {
         };
         if let Some(draft) = self.threads.find_mut(&id) {
             draft.stage = Stage::Sending(launch.text.clone());
-            draft.prepares = matches!(launch.workspace, Workspace::Worktree { .. });
+            draft.prepares = matches!(
+                launch.workspace,
+                Workspace::Worktree { .. } | Workspace::Tracked { .. }
+            );
             draft.launching = Some(Launching {
                 text: launch.text.clone(),
                 pictures: pictures.clone(),
                 files: launch.files.clone(),
-                payload: Value::Null,
-                asked: true,
+                sent: false,
             });
         }
         self.watch_setup();
         // Another `TextEdit` would lose the keyboard's focus.
         self.draft.replace_text("");
         self.notice = None;
+        self.doubts.remove(&id);
         self.threads.menu = None;
-        tx.scroll_to_bottom(SCROLL);
+        tx.scroll_to_bottom(self.scroll_key());
         if pictures.is_empty() {
             self.send_launch(launch, json!([]));
             return;
@@ -522,55 +550,29 @@ impl Main {
         let Some(launching) = draft.and_then(|one| one.launching.as_mut()) else {
             return;
         };
+        launching.sent = true;
         let title = start::title(&launch.text, launching.pictures.len());
-        launching.payload = launch.payload(&command, &title, attachments);
-        launching.asked = false;
-        self.ask_launch(&id);
-    }
-
-    fn ask_launch(&mut self, id: &str) {
-        let Some(launching) = { self.threads.find_mut(id) }.and_then(|one| one.launching.as_mut())
-        else {
-            return;
-        };
-        launching.asked = true;
-        // Not `Call::change`: the same payload may arrive twice, so a broken connection sends it
-        // again.
-        let call = Call::read("orchestration.launchThread", launching.payload.clone());
-        let id = id.to_owned();
+        let payload = launch.payload(&command, &title, attachments);
+        // A message of the user's, so it is sent again after a broken connection, with its
+        // `commandId`: the server starts the thread once. After the minute that a call waits, it
+        // is never sent again by itself.
+        let call = Call::change("orchestration.launchThread", payload).repeatable();
         self.call(call, move |main, answer| match answer {
             Ok(_) => main.launched(&id),
-            Err(refusal) if refusal.tag == NOT_REACHED => {
-                // The server may have the thread. It is not known before there is a connection.
-                let draft = main.threads.find_mut(&id);
-                if let Some(launching) = draft.and_then(|one| one.launching.as_mut()) {
-                    launching.asked = false;
-                }
+            // The server may have it, and the list says so. After an unanswered launch of other
+            // words the list only says that one of the two was started.
+            Err(refusal)
+                if refusal.tag == NOT_REACHED
+                    && main.view.shell.thread(&id).is_some()
+                    && main.threads.unconfirmed(&id).is_none() =>
+            {
+                main.launched(&id);
+            }
+            Err(refusal) if refusal.tag == NOT_REACHED && !refusal.never_sent() => {
+                main.launch_unanswered(&id, &refusal.text);
             }
             Err(refusal) => main.launch_refused(&id, &refusal.text),
         });
-    }
-
-    /// With a connection again, what was not answered is asked once more, unless the list shows
-    /// that it was done.
-    pub(super) fn launch_again(&mut self) {
-        if !matches!(self.view.connection, Connection::Connected { .. }) {
-            return;
-        }
-        let waiting: Vec<String> = { self.threads.drafts.iter() }
-            .filter(|draft| {
-                let waits = |one: &Launching| !one.asked && !one.payload.is_null();
-                draft.launching.as_ref().is_some_and(waits)
-            })
-            .map(|draft| draft.row.id.clone())
-            .collect();
-        for id in waiting {
-            if self.view.shell.thread(&id).is_some() {
-                self.launched(&id);
-            } else {
-                self.ask_launch(&id);
-            }
-        }
     }
 
     fn launched(&mut self, id: &str) {
@@ -578,27 +580,162 @@ impl Main {
         if let Some(draft) = self.threads.find_mut(id) {
             draft.stage = Stage::Started;
             draft.launching = None;
+            draft.unconfirmed = None;
         }
         self.field.forget(id);
-        if self.thread_id() == Some(id) {
-            self.act(Action::Open(Some(id.to_owned())));
+        match self.pane_of(id) {
+            Some(pane) if self.has_keyboard(pane) => {
+                self.act(Action::Open(Some(id.to_owned())));
+            }
+            Some(_) => self.tell_followed(),
+            None => {}
         }
         self.forget_started();
+        self.background_launched(id);
     }
 
-    /// Nothing was started: the message is the field's again.
-    fn launch_refused(&mut self, id: &str, reason: &str) {
-        let Some(draft) = self.threads.find_mut(id) else {
-            return;
-        };
-        draft.stage = Stage::Writing;
-        let Some(launching) = draft.launching.take() else {
-            return;
-        };
+    /// The message is the field's again.
+    fn give_launch_back(&mut self, id: &str, launching: Launching) {
+        if let Some(draft) = self.threads.find_mut(id) {
+            draft.stage = Stage::Writing;
+        }
         self.field.give_back(id, launching.pictures);
         self.give_files_back(id, launching.files);
         self.put_back(id, launching.text);
-        self.notice = Some(format!("Not sent. {reason}"));
+    }
+
+    /// Nothing was started.
+    fn launch_refused(&mut self, id: &str, reason: &str) {
+        let draft = self.threads.find_mut(id);
+        let Some(launching) = draft.and_then(|one| one.launching.take()) else {
+            return;
+        };
+        self.give_launch_back(id, launching);
+        // One started in background has its own words for this.
+        let may_run = self.threads.unconfirmed(id).is_some();
+        let background = self.background_refused(id, reason, may_run);
+        // This launch was refused, but an earlier one of this thread may have started it.
+        if self.threads.unconfirmed(id).is_some() {
+            self.say_launch_unknown(id, reason, background);
+            self.settle_unanswered();
+            return;
+        }
+        self.say_of(id, format!("Not sent. {reason}"));
+        if !background {
+            self.tell_elsewhere(id, reason);
+        }
+    }
+
+    /// Says over another thread that this one did not start, with the way back to it.
+    fn tell_elsewhere(&mut self, id: &str, why: &str) {
+        if self.pane_of(id).is_some() {
+            return;
+        }
+        let draft = id.to_owned();
+        let notice = Notice::error("Could not start thread").text(why);
+        self.notify(notice.action("Open draft", move |main| {
+            main.close_settings();
+            main.open_thread(&draft);
+        }));
+    }
+
+    /// The server may have the thread. The words go back, to be sent by a person if at all; the
+    /// same thread id keeps a second thread from being made of them.
+    fn launch_unanswered(&mut self, id: &str, reason: &str) {
+        let draft = self.threads.find_mut(id);
+        let Some(launching) = draft.and_then(|one| one.launching.take()) else {
+            return;
+        };
+        self.give_launch_back(id, launching.clone());
+        // Started in background and not open: a toast of its own says so, and the field when the
+        // thread is opened.
+        let background = self.background_refused(id, reason, true);
+        self.say_launch_unknown(id, reason, background);
+        // The server takes one launch of a thread: what it has, if anything, is the first.
+        if let Some(draft) = self.threads.find_mut(id) {
+            draft.unconfirmed.get_or_insert(launching);
+        }
+        // The list may have it already.
+        self.settle_unanswered();
+    }
+
+    /// `told`: a toast has said it already.
+    fn say_launch_unknown(&mut self, id: &str, reason: &str, told: bool) {
+        let said = format!("{UNKNOWN_LAUNCH} {reason} Look at the list before you send it again.");
+        self.doubts.insert(id.to_owned(), said.clone());
+        if !told {
+            self.say_in(Some(id), said);
+        }
+    }
+
+    /// The launches that are under way on a screen this one takes the place of: their answers go
+    /// with it, and nothing is sent again by itself.
+    pub(super) fn return_launches(&mut self) {
+        let waiting: Vec<(String, bool)> = { self.threads.drafts.iter() }
+            // One that was asked for before the app was closed waits for the server's list.
+            .filter(|draft| matches!(draft.stage, Stage::Sending(_)))
+            .filter_map(|draft| {
+                let launching = draft.launching.as_ref()?;
+                Some((draft.row.id.clone(), launching.sent))
+            })
+            .collect();
+        for (id, sent) in waiting {
+            if sent {
+                self.launch_unanswered(&id, "The server had not confirmed it.");
+            } else {
+                self.launch_refused(&id, "Its pictures were still on the way.");
+            }
+        }
+    }
+
+    /// The list has a thread whose launch was not answered: it was started after all. What went
+    /// back into the field and was not touched since leaves it, so that it is not said twice.
+    pub(super) fn settle_unanswered(&mut self) {
+        let arrived: Vec<(String, Launching)> = { self.threads.drafts.iter_mut() }
+            .filter(|draft| draft.stage == Stage::Writing)
+            .filter(|draft| self.view.shell.thread(&draft.row.id).is_some())
+            .filter_map(|draft| Some((draft.row.id.clone(), draft.unconfirmed.take()?)))
+            .collect();
+        for (id, launch) in arrived {
+            // Its words are in the field of the pane that shows it.
+            let pane = self.pane_of(&id).unwrap_or(self.pane());
+            self.in_pane(pane, |main| main.settle_launch(&id, &launch));
+            self.launched(&id);
+        }
+    }
+
+    fn settle_launch(&mut self, id: &str, launch: &Launching) {
+        let open = self.thread_id() == Some(id);
+        let words = if open {
+            self.draft_words()
+        } else {
+            self.drafts.get(id).cloned().unwrap_or_default()
+        };
+        let kept = self.field.take(id);
+        let files = self.take_files(id);
+        let untouched =
+            words.trim() == launch.text && files == launch.files && kept == launch.pictures;
+        let held = !words.is_empty() || !files.is_empty() || !kept.is_empty();
+        if !untouched {
+            self.field.give_back(id, kept);
+            self.give_files_back(id, files);
+        } else if open {
+            self.draft.replace_text("");
+        } else {
+            self.drafts.remove(id);
+        }
+        self.doubts.remove(id);
+        let unknown = |one: &str| one.starts_with(UNKNOWN_LAUNCH);
+        if open && self.notice.as_deref().is_some_and(unknown) {
+            self.notice = None;
+        }
+        // Words that stay are not those of the thread that was started, or not all.
+        if !untouched && held {
+            self.doubts.insert(id.to_owned(), STARTED_BEFORE.to_owned());
+            if open {
+                self.notice = Some(STARTED_BEFORE.to_owned());
+            }
+        }
     }
 
     /// The new threads that hold something, for the disk.
@@ -621,37 +758,20 @@ impl Main {
                 checkout: draft.checkout.clone(),
                 carried: draft.carried.as_ref().map(catalog::selection),
             });
-            one.asked = draft.launching.as_ref().map(|launching| Message {
+            let message = draft.launching.as_ref().map(|launching| Message {
                 text: launching.text.clone(),
                 pictures: launching.pictures.clone(),
                 files: launching.files.clone(),
             });
-        }
-    }
-
-    /// Nothing goes by itself to an address the user has not sent it to: a launch that was not
-    /// answered goes back into its field.
-    pub(super) fn hold_launches(&mut self) {
-        let waiting: Vec<String> = { self.threads.drafts.iter() }
-            .filter(|draft| draft.launching.is_some())
-            .map(|draft| draft.row.id.clone())
-            .collect();
-        for id in waiting {
-            self.launch_refused(&id, "The server has another address now.");
-        }
-    }
-
-    /// A new thread whose pictures were still on the way goes back into its field: what was to
-    /// send it is gone with the screen.
-    pub(super) fn return_unstored(&mut self) {
-        let unstored = |launching: &Launching| launching.payload.is_null();
-        let waiting: Vec<String> = { self.threads.drafts.iter() }
-            .filter(|draft| matches!(draft.stage, Stage::Sending(_)))
-            .filter(|draft| draft.launching.as_ref().is_some_and(unstored))
-            .map(|draft| draft.row.id.clone())
-            .collect();
-        for id in waiting {
-            self.launch_refused(&id, "Its pictures were still on the way.");
+            // After a launch that was not answered, a thread in the list does not say that these
+            // words are in it: they stay the field's.
+            if draft.unconfirmed.is_some() {
+                if let Some(message) = message {
+                    one.written = message;
+                }
+            } else {
+                one.asked = message;
+            }
         }
     }
 
@@ -704,8 +824,10 @@ impl Main {
             refs: None,
             stage: Stage::Writing,
             launching: None,
+            unconfirmed: None,
             prepares: false,
             checkout: new.checkout.clone(),
+            tracks: false,
         };
         draft.aim(
             &project,
@@ -721,8 +843,7 @@ impl Main {
                 text: message.text,
                 pictures: message.pictures,
                 files: message.files,
-                payload: Value::Null,
-                asked: true,
+                sent: false,
             }
         });
         if let Some(asked) = &asked {

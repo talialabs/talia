@@ -1,7 +1,8 @@
-//! Being told of threads: what the list says is put to `Watch`, and what it finds worth telling
-//! goes to the system as a notification and a number on the Dock icon.
+//! Being told of threads: what each server's list says is put to a `Watch` of its own, and what
+//! one finds worth telling goes to the system as a notification. The number on the Dock icon adds
+//! them all up.
 //!
-//! [`Main`] decides and leaves its orders in [`State::orders`]; [`System`], which only the app a
+//! [`tick`] decides and leaves its orders in [`Device::orders`]; [`System`], which only the app a
 //! user starts has, carries them out. Without one they stay there.
 
 use std::collections::HashMap;
@@ -9,44 +10,72 @@ use std::sync::Arc;
 
 use rune::{AppHandle, Taskbar, Tx, WakeKey, WindowHandle};
 use rune_notify::{Notification, Permission, PermissionOptions};
-use talia_native_client::alerts::{Alert, Mode, Preferences, Watch};
+use talia_native_client::alerts::{Alert, Kind, Mode, Preferences, Status, Watch};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::shell::ShellView;
 use talia_native_client::time::Millis;
 
-use super::{App, Main};
+use super::notices::Notice;
+use super::{App, Main, Screen};
 
 /// The end of a completion's grace.
 const GRACE_OVER: WakeKey = WakeKey::new(3);
-/// The thread a notification is of, in what the system keeps with it.
+/// The server and the thread a notification is of, in what the system keeps with it.
+const SERVER: &str = "server";
 const THREAD: &str = "thread";
+
+/// The thread a notification is of, and the server it is on: two servers can have threads of the
+/// same name.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Told {
+    /// The environment.
+    pub server: String,
+    pub thread: String,
+}
+
+impl Told {
+    /// What the system knows the notification by.
+    fn id(&self) -> String {
+        format!("{} {}", self.server, self.thread)
+    }
+}
 
 /// One thing for the system to do.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Order {
     Post {
-        thread: String,
+        of: Told,
         title: &'static str,
         body: String,
         sound: bool,
     },
     Remove {
-        thread: String,
+        of: Told,
     },
     /// The number on the Dock icon.
     Badge(u32),
 }
 
+/// What is kept with a server's screen.
 #[derive(Default)]
 pub struct State {
     watch: Watch,
     /// The list as last put to the watch; none while it is not live.
     listed: Option<Arc<ShellView>>,
-    /// The notifications that are out, each with until when its thread had been seen then.
-    pending: HashMap<String, Option<Millis>>,
+    /// The messages in the window that tell of a thread.
+    toasts: Vec<Toast>,
+    /// A thread whose message asked to be opened, for [`tick`] to take: it can be of another
+    /// server.
+    go: Option<Told>,
     /// A choice made on the settings page, for [`tick`] to take.
     asked: Option<Preferences>,
-    pub orders: Vec<Order>,
+}
+
+/// A message in the window that tells of a thread.
+struct Toast {
+    of: Told,
+    notice: u64,
+    visited_at: Option<Millis>,
 }
 
 /// The settings of this device, and what the last try to change them came to.
@@ -58,6 +87,10 @@ pub struct Device {
     pub system: Option<System>,
     /// The number the Dock icon shows.
     badge: u32,
+    /// The notifications that are out, of all servers, each with until when its thread had been
+    /// seen then.
+    pending: HashMap<Told, Option<Millis>>,
+    pub orders: Vec<Order>,
 }
 
 /// The system's notifications and the window's place in the Dock.
@@ -76,18 +109,19 @@ impl System {
     fn carry_out(&self, order: Order) {
         match order {
             Order::Post {
-                thread,
+                of,
                 title,
                 body,
                 sound,
             } => {
-                let note = Notification::new(thread.clone(), title)
+                let note = Notification::new(of.id(), title)
                     .body(body)
-                    .info(THREAD, thread)
+                    .info(SERVER, of.server)
+                    .info(THREAD, of.thread)
                     .sound(sound);
                 rune_notify::post(&note);
             }
-            Order::Remove { thread } => rune_notify::remove(&[&thread]),
+            Order::Remove { of } => rune_notify::remove(&[&of.id()]),
             Order::Badge(count) => {
                 let said = format!("{count} threads to look at");
                 self.window.set_taskbar(Taskbar::new().badge(count, said));
@@ -105,27 +139,62 @@ impl System {
     }
 }
 
+impl Device {
+    fn tell(&mut self, server: &str, alert: Alert, preferences: Preferences) {
+        if !preferences.tells(alert.kind) {
+            return;
+        }
+        let of = Told {
+            server: server.to_owned(),
+            thread: alert.thread.clone(),
+        };
+        self.pending.insert(of.clone(), alert.visited_at);
+        self.orders.push(Order::Post {
+            of,
+            title: alert.title(),
+            sound: preferences.mode == Mode::WithSound,
+            body: alert.body,
+        });
+    }
+
+    /// Takes away what `gone` says is over.
+    fn close(&mut self, mut gone: impl FnMut(&Told, Option<Millis>) -> bool) {
+        let orders = &mut self.orders;
+        self.pending.retain(|of, seen| {
+            let gone = gone(of, *seen);
+            if gone {
+                orders.push(Order::Remove { of: of.clone() });
+            }
+            !gone
+        });
+    }
+}
+
 impl Main {
     /// Looks at the list again, if it is new, and at what has waited out its grace.
-    fn watch_threads(&mut self, preferences: Preferences, now: Millis) {
+    fn watch_threads(&mut self, now: Millis) -> Vec<Alert> {
         let connected = matches!(self.view.connection, Connection::Connected { .. });
-        if !connected || !self.view.shell.loaded {
+        let shell = &self.view.shell;
+        // The list this computer kept says nothing of what happens now.
+        if !connected || !shell.loaded || shell.copied {
             self.alerts.watch.pause();
             self.alerts.listed = None;
-        } else {
-            let shell = &self.view.shell;
-            let same = self.alerts.listed.as_ref();
-            let mut alerts = Vec::new();
-            if !same.is_some_and(|listed| Arc::ptr_eq(listed, shell)) {
-                alerts = self.alerts.watch.list(&shell.threads, now);
-                self.alerts.listed = Some(Arc::clone(shell));
-            }
-            alerts.extend(self.alerts.watch.due(now));
-            for alert in alerts {
-                self.tell(alert, preferences);
-            }
+            return Vec::new();
         }
-        self.close_read(preferences);
+        let same = self.alerts.listed.as_ref();
+        let mut alerts = Vec::new();
+        if !same.is_some_and(|listed| Arc::ptr_eq(listed, shell)) {
+            alerts = self.alerts.watch.list(&shell.threads, now);
+            self.alerts.listed = Some(Arc::clone(shell));
+        }
+        alerts.extend(self.alerts.watch.due(now));
+        alerts
+    }
+
+    /// Whether a thread that was told of has been read elsewhere, or is gone.
+    fn has_read(&self, thread: &str, seen: Option<Millis>) -> bool {
+        let watch = &self.alerts.watch;
+        self.alerts.listed.is_some() && (!watch.lists(thread) || watch.visited_at(thread) > seen)
     }
 
     /// The settings page chose this.
@@ -133,38 +202,47 @@ impl Main {
         self.alerts.asked = Some(chosen);
     }
 
-    fn tell(&mut self, alert: Alert, preferences: Preferences) {
-        // In a window the user is at, the list itself says it.
-        if !preferences.tells(alert.kind) || self.viewing() {
-            return;
-        }
-        self.alerts
-            .pending
-            .insert(alert.thread.clone(), alert.visited_at);
-        self.alerts.orders.push(Order::Post {
-            title: alert.title(),
-            sound: preferences.mode == Mode::WithSound,
-            body: alert.body,
-            thread: alert.thread,
+    /// Whether a pane shows this thread with nothing over it.
+    fn shows_thread(&self, thread: &str) -> bool {
+        // A new tab is drawn in its own pane: the others stay in sight.
+        self.settings_page().is_none()
+            && self.pages.open.is_none()
+            && self.pane_of(thread).is_some()
+    }
+
+    /// The web app's toast of a thread (`ThreadNotificationCoordinator`), with "Open thread".
+    pub(crate) fn toast(&mut self, of: Told, alert: Alert) {
+        let title = alert.title();
+        let notice = match (alert.kind, alert.status) {
+            (Kind::Completion, _) => Notice::success(title),
+            (_, Status::Failed) => Notice::error(title),
+            _ => Notice::warning(title),
+        };
+        let there = of.clone();
+        let notice = notice
+            .text(alert.body)
+            .no_copy()
+            .action("Open thread", move |main| main.alerts.go = Some(there));
+        let notice = self.notify(notice);
+        self.alerts.toasts.push(Toast {
+            of,
+            notice,
+            visited_at: alert.visited_at,
         });
     }
 
-    /// Takes away what has been read: everything once the user is here, one thread's when it was
-    /// visited elsewhere or is gone.
-    fn close_read(&mut self, preferences: Preferences) {
-        let here = self.viewing() || preferences.mode == Mode::Off;
-        let state = &mut self.alerts;
-        let live = state.listed.is_some();
-        state.pending.retain(|thread, seen| {
-            let watch = &state.watch;
-            let read = here || live && (!watch.lists(thread) || watch.visited_at(thread) > *seen);
-            if read {
-                state.orders.push(Order::Remove {
-                    thread: thread.clone(),
-                });
+    /// The messages of a thread that has been read go: visited elsewhere, gone, or opened here.
+    fn close_toasts(&mut self, server: &str, read: &[u64], off: bool) {
+        for toast in std::mem::take(&mut self.alerts.toasts) {
+            let seen = off
+                || read.contains(&toast.notice)
+                || toast.of.server == server && self.shows_thread(&toast.of.thread);
+            if seen {
+                self.dismiss_notice(toast.notice);
+            } else if self.has_notice(toast.notice) {
+                self.alerts.toasts.push(toast);
             }
-            !read
-        });
+        }
     }
 
     /// Opens the thread of a notification that was clicked.
@@ -235,54 +313,125 @@ impl App {
     }
 }
 
-/// Run with every poll. Returns whether the settings changed, which is all it draws.
+/// Run with every poll: every server's list is looked at, the shown one's and the others'.
+/// Returns whether the settings changed, which is all it draws.
 pub fn tick(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
     let asked = app.main_mut().and_then(|main| main.alerts.asked.take());
     if let Some(chosen) = asked {
         app.choose_alerts(chosen);
     }
     let preferences = app.alerts();
-    let mut orders = Vec::new();
-    let mut count = 0;
-    if let Some(main) = app.main_mut() {
-        main.watch_threads(preferences, now);
-        if let Some(due) = main.alerts.watch.next_due() {
-            tx.wake_at_unix_key(GRACE_OVER, due);
+    let go = app.main_mut().and_then(|main| main.alerts.go.take());
+    let went = go.is_some();
+    if let Some(of) = go {
+        clicked(app, &of, tx);
+    }
+    // In a window the user is at, the lists say it themselves, and a message in the window where
+    // one was asked for.
+    let here = app.main().map_or(!app.away, Main::viewing);
+    let App {
+        screen,
+        machines,
+        notices,
+        ..
+    } = app;
+    let current = machines.current.clone().unwrap_or_default();
+    let shown = match screen {
+        Screen::Main(main) => Some((current.as_str(), &mut **main)),
+        Screen::Pairing(_) => None,
+    };
+    let out: Vec<(Told, Option<Millis>, u64)> = match &shown {
+        Some((_, main)) => { main.alerts.toasts.iter() }
+            .map(|toast| (toast.of.clone(), toast.visited_at, toast.notice))
+            .collect(),
+        None => Vec::new(),
+    };
+    let mut read = Vec::new();
+    let mut told = Vec::new();
+    let mut servers = Vec::new();
+    let mut due: Option<Millis> = None;
+    for (server, main) in shown.into_iter().chain(machines.parked_mut()) {
+        for alert in main.watch_threads(now) {
+            if !here {
+                notices.tell(server, alert, preferences);
+            } else if preferences.in_app {
+                let of = Told {
+                    server: server.to_owned(),
+                    thread: alert.thread.clone(),
+                };
+                told.push((of, alert));
+            }
         }
-        count = u32::try_from(main.alerts.pending.len()).unwrap_or(u32::MAX);
-        orders = std::mem::take(&mut main.alerts.orders);
+        let over = out
+            .iter()
+            .filter(|(of, seen, _)| of.server == server && main.has_read(&of.thread, *seen));
+        read.extend(over.map(|(_, _, notice)| *notice));
+        notices.close(|of, seen| of.server == server && main.has_read(&of.thread, seen));
+        let next = main.alerts.watch.next_due();
+        due = due.into_iter().chain(next).min();
+        servers.push(server.to_owned());
     }
-    if count != app.notices.badge {
-        app.notices.badge = count;
-        orders.push(Order::Badge(count));
+    if let Some(due) = due {
+        tx.wake_at_unix_key(GRACE_OVER, due);
     }
-    let system = app.notices.system.clone();
-    match (system, app.main_mut()) {
-        (Some(system), _) => {
-            orders.into_iter().for_each(|order| system.carry_out(order));
+    if let Screen::Main(main) = screen {
+        let off = preferences.mode == Mode::Off && !preferences.in_app;
+        main.close_toasts(&current, &read, off);
+        for (of, alert) in told {
+            if of.server != current || !main.shows_thread(&of.thread) {
+                main.toast(of, alert);
+            }
         }
-        // Nothing carries them out: they stay where a test can read them.
-        (None, Some(main)) => main.alerts.orders = orders,
-        (None, None) => {}
     }
-    asked.is_some()
+    // Everything once the user is here; and what is of a server that was removed.
+    let all = here || preferences.mode == Mode::Off;
+    notices.close(|of, _| all || !servers.contains(&of.server));
+    let count = u32::try_from(notices.pending.len()).unwrap_or(u32::MAX);
+    if count != notices.badge {
+        notices.badge = count;
+        notices.orders.push(Order::Badge(count));
+    }
+    // Without a system they stay where a test can read them.
+    if let Some(system) = notices.system.clone() {
+        for order in std::mem::take(&mut notices.orders) {
+            system.carry_out(order);
+        }
+    }
+    asked.is_some() || went
 }
 
-/// A notification was clicked: the window comes forward and shows its thread.
-pub fn clicked(app: &mut App, thread: &str, tx: &mut Tx) {
+/// A notification was clicked: the window comes forward and shows its server and thread.
+pub fn clicked(app: &mut App, of: &Told, tx: &mut Tx) {
     rune_notify::bring_to_front();
-    if let Some(main) = app.main_mut() {
-        main.open_told(thread);
-        crate::composer::focus(tx);
+    let shown = |app: &App| {
+        let current = app.machines.current.as_deref().unwrap_or_default();
+        app.main().is_some() && current == of.server
+    };
+    if !shown(app) {
+        // One of a server that has been removed since leads nowhere.
+        if !{ app.machines.known.iter() }.any(|one| one.environment_id == of.server) {
+            return;
+        }
+        app.switch_machine(&of.server, tx);
+    }
+    if shown(app)
+        && let Some(main) = app.main_mut()
+    {
+        main.open_told(&of.thread);
+        crate::composer::focus(main, tx);
     }
 }
 
 /// Has clicks on notifications, also ones from before the window was there, brought to the app.
 pub fn listen(handle: AppHandle<App>) {
     rune_notify::on_click(move |click| {
-        let thread = click.get(THREAD).map(str::to_owned);
-        if let Some(thread) = thread {
-            handle.update(move |app, tx| clicked(app, &thread, tx));
+        let of = click.get(SERVER).zip(click.get(THREAD));
+        if let Some((server, thread)) = of {
+            let of = Told {
+                server: server.to_owned(),
+                thread: thread.to_owned(),
+            };
+            handle.update(move |app, tx| clicked(app, &of, tx));
         }
     });
 }

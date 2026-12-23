@@ -43,6 +43,13 @@ impl Folders {
         })
     }
 
+    /// Whether what is known of the folder was read in another one than
+    /// `fallback`, which stood in for it.
+    pub fn read_instead(&self, cwd: &str, fallback: Option<&str>) -> bool {
+        let read = self.find(cwd).map(|folder| &folder["fallbackCwd"]);
+        read.is_some_and(|read| !read.is_null() && read.as_str() != fallback)
+    }
+
     pub fn forget(&mut self, cwd: &str) {
         self.0.retain(|folder| folder["cwd"] != cwd);
     }

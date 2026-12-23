@@ -738,14 +738,24 @@ impl GitDriver {
         } = checkout;
         let cwd = request.cwd.as_path();
         if let Some(branch) = new_branch {
-            self.create_branch_at(&NEW_BRANCH, cwd, branch, &request.ref_name)
+            if self.cancel().is_cancelled() {
+                return Err(Error::Cancelled);
+            }
+            // A cancel does not end `git branch`: the branch could be there
+            // without this call knowing it for its own, which the cleanup
+            // must (upstream: uninterruptible).
+            self.with_cancel(CancellationToken::new())
+                .create_branch_at(&NEW_BRANCH, cwd, branch, &request.ref_name)
                 .await?;
             made.branch = true;
-            self.track_start_point(&NEW_BRANCH, cwd, branch, &request.ref_name)
-                .await?;
             if let Some(progress) = progress {
                 progress(WorktreeEvent::BranchCreated);
             }
+            if self.cancel().is_cancelled() {
+                return Err(Error::Cancelled);
+            }
+            self.track_start_point(&NEW_BRANCH, cwd, branch, &request.ref_name)
+                .await?;
         }
         // Later steps run inside the worktree, so resolve as `worktree add` does.
         let mut path = resolve_path(cwd, &raw_path.to_string_lossy());

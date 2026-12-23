@@ -27,6 +27,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use futures_util::{StreamExt as _, TryStreamExt as _, stream};
+use talia_agent_scope::AgentScopes;
 use talia_kernel::{PageNotDrawn, PagePicture, PageRenderer, PageToDraw};
 use talia_prims::UuidSource;
 use tokio::sync::Semaphore;
@@ -190,12 +191,15 @@ impl Renderer {
             sandbox: sandbox_wanted(environment),
             environment: environment.to_vec(),
             user_agent: None,
+            // As upstream: it is there for one picture.
+            scopes: AgentScopes::default(),
         };
         let browser = launch_with(&asked, arguments(proxy.port), LONGEST_MESSAGE).await;
         let browser = match browser {
             Ok(browser) => browser,
             Err(LaunchError::Died { output }) => {
-                return Err(match chrome::diagnose(executable, &output).await {
+                let setup = services.browser.setup_command();
+                return Err(match chrome::diagnose(executable, &output, setup).await {
                     BrowserError::Failed(_) => because("the browser exited unexpectedly"),
                     host => Failure::Host(host),
                 });

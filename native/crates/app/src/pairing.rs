@@ -106,6 +106,11 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
                 .fill(look.raised)
                 .box_shadow(look.raised_shadow)
                 .child(text(title).role("heading").font(HEADING).color(look.text))
+                .children(
+                    (!more)
+                        .then(|| crate::first_run_view::pairing(app, look))
+                        .flatten(),
+                )
                 .child(text(words).font(SMALL.lh(19.0)).color(look.muted).wrap())
                 .children(saved)
                 .children(said)

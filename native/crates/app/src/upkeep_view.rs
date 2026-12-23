@@ -820,6 +820,9 @@ fn question(look: &Look, main: &Main) -> El {
         let words = "The rules changed while you were asked. This is what goes by them now.";
         note(look, "delete-now-changed", words)
     });
+    let saving = main
+        .why_not_delete()
+        .map(|why| note(look, "delete-now-saving", why));
     let title = format!("Delete now on {}?", main.machine_name());
     let list = |key: &str, head: &str, lines: Vec<String>| {
         col()
@@ -848,6 +851,7 @@ fn question(look: &Look, main: &Main) -> El {
         .autofocus();
     let go = Button::new("Delete now")
         .variant(ButtonVariant::Danger)
+        .disabled(!main.may_delete_now())
         .on_press(|app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.confirm_delete_now(tx.clock(), tx.double_click_interval());
@@ -865,7 +869,16 @@ fn question(look: &Look, main: &Main) -> El {
             .chain([
                 list("delete-goes", "Deleted for good", asked_of.goes),
                 list("delete-stays", "Kept", asked_of.stays),
-                row().gap(8.0).justify_end().child(cancel).child(go),
+            ])
+            .chain(saving)
+            .chain([
+                // A key: the note above it is only sometimes there.
+                row()
+                    .key("delete-now-buttons")
+                    .gap(8.0)
+                    .justify_end()
+                    .child(cancel)
+                    .child(go),
             ])
             .collect(),
         Main::cleanup_question_shown,

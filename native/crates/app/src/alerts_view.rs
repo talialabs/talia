@@ -1,5 +1,5 @@
 //! "Notifications" of the settings' General page, as the web app's, with what this app does of it.
-//! Its "Sound only" and in-app toasts are not here.
+//! Its "Sound only" is not here.
 
 use rune::{El, col, text};
 use rune_kit::SelectOption;
@@ -8,6 +8,7 @@ use talia_native_client::alerts::{Mode, Preferences};
 use crate::app::settings::Choice;
 use crate::app::{App, Main};
 use crate::look::{Look, TINY};
+use crate::preferences_view::marked;
 use crate::settings_page::{Pick, card, heading, pick, setting, switch};
 
 pub fn settings(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
@@ -35,13 +36,14 @@ pub fn settings(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El 
             }
         },
     );
-    let mut rows = vec![setting(
+    let mode = setting(
         look,
         "Thread notifications",
         "System alerts when a thread finishes, fails, or needs you.",
         None,
         vec![mode],
-    )];
+    );
+    let mut rows = vec![marked(look, main, "thread-notifications", mode)];
     // Without notifications there is nothing for it to narrow.
     if chosen.mode != Mode::Off {
         let only = switch(look, chosen.only_when_needed)
@@ -56,14 +58,32 @@ pub fn settings(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El 
                     });
                 }
             });
-        rows.push(setting(
+        let only = setting(
             look,
             "Only when a thread needs you",
             "Approvals, questions and failures. Finished turns stay quiet.",
             None,
             vec![only],
-        ));
+        );
+        rows.push(marked(look, main, "notifications-only-when-needed", only));
     }
+    let in_app = switch(look, chosen.in_app)
+        .key("in-app-notifications")
+        .label("In-app notifications")
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                let in_app = !chosen.in_app;
+                main.choose_alerts(Preferences { in_app, ..chosen });
+            }
+        });
+    let in_app = setting(
+        look,
+        "In-app notifications",
+        "Show a toast when another thread finishes, fails, or needs you.",
+        None,
+        vec![in_app],
+    );
+    rows.push(marked(look, main, "in-app-notifications", in_app));
     let problem = app.notices.problem.clone().map(|words| {
         text(words)
             .role("alert")

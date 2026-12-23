@@ -2,13 +2,14 @@
 //! `GitHubPullRequestApi.getPullRequestDetail`, `toPullRequestCore`).
 
 use std::collections::HashMap;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use futures_util::future::join;
 use serde_json::{Map, Value, json};
 
 use crate::activity::next_cursor;
-use crate::github::{Context, GitHubError, GraphQlRequest, Problem, RestRequest, rows};
+use crate::answers::About;
+use crate::github::{Context, GitHubError, GraphQlRequest, Problem, RestRequest, carrying, rows};
 use crate::list::{Listing, Repository, lock};
 use crate::summary::{ReadFailure, Reason};
 
@@ -21,8 +22,9 @@ const UNFINISHED: [&str; 5] = ["requested", "queued", "pending", "waiting", "in_
 const REFUSED_MS: i64 = 10 * 60_000;
 const REFUSALS: usize = 512;
 /// Pages of 100 read of a head's checks.
-/// How many pull requests are remembered for a read that fails.
-const SEEN_CAPACITY: usize = 64;
+/// How many pull requests are remembered to be shown at once
+/// (`DETAIL_CACHE_CAPACITY`).
+const SEEN_CAPACITY: usize = 128;
 const CHECK_PAGES: usize = 10;
 const UNREADABLE: &str = "GitHub returned an unreadable getPullRequestDetail response.";
 
@@ -48,10 +50,11 @@ impl Refusals {
 /// The key of what is held about one pull request, however it was named.
 pub(crate) fn ref_key(kind: &str, repository: &Repository, number: u64) -> String {
     format!(
-        "{kind} {} {} {} {number}",
+        "{kind} {} {} {} {number} {}",
         repository.project_id,
         repository.host,
-        repository.name.to_lowercase()
+        repository.name.to_lowercase(),
+        repository.login
     )
 }
 
@@ -403,53 +406,128 @@ pub(crate) fn allowed_actions(
 }
 
 impl Listing {
-    /// Upstream's `pullRequests.detail`, or its error.
-    pub async fn detail(&self, input: &Value) -> Result<Value, Value> {
-        let detail = self.current_detail(input).await?;
+    /// Upstream's `pullRequests.detail`, or its error. Without
+    /// `allowStale: false` an earlier answer is given at once and a new one is
+    /// read behind it.
+    pub async fn detail(self: &Arc<Self>, input: &Value) -> Result<Value, Value> {
+        let repository = self.named(input).await?;
+        let number = input["number"].as_u64().unwrap_or_default();
+        let key = ref_key("detail", &repository, number);
+        let fresh = self.held(&key, DETAIL_TTL_MS, MERGED_DETAIL_TTL_MS);
+        if fresh.is_none() && input["allowStale"] != false {
+            let seen = lock(&self.seen).get(&key).map(|(_, seen)| seen.clone());
+            if let Some(seen) = seen {
+                self.read_behind(repository, input.clone(), key);
+                return Ok(seen);
+            }
+        }
+        let detail = match fresh {
+            Some(held) => held,
+            None => self.read_through(&repository, input, &key).await?,
+        };
         self.notices.detail(input, &detail);
         Ok(detail)
     }
 
-    async fn current_detail(&self, input: &Value) -> Result<Value, Value> {
+    /// The read behind an earlier answer, under the caller's credential. Its
+    /// state is told as any read's is.
+    fn read_behind(self: &Arc<Self>, repository: Repository, input: Value, key: String) {
+        let this = Arc::clone(self);
+        let read = async move {
+            match this.read_through(&repository, &input, &key).await {
+                Ok(detail) => this.notices.detail(&input, &detail),
+                Err(error) => tracing::warn!(
+                    %error,
+                    "a pull request could not be read again behind the earlier answer"
+                ),
+            }
+        };
+        self.behind.spawn(carrying(read));
+    }
+
+    /// The project's repository on whichever forge `input` names.
+    async fn named(&self, input: &Value) -> Result<Repository, Value> {
+        if let Some((_, repository)) = self.on_gitlab(input).await {
+            return Ok(repository);
+        }
+        if let Some((_, repository)) = self.on_forgejo(input).await {
+            return Ok(repository);
+        }
+        if let Some((_, repository)) = self.on_bitbucket(input).await {
+            return Ok(repository);
+        }
+        self.addressed(input).await
+    }
+
+    /// The detail from the host, one read for all who ask at once, kept unless
+    /// the pull request was forgotten meanwhile.
+    async fn read_through(
+        &self,
+        repository: &Repository,
+        input: &Value,
+        key: &str,
+    ) -> Result<Value, Value> {
+        let number = input["number"].as_u64().unwrap_or_default();
+        let about = About::of(repository, number);
+        let mark = self.mark(&about);
         if let Some((glab, repository)) = self.on_gitlab(input).await {
-            return self.gitlab_detail(glab, &repository, input).await;
+            let detail = self.gitlab_detail(glab, &repository, input).await?;
+            self.see(key, about, mark, &detail, || ());
+            return Ok(detail);
         }
         if let Some((gt, repository)) = self.on_forgejo(input).await {
-            return self.forgejo_detail(gt, &repository, input).await;
+            let detail = self.forgejo_detail(gt, &repository, input).await?;
+            self.see(key, about, mark, &detail, || ());
+            return Ok(detail);
         }
-        let repository = self.addressed(input).await?;
-        let number = input["number"].as_u64().unwrap_or_default();
-        let key = ref_key("detail", &repository, number);
-        if let Some(held) = self.held(&key, DETAIL_TTL_MS, MERGED_DETAIL_TTL_MS) {
-            return Ok(held);
+        if let Some((api, repository)) = self.on_bitbucket(input).await {
+            let detail = self.bitbucket_detail(api, &repository, input).await?;
+            self.see(key, about, mark, &detail, || ());
+            return Ok(detail);
         }
-        let flight = self.flight(ref_key("core", &repository, number));
+        let flight = self.flight(ref_key("core", repository, number));
         let _flight = flight.lock().await;
-        if let Some(held) = self.held(&key, DETAIL_TTL_MS, MERGED_DETAIL_TTL_MS) {
+        if let Some(held) = self.held(key, DETAIL_TTL_MS, MERGED_DETAIL_TTL_MS) {
             return Ok(held);
         }
-        let read = join(
-            self.core(&repository, number, true),
+        let mark = self.mark(&about);
+        let (core, viewer) = join(
+            self.core(repository, number, true),
             self.viewer(&repository.host),
         )
         .await;
-        let (core, viewer) = read;
         let detail = match core {
-            Ok(core) => self.shape(&repository, number, &core, viewer.ok()).await,
+            Ok(core) => self.shape(repository, number, &core, viewer.ok()).await,
             Err(failure) => Err(failure),
         };
-        let detail = match detail {
-            Ok(detail) => detail,
-            Err(failure) => return self.last_seen(&key, input, failure),
-        };
-        lock(&self.seen).shift_remove(&key);
-        if lock(&self.seen).len() >= SEEN_CAPACITY {
-            lock(&self.seen).shift_remove_index(0);
-        }
-        lock(&self.seen).insert(key.clone(), detail.clone());
-        self.hold(key, detail.clone());
-        self.seed_checks(&repository, number, &detail);
+        let detail = detail.map_err(|failure| {
+            let mut error = failure.wire();
+            if error["_tag"] == "PullRequestOperationError" {
+                error["operation"] = json!("detail");
+            }
+            error
+        })?;
+        self.see(key, about.clone(), mark, &detail, || {
+            self.hold_about(key.to_owned(), about, detail.clone());
+            self.seed_checks(repository, number, &detail);
+        });
         Ok(detail)
+    }
+
+    /// Notes what may be shown at once next time and does `also`, unless the
+    /// pull request was forgotten since its read began. Whoever forgets waits
+    /// here and clears both.
+    fn see(&self, key: &str, about: About, mark: u64, detail: &Value, also: impl FnOnce()) {
+        let mut seen = lock(&self.seen);
+        if self.mark(&about) != mark {
+            return;
+        }
+        seen.shift_remove(key);
+        if seen.len() >= SEEN_CAPACITY {
+            seen.shift_remove_index(0);
+        }
+        seen.insert(key.to_owned(), (about, detail.clone()));
+        also();
     }
 
     /// The detail as the host has it now, for the watch: never an earlier
@@ -461,22 +539,33 @@ impl Listing {
     }
 
     async fn read_detail(&self, input: &Value) -> Result<Value, ReadFailure> {
-        if let Some((glab, repository)) = self.on_gitlab(input).await {
-            let number = input["number"].as_u64().unwrap_or_default();
-            self.release(&ref_key("detail", &repository, number));
-            let detail = self.gitlab_detail(glab, &repository, input).await;
-            return detail.map_err(|error| ReadFailure::of_wire(&error));
-        }
-        if let Some((gt, repository)) = self.on_forgejo(input).await {
-            let number = input["number"].as_u64().unwrap_or_default();
-            self.release(&ref_key("detail", &repository, number));
-            let detail = self.forgejo_detail(gt, &repository, input).await;
-            return detail.map_err(|error| ReadFailure::of_wire(&error));
-        }
-        let repository = self.addressed(input).await;
+        let repository = self.named(input).await;
         let repository = repository.map_err(|error| ReadFailure::of_wire(&error))?;
         let number = input["number"].as_u64().unwrap_or_default();
         let key = ref_key("detail", &repository, number);
+        let about = About::of(&repository, number);
+        let mark = self.mark(&about);
+        if let Some((glab, repository)) = self.on_gitlab(input).await {
+            self.release(&key);
+            let detail = self.gitlab_detail(glab, &repository, input).await;
+            let detail = detail.map_err(|error| ReadFailure::of_wire(&error))?;
+            self.see(&key, about, mark, &detail, || ());
+            return Ok(detail);
+        }
+        if let Some((gt, repository)) = self.on_forgejo(input).await {
+            self.release(&key);
+            let detail = self.forgejo_detail(gt, &repository, input).await;
+            let detail = detail.map_err(|error| ReadFailure::of_wire(&error))?;
+            self.see(&key, about, mark, &detail, || ());
+            return Ok(detail);
+        }
+        if let Some((api, repository)) = self.on_bitbucket(input).await {
+            self.release(&key);
+            let detail = self.bitbucket_detail(api, &repository, input).await;
+            let detail = detail.map_err(|error| ReadFailure::of_wire(&error))?;
+            self.see(&key, about, mark, &detail, || ());
+            return Ok(detail);
+        }
         let (core, viewer) = join(
             self.core(&repository, number, false),
             self.viewer(&repository.host),
@@ -484,52 +573,30 @@ impl Listing {
         .await;
         let core = core?;
         let detail = self.shape(&repository, number, &core, viewer.ok()).await?;
-        self.hold(key, detail.clone());
-        self.seed_checks(&repository, number, &detail);
+        self.see(&key, about.clone(), mark, &detail, || {
+            self.hold_about(key.clone(), about, detail.clone());
+            self.seed_checks(&repository, number, &detail);
+        });
         Ok(detail)
     }
 
-    /// Forgets the detail held of one pull request.
-    pub(crate) async fn forget_detail(&self, input: &Value) {
-        let repository = match self.on_gitlab(input).await {
-            Some((_, repository)) => Ok(repository),
-            None => match self.on_forgejo(input).await {
-                Some((_, repository)) => Ok(repository),
-                None => self.addressed(input).await,
-            },
-        };
-        if let Ok(repository) = repository {
-            let number = input["number"].as_u64().unwrap_or_default();
-            self.release(&ref_key("detail", &repository, number));
-        }
+    /// The repository `input` names among the project's, without the login it
+    /// is read with.
+    pub(crate) async fn host_of(&self, input: &Value) -> Option<String> {
+        let found = self.unread(input).await.ok()?;
+        Some(found.host)
     }
 
-    /// What was last read of a pull request, for a read that failed or met a
-    /// rate limit: a reader who did not ask for what is true now gets that.
-    fn last_seen(&self, key: &str, input: &Value, failure: ReadFailure) -> Result<Value, Value> {
-        let passing = matches!(failure.reason, Reason::Failed | Reason::RateLimited(_));
-        if passing
-            && input["allowStale"] != false
-            && let Some(seen) = lock(&self.seen).get(key)
-        {
-            return Ok(seen.clone());
-        }
-        let mut error = failure.wire();
-        if error["_tag"] == "PullRequestOperationError" {
-            error["operation"] = json!("detail");
-        }
-        Err(error)
+    /// The repository to read for `input`, with the login it is read with.
+    pub(crate) async fn addressed(&self, input: &Value) -> Result<Repository, Value> {
+        let mut repository = self.unread(input).await?;
+        repository.login = self.read_as(&repository).await;
+        Ok(repository)
     }
 
     /// The repository a reference made from a project names
     /// (`requireProject`).
-    /// The host of the repository `input` names among the project's.
-    pub(crate) async fn host_of(&self, input: &Value) -> Option<String> {
-        let found = self.addressed(input).await.ok()?;
-        Some(found.host)
-    }
-
-    pub(crate) async fn addressed(&self, input: &Value) -> Result<Repository, Value> {
+    async fn unread(&self, input: &Value) -> Result<Repository, Value> {
         let of_project = json!({ "projectId": input["projectId"] });
         let (supported, unimplemented) = self.repositories(&of_project).await?;
         let wanted = talia_prims::js::trim(input["repository"].as_str().unwrap_or_default());
@@ -620,8 +687,9 @@ impl Listing {
                 max_bytes: None,
                 timeout: None,
             };
-            let context =
-                Context::new(&repository.host, "getPullRequestDetail").interactive(interactive);
+            let context = Context::new(&repository.host, "getPullRequestDetail")
+                .repository(&repository.name)
+                .interactive(interactive);
             self.github.graphql(&context, request).await
         };
         let scope = self
@@ -834,8 +902,9 @@ impl Listing {
             max_bytes: None,
             timeout: None,
         };
-        let context =
-            Context::new(&repository.host, "getPullRequestDetail").interactive(interactive);
+        let context = Context::new(&repository.host, "getPullRequestDetail")
+            .repository(&repository.name)
+            .interactive(interactive);
         Ok(self.github.graphql(&context, request).await?.strict()?)
     }
 

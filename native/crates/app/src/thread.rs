@@ -1,62 +1,34 @@
 //! The open thread: its rows, and under them the message field.
 
-use rune::{El, GrowthSpec, ScrollSpec, col, el, memo, row, text};
+use rune::{El, GrowthSpec, ScrollSpec, col, el, memo, text};
 use talia_native_client::thread::Kind;
 use talia_native_client::timeline::Row;
 
 use crate::app::{App, Main};
-use crate::look::{COLUMN, COLUMN_PAD, Look, SMALL, SMALL_MEDIUM};
+use crate::look::{COLUMN, COLUMN_PAD, Look, SMALL};
 use crate::rows::{self, Shown};
-use crate::{composer, find_view, setup_card, sidebar, subagent};
+use crate::{composer, find_view, pane_view, setup_card, subagent, tabs_view};
 
 /// The key of the scrolled rows.
 pub const SCROLL: &str = "timeline";
 
 /// `details`: the details card is beside it.
-pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
+pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> El {
     let look = app.look(dark);
-    let tab = main.thread_row().map(|thread| {
-        row()
-            .key("tab")
-            .role("heading")
-            .h(36.0)
-            .max_w(320.0)
-            .px(10.0)
-            .gap(7.0)
-            .items_center()
-            .corners([9.0, 9.0, 0.0, 0.0])
-            .fill(look.panel)
-            .child(sidebar::badge(look, &thread.project))
-            .child(
-                text(thread.title.as_str())
-                    .font(SMALL_MEDIUM)
-                    .color(look.text)
-                    .truncate(),
-            )
-    });
     col()
         .grow(1.0)
         .min_w(0.0)
         .h_full()
         .pr(8.0)
         .pb(8.0)
-        .child(row().h(44.0).items_end().window_drag().children(tab))
+        .child(tabs_view::top(app, main, dark))
         .child(
             col()
                 .key("panel")
                 .role("main")
                 .grow(1.0)
                 .min_h(0.0)
-                .corners([
-                    if main.thread_row().is_some() {
-                        0.0
-                    } else {
-                        12.0
-                    },
-                    12.0,
-                    12.0,
-                    12.0,
-                ])
+                .corners(tabs_view::corners(main))
                 .fill(look.panel)
                 .clip_rounded(12.0)
                 .child(conversation(app, main, dark))
@@ -65,18 +37,18 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
                         .and_then(|row| row.asking.as_ref())
                         .map(|asking| subagent::asks(app.look(dark), asking)),
                 )
-                .child(under(app, main, dark, details)),
+                .child(under(app, main, dark, details, narrow)),
         )
 }
 
 /// What stands under the conversation: the message field, or for a subagent that takes no messages
 /// the line that says so.
-fn under(app: &App, main: &Main, dark: bool, details: bool) -> El {
+fn under(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> El {
     let alone = main
         .thread_row()
         .and_then(|row| Some((row, row.runs_under.as_deref()?)));
     let Some((row, parent)) = alone else {
-        return composer::view(app, main, dark, details);
+        return composer::view(app, main, dark, details, narrow);
     };
     let listed = main.catalog().model(&row.selection);
     let model = listed.map_or(row.model.as_str(), |model| model.short.as_str());
@@ -103,6 +75,7 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
     let first_sent = main.rows.iter().position(
         |entry| matches!(&entry.row, Row::Item(item) if matches!(item.kind, Kind::User { .. })),
     );
+    let pane = main.pane();
     let rows = col()
         .key("rows")
         .role("log")
@@ -118,73 +91,21 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
         .virtual_rows(
             main.rows.len(),
             80.0,
-            |app: &App, index| {
-                let entry = app.main().and_then(|main| main.rows.get(index));
+            move |app: &App, index| {
+                let pane = app.main().and_then(|main| main.pane_ref(pane));
+                let entry = pane.and_then(|pane| pane.rows.get(index));
                 entry.map_or("", |entry| entry.row.key()).into()
             },
             move |app: &App, index| {
-                let Some(main) = app.main() else { return el() };
-                let Some(entry) = main.rows.get(index) else {
-                    return el();
-                };
-                let next = main.rows.get(index + 1).map(|next| &next.row);
-                let tight = next.is_some_and(|next| match next {
-                    // An approval's card brings its own room.
-                    Row::Item(item) => {
-                        rows::is_step(item) || matches!(item.kind, Kind::Approval(_))
-                    }
-                    Row::Group { .. } | Row::Live { .. } => true,
-                    _ => false,
+                let drawn = app.main().and_then(|main| {
+                    main.with_pane(pane, |main| row_at(app, main, dark, index, first_sent))
                 });
-                let shown = Shown {
-                    look: app.look(dark),
-                    open: main.open.contains(entry.row.key()),
-                    now: app.now,
-                    aside: &entry.aside,
-                    root: main.thread_row().map(|row| &*row.root),
-                    tight,
-                    pictures: main.sent_pictures(),
-                    code: &main.code_blocks,
-                };
-                // The row of a running turn counts seconds.
-                let now = (matches!(entry.row, Row::Working { paused: None, .. })
-                    || entry.counts_seconds())
-                .then_some(app.now / 1_000);
-                let drawn = (main.pictures_arrived(), main.code_blocks.version());
-                let deps = (entry.version, dark, now, tight, drawn);
-                let card = (first_sent == Some(index))
-                    .then(|| main.setup_card())
-                    .flatten();
-                // Versions count by themselves in each server's thread.
-                let found = main.found_row() == Some(entry.row.key());
-                let deps = (
-                    app.place(),
-                    deps,
-                    card.map(|(_, watch)| (watch.revision, app.now / 1_000)),
-                    found,
-                );
-                memo(entry.row.key(), deps, || {
-                    let row = rows::view(&entry.row, &shown);
-                    let row = if found {
-                        find_view::mark(shown.look, row)
-                    } else {
-                        row
-                    };
-                    match card {
-                        Some((setup, watch)) => col().child(row).child(setup_card::view(
-                            shown.look,
-                            setup,
-                            &watch.open,
-                            app.now,
-                        )),
-                        None => row,
-                    }
-                })
+                drawn.unwrap_or_else(el)
             },
         )
         .virtual_rows_version(main.revision)
-        .virtual_row_estimates(|app: &App, index| {
-            let entry = app.main()?.rows.get(index)?;
+        .virtual_row_estimates(move |app: &App, index| {
+            let entry = app.main()?.pane_ref(pane)?.rows.get(index)?;
             Some(estimate(&entry.row))
         })
         .on_visible_rows(|app: &mut App, visible| {
@@ -198,6 +119,65 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
         .scroll(ScrollSpec { stick_bottom: true })
         .scroll_anchor_off_top()
         .child(rows)
+}
+
+/// One row, when it is scrolled to.
+fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<usize>) -> El {
+    let Some(entry) = main.rows.get(index) else {
+        return el();
+    };
+    let next = main.rows.get(index + 1).map(|next| &next.row);
+    let tight = next.is_some_and(|next| match next {
+        // An approval's card brings its own room.
+        Row::Item(item) => rows::is_step(item) || matches!(item.kind, Kind::Approval(_)),
+        Row::Group { .. } | Row::Live { .. } => true,
+        _ => false,
+    });
+    let shown = Shown {
+        look: app.look(dark),
+        open: main.open.contains(entry.row.key()),
+        now: app.now,
+        aside: &entry.aside,
+        root: main.thread_row().map(|row| &*row.root),
+        tight,
+        pictures: main.sent_pictures(),
+        code: &main.code_blocks,
+        links: main,
+    };
+    // The row of a running turn counts seconds.
+    let now = (matches!(entry.row, Row::Working { paused: None, .. }) || entry.counts_seconds())
+        .then_some(app.now / 1_000);
+    let drawn = (
+        main.pictures_arrived(),
+        main.code_blocks.version(),
+        main.links.stamp(entry.row.key()),
+    );
+    let deps = (entry.version, dark, now, tight, drawn);
+    let card = (first_sent == Some(index))
+        .then(|| main.setup_card())
+        .flatten();
+    // Versions count by themselves in each server's thread.
+    let found = main.found_row() == Some(entry.row.key());
+    let deps = (
+        app.place(),
+        deps,
+        card.map(|(_, watch)| (watch.revision, app.now / 1_000)),
+        found,
+    );
+    memo(entry.row.key(), deps, || {
+        let row = rows::view(&entry.row, &shown);
+        let row = if found {
+            find_view::mark(shown.look, row)
+        } else {
+            row
+        };
+        // With and without the card: its coming must not move the message's buttons.
+        let card =
+            card.map(|(setup, watch)| setup_card::view(shown.look, setup, &watch.open, app.now));
+        let row = col().child(row).children(card);
+        // It is built when it is scrolled to, so the walk over the pane misses it.
+        pane_view::own(main.pane(), row)
+    })
 }
 
 /// The height of a row that was never drawn, so that the scroll bar does not jump much.

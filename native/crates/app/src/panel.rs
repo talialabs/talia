@@ -17,6 +17,8 @@ pub const FITS: f32 = 1280.0;
 /// The card's width, and the space around it.
 const CARD: f32 = 272.0;
 const RIGHT: f32 = 12.0;
+/// Its column, with the room around it.
+pub const WIDTH: f32 = CARD + RIGHT + 8.0;
 /// The corner radius of the thread's panel, which this column covers so that the two read as one.
 const COVER: f32 = 12.0;
 
@@ -24,7 +26,7 @@ const COVER: f32 = 12.0;
 pub fn column(app: &App, main: &Main, dark: bool) -> El {
     let look = app.look(dark);
     col()
-        .w(CARD + RIGHT + 8.0)
+        .w(WIDTH)
         .ml(-COVER)
         .h_full()
         .pr(8.0)
@@ -41,6 +43,8 @@ pub fn column(app: &App, main: &Main, dark: bool) -> El {
                 .fill(look.panel)
                 .pr(RIGHT)
                 .pt(12.0)
+                // With an action's form open it is taller than a low window.
+                .scroll(crate::issues_view::scrolls())
                 .child(card(look, main, app.now)),
         )
 }
@@ -113,6 +117,7 @@ fn card(look: &Look, main: &Main, now: Millis) -> El {
                         .children(crate::issue_links_view::card(look, main)),
                 ),
         )
+        .children(crate::workflows_view::in_thread::section(look, main, now))
         .children(limits::section(look, main, now))
         .children(context.map(|context| filled(look, main, context)))
         .children(crate::forks_view::lineage(look, main))

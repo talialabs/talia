@@ -156,3 +156,66 @@ async fn a_folder_has_upstreams_skills_and_commands() {
         }
     }
 }
+
+/// Every change of one instance's settings, against what upstream's server
+/// showed for it (`fixtures/settings-change.json`, made by
+/// `oracle/settings-change.mjs`): the entry at once, which still lists what was
+/// listed before where upstream's does, and the one after its check.
+#[tokio::test]
+async fn a_settings_change_keeps_what_upstream_keeps() {
+    let recording = machine::read("settings-change.json");
+    let recorded = recording["at"].as_str().unwrap();
+    let clock = Arc::new(ManualClock::at(
+        DateTimeUtc::parse(recorded).unwrap().epoch_millis(),
+    ));
+    let machine = Machine::new();
+    for (name, files) in recording["cases"].as_object().unwrap() {
+        // Upstream's server needed a slow CLI to be seen before its check.
+        let files = files.as_object().unwrap().iter();
+        machine.case(name, files.filter(|(file, _)| *file != "version-slow"));
+    }
+    let set = |entry: &Value| {
+        let text = entry
+            .to_string()
+            .replace("<root>", &machine.root.display().to_string());
+        machine.configure(|instances| {
+            instances.retain(|_, other| other["driver"] != "claudeAgent");
+            instances.insert("claudeAgent".into(), serde_json::from_str(&text).unwrap());
+        });
+    };
+    set(&recording["first"]);
+    let providers = machine.providers(&clock, Timeouts::default());
+    let shown = || machine::comparable(by_id(&providers.current(), "claudeAgent"), &machine.root);
+    let mut wrong = Vec::new();
+    let mut compare = |step: &str, mut ours: Value, theirs: &Value| {
+        let mut theirs = without_setup(machine::comparable(theirs, &machine.root));
+        // Why a config does not read is said in other words.
+        if step == "settings that do not read" {
+            for entry in [&mut ours, &mut theirs] {
+                let entry = entry.as_object_mut().unwrap();
+                entry.shift_remove("message");
+                entry.shift_remove("unavailableReason");
+            }
+        }
+        if ours != theirs {
+            wrong.push(format!("{step}\n  talia:    {ours}\n  upstream: {theirs}"));
+        }
+    };
+
+    providers.refresh(None).await;
+    compare("the start", shown(), &recording["before"]);
+    for step in recording["steps"].as_array().unwrap() {
+        let name = step["name"].as_str().unwrap();
+        let theirs = step["shown"].as_array().unwrap();
+        set(&step["entry"]);
+        let at_once = shown();
+        // Where upstream's check was over before its entry could be sent,
+        // only the checked one was seen. A kept instance has no other.
+        if theirs.len() > 1 || step["kept"] == true {
+            compare(&format!("{name}, at once"), at_once, &theirs[0]);
+        }
+        providers.settings_changed().await;
+        compare(name, shown(), theirs.last().unwrap());
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}

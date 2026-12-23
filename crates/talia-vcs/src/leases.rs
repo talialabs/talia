@@ -272,12 +272,19 @@ impl Services {
     /// The checkouts of the task folder that `worktree` is in, which an undo
     /// makes again and puts back too. Upstream keeps only the thread's own folder.
     async fn others_of_task(&self, worktree: &str) -> Vec<String> {
-        let folder = self.task_over(worktree).await;
-        let folders = folder.into_iter().flat_map(|folder| {
-            let repositories = folder.repositories.into_iter().map(|it| it.worktree_path);
-            std::iter::once(folder.project_path).chain(repositories)
-        });
-        folders.collect()
+        let Some(folder) = self.task_over(worktree).await else {
+            return Vec::new();
+        };
+        // Also what somebody checked out there since. When that cannot be read, the
+        // undo ends before it changes a file.
+        let reached = self.folders_of_thread(&folder.project_id, Some(worktree));
+        let reached = reached.await.map(|it| it.folders).unwrap_or_default();
+        let reached = reached.into_iter().filter(|it| it.is_git_repository);
+        let repositories = folder.repositories.into_iter().map(|it| it.worktree_path);
+        std::iter::once(folder.project_path)
+            .chain(repositories)
+            .chain(reached.map(|it| it.path))
+            .collect()
     }
 
     /// The folder of a thread, and the top folders of everything it can change
