@@ -243,12 +243,25 @@ const projects = [
   project("other", "github.com/octo/lamp-2"),
   project("lab", "gitlab.com/octo/lamp"),
   project("none", null),
+  // One repository that its forge gives more than one address.
+  project("azure-old", "org.visualstudio.com/proj/_git/lamp"),
+  project("azure-ssh", "ssh.dev.azure.com/v3/org2/proj/lamp"),
+  project("azure-new", "dev.azure.com/org3/proj/_git/lamp"),
+  project("stack", "source.tanstack.com/@octo/lamp"),
+  project("alt", "altssh.gitlab.com/octo/alt"),
 ];
 const matched = [
   { host: "github.com", path: "Octo/Lamp" },
   { host: "gitlab.com", path: "octo/lamp" },
   { host: "git.cafe", path: "octo/lamp" },
   { host: "github.com", path: "octo/none" },
+  { host: "dev.azure.com", path: "org/proj/_git/lamp" },
+  { host: "org.visualstudio.com", path: "proj/_git/lamp" },
+  { host: "dev.azure.com", path: "org2/proj/_git/lamp" },
+  { host: "org3.visualstudio.com", path: "proj/_git/lamp" },
+  { host: "source.tanstack.com", path: "octo/lamp" },
+  { host: "source.tanstack.com", path: "@octo/lamp" },
+  { host: "gitlab.com", path: "octo/alt" },
 ].map((repository) => [repository, findPromptLinkProjects(projects, repository).map((p) => p.id)]);
 
 mkdirSync(new URL("expected/", import.meta.url), { recursive: true });

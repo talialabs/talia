@@ -3,6 +3,8 @@
 //! nothing here reads a file, and no form of it names one. What is read is only described: the app
 //! decides what it does by itself and what it asks the person first.
 
+use std::iter::once;
+
 use serde_json::Value;
 use url::Url;
 
@@ -93,14 +95,20 @@ impl Repository {
             return false;
         };
         let key = identity.origin.as_ref().map(|one| &one.canonical_key);
-        let key = key.unwrap_or(&identity.canonical_key).to_lowercase();
-        let path = self.path.to_lowercase();
-        let on = |host: &str| {
-            let rest = key.strip_prefix(host);
-            rest.and_then(|rest| rest.strip_prefix('/')) == Some(path.as_str())
-        };
+        let key = key.unwrap_or(&identity.canonical_key);
+        // One spelling for both, as for a pull request's key (`canonicalRepositoryKey`): a forge
+        // knows one repository by more than one address.
+        let spelled = |host: &str, path: &str| pull_url::key(host, path, 1, None);
+        let (host, path) = key.split_once('/').unwrap_or(("", key));
+        let theirs = spelled(host, path);
         // GitCafe syncs a repository both ways with GitHub under the same path.
-        on(&self.host) || self.host == "github.com" && (on("git.cafe") || on("staging.git.cafe"))
+        let mirrors: &[&str] = if self.host == "github.com" {
+            &["git.cafe", "staging.git.cafe"]
+        } else {
+            &[]
+        };
+        let mut hosts = once(self.host.as_str()).chain(mirrors.iter().copied());
+        hosts.any(|host| spelled(host, &self.path) == theirs)
     }
 }
 

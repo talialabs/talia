@@ -188,6 +188,7 @@ fn words(look: &Look, id: u64, notice: &Notice) -> El {
         .font(SMALL_MEDIUM)
         .color(look.text)
         .wrap()
+        .wrap_anywhere()
         .selectable(true);
     let mut words = col()
         .key("words")
@@ -204,6 +205,7 @@ fn words(look: &Look, id: u64, notice: &Notice) -> El {
             .font(SMALL)
             .color(look.muted)
             .wrap()
+            .wrap_anywhere()
             .selectable(true);
         words = words.child(if long && notice.open {
             col()
@@ -270,7 +272,7 @@ fn words(look: &Look, id: u64, notice: &Notice) -> El {
                 .key("actions")
                 .pt(6.0)
                 .gap(8.0)
-                .wrap()
+                .flex_wrap()
                 .children(buttons),
         );
     }

@@ -1817,6 +1817,13 @@ and browser.
   worktree, where the server runs the project's setup script: nothing before that press),
   or offers the clone. Only the server shown is looked at; upstream searches every one it
   knows.
+- A new thread waits for one checkout, the last one asked for it (upstream's
+  `trackPendingDraftCheckout`): a send waits with it and does not go if the words change,
+  the checkout fails or its message is put away; a thread that goes to another project or
+  machine gets nothing, and says that the message was not sent. The link's task comes after
+  what was written meanwhile. It applies to the checkout dialog's answer too.
+- A question with a long name, address or folder says its start and its end. With several
+  paired servers it names the machine.
 - A repository that no project has, of `repo=` or `pr=`: "Clone {name}" or "Use without
   project", both on a press; the question names the address and the folder, which is the
   server's for new projects and never the link's. Only a host whose kind the app knows is

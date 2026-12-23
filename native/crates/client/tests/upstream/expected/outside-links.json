@@ -1237,6 +1237,36 @@
   {
    "id": "none",
    "repositoryIdentity": null
+  },
+  {
+   "id": "azure-old",
+   "repositoryIdentity": {
+    "canonicalKey": "org.visualstudio.com/proj/_git/lamp"
+   }
+  },
+  {
+   "id": "azure-ssh",
+   "repositoryIdentity": {
+    "canonicalKey": "ssh.dev.azure.com/v3/org2/proj/lamp"
+   }
+  },
+  {
+   "id": "azure-new",
+   "repositoryIdentity": {
+    "canonicalKey": "dev.azure.com/org3/proj/_git/lamp"
+   }
+  },
+  {
+   "id": "stack",
+   "repositoryIdentity": {
+    "canonicalKey": "source.tanstack.com/@octo/lamp"
+   }
+  },
+  {
+   "id": "alt",
+   "repositoryIdentity": {
+    "canonicalKey": "altssh.gitlab.com/octo/alt"
+   }
   }
  ],
  "matched": [
@@ -1275,6 +1305,69 @@
     "path": "octo/none"
    },
    []
+  ],
+  [
+   {
+    "host": "dev.azure.com",
+    "path": "org/proj/_git/lamp"
+   },
+   [
+    "azure-old"
+   ]
+  ],
+  [
+   {
+    "host": "org.visualstudio.com",
+    "path": "proj/_git/lamp"
+   },
+   [
+    "azure-old"
+   ]
+  ],
+  [
+   {
+    "host": "dev.azure.com",
+    "path": "org2/proj/_git/lamp"
+   },
+   [
+    "azure-ssh"
+   ]
+  ],
+  [
+   {
+    "host": "org3.visualstudio.com",
+    "path": "proj/_git/lamp"
+   },
+   [
+    "azure-new"
+   ]
+  ],
+  [
+   {
+    "host": "source.tanstack.com",
+    "path": "octo/lamp"
+   },
+   [
+    "stack"
+   ]
+  ],
+  [
+   {
+    "host": "source.tanstack.com",
+    "path": "@octo/lamp"
+   },
+   [
+    "stack"
+   ]
+  ],
+  [
+   {
+    "host": "gitlab.com",
+    "path": "octo/alt"
+   },
+   [
+    "alt"
+   ]
   ]
  ]
 }

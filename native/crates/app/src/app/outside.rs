@@ -134,6 +134,8 @@ pub struct State {
     now: Millis,
     /// The message that asks about a link, while it stands.
     question: Option<u64>,
+    /// The shown server's machine, when there are others to mistake it for.
+    whose: Option<String>,
     /// A link whose other server the person agreed to.
     agreed: Option<String>,
     /// What links wrote into message fields that the person has not touched since, by thread.
@@ -361,7 +363,10 @@ impl App {
         let machines = self.store.machines();
         let current = self.machines.current.clone();
         let origins = self.origins();
+        let several = self.several_servers() || machines.len() > 1;
         let Some(main) = self.main_mut() else { return };
+        // With several servers a question says which machine it is about.
+        main.outside.whose = several.then(|| main.machine_name().to_owned());
         let title = pending.what.could_not();
         // The server to show first, if the one shown cannot open it.
         let (opening, other) = match &pending.what {
@@ -961,6 +966,40 @@ impl Main {
                 },
             );
         }
+    }
+
+    /// Puts a checkout's task after what the person wrote meanwhile (`appendHandoff`): nothing of
+    /// theirs is replaced, and the same task is not added twice.
+    fn add_prompt(&mut self, linked: Linked) {
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        // It comes when the server is done: a press of Send that is on its way was not for it.
+        self.outside.moved.start();
+        if self.field_is_free() || self.editing_queued().is_some() {
+            self.place_prompt(linked);
+            return;
+        }
+        self.warn_hidden(linked.prompt.hidden);
+        let written = self.message_words();
+        let added = linked.prompt.text.trim();
+        let lines = written
+            .lines()
+            .map(|line| line.trim_end_matches([' ', '\t']));
+        let present = lines.collect::<Vec<_>>().join("\n");
+        let present = format!("\n\n{}\n\n", present.trim());
+        if added.is_empty() || present.contains(&format!("\n\n{added}\n\n")) {
+            return;
+        }
+        let kept = written.trim_end();
+        let words = if kept.is_empty() {
+            added.to_owned()
+        } else {
+            format!("{kept}\n\n{added}")
+        };
+        self.set_message_words(words);
+        // What a link put there is not sent by a press that was on its way.
+        self.outside.unread.insert(thread, added.to_owned());
     }
 
     fn fill_field(&mut self, linked: &Linked) {

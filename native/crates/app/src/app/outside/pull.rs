@@ -19,6 +19,23 @@ use crate::app::notices::Notice;
 
 const NOT_OPENED: &str = "Could not open the link";
 const NO_SCRATCH: &str = "Off on this server: its data folder is inside a git repo";
+/// How much of a name, and of an address or a folder, a question says at most: the start and the
+/// end of a longer one. A button does not wrap, so its name is shorter still.
+const NAMED: (usize, usize) = (40, 24);
+const SPELLED: (usize, usize) = (220, 80);
+const ON_BUTTON: (usize, usize) = (14, 12);
+
+/// A link's words, as long as a question can hold: its buttons stay in the window.
+fn cut(words: &str, (start, end): (usize, usize)) -> String {
+    let many = words.chars().count();
+    if many <= start + end {
+        return words.to_owned();
+    }
+    let first: String = words.chars().take(start).collect();
+    let last: String = words.chars().skip(many - end).collect();
+    format!("{first}…{last}")
+}
+
 const NO_CLONE: &str = "This machine cannot clone from a link. Update talia on it, or clone the \
                         repository from the command palette.";
 
@@ -103,9 +120,17 @@ impl Main {
             self.offer_clone(link.repository.clone(), Missing::Pull(link));
             return;
         };
-        let title = format!("Check out {}#{}?", link.repository.name(), link.number);
-        let words = "This puts the pull request's code in a new worktree and runs your project's \
-                     setup script on it.";
+        let name = cut(&link.repository.name(), NAMED);
+        let title = format!("Check out {name}#{}?", link.number);
+        let mut projects = self.view.shell.projects.iter();
+        let found = projects.find(|one| one.id == project);
+        let of = found.map_or_else(String::new, |one| cut(&one.title, NAMED));
+        let on = self.outside.whose.as_ref();
+        let on = on.map_or_else(String::new, |machine| format!(" on {machine}"));
+        let words = format!(
+            "This puts the pull request's code in a new worktree of {of}{on} and runs that \
+             project's setup script on it."
+        );
         let hidden = link.prompt.as_ref().map_or(0, |prompt| prompt.hidden);
         let notice = Notice::warning(title)
             .text(words)
@@ -143,6 +168,7 @@ impl Main {
         let payload = pull::prepare(folder, &link.url, true, &draft);
         let title = format!("Preparing the {} checkout...", term.long());
         let waiting = self.notify(Notice::loading(title).stays());
+        let run = self.begin_checkout(&draft, Some(waiting));
         let prompt = link.prompt.map(|prompt| {
             Linked::of(Prompt {
                 hidden: 0,
@@ -153,12 +179,14 @@ impl Main {
         self.drop_picks();
         let call = Call::change("git.preparePullRequestThread", payload);
         self.call(call, move |main, answer| {
-            // The person put the message away: the draft is left as it is.
-            if main.notices.stack.remove(waiting).is_none() {
+            // Another checkout was asked for, the thread went elsewhere, or the person put the
+            // message away: the draft is left as it is.
+            if !main.end_checkout(&draft, run) {
                 return;
             }
             let refusal = match answer.map(|answer| Prepared::read(&answer)) {
                 Ok(Some(prepared)) => {
+                    main.release_held(&draft);
                     main.checked_out(&draft, prepared, term);
                     main.checkout_ready(draft, prompt);
                     return;
@@ -166,6 +194,7 @@ impl Main {
                 Ok(None) => "The server's answer names no branch.".to_owned(),
                 Err(refusal) => refusal_words(&refusal),
             };
+            main.cancel_held(&draft);
             let title = format!("Could not prepare the {} checkout", term.long());
             main.notify(Notice::error(title).text(refusal));
         });
@@ -179,7 +208,7 @@ impl Main {
         };
         let title = "Checkout ready";
         if self.thread_id() == Some(draft.as_str()) {
-            self.place_prompt(prompt);
+            self.add_prompt(prompt);
             let words = "The task is in the composer. Read it over, then send.";
             self.notify(Notice::success(title).text(words));
             return;
@@ -190,7 +219,7 @@ impl Main {
         let notice = notice.action("Open it", move |main| {
             main.open_draft(&draft);
             if main.thread_id() == Some(draft.as_str()) {
-                main.place_prompt(prompt);
+                main.add_prompt(prompt);
             }
         });
         self.notify(notice.stays());
@@ -212,14 +241,28 @@ impl Main {
         };
         let name = repository.name();
         let folder = self.clone_folder(&repository);
-        let into = folder.as_ref().map(|folder| format!("\nInto {folder}"));
+        let into = folder.as_deref();
+        let into = into.map(|folder| format!("\nInto {}", cut(folder, SPELLED)));
+        // The start that is kept holds the whole host.
+        let start = SPELLED.0.max("https://".len() + repository.host.len() + 1);
+        let there = match &self.outside.whose {
+            Some(machine) => format!("on {machine}"),
+            None => "to work on it here".to_owned(),
+        };
         let words = format!(
-            "Clone it to work on it here, or start without a project.\nFrom {}{}",
-            repository.address,
+            "Clone it {there}, or start without a project.\nFrom {}{}",
+            cut(&repository.address, (start, SPELLED.1)),
             into.unwrap_or_default()
         );
-        let clone = format!("Clone {name}");
-        let mut notice = Notice::warning(format!("You don't have {name}"))
+        let short = if name.chars().count() <= NAMED.0 {
+            name.clone()
+        } else {
+            let last = name.rsplit('/').next().unwrap_or_default();
+            cut(last, ON_BUTTON)
+        };
+        let clone = format!("Clone {short}");
+        let title = format!("You don't have {}", cut(&name, NAMED));
+        let mut notice = Notice::warning(title)
             .text(words)
             .action(&clone, move |main| {
                 main.clone_for_link(&repository, folder, missing);
@@ -272,7 +315,7 @@ impl Main {
         };
         let project = self.new_id("project");
         let call = projects::clone(&project, self.outside.now, &repository.address, &folder);
-        let name = repository.name();
+        let name = cut(&repository.name(), NAMED);
         self.outside.calling = true;
         self.call(call, move |main, answer| {
             main.outside.calling = false;

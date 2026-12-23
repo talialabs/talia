@@ -23,6 +23,7 @@ use talia_native_testing::{Home, PROJECT, Server, call};
 use crate::server::{now, until};
 use crate::{FRAME, enter, settle};
 
+mod checkout;
 mod review;
 
 fn open(runtime: &mut Runtime<App>, target: &str) {
@@ -381,6 +382,15 @@ fn a_link_from_the_system_shows_and_asks() {
 /// The app paired with a server whose one project is a checkout of `acme/lantern` on GitHub,
 /// with a thread that shows its pull request 7 and another thread, which is open.
 fn lantern(tokio: &tokio::runtime::Runtime, home: &Home) -> (Server, Runtime<App>) {
+    let (server, runtime, _) = lantern_and_a_link(tokio, home);
+    (server, runtime)
+}
+
+/// [`lantern`], with one more link to pair with the same server.
+fn lantern_and_a_link(
+    tokio: &tokio::runtime::Runtime,
+    home: &Home,
+) -> (Server, Runtime<App>, String) {
     let folder = home.path().join("project");
     for args in [
         &["init", "-q", "-b", "main"][..],
@@ -393,7 +403,7 @@ fn lantern(tokio: &tokio::runtime::Runtime, home: &Home) -> (Server, Runtime<App
             .status();
         assert!(done.expect("git").success());
     }
-    let (server, link) = tokio.block_on(async {
+    let (server, link, again) = tokio.block_on(async {
         let server = Server::start(home, 0).await;
         let session = server.pair().await;
         server.create_project(home, &session).await;
@@ -404,7 +414,8 @@ fn lantern(tokio: &tokio::runtime::Runtime, home: &Home) -> (Server, Runtime<App
         linked["commandId"] = "command-link".into();
         call(&session, "orchestration.dispatchCommand", &linked).await;
         let link = server.new_pairing_url(&session).await;
-        (server, link)
+        let again = server.new_pairing_url(&session).await;
+        (server, link, again)
     });
     let host = host_with(Store::in_home(&home.path().join("home")), standing);
     let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
@@ -425,7 +436,7 @@ fn lantern(tokio: &tokio::runtime::Runtime, home: &Home) -> (Server, Runtime<App
     });
     runtime.update(|app, _| app.main_mut().expect("a server").open_thread("thread-b"));
     settle(&mut runtime);
-    (server, runtime)
+    (server, runtime, again)
 }
 
 fn open_thread(runtime: &Runtime<App>) -> Option<String> {
@@ -553,6 +564,38 @@ fn put_away(runtime: &Runtime<App>, project: &str) -> bool {
     let main = runtime.state.main().expect("a server");
     let mut projects = main.view.shell.projects.iter();
     projects.any(|one| one.id == project && one.archived)
+}
+
+/// A question that is carried to the screen that takes its place has no button left: what they
+/// would act on is not there.
+#[test]
+fn a_question_that_outlives_its_screen_has_no_button_left() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (server, mut runtime, link) = lantern_and_a_link(&tokio, &home);
+    assert!(follow(
+        &mut runtime,
+        "talia://new?repo=acme%2Ftower&prompt=Oil"
+    ));
+    assert!(says(&runtime, "You don't have acme/tower"));
+    rest(&mut runtime);
+    runtime.click("environments");
+    runtime.click("add-environment");
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the server again", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.view.shell.loaded) && runtime.find("add-environment").is_none()
+    });
+    rest(&mut runtime);
+    assert!(says(&runtime, "You don't have acme/tower"));
+    let all = runtime.elements();
+    let left: Vec<_> = { all.iter() }
+        .filter(|one| !one.exiting && one.path.contains("/content/words/actions/"))
+        .map(|one| one.path.clone())
+        .collect();
+    assert!(left.is_empty(), "{left:?}");
+    drop(server);
 }
 
 /// What the command sends for a folder.
