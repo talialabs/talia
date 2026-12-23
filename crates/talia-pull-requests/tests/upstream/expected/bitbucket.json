@@ -3,6 +3,78 @@
  "body": "Why it is changed.\n\n- one \"thing\"\n",
  "pages": [
   {
+   "name": "its checks",
+   "method": "checks",
+   "input": {
+    "provider": "bitbucket",
+    "host": "bitbucket.org",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4
+   },
+   "answer": {
+    "ok": {
+     "state": "open",
+     "checks": [
+      {
+       "name": "Deploy",
+       "status": "cancelled",
+       "description": null,
+       "url": null
+      },
+      {
+       "name": "Build",
+       "status": "success",
+       "description": "Built",
+       "url": "https://ci.example.test/1"
+      },
+      {
+       "name": "lint",
+       "status": "pending",
+       "description": null,
+       "url": "https://ci.example.test/2"
+      }
+     ],
+     "observedAt": 1798004237057
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests/4?fields=%2Bclosed_on",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":4,\"title\":\"Change 4\",\"description\":\"What change 4 does.\",\"state\":\"OPEN\",\"draft\":false,\"author\":{\"nickname\":\"author-one\",\"display_name\":\"author-one Person\",\"account_id\":\"id-author-one\",\"uuid\":\"{uuid-author-one}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-one.png\"}}},\"source\":{\"branch\":{\"name\":\"feature/4\"},\"commit\":{\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"repository\":{\"full_name\":\"acme/web\"}},\"destination\":{\"branch\":{\"name\":\"main\"},\"commit\":{\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"repository\":{\"full_name\":\"acme/web\"}},\"created_on\":\"2026-01-01T00:00:00.000000+00:00\",\"updated_on\":\"2026-01-02T00:00:04.000000+00:00\",\"closed_on\":null,\"reviewers\":[{\"nickname\":\"octo\",\"display_name\":\"octo Person\",\"account_id\":\"id-octo\",\"uuid\":\"{uuid-octo}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/octo.png\"}}},{\"nickname\":\"author-two\",\"display_name\":\"author-two Person\",\"account_id\":\"id-author-two\",\"uuid\":\"{uuid-author-two}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-two.png\"}}}],\"participants\":[{\"user\":{\"nickname\":\"author-two\",\"display_name\":\"author-two Person\",\"account_id\":\"id-author-two\",\"uuid\":\"{uuid-author-two}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-two.png\"}}},\"role\":\"REVIEWER\",\"approved\":true,\"state\":\"approved\",\"participated_on\":\"2026-01-01T13:00:00.000000+00:00\"},{\"user\":{\"nickname\":\"octo\",\"display_name\":\"octo Person\",\"account_id\":\"id-octo\",\"uuid\":\"{uuid-octo}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/octo.png\"}}},\"role\":\"REVIEWER\",\"approved\":false,\"state\":null,\"participated_on\":\"2026-01-01T14:00:00.000000+00:00\"}],\"links\":{\"html\":{\"href\":\"https://bitbucket.org/acme/web/pull-requests/4\"}}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests/4/statuses?pagelen=50",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"values\":[{\"key\":\"build\",\"name\":\"Build\",\"state\":\"SUCCESSFUL\",\"url\":\"https://ci.example.test/1\",\"description\":\"Built\",\"commit\":{\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}},{\"key\":\"lint\",\"name\":null,\"state\":\"INPROGRESS\",\"url\":\"https://ci.example.test/2\",\"commit\":{\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}},{\"key\":\"old\",\"name\":\"Deploy\",\"state\":\"STOPPED\",\"url\":null,\"commit\":null}]}"
+     }
+    }
+   ]
+  },
+  {
+   "name": "its lines by kind",
+   "method": "changeBreakdown",
+   "input": {
+    "provider": "bitbucket",
+    "host": "bitbucket.org",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": []
+  },
+  {
    "name": "the open ones",
    "method": "list",
    "input": {
@@ -52,7 +124,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:04.000Z",
-       "observedAt": 1798003662192,
+       "observedAt": 1798004237120,
        "viewerReviewRequested": true,
        "labels": []
       },
@@ -80,7 +152,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:03.000Z",
-       "observedAt": 1798003662192,
+       "observedAt": 1798004237120,
        "viewerReviewRequested": false,
        "labels": []
       }
@@ -170,7 +242,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:05.000Z",
-       "observedAt": 1798003662213,
+       "observedAt": 1798004237139,
        "viewerReviewRequested": false,
        "labels": []
       }
@@ -242,7 +314,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:07.000Z",
-       "observedAt": 1798003662217,
+       "observedAt": 1798004237143,
        "viewerReviewRequested": false,
        "labels": []
       },
@@ -270,7 +342,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:06.000Z",
-       "observedAt": 1798003662217,
+       "observedAt": 1798004237143,
        "viewerReviewRequested": false,
        "labels": []
       }
@@ -342,7 +414,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:07.000Z",
-       "observedAt": 1798003662220,
+       "observedAt": 1798004237146,
        "viewerReviewRequested": false,
        "labels": []
       },
@@ -370,7 +442,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:06.000Z",
-       "observedAt": 1798003662220,
+       "observedAt": 1798004237146,
        "viewerReviewRequested": false,
        "labels": []
       },
@@ -398,7 +470,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:05.000Z",
-       "observedAt": 1798003662220,
+       "observedAt": 1798004237146,
        "viewerReviewRequested": false,
        "labels": []
       },
@@ -426,7 +498,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:04.000Z",
-       "observedAt": 1798003662220,
+       "observedAt": 1798004237146,
        "viewerReviewRequested": true,
        "labels": []
       },
@@ -454,7 +526,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:03.000Z",
-       "observedAt": 1798003662220,
+       "observedAt": 1798004237146,
        "viewerReviewRequested": false,
        "labels": []
       }
@@ -531,7 +603,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:04.000Z",
-       "observedAt": 1798003662224,
+       "observedAt": 1798004237151,
        "viewerReviewRequested": true,
        "labels": []
       }
@@ -604,7 +676,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:04.000Z",
-       "observedAt": 1798003662227,
+       "observedAt": 1798004237157,
        "viewerReviewRequested": true,
        "labels": []
       },
@@ -632,7 +704,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:03.000Z",
-       "observedAt": 1798003662227,
+       "observedAt": 1798004237157,
        "viewerReviewRequested": false,
        "labels": []
       }
@@ -714,7 +786,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:04.000Z",
-       "observedAt": 1798003662232,
+       "observedAt": 1798004237164,
        "viewerReviewRequested": true,
        "labels": []
       },
@@ -742,7 +814,7 @@
        "deletions": 0,
        "createdAt": "2026-01-01T00:00:00.000Z",
        "updatedAt": "2026-01-02T00:00:03.000Z",
-       "observedAt": 1798003662232,
+       "observedAt": 1798004237164,
        "viewerReviewRequested": false,
        "labels": []
       }
@@ -848,7 +920,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00.000Z",
      "updatedAt": "2026-01-02T00:00:04.000Z",
-     "observedAt": 1798003662241,
+     "observedAt": 1798004237170,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [
@@ -1029,7 +1101,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00.000Z",
      "updatedAt": "2026-01-02T00:00:03.000Z",
-     "observedAt": 1798003662261,
+     "observedAt": 1798004237183,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [],
@@ -1199,7 +1271,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00.000Z",
      "updatedAt": "2026-01-02T00:00:05.000Z",
-     "observedAt": 1798003662266,
+     "observedAt": 1798004237210,
      "mergedAt": "2026-01-03T00:00:00.000Z",
      "closedAt": null,
      "reviewers": [],
@@ -1369,7 +1441,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00.000Z",
      "updatedAt": "2026-01-02T00:00:06.000Z",
-     "observedAt": 1798003662272,
+     "observedAt": 1798004237220,
      "mergedAt": null,
      "closedAt": "2026-01-03T00:00:00.000Z",
      "reviewers": [],
@@ -1746,7 +1818,7 @@
      "closedAt": null,
      "mergedAt": null,
      "updatedAt": "2026-01-02T00:00:03.000Z",
-     "observedAt": 1798003662291,
+     "observedAt": 1798004237248,
      "isDraft": true,
      "author": {
       "login": "author-one",
@@ -1806,7 +1878,7 @@
      "closedAt": null,
      "mergedAt": null,
      "updatedAt": "2026-01-02T00:00:04.000Z",
-     "observedAt": 1798003662295,
+     "observedAt": 1798004237254,
      "isDraft": false,
      "author": {
       "login": "author-one",
@@ -1866,7 +1938,7 @@
      "closedAt": null,
      "mergedAt": "2026-01-03T00:00:00.000Z",
      "updatedAt": "2026-01-02T00:00:05.000Z",
-     "observedAt": 1798003662297,
+     "observedAt": 1798004237258,
      "isDraft": false,
      "author": {
       "login": "author-one",
@@ -1926,7 +1998,7 @@
      "closedAt": "2026-01-03T00:00:00.000Z",
      "mergedAt": null,
      "updatedAt": "2026-01-02T00:00:06.000Z",
-     "observedAt": 1798003662300,
+     "observedAt": 1798004237263,
      "isDraft": false,
      "author": {
       "login": "author-one",
@@ -2237,7 +2309,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00.000Z",
      "updatedAt": "2026-01-02T00:00:04.000Z",
-     "observedAt": 1798003662328,
+     "observedAt": 1798004237307,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [
@@ -2334,6 +2406,57 @@
    ]
   },
   {
+   "name": "statuses refused, its checks",
+   "method": "checks",
+   "input": {
+    "provider": "bitbucket",
+    "host": "bitbucket.org",
+    "projectId": "app",
+    "repository": "acme/web",
+    "number": 4
+   },
+   "answer": {
+    "error": {
+     "_tag": "PullRequestOperationError",
+     "operation": "checks",
+     "detail": "Your Bitbucket token can't access this repository or action.",
+     "cause": {
+      "_tag": "PullRequestProviderError",
+      "provider": "bitbucket",
+      "operation": "getChangeRequestChecks",
+      "reason": "forbidden",
+      "detail": "Your Bitbucket token can't access this repository or action.",
+      "cause": {
+       "_tag": "BitbucketAuthenticationError",
+       "operation": "request",
+       "status": 403,
+       "credentialed": true
+      }
+     }
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests/4?fields=%2Bclosed_on",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 200,
+      "body": "{\"id\":4,\"title\":\"Change 4\",\"description\":\"What change 4 does.\",\"state\":\"OPEN\",\"draft\":false,\"author\":{\"nickname\":\"author-one\",\"display_name\":\"author-one Person\",\"account_id\":\"id-author-one\",\"uuid\":\"{uuid-author-one}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-one.png\"}}},\"source\":{\"branch\":{\"name\":\"feature/4\"},\"commit\":{\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"repository\":{\"full_name\":\"acme/web\"}},\"destination\":{\"branch\":{\"name\":\"main\"},\"commit\":{\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"repository\":{\"full_name\":\"acme/web\"}},\"created_on\":\"2026-01-01T00:00:00.000000+00:00\",\"updated_on\":\"2026-01-02T00:00:04.000000+00:00\",\"closed_on\":null,\"reviewers\":[{\"nickname\":\"octo\",\"display_name\":\"octo Person\",\"account_id\":\"id-octo\",\"uuid\":\"{uuid-octo}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/octo.png\"}}},{\"nickname\":\"author-two\",\"display_name\":\"author-two Person\",\"account_id\":\"id-author-two\",\"uuid\":\"{uuid-author-two}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-two.png\"}}}],\"participants\":[{\"user\":{\"nickname\":\"author-two\",\"display_name\":\"author-two Person\",\"account_id\":\"id-author-two\",\"uuid\":\"{uuid-author-two}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/author-two.png\"}}},\"role\":\"REVIEWER\",\"approved\":true,\"state\":\"approved\",\"participated_on\":\"2026-01-01T13:00:00.000000+00:00\"},{\"user\":{\"nickname\":\"octo\",\"display_name\":\"octo Person\",\"account_id\":\"id-octo\",\"uuid\":\"{uuid-octo}\",\"links\":{\"avatar\":{\"href\":\"https://example.test/octo.png\"}}},\"role\":\"REVIEWER\",\"approved\":false,\"state\":null,\"participated_on\":\"2026-01-01T14:00:00.000000+00:00\"}],\"links\":{\"html\":{\"href\":\"https://bitbucket.org/acme/web/pull-requests/4\"}}}"
+     }
+    },
+    {
+     "method": "GET",
+     "url": "https://api.bitbucket.org/2.0/repositories/acme/web/pullrequests/4/statuses?pagelen=50",
+     "authorization": "Bearer test-token",
+     "reply": {
+      "status": 403,
+      "body": "{\"type\":\"error\"}"
+     }
+    }
+   ]
+  },
+  {
    "name": "statuses refused, the summary",
    "method": "summary",
    "input": {
@@ -2357,7 +2480,7 @@
      "closedAt": null,
      "mergedAt": null,
      "updatedAt": "2026-01-02T00:00:04.000Z",
-     "observedAt": 1798003662341,
+     "observedAt": 1798004237332,
      "isDraft": false,
      "author": {
       "login": "author-one",
@@ -2485,7 +2608,7 @@
      "baseBranch": "main",
      "createdAt": "2026-01-01T00:00:00.000Z",
      "updatedAt": "2026-01-02T00:00:04.000Z",
-     "observedAt": 1798003662352,
+     "observedAt": 1798004237344,
      "mergedAt": null,
      "closedAt": null,
      "reviewers": [

@@ -2,8 +2,8 @@
 
 Pull requests on GitHub: the login, the reads and writes, and which thread they belong to. On
 GitLab there are a checkout's merge requests and pages that only read; on Forgejo and Gitea a
-checkout's pull requests and pages that read and change labels; on Bitbucket the same reads, and
-nothing is written.
+checkout's pull requests and pages that read and change labels; on Bitbucket a checkout's pull
+requests and pages that read and write.
 
 ## What exists
 
@@ -66,17 +66,20 @@ nothing is written.
   draft by its `WIP:` title) and finds the open one, a branch's status names it, and one is
   opened as a thread (`gt pr checkout`, or its `refs/pull/<n>/head`). An address of another
   repository is refused; upstream reads that number in the checkout's own.
-- The pull request pages of a Bitbucket project (`bitbucket.rs`, `bitbucket_page.rs`), to read
-  only: the list (searched and filtered by Bitbucket, carried on from page to page), a pull
+- The pull request pages of a Bitbucket project (`bitbucket.rs`, `bitbucket_page.rs`): the list (searched and filtered by Bitbucket, carried on from page to page), a pull
   request with its statuses, line counts and conflicts, its conversation and commits, its
-  changes and one commit's. The token is Settings' or `T3CODE_BITBUCKET_*`; it goes to the API's
+  changes and one commit's, its checks alone. Upstream counts no lines by kind of file there
+  (`changeBreakdown` is null). The token is Settings' or `T3CODE_BITBUCKET_*`; it goes to the API's
   origin and no other, and a redirect or next page that names another is refused.
   `bitbucket.org` is read without a checkout of the repository. As upstream,
   `T3CODE_BITBUCKET_API_BASE_URL` points all of it elsewhere.
-- On a Bitbucket remote (`branch/bitbucket.rs`): a branch's status names its pull request, and
+- Writing to them (`bitbucket_write.rs`, below).
+- On a Bitbucket remote (`branch/bitbucket.rs`): the git menu opens a pull request against the
+  repository's development branch, or its main one (a draft is opened as a plain one, as
+  upstream), and links it to the thread; a branch's status names its pull request, and
   one is opened as a thread by number or address (git fetches the branch, a fork's from a remote
   added for it into `t3code/pr-<n>/<branch>`, upstream's name). Both are held against
-  `record.sh bitbucket`, the pages too.
+  `record.sh bitbucket`, the pages and the writes too.
 - A server `fj` is signed in to is asked over HTTP with `fj`'s stored token (`forgejo_fj.rs`,
   held for that server, never sent outside `/api/v1/`); every other server over `gt`. An HTTP(S)
   remote means the server of its exact host and port, and is sent plain only when it is plain; the
@@ -226,6 +229,32 @@ again it goes on, or stops at the layer that would lose a commit now; that one i
 rebase. The clone is readable to its user alone. One that a killed server left is removed when the
 next rebase begins, an hour after it was last used. Not seen against GitHub itself.
 
+## Writing to Bitbucket (`bitbucket_write.rs`)
+
+As `BitbucketPullRequestApi.ts` has it: merge (merge commit, squash, fast-forward) and decline;
+comment, approve, ask for changes, comments on lines, replies, resolving; reviewers; a title, a
+description and one's own comments. `capabilities`, `viewerPermissions` and the list's `actions`
+say what upstream says, less the files ticked as viewed.
+
+What changes something there, each one request: `POST pullrequests`, `.../comments`,
+`comments/{id}/resolve`, `approve`, `request-changes`, `merge`, `decline`; `PUT pullrequests/{n}`
+(title, description, reviewers) and `comments/{id}`; `DELETE comments/{id}/resolve`.
+
+- A write (`Bitbucket::send`) goes to the API's own origin with the token, follows no redirect
+  and is not tried again. Unlike upstream, which follows one of the same origin up to three
+  times. The HTTP pool sends a request again only when none of it was written.
+- The git menu looks for an open pull request first and holds the checkout while it opens one.
+- A review is several requests (line comments, the summary, then the verdict) and stops at the
+  first that fails; asked again, the comments already there are posted again, as upstream.
+- The reviewers are read and then replaced whole, so of two changes at once one is lost, as
+  upstream. Upstream also gives up after 30 s, so a write that took longer may have happened.
+- A `204` is success. Upstream answers "Bitbucket returned HTTP 204." to a thread it has just
+  reopened.
+
+Proof: `it::bitbucket` compares the requests and answers with upstream's and counts what
+arrives after a redirect or an error. The walk's `a pull request on Bitbucket` comments,
+approves and merges. All of it against a server of our own, never Bitbucket itself.
+
 ## Missing, against `PullRequestService.ts`
 
 - A push from the git menu sends no `turn-pushed` refresh (a turn's end does send one).
@@ -244,11 +273,9 @@ next rebase begins, an hour after it was last used. Not seen against GitHub itse
 - `fj`: a server mounted under a path is not found. Upstream resolves an SSH remote's web
   address from the account (`webUrl`); here such a project's host has no port, so a pull request
   link that has one is not taken for the project's. `gt`'s `ssh_host` setting is not read.
-- Bitbucket is only read: the git menu opens no pull request, and there is no comment, review,
-  merge, decline or reviewer. Files are not ticked as viewed, there is no hover preview, line
-  counts by kind of file or review guide, and a rate limit is not remembered. A watch on one of
-  its pull requests is not tested. Never run against Bitbucket itself: a local server and a
-  script for `ssh` play its part.
+- On Bitbucket: files are not ticked as viewed, logs of checks are neither read nor re-run,
+  there is no hover preview or review guide, and a rate limit is not remembered. Before a merge or a decline that names a head, only the pull request is read,
+  where upstream reads its whole detail. A watch on one of its pull requests is not tested.
 - Azure DevOps has only the lookup.
 - `publishHost` names no host, so GitLab's publish goes to `glab`'s default one and a client
   that names another is refused.

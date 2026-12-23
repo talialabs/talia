@@ -53,6 +53,18 @@ fn wire_checks(observed: Observed, at: i64) -> Value {
 impl Listing {
     /// Upstream's `pullRequests.checks`, or its error.
     pub async fn checks(&self, input: &Value) -> Result<Value, Value> {
+        if let Some((api, repository)) = self.on_bitbucket(input).await {
+            let number = input["number"].as_u64().unwrap_or_default();
+            let key = ref_key("checks", &repository, number);
+            if let Some(held) = self.held(&key, CHECKS_TTL_MS, CHECKS_TTL_MS) {
+                return Ok(held);
+            }
+            let at = self.clock.now_millis();
+            let mut checks = self.bitbucket_checks(api, &repository, number).await?;
+            checks["observedAt"] = json!(at);
+            self.hold_about(key, About::of(&repository, number), checks.clone());
+            return Ok(checks);
+        }
         let repository = self.addressed(input).await?;
         let number = input["number"].as_u64().unwrap_or_default();
         let key = ref_key("checks", &repository, number);

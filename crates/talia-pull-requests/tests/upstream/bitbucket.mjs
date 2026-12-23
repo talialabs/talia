@@ -290,6 +290,9 @@ const reference = { provider: "bitbucket", host: "bitbucket.org", projectId: "ap
 const at = (number) => ({ ...reference, number });
 const fresh = { bypassCache: true };
 const CASES = [
+  // Before the detail, which upstream would answer the checks from.
+  { name: "its checks", method: "checks", input: reference },
+  { name: "its lines by kind", method: "changeBreakdown", input: reference },
   { name: "the open ones", method: "list", input: { state: "open" } },
   { name: "the merged ones", method: "list", input: { state: "merged" } },
   { name: "the closed ones", method: "list", input: { state: "closed" } },
@@ -313,6 +316,7 @@ const FAILING = [
   { name: "a refused token, one", method: "detail", input: reference, change: status(401) },
   { name: "no access to the repository", method: "detail", input: reference, change: status(403, "/pullrequests/4") },
   { name: "statuses refused", method: "detail", input: reference, change: status(403, "/statuses") },
+  { name: "statuses refused, its checks", method: "checks", input: reference, change: status(403, "/statuses") },
   { name: "statuses refused, the summary", method: "summary", input: reference, options: fresh, change: status(403, "/statuses") },
   { name: "only reading", method: "detail", input: reference, change: (url) => (url.pathname.endsWith("/permissions/repositories") ? { body: { values: [{ permission: "read" }] } } : undefined) },
   { name: "comments and commits refused", method: "activity", input: reference, change: (url) => (/\/(comments|commits)$/.test(url.pathname) ? { status: 403, body: { type: "error" } } : undefined) },

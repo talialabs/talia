@@ -164,6 +164,9 @@ fn comparable(method: &str, mut answer: Value) -> Value {
     if let Some(error) = answer["error"].as_object_mut() {
         error.shift_remove("cause");
     }
+    if method == "checks" && answer["ok"].is_object() {
+        answer["ok"]["observedAt"] = json!(0);
+    }
     if method == "detail" && answer["ok"].is_object() {
         let ok = &mut answer["ok"];
         ok["observedAt"] = json!(0);
@@ -210,6 +213,8 @@ async fn the_pages_of_a_bitbucket_project_answer_as_upstream_does() -> anyhow::R
                 "list" => listing.list(input).await,
                 "detail" => listing.detail(input).await,
                 "activity" => listing.activity(input).await,
+                "checks" => listing.checks(input).await,
+                "changeBreakdown" => listing.change_breakdown(input).await,
                 "summary" => {
                     let read = listing.linked_summary(input).await.unwrap();
                     read.map_err(|error| error.wire())
