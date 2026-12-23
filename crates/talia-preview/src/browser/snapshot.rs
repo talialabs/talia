@@ -24,7 +24,7 @@ use crate::tools::broker::HostError;
 
 const PAGE_STATE: &str = include_str!("../../data/page_state.js");
 const MASKED_TEXT: &str = include_str!("../../data/masked_text.js");
-const SHRINK_IMAGE: &str = include_str!("../../data/shrink_image.js");
+pub(super) const SHRINK_IMAGE: &str = include_str!("../../data/shrink_image.js");
 
 /// A frame's tree as text, and the refs of the frames within it.
 const TREE: &str = "function() {

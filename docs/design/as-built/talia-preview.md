@@ -206,7 +206,9 @@ library was tried.
 
 While a page moves (four pictures in 300 ms) a viewer's screencast is half the size and at most
 quality 50, and 200 ms after the last picture it is full size again with a sharp still
-(`motion.rs`, its counting held against the timings of upstream's two tests). A service worker is
+(`motion.rs`, its counting held against the timings of upstream's two tests). A still is taken
+whole and shrunk in the page to what the viewer takes: with a clip scale Chromium laid the page
+out at the picture's size, for good when two were taken at once. A service worker is
 given a `setAppBadge` that does nothing before it starts, as the headless shell would end it for
 asking (upstream's `stubWorkerBadges`).
 To be that early the browser holds what is new until it is resumed, and it holds a window a script

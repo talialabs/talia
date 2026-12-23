@@ -6,6 +6,7 @@
 
 use std::time::Duration;
 
+use anyhow::Context as _;
 use axum::Router;
 use axum::http::header::{CONTENT_TYPE, HeaderName};
 use axum::response::Html;
@@ -325,6 +326,7 @@ async fn what_the_person_copies_or_cuts_in_a_frame_of_another_site_is_theirs() -
         let copied = |said: &Value| said["type"] == "clipboard";
 
         // Three clicks select the paragraph.
+        caught_up(&mut viewer).await?;
         for count in 1..=3 {
             for action in ["down", "up"] {
                 viewer
@@ -337,7 +339,8 @@ async fn what_the_person_copies_or_cuts_in_a_frame_of_another_site_is_theirs() -
             }
         }
         key(&mut viewer, "c", "KeyC", 2).await?;
-        let said = viewer.until_said(copied).await?;
+        let said = viewer.until_said(copied).await;
+        let said = said.with_context(|| format!("no copy from {address}"))?;
         assert_eq!(
             said["text"].as_str().map(str::trim),
             Some("words in the frame")
@@ -348,7 +351,8 @@ async fn what_the_person_copies_or_cuts_in_a_frame_of_another_site_is_theirs() -
         key(&mut viewer, "x", "KeyX", 2).await?;
         viewer
             .until_said(|said| copied(said) && said["text"] == "cut out of the frame")
-            .await?;
+            .await
+            .with_context(|| format!("no cut from {address}"))?;
         titled(&server, "field []").await?;
 
         // A watcher's clipboard is left alone: it has had every message up to
