@@ -805,6 +805,7 @@ fn the_window_s_text_goes_along_only_with_the_leave_to_read_it() {
         ..Stood::default()
     };
     privacy::set_headless_status(Permission::Accessibility, PermissionStatus::Denied);
+    privacy::take_open_settings_requests();
     let mut runtime = with(reading());
     choose(&mut runtime);
     answered(&mut runtime);
