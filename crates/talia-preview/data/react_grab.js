@@ -1,12 +1,15 @@
 // Made by react_context.mjs from react-grab 0.1.44 (MIT, react_context.LICENSE). Do not edit.
 (() => {
-// The top frame of a page of this machine or its own network, or of a file talia opened: a
-// stranger's page gets nothing of ours. Elsewhere the fibers are walked for the name.
+// The top frame of a page of this machine or its own network: a stranger's page gets nothing
+// of ours. Elsewhere the fibers are walked for the name.
 const host = location.hostname.replace(/^\[|\]$/g, "");
+// A name can begin like a private address (`10.example.com`), so an IPv4 one has to be whole.
 const local =
-  /^(localhost|.*\.localhost|127\..*|10\..*|192\.168\..*|169\.254\..*|172\.(1[6-9]|2\d|3[01])\..*|::1|f[cd][0-9a-f]{2}:.*|fe80:.*)$/i;
+  /^\d+\.\d+\.\d+\.\d+$/.test(host)
+    ? /^(127|10|192\.168|169\.254|172\.(1[6-9]|2\d|3[01]))\./.test(host)
+    : /^(localhost|.*\.localhost|::1|f[cd][0-9a-f]{2}:.*|fe80:.*)$/i.test(host);
 if (window !== window.top || window.__taliaReactGrab) return;
-if (!local.test(host) && !location.pathname.startsWith("/api/assets/")) return;
+if (!local) return;
 var reactGrab=(()=>{var M=Object.defineProperty;var At=Object.getOwnPropertyDescriptor;var Ot=Object.getOwnPropertyNames;var kt=Object.prototype.hasOwnProperty;var Ct=(e,t)=>{for(var r in t)M(e,r,{get:t[r],enumerable:!0})},Tt=(e,t,r,n)=>{if(t&&typeof t=="object"||typeof t=="function")for(let l of Ot(t))!kt.call(e,l)&&l!==r&&M(e,l,{get:()=>t[l],enumerable:!(n=At(t,l))||n.enumerable});return e};var Rt=e=>Tt(M({},"__esModule",{value:!0}),e);var Wn={};Ct(Wn,{getElementContext:()=>$t});/**
  * @license MIT
  *

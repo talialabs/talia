@@ -99,6 +99,8 @@ pub struct State {
     /// What was typed about the marked parts, by thread and tab: it outlives the picking.
     comments: HashMap<(String, String), TextEdit>,
     attempts: u64,
+    /// Whether the button held on the page went down while picking.
+    pressed: bool,
     /// The thread whose message is to go now that the chip is in it, and until when that holds.
     send: Option<(String, Millis)>,
 }
@@ -277,6 +279,31 @@ impl Main {
             .is_some_and(|(live, (number, _))| live.number() == number)
     }
 
+    /// Whether a pointer message goes out marked as sent while picking. The release of a button
+    /// that went down so is marked too, whatever has become of the picking.
+    pub(super) fn mark_sent(&mut self, act: Act) -> bool {
+        let picking = self.picking_element()
+            || self.asked_to_pick()
+            || (act != Act::Down && self.browser_mark.pressed);
+        match act {
+            Act::Down => self.browser_mark.pressed = picking,
+            Act::Up => self.browser_mark.pressed = false,
+            Act::Move => {}
+        }
+        picking
+    }
+
+    /// The page's socket broke or is over: the picking on it is gone with it.
+    pub(super) fn marking_lost(&mut self) {
+        if self.picking_element() {
+            self.browser_mark.on = None;
+        }
+        if self.asked_to_pick() {
+            self.browser_mark.asked = None;
+        }
+        self.browser_mark.pressed = false;
+    }
+
     /// The button: picking starts, or ends.
     pub fn toggle_element_pick(&mut self, now: Millis) {
         if self.picking_element() || self.asked_to_pick() {
@@ -337,6 +364,10 @@ impl Main {
     /// The server has begun picking; false for one that picks a single element only.
     pub(super) fn element_picking(&mut self, many: bool) {
         if !self.asked_to_pick() {
+            // The server began one that is no longer wanted here: it would take no presses.
+            if !self.picking_element() {
+                self.tell_browser(&Input::Pick(false));
+            }
             return;
         }
         if !many {

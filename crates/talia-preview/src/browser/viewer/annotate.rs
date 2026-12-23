@@ -15,6 +15,8 @@ const REACT_CONTEXT: &str = include_str!("../../../data/react_context.js");
 const CALM: Duration = Duration::from_millis(150);
 /// How long the page has to answer about picking.
 const PICK_LIMIT: Duration = Duration::from_secs(2);
+/// The longest answer about React components that is read: its fields are cut to far less.
+const REACT_MOST: usize = 256 * 1024;
 /// How long the page has to say what React components the picked elements are of.
 const REACT_ANSWER: Duration = Duration::from_secs(2);
 
@@ -22,7 +24,6 @@ impl Viewer {
     /// `{"type": "pick"}`: begins or ends, or with an `op` does one thing to what is selected.
     pub(super) async fn pick_message(&self, tab: &Tab, message: &Value) {
         let Some(op) = message["op"].as_str() else {
-            self.pick(tab, message["on"] == true).await;
             return;
         };
         let Some(context) = self.lock().picking else {
@@ -86,6 +87,10 @@ impl Viewer {
         let Some(context) = self.lock().picking.take() else {
             return;
         };
+        self.send_stop(tab, context);
+    }
+
+    fn send_stop(&self, tab: &Tab, context: i64) {
         drop(tab.browser.connection.send(
             &self.session,
             "Runtime.evaluate",
@@ -93,17 +98,33 @@ impl Viewer {
         ));
     }
 
-    /// Starts or ends it. A page where it cannot start says so.
-    pub(super) async fn pick(&self, tab: &Tab, on: bool) {
+    /// Ends picking for good: also one that is waiting to begin.
+    pub(super) fn end_pick(&self, tab: &Tab) {
+        self.lock().offs += 1;
         self.stop_pick(tab);
-        if !on {
-            return;
-        }
+    }
+
+    /// Starts it. A page where it cannot start says so. `offs` is how often picking had been
+    /// ended when it was asked for.
+    pub(super) async fn pick(&self, tab: &Tab, offs: u64) {
+        self.stop_pick(tab);
         let started = tokio::select! {
             started = self.start_pick(tab) => started,
             () = tab.clock.sleep(PICK_LIMIT) => None,
         };
-        self.lock().picking = started;
+        let ended = {
+            let mut state = self.lock();
+            if state.offs == offs {
+                state.picking = started;
+            }
+            state.offs != offs
+        };
+        if ended {
+            if let Some(context) = started {
+                self.send_stop(tab, context);
+            }
+            return;
+        }
         // Only the viewer that asked hears of it, so one that never asks (the web app) never does.
         self.push(Output::Message(match started {
             Some(_) => json!({ "type": "picking", "many": true }),
@@ -234,10 +255,10 @@ impl Viewer {
             "awaitPromise": true,
             "returnByValue": true,
         });
-        let answer = self
-            .call(tab, "Runtime.callFunctionOn", params)
-            .await
-            .ok()?;
+        let connection = &tab.browser.connection;
+        let call =
+            connection.send_capped(&self.session, "Runtime.callFunctionOn", params, REACT_MOST);
+        let answer = call.await.ok()?;
         answer["exceptionDetails"]
             .is_null()
             .then(|| answer["result"]["value"].clone())

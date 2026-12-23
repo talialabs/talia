@@ -459,6 +459,61 @@ async fn the_page_and_its_frames_hear_nothing_of_a_press_that_picks() -> anyhow:
     server.stop().await
 }
 
+/// A press as a viewer sends it while it is picking.
+async fn marked_click(viewer: &mut crate::support::Viewer, x: u32, y: u32) -> anyhow::Result<()> {
+    for action in ["down", "up"] {
+        viewer
+            .send(json!({
+                "type": "mouse", "action": action, "x": x, "y": y,
+                "button": "left", "buttons": u32::from(action == "down"),
+                "clickCount": 1, "modifiers": 0, "picking": true,
+            }))
+            .await?;
+    }
+    Ok(())
+}
+
+/// The page saw the press at 150 and no other.
+async fn heard_only_at_150(server: &Server) -> anyhow::Result<()> {
+    server
+        .until(|tab| title(tab).starts_with("heard 150"))
+        .await?;
+    let title = title(&server.tab().await?).to_owned();
+    assert!(!title.contains("100"), "{title}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_press_sent_while_picking_is_dropped_once_picking_is_over() -> anyhow::Result<()> {
+    let Some((server, mut viewer)) = held("deaf").await? else {
+        return Ok(());
+    };
+    // A viewer that never began, as one that came back after a lost connection.
+    marked_click(&mut viewer, 100, 50).await?;
+    // One whose "off" passed a press still waiting.
+    pick_on(&mut viewer).await?;
+    viewer.send(json!({ "type": "pick", "on": false })).await?;
+    marked_click(&mut viewer, 100, 50).await?;
+    click(&mut viewer, 150, 50).await?;
+    heard_only_at_150(&server).await?;
+    server.stop().await
+}
+
+#[tokio::test]
+async fn an_off_that_passes_its_on_leaves_picking_off() -> anyhow::Result<()> {
+    let Some((server, mut viewer)) = held("deaf").await? else {
+        return Ok(());
+    };
+    viewer.said.clear();
+    viewer.send(json!({ "type": "pick", "on": true })).await?;
+    viewer.send(json!({ "type": "pick", "on": false })).await?;
+    // Queued behind the start: it reaches the page, which would be picked from were it on.
+    click(&mut viewer, 150, 50).await?;
+    heard_only_at_150(&server).await?;
+    assert!(!viewer.said.iter().any(|said| said["type"] == "picking"));
+    server.stop().await
+}
+
 #[tokio::test]
 async fn a_page_showing_a_dialog_can_be_let_go_and_picking_goes_with_it() -> anyhow::Result<()> {
     let Some((server, mut viewer)) = held("later").await? else {

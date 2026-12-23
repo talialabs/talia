@@ -18,11 +18,13 @@ const named = () => {
   return null;
 };
 return {
-  // Of the same frame as the file and line: the first with a file may be a parent's.
+  // Of the same frame as the file and line, or none: the first with a file may be a parent's.
   componentName: text(
-    (frame?.fileName && /^[A-Z]/.test(frame.functionName ?? "") ? frame.functionName : null) ??
-      context.componentName ??
-      named(),
+    frame?.fileName
+      ? /^[A-Z]/.test(frame.functionName ?? "")
+        ? frame.functionName
+        : null
+      : (context.componentName ?? named()),
     4096,
   ),
   source: frame

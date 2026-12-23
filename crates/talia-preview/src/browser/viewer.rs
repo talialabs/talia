@@ -67,6 +67,8 @@ struct State {
     last: Vec<u8>,
     /// The context of the world in which an element is being picked, while one is.
     picking: Option<i64>,
+    /// How often picking was ended from outside. A start that waited while this grew is not kept.
+    offs: u64,
     /// The guarded `<select>` under a held left press.
     select_press: Option<String>,
     /// The `<select>` whose options were offered last; only that offer answers.
@@ -547,7 +549,7 @@ impl Viewer {
 
     /// Releases every held key and button, and takes back the menu offered.
     async fn let_go(&self, tab: &Tab) {
-        self.stop_pick(tab);
+        self.end_pick(tab);
         let (keys, buttons) = {
             let mut state = self.lock();
             (
@@ -668,7 +670,7 @@ impl Viewer {
 
     /// Takes the viewer off the tab: what it held is let go.
     pub(crate) async fn detach(&self, tab: &Tab) {
-        self.stop_pick(tab);
+        self.end_pick(tab);
         if tab.control.viewer().as_deref() == Some(&self.id) {
             let held = tab.control.release(&self.id).await;
             if held {
@@ -708,7 +710,7 @@ impl Viewer {
         match message["type"].as_str().unwrap_or_default() {
             "takeControl" => {
                 // Nothing picked for an earlier hold of the tab goes on.
-                self.stop_pick(tab);
+                self.end_pick(tab);
                 let taking = tab.control.take(&self.id);
                 tokio::pin!(taking);
                 // The change of hands is shown at once, before what runs ends.
@@ -727,7 +729,13 @@ impl Viewer {
                 tab.broadcast_control();
             }
             // Ending one's own picking puts the page back, whoever holds the tab by then.
-            "pick" if message["on"] == false => self.pick(tab, false).await,
+            "pick" if message["on"] == false => self.end_pick(tab),
+            "pick" if message["on"] == true && message["op"].is_null() => {
+                // Counted here, in the order of the messages: an "off" read after this one skips
+                // the queue, and ends it even before it has begun.
+                let offs = self.lock().offs;
+                tab.control.human(&self.id, self.pick(tab, offs)).await?;
+            }
             "dialog" => {
                 if tab.control.viewer().as_deref() == Some(&self.id)
                     && let Some(accept) = message["accept"].as_bool()
@@ -776,6 +784,9 @@ impl Viewer {
                 let picking = self.lock().picking;
                 match picking {
                     Some(context) => self.pick_mouse(tab, context, message).await,
+                    // Sent while the viewer was picking, and picking is over here: it is not
+                    // the page's.
+                    None if message["picking"] == true => {}
                     None => self.mouse(tab, message).await?,
                 }
             }

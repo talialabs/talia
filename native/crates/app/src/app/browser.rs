@@ -772,6 +772,7 @@ impl Main {
                 live.select = None;
                 live.held = 0;
                 self.browser_extras_lost();
+                self.marking_lost();
             }
             Seen::Size(width, height) => live.size = Some((*width, *height)),
             Seen::Over { code, reason } => {
@@ -779,6 +780,7 @@ impl Main {
                 live.control = None;
                 live.over = Some((*code, reason.clone()));
                 self.browser_extras_lost();
+                self.marking_lost();
             }
             Seen::Said(value) => {
                 self.browser_extras_said(value);
@@ -897,6 +899,7 @@ impl Main {
         if self.mark_pointer(act, at, button) {
             return;
         }
+        let picking = self.mark_sent(act);
         let Some(live) = &mut self.page.live else {
             return;
         };
@@ -921,6 +924,7 @@ impl Main {
             held,
             clicks,
             modifiers,
+            picking,
         }));
     }
 
@@ -935,6 +939,7 @@ impl Main {
 
     /// The page lost the keyboard: what is still held down is let go.
     pub fn leave_browser_page(&mut self) {
+        let picking = self.mark_sent(Act::Up);
         let Some(live) = &mut self.page.live else {
             return;
         };
@@ -960,6 +965,7 @@ impl Main {
                     held: 0,
                     clicks: 1,
                     modifiers: 0,
+                    picking,
                 }));
             }
         }

@@ -296,6 +296,67 @@ fn picking_ends_once_the_page_is_no_longer_yours_to_control() {
     assert!(!words(&runtime).contains("preview-annotation"));
 }
 
+fn seen(runtime: &mut Runtime<App>, seen: Seen) {
+    let main = runtime.state.main().expect("the main screen");
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scripted server");
+    };
+    let watched = actions.iter().rev().find_map(|action| match action {
+        Action::Watch { number, .. } => Some(*number),
+        _ => None,
+    });
+    let number = watched.expect("a watched tab");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.heard(Event::Seen { number, seen });
+    });
+    settle(runtime);
+}
+
+/// What each press and release sent so far says of picking.
+fn presses(runtime: &Runtime<App>) -> Vec<bool> {
+    let main = runtime.state.main().expect("the main screen");
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scripted server");
+    };
+    let press = |action: &Action| {
+        let Action::Tell { message, .. } = action else {
+            return None;
+        };
+        let message: Value = serde_json::from_str(message).ok()?;
+        (message["type"] == "mouse" && message["action"] != "move")
+            .then(|| message["picking"] == true)
+    };
+    actions.iter().filter_map(press).collect()
+}
+
+#[test]
+fn presses_are_marked_while_picking_and_a_lost_socket_ends_it() {
+    let mut runtime = scene("browser");
+    settle(&mut runtime);
+    start(&mut runtime);
+    drag(&mut runtime, (0.3, 0.3), (0.3, 0.3));
+    assert_eq!(presses(&runtime), [true, true]);
+    seen(&mut runtime, Seen::Lost);
+    assert!(!picking(&runtime));
+    seen(&mut runtime, Seen::Open);
+    say(
+        &mut runtime,
+        json!({"type": "control", "controller": "you", "canOperate": true}),
+    );
+    drag(&mut runtime, (0.3, 0.3), (0.3, 0.3));
+    assert_eq!(presses(&runtime), [true, true, false, false]);
+}
+
+#[test]
+fn a_picking_that_nobody_here_asked_for_is_ended() {
+    let mut runtime = scene("browser");
+    settle(&mut runtime);
+    say(&mut runtime, json!({"type": "picking", "many": true}));
+    assert!(!picking(&runtime));
+    assert_eq!(asked(&runtime), [json!({"type": "pick", "on": false})]);
+}
+
 #[test]
 fn a_server_that_picks_one_element_only_is_said_to_be_too_old() {
     let mut runtime = scene("browser");
