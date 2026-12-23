@@ -1,11 +1,14 @@
 //! Reading aloud, as it is shown: the button under an answer, the bar above the message field while
 //! an answer of the thread is read, and its part of Settings → Voice.
 
-use rune::{El, Icon, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Dialog};
-use talia_native_client::read_aloud::{Provider, SPEEDS, Settings};
+use std::ops::Range;
 
-use crate::app::read_aloud::Status;
+use rune::{El, Icon, Tx, col, el, icon, row, text};
+use rune_kit::markdown::{Case, Highlight, Markdown};
+use rune_kit::{Button, ButtonVariant, Dialog};
+use talia_native_client::read_aloud::{Mark, Provider, SPEEDS, Settings};
+
+use crate::app::read_aloud::{BARS, Status};
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY_MEDIUM, TITLE};
@@ -41,6 +44,64 @@ pub fn button(look: &Look, id: &str, words: &str, state: Option<Status>) -> El {
                 main.press_read_aloud(&id, &words);
             }
         })
+}
+
+/// A part of the answer that is being read, with what is being said marked as the web app's
+/// highlights mark it: the sentence lightly, the word more. `seen` counts the sentence's places
+/// from the answer's first part on.
+pub fn marked(
+    look: &Look,
+    markdown: Markdown,
+    source: &str,
+    mark: &Mark,
+    seen: &mut usize,
+) -> Markdown {
+    let find = |words: &str| rune_kit::markdown::find(source, words, Case::Insensitive);
+    let mut found = find(&mark.stretch);
+    let before = *seen;
+    *seen += found.len();
+    if mark.nth < before || mark.nth >= *seen {
+        return markdown;
+    }
+    let stretch = found.swap_remove(mark.nth - before);
+    let within = |word: &Vec<Range<usize>>| {
+        word.iter().all(|one| {
+            let holds = |all: &Range<usize>| all.start <= one.start && one.end <= all.end;
+            stretch.iter().any(holds)
+        })
+    };
+    let word = find(&mark.word)
+        .into_iter()
+        .filter(within)
+        .nth(mark.word_nth)
+        .unwrap_or_default();
+    // The sentence's tint stops where the word's starts: two do not lie on each other.
+    let mut around = Vec::new();
+    for range in &stretch {
+        let mut from = range.start;
+        for one in word
+            .iter()
+            .filter(|one| range.start <= one.start && one.end <= range.end)
+        {
+            if one.start > from {
+                around.push(from..one.start);
+            }
+            from = one.end;
+        }
+        if from < range.end {
+            around.push(from..range.end);
+        }
+    }
+    let (light, strong) = if look.kit.dark {
+        (0.22, 0.55)
+    } else {
+        (0.09, 0.32)
+    };
+    let mut highlights = vec![(around, Highlight::new().bg(look.link.alpha(light)))];
+    if !word.is_empty() {
+        highlights.push((word, Highlight::new().bg(look.link.alpha(strong))));
+    }
+    markdown.highlights(highlights)
 }
 
 fn small_button(look: &Look, key: &str, label: &str, sign: &'static Icon) -> El {
@@ -84,6 +145,26 @@ fn speeds(look: &Look, current: f32) -> El {
                 )
                 .on_press(move |app: &mut App, _: &mut Tx| app.set_reading_speed(speed));
             if on { choice.fill(look.hover) } else { choice }
+        }))
+}
+
+/// How loud what is heard is and has just been, as the web app's `VoiceWaveform`: a bar a level,
+/// the newest at the right, none lower than a fifth.
+fn waveform(look: &Look, levels: &[f32], paused: bool) -> El {
+    let quiet = BARS.saturating_sub(levels.len());
+    let levels = std::iter::repeat_n(&0.0, quiet).chain(levels);
+    row()
+        .key("read-wave")
+        .size(48.0, 16.0)
+        .gap(2.0)
+        .items_center()
+        .justify_end()
+        .children(levels.enumerate().map(|(bar, level)| {
+            let level = if paused { 0.0 } else { *level };
+            el().key(format!("wave-{bar}"))
+                .size(2.0, 16.0 * level.clamp(0.2, 1.0))
+                .radius(1.0)
+                .fill(look.text.alpha(0.3 + level * 0.55))
         }))
 }
 
@@ -142,6 +223,7 @@ pub fn bar(look: &Look, main: &Main) -> Option<El> {
                 .grow(1.0)
                 .truncate(),
         )
+        .child(waveform(look, &main.reading_levels(), paused))
         .child(speeds(look, main.read_aloud_settings().speed))
         .child(stop);
     Some(bar)
@@ -312,6 +394,28 @@ pub fn settings(look: &Look, main: &Main, layers: &mut Vec<El>) -> El {
             vec![code],
         ),
     ];
+    let (label, sign) = if main.previewing() {
+        ("Stop preview", &icons::STOP)
+    } else {
+        ("Play preview", &icons::PLAY)
+    };
+    let preview = Button::new(label)
+        .variant(ButtonVariant::Outline)
+        .leading(icon(sign, 12.0).color(look.text))
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.press_preview();
+            }
+        });
+    let mut rows = rows;
+    rows.push(setting(
+        look,
+        "Preview",
+        main.preview_error()
+            .unwrap_or("Play a short sample using the selected speech provider."),
+        None,
+        vec![preview.build(&look.kit).key("reader-preview")],
+    ));
     parts.push(card(look, rows).key("reader-rows"));
     col().key("read-aloud").gap(10.0).children(parts)
 }

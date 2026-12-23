@@ -44,12 +44,17 @@ pub fn view_name_error<F>(
 }
 
 impl Store {
-    /// The views kept in `file`; none when it cannot be read.
+    /// The views kept in `file`; none when it cannot be read. Each is read by itself, so that
+    /// one of a later version takes no other along.
     #[must_use]
     pub fn saved_views<F: ViewFilter>(&self, file: &str) -> Vec<SavedView<F>> {
         let kept = std::fs::read_to_string(self.folder().join(file));
-        let read = kept.ok().and_then(|kept| serde_json::from_str(&kept).ok());
-        read.unwrap_or_default()
+        let read: Option<Vec<serde_json::Value>> =
+            kept.ok().and_then(|kept| serde_json::from_str(&kept).ok());
+        let views = read.into_iter().flatten();
+        views
+            .filter_map(|view| serde_json::from_value(view).ok())
+            .collect()
     }
 
     /// Changes the views as the file has them now, and gives back all of them.
@@ -77,6 +82,19 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_view_that_cannot_be_read_takes_no_other_along() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path());
+        // The second is of a later version, with an order this one does not know.
+        let kept = r#"[{"id":"1","name":"Mine","preferences":{"q":"lamp"}},
+            {"id":"2","name":"Later","preferences":{"sort":"loudest"}}]"#;
+        std::fs::write(folder.path().join("views.json"), kept).expect("written");
+        let views = store.saved_views::<crate::pull_list::Filter>("views.json");
+        let names: Vec<&str> = views.iter().map(|view| view.name.as_str()).collect();
+        assert_eq!(names, ["Mine"]);
+    }
 
     #[test]
     fn a_views_name_is_there_once_and_short() {

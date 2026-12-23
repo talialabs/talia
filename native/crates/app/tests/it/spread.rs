@@ -610,4 +610,19 @@ fn a_new_thread_is_not_moved_while_something_is_being_said_for_it() {
     loads(&mut runtime, 0.9, 0.1);
     assert_eq!(shown(&runtime), "Desk");
     assert_eq!(mic.open.get(), 1);
+
+    // Send, pressed while speaking, waits for the choice and then goes through.
+    send(&mut runtime);
+    let main = runtime.state.main_mut().expect("the main screen");
+    let words = talia_native_client::dictation::Heard::Transcript("sound it".to_owned());
+    talia_native::dictation_scenes::told(main, words);
+    settle(&mut runtime);
+    poll(&mut runtime);
+    loads(&mut runtime, 0.9, 0.1);
+    assert_eq!(shown(&runtime), "Tower");
+    assert!(
+        !said(&runtime).iter().any(|one| one.contains("machine")),
+        "{:?}",
+        said(&runtime)
+    );
 }

@@ -516,6 +516,7 @@ impl Main {
             return;
         };
         if self.pull_page().is_some_and(|page| !page.merging) {
+            self.stale_pull_artifacts();
             self.read_pull(shown, true, Then::Show);
         }
         self.load_pull_guide();
@@ -645,11 +646,20 @@ impl Main {
                     page.talk = Some(pull_talk::read(&answer));
                     main.pull_talk.read_back(&key);
                     main.hear_pull_activity(&key, &answer);
+                    main.settle_pull_link(&key);
                     main.hear_pull_verdicts(&key, &answer);
                 }
                 Err(refusal) => page.said_error = Some(refusal_words(&refusal)),
             }
         });
+    }
+
+    /// The conversation was added to: the page draws it from the new activity.
+    pub(crate) fn retalk_pull(&mut self, key: &str, activity: &Value) {
+        if let Some(page) = self.commits.pulls.pages.get_mut(key) {
+            page.talk = Some(pull_talk::read(activity));
+        }
+        self.hear_pull_activity(key, activity);
     }
 
     fn ask_pull(&mut self, shown: Shown, number: u64, then: Then) {

@@ -4,7 +4,10 @@
 use rune::{Key, KeyEvent, Mods, Tx};
 
 use crate::app::{App, Main, shortcuts};
-use crate::{ask, composer, dictation_view, git_actions, surfaces, tabs_view, workflows_view};
+use crate::{
+    ask, composer, dictation_view, git_actions, pull_guide_view, surfaces, tabs_view,
+    workflows_view,
+};
 
 /// What this machine's keyboard calls the key of the shortcuts, as words and a sign on a key.
 pub(crate) const MOD: &str = if cfg!(target_os = "macos") {
@@ -59,10 +62,12 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         || git_actions::key(app, event)
         || dictation_view::key(app, event, tx)
         || tabs_view::key(app, event, tx)
+        || pull_guide_view::key(app, event, tx)
         || crate::app::window_frame::key(app, event)
         || crate::tidy_view::key(app, event)
         || event.key == Key::Escape && event.mods == Mods::default() && close(app, event, tx)
         || shortcuts::press(app, event, tx, false)
+        || dictation_view::escape_away(app, event)
 }
 
 /// Escape closes what is open before it stops the turn: the message field's list, its put-away

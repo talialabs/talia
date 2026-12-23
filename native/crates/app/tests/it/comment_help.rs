@@ -4,11 +4,13 @@ use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::comment_help::Field;
+use talia_native::app::pull_code::Tab;
 use talia_native::app::pull_edit::Part;
-use talia_native::{comment_help_scenes, issues_scenes, scenes};
+use talia_native::{comment_help_scenes, dictation_scenes, issues_scenes, scenes};
+use talia_native_client::dictation::{Ask, Failure, Heard};
 
 use crate::pulls::{asked, press, says};
-use crate::window::main_of;
+use crate::window::{main_of, toasted};
 use crate::{scene, scene_timed, settle};
 
 const OPTIONS: &str = "pullRequests.filterOptions";
@@ -29,15 +31,19 @@ fn pass(runtime: &mut Runtime<App>, time: i64) {
     settle(runtime);
 }
 
-/// Turns the panel until the field is in the window, presses it and types.
-fn typed(runtime: &mut Runtime<App>, key: &str, words: &str) {
+/// Turns the panel until this control is in the window, and presses it.
+fn reach(runtime: &mut Runtime<App>, key: &str) {
     let found = runtime.find(key).unwrap_or_else(|| panic!("no {key}"));
     if !(100.0..750.0).contains(&found.1) {
         runtime.wheel(1100.0, 450.0, 450.0 - found.1);
         settle(runtime);
     }
-    runtime.click(key);
-    settle(runtime);
+    press(runtime, key);
+}
+
+/// Presses the field and types.
+fn typed(runtime: &mut Runtime<App>, key: &str, words: &str) {
+    reach(runtime, key);
     for letter in words.chars() {
         runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
     }
@@ -165,4 +171,393 @@ fn a_host_that_completes_nothing_opens_no_list() {
     typed(&mut runtime, "pull-draft", "@mi #1");
     assert!(asked(&runtime, OPTIONS).is_empty());
     assert!(!says(&runtime, "Searching users..."));
+}
+
+/// The page of a device that can be dictated to, with a made-up microphone.
+fn speaking(name: &str) -> Runtime<App> {
+    let mut runtime = scene(name);
+    let main = runtime.state.main_mut().expect("the main screen");
+    dictation_scenes::able(main, dictation_scenes::microphone());
+    settle(&mut runtime);
+    runtime
+}
+
+fn told(runtime: &mut Runtime<App>, heard: Heard) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    dictation_scenes::told(main, heard);
+    settle(runtime);
+}
+
+fn cancelled(runtime: &Runtime<App>) -> bool {
+    let asks = dictation_scenes::asked(main_of(runtime));
+    asks.iter().any(|ask| matches!(ask, Ask::Cancel { .. }))
+}
+
+#[test]
+fn a_comment_is_dictated_and_sent_only_by_the_button() {
+    let mut runtime = speaking("pull-help");
+    reach(&mut runtime, "dictate:pull-draft");
+    told(&mut runtime, Heard::Transcript("Seen.".to_owned()));
+    assert_eq!(draft(&runtime), "Seen.");
+    assert!(asked(&runtime, "pullRequests.comment").is_empty());
+
+    // Pressed while it records, the button sends once the words are there, once.
+    reach(&mut runtime, "dictate:pull-draft");
+    reach(&mut runtime, "pull-send");
+    assert!(asked(&runtime, "pullRequests.comment").is_empty());
+    told(&mut runtime, Heard::Transcript("Twice.".to_owned()));
+    let sent = asked(&runtime, "pullRequests.comment");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["body"], "Seen. Twice.");
+}
+
+#[test]
+fn a_recording_is_dropped_with_its_field_and_by_escape() {
+    let mut runtime = speaking("pull-help-lines");
+    press(&mut runtime, "dictate:pull-line-comment");
+    key(&mut runtime, Key::Escape);
+    assert!(cancelled(&runtime));
+    // The comment is still there.
+    assert!(main_of(&runtime).pull_writing().is_some());
+    press(&mut runtime, "dictate:pull-line-comment");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.choose_pull_tab(Tab::Summary);
+    settle(&mut runtime);
+    runtime.update(|app, tx| {
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    settle(&mut runtime);
+    assert!(!main_of(&runtime).field_is_held(Field::Line));
+    told(&mut runtime, Heard::Transcript("Too late.".to_owned()));
+    let main = main_of(&runtime);
+    assert_eq!(
+        main.pull_writing().map(|one| one.text.text.to_string()),
+        Some(String::new())
+    );
+    assert_eq!(draft(&runtime), "");
+}
+
+const COMMENT: &str = "pullRequests.comment";
+
+/// The page of [`speaking`], with a clock that [`pass`] turns.
+fn speaking_in_time(name: &str) -> Runtime<App> {
+    let mut runtime = timed(name);
+    let main = runtime.state.main_mut().expect("the main screen");
+    dictation_scenes::able(main, dictation_scenes::microphone());
+    settle(&mut runtime);
+    runtime
+}
+
+/// Records into the comment and presses Send while it records.
+fn send_while_recording(runtime: &mut Runtime<App>, words: &str) {
+    typed(runtime, "pull-draft", words);
+    reach(runtime, "dictate:pull-draft");
+    reach(runtime, "pull-send");
+    assert!(asked(runtime, COMMENT).is_empty());
+}
+
+fn said(runtime: &Runtime<App>) -> String {
+    toasted(runtime).map(|(title, _)| title).unwrap_or_default()
+}
+
+#[test]
+fn a_waiting_send_is_not_made_of_no_words() {
+    let mut runtime = speaking("pull-help");
+    send_while_recording(&mut runtime, "Seen.");
+    told(&mut runtime, Heard::Transcript(String::new()));
+    assert!(asked(&runtime, COMMENT).is_empty());
+    assert_eq!(said(&runtime), "Not sent: no speech was heard.");
+    assert_eq!(draft(&runtime), "Seen.");
+
+    let mut runtime = speaking("pull-help");
+    send_while_recording(&mut runtime, "Seen.");
+    told(
+        &mut runtime,
+        Heard::Failed(Failure {
+            message: "The provider refused.".to_owned(),
+            again: true,
+        }),
+    );
+    assert!(
+        said(&runtime).starts_with("Not sent: "),
+        "{}",
+        said(&runtime)
+    );
+    // Words that a retry brings are for the person to send.
+    reach(&mut runtime, "dictate:pull-draft");
+    told(&mut runtime, Heard::Transcript("Again.".to_owned()));
+    assert_eq!(draft(&runtime), "Seen. Again.");
+    assert!(asked(&runtime, COMMENT).is_empty());
+}
+
+#[test]
+fn a_waiting_send_can_be_cancelled_and_does_not_wait_for_ever() {
+    let mut runtime = speaking_in_time("pull-help");
+    send_while_recording(&mut runtime, "Seen.");
+    reach(&mut runtime, "dictate-cancel:pull-draft");
+    assert!(cancelled(&runtime));
+    told(&mut runtime, Heard::Transcript("Too late.".to_owned()));
+    assert!(asked(&runtime, COMMENT).is_empty());
+    assert_eq!(draft(&runtime), "Seen.");
+
+    reach(&mut runtime, "dictate:pull-draft");
+    reach(&mut runtime, "pull-send");
+    pass(&mut runtime, 61_000);
+    told(&mut runtime, Heard::Transcript("Slowly.".to_owned()));
+    assert_eq!(draft(&runtime), "Seen. Slowly.");
+    assert!(asked(&runtime, COMMENT).is_empty());
+    assert!(
+        said(&runtime).starts_with("Not sent yet"),
+        "{}",
+        said(&runtime)
+    );
+}
+
+#[test]
+fn return_with_the_command_key_sends_once_the_words_are_there() {
+    let mut runtime = speaking("pull-help");
+    typed(&mut runtime, "pull-draft", "Seen.");
+    reach(&mut runtime, "dictate:pull-draft");
+    for _ in 0..2 {
+        runtime.key(KeyEvent {
+            key: Key::Enter,
+            mods: Mods {
+                cmd: true,
+                ctrl: true,
+                ..Mods::default()
+            },
+        });
+        settle(&mut runtime);
+    }
+    assert!(asked(&runtime, COMMENT).is_empty());
+    told(&mut runtime, Heard::Transcript("Twice.".to_owned()));
+    let sent = asked(&runtime, COMMENT);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["body"], "Seen. Twice.");
+}
+
+#[test]
+fn close_with_comment_goes_after_the_words() {
+    let mut runtime = speaking_in_time("pull-help");
+    reach(&mut runtime, "dictate:pull-draft");
+    reach(&mut runtime, "pull-comment-close");
+    assert!(says(&runtime, "Confirm close?"));
+    pass(&mut runtime, 800);
+    reach(&mut runtime, "pull-comment-close");
+    assert!(asked(&runtime, COMMENT).is_empty());
+    told(&mut runtime, Heard::Transcript("Done with it.".to_owned()));
+    let sent = asked(&runtime, COMMENT);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["body"], "Done with it.");
+}
+
+#[test]
+fn a_recording_ends_with_a_reply_that_is_folded_away() {
+    // The thread is shut, or the folded end it stands in.
+    for end in [false, true] {
+        let mut runtime = speaking("pull-help");
+        let main = runtime.state.main_mut().expect("the main screen");
+        let page = main.pull_key().expect("a page");
+        main.set_pull_talk_fold(&page, true);
+        main.toggle_pull_unfolded("t2");
+        main.toggle_pull_reply("t2");
+        settle(&mut runtime);
+        reach(&mut runtime, "dictate:pull-reply");
+        let main = runtime.state.main_mut().expect("the main screen");
+        assert!(main.field_is_held(Field::Reply), "{end}");
+        if end {
+            main.set_pull_talk_fold(&page, false);
+        } else {
+            main.toggle_pull_unfolded("t2");
+        }
+        runtime.update(|app, tx| {
+            talia_native::app::poll(app, 0.0, tx);
+        });
+        settle(&mut runtime);
+        assert!(cancelled(&runtime), "{end}");
+    }
+}
+
+#[test]
+fn a_waiting_approval_and_a_waiting_reply_go_once_with_the_words() {
+    let mut runtime = speaking("pull-help");
+    reach(&mut runtime, "pull-mode:approve");
+    reach(&mut runtime, "dictate:pull-draft");
+    reach(&mut runtime, "pull-send");
+    assert!(asked(&runtime, "pullRequests.submitReview").is_empty());
+    told(&mut runtime, Heard::Transcript("Good to go.".to_owned()));
+    let sent = asked(&runtime, "pullRequests.submitReview");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["verdict"], "approve");
+    assert_eq!(sent[0]["body"], "Good to go.");
+
+    let mut runtime = speaking("pull-help");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.toggle_pull_reply("t1");
+    settle(&mut runtime);
+    reach(&mut runtime, "dictate:pull-reply");
+    reach(&mut runtime, "pull-reply-send");
+    assert!(asked(&runtime, "pullRequests.replyToThread").is_empty());
+    told(&mut runtime, Heard::Transcript("Done.".to_owned()));
+    let sent = asked(&runtime, "pullRequests.replyToThread");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["body"], "Done.");
+}
+
+/// The pointer's press and its release on a control, with a frame between them as in a window.
+/// What was there is returned, for a failure to say.
+fn clicked(runtime: &mut Runtime<App>, key: &str) -> String {
+    let rect = |runtime: &Runtime<App>| {
+        let mut all = runtime.elements().into_iter();
+        all.find(|one| one.key.as_deref() == Some(key))
+            .map(|one| one.rect)
+    };
+    let before = rect(runtime);
+    // The middle of it.
+    let (x, y) = runtime.find(key).unwrap_or_else(|| panic!("no {key}"));
+    runtime.pointer_move(x, y);
+    runtime.frame(crate::FRAME);
+    let moved = rect(runtime);
+    runtime.pointer_down(x, y);
+    runtime.frame(crate::FRAME);
+    settle(runtime);
+    let down = rect(runtime);
+    runtime.pointer_up(x, y);
+    settle(runtime);
+    format!("at {x},{y}: {before:?}, moved {moved:?}, down {down:?}")
+}
+
+/// What the host answers for a list after `sigil`, and the row that is clicked.
+fn offered(sigil: &str) -> (Value, &'static str) {
+    let mut options = comment_help_scenes::options();
+    if sigil == "!" {
+        options["references"] = json!([{"reference": "!5", "kind": "change-request",
+            "number": 5, "title": "Trim the wick", "state": "open"}]);
+    }
+    let token = match sigil {
+        "@" => "@oskar",
+        "!" => "!5",
+        _ => "#12",
+    };
+    (options, token)
+}
+
+/// What is drawn of the pull request's page, each with its place.
+fn of_the_page(runtime: &Runtime<App>) -> Vec<(String, [f32; 4])> {
+    let all = runtime.elements().into_iter();
+    all.filter_map(|one| {
+        let key = one.key?;
+        key.starts_with("pull-").then_some((key, one.rect))
+    })
+    .collect()
+}
+
+/// A place across the window that is on the page.
+fn page_across(runtime: &Runtime<App>) -> f32 {
+    let across = |(_, [x, _, width, _]): &(String, [f32; 4])| x + width / 2.0;
+    of_the_page(runtime).iter().map(across).fold(0.0, f32::max)
+}
+
+/// The list after `sigil` in a field, and a click on one row of it.
+fn a_click_puts_it_in(scene_name: &str, field: Field, key: &str, sigil: &str) {
+    let mut runtime = scene(scene_name);
+    if field == Field::Reply {
+        let main = runtime.state.main_mut().expect("the main screen");
+        let pane = comment_help_scenes::page_pane(main).expect("the page's pane");
+        main.in_pane(pane, |main| main.toggle_pull_reply("t1"));
+        settle(&mut runtime);
+    }
+    let words = format!("See {sigil}");
+    // Down the page until the field is there. In two panes the page is the rightmost thing.
+    let across = page_across(&runtime);
+    for _ in 0..40 {
+        if runtime.find(key).is_some() {
+            break;
+        }
+        runtime.wheel(across, 450.0, -300.0);
+        settle(&mut runtime);
+    }
+    assert!(
+        runtime.find(key).is_some(),
+        "{scene_name} {key} {sigil}: no field at {across}: {:?}",
+        of_the_page(&runtime)
+    );
+    typed(&mut runtime, key, &words);
+    let (options, token) = offered(sigil);
+    answered(&mut runtime, options);
+    let context = format!("{scene_name} {key} {sigil}");
+    let row = format!("comment-suggestion:{token}");
+    assert!(runtime.find(&row).is_some(), "{context}: no list");
+    let sent = crate::window::actions(&runtime).len();
+    let there = clicked(&mut runtime, &row);
+    let context = format!("{context} ({there})");
+    let text = |runtime: &Runtime<App>| {
+        let edit = main_of(runtime).help_edit(field).expect("the field");
+        (edit.text.to_string(), edit.range())
+    };
+    let put = format!("See {token} ");
+    assert_eq!(
+        text(&runtime),
+        (put.clone(), (put.len(), put.len())),
+        "{context}"
+    );
+    assert!(runtime.find(&row).is_none(), "{context}: the list stays");
+    assert_eq!(
+        crate::window::actions(&runtime).len(),
+        sent,
+        "{context}: sent"
+    );
+    // The keyboard is still the field's, with the caret behind the word.
+    runtime.key(KeyEvent::from(Key::Text("x".to_owned())));
+    settle(&mut runtime);
+    assert_eq!(text(&runtime).0, format!("{put}x"), "{context}: typing");
+}
+
+#[test]
+fn a_click_on_a_row_puts_the_word_into_the_comment_and_the_reply() {
+    for (scene_name, sigil) in ["pull-help", "pull-help-right"]
+        .into_iter()
+        .flat_map(|scene_name| ["@", "#", "!"].map(|sigil| (scene_name, sigil)))
+    {
+        a_click_puts_it_in(scene_name, Field::Draft, "pull-draft", sigil);
+        a_click_puts_it_in(scene_name, Field::Reply, "pull-reply", sigil);
+    }
+}
+
+#[test]
+fn a_click_on_a_row_puts_the_word_into_a_comment_on_a_line() {
+    for scene_name in ["pull-help-lines", "pull-help-right-lines"] {
+        for sigil in ["@", "#", "!"] {
+            a_click_puts_it_in(scene_name, Field::Line, "pull-line-comment", sigil);
+        }
+    }
+}
+
+#[test]
+fn the_list_is_drawn_only_while_its_field_is() {
+    // Low enough that the reply is out of sight at the top of the page.
+    let mut runtime = crate::scene_in("pull-help", (1360.0, 760.0), || scenes::NOW);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.toggle_pull_reply("t1");
+    settle(&mut runtime);
+    typed(&mut runtime, "pull-reply", "See @");
+    answered(&mut runtime, comment_help_scenes::options());
+    assert!(open(&runtime, "oskar"));
+
+    // Scrolled out of sight and back.
+    let from = runtime.find("pull-reply").expect("the reply").1;
+    runtime.wheel(1100.0, 150.0, 3000.0);
+    settle(&mut runtime);
+    let away = runtime.find("pull-reply").map(|at| at.1);
+    assert!(!open(&runtime, "oskar"), "over other content, {away:?}");
+    let back = away.map_or(-3000.0, |away| from - away);
+    runtime.wheel(1100.0, 150.0, back);
+    settle(&mut runtime);
+    assert!(open(&runtime, "oskar"), "back in sight");
+
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.toggle_pull_reply("t1");
+    settle(&mut runtime);
+    assert!(runtime.find("pull-reply").is_none());
+    assert!(!open(&runtime, "oskar"), "the reply is closed");
 }

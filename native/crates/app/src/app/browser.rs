@@ -24,6 +24,8 @@ use talia_native_client::{News, Refusal};
 use super::Main;
 use super::right::Surface;
 
+mod history;
+
 /// The address field.
 pub const ADDRESS: &str = "browser-address";
 /// The page, when it has the keyboard.
@@ -32,6 +34,8 @@ pub const PAGE: &str = "browser-page";
 const MOST: (f32, f32) = (7680.0, 4320.0);
 /// While the pane is dragged, the page is not sized more often than this.
 const RESIZE_EVERY: Millis = 150;
+/// `NO_FRAME_TIMEOUT_MS`.
+const NO_PICTURE_AFTER_MS: Millis = 10_000;
 /// A JPEG of this size is the largest that is read.
 const DECODE: u32 = 8192;
 
@@ -73,6 +77,10 @@ pub struct Live {
     pub control: Option<Control>,
     /// Why there is no picture and will be none.
     pub over: Option<(u16, String)>,
+    /// Connected, without a picture, since when: the server answers a new viewer with one within
+    /// seconds, so a silence means its Chromium is not painting.
+    waiting_since: Option<Millis>,
+    pub stalled: bool,
     /// Where the agent's pointer went last, and whether it pressed.
     pub pointer: Option<(f64, f64, bool)>,
     pub select: Option<SelectMenu>,
@@ -105,6 +113,8 @@ pub struct State {
     asked: HashSet<String>,
     /// The tabs that have had their place in the panel, with the last request to be shown.
     seen: HashMap<String, Option<String>>,
+    /// Tabs lost to a restart of the server whose pages are being opened again.
+    reopening: HashSet<String>,
     /// Closed here, and not yet by the server.
     closing: HashSet<String>,
     /// Tabs being opened here.
@@ -301,6 +311,10 @@ impl Main {
                     };
                     let tabs = self.browser.threads.entry(thread.to_owned()).or_default();
                     tabs.apply(event);
+                    if let Some(tab) = event["tabId"].as_str().and_then(|tab| tabs.get(tab)) {
+                        let tab = tab.clone();
+                        self.record_title(thread, &tab);
+                    }
                     if event["type"] == "closed"
                         && let Some(tab) = event["tabId"].as_str()
                     {
@@ -333,6 +347,13 @@ impl Main {
             if tab.hidden || self.browser.closing.contains(&tab.id) {
                 continue;
             }
+            // One that opens a lost page again takes that tab's place, with the answer.
+            if !self.browser.reopening.is_empty()
+                && !self.browser.seen.contains_key(&tab.id)
+                && self.browser.opening == 0
+            {
+                continue;
+            }
             let before = self.browser.seen.insert(tab.id.clone(), tab.reveal.clone());
             let had = (self.surfaces_of(thread).iter())
                 .any(|one| matches!(one, Surface::Browser(id) if *id == tab.id));
@@ -347,16 +368,27 @@ impl Main {
             }
         }
         let is_gone = |surface: &Surface| match surface {
-            Surface::Browser(tab) => listed && tabs.get(tab).is_none(),
+            Surface::Browser(tab) => {
+                listed && tabs.get(tab).is_none() && !self.browser.reopening.contains(tab)
+            }
             _ => false,
         };
         let gone = self.surfaces_of(thread).into_iter();
-        let gone: Vec<_> = gone.filter(is_gone).map(|surface| surface.id()).collect();
+        let gone: Vec<_> = gone.filter(is_gone).collect();
         for tab in add {
             self.add_surface(thread, &Surface::Browser(tab));
         }
-        for id in gone {
-            self.drop_surface(thread, &id);
+        for surface in gone {
+            let lost = match &surface {
+                Surface::Browser(tab) => { self.browser.threads.get_mut(thread) }
+                    .and_then(|tabs| tabs.take_lost(tab))
+                    .filter(|tab| !tab.url.is_empty()),
+                _ => None,
+            };
+            match lost {
+                Some(lost) => self.reopen_lost(thread, lost),
+                None => self.drop_surface(thread, &surface.id()),
+            }
         }
         if let Some((tab, forced, had)) = shown {
             self.reveal_browser(thread, tab, forced, had);
@@ -393,6 +425,50 @@ impl Main {
         };
         let said = |refusal: &Refusal| Notice::error(refused(refusal));
         self.new_browser_tab_with(thread, None, Some(profile), said);
+    }
+
+    /// A new tab at the page another one shows, in its profile.
+    pub(crate) fn duplicate_browser_tab(&mut self, thread: &str, tab: &str) {
+        let tabs = self.browser.threads.get(thread);
+        let Some(tab) = tabs.and_then(|tabs| tabs.get(tab)) else {
+            return;
+        };
+        let (url, profile) = at_its_page(tab);
+        self.reopen_browser_tab(thread.to_owned(), url, profile.as_deref());
+    }
+
+    /// A page lost to a restart of the server opens again, in its tab's place.
+    fn reopen_lost(&mut self, thread: &str, lost: Tab) {
+        self.browser.reopening.insert(lost.id.clone());
+        let (url, profile) = at_its_page(&lost);
+        let mut call = browser::open(thread, url.as_deref());
+        browser_settings::open_with(&mut call, self.device());
+        if let Some(profile) = profile {
+            call.payload["profileId"] = profile.into();
+        }
+        let thread = thread.to_owned();
+        self.call(call, move |main, answer| {
+            main.browser.reopening.remove(&lost.id);
+            let old = Surface::Browser(lost.id);
+            match answer {
+                Ok(snapshot) => {
+                    if let Some(tab) = snapshot["tabId"].as_str() {
+                        let tabs = main.browser.threads.entry(thread.clone()).or_default();
+                        tabs.opened(&snapshot);
+                        let reveal = snapshot["revealRequest"]["id"].as_str();
+                        let reveal = reveal.map(str::to_owned);
+                        main.browser.seen.insert(tab.to_owned(), reveal);
+                        let new = Surface::Browser(tab.to_owned());
+                        main.put_surface(&thread, &new, &old, false);
+                    }
+                }
+                Err(refusal) => {
+                    main.drop_surface(&thread, &old.id());
+                    main.notify(Notice::error(refused(&refusal)));
+                }
+            }
+            main.sync_browser();
+        });
     }
 
     /// A page that was closed opens again, as a new tab in the profile it had: never with other
@@ -534,6 +610,8 @@ impl Main {
             page: None,
             control: None,
             over: None,
+            waiting_since: None,
+            stalled: false,
             pointer: None,
             select: None,
             unavailable: None,
@@ -630,6 +708,7 @@ impl Main {
 
     /// Goes to an address in the tab that is shown.
     pub fn browse_to(&mut self, url: String) {
+        self.record_visit(&url);
         let Some(tab) = self.watched_tab().map(str::to_owned) else {
             self.new_browser_tab(Some(url));
             return;
@@ -755,7 +834,16 @@ impl Main {
 
     /// When a size that was held back is to go, or the agent's pointer is to fade.
     pub(super) fn browser_due(&self) -> Option<Millis> {
-        let due = [self.page.due, self.browser_extras_due(), self.pick_due()];
+        let drawn = (self.page.live.as_ref())
+            .filter(|live| !live.stalled)
+            .and_then(|live| live.waiting_since)
+            .map(|since| since + NO_PICTURE_AFTER_MS);
+        let due = [
+            self.page.due,
+            drawn,
+            self.browser_extras_due(),
+            self.pick_due(),
+        ];
         due.into_iter().flatten().min()
     }
 
@@ -764,6 +852,14 @@ impl Main {
         self.give_up_pick(now);
         if self.page.due.is_some_and(|due| due <= now) {
             self.size_page(now);
+        }
+        if let Some(live) = &mut self.page.live {
+            if !live.connected || live.size.is_some() {
+                live.waiting_since = None;
+                live.stalled = false;
+            } else if now - *live.waiting_since.get_or_insert(now) >= NO_PICTURE_AFTER_MS {
+                live.stalled = true;
+            }
         }
     }
 
@@ -1186,4 +1282,15 @@ fn refused(refusal: &Refusal) -> String {
     } else {
         format!("Unable to open browser. {}", refusal.text)
     }
+}
+
+/// What opens another tab at this one's page: the address and the profile.
+fn at_its_page(tab: &Tab) -> (Option<String>, Option<String>) {
+    let url = Some(tab.url.clone()).filter(|url| !url.is_empty());
+    let profile = match tab.shown.profile {
+        Some("Incognito") => Some("incognito".to_owned()),
+        Some(_) => None,
+        None => tab.shown.made_profile.clone(),
+    };
+    (url, profile)
 }

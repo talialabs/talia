@@ -259,6 +259,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .pr(COLUMN_PAD + 8.0)
         .pb(18.0)
         .pt(6.0)
+        .children(dictation_view::level(look, main).map(|line| line.max_w(look.column)))
         .child(drag_view::field(look, main, card))
 }
 
