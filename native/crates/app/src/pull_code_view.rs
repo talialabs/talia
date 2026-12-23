@@ -791,11 +791,11 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32, marks: bool) -> El {
             file.map_or_else(el, |(tab, file)| note(app.look(dark), tab, file))
         })
     })
-    .build(app, &look.kit);
+    .build(app, &look.kit)
+    // The keyboard stands on it as a whole.
+    .label("Changes");
     let diff = col()
         .key("pull-diff-files")
-        .role("region")
-        .label("Diff")
         .grow(1.0)
         .min_w(0.0)
         .min_h(0.0)

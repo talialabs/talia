@@ -249,7 +249,7 @@ fn list(look: &Look, main: &Main, files: &Files) -> El {
         } else {
             file.workflows.join(", ")
         };
-        row()
+        let row = row()
             .key(format!("definition-{}", file.name))
             .role("button")
             .focusable(true)
@@ -281,7 +281,11 @@ fn list(look: &Look, main: &Main, files: &Files) -> El {
                 if let Some(main) = app.main_mut() {
                     main.open_definition(&name);
                 }
-            })
+            });
+        col()
+            .key(format!("item:{}", file.name))
+            .role("listitem")
+            .child(row)
     });
     let held = if files.files.is_empty() {
         col().padding(24.0).items_center().child(

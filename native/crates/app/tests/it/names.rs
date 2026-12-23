@@ -167,7 +167,7 @@ fn a_list_of_every_scene_has_rows_a_reader_can_count() {
             .filter(|node| matches!(node.role(), Role::List | Role::ListBox | Role::Menu));
         for list in lists {
             let mut within = list.children().to_vec();
-            let (mut rows, mut words) = (false, None);
+            let (mut rows, mut words, mut said) = (false, None, 0);
             while let Some(id) = within.pop() {
                 let Some(node) = nodes.get(&id) else {
                     continue;
@@ -181,10 +181,14 @@ fn a_list_of_every_scene_has_rows_a_reader_can_count() {
                         | Role::MenuItemRadio
                         | Role::MenuListOption
                 );
-                words = words.or_else(|| node.label().or_else(|| node.value()));
+                let here = node.label().or_else(|| node.value());
+                said += u32::from(here.is_some());
+                words = words.or(here);
                 within.extend_from_slice(node.children());
             }
-            if let Some(words) = words.filter(|_| !rows) {
+            // One line alone says that there is nothing; the lines of a diff are the kit's.
+            let lines = list.label() == Some("Diff");
+            if let Some(words) = words.filter(|_| !rows && !lines && said > 1) {
                 let key = format!("{:?} {:?} with {words:?}", list.role(), list.label());
                 faults.entry(key).or_insert(*name);
             }

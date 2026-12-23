@@ -358,11 +358,11 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         let look = app.look(dark);
         pane_view::later(app, pane, |main| note(look, main.diff_files().get(index)))
     })
-    .build(app, &look.kit);
+    .build(app, &look.kit)
+    // The keyboard stands on it as a whole.
+    .label("Changes");
     let diff = col()
         .key("diff-files")
-        .role("region")
-        .label("Diff")
         .grow(1.0)
         .min_w(0.0)
         .min_h(0.0)
