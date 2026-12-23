@@ -4,6 +4,7 @@
 use rune::{Env, Key, KeyEvent, Mods, PhysicalInput, PhysicalKeyCode, Runtime};
 use serde_json::Value;
 use talia_native::app::App;
+use talia_native::app::right::Surface;
 use talia_native::{SIZE, host_with};
 use talia_native_client::shell::Section;
 use talia_native_client::tabs::{Content, Frame, PaneFrame, Tab, Target};
@@ -17,10 +18,11 @@ use crate::{scene, settle};
 
 type Point = [f32; 2];
 
-/// What a tab shows: the thread's id, or "new".
+/// What a tab shows: the thread's id, "file:" and its path, or "new".
 fn shows(tab: &Tab) -> String {
     match &tab.content {
         Content::Chat(Target::Thread(thread)) => thread.thread.clone(),
+        Content::Surface { surface, .. } => surface.clone(),
         _ => "new".to_owned(),
     }
 }
@@ -184,7 +186,7 @@ fn pill(runtime: &Runtime<App>) -> Option<String> {
 fn picked(runtime: &Runtime<App>) -> Vec<String> {
     let main = main_of(runtime);
     let tabs = main.tab_pane().expect("tabs").tabs.iter();
-    tabs.filter(|tab| main.is_picked(&tab.id))
+    tabs.filter(|tab| main.is_tab_picked(&tab.id))
         .map(shows)
         .collect()
 }
@@ -252,7 +254,8 @@ fn a_tab_dropped_on_a_side_of_a_pane_splits_it() {
     for (to, says, there) in [
         ([0.9, 0.5], "Side by side", "t1* t3 | t4*!"),
         ([0.1, 0.5], "Side by side", "t4*! | t1* t3"),
-        ([0.5, 0.9], "Below", "t1* t3 / t4*!"),
+        // Under the message field, which takes a thread itself.
+        ([0.5, 0.99], "Below", "t1* t3 / t4*!"),
         ([0.5, 0.15], "Above", "t4*! / t1* t3"),
     ] {
         let mut runtime = scene("tabs");
@@ -484,6 +487,12 @@ fn a_thread_let_go_over_a_message_field_is_added_to_the_message() {
         open.flatten().expect("a thread")
     });
     let from = on(&runtime, "t5/card");
+    // Over the list a row is not a file: nothing is said about folders.
+    hold(&mut runtime, from, [from[0], from[1] - 40.0]);
+    assert!(runtime.find("folder-drop").is_none());
+    escape(&mut runtime);
+    runtime.pointer_up(from[0], from[1] - 40.0);
+    settle(&mut runtime);
     for (pane, open) in [here, there].into_iter().zip(&open) {
         let to = field(&runtime, pane);
         hold(&mut runtime, from, to);
@@ -511,6 +520,102 @@ fn a_thread_let_go_over_a_message_field_is_added_to_the_message() {
     runtime.pointer_up(to[0], to[1]);
     settle(&mut runtime);
     assert_eq!(order(&runtime), before);
+}
+
+#[test]
+fn a_tab_let_go_over_another_message_field_is_added_to_that_message() {
+    let mut runtime = scene("beside-two");
+    let before = order(&runtime);
+    let field = |runtime: &Runtime<App>, thread: &str| {
+        let main = main_of(runtime);
+        let pane = main.pane_of(thread).expect("a pane");
+        let place = main.pane_ref(pane).expect("a pane").place();
+        on_in(runtime, &format!("pane:{place}/"), "/composer")
+    };
+    let from = on_tab(&runtime, "t3");
+    // Not into its own.
+    let own = field(&runtime, "t3");
+    hold(&mut runtime, from, own);
+    assert!(runtime.find("takes").is_none());
+    let to = field(&runtime, "t1");
+    runtime.pointer_move(to[0], to[1]);
+    settle(&mut runtime);
+    assert_eq!(pill(&runtime), None);
+    assert!(runtime.find("takes").is_some());
+    runtime.pointer_up(to[0], to[1]);
+    settle(&mut runtime);
+    assert!(runtime.find("takes").is_none());
+    // Only the keyboard went to the pane that was pressed.
+    let after = order(&runtime).replace('!', "");
+    assert_eq!(after, before.replace('!', ""));
+    assert_eq!(written(&runtime, "t3"), "");
+    let words = written(&runtime, "t1");
+    let title = &main_of(&runtime)
+        .view
+        .shell
+        .thread("t3")
+        .expect("a row")
+        .title;
+    assert!(words.contains(title.as_str()), "{words} has no {title}");
+}
+
+#[test]
+fn the_tab_of_a_file_goes_to_the_side_of_a_conversation_and_back() {
+    let mut runtime = scene("tools");
+    let open = |app: &mut App, path: &str| {
+        let main = app.main_mut().expect("main");
+        main.open_surface(Surface::File(path.to_owned()));
+    };
+    for path in ["a.rs", "b.rs"] {
+        runtime.update(|app, _| open(app, path));
+        settle(&mut runtime);
+    }
+    let [a, b] = ["file:a.rs", "file:b.rs"];
+    let before = order(&runtime);
+    assert!(
+        before.contains(" | ") && before.ends_with("file:b.rs*!"),
+        "{before}"
+    );
+    let thread = main_of(&runtime).thread_id().expect("a thread").to_owned();
+    // Below the conversation, whose field does not take a file.
+    let from = on_tab(&runtime, a);
+    let to = within(tab(&runtime, &thread).0.frame, 0.5, 0.97);
+    hold(&mut runtime, from, to);
+    assert_eq!(pill(&runtime).as_deref(), Some("Below"));
+    assert!(runtime.find("takes").is_none());
+    assert_eq!(said(&runtime, "carried").as_deref(), Some("Dragging a.rs"));
+    runtime.pointer_up(to[0], to[1]);
+    settle(&mut runtime);
+    let split = order(&runtime);
+    assert!(split.contains(" / file:a.rs*! | "), "{split}");
+    let shows = |runtime: &Runtime<App>, path: &str| {
+        let held = main_of(runtime).held().expect("a file");
+        held.thread == thread && held.surface == Surface::File(path.to_owned())
+    };
+    assert!(shows(&runtime, "a.rs"));
+    // And back before the other file.
+    let from = on_tab(&runtime, a);
+    let to = within(tab(&runtime, b).2, 0.1, 0.5);
+    hold(&mut runtime, from, to);
+    assert_eq!(pill(&runtime).as_deref(), Some("Add as tab"));
+    runtime.pointer_up(to[0], to[1]);
+    settle(&mut runtime);
+    assert!(shows(&runtime, "a.rs"));
+    let after = order(&runtime);
+    assert!(after.ends_with(" | file:a.rs* file:b.rs!"), "{after}");
+    // Both at once, with the conversation left as it was.
+    for id in [a, b] {
+        let at = on_tab(&runtime, id);
+        click(&mut runtime, at, command());
+    }
+    let from = on_tab(&runtime, b);
+    let to = within(tab(&runtime, &thread).2, 0.1, 0.5);
+    drag(&mut runtime, from, to);
+    let after = order(&runtime);
+    assert!(
+        after.starts_with("file:a.rs file:b.rs") && !after.contains('|'),
+        "{after}"
+    );
 }
 
 #[test]

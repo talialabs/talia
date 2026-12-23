@@ -2,15 +2,16 @@
 //! project's folder, reached by no link that leaves it and never inside a git
 //! folder.
 
+use std::borrow::Cow;
 use std::fs::{File, OpenOptions};
-use std::io::{self, Read as _, Seek as _, Write as _};
+use std::io::{self, Read as _, Seek, Write};
 use std::os::unix::fs::OpenOptionsExt as _;
 
 use rustix::fs::{FlockOperation, OFlags, flock};
 use rustix::io::Errno;
 use sha2::{Digest as _, Sha256};
 
-use crate::errno::{NodeError, native_realpath};
+use crate::errno::{NodeError, defect, native_realpath};
 use crate::file_errors::{Failed, FileError};
 use crate::known::platform_error;
 use crate::node_path;
@@ -214,6 +215,82 @@ fn check_expected(file: &mut File, expected: &str) -> io::Result<bool> {
     Ok(digest(&bytes) == expected)
 }
 
+/// What a write over a file that is already there needs of it.
+trait Contents: Write + Seek {
+    fn length(&mut self) -> io::Result<u64>;
+    fn set_length(&mut self, length: u64) -> io::Result<()>;
+}
+
+impl Contents for File {
+    fn length(&mut self) -> io::Result<u64> {
+        Ok(self.metadata()?.len())
+    }
+
+    fn set_length(&mut self, length: u64) -> io::Result<()> {
+        self.set_len(length)
+    }
+}
+
+#[derive(Debug)]
+struct WriteFailed {
+    cause: io::Error,
+    /// The old contents could not be put back.
+    lost: Option<io::Error>,
+}
+
+impl From<io::Error> for WriteFailed {
+    fn from(cause: io::Error) -> Self {
+        Self { cause, lost: None }
+    }
+}
+
+/// The first `length` bytes of the file at `path`. `None` for one that may be
+/// written and not read.
+fn kept(path: &str, length: u64) -> io::Result<Option<Vec<u8>>> {
+    let flags = OFlags::NOFOLLOW | OFlags::NONBLOCK;
+    let mut options = OpenOptions::new();
+    options.read(true).custom_flags(flags.bits().cast_signed());
+    let file = match options.open(path) {
+        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => return Ok(None),
+        file => file?,
+    };
+    let mut bytes = Vec::new();
+    file.take(length).read_to_end(&mut bytes)?;
+    Ok(Some(bytes))
+}
+
+/// Gives `file`, which is at its start, `new` for its contents. It stays the same
+/// file. When that fails (a full disk) it has its old contents again, which
+/// upstream, emptying it first, does not.
+fn replace(file: &mut impl Contents, path: &str, new: &[u8]) -> Result<(), WriteFailed> {
+    let length = file.length()?;
+    // What lies behind the new contents stays untouched until they are written.
+    let old = kept(path, length.min(new.len() as u64))?;
+    write_over(file, old.as_deref(), length, new)
+}
+
+fn write_over(
+    file: &mut impl Contents,
+    old: Option<&[u8]>,
+    length: u64,
+    new: &[u8],
+) -> Result<(), WriteFailed> {
+    let written = file
+        .write_all(new)
+        .and_then(|()| file.set_length(new.len() as u64));
+    let Err(cause) = written else { return Ok(()) };
+    let mut put_back = |old: &[u8]| {
+        let start = file.rewind().and_then(|()| file.write_all(old));
+        // Cuts off what was added, also when the start could not be written.
+        start.and(file.set_length(length))
+    };
+    let lost = match old {
+        Some(old) => put_back(old).err(),
+        None => Some(io::ErrorKind::PermissionDenied.into()),
+    };
+    Err(WriteFailed { cause, lost })
+}
+
 /// Writes the file. Blocks.
 pub(crate) fn write(request: &Request, process_cwd: &str) -> Result<Written, FileError> {
     let Target { relative, real } = target(request, process_cwd)?;
@@ -244,44 +321,177 @@ pub(crate) fn write(request: &Request, process_cwd: &str) -> Result<Written, Fil
     // FIFO nobody reads would hold the thread for ever.
     let flags = OFlags::NOFOLLOW | OFlags::NONBLOCK;
     let mut options = OpenOptions::new();
+    // It is not emptied: what is there is written over, so that it can be put
+    // back.
     options.write(true).custom_flags(flags.bits().cast_signed());
     match request.expected {
-        None => options.create(true).truncate(true),
-        // It is emptied once it has been looked at.
+        None => options.create(true),
         Some(_) => options.read(true),
     };
     let as_expected = |file: &mut File| match &request.expected {
         None => Ok(true),
         // At once before the write, through the same handle.
-        Some(expected) => match check_expected(file, expected)? {
-            true => file.set_len(0).map(|()| true),
-            false => Ok(false),
-        },
+        Some(expected) => check_expected(file, expected),
     };
-    let written = options.open(&real).and_then(|mut file| {
-        if !as_expected(&mut file)? {
-            return Ok(false);
-        }
-        if keeps_bom {
-            file.write_all(BOM.as_bytes())?;
-        }
-        file.write_all(request.contents.as_bytes())?;
-        Ok(true)
-    });
+    let contents = match keeps_bom {
+        true => Cow::Owned([BOM, &request.contents].concat()),
+        false => Cow::Borrowed(&request.contents),
+    };
+    let written = options
+        .open(&real)
+        .map_err(WriteFailed::from)
+        .and_then(|mut file| {
+            if !as_expected(&mut file)? {
+                return Ok(false);
+            }
+            // A FIFO or a device has no contents to put back.
+            if !file.metadata()?.is_file() {
+                file.write_all(contents.as_bytes())?;
+                return Ok(true);
+            }
+            replace(&mut file, &real, contents.as_bytes())?;
+            Ok(true)
+        });
     match written {
         Ok(true) => {}
         Ok(false) => return Err(FileError::Changed),
-        // Deleted since the look above.
-        Err(error) if request.expected.is_some() && error.kind() == io::ErrorKind::NotFound => {
-            return Err(FileError::Changed);
-        }
-        Err(error) => {
-            let error = NodeError::new(&error, "open", &real);
-            return Err(failed("write-file", &real, error.defect()));
+        Err(WriteFailed { cause, lost }) => {
+            // Deleted since the look above.
+            if request.expected.is_some() && cause.kind() == io::ErrorKind::NotFound {
+                return Err(FileError::Changed);
+            }
+            let mut message = NodeError::new(&cause, "open", &real).message();
+            if let Some(lost) = lost {
+                let lost = NodeError::new(&lost, "write", &real).message();
+                message = format!(
+                    "{message}. Putting the old contents back failed too ({lost}): \
+                     the file is damaged."
+                );
+            }
+            return Err(failed("write-file", &real, defect("Error", &message, None)));
         }
     }
     Ok(Written {
         relative,
         created: !existed,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::SeekFrom;
+
+    use super::*;
+
+    /// A file on a disk that fails: it grows to `room` bytes at most, as on a
+    /// full one, and after `good` bytes written one write fails. A `dead` one
+    /// takes nothing from then on.
+    struct Disk {
+        bytes: Vec<u8>,
+        at: usize,
+        room: usize,
+        good: Option<usize>,
+        dead: bool,
+    }
+
+    impl Write for Disk {
+        fn write(&mut self, new: &[u8]) -> io::Result<usize> {
+            let room = self.room.max(self.bytes.len()).saturating_sub(self.at);
+            let count = new.len().min(room).min(self.good.unwrap_or(usize::MAX));
+            if count == 0 && !new.is_empty() {
+                if !self.dead {
+                    self.good = None;
+                }
+                return Err(Errno::NOSPC.into());
+            }
+            if self.bytes.len() < self.at + count {
+                self.bytes.resize(self.at + count, 0);
+            }
+            self.bytes[self.at..self.at + count].copy_from_slice(&new[..count]);
+            self.at += count;
+            self.good = self.good.map(|good| good - count);
+            Ok(count)
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl Seek for Disk {
+        fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+            let SeekFrom::Start(to) = to else {
+                return Err(io::ErrorKind::Unsupported.into());
+            };
+            self.at = usize::try_from(to).map_err(io::Error::other)?;
+            Ok(to)
+        }
+    }
+
+    impl Contents for Disk {
+        fn length(&mut self) -> io::Result<u64> {
+            Ok(self.bytes.len() as u64)
+        }
+
+        fn set_length(&mut self, length: u64) -> io::Result<()> {
+            let length = usize::try_from(length).map_err(io::Error::other)?;
+            self.bytes.resize(length, 0);
+            Ok(())
+        }
+    }
+
+    /// Saves `new` over "old text" on a disk that `spoil` set up.
+    fn save(new: &str, spoil: impl FnOnce(&mut Disk)) -> (Disk, Result<(), WriteFailed>) {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("file");
+        std::fs::write(&path, "old text").unwrap();
+        let mut disk = Disk {
+            bytes: "old text".into(),
+            at: 0,
+            room: usize::MAX,
+            good: None,
+            dead: false,
+        };
+        spoil(&mut disk);
+        let result = replace(&mut disk, path.to_str().unwrap(), new.as_bytes());
+        (disk, result)
+    }
+
+    #[test]
+    fn a_failed_save_leaves_the_old_bytes() {
+        type Spoil = fn(&mut Disk);
+        let cases: [(&str, Spoil); 3] = [
+            ("a much longer text than before", |disk| disk.room = 11),
+            ("a much longer text than before", |disk| disk.good = Some(3)),
+            ("short", |disk| disk.good = Some(3)),
+        ];
+        for (new, spoil) in cases {
+            let (disk, result) = save(new, spoil);
+            assert_eq!(disk.bytes, b"old text", "{new}");
+            let failed = result.unwrap_err();
+            assert_eq!(
+                failed.cause.raw_os_error(),
+                Some(Errno::NOSPC.raw_os_error())
+            );
+            assert!(failed.lost.is_none());
+        }
+    }
+
+    #[test]
+    fn a_disk_that_takes_nothing_back_is_said() {
+        let (_, result) = save("new words", |disk| {
+            disk.good = Some(3);
+            disk.dead = true;
+        });
+        assert!(result.unwrap_err().lost.is_some());
+    }
+
+    #[test]
+    fn a_save_that_works_has_only_the_new_bytes() {
+        for new in ["a much longer text than before", "short", ""] {
+            let (disk, result) = save(new, |_| {});
+            result.unwrap();
+            assert_eq!(disk.bytes, new.as_bytes());
+        }
+    }
 }

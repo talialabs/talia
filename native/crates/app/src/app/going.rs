@@ -5,6 +5,7 @@ use super::*;
 impl Main {
     pub fn open_thread(&mut self, id: &str) {
         self.chose_thread();
+        self.clear_picks();
         // A side chat is shown beside its thread, as a tab of its panel.
         if let Some(parent) = self.side_parent(id) {
             self.open_thread(&parent);
@@ -109,6 +110,7 @@ impl Main {
         self.leave_quotes();
         let draft = self.draft_words();
         let old = self.selected.take();
+        self.leave_keys(old.as_deref());
         if let Some(confirm) = &self.rewind.confirm
             && Some(&confirm.thread) == old.as_ref()
         {
@@ -123,6 +125,10 @@ impl Main {
         self.notice = None;
         self.open.clear();
         self.cards.clear();
+        self.secrets.clear();
+        self.mcp.leave();
+        self.handoff_cards.clear();
+        self.link_cards.clear();
         self.advance_at = None;
         self.followed.clear();
         if self.is_front() {
@@ -135,6 +141,15 @@ impl Main {
             self.in_pane(pane, |main| main.switch(id));
             return;
         }
+        self.bring(id, Self::show_tab_of);
+    }
+
+    /// The thread is the pane's, behind the new tab that it shows.
+    pub(super) fn bring_behind(&mut self, id: &str) {
+        self.bring(id, |_, _| ());
+    }
+
+    fn bring(&mut self, id: &str, show: impl FnOnce(&mut Self, &str)) {
         self.put_away();
         let kept = self.drafts.remove(id).unwrap_or_default();
         self.set_draft_words(&kept);
@@ -147,7 +162,7 @@ impl Main {
         self.swap_queued_edit();
         self.settle_requests();
         self.refold();
-        self.show_tab_of(id);
+        show(self, id);
         if self.is_front() {
             self.act(Action::Open(self.streamed_thread(id)));
             self.disarm_pulls();

@@ -35,7 +35,8 @@ use crate::scripts::{self, Completion, End, OnLine, ScriptError, SetupScript};
 use crate::settings::{project_scripts, temporary_branch};
 use crate::setup::{Begin, Cancel};
 use crate::tasks::{
-    Asker, Chosen, Commands, Creation, Folder, Plan, left_out_detail, require_some_repository,
+    Asker, Chosen, Commands, Creation, Folder, MadeBranch, Plan, left_out_detail,
+    require_some_repository,
 };
 use crate::worktree_base;
 
@@ -475,10 +476,16 @@ impl WorktreeLaunches for Shared {
         let renamed = git.rename_branch(worktree_path.as_ref(), branch, wanted, false);
         renamed.await.map_err(cause)
     }
+
+    async fn checkouts_renamed_with(&self, worktree_path: &str) -> Vec<String> {
+        let folder = self.get().task_folder_at(worktree_path).await;
+        let repositories = folder.into_iter().flat_map(|folder| folder.repositories);
+        repositories.map(|it| it.worktree_path).collect()
+    }
 }
 
 /// A task folder, and the repositories where the launch made its branch.
-type MadeFolder = (Folder, Vec<String>);
+type MadeFolder = (Folder, Vec<MadeBranch>);
 
 struct Attempt {
     services: Shared,

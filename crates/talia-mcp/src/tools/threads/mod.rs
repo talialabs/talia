@@ -152,6 +152,7 @@ pub(super) fn register(app: &mut Registry, services: &Arc<Services>) {
     add_tool(app, "t3_submit_output", submit);
     let interrupt = interrupt::Interrupt {
         services: Arc::clone(services),
+        delegated: app.wants(),
     };
     add_routed(
         app,

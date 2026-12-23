@@ -11,7 +11,10 @@ use talia_contracts::{
     ModelSelection, OrchestrationV2ProviderCapabilities as ProviderCapabilities, ProviderDriverKind,
 };
 use talia_kernel::testing::{CountingUuids, id};
-use talia_kernel::{Cause, Env, OrchestrationRegistry as _, ProjectFolders};
+use talia_kernel::{
+    Cause, Dispatcher, Env, OrchestrationRegistry as _, ProjectFolders, WorktreeLaunches,
+};
+use talia_launch::names::BranchNames;
 use talia_launch::{Launcher, Services};
 use talia_log::{Log, LogFeature};
 use talia_model::{ProjectId, ProviderInstanceId};
@@ -73,12 +76,22 @@ impl AdapterCatalog for Catalog {
     }
 }
 
+/// What a test puts in the place of the worktrees and of the model that names
+/// branches.
+#[derive(Default)]
+pub(crate) struct Fakes {
+    pub worktrees: Option<Arc<dyn WorktreeLaunches>>,
+    pub names: Option<Arc<dyn BranchNames>>,
+}
+
 /// The real log, reads and engine.
 struct Stack {
     folder: String,
     store: Arc<Store>,
     clock: ManualClock,
+    fakes: Fakes,
     launcher: Mutex<Option<Launcher>>,
+    dispatcher: Mutex<Option<Need<dyn Dispatcher>>>,
 }
 
 impl Feature for Stack {
@@ -115,13 +128,23 @@ impl Feature for Stack {
             settings: Want::absent(),
             policy: Want::absent(),
             scopes: Want::absent(),
-            worktrees: Want::absent(),
-            names: Want::absent(),
+            worktrees: self
+                .fakes
+                .worktrees
+                .clone()
+                .map_or_else(Want::absent, Want::ready),
+            names: self
+                .fakes
+                .names
+                .clone()
+                .map_or_else(Want::absent, Want::ready),
         };
+        *lock(&self.dispatcher) = Some(app.needs());
         let handler = talia_launch::PreparedRuns::handler(services.clone());
         app.command("prepared-run.progress", handler.clone());
         app.command("prepared-run.release", handler.clone());
-        app.command("prepared-run.fail", handler);
+        app.command("prepared-run.fail", handler.clone());
+        app.command("prepared-run.retry", handler);
         *lock(&self.launcher) = Some(Launcher::new(services));
     }
 }
@@ -133,16 +156,21 @@ fn env(clock: &ManualClock) -> Env {
     }
 }
 
-struct Server {
-    store: Store,
+pub(crate) struct Server {
+    pub store: Store,
     clock: ManualClock,
-    launcher: Launcher,
+    pub launcher: Launcher,
+    pub dispatcher: Need<dyn Dispatcher>,
     log: Log,
     _directory: tempfile::TempDir,
 }
 
 impl Server {
     async fn new() -> Self {
+        Self::with(Fakes::default()).await
+    }
+
+    pub(crate) async fn with(fakes: Fakes) -> Self {
         let directory = tempfile::tempdir().unwrap();
         let store = Store::open(Options::new(StateDir::new(directory.path())));
         let store = store.await.unwrap();
@@ -151,11 +179,15 @@ impl Server {
             folder: directory.path().to_str().unwrap().to_owned(),
             store: Arc::new(store.clone()),
             clock: clock.clone(),
+            fakes,
             launcher: Mutex::default(),
+            dispatcher: Mutex::default(),
         };
         assemble(&[&stack]).unwrap();
         let launcher = lock(&stack.launcher).take().unwrap();
+        let dispatcher = lock(&stack.dispatcher).take().unwrap();
         Self {
+            dispatcher,
             log: Log::new(store.clone(), env(&clock)),
             store,
             clock,
@@ -164,7 +196,7 @@ impl Server {
         }
     }
 
-    async fn launch(&self, launch: &Value) -> Value {
+    pub(crate) async fn launch(&self, launch: &Value) -> Value {
         let answer = self.launcher.launch(parse(launch)).await.unwrap();
         self.launcher.settled().await;
         answer
@@ -191,7 +223,7 @@ impl Server {
 const RUNS: &str = "orchestration_v2_projection_runs";
 const BEGUN: &str = "orchestration_events WHERE event_type = 'run.created'";
 
-fn launch(command: &str, message: Value) -> Value {
+pub(crate) fn launch(command: &str, message: Value) -> Value {
     json!({
         "commandId": command,
         "projectId": "project:p",

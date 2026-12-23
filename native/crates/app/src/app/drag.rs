@@ -16,7 +16,8 @@ use talia_native_client::shell::{self, Section, ThreadRow};
 
 use super::notices::Notice;
 use super::one_list::Listed;
-use super::{App, Main, Screen};
+use super::tidy::working_shelf;
+use super::{App, Main, PaneId, Screen};
 use crate::sidebar::{PITCH, ThreadDrag};
 
 /// The row of the list the pointer is over, and how far below its top.
@@ -109,14 +110,6 @@ impl Main {
     }
 }
 
-impl Main {
-    /// The threads that run have a section of their own under the list.
-    #[must_use]
-    pub(crate) fn has_working_shelf(&self) -> bool {
-        self.device().on("sidebarWorkingShelfEnabled")
-    }
-}
-
 /// A server and its rows.
 type Rows<'a> = (&'a str, Cow<'a, [Arc<ThreadRow>]>);
 
@@ -130,7 +123,7 @@ impl App {
     /// The rows the user arranges, as they stand in the list.
     fn arranged(&self, main: &Main) -> Vec<Listed> {
         let all = self.one_list(main).into_iter();
-        if main.has_working_shelf() {
+        if working_shelf(main) {
             return all.filter(|it| it.row.section == Section::Active).collect();
         }
         let both = all.filter(|it| matches!(it.row.section, Section::Active | Section::Working));
@@ -143,7 +136,7 @@ impl App {
 
     /// Every row of every server, each in the section it is listed in.
     fn every_row<'a>(&'a self, main: &'a Main) -> Vec<Rows<'a>> {
-        let shelved = main.has_working_shelf();
+        let shelved = working_shelf(main);
         self.every_screen(main)
             .map(|(server, screen)| {
                 let rows = &screen.view.shell.threads;
@@ -226,8 +219,8 @@ impl App {
         }
     }
 
-    /// A row was let go over a message field, `into` being the thread of that pane.
-    pub(crate) fn drop_on_message(&mut self, row: &ThreadDrag, into: Option<&str>) {
+    /// A row was let go over the message field of a pane.
+    pub(crate) fn drop_on_message(&mut self, row: &ThreadDrag, into: PaneId) {
         let elsewhere = *row.server != *self.shown_server();
         let Some(main) = self.main_mut() else {
             return;

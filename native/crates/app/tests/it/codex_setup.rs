@@ -35,6 +35,18 @@ fn asked(runtime: &Runtime<App>, method: &str) -> (u64, Value) {
         .unwrap_or_else(|| panic!("{method} was not asked"))
 }
 
+/// Every stream of `method` for `instance`.
+fn followers(runtime: &Runtime<App>, method: &str, instance: &str) -> Vec<u64> {
+    let of = json!({"instanceId": instance});
+    let numbers = actions(runtime).iter().filter_map(|action| match action {
+        Action::Follow { number, follow } if follow.method == method && follow.payload == of => {
+            Some(*number)
+        }
+        _ => None,
+    });
+    numbers.collect()
+}
+
 /// The stream of `method` for `instance` that was followed last.
 fn followed(runtime: &Runtime<App>, method: &str, instance: &str) -> u64 {
     actions(runtime)
@@ -244,6 +256,10 @@ fn a_chatgpt_account_is_added_from_the_wizard() {
     let auth = followed(&runtime, "provider.auth.subscribe", &id);
     assert!(calls(&runtime, SIGN_IN).is_empty());
     told(&mut runtime, install, state("idle", Some("0.151.0")));
+    // The page of the programs follows it too, for itself.
+    for number in followers(&runtime, "provider.install.subscribe", &id) {
+        told(&mut runtime, number, state("idle", Some("0.151.0")));
+    }
     let mut ways = chatgpt_state("idle");
     ways["instanceId"] = id.as_str().into();
     ways["methods"] = json!([{"id": "chatgpt", "name": "Sign in with ChatGPT"}]);

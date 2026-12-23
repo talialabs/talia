@@ -1,11 +1,11 @@
 //! The open thread: its rows, and under them the message field.
 
-use rune::{El, GrowthSpec, ScrollSpec, col, el, memo, text};
+use rune::{El, GrowthSpec, ScrollSpec, col, el, memo, row, text};
 use talia_native_client::thread::Kind;
 use talia_native_client::timeline::Row;
 
 use crate::app::{App, Main};
-use crate::look::{COLUMN, COLUMN_PAD, Look, SMALL};
+use crate::look::{COLUMN_PAD, Look, SMALL};
 use crate::rows::{self, Shown};
 use crate::{composer, find_view, navigate_view, pane_view, setup_card, subagent, tabs_view};
 
@@ -33,6 +33,11 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                 .clip_rounded(12.0)
                 .child(navigate_view::edge(main, navigate_view::TOP))
                 .child(conversation(app, main, dark))
+                .children(
+                    { main.thread() }
+                        .filter(|thread| thread.loaded && thread.problem.is_some())
+                        .map(|_| not_synced(app.look(dark))),
+                )
                 .child(navigate_view::edge(main, navigate_view::BOTTOM))
                 .children(navigate_view::overlays(app, main, dark, details))
                 .children(
@@ -70,7 +75,8 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
         };
         return hint(look, words);
     };
-    if let Some(problem) = &thread.problem {
+    // Without its messages only what went wrong can be shown.
+    if let Some(problem) = thread.problem.as_ref().filter(|_| !thread.loaded) {
         return hint(look, problem);
     }
     if main.rows.is_empty() {
@@ -86,7 +92,7 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
         .role("log")
         .label("Conversation")
         .w_full()
-        .max_w(COLUMN + 2.0 * COLUMN_PAD)
+        .max_w(look.column + 2.0 * COLUMN_PAD)
         .px(COLUMN_PAD)
         .pb(16.0)
         // One selection across messages, as on a page.
@@ -138,7 +144,13 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
     let next = main.rows.get(index + 1).map(|next| &next.row);
     let tight = next.is_some_and(|next| match next {
         // An approval's card brings its own room.
-        Row::Item(item) => rows::is_step(item) || matches!(item.kind, Kind::Approval(_)),
+        Row::Item(item) => {
+            rows::is_step(item)
+                || matches!(
+                    item.kind,
+                    Kind::Approval(_) | Kind::Secret(_) | Kind::Handoff(_) | Kind::Link(_)
+                )
+        }
         Row::Group { .. } | Row::Live { .. } => true,
         _ => false,
     });
@@ -152,6 +164,10 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         pictures: main.sent_pictures(),
         seen: main.seen(),
         code: &main.code_blocks,
+        pane: main.pane(),
+        secrets: &main.secrets,
+        handoffs: &main.handoff_cards,
+        link_cards: &main.link_cards,
         machines: &app.machines.known,
         links: main,
         beside: None,
@@ -172,7 +188,7 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         // What a row asks for is named by its pane.
         main.pane(),
     );
-    let deps = (entry.version, dark, now, tight, drawn);
+    let deps = (entry.version, (dark, shown.look.math), now, tight, drawn);
     let card = (first_sent == Some(index))
         .then(|| main.setup_card())
         .flatten();
@@ -191,27 +207,31 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         found,
         words.map(str::to_owned),
         at,
+        // Moves when an equation the row drew as words has been typeset.
+        rune_kit::math::version(entry.row.key()),
     );
     memo(entry.row.key(), deps, || {
-        let row = rows::view(&entry.row, &shown);
-        let row = if found {
-            find_view::mark(shown.look, row)
-        } else {
-            row
-        };
-        // An answer and a plan are marked where their Markdown is made (`rows::said`).
-        let marks_itself = matches!(&entry.row, Row::Item(item) | Row::Answer(item)
-            if matches!(item.kind, Kind::Assistant { .. } | Kind::Plan { .. }));
-        let row = match words {
-            Some(words) if !marks_itself => navigate_view::mark(shown.look, row, words, at),
-            _ => row,
-        };
-        // With and without the card: its coming must not move the message's buttons.
-        let card =
-            card.map(|(setup, watch)| setup_card::view(shown.look, setup, &watch.open, app.now));
-        let row = col().child(row).children(card);
-        // It is built when it is scrolled to, so the walk over the pane misses it.
-        pane_view::own(main.pane(), row)
+        rune_kit::math::collect(entry.row.key(), || {
+            let row = rows::view(&entry.row, &shown);
+            let row = if found {
+                find_view::mark(shown.look, row)
+            } else {
+                row
+            };
+            // An answer and a plan are marked where their Markdown is made (`rows::said`).
+            let marks_itself = matches!(&entry.row, Row::Item(item) | Row::Answer(item)
+                if matches!(item.kind, Kind::Assistant { .. } | Kind::Plan { .. }));
+            let row = match words {
+                Some(words) if !marks_itself => navigate_view::mark(shown.look, row, words, at),
+                _ => row,
+            };
+            // With and without the card: its coming must not move the message's buttons.
+            let card = card
+                .map(|(setup, watch)| setup_card::view(shown.look, setup, &watch.open, app.now));
+            let row = col().child(row).children(card);
+            // It is built when it is scrolled to, so the walk over the pane misses it.
+            pane_view::own(main.pane(), row)
+        })
     })
 }
 
@@ -242,6 +262,19 @@ pub(crate) fn estimate(row: &Row) -> f32 {
         },
         _ => 44.0,
     }
+}
+
+/// Above the message field while the stream of what is shown has failed and is asked for again.
+pub(crate) fn not_synced(look: &Look) -> El {
+    let words = "Could not sync messages";
+    row()
+        .key("sync-failed")
+        .role("alert")
+        .label(words)
+        .justify_center()
+        .px(COLUMN_PAD)
+        .py(4.0)
+        .child(text(words).font(SMALL).color(look.failed))
 }
 
 fn hint(look: &Look, words: &str) -> El {

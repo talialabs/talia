@@ -24,7 +24,7 @@ pub(crate) fn started(store: &Store) -> Runtime<App> {
 }
 
 /// A real server with one project and one thread in it, and a link that pairs with it.
-fn serve(
+pub(crate) fn serve(
     tokio: &tokio::runtime::Runtime,
     home: &Home,
     thread: &str,
@@ -401,6 +401,8 @@ fn a_dragged_row_is_placed_among_the_threads_of_every_server() {
     assert!(above(&runtime, under, top));
     assert_eq!(runtime.state.machines.current.as_ref(), Some(&id_b));
     assert!(runtime.find("drop-line").is_none());
+    let words = runtime.state.main().expect("the screen").draft_words();
+    assert!(!words.contains("t3-context"), "{words}");
     // Its server has it so: a second start reads that from there.
     let mut other = started(&store);
     until(&mut other, "the order from the servers", |other| {

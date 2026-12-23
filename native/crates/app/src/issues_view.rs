@@ -321,7 +321,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         .issues
         .selected()
         .filter(|id| main.issues.opened(id).is_some());
-    let narrow = window - sidebar::width(main) < SPLIT;
+    let narrow = window - sidebar::width(main, window) < SPLIT;
     let beside = selected.map(|id| {
         let key = main
             .issues
@@ -709,7 +709,14 @@ pub(crate) fn dot(look: &Look, color: Option<&str>) -> El {
 }
 
 /// A line of a list of labels or people: a sign, a name with more words, and a tick.
-fn choice(look: &Look, key: String, sign: El, name: &str, more: Option<&str>, on: bool) -> El {
+pub(crate) fn choice(
+    look: &Look,
+    key: String,
+    sign: El,
+    name: &str,
+    more: Option<&str>,
+    on: bool,
+) -> El {
     let words = more.map_or_else(|| name.to_owned(), |more| format!("{name} {more}"));
     row()
         .key(key)
@@ -1587,13 +1594,13 @@ fn alerts(look: &Look, opened: &Opened) -> Vec<El> {
 }
 
 fn markdown(look: &Look, key: String, words: &str) -> El {
-    Markdown::new(words)
+    look.typeset(Markdown::new(words), words)
         .key(key)
         .style(look.markdown.clone())
         .selectable(true)
         .on_link_tx(|app: &mut App, url: &str, tx: &mut Tx| {
             let web = url.starts_with("http://") || url.starts_with("https://");
-            if !web || tx.open_url(url).is_err() {
+            if !web || !crate::links_view::open_web(app, url, tx) {
                 act(app, |main| {
                     main.notify(Notice::error("Unable to open link").text(url.to_string()));
                 });

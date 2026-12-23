@@ -10,7 +10,8 @@ use std::cell::RefCell;
 
 use rune::Live;
 use talia_native_client::tabs::{
-    Content, Direction, Dragged, Drop, Frame, Layout, NoRoom, PaneFrame, Picked, Room, Tab, under,
+    Content, Direction, Dragged, Drop, Frame, Layout, NoRoom, PaneFrame, Picked, Room, Tab, Target,
+    under,
 };
 
 use super::*;
@@ -35,6 +36,7 @@ pub struct State {
     panes: Places,
     strips: Places,
     tabs: Places,
+    fields: Places,
 }
 
 /// Rune writes each frame into these where the elements are. A handler that is told of it
@@ -145,6 +147,10 @@ impl Main {
         self.drag.tabs.of(tab)
     }
 
+    pub(crate) fn place_of_field(&self) -> Live<[f32; 4]> {
+        self.drag.fields.of(&self.place)
+    }
+
     /// The panes on the screen, as they are drawn. None while a page covers them.
     #[must_use]
     pub fn pane_frames(&self) -> Vec<PaneFrame> {
@@ -193,7 +199,7 @@ impl Main {
 /// Several tabs at once.
 impl Main {
     #[must_use]
-    pub fn is_picked(&self, tab: &str) -> bool {
+    pub fn is_tab_picked(&self, tab: &str) -> bool {
         self.drag.picked.has(tab)
     }
 
@@ -201,7 +207,7 @@ impl Main {
     #[must_use]
     pub fn has_picked(&self) -> bool {
         let tabs = self.tab_pane().map(|pane| &pane.tabs);
-        tabs.is_some_and(|tabs| tabs.iter().any(|tab| self.is_picked(&tab.id)))
+        tabs.is_some_and(|tabs| tabs.iter().any(|tab| self.is_tab_picked(&tab.id)))
     }
 
     /// ⌘ and a click on a tab: this one too, or no longer. With ⇧, all from the last one to it.
@@ -240,7 +246,7 @@ impl Main {
 
     /// The cross of a tab closes with it what was chosen with it.
     pub fn close_tab_or_picked(&mut self, tab: &str) {
-        if !(self.is_picked(tab) && self.close_picked()) {
+        if !(self.is_tab_picked(tab) && self.close_picked()) {
             self.close_tab(tab);
         }
     }
@@ -280,7 +286,7 @@ impl Main {
         if layout.workspace().tabs().count() < 2 {
             return;
         }
-        let all = if self.is_picked(tab) {
+        let all = if self.is_tab_picked(tab) {
             self.drag.picked.tabs(layout)
         } else {
             vec![tab.to_owned()]
@@ -311,6 +317,45 @@ impl Main {
         }
     }
 
+    /// The threads that are on their way as tabs, which a message can take.
+    fn carried_threads(&self) -> Vec<String> {
+        let Some(Load::Tabs(_, all)) = self.carried().map(|one| &one.load) else {
+            return Vec::new();
+        };
+        let Some(layout) = self.layout() else {
+            return Vec::new();
+        };
+        let tabs = { all.iter() }.filter_map(|tab| Some(layout.tab_at(layout.find_tab(tab)?)));
+        tabs.filter_map(|tab| match &tab.content {
+            Content::Chat(Target::Thread(thread)) => Some(thread.thread.clone()),
+            _ => None,
+        })
+        .collect()
+    }
+
+    /// The pane whose message field is under a tab with a thread. Its own field does not take it
+    /// (`composerTakesDrag`).
+    fn field_under(&self, x: f64, y: f64) -> Option<PaneId> {
+        if self.covers_panes() || self.carried_threads().is_empty() {
+            return None;
+        }
+        let filled = self.filled_place();
+        let takes = |main: &Self| {
+            let shown = main.tab_pane().and_then(|pane| pane.active.as_ref());
+            // Something else than a conversation has no field, and its place is an old one.
+            let has_field = main.held().is_none() && !main.on_new_tab() && { main.thread_row() }
+                .is_none_or(|row| row.runs_under.is_none());
+            has_field
+                && filled.is_none_or(|only| only == main.place())
+                && shown.is_some_and(|tab| !main.is_carried(tab))
+                && { main.drag.fields.get(main.place()) }.is_some_and(|field| {
+                    (field.left..field.right).contains(&x) && (field.top..field.bottom).contains(&y)
+                })
+        };
+        let mut panes = self.panes().into_iter();
+        panes.find(|pane| self.with_pane(*pane, takes) == Some(true))
+    }
+
     /// Another thread is open, beside which this one can stand.
     #[must_use]
     pub fn has_side_for(&self, thread: &str) -> bool {
@@ -321,6 +366,10 @@ impl Main {
     /// The pointer has moved.
     pub fn carry_to(&mut self, at: [f32; 2]) {
         let [x, y] = at.map(f64::from);
+        if let Some(pane) = self.field_under(x, y) {
+            self.carry_to_field(at, pane);
+            return;
+        }
         let Some(carried) = self.carried() else {
             return;
         };
@@ -343,11 +392,19 @@ impl Main {
         }
     }
 
-    /// Lets go. False when nothing changes there.
+    /// Lets go. False when nothing changes in the panes; a message field adds the threads to the
+    /// message.
     pub fn drop_carried(&mut self) -> bool {
+        let threads = self.carried_threads();
         let Some(carried) = self.drag.carried.take() else {
             return false;
         };
+        if let Some(field) = carried.field {
+            for thread in &threads {
+                self.drop_thread(field, thread);
+            }
+            return false;
+        }
         let Some(over) = carried.over else {
             return false;
         };
@@ -384,6 +441,7 @@ impl Main {
         drag.carried = drag.carried.take_if(stays);
         drag.panes.retain(|pane| now.find_pane(pane).is_some());
         drag.strips.retain(|pane| now.find_pane(pane).is_some());
+        drag.fields.retain(|pane| now.find_pane(pane).is_some());
         drag.tabs.retain(|tab| now.find_tab(tab).is_some());
     }
 

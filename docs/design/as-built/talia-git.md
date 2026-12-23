@@ -105,9 +105,14 @@ What an approval does not hold, all as upstream:
 - The status stream, its watchers, pollers and auto pull: `talia-vcs`. It must
   also take upstream's checkout lease around `create_ref` and `switch_ref`, and
   refresh status after them.
-- Status differs from upstream where it only costs speed or disk: the
-  background fetch writes straight into the object store (upstream uses a
-  private temporary one, so a killed fetch leaves nothing), and repository paths
+- The background fetch downloads into an object folder of its own
+  (`status/objects.rs`), as upstream: a `reference-transaction` hook there takes
+  the download over before a ref moves, git before 2.28 or a `noexec` mount gets
+  upstream's dry run and sealed fetch, and the folder always goes. One thing
+  differs: a `.keep` is not taken over. A server that is killed leaves the folder
+  (`objects/tmp_objdir-talia-*`) for `git gc`. Not tested: alternates, the sealed
+  second fetch, a promisor remote, a fetch ended by the time limit.
+- Status differs from upstream where it only costs speed or disk: repository paths
   and the base branch are not cached. A failed branch listing is retried at once, where
   upstream repeats the error for 30 seconds.
 - Speed only: upstream's kept capture index

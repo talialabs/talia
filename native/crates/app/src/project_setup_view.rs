@@ -1,10 +1,642 @@
-//! Setting up a project: icon, defaults, checkouts, repositories, worktree layout: what is drawn.
+//! Setting up a project, the settings page "Projects": the list of projects, and one project's
+//! page with its name and what it sets instead of the server's settings.
 
-use rune::{El, col};
+mod files;
+pub(crate) mod icon;
+mod lucide;
+mod picker;
+mod places;
 
-use crate::app::{App, Main};
-use crate::look::Look;
+use rune::{El, Key, KeyEvent, Tx, col, icon, row, text};
+use rune_kit::{ButtonVariant, SelectOption, TextInput};
+use serde_json::{Value, json};
+use talia_native_client::catalog::{self, Catalog, MODES, chosen};
+use talia_native_client::project_setup::icon::{self as icons_of, Chosen};
+use talia_native_client::project_setup::{self as rules, Defaults};
+use talia_native_client::settings;
+use talia_native_client::wire::{self, ModelSelection};
 
-pub(crate) fn page(_look: &Look, _app: &App, _main: &Main, _layer: &mut Vec<El>) -> El {
+use crate::app::settings::Choice;
+use crate::app::{App, Main, Screen};
+use crate::choose::access_sign;
+use crate::first_run_view;
+use crate::icons;
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::settings_page::{
+    Pick, card, heading, model_id, model_sign, models, pick, picked, reset, setting, switch,
+};
+use crate::sign_in_view::button;
+use crate::threads_page::mode_about;
+
+pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
+    let loaded = main.server_config().loaded();
+    if let Some((open, project)) = main.project_page().filter(|_| loaded) {
+        return detail(look, main, layer, open, project);
+    }
+    let list = if loaded {
+        chooser(look, main)
+    } else {
+        text("Loading…").font(SMALL).color(look.muted)
+    };
+    // Under the list, the way back to the welcome, at its projects.
+    let import = first_run_view::import_entry(app, look);
     col()
+        .gap(12.0)
+        .child(col().key("projects-list").child(list))
+        .child(col().key("projects-import").child(import))
+}
+
+/// Words in the middle of the page, over the list.
+fn intro(look: &Look, title: &str, about: &str, controls: Vec<El>) -> El {
+    col()
+        .w_full()
+        .py(20.0)
+        .gap(8.0)
+        .items_center()
+        .child(icon(&icons::FOLDER, 24.0).color(look.muted))
+        .child(text(title.to_owned()).font(TITLE).color(look.text))
+        .child(
+            text(about.to_owned())
+                .font(SMALL.lh(18.0))
+                .color(look.muted)
+                .wrap(),
+        )
+        .child(row().key("intro-buttons").gap(8.0).children(controls))
+}
+
+fn chooser(look: &Look, main: &Main) -> El {
+    let listed = rules::listed(main.view.shell.projects.iter().map(|one| &**one));
+    let add = |variant| {
+        button(
+            look,
+            "projects-add",
+            "Add project",
+            variant,
+            false,
+            |main| {
+                main.close_settings();
+                main.open_add_project();
+            },
+        )
+    };
+    if listed.is_empty() {
+        let mut controls = vec![add(ButtonVariant::Neutral)];
+        if main.scratch_root().is_some() {
+            controls.push(button(
+                look,
+                "projects-scratch",
+                "Chat without a project",
+                ButtonVariant::Ghost,
+                false,
+                Main::chat_without_project,
+            ));
+        }
+        return intro(
+            look,
+            "No projects yet",
+            "A project is a folder talia works in. Add one to set its name and what new threads \
+             in it start with.",
+            controls,
+        );
+    }
+    let rows = listed.into_iter().map(|one| {
+        let project = one.project.clone();
+        row()
+            .key(format!("open-project-{}", one.project))
+            .role("button")
+            .focusable(true)
+            .label(format!("Open {} settings", one.title))
+            .help(one.path.clone())
+            .h(36.0)
+            .px(12.0)
+            .gap(9.0)
+            .items_center()
+            .hover_fill(look.hover)
+            .child(icon::of(look, main, &one.project, 16.0))
+            .child(text(one.title).font(SMALL_MEDIUM).color(look.text))
+            .child(
+                col()
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .child(text(one.path).font(TINY).color(look.faint).truncate()),
+            )
+            .child(icon(&icons::CHEVRON, 12.0).color(look.faint))
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.open_project_page(&project);
+                }
+            })
+    });
+    col()
+        .key("projects-chooser")
+        .gap(12.0)
+        .child(intro(
+            look,
+            "Choose a project",
+            "Choose a project to manage its name and what new threads in it start with.",
+            vec![add(ButtonVariant::Neutral)],
+        ))
+        .child(heading(look, "Your projects"))
+        .child(card(look, rows.collect()))
+}
+
+fn detail(
+    look: &Look,
+    main: &Main,
+    layer: &mut Vec<El>,
+    open: &crate::app::project_setup::Open,
+    project: &wire::Project,
+) -> El {
+    let id = project.id.clone();
+    let back = row().key("projects-back-row").child(
+        row()
+            .key("projects-back")
+            .role("button")
+            .focusable(true)
+            .label("All projects")
+            .h(28.0)
+            .px(8.0)
+            .gap(6.0)
+            .radius(7.0)
+            .items_center()
+            .hover_fill(look.hover)
+            .child(icon(&icons::CHEVRON_LEFT, 12.0).color(look.muted))
+            .child(text("All projects").font(SMALL).color(look.muted))
+            .on_press(|app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.leave_project_page();
+                }
+            }),
+    );
+    // The folder without a project has no folders or commands of its own.
+    // Each part by its key: the commands come later than the page.
+    let part = |key: &'static str, rows: Vec<El>| {
+        (!rows.is_empty()).then(|| col().key(key).gap(10.0).children(rows))
+    };
+    let mut below = Vec::new();
+    if !main.is_scratch(project) {
+        let folders = places::repositories(look, main, project);
+        below.extend(part("project-repositories", folders));
+        below.extend(part("project-worktree", places::worktree(look, main)));
+    }
+    below.extend(part("project-danger", places::danger(look, main, project)));
+    col()
+        .key(format!("project-{id}"))
+        .gap(10.0)
+        .child(back)
+        .child(heading(look, "Project"))
+        .child(card(
+            look,
+            vec![
+                name_row(look, main, open, project),
+                icon_row(look, main, project),
+            ],
+        ))
+        .child(heading(look, "Defaults"))
+        .child(defaults(look, main, layer, &id))
+        .children(below)
+}
+
+fn title_lens(app: &mut App) -> &mut rune::TextEdit {
+    match &mut app.screen {
+        Screen::Main(main) => match main.project_title_mut() {
+            Some(edit) => edit,
+            None => &mut app.nowhere,
+        },
+        Screen::Pairing(_) => &mut app.nowhere,
+    }
+}
+
+fn name_row(
+    look: &Look,
+    main: &Main,
+    open: &crate::app::project_setup::Open,
+    project: &wire::Project,
+) -> El {
+    let field = TextInput::new(&open.name)
+        .label("Project name")
+        .width(Some(200.0))
+        .height(30.0)
+        .text_style(SMALL)
+        .on_edit(title_lens)
+        .on_submit(|app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.save_project_title();
+            }
+        })
+        .on_blur(|app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.save_project_title();
+            }
+        })
+        .on_key_preview(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
+            event.key == Key::Escape && app.main_mut().is_some_and(Main::revert_project_title)
+        })
+        .build(&look.kit)
+        .key("project-name");
+    let scratch = main.is_scratch(project) && project.title != rules::NO_PROJECT;
+    let back = scratch.then(|| {
+        reset(
+            look,
+            "reset-project-name",
+            "Reset project name to default",
+            Main::reset_scratch_title,
+        )
+    });
+    setting(
+        look,
+        "Name",
+        "Shared name for this project in the sidebar and thread lists.",
+        back,
+        vec![field],
+    )
+}
+
+/// What was chosen, in words; the chosen file, or `Automatic`.
+fn icon_words(project: &wire::Project) -> String {
+    match project.project_icon.as_ref().and_then(Chosen::read) {
+        Some(Chosen::Lucide { name, .. }) => name,
+        Some(Chosen::Monogram { text, .. }) => text,
+        Some(Chosen::Emoji(emoji)) => emoji,
+        None => (project.favicon_path.clone()).unwrap_or_else(|| "Automatic".to_owned()),
+    }
+}
+
+fn icon_row(look: &Look, main: &Main, project: &wire::Project) -> El {
+    let chosen = project.project_icon.as_ref().and_then(Chosen::read);
+    let unchosen = icons_of::unchosen(main.is_scratch(project));
+    let changed = project.favicon_path.is_some() || chosen != unchosen;
+    let busy = main.giving_icon();
+    let back = (changed && !busy).then(|| {
+        reset(
+            look,
+            "reset-project-icon",
+            "Reset project icon to default",
+            Main::reset_icon,
+        )
+    });
+    let press = |key: &str, words: &str, label: &str, then: fn(&mut Main)| {
+        button(look, key, words, ButtonVariant::Neutral, busy, then).label(label.to_owned())
+    };
+    setting(
+        look,
+        "Project icon",
+        &icon_words(project),
+        back,
+        vec![
+            col()
+                .key("icon-preview")
+                .child(icon::of(look, main, &project.id, 28.0)),
+            press(
+                "choose-icon",
+                "Choose",
+                "Choose a project icon",
+                Main::open_icon_picker,
+            ),
+            press(
+                "upload-icon",
+                "Upload",
+                "Choose a project icon file",
+                Main::open_icon_files,
+            ),
+        ],
+    )
+}
+
+/// The dialogs over the settings page.
+pub(crate) fn dialogs(look: &Look, main: &Main, window: (f32, f32)) -> Vec<El> {
+    let picker = picker::dialog(look, main, window);
+    let files = files::dialog(look, main, window);
+    let folder = places::dialog(look, main, window);
+    picker.into_iter().chain(files).chain(folder).collect()
+}
+
+/// The arrow of a row whose setting the project set itself.
+fn inherited(look: &Look, main: &Main, project: &str, key: &'static str, name: &str) -> Option<El> {
+    main.project_entry(project).contains_key(key).then(|| {
+        let project = project.to_owned();
+        reset(
+            look,
+            &format!("inherit-{key}"),
+            &format!("Reset {name} to inherited value"),
+            move |main| main.set_project(&project, key, None),
+        )
+    })
+}
+
+/// Says what keeps the provider of the saved model from running.
+fn provider_note(main: &Main, model: &ModelSelection) -> Option<String> {
+    let all = settings::providers(main.server_config());
+    match all.iter().find(|one| one.instance == model.instance_id) {
+        None => Some("This provider is not available on this environment.".to_owned()),
+        Some(one) if !one.enabled => Some(format!("{} is turned off.", one.name)),
+        Some(_) => None,
+    }
+}
+
+/// One of the project's selects.
+fn choose(
+    look: &Look,
+    main: &Main,
+    layer: &mut Vec<El>,
+    (key, name): (&'static str, &'static str),
+    (options, current, sign): (&[(&str, &str)], String, Option<El>),
+    then: impl Fn(&mut Main, &str) + Clone + 'static,
+) -> El {
+    let options = options
+        .iter()
+        .map(|(value, words)| SelectOption::new(*value, *words))
+        .collect();
+    pick(
+        look,
+        main,
+        layer,
+        Pick {
+            choice: Choice::Setting(key),
+            key,
+            name,
+            options,
+            current: Some(current),
+            words: None,
+            sign,
+        },
+        then,
+    )
+}
+
+/// A switch of the project's.
+fn toggle(
+    look: &Look,
+    project: &str,
+    (key, name, label): (&'static str, &'static str, &'static str),
+    on: bool,
+) -> El {
+    let project = project.to_owned();
+    switch(look, on)
+        .key(key)
+        .label(label)
+        .help(name)
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.set_project(&project, key, Some(json!(!on)));
+            }
+        })
+}
+
+fn model_row(
+    look: &Look,
+    main: &Main,
+    layer: &mut Vec<El>,
+    catalog: &Catalog,
+    project: &str,
+    values: &Defaults,
+) -> El {
+    let mut controls = Vec::new();
+    let note = values
+        .model
+        .as_ref()
+        .and_then(|model| provider_note(main, model));
+    if let Some(selection) = &values.model {
+        let current = selection.clone();
+        let id = project.to_owned();
+        controls.push(pick(
+            look,
+            main,
+            layer,
+            Pick {
+                choice: Choice::Setting("project-model"),
+                key: "project-model",
+                name: "Default model",
+                options: models(main, catalog),
+                current: Some(model_id(&selection.instance_id, &selection.model)),
+                words: catalog.model(selection).map(|model| model.short.clone()),
+                sign: Some(model_sign(look, main, &selection.instance_id)),
+            },
+            move |main, chosen| {
+                if let Some(model) = picked(chosen, Some(&current)) {
+                    main.set_project(&id, rules::MODEL, Some(rules::model_value(&model)));
+                }
+            },
+        ));
+        if note.is_none() {
+            controls.extend(effort(look, main, layer, catalog, project, selection));
+        }
+    } else {
+        controls.push(text("No providers available").font(SMALL).color(look.muted));
+    }
+    let about = match note {
+        Some(note) => format!("Model for new threads in this project. {note}"),
+        None => "Model for new threads in this project.".to_owned(),
+    };
+    setting(
+        look,
+        "Model",
+        &about,
+        inherited(look, main, project, rules::MODEL, "default model"),
+        controls,
+    )
+}
+
+/// The model's effort, if it has one, as a select beside the model's.
+fn effort(
+    look: &Look,
+    main: &Main,
+    layer: &mut Vec<El>,
+    catalog: &Catalog,
+    project: &str,
+    selection: &ModelSelection,
+) -> Option<El> {
+    let model = catalog.model(selection)?;
+    let one = model
+        .traits
+        .iter()
+        .find(|one| one.id.to_lowercase().contains("effort"))?;
+    let options = one
+        .choices
+        .iter()
+        .enumerate()
+        .map(|(index, choice)| SelectOption::new(index.to_string(), choice.label.clone()))
+        .collect();
+    let current = chosen(selection, one)
+        .and_then(|set| one.choices.iter().position(|one| one == set))
+        .map(|index| index.to_string());
+    let (trait_id, choices) = (one.id.clone(), one.choices.clone());
+    let (selection, project) = (selection.clone(), project.to_owned());
+    Some(pick(
+        look,
+        main,
+        layer,
+        Pick {
+            choice: Choice::Setting("project-effort"),
+            key: "project-effort",
+            name: "Effort",
+            options,
+            current,
+            words: None,
+            sign: None,
+        },
+        move |main, index| {
+            let Some(value) = index.parse::<usize>().ok().and_then(|at| choices.get(at)) else {
+                return;
+            };
+            let mut changed = selection.clone();
+            catalog::set(&mut changed, &trait_id, value.value.clone());
+            main.set_project(&project, rules::MODEL, Some(rules::model_value(&changed)));
+        },
+    ))
+}
+
+/// What new threads of the project start with, in the web app's order.
+fn defaults(look: &Look, main: &Main, layer: &mut Vec<El>, project: &str) -> El {
+    let values = main.project_defaults(project);
+    let catalog = main.server_config().catalog();
+    let row_of = |key: &'static str, name: &str| inherited(look, main, project, key, name);
+    let set = |key: &'static str| {
+        let project = project.to_owned();
+        move |main: &mut Main, value: &str| {
+            main.set_project(&project, key, Some(json!(value)));
+        }
+    };
+
+    let model = model_row(look, main, layer, &catalog, project, &values);
+
+    let workspace_sign = if values.workspace == "worktree" {
+        &icons::BRANCH
+    } else {
+        &icons::FOLDER
+    };
+    let workspace = choose(
+        look,
+        main,
+        layer,
+        ("project-workspace", "Default workspace"),
+        (
+            &[("local", "Current checkout"), ("worktree", "New worktree")],
+            values.workspace.clone(),
+            Some(icon(workspace_sign, 14.0).color(look.muted)),
+        ),
+        set(rules::WORKSPACE),
+    );
+
+    let modes = MODES
+        .iter()
+        .map(|(mode, words)| SelectOption::new(*mode, *words).detail(mode_about(mode)))
+        .collect();
+    let permissions = pick(
+        look,
+        main,
+        layer,
+        Pick {
+            choice: Choice::Setting("project-access"),
+            key: "project-access",
+            name: "Default permissions",
+            options: modes,
+            sign: Some(icon(access_sign(&values.access), 14.0).color(look.muted)),
+            current: Some(values.access.clone()),
+            words: None,
+        },
+        set(rules::ACCESS),
+    );
+
+    let merge = {
+        let project = project.to_owned();
+        choose(
+            look,
+            main,
+            layer,
+            ("project-merge", "Default pull request merge method"),
+            (
+                &rules::MERGE_METHODS,
+                values.merge_method.clone(),
+                Some(icon(&icons::PULL_REQUEST, 14.0).color(look.muted)),
+            ),
+            move |main, value| {
+                let value = if value == "last" {
+                    Value::Null
+                } else {
+                    json!(value)
+                };
+                main.set_project(&project, rules::MERGE_METHOD, Some(value));
+            },
+        )
+    };
+    let submodules = choose(
+        look,
+        main,
+        layer,
+        ("project-submodules", "Worktree submodules"),
+        (
+            &rules::SUBMODULE_MODES,
+            values.submodules.clone(),
+            Some(icon(&icons::BRANCH, 14.0).color(look.muted)),
+        ),
+        set(rules::SUBMODULES),
+    );
+
+    card(
+        look,
+        vec![
+            model,
+            setting(
+                look,
+                "Workspace",
+                "Where new threads in this project start.",
+                row_of(rules::WORKSPACE, "default workspace"),
+                vec![workspace],
+            ),
+            setting(
+                look,
+                "Permissions",
+                "Permissions for new threads in this project.",
+                row_of(rules::ACCESS, "default permissions"),
+                vec![permissions],
+            ),
+            setting(
+                look,
+                "Automatically pull",
+                "Keep this project's default branch current when the checkout is clean.",
+                row_of(rules::AUTO_PULL, "automatic pull"),
+                vec![toggle(
+                    look,
+                    project,
+                    (
+                        rules::AUTO_PULL,
+                        "Automatically pull",
+                        "Default automatic pull",
+                    ),
+                    values.auto_pull,
+                )],
+            ),
+            setting(
+                look,
+                "Agent browser access",
+                "Allow agents in this project to use the shared browser.",
+                row_of(rules::BROWSER, "browser access"),
+                vec![toggle(
+                    look,
+                    project,
+                    (
+                        rules::BROWSER,
+                        "Agent browser access",
+                        "Agent browser access",
+                    ),
+                    values.browser,
+                )],
+            ),
+            setting(
+                look,
+                "Default merge method",
+                "Pull requests in this project start with this method.",
+                row_of(rules::MERGE_METHOD, "default merge method"),
+                vec![merge],
+            ),
+            setting(
+                look,
+                "Submodules",
+                "How new worktrees in this project populate git submodules.",
+                row_of(rules::SUBMODULES, "worktree submodules"),
+                vec![submodules],
+            ),
+        ],
+    )
 }

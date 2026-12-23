@@ -215,7 +215,7 @@ impl Main {
             Item::ProjectSettings => {
                 let project = self.listed(thread).map(|row| row.project_id.clone());
                 if let Some(project) = project {
-                    self.edit_project(&project);
+                    self.set_up_project(&project);
                 }
                 return;
             }

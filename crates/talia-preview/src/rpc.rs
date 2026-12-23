@@ -8,6 +8,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use talia_app::{Registry, RpcError, RpcRequest, RpcSink, Streaming};
 use talia_contracts::TrimmedNonEmptyString as Name;
+use url::{Position, Url};
 
 use crate::browser::ServerBrowser;
 use crate::browser::reported::{Catalog, Profile};
@@ -238,12 +239,28 @@ fn report_profiles(services: &Shared, request: RpcRequest) -> Result<Value, RpcE
     Ok(Value::Null)
 }
 
-fn open(sessions: &Sessions, payload: Value) -> Result<Value, RpcError> {
+/// A page held out of sight is asked for by the address its client reaches
+/// this server at, which the browser here may not reach, as behind a forwarded
+/// port. The browser asks this server itself.
+fn nearer(url: String, near: &str) -> String {
+    match Url::parse(&url) {
+        Ok(asked) if asked.path().starts_with("/api/assets/") => {
+            format!("{near}{}", &asked[Position::BeforePath..])
+        }
+        _ => url,
+    }
+}
+
+fn open(sessions: &Sessions, near: &str, payload: Value) -> Result<Value, RpcError> {
     let input: OpenInput = decode(payload)?;
     let snapshot = sessions
         .open(Open {
             thread_id: input.thread_id.to_string(),
-            url: input.url.map(|url| url.to_string()),
+            url: input.url.map(|url| match input.reveal {
+                // Only the native app opens a person's tab out of sight.
+                Some(false) => nearer(url.to_string(), near),
+                _ => url.to_string(),
+            }),
             viewport: input.viewport,
             profile_id: input.profile_id.map(|id| id.to_string()),
             runtime: input.runtime,
@@ -327,8 +344,13 @@ impl Streaming for Events {
 }
 
 pub(crate) fn register(app: &mut Registry, services: &Shared) {
-    let calls: [(&str, Call); 6] = [
-        ("preview.open", open),
+    let opening = services.clone();
+    app.unary("preview.open", move |request: RpcRequest| {
+        let services = opening.get();
+        let answer = open(&services.sessions, &services.near, request.payload);
+        std::future::ready(answer)
+    });
+    let calls: [(&str, Call); 5] = [
         ("preview.list", list),
         ("preview.close", close),
         ("preview.resize", resize),

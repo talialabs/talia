@@ -107,11 +107,23 @@ impl<F: ViewFilter> SavedViews<F> {
         self.follow(current);
     }
 
-    fn keep(&mut self, file: &str, list: Vec<SavedView<F>>) -> std::io::Result<()> {
-        if let Some(store) = &self.store {
-            store.keep_saved_views(file, &list)?;
+    /// Reads the views anew; the chosen one stays chosen while it is there.
+    pub(super) fn take_up(&mut self, store: &Store, file: &str, current: &F) {
+        self.list = store.saved_views(file);
+        let chosen = self.chosen.take();
+        self.chosen = chosen.filter(|id| self.list.iter().any(|view| view.id == *id));
+        self.follow(current);
+    }
+
+    fn keep(
+        &mut self,
+        file: &str,
+        change: impl FnOnce(&mut Vec<SavedView<F>>),
+    ) -> std::io::Result<()> {
+        match &self.store {
+            Some(store) => self.list = store.change_saved_views(file, change)?,
+            None => change(&mut self.list),
         }
-        self.list = list;
         Ok(())
     }
 }
@@ -160,33 +172,33 @@ impl Main {
         if saved_views::view_name_error(&name, &saved.list, renaming.as_deref()).is_some() {
             return;
         }
-        let mut list = saved.list.clone();
-        let id = match renaming {
-            Some(id) => {
-                let Some(view) = list.iter_mut().find(|view| view.id == id) else {
-                    return;
-                };
-                view.name = name;
-                id
-            }
+        let id = match &renaming {
+            Some(id) => id.clone(),
             None => {
                 let mut number = 0;
-                let id = loop {
+                loop {
                     let id = format!("view-{now}-{number}");
-                    if !list.iter().any(|view| view.id == id) {
+                    if !saved.list.iter().any(|view| view.id == id) {
                         break id;
                     }
                     number += 1;
-                };
-                list.push(SavedView {
-                    id: id.clone(),
-                    name,
-                    preferences: current,
-                });
-                id
+                }
             }
         };
-        if self.keep_views::<V>(list) {
+        let new = renaming.is_none().then(|| SavedView {
+            id: id.clone(),
+            name: name.clone(),
+            preferences: current,
+        });
+        let of = id.clone();
+        if self.keep_views::<V>(move |list| match new {
+            Some(view) => list.push(view),
+            None => {
+                if let Some(view) = list.iter_mut().find(|view| view.id == of) {
+                    view.name = name;
+                }
+            }
+        }) {
             let saved = V::saved_mut(self);
             saved.chosen = Some(id);
             saved.editor = None;
@@ -197,25 +209,20 @@ impl Main {
     pub fn update_view<V: ViewsPage>(&mut self) {
         V::close_menu(self);
         let current = V::current(self).clone();
-        let saved = V::saved(self);
-        let chosen = saved.chosen.as_deref();
-        let mut list = saved.list.clone();
-        if let Some(view) = list
-            .iter_mut()
-            .find(|view| Some(view.id.as_str()) == chosen)
-        {
-            view.preferences = current;
-            self.keep_views::<V>(list);
-        }
+        let Some(chosen) = V::saved(self).chosen.clone() else {
+            return;
+        };
+        self.keep_views::<V>(move |list| {
+            if let Some(view) = list.iter_mut().find(|view| view.id == chosen) {
+                view.preferences = current;
+            }
+        });
     }
 
     pub fn delete_view<V: ViewsPage>(&mut self) {
         V::close_menu(self);
-        let saved = V::saved(self);
-        let chosen = saved.chosen.clone();
-        let mut list = saved.list.clone();
-        list.retain(|view| Some(&view.id) != chosen.as_ref());
-        if self.keep_views::<V>(list) {
+        let chosen = V::saved(self).chosen.clone();
+        if self.keep_views::<V>(move |list| list.retain(|view| Some(&view.id) != chosen.as_ref())) {
             let current = V::current(self).clone();
             let saved = V::saved_mut(self);
             saved.chosen = None;
@@ -224,8 +231,11 @@ impl Main {
     }
 
     /// False when they could not be written; then they stay as they were.
-    fn keep_views<V: ViewsPage>(&mut self, list: Vec<SavedView<V::Filter>>) -> bool {
-        match V::saved_mut(self).keep(V::FILE, list) {
+    fn keep_views<V: ViewsPage>(
+        &mut self,
+        change: impl FnOnce(&mut Vec<SavedView<V::Filter>>),
+    ) -> bool {
+        match V::saved_mut(self).keep(V::FILE, change) {
             Ok(()) => true,
             Err(error) => {
                 self.notify(Notice::error(V::WORDS.failed).text(error.to_string()));

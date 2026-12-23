@@ -51,7 +51,7 @@ pub(crate) fn hover(app: &mut App, dark: bool) {
     issues_scenes::beside(app, dark);
     let now = app.time();
     let Some(main) = app.main_mut() else { return };
-    main.toggle_panel();
+    main.toggle_side_tabs();
     let Some(link) = main.linked_issues().first() else {
         return;
     };

@@ -95,7 +95,7 @@ fn hears(app: &mut App, drag: &mut Drag, tx: &mut Tx, take: impl Fn(&mut Main)) 
 /// A tab: it is dragged, alone or with the others that are chosen, and ⌘ and ⇧ choose it.
 pub fn tab(look: &Look, main: &Main, id: &str, drawn: El) -> El {
     let [take, one, range, both] = std::array::from_fn(|_| id.to_owned());
-    let picked = main.is_picked(id);
+    let picked = main.is_tab_picked(id);
     let pick = |id: String, range: bool| {
         move |app: &mut App, _: &mut Tx| act(app, |main| main.pick_tab(&id, range))
     };
@@ -167,10 +167,11 @@ pub fn takes_rows(window: El) -> El {
         )
 }
 
-/// The message field of a pane, which takes a row before the pane does
+/// The message field of a pane, which takes a row or a thread's tab before the pane does
 /// (`moveLayoutDrag`'s `composer`): it is lit, and no place in the panes is offered.
 pub fn field(look: &Look, main: &Main, drawn: El) -> El {
     let pane = main.pane();
+    let drawn = placed(drawn, &main.place_of_field());
     let drawn = drawn.on_payload_hover(move |app: &mut App, hover: &PayloadHover, _: &mut Tx| {
         if let Some(row) = hover.payload().downcast_ref::<ThreadDrag>() {
             let at = hover.point().map(|point| [point.window_x, point.window_y]);
@@ -573,7 +574,7 @@ fn ghost(look: &Look, main: &Main, [x, y]: [f64; 2]) -> Option<El> {
         Load::Tabs(_, all) => all.len(),
         _ => 1,
     };
-    let sign = tabs_view::sign(look, &tab, &name);
+    let sign = tabs_view::sign(look, main, &tab, &name);
     let badge = (count > 1).then(|| {
         el().key("count")
             .px(5.0)

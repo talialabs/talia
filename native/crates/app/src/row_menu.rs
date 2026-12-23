@@ -11,7 +11,7 @@ use talia_native_client::threads::snooze::Preset;
 
 use crate::app::threads::menu::{Copied, Submenu};
 use crate::app::{App, Main};
-use crate::{composer, drag_view, sidebar};
+use crate::{composer, drag_view, sidebar, tidy_view};
 
 pub const KEY: &str = "thread-menu";
 
@@ -24,6 +24,12 @@ pub fn view(app: &App, shown: &Main, dark: bool, layer: &mut Vec<El>) {
     let Some((row, at, open)) = main.row_menu() else {
         return;
     };
+    // On a selected row the menu is for all that are selected; a tab's menu is for its thread,
+    // whatever is selected in the list.
+    if !open.only_times && main.tab_menu().is_none() && main.is_picked(&server, &row.id) {
+        tidy_view::menu(app, &server, at, open, dark, layer);
+        return;
+    }
     let label = if open.only_times {
         "Snooze thread".to_owned()
     } else {

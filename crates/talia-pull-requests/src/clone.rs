@@ -36,7 +36,7 @@ pub struct Repositories {
     pub(crate) git: GitDriver,
     pub(crate) github: GitHub,
     home: PathBuf,
-    cwd: PathBuf,
+    pub(crate) cwd: PathBuf,
     /// `GH_HOST`.
     pub(crate) default_host: Option<String>,
     /// What makes projects on GitLab.

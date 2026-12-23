@@ -2154,3 +2154,75 @@ it.live(
   120_000,
 );
 
+
+// What an agent's Stop of a thread reaches: a helper its user raised above the caller goes on.
+const fromCrew = seed.length;
+const within = { runtimeMode: "approval-required", interactionMode: "plan" };
+thread("t-boss", 55, within);
+run("t-boss", 1, "running", 55);
+thread("t-crew", 56, within);
+run("t-crew", 1, "running", 56);
+/** A working helper of `parent`, in a thread with these modes. */
+const helper = (parent: string, name: string, modes: Record<string, unknown>) => {
+  const nodeId = NodeId.make(`node:${parent}:${name}`);
+  thread(name, 57, {
+    ...modes,
+    lineage: child(parent, "subagent"),
+    forkedFrom: { type: "node", nodeId },
+    createdBy: "agent",
+  });
+  run(name, 1, "running", 57);
+  event(
+    "subagent.updated",
+    parent,
+    {
+      id: nodeId,
+      threadId: ThreadId.make(parent),
+      runId: RunId.make(`run:${parent}:1`),
+      parentNodeId: NodeId.make(`node:${parent}:1`),
+      origin: "app_owned",
+      createdBy: "agent",
+      driver,
+      providerInstanceId: instanceId,
+      providerThreadId: null,
+      childThreadId: ThreadId.make(name),
+      nativeTaskRef: null,
+      prompt: "Help.",
+      title: null,
+      model: null,
+      status: "running",
+      result: null,
+      startedAt: at(57),
+      completedAt: null,
+      updatedAt: at(57),
+    },
+    57,
+  );
+};
+helper("t-crew", "t-crew-raised", { runtimeMode: "full-access", interactionMode: "plan" });
+helper("t-crew", "t-crew-talks", { runtimeMode: "approval-required", interactionMode: "default" });
+helper("t-crew", "t-crew-fine", within);
+helper("t-crew-fine", "t-crew-deep", { runtimeMode: "full-access", interactionMode: "plan" });
+const crewSeed = [...seed.slice(0, fromCrew), ...seed.splice(fromCrew)];
+
+const stopCrew = { threadId: "t-crew", stop: true, clientRequestId: "stop-crew" };
+it.live(
+  "talia: an agent stops a thread with raised helpers",
+  () =>
+    record(
+      "wire/stop-rights.json",
+      {},
+      { ...scope, thread: { ...scope.thread, threadId: ThreadId.make("t-boss") } },
+      [
+        interrupt("a thread whose helpers its user raised", stopCrew),
+        interrupt("the same again", stopCrew),
+        read("the thread", { threadId: "t-crew" }),
+        read("a helper above in what it may run", { threadId: "t-crew-raised" }),
+        read("a helper above in how it works", { threadId: "t-crew-talks" }),
+        read("a helper within", { threadId: "t-crew-fine" }),
+        read("its helper above", { threadId: "t-crew-deep" }),
+      ],
+      crewSeed,
+    ),
+  120_000,
+);

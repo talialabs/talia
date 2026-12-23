@@ -13,7 +13,7 @@ use talia_native_testing::{Home, Server};
 
 use crate::server::{now, until};
 use crate::window::{actions, main_of};
-use crate::{FRAME, enter, scene, settle};
+use crate::{FRAME, beside, enter, scene, settle};
 
 fn press(runtime: &mut Runtime<App>, key: &str) {
     assert!(runtime.find(key).is_some(), "no {key}");
@@ -88,7 +88,7 @@ fn the_panel_lists_stacks_and_unlinks_from_a_rows_menu() {
     };
     answer(&mut runtime, *number, Err(why));
     assert_eq!(
-        main_of(&runtime).notice.as_deref(),
+        beside::notice(&runtime).as_deref(),
         Some("Could not unlink #47: Thread t1 is deleted.")
     );
 }
@@ -142,11 +142,7 @@ fn what_names_nothing_is_said_and_not_sent() {
 #[test]
 fn the_card_shows_the_others_on_asking() {
     let mut runtime = scene("linked-pulls");
-    runtime.update(|app, _| {
-        let main = app.main_mut().expect("the main screen");
-        main.toggle_panel();
-    });
-    settle(&mut runtime);
+    beside::toggle(&mut runtime);
     let row = "card-pull:github.com/harbour/lighthouse#47";
     assert!(runtime.find(row).is_none() && says(&runtime, "Show 3 more pull requests"));
     press(&mut runtime, "card-pulls-more");
