@@ -64,6 +64,7 @@ fn the_relatives_are_the_web_apps() {
                 source_thread_id: text(&transfer["source"]).to_owned(),
                 target_thread_id: text(&transfer["target"]).to_owned(),
                 status: text(&transfer["status"]).to_owned(),
+                ..Transfer::default()
             })
             .collect();
         let rows: Vec<[String; 4]> = relatives(current, &threads, &transfers)

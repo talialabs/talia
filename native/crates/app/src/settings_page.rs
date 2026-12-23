@@ -12,6 +12,7 @@ use crate::app::settings::{Choice, Page};
 use crate::app::{App, Main};
 use crate::appearance_view;
 use crate::archive_view;
+use crate::browser_settings_view;
 use crate::dictation_view;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
@@ -42,6 +43,7 @@ const GROUPS: &[(&str, &[(Page, &Icon)])] = &[
         &[
             (Page::General, &icons::SETTINGS),
             (Page::Appearance, &icons::PALETTE),
+            (Page::Layout, &icons::LAYOUT),
             (Page::Voice, &icons::MIC),
             (Page::Chat, &icons::THREADS),
             (Page::Diffs, &icons::FILE_CHANGED),
@@ -134,6 +136,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
     let body = match page {
         Page::General => preferences_view::general(look, app, main, &mut layer),
         Page::Appearance => appearance(look, app, main, &mut layer),
+        Page::Layout => crate::layout_page_view::page(look, main, &mut layer),
         Page::Voice => col()
             .gap(24.0)
             .children(
@@ -150,7 +153,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         Page::Chat => preferences_view::chat(look, app, main, &mut layer),
         Page::Diffs => preferences_view::diffs(look, app, main, &mut layer),
         Page::Keybindings => shortcuts_view::page(look, app, main, &mut layer),
-        Page::Browser => preferences_view::browser(look, main, &mut layer),
+        Page::Browser => browser_settings_view::page(look, main, &mut layer),
         Page::Tools => tools_view::tools(look, app, main, &mut layer),
         Page::Projects => project_setup_view::page(look, app, main, &mut layer),
         Page::SourceControl => trackers_view::page(look, main, &mut layer),
@@ -752,7 +755,7 @@ fn providers(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
         .children(
             main.server_config()
                 .loaded()
-                .then(|| upkeep_view::providers_advanced(look, main)),
+                .then(|| upkeep_view::providers_advanced(look, main, layer)),
         )
 }
 

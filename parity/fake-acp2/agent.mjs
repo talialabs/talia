@@ -1,0 +1,110 @@
+// An ACP agent of version 2 that is added by its command, and does what the
+// words of a prompt ask for. It says itself when it works and is idle.
+//
+//   PARITY TERMINAL   a command in a terminal of its own, shown in pieces
+//   PARITY LEAVE      the reply is over with a terminal left running, which
+//                     exits a little later
+//   PARITY WAKE       after the reply it goes on by itself
+import { createInterface } from "node:readline";
+
+const send = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
+const later = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const base64 = (text) => Buffer.from(text).toString("base64");
+let turns = 0;
+
+async function prompt(sessionId, content) {
+  const turn = ++turns;
+  const text = content.map((block) => block.text ?? "").join("\n");
+  const update = (value) => send({ method: "session/update", params: { sessionId, update: value } });
+  const say = (words, messageId) =>
+    update({ sessionUpdate: "agent_message_chunk", messageId, content: { type: "text", text: words } });
+  const idle = (more = {}) =>
+    update({ sessionUpdate: "state_update", state: "idle", stopReason: "end_turn", ...more });
+  update({ sessionUpdate: "user_message", messageId: `u${turn}`, content });
+  update({ sessionUpdate: "state_update", state: "running" });
+  await later(100);
+
+  if (text.includes("PARITY TERMINAL")) {
+    update({
+      sessionUpdate: "tool_call_update",
+      toolCallId: "build",
+      kind: "execute",
+      title: "Build",
+      status: "in_progress",
+      content: [{ type: "terminal", terminalId: "t-build" }],
+    });
+    update({
+      sessionUpdate: "terminal_update",
+      terminalId: "t-build",
+      command: "make all",
+      cwd: process.cwd(),
+    });
+    update({ sessionUpdate: "terminal_output_chunk", terminalId: "t-build", data: base64("compiling\n") });
+    await later(300);
+    update({ sessionUpdate: "terminal_output_chunk", terminalId: "t-build", data: base64("linked\n") });
+    update({ sessionUpdate: "terminal_update", terminalId: "t-build", exitStatus: { exitCode: 0 } });
+    update({ sessionUpdate: "tool_call_update", toolCallId: "build", status: "completed" });
+    // One that no call names, and a call whose output comes in pieces.
+    update({
+      sessionUpdate: "terminal_update",
+      terminalId: "t-lint",
+      command: "make lint",
+      output: { data: base64("two warnings\n") },
+      exitStatus: { exitCode: 2 },
+    });
+    update({
+      sessionUpdate: "tool_call_update",
+      toolCallId: "search",
+      kind: "search",
+      title: "Search",
+      status: "in_progress",
+    });
+    for (const found of ["one match", " and another"]) {
+      update({
+        sessionUpdate: "tool_call_content_chunk",
+        toolCallId: "search",
+        content: { type: "content", content: { type: "text", text: found } },
+      });
+    }
+    update({ sessionUpdate: "tool_call_update", toolCallId: "search", status: "completed" });
+    say("Built.", `m${turn}`);
+    idle({ usage: { totalTokens: 30, inputTokens: 20, outputTokens: 10 } });
+  } else if (text.includes("PARITY LEAVE")) {
+    update({ sessionUpdate: "terminal_update", terminalId: "t-serve", command: "make serve" });
+    say("The server is up.", `m${turn}`);
+    idle({ background: [{ type: "terminal", terminalId: "t-serve" }] });
+    await later(2500);
+    update({ sessionUpdate: "terminal_update", terminalId: "t-serve", exitStatus: { exitCode: 0 } });
+  } else if (text.includes("PARITY WAKE")) {
+    say("I will look again.", `m${turn}`);
+    idle();
+    await later(3000);
+    update({ sessionUpdate: "state_update", state: "running" });
+    say("Looked: ", `w${turn}`);
+    await later(1500);
+    say("all is well.", `w${turn}`);
+    idle();
+  } else {
+    say(`You said: ${text.split("\n").at(-1)}`, `m${turn}`);
+    idle();
+  }
+}
+
+createInterface({ input: process.stdin }).on("line", (line) => {
+  const { id, method, params } = JSON.parse(line);
+  const reply = (result) => send({ id, result });
+  if (method === "initialize") {
+    reply({ protocolVersion: 2, info: { name: "parity-v2", version: "1" }, capabilities: { session: {} } });
+  } else if (method === "session/new") {
+    reply({ sessionId: "parity-session", configOptions: [] });
+  } else if (method === "session/resume") {
+    reply({ configOptions: [] });
+  } else if (method === "session/set_config_option") {
+    reply({ configOptions: [] });
+  } else if (method === "session/prompt") {
+    reply({});
+    void prompt(params.sessionId, params.prompt);
+  } else if (id !== undefined && method !== undefined) {
+    reply({});
+  }
+});

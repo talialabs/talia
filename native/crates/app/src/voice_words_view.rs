@@ -53,13 +53,17 @@ fn word(look: &Look, main: &Main, book: Book, one: &Word, off: bool) -> El {
                     .grow(1.0),
             )
             .children((one.aliases.len() < ALIASES).then(|| {
-                button(look, "Alias", off, move |app| {
-                    if let Some(main) = app.main_mut() {
-                        main.alias_word(book, (!open).then(|| opened.clone()));
-                    }
-                })
-                .key(format!("{mine}alias:{term}"))
-                .label(format!("Add an alias for {term}"))
+                button(look, "Alias", off, |_| {})
+                    .on_press(move |app: &mut App, tx: &mut Tx| {
+                        if let Some(main) = app.main_mut() {
+                            main.alias_word(book, (!open).then(|| opened.clone()));
+                            if !open {
+                                tx.focus(format!("voice-{mine}alias"), false);
+                            }
+                        }
+                    })
+                    .key(format!("{mine}alias:{term}"))
+                    .label(format!("Add an alias for {term}"))
             }))
             .child(
                 button(look, "Remove", off, move |app| {
@@ -148,6 +152,7 @@ fn dictionary(
         .children(locked.map(|why| text(why).font(TINY).color(look.muted).wrap()))
         .child(
             row()
+                .key(format!("voice-{mine}entry"))
                 .gap(8.0)
                 .items_center()
                 .child(col().grow(1.0).min_w(0.0).child(entry))
