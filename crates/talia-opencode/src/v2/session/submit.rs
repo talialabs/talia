@@ -13,6 +13,7 @@ use talia_provider::StartTurn;
 use talia_rules::{GoalCommand, parse_goal_command};
 use tokio::sync::oneshot;
 
+use super::history::COMMAND_CURSOR;
 use super::turn::End;
 use super::{ACTIVE_CHECK, INVENTORY, Shared, command_of, encoded, prompt_id};
 use crate::v2::api::Failure;
@@ -34,6 +35,20 @@ impl Shared {
                 true
             }
             _ => false,
+        }
+    }
+
+    /// Undo and fork cut before a command at what the history held then.
+    fn mark_command(&self, native: &str, turn: &ProviderTurnId, cursor: &str) {
+        let mut state = self.lock();
+        let running = state
+            .threads
+            .get_mut(native)
+            .and_then(|it| it.turn.as_mut());
+        if let Some(running) = running.filter(|it| it.id == *turn) {
+            let id = format!("{COMMAND_CURSOR}{cursor}");
+            let native = json!({"driver": self.driver(), "nativeId": id, "strength": "weak"});
+            running.record.insert("nativeTurnRef".to_owned(), native);
         }
     }
 
@@ -156,6 +171,12 @@ impl Shared {
         let before = newest["data"][0]["id"].as_str().map(str::to_owned);
         if !self.sending(native, turn) {
             return Ok(());
+        }
+        // OpenCode gives a command's prompt no id of ours: the turn records
+        // where the history was.
+        let previous = newest["cursor"]["previous"].as_str();
+        if previous.is_some() || before.is_none() {
+            self.mark_command(native, turn, previous.unwrap_or_default());
         }
         if ends {
             match self.call(Method::POST, &path, Some(body)).await {
