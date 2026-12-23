@@ -3509,5 +3509,9 @@ stay. `client/src/tool_sentences.rs` picks; the sentences are `client/src/tool_s
 which `client/tests/upstream/tool_sentences.mjs` asks of the web app's own code, beside its answers
 on 1,469 single calls and 436 groups.
 
-Not done: the web app leaves out the row of `delegate_task` once the card of the child thread
-stands in the same turn; here both are shown.
+The row of `delegate_task` is left out, and not counted, once the card of the child it made stands
+in the same turn (`timeline.rs`).
+
+A tool of another server is said by the title the talia server sends for it ("Schedule task"), and
+several in a row by whose they are ("Used Harbour integration"): `client/src/other_tools.rs`. Not
+done: the web app shows such a server's own picture where it sends one; here it is the wrench.

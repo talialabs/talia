@@ -1360,6 +1360,7 @@ pub(crate) fn tool(kind: ToolKind, title: &str, subject: &str) -> Tool {
         viewed: None,
         changes: Vec::new(),
         own: None,
+        other: None,
     }
 }
 

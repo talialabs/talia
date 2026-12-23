@@ -88,6 +88,7 @@ mod tests {
             viewed: None,
             changes: Vec::new(),
             own: None,
+            other: None,
         }
     }
 

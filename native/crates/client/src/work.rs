@@ -4,6 +4,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
+use crate::other_tools::{self, Source};
 use crate::thread::{Item, Kind, Status, Tool, ToolKind};
 use crate::titles;
 use crate::tool_sentences::{self, Icon};
@@ -140,6 +141,9 @@ fn tool_line(tool: &Tool, status: Status, root: Option<&str>) -> String {
     if let Some(call) = &tool.own {
         return call.sentence();
     }
+    if let Some(words) = tool.other.as_ref().and_then(|other| other.heading.clone()) {
+        return words;
+    }
     let (words, subject) = titles::heading(tool, status);
     let with_subject = || match subject.is_empty() {
         true => words.to_string(),
@@ -246,6 +250,14 @@ pub fn sign(item: &Item) -> Sign {
     }
 }
 
+fn source(tool: &Tool) -> Option<&Source> {
+    tool.other.as_ref()?.source.as_ref()
+}
+
+fn another(item: &Item) -> bool {
+    matches!(&item.kind, Kind::Tool(tool) if source(tool).is_some())
+}
+
 /// The sign of a line that stands for all of `items`.
 #[must_use]
 pub fn group_sign(items: &[Arc<Item>]) -> Sign {
@@ -259,6 +271,9 @@ pub fn group_sign(items: &[Arc<Item>]) -> Sign {
     match tools.all(|sign| sign == first) {
         // The web app has its own mark on one call, and the sign of several tools on several.
         true if first == Sign::One(Action::Own(Icon::Own)) => Sign::Mixed,
+        true if first == Sign::One(Action::Other) && items.iter().any(|item| another(item)) => {
+            Sign::Mixed
+        }
         true => first,
         false => Sign::Mixed,
     }
@@ -314,7 +329,10 @@ pub fn summary(items: &[Arc<Item>]) -> String {
         };
     }
     let mut groups: Vec<(Group, u8, Vec<&Tool>)> = Vec::new();
-    for tool in tools() {
+    // Steps that say whose they are, are told by those names alone.
+    let used = other_tools::used(tools().filter_map(source));
+    let sourced = tools().filter(|tool| source(tool).is_some()).count();
+    for tool in tools().filter(|tool| source(tool).is_none()) {
         let (of, rank) = match &tool.own {
             Some(call) => (Group::Own(call.action()), call.rank()),
             None => (Group::Sort(action(tool)), rank(action(tool))),
@@ -360,10 +378,13 @@ pub fn summary(items: &[Arc<Item>]) -> String {
             counted(*action, count)
         })
         .collect();
-    let rest = steps - told;
+    let rest = steps - sourced - told;
     if rest > 0 {
         let s = if rest == 1 { "" } else { "s" };
         labels.push(format!("Performed {rest} other action{s}"));
+    }
+    if let Some(used) = used {
+        labels.insert(0, used);
     }
     for label in labels.iter_mut().skip(1) {
         let mut letters = label.chars();
@@ -402,6 +423,7 @@ mod tests {
             viewed: None,
             changes: Vec::new(),
             own: None,
+            other: None,
         };
         Arc::new(Item {
             id: subject.into(),
@@ -479,6 +501,7 @@ mod tests {
                 viewed: None,
                 changes: serde_json::from_value(case["changes"].clone()).unwrap(),
                 own: None,
+                other: None,
             };
             let (path, lines) = changed(&tool, case["root"].as_str());
             assert_eq!(path.as_deref(), case["filePath"].as_str(), "{case}");

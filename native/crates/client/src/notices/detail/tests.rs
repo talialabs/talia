@@ -40,6 +40,7 @@ fn tool(title: &str) -> Tool {
         viewed: None,
         changes: Vec::new(),
         own: None,
+        other: None,
     }
 }
 
