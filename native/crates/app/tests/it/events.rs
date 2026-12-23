@@ -51,6 +51,28 @@ fn a_long_message_is_opened_and_folded_again() {
     assert_eq!(fold(&runtime).as_deref(), Some("Show full message"));
 }
 
+#[test]
+fn a_message_is_folded_by_its_height_and_not_by_its_typed_lines() {
+    let runtime = scene("events-tall");
+    let elements = runtime.elements();
+    // Twelve typed lines that are tall have the button; one very long line that is not has none.
+    let buttons: Vec<_> = (elements.iter())
+        .filter(|one| one.key.as_deref() == Some("full"))
+        .collect();
+    let [button] = &buttons[..] else {
+        panic!("one message is folded, not {}", buttons.len());
+    };
+    assert!(button.path.contains("headings"), "{}", button.path);
+    let tall = |of: &str| {
+        let words = (elements.iter())
+            .find(|one| one.key.as_deref() == Some("words") && one.path.contains(of));
+        words.map_or(0.0, |one| one.rect[3])
+    };
+    assert!(tall("headings") >= 352.0, "{}", tall("headings"));
+    let line = tall("one-line");
+    assert!(line > 176.0 && line < 352.0, "{line}");
+}
+
 /// The commands of this kind that were sent.
 fn commands(runtime: &Runtime<App>, kind: &str) -> Vec<Value> {
     (actions(runtime).iter())

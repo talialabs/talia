@@ -337,17 +337,24 @@ impl State {
     }
 
     /// Another thread's conversation has taken the place of one: what stood beside that goes with
-    /// it, and what went with the new one comes back (`followLayoutCompanions`).
+    /// it, and what went with the new one comes back (`followLayoutCompanions`). The same where a
+    /// page or a new tab was in front of the old one, which the web app does not see.
     pub(super) fn follow(&mut self, before: &Layout, layout: &mut Layout, ids: Ids) {
         let focused = layout.tab().map(|tab| tab.id.clone());
-        let swaps = before.swaps(layout);
-        for swap in &swaps {
+        let swaps = before.swaps(layout).into_iter();
+        let swaps = swaps.map(|swap| (vec![swap.from], swap.to));
+        let arrivals = before.arrivals(layout).into_iter();
+        let arrivals = arrivals.map(|arrival| (arrival.behind, arrival.to));
+        let changes: Vec<_> = swaps.chain(arrivals).collect();
+        for (gone, to) in &changes {
             for kind in [Companion::Panel, Companion::Terminal] {
-                if let Target::Thread(from) = &swap.from {
-                    self.measure(before, from, kind);
-                    self.hide(layout, from, kind, ids);
+                for from in gone {
+                    if let Target::Thread(from) = from {
+                        self.measure(before, from, kind);
+                        self.hide(layout, from, kind, ids);
+                    }
                 }
-                if let Target::Thread(to) = &swap.to {
+                if let Target::Thread(to) = to {
                     let folded = self.0.folded.contains(&to.thread);
                     if kind == Companion::Terminal || !folded {
                         self.show(layout, to, kind, None, false, ids);
@@ -355,7 +362,7 @@ impl State {
                 }
             }
         }
-        if let Some(focused) = focused.filter(|_| !swaps.is_empty()) {
+        if let Some(focused) = focused.filter(|_| !changes.is_empty()) {
             layout.focus_tab(&focused, ids);
         }
     }

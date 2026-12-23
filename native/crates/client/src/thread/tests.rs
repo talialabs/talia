@@ -239,6 +239,23 @@ fn waiting(fold: &ThreadFold) -> (bool, Reply, Option<Decision>) {
 }
 
 #[test]
+fn what_an_approval_asks_to_run_is_kept_whole() {
+    for bytes in [30_000, 200_000] {
+        let command = format!("{}\nrm -rf build", "x".repeat(bytes));
+        let mut fold = ThreadFold::new("t1");
+        let asked = approval("asked", 1, "command", json!({"prompt": command}));
+        fold.apply(snapshot(&[asked], "running", json!({})))
+            .expect("applied");
+        let view = fold.view();
+        let kept = view.items.iter().find_map(|item| match &item.kind {
+            Kind::Approval(approval) => Some(approval.prompt.clone()),
+            _ => None,
+        });
+        assert_eq!(kept, Some(command), "{bytes}");
+    }
+}
+
+#[test]
 fn an_approval_follows_its_request() {
     let mut fold = ThreadFold::new("t");
     let asked = approval("a", 1, "command", json!({}));
@@ -552,4 +569,31 @@ fn a_run_in_which_a_stop_was_asked_for_says_so() {
     fold.apply(snapshot(&[ask, stop], "completed", json!({})))
         .unwrap();
     assert!(fold.view().runs[0].stop_asked);
+}
+
+/// The made-up threads of `tests/upstream/limit_rows.mjs`, with what upstream's own rules leave
+/// out of each.
+#[test]
+fn a_usage_limit_is_said_once_as_upstreams_own_rules_say() {
+    let cases: Value = serde_json::from_str(include_str!(
+        "../../tests/upstream/expected/limit_rows.json"
+    ))
+    .unwrap();
+    let cases = cases.as_array().unwrap();
+    assert!(cases.len() > 15);
+    for case in cases {
+        let projection = &case["projection"];
+        let mut fold = ThreadFold::new("t");
+        fold.apply(item(json!({"kind": "snapshot", "snapshotSequence": 10,
+            "projection": projection})))
+            .unwrap();
+        let all = projection["turnItems"].as_array().unwrap();
+        let hidden = case["hidden"].as_array().unwrap();
+        let shown: Vec<_> = all
+            .iter()
+            .filter(|one| !hidden.contains(&one["id"]))
+            .map(|one| one["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(ids(&fold), shown, "{}", case["name"]);
+    }
 }

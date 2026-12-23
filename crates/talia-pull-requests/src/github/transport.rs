@@ -125,10 +125,17 @@ impl Transport {
                             | StatusCode::PERMANENT_REDIRECT
                     )
                 });
-            if let Some(location) = location
-                && redirects < follow
-            {
-                let next = url.join(location).map_err(|error| error.to_string())?;
+            let next = match location {
+                Some(location) if redirects < follow => {
+                    Some(url.join(location).map_err(|error| error.to_string())?)
+                }
+                _ => None,
+            };
+            // Over `gh`'s socket a text goes to no other origin: the redirect
+            // is the answer (`GitHubHttpClient.ts`).
+            let next = next
+                .filter(|next| socket.is_none() || body.is_none() || next.origin() == url.origin());
+            if let Some(next) = next {
                 if next.origin() != url.origin() {
                     headers.remove(AUTHORIZATION);
                 }

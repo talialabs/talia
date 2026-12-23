@@ -1,0 +1,445 @@
+{
+ "cases": [
+  {
+   "driver": "claudeAgent",
+   "slug": "claude-opus-5-5",
+   "models": [
+    {
+     "slug": "claude-haiku-5-5",
+     "name": "Claude Haiku 5.5"
+    },
+    {
+     "slug": "claude-opus-5-5",
+     "name": "Claude Opus 5.5",
+     "aliases": [
+      "opus"
+     ],
+     "isDefault": true
+    }
+   ],
+   "enabled": true,
+   "availability": "available",
+   "words": "Opus 5.5",
+   "replaced": false,
+   "model": "claude-opus-5-5"
+  },
+  {
+   "driver": "claudeAgent",
+   "slug": "claude-opus-5-5",
+   "models": [
+    {
+     "slug": "claude-haiku-5-5",
+     "name": "Claude Haiku 5.5"
+    },
+    {
+     "slug": "claude-opus-5-5",
+     "name": "Claude Opus 5.5",
+     "aliases": [
+      "opus"
+     ],
+     "isDefault": true
+    }
+   ],
+   "enabled": false,
+   "availability": "available",
+   "words": "Opus 5.5",
+   "replaced": false,
+   "model": "claude-opus-5-5"
+  },
+  {
+   "driver": "claudeAgent",
+   "slug": "claude-opus-5-5",
+   "models": [
+    {
+     "slug": "claude-haiku-5-5",
+     "name": "Claude Haiku 5.5"
+    },
+    {
+     "slug": "claude-opus-5-5",
+     "name": "Claude Opus 5.5",
+     "aliases": [
+      "opus"
+     ],
+     "isDefault": true
+    }
+   ],
+   "enabled": true,
+   "availability": "unavailable",
+   "words": "Opus 5.5",
+   "replaced": false,
+   "model": "claude-opus-5-5"
+  },
+  {
+   "driver": "claudeAgent",
+   "slug": "Claude Opus 5.5",
+   "models": [
+    {
+     "slug": "claude-haiku-5-5",
+     "name": "Claude Haiku 5.5"
+    },
+    {
+     "slug": "claude-opus-5-5",
+     "name": "Claude Opus 5.5",
+     "aliases": [
+      "opus"
+     ],
+     "isDefault": true
+    }
+   ],
+   "enabled": false,
+   "availability": "available",
+   "words": "Opus 5.5",
+   "replaced": false,
+   "model": "claude-opus-5-5"
+  },
+  {
+   "driver": "claudeAgent",
+   "slug": "opus",
+   "models": [
+    {
+     "slug": "claude-haiku-5-5",
+     "name": "Claude Haiku 5.5"
+    },
+    {
+     "slug": "claude-opus-5-5",
+     "name": "Claude Opus 5.5",
+     "aliases": [
+      "opus"
+     ],
+     "isDefault": true
+    }
+   ],
+   "enabled": true,
+   "availability": "available",
+   "words": "Opus 5.5",
+   "replaced": false,
+   "model": "claude-opus-5-5"
+  },
+  {
+   "driver": "claudeAgent",
+   "slug": "claude-opus-5-5",
+   "models": [],
+   "enabled": true,
+   "availability": "available",
+   "words": "Claude Opus 5.5",
+   "replaced": false,
+   "model": null
+  },
+  {
+   "driver": "claudeAgent",
+   "slug": "claude-opus-5-5",
+   "models": [],
+   "enabled": false,
+   "availability": "available",
+   "words": "claude-opus-5-5",
+   "replaced": false,
+   "model": null
+  },
+  {
+   "driver": "claudeAgent",
+   "slug": "claude-opus-5-5",
+   "models": [],
+   "enabled": true,
+   "availability": "unavailable",
+   "words": "claude-opus-5-5",
+   "replaced": false,
+   "model": null
+  },
+  {
+   "driver": "claudeAgent",
+   "slug": "claude-sonnet-4-5-20250929",
+   "models": [],
+   "enabled": true,
+   "availability": "available",
+   "words": "Claude Sonnet 4.5 20250929",
+   "replaced": false,
+   "model": null
+  },
+  {
+   "driver": "claudeAgent",
+   "slug": "claude-opus-3",
+   "models": [
+    {
+     "slug": "claude-haiku-5-5",
+     "name": "Claude Haiku 5.5"
+    },
+    {
+     "slug": "claude-opus-5-5",
+     "name": "Claude Opus 5.5",
+     "aliases": [
+      "opus"
+     ],
+     "isDefault": true
+    }
+   ],
+   "enabled": true,
+   "availability": "available",
+   "words": "Opus 5.5",
+   "replaced": true,
+   "model": "claude-opus-5-5"
+  },
+  {
+   "driver": "claudeAgent",
+   "slug": "claude-opus-3",
+   "models": [
+    {
+     "slug": "claude-haiku-5-5",
+     "name": "Claude Haiku 5.5"
+    },
+    {
+     "slug": "claude-opus-5-5",
+     "name": "Claude Opus 5.5",
+     "aliases": [
+      "opus"
+     ],
+     "isDefault": true
+    }
+   ],
+   "enabled": false,
+   "availability": "available",
+   "words": "Opus 5.5",
+   "replaced": true,
+   "model": "claude-opus-5-5"
+  },
+  {
+   "driver": "codex",
+   "slug": "gpt-6-sol",
+   "models": [
+    {
+     "slug": "gpt-6-sol",
+     "name": "GPT-6 Sol",
+     "isDefault": true
+    }
+   ],
+   "enabled": false,
+   "availability": "available",
+   "words": "6 Sol",
+   "replaced": false,
+   "model": "gpt-6-sol"
+  },
+  {
+   "driver": "codex",
+   "slug": "gpt-5-codex",
+   "models": [
+    {
+     "slug": "gpt-6-sol",
+     "name": "GPT-6 Sol",
+     "isDefault": true
+    }
+   ],
+   "enabled": true,
+   "availability": "available",
+   "words": "gpt-5-codex",
+   "replaced": false,
+   "model": null
+  },
+  {
+   "driver": "codex",
+   "slug": "gpt-5-codex",
+   "models": [],
+   "enabled": true,
+   "availability": "available",
+   "words": "gpt-5-codex",
+   "replaced": false,
+   "model": null
+  },
+  {
+   "driver": "codex",
+   "slug": "my-model",
+   "models": [
+    {
+     "slug": "gpt-6-sol",
+     "name": "GPT-6 Sol",
+     "isDefault": true
+    }
+   ],
+   "enabled": true,
+   "availability": "available",
+   "words": "my-model",
+   "replaced": false,
+   "model": null
+  },
+  {
+   "driver": "cursor",
+   "slug": "grok-4",
+   "models": [],
+   "enabled": true,
+   "availability": "unavailable",
+   "words": "grok-4",
+   "replaced": false,
+   "model": null
+  },
+  {
+   "driver": "opencode",
+   "slug": "vendor/some-model",
+   "models": [],
+   "enabled": false,
+   "availability": "available",
+   "words": "vendor/some-model",
+   "replaced": false,
+   "model": null
+  },
+  {
+   "driver": "opencode",
+   "slug": "vendor/some-model",
+   "models": [
+    {
+     "slug": "a/b",
+     "name": "B"
+    }
+   ],
+   "enabled": true,
+   "availability": "available",
+   "words": "vendor/some-model",
+   "replaced": false,
+   "model": null
+  },
+  {
+   "driver": "pi",
+   "slug": "openai/gpt-6",
+   "models": [],
+   "enabled": true,
+   "availability": "available",
+   "words": "openai/gpt-6",
+   "replaced": false,
+   "model": null
+  },
+  {
+   "driver": "antigravity",
+   "slug": "antigravity-default",
+   "models": [],
+   "enabled": true,
+   "availability": "available",
+   "words": "Choose model",
+   "replaced": false,
+   "model": null
+  },
+  {
+   "driver": "antigravity",
+   "slug": "antigravity-default",
+   "models": [
+    {
+     "slug": "g",
+     "name": "Gemini 4 Pro",
+     "aliases": [
+      "antigravity-default"
+     ]
+    }
+   ],
+   "enabled": true,
+   "availability": "available",
+   "words": "4 Pro",
+   "replaced": false,
+   "model": "g"
+  },
+  {
+   "driver": "acpRegistry",
+   "slug": "default",
+   "models": [
+    {
+     "slug": "m1",
+     "name": "Model One"
+    }
+   ],
+   "enabled": true,
+   "availability": "available",
+   "words": "Model One",
+   "replaced": false,
+   "model": null
+  },
+  {
+   "driver": "acpRegistry",
+   "slug": "default",
+   "models": [],
+   "enabled": true,
+   "availability": "available",
+   "words": "default",
+   "replaced": false,
+   "model": null
+  },
+  {
+   "driver": "claudeAgent",
+   "slug": "",
+   "models": [],
+   "enabled": true,
+   "availability": "available",
+   "words": "Choose model",
+   "replaced": false,
+   "model": null
+  }
+ ],
+ "names": [
+  {
+   "slug": "claude-opus-5-5",
+   "name": "Claude Opus 5.5"
+  },
+  {
+   "slug": "claude-sonnet-5",
+   "name": "Claude Sonnet 5"
+  },
+  {
+   "slug": "claude-haiku-4-5-20251001",
+   "name": "Claude Haiku 4.5 20251001"
+  },
+  {
+   "slug": "claude-opus-4-1[1m]",
+   "name": "Claude Opus 4.1[1m]"
+  },
+  {
+   "slug": "claude-fable-5-2",
+   "name": "Claude Fable 5.2"
+  },
+  {
+   "slug": "claude-3-5-sonnet",
+   "name": "claude-3-5-sonnet"
+  },
+  {
+   "slug": "claude-instant-1",
+   "name": "claude-instant-1"
+  },
+  {
+   "slug": "us.anthropic/claude-opus-5-5",
+   "name": "us.anthropic/Claude Opus 5.5"
+  },
+  {
+   "slug": "gpt-6",
+   "name": "GPT-6"
+  },
+  {
+   "slug": "gpt-5.1-codex-max",
+   "name": "GPT-5.1-Codex-Max"
+  },
+  {
+   "slug": "GPT-6-mini",
+   "name": "GPT-6-Mini"
+  },
+  {
+   "slug": "gemini-4-pro",
+   "name": "Gemini 4 Pro"
+  },
+  {
+   "slug": "grok-4-fast",
+   "name": "Grok 4 Fast"
+  },
+  {
+   "slug": "composer-2",
+   "name": "Composer 2"
+  },
+  {
+   "slug": "openrouter/gpt-6-sol",
+   "name": "openrouter/GPT-6-Sol"
+  },
+  {
+   "slug": "o4-mini",
+   "name": "o4-mini"
+  },
+  {
+   "slug": "my-model",
+   "name": "my-model"
+  },
+  {
+   "slug": "claude-opus",
+   "name": "claude-opus"
+  }
+ ]
+}

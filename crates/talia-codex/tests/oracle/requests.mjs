@@ -17,6 +17,8 @@ const names = [
 exposing(`${adapters}/CodexAdapter.ts`, names);
 const Adapter = await load(`${adapters}/CodexAdapter.ts`);
 const Effect = await bare("effect/Effect");
+const Schema = await bare("effect/Schema");
+const Codex = await load("packages/effect-codex-app-server/src/_generated/schema.gen.ts");
 
 /** Each input with what `of` answers; `null` stands for nothing. */
 const cases = (inputs, of) => inputs.map((input) => ({ input, output: of(input) ?? null }));
@@ -62,6 +64,40 @@ const permissions = [
   },
   { fileSystem: { entries: [{ access: "none", path: special({ kind: "root" }) }] } },
 ];
+const entry = (path, access = "write") => ({ fileSystem: { entries: [{ access, path }] } });
+// What the app-server may ask for, now or in a newer version. The adapter only
+// sees what the client's schema makes of it; `null`: the request fails.
+const asked = [
+  ...permissions,
+  null,
+  [],
+  "all",
+  { screen: { enabled: true } },
+  { network: { enabled: true, hosts: ["example.org"] }, camera: true },
+  { network: { enabled: null }, fileSystem: null },
+  { network: null },
+  { network: { enabled: "yes" } },
+  { network: true },
+  { fileSystem: { read: ["/a"], execute: ["/b"], globScanMaxDepth: 3 } },
+  { fileSystem: { read: null, write: null, entries: null, globScanMaxDepth: null } },
+  { fileSystem: { read: ["/a", 7] } },
+  { fileSystem: { globScanMaxDepth: 0 } },
+  { fileSystem: { globScanMaxDepth: 1.5 } },
+  { fileSystem: { globScanMaxDepth: "2" } },
+  entry({ type: "path", path: "/a", follow: true }),
+  { fileSystem: { entries: [{ access: "deny", path: { type: "path", path: "/a" }, until: "tomorrow" }] } },
+  entry({ type: "path", path: "/a" }, "execute"),
+  entry({ type: "path" }),
+  entry({ type: "device", path: "/dev/x" }),
+  entry({ type: "glob_pattern", pattern: "*", path: "/a" }),
+  entry(special({ kind: "project_roots", subpath: null, name: "x" })),
+  entry(special({ kind: "root", subpath: "etc" })),
+  entry(special({ kind: "unknown" })),
+  entry(special({ kind: "home" })),
+];
+const profile = Schema.decodeUnknownOption(
+  Codex.PermissionsRequestApprovalParams__RequestPermissionProfile,
+);
 const decisions = ["accept", "acceptForSession", "decline", "cancel"].map((decision) => ({
   decision,
   permissions: { fileSystem: { write: ["/a"] } },
@@ -124,6 +160,10 @@ fs.writeFileSync(
         kind: Adapter.providerRequestKindFromPermissions(input),
         prompt: Adapter.codexPermissionsApprovalPrompt(input) ?? null,
       })),
+      asked: cases(asked, (input) => {
+        const known = profile(input);
+        return known._tag === "Some" ? known.value : null;
+      }),
       decisions: cases(decisions, Adapter.permissionsResponseFromDecision),
       questions,
       answers: cases(answers, (input) => Adapter.toCodexUserInputAnswers(input, native)),

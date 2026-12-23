@@ -534,9 +534,9 @@ impl Vt {
             }
             let hidden = cell.flags.contains(Flags::HIDDEN) || cell.c == '\t';
             let letter = if hidden { ' ' } else { cell.c };
-            for letter in
-                std::iter::once(letter).chain(cell.zerowidth().into_iter().flatten().copied())
-            {
+            // What is put on a concealed letter is concealed with it.
+            let marks = cell.zerowidth().filter(|_| !hidden);
+            for letter in std::iter::once(letter).chain(marks.into_iter().flatten().copied()) {
                 text.push(letter);
                 columns.push(u16::try_from(column).unwrap_or_default());
             }
@@ -696,7 +696,8 @@ impl Vt {
             } else {
                 cell.c
             };
-            let combining = cell.zerowidth();
+            let concealed = cell.flags.contains(Flags::HIDDEN);
+            let combining = cell.zerowidth().filter(|_| !concealed);
             // A blank that shows nothing is left out.
             if letter == ' ' && bg == Color::Bg && !style.underline && !style.strikeout {
                 continue;
@@ -832,12 +833,14 @@ impl Vt {
     /// Pasted text as it goes to the program.
     #[must_use]
     pub fn paste(&self, text: &str) -> String {
+        // An escape could end the bracket, and the terminal device acts on the others itself (an
+        // interrupt drops the paste and runs what is left of it): each becomes a space, as in
+        // the web app.
+        let text = text.replace("\r\n", "\n").replace(acted_on, " ");
         if self.bracketed() {
-            // Without escapes the text cannot end the bracket itself.
-            let text = text.replace('\x1b', "");
             format!("\x1b[200~{text}\x1b[201~")
         } else {
-            text.replace("\r\n", "\r").replace('\n', "\r")
+            text.replace('\n', "\r")
         }
     }
 
@@ -909,6 +912,20 @@ impl Vt {
         self.scroll(lines);
         None
     }
+}
+
+/// The characters of a paste that end its bracket or that a terminal device acts on itself.
+fn acted_on(letter: char) -> bool {
+    matches!(
+        letter,
+        '\0' | '\x03'..='\x05'
+            | '\x08'
+            | '\x0f'
+            | '\x11'..='\x13'
+            | '\x15'..='\x17'
+            | '\x1a'..='\x1c'
+            | '\x7f'
+    )
 }
 
 #[cfg(test)]
@@ -1047,7 +1064,41 @@ mod tests {
         let mut vt = vt("");
         assert_eq!(vt.paste("a\r\nb\nc"), "a\rb\rc");
         let _ = vt.feed("\x1b[?2004h");
-        assert_eq!(vt.paste("a\x1b[201~b"), "\x1b[200~a[201~b\x1b[201~");
+        assert_eq!(vt.paste("a\x1b[201~b"), "\x1b[200~a [201~b\x1b[201~");
+    }
+
+    /// The bytes are those upstream's `encodePaste` makes a space of, run under Node.
+    #[test]
+    fn a_paste_carries_nothing_the_terminal_device_acts_on() {
+        let acted_on = [
+            0x00, 0x03, 0x04, 0x05, 0x08, 0x0f, 0x11, 0x12, 0x13, 0x15, 0x16, 0x17, 0x1a, 0x1b,
+            0x1c, 0x7f,
+        ];
+        let mut vt = vt("");
+        for _ in 0..2 {
+            for byte in 0..=0x7f_u8 {
+                let went = vt.paste(&format!("a{}b", char::from(byte)));
+                assert_eq!(
+                    went.contains("a b"),
+                    byte == b' ' || acted_on.contains(&byte),
+                    "{byte}"
+                );
+            }
+            let _ = vt.feed("\x1b[?2004h");
+        }
+        assert_eq!(
+            vt.paste("echo hi\x1ctouch ran\r\n"),
+            "\x1b[200~echo hi touch ran\n\x1b[201~"
+        );
+    }
+
+    #[test]
+    fn a_mark_on_a_concealed_letter_is_concealed_with_it() {
+        let mut vt = vt("a\x1b[8mb\u{301}\x1b[0mc");
+        assert_eq!(vt.screen().text(), "a c");
+        vt.select_all();
+        let taken = vt.selection().map(|taken| taken.text);
+        assert!(taken.is_some_and(|text| text.starts_with("a c")));
     }
 
     #[test]

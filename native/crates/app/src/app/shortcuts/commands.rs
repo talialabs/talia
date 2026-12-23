@@ -12,8 +12,8 @@ use crate::app::pages::Page;
 use crate::app::right::Surface;
 use crate::app::usage::Metric;
 use crate::app::{Main, threads};
-use crate::composer;
 use crate::field::Menu;
+use crate::{choose, composer};
 
 /// Whether the message field holds something that can be sent as a new message.
 fn sendable(main: &Main) -> bool {
@@ -70,6 +70,17 @@ pub(super) fn edit_queued(main: &mut Main) -> bool {
     last.map(|run| main.edit_queued(&run)).is_some()
 }
 
+/// The keyboard goes into the list a shortcut opened, and back to the message field when it
+/// closed one.
+pub(super) fn keyboard_in(there: bool, main: &Main, tx: &mut Tx) -> bool {
+    if there && main.menu().is_none() && main.threads.menu.is_none() {
+        composer::focus(main, tx);
+    } else if there {
+        choose::focus_list(main, tx, true);
+    }
+    there
+}
+
 /// `modelPicker.toggle`.
 pub(super) fn model_menu(main: &mut Main) -> bool {
     let there = main.selection().is_some();
@@ -82,7 +93,7 @@ pub(super) fn model_menu(main: &mut Main) -> bool {
 /// `composer.effort`: the list of the model's options.
 pub(super) fn effort_menu(main: &mut Main) -> bool {
     let selection = main.selection();
-    let model = selection.and_then(|selection| main.catalog().model(selection));
+    let model = selection.and_then(|selection| main.catalog().shown(selection).model);
     let there = model.is_some_and(|model| !model.traits.is_empty());
     if there {
         main.open_menu(Menu::Options);
@@ -142,7 +153,7 @@ pub(super) fn step_effort(main: &mut Main, down: bool) -> bool {
         return false;
     }
     let step = main.selection().and_then(|selection| {
-        let model = main.catalog().model(selection)?;
+        let model = main.catalog().shown(selection).model?;
         let one = model.traits.iter().find(|one| !one.steps.is_empty())?;
         let value = talia_native_client::catalog::step(selection, one, down)?;
         Some((one.id.clone(), value))
@@ -190,13 +201,7 @@ pub(super) fn copy_pull_number(main: &mut Main, tx: &mut Tx) -> bool {
 
 /// `threadPanel.toggle`: the details card beside the conversation.
 pub(super) fn toggle_details(main: &mut Main) -> bool {
-    // Beside another pane the card has no place.
-    let there = main.panes().len() == 1 && main.thread_row().is_some();
-    if there {
-        main.details_hidden = !main.details_hidden;
-        main.sync_card();
-    }
-    there
+    main.toggle_card()
 }
 
 /// `terminal.next` and `terminal.previous`: the thread's terminal tabs.

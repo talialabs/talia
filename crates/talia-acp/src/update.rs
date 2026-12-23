@@ -14,6 +14,9 @@ pub enum Update {
     Plan {
         id: String,
         plan: Plan,
+        /// A list of version 1's `plan`, which has no name: the turn's own.
+        /// One with a `planId` is the session's (`emitPlan`).
+        turns_own: bool,
     },
     ToolCall(Box<ToolCall>),
     /// One more piece of a call's content (version 2).
@@ -199,6 +202,7 @@ pub fn parse(params: &Object) -> Vec<Update> {
             vec![Update::Plan {
                 id: "legacy".to_owned(),
                 plan,
+                turns_own: true,
             }]
         }
         "plan_update" => one(object(update.get("plan")).and_then(|plan| {
@@ -206,11 +210,13 @@ pub fn parse(params: &Object) -> Vec<Update> {
             Some(Update::Plan {
                 id,
                 plan: plan_of(plan),
+                turns_own: false,
             })
         })),
         "plan_removed" => one(trimmed(update.get("planId")).map(|id| Update::Plan {
             id: id.to_owned(),
             plan: Plan::Removed,
+            turns_own: false,
         })),
         "tool_call" => one(boxed(tool_call(update, Some(CallStatus::Pending)))),
         "tool_call_update" => one(boxed(tool_call(update, None))),

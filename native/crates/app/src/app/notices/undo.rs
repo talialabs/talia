@@ -217,9 +217,20 @@ impl Main {
         undos
             .claims
             .retain(|(claim, of), _| of != thread || !claims.contains(claim));
-        undos
+        let gone: Vec<Entry> = undos
             .list
-            .retain(|entry| entry.thread != thread || !claims.contains(&entry.done.claim()));
+            .extract_if(.., |entry| {
+                entry.thread == thread && claims.contains(&entry.done.claim())
+            })
+            .collect();
+        self.release_kept(&gone);
+    }
+
+    /// These can be undone no more: what a thrown away draft held is thrown away for good.
+    fn release_kept(&mut self, gone: &[Entry]) {
+        for kept in gone.iter().filter_map(|entry| entry.kept.as_deref()) {
+            self.release_recordings(kept.files());
+        }
     }
 
     /// The new thread of that id that was thrown away and can still come back.
@@ -267,7 +278,8 @@ impl Main {
         }
         if undos.until.is_some_and(|until| until <= now) {
             undos.until = None;
-            undos.list.clear();
+            let gone = std::mem::take(&mut undos.list);
+            self.release_kept(&gone);
             return true;
         }
         false

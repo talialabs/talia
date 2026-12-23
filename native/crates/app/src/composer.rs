@@ -23,7 +23,7 @@ use crate::look::{COLUMN_PAD, Look, TINY};
 use crate::sidebar::ThreadDrag;
 use crate::{
     ask, attachments, choose, dictation_view, drag_view, icons, keys, limits, mentions, pane_view,
-    pasted_view, queue_view, surfaces,
+    pasted_view, queue_view, surfaces, task_line_view,
 };
 
 pub const FIELD: &str = "message";
@@ -31,6 +31,10 @@ pub const FIELD: &str = "message";
 /// Gives the message field the keyboard, as the web app does when a thread is opened
 /// (`useFocusComposerOnThreadOpen`), or what the pane shows instead of a conversation.
 pub fn focus(main: &Main, tx: &mut Tx) {
+    // Another server on the window has it, and keeps it until a person goes here.
+    if main.beside.behind {
+        return;
+    }
     if main.with_pane(main.keyboard_pane(), |main| main.tab_page().is_some()) == Some(true) {
         // A page has no field that waits for words: its own keys work.
         tx.blur();
@@ -63,6 +67,10 @@ pub(crate) fn pill_sign(link: &str) -> Option<&'static Icon> {
         Some(&icons::KEY)
     } else if link.contains("](t3-context://v1/terminal/") {
         Some(&icons::TERMINAL)
+    } else if link.starts_with('$') {
+        Some(&icons::ZAP)
+    } else if link.starts_with('@') || link.starts_with('[') && !link.contains("](t3-") {
+        Some(&icons::FILE)
     } else {
         None
     }
@@ -109,15 +117,13 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
             }
             opened
         })
-        .on_submit(|app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.send(tx);
-            }
-        })
+        .on_submit(|app: &mut App, tx: &mut Tx| sends(app, tx, Main::send))
         .build(&look.field)
         .key(FIELD);
+    // A column, here and in every line over the field: in a row, words keep their one line and
+    // run out of a narrow pane.
     let notice = main.notice.as_ref().map(|notice| {
-        row()
+        col()
             .key("notice")
             .role("alert")
             .px(14.0)
@@ -142,6 +148,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .children(limits::notice(look, main, app.now))
         .children(crate::banners_view::lines(look, main, app.now))
         .children(crate::background_view::lines(look, main, app.now))
+        .children(task_line_view::view(look, main, narrow))
         .children(queue_view::view(look, main))
         .children(
             (main.thread_id())
@@ -212,7 +219,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                     }
                 })
                 .on_payload_drop_as(move |app: &mut App, row: &ThreadDrag, _, _: &mut Tx| {
-                    app.drop_on_message(row, pane);
+                    crate::pane_view::act_in(app, pane, |app| app.drop_on_message(row, pane));
                 })
                 .child(written)
                 .child(
@@ -273,6 +280,10 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         main.cancel_queued_edit();
         return true;
     }
+    // The field would only lose the keyboard: with nothing in it Escape stops the turn.
+    if event.key == Key::Escape && keys::key(app, event, tx) {
+        return true;
+    }
     if event.key == Key::Enter {
         return enter(app, event, tx);
     }
@@ -292,6 +303,16 @@ pub(crate) fn paste(app: &mut App, event: &KeyEvent, thread: &str) -> bool {
     };
     main.attach_to(thread, picture);
     true
+}
+
+/// The one way Return and the button send. A new thread's machine is looked at in the same press
+/// (`spread_tick`), not left to the next time something wakes the window (B3-19: after Return
+/// nothing was sent and nothing said until the next press).
+fn sends(app: &mut App, tx: &mut Tx, send: impl FnOnce(&mut Main, &mut Tx)) {
+    if let Some(main) = app.main_mut() {
+        send(main, tx);
+    }
+    app.spread_tick(tx);
 }
 
 /// Return, as the "Send shortcut" says: a new line, or the message sent. True when the field is not
@@ -321,7 +342,7 @@ fn enter(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         }
         Return::Send { .. } if !command && !shift => false,
         Return::Send { queue } => {
-            main.send_as(tx, queue);
+            sends(app, tx, |main, tx| main.send_as(tx, queue));
             true
         }
     }
@@ -462,11 +483,7 @@ fn action(look: &Look, main: &Main, now: Millis) -> El {
         None => send,
     };
     if can {
-        send.on_press(|app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.send(tx);
-            }
-        })
+        send.on_press(|app: &mut App, tx: &mut Tx| sends(app, tx, Main::send))
     } else {
         send
     }
