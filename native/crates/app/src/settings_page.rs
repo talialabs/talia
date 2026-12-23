@@ -16,6 +16,7 @@ use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::preferences_view;
 use crate::project_setup_view;
+use crate::providers_view;
 use crate::schedule_form_view;
 use crate::scheduled_view;
 use crate::shortcuts_view;
@@ -113,7 +114,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
     let body = match page {
         Page::General => preferences_view::general(look, app, main, &mut layer),
         Page::Appearance => appearance(look, app, main),
-        Page::Providers => providers(look, main),
+        Page::Providers => providers(look, main, &mut layer),
         Page::Threads => threads_page::threads(look, main, &mut layer),
         Page::Scheduled => scheduled_view::page(look, main, &mut layer, app.now),
         Page::Chat => preferences_view::chat(look, app, main, &mut layer),
@@ -198,6 +199,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
             .hit()
             .child(sheet)
             .children(layer)
+            .children(providers_view::dialogs(look, main, window))
             .children(sign_in_view::dialogs(look, main, window))
             .children(scheduled_view::dialogs(look, main, window))
             .children(schedule_form_view::dialog(look, main, window, app.now)),
@@ -555,7 +557,7 @@ fn status(look: &Look, one: &Provider) -> El {
 }
 
 /// The list of providers, each with its switch, and the chosen one's state.
-fn providers(look: &Look, main: &Main) -> El {
+fn providers(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     let all = settings::providers(main.server_config());
     let picked = main.picked_provider();
     let picked = picked.and_then(|id| all.iter().find(|one| one.instance == id));
@@ -595,12 +597,17 @@ fn providers(look: &Look, main: &Main) -> El {
             });
         let switch = switch(look, one.enabled)
             .key(format!("enable-{}", one.instance))
-            .label(format!("Enable {}", one.name))
-            .on_press(move |app: &mut App| {
+            .label(format!("Enable {}", one.name));
+        let switch = if main.removing_provider(&one.instance) {
+            switch.aria_disabled(true).opacity(0.5)
+        } else {
+            switch.on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.enable_provider(&instance, &driver, !enabled);
                 }
-            });
+            })
+        };
+        // Instances come and go; each row keeps its own switch.
         let line = row()
             .key(format!("provider-line-{}", one.instance))
             .px(10.0)
@@ -628,9 +635,17 @@ fn providers(look: &Look, main: &Main) -> El {
         .font(SMALL)
         .color(look.muted)
     });
+    let title = row()
+        .items_center()
+        .child(heading(look, "Providers").grow(1.0))
+        .children(
+            main.server_config()
+                .loaded()
+                .then(|| providers_view::add_button(look)),
+        );
     col()
         .gap(10.0)
-        .child(heading(look, "Providers"))
+        .child(title)
         .children(empty)
         .children(picked.map(|picked| {
             row().gap(20.0).items_start().child(list).child(
@@ -639,7 +654,8 @@ fn providers(look: &Look, main: &Main) -> El {
                     .min_w(0.0)
                     .gap(12.0)
                     .children(sign_in_view::account(look, main, &picked.instance))
-                    .child(detail(look, main, picked)),
+                    .child(detail(look, main, picked))
+                    .children(providers_view::sections(look, main, layer, picked)),
             )
         }))
 }
@@ -666,6 +682,7 @@ pub(crate) fn switch(look: &Look, on: bool) -> El {
 fn detail(look: &Look, main: &Main, one: &Provider) -> El {
     let about = |title: &str, words: El| {
         col()
+            .key(format!("provider-row-{title}"))
             .px(16.0)
             .py(14.0)
             .gap(6.0)
@@ -684,13 +701,10 @@ fn detail(look: &Look, main: &Main, one: &Provider) -> El {
             text(version).font(SMALL).color(look.muted),
         ));
     }
-    rows.extend(crate::usage_view::access_setting(
-        look,
-        main,
-        &one.instance,
-        &one.driver,
-        &one.name,
-    ));
+    rows.extend(providers_view::name_row(look, main, one));
+    let access =
+        crate::usage_view::access_setting(look, main, &one.instance, &one.driver, &one.name);
+    rows.extend(access.map(|row| row.key("provider-row-access")));
     col()
         .key("provider-detail")
         .gap(10.0)
@@ -700,7 +714,13 @@ fn detail(look: &Look, main: &Main, one: &Provider) -> El {
                 .gap(8.0)
                 .items_center()
                 .child(icon(sign(&one.driver), 16.0).color(look.muted))
-                .child(text(one.name.clone()).font(TITLE).color(look.text)),
+                .child(
+                    text(one.name.clone())
+                        .font(TITLE)
+                        .color(look.text)
+                        .grow(1.0),
+                )
+                .children(providers_view::actions(look, main, one)),
         )
         .child(card(look, rows))
 }

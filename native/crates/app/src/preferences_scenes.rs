@@ -50,7 +50,8 @@ fn threads_project_dark(app: &mut App) {
 }
 
 fn search(app: &mut App) {
-    settings_scenes::page(app, false, Page::Appearance);
+    // A page that holds no result, so that each of them leads somewhere else.
+    settings_scenes::page(app, false, Page::Chat);
     if let Some(main) = app.main_mut() {
         main.preferences.search.replace_text("diff");
     }
