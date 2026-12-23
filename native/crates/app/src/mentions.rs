@@ -19,6 +19,7 @@ fn sign(sign: Sign) -> &'static Icon {
         Sign::Thread => &icons::THREADS,
         Sign::Machine => &icons::SERVER,
         Sign::Model => &icons::AGENT,
+        Sign::Claude => &icons::CLAUDE,
         Sign::Secret => &icons::KEY,
         Sign::Command => &icons::TERMINAL,
         Sign::Skill => &icons::TOOL,
@@ -119,12 +120,13 @@ pub fn view(look: &Look, shown: &Suggestions<'_>) -> El {
                         .truncate(),
                 ),
         );
-        let words = words.children((!one.description.is_empty()).then(|| {
-            text(one.description.clone())
-                .font(TINY)
-                .color(look.muted)
-                .truncate()
-        }));
+        let second = [&one.description, &one.below];
+        let words = words.children(
+            second
+                .into_iter()
+                .filter(|line| !line.is_empty())
+                .map(|line| text(line.clone()).font(TINY).color(look.muted).truncate()),
+        );
         let line = row()
             .key(format!("suggestion:{}", one.id))
             .role("option")
@@ -139,7 +141,11 @@ pub fn view(look: &Look, shown: &Suggestions<'_>) -> El {
             .radius(8.0)
             .items_center()
             .hover_fill(look.hover)
-            .child(icon(sign(one.sign), 15.0).color(if active { look.text } else { look.muted }))
+            .child(icon(sign(one.sign), 15.0).color(match one.sign {
+                Sign::Claude => look.claude,
+                _ if active => look.text,
+                _ => look.muted,
+            }))
             .child(words)
             .children(
                 (!one.metadata.is_empty())

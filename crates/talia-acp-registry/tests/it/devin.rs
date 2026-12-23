@@ -246,18 +246,24 @@ fn greeting_as_devin() -> Agent {
 #[tokio::test]
 async fn a_devin_of_the_second_version_works_only_with_full_access() {
     let folder = tempfile::tempdir().unwrap();
-    let config = json!({"source": "local", "commandPath": program(folder.path(), "devin")});
+    let devin = program(folder.path(), "devin");
+    // It is the same behind another name.
+    let link = folder.path().join("cog");
+    std::os::unix::fs::symlink(&devin, &link).unwrap();
     let agent = Agent::new(|method, params| match method {
         "initialize" => Reply::Result(json!({
             "protocolVersion": 2, "capabilities": {}, "info": {"name": "agent"},
         })),
         _ => usual()(method, params),
     });
-    for mode in OTHERS {
-        let opened = Session::open(&agent, flavor(config.clone()), open_input(mode, None));
-        is_told(&opened.await.err().expect("it is refused"));
+    for path in [Path::new(&devin), &link] {
+        for mode in OTHERS {
+            let config = json!({"source": "local", "commandPath": path});
+            let opened = Session::open(&agent, flavor(config), open_input(mode, None));
+            is_told(&opened.await.err().expect("it is refused"));
+        }
     }
-    assert!((0..3).all(|process| agent.is_killed(process)));
+    assert!((0..6).all(|process| agent.is_killed(process)));
     assert_eq!(agent.count("session/new"), 0);
 }
 
@@ -299,6 +305,36 @@ async fn stop_ends_the_commands_and_none_begins_after_it() {
     session.start(turn).await;
     run(&agent, "native-1", "touch ran").await.unwrap();
     assert!(ran.exists());
+}
+
+/// Upstream leaves such a command running, and lets others begin.
+#[tokio::test]
+async fn stop_after_the_turn_ends_what_was_left_running() {
+    let folder = tempfile::tempdir().unwrap();
+    let (agent, mut session, prompt) = working(folder.path(), "full-access", json!({})).await;
+    let params = json!({"sessionId": "native-1", "command": "exec sleep 300"});
+    let mut at = agent.ask(0, "terminal/create", params).await["result"].clone();
+    at["sessionId"] = json!("native-1");
+    agent.reply(&prompt, json!({"stopReason": "end_turn"}));
+    session.terminal().await;
+    // Between the turns it is still there, and more may begin.
+    run(&agent, "native-1", "true").await.unwrap();
+    assert!(agent.ask(0, "terminal/output", at.clone()).await["result"]["exitStatus"].is_null());
+
+    session.stop().await.unwrap().unwrap();
+    let ended = agent.ask(0, "terminal/wait_for_exit", at).await;
+    assert_eq!(
+        ended["result"],
+        json!({"exitCode": null, "signal": "SIGTERM"})
+    );
+    assert_eq!(
+        run(&agent, "native-1", "true").await.unwrap_err(),
+        NOT_ALLOWED
+    );
+    assert!(!agent.is_killed(0));
+    let turn = session.next_turn("more");
+    session.start(turn).await;
+    run(&agent, "native-1", "true").await.unwrap();
 }
 
 #[tokio::test]

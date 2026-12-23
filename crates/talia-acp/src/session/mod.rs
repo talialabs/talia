@@ -7,8 +7,10 @@
 
 mod background;
 mod carried;
+mod client_terminals;
 mod emit;
 mod history;
+mod native;
 mod noticed;
 mod open;
 mod recovery;
@@ -24,6 +26,7 @@ mod turns;
 mod updates;
 mod watch;
 mod words;
+mod work;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -175,6 +178,8 @@ struct State {
     /// Whether the agent last said of the open session that it works
     /// (`rootForegroundWork`).
     foreground: Option<bool>,
+    /// What an agent that says its own work has said of it.
+    work: work::Work,
     turn: Option<Turn>,
     /// What the agent does beside and between the turns.
     background: background::Background,
@@ -195,6 +200,8 @@ struct State {
     /// The MCP servers each native session was last said to do without.
     skipped_servers: HashMap<String, String>,
     requests: IndexMap<RuntimeRequestId, requests::Request>,
+    /// What a steer or a Stop that waits on the agent hears from it.
+    waited: native::Waited,
     grants: requests::Grants,
     /// The agent that runs was told that its commands are run for it.
     offered_terminals: bool,
@@ -499,6 +506,7 @@ impl Shared {
         });
         let shared = Arc::clone(self);
         match follow? {
+            Follow::Settle => Some(Box::pin(shared.settle_on_idle())),
             Follow::Look => Some(Box::pin(async move { shared.reconcile(true).await })),
             Follow::ReplyEnded { session, updates } => {
                 Some(Box::pin(shared.reply_ended(session, updates)))

@@ -96,9 +96,11 @@ pub(super) async fn open(
         history: super::history::History::default(),
         told: HashMap::new(),
         foreground: None,
+        work: super::work::Work::default(),
         skipped_servers: HashMap::new(),
         requests: IndexMap::new(),
         grants: Grants::default(),
+        waited: Default::default(),
         elicitations: 0,
         offered_terminals: false,
         terminal_commands: IndexMap::new(),
@@ -177,7 +179,10 @@ fn negotiate(can: &mut ProviderCapabilities, runtime: &Runtime, flavor: &dyn Fla
         || runtime.models().is_some();
     can.threads.can_read_thread_snapshot = loads;
     can.threads.can_fork_thread = runtime.session_can("fork");
-    can.threads.can_fork_from_turn = false;
+    can.threads.can_fork_from_turn = can.threads.can_fork_thread
+        && flavor
+            .turn_fork()
+            .is_some_and(|fork| fork.supported(&initialized));
     can.turns.supports_active_steering |= flavor.steers_with_prompt(&initialized);
     can.tools.supports_mcp_tools = true;
     can.checkpointing.provider_can_read_conversation_snapshot = loads;
@@ -320,6 +325,7 @@ impl Shared {
             runtime.require_advertised_http_mcp();
         }
         runtime.bridge_mcp(bridges, flavor.mcp_over_http());
+        let follows = flavor.follows_work_state() && runtime.initialized()["protocolVersion"] == 2;
         if let Some(startup) = startup {
             runtime.hold_first_prompt(startup);
         }
@@ -337,6 +343,7 @@ impl Shared {
                 state.configured = None;
                 state.told.clear();
                 state.foreground = None;
+                state.work = super::work::Work::new(follows);
                 return Ok(());
             }
         }

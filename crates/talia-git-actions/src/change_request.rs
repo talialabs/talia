@@ -38,7 +38,7 @@ static ROUTES: LazyLock<[(&str, &str, Option<Regex>); 7]> = LazyLock::new(|| {
         ),
         ("git.cafe", "gitcafe", r"^/[^/]+/[^/]+/pulls?/(\d+)(?:/|$)"),
         (
-            "origin.cursor.com",
+            "cursor.com",
             "cursor-origin",
             r"^/codebase/[^/]+/[^/]+/pull/(\d+)(?:/|$)",
         ),
@@ -81,10 +81,17 @@ impl Forge {
         if !matches!(parsed.scheme(), "http" | "https") {
             return None;
         }
-        let host = parsed.host_str()?.to_lowercase();
+        let mut host = parsed.host_str()?.to_lowercase();
+        if host == "www.cursor.com" {
+            host = "cursor.com".to_owned();
+        }
         let (_, kind, route) = ROUTES.iter().find(|(known, _, _)| *known == host)?;
         let number = route.as_ref()?.captures(parsed.path())?.get(1)?;
         number.as_str().parse::<u64>().ok().filter(|n| *n > 0)?;
+        // Cursor Origin's pages are not on its git host, which it is known by.
+        if *kind == "cursor-origin" {
+            host = "origin.cursor.com".to_owned();
+        }
         Some(Self {
             kind: (*kind).to_owned(),
             host,
@@ -295,6 +302,7 @@ impl<'a> ChangeRequests<'a> {
             "gitlab" => "gitlab",
             "bitbucket" => "bitbucket",
             "azure-devops" => "azure-devops",
+            "cursor-origin" => "cursor-origin",
             _ => return None,
         };
         let creation = self.creation?;
@@ -483,6 +491,12 @@ mod tests {
                 "https://gitlab.com/a/b/c/-/merge_requests/3",
                 Some("gitlab"),
             ),
+            (
+                "https://www.cursor.com/codebase/acme/site/pull/7/changes",
+                Some("cursor-origin"),
+            ),
+            ("https://cursor.com/codebase/acme/site", None),
+            ("https://origin.cursor.com/acme/site/pull/7", None),
             ("https://github.com/acme/site/issues/7", None),
             ("https://github.com/acme/site/pull/0", None),
             ("https://git.example.com/acme/site/pull/7", None),
@@ -490,6 +504,8 @@ mod tests {
         ] {
             assert_eq!(kind(url).as_deref(), forge, "{url}");
         }
+        let origin = Forge::of_url("https://cursor.com/codebase/acme/site/pull/7");
+        assert_eq!(origin.unwrap().host, "origin.cursor.com");
     }
 
     #[test]

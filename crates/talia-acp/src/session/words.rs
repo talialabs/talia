@@ -10,6 +10,7 @@ use talia_model::*;
 use super::emit::Emit;
 use super::text::later;
 use super::turn::{shows, status_name};
+use crate::chunks;
 use crate::js::{Object, object, put};
 use crate::model::{CallStatus, ToolCall, command_identity, mcp_identity, merge_tool_call};
 use crate::update::{Speaker, Update};
@@ -160,6 +161,14 @@ impl Own {
         }));
     }
 
+    /// Shows one report of a call, if it changed anything.
+    fn call(&mut self, emit: &mut Emit<'_>, place: &Place<'_>, incoming: &ToolCall) {
+        if let Some(call) = self.merge(place, incoming, emit.now) {
+            let status = status_name(call.status);
+            self.write_call(emit, place, &call, status);
+        }
+    }
+
     /// The call as it now is, and the status to show it with; `None` when
     /// nothing that is seen changed.
     fn merge(
@@ -290,9 +299,13 @@ impl Own {
                     let native = format!("{}:tool:{}", place.task, call.id);
                     self.commands.insert(native, commands.clone());
                 }
-                if let Some(call) = self.merge(place, &call, emit.now) {
-                    let status = status_name(call.status);
-                    self.write_call(emit, place, &call, status);
+                self.call(emit, place, &call);
+            }
+            Update::Content { id, content } if content["type"] == "content" => {
+                let native = format!("{}:tool:{id}", place.task);
+                let known = self.tools.get(&native).map(|(call, _)| call);
+                if let Some(call) = chunks::appended(known, &id, &content) {
+                    self.call(emit, place, &call);
                 }
             }
             _ => {}

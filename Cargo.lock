@@ -5142,6 +5142,7 @@ dependencies = [
  "talia-model",
  "talia-prims",
  "talia-provider",
+ "talia-provider-logs",
  "talia-store",
  "talia-vcs",
  "tempfile",

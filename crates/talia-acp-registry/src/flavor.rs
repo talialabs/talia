@@ -248,7 +248,7 @@ impl Flavor for Registry {
         initialized: &Value,
         asks: bool,
     ) -> Option<String> {
-        let is_devin = devin::is_started(&self.instance) || devin::greets(initialized);
+        let is_devin = self.is_devin() || devin::greets(initialized);
         (is_devin && !asks)
             .then(|| devin::refusal(policy))
             .flatten()
