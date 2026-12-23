@@ -109,6 +109,12 @@ impl Main {
     }
 
     /// The thread's own words, while a queued message has the field.
+    pub(super) fn own_words_while_editing(&self) -> Option<&str> {
+        self.editing_queued()?;
+        self.turns.edit.as_ref().map(|edit| edit.aside.as_str())
+    }
+
+    /// [`Main::own_words_while_editing`], to be changed.
     pub(super) fn kept_while_editing(&mut self) -> Option<&mut String> {
         self.editing_queued()?;
         self.turns.edit.as_mut().map(|edit| &mut edit.aside)

@@ -141,6 +141,9 @@ pub enum Kind {
     Stopped(String),
     Error(String),
     Notice(String),
+    /// Something this client has no screen for: a card, or a kind it does not know. The agent may
+    /// wait for it while the item runs.
+    Unshown,
     Wake(Wake),
     /// The context was compacted, or could not be.
     Compaction {
@@ -255,7 +258,7 @@ impl Status {
     }
 }
 
-/// None for items that have no row: checkpoints, and what this client does not know.
+/// None for items that have no row, all of which ask the user nothing.
 fn kind(item: &mut TurnItem) -> Option<Kind> {
     let text = |field: &mut Option<String>| field.take().unwrap_or_default();
     let streaming = item.streaming;
@@ -377,11 +380,10 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
             ))
         }
         "run_interrupt_result" => Some(Kind::Stopped(text(&mut item.message))),
-        "error" => Some(Kind::Error(
-            item.failure
-                .take()
-                .map_or_else(String::new, |it| it.message),
-        )),
+        "error" => {
+            let said = item.failure.get("message").and_then(Value::as_str);
+            Some(Kind::Error(said.unwrap_or_default().to_owned()))
+        }
         "system_notice" => Some(Kind::Notice(text(&mut item.message))),
         // Upstream's `V2LifecycleRow`: a turn of another thread began this one, or else this is
         // the thread a fork of the agent's conversation went to.
@@ -437,7 +439,9 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
                 waiting: Waiting::default(),
             }))
         }
-        _ => None,
+        "checkpoint" | "run_interrupt_request" | "handoff" | "thread_created" => None,
+        // A card it has no screen for yet, or a kind that is newer than it.
+        _ => Some(Kind::Unshown),
     }
 }
 
@@ -589,6 +593,8 @@ struct Said {
 
 pub struct ThreadFold {
     id: String,
+    /// What is here came from the copy on this computer.
+    copied: bool,
     sequence: Option<i64>,
     entries: Vec<Entry>,
     runs: Vec<Run>,
@@ -614,6 +620,7 @@ impl ThreadFold {
     pub fn new(id: impl Into<String>) -> Self {
         Self {
             id: id.into(),
+            copied: false,
             sequence: None,
             entries: Vec::new(),
             runs: Vec::new(),
@@ -660,9 +667,33 @@ impl ThreadFold {
         })
     }
 
+    /// Nothing is known of it yet.
+    pub(crate) fn is_untouched(&self) -> bool {
+        self.sequence.is_none() && self.entries.is_empty() && self.problem.is_none()
+    }
+
+    /// No turn is being started or run (`shouldPersistThread`).
+    pub(crate) fn is_settled(&self) -> bool {
+        { self.runs.iter() }
+            .all(|run| !matches!(run.status.as_str(), "preparing" | "starting" | "running"))
+    }
+
     /// The next stream starts with a snapshot.
     pub fn forget_place(&mut self) {
         self.sequence = None;
+    }
+
+    /// After a kept thread was put in: it is shown, and the next subscription asks for all of it.
+    pub(crate) fn set_copied(&mut self) {
+        self.copied = true;
+        self.forget_place();
+    }
+
+    /// Empties a fold that holds the copy, where the server does not send the thread.
+    pub(crate) fn drop_copy(&mut self) {
+        if self.copied {
+            *self = Self::new(std::mem::take(&mut self.id));
+        }
     }
 
     pub fn set_problem(&mut self, problem: String) {
@@ -711,6 +742,7 @@ impl ThreadFold {
             has_more_history,
         } = snapshot;
         self.sequence = Some(snapshot_sequence);
+        self.copied = false;
         self.problem = None;
         self.runs = projection.runs;
         self.said.clear();

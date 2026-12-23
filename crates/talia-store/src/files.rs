@@ -72,8 +72,13 @@ fn mark_no_copy_on_write(directory: &Path) {
 }
 
 /// Refuses to start a new database over one that went missing: a write-ahead
-/// log with content, or a dangling link, shows there was one.
-pub(crate) fn refuse_if_missing(database: &Path) -> Result<()> {
+/// log with content, or a dangling link, shows there was one. The import asks
+/// the same of what it is to read.
+///
+/// # Errors
+///
+/// There was a database at `database`.
+pub fn refuse_if_missing(database: &Path) -> Result<()> {
     let link = fs::symlink_metadata(database);
     let reason = if link.is_ok_and(|metadata| metadata.is_symlink()) {
         "its link points to a missing file"

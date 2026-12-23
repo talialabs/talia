@@ -44,16 +44,18 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
 use crate::guides::{self, Guides};
+use crate::link_subjects::LinkReader;
 use crate::linked::linked_threads;
 use crate::list::Listing;
 use talia_kernel::{
     BranchHead, BranchLookup as Lookup, BranchPullRequest, BranchPullRequests, Cause,
     CheckoutPullRequest, CloneProgress, CloneSource, CloneUrls, Dispatcher, Env, EventFilter,
     EventSink, ForgeEnvironment, ForgeFailure, ForgeLogins, HostMedia, HostMediaAnswer,
-    HostMediaRequest, HostMediaUrl, NamedPullRequest, OpenPullRequest, OrchestrationRegistry,
-    ProjectFolders, PublishedHead, PullRequestActions, PullRequestCheckout, PullRequestCreation,
-    PullRequestMerge, PullRequestReference, PullRequestSummary, Reactor, Reads, RepositoryCloner,
-    ReviewGuideModel, SecretReader, SettingsReader, SettlementPullRequests, SignInStore, cause,
+    HostMediaRequest, HostMediaUrl, LinkSubject, LinkSubjects, NamedPullRequest, OpenPullRequest,
+    OrchestrationRegistry, ProjectFolders, PublishedHead, PullRequestActions, PullRequestCheckout,
+    PullRequestCreation, PullRequestMerge, PullRequestReference, PullRequestSummary, Reactor,
+    Reads, RepositoryCloner, ReviewGuideModel, SecretReader, SettingsReader,
+    SettlementPullRequests, SignInStore, cause,
 };
 use talia_model::{EventBody, Run, RunStatus, StoredEvent};
 
@@ -291,6 +293,7 @@ struct Services {
     settings: Arc<dyn SettingsReader>,
     guides: Arc<Guides>,
     shells: Want<dyn ProjectShells>,
+    links: LinkReader,
 }
 
 /// Made at its first use: features get their services only after all have
@@ -603,6 +606,12 @@ impl Needs {
         let sign_in = Arc::new(SignIn::new(github.clone()));
         let claims = Claims::new(forge_env, Arc::clone(&env.clock), github.clone());
         let glab_env = variables.clone();
+        let links = LinkReader::new(
+            github.clone(),
+            variables.clone(),
+            git.clone(),
+            Arc::clone(&env.clock),
+        );
         let branches = Arc::new(BranchLookup::new(git.clone(), github.clone(), variables));
         let summaries = Arc::new(Summaries::new(
             git.clone(),
@@ -644,6 +653,7 @@ impl Needs {
             settings: Arc::clone(self.settings.get()),
             guides,
             shells: self.shells,
+            links,
         }
     }
 }
@@ -874,6 +884,17 @@ impl PullRequestCheckout for Shared {
 
     fn is_ssh(&self, url: &str) -> bool {
         self.0.branches.is_ssh(url)
+    }
+}
+
+#[async_trait]
+impl LinkSubjects for Shared {
+    fn reads(&self, url: &str) -> bool {
+        self.0.links.reads(url)
+    }
+
+    async fn subject(&self, cwd: &str, url: &str) -> Option<LinkSubject> {
+        self.0.links.subject(cwd, url).await
     }
 }
 
@@ -1530,6 +1551,7 @@ impl Feature for PullRequestsFeature {
         app.provides::<dyn SettlementPullRequests>(Arc::new(services.clone()));
         app.provides::<dyn PullRequestCreation>(Arc::new(services.clone()));
         app.provides::<dyn PullRequestCheckout>(Arc::new(services.clone()));
+        app.provides::<dyn LinkSubjects>(Arc::new(services.clone()));
         app.provides::<dyn PullRequestActions>(Arc::new(services.clone()));
         app.provides::<dyn RepositoryCloner>(Arc::new(services.clone()));
         app.provides::<dyn HostMedia>(Arc::new(services.clone()));

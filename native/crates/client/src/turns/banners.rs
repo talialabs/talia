@@ -320,7 +320,7 @@ impl Limited {
         });
         let snoozed = owns_snooze && !passed;
         let scheduled = recovery.is_some_and(|recovery| recovery.auto_resume);
-        let snooze = (can && (snoozed || !scheduled)).then(|| Choice {
+        let snooze = (can && (snoozed || !scheduled)).then_some(Choice {
             label: if snoozed {
                 "Wake now"
             } else {
@@ -329,7 +329,7 @@ impl Limited {
             value: !snoozed,
             disabled: !snoozed && passed,
         });
-        let resume = can.then(|| Choice {
+        let resume = can.then_some(Choice {
             label: match (scheduled, passed) {
                 (true, _) => "Cancel auto-resume",
                 (false, true) => "Resume now",

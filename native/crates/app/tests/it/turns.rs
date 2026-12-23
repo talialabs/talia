@@ -464,7 +464,7 @@ fn commands(runtime: &Runtime<App>) -> Vec<(String, serde_json::Value)> {
     { actions(runtime).iter() }
         .filter_map(|action| match action {
             Action::Call { call, .. } => {
-                let kind = call.payload["type"].as_str().unwrap_or(&call.method);
+                let kind = call.payload["type"].as_str().unwrap_or(call.method);
                 Some((kind.to_owned(), call.payload.clone()))
             }
             _ => None,

@@ -5,6 +5,7 @@ use rune::{El, FileDialogOptions, Key, KeyEvent, PointerPress, Tx, col, el, icon
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::places::clones::ProjectClone;
+use talia_native_client::preferences::Return;
 
 use talia_native_client::requests::Reply;
 
@@ -37,8 +38,11 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         })
         .on_key_preview(key)
         .on_input_selection(typed)
-        // A quoted answer is a chip in the field.
-        .pill_icon(|_| Some(&icons::QUOTE))
+        // A quoted answer, and another link to what goes with the words, is a chip in the field.
+        .pill_icon(|link| {
+            link.starts_with("[Assistant quote](")
+                .then_some(&icons::QUOTE)
+        })
         .pill_colors(look.link.alpha(0.0), Some(look.link))
         .pill_copy_text(|link| Some(link.to_owned()))
         .on_submit(|app: &mut App, tx: &mut Tx| {
@@ -48,10 +52,8 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         })
         .build(&look.kit)
         .on_pill_press(|app: &mut App, link, press: PointerPress, _| {
-            if let Some(main) = app.main_mut() {
-                main.open_comment(link, [press.x, press.y]);
-            }
-            true
+            app.main_mut()
+                .is_some_and(|main| main.open_comment(link, [press.x, press.y]))
         })
         .key(FIELD);
     let notice = main.notice.as_ref().map(|notice| {
@@ -68,6 +70,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         .radius(18.0)
         .fill(look.raised)
         .box_shadow(look.raised_shadow)
+        .children(crate::offline_view::banner(look, main))
         .children(crate::failed::strip(look, main))
         .children(crate::clone_banner::view(look, main))
         .children(crate::sign_in_view::notice(look, main))
@@ -80,6 +83,8 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         .children(notice)
         .child(
             row()
+                // The banner over it comes and goes.
+                .key("write-row")
                 .pl(6.0)
                 .pr(8.0)
                 .py(8.0)
@@ -146,19 +151,14 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         main.cancel_queued_edit();
         return true;
     }
+    if event.key == Key::Enter {
+        return enter(app, event, tx);
+    }
     if !event.mods.cmd {
         return false;
     }
     let pasted = match &event.key {
         _ if keys::letter(event) == Some('v') => (app.clipboard)(),
-        Key::Enter => {
-            let running = app.main().is_some_and(Main::is_running);
-            if let Some(main) = app.main_mut().filter(|_| running) {
-                main.send_as(tx, true);
-                return true;
-            }
-            return false;
-        }
         _ => return false,
     };
     // Text on the clipboard is the field's to paste.
@@ -167,6 +167,27 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     };
     main.attach(picture);
     true
+}
+
+/// Return, as the "Send shortcut" says: a new line, or the message sent. True when the field is not
+/// to do its own thing with it, which is to send on Return and break the line on Shift.
+fn enter(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let Some(main) = app.main_mut() else {
+        return false;
+    };
+    let (command, shift) = (event.mods.cmd, event.mods.shift);
+    match main.return_does(command, shift) {
+        Return::Line if shift => false,
+        Return::Line => {
+            main.draft.insert("\n");
+            true
+        }
+        Return::Send { .. } if !command && !shift => false,
+        Return::Send { queue } => {
+            main.send_as(tx, queue);
+            true
+        }
+    }
 }
 
 fn attach(look: &Look, on: bool) -> El {
@@ -232,7 +253,7 @@ fn action(look: &Look, main: &Main) -> El {
     let attached = !editing && (!main.pictures().is_empty() || !main.files().is_empty());
     let has_text = !main.draft.text.trim().is_empty() || attached;
     let connected = matches!(main.view.connection, Connection::Connected { .. });
-    if main.is_running() && !has_text && !editing {
+    if main.is_running() && connected && !has_text && !editing {
         return round(look, "stop", "Stop", &icons::STOP, true).on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.stop();
@@ -242,9 +263,12 @@ fn action(look: &Look, main: &Main) -> El {
     // A message waits until the server has its files, and the project its repository.
     let held = main.open_clone().and_then(ProjectClone::holds_back);
     let can = has_text && connected && main.files_ready() && held.is_none();
-    // Into the turn that runs, as the web app sends by default.
+    // Into the turn that runs, or behind it: the "Follow-up behavior".
+    let queues = main.follow_up_queues(false);
     let (name, sign) = if editing {
         ("Update queued message", &icons::CHECK)
+    } else if queues {
+        ("Queue message", &icons::SEND)
     } else if main.is_running() {
         ("Steer message", &icons::STEER)
     } else {
@@ -253,9 +277,12 @@ fn action(look: &Look, main: &Main) -> El {
     let send = round(look, "send", name, sign, can);
     let send = match held {
         Some(why) => send.help(why),
-        None if main.is_running() && !editing => {
-            send.help("Ctrl or ⌘ with Return queues it instead")
+        None if !connected => {
+            send.help("Reconnecting to the environment. Try again once it is connected.")
         }
+        None if editing => send,
+        None if queues => send.help("Ctrl or ⌘ with Return steers instead"),
+        None if main.is_running() => send.help("Ctrl or ⌘ with Return queues it instead"),
         None => send,
     };
     if can {

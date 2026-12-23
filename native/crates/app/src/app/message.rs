@@ -6,6 +6,9 @@ impl Main {
     /// What the button beside the field does: the next question, or the message.
     /// Puts a message that did not arrive back into its thread's field.
     pub(super) fn put_back(&mut self, thread: &str, text: String) {
+        if self.put_back_side(thread, &text) {
+            return;
+        }
         // What was typed since stays.
         let before = |since: &str| match since {
             "" => text.clone(),
@@ -24,7 +27,8 @@ impl Main {
     }
 
     pub fn send(&mut self, tx: &mut Tx) {
-        self.send_as(tx, false);
+        let queue = self.follow_up_queues(false);
+        self.send_as(tx, queue);
     }
 
     /// `queue` has the message wait for the running turn to end.
@@ -87,6 +91,7 @@ impl Main {
             model,
             access,
         };
+        self.sending(&thread, &message);
         self.act(Action::Send { thread, message });
     }
 
