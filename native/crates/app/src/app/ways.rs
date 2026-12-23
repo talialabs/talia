@@ -1,0 +1,536 @@
+//! The other ways a message leaves the field: once its files are up, with a step to another thread
+//! after it, and aside, to be taken up in any thread.
+
+use std::collections::HashSet;
+
+use rune::Tx;
+use serde_json::json;
+use talia_native_client::client::{Action, Follow, News};
+use talia_native_client::connection::State as Connection;
+use talia_native_client::places::files::Upload;
+use talia_native_client::send::Outgoing;
+use talia_native_client::send::{MOST_PICTURES, Picture};
+use talia_native_client::time::Millis;
+use talia_native_client::unsent::{Message, Unsent};
+use talia_native_client::ways::{self, Files, MOST_STASHED};
+
+use super::notices::Notice;
+use super::*;
+
+/// Where a person goes when the message has left.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Then {
+    /// To a new thread of the project. A new thread's own message starts it in background so.
+    New,
+    /// To the thread under this one in the list.
+    Next,
+}
+
+#[derive(Default)]
+pub struct State {
+    /// Messages that wait for their files.
+    held: Vec<Held>,
+    /// New threads started in background, until the server answers.
+    background: HashSet<String>,
+    menu: Option<Menu>,
+    suggestion: Option<Suggestion>,
+    /// Runs whose suggestion Escape put away.
+    dismissed: HashSet<String>,
+    /// The time of the last wake-up, for what is put aside.
+    now: Millis,
+}
+
+/// What is heard about one thread's next prompt.
+struct Suggestion {
+    thread: String,
+    /// Of the stream.
+    number: u64,
+    value: Option<(String, String)>,
+}
+
+/// The open list of what was put aside.
+struct Menu {
+    /// The entry the arrows stand on.
+    at: usize,
+    /// The thread and words it was opened over: it closes when they change.
+    over: (Option<String>, String),
+}
+
+struct Held {
+    thread: String,
+    queue: bool,
+    then: Option<Then>,
+    /// What was to be sent. A change to it takes the send back.
+    message: Written,
+}
+
+#[derive(PartialEq)]
+struct Written {
+    words: String,
+    pictures: Vec<Picture>,
+    /// The files' numbers: how far they are is not a change.
+    files: Vec<u64>,
+}
+
+impl Main {
+    pub(crate) fn note_ways_time(&mut self, now: Millis) {
+        self.ways.now = now;
+    }
+
+    /// What would be sent for a thread now.
+    fn written_for(&self, thread: &str) -> Written {
+        let words = if self.thread_id() == Some(thread) {
+            self.draft_words()
+        } else {
+            self.drafts.get(thread).cloned().unwrap_or_default()
+        };
+        let files = self.attached_files().get(thread);
+        Written {
+            words,
+            pictures: self.field.pictures.get(thread).cloned().unwrap_or_default(),
+            files: files.into_iter().flatten().map(|file| file.tag).collect(),
+        }
+    }
+
+    pub(crate) fn hold(&mut self, thread: &str, queue: bool, then: Option<Then>) {
+        let held = Held {
+            thread: thread.to_owned(),
+            queue,
+            then,
+            message: self.written_for(thread),
+        };
+        self.cancel_held(thread);
+        self.ways.held.push(held);
+    }
+
+    pub(super) fn cancel_held(&mut self, thread: &str) {
+        self.ways.held.retain(|held| held.thread != thread);
+    }
+
+    /// The message of the open thread waits for its files.
+    #[must_use]
+    pub fn sending_is_held(&self) -> bool {
+        let open = self.thread_id();
+        open.is_some_and(|open| self.ways.held.iter().any(|held| held.thread == open))
+    }
+
+    /// "Cancel": the message stays in the field.
+    pub fn cancel_held_send(&mut self) {
+        if let Some(thread) = self.thread_id().map(str::to_owned) {
+            self.cancel_held(&thread);
+        }
+    }
+
+    /// Sends what waited and can go now, and drops what was changed since. True when something
+    /// happened.
+    pub(crate) fn send_held(&mut self, tx: &mut Tx) -> bool {
+        self.close_outdated_stash();
+        if self.ways.held.is_empty() {
+            return false;
+        }
+        let mut happened = false;
+        for held in std::mem::take(&mut self.ways.held) {
+            // Its field is that of the pane which shows it, wherever the keyboard is.
+            happened |= match self.pane_of(&held.thread) {
+                Some(pane) => self.in_pane(pane, |main| main.look_at_held(held, true, tx)),
+                None => Some(self.look_at_held(held, false, tx)),
+            }
+            .unwrap_or_default();
+        }
+        happened
+    }
+
+    /// One message that waits, in the pane that shows its thread if one has it `open`.
+    fn look_at_held(&mut self, held: Held, open: bool, tx: &mut Tx) -> bool {
+        let thread = held.thread.clone();
+        let busy = open && (self.asking.is_some() || self.editing_queued().is_some());
+        if busy || self.is_rewinding(&thread) || self.written_for(&thread) != held.message {
+            return true;
+        }
+        if !matches!(self.view.connection, Connection::Connected { .. }) {
+            if open {
+                self.notice = Some("Not sent. Not connected.".into());
+            }
+            return true;
+        }
+        let attached = self.attached_files().get(&thread);
+        match ways::files(attached.map_or(&[], Vec::as_slice)) {
+            Files::Going => {
+                self.ways.held.push(held);
+                return false;
+            }
+            Files::Failed(name) => {
+                let why = format!("{name} could not be uploaded.");
+                self.notify(Notice::error("Message not sent").text(why));
+            }
+            Files::Up if open => {
+                self.send_then(tx, held.queue, held.then);
+            }
+            Files::Up if self.view.shell.thread(&thread).is_some() => {
+                self.send_left(&thread, held.queue);
+            }
+            // A new thread is started from its own page only.
+            Files::Up => {
+                self.notify(
+                    Notice::warning("Not sent")
+                        .text("You left the new thread before its files were uploaded.")
+                        .action("Open draft", move |main| main.open_thread(&thread)),
+                );
+            }
+        }
+        true
+    }
+
+    /// Sends what was written for a thread that is not open.
+    fn send_left(&mut self, thread: &str, queue: bool) {
+        let Some(row) = self.view.shell.thread(thread).cloned() else {
+            return;
+        };
+        let text = self.drafts.remove(thread).unwrap_or_default();
+        let (model, access) = self.take_changes(Some(&row));
+        let text = text.trim().to_owned();
+        let message = Outgoing {
+            context: self.review_context(thread, &text),
+            leave_plan: row.plan_mode,
+            text,
+            queue,
+            pictures: self.field.take(thread),
+            files: self.take_files(thread),
+            model,
+            access,
+        };
+        self.doubts.remove(thread);
+        self.message_sent_off(thread);
+        self.sending(thread, &message);
+        let thread = thread.to_owned();
+        self.act(Action::Send { thread, message });
+    }
+
+    /// Where `then` leads from the open thread, read before the send moves it in the list: a
+    /// project, and the thread to open there if not a new one.
+    pub(super) fn step_after(&self, then: Option<Then>) -> Option<(String, Option<String>)> {
+        let then = then?;
+        let row = self.thread_row()?;
+        let next = match then {
+            Then::New => None,
+            Then::Next => ways::under(&self.listed_order(), &row.id).map(str::to_owned),
+        };
+        Some((row.project_id.clone(), next))
+    }
+
+    pub(super) fn take_step(&mut self, step: Option<(String, Option<String>)>) {
+        match step {
+            Some((_, Some(thread))) => self.open_thread(&thread),
+            Some((project, None)) => self.new_thread_in(&project),
+            None => {}
+        }
+    }
+
+    pub(super) fn started_in_background(&mut self, thread: &str) {
+        self.ways.background.insert(thread.to_owned());
+    }
+
+    /// Says that a thread started in background is there.
+    pub(super) fn background_launched(&mut self, thread: &str) {
+        if self.ways.background.remove(thread) && self.pane_of(thread).is_none() {
+            let thread = thread.to_owned();
+            self.notify(
+                Notice::success("Started in background")
+                    .action("Open", move |main| main.open_thread(&thread)),
+            );
+        }
+    }
+
+    /// Says that it is not, or not known to be when it `may_run`, unless its page is open: then the
+    /// field says why. False when it was not started in background.
+    pub(super) fn background_refused(&mut self, thread: &str, reason: &str, may_run: bool) -> bool {
+        if !self.ways.background.remove(thread) || self.pane_of(thread).is_some() {
+            return false;
+        }
+        let thread = thread.to_owned();
+        let notice = if may_run {
+            Notice::warning("Background task may not have started")
+        } else {
+            Notice::error("Background task failed")
+        };
+        self.notify(
+            notice
+                .text(reason)
+                .action("Open draft", move |main| main.open_thread(&thread)),
+        );
+        true
+    }
+
+    /// Listens for the open thread's suggested prompt, where the settings have it on and a run can
+    /// have left one. True when what is listened to changed.
+    pub(crate) fn follow_suggestion(&mut self) -> bool {
+        let enabled = self.server_config().settings()["promptSuggestionsEnabled"] == true;
+        let thread = self.thread().filter(|one| enabled && !one.runs.is_empty());
+        let wanted = thread.map(|one| one.id.clone());
+        let followed = self.ways.suggestion.as_ref().map(|one| &one.thread);
+        if followed == wanted.as_ref() {
+            return false;
+        }
+        if let Some(old) = self.ways.suggestion.take() {
+            self.unfollow(old.number);
+        }
+        if let Some(thread) = wanted {
+            let payload = json!({ "threadId": thread });
+            let follow = Follow::always("orchestration.subscribePromptSuggestion", payload);
+            let of = thread.clone();
+            let number = self.follow(follow, move |main, news| main.heard_suggestion(&of, news));
+            self.ways.suggestion = Some(Suggestion {
+                thread,
+                number,
+                value: None,
+            });
+        }
+        true
+    }
+
+    /// A suggestion as a server would have sent it, for scenes.
+    pub(crate) fn show_suggestion(&mut self, words: &str) {
+        let thread = self.thread().and_then(|one| {
+            let run = one.runs.last()?.id.clone();
+            Some((one.id.clone(), run))
+        });
+        self.ways.suggestion = thread.map(|(thread, run)| Suggestion {
+            thread,
+            number: 0,
+            value: Some((run, words.to_owned())),
+        });
+    }
+
+    fn heard_suggestion(&mut self, thread: &str, news: News) {
+        let followed = self.ways.suggestion.as_mut();
+        let Some(followed) = followed.filter(|one| one.thread == thread) else {
+            return;
+        };
+        match news {
+            News::Values(values) => {
+                if let Some(last) = values.last() {
+                    followed.value = ways::suggested(last);
+                }
+            }
+            News::Again | News::Ended(_) => followed.value = None,
+        }
+    }
+
+    /// The next prompt the field offers: only where it would say nothing else.
+    #[must_use]
+    pub fn prompt_suggestion(&self) -> Option<&str> {
+        let followed = self.ways.suggestion.as_ref()?;
+        let value = followed.value.as_ref()?;
+        let thread = self.thread().filter(|one| one.id == followed.thread)?;
+        let free = !self.ways.dismissed.contains(&value.0)
+            && thread.queued.is_empty()
+            && self.draft.text.is_empty()
+            && self.pictures().is_empty()
+            && self.files().is_empty()
+            && self.asking.is_none()
+            && self.editing_queued().is_none()
+            && self.new_draft().is_none()
+            && self.approvals().next().is_none()
+            && !self.is_running();
+        ways::offered(value, &thread.runs).filter(|_| free)
+    }
+
+    /// Tab: the suggested prompt is written. False when none is offered.
+    pub fn accept_suggestion(&mut self) -> bool {
+        let Some(words) = self.prompt_suggestion().map(str::to_owned) else {
+            return false;
+        };
+        self.set_draft_words(&words);
+        true
+    }
+
+    /// Escape: that run's suggestion is offered no more.
+    pub fn dismiss_suggestion(&mut self) -> bool {
+        if self.prompt_suggestion().is_none() {
+            return false;
+        }
+        let value = self
+            .ways
+            .suggestion
+            .as_ref()
+            .and_then(|one| one.value.as_ref());
+        if let Some((run, _)) = value {
+            self.ways.dismissed.insert(run.clone());
+        }
+        true
+    }
+
+    /// What was put aside, the newest first.
+    #[must_use]
+    pub fn stashed(&self) -> &[Unsent] {
+        self.unsent.stashed()
+    }
+
+    /// The entry the arrows stand on, while the list is open.
+    #[must_use]
+    pub fn stash_menu(&self) -> Option<usize> {
+        let at = self.ways.menu.as_ref()?.at;
+        Some(at.min(self.stashed().len().saturating_sub(1)))
+    }
+
+    pub fn toggle_stash_menu(&mut self) {
+        self.ways.menu = match self.ways.menu {
+            Some(_) => None,
+            None => Some(Menu {
+                at: 0,
+                over: (self.thread_id().map(str::to_owned), self.draft_words()),
+            }),
+        };
+    }
+
+    pub fn close_stash_menu(&mut self) {
+        self.ways.menu = None;
+    }
+
+    pub fn move_in_stash(&mut self, up: bool) {
+        let count = self.stashed().len();
+        let Some(at) = self.stash_menu().filter(|_| count > 0) else {
+            return;
+        };
+        let at = (at + if up { count - 1 } else { 1 }) % count;
+        if let Some(menu) = &mut self.ways.menu {
+            menu.at = at;
+        }
+    }
+
+    fn close_outdated_stash(&mut self) {
+        let Some(menu) = &self.ways.menu else {
+            return;
+        };
+        if menu.over.0.as_deref() != self.thread_id() || menu.over.1 != self.draft_words() {
+            self.ways.menu = None;
+        }
+    }
+
+    /// ⌘S: puts what is written aside. With nothing written, takes up the one prompt that was put
+    /// aside, or shows them. False where there is no message field to do it with.
+    pub fn stash_key(&mut self) -> bool {
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return false;
+        };
+        // The field then holds an answer, or a queued message's words.
+        if self.asking.is_some() || self.editing_queued().is_some() {
+            return false;
+        }
+        let text = self.draft_words();
+        if text.trim().is_empty() && self.pictures().is_empty() && self.files().is_empty() {
+            match self.stashed() {
+                [only] => {
+                    let id = only.thread.clone();
+                    self.unstash(&id);
+                }
+                _ => self.toggle_stash_menu(),
+            }
+            return true;
+        }
+        match ways::files(self.files()) {
+            Files::Up => {}
+            Files::Going => {
+                self.notify(Notice::error(
+                    "Wait for file uploads before stashing this prompt",
+                ));
+                return true;
+            }
+            Files::Failed(_) => {
+                self.notify(Notice::error(
+                    "Retry or remove failed file uploads before stashing this prompt",
+                ));
+                return true;
+            }
+        }
+        if self.stashed().len() >= MOST_STASHED {
+            let why = format!(
+                "The stash holds {MOST_STASHED} prompts. Restore or delete one to make room; the \
+                 composer was left as-is."
+            );
+            self.notify(Notice::error("Stash is full").text(why));
+            return true;
+        }
+        // The comments on a diff that the words link to go along, to whichever thread takes them.
+        let comments = self.linked_line_comments(&thread, &[&text]);
+        let entry = Unsent {
+            comments,
+            thread: self.new_id("stash"),
+            written: Message {
+                text,
+                pictures: self.field.take(&thread),
+                files: self.take_files(&thread),
+            },
+            stashed: Some(self.ways.now),
+            ..Unsent::default()
+        };
+        self.unsent.put_aside(entry);
+        self.cancel_held(&thread);
+        self.leave_quotes();
+        // Another `TextEdit` would lose the keyboard's focus.
+        self.draft.replace_text("");
+        self.notice = None;
+        self.ways.menu = None;
+        true
+    }
+
+    /// Puts a stashed prompt into the open thread's field, after what is there.
+    pub fn unstash(&mut self, id: &str) {
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        if self.asking.is_some() || self.editing_queued().is_some() {
+            self.notify(Notice::error(
+                "Restore this prompt after the agent's question is answered.",
+            ));
+            return;
+        }
+        let Some(entry) = self.stashed().iter().find(|one| one.thread == id) else {
+            return;
+        };
+        let more = entry.written.pictures.len() + entry.written.files.len();
+        if self.pictures().len() + self.files().len() + more > MOST_PICTURES {
+            let why = format!("The composer is at its {MOST_PICTURES}-attachment limit.");
+            self.notify(Notice::error("Could not restore this prompt").text(why));
+            return;
+        }
+        let Some(entry) = self.unsent.take_aside(id) else {
+            return;
+        };
+        let Message {
+            text,
+            pictures,
+            mut files,
+        } = entry.written;
+        if !text.is_empty() {
+            let now = self.draft_words();
+            let words = match now.trim() {
+                "" => text,
+                _ => format!("{}\n\n{text}", now.trim_end()),
+            };
+            self.set_draft_words(&words);
+        }
+        self.restore_line_comments(&thread, entry.comments);
+        self.mark_line_comments();
+        for picture in &pictures {
+            self.make_thumbnail(picture);
+        }
+        let kept = self.field.pictures.entry(thread.clone()).or_default();
+        kept.extend(pictures);
+        // The server may have thrown the earlier upload away by now.
+        for file in &mut files {
+            file.upload = Upload::UnderWay;
+        }
+        for tag in self.add_files(&thread, files) {
+            self.upload_file(thread.clone(), tag);
+        }
+        self.ways.menu = None;
+    }
+
+    pub fn delete_stashed(&mut self, id: &str) {
+        self.unsent.take_aside(id);
+        if self.stashed().is_empty() {
+            self.ways.menu = None;
+        }
+    }
+}

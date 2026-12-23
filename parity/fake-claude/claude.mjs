@@ -31,6 +31,7 @@
 //   PARITY WORKFLOW  run a workflow of its own in the background, two agents,
 //                  which goes on after the turn until it is told to stop; with
 //                  `PARITY HOLD` the turn too goes on until then
+//   PARITY SAY <text>  answer with that text
 //   PARITY SUGGEST <text>  after the turn, predict that <text> is said next,
 //                  if it was started to predict
 //   /compact       compact the conversation, as Claude Code's own command does
@@ -534,6 +535,7 @@ async function turn(prompt) {
   const result = /^Delegated task .*\[(\w+)\][^\n]*:\n([\s\S]*)/m.exec(said);
   const delegated = /PARITY (DELEGATE|BRANCH) ([\s\S]*)/.exec(said);
   const call = /PARITY CALL (\w+) ([\s\S]*)/.exec(said);
+  const words = /PARITY SAY ([\s\S]*)/.exec(said)?.[1];
   const word = /PARITY (ASK|SERVE|HOLD|DEAF|TOOL|WRITE|PLAN|RECALL|LOG|COMPACT|SERVERS|WORKFLOW|AGENT|BACKGROUND|MONITOR|WAKEUP|CRON|ELICIT|APP)\b/.exec(said)?.[1];
   if (prompt.trim() === "/compact") {
     await compact("manual");
@@ -691,6 +693,9 @@ async function turn(prompt) {
     await beat();
     await text("Planned.");
     await finish("Planned.");
+  } else if (words) {
+    await text(words);
+    await finish(words);
   } else {
     await text("Hello from the parity CLI.\n\n", "This is the second paragraph.");
     await finish("Hello from the parity CLI.\n\nThis is the second paragraph.");

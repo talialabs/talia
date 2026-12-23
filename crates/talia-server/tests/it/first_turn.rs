@@ -28,6 +28,7 @@ mod agent_tools;
 mod delegated;
 mod force_stop;
 mod forks;
+mod guests;
 mod installed;
 mod launch_slots;
 mod limits;

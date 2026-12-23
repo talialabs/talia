@@ -399,6 +399,34 @@ async fn file_response(asset: Asset, method: &Method, request: &HeaderMap, escap
     reply
 }
 
+/// A page an agent made, sandboxed as behind a signed URL.
+pub(crate) async fn html_page(
+    path: PathBuf,
+    name: &str,
+    method: &Method,
+    request: &HeaderMap,
+) -> Reply {
+    let mut asset = Asset::plain(path);
+    asset.mime_type = Some("text/html".to_owned());
+    asset.file_name = Some(name.to_owned());
+    file_response(asset, method, request, false).await
+}
+
+/// A whole file with headers of the caller (`HttpServerResponse.file`).
+pub(crate) async fn plain_file(path: PathBuf) -> std::io::Result<Reply> {
+    let info = tokio::fs::metadata(&path).await?;
+    let (len, modified) = (info.len(), info.modified()?);
+    let mut reply = Reply::empty(StatusCode::OK);
+    reply.set(header::ETAG, &weak_etag(len, modified));
+    reply.set(header::LAST_MODIFIED, &http_date(modified));
+    reply.body = Body::File {
+        path,
+        offset: 0,
+        len,
+    };
+    Ok(reply)
+}
+
 /// Bytes made for this answer, as an image of a tool or of an icon.
 fn bytes_response(bytes: Vec<u8>, mime_type: &str, request: &HeaderMap) -> Reply {
     let etag = format!("W/\"b-{}\"", hex32(&bytes));

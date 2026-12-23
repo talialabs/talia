@@ -162,6 +162,8 @@ mod usage_model_view;
 pub mod usage_scenes;
 pub mod usage_view;
 mod waits_scenes;
+mod ways_scenes;
+mod ways_view;
 mod window_frame_scenes;
 mod window_frame_view;
 pub mod workflows_scenes;
