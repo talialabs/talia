@@ -189,12 +189,12 @@ impl Shown {
         for event in events {
             match event {
                 AdapterEvent::SubagentUpdated { subagent, .. } => {
-                    let task = serde_json::to_value(subagent).unwrap();
+                    let task = serde_json::to_value(subagent).expect("a subagent");
                     let value = json!([task["status"], task["result"]]);
                     set(&mut self.subagents, &task["id"], value);
                 }
                 AdapterEvent::TurnItemUpdated { item, .. } => {
-                    let item = serde_json::to_value(item).unwrap();
+                    let item = serde_json::to_value(item).expect("an item");
                     if item["type"] == "assistant_message" {
                         set(&mut self.words, &item["id"], item["text"].clone());
                     }
