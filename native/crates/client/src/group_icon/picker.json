@@ -1,0 +1,336 @@
+{
+ "colors": [
+  [
+   "gray",
+   "Gray"
+  ],
+  [
+   "red",
+   "Red"
+  ],
+  [
+   "orange",
+   "Orange"
+  ],
+  [
+   "amber",
+   "Amber"
+  ],
+  [
+   "yellow",
+   "Yellow"
+  ],
+  [
+   "lime",
+   "Lime"
+  ],
+  [
+   "green",
+   "Green"
+  ],
+  [
+   "emerald",
+   "Emerald"
+  ],
+  [
+   "teal",
+   "Teal"
+  ],
+  [
+   "cyan",
+   "Cyan"
+  ],
+  [
+   "sky",
+   "Sky"
+  ],
+  [
+   "blue",
+   "Blue"
+  ],
+  [
+   "indigo",
+   "Indigo"
+  ],
+  [
+   "violet",
+   "Violet"
+  ],
+  [
+   "purple",
+   "Purple"
+  ],
+  [
+   "fuchsia",
+   "Fuchsia"
+  ],
+  [
+   "pink",
+   "Pink"
+  ],
+  [
+   "rose",
+   "Rose"
+  ]
+ ],
+ "sections": [
+  {
+   "label": "Work",
+   "icons": [
+    "briefcase",
+    "kanban",
+    "list-todo",
+    "clipboard-list",
+    "calendar",
+    "target",
+    "flag",
+    "trophy",
+    "presentation",
+    "chart-line",
+    "chart-pie",
+    "users",
+    "message-square",
+    "mail",
+    "inbox",
+    "megaphone",
+    "handshake"
+   ]
+  },
+  {
+   "label": "Code",
+   "icons": [
+    "folder-code",
+    "code-2",
+    "terminal",
+    "braces",
+    "bug",
+    "git-branch",
+    "git-pull-request",
+    "git-merge",
+    "git-commit-horizontal",
+    "server",
+    "database",
+    "cpu",
+    "bot",
+    "sparkles",
+    "workflow",
+    "blocks",
+    "puzzle",
+    "cloud-cog"
+   ]
+  },
+  {
+   "label": "Files",
+   "icons": [
+    "folder",
+    "folder-open",
+    "folder-git-2",
+    "file",
+    "file-text",
+    "file-code",
+    "files",
+    "archive",
+    "book-open",
+    "notebook-pen",
+    "bookmark",
+    "image",
+    "paperclip",
+    "package"
+   ]
+  },
+  {
+   "label": "Status",
+   "icons": [
+    "circle-check",
+    "circle-alert",
+    "circle-dot",
+    "clock",
+    "hourglass",
+    "timer",
+    "eye",
+    "shield-check",
+    "lock",
+    "flame",
+    "zap",
+    "star",
+    "heart",
+    "pin",
+    "bell"
+   ]
+  },
+  {
+   "label": "Objects",
+   "icons": [
+    "rocket",
+    "wrench",
+    "cog",
+    "lightbulb",
+    "flask-conical",
+    "key",
+    "palette",
+    "pen-tool",
+    "camera",
+    "music",
+    "gamepad-2",
+    "gift",
+    "coffee",
+    "shopping-bag",
+    "brain"
+   ]
+  },
+  {
+   "label": "Places",
+   "icons": [
+    "globe-2",
+    "cloud",
+    "smartphone",
+    "monitor",
+    "layers-3",
+    "house",
+    "map",
+    "compass",
+    "plane",
+    "leaf",
+    "sun",
+    "moon"
+   ]
+  }
+ ],
+ "emojis": [
+  {
+   "label": "Work and tech",
+   "emojis": [
+    {
+     "emoji": "💻",
+     "label": "Computer"
+    },
+    {
+     "emoji": "🖥️",
+     "label": "Desktop"
+    },
+    {
+     "emoji": "⌨️",
+     "label": "Keyboard"
+    },
+    {
+     "emoji": "📱",
+     "label": "Mobile"
+    },
+    {
+     "emoji": "🌐",
+     "label": "Web"
+    },
+    {
+     "emoji": "🤖",
+     "label": "Robot"
+    },
+    {
+     "emoji": "🧠",
+     "label": "Brain"
+    },
+    {
+     "emoji": "⚙️",
+     "label": "Gear"
+    },
+    {
+     "emoji": "🛠️",
+     "label": "Tools"
+    },
+    {
+     "emoji": "🧪",
+     "label": "Test tube"
+    },
+    {
+     "emoji": "🗄️",
+     "label": "Database"
+    },
+    {
+     "emoji": "☁️",
+     "label": "Cloud"
+    },
+    {
+     "emoji": "📦",
+     "label": "Package"
+    },
+    {
+     "emoji": "🔒",
+     "label": "Lock"
+    }
+   ]
+  },
+  {
+   "label": "Ideas and status",
+   "emojis": [
+    {
+     "emoji": "🚀",
+     "label": "Rocket"
+    },
+    {
+     "emoji": "✨",
+     "label": "Sparkles"
+    },
+    {
+     "emoji": "⚡",
+     "label": "Lightning"
+    },
+    {
+     "emoji": "🔥",
+     "label": "Fire"
+    },
+    {
+     "emoji": "💡",
+     "label": "Idea"
+    },
+    {
+     "emoji": "🧩",
+     "label": "Puzzle"
+    },
+    {
+     "emoji": "📊",
+     "label": "Chart"
+    },
+    {
+     "emoji": "📚",
+     "label": "Books"
+    }
+   ]
+  },
+  {
+   "label": "Fun and life",
+   "emojis": [
+    {
+     "emoji": "🎮",
+     "label": "Game"
+    },
+    {
+     "emoji": "🎵",
+     "label": "Music"
+    },
+    {
+     "emoji": "🎬",
+     "label": "Movie"
+    },
+    {
+     "emoji": "🖼️",
+     "label": "Picture"
+    },
+    {
+     "emoji": "🛍️",
+     "label": "Shopping"
+    },
+    {
+     "emoji": "🦄",
+     "label": "Unicorn"
+    },
+    {
+     "emoji": "🐙",
+     "label": "Octopus"
+    },
+    {
+     "emoji": "🌱",
+     "label": "Seedling"
+    }
+   ]
+  }
+ ]
+}

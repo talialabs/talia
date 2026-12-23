@@ -3,6 +3,7 @@
 mod dictation;
 mod first_run;
 mod glance;
+mod group_icon;
 mod groups;
 mod merged;
 mod order;
