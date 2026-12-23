@@ -124,7 +124,9 @@ fn blocks(look: &Look, app: &App, main: &Main, now: Millis, tray: impl Fn(El) ->
     let open_beside = shown.contains(&"environment")
         && (follows("environment", "openIn")
             || follows("environment", "workspace") && follows("workspace", "openIn"));
-    let git_beside = git && branch.is_some() && follows("branch", "git");
+    // Also while the branch is not known yet: a press on a button is kept by where the button is in
+    // the tree, and the branch can arrive under it.
+    let git_beside = git && repository && follows("branch", "git");
 
     let mut parts = Vec::new();
     let mut rows: Vec<El> = Vec::new();
@@ -141,70 +143,57 @@ fn blocks(look: &Look, app: &App, main: &Main, now: Millis, tray: impl Fn(El) ->
     };
     for block in &shown {
         let block: &'static str = block;
-        let content =
-            match block {
-                "environment" => {
-                    let line = line(look, &icons::CLOUD, &main.environment);
-                    if open_beside {
-                        let mut all = vec![git_actions::environment(main, line)];
-                        all.extend(git_actions::editors(look, main));
-                        all
-                    } else {
-                        vec![line]
-                    }
-                }
-                "workspace" => vec![line(look, &icons::FOLDER, checkout)],
-                "openIn" if !open_beside => {
-                    let mut all = vec![git_actions::open_in(look, main)];
+        let content = match block {
+            "environment" => {
+                let line = line(look, &icons::CLOUD, &main.environment);
+                if open_beside {
+                    let mut all = vec![git_actions::environment(main, line)];
                     all.extend(git_actions::editors(look, main));
                     all
+                } else {
+                    vec![line]
                 }
-                // Beside the environment's row, it has none of its own.
-                "openIn" => Vec::new(),
-                "branch" => {
-                    let mut all = Vec::new();
-                    if let Some(branch) = branch {
-                        let branch = switch(look, main, branch);
-                        all.push(if git_beside {
-                            git_actions::beside(look, main, branch)
-                        } else {
-                            row().child(col().grow(1.0).min_w(0.0).child(branch))
-                        });
-                        // Its list opens under it.
-                        all.extend(choose::menu(look, main).filter(|_| {
-                            main.menu() == Some(Menu::Branch) && main.menu_of().is_none()
-                        }));
+            }
+            "workspace" => vec![line(look, &icons::FOLDER, checkout)],
+            "openIn" if !open_beside => {
+                let mut all = vec![git_actions::open_in(look, main)];
+                all.extend(git_actions::editors(look, main));
+                all
+            }
+            // Beside the environment's row, it has none of its own.
+            "openIn" => Vec::new(),
+            "branch" => {
+                let mut all = of_branch(look, main, branch, git_beside);
+                all.extend(git_actions::pulls(look, main));
+                all.extend(crate::issue_links_view::card(look, main));
+                all
+            }
+            "git" => {
+                let mut all = Vec::new();
+                if git {
+                    if !git_beside {
+                        let words = line(look, &icons::BRANCH, "Git actions");
+                        all.push(git_actions::beside(look, main, words));
                     }
-                    all.extend(git_actions::pulls(look, main));
-                    all.extend(crate::issue_links_view::card(look, main));
-                    all
+                    all.extend(git_actions::under(look, main, now));
                 }
-                "git" => {
-                    let mut all = Vec::new();
-                    if git {
-                        if !git_beside {
-                            let words = line(look, &icons::BRANCH, "Git actions");
-                            all.push(git_actions::beside(look, main, words));
-                        }
-                        all.extend(git_actions::under(look, main, now));
-                    }
-                    all.extend(changes.map(|changes| changed(look, changes)));
-                    all
+                all.extend(changes.map(|changes| changed(look, changes)));
+                all
+            }
+            "repositories" => git_actions::repositories::rows(look, main, now),
+            "scripts" => actions::rows(look, main),
+            // What follows is not a row of the tray.
+            block => {
+                let drawn = standing(look, app, main, now, block);
+                if !drawn.is_empty() {
+                    flush(&mut parts, &mut rows);
+                    parts.extend(workflows.take());
+                    drawn_any = true;
                 }
-                "repositories" => git_actions::repositories::rows(look, main, now),
-                "scripts" => actions::rows(look, main),
-                // What follows is not a row of the tray.
-                block => {
-                    let drawn = standing(look, app, main, now, block);
-                    if !drawn.is_empty() {
-                        flush(&mut parts, &mut rows);
-                        parts.extend(workflows.take());
-                        drawn_any = true;
-                    }
-                    parts.push(placed(look, main, block, drawn));
-                    continue;
-                }
-            };
+                parts.push(placed(look, main, block, drawn));
+                continue;
+            }
+        };
         if content.is_empty() {
             parts.push(placed(look, main, block, content));
         } else {
@@ -223,6 +212,24 @@ fn blocks(look: &Look, app: &App, main: &Main, now: Millis, tray: impl Fn(El) ->
         parts.push(crate::details_card_view::choose_parts(look));
     }
     parts
+}
+
+/// The branch's own row, with the buttons of git where they are beside it, and its list.
+fn of_branch(look: &Look, main: &Main, branch: Option<&str>, git_beside: bool) -> Vec<El> {
+    let mut all = Vec::new();
+    let named = branch.map(|branch| switch(look, main, branch));
+    if git_beside {
+        let words = named.unwrap_or_else(|| line(look, &icons::BRANCH, "Git actions"));
+        all.push(git_actions::beside(look, main, words));
+    } else if let Some(named) = named {
+        all.push(row().child(col().grow(1.0).min_w(0.0).child(named)));
+    }
+    if branch.is_some() {
+        // Its list opens under it.
+        let open = main.menu() == Some(Menu::Branch) && main.menu_of().is_none();
+        all.extend(choose::menu(look, main).filter(|_| open));
+    }
+    all
 }
 
 /// What a block that is not a row of the tray draws.
