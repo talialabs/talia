@@ -338,3 +338,48 @@ fn a_download_that_is_given_up_ends_and_leaves_nothing() {
     assert_eq!(done, Err(Failure::Stopped));
     assert!(!folder.download().exists() && !folder.next().exists());
 }
+
+/// Runs itself once more with a certificate in the environment that signs the test's server.
+#[cfg(target_os = "linux")]
+#[test]
+fn no_variable_names_other_certificates_for_the_download() {
+    const NAME: &str = "updater::no_variable_names_other_certificates_for_the_download";
+    let from = |releases: &Releases, trust| {
+        let source = Source::of_a_test(releases.base.clone(), trust, LARGEST);
+        releases.fetch_from(&source, VERSION)
+    };
+    let releases = Releases::new();
+    if let Ok(file) = std::env::var("SSL_CERT_FILE")
+        && file.ends_with("made-by-the-test.pem")
+    {
+        std::fs::write(&file, pem(&releases.root)).expect("the certificate");
+        assert_eq!(
+            from(&releases, Trust::of_the_system()),
+            Err(Failure::Unreachable)
+        );
+        // Everything else of the app does take it.
+        assert!(from(&releases, Trust::default()).is_ok());
+        println!("both were tried");
+        return;
+    }
+    let done = std::process::Command::new(std::env::current_exe().expect("this program"))
+        .args(["--exact", NAME, "--nocapture"])
+        .env(
+            "SSL_CERT_FILE",
+            releases.home.path().join("made-by-the-test.pem"),
+        )
+        .output()
+        .expect("it runs");
+    let said = String::from_utf8_lossy(&done.stdout);
+    assert!(
+        done.status.success() && said.contains("both were tried"),
+        "{said}"
+    );
+}
+
+#[cfg(target_os = "linux")]
+fn pem(der: &[u8]) -> String {
+    use base64::Engine as _;
+    let text = base64::engine::general_purpose::STANDARD.encode(der);
+    format!("-----BEGIN CERTIFICATE-----\n{text}\n-----END CERTIFICATE-----\n")
+}

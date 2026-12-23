@@ -10,8 +10,12 @@ use std::pin::pin;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
+use rustls::client::WebPkiServerVerifier;
+use rustls::client::danger::ServerCertVerifier;
+use rustls::crypto::CryptoProvider;
+use rustls::pki_types::pem::PemObject as _;
 use rustls::pki_types::{CertificateDer, ServerName};
-use rustls::{CertificateError, ClientConfig};
+use rustls::{CertificateError, ClientConfig, RootCertStore};
 use rustls_platform_verifier::Verifier;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::{TcpStream, lookup_host};
@@ -23,10 +27,20 @@ pub(crate) trait Stream: AsyncRead + AsyncWrite + Unpin + Send {}
 
 impl<T: AsyncRead + AsyncWrite + Unpin + Send> Stream for T {}
 
+/// Where distributions keep the certificates they trust: Debian, Fedora, openSUSE, Arch and Alpine.
+const BUNDLES: [&str; 4] = [
+    "/etc/ssl/certs/ca-certificates.crt",
+    "/etc/pki/tls/certs/ca-bundle.crt",
+    "/etc/ssl/ca-bundle.pem",
+    "/etc/ssl/cert.pem",
+];
+
 /// The certificates a server's certificate may lead back to: the system's, and in a test its own.
 #[derive(Clone, Default)]
 pub struct Trust {
     also: Vec<CertificateDer<'static>>,
+    /// Only the files of [`BUNDLES`], whatever the environment says.
+    fixed: bool,
     /// Made once: reading the system's certificates takes a moment.
     made: Arc<OnceLock<Arc<ClientConfig>>>,
 }
@@ -38,8 +52,40 @@ impl Trust {
     pub fn also(certificate: Vec<u8>) -> Self {
         Self {
             also: vec![certificate.into()],
-            made: Arc::default(),
+            ..Self::default()
         }
+    }
+
+    /// The system's certificates from where the system has them. Else `SSL_CERT_FILE` and
+    /// `SSL_CERT_DIR` name others on Linux; a Mac asks no variable.
+    #[must_use]
+    pub fn of_the_system() -> Self {
+        Self {
+            fixed: true,
+            ..Self::default()
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn is_of_the_system(&self) -> bool {
+        self.fixed && self.also.is_empty()
+    }
+
+    fn verifier(&self, provider: Arc<CryptoProvider>) -> io::Result<Arc<dyn ServerCertVerifier>> {
+        if self.fixed && cfg!(target_os = "linux") {
+            let mut roots = RootCertStore::empty();
+            let bundle =
+                { BUNDLES.iter() }.find_map(|file| CertificateDer::pem_file_iter(file).ok());
+            roots.add_parsable_certificates(bundle.into_iter().flatten().flatten());
+            let verifier = WebPkiServerVerifier::builder_with_provider(roots.into(), provider);
+            return Ok(verifier.build().map_err(io::Error::other)?);
+        }
+        let verifier = if self.also.is_empty() {
+            Verifier::new(provider)
+        } else {
+            Verifier::new_with_extra_roots(self.also.clone(), provider)
+        };
+        Ok(Arc::new(verifier.map_err(io::Error::other)?))
     }
 
     #[expect(deprecated, reason = "ring has no post-quantum algorithms")]
@@ -48,17 +94,13 @@ impl Trust {
             return Ok(Arc::clone(made));
         }
         let provider = Arc::new(rustls::crypto::ring::default_provider());
-        let verifier = if self.also.is_empty() {
-            Verifier::new(Arc::clone(&provider))
-        } else {
-            Verifier::new_with_extra_roots(self.also.clone(), Arc::clone(&provider))
-        };
+        let verifier = self.verifier(Arc::clone(&provider))?;
         let builder = ClientConfig::builder_with_provider(provider)
             .with_safe_default_protocol_versions()
             .map_err(io::Error::other)?;
         let mut config = builder
             .dangerous()
-            .with_custom_certificate_verifier(Arc::new(verifier.map_err(io::Error::other)?))
+            .with_custom_certificate_verifier(verifier)
             .with_no_client_auth();
         // The socket is opened by an upgrade, which only this version has.
         config.alpn_protocols = vec![b"http/1.1".to_vec()];
@@ -203,6 +245,12 @@ mod tests {
             (std::net::Ipv6Addr::LOCALHOST, 1).into(),
             (std::net::Ipv4Addr::LOCALHOST, 1).into(),
         ]
+    }
+
+    /// Without a certificate in them there is an error.
+    #[test]
+    fn the_systems_certificates_are_found_where_they_are() {
+        assert!(Trust::of_the_system().config().is_ok());
     }
 
     #[tokio::test(start_paused = true)]

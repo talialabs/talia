@@ -56,7 +56,8 @@ impl Source {
     pub fn github() -> Self {
         Self {
             base: Url::parse(DOWNLOADS).expect("an address"),
-            trust: Trust::default(),
+            // Nothing in the environment names other certificates for it.
+            trust: Trust::of_the_system(),
             #[cfg(any(test, feature = "testing"))]
             host: None,
             largest: LARGEST_DOWNLOAD,
@@ -339,6 +340,7 @@ mod tests {
     #[test]
     fn only_https_and_only_servers_of_githubs() {
         let source = Source::github();
+        assert!(source.trust.is_of_the_system());
         let allows = |url: &str| source.allows(&Url::parse(url).unwrap());
         assert!(allows(DOWNLOADS));
         assert!(allows(
