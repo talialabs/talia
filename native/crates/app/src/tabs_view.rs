@@ -1,6 +1,9 @@
 //! Tabs and split panes: several threads, terminals, diffs and pages at once, kept over a restart: what is drawn.
 
-use rune::{El, Key, KeyEvent, PointerPress, ScrollSpec, TextStyle, Tx, col, el, icon, row, text};
+use rune::{
+    El, Key, KeyEvent, PointerPress, ScrollSpec, SurfaceFit, TextStyle, Tx, col, el, icon, row,
+    text,
+};
 use rune_kit::{Menu, MenuItem};
 use talia_native_client::tabs::{Direction, Tab};
 
@@ -119,7 +122,19 @@ fn tab(look: &Look, main: &Main, tab: &Tab, shown: bool) -> El {
                 Surface::Side(thread) if main.side_is_agent(thread) => &icons::AGENT,
                 surface => surfaces::sign(surface),
             });
-            el().children(sign.map(|sign| icon(sign, 14.0).color(look.muted)))
+            // A web page's tab has its site's icon.
+            let site = held.as_ref().and_then(|held| match &held.surface {
+                Surface::Browser(id) => look.icons.site(&main.browser_tab(id)?.url),
+                _ => None,
+            });
+            match site {
+                Some(picture) => el()
+                    .key("site-icon")
+                    .size(14.0, 14.0)
+                    .radius(3.0)
+                    .pixels_fit(&picture, SurfaceFit::Fit),
+                None => el().children(sign.map(|sign| icon(sign, 14.0).color(look.muted))),
+            }
         }
         _ if name.draft => icon(&icons::SQUARE_PEN, 14.0).color(look.muted),
         Some(project) => project_setup_view::icon::of(look, main, project, 16.0),

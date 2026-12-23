@@ -1,6 +1,8 @@
 // Writes expected/subagents-panel.json: the rows the redesigned web app's panel "Subagents" makes
 // of made-up records and threads (its own `deriveThreadSubagentsOverview`, stop target, title,
-// preview and footer). No workflows or linked environments, which have a test of their own in `thread/panel.rs`.
+// preview and footer). expected/subagents-workflows.json: the same with workflows, their phases and
+// agents and what hangs under an agent's thread. No linked environments, which the native panel
+// does not have.
 // Needs `. scripts/upstream-env.sh`, then `node subagents_panel.mjs`.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -28,22 +30,38 @@ const overview = source(`${state}threadSubagents.ts`);
 const runtime = source(`${state}subagentRuntime.ts`);
 const display = source(`${state}subagentDisplay.ts`);
 const panel = source("apps/web/src/components/chat/ThreadSubagentsPanel.tsx");
+const lineage = source("apps/web/src/components/chat/ThreadLineageWorkflowRow.tsx");
+const elapsed = source("apps/web/src/components/chat/AgentElapsed.tsx");
+const icons = source("apps/web/src/components/chat/ThreadRelationshipIcon.tsx");
 
 const code = [
-  "const DateTime = { toEpochMillis: (time) => time };",
+  "const DateTime = { toEpochMillis: (time) => time, makeUnsafe: (time) => time, formatIso: (time) => new Date(time).toISOString() };",
+  "const groupBy = (all, key) => { const groups = {}; for (const each of all) (groups[key(each)] ??= []).push(each); return groups; };",
   "const copySorted = (all, by) => [...all].sort(by);",
   "const resolveActiveThreadRun = () => null;",
-  "const deriveWorkflowGroups = () => [];",
-  "const projectedSubagentsToRuntime = () => [];",
   "const mSource = (word) => word;",
   // The footer's words, with their count put in.
-  "const msg = (words, ...values) => words.reduce((all, word, at) => all + Object.values(values[at - 1])[0] + word);",
+  // Also with a context, where the words come as they are.
+  "const msg = (words, ...values) => Array.isArray(words) ? words.reduce((all, word, at) => all + Object.values(values[at - 1])[0] + word) : msg;",
   declaration(source("packages/contracts/src/orchestrationV2.ts"), "function isOrchestrationV2WorkActive"),
   declaration(source("packages/client-runtime/src/sideThread.ts"), "function sideThreadKindOf"),
   declaration(source(`${state}threadRelationships.ts`), "function selectLatestSubagentsByChildThread"),
   declaration(runtime, "const TERMINAL_STATUSES"),
   declaration(runtime, "function isTerminalSubagentStatus"),
   declaration(runtime, "function isActiveSubagentStatus"),
+  ...[
+    "function workflowUsage",
+    "function isoFromEpochMillis",
+    "function workflowMembersToRuntime",
+    "function projectedSubagentsToRuntime",
+    "function deriveWorkflowGroups",
+  ].map((start) => declaration(runtime, start)),
+  declaration(source("packages/shared/src/orchestrationTiming.ts"), "function deriveSubagentElapsedMs"),
+  declaration(elapsed, "function formatCompactElapsedSeconds"),
+  declaration(elapsed, "function formatElapsedSeconds"),
+  declaration(lineage, "function phaseElapsed"),
+  declaration(lineage, "function phaseStatusLabel"),
+  declaration(icons, "function threadRelationshipStatusLabel"),
   overview.replace(/^import[\s\S]*?;$/gm, ""),
   ...[
     "const SUBAGENT_STATUS_COUNTS",
@@ -60,7 +78,7 @@ const code = [
   ...["function nonEmptyTitle", "function formatCompactPreview"].map((start) =>
     declaration(panel, start),
   ),
-  "export { deriveThreadSubagentsOverview, summarizeSubagentStatuses, formatSubagentDisplayTitle, subagentDetailPreview, promptTitle, nonEmptyTitle, formatCompactPreview };",
+  "export { deriveThreadSubagentsOverview, summarizeSubagentStatuses, formatSubagentDisplayTitle, subagentDetailPreview, promptTitle, nonEmptyTitle, formatCompactPreview, subagentCardDetail, deriveSubagentElapsedMs, formatCompactElapsedSeconds, formatElapsedSeconds, phaseElapsed, phaseStatusLabel, threadRelationshipStatusLabel, isTerminalSubagentStatus };",
 ].join("\n");
 const plain = stripTypeScriptTypes(code).replace(/^export (?!\{)/gm, "");
 const web = await import(`data:text/javascript,${encodeURIComponent(plain)}`);
@@ -148,33 +166,34 @@ const shell = (id, ofRecord) => {
   };
 };
 
-const cases = [];
-for (let index = 0; index < 400; index += 1) {
-  const ids = NODES.slice(0, roll(5));
-  const subagents = ids.map((id, at) => record(id, ids.slice(0, at)));
-  const shells = THREADS.filter(() => roll(3) > 0).map((id) =>
-    shell(
-      id,
-      subagents.some((each) => each.childThreadId === id),
-    ),
-  );
-  const rolledBack = roll(4) === 0 ? ["r2"] : [];
-  const runs = ["r1", "r2"].map((id, ordinal) => ({
-    id,
-    ordinal,
-    status: rolledBack.includes(id) ? "rolled_back" : "completed",
-    startedAt: BASE + ordinal,
-  }));
-  const made = web.deriveThreadSubagentsOverview({
-    currentThreadId: CURRENT,
-    projection: { runs, subagents },
-    shells,
-    childShellsComplete: true,
-  });
-  const rows = made.rows.map((row) => {
-    const { subagent, childShell } = row;
+// What a workflow's row and its agents say of their time, at a fixed moment.
+const NOW = BASE + 400_000;
+const words = (word) => word;
+const took = (timing, format) => {
+  const millis = web.deriveSubagentElapsedMs(timing, NOW);
+  return millis === null ? null : format(millis / 1000, words);
+};
+const agentRow = (member) => ({
+  label: member.title,
+  said: web.threadRelationshipStatusLabel(member.status, words),
+  cached: member.cached === true,
+  thread: member.childThreadId,
+  // The row's few letters, and the card's.
+  took: took(member, web.formatCompactElapsedSeconds),
+  long: took(member, web.formatElapsedSeconds),
+  detail: web.subagentCardDetail(
+    web.isTerminalSubagentStatus(member.status)
+      ? (member.error ?? member.result ?? member.progress)
+      : member.progress,
+  ),
+});
+
+const rowsOf = (made, all) =>
+  all.map((row) => {
+    const { subagent, childShell, workflowGroup } = row;
     const title = web.formatSubagentDisplayTitle(
-      web.nonEmptyTitle(childShell?.title) ??
+      web.nonEmptyTitle(workflowGroup?.workflow.workflowName) ??
+        web.nonEmptyTitle(childShell?.title) ??
         web.nonEmptyTitle(subagent?.title) ??
         (subagent && subagent.prompt.trim().length > 0 ? web.promptTitle(subagent.prompt) : null) ??
         "Subagent",
@@ -198,9 +217,86 @@ for (let index = 0; index < 400; index += 1) {
             ? childShell.latestVisibleMessage.text
             : null),
       ),
+      ...(workflowGroup === null ? {} : { plan: planOf(made, row) }),
     };
   });
-  cases.push({
+
+const planOf = (made, row) => {
+  const group = row.workflowGroup;
+  const members = [...group.phases.flatMap((phase) => phase.members), ...group.unphasedMembers];
+  const under = {};
+  for (const member of members) {
+    const below = made.workflowMemberDescendants.get(member.childThreadId);
+    if (below !== undefined) under[member.childThreadId] = rowsOf(made, below);
+  }
+  return {
+    busy: row.subtreeActive,
+    phases: group.phases
+      .filter((phase) => phase.members.length > 0)
+      .map((phase) => ({
+        title: phase.title,
+        settled: phase.settledCount,
+        running: phase.state === "running",
+        word: web.phaseStatusLabel(phase),
+        took: took(web.phaseElapsed(phase), web.formatCompactElapsedSeconds),
+        long: took(web.phaseElapsed(phase), web.formatElapsedSeconds),
+        members: phase.members.map(agentRow),
+      })),
+    unphased: group.unphasedMembers.map(agentRow),
+    under,
+  };
+};
+
+const AGENT_THREADS = ["a1", "a2", "a3"];
+const agent = (index) => {
+  const state = one(["queued", "running", "completed", "completed", "failed"]);
+  const startedAt = state === "queued" ? undefined : often(moment(), undefined);
+  const phaseIndex = one([0, 0, 1, 1, 2, undefined]);
+  const title = one(["Read", "Judge", undefined]);
+  const said = () => one(TEXTS.filter((text) => text));
+  return {
+    index,
+    label: one(["read the sources", "judge the change", "count the oil"]),
+    state,
+    ...(state === "failed" && roll(2) === 0 ? { stopped: true } : {}),
+    ...(state === "completed" && roll(5) === 0 ? { cached: true } : {}),
+    ...(roll(3) > 0 ? { childThreadId: AGENT_THREADS[index] } : {}),
+    ...(phaseIndex === undefined ? {} : { phaseIndex }),
+    ...(phaseIndex === undefined || title === undefined ? {} : { phaseTitle: title }),
+    ...(startedAt === undefined ? {} : { startedAt }),
+    ...(roll(2) === 0 ? { completedAt: moment() + 70_000 * roll(3) } : {}),
+    ...(roll(2) === 0 ? { durationMs: roll(100) * 1000 } : {}),
+    ...(roll(3) > 0 ? { prompt: said() } : {}),
+    ...(roll(3) > 0 ? { result: said() } : {}),
+  };
+};
+const plan = () => ({
+  ...(roll(3) > 0 ? { name: "signal-review" } : {}),
+  phases: one([
+    [],
+    [{ index: 0, title: "Read" }],
+    [{ index: 1, title: "Weigh" }, { index: 3, title: "Ship" }],
+  ]),
+  agents: Array.from({ length: roll(4) }, (_, index) => agent(index)),
+});
+
+// The web app's rows of these records and threads, with what both were.
+const rowsFrom = (subagents, shells) => {
+  const rolledBack = roll(4) === 0 ? ["r2"] : [];
+  const runs = ["r1", "r2"].map((id, ordinal) => ({
+    id,
+    ordinal,
+    status: rolledBack.includes(id) ? "rolled_back" : "completed",
+    startedAt: BASE + ordinal,
+  }));
+  const made = web.deriveThreadSubagentsOverview({
+    currentThreadId: CURRENT,
+    projection: { runs, subagents },
+    shells,
+    childShellsComplete: true,
+  });
+  const rows = rowsOf(made, made.rows);
+  return {
     records: subagents.map((each) => ({
       ...each,
       startedAt: iso(each.startedAt),
@@ -225,10 +321,42 @@ for (let index = 0; index < 400; index += 1) {
     rows,
     summary: web.summarizeSubagentStatuses(made.statuses),
     total: made.totalCount,
+  };
+};
+
+const shellsFor = (subagents) =>
+  THREADS.filter(() => roll(3) > 0).map((id) =>
+    shell(
+      id,
+      subagents.some((each) => each.childThreadId === id),
+    ),
+  );
+
+const cases = [];
+for (let index = 0; index < 400; index += 1) {
+  const ids = NODES.slice(0, roll(5));
+  const subagents = ids.map((id, at) => record(id, ids.slice(0, at)));
+  cases.push(rowsFrom(subagents, shellsFor(subagents)));
+}
+// A workflow or two, with threads of their agents and threads under those.
+const workflows = [];
+for (let index = 0; index < 200; index += 1) {
+  const ids = NODES.slice(0, 1 + roll(3));
+  const subagents = ids.map((id, at) => {
+    const plain = record(id, ids.slice(0, at));
+    return at === 0 || roll(4) === 0 ? { ...plain, workflow: plan() } : plain;
   });
+  const shells = shellsFor(subagents);
+  for (const [at, id] of AGENT_THREADS.entries()) {
+    if (roll(4) === 0) continue;
+    shells.push(shell(id, true));
+    if (roll(3) > 0) continue;
+    const under = shell(`under-${at}`, false);
+    shells.push({ ...under, lineage: { ...under.lineage, parentThreadId: id } });
+  }
+  workflows.push(rowsFrom(subagents, shells));
 }
 mkdirSync(new URL("expected/", import.meta.url), { recursive: true });
-writeFileSync(
-  new URL("expected/subagents-panel.json", import.meta.url),
-  `[\n${cases.map((each) => JSON.stringify(each)).join(",\n")}\n]\n`,
-);
+const lines = (all) => `[\n${all.map((each) => JSON.stringify(each)).join(",\n")}\n]\n`;
+writeFileSync(new URL("expected/subagents-panel.json", import.meta.url), lines(cases));
+writeFileSync(new URL("expected/subagents-workflows.json", import.meta.url), lines(workflows));

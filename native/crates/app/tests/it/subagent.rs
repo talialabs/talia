@@ -12,6 +12,7 @@ use talia_native_client::preferences::setting;
 use talia_native_client::thread::Kind;
 use talia_native_client::thread::agent::{Agent, State};
 use talia_native_client::timeline::Row;
+use talia_native_client::workflows::tool;
 use talia_native_testing::{Home, Server};
 
 use crate::beside;
@@ -290,24 +291,12 @@ fn words(runtime: &Runtime<App>, key: &str) -> String {
 }
 
 #[test]
-fn a_row_of_the_panel_says_where_a_subagent_works_and_when_it_changed() {
+fn a_row_of_the_panel_says_which_server_has_a_subagent_and_whether_it_is_beside() {
     let mut runtime = scene("subagent-panel");
     // One on a linked server has no thread here to open.
     let far = words(&runtime, "subagent-line:subagent:tide");
-    assert!(
-        far.contains("on harbour-box") && far.contains("40m"),
-        "{far}"
-    );
+    assert!(far.contains("on harbour-box"), "{far}");
     assert!(runtime.find("subagent-main:subagent:tide").is_none());
-    let wick = words(&runtime, "subagent-line:thread:wick-thread");
-    assert!(wick.contains("trim-the-wick"), "{wick}");
-    // What is at work says how long, not when.
-    assert!(!wick.contains("1m\n") && !wick.ends_with("1m"), "{wick}");
-    let lamp = words(&runtime, "subagent-line:thread:lamp-thread");
-    assert!(
-        !lamp.contains("trim-the-wick") && lamp.ends_with("1m"),
-        "{lamp}"
-    );
 
     // The dot of a thread that has a tab beside this one.
     let dot = "Open beside this thread";
@@ -320,37 +309,6 @@ fn a_row_of_the_panel_says_where_a_subagent_works_and_when_it_changed() {
     });
     runtime.frame(FRAME);
     assert!(labelled(&runtime, dot).is_some());
-}
-
-#[test]
-fn a_workflow_in_the_panel_unfolds_its_agents_which_open_beside() {
-    let mut runtime = scene("subagent-panel");
-    let agent = "panel-workflow-agent-node:review-0";
-    assert!(runtime.find(agent).is_some(), "it is at work");
-    press(&mut runtime, "Collapse signal-review");
-    assert!(runtime.find(agent).is_none());
-    press(&mut runtime, "Expand signal-review");
-    let phase = "panel-workflow-phase-node:review-0";
-    runtime.click(phase);
-    runtime.frame(FRAME);
-    assert!(runtime.find(agent).is_none());
-    runtime.click(phase);
-    runtime.frame(FRAME);
-    runtime.update(|app, _| {
-        let main = app.main_mut().expect("the main screen");
-        let shell = Arc::make_mut(&mut main.view.shell);
-        let known = { shell.threads.iter() }.find(|row| row.id == "lamp-thread");
-        let mut row = (**known.expect("a subagent")).clone();
-        row.id = "thread-sources".into();
-        row.kin.parent = Some("thread-review".into());
-        shell.threads.push(Arc::new(row));
-    });
-    runtime.click(agent);
-    runtime.frame(FRAME);
-    assert_eq!(open_thread(&runtime), Some("t1"));
-    let main = runtime.state.main().expect("the main screen");
-    let opened = Surface::Side("thread-sources".into());
-    assert_eq!(main.surface(), Some(&opened));
 }
 
 #[test]
@@ -384,4 +342,90 @@ fn a_row_of_the_panel_names_its_branch_and_says_more_under_the_pointer() {
     assert!(runtime.find("subagent-branch:thread:oil-thread").is_none());
     work_on(&mut runtime, Some("lamp-oil"));
     assert!(runtime.find("subagent-branch:thread:oil-thread").is_some());
+}
+
+#[test]
+fn a_workflows_row_of_the_panel_has_its_phases_and_agents() {
+    let mut runtime = crate::scene("subagent-panel-workflow");
+    let said = |runtime: &Runtime<App>, key: &str| {
+        let elements = runtime.elements();
+        let found = elements
+            .iter()
+            .find(|one| one.key.as_deref() == Some(key))?;
+        found.label.clone()
+    };
+    let fold = "subagent-fold:subagent:node:review";
+    let read = "subagent-phase:subagent:node:review:0";
+    let tests = "subagent-member-open:subagent:node:review:1";
+    let deeper = "subagent-line:thread:deeper";
+    // A workflow at work is open, and so is a phase that is.
+    assert_eq!(
+        said(&runtime, fold).as_deref(),
+        Some("Collapse signal-review")
+    );
+    assert_eq!(
+        said(&runtime, read).as_deref(),
+        Some("Collapse Read phase, running")
+    );
+    let sources = "subagent-member-open:subagent:node:review:0";
+    assert_eq!(
+        said(&runtime, sources).as_deref(),
+        Some("read the sources, Done")
+    );
+    assert_eq!(
+        said(&runtime, tests).as_deref(),
+        Some("read the tests, Running")
+    );
+    // What an agent has started is under it.
+    assert!(runtime.find(deeper).is_some());
+    let hover = runtime.elements().iter().find_map(|one| {
+        let help = one.help.clone();
+        help.filter(|_| one.key.as_deref() == Some(sources))
+    });
+    let hover = hover.expect("the hover text");
+    assert!(hover.contains("The sources read well."), "{hover}");
+
+    runtime.click(read);
+    runtime.frame(FRAME);
+    assert!(runtime.find(tests).is_none());
+    assert!(runtime.find(deeper).is_none());
+    runtime.click(fold);
+    runtime.frame(FRAME);
+    assert!(runtime.find(read).is_none());
+    assert_eq!(
+        said(&runtime, fold).as_deref(),
+        Some("Expand signal-review")
+    );
+    runtime.click(fold);
+    runtime.frame(FRAME);
+    assert_eq!(
+        said(&runtime, read).as_deref(),
+        Some("Expand Read phase, running")
+    );
+
+    // It does not close by itself when its work is done.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        let open = Arc::make_mut(main.view.thread.as_mut().expect("its thread"));
+        let mut workflows = open.workflows.to_vec();
+        for workflow in &mut workflows {
+            let workflow = Arc::make_mut(workflow);
+            workflow.state = tool::State::Completed;
+            for member in workflow.phases.iter_mut().flat_map(|one| &mut one.members) {
+                member.state = tool::State::Completed;
+            }
+        }
+        open.workflows = workflows.into();
+    });
+    runtime.frame(FRAME);
+    assert_eq!(
+        said(&runtime, fold).as_deref(),
+        Some("Collapse signal-review")
+    );
+
+    runtime.click(read);
+    runtime.frame(FRAME);
+    runtime.click(tests);
+    runtime.frame(FRAME);
+    assert_eq!(open_thread(&runtime), Some("thread-tests"));
 }

@@ -16,8 +16,6 @@ pub struct State {
     /// The phases a person opened or closed, by workflow and phase.
     phases: HashMap<(String, u64), bool>,
     stopping: Option<String>,
-    /// The rows of the panel "Subagents" a person opened or closed, by workflow.
-    rows: HashMap<String, bool>,
 }
 
 impl Main {
@@ -31,17 +29,6 @@ impl Main {
         if !open.remove(workflow) {
             open.insert(workflow.to_owned());
         }
-    }
-
-    /// In the panel "Subagents" a workflow at work shows its agents until a person closes it.
-    #[must_use]
-    pub fn workflow_row_unfolded(&self, workflow: &str, busy: bool) -> bool {
-        *(self.workflows.in_thread.rows.get(workflow)).unwrap_or(&busy)
-    }
-
-    pub fn toggle_workflow_row(&mut self, workflow: &str, busy: bool) {
-        let open = self.workflow_row_unfolded(workflow, busy);
-        (self.workflows.in_thread.rows).insert(workflow.to_owned(), !open);
     }
 
     /// A phase with agents still at work is open until a person closes it.

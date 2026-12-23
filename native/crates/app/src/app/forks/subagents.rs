@@ -1,12 +1,22 @@
 //! The rows of the panel "Subagents" and what their Stop does (`ThreadSubagentsPanel`).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use talia_native_client::thread::RunStatus;
 use talia_native_client::thread::panel::{self, Child, Line, Target};
+use talia_native_client::time::{Millis, age_changes_in};
 
 use crate::app::Main;
 use crate::app::right::Surface;
+
+/// What is open and closed under the workflows of the panel, by thread and row.
+#[derive(Default)]
+pub struct Shown {
+    /// A workflow's row, which starts as busy as it was when first seen.
+    rows: HashMap<(String, String), bool>,
+    /// The phases a person opened or closed.
+    phases: HashMap<(String, String, u64), bool>,
+}
 
 impl Main {
     /// Every subagent the open thread has started, the working ones first.
@@ -54,6 +64,68 @@ impl Main {
     #[must_use]
     pub fn has_subagents(&self) -> bool {
         !self.subagent_lines().is_empty()
+    }
+
+    fn of_row(&self, row: &str) -> (String, String) {
+        let thread = self.thread_id().unwrap_or_default();
+        (thread.to_owned(), row.to_owned())
+    }
+
+    /// Whether a workflow's row is open. `busy` says it for one not yet seen.
+    #[must_use]
+    pub fn workflow_row_open(&self, row: &str, busy: bool) -> bool {
+        let chosen = &self.forks.panel.rows;
+        *chosen.get(&self.of_row(row)).unwrap_or(&busy)
+    }
+
+    pub fn set_workflow_row_open(&mut self, row: &str, open: bool) {
+        let at = self.of_row(row);
+        self.forks.panel.rows.insert(at, open);
+    }
+
+    /// A phase with agents at work is open until a person closes it.
+    #[must_use]
+    pub fn panel_phase_open(&self, row: &str, phase: u64, running: bool) -> bool {
+        let (thread, row) = self.of_row(row);
+        let chosen = &self.forks.panel.phases;
+        *chosen.get(&(thread, row, phase)).unwrap_or(&running)
+    }
+
+    pub fn set_panel_phase_open(&mut self, row: &str, phase: u64, open: bool) {
+        let (thread, row) = self.of_row(row);
+        self.forks.panel.phases.insert((thread, row, phase), open);
+    }
+
+    /// A workflow's row keeps how it was when it first appeared in the panel: it does not close by
+    /// itself when its last agent is done.
+    pub(crate) fn see_workflow_rows(&mut self) {
+        if self.surface() != Some(&Surface::Subagents) {
+            return;
+        }
+        let lines = self.subagent_lines();
+        for line in panel::every(&lines) {
+            let Some(plan) = &line.plan else {
+                continue;
+            };
+            let at = self.of_row(&line.key);
+            self.forks.panel.rows.entry(at).or_insert(plan.busy);
+        }
+    }
+
+    /// When the panel next reads differently by itself: a length counts, or an age grows.
+    pub(crate) fn subagents_change_at(&self, now: Millis) -> Option<Millis> {
+        if self.surface() != Some(&Surface::Subagents) {
+            return None;
+        }
+        let lines = self.subagent_lines();
+        let change = |line: &Line| {
+            if line.active {
+                line.started.map(|_| now - now % 1_000 + 1_000)
+            } else {
+                line.updated.map(|then| now + age_changes_in(then, now))
+            }
+        };
+        panel::every(&lines).into_iter().filter_map(change).min()
     }
 
     /// The Stop of a row of the panel.
