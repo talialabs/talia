@@ -8,7 +8,7 @@ use talia_native_client::model_list::{Entry, Line, Listed};
 use crate::app::settings::Page;
 use crate::app::{App, Main};
 use crate::look::{BADGE, Look, SMALL, TINY, TINY_MEDIUM};
-use crate::{composer, icons};
+use crate::{agent_sign, composer, icons, pane_view};
 
 /// The key of the search field.
 pub const SEARCH: &str = "model-search";
@@ -24,7 +24,10 @@ fn sign(driver: &str) -> &'static Icon {
     }
 }
 
-fn tinted(look: &Look, driver: &str, size: f32) -> El {
+fn tinted(look: &Look, main: &Main, instance: &str, driver: &str, size: f32) -> El {
+    if let Some(own) = agent_sign::of(look, main, instance, size, look.muted) {
+        return own;
+    }
     let tint = if driver == "claudeAgent" {
         look.claude
     } else {
@@ -147,7 +150,7 @@ fn tab(
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.show_model_tab(tab.clone());
-                tx.focus(SEARCH, false);
+                pane_view::focus_now(main, tx, SEARCH, false);
             }
         });
     if on {
@@ -178,7 +181,7 @@ fn rail(look: &Look, main: &Main) -> El {
             main,
             Some(&entry.instance),
             &entry.tip,
-            tinted(look, &entry.driver, 15.0),
+            tinted(look, main, &entry.instance, &entry.driver, 15.0),
             letters,
         );
         // Its list says what is wrong with it.
@@ -293,7 +296,7 @@ fn model(
         row()
             .gap(4.0)
             .items_center()
-            .child(tinted(look, &entry.driver, 10.0))
+            .child(tinted(look, main, &entry.instance, &entry.driver, 10.0))
             .child(text(whose.clone()).font(TINY).color(look.faint).truncate())
     });
     let (instance, slug) = (entry.instance.clone(), model.slug.clone());
@@ -320,7 +323,7 @@ fn model(
             if let Some(main) = app.main_mut() {
                 if tx.mods().shift && main.offers_several() {
                     main.toggle_model(&instance, &slug);
-                    tx.focus(SEARCH, false);
+                    pane_view::focus_now(main, tx, SEARCH, false);
                 } else {
                     main.choose_model(&instance, &slug);
                     composer::focus(main, tx);

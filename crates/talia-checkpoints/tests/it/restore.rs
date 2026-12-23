@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use talia_checkpoints::{Checkpoints, RestoreFailure};
+use talia_git::{CountToo, GitDriver, GitSettings, SubmoduleWork};
 use talia_model::{Checkpoint, CheckpointScope};
 use tokio_util::sync::CancellationToken;
 
@@ -141,6 +142,38 @@ fn snapshot_of(checkpoint: &Checkpoint) -> String {
     let name = checkpoint.r#ref.as_str();
     let (scope, _) = name.rsplit_once("ordinal/").unwrap();
     format!("{scope}pre-rewind")
+}
+
+/// And what removes a worktree keeps it for that, however clean the submodule
+/// looks by then.
+#[tokio::test]
+async fn what_a_failed_undo_left_in_a_submodule_keeps_it() {
+    let (place, scope, checkpoint) = with_submodule().await;
+    place.sh(
+        "repo",
+        "echo 'by hand' > sub/x.txt; echo mine > sub/mine.txt",
+    );
+    let script = "case \"$* \" in *\"/sub clean \"*) exit 1;; esac";
+    let git = git_that(&place, script);
+    let checkpoints = place.checkpoints(&env().0, Some(git));
+    let done = checkpoints.restore(UNDO, &scope, &checkpoint, &[]).await;
+    assert!(matches!(
+        done.unwrap_err().source,
+        RestoreFailure::NotPutBack { .. }
+    ));
+    place.sh("repo", "git -C sub reset -q --hard; git -C sub clean -qfd");
+
+    let settings = GitSettings::new(place.environment());
+    let git = GitDriver::new(settings, env().0.uuids);
+    // As somebody asks for it: no thread is left whose undo would read one.
+    let count = CountToo {
+        ignored: false,
+        snapshots: false,
+        main_keeps: true,
+    };
+    let found = git.submodules(&place.repo(), count).await;
+    let reason = "submodule has files that an undo kept and that were not pushed";
+    assert_eq!(found, SubmoduleWork::Keep(reason.to_owned()));
 }
 
 /// An earlier restore could not put its snapshot back, and work went on.

@@ -2,15 +2,15 @@
 //! the picked agent. Words and order are those of the web app's `AcpRegistrySearchStep` and
 //! `AddProviderInstanceDialog`.
 
-use rune::{El, ScrollSpec, TextEdit, Tx, col, el, row, text};
+use rune::{El, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
-use talia_native_client::acp_registry::Agent;
+use talia_native_client::acp_registry::{Agent, icon_url};
 
 use crate::app::notices::Notice;
 use crate::app::{App, Main, Screen};
-use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::sign_in_view::button;
+use crate::{agent_sign, icons};
 
 fn search_field(app: &mut App) -> &mut TextEdit {
     match &mut app.screen {
@@ -20,6 +20,14 @@ fn search_field(app: &mut App) -> &mut TextEdit {
         },
         Screen::Pairing(_) => &mut app.nowhere,
     }
+}
+
+/// The agent's own icon, else the general sign.
+fn sign(look: &Look, agent: &Agent) -> El {
+    let address = icon_url(agent.icon.as_deref(), Some(&agent.id));
+    let own = agent_sign::at(look, address.as_deref(), 16.0, look.muted);
+    let sign = own.unwrap_or_else(|| icon(&icons::AGENT, 16.0).color(look.muted));
+    el().size(20.0, 20.0).center().child(sign)
 }
 
 /// A button that opens a page.
@@ -82,6 +90,7 @@ fn agent_row(look: &Look, main: &Main, agent: &Agent, preparing: Option<&str>) -
         .py(10.0)
         .gap(8.0)
         .items_center()
+        .child(sign(look, agent))
         .child(about)
         .children(agent.about().map(|url| {
             let label = format!("About {name}");
@@ -251,6 +260,7 @@ pub(crate) fn picked(look: &Look, main: &Main) -> Option<El> {
             .items_center()
             .radius(10.0)
             .border(1.0, look.line)
+            .child(sign(look, agent))
             .child(about)
             .children(docs)
             .children(source),

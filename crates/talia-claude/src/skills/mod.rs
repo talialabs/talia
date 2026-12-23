@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use serde::Serialize;
 
 pub use frontmatter::quote_colons;
-pub use mention::{Dispatch, has_mention, mentioned, plan, with_dollar_signs};
+pub use mention::{Dispatch, has_mention, mentioned, plan, with_dollar_signs, with_slashes};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]

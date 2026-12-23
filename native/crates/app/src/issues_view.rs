@@ -20,6 +20,7 @@ use crate::icons;
 use crate::issue_links_view;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::pages_view::{self, Beside};
+use crate::pane_view;
 use crate::saved_views_view;
 
 /// The key of the search field.
@@ -44,6 +45,14 @@ fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
     if let Some(main) = app.main_mut() {
         change(main);
     }
+}
+
+/// The same, and what is there from now on has the keyboard. Two panes can each show an issue.
+fn focus_after(app: &mut App, tx: &mut Tx, key: &str, change: impl FnOnce(&mut Main)) {
+    act(app, |main| {
+        change(main);
+        pane_view::focus(main, tx, key);
+    });
 }
 
 fn search_field(app: &mut App) -> &mut TextEdit {
@@ -440,10 +449,12 @@ fn opener(look: &Look, main: &Main, sub: Sub, words: &str, chosen: String) -> El
         )
         .child(icon(&icons::CHEVRON, 12.0).color(look.faint))
         .on_press(move |app: &mut App, tx: &mut Tx| {
-            act(app, |main| main.open_issue_sub(sub));
-            if matches!(sub, Sub::Labels | Sub::Assignee) {
-                tx.focus_when_shown(PICK, false);
-            }
+            act(app, |main| {
+                main.open_issue_sub(sub);
+                if matches!(sub, Sub::Labels | Sub::Assignee) {
+                    pane_view::focus(main, tx, PICK);
+                }
+            });
         });
     if open { line.fill(look.hover) } else { line }
 }
@@ -774,8 +785,7 @@ fn change(look: &Look, main: &Main, id: &str, part: Part, empty: bool) -> El {
     element
         .expanded(main.issues.menu() == Some(Dropdown::Picker(part)))
         .on_press(move |app: &mut App, tx: &mut Tx| {
-            act(app, |main| main.toggle_issue_picker(&id, part));
-            tx.focus_when_shown(PICK, false);
+            focus_after(app, tx, PICK, |main| main.toggle_issue_picker(&id, part));
         })
 }
 
@@ -1615,8 +1625,9 @@ fn heading(look: &Look, id: &str, opened: &Opened, detail: &Detail, title: &str)
             let id = id.to_owned();
             tool(look, "issue-edit-title", &icons::PENCIL, "Edit title").on_press(
                 move |app: &mut App, tx: &mut Tx| {
-                    act(app, |main| main.edit_issue_text(&id, Wording::Title));
-                    tx.focus_when_shown(TITLE_FIELD, true);
+                    focus_after(app, tx, TITLE_FIELD, |main| {
+                        main.edit_issue_text(&id, Wording::Title)
+                    });
                 },
             )
         });
@@ -1671,8 +1682,9 @@ fn words(look: &Look, id: &str, opened: &Opened, detail: &Detail, body: &str) ->
             let id = id.to_owned();
             tool(look, "issue-edit-body", &icons::PENCIL, "Edit description").on_press(
                 move |app: &mut App, tx: &mut Tx| {
-                    act(app, |main| main.edit_issue_text(&id, Wording::Body));
-                    tx.focus_when_shown(BODY_FIELD, true);
+                    focus_after(app, tx, BODY_FIELD, |main| {
+                        main.edit_issue_text(&id, Wording::Body)
+                    });
                 },
             )
         });
@@ -2098,8 +2110,7 @@ fn composer(look: &Look, main: &Main, id: &str, opened: &Opened, detail: &Detail
             .hover_fill(look.hover)
             .child(icon(&icons::COMMENT, 14.0).color(look.muted))
             .on_press(move |app: &mut App, tx: &mut Tx| {
-                act(app, |main| main.write_comment(&of));
-                tx.focus_when_shown(COMMENT, false);
+                focus_after(app, tx, COMMENT, |main| main.write_comment(&of));
             });
         return row()
             .key("issue-compose")

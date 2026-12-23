@@ -361,7 +361,7 @@ impl Main {
         let errors: Vec<u64> = errors.map(|entry| entry.id).collect();
         for id in errors {
             if let Some(mut notice) = old.stack.remove(id) {
-                notice.button = None;
+                (notice.button, notice.other) = (None, None);
                 notice.kept.clear();
                 self.notify(notice);
             }

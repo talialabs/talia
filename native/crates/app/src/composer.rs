@@ -22,7 +22,7 @@ use crate::field::Menu;
 use crate::look::{COLUMN_PAD, Look, TINY};
 use crate::sidebar::ThreadDrag;
 use crate::{
-    ask, attachments, choose, dictation_view, drag_view, icons, keys, limits, mentions,
+    ask, attachments, choose, dictation_view, drag_view, icons, keys, limits, mentions, pane_view,
     pasted_view, queue_view, surfaces,
 };
 
@@ -126,7 +126,11 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
     });
     // The card has the branches' list while it is there.
     let elsewhere = details && main.menu() == Some(Menu::Branch);
+    // The list of `@` stands over this. By a key of the pane: the first of one key in the window is
+    // the left pane's.
+    let over = pane_view::way_back(main, "written");
     let written = col()
+        .key(over.clone())
         .radius(18.0)
         .fill(look.raised)
         .box_shadow(look.raised_shadow)
@@ -161,7 +165,13 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                 .py(8.0)
                 .gap(8.0)
                 .items_end()
-                .child(col().grow(1.0).min_w(0.0).child(field))
+                .child(
+                    col()
+                        .key(pane_view::way_back(main, FIELD))
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .child(field),
+                )
                 .children(crate::ways_view::suggestion(look, main))
                 .children(compaction(look, main))
                 .children(
@@ -214,7 +224,10 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                     main.thread_id()
                         .and_then(|thread| pasted_view::view(look, main, &Place::message(thread))),
                 )
-                .children(main.suggestions().map(|shown| mentions::view(look, &shown)))
+                .children(
+                    main.suggestions()
+                        .map(|shown| mentions::view(look, main, &shown, over)),
+                )
                 .on_key(choose::key),
         ))
 }

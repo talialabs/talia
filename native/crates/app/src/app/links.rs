@@ -130,7 +130,7 @@ impl Main {
         links::thread_link(url, &self.origins())
     }
 
-    fn projects(&self) -> Vec<Project<'_>> {
+    pub(super) fn projects(&self) -> Vec<Project<'_>> {
         let projects = self.view.shell.projects.iter();
         projects
             .map(|project| Project {

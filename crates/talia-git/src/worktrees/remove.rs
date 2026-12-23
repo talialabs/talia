@@ -374,7 +374,19 @@ fn remove_leftovers(target: &Path) -> io::Result<bool> {
 
 impl GitDriver {
     pub async fn remove_worktree(&self, request: &RemoveWorktree) -> Result<()> {
-        let done = self.remove_worktree_inner(request, None).await;
+        let done = self.remove_worktree_inner(request, None, None).await;
+        self.invalidate_refs(request.cwd.as_path()).await;
+        done
+    }
+
+    /// [`Self::remove_worktree`] where submodules go too that have nothing of
+    /// their own by this `count`, looked into right before the folder goes.
+    pub async fn remove_worktree_with_submodules(
+        &self,
+        request: &RemoveWorktree,
+        count: CountToo,
+    ) -> Result<()> {
+        let done = self.remove_worktree_inner(request, Some(count), None).await;
         self.invalidate_refs(request.cwd.as_path()).await;
         done
     }
@@ -385,7 +397,9 @@ impl GitDriver {
         request: &RemoveWorktree,
         unasked: Unasked<'_>,
     ) -> Result<()> {
-        let done = self.remove_worktree_inner(request, Some(unasked)).await;
+        let done = self
+            .remove_worktree_inner(request, unasked.submodules, Some(unasked))
+            .await;
         self.invalidate_refs(request.cwd.as_path()).await;
         done
     }
@@ -393,13 +407,16 @@ impl GitDriver {
     async fn remove_worktree_inner(
         &self,
         request: &RemoveWorktree,
+        submodules: Option<CountToo>,
         unasked: Option<Unasked<'_>>,
     ) -> Result<()> {
         let cwd = request.cwd.as_path();
         // Git also matches a short name, so resolve the path once.
         let target = resolve_path(cwd, &request.path.to_string_lossy());
         self.index_refreshes.stop(&target).await;
-        let (ran, argument_count) = self.remove_linked(request, &target, unasked).await?;
+        let (ran, argument_count) = self
+            .remove_linked(request, &target, submodules, unasked)
+            .await?;
         let exists = tokio::fs::try_exists(&target).await.unwrap_or(false);
         if ran.exit_code == 0 {
             if exists {
@@ -474,6 +491,7 @@ impl GitDriver {
         &self,
         request: &RemoveWorktree,
         target: &Path,
+        submodules: Option<CountToo>,
         unasked: Option<Unasked<'_>>,
     ) -> Result<(Ran, usize)> {
         let cwd = request.cwd.as_path();
@@ -483,7 +501,9 @@ impl GitDriver {
             .unwrap_or_else(|_| target.to_owned());
         let annexed = annexed_admin_dir(&worktree).await;
         let Some(admin) = annexed else {
-            return self.remove_resolved(request, worktree, unasked).await;
+            return self
+                .remove_resolved(request, worktree, submodules, unasked)
+                .await;
         };
         let git_file = worktree.join(".git");
         let replaced = match tokio::fs::remove_file(&git_file).await {
@@ -492,7 +512,7 @@ impl GitDriver {
         };
         let done = match replaced {
             Ok(()) => {
-                self.remove_resolved(request, worktree.clone(), unasked)
+                self.remove_resolved(request, worktree.clone(), submodules, unasked)
                     .await
             }
             Err(_) => Err(refuse(
@@ -509,6 +529,7 @@ impl GitDriver {
         &self,
         request: &RemoveWorktree,
         worktree: PathBuf,
+        submodules: Option<CountToo>,
         unasked: Option<Unasked<'_>>,
     ) -> Result<(Ran, usize)> {
         let cwd = request.cwd.as_path();
@@ -592,7 +613,6 @@ impl GitDriver {
         }
         self.refuse_locked(cwd, &worktree, &admin).await?;
         if !request.force {
-            let submodules = unasked.and_then(|it| it.submodules);
             self.refuse_unclean(request, &worktree, &admin, submodules)
                 .await?;
         }

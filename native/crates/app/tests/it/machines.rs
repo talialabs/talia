@@ -726,16 +726,7 @@ fn what_is_said_of_a_pairing_that_was_not_kept_stays() {
     let (server, links) = serve_two(&tokio, &home);
     let store = Store::in_home(&own.path().join("home"));
     // A folder stands where the new file is written first, so the session cannot be kept.
-    let kept = if cfg!(target_os = "macos") {
-        "Library/Application Support/talia desktop"
-    } else {
-        ".local/share/talia-desktop"
-    };
-    let stands = own
-        .path()
-        .join("home")
-        .join(kept)
-        .join("sessions.json.new/x");
+    let stands = crate::kept_folder(&own.path().join("home")).join("sessions.json.new/x");
     std::fs::create_dir_all(stands).expect("a folder");
 
     let host = host_with(store, standing);
