@@ -776,7 +776,9 @@ mod tests {
         assert!(ask_for(&mut guest, "/guest").await.contains("200 OK"));
         host.hosts(1).await;
         host.ended.cancel();
-        assert_eq!(heard(&mut guest, "never").await, "");
+        // Long before an idle connection ends anyway.
+        let cut = tokio::time::timeout(NEXT_HEAD / 10, heard(&mut guest, "never"));
+        assert_eq!(cut.await.unwrap(), "");
         host.hosts(0).await;
     }
 
