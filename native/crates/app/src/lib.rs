@@ -62,6 +62,7 @@ pub mod composer;
 mod delete_dialog;
 mod details_card_scenes;
 mod details_card_view;
+mod devices_fold_view;
 pub mod devices_scenes;
 pub mod devices_tools_scenes;
 mod devices_tools_view;
@@ -373,6 +374,7 @@ fn host_in(
         app
     })
     .on_key_capture(keyboard_view::capture)
+    .on_ime(devices_view::composed)
     .on_key_up_capture(app::shortcuts::release)
     .on_modifiers(|app: &mut App, mods, tx| {
         app.recent_modifiers(mods, tx);
