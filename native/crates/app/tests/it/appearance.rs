@@ -9,6 +9,7 @@ use talia_native::app::settings::Page;
 use talia_native_client::appearance::{
     CONTRAST, Face, Width, black_chrome, chat_width, contrast, size,
 };
+use talia_native_client::layout_prefs::SHARED_WIDTH;
 use talia_native_client::preferences::effort_bars;
 use talia_native_client::settings::{Appearance, UPDATE, text_generation_default};
 use talia_native_client::themes::open_vsx::Extension;
@@ -138,6 +139,18 @@ fn word_wrap_is_turned_off_and_reset() {
     assert!(!runtime.state.word_wrap());
     click(&mut runtime, "reset-word-wrap");
     assert!(runtime.state.word_wrap());
+}
+
+#[test]
+fn the_shared_panel_width_is_turned_on_listed_and_reset() {
+    let (_home, mut runtime) = alone();
+    assert!(runtime.find("reset-shared-panel-width").is_none());
+    click(&mut runtime, "set-shared-panel-width");
+    assert!(main_of(&runtime).device().on(SHARED_WIDTH));
+    let listed = runtime.state.restore_lines(main_of(&runtime));
+    assert!(listed.iter().any(|(name, _)| *name == "Shared panel width"));
+    click(&mut runtime, "reset-shared-panel-width");
+    assert!(!main_of(&runtime).device().on(SHARED_WIDTH));
 }
 
 #[test]

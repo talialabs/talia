@@ -471,7 +471,7 @@ impl Main {
     /// so that what another running app kept there is not written over.
     pub fn change_preference(&mut self, key: &str, change: impl FnOnce(Value) -> Value) {
         // The widths on the screen are remembered as the switch said until now.
-        let widths = key == layout_prefs::SHARED_WIDTH;
+        let widths = key == layout_prefs::SHARED_WIDTH && self.layout().is_some();
         if widths {
             self.arrange_companions(|companions, layout, _| companions.measure_widths(layout));
         }
