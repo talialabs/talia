@@ -12,6 +12,7 @@ use serde_json::Value;
 use talia_native_client::attached::{self, Attached};
 use talia_native_client::background::{PullNews, Wake};
 use talia_native_client::events::{self, Author, Opens};
+use talia_native_client::file_link;
 use talia_native_client::sent;
 use talia_native_client::thread::{Item, Kind};
 
@@ -22,7 +23,8 @@ use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::rows::{self, Shown};
 use crate::{
-    code_blocks_view, diff_comments, icons, links_view, media, navigate_view, quotes_view,
+    code_blocks_view, diff_comments, file_icons, icons, links_view, media, navigate_view,
+    quotes_view,
 };
 
 /// What these rows draw that is not in their item.
@@ -40,6 +42,8 @@ pub struct Told {
     pub files: bool,
     /// Of the skills shown there: their name, what they are for, and their file.
     pub skills: Vec<(String, Option<String>, Option<String>)>,
+    /// The skills the words themselves name, shown there too: what each is called, and its name.
+    pub named: Vec<(String, String)>,
     /// This server's name, for a move.
     pub here: String,
     /// The run whose workspace can be prepared again, and whether that was asked for.
@@ -54,10 +58,21 @@ impl Main {
             Kind::User { author, .. } => {
                 told.held = self.open.contains(&held_key(&item.id));
                 told.files = self.open.contains(&media::files_key(&item.id));
-                if let (true, Kind::User { context, .. }) = (told.held, &item.kind) {
+                if let (true, Kind::User { text, context, .. }) = (told.held, &item.kind) {
+                    let skill = |name: &str| self.called(name);
+                    let known = sent::Known {
+                        cwd: "",
+                        skill: &skill,
+                    };
+                    let words = sent::sent(text, context, &[], known, |_| false);
+                    told.named = (words.skills.into_iter())
+                        .filter_map(|name| Some((self.called(&name)?, name)))
+                        .collect();
                     let held = events::held(context).into_iter();
-                    told.skills = held
-                        .filter_map(|held| self.skill_named(&held.skill?))
+                    let names = held.filter_map(|held| held.skill);
+                    told.skills = names
+                        .chain(told.named.iter().map(|(_, name)| name.clone()))
+                        .filter_map(|name| self.skill_named(&name))
                         .map(|skill| {
                             let about = [&skill.description, &skill.short].into_iter().flatten();
                             let about =
@@ -101,6 +116,11 @@ impl Main {
             _ => {}
         }
         told
+    }
+
+    /// What the skill of this name is called, if the thread's provider has it.
+    fn called(&self, name: &str) -> Option<String> {
+        self.skill_named(name).map(|skill| skill.label().to_owned())
     }
 }
 
@@ -358,9 +378,29 @@ fn written(
     let words = &*main.relabelled(words);
     let attached = carried(item);
     let pictures = shown.pictures;
-    let sent = sent::sent(words, context, &attached, |opens| {
+    let cwd = main.folder_of(beside).unwrap_or_default();
+    let skill = |name: &str| main.called(name);
+    let known = sent::Known {
+        cwd: &cwd,
+        skill: &skill,
+    };
+    let sent = sent::sent(words, context, &attached, known, |opens| {
         target(item, opens, &attached, pictures).is_some()
     });
+    // The chips' signs: of the file, or of a skill.
+    let mut signs: BTreeMap<String, &'static rune::Icon> = (sent.files.iter())
+        .filter_map(|url| {
+            let target = file_link::target(url, &cwd)?;
+            Some((url.clone(), file_icons::sign_of(&target.path)?))
+        })
+        .collect();
+    for (url, opens) in &sent.chips {
+        let sign = match opens {
+            Opens::File(path) => file_icons::sign_of(path),
+            _ => url.starts_with(sent::SKILL).then_some(&icons::TOOL),
+        };
+        signs.extend(sign.map(|sign| (url.clone(), sign)));
+    }
     let chips: BTreeMap<String, String> = (sent.chips.iter())
         .filter_map(|(url, opens)| {
             let target = target(item, opens, &attached, pictures)?;
@@ -392,7 +432,8 @@ fn written(
         }
         None => written,
     };
-    let written = links_view::wire_with(look, main, words, written, Rc::new(chips), opened);
+    let chips = Rc::new(chips);
+    let written = links_view::wire_with(look, main, words, written, chips, signs, opened);
     let written = media::inline(written, &item.id, &sent.markdown, main.seen(), beside);
     let written = code_blocks_view::frames(
         written,
@@ -405,16 +446,30 @@ fn written(
     .build(&look.kit)
     // It makes itself a group, and a selection would end with the message.
     .selection_group(false);
-    let part = col().key(format!("sent-{index}")).child(written);
+    let mut part = col().key(format!("sent-{index}")).child(written);
+    // It may name a skill that only the folder's own list has.
+    let names = words.contains('$');
     if !sent.markdown.contains("![") {
+        if names {
+            part = part.on_mount(|app: &mut App, _| {
+                let now = app.now;
+                if let Some(main) = app.main_mut() {
+                    main.want_skills(now);
+                }
+            });
+        }
         return part;
     }
     // What it names is got when it is on screen, as an answer's pictures are.
     let (again, of) = (item.id.clone(), beside.map(str::to_owned));
     let (id, shown_beside) = (item.id.clone(), of.clone());
     part.on_mount(move |app: &mut App, _| {
+        let now = app.now;
         if let Some(main) = app.main_mut() {
             main.retry_answer_media(of.as_deref(), &again);
+            if names {
+                main.want_skills(now);
+            }
         }
     })
     .on_layout(move |app: &mut App, _| {
@@ -494,7 +549,13 @@ fn held(shown: &Shown, context: &Value) -> Vec<El> {
         return Vec::new();
     }
     let look = shown.look;
-    let held = events::held(context).into_iter().enumerate();
+    let named = (shown.aside.events.named.iter()).map(|(title, name)| events::Held {
+        title: title.clone(),
+        note: String::new(),
+        code: String::new(),
+        skill: Some(name.clone()),
+    });
+    let held = events::held(context).into_iter().chain(named).enumerate();
     held.map(|(index, mut held)| {
         let mut instructions = None;
         if let Some(name) = &held.skill {

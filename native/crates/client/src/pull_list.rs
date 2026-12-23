@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 
 use crate::Call;
 use crate::find::fold;
+use crate::lenient;
 use crate::pull_query::{Filters, Parsed, bounded, combine, holds_words};
 use crate::saved_views::ViewFilter;
 use crate::store::Store;
@@ -253,6 +254,7 @@ pub struct Entry {
     pub created_at: String,
     pub updated_at: String,
     pub viewer_review_requested: bool,
+    #[serde(deserialize_with = "lenient::rows")]
     pub labels: Vec<Label>,
     pub review_decision: Option<String>,
     pub checks_state: Option<String>,
@@ -283,8 +285,11 @@ pub struct Failure {
 pub struct Listing {
     /// The signed-in account of a host.
     pub viewers: BTreeMap<String, String>,
+    #[serde(deserialize_with = "lenient::rows")]
     pub providers: Vec<Provider>,
+    #[serde(deserialize_with = "lenient::rows")]
     pub entries: Vec<Entry>,
+    #[serde(deserialize_with = "lenient::rows")]
     pub errors: Vec<Failure>,
     pub truncated: bool,
     pub next_cursors: Cursors,
@@ -699,6 +704,7 @@ pub struct Stat {
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct Stats {
+    #[serde(deserialize_with = "lenient::rows")]
     pub stats: Vec<Stat>,
 }
 

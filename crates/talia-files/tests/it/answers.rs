@@ -144,12 +144,33 @@ async fn describes_paths_as_upstream_does() {
     .await;
 }
 
+/// The recorded searches for this CPU. The engine's matcher scores some paths
+/// otherwise on ARM than on x86-64, upstream's as ours, on a Mac as on Linux:
+/// upstream's ARM answers that differ are in `search.arm64.json`.
+fn recorded_searches() -> String {
+    let x86 = include_str!("../upstream/expected/search.json");
+    if !cfg!(target_arch = "aarch64") {
+        return x86.to_owned();
+    }
+    let arm = include_str!("../upstream/expected/search.arm64.json");
+    let mut recorded: Vec<Value> = serde_json::from_str(x86).expect("recorded answers");
+    let arm: Vec<Value> = serde_json::from_str(arm).expect("recorded answers");
+    for other in arm {
+        let case = recorded
+            .iter_mut()
+            .find(|case| case["name"] == other["name"])
+            .expect("a case of that name");
+        *case = other;
+    }
+    Value::Array(recorded).to_string()
+}
+
 #[test]
 fn searches_as_upstream_does() {
     in_empty_home("answers::searches_as_upstream_does", async {
         compare(
             include_str!("../upstream/trees/ranked.json"),
-            include_str!("../upstream/expected/search.json"),
+            &recorded_searches(),
             |files, payload| async move { files.search_entries(&payload).await },
         )
         .await;
