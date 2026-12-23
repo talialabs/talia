@@ -4,6 +4,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::{Arc, LazyLock};
 
+use talia_agent_scope::AgentScopes;
 use talia_app::{Feature, Need, Registry, ServerOptions, Want};
 use talia_kernel::{
     Env, FolderLeases, OrchestrationRegistry, Reads, ScriptTerminals, SettingsReader,
@@ -50,12 +51,14 @@ struct Needs {
     reads: Want<dyn Reads>,
     worktrees: Want<dyn WorktreeRestore>,
     leases: Want<dyn FolderLeases>,
+    scopes: Want<AgentScopes>,
 }
 
 impl Needs {
     fn build(self) -> Services {
         let logs = self.options.get().state_dir.join("logs").join("terminals");
         let mut config = Config::new(logs, self.environment);
+        config.scopes = AgentScopes::of(&self.scopes);
         config.server_version = crate::SERVER_VERSION.into();
         config.data_dir = Some(self.options.get().base_dir.clone());
         config.browser = self.program.and_then(|program| {
@@ -108,6 +111,7 @@ impl Feature for TerminalFeature {
             reads: app.wants(),
             worktrees: app.wants(),
             leases: app.wants(),
+            scopes: app.wants(),
         };
         let build: Box<dyn FnOnce() -> Services + Send> = Box::new(move || needs.build());
         let services = Shared(Arc::new(LazyLock::new(build)));
