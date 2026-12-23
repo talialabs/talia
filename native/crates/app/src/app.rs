@@ -796,6 +796,7 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
     window_frame::quitting(app, tx);
     app.outside.leaving();
     if let Some(main) = app.main_mut() {
+        main.commit_typed();
         main.flush_unsent();
     }
     app.flush_parked();

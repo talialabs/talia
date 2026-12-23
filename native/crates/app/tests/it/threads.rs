@@ -954,6 +954,22 @@ fn ask_delete(runtime: &mut Runtime<App>, thread: &str) {
 }
 
 #[test]
+fn a_thread_goes_at_once_when_no_question_is_wanted() {
+    let mut runtime = scene("tools");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.keep_preference("confirmThreadDelete", false.into());
+    });
+    right_click(&mut runtime, "t3");
+    choose(&mut runtime, "Delete…");
+    assert!(runtime.find("delete-thread").is_none());
+    assert_eq!(
+        commands(&runtime),
+        [json!({"type": "thread.delete", "threadId": "t3"})]
+    );
+}
+
+#[test]
 fn nothing_is_deleted_before_the_button_that_says_so() {
     let mut runtime = scene("tools");
     // The second press of a double click does not answer the question it opened.

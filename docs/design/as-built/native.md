@@ -1017,6 +1017,34 @@ runs their logic.
 - Missing: "Needs attention", remembered Codex approvals, a project's own
   servers, what a managed policy locks, the confirmations after a save.
 
+## Settings: general, chat, threads and diffs (row 67)
+
+- `client/src/preferences.rs` holds the web app's list of settings (`preferences/items.json`,
+  recorded), the ids this app can find (`BUILT`), and the table of rows that draw themselves
+  (`TABLE`); how a page takes part is said at its head. `app/src/preferences_view.rs` draws them
+  and the search, `app/src/threads_page.rs` the model, permission and workspace rows.
+- A setting of the server is changed there and holds in the web app. A client setting, which the
+  web app keeps in the browser, is in `preferences.json` on this device and holds only here.
+- The threads page has the picker of a project (`app::preferences::SCOPED_PAGES`). There is none
+  of a machine: a window talks to one server. Projects are listed one by one, not grouped by
+  repository as the web app's picker groups them. A value that a project's `t3.json` gives is not
+  shown as such.
+- A change the server refuses is said under the page's head, and a typed field shows again what
+  holds.
+
+A setting is offered only when what it sets exists here. Not offered, with the row that would
+bring it:
+
+- General: project grouping and project order (the sidebar lists projects one way), in-app and
+  "join request" notifications, the language (the app is English), the time format and "show
+  usage consumed" (times are written one way and limits say what is left), confirmations for
+  unpinning, archiving, closing a terminal and quitting (nothing is asked there).
+- Chat: rich text in the message field, image resizing, where side chats open, opening at the last
+  message, hiding tool calls, screen reader announcements and window title.
+- Diffs: opening panels by itself.
+- Threads: prompt suggestions (43), snooze presets (the snooze menu does not read them), "Clone
+  into host folders" (the server has no such thing).
+
 ## What is missing
 
 See "Against the web app" in [`../native.md`](../native.md).

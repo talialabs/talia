@@ -160,6 +160,7 @@ mod thread_menu_scenes;
 mod thread_menu_view;
 mod thread_pulls_scenes;
 pub mod thread_pulls_view;
+mod threads_page;
 mod threads_scenes;
 mod tidy_scenes;
 mod tidy_view;

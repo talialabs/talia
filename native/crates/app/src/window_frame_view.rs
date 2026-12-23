@@ -11,10 +11,10 @@ use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM};
 use crate::preferences_view;
-use crate::settings_page::{card, heading, setting};
+use crate::settings_page::setting;
 
-/// The "Confirmations" of the General page: of the web app's, the one about quitting.
-pub fn confirmations(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
+/// The first of the "Confirmations" of the General page: about quitting.
+pub fn confirmation(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
     const ID: &str = "quit-confirmation";
     let chosen = app.window_frame.confirm_quit();
     let options = (Confirm::ALL.into_iter())
@@ -65,14 +65,7 @@ pub fn confirmations(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -
         back,
         vec![select],
     );
-    col()
-        .key("confirmations")
-        .gap(10.0)
-        .child(heading(look, "Confirmations"))
-        .child(card(
-            look,
-            vec![preferences_view::marked(look, main, ID, row)],
-        ))
+    preferences_view::marked(look, main, ID, row)
 }
 
 /// Over the middle of the window; it takes no presses.

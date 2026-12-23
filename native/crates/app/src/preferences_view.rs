@@ -1,15 +1,32 @@
 //! The general, chat, thread and diff settings, for whom they hold, and finding one: what is drawn.
 
 use rune::{El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
-use rune_kit::{Select, SelectOption, TextInput};
-use talia_native_client::preferences::{self, Control, Item, Setting, TABLE};
+use rune_kit::{Select, SelectOption, TextArea, TextInput};
+use serde_json::Value;
+use talia_native_client::preferences::{self, Control, Held, Item, SCOPED, Setting, TABLE};
 
-use crate::app::preferences::page_of;
-use crate::app::settings::Choice;
+use crate::alerts_view;
+use crate::app::preferences::{SCOPED_PAGES, page_with};
+use crate::app::settings::{Choice, Page};
 use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TITLE};
-use crate::settings_page::{card, heading, setting, switch};
+use crate::settings_page::{card, heading, setting_noted, switch};
+use crate::window_frame_view;
+
+/// Notifications, then the sidebar's and the questions' settings, as the web app's General.
+pub(crate) fn general(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
+    let notifications = alerts_view::settings(look, app, main, layer);
+    let sidebar = section(look, main, layer, "general", "Sidebar", Vec::new());
+    let quit = window_frame_view::confirmation(look, app, main, layer);
+    let asked = section(look, main, layer, "general", "Confirmations", vec![quit]);
+    col()
+        .key("settings-general")
+        .gap(16.0)
+        .child(notifications)
+        .child(sidebar)
+        .child(asked)
+}
 
 pub(crate) fn chat(look: &Look, _app: &App, main: &Main, layer: &mut Vec<El>) -> El {
     page(look, main, layer, "chat")
@@ -22,24 +39,144 @@ pub(crate) fn diffs(look: &Look, _app: &App, main: &Main, layer: &mut Vec<El>) -
 /// The sections of the table's settings of one page.
 fn page(look: &Look, main: &Main, layer: &mut Vec<El>, web: &str) -> El {
     let entries: Vec<&Setting> = TABLE.iter().filter(|one| one.page == web).collect();
-    let sections = entries
+    let sections: Vec<El> = entries
         .chunk_by(|a, b| a.section == b.section)
-        .map(|section| {
-            let name = section[0].section;
-            let rows = section
-                .iter()
-                .map(|one| entry(look, main, layer, one))
-                .collect();
-            col()
-                .key(format!("section-{name}"))
-                .gap(10.0)
-                .child(heading(look, name))
-                .child(card(look, rows))
-        });
+        .map(|entries| section(look, main, layer, web, entries[0].section, Vec::new()))
+        .collect();
     col()
         .key(format!("settings-{web}"))
         .gap(16.0)
         .children(sections)
+}
+
+/// A heading and its card: the rows given, then the table's rows of that section of a page.
+pub(crate) fn section(
+    look: &Look,
+    main: &Main,
+    layer: &mut Vec<El>,
+    web: &str,
+    name: &str,
+    mut rows: Vec<El>,
+) -> El {
+    let shown = |one: &&Setting| {
+        let holds = |key| preferences::setting(key);
+        one.page == web
+            && one.section == name
+            && one
+                .with
+                .and_then(holds)
+                .is_none_or(|other| !main.setting_value(other).is_null())
+    };
+    rows.extend(
+        TABLE
+            .iter()
+            .filter(shown)
+            .map(|one| entry(look, main, layer, one)),
+    );
+    col()
+        .key(format!("section-{name}"))
+        .gap(10.0)
+        .child(heading(look, name))
+        .child(card(look, rows))
+}
+
+/// The picker of a project in the head of the pages that have one.
+pub(crate) fn scope_picker(
+    look: &Look,
+    main: &Main,
+    page: Page,
+    layer: &mut Vec<El>,
+) -> Option<El> {
+    if !SCOPED_PAGES.contains(&page) {
+        return None;
+    }
+    let projects = &main.view.shell.projects;
+    let named = |title: &str| projects.iter().filter(|one| one.title == title).count();
+    let all = std::iter::once(SelectOption::new("", "All projects"));
+    let each = projects.iter().map(|one| {
+        let option = SelectOption::new(one.id.clone(), one.title.clone());
+        if named(&one.title) > 1 {
+            option.detail(one.workspace_root.clone())
+        } else {
+            option
+        }
+    });
+    let current = main.settings_scope().unwrap_or_default();
+    let gone = !current.is_empty() && !projects.iter().any(|one| one.id == current);
+    let mut select = Select::options("settings-scope", all.chain(each).collect::<Vec<_>>())
+        .label("Settings for")
+        .current(Some(current))
+        .open(main.choosing() == Some(Choice::Scope))
+        .on_toggle(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.toggle_choice(Choice::Scope);
+            }
+        })
+        .on_close(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.close_choice();
+            }
+        })
+        .on_choose(|app: &mut App, id, _| {
+            if let Some(main) = app.main_mut() {
+                main.close_choice();
+                main.set_settings_scope((!id.is_empty()).then(|| id.to_owned()));
+            }
+        });
+    if gone {
+        select = select.current_label(Some("Unavailable selection".to_owned()));
+    }
+    Some(select.build(&look.kit, layer))
+}
+
+/// What a row says of where its value comes from, when that is worth saying.
+pub(crate) fn source(look: &Look, main: &Main, key: &str) -> Option<El> {
+    let settings = main.held_settings();
+    let words = match main.settings_scope() {
+        Some(project) if SCOPED.contains(&key) => {
+            if preferences::overridden(&settings, project, key) {
+                "Set for this project".to_owned()
+            } else {
+                "Same as all projects".to_owned()
+            }
+        }
+        Some(_) => return None,
+        None => match preferences::overriding(&settings, key) {
+            0 => return None,
+            1 => "1 project override".to_owned(),
+            count => format!("{count} project overrides"),
+        },
+    };
+    Some(text(words).font(TINY).color(look.faint))
+}
+
+/// In a project, a setting that only all projects share: said instead of its control.
+pub(crate) fn shared(look: &Look, main: &Main, key: &str) -> Option<El> {
+    (main.settings_scope().is_some() && !SCOPED.contains(&key)).then(|| {
+        text("Set for all projects")
+            .key(format!("shared-{key}"))
+            .font(SMALL)
+            .color(look.faint)
+    })
+}
+
+/// The arrow of a row that draws itself: in a project it leads back to what all projects have,
+/// else to the default when `changed`.
+pub(crate) fn way_back(
+    look: &Look,
+    main: &Main,
+    id: &str,
+    (key, label): (&'static str, &'static str),
+    changed: bool,
+    reset: impl Fn(&mut Main) + Clone + 'static,
+) -> Option<El> {
+    let settings = main.held_settings();
+    match main.settings_scope() {
+        Some(project) if SCOPED.contains(&key) => preferences::overridden(&settings, project, key)
+            .then(|| arrow(look, id, label, move |main| main.inherit(key))),
+        Some(_) => None,
+        None => changed.then(|| arrow(look, id, label, reset)),
+    }
 }
 
 /// A row of the settings page that a search can lead to: it has the key, and the mark when it was
@@ -60,14 +197,78 @@ fn title_of(one: &Setting) -> &'static str {
 /// One setting of the table: its title, what it means, its control, and the way back.
 pub(crate) fn entry(look: &Look, main: &Main, layer: &mut Vec<El>, one: &'static Setting) -> El {
     let value = main.setting_value(one);
-    let back = (!preferences::is_default(one, &value)).then(|| back(look, one));
-    let control = match one.control {
+    let server = one.held == Held::Server;
+    // A row that hangs on its own key has its arrow on the row above.
+    let changed = !preferences::is_default(one, &value) && one.with != Some(one.key);
+    let settings = main.held_settings();
+    let back = match main.settings_scope() {
+        Some(project) if server && SCOPED.contains(&one.key) => {
+            preferences::overridden(&settings, project, one.key)
+        }
+        Some(_) if server => false,
+        _ => changed,
+    };
+    let back = back.then(|| arrow(look, one.id, one.reset, move |main| main.take_back(one)));
+    let elsewhere = server.then(|| shared(look, main, one.key)).flatten();
+    let control = match elsewhere {
+        Some(said) => Some(said),
+        None => control(look, main, layer, one, &value),
+    };
+    let about = preferences::about_value(one, &value, main.device());
+    let note = server.then(|| source(look, main, one.key)).flatten();
+    // Several lines stand under the row's words, over its whole width.
+    let long = matches!(one.control, Control::Text { long: true, .. });
+    let (control, under) = if long
+        && main
+            .settings_scope()
+            .is_none_or(|_| SCOPED.contains(&one.key))
+    {
+        (None, control)
+    } else {
+        (control, None)
+    };
+    let words = setting_noted(
+        look,
+        title_of(one),
+        &about,
+        note,
+        back,
+        control.into_iter().collect(),
+    );
+    let row = match under {
+        Some(field) => col()
+            .child(words)
+            .child(col().px(16.0).pb(14.0).child(field)),
+        None => words,
+    };
+    marked(look, main, one.id, row)
+}
+
+fn control(
+    look: &Look,
+    main: &Main,
+    layer: &mut Vec<El>,
+    one: &'static Setting,
+    value: &Value,
+) -> Option<El> {
+    let key = format!("set-{}", one.id);
+    Some(match one.control {
         Control::Switch => {
-            let on = value == true;
+            let on = *value == true;
             switch(look, on)
-                .key(format!("set-{}", one.id))
+                .key(key)
                 .label(one.label)
                 .on_press(move |app: &mut App| app.set_setting(one, (!on).into()))
+        }
+        Control::Nullable { on: given } => {
+            let on = !value.is_null();
+            switch(look, on)
+                .key(key)
+                .label(one.label)
+                .on_press(move |app: &mut App| {
+                    let next = if on { Value::Null } else { given.json() };
+                    app.set_setting(one, next);
+                })
         }
         Control::Select(choices) => {
             let options: Vec<SelectOption> = choices
@@ -77,10 +278,10 @@ pub(crate) fn entry(look: &Look, main: &Main, layer: &mut Vec<El>, one: &'static
                 .collect();
             let current = choices
                 .iter()
-                .position(|choice| choice.value.json() == value)
+                .position(|choice| choice.value.json() == *value)
                 .map(|at| at.to_string());
             let choice = Choice::Setting(one.id);
-            Select::options(format!("set-{}", one.id), options)
+            Select::options(key, options)
                 .label(one.label)
                 .current(current.as_deref())
                 .open(main.choosing() == Some(choice))
@@ -104,31 +305,126 @@ pub(crate) fn entry(look: &Look, main: &Main, layer: &mut Vec<El>, one: &'static
                 })
                 .build(&look.kit, layer)
         }
-        // Drawn by the pages that have them, until one of the table needs them.
-        Control::Number { .. } | Control::Text { .. } => el(),
-    };
-    let about = preferences::about(one, main.device());
-    marked(
-        look,
-        main,
-        one.id,
-        setting(look, title_of(one), &about, back, vec![control]),
-    )
+        Control::Number { unit, .. } => {
+            let field = TextInput::new(main.setting_field(one.id)?)
+                .label(one.label)
+                .width(Some(64.0))
+                .text_style(SMALL)
+                .on_edit(move |app: &mut App| typed(app, one.id))
+                .on_change(move |app: &mut App, _: &mut Tx| touched(app, one))
+                .on_submit(move |app: &mut App, _: &mut Tx| commit(app, one))
+                .on_key_preview(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
+                    reverted(app, one, event)
+                })
+                .build(&look.kit)
+                .key(key)
+                .on_focus_change(move |app: &mut App, focused, _: &mut Tx| {
+                    if !focused {
+                        commit(app, one);
+                    }
+                });
+            row()
+                .gap(8.0)
+                .items_center()
+                .child(field)
+                .child(text(unit).font(SMALL).color(look.muted))
+        }
+        Control::Text {
+            placeholder,
+            long: false,
+        } => TextInput::new(main.setting_field(one.id)?)
+            .label(one.label)
+            .placeholder(placeholder)
+            .width(Some(240.0))
+            .text_style(SMALL)
+            .on_edit(move |app: &mut App| typed(app, one.id))
+            .on_change(move |app: &mut App, _: &mut Tx| touched(app, one))
+            .on_submit(move |app: &mut App, _: &mut Tx| commit(app, one))
+            .on_key_preview(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
+                reverted(app, one, event)
+            })
+            .build(&look.kit)
+            .key(key)
+            .on_focus_change(move |app: &mut App, focused, _: &mut Tx| {
+                if !focused {
+                    commit(app, one);
+                }
+            }),
+        Control::Text {
+            placeholder,
+            long: true,
+        } => TextArea::new(main.setting_field(one.id)?)
+            .label(one.label)
+            .placeholder(placeholder)
+            .width(None)
+            .rows(4)
+            .on_edit(move |app: &mut App| typed(app, one.id))
+            .on_change(move |app: &mut App, _: &mut Tx| touched(app, one))
+            .on_key_preview(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
+                reverted(app, one, event)
+            })
+            .build(&look.kit)
+            .key(key)
+            .on_focus_change(move |app: &mut App, focused, _: &mut Tx| {
+                if !focused {
+                    commit(app, one);
+                }
+            }),
+    })
 }
 
-/// The arrow that takes a setting back to what it is when never set.
-fn back(look: &Look, one: &'static Setting) -> El {
-    el().key(format!("reset-{}", one.id))
+fn typed<'a>(app: &'a mut App, id: &'static str) -> &'a mut TextEdit {
+    match &mut app.screen {
+        Screen::Main(main) => main.setting_field_mut(id),
+        Screen::Pairing(_) => &mut app.nowhere,
+    }
+}
+
+fn touched(app: &mut App, one: &'static Setting) {
+    if let Some(main) = app.main_mut() {
+        main.setting_typed(one.id);
+    }
+}
+
+fn commit(app: &mut App, one: &'static Setting) {
+    if let Some(main) = app.main_mut() {
+        main.commit_setting(one);
+    }
+}
+
+/// Escape drops what was typed, before it closes the page.
+fn reverted(app: &mut App, one: &'static Setting, event: &KeyEvent) -> bool {
+    event.key == Key::Escape
+        && app
+            .main_mut()
+            .is_some_and(|main| main.revert_setting(one.id))
+}
+
+/// The arrow that takes a setting back.
+fn arrow(
+    look: &Look,
+    id: &str,
+    label: &'static str,
+    press: impl Fn(&mut Main) + Clone + 'static,
+) -> El {
+    el().key(format!("reset-{id}"))
         .size(20.0, 20.0)
         .radius(5.0)
         .center()
         .role("button")
         .focusable(true)
-        .label(one.reset)
-        .help(one.reset)
+        .label(label)
+        .help(label)
         .hover_fill(look.hover)
         .child(icon(&icons::RESET, 12.0).color(look.muted))
-        .on_press(move |app: &mut App| app.set_setting(one, one.default.json()))
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                press(main);
+                // What this device keeps may change how the app looks.
+                let device = main.device().clone();
+                app.restyle(&device);
+            }
+        })
 }
 
 fn search_text(app: &mut App) -> &mut TextEdit {
@@ -180,7 +476,7 @@ pub(crate) fn search_field(look: &Look, main: &Main) -> El {
 }
 
 fn result(look: &Look, item: &'static Item, active: bool) -> El {
-    let page = page_of(&item.page).map_or("", crate::app::settings::Page::name);
+    let page = page_with(item).map_or("", crate::app::settings::Page::name);
     let found = col()
         .key(format!("found-{}", item.id))
         .role("button")

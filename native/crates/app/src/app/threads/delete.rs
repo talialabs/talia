@@ -71,6 +71,11 @@ impl Main {
         }
         let asked = Asking::new(Arc::clone(row), Step::Thread { also: None });
         self.threads.asking = Some(asked);
+        // Switched off, the thread goes at once; its worktree is asked about all the same.
+        if !self.device().on("confirmThreadDelete") {
+            self.delete_confirmed();
+            return;
+        }
         // The question says what else goes, as soon as the server has said.
         let thread = row.id.clone();
         let call = Call::read("orchestration.getThreadFamily", delete::family_of(&thread));

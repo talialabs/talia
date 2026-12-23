@@ -153,6 +153,8 @@ impl App {
         if let Some(main) = self.main_mut() {
             // A server put aside is not polled: its microphone would stay open, unseen.
             main.dictation_leaves();
+            // A setting that was typed is for this server, not for the next one.
+            main.commit_typed();
             main.keep_unsent();
             main.drop_link_forms();
             main.write_all_files();
