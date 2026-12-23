@@ -7,8 +7,8 @@ use std::sync::Arc;
 
 use serde_json::json;
 
-use crate::upstream::{Play, stop_of};
-use crate::world::{Hazard, Hazards};
+use crate::upstream::{Play, log_from, stop_of};
+use crate::world::{Hazard, Hazards, Prompt};
 
 /// Longer than every wait in the crate together.
 const LONG: u64 = 10 * 60 * 1000;
@@ -134,6 +134,23 @@ async fn a_run_that_was_stopped_gives_up_its_start() {
     assert_eq!(play.world.held(), 0, "it still waits for the agent");
     assert_eq!(play.world.ends(), 0, "whoever stopped it has ended it");
     play.steps().await;
+}
+
+/// The agent began the turn, but the caller went away before the run had read of
+/// it or heard that the prompt was taken. The turn is stored and stopped as
+/// upstream's, or it would refuse every later one of the thread.
+#[tokio::test]
+async fn a_turn_that_began_as_its_run_was_stopped_is_stopped_too() {
+    let name = "stopped-before-the-turn";
+    let mut play = Play::begin_with(name, Arc::new(|_, _| None), Prompt::Held).await;
+    play.world.pass(1000).await;
+    play.world.store(&stop_of(name));
+    play.caller.abort();
+    play.world.pass(0).await;
+    play.world.take_log();
+    play.steps_from(2).await;
+    assert_eq!(play.world.take_log(), log_from(name, 2));
+    assert_eq!(play.world.status(), "interrupted");
 }
 
 /// A stopping server writes nothing more: the recovery at the next start

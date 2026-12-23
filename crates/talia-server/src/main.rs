@@ -91,6 +91,11 @@ fn main() -> ExitCode {
         std::process::id(),
         std::os::unix::process::parent_id(),
     );
+    // Every request of this process goes by these, a helper's too.
+    talia_net::install(talia_net::Proxies::from_variables(
+        |name| std::env::var(name).ok(),
+        Arc::new(talia_prims::SystemClock::new()),
+    ));
     // `codex` runs this program for its tokens, in an environment of its own.
     let mut args = std::env::args_os().skip(1);
     match args.next() {
@@ -199,6 +204,8 @@ fn main() -> ExitCode {
     // it had been started with it, and before it starts any other.
     let open_files = descriptors::raise(DESCRIPTORS);
     start_log(&options, &version);
+    // As Node does: the certificates are those of the start.
+    talia_tls::load();
     if let Some(open_files) = open_files {
         tracing::info!("up to {open_files} files and connections may be open");
     }

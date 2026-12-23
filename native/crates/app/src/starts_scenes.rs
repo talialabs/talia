@@ -14,6 +14,10 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("start-modes-dark", |app| modes(app, true)),
     ("start-refs", |app| refs(app, false)),
     ("start-refs-dark", |app| refs(app, true)),
+    ("start-pulls", |app| pulls(app, false)),
+    ("start-pulls-dark", |app| pulls(app, true)),
+    ("start-checkout", |app| checkout(app, false)),
+    ("start-checkout-dark", |app| checkout(app, true)),
 ];
 
 /// A new thread of a project that is a repository, one of whose threads works in a worktree.
@@ -74,4 +78,47 @@ fn refs(app: &mut App, dark: bool) {
          "lastCommitAt": 1_796_000_000},
     ]});
     answer_call(main, "vcs.listRefs", refs);
+}
+
+const REQUEST: &str = "https://github.com/keeper/lamp/pull/42";
+
+fn status() -> serde_json::Value {
+    json!({"isRepo": true, "sourceControlProvider": {"kind": "github", "name": "GitHub"},
+           "workingTree": {"files": []}})
+}
+
+/// The list of refs with the project's open requests.
+fn pulls(app: &mut App, dark: bool) {
+    let Some(main) = writing(app, dark) else {
+        return;
+    };
+    main.open_draft_menu(Menu::Base);
+    let project = main.new_draft().map(|draft| draft.row.project_id.clone());
+    let request = |number: u64, title: &str| {
+        json!({"projectId": project, "number": number, "title": title, "state": "open",
+               "url": format!("https://github.com/keeper/lamp/pull/{number}")})
+    };
+    let entries = json!({"entries": [
+        request(42, "Trim the wick before dusk"),
+        request(38, "A second bell for fog"),
+    ]});
+    answer_call(main, "pullRequests.list", entries);
+    answer_call(main, "vcs.refreshStatus", status());
+    let refs = json!({"isRepo": true, "refs": [
+        {"name": "feat/fog-signal", "current": true, "lastCommitAt": 1_797_847_200},
+        {"name": "main", "isDefault": true, "lastCommitAt": 1_797_768_000},
+    ]});
+    answer_call(main, "vcs.listRefs", refs);
+}
+
+/// The dialog of a request that was resolved.
+fn checkout(app: &mut App, dark: bool) {
+    let Some(main) = writing(app, dark) else {
+        return;
+    };
+    main.open_checkout(REQUEST);
+    answer_call(main, "vcs.refreshStatus", status());
+    let found = json!({"pullRequest": {"number": 42, "title": "Trim the wick before dusk",
+        "url": REQUEST, "baseBranch": "main", "headBranch": "wick-trim", "state": "open"}});
+    answer_call(main, "git.resolvePullRequest", found);
 }

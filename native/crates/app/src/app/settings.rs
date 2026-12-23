@@ -321,6 +321,8 @@ impl Main {
             // looked at them has no model until then.
             self.aim_drafts();
             self.sync_sign_in();
+            // What a provider can do decides which messages have the button to edit them.
+            self.refold();
             self.sync_browser();
             self.usage_settings_arrived();
             if event["type"] == "snapshot" {

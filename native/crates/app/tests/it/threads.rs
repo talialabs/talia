@@ -10,7 +10,8 @@ use talia_native::app::threads::Stage;
 use talia_native::app::{App, Main};
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::connection::State as Connection;
-use talia_native_client::shell::{Section, ThreadRow, ThreadState};
+use talia_native_client::send::Outgoing;
+use talia_native_client::shell::{Access, Section, ThreadRow, ThreadState};
 use talia_native_client::thread::Kind;
 use talia_native_client::time::millis;
 use talia_native_client::{Action, Call, Event, NOT_REACHED, Refusal, Session, Store};
@@ -116,44 +117,67 @@ fn connected(runtime: &mut Runtime<App>, listed: Option<&str>) {
     settle(runtime);
 }
 
+fn launches(runtime: &Runtime<App>) -> usize {
+    let all = actions(runtime).iter();
+    all.filter(|action| {
+        matches!(action, Action::Call { call, .. } if call.method == "orchestration.launchThread")
+    })
+    .count()
+}
+
 #[test]
-fn a_launch_without_an_answer_is_sent_again_as_it_was() {
-    let lost = || {
-        Err(Refusal {
-            tag: NOT_REACHED.to_owned(),
-            text: "The connection broke.".into(),
-        })
-    };
-    let launches = |runtime: &Runtime<App>| {
-        let all = actions(runtime).iter();
-        all.filter(|action| {
-            matches!(action, Action::Call { call, .. } if call.method == "orchestration.launchThread")
-        })
-        .count()
-    };
+fn a_launch_without_an_answer_gives_the_message_back_and_is_not_sent_again() {
+    // The client asks again for a minute, with the same ids. After that, and without a
+    // connection, the words are the field's again.
+    for (refusal, said) in [
+        (
+            lost(),
+            "It is not known whether the thread was started. The connection broke. \
+             Look at the list before you send it again.",
+        ),
+        (offline(), "Not sent. Not connected."),
+    ] {
+        let mut runtime = scene("tools");
+        write_and_send(&mut runtime, "Light the lamp");
+        let (_, call) = asked(&runtime, "orchestration.launchThread").expect("a launch");
+        let once_more = Call::change("orchestration.launchThread", call.payload.clone());
+        assert_eq!(call, once_more.repeatable());
+        answer(&mut runtime, "orchestration.launchThread", Err(refusal));
+        assert_eq!(&*main_of(&runtime).draft.text, "Light the lamp");
+        assert_eq!(main_of(&runtime).notice.as_deref(), Some(said));
+        connected(&mut runtime, None);
+        assert_eq!(launches(&runtime), 1);
+    }
+}
+
+#[test]
+fn a_thread_that_turns_up_later_takes_its_words_out_of_the_field() {
+    for (added, left) in [("", ""), (" and the stove", "Light the lamp and the stove")] {
+        let mut runtime = scene("tools");
+        let id = write_and_send(&mut runtime, "Light the lamp");
+        answer(&mut runtime, "orchestration.launchThread", Err(lost()));
+        for letter in added.chars() {
+            runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+        }
+        settle(&mut runtime);
+        connected(&mut runtime, Some(&id));
+        assert_eq!(&*main_of(&runtime).draft.text, left);
+        assert_eq!(opened(&runtime), Some(Some(id)));
+        assert!(main_of(&runtime).new_draft().is_none());
+        assert_eq!(launches(&runtime), 1);
+    }
+}
+
+#[test]
+fn a_launch_whose_answer_was_lost_is_done_when_the_list_has_it() {
     let mut runtime = scene("tools");
     let id = write_and_send(&mut runtime, "Light the lamp");
-    let (_, first) = asked(&runtime, "orchestration.launchThread").expect("a launch");
-    answer(&mut runtime, "orchestration.launchThread", lost());
-    // Still on its way: the words are not back, and nothing says that it failed.
-    assert!(runtime.find("sent-message").is_some());
-    assert!(main_of(&runtime).draft.text.is_empty());
-    assert_eq!(main_of(&runtime).notice, None);
-
-    connected(&mut runtime, None);
-    let (_, again) = asked(&runtime, "orchestration.launchThread").expect("a launch");
-    assert_eq!(launches(&runtime), 2);
-    assert_eq!(again.payload, first.payload);
-    // While it is on its way, another change of the view sends nothing.
-    connected(&mut runtime, None);
-    assert_eq!(launches(&runtime), 2);
-
-    // The server had done it, and the list says so before it is asked a third time.
-    answer(&mut runtime, "orchestration.launchThread", lost());
     connected(&mut runtime, Some(&id));
-    assert_eq!(launches(&runtime), 2);
+    answer(&mut runtime, "orchestration.launchThread", Err(lost()));
     assert_eq!(opened(&runtime), Some(Some(id)));
     assert!(main_of(&runtime).new_draft().is_none());
+    assert_eq!(main_of(&runtime).notice, None);
+    assert_eq!(launches(&runtime), 1);
 }
 
 #[test]
@@ -686,7 +710,8 @@ fn what_of_a_thread_is_copied_is_chosen_from_its_menu() {
     runtime.key(KeyEvent::from(Key::Escape));
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
-        main.address = Some(("http://127.0.0.1:3773".into(), "env-1".into()));
+        main.origin = "http://127.0.0.1:3773".into();
+        main.quotes.environment = "env-1".into();
     });
     settle(&mut runtime);
     assert_eq!(
@@ -1218,6 +1243,9 @@ fn what_was_not_done_or_may_not_have_been_is_said() {
     let unknown = "It is not known whether the thread was deleted";
     assert_eq!(toasted(&runtime), toast(unknown, "The connection broke."));
     assert!(!said(&runtime, "Deleting…"));
+    // A new connection sends nothing: to delete it, it is asked for again from the start.
+    connected(&mut runtime, None);
+    assert_eq!(commands(&runtime).len(), 1);
 
     // Without a connection nothing is sent, and that is known.
     ask_delete(&mut runtime, "t3");
@@ -1417,4 +1445,199 @@ fn a_side_chat_has_no_row_and_the_thread_above_leads_to_its_question_on_the_real
     assert_eq!(main_of(&runtime).notice, None);
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+#[test]
+fn a_deletion_whose_reads_get_no_answer_sends_nothing_later() {
+    let asked_once = |runtime: &Runtime<App>, method: &str| {
+        let (_, call) = asked(runtime, method).expect(method);
+        assert!(!call.asks_again(), "{method}");
+    };
+    // The side chats, and who uses the folder, are asked before the thread is deleted.
+    let reads = [
+        "orchestration.getThreadFamily",
+        "orchestration.getWorktreeThreadIds",
+    ];
+    for unanswered in reads {
+        let mut runtime = scene("tools");
+        in_a_worktree(&mut runtime, "/code/lighthouse");
+        ask_delete(&mut runtime, "t3");
+        say_to(&mut runtime, "delete-confirm");
+        asked_once(&runtime, reads[0]);
+        if unanswered == reads[1] {
+            family_answer(&mut runtime, &["aside"]);
+            asked_once(&runtime, reads[1]);
+        }
+        answer(&mut runtime, unanswered, Err(lost()));
+        assert!(commands(&runtime).is_empty(), "{unanswered}");
+        assert!(!said(&runtime, "Deleting…"), "{unanswered}");
+        assert_eq!(
+            main_of(&runtime).notice.as_deref(),
+            Some("The thread was not deleted. The connection broke.")
+        );
+    }
+    // And once more before the folder goes.
+    let mut runtime = deleting_in_a_worktree(&["t3"]);
+    say_to(&mut runtime, "delete-confirm");
+    answer(&mut runtime, "orchestration.dispatchCommand", Ok(json!({})));
+    asked_once(&runtime, reads[1]);
+}
+
+fn sends(runtime: &Runtime<App>) -> Vec<(String, Outgoing)> {
+    let all = actions(runtime).iter();
+    all.filter_map(|action| match action {
+        Action::Send { thread, message } => Some((thread.clone(), message.clone())),
+        _ => None,
+    })
+    .collect()
+}
+
+/// The client gives the first message that was sent back.
+fn not_sent(runtime: &mut Runtime<App>, reason: &str, maybe_arrived: bool) {
+    let (thread, message) = sends(runtime).remove(0);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.heard(Event::NotSent {
+        thread,
+        message,
+        reason: reason.into(),
+        maybe_arrived,
+    });
+    settle(runtime);
+}
+
+fn say(runtime: &mut Runtime<App>, words: &str) {
+    runtime.click("message");
+    enter(runtime, words);
+    settle(runtime);
+}
+
+fn open(runtime: &mut Runtime<App>, thread: &str) {
+    let thread = thread.to_owned();
+    runtime.update(move |app, _| {
+        app.main_mut()
+            .expect("the main screen")
+            .open_thread(&thread)
+    });
+    settle(runtime);
+}
+
+#[test]
+fn a_message_that_may_have_arrived_is_not_called_unsent() {
+    for (reason, maybe_arrived, notice) in [
+        (
+            "The server did not confirm it in time.",
+            true,
+            "It is not known whether the message was sent. The server did not confirm it in time. \
+             Look at the thread before you send it again.",
+        ),
+        ("Not connected.", false, "Not sent. Not connected."),
+    ] {
+        let mut runtime = scene("tools");
+        let here = main_of(&runtime).thread_id().expect("a thread").to_owned();
+        say(&mut runtime, "Once only");
+        not_sent(&mut runtime, reason, maybe_arrived);
+        assert_eq!(&*main_of(&runtime).draft.text, "Once only");
+        assert_eq!(main_of(&runtime).notice.as_deref(), Some(notice));
+        // It is said again where the words are, as long as they may be there twice.
+        open(&mut runtime, "t2");
+        assert_eq!(main_of(&runtime).notice, None);
+        open(&mut runtime, &here);
+        let again = maybe_arrived.then_some(notice);
+        assert_eq!(main_of(&runtime).notice.as_deref(), again);
+        runtime.click("message");
+        runtime.key(KeyEvent::from(Key::Enter));
+        settle(&mut runtime);
+        assert_eq!(sends(&runtime).len(), 2);
+        open(&mut runtime, "t2");
+        open(&mut runtime, &here);
+        assert_eq!(main_of(&runtime).notice, None);
+    }
+}
+
+#[test]
+fn a_message_that_comes_back_keeps_the_access_that_was_chosen() {
+    let mut runtime = scene("tools");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.choose_access("approval-required");
+    settle(&mut runtime);
+    say(&mut runtime, "Careful now");
+    // One more while the first is on its way.
+    say(&mut runtime, "And slowly");
+    let chosen = |runtime: &Runtime<App>| -> Vec<_> {
+        sends(runtime)
+            .iter()
+            .map(|(_, message)| message.access)
+            .collect()
+    };
+    assert_eq!(chosen(&runtime), [Some("approval-required"); 2]);
+    not_sent(&mut runtime, "Not connected.", false);
+    assert_eq!(main_of(&runtime).access(), Some("approval-required"));
+    runtime.click("message");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert_eq!(chosen(&runtime), [Some("approval-required"); 3]);
+
+    // Once the thread has it, it goes with no message.
+    let main = runtime.state.main_mut().expect("the main screen");
+    let here = main.thread_id().expect("a thread").to_owned();
+    let mut view = main.view.clone();
+    let mut shell = (*view.shell).clone();
+    for row in shell.threads.iter_mut().filter(|row| row.id == here) {
+        Arc::make_mut(row).access = Access::Supervised;
+    }
+    view.shell = Arc::new(shell);
+    main.show_at_once(view);
+    settle(&mut runtime);
+    say(&mut runtime, "Go on");
+    assert_eq!(chosen(&runtime)[3], None);
+    assert_eq!(main_of(&runtime).access(), Some("approval-required"));
+}
+
+#[test]
+fn edited_words_of_a_second_launch_stay_when_the_first_one_started_the_thread() {
+    let refused = || Refusal {
+        tag: "OrchestratorThreadAlreadyExistsError".into(),
+        text: "Failed to launch thread".into(),
+    };
+    for (listed_first, second) in [(true, lost()), (true, refused()), (false, lost())] {
+        let mut runtime = scene("tools");
+        let id = write_and_send(&mut runtime, "Light the lamp");
+        answer(&mut runtime, "orchestration.launchThread", Err(lost()));
+        for letter in " and the stove".chars() {
+            runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+        }
+        runtime.key(KeyEvent::from(Key::Enter));
+        settle(&mut runtime);
+        assert_eq!(launches(&runtime), 2);
+        if listed_first {
+            connected(&mut runtime, Some(&id));
+        }
+        answer(&mut runtime, "orchestration.launchThread", Err(second));
+        if !listed_first {
+            connected(&mut runtime, Some(&id));
+        }
+        let main = main_of(&runtime);
+        assert_eq!(&*main.draft.text, "Light the lamp and the stove");
+        assert_eq!(
+            main.notice.as_deref(),
+            Some("The thread was started. Look at it before you send these words.")
+        );
+        assert!(main.new_draft().is_none());
+    }
+}
+
+#[test]
+fn words_sent_while_an_answer_to_an_approval_is_on_its_way_stay_in_the_field() {
+    let mut runtime = scene("approval");
+    runtime.click("approve");
+    settle(&mut runtime);
+    let sent = actions(&runtime).len();
+    say(&mut runtime, "Then clean the lens");
+    let main = main_of(&runtime);
+    assert_eq!(&*main.draft.text, "Then clean the lens");
+    assert_eq!(
+        main.notice.as_deref(),
+        Some("The answer to the approval is still on its way.")
+    );
+    assert_eq!(actions(&runtime).len(), sent);
 }
