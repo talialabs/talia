@@ -7,6 +7,8 @@ use crate::shell::ThreadRow;
 use crate::threads::{Mode, Ref, Workspace};
 use crate::time::{Millis, millis};
 
+pub mod pull;
+
 /// How many refs one page of the list has (`VCS_REF_LIST_LIMIT`).
 pub const REFS: u64 = 100;
 
@@ -220,6 +222,8 @@ pub fn previous_worktree<'a>(
 pub struct Folder {
     pub changed: Option<usize>,
     pub root: Option<String>,
+    /// The kind and the name of the forge its remote is on.
+    pub provider: Option<(String, String)>,
 }
 
 impl Folder {
@@ -229,7 +233,12 @@ impl Folder {
             return Self::default();
         }
         let tree = &status["workingTree"];
+        let forge = &status["sourceControlProvider"];
+        let name = forge["name"].as_str().unwrap_or_default();
         Self {
+            provider: forge["kind"]
+                .as_str()
+                .map(|kind| (kind.to_owned(), name.to_owned())),
             changed: tree["files"].as_array().map(Vec::len),
             root: tree["rootPath"].as_str().map(str::to_owned),
         }
