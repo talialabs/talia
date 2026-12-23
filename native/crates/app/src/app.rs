@@ -30,6 +30,7 @@ pub mod quotes;
 pub mod read_aloud;
 pub mod rewind;
 pub mod right;
+pub mod saved_views;
 pub mod schedule_form;
 pub mod scheduled;
 pub mod settings;
@@ -45,6 +46,7 @@ pub mod workflows;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use rune::{Latest, TextEdit, Tx, WakeKey, Waker};
 use talia_native_client::connection::State as Connection;
@@ -54,6 +56,7 @@ use talia_native_client::requests::{self, Answer, Approval, Asked, Decision, Rep
 use talia_native_client::send::{Outgoing, Picture};
 use talia_native_client::shell::{Section, ThreadRow, ThreadState};
 use talia_native_client::thread::{Kind, Older, ThreadView};
+use talia_native_client::threads::snooze::wake_label_changes_in;
 use talia_native_client::time::{Millis, age_changes_in, working_changes_in};
 use talia_native_client::timeline::Row;
 use talia_native_client::{Action, Client, Event, Session, Store, View};
@@ -91,6 +94,8 @@ pub struct App {
     pub menu_bar: Option<Box<dyn Fn(bool)>>,
     store: Store,
     waker: Option<Waker>,
+    /// The paired servers. Here and not in [`Main`]: it stays when another one is shown.
+    pub machines: machines::State,
     /// What this device does about notifications.
     pub notices: alerts::Device,
 }
@@ -115,6 +120,13 @@ pub enum Phase {
     /// The server is asked.
     Asking,
     Refused(String),
+    /// The server says it is one that is saved with the address `was`.
+    Replace {
+        was: String,
+        session: Box<Session>,
+        /// When the question was put.
+        asked: Millis,
+    },
 }
 
 /// Where the actions go: to a server, or in scenes and tests into a list.
@@ -140,6 +152,7 @@ pub struct Main {
     pub sidebar_hidden: bool,
     /// The sidebar's shelves, as the user left them.
     pub working_open: Option<bool>,
+    pub snoozed_open: Option<bool>,
     pub settled_open: Option<bool>,
     /// Threads left behind, and threads gone back from.
     past: Vec<String>,
@@ -147,8 +160,15 @@ pub struct Main {
     /// Of the threads that are not open.
     drafts: HashMap<String, String>,
     pub notice: Option<String>,
+    /// Where the server is, for one that is connected to.
+    origin: String,
+    /// The connection this screen took the place of, which may still give back what it had not
+    /// had confirmed.
+    closing: Option<Client>,
     /// What the server calls its machine.
     pub environment: String,
+    /// Where the server is and what it calls itself: what a link to a thread is made of.
+    pub address: Option<(String, String)>,
     /// The user has put the details card away.
     pub details_hidden: bool,
     /// The list of the project's other actions is open.
@@ -187,7 +207,6 @@ pub struct Main {
     pub changes: changes::State,
     pub commits: commits::State,
     pub conversation: conversation::State,
-    pub machines: machines::State,
     pub places: places::State,
     pub right: right::State,
     scheduled: scheduled::State,
@@ -310,6 +329,7 @@ impl App {
             clock,
             store,
             waker: None,
+            machines: machines::State::default(),
             notices: alerts::Device::default(),
         }
     }
@@ -352,13 +372,17 @@ impl App {
     /// After the first frame: goes on with the session of the last time.
     pub fn resume(&mut self) {
         if let Some(session) = self.store.load() {
-            self.enter(session);
+            self.enter(session, true);
         }
+        self.read_machines();
     }
 
-    fn enter(&mut self, session: Session) {
+    /// `restore` is false where a screen of this server goes over to the new one: what it holds
+    /// is all that the files say.
+    fn enter(&mut self, session: Session, restore: bool) {
         let waker = self.waker.clone();
         let environment = session.label.clone();
+        self.machines.current = Some(session.environment_id.clone());
         let origin = session.origin.clone();
         let environment_id = session.environment_id.clone();
         let client = Client::start(session, move || {
@@ -369,11 +393,17 @@ impl App {
         self.screen = match client {
             Ok(client) => {
                 let mut main = Main::new(Server::Live(client));
+                // Rows are keyed by this count: two servers must not share one.
+                static SERVERS: AtomicU64 = AtomicU64::new(0);
+                main.revision = SERVERS.fetch_add(1, Ordering::Relaxed) << 32;
                 main.environment = environment;
+                main.origin.clone_from(&origin);
+                main.address = Some((origin.clone(), environment_id.clone()));
                 main.sign_in = sign_in::State::at(&origin);
-                main.load_scope(self.store.clone());
-                main.keep_unsent_of(&self.store, &environment_id);
-                main.quotes.environment = environment_id;
+                main.quotes.environment.clone_from(&environment_id);
+                main.load_scope(self.store.clone(), environment_id.clone());
+                main.load_issue_views(self.store.clone());
+                main.keep_unsent_of(&self.store, &environment_id, restore);
                 main.watch_config();
                 main.watch_clones();
                 Screen::Main(Box::new(main))
@@ -383,7 +413,7 @@ impl App {
         self.tell_menu_bar();
     }
 
-    fn tell_menu_bar(&self) {
+    pub(crate) fn tell_menu_bar(&self) {
         if let Some(menu_bar) = &self.menu_bar {
             menu_bar(self.main().is_some());
         }
@@ -394,7 +424,8 @@ impl App {
         let Screen::Pairing(pairing) = &mut self.screen else {
             return;
         };
-        if pairing.phase == Phase::Asking {
+        // While the question stands the code is used up: asking again would throw it away.
+        if matches!(pairing.phase, Phase::Asking | Phase::Replace { .. }) {
             return;
         }
         pairing.phase = match talia_native_client::Pairing::parse(&pairing.link.text) {
@@ -411,13 +442,6 @@ impl App {
         };
     }
 
-    /// Back to the first screen. The old session stays in its file until a new one is written over
-    /// it: a server that is only out of reach for a while must not have to be paired again.
-    pub fn pair_again(&mut self) {
-        self.screen = Screen::Pairing(Box::default());
-        self.tell_menu_bar();
-    }
-
     /// When something drawn changes by itself: the age of a thread, or the length of a running turn.
     fn next_change(&self) -> Option<Millis> {
         let main = self.main()?;
@@ -426,9 +450,10 @@ impl App {
         }
         let next = |then: Millis| self.now + age_changes_in(then, self.now);
         let ages = { main.view.shell.threads.iter() }
-            .map(|row| match row.since {
-                Some(since) => self.now + working_changes_in(self.now - since),
-                None => next(row.at),
+            .map(|row| match (&row.snooze, row.since) {
+                (Some(snooze), _) => self.now + wake_label_changes_in(snooze.until, self.now),
+                (None, Some(since)) => self.now + working_changes_in(self.now - since),
+                (None, None) => next(row.at),
             })
             .min();
         let counts = main.works_since().is_some() || main.setup_since().is_some();
@@ -438,6 +463,7 @@ impl App {
         let tasks = main.scheduled_changes_at(self.now);
         { ages.into_iter().chain(second).chain(git).chain(tasks) }
             .chain(main.advance_at)
+            .chain(main.browser_due())
             .min()
     }
 
@@ -448,13 +474,19 @@ impl App {
         match pairing.answer.take() {
             None => return false,
             Some(Err(reason)) => pairing.phase = Phase::Refused(reason),
-            Some(Ok(session)) => {
-                let kept = self.store.save(&session);
-                self.enter(session);
-                if let (Err(error), Some(main)) = (kept, self.main_mut()) {
-                    main.notice = Some(format!("You will have to pair again: {error}"));
+            // Whoever answers can claim to be a saved server: it gets no place unasked.
+            Some(Ok(session)) => match self.store.elsewhere(&session) {
+                Some(was) => {
+                    let session = Box::new(session);
+                    let asked = (self.clock)();
+                    pairing.phase = Phase::Replace {
+                        was,
+                        session,
+                        asked,
+                    };
                 }
-            }
+                None => self.take_session(session),
+            },
         }
         true
     }
@@ -465,6 +497,7 @@ pub fn quit(app: &mut App, _tx: &mut Tx) {
     if let Some(main) = app.main_mut() {
         main.flush_unsent();
     }
+    app.flush_parked();
 }
 
 pub fn setup(app: &mut App, waker: Waker) {
@@ -474,16 +507,27 @@ pub fn setup(app: &mut App, waker: Waker) {
 /// Runs when something woke the window. True when there is something new to draw.
 pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     let mut changed = app.take_pairing();
+    changed |= app.hear_parked();
     if let Some(main) = app.main_mut() {
         changed |= main.take_news(tx);
     }
     changed |= crate::sign_in_view::open_waiting(app, tx);
     let now = (app.clock)();
+    // Nothing of the server says that a snooze is over.
+    if let Some(main) = app.main_mut()
+        && main.view.shell.wakes_due(now)
+    {
+        Arc::make_mut(&mut main.view.shell).wake(now);
+        changed = true;
+    }
     if let Some(main) = app.main_mut()
         && main.advance_at.is_some_and(|due| due <= now)
     {
         main.advance();
         changed = true;
+    }
+    if let Some(main) = app.main_mut() {
+        main.send_due_size(now);
     }
     if let Some(main) = app.main_mut()
         && let Some(due) = main.search_tick(now)
@@ -529,6 +573,8 @@ impl Main {
         Self {
             field: Field::default(),
             server,
+            origin: String::new(),
+            closing: None,
             view: View {
                 connection: Connection::START,
                 shell: Arc::default(),
@@ -547,12 +593,14 @@ impl Main {
             search: TextEdit::new(""),
             sidebar_hidden: false,
             working_open: None,
+            snoozed_open: None,
             settled_open: None,
             past: Vec::new(),
             ahead: Vec::new(),
             drafts: HashMap::new(),
             notice: None,
             environment: String::new(),
+            address: None,
             details_hidden: false,
             actions_open: false,
             action_form: None,
@@ -582,7 +630,6 @@ impl Main {
             changes: changes::State::default(),
             commits: commits::State::default(),
             conversation: conversation::State::default(),
-            machines: machines::State::default(),
             places: places::State::default(),
             right: right::State::default(),
             scheduled: scheduled::State::default(),
@@ -616,13 +663,18 @@ impl Main {
             self.heard(event);
             changed |= !std::mem::take(&mut self.activity.answered);
         }
+        if let Some(copied) = self.take_browser_copy() {
+            tx.copy(copied);
+        }
+        // Once a thread is open: opening the first one clears what was said.
+        let back = self.selected.is_some() && self.hear_closing();
         if let Some(line) = self.take_jump() {
             tx.scroll_center(crate::file_view::line_key(line));
         }
         if let Some(row) = self.take_found() {
             tx.scroll_center(row);
         }
-        changed
+        changed || back
     }
 
     /// Draws another view from now on.
@@ -636,14 +688,24 @@ impl Main {
             tx.scroll_to_bottom_instant(SCROLL);
         }
         if self.selected.is_none()
-            && let Some(first) = { self.view.shell.threads.iter() }
-                .find(|row| row.section != Section::Unlisted && self.in_scope(&row.project_id))
+            && let Some(first) = self.first_to_open()
         {
-            let first = first.id.clone();
+            // Nobody left a thread: what was just said stays.
+            let said = self.notice.take();
             self.switch(&first);
+            self.notice = said.or(self.notice.take());
             crate::composer::focus(tx);
         }
         self.tell_trial(was_loaded, was_there);
+    }
+
+    /// The thread a screen without one opens: the first that is listed and that the project
+    /// filter shows.
+    fn first_to_open(&self) -> Option<String> {
+        let mut listed = self.view.shell.threads.iter();
+        let first =
+            listed.find(|row| row.section != Section::Unlisted && self.in_scope(&row.project_id));
+        first.map(|row| row.id.clone())
     }
 
     /// [`Main::show`] before there is a window.
@@ -669,6 +731,8 @@ impl Main {
         self.open_fork();
         self.name_relatives();
         self.follow_checkout();
+        self.sync_browser();
+        self.sync_devices();
     }
 
     /// The chosen thread, once it is loaded or known to be unreadable.
@@ -698,6 +762,10 @@ impl Main {
             Event::Answered { number, answer } => self.answered(number, answer),
             Event::Streamed { number, news } => self.streamed(number, news),
             Event::Fetched { number, file } => self.fetched(number, file),
+            Event::Seen { number, seen } if number >= devices::WATCHES => {
+                self.device_seen(number, seen);
+            }
+            Event::Seen { number, seen } => self.browser_seen(number, seen),
             Event::NotAnswered {
                 thread,
                 request,

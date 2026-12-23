@@ -278,15 +278,21 @@ impl Day {
         });
     }
 
-    /// The app is gone without a chance to put anything in order: another starts with what is on
-    /// the disk now.
-    fn killed(&mut self) {
+    /// The app is gone without a chance to put anything in order. Gives the folder with what was
+    /// on the disk then, to start the next one from.
+    fn dies(&mut self) -> PathBuf {
         let from = self.disk();
         self.kills += 1;
-        let store = ".local/share/talia-desktop";
         let folder = self.home.path().join(format!("home-{}", self.kills));
-        copy(&from, &folder.join(store));
+        copy(&from, &folder.join(".local/share/talia-desktop"));
         // What the old one does as it goes changes only its own folder.
+        self.runtime = opened_in(&self.home.path().join("nobody"));
+        folder
+    }
+
+    /// Killed, and started again.
+    fn killed(&mut self) {
+        let folder = self.dies();
         self.runtime = opened_in(&folder);
     }
 
@@ -893,36 +899,51 @@ fn a_kill_loses_nothing_that_was_not_sent() {
     day.end();
 }
 
-/// A new thread the server did not answer for before a kill is started once: whether the request
-/// reached it or not.
+/// A new thread the server did not answer for before a kill is not lost, not started twice and not
+/// sent by itself: it is there if the request reached the server, and else in its field.
 #[test]
-fn a_launch_that_was_not_answered_is_neither_lost_nor_started_twice() {
+fn a_launch_that_was_not_answered_is_neither_lost_nor_started_twice_nor_sent_by_itself() {
+    // The stand-in agent gives every thread this title.
+    let title = "A title by the fake";
     for reaches in [true, false] {
         let mut day = Day::start(Home::new(), &THREADS[..1]);
         day.pair();
         day.press("button", "New thread");
         day.press("textbox", "Message");
         day.until("the models", |day| day.shows("button", "Model:"));
-        day.server.as_ref().expect("a server").hang();
+        day.server.as_ref().expect("a server").freeze();
         enter(&mut day.runtime, "count the buoys");
         day.until("the request on disk", |day| {
-            day.saved().contains("\"payload\":{")
+            day.saved()
+                .contains("\"asked\":{\"text\":\"count the buoys\"")
         });
-        day.killed();
+        let folder = day.dies();
         if reaches {
             day.server.as_ref().expect("a server").go_on();
+            // It reads what was sent to it and starts the thread.
+            day.linger(Duration::from_secs(2));
         } else {
             day.restart();
         }
-        // The stand-in agent gives every thread this title.
-        let title = "A title by the fake";
+        day.runtime = opened_in(&folder);
+        if reaches {
+            day.until("the thread", |day| day.rows(title) == 1);
+        } else {
+            day.sees("Not sent. talia was closed before the server answered.");
+            day.linger(Duration::from_secs(1));
+            assert_eq!(day.rows(title), 0, "{}", day.screen());
+            day.press("button", "New thread");
+            day.until("the message in its field", |day| {
+                day.written() == "count the buoys"
+            });
+            day.press("button", "Send");
+        }
         day.until("the thread", |day| day.rows(title) == 1);
         day.open(title);
         day.sees("You said: count the buoys");
         day.rests();
-        day.linger(Duration::from_millis(500));
-        let started = (day.rows(title), day.rows("count the buoys"));
-        assert_eq!(started, (1, 0), "reaches: {reaches}. {}", day.screen());
+        assert_eq!(day.written(), "", "reaches: {reaches}");
+        assert_eq!(day.rows(title), 1, "reaches: {reaches}. {}", day.screen());
         assert_eq!(day.count("article", "You"), 1, "{}", day.screen());
         day.until("nothing left on disk", |day| {
             !day.saved().contains("count the buoys")
@@ -939,7 +960,7 @@ fn what_was_on_its_way_at_a_kill_is_in_the_field_again() {
     day.open("First thread");
     day.press("textbox", "Message");
     day.until("the models", |day| day.shows("button", "Model:"));
-    day.server.as_ref().expect("a server").hang();
+    day.server.as_ref().expect("a server").freeze();
     enter(&mut day.runtime, "ring the bell");
     day.press("button", "New thread");
     day.type_in("count the boats");
@@ -954,11 +975,69 @@ fn what_was_on_its_way_at_a_kill_is_in_the_field_again() {
     day.restart();
     day.open("First thread");
     day.until("the message", |day| day.written() == "ring the bell");
+    day.sees("Not sent. talia was closed before the server answered.");
     day.press("button", "New thread");
     day.until("the new thread's draft", |day| {
         day.written() == "count the boats"
     });
     assert_eq!(day.attached(), ["boats.png"]);
+    day.end();
+}
+
+/// A draft with a quote comes back after a kill, the quote as a chip.
+#[test]
+fn a_draft_with_a_quote_outlives_a_kill() {
+    let quote = "[Assistant quote](t3-citation://v1/environment/t1/message-source\
+                 ?text=Hi&start=0&end=2&prefix=&suffix=)";
+    let mut day = Day::start(Home::new(), &THREADS);
+    day.pair();
+    day.open("First thread");
+    day.press("textbox", "Message");
+    day.type_in(&format!("about {quote} this"));
+    day.open("Second thread");
+    day.until("the draft on disk", |day| {
+        day.saved().contains("t3-citation")
+    });
+    day.killed();
+    day.open("First thread");
+    let words = day
+        .runtime
+        .state
+        .main()
+        .expect("the main screen")
+        .draft_words();
+    assert_eq!(words, format!("about {quote} this"));
+    assert!(!day.written().contains("t3-citation"), "{}", day.written());
+    day.end();
+}
+
+/// Pairing a server again keeps what is written for it, once; removing it takes its drafts along.
+#[test]
+fn drafts_stay_through_a_new_pairing_and_go_with_their_server() {
+    let mut day = Day::start(Home::new(), &THREADS[..1]);
+    day.pair();
+    day.open("First thread");
+    day.press("textbox", "Message");
+    day.type_in("about the lamp");
+    day.paste(|| png("lamp.png"));
+    day.runtime.update(|app, _| app.add_machine());
+    day.runtime.frame(FRAME);
+    let server = day.server.as_ref().expect("a server");
+    let link = day.tokio.block_on(server.new_pairing_url(&day.session));
+    day.press("textbox", "Pairing link");
+    day.type_in(&link);
+    day.press("button", "Connect");
+    day.until("the thread list", |day| day.shows("navigation", "Threads"));
+    day.open("First thread");
+    assert_eq!(day.written(), "about the lamp");
+    assert_eq!(day.attached(), ["lamp.png"]);
+    day.until("the draft on disk", |day| day.saved().contains("lamp.png"));
+
+    let id = day.session.environment_id.clone();
+    day.runtime.update(|app, tx| app.remove_machine(&id, tx));
+    day.runtime.frame(FRAME);
+    assert_eq!(day.saved(), "");
+    assert!(!day.disk().join("servers").join(&id).join("drafts").exists());
     day.end();
 }
 

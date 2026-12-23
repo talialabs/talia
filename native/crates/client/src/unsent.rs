@@ -34,8 +34,8 @@ pub struct Unsent {
     pub access: Option<String>,
     /// The thread is a new one, which the server may not have.
     pub new: Option<New>,
-    /// The new thread was asked for and the server has not answered: its request, with its ids.
-    pub asked: Option<Asked>,
+    /// The new thread was asked for with this and the server has not answered.
+    pub asked: Option<Message>,
     /// Messages on their way, which the server has not taken yet.
     pub sending: Vec<Message>,
 }
@@ -55,13 +55,6 @@ pub struct New {
     pub base: Option<String>,
     /// The model of the thread that was open when it was begun.
     pub carried: Option<Value>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Asked {
-    pub message: Message,
-    /// Null while the server still takes the pictures: nothing was asked for yet.
-    pub payload: Value,
 }
 
 impl Message {
@@ -88,9 +81,8 @@ impl Unsent {
     }
 
     fn messages(&self) -> impl Iterator<Item = &Message> {
-        let asked = self.asked.iter().map(|asked| &asked.message);
         std::iter::once(&self.written)
-            .chain(asked)
+            .chain(&self.asked)
             .chain(&self.sending)
     }
 }
@@ -318,9 +310,8 @@ impl Shelf {
             value.insert("new".into(), new);
         }
         if let Some(asked) = &draft.asked {
-            let mut message = self.message(&asked.message, referred, taken)?;
-            message.insert("payload".into(), asked.payload.clone());
-            value.insert("asked".into(), message.into());
+            let asked = self.message(asked, referred, taken)?;
+            value.insert("asked".into(), asked.into());
         }
         if !draft.sending.is_empty() {
             let mut sending = Vec::new();
@@ -382,10 +373,7 @@ impl Shelf {
                 carried: some(&new["carried"]),
             })
         });
-        let asked = value.get("asked").map(|asked| Asked {
-            message: self.read_message(asked),
-            payload: asked["payload"].clone(),
-        });
+        let asked = value.get("asked").map(|asked| self.read_message(asked));
         let sending = value["sending"].as_array().into_iter().flatten();
         Some(Unsent {
             thread: text_of(&value["thread"])?,
@@ -539,10 +527,7 @@ mod tests {
                 base: Some("main".into()),
                 carried: None,
             }),
-            asked: Some(Asked {
-                message: one.written.clone(),
-                payload: json!({"commandId": "command-1", "threadId": "two"}),
-            }),
+            asked: Some(one.written.clone()),
             sending: vec![draft("", "on its way", Vec::new()).written],
             ..Unsent::default()
         };

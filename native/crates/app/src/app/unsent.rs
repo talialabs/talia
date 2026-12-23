@@ -26,8 +26,8 @@ const QUIT: Duration = Duration::from_secs(3);
 pub struct State {
     /// None in scenes, and in tests that script the server.
     keeper: Option<Keeper>,
-    /// What was last given to the keeper.
-    kept: Vec<Unsent>,
+    /// What was last given to the keeper; none before the first time.
+    kept: Option<Vec<Unsent>>,
     /// Messages the server has not taken yet, by thread.
     sending: Vec<(String, Outgoing)>,
     /// New threads read from disk, whose project the list does not show yet.
@@ -35,6 +35,18 @@ pub struct State {
     /// Files read from disk that the server does not have yet: thread and tag.
     uploads: Vec<(String, u64)>,
     warned: bool,
+}
+
+/// Why a message that was pressed, and that the server did not answer for, is in its field again.
+pub(super) const CLOSED: &str = "talia was closed before the server answered.";
+
+impl State {
+    /// What was on its way, or waited, on a screen this one takes the place of.
+    pub(super) fn take_over(&mut self, old: Self) {
+        self.sending = old.sending;
+        self.waiting = old.waiting;
+        self.uploads = old.uploads;
+    }
 }
 
 enum Order {
@@ -138,11 +150,10 @@ fn of<'a>(all: &'a mut BTreeMap<String, Unsent>, thread: &str) -> &'a mut Unsent
 }
 
 /// What of the drafts is not words: which threads have one, and what is on its way.
-fn marks(all: &[Unsent]) -> Vec<(&str, usize, Option<bool>)> {
-    let marked = all.iter().map(|one| {
-        let asked = one.asked.as_ref().map(|asked| asked.payload.is_null());
-        (one.thread.as_str(), one.sending.len(), asked)
-    });
+fn marks(all: &[Unsent]) -> Vec<(&str, usize, bool)> {
+    let marked = all
+        .iter()
+        .map(|one| (one.thread.as_str(), one.sending.len(), one.asked.is_some()));
     marked.collect()
 }
 
@@ -155,10 +166,11 @@ fn message(outgoing: &Outgoing) -> Message {
 }
 
 impl Main {
-    /// Brings back what was written for this server, and keeps it from now on.
-    pub(crate) fn keep_unsent_of(&mut self, store: &Store, server: &str) {
+    /// Keeps what is written for this server from now on, and first brings back what was, unless
+    /// the screen this one takes the place of hands it over.
+    pub(crate) fn keep_unsent_of(&mut self, store: &Store, server: &str, restore: bool) {
         let (shelf, found) = Shelf::open(store, server);
-        for one in found {
+        for one in found.into_iter().filter(|_| restore) {
             if one.new.is_some() {
                 self.unsent.waiting.push(one);
             } else {
@@ -214,6 +226,9 @@ impl Main {
     /// Puts into the window what was read for a thread.
     fn bring_back(&mut self, one: Unsent) {
         let thread = one.thread;
+        if !one.sending.is_empty() {
+            self.notice = Some(format!("Not sent. {CLOSED}"));
+        }
         // What was on its way when the app ended is taken as not arrived: it goes back into the
         // field, before what was written since.
         let mut texts = Vec::new();
@@ -251,16 +266,15 @@ impl Main {
         self.unsent.waiting = waiting;
         for mut one in ready {
             let Some(new) = one.new.take() else { continue };
-            let mut asked = one.asked.take();
-            // Nothing was asked of the server yet: the message is the field's again.
-            if asked.as_ref().is_some_and(|asked| asked.payload.is_null())
-                && let Some(asked) = asked.take()
-            {
-                one.sending.push(asked.message);
-            }
+            // A thread the list has was started: what was asked for is done with. Else it is the
+            // field's again, and only a person sends it.
+            let started = self.view.shell.thread(&one.thread).is_some();
+            let asked = one.asked.take();
             let thread = one.thread.clone();
             self.bring_back(one);
-            self.restore_new_thread(&thread, &new, asked);
+            if !started {
+                self.restore_new_thread(&thread, &new, asked);
+            }
         }
         if matches!(self.view.connection, Connection::Connected { .. }) {
             for (thread, tag) in std::mem::take(&mut self.unsent.uploads) {
@@ -295,6 +309,12 @@ impl Main {
         self.unsent.sending.retain(|(one, _)| one != thread);
     }
 
+    /// Writes what there is and keeps no longer: another screen takes this one's place.
+    pub(crate) fn stop_keeping(&mut self) {
+        self.flush_unsent();
+        self.unsent.keeper = None;
+    }
+
     /// Gives the writer what changed. True when there is something new to say.
     pub(crate) fn keep_unsent(&mut self) -> bool {
         let Some(failure) = self.unsent.keeper.as_ref().map(Keeper::failure) else {
@@ -306,7 +326,7 @@ impl Main {
             said = true;
         }
         let now = self.unsent_now();
-        if now != self.unsent.kept {
+        if self.unsent.kept.as_ref() != Some(&now) {
             let too_much = over_limit(&now);
             if too_much && !self.unsent.warned {
                 self.notice = Some(
@@ -319,13 +339,14 @@ impl Main {
             self.unsent.warned = too_much;
             if let Some(keeper) = &self.unsent.keeper {
                 // A message that goes or is taken must not be a pause behind on the disk.
-                let at_once = marks(&now) != marks(&self.unsent.kept);
+                let before = self.unsent.kept.as_deref().map(marks);
+                let at_once = before != Some(marks(&now));
                 keeper.send(Order::Keep {
                     all: now.clone(),
                     at_once,
                 });
             }
-            self.unsent.kept = now;
+            self.unsent.kept = Some(now);
         }
         said
     }

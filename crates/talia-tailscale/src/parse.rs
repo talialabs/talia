@@ -217,6 +217,29 @@ fn serve_status(text: &str) -> Option<ServeStatus> {
     })
 }
 
+/// Whether Funnel lets the public reach `host_port` (`<name>:<port>`): the
+/// `AllowFunnel` of Tailscale's `ipn.ServeConfig`, the node's own or one of a
+/// foreground `funnel`. None when the status cannot be read. talia's own;
+/// upstream does not look.
+#[must_use]
+pub fn funnel_on(text: &str, host_port: &str) -> Option<bool> {
+    let parsed = talia_json::parse(text).ok()?;
+    // A node without any Serve configuration prints `null`.
+    if parsed.is_null() {
+        return Some(false);
+    }
+    let allows = |config: &Value| {
+        let allowed = config.get("AllowFunnel").and_then(Value::as_object);
+        allowed
+            .into_iter()
+            .flatten()
+            .any(|(name, on)| name.eq_ignore_ascii_case(host_port) && on.as_bool() == Some(true))
+    };
+    let foreground = parsed.as_object()?.get("Foreground");
+    let mut sessions = foreground.and_then(Value::as_object).into_iter().flatten();
+    Some(allows(&parsed) || sessions.any(|(_, config)| allows(config)))
+}
+
 /// `Number(text)` where it is a whole number.
 fn whole_number(text: &str) -> Option<i64> {
     let text = talia_prims::js::trim(text);
