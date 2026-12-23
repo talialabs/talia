@@ -26,6 +26,8 @@ session (interrupt, steer, respond, detach) and `PolicyResolver` are in `talia-s
   already loaded with the same settings, counts running turns, and limits a Stop to 15 s. Every other
   method of `SessionRuntime` is passed on (a test reads the trait's list): one left out answers with
   the trait's default, as `is_usage_login_current` did.
+- `pump.rs` also says when everything an agent has reported so far is stored (`Live::caught_up`). To load a
+  thread waits for that: what the agent found running there is stored before the run that starts next.
 - `pump.rs`: reads the adapter's events. Events of a turn go to every `turn_events` stream; the run picks
   its own. Events that belong to the session and to no turn go to `SessionEventStore` (`talia-run`).
   Without one, such an event ends the session with an error, as a failed write does upstream.

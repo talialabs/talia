@@ -57,6 +57,14 @@ impl Main {
     ) {
         let number = self.waiting.next();
         let asker = self.asker();
+        // Whoever asked for a move, the thread it lands as is taken over (`relay_adoptions`).
+        let moves = call.method == "threadHandoff.start";
+        let then = move |main: &mut Self, answer: Result<Value, Refusal>| {
+            if moves {
+                main.note_arrival(&answer);
+            }
+            then(main, answer);
+        };
         self.waiting.calls.insert(number, (asker, Box::new(then)));
         self.act(Action::Call { number, call });
     }

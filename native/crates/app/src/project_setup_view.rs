@@ -179,6 +179,7 @@ fn detail(
         below.extend(part("project-repositories", folders));
         below.extend(part("project-worktree", places::worktree(look, main)));
     }
+    below.extend(part("project-machines", places::elsewhere(look, project)));
     below.extend(part("project-danger", places::danger(look, main, project)));
     col()
         .key(format!("project-{id}"))
