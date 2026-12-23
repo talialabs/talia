@@ -7,12 +7,14 @@ mod app;
 mod batch;
 mod credentials;
 mod errors;
+mod events;
 mod limits;
 mod pulls;
 pub(crate) mod rows;
 mod summary;
 mod transport;
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
@@ -301,6 +303,9 @@ struct Inner {
     socket: OnceCell<Option<PathBuf>>,
     /// The last `etag` and answer of each polled REST read.
     validators: Mutex<IndexMap<String, Validator>>,
+    /// Until when a change stream is not asked for again: an account's on a
+    /// host, or one pull request's.
+    paused_feeds: Mutex<HashMap<String, i64>>,
     app: OnceLock<app::App>,
     batches: batch::Batches,
 }
@@ -423,6 +428,7 @@ impl GitHub {
             http: transport::Transport::default(),
             socket: OnceCell::new(),
             validators: Mutex::default(),
+            paused_feeds: Mutex::default(),
             app: OnceLock::new(),
             batches: batch::Batches::default(),
         }))

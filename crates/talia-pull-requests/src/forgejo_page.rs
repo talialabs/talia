@@ -249,6 +249,26 @@ fn labels_of(pull: &Value) -> Vec<Value> {
         .collect()
 }
 
+/// A pull request's commit statuses, those its base branch requires marked.
+async fn checks_of(forge: &Forge<'_>, pull: &Value) -> Result<Vec<Value>, ForgejoError> {
+    let head = pull["head"]["sha"].as_str().ok_or_else(invalid)?;
+    let base = pull["base"]["ref"].as_str().ok_or_else(invalid)?;
+    let base = base.split('/').map(encoded).collect::<Vec<_>>().join("/");
+    let statuses = format!(
+        "{}/statuses/{}?sort=recentupdate",
+        forge.repo(),
+        encoded(head)
+    );
+    let branch = format!("{}/branches/{base}", forge.repo());
+    let (statuses, branch) = join(forge.all(&statuses, LIMIT), forge.get(&branch)).await;
+    let branch = match branch {
+        Err(ForgejoError::Forbidden(_) | ForgejoError::NotFound) => Value::Null,
+        other => other?,
+    };
+    let url = pull["html_url"].as_str().unwrap_or_default();
+    Ok(mark_required(checks(&statuses?.0, url), &branch))
+}
+
 /// A pull request's fields as the list and the page say them
 /// (`forgejoChangeRequest`); `None` for one without what they need.
 fn fields(pull: &Value) -> Option<Map<String, Value>> {
@@ -700,6 +720,23 @@ impl Listing {
         listed
     }
 
+    /// The `state` and `checks` of a Forgejo pull request, read alone.
+    pub(crate) async fn forgejo_checks(
+        &self,
+        gt: &ForgejoCli,
+        repository: &Repository,
+        number: u64,
+    ) -> Result<Value, Value> {
+        let read = async {
+            let forge = Forge::new(gt, repository).await?;
+            let pull = forge.get(&forge.pull(number)).await?;
+            let state = fields(&pull).ok_or_else(invalid)?.remove("state");
+            let checks = checks_of(&forge, &pull).await?;
+            Ok::<_, ForgejoError>(json!({ "state": state, "checks": checks }))
+        };
+        read.await.map_err(|error| unavailable(&error, "checks"))
+    }
+
     /// `pullRequests.detail` of a Forgejo pull request.
     pub(crate) async fn forgejo_detail(
         &self,
@@ -768,21 +805,7 @@ impl Listing {
         let mut fields = fields(&pull).ok_or_else(invalid)?;
         let open = fields["state"] == "open";
         let head = pull["head"]["sha"].as_str().ok_or_else(invalid)?;
-        let base = pull["base"]["ref"].as_str().ok_or_else(invalid)?;
-        let base = base.split('/').map(encoded).collect::<Vec<_>>().join("/");
-        let statuses = format!(
-            "{}/statuses/{}?sort=recentupdate",
-            forge.repo(),
-            encoded(head)
-        );
-        let branch = format!("{}/branches/{base}", forge.repo());
-        let (statuses, branch) = join(forge.all(&statuses, LIMIT), forge.get(&branch)).await;
-        let branch = match branch {
-            Err(ForgejoError::Forbidden(_) | ForgejoError::NotFound) => Value::Null,
-            other => other?,
-        };
-        let checks = checks(&statuses?.0, pull["html_url"].as_str().unwrap_or_default());
-        let checks = mark_required(checks, &branch);
+        let checks = checks_of(&forge, &pull).await?;
         // The reply never says whether a merge is scheduled; the timeline does.
         let auto_merge = match open {
             false => None,
