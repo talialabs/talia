@@ -161,6 +161,12 @@ as sent. Unlike the web app: a list whose numbers do not go up by one shows as
 typed lines (Rune cannot set an item's number); spaces before a line inside a
 list or a quote are dropped; the chip of a pasted key takes no press.
 
+A file link named by its file, and `$name` of a skill the thread's provider has,
+are chips (`client/src/sent/mentions.rs`); the words stay as typed otherwise. A
+file chip wears the file's sign and opens it; a skill chip shows what the skill is
+for. A message with a `$` asks for the folder's skills. Unlike the web app, two
+files of one name are not told apart by their folders.
+
 ## The terminal
 
 A tab below its thread: Ctrl/⌘ J, or a new tab → Terminal. `alacritty_terminal`
@@ -1800,6 +1806,12 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `changes`, `termina
   with `.focus_return(pane_view::way_back(main, key))`, the key of a box round the field or the
   grid with the pane in it. `tests/it/focus.rs` refuses the forms without a pane; layers and
   pages of the window are in its list, each with the reason.
+- The keys of the window (send, stash, close, the digits of a question) are for the front pane,
+  the letters for whatever has the caret, and the two go together: a press in a pane takes the
+  caret out of another (`pane_view::settle_caret`; Rune leaves it there when a link is pressed or
+  the right button), and before a key the pane with the caret becomes the front one
+  (`follow_caret`). `tx.blur()` in `on_any_press` is wrong: it is done after the press has given
+  a field the focus. A test of a right click moves the pointer there first.
 - A list hangs on the first of its key too: `.anchored("issue-actions", …)` in the right pane
   opened over the left one, or was cut away. Wrap the button in `pane_view::opens(main, key,
   button)` and hang the list on `pane_view::way_back(main, key)`; a `Menu` gets its name the
@@ -3317,12 +3329,50 @@ on another system there is no row. The server drops `source` when it saves the f
 - One capture at a time. A picture file that a run left by ending mid-capture is swept at the
   next start.
 - A Mac without Screen Recording is asked for it and its settings are opened.
+- Settings has a SnapShots page (`snapshot_settings_view.rs`): the switch and its set-up, the global
+  shortcut with its recorder, the capture's sound and the flash over the window. Where there is no
+  way of taking a picture (anywhere but a Mac) the list of pages has no row for it.
+- Upstream's default shortcut is both Shift keys, which this app's host cannot hear: ours is
+  Control+Shift+2.
 
 Missing: app text and the app's icon, "Copy snapshot", Linux, bringing a picture back with its
 `source` when a sent message is rewound.
 
 Not verified: nothing here has taken a picture of a real screen, and the lookup script has not run
-against a real window list. A person has to try both, and the permission, on a Mac.
+against a real window list. No real global shortcut was registered, no sound heard and no flash
+seen. A person has to try all of it on a Mac.
+
+The global shortcut: a recorded chord is kept once the system has given it, and a refused one
+leaves the one before; it is not taken without Screen Recording; a chord most apps, the terminal
+or talia itself use is refused in the recorder; a press into the open recorder does nothing.
+
+What a person must try on a real Mac, in this order:
+
+1. Settings, SnapShots, switch on: "Allow" asks for Screen Recording; after a restart the set-up goes on.
+2. The default Control+Shift+2 is taken ("Shortcut saved"), also with talia closed to the menu bar.
+3. Press it over another app's window: that window, not talia's, is attached to the open draft.
+4. Sound: Whoosh and Click are heard, None is silent.
+5. Flash: whether it shows at all (`NSScreenSaverWindowLevel` in JXA), over the right window.
+6. Record a chord another app holds: the page says so and the old one still works, also after a restart.
+7. With the recorder open, press the current chord: no picture. Esc, then press it: a picture.
+8. ⌘C, F5 and ⌘K are refused in the recorder.
+9. Switch off, or quit talia: the chord reaches other apps again.
+10. On the pairing screen, and with Settings open, the press says where it went or why not.
+
+## Picking an element on a page
+
+A button in the page's bar starts picking. The server runs talia's own script
+(`talia-preview/data/pick_element.js`) in an isolated world of the page: it
+outlines the element under the pointer and takes the press. The record comes
+back over the viewer's socket and goes into the message as a chip with a
+picture (`client/src/browser_draw/picked.rs`). Escape ends picking. The record
+is text of an untrusted page: it is cut to upstream's limits, file-opening
+tokens are cut out of its addresses, and the app only quotes it.
+
+Missing: component names and source lines (upstream's react-grab), styles,
+marks, several elements, keys. Selector and styles are computed more simply
+than upstream's, and the record was not compared with upstream's code under
+Node.
 
 ## The review guide of a pull request
 
