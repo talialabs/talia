@@ -491,12 +491,22 @@ async fn add_worktree(
         const SITS: &str = "A checkout already sits where this one would go.";
         // Arrivals that a kill cut off can have left one that git did not
         // finish. Upstream's sentence does not say which folder it means.
-        return Err(
-            match talia_vcs::unfinished_worktree(Path::new(folder)).await {
-                Some(why) => Refusal::refused(format!("{SITS} {why} Then hand off again.")),
-                None => refused(SITS),
-            },
-        );
+        let at = Path::new(folder);
+        if let Some(why) = talia_vcs::unfinished_worktree(at).await {
+            return Err(Refusal::refused(format!(
+                "{SITS} {why} Then hand off again."
+            )));
+        }
+        // Cut off after git had written the index: our lock is still on it,
+        // and no plain removal takes it.
+        return Err(match talia_vcs::locked_worktree(at, FILLING).await {
+            Some(command) => Refusal::refused(format!(
+                "{SITS} An earlier arrival was cut off while it filled that one. Move what \
+                 is yours out of it, then {command} removes it. If git is still at work there, \
+                 wait for it. Then hand off again."
+            )),
+            None => refused(SITS),
+        });
     }
     // First: a failing checkout leaves the worktree behind.
     undo.steps.push(Step::Worktree(folder.to_owned()));

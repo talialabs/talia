@@ -596,6 +596,15 @@ async fn what_a_killed_arrival_leaves_is_named_with_the_way_out() {
     assert_eq!(applied.branch.as_deref(), Some("feature/move"));
     let listed = world.git(&world.there, &["worktree", "list", "--porcelain"]);
     assert!(!listed.contains("locked"), "{listed}");
+
+    // Cut off later, when git had written the index: the lock is still there.
+    let lock = ["worktree", "lock", "--reason", "t3-create-handoff", folder];
+    world.git(Path::new(repository), &lock);
+    let why = world.apply(&package).await.err().unwrap().message;
+    let later = "A checkout already sits where this one would go. An earlier arrival was cut off";
+    assert!(why.starts_with(later), "{why}");
+    let command = format!("`git -C '{repository}' worktree remove -f -f '{folder}'`");
+    assert!(why.contains(&command), "{why}");
 }
 
 /// An arrival that fails takes off its own lock only: a worktree that somebody

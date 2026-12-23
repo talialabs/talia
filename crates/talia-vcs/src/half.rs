@@ -84,17 +84,32 @@ fn is_half(record: &Path) -> bool {
             || fs::read_to_string(&locked).is_ok_and(making))
 }
 
+/// The command that removes the worktree whose top folder is `folder`, if its
+/// lock says `reason`: for one of this server's that has an index, which
+/// [`is_half`] leaves alone.
+pub async fn locked_worktree(folder: &Path, reason: &str) -> Option<String> {
+    let (folder, reason) = (folder.to_owned(), reason.to_owned());
+    looked(move || {
+        let found = worktree_around(&folder).filter(|it| it.at == folder)?;
+        let lock = fs::read_to_string(found.record.join("locked")).ok()?;
+        (lock.trim_end() == reason).then(|| found.command())
+    })
+    .await
+}
+
 /// The unfinished worktree that `folder` is in.
 fn half_around(folder: &Path) -> Option<Half> {
+    worktree_around(folder).filter(|it| is_half(&it.record))
+}
+
+/// The linked worktree that `folder` is in, in any state.
+fn worktree_around(folder: &Path) -> Option<Half> {
     let at = folder
         .ancestors()
         .find(|it| fs::symlink_metadata(it.join(".git")).is_ok())?;
     let file = fs::read_to_string(at.join(".git")).ok()?;
     let target = file.strip_prefix("gitdir: ")?;
     let record = resolve_path(at, target.trim_end_matches(['\r', '\n']));
-    if !is_half(&record) {
-        return None;
-    }
     let common = fs::read_to_string(record.join("commondir")).ok()?;
     let common = resolve_path(&record, common.trim_end());
     let repository = match common.parent() {
