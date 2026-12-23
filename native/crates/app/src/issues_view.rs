@@ -18,6 +18,7 @@ use crate::icons;
 use crate::issue_links_view;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::saved_views_view;
+use crate::sidebar;
 
 /// The key of the search field.
 pub const SEARCH: &str = "issue-search";
@@ -27,6 +28,8 @@ pub const COMMENT: &str = "issue-comment-field";
 const TYPING: rune::WakeKey = rune::WakeKey::new(60);
 /// Wakes it when trackers are to be asked for people.
 const PICKING: rune::WakeKey = rune::WakeKey::new(61);
+/// The narrowest room that holds the list and an issue beside it.
+const SPLIT: f32 = 720.0;
 /// The widest the list is.
 const LIST: f32 = 1000.0;
 /// The key of the line with an issue's labels and assignees.
@@ -268,7 +271,7 @@ fn tab(look: &Look, words: String, sign: &'static Icon) -> El {
 }
 
 /// The page, in the thread's place.
-pub fn view(app: &App, main: &Main, dark: bool) -> El {
+pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
     let look = app.look(dark);
     let list = col()
         .key("issues-column")
@@ -317,6 +320,12 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
         .issues
         .selected()
         .filter(|id| main.issues.opened(id).is_some());
+    let side = if main.sidebar_hidden {
+        sidebar::RAIL
+    } else {
+        sidebar::WIDTH
+    };
+    let narrow = window - side < SPLIT;
     let beside = selected.map(|id| {
         let key = main
             .issues
@@ -326,23 +335,35 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
                 detail.or(opened.seed.as_ref())
             })
             .map_or_else(String::new, |entry| entry.display_key.clone());
-        let close = tool(look, "issue-close", &icons::CLOSE, "Close issue")
+        let close = if narrow {
+            tool(look, "issue-close", &icons::CHEVRON_LEFT, "Back to issues").mr(6.0)
+        } else {
+            tool(look, "issue-close", &icons::CLOSE, "Close issue").ml(6.0)
+        };
+        let close = close
             .mb(4.0)
-            .ml(6.0)
             .on_press(|app: &mut App| act(app, Main::close_issue));
-        col()
+        let (before, after) = if narrow {
+            (Some(close), None)
+        } else {
+            (None, Some(close))
+        };
+        let column = if narrow {
+            col().grow(1.0).min_w(0.0)
+        } else {
+            col().w_frac(0.45).min_w(360.0).pl(8.0)
+        };
+        column
             .key("issues-beside")
-            .w_frac(0.45)
-            .min_w(360.0)
             .h_full()
-            .pl(8.0)
             .child(
                 row()
                     .h(44.0)
                     .items_end()
                     .window_drag()
+                    .children(before)
                     .child(tab(look, key, &icons::CIRCLE_DOT))
-                    .child(close),
+                    .children(after),
             )
             .child(
                 col()
@@ -361,7 +382,8 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
         .h_full()
         .pr(8.0)
         .pb(8.0)
-        .child(list)
+        // In a narrow window the issue stands alone.
+        .children((!narrow || beside.is_none()).then_some(list))
         .children(beside);
     match main.issues.menu() {
         Some(Dropdown::Sort) => page = page.children(sorts(look, main)),
@@ -451,7 +473,9 @@ fn controls(look: &Look, main: &Main) -> El {
         .pb(12.0)
         .gap(8.0)
         .items_center()
-        .child(col().grow(1.0).min_w(0.0).child(search))
+        // In a narrow window the buttons go under the search.
+        .flex_wrap()
+        .child(col().grow(1.0).min_w(150.0).child(search))
         .child(dropper(
             button(look, "issue-sort", &icons::SORT, "Sort").child(chevron(look)),
             Dropdown::Sort,

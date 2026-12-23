@@ -214,7 +214,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     };
     let width = cx.window_size().0;
     let new = main.new_draft();
-    let page = pages_view::view(app, main, dark);
+    let page = pages_view::view(app, main, dark, width);
     let listed = page.is_none() && new.is_none() && main.thread_row().is_some();
     let open = listed && main.panel_tabs().is_some();
     // The panel takes the details card's place.

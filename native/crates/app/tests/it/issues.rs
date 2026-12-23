@@ -10,7 +10,7 @@ use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::pages::Page;
 use talia_native::app::{App, Screen};
-use talia_native::{SIZE, host_with, issues_scenes};
+use talia_native::{SIZE, host_with, issues_scenes, scenes};
 use talia_native_client::{Action, Refusal, Store};
 use talia_native_testing::{Home, Server};
 
@@ -409,6 +409,24 @@ fn a_title_and_a_text_are_rewritten_and_stay_when_refused() {
     assert!(sent.get("title").is_none());
     let body = sent["body"].as_str().unwrap_or_default();
     assert!(body.ends_with('\n'), "{body:?}");
+}
+
+#[test]
+fn a_narrow_window_shows_the_issue_alone_with_a_way_back() {
+    let folder = std::env::temp_dir().join("talia-native-no-session-here");
+    let host = host_with(Store::new(folder), || scenes::NOW);
+    let mut runtime = host.headless_runtime((900.0, 800.0), Env::new(false, 1.0));
+    let (_, fill) = { scenes::ALL.iter() }
+        .find(|(scene, _)| *scene == "issue")
+        .expect("a scene");
+    fill(&mut runtime.state);
+    settle(&mut runtime);
+    assert!(runtime.find("issues-beside").is_some());
+    assert!(runtime.find("issues-column").is_none());
+    assert!(says(&runtime, "Back to issues"));
+    press(&mut runtime, "issue-close");
+    assert!(runtime.find("issues-column").is_some());
+    assert!(runtime.find("issues-beside").is_none());
 }
 
 /// The invented GitHub on a socket: the answers of the server's issue tests, and what was asked.
