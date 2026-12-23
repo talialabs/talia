@@ -38,13 +38,29 @@ pub(crate) struct Cascade<'a> {
     pub merged_head: Option<&'a str>,
 }
 
-/// Where a cascade stopped. The layers in `done` are on GitHub as rebased, the
-/// one named and those above it are as they were.
+/// The layers below the one a cascade is at.
+#[derive(Clone, Default)]
+struct Below {
+    /// How many there are, which is upstream's count of the rebased ones.
+    count: usize,
+    /// Those of them whose branch this cascade moved. One that already sat on
+    /// the layer below it was not pushed.
+    moved: Vec<u64>,
+}
+
+/// Where a cascade stopped. The layers below are on GitHub as rebased, the one
+/// named and those above it are as they were, unless `note` says otherwise.
 pub(crate) struct Stopped {
     number: u64,
-    done: Vec<u64>,
+    below: Below,
     why: Why,
+    /// What is known of the branch whose push failed.
+    note: Option<&'static str>,
 }
+
+const CHANGED_MEANWHILE: &str =
+    "Its branch was changed by someone else meanwhile and was not overwritten.";
+const MAYBE_MOVED: &str = "Whether that push arrived is not known; look at its branch on GitHub.";
 
 enum Why {
     Conflict,
@@ -60,10 +76,11 @@ impl Stopped {
         }
     }
 
-    /// Upstream's words, and which layers were done, which it only counts.
+    /// Upstream's words, and after them which branches moved: upstream only
+    /// counts the layers.
     pub fn detail(&self) -> String {
         let number = self.number;
-        let count = self.done.len();
+        let count = self.below.count;
         let mut detail = match self.why {
             Why::Conflict => format!(
                 "PR #{number} conflicts with the layer below it. {count} layers were rebased; resolve #{number} with `gh stack rebase` and push."
@@ -72,9 +89,15 @@ impl Stopped {
                 "Stack rebase stopped at PR #{number} while {step}. {count} layers were rebased."
             ),
         };
-        if !self.done.is_empty() {
-            let done: Vec<String> = self.done.iter().map(|done| format!("#{done}")).collect();
-            detail = format!("{detail} Rebased: {}.", done.join(", "));
+        if let Some(note) = self.note {
+            detail = format!("{detail} {note}");
+        }
+        if count > 0 {
+            let moved: Vec<String> = self.below.moved.iter().map(|at| format!("#{at}")).collect();
+            detail = match moved.is_empty() {
+                true => format!("{detail} No branch was moved."),
+                false => format!("{detail} Pushed: {}.", moved.join(", ")),
+            };
         }
         detail
     }
@@ -106,6 +129,16 @@ impl Scratch<'_> {
         let done = self.git.run(self.invoke(args).allow_failure()).await;
         done.map_err(|error| error.to_string())
     }
+
+    /// The commit a branch is at on the remote now, `None` when it is gone.
+    async fn branch_at(&self, branch: &str) -> Result<Option<String>, String> {
+        let name = format!("refs/heads/{branch}");
+        let listed = self.run(&["ls-remote", "origin", &name]).await?;
+        Ok(listed.stdout.lines().find_map(|line| {
+            let (commit, found) = line.split_once('\t')?;
+            (found == name).then(|| commit.to_owned())
+        }))
+    }
 }
 
 /// What every command of a cascade is given, `config` as entries Git reads
@@ -131,8 +164,9 @@ impl Cascade<'_> {
         };
         let preparing = |number, step, cause| Stopped {
             number,
-            done: Vec::new(),
+            below: Below::default(),
             why: Why::Git(step, cause),
+            note: None,
         };
         let held = tempfile::Builder::new()
             .prefix("talia-stack-rebase-")
@@ -171,8 +205,9 @@ impl Cascade<'_> {
         let before = |step| {
             move |cause| Stopped {
                 number: first.number,
-                done: Vec::new(),
+                below: Below::default(),
                 why: Why::Git(step, cause),
+                note: None,
             }
         };
 
@@ -215,14 +250,15 @@ impl Cascade<'_> {
         }
         let mut parent_old = base.clone();
         let mut parent_new = base;
-        let mut done = Vec::new();
+        let mut below = Below::default();
         for (index, layer) in self.layers.iter().enumerate() {
             let at = |step| {
-                let done = done.clone();
+                let below = below.clone();
                 move |cause| Stopped {
                     number: layer.number,
-                    done,
+                    below,
                     why: Why::Git(step, cause),
+                    note: None,
                 }
             };
             // What is not the layer's own: below the lowest the merged layer
@@ -252,8 +288,9 @@ impl Cascade<'_> {
                 return Err(match unmerged {
                     true => Stopped {
                         number: layer.number,
-                        done,
+                        below,
                         why: Why::Conflict,
+                        note: None,
                     },
                     false => at("rebasing")(rebase.stderr),
                 });
@@ -266,12 +303,26 @@ impl Cascade<'_> {
                     layer.branch, layer.head
                 );
                 let update = format!("{rebased}:refs/heads/{}", layer.branch);
-                scratch
-                    .run(&["push", "--quiet", &lease, "origin", &update])
-                    .await
-                    .map_err(at("pushing"))?;
+                let push = ["push", "--quiet", &lease, "origin", &update];
+                if let Err(cause) = scratch.run(&push).await {
+                    // A push whose answer was lost, or that ran out of time,
+                    // may have arrived.
+                    let note = match scratch.branch_at(&layer.branch).await {
+                        Ok(Some(now)) if now == rebased => None,
+                        Ok(Some(now)) if now == layer.head => Some(None),
+                        Ok(_) => Some(Some(CHANGED_MEANWHILE)),
+                        Err(_) => Some(Some(MAYBE_MOVED)),
+                    };
+                    if let Some(note) = note {
+                        return Err(Stopped {
+                            note,
+                            ..at("pushing")(cause)
+                        });
+                    }
+                }
+                below.moved.push(layer.number);
             }
-            done.push(layer.number);
+            below.count += 1;
             parent_old.clone_from(&layer.head);
             parent_new = rebased;
         }

@@ -46,15 +46,24 @@ const apply = (work, step) => {
     git(work, "commit", "--quiet", "-m", step.message);
     return;
   }
+  if (step.delete !== undefined) {
+    git(work, "push", "--quiet", "origin", `:refs/heads/${step.delete}`);
+    git(work, "branch", "--quiet", "-D", step.delete);
+    return;
+  }
   if (step.from !== undefined) git(work, "switch", "--quiet", "-c", step.branch, step.from);
   // The first commit is made on a branch that does not exist yet.
   else if (git(work, "symbolic-ref", "--short", "HEAD") !== step.branch)
     git(work, "switch", "--quiet", step.branch);
+  if (step.merge !== undefined) {
+    git(work, "merge", "--quiet", "--no-ff", "-m", step.message, step.merge);
+    return;
+  }
   NodeFS.writeFileSync(NodePath.join(work, step.file), step.text);
   git(work, "add", "-A");
-  git(work, "commit", "--quiet", "-m", step.message);
+  git(work, "commit", "--quiet", ...(step.amend ? ["--amend"] : []), "-m", step.message);
 };
-const push = (work) => git(work, "push", "--quiet", "origin", "refs/heads/*:refs/heads/*");
+const push = (work) => git(work, "push", "--quiet", "origin", "+refs/heads/*:refs/heads/*");
 
 const access = Layer.mock(AppAccess.GitHubAppAccess)({
   credentialFor: () => Effect.succeed({ token: Redacted.make("token"), fingerprint: "fp" }),
@@ -83,6 +92,11 @@ for (const [index, wanted] of spec.cases.entries()) {
   for (const step of wanted.after ?? []) apply(work, step);
   if (wanted.after !== undefined) push(work);
 
+  if (wanted.refuses !== undefined) {
+    const hook = `#!/bin/sh\n[ "$1" != refs/heads/${wanted.refuses} ]\n`;
+    NodeFS.writeFileSync(NodePath.join(remote, "hooks/update"), hook, { mode: 0o755 });
+  }
+
   const result = await Effect.runPromise(
     cascadeRebaseStack({
       host: "github.com",
@@ -104,7 +118,8 @@ for (const [index, wanted] of spec.cases.entries()) {
       Effect.provide(layer),
     ),
   );
-  const heads = Object.fromEntries(["main", ...wanted.layers].map((branch) => [branch, head(branch)]));
+  const now = (branch) => git(remote, "for-each-ref", "--format=%(objectname)", `refs/heads/${branch}`);
+  const heads = Object.fromEntries(["main", ...wanted.layers].map((branch) => [branch, now(branch)]));
   recorded.push({ name: wanted.name, result, heads });
 }
 NodeFS.rmSync(root, { recursive: true, force: true });

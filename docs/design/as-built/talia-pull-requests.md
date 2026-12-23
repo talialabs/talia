@@ -66,7 +66,8 @@ checkout's pull requests and pages that read and change labels.
 
 Proof: `tests/upstream/record.sh` runs upstream's service on invented replies and records what
 it asked GitHub and answered; `cargo test` replays that against a fake GitHub. The walk has
-`the pull requests page` and `the parts of a pull request page`, in both looks.
+`the pull requests page`, `the parts of a pull request page` and `a stack of pull requests rebased`,
+in both looks.
 
 `check_logs.rs` reads the logs of failed checks and re-runs them (`checkLogs`, `rerunChecks`), and `merge_message.rs` takes coding agents' credits out of a merge commit's message (`removeAgentCredits`, compared with upstream's own on `tests/upstream/expected/merge_message.json`). Only the agents' tools and the web app's `runAction` reach them.
 
@@ -114,15 +115,28 @@ of a shared lookup whose first reader gave up.
 ## Rebasing a stack
 
 `rebase.rs` is `githubStackRebase.ts`: every open layer is rebased onto the one below it in a
-repository made for it, and pushed with a lease on the head the caller read. It stops at the first
-layer that fails and names those that were done. `it::rebase` builds the repositories of
-`upstream/rebase-cases.json` and compares each branch, commit for commit, with what upstream's
-rebase left of the same ones (`upstream/rebase.mjs`).
+repository made for it, and pushed with a lease on the head the caller read. A person's checkouts,
+their local branches and their uncommitted changes are never touched. It stops at the first layer
+that fails. `it::rebase` builds the repositories of `upstream/rebase-cases.json` and compares each
+branch, commit for commit, with what upstream's rebase left of the same ones (`upstream/rebase.mjs`);
+it also stops the rebase halfway, races a push and loses a push's answer. The walk's `a stack of
+pull requests rebased` presses the button.
 
-Unlike upstream: no hook runs in that repository (a relative `core.hooksPath` of the person's
-configuration would take hooks from the branch that is checked out, with the token in the
-environment), and a layer whose head is a fork's is refused before anything is fetched. Not seen
-against GitHub itself.
+Unlike upstream:
+
+- No hook runs in that repository (a relative `core.hooksPath` of the person's configuration would
+  take hooks from the branch that is checked out, with the token in the environment).
+- A layer whose head is a fork's is refused before anything is fetched.
+- After upstream's words the message names the branches that moved ("Pushed: #1."), or says that none
+  did: upstream counts the layers, also those that needed no push.
+- After a push that failed the branch is looked up. When it arrived all the same the rebase goes on;
+  otherwise the message says that someone else changed the branch, or that nobody can tell.
+
+A rebase that the server stopped in leaves the layers below moved and the others as they were; asked
+again it goes on, since git drops what the new lower layer already has. As upstream's, it loses what
+only a merge commit inside a layer holds (a change made while merging), because `git rebase` leaves
+merge commits out. A server that ends may leave its folder in the temporary directory (a clone, no
+token in it). Not seen against GitHub itself.
 
 ## Missing, against `PullRequestService.ts`
 
