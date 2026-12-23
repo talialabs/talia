@@ -48,6 +48,9 @@ pub struct ChangedFile {
     pub path: String,
     pub insertions: u64,
     pub deletions: u64,
+    /// `added`, `modified`, `deleted`, `renamed` or `untracked`.
+    #[serde(default)]
+    pub status: Option<String>,
 }
 
 #[derive(Deserialize)]

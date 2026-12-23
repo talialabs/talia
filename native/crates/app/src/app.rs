@@ -519,6 +519,9 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed |= main.code_blocks.expire(now);
         changed |= main.issues_tick(now);
         changed |= main.tick_git(now);
+        if let Some(due) = main.browse_tick(now) {
+            tx.wake_at_unix_key(browse::WAKE, due);
+        }
     }
     changed |= alerts::tick(app, now, tx);
     activity::tick(app, now, tx);
@@ -698,6 +701,7 @@ impl Main {
         self.load_linked_issues();
         self.open_fork();
         self.follow_checkout();
+        self.watch_workspace();
     }
 
     /// The chosen thread, once it is loaded or known to be unreadable.

@@ -66,7 +66,14 @@ pub fn column(app: &App, main: &Main, dark: bool, wide: f32) -> El {
             Surface::Terminal(terminal) => main.terminal_title(terminal),
             other => other.title(),
         };
-        tab(look, surface, title, !listing && Some(surface) == shown)
+        let preview = main.is_preview(&surface.id());
+        tab(
+            look,
+            surface,
+            title,
+            !listing && Some(surface) == shown,
+            preview,
+        )
     });
     let adds = el()
         .key("add-surface")
@@ -144,13 +151,14 @@ fn sign(surface: &Surface) -> &'static Icon {
         Surface::Diff => &icons::DIFF,
         Surface::Terminal(_) => &icons::TERMINAL,
         Surface::File(_) => &icons::FILE,
+        Surface::Files => &icons::FOLDER_TREE,
         Surface::PullRequest { .. } => &icons::PULL_REQUEST,
         Surface::Issue { .. } => &icons::CIRCLE_DOT,
     }
 }
 
 /// A tab. Its sign gives way to a cross under the pointer, as in the web app.
-fn tab(look: &Look, surface: &Surface, title: String, shown: bool) -> El {
+fn tab(look: &Look, surface: &Surface, title: String, shown: bool, preview: bool) -> El {
     let (show, close) = (surface.id(), surface.id());
     let cross = el()
         .key("close")
@@ -182,6 +190,14 @@ fn tab(look: &Look, surface: &Surface, title: String, shown: bool) -> El {
         .gap(7.0)
         .items_center()
         .corners([9.0, 9.0, 0.0, 0.0])
+        .on_double_press({
+            let kept = surface.id();
+            move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.keep_surface(&kept);
+                }
+            }
+        })
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.show_surface(&show);
@@ -203,7 +219,11 @@ fn tab(look: &Look, surface: &Surface, title: String, shown: bool) -> El {
         )
         .child(
             text(title)
-                .font(SMALL_MEDIUM)
+                .font(if preview {
+                    SMALL_MEDIUM.italic()
+                } else {
+                    SMALL_MEDIUM
+                })
                 .color(if shown { look.text } else { look.muted })
                 .truncate(),
         );
@@ -216,7 +236,8 @@ fn body(app: &App, main: &Main, dark: bool, surface: &Surface, wide: f32) -> El 
     match surface {
         Surface::Diff => diff_panel::view(app, main, dark, wide),
         Surface::Terminal(terminal) => terminal_view::body(app, main, dark, terminal),
-        Surface::File(path) => crate::file_view::view(look, app, path, dark),
+        Surface::File(path) => crate::browse_view::file_tab(app, main, dark, path, wide),
+        Surface::Files => crate::browse_view::panel(app, main, dark),
         Surface::Issue { id, .. } => crate::issues_view::issue(app, main, dark, id, true),
         Surface::PullRequest { .. } => crate::git_actions::pull::view(look, main),
     }
@@ -284,6 +305,7 @@ fn launcher_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     let surface = match keys::letter(event) {
+        Some('f') if main.project_folder().is_some() => Surface::Files,
         Some('t') if main.terminal_place().is_some() => Surface::Terminal(String::new()),
         Some('d') if main.view.changes.is_some() => Surface::Diff,
         Some('p') if main.thread_pull().is_some() => {
@@ -319,7 +341,12 @@ fn launcher(look: &Look, main: &Main) -> El {
         letter: "P",
         unavailable: None,
     });
-    let offered = terminal.into_iter().chain([diff]).chain(pull);
+    let files = main.project_folder().map(|_| Opens {
+        surface: Surface::Files,
+        letter: "F",
+        unavailable: None,
+    });
+    let offered = terminal.into_iter().chain(files).chain([diff]).chain(pull);
     let rows = offered.map(|one| {
         let title = match &one.surface {
             Surface::PullRequest { number, .. } => format!("Pull request #{number}"),

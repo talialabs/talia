@@ -310,15 +310,22 @@ impl Main {
         let Some(target) = file_link::target(href, &cwd) else {
             return false;
         };
-        // Read again: the agent may have changed it since.
-        self.conversation.files.remove(&(cwd, target.path.clone()));
-        match target.line {
-            Some(line) => self.conversation.lines.insert(target.path.clone(), line),
-            None => self.conversation.lines.remove(&target.path),
-        };
-        self.conversation.jump = target.line;
+        self.reread_at(&target.path, target.line);
         self.open_surface(Surface::File(target.path));
         true
+    }
+
+    /// Before a file is opened: it is read again (the agent may have changed it), and shown at
+    /// `line`.
+    pub(super) fn reread_at(&mut self, path: &str, line: Option<u32>) {
+        if let Some(cwd) = self.folder() {
+            self.conversation.files.remove(&(cwd, path.to_owned()));
+        }
+        match line {
+            Some(line) => self.conversation.lines.insert(path.to_owned(), line),
+            None => self.conversation.lines.remove(path),
+        };
+        self.conversation.jump = line;
     }
 
     /// Reads the file of the tab that is shown, if it is not here.

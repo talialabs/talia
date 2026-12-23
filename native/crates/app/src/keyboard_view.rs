@@ -42,6 +42,16 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
                 keys::new_thread(app, tx);
             }
         }
+        "filePicker.toggle" => {
+            if !repeat {
+                crate::browse_view::toggle_picker(app, tx);
+            }
+        }
+        "projectSearch.toggle" => {
+            if !repeat {
+                crate::browse_view::toggle_search(app, tx);
+            }
+        }
         // There is no command palette here; its key goes to what searches threads.
         "commandPalette.toggle" => {
             main.sidebar_hidden = false;
@@ -66,7 +76,7 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
 
 /// The command of a press, where the thread keys are at all: the settings page and the dialog for
 /// a new project have the keyboard to themselves.
-fn resolve(app: &App, event: &KeyEvent, tx: &Tx) -> Option<String> {
+pub(crate) fn resolve(app: &App, event: &KeyEvent, tx: &Tx) -> Option<String> {
     let main = app.main()?;
     if main.settings_page().is_some() || main.places.adding.is_some() {
         return None;
