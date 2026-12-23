@@ -12,7 +12,6 @@ use axum::Router;
 use axum::body::Bytes;
 use axum::http::{HeaderMap, Method, StatusCode, Uri};
 use serde_json::{Value, json};
-use talia_contracts::ServerSettings;
 use talia_prims::{ManualClock, SeededRandom, Uuids};
 use tokio::sync::watch;
 
@@ -302,9 +301,6 @@ impl Rig {
         if let (Some(config), Value::Object(changes)) = (config.as_object_mut(), changes) {
             config.extend(changes);
         }
-        let settings: ServerSettings =
-            serde_json::from_value(json!({ "easDeviceHosts": [config.clone()] }))?;
-        let settings = Arc::new(settings);
         let random = Arc::new(SeededRandom::from_text("eas"));
         let home = self.dir.path().join("home");
         let context = EasContext {
@@ -318,7 +314,7 @@ impl Rig {
             api_url: format!("{}/graphql", self.url),
             uuids: Arc::new(Uuids::new(random, self.clock.clone())),
             clock: self.clock.clone(),
-            settings: Arc::new(move || settings.clone()),
+            secrets: None,
         };
         Ok(Arc::new(EasHost::new(
             context,

@@ -15,7 +15,7 @@ pub use talia_contracts::ServerProvidersItem as ProviderSnapshot;
 use talia_contracts::{
     OrchestrationV2CommandMessageDispatch, OrchestrationV2MessageMediaSizes,
     OrchestrationV2RemoteTaskChild, OrchestrationV2ThreadHistoryOrigin, Project,
-    RepositoryIdentity,
+    RepositoryIdentity, SecretReference,
 };
 use talia_model::*;
 use talia_provider::{
@@ -85,6 +85,9 @@ pub struct DispatchOptions {
     /// `CanRememberProjectApproval`: the caller may change settings, so an
     /// answer of theirs may allow a tool for the whole project.
     pub can_remember_project_approval: bool,
+    /// What the caller waited to send was called off meanwhile: refuse it with
+    /// this as the cause, and record it as refused (`WorkspaceRetryStopped`).
+    pub called_off: Option<&'static str>,
 }
 
 #[derive(Clone, Debug)]
@@ -457,6 +460,10 @@ pub trait ProviderSnapshots: Send + Sync {
     async fn account_changed(&self, instance: &ProviderInstanceId) {
         self.refresh(instance).await;
     }
+    /// A person had this secret read once more and it could be
+    /// (`applySecretAndRefresh`): the instances that read it take the new value
+    /// and are checked.
+    async fn secret_checked(&self, _reference: &SecretReference, _value: &Secret) {}
     /// Reads the usage limits of one instance again (`refreshUsage`).
     async fn refresh_usage(&self, _instance: &ProviderInstanceId) {}
     /// Publishes what an instance has to add to its entry by now
@@ -819,6 +826,15 @@ pub trait RunPreparations: Send + Sync {
     /// with the reason. `command_id` committed the run and names the commands of
     /// the preparation; a second call with it does nothing.
     async fn prepare_run(&self, command_id: &CommandId, thread_id: &ThreadId, run_id: &RunId);
+}
+
+/// What waits to act on a thread and gives up when the thread is stopped
+/// (`stopWorkspaceRetries`). The engine tells it of every `thread.stop` it
+/// accepts, whoever sent it, while it still holds the thread's lock: so what
+/// takes that lock and then looks cannot miss a Stop. Always `wants`.
+/// `talia-web`, for the retries of a preparation.
+pub trait StopListener: Send + Sync {
+    fn stopped(&self, thread_id: &ThreadId);
 }
 
 /// Brings back the worktree of a thread whose folder is gone, say after a cleanup
@@ -1538,6 +1554,10 @@ pub trait Sessions: Send + Sync {
     }
     /// Releases the sessions of these instances that no turn runs on.
     async fn release_idle(&self, _instances: &[ProviderInstanceId]) {}
+    /// Looks again at what each agent was started with and deals with those
+    /// whose instance has other settings by now. A change of the settings does
+    /// this by itself; a rotated secret is none, so whoever reads it says so.
+    async fn release_reconfigured(&self) {}
     /// Whether a turn runs on an agent of one of these instances.
     async fn at_work(&self, _instances: &[ProviderInstanceId]) -> bool {
         false
@@ -2176,7 +2196,7 @@ pub struct FolderCatalog {
 
 /// One question to a model outside of any thread, answered in the form of
 /// `schema`.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct TextQuestion {
     /// The provider instance's entry in the settings, `null` for a built-in one.
     pub instance: serde_json::Value,
@@ -2190,6 +2210,19 @@ pub struct TextQuestion {
     pub schema: &'static str,
     /// Run in a folder kept for titles instead of `cwd`.
     pub for_title: bool,
+}
+
+/// Without the entry, which holds the secrets it names once they are read.
+impl std::fmt::Debug for TextQuestion {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TextQuestion")
+            .field("selection", &self.selection)
+            .field("project", &self.project)
+            .field("cwd", &self.cwd)
+            .field("schema", &self.schema)
+            .field("for_title", &self.for_title)
+            .finish_non_exhaustive()
+    }
 }
 
 /// `TextGenerationOperations.Runner`. Dropping the future stops the model.
@@ -3143,14 +3176,35 @@ pub struct AgentPullRequest {
 
 /// What a push for an agent may do with the repository's push hooks, which are
 /// its owner's code.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PushHooks {
     Run,
-    /// They need a person's yes, which the caller's client can be asked for.
-    /// Nothing asks yet, so a push that would run one is refused.
-    NeedApproval,
-    /// They need a yes and nobody can be asked: they are left out.
+    /// Only what a person approved runs: the hooks this digest was taken of,
+    /// none yet for `None`. A push that finds others is refused and names them.
+    Approved(Option<String>),
+    /// Nobody can be asked: they are left out.
     Off,
+}
+
+/// Hooks a push would run and nobody has approved
+/// (`GitPushHooksUnapprovedError`). Nothing was pushed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnapprovedPushHooks {
+    pub branch: String,
+    /// The files the digest covers, by their full paths.
+    pub files: Vec<String>,
+    /// The hooks of git's configuration, by name and command.
+    pub commands: Vec<(String, String)>,
+    pub digest: String,
+}
+
+/// Why no pull request was opened.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AgentPullRequestError {
+    /// What the agent is told.
+    Failed(String),
+    /// A person has to be asked first.
+    Unapproved(Box<UnapprovedPushHooks>),
 }
 
 #[derive(Clone, Debug)]
@@ -3172,9 +3226,11 @@ pub struct OpenedForAgent {
 /// Implemented by `talia-git-actions`.
 #[async_trait]
 pub trait AgentPullRequests: Send + Sync {
-    /// Pushes the branch where it needs it and opens its pull request. `Err`
-    /// is what the agent is told.
-    async fn open_for_agent(&self, input: AgentPullRequest) -> Result<OpenedForAgent, String>;
+    /// Pushes the branch where it needs it and opens its pull request.
+    async fn open_for_agent(
+        &self,
+        input: AgentPullRequest,
+    ) -> Result<OpenedForAgent, AgentPullRequestError>;
 }
 
 /// A pull request that somebody named by its number, URL or branch.

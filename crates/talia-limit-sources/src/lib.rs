@@ -5,9 +5,9 @@
 //! watches, and is streamed to the clients that ask.
 //!
 //! A source's key is a secret. It reaches this crate in the settings the
-//! secret store has filled in, goes to the source's own address as a bearer
-//! token (`fetch.rs`) and nowhere else: no snapshot, error, answer or log
-//! holds it.
+//! secret store has filled in, or is read from the secret provider they name,
+//! goes to the source's own address as a bearer token (`fetch.rs`) and nowhere
+//! else: no snapshot, error, answer or log holds it.
 
 mod fetch;
 mod hub;
@@ -25,13 +25,13 @@ use futures_util::stream::{self, BoxStream};
 use serde_json::{Map, Value, json};
 use talia_app::{
     ClientSession, ConfigCompactor, ConfigPart, ConfigParts, EnvironmentCapabilities, Feature,
-    LimitSources, Need, Phase, Registry, RpcError,
+    LimitSources, Need, Phase, Registry, RpcError, Want,
 };
 use talia_contracts::{
     ProviderDriverKind, ServerSettings, UsageLimitSourceConfig, UsageLimitSourceConfigKind,
     UsageLimitSourceConfigManagementKey,
 };
-use talia_kernel::{Env, HubResets, SettingsReader};
+use talia_kernel::{Env, HubResets, SecretReader, SettingsReader, read_secret};
 use talia_prims::{DateTimeUtc, js};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
@@ -49,6 +49,8 @@ const MISSING: &str = "The usage limit source is missing or disabled.";
 struct Sources {
     env: Need<Env>,
     settings: Need<dyn SettingsReader>,
+    /// Reads a key that a secret provider holds.
+    secrets: Want<dyn SecretReader>,
     http: fetch::Http,
     /// What the sources said when they were last read.
     latest: watch::Sender<Arc<Vec<Value>>>,
@@ -79,6 +81,7 @@ impl Feature for LimitSourcesFeature {
         let sources = Arc::new(Sources {
             env: app.needs::<Env>(),
             settings: app.needs::<dyn SettingsReader>(),
+            secrets: app.wants::<dyn SecretReader>(),
             http: fetch::Http::default(),
             latest: watch::Sender::default(),
             drivers: watch::Sender::default(),
@@ -98,9 +101,9 @@ impl Feature for LimitSourcesFeature {
     }
 }
 
-/// The literal key, or `None` for one a secret provider holds, which talia
-/// cannot read.
-fn key_of(config: &UsageLimitSourceConfig) -> Option<&str> {
+/// The key as written in the settings, or `None` for one a secret provider
+/// holds.
+fn literal_key(config: &UsageLimitSourceConfig) -> Option<&str> {
     match &config.management_key {
         UsageLimitSourceConfigManagementKey::TrimmedString(key) => Some(key.as_ref()),
         UsageLimitSourceConfigManagementKey::SecretReference(_) => None,
@@ -108,7 +111,7 @@ fn key_of(config: &UsageLimitSourceConfig) -> Option<&str> {
 }
 
 fn missing_key(config: &UsageLimitSourceConfig) -> &'static str {
-    match key_of(config) {
+    match literal_key(config) {
         Some(_) => "No management key configured.",
         None => "Could not read the management key from its secret provider.",
     }
@@ -152,7 +155,7 @@ fn watched(settings: &ServerSettings) -> Value {
     let sources = &settings.usage_limit_sources;
     let by_reference = sources
         .values()
-        .any(|config| config.enabled && key_of(config).is_none());
+        .any(|config| config.enabled && literal_key(config).is_none());
     json!([sources, by_reference.then_some(&settings.secret_providers),])
 }
 
@@ -250,6 +253,21 @@ impl Sources {
         }
     }
 
+    /// The key a source is read with: the one written in the settings, or the
+    /// one its secret provider holds. `None` for one that cannot be read or
+    /// reads empty.
+    async fn key(&self, config: &UsageLimitSourceConfig) -> Option<String> {
+        let reference = match &config.management_key {
+            UsageLimitSourceConfigManagementKey::TrimmedString(key) => {
+                return Some(key.as_ref().to_owned());
+            }
+            UsageLimitSourceConfigManagementKey::SecretReference(reference) => reference,
+        };
+        let reader = self.secrets.get().map(|reader| reader.as_ref());
+        let secret = read_secret(reader, reference).await.ok()?;
+        Some(secret.reveal().to_owned())
+    }
+
     /// `UsageLimitSourceSnapshot`: the source as it reads now.
     async fn read(&self, id: &str, config: &UsageLimitSourceConfig) -> Value {
         let clock = self.env.get().clock.as_ref();
@@ -258,7 +276,6 @@ impl Sources {
         let web = url
             .as_ref()
             .filter(|url| matches!(url.scheme(), "http" | "https"));
-        let key = key_of(config);
         let is_hub = config.kind == UsageLimitSourceConfigKind::Cliproxy;
 
         let mut snapshot = Map::new();
@@ -272,7 +289,7 @@ impl Sources {
                 let endpoint = format!("{origin}{}", base_of(url.path()));
                 put("origin", origin.into());
                 put("endpoint", endpoint.into());
-            } else if url.query().is_none_or(str::is_empty) && key == Some("") {
+            } else if url.query().is_none_or(str::is_empty) && literal_key(config) == Some("") {
                 // A token or a query can scope the data, and neither may reach
                 // clients, so only a bare address names a source.
                 put("endpoint", format!("{origin}{}", url.path()).into());
@@ -281,6 +298,8 @@ impl Sources {
         put("checkedAt", checked_at.map(DateTimeUtc::format_iso).into());
         put("accounts", json!([]));
 
+        let key = self.key(config).await;
+        let key = key.as_deref();
         if is_hub {
             let Some(key) = key.filter(|key| !key.is_empty()) else {
                 put("error", missing_key(config).into());
@@ -426,9 +445,9 @@ impl Sources {
             .map(|(_, config)| config)
             .filter(|config| config.enabled && config.kind == UsageLimitSourceConfigKind::Cliproxy)
             .ok_or_else(|| fail(MISSING))?;
-        let key = key_of(config).filter(|key| !key.is_empty());
+        let key = self.key(config).await.filter(|key| !key.is_empty());
         let key = key.ok_or_else(|| fail(missing_key(config)))?;
-        let hub = self.hub(config.url.as_ref(), key);
+        let hub = self.hub(config.url.as_ref(), &key);
         let result = hub.consume(account, credit).await;
         let result = result.map_err(|detail| fail(&detail))?;
         // Without the last good reading: the one before is out of date.

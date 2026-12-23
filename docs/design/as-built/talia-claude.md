@@ -145,7 +145,10 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
   session; the CLI's own `--fork-session` is not used. A live CLI of the source
   thread is closed first, because the file must be whole.
 - `session/history.rs`: where a cut-off turn is taken up (`claudeResumeSessionAt`)
-  and when the CLI must not repeat the last request by itself.
+  and when the CLI must not repeat the last request by itself. Before a turn
+  goes to a live CLI, the end of the transcript is read (`missed_messages`): a
+  message the CLI never emitted came from a terminal's `claude --resume`, so a
+  new CLI resumes the session, unless background work runs.
 - **MCP apps** (`apps.rs`, `session/apps.rs`). With a CLI that names the three app capabilities, the result of a successful call of a user's MCP tool in the main conversation is held until the tool's `ui://` document is read and stored as an `-html` attachment, 20 s at most; `talia-claude-events` puts the reference in the result (`app_captured`). The session serves `McpApps`: listing, calling (never past a deny rule) and reading, on the live CLI only. `tests/oracle/apps.mjs` compares the rules, the stored file and the reference with upstream.
 - **The models** (`manifest.rs`, `models.rs`, `online.rs`, `catalog.rs`). The list
   comes from upstream's manifest: a copy ships with the build
@@ -184,10 +187,14 @@ in the order of how much a person notices it. What each line says about talia
 comes from reading the code; none of it was run.
 
 1. **Signing an MCP server in through Claude itself** (`talia-mcp.md`).
-2. **Questions of the server's own tools** (`findApprovalRequest`,
-   `pushHooks`): upstream's MCP server asks a person through an elicitation
-   before a push that runs hooks; `talia-mcp` never asks, so there is nothing to
-   recognise.
+
+## Questions of the server's own tools
+
+An elicitation of the `t3-code` server whose message `McpSessions::approvals`
+holds for the thread is talia's own: the card carries `pushHooks` instead of an
+app name, offers no choice for the session, and the person's answer is left with
+the request before the CLI gets one. The MCP request carries no tool name, so it
+is matched by server and message, as upstream does (`it::own_questions`).
 
 ## A CLI that is slow to start
 
