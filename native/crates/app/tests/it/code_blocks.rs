@@ -440,7 +440,7 @@ fn alerts_and_insights_are_named_and_keep_their_words() {
     }
     let answer = format!("{}/", labelled(&runtime, "article", "Answer").path);
     let marked: Vec<&(String, String)> = { words.iter() }
-        .filter(|(path, text)| path.starts_with(&answer))
+        .filter(|(path, _)| path.starts_with(&answer))
         .filter(|(_, text)| text.contains("[!") || text.contains('★'))
         .collect();
     assert!(marked.is_empty(), "{marked:?}");
