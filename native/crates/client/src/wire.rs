@@ -97,7 +97,26 @@ pub struct Thread {
     pub branch: Option<String>,
     pub worktree_path: Option<String>,
     pub lineage: Lineage,
+    pub forked_from: Option<ForkSource>,
+    pub active_provider_thread_id: Option<String>,
     pub active_run_id: Option<String>,
+    // What being told of a thread needs (`alerts.rs`).
+    pub latest_run_id: Option<String>,
+    pub latest_run_stop_requested: bool,
+    pub latest_run_quiet: bool,
+    pub latest_run_background_wake: bool,
+    /// Absent from a server that does not say, null while nothing is at work.
+    #[serde(deserialize_with = "said")]
+    pub activity_run_status: Option<Option<String>>,
+    pub blocked_on_thread_wait: bool,
+    pub last_error_class: Option<String>,
+    pub pending_guest_message_count: u64,
+    /// What still runs after its runs; left out while a run is live.
+    pub pending_background_tasks: Vec<BackgroundTask>,
+    pub snoozed_until: Option<String>,
+    pub snoozed_at: Option<String>,
+    /// `provider` for what an agent's own program started.
+    pub creation_source: Option<String>,
     pub last_error: Option<String>,
     pub pending_runtime_request: Option<PendingRequest>,
     pub latest_user_message_at: Option<String>,
@@ -116,6 +135,8 @@ pub struct Thread {
     pub archived_at: Option<String>,
     pub deleted_at: Option<String>,
     pub pinned_at: Option<String>,
+    /// Set while the server is writing a new title.
+    pub title_regeneration: Option<serde_json::Value>,
     pub pull_requests: Vec<crate::commits::pulls::Link>,
     pub linked_pull_request: Option<crate::commits::pulls::Linked>,
     pub branch_pull_request: Option<crate::commits::pulls::Linked>,
@@ -159,9 +180,34 @@ impl Lineage {
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
-#[serde(default)]
+#[serde(rename_all = "camelCase", default)]
 pub struct PendingRequest {
+    pub id: String,
     pub kind: String,
+    pub created_at: Option<String>,
+    pub user_only: bool,
+}
+
+/// A field that is there, null or not.
+fn said<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Option<Option<String>>, D::Error> {
+    Option::deserialize(from).map(Some)
+}
+
+/// One entry of `pendingBackgroundTasks`, of a thread's row or of an agent's session.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct BackgroundTask {
+    pub task_id: String,
+    pub kind: String,
+    pub awaited: bool,
+    pub needs_user_action: bool,
+    pub needs_user_action_at: Option<String>,
+    // What the lines over the message field say of it (`background.rs`).
+    pub description: Option<String>,
+    pub command: Option<String>,
+    pub item_id: Option<String>,
+    pub native_item_id: Option<String>,
+    pub child_thread_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -230,6 +276,8 @@ pub struct Lines {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Projection {
+    #[serde(default)]
+    pub thread: AppThread,
     pub runs: Vec<Run>,
     #[serde(default)]
     pub messages: Vec<Sent>,
@@ -242,11 +290,22 @@ pub struct Projection {
     #[serde(default)]
     pub provider_sessions: Vec<crate::forks::Session>,
     #[serde(default)]
+    pub context_transfers: Vec<crate::forks::lineage::Transfer>,
+    #[serde(default)]
     pub provider_turns: Vec<ProviderTurn>,
     #[serde(default)]
     pub checkpoints: Vec<crate::changes::Checkpoint>,
     #[serde(default)]
     pub runtime_requests: Vec<RuntimeRequest>,
+    #[serde(default)]
+    pub subagents: Vec<crate::thread::agent::Record>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AppThread {
+    /// The agent whose background work is the thread's.
+    pub active_provider_thread_id: Option<String>,
 }
 
 /// A message of the conversation, as far as the queue needs it.
@@ -257,6 +316,11 @@ pub struct Sent {
     pub role: String,
     pub text: String,
     pub attachments: Vec<serde::de::IgnoredAny>,
+    /// Quoted text, comments and the like, and who of a guest wrote it.
+    pub context: Value,
+    /// Set for what a finished task or a watch sends by itself.
+    pub delegated_completion: Value,
+    pub notification: Value,
 }
 
 /// One turn of that agent, of which only what it says about the context is read.
@@ -284,9 +348,14 @@ pub struct ProviderThread {
     /// The session it runs in, while it has one.
     #[serde(default)]
     pub provider_session_id: Option<String>,
+    /// The thread of the app it talks for.
+    #[serde(default)]
+    pub app_thread_id: Option<String>,
     pub updated_at: String,
     #[serde(default)]
     pub context_usage: Option<ContextUsage>,
+    #[serde(default)]
+    pub pending_background_tasks: Vec<BackgroundTask>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -337,6 +406,9 @@ pub struct HistoryPage {
     pub items: Vec<VisibleItem>,
     pub next_cursor: Option<String>,
     pub has_more_history: bool,
+    /// Of the page's subagent rows.
+    #[serde(default)]
+    pub subagents: Vec<crate::thread::agent::Record>,
 }
 
 /// An event of a thread. The payload is read once the type is known.
@@ -375,6 +447,8 @@ pub enum DeltaTarget {
 #[serde(rename_all = "camelCase", default)]
 pub struct Run {
     pub id: String,
+    pub ordinal: i64,
+    pub provider_thread_id: Option<String>,
     pub status: String,
     pub user_message_id: Option<String>,
     pub requested_at: Option<String>,
@@ -382,6 +456,8 @@ pub struct Run {
     pub completed_at: Option<String>,
     /// Whether the run waits for a word from the user, as after Stop.
     pub queue_held: Option<bool>,
+    /// Its place among the runs that wait, once one was moved.
+    pub queue_position: Option<i64>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -460,13 +536,33 @@ pub struct TurnItem {
     pub prompt: Option<String>,
     pub result: Option<String>,
 
+    // Work that can go on after its turn.
+    pub monitor: Option<bool>,
+    pub origin: Option<String>,
+
+    // What finished work tells (`notification`), with `summary` below. Values, since other kinds
+    // use the names too.
+    pub outcome: Value,
+    pub detail: Value,
+
+    // A compaction of the context.
+    pub before_token_count: Option<u64>,
+    pub after_token_count: Option<u64>,
+    pub summary: Option<String>,
+    // Subagents, with `result` above.
+    pub subagent_id: Option<String>,
+    pub child_thread_id: Option<String>,
+    pub progress: Option<String>,
+    pub provider_instance_id: Option<String>,
+    pub driver: Option<String>,
     // Where a fork came from.
     pub source: Option<ForkSource>,
     pub target_thread_id: Option<String>,
 
     // Notices.
     pub message: Option<String>,
-    pub failure: Option<Failure>,
+    /// An object on an `error` item, words on a card that failed.
+    pub failure: Value,
     pub steps: Option<Vec<Step>>,
 }
 
@@ -477,6 +573,9 @@ pub struct ForkSource {
     #[serde(rename = "type")]
     pub kind: String,
     pub thread_id: String,
+    /// What a `notification` tells of, which its `source` names: a command, a monitor and so on.
+    #[serde(rename = "kind")]
+    pub work: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]

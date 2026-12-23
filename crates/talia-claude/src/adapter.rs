@@ -77,6 +77,7 @@ impl DriverFactory for ClaudeFactory {
             host: self.host.clone(),
             running_skills: Mutex::default(),
             missing: Mutex::default(),
+            adopted: Mutex::default(),
             memory: talia_claude_events::Memory::default(),
         }))))
     }
@@ -98,6 +99,10 @@ pub(crate) struct Adapter {
     pub missing: Mutex<HashSet<String>>,
     /// What its sessions' events know beyond their own end.
     pub memory: talia_claude_events::Memory,
+    /// The native threads that moved to a compacted copy, with the context size
+    /// Claude first measured there. They are not copied again until they have
+    /// grown (`adoptedCompactions`).
+    adopted: Mutex<HashMap<String, Option<u64>>>,
 }
 
 impl Adapter {
@@ -105,6 +110,10 @@ impl Adapter {
     pub fn loaded_catalog(&self) -> Arc<Catalog> {
         let custom = &self.instance.settings.custom_models;
         Arc::new(self.host.models.catalog().with_custom_models(custom))
+    }
+
+    pub fn adopted(&self) -> MutexGuard<'_, HashMap<String, Option<u64>>> {
+        self.adopted.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn running_skills(

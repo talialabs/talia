@@ -58,6 +58,13 @@ impl Home {
         names
     }
 
+    /// As if this version had been installed two hours ago.
+    fn age(&self, name: &str) {
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(7200);
+        let folder = std::fs::File::open(self.version(name)).unwrap();
+        folder.set_modified(old).unwrap();
+    }
+
     fn install(&self, package: &Path) -> Output {
         Command::new(script("install"))
             .arg(package)
@@ -176,6 +183,7 @@ fn versions_stand_beside_each_other_and_the_link_moves() {
 
     // A version that something runs from is not removed.
     let running = Running::start(&home.version("2222222").join("talia"), &[]);
+    home.age("2222222");
     let said = home.installs(&three);
     assert_eq!(home.versions(), ["1111111", "2222222", "3333333"]);
     assert!(
@@ -183,9 +191,59 @@ fn versions_stand_beside_each_other_and_the_link_moves() {
         "{said}"
     );
     drop(running);
-    home.installs(&two);
+    // Nor one that somebody may be about to use.
+    let said = home.installs(&two);
+    assert!(
+        said.contains("1111111: it was installed or in use less"),
+        "{said}"
+    );
+    home.age("1111111");
+    home.installs(&three);
     assert_eq!(home.versions(), ["2222222", "3333333"]);
+    home.installs(&two);
     assert!(home.installs(&two).contains("installed already"));
+}
+
+/// By a script or a link of their own, or in a service.
+#[test]
+fn a_version_that_something_of_the_user_starts_is_not_removed() {
+    let home = Home::new();
+    let bin = home.top().join(".local/bin");
+    let units = home.top().join(".config/systemd/user/talia.service.d");
+    let dotfiles = home.top().join("dotfiles");
+    let keeps: [(&str, &dyn Fn()); 3] = [
+        ("1111111", &|| {
+            // Kept elsewhere, and only linked to.
+            let text = "#!/bin/sh\nexec \"$HOME\"/.local/share/talia-apps/1111111/talia serve\n";
+            std::fs::write(dotfiles.join("start"), text).unwrap();
+            std::os::unix::fs::symlink(dotfiles.join("start"), bin.join("old")).unwrap();
+        }),
+        ("2222222", &|| {
+            let program = home.version("2222222").join("talia");
+            std::os::unix::fs::symlink(program, bin.join("t")).unwrap();
+        }),
+        ("3333333", &|| {
+            let web = home.version("3333333").join("web");
+            let line = format!("[Service]\nEnvironment=\"WEB={}\"\n", web.display());
+            std::fs::write(units.join("web.conf"), line).unwrap();
+        }),
+    ];
+    for folder in [&bin, &units, &dotfiles] {
+        std::fs::create_dir_all(folder).unwrap();
+    }
+    for (name, keep) in keeps {
+        home.installs(&package(&home.top(), name));
+        home.age(name);
+        keep();
+    }
+    for name in ["4444444", "5555555", "6666666"] {
+        for old in home.versions() {
+            home.age(&old);
+        }
+        home.installs(&package(&home.top(), name));
+    }
+    let left = ["1111111", "2222222", "3333333", "5555555", "6666666"];
+    assert_eq!(home.versions(), left);
 }
 
 #[test]

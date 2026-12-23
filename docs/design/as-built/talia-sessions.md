@@ -37,8 +37,8 @@ session (interrupt, steer, respond, detach) and `PolicyResolver` are in `talia-s
   parent has the result. A server that the agent started and that listens on a port (`AgentServers`,
   talia-telemetry) keeps the process and its thread without a limit, because closing would kill it.
 - `retired.rs`: a change of a provider instance's settings (`AdapterCatalog::instance_settings`, secrets
-  filled in). A change of the program, variables, home, switch or the like ends the instance's processes
-  at once, also with a turn that runs: its run fails with "Provider instance … was reconfigured.", and
+  filled in; `talia-providers` asks for the comparison when a secret was read, which no save says). A
+  change of the program, variables, home, switch or the like ends the instance's processes at once, also with a turn that runs: its run fails with "Provider instance … was reconfigured.", and
   its turn stays `running` until the next one stops it. New custom models alone let the turn finish; the
   process ends when idle and takes no new turn. A name or a colour changes nothing. Proof:
   `parity/scenarios/60-instance-changes.mjs`.
@@ -68,8 +68,7 @@ failing store.
 
 ## Missing
 
-- What else keeps an idle process upstream: a compaction in the background. Upstream's test cases are in
-  `talia-sessions-cases.md`.
+- Upstream's test cases are in `talia-sessions-cases.md`.
 - A thread somebody looks at stays loaded for 8 minutes in a Codex process (`viewedIdlePolicy`, the count is
   `talia-thread-stream`'s). Upstream also gives that up when Codex's `auth.json` changes; nothing watches
   that file here.

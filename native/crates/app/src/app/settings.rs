@@ -15,44 +15,109 @@ use super::{App, Main};
 /// A section of the settings page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
+    General,
     Appearance,
     Providers,
     Threads,
     Scheduled,
+    Chat,
+    Diffs,
+    Keybindings,
+    Tools,
+    Projects,
+    SourceControl,
+    Worktrees,
+    Access,
+    Secrets,
+    Maintenance,
+    Diagnostics,
+    About,
+    Archived,
 }
+
+/// Pages the web app has and this app does not show yet: whoever builds one takes its line away.
+const NOT_BUILT: &[Page] = &[
+    Page::Keybindings,
+    Page::Tools,
+    Page::Projects,
+    Page::SourceControl,
+    Page::Worktrees,
+    Page::Access,
+    Page::Secrets,
+    Page::Maintenance,
+    Page::Diagnostics,
+    Page::About,
+];
 
 impl Page {
     /// The page's name in an element's key.
     #[must_use]
     pub fn key(self) -> &'static str {
         match self {
+            Self::General => "general",
             Self::Appearance => "appearance",
             Self::Providers => "providers",
             Self::Threads => "threads",
             Self::Scheduled => "scheduled",
+            Self::Chat => "chat",
+            Self::Diffs => "diffs",
+            Self::Keybindings => "keybindings",
+            Self::Tools => "tools",
+            Self::Projects => "projects",
+            Self::SourceControl => "source-control",
+            Self::Worktrees => "worktrees",
+            Self::Access => "access",
+            Self::Secrets => "secrets",
+            Self::Maintenance => "maintenance",
+            Self::Diagnostics => "diagnostics",
+            Self::About => "about",
+            Self::Archived => "archived",
         }
     }
 
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
+            Self::General => "General",
             Self::Appearance => "Appearance",
             Self::Providers => "Providers",
             Self::Threads => "Threads",
             Self::Scheduled => "Scheduled tasks",
+            Self::Chat => "Chat",
+            Self::Diffs => "Diffs & pull requests",
+            Self::Keybindings => "Keybindings",
+            Self::Tools => "Tools",
+            Self::Projects => "Projects",
+            Self::SourceControl => "Source control & issues",
+            Self::Worktrees => "Worktrees",
+            Self::Access => "Sharing & access",
+            Self::Secrets => "Secrets",
+            Self::Maintenance => "Maintenance",
+            Self::Diagnostics => "Diagnostics",
+            Self::About => "About",
+            Self::Archived => "Archive",
         }
+    }
+
+    /// Whether the page is in the list.
+    #[must_use]
+    pub fn built(self) -> bool {
+        !NOT_BUILT.contains(&self)
     }
 }
 
 /// A list of the settings page that can be open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Choice {
+    Notifications,
     Model,
     Effort,
     Fallback,
     FallbackEffort,
     Access,
     Workspace,
+    /// A select of the settings' table, by the setting's id.
+    Setting(&'static str),
 }
 
 /// A thread counts as recent for this long, when a provider to switch to is chosen.
@@ -118,19 +183,25 @@ impl Main {
     }
 
     pub fn open_settings(&mut self, page: Page) {
+        self.unmark_setting();
         self.settings.page = Some(page);
         self.settings.choosing = None;
         self.settings.problem = None;
+        self.usage_settings_opened();
         self.close_menu();
         self.sync_sign_in();
         self.sync_scheduled();
+        self.sync_archive();
     }
 
     pub fn close_settings(&mut self) {
+        self.clear_search();
+        self.unmark_setting();
         self.settings.page = None;
         self.settings.choosing = None;
         self.close_sign_in();
         self.sync_scheduled();
+        self.sync_archive();
     }
 
     #[must_use]
@@ -149,6 +220,11 @@ impl Main {
     #[must_use]
     pub fn settings_problem(&self) -> Option<&str> {
         self.settings.problem.as_deref()
+    }
+
+    /// Why a change of the settings page was not made.
+    pub(super) fn settings_failed(&mut self, why: String) {
+        self.settings.problem = Some(why);
     }
 
     #[must_use]
@@ -220,6 +296,8 @@ impl Main {
             // looked at them has no model until then.
             self.aim_drafts();
             self.sync_sign_in();
+            self.sync_browser();
+            self.usage_settings_arrived();
         }
     }
 

@@ -93,6 +93,13 @@ fn main() -> ExitCode {
         }
         _ => {}
     }
+    if std::env::args_os()
+        .skip(1)
+        .eq(talia_service::LAST_MIGRATION)
+    {
+        println!("{}", talia_store::HEAD);
+        return ExitCode::SUCCESS;
+    }
     // `talia thread …` and the like talk to a running server and are over.
     if let Some(words) = std::env::args_os()
         .skip(1)
@@ -159,6 +166,11 @@ fn main() -> ExitCode {
     };
     // Before the first thread starts.
     talia_memory::give_back_freed();
+    if options.service
+        && let Err(error) = talia_server::service_env::take_up(&options.server.base_dir)
+    {
+        eprintln!("The variables in service.env are not set: {error}");
+    }
     // Before anything looks for a program: the program runs again with what the
     // login shell adds to `PATH`.
     let read = tracing::subscriber::with_default(

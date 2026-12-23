@@ -21,9 +21,10 @@ use futures_util::stream::BoxStream;
 use serde_json::{Value, json};
 use talia_app::{ClientSession, Feature, Registry, RpcError, ServerOptions};
 use talia_auth::{Connection, SessionCheck, TicketUse};
-use talia_contracts::ServerSettings;
-use talia_kernel::{Cause, Env, SettingsReader, SettingsWriter};
+use talia_contracts::{SecretReference, ServerSettings};
+use talia_kernel::{Cause, Env, SecretReader, SettingsReader, SettingsWriter};
 use talia_prims::{SeededRandom, SystemClock, Uuids};
+use talia_provider::Secret;
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
@@ -364,6 +365,31 @@ impl Feature for Around {
         app.provides::<dyn SettingsReader>(self.settings.clone());
         app.provides::<dyn SettingsWriter>(self.settings.clone());
         app.provides::<dyn SessionCheck>(Arc::new(Sessions::default()));
+        app.provides::<dyn SecretReader>(Arc::new(Vault(self.settings.clone())));
+    }
+}
+
+/// A vault that holds one secret, `item/readable`.
+struct Vault(Arc<Settings>);
+
+#[async_trait]
+impl SecretReader for Vault {
+    async fn read(&self, references: &[SecretReference], _: bool) -> Vec<Option<Secret>> {
+        let held = |reference: &SecretReference| reference.reference.as_ref() == "item/readable";
+        references
+            .iter()
+            .map(|reference| held(reference).then(|| Secret::new("vault-token")))
+            .collect()
+    }
+
+    async fn invalidate(&self, _: Option<&[SecretReference]>) {}
+
+    fn label(&self, provider: &str) -> String {
+        let settings = serde_json::to_value(&self.0.current().secret_providers);
+        let label = settings.unwrap_or_default()[provider]["label"]
+            .as_str()
+            .map(str::to_owned);
+        label.unwrap_or_else(|| provider.to_owned())
     }
 }
 

@@ -132,3 +132,9 @@ against upstream's driver, and `tests/it/prepared.rs` for when it is used. It
 holds no file's content, so a capture that takes it still reads the work tree.
 Upstream's later captures start from its kept index instead, which under
 `core.trustctime=false` misses an edit of the same size and time; talia reads it.
+
+## What the redesigned web app reads
+
+- A file of the working tree says how it changed (`status`), and a branch when
+  its last commit was made (`lastCommitAt`). The pin's decoder drops both; the
+  expected answers are recorded from the redesign tree.

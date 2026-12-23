@@ -5,8 +5,13 @@ use talia_native::app::App;
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::Store;
 
+mod access;
+mod activity;
 mod alerts;
+mod appearance;
+mod archive;
 mod background;
+mod browse;
 mod browser;
 mod calls;
 mod changes;
@@ -14,38 +19,68 @@ mod code_blocks;
 mod commits;
 mod conversation;
 mod day;
+mod details_card;
 mod devices;
 mod dictation;
 mod field;
+mod file_tools;
 mod find;
+mod first_run;
+mod forges;
 mod forks;
+mod glance;
+mod issue_links;
 mod issues;
 mod keyboard;
 mod keys;
 mod machines;
+mod notices;
+mod offline;
+mod outside;
 mod pages;
 mod places;
+mod preferences;
+mod project_setup;
+mod providers;
+mod pulls;
+mod quotes;
 mod read_aloud;
 mod requests;
 mod rewind;
 mod scheduled;
 mod server;
 mod settings;
+mod shortcuts;
 mod sign_in;
+mod starts;
+mod subagent;
+mod tabs;
 mod terminal;
 mod text;
+mod thread_menu;
 mod threads;
+mod tidy;
+mod tools;
 mod turns;
+mod updates;
+mod upkeep;
 mod usage;
+mod waits;
 mod walk;
 mod window;
+mod window_frame;
 mod workflows;
 
 const FRAME: f64 = 1.0 / 60.0;
 
 fn scene(name: &str) -> Runtime<App> {
+    scene_timed(name, || scenes::NOW)
+}
+
+/// A scene whose clock the test moves.
+fn scene_timed(name: &str, clock: fn() -> i64) -> Runtime<App> {
     let folder = std::env::temp_dir().join("talia-native-no-session-here");
-    let host = host_with(Store::new(folder), || scenes::NOW);
+    let host = host_with(Store::new(folder), clock);
     let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
     let (_, fill) = { scenes::ALL.iter() }
         .find(|(scene, _)| *scene == name)

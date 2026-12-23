@@ -64,7 +64,13 @@ fn key(method: &str, path: &str, body: &Value, accept: &str) -> String {
                 .filter(|it| !it.is_empty())
                 .nth(1)
                 .unwrap_or_default();
-            json!({ "name": named, "variables": body["variables"] })
+            // talia asks the redesign's question for the conversation, which
+            // names one more variable than the pin's.
+            let mut variables = body["variables"].clone();
+            if let Some(variables) = variables.as_object_mut() {
+                variables.remove("requestEvents");
+            }
+            json!({ "name": named, "variables": variables })
         }
         None => body.clone(),
     };

@@ -5,6 +5,8 @@
     reason = "a test fails here with what the server said"
 )]
 
+mod devices;
+
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
@@ -68,11 +70,37 @@ impl Home {
         self
     }
 
+    /// Has the agent offer `/compact`, and compact when it is sent.
+    #[must_use]
+    pub fn compacting(self) -> Self {
+        let home = self.streaming();
+        std::fs::write(home.path().join("gate/compacts"), "").expect("a file");
+        home
+    }
+
     /// Lets the streamed answer go on: the pieces are numbered from 1, and one past the last ends
     /// the turn.
     pub fn release(&self, number: usize) {
         let path = self.path().join("gate").join(number.to_string());
         std::fs::write(path, "").expect("a file");
+    }
+
+    /// Gives the server this computer's headless Chrome (Playwright's), so that it downloads none.
+    /// `false` where there is none: a test then opens no page.
+    #[must_use]
+    pub fn browser(&self) -> bool {
+        let Some((platform, found)) = headless_shell() else {
+            return false;
+        };
+        let source = include_str!("../../../../crates/talia-preview/src/chrome/mod.rs");
+        let version = source.split_once("pub const VERSION: &str = \"");
+        let version = version.and_then(|(_, rest)| rest.split_once('"'));
+        let (version, _) = version.expect("the version the server looks for");
+        let folder = self.path().join("base/tools/chrome-headless-shell");
+        let folder = folder.join(platform).join(version);
+        std::fs::create_dir_all(&folder).expect("a folder");
+        std::os::unix::fs::symlink(found, folder.join("chrome-headless-shell")).expect("a link");
+        true
     }
 
     fn agent(&self, binary: &Path) {
@@ -83,6 +111,28 @@ impl Home {
         let path = self.path().join("base/userdata/settings.json");
         std::fs::write(path, talia_json::stringify(&settings)).expect("the settings");
     }
+}
+
+/// The newest of Playwright's, with Chrome for Testing's name for this computer.
+fn headless_shell() -> Option<(&'static str, PathBuf)> {
+    let (platform, system, cache) = match (std::env::consts::OS, std::env::consts::ARCH) {
+        ("linux", "x86_64") => ("linux64", "linux64", ".cache/ms-playwright"),
+        ("linux", "aarch64") => ("linux-arm64", "linux", ".cache/ms-playwright"),
+        ("macos", "aarch64") => ("mac-arm64", "mac-arm64", "Library/Caches/ms-playwright"),
+        _ => return None,
+    };
+    let cache = PathBuf::from(std::env::var_os("HOME")?).join(cache);
+    let found = std::fs::read_dir(cache).ok()?.filter_map(|entry| {
+        let entry = entry.ok()?;
+        let name = entry.file_name().into_string().ok()?;
+        let revision = name.strip_prefix("chromium_headless_shell-")?;
+        let revision: u32 = revision.parse().ok()?;
+        let folder = entry.path().join(format!("chrome-headless-shell-{system}"));
+        let binary = folder.join("chrome-headless-shell");
+        binary.exists().then_some((revision, binary))
+    });
+    let (_, binary) = found.max()?;
+    Some((platform, binary))
 }
 
 /// `TALIA_SERVER_PROGRAMS` names another folder than the debug build of this checkout.
@@ -127,7 +177,10 @@ impl Server {
             // Nothing of the shell: it may belong to an agent of a live server.
             .env_clear()
             .env("PATH", path_with(&home.path().join("bin")))
+            .envs(devices::environment(home))
             .env("HOME", home.path().join("home"))
+            // Test machines forbid the browser's sandbox.
+            .env("T3CODE_SERVER_BROWSER_SANDBOX", "0")
             .arg("serve")
             .arg(format!("--port={port}"))
             .arg("--base-dir")
@@ -167,6 +220,24 @@ impl Server {
     pub fn port(&self) -> u16 {
         let port = self.origin.rsplit(':').next();
         port.and_then(|port| port.parse().ok()).expect("a port")
+    }
+
+    /// Stops it where it is, as a server that hangs: what it is sent waits, and nothing is
+    /// answered until [`Server::go_on`] or it is killed.
+    pub fn freeze(&self) {
+        self.signal("-STOP");
+    }
+
+    pub fn go_on(&self) {
+        self.signal("-CONT");
+    }
+
+    fn signal(&self, signal: &str) {
+        let process = self.child.id().expect("it runs").to_string();
+        let sent = std::process::Command::new("kill")
+            .args([signal, &process])
+            .status();
+        assert!(sent.is_ok_and(|status| status.success()), "kill {signal}");
     }
 
     /// Without a chance to put anything in order.

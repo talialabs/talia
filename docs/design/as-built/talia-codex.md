@@ -270,8 +270,8 @@ reads them. Proof: parity scenario `52-codex-suggestion`.
   upstream does. `talia-mcp` asks for no approval of its own, so upstream's
   branch that lets such a card answer the elicitation is left out. The old `execCommandApproval` and `applyPatchApproval`
   requests are answered with "method not found".
-- Whether there is a newer Codex, installing and updating it, and refusing to run a version that is rated broken. Newer manifests are
-  not fetched. Redeeming a reset credit. A `codex login` in a terminal is noticed
+- Whether there is a newer Codex, installing and updating it (`canInstall` is
+  false). Redeeming a reset credit. A `codex login` in a terminal is noticed
   at the next check only. A check stops Codex at once, even while it still
   fetches plugins.
 - Reading the config again after servers were removed. Giving the context back after a compaction by Codex before 0.171. MCP apps.
