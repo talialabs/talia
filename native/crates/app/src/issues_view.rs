@@ -2,7 +2,7 @@
 //! card: the web app's `IssuesPage.tsx`, `IssueDetailPanel.tsx` and `ThreadDetailsIssueRows.tsx`.
 
 use crate::app::notices::Notice;
-use crate::opened::opened;
+use crate::opened::opened_in_pane;
 use rune::{
     Color, El, Icon, Key, KeyEvent, ScrollSpec, Side, TextEdit, Tx, col, el, icon, row, text,
 };
@@ -632,7 +632,7 @@ fn pick_search(look: &Look, main: &Main, words: &str) -> El {
         .build(&look.kit)
         .key(PICK)
         .radius(7.0);
-    opened(input, PICK)
+    opened_in_pane(input, PICK)
 }
 
 /// The dot of a label's colour.
