@@ -138,7 +138,7 @@ const GiB = 1024 ** 3;
 const sample = () => ({
   memorySome: pick([null, 0, 3.9, 4, 9.9, 10, 25]),
   memoryFull: pick([null, 0, 0.8, 2, 3.9, 4, 10, 40]),
-  agentsMemoryFull: null,
+  agentsMemoryFull: pick([null, null, 0, 1.9, 2, 4.9, 5, 8, 20, 50]),
   memoryAvailableShare: pick([null, 0.05, 0.0999, 0.1, 0.5]),
   darwinMemoryLevel: null,
   cpuSome: pick([null, null, 0, 9, 10, 24, 25, 59, 60, 90]),

@@ -12,6 +12,7 @@ import { createServer } from "node:http";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { textRoute } from "./texts.mjs";
 
 const VERSION = "2.3.4";
 const args = process.argv.slice(2);
@@ -542,6 +543,10 @@ const server = createServer((request, response) => {
     const expected = `Basic ${Buffer.from(`opencode:${password}`).toString("base64")}`;
     if (password !== "" && request.headers.authorization !== expected) {
       response.writeHead(401).end();
+      return;
+    }
+    if (textRoute(request.method, url.pathname, Buffer.concat(chunks).toString("utf8"), response, listeners)) {
+      log({ method: request.method, path: url.pathname, body: chunks.length ? JSON.parse(Buffer.concat(chunks)) : undefined });
       return;
     }
     const directory = url.searchParams.get("location[directory]") ?? process.cwd();
