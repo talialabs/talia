@@ -233,7 +233,6 @@ mod tests {
             has_custom_title: false,
             updated_at: String::new(),
             workspace_root: String::new(),
-            archived_at: None,
             scripts: Vec::new(),
             repository_identity: None,
             favicon_path: None,

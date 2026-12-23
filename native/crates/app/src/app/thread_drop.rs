@@ -13,7 +13,7 @@ use talia_native_client::send::MOST_PICTURES;
 use talia_native_client::thread_file;
 
 use super::notices::Notice;
-use super::{App, Main};
+use super::{App, Main, PaneId};
 
 #[derive(Default)]
 pub(crate) struct State {
@@ -49,13 +49,8 @@ struct Answered {
 impl Main {
     /// A thread of the server `of`, dropped on the message field of `into`, which may be another
     /// pane's.
-    pub(crate) fn drop_foreign(&mut self, into: Option<&str>, of: &str, thread: &str, title: &str) {
-        match into.and_then(|into| self.pane_of(into)) {
-            Some(pane) => {
-                self.in_pane(pane, |main| main.take_foreign(of, thread, title));
-            }
-            None => self.take_foreign(of, thread, title),
-        }
+    pub(crate) fn drop_foreign(&mut self, into: PaneId, of: &str, thread: &str, title: &str) {
+        self.in_pane(into, |main| main.take_foreign(of, thread, title));
     }
 
     fn take_foreign(&mut self, of: &str, source: &str, title: &str) {

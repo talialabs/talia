@@ -1086,7 +1086,6 @@ fn shell(first: ThreadState) -> ShellView {
             has_custom_title: false,
             updated_at: String::new(),
             scripts: Vec::new(),
-            archived_at: None,
             repository_identity: None,
             favicon_path: None,
             project_icon: None,

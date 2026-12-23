@@ -413,7 +413,7 @@ impl Main {
             .shell
             .projects
             .iter()
-            .filter(|project| project.archived_at.is_none() && !self.is_scratch(project))
+            .filter(|project| !project.archived && !self.is_scratch(project))
             .map(|project| Project {
                 title: &project.title,
                 root: &project.workspace_root,

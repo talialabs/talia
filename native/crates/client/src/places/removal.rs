@@ -126,7 +126,6 @@ mod tests {
                 updated_at: String::new(),
                 workspace_root: "/srv/lantern".into(),
                 scripts: Vec::new(),
-                archived_at: None,
                 repository_identity: None,
                 favicon_path: None,
                 project_icon: None,
