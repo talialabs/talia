@@ -92,6 +92,7 @@ mod forks_view;
 pub mod git_actions;
 mod glance_scenes;
 mod glance_view;
+mod group_icon_view;
 mod handoff_card;
 mod handoff_request_scenes;
 mod handoff_scenes;

@@ -2,6 +2,7 @@
 //! the user or rests, and under them the shelves "Working" and "Settled". The web app's folder and
 //! new-thread buttons and its row of pages at the bottom are not here: this app has not got those.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use rune::{
@@ -9,9 +10,11 @@ use rune::{
     Tx, col, el, icon, memo, row, text,
 };
 use rune_kit::TextInput;
+use serde_json::Value;
 use talia_native_client::glance::{self, Link, Mark, Shown};
 use talia_native_client::settings::Machine;
 use talia_native_client::shell::{Section, ThreadRow};
+use talia_native_client::thread_groups::Part;
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::wake_label;
 use talia_native_client::tidy;
@@ -28,6 +31,7 @@ use crate::drafts_view;
 use crate::environments;
 use crate::find_view;
 use crate::glance_view;
+use crate::group_icon_view;
 use crate::icons;
 use crate::keyboard_view;
 use crate::look::{BADGE, BODY, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
@@ -300,6 +304,15 @@ fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -
         .iter()
         .all(|it| matches!(it.row.section, Section::Snoozed | Section::Settled));
     let pitch = if one_line { SLIM_PITCH } else { PITCH };
+    // The icon of each grouped row's group, by the row's place, for the colour behind it.
+    let behind: HashMap<usize, Value> = { lines.iter() }
+        .flat_map(|lines| lines.iter())
+        .filter_map(|line| match line {
+            Entry::Head(head) => head.group.icon.as_ref().map(|icon| (head, icon)),
+            Entry::Row(_) => None,
+        })
+        .flat_map(|(head, icon)| head.rows.iter().map(|&at| (at, icon.clone())))
+        .collect();
     let keys = Arc::clone(&threads);
     let (keyed, estimated) = (lines.clone(), lines.clone());
     let count = lines.as_ref().map_or(threads.len(), |lines| lines.len());
@@ -326,7 +339,6 @@ fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -
                 key.unwrap_or_default().into()
             },
             move |app: &App, index| {
-                // With headings a line is not a row's place, and no card is dragged.
                 let index = match lines.as_ref().map(|lines| lines.get(index)) {
                     Some(Some(Entry::Head(head))) => {
                         return thread_groups_view::heading(app, head, &threads, dark);
@@ -336,7 +348,6 @@ fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -
                     Some(None) => usize::MAX,
                     None => index,
                 };
-                let grouped = lines.is_some();
                 let Some(it) = threads.get(index) else {
                     let more = tidy_view::show_more(app.look(dark), hidden);
                     return more.unwrap_or_else(el);
@@ -366,7 +377,7 @@ fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -
                 let active = thread.section == Section::Active
                     && (app.main())
                         .is_some_and(|main| main.device().on("sidebarWorkingShelfEnabled"));
-                let (lifted, line) = if active && !grouped {
+                let (lifted, line) = if active {
                     app.dragged(server, &thread.id, index)
                 } else {
                     (false, None)
@@ -402,10 +413,19 @@ fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -
                         chosen,
                         dark,
                     ),
-                    (lifted, line.map(|line| (line.after, line.verb))),
-                    it.group.is_some(),
+                    (lifted, line.as_ref().map(|line| (line.after, line.verb))),
+                    (
+                        it.group.is_some(),
+                        behind.get(&index).map(Value::to_string),
+                        main.device().on("sidebarThreadGroupTint"),
+                    ),
                 );
                 let member = it.group.is_some();
+                let tinted =
+                    (app.main()).is_some_and(|main| main.device().on("sidebarThreadGroupTint"));
+                // A card that is dragged away goes without its group's colour.
+                let tint = { behind.get(&index).filter(|_| tinted && !lifted) }
+                    .and_then(|icon| group_icon_view::tint(look, icon));
                 // A title that is being written is drawn anew with each letter.
                 let renaming = { main.renaming() }.filter(|rename| rename.thread == thread.id);
                 let title = match renaming {
@@ -425,7 +445,7 @@ fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -
                         };
                         let slim = slim(look, row, &when, &marks, title);
                         let line = col().h(SLIM_PITCH).py(2.0).child(marked(slim));
-                        thread_groups_view::member(look, line, member)
+                        thread_groups_view::member(look, line, member, tint)
                     } else {
                         let row = Row {
                             thread,
@@ -452,10 +472,9 @@ fn cards(key: &str, threads: Threads, lines: Lines, hidden: usize, dark: bool) -
                             .h(PITCH)
                             .pt(CARD_TOP)
                             .child(card)
-                            .children(line.map(|line| drop_line(look, line)));
-                        let place = thread_groups_view::member(look, place, member);
-                        // With headings a line is not a row's place.
-                        if active && !grouped {
+                            .children(line.as_ref().map(|line| drop_line(look, line, PITCH)));
+                        let place = thread_groups_view::member(look, place, member, tint);
+                        if active {
                             takes_row(place, server, &thread.id)
                         } else {
                             place
@@ -488,6 +507,7 @@ fn takes_row(place: El, server: &Arc<str>, thread: &str) -> El {
             let over = hover.point().map(|point| Over {
                 server: &over_server,
                 thread: &over_thread,
+                heading: None,
                 y: point.y,
             });
             app.aim_row(over);
@@ -496,14 +516,15 @@ fn takes_row(place: El, server: &Arc<str>, thread: &str) -> El {
             app.drop_row(Over {
                 server: &server,
                 thread: &thread,
+                heading: None,
                 y: point.y,
             });
         })
 }
 
 /// Between two cards, where the dragged one goes.
-fn drop_line(look: &Look, line: Line) -> El {
-    let top = if line.after { PITCH - 2.0 } else { 0.0 };
+pub(crate) fn drop_line(look: &Look, line: &Line, height: f32) -> El {
+    let top = if line.after { height - 2.0 } else { 0.0 };
     let verb = line.verb.map(|verb| {
         el().px(6.0)
             .radius(6.0)
@@ -692,6 +713,8 @@ fn surface(look: &Look, row: El, it: Row) -> El {
 pub(crate) struct ThreadDrag {
     pub(crate) server: Arc<str>,
     pub(crate) thread: String,
+    /// A group's heading is carried instead, with the whole group.
+    pub(crate) heading: Option<(Part, String)>,
 }
 
 /// What a press does on a row, on the screen of its server.
@@ -710,17 +733,9 @@ fn presses(row: El, server: &Arc<str>, thread: &str) -> El {
     let carried = ThreadDrag {
         server: Arc::clone(server),
         thread: thread.to_owned(),
+        heading: None,
     };
-    let row = row
-        .drag_payload(carried)
-        .drag_threshold(DISTANCE)
-        .click_slop(DISTANCE)
-        .on_payload_drag_start(|app: &mut App, payload, _: &mut Tx| {
-            if let Some(row) = payload.downcast_ref::<ThreadDrag>() {
-                app.lift_row(row);
-            }
-        })
-        .on_payload_drag_end(|app: &mut App, _, _: &mut Tx| app.end_drag());
+    let row = draggable(row, carried);
     let (of, id) = one();
     row.on_press(move |app: &mut App, tx: &mut Tx| {
         if tidy_view::pressed(app, &of, &id, tx.mods()) {
@@ -729,6 +744,19 @@ fn presses(row: El, server: &Arc<str>, thread: &str) -> El {
         app.open_there(&of, tx, |main| main.open_row(&id));
         composer::focus_shown(app, tx);
     })
+}
+
+/// A row or a heading that can be taken to another place.
+pub(crate) fn draggable(row: El, carried: ThreadDrag) -> El {
+    row.drag_payload(carried)
+        .drag_threshold(DISTANCE)
+        .click_slop(DISTANCE)
+        .on_payload_drag_start(|app: &mut App, payload, _: &mut Tx| {
+            if let Some(row) = payload.downcast_ref::<ThreadDrag>() {
+                app.lift_row(row);
+            }
+        })
+        .on_payload_drag_end(|app: &mut App, _, _: &mut Tx| app.end_drag())
 }
 
 /// Project and status, title, and where it runs with which agent.
@@ -1130,7 +1158,7 @@ pub fn badge(look: &Look, project: &str) -> El {
 }
 
 /// `projectMonogram`, but by characters, not by the clusters of the scripts that join them.
-fn monogram(name: &str) -> String {
+pub(crate) fn monogram(name: &str) -> String {
     let mut words = name
         .split(|letter: char| !letter.is_alphanumeric())
         .filter(|word| !word.is_empty());
@@ -1157,7 +1185,7 @@ fn monogram(name: &str) -> String {
 }
 
 /// Which of the web app's eighteen colours, by the name (`projectColor`).
-fn colour(name: &str) -> usize {
+pub(crate) fn colour(name: &str) -> usize {
     let name = name.trim().to_lowercase();
     let seed = if name.is_empty() { "project" } else { &name };
     seed.chars()

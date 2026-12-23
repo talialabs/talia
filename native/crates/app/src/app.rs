@@ -96,6 +96,7 @@ pub mod secrets_page;
 pub mod settings;
 pub mod shortcuts;
 pub use shortcuts::MenuBar;
+pub mod group_icon;
 pub mod sign_in;
 pub mod spread;
 pub mod starts;

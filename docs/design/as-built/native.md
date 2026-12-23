@@ -2226,8 +2226,21 @@ numbers count the list as it is drawn. The switch is on the Labs page
 (`labs_view.rs`), with the other two Labs switches this app obeys (Workflows, MCP
 gateway), behind the web app's warning, shown once per device.
 
-Missing: the group's icon, colour and tint, and dragging in a block with
-headings. "Custom…" snooze is offered only when a group's threads are all on one
-server. A failed action on a group says so on each thread, not once with a count.
-The Labs warning is not drawn over the blurred rows. "Background compaction" is
-left off: the server obeys it, this app does not read it.
+A group has the web app's icon, colour and tint: chosen in the create and rename
+dialog, shown on its heading and in the sidebar, the tint behind the Labs "Group
+color background" switch (kept per device). The picker's data and rules are
+recorded from the web app (`thread_groups/group_icon` in the client,
+`tests/upstream/group_icons.mjs`).
+
+In a list with headings, a thread is dragged within its group, into it and out of
+it, and a heading takes its group along, by the web app's rules
+(`thread_groups/drag.rs`, compared with the web app's own functions on 300 made-up
+lists by `tests/upstream/group_drag.mjs`). As for cards, only with the "Working"
+shelf on. The web app also drags to and from Settled and Snoozed, and this app
+does not. An empty Pinned block with no pinned row has no drop target.
+
+Missing: "Custom…" snooze is offered only when a group's threads are all on one
+server, and its refusals are said thread by thread (a preset's are said once, with
+a count). The Labs warning is not drawn over the blurred rows. "Background
+compaction" is left off: the server obeys it, this app does not read it. No group
+command has been tried against a real server.
