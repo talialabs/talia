@@ -1,6 +1,7 @@
 //! The list against what upstream asked GitHub and answered (`record.sh list`).
 
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use futures_util::future::BoxFuture;
@@ -10,11 +11,12 @@ use talia_app::Want;
 use talia_contracts::OrchestrationProjectShell;
 use talia_kernel::Cause;
 use talia_prims::SystemClock;
-use talia_pull_requests::Listing;
+use talia_pull_requests::{Listing, Summaries};
 use talia_shell::{ProjectChange, ProjectShells};
 
-use crate::branch::git_driver;
-use crate::fake::{Answer, Fake};
+use crate::branch::{git, git_driver};
+use crate::fake::{Answer, Fake, NOW};
+use crate::summary::Folders;
 
 pub struct Projects(pub Vec<OrchestrationProjectShell>);
 
@@ -70,6 +72,75 @@ async fn pull_requests_are_listed_as_upstream_does() -> anyhow::Result<()> {
         },
     )
     .await
+}
+
+/// A list read begun before a merge and answered after it says the older of the
+/// two things, and its time has to say so too.
+#[tokio::test]
+async fn a_list_answered_after_a_merge_is_older_than_what_was_read_since() -> anyhow::Result<()> {
+    let recorded: Vec<Value> =
+        serde_json::from_str(include_str!("../upstream/expected/list.json"))?;
+    let summaries: Vec<Value> =
+        serde_json::from_str(include_str!("../upstream/expected/summary.json"))?;
+    let merged = summaries
+        .iter()
+        .find(|case| case["name"] == "merged-by-a-bot");
+    let merged = merged.unwrap()["answer"].clone();
+    let exchanges = recorded[0]["exchanges"].as_array().unwrap().clone();
+
+    let fake = Fake::start().await?;
+    fake.server.handle(move |seen| {
+        let listed = exchanges.iter().find(|exchange| {
+            exchange["request"]["path"] == seen.path.as_str()
+                && exchange["request"]["body"] == seen.body
+        });
+        let body = listed.map_or(&merged, |exchange| &exchange["reply"]["body"]);
+        Some(Answer::ok(body))
+    });
+    // GitHub has the list's search and takes its time over the answer.
+    let mut search = fake.server.hold(|seen| {
+        let query = seen.body["query"].as_str();
+        query.is_some_and(|query| query.starts_with("query PullRequestSearch"))
+    });
+    let projects = vec![project("app", "Acme/App")?, project("tools", "acme/tools")?];
+    let listing = Arc::new(Listing::new(
+        fake.github(),
+        git_driver(fake.dir.path()),
+        Want::ready(Arc::new(Projects(projects)) as Arc<dyn ProjectShells>),
+        Arc::new(fake.clock.clone()),
+    ));
+    let input = recorded[0]["input"].clone();
+    let list = tokio::spawn(async move { listing.list(&input).await });
+    (&mut search.arrived).await?;
+
+    // The merge, and the read of the request after it.
+    fake.clock.advance(Duration::from_secs(1)).await;
+    let folder = tempfile::tempdir()?;
+    git(folder.path(), &["init", "-q"]);
+    let origin = "https://github.com/Example/Repo.git";
+    git(folder.path(), &["remote", "add", "origin", origin]);
+    let read = Summaries::new(
+        git_driver(folder.path()),
+        fake.github(),
+        Want::ready(Arc::new(Folders(folder.path().display().to_string()))),
+        Arc::new(fake.clock.clone()),
+    );
+    let reference = serde_json::from_value(
+        json!({ "projectId": "project:one", "repository": "example/repo", "number": 7 }),
+    )?;
+    let after = read.summary(&reference, false).await;
+    let after = after.map_err(|failure| anyhow::anyhow!(failure.wire()))?;
+    fake.clock.advance(Duration::from_secs(1)).await;
+    search.release();
+
+    let listed = list.await?.map_err(|error| anyhow::anyhow!("{error}"))?;
+    assert_eq!(after["state"], "merged");
+    assert_eq!(after["observedAt"], NOW + 1_000);
+    for entry in listed["entries"].as_array().unwrap() {
+        assert_eq!(entry["observedAt"], NOW);
+    }
+    assert!(!listed["entries"].as_array().unwrap().is_empty());
+    Ok(())
 }
 
 /// Asks `listing` what each recorded case asked upstream, with GitHub answering

@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use talia_kernel::testing::{CountingUuids, id};
 use talia_prims::{Clock, ManualClock};
 use talia_sign_ins::claude::ClaudeSignIn;
-use talia_sign_ins::flow::{Callback, CallbackMode, Controls, Flow, Owner, Refused};
+use talia_sign_ins::flow::{Callback, CallbackMode, Controls, Flow, Owner, Refused, States};
 use tokio::sync::mpsc;
 
 const PRINTED: &str = "https://claude.ai/oauth/authorize?abc123";
@@ -98,7 +98,7 @@ struct World {
     clock: ManualClock,
     sleeps: mpsc::UnboundedReceiver<Duration>,
     flow: Flow,
-    states: mpsc::UnboundedReceiver<Value>,
+    states: States,
     /// Everything a client has been told.
     told: Mutex<String>,
     changes: Arc<AtomicUsize>,
