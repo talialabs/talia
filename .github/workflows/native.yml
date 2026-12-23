@@ -152,7 +152,8 @@ jobs:
   mac-again:
     needs: mac
     # GitHub ends a job that no Mac took as `failure` or as `cancelled` (Dec 22, 23:59Z).
-    if: ${{ !cancelled() && (needs.mac.result == 'failure' || needs.mac.result == 'cancelled') && github.event_name != 'pull_request' }}
+    # So `always()`: with `!cancelled()` it was skipped when that happened again (Dec 23, 09:38Z).
+    if: ${{ always() && (needs.mac.result == 'failure' || needs.mac.result == 'cancelled') && github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     permissions:
       actions: write
