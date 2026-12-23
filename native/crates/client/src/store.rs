@@ -936,8 +936,8 @@ mod tests {
         let mut names: Vec<String> = std::fs::read_dir(&store.folder)
             .unwrap()
             .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-            // Held while something changes; it has nothing in it.
-            .filter(|name| name != "lock")
+            // Held while something changes; they have nothing in them.
+            .filter(|name| name != "lock" && name != "choices.lock")
             .collect();
         names.sort();
         names
