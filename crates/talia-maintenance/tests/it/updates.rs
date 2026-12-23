@@ -843,6 +843,79 @@ async fn what_mise_keeps_is_not_updated_by_the_server() {
     assert!(!root.join("updated").exists());
 }
 
+#[tokio::test]
+async fn an_installation_is_asked_about_once_an_hour() {
+    let (_folder, root) = folder();
+    folders(&root);
+    let keg = "brew/Cellar/opencode/1.0.0/bin/opencode";
+    link(&root, keg, "brew/bin/opencode");
+    let brew = "#!/bin/sh\n[ \"$1\" = --prefix ] && echo asked >> \"$ROOT/asked\" && echo \"$ROOT/brew\"\n";
+    executable(&root.join("brew/bin/brew"), brew);
+    let machine = Machine {
+        root: root.clone(),
+        driver: "opencode",
+        bin: "brew/bin",
+        before: "1.0.0",
+        ..Machine::default()
+    };
+    let program = machine.program("opencode").unwrap();
+    let clock = ManualClock::at(0);
+    let maintenance = Maintenance::new(Arc::new(NoNetwork), Arc::new(clock.clone()));
+    let asked = || {
+        std::fs::read_to_string(root.join("asked"))
+            .unwrap()
+            .lines()
+            .count()
+    };
+    for _ in 0..2 {
+        assert!(maintenance.resolve(&program).await.is_some());
+    }
+    assert_eq!(asked(), 1);
+    clock.advance(Duration::from_secs(60 * 60)).await;
+    maintenance.resolve(&program).await;
+    assert_eq!(asked(), 2);
+    // An update does not act on what was found before.
+    maintenance.resolve_now(&program).await;
+    assert_eq!(asked(), 3);
+}
+
+/// `folder` named from where the tests run.
+fn from_here(folder: &Path) -> String {
+    let up = std::env::current_dir().unwrap().components().count() - 1;
+    let below = folder.strip_prefix("/").unwrap().display();
+    format!("{}{below}", "../".repeat(up))
+}
+
+/// An update runs in the home folder, where a relative name is another file.
+#[tokio::test]
+async fn a_program_found_by_a_relative_name_is_updated_by_its_absolute_one() {
+    let (_folder, root) = folder();
+    folders(&root);
+    executable(&root.join("home/.local/bin/pi"), "a program\n");
+    let bin = from_here(&root.join("home/.local/bin"));
+    // Named in the settings, and found through a relative entry of `PATH`.
+    for (binary, path) in [(format!("{bin}/pi"), "/usr/bin"), ("pi".to_owned(), &*bin)] {
+        let env: talia_claude_cli::options::Env = [
+            ("PATH".into(), path.into()),
+            ("HOME".into(), root.join("home").into()),
+        ]
+        .into_iter()
+        .collect();
+        let program = Program {
+            driver: "pi".to_owned(),
+            binary,
+            env: env.clone(),
+            server: env,
+            home: root.join("home"),
+            version: Some("1.0.0".to_owned()),
+            downloaded: false,
+        };
+        let install = maintenance().resolve(&program).await.unwrap();
+        let executable = &install.update().unwrap().executable;
+        assert!(Path::new(executable).is_absolute(), "{executable}");
+    }
+}
+
 /// `agy` as Google's installer leaves it: a program, here a shell, so that
 /// `agy update` reads the file `update` in the folder it runs in.
 fn agy(root: &Path) -> Arc<Machine> {
@@ -898,21 +971,32 @@ struct Installs(PathBuf);
 
 #[async_trait]
 impl Downloads for Installs {
-    async fn releases(&self) -> (Option<String>, Option<String>) {
+    async fn releases(&self, driver: &str) -> (Option<String>, Option<String>) {
         let updated = self.0.join("updated").exists();
         let installed = if updated { "2.0.0" } else { "1.0.0" };
-        (Some(installed.to_owned()), Some("2.0.0".to_owned()))
+        // The offer of a Codex whose pin is older than what is installed.
+        let newest = if self.0.join("behind-the-install").exists() {
+            "0.9.0"
+        } else {
+            "2.0.0"
+        };
+        assert!(driver == "antigravity" || driver == "codex", "{driver}");
+        (Some(installed.to_owned()), Some(newest.to_owned()))
     }
 
-    async fn channel_release(&self) -> Option<String> {
+    async fn channel_release(&self, _: &str) -> Option<String> {
         None
     }
 
-    async fn install(&self, told: &(dyn Fn(String) + Send + Sync)) -> Result<(), String> {
+    async fn install(
+        &self,
+        driver: &str,
+        told: &(dyn Fn(String) + Send + Sync),
+    ) -> Result<(), String> {
         if self.0.join("broken").exists() {
             return Err("The download did not match.".to_owned());
         }
-        told("Downloading the Antigravity runtime.".to_owned());
+        told(format!("Downloading {driver}."));
         std::fs::write(self.0.join("updated"), "").unwrap();
         Ok(())
     }
@@ -939,11 +1023,63 @@ async fn the_server_s_own_download_is_replaced_while_sessions_go_on() {
     let states = update_from(&machine, Arc::new(Installs(root.clone()))).await;
     let said: Vec<&str> = states.iter().map(|(_, message)| &**message).collect();
     assert!(said.contains(&"Installing the latest version"));
-    assert!(said.contains(&"Downloading the Antigravity runtime."));
+    assert!(said.contains(&"Downloading antigravity."));
     assert_eq!(last(&states), ("succeeded", "Provider updated."));
     // Nothing is held or ended: the new release lands beside the old one.
     assert!(machine.asked.lock().unwrap().is_empty());
     let states = update_from(&machine, Arc::new(Installs(root.clone()))).await;
+    assert_eq!(last(&states), ("succeeded", "Already up to date."));
+}
+
+/// The Codex the server installed goes the same way (`CodexManagedProvider.ts`),
+/// with releases compared as versions.
+#[tokio::test]
+async fn the_server_s_own_codex_is_replaced_the_same_way() {
+    let (_folder, root) = folder();
+    folders(&root);
+    let machine = Arc::new(Machine {
+        root: root.clone(),
+        driver: "codex",
+        bin: "bin",
+        before: "1.0.0",
+        download: true,
+        working: AtomicBool::new(true),
+        ..Machine::default()
+    });
+    let downloads = || Arc::new(Installs(root.clone()));
+    let program = machine.program("codex").unwrap();
+    let maintenance = maintenance();
+    maintenance.downloads_from(downloads());
+    let offered = maintenance.advise(&program, true, AT).await;
+    assert_eq!(offered["status"], "behind_latest");
+    assert_eq!(offered["currentVersion"], "1.0.0");
+    assert_eq!(offered["latestVersion"], "2.0.0");
+    assert_eq!(offered["canUpdate"], true);
+    assert_eq!(offered["updateCommand"], Value::Null);
+    assert_eq!(
+        offered["message"],
+        "Install the update now or review provider settings."
+    );
+    // With update checks off nothing is said of it, and nothing offered.
+    let unasked = maintenance.advise(&program, false, AT).await;
+    assert_eq!(unasked["status"], "unknown");
+    assert_eq!(unasked["latestVersion"], Value::Null);
+    assert_eq!(unasked["canUpdate"], false);
+
+    let states = update_from(&machine, downloads()).await;
+    let said: Vec<&str> = states.iter().map(|(_, message)| &**message).collect();
+    assert!(said.contains(&"Downloading codex."), "{said:?}");
+    assert_eq!(last(&states), ("succeeded", "Provider updated."));
+    assert!(machine.asked.lock().unwrap().is_empty());
+
+    // What an install would bring is older: that is no update.
+    std::fs::write(root.join("behind-the-install"), "").unwrap();
+    let current = maintenance
+        .advise(&machine.program("codex").unwrap(), true, AT)
+        .await;
+    assert_eq!(current["status"], "current");
+    assert_eq!(current["message"], Value::Null);
+    let states = update_from(&machine, downloads()).await;
     assert_eq!(last(&states), ("succeeded", "Already up to date."));
 }
 

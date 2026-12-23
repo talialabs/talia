@@ -43,6 +43,10 @@ impl Definition {
         if !unknown.is_empty() {
             return Err(unknown_arguments(&unknown, properties));
         }
+        // Their elements are a union, which the advertised schema shows as one object.
+        if self.name.starts_with("t3_widget_") {
+            return decoded(&self.name, arguments);
+        }
         // The last argument of this tool is decoded by hand.
         let group = match self.name.as_str() {
             "t3_thread_group" => arguments
@@ -84,6 +88,17 @@ impl Definition {
         } else {
             Err(check.problems.join("\n"))
         }
+    }
+}
+
+/// Upstream's own schema of a tool's arguments, and its words.
+fn decoded(tool: &str, arguments: Map<String, Value>) -> Result<Map<String, Value>, String> {
+    let schema = talia_schema::schema(&format!("mcp:{tool}:parameters"))
+        .ok_or_else(|| format!("No schema for the arguments of {tool}."))?;
+    match schema.decode(&Value::Object(arguments)) {
+        Ok(Value::Object(arguments)) => Ok(arguments),
+        Ok(_) => Ok(Map::new()),
+        Err(error) => Err(error.message()),
     }
 }
 
