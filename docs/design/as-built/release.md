@@ -41,7 +41,7 @@ build attestation.
 A person first installs the Mac app from the `.dmg` (`scripts/release/mac-dmg`: talia.app beside a link to Applications,
 as upstream's, without its picture and layout). The `.zip` is what the app's own update fetches. Every image is opened
 again and refused when it holds anything but that app, the papers of the folder it was made from and the link, names with
-"." included, or a private path (`mac-dmg --check`, which the publishing job asks of a signed one too).
+"." included (but `.fseventsd`, which macOS may leave), or a private path (`mac-dmg --check`, which the publishing job asks of a signed one too).
 
 **Signing the Mac app** is done by hand on the Mac that holds the key, never by GitHub. Once:
 `gh variable set APPLE_TEAM_ID` (the Team ID of the Developer ID), the same in `TEAM` of
@@ -124,8 +124,8 @@ cannot replace itself says that there is a newer one and opens its page. `talia 
   the web app, and only VERSION says the release.
 - `publish=true` has not been run: the attestation, the release itself and the signed zip's way are
   untried. No Developer ID certificate exists yet, so `sign-mac` has never run.
-- `mac-dmg` has not run on a Mac: it was tried with stand-ins for `hdiutil` and `codesign`. Should macOS leave a file of its
-  own in the image (`.fseventsd`), the check refuses it in the first dry run.
+- `mac-dmg` has not run on a Mac: it was tried with stand-ins for `hdiutil` and `codesign`. The check lets one name of
+  macOS's own pass in the image, `.fseventsd`; any other makes the first dry run fail.
 
 ## What surprised
 

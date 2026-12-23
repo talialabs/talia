@@ -44,7 +44,8 @@ disk=$work/disk
 mkdir "$disk"
 hdiutil attach -quiet -nobrowse -readonly -mountpoint "$disk" "$out"
 trap 'hdiutil detach -quiet -force "$disk" || true; rm -rf "$work"' EXIT
-there=$(cd "$disk" && find . -mindepth 1 -maxdepth 1 | LC_ALL=C sort)
+# macOS may leave its own list of changed names, .fseventsd, on any disk it had open for writing.
+there=$(cd "$disk" && find . -mindepth 1 -maxdepth 1 ! -name .fseventsd | LC_ALL=C sort)
 [ "$there" = "$(printf './%s\n' Applications "$papers" talia.app)" ] ||
   fail "the image holds something else than Applications, $papers and talia.app:"$'\n'"$there"
 [ "$(readlink "$disk/Applications")" = /Applications ] || fail "Applications in the image leads elsewhere"
