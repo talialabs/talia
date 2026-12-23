@@ -4,13 +4,13 @@
 
 use std::path::{Path, PathBuf};
 
-use talia_git::{SubmoduleMode, WorktreeSettings, worktrees_directory};
+use talia_git::{SubmoduleMode, WorktreeSettings, is_private_name, worktrees_directory};
 use talia_kernel::KeyedLocks;
 use tokio_util::sync::CancellationToken;
 
 use super::filters::{self, Arrived, CheckedOut};
 use super::run::Repo;
-use super::{MOVED_BRANCH_PREFIX, checkout_modules, temporary_ref};
+use super::{MOVED_BRANCH_PREFIX, PRIVATE_REFS, UNNAMED_PRIVATE, checkout_modules, temporary_ref};
 use crate::receive::{Bundle, SubagentBranch};
 use crate::refusal::Refusal;
 use crate::service::Moves;
@@ -44,6 +44,12 @@ enum Step {
         commit: String,
     },
     Worktree(String),
+    /// The private note of a branch that was to hold `commit`.
+    Note {
+        name: String,
+        commit: String,
+        previous: Option<String>,
+    },
 }
 
 struct Undo {
@@ -57,6 +63,8 @@ pub(crate) struct Applied {
     pub branch: Option<String>,
     /// Files under a filter, which did not run.
     pub as_stored: Vec<Arrived>,
+    /// The bundle holds private work, of a repository it did not name.
+    pub unnamed_private: bool,
     common_dir: String,
     undo: Undo,
 }
@@ -114,6 +122,25 @@ impl Undo {
                     let args = match &previous {
                         None => vec!["update-ref", "-d", &full, &commit],
                         Some(previous) => vec!["update-ref", &full, previous, &commit],
+                    };
+                    self.repo.run(&self.root, &args).await.map(|_| ())
+                }
+                Step::Note {
+                    name,
+                    commit,
+                    previous,
+                } => {
+                    let full = format!("refs/heads/{name}");
+                    let args = ["rev-parse", "--verify", "--quiet", &full];
+                    let held = self.repo.answer(&self.root, &args).await;
+                    // Where the branch could not be taken back, its note stays.
+                    if held.is_ok_and(|held| held.stdout.trim() == commit) {
+                        continue;
+                    }
+                    let key = format!("branch.{name}.talia-private");
+                    let args = match &previous {
+                        None => vec!["config", "--unset", &key],
+                        Some(previous) => vec!["config", &key, previous],
                     };
                     self.repo.run(&self.root, &args).await.map(|_| ())
                 }
@@ -295,6 +322,53 @@ async fn fetch_bundle(
     Ok(staged)
 }
 
+/// The private repository the sender said the bundle's commits are of.
+async fn sent_private(
+    repo: &Repo,
+    root: &Path,
+    bundle: &str,
+    handoff_id: &str,
+) -> Result<Option<String>, Refusal> {
+    let heads = repo.out(root, &["bundle", "list-heads", bundle]).await?;
+    let prefix = temporary_ref(handoff_id, PRIVATE_REFS);
+    let mut said = heads
+        .lines()
+        .filter_map(|head| head.split_once(' ')?.1.strip_prefix(&prefix))
+        .peekable();
+    if said.peek().is_none() {
+        return Ok(None);
+    }
+    let named = said.find(|name| is_private_name(name));
+    Ok(Some(named.unwrap_or(UNNAMED_PRIVATE).to_owned()))
+}
+
+/// Notes on `branch`, which holds or is to hold `commit`, that it is private.
+/// A note it has stays. `taken_back` says whether undoing moves the branch.
+async fn note(
+    undo: &mut Undo,
+    repo: &Repo,
+    branch: &str,
+    commit: &str,
+    repository: &str,
+    taken_back: bool,
+) -> Result<(), Refusal> {
+    let key = format!("branch.{branch}.talia-private");
+    let held = repo.answer(&undo.root, &["config", "--get", &key]).await?;
+    let held = Some(held.stdout.trim().to_owned()).filter(|it| !it.is_empty());
+    if held.as_deref().is_some_and(|held| held != UNNAMED_PRIVATE) {
+        return Ok(());
+    }
+    if taken_back {
+        undo.steps.push(Step::Note {
+            name: branch.to_owned(),
+            commit: commit.to_owned(),
+            previous: held,
+        });
+    }
+    repo.write_private_note(&undo.root, branch, repository)
+        .await
+}
+
 /// Points the branches at the moved commits and adds the worktree, not yet
 /// checked out. Answers the branch it is on.
 async fn add_worktree(
@@ -302,6 +376,7 @@ async fn add_worktree(
     repo: &Repo,
     request: &ApplyRequest<'_>,
     folder: &str,
+    private: Option<&str>,
 ) -> Result<Option<String>, Refusal> {
     let root = undo.root.clone();
     let sent = request.bundle;
@@ -323,6 +398,10 @@ async fn add_worktree(
         let previous = (existing.exit_code == 0).then(|| existing.stdout.trim().to_owned());
         let same = previous.as_deref() == Some(commit);
         if !available(repo, &root, name).await? {
+            // A branch that is as sent holds the private commits where it is.
+            if same && let Some(private) = private {
+                note(undo, repo, name, commit, private, false).await?;
+            }
             if target.as_deref() == Some(name) {
                 target = None;
                 continue;
@@ -335,6 +414,9 @@ async fn add_worktree(
             )));
         }
         if same {
+            if let Some(private) = private {
+                note(undo, repo, name, commit, private, false).await?;
+            }
             continue;
         }
         if let Some(previous) = &previous {
@@ -344,6 +426,10 @@ async fn add_worktree(
                     "{name} here has commits the handed-off work lacks. Reconcile the branches, then hand off again."
                 )));
             }
+        }
+        // Before the branch has the commits, so that it is never without.
+        if let Some(private) = private {
+            note(undo, repo, name, commit, private, true).await?;
         }
         // First: a stop can fall between the write and its answer. Taking back
         // compares the branch with `commit`, so a write that never was is left.
@@ -479,15 +565,18 @@ pub(super) async fn apply_in(
         let staged = fetch_bundle(&repo, &root, bundle, request).await?;
         // Also before any branch is touched.
         let modules = checkout_modules::plan(&repo, &root, request).await?;
+        let private = sent_private(&repo, &root, bundle, request.handoff_id).await?;
         let held = repositories.lock(common_dir.clone()).await;
-        let branch = add_worktree(&mut undo, &repo, request, folder_name).await?;
+        let named = private.as_deref();
+        let branch = add_worktree(&mut undo, &repo, request, folder_name, named).await?;
         drop(held);
         let as_stored = check_out(&repo, &folder, request, &modules, staged.as_deref()).await?;
-        Ok((branch, as_stored))
+        let unnamed = private.as_deref() == Some(UNNAMED_PRIVATE);
+        Ok((branch, as_stored, unnamed))
     }
     .await;
     match done {
-        Ok((branch, as_stored)) => {
+        Ok((branch, as_stored, unnamed_private)) => {
             for name in &temporary {
                 let _ = undo.repo.run(&root, &["update-ref", "-d", name]).await;
             }
@@ -495,6 +584,7 @@ pub(super) async fn apply_in(
                 worktree_path: folder_name.to_owned(),
                 branch,
                 as_stored,
+                unnamed_private,
                 common_dir,
                 undo,
             })

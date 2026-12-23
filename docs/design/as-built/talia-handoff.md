@@ -63,6 +63,15 @@ and the receiving tools in `mcp/toolkits/{project,attachment,thread}`.
   does a folder with a `.git`, folder or file, that Git cannot read; upstream
   passes over both. A bare repository has no files and passes. A folder that
   someone added and that cannot be looked at refuses the move, as upstream.
+- Private work stays private there. The sender looks at the thread's branch and those of the
+  subagents' checkouts: a `talia-private` note (see `talia-git.md`), or one that follows or
+  `pushRemote`s to a private remote. The repository is named by a ref in the bundle
+  (`refs/t3code/handoff/<id>/private/owner/name.private`), because upstream refuses an unknown
+  argument, and passes over a ref it does not fetch (`tests/upstream/private-ref.mjs` runs its
+  receiver on one; no expectations are committed). The receiver notes every branch that arrives,
+  before the branch has the commits. A name it cannot read is noted as `unknown/unknown.private`
+  and the thread says so. Upstream in the middle of two moves drops it, and so does a move of a
+  detached checkout (no branch to note).
 - A folder without a project (`scratch.rs`): a tar of what it does not ignore.
   Unpacking writes nothing outside the new folder. Files keep their dates,
   recorded from upstream (`tests/upstream/scratch.mjs`); folders do too between

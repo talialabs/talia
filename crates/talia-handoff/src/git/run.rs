@@ -324,6 +324,36 @@ impl Repo {
         (done.exit_code == 0 && !name.is_empty()).then(|| name.to_owned())
     }
 
+    /// See [`GitDriver::private_repository_of`].
+    pub async fn private_repository_of(
+        &self,
+        cwd: &Path,
+        branches: &[&str],
+    ) -> Result<Option<String>, Refusal> {
+        let found = self.driver.private_repository_of(cwd, branches).await;
+        found.map_err(|error| {
+            tracing::warn!(%error, "could not tell whether a branch is private");
+            Refusal::refused("Could not read whether this work is of a private repository.")
+        })
+    }
+
+    /// See [`GitDriver::write_private_note`].
+    pub async fn write_private_note(
+        &self,
+        cwd: &Path,
+        branch: &str,
+        repository: &str,
+    ) -> Result<(), Refusal> {
+        let written = self
+            .driver
+            .write_private_note(cwd, branch, repository)
+            .await;
+        written.map_err(|error| {
+            tracing::warn!(%error, "could not note a private branch");
+            Refusal::refused("git config failed.")
+        })
+    }
+
     /// The first of these that is a remote of the repository.
     pub async fn first_remote(&self, cwd: &Path, names: &[Option<&str>]) -> Option<String> {
         for name in names.iter().flatten() {

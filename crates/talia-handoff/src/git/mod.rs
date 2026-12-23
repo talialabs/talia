@@ -34,6 +34,14 @@ fn temporary_ref(handoff_id: &str, name: &str) -> String {
     format!("refs/t3code/handoff/{handoff_id}/{name}")
 }
 
+/// Below the move's refs, the private repository whose commits the bundle
+/// holds is named by a ref of it: a receiver fetches only the refs it knows, so
+/// upstream's passes over this one, where it would refuse an argument it does
+/// not know or drop a field of the bundle's.
+const PRIVATE_REFS: &str = "private/";
+/// Stands for a private repository that was named in a way this cannot read.
+const UNNAMED_PRIVATE: &str = "unknown/unknown.private";
+
 /// A branch to take along, from the checkout of a subagent or an earlier move.
 pub(crate) struct Extra {
     pub cwd: Option<String>,

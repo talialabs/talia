@@ -5,11 +5,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use talia_contracts::ProjectTrackedFolder;
+use talia_git::is_private_name;
 use talia_model::{ProjectId, Thread};
 
 use super::modules::{self, Gitlinks, Level};
 use super::run::Repo;
-use super::{Extra, MAX_BUNDLE_BYTES, lfs, temporary_ref};
+use super::{Extra, MAX_BUNDLE_BYTES, PRIVATE_REFS, UNNAMED_PRIVATE, lfs, temporary_ref};
 use crate::conversation::Carried;
 use crate::refusal::Refusal;
 use crate::service::Moves;
@@ -268,6 +269,7 @@ struct Main<'a> {
     repository: &'a str,
     snapshot: &'a str,
     remote: Option<&'a str>,
+    private: Option<&'a str>,
 }
 
 /// The path and name of each listed folder.
@@ -567,6 +569,7 @@ pub(super) async fn pack_from(
         staged_and_working,
     )
     .await?;
+    let private = private_of(&repo, top, branch.as_deref(), &request).await?;
     let common = ["rev-parse", "--path-format=absolute", "--git-common-dir"];
     let repository = repo.path(top, &common).await?;
     let main = Main {
@@ -574,6 +577,7 @@ pub(super) async fn pack_from(
         repository: &repository,
         snapshot: &taken.commit,
         remote: remote.as_deref(),
+        private: private.as_deref(),
     };
     // One that cannot travel stays behind with its reason; the thread moves.
     let mut extras: Vec<Carried> = Vec::new();
@@ -624,6 +628,39 @@ pub(super) async fn pack_from(
     })
 }
 
+/// The private repository whose commits the move carries, if the thread's
+/// branch or that of a checkout coming along says so. The branches that arrive
+/// are all noted with it: they are made from one another.
+async fn private_of(
+    repo: &Repo,
+    top: &Path,
+    branch: Option<&str>,
+    request: &PackRequest<'_>,
+) -> Result<Option<String>, Refusal> {
+    let recorded = request.thread.branch.as_ref().map(|it| it.as_str());
+    let mut branches: Vec<String> = branch
+        .into_iter()
+        .chain(recorded)
+        .map(str::to_owned)
+        .collect();
+    for extra in &request.extras {
+        match &extra.cwd {
+            None => branches.push(extra.branch.clone()),
+            Some(cwd) => {
+                let head = ["symbolic-ref", "--quiet", "HEAD"];
+                // A folder that is gone is left behind anyway.
+                if let Ok(done) = repo.answer(Path::new(cwd), &head).await
+                    && let Some(own) = done.stdout.trim().strip_prefix("refs/heads/")
+                {
+                    branches.push(own.to_owned());
+                }
+            }
+        }
+    }
+    let branches: Vec<&str> = branches.iter().map(String::as_str).collect();
+    repo.private_repository_of(top, &branches).await
+}
+
 /// The bundle of what the other machine's remote may lack. `None` when it is
 /// over the limit.
 async fn bundle(
@@ -644,6 +681,15 @@ async fn bundle(
     let mut refs = vec![(temporary_ref(handoff_id, "snapshot"), taken.commit.clone())];
     if let Some(staged) = &taken.staged {
         refs.push((temporary_ref(handoff_id, "index"), staged.clone()));
+    }
+    if let Some(private) = main.private {
+        let named = match is_private_name(private) {
+            true => private,
+            false => UNNAMED_PRIVATE,
+        };
+        // On the snapshot, which no remote has, so that the bundle keeps it.
+        let name = temporary_ref(handoff_id, &format!("{PRIVATE_REFS}{named}"));
+        refs.push((name, taken.commit.clone()));
     }
     // One commit keeps every branch tip reachable, pushed ones included, which
     // `git bundle` would leave out.
