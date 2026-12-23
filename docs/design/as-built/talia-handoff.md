@@ -63,6 +63,19 @@ and the receiving tools in `mcp/toolkits/{project,attachment,thread}`.
   does a folder with a `.git`, folder or file, that Git cannot read; upstream
   passes over both. A bare repository has no files and passes. A folder that
   someone added and that cannot be looked at refuses the move, as upstream.
+- Private work stays private there. The sender asks of each branch that travels: the thread's and
+  those of the subagents' checkouts. A `talia-private` note (see `talia-git.md`) or one that
+  follows or `pushRemote`s to a private remote says it; where the settings are silent and the
+  repository has a private remote or a note, the branch gets the look a push would, against the
+  move's public remote, which also finds what git itself made from private work. Each such branch
+  is named by a ref in the bundle
+  (`refs/t3code/handoff/<id>/private/<owner>/<name>.private/<branch as it arrives>`), because
+  upstream refuses an unknown argument, and passes over a ref it does not fetch
+  (`tests/upstream/private-ref.mjs` runs its receiver on such refs; no expectations are
+  committed). The receiver notes only the branches it was asked to make, before they have the
+  commits. A ref it cannot read notes the thread's branch as `unknown/unknown.private`, and the
+  thread says so. Upstream in the middle of two moves drops the refs, and a detached checkout has
+  no branch to note.
 - A folder without a project (`scratch.rs`): a tar of what it does not ignore.
   Unpacking writes nothing outside the new folder. Files keep their dates,
   recorded from upstream (`tests/upstream/scratch.mjs`); folders do too between
@@ -127,6 +140,9 @@ The crates it connects are behind ports in `talia-kernel` (`moves.rs`).
 - The walk moves from the project's folder only.
 - `recentMessageLimit` is not built in `talia-reads`: the whole conversation is
   read and the newest 2000 messages are kept.
+- Beside a private remote, a public remote that is not called `origin`: public
+  work arrives noted as private, and its push there is refused until
+  `pushRemote` is set.
 
 ## Surprises
 

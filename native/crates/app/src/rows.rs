@@ -1,7 +1,6 @@
 //! One row of a thread. A row is built from its [`Row`] alone, so that `memo` can keep it: what else
 //! it depends on belongs into the version in `thread.rs`.
 
-use std::borrow::Cow;
 use std::cell::Cell;
 use std::rc::Rc;
 
