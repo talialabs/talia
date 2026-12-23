@@ -1180,6 +1180,7 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
         // Else the page of a file runs on at the server. Sent before the copy below is written.
         main.leave_file_pages();
     }
+    app.await_secrets();
     app.flush_parked();
     app.keep_before_quit();
     app.ssh.shut();

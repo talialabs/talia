@@ -788,6 +788,26 @@ impl App {
         }
     }
 
+    /// A secret on its way is answered before the connections and the app's own server end, and
+    /// what waited behind it is sent by that answer. Two seconds at most.
+    pub(super) fn await_secrets(&mut self) {
+        for _ in 0..200 {
+            let shown = match &mut self.screen {
+                Screen::Main(main) => Some(&mut **main),
+                Screen::Pairing(_) => None,
+            };
+            let mut waits = false;
+            for main in shown.into_iter().chain(self.machines.every_parked()) {
+                main.hear_while_away();
+                waits |= main.secret_on_its_way();
+            }
+            if !waits {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+
     /// What the servers that are not shown have said. True when the list shows something else.
     pub(super) fn hear_parked(&mut self) -> bool {
         let mut changed = false;

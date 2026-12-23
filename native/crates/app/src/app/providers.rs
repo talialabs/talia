@@ -17,6 +17,7 @@ use talia_native_client::settings::{self, UPDATE};
 use talia_native_client::{Call, NOT_REACHED, Refusal};
 
 use super::Main;
+use super::Server;
 use super::acp_registry::Registry;
 use super::model_editor;
 use super::notices::Notice;
@@ -675,6 +676,26 @@ fn holds_typed_secret(editor: &Editor) -> bool {
         || (editor.rows.iter()).any(|row| row.sensitive && !row.value.text.is_empty())
 }
 
+/// Writes what stands typed in the secret fields into the entry and empties those fields. False
+/// when a variable's name holds the typed rows back.
+fn write_typed_secrets(entry: &mut Entry, editor: &mut Editor) -> bool {
+    let fields = fields_of(&editor.driver);
+    for (key, edit) in &mut editor.fields {
+        let secrets = fields.iter().filter(|one| one.control == Control::Secret);
+        let field = { secrets }.find(|one| one.key == *key);
+        if let Some(field) = field.filter(|_| !edit.text.trim().is_empty()) {
+            providers::set_field(entry, field, &std::mem::replace(edit, secret()).text);
+        }
+    }
+    for (field, edit) in env_of(&editor.driver).iter().zip(&mut editor.env) {
+        if !edit.text.trim().is_empty() {
+            providers::set_env(entry, field, &std::mem::replace(edit, secret()).text);
+        }
+    }
+    let typed = |row: &RowDraft| row.sensitive && !row.value.text.is_empty();
+    !editor.rows.iter().any(typed) || send_rows(entry, editor)
+}
+
 /// Writes the variables into the entry and empties the secret fields that went. False, with
 /// nothing written, when a row cannot be saved.
 fn send_rows(entry: &mut Entry, editor: &mut Editor) -> bool {
@@ -736,8 +757,12 @@ impl Main {
     /// Makes the fields those of the shown instance, and drops them when no provider is shown.
     pub(super) fn sync_providers(&mut self) {
         if self.settings_page().is_none() {
-            // What waits is sent only while the settings are open; over the window it is said.
-            if self.providers.waiting.drain().count() > 0 {
+            // A typed secret still goes once the one before it is answered. Any other change is
+            // sent only while the settings are open; over the window it is said.
+            let waiting = &mut self.providers.waiting;
+            let before = waiting.len();
+            waiting.retain(|_, one| !providers::typed_secrets(&one.mine).is_empty());
+            if waiting.len() < before {
                 let why = "Your last change was not sent.";
                 self.say_unsent(Said::Notice(UPDATE_FAILED), why);
             }
@@ -763,6 +788,11 @@ impl Main {
         let all = settings::providers(self.server_config());
         let picked = picked.and_then(|id| all.into_iter().find(|one| one.instance == id));
         let picked = picked.filter(|one| !self.removing_provider(&one.instance));
+        // The shown card goes away by itself: what was typed in it is not left behind.
+        let shown = self.providers.editor.as_ref().map(|one| &one.instance);
+        if shown.is_some_and(|shown| picked.as_ref().is_none_or(|one| one.instance != *shown)) {
+            self.leave_card();
+        }
         let Some(picked) = picked else {
             self.providers.editor = None;
             return;
@@ -1026,15 +1056,20 @@ impl Main {
         };
         let driver = text_of(&waiting.mine, "driver").to_owned();
         let gone = instance != driver && !providers::is_saved(self.server_config(), instance);
+        // With the settings closed there is no page to say it on.
+        let said = match waiting.said {
+            Said::Page if self.settings_page().is_none() => Said::Notice(UPDATE_FAILED),
+            said => said,
+        };
         if lost {
             let why = "The connection broke, so your last change was not sent.";
-            self.say_unsent(waiting.said, why);
+            self.say_unsent(said, why);
         } else if gone {
-            self.say_unsent(waiting.said, "Your last change was not sent.");
+            self.say_unsent(said, "Your last change was not sent.");
         } else {
             let theirs = providers::entry(self.server_config(), instance, &driver);
             let entry = providers::rebase(&waiting.base, &waiting.mine, &theirs);
-            self.save_entry(instance, entry, waiting.said);
+            self.save_entry(instance, entry, said);
         }
         self.sync_providers();
     }
@@ -1322,33 +1357,54 @@ impl Main {
     /// quit. A field with nothing in it keeps what is stored.
     pub(super) fn commit_typed_secrets(&mut self) {
         let mut blocked = false;
-        self.edit_shown(|entry, editor| {
-            let fields = fields_of(&editor.driver);
-            for (key, edit) in &mut editor.fields {
-                let secrets = fields.iter().filter(|one| one.control == Control::Secret);
-                let field = { secrets }.find(|one| one.key == *key);
-                if let Some(field) = field.filter(|_| !edit.text.trim().is_empty()) {
-                    providers::set_field(entry, field, &std::mem::replace(edit, secret()).text);
-                }
-            }
-            for (field, edit) in env_of(&editor.driver).iter().zip(&mut editor.env) {
-                if !edit.text.trim().is_empty() {
-                    providers::set_env(entry, field, &std::mem::replace(edit, secret()).text);
-                }
-            }
-            let typed = |row: &RowDraft| row.sensitive && !row.value.text.is_empty();
-            if editor.rows.iter().any(typed) {
-                blocked = !send_rows(entry, editor);
-            }
-        });
+        self.edit_shown(|entry, editor| blocked = !write_typed_secrets(entry, editor));
         if blocked {
-            self.say_blocked();
+            self.say_typed_lost();
         }
+    }
+
+    /// The shown card is taken down, its instance no longer the shown one. What stands typed in its
+    /// secret fields goes first, unless the instance is gone: it would be made again.
+    fn leave_card(&mut self) {
+        let Some(mut editor) = self.providers.editor.take() else {
+            return;
+        };
+        if self.removing_provider(&editor.instance) || !holds_typed_secret(&editor) {
+            return;
+        }
+        let instance = editor.instance.clone();
+        if instance != editor.driver && !providers::is_saved(self.server_config(), &instance) {
+            let lost = Notice::error("The typed value was not saved");
+            self.notify(lost.text("Its provider is no longer there."));
+            return;
+        }
+        let mut entry = self.composing(&instance, &editor.driver);
+        let blocked = !write_typed_secrets(&mut entry, &mut editor);
+        self.save_entry(&instance, entry, Said::Notice(UPDATE_FAILED));
+        if blocked {
+            self.say_typed_lost();
+        }
+    }
+
+    fn say_typed_lost(&mut self) {
+        let blocked = Notice::error("Fix the variable name first");
+        self.notify(blocked.text("The typed value was not saved."));
+    }
+
+    /// Whether a secret was sent and is not answered, so that a quit has something to wait for.
+    pub(super) fn secret_on_its_way(&self) -> bool {
+        let state = &self.providers;
+        matches!(self.server, Server::Live(_))
+            && (!state.secret_out.is_empty() || !state.waiting.is_empty())
     }
 
     /// The provider of whose card a typed secret would be lost to a quit: there is no connection
     /// to send it over, or a variable's name holds its row back.
     pub(super) fn unsendable_secret(&self) -> Option<String> {
+        // What waits for a secret's answer is not sent yet either.
+        if let Some(one) = self.providers.waiting.values().next() {
+            return Some(providers::instance_name(&one.mine));
+        }
         let editor = self.providers.editor.as_ref()?;
         let connected = matches!(self.view.connection, Connection::Connected { .. });
         let held = (editor.rows.iter()).any(|row| row.sensitive && !row.value.text.is_empty())

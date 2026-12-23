@@ -738,7 +738,12 @@ pub fn typed_secrets(entry: &Map<String, Value>) -> Vec<String> {
 /// A server's words for a change that did not happen, without any of those secrets.
 #[must_use]
 pub fn refusal_words(words: &str, secrets: &[String]) -> String {
-    if secrets.iter().any(|one| words.contains(one.as_str())) {
+    // As it is, and as JSON writes it: a server may answer with the request it was sent.
+    let repeats = |one: &String| {
+        let written = Value::from(one.as_str()).to_string();
+        words.contains(one.as_str()) || words.contains(&written[1..written.len() - 1])
+    };
+    if secrets.iter().any(repeats) {
         "The settings update failed.".to_owned()
     } else {
         words.to_owned()
@@ -1262,6 +1267,11 @@ mod tests {
                 "The settings update failed."
             );
         }
+        let quoted = vec![r#"a"b\c"#.to_owned()];
+        assert_eq!(
+            refusal_words(r#"{"value":"a\"b\\c"}"#, &quoted),
+            "The settings update failed."
+        );
         assert_eq!(refusal_words("plain is taken", &secrets), "plain is taken");
     }
 
