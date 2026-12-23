@@ -725,7 +725,7 @@ pub(crate) fn editor(app: &App, dark: bool, height: f32) -> Option<El> {
             },
         ));
     let foot = row().key("theme-editor-foot").px(14.0).py(10.0).child(
-        button("Save theme", ButtonVariant::Contrast)
+        button(app.theme_save_words(mode), ButtonVariant::Contrast)
             .on_press(move |app: &mut App| app.save_theme(mode))
             .build(&look.kit)
             .key("theme-save")

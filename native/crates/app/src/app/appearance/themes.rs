@@ -726,6 +726,28 @@ impl App {
         }
     }
 
+    /// What the editor's button says: it makes a theme, changes one, or gives the theme of the
+    /// same name the appearance it lacks.
+    #[must_use]
+    pub fn theme_save_words(&self, mode: Mode) -> &'static str {
+        let editor = self.theme_editor.as_ref();
+        if editor.is_some_and(|editor| editor.editing.is_some()) {
+            return "Save changes";
+        }
+        let name = editor.map_or("", |editor| editor.name.text.trim());
+        let held = self.main().and_then(|main| {
+            let installed = themes::installed(main.device());
+            same_name(&installed, name, None).cloned()
+        });
+        match held {
+            Some(held) if held.colors(mode).is_none() => match mode {
+                Mode::Light => "Add light palette",
+                Mode::Dark => "Add dark palette",
+            },
+            _ => "Create theme",
+        }
+    }
+
     fn theme_problem(&mut self, words: String) {
         if let Some(editor) = self.theme_editor.as_mut() {
             editor.problem = Some(words);
@@ -755,6 +777,15 @@ pub(crate) fn own_look() -> Theme {
     }
 }
 
+/// The installed theme, other than `editing`, that a theme of this name would be one with.
+fn same_name<'a>(installed: &'a [Theme], name: &str, editing: Option<&str>) -> Option<&'a Theme> {
+    let id = themes::id_from_name(name);
+    installed.iter().find(|one| {
+        Some(one.id.as_str()) != editing
+            && (one.id == id || one.label.to_lowercase() == name.to_lowercase())
+    })
+}
+
 impl Main {
     /// The theme the editor's state comes to, or why it cannot be saved.
     fn save_theme(
@@ -770,10 +801,7 @@ impl Main {
         }
         let installed = themes::installed(self.device());
         let id = themes::id_from_name(name);
-        let same = installed.iter().find(|one| {
-            Some(one.id.as_str()) != editing
-                && (one.id == id || one.label.to_lowercase() == name.to_lowercase())
-        });
+        let same = same_name(&installed, name, editing);
         if let Some(editing) = editing {
             if same.is_some() {
                 return Err(format!("A theme named \"{name}\" is already installed."));
