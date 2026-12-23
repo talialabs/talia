@@ -10,9 +10,9 @@ use talia_native_client::threads::{Mode, Ref};
 use talia_native_client::{Action, Event};
 use talia_native_testing::{Home, PROJECT, call};
 
+use crate::issues::scripted_gh;
 use crate::server::until;
 use crate::threads::{asked, on_a_real_server};
-use crate::issues::scripted_gh;
 use crate::window::actions;
 use crate::{enter, scene, settle};
 
@@ -303,10 +303,14 @@ fn host_says(name: &str, _: &[(String, serde_json::Value)]) -> Option<serde_json
 /// Opens the new thread's dialog through what is typed over its list of refs.
 fn ask_for_request(runtime: &mut Runtime<App>, typed: &str) {
     press(runtime, "branch");
-    until(runtime, "the list, with the keys in its search", |runtime| {
-        let mut all = runtime.elements().into_iter();
-        all.any(|one| one.caret.is_some() && one.path.contains("ref-search"))
-    });
+    until(
+        runtime,
+        "the list, with the keys in its search",
+        |runtime| {
+            let mut all = runtime.elements().into_iter();
+            all.any(|one| one.caret.is_some() && one.path.contains("ref-search"))
+        },
+    );
     for letter in typed.chars() {
         runtime.key(rune::Key::Text(letter.to_string()).into());
     }
