@@ -401,6 +401,37 @@ pub struct ProviderTurn {
     pub ordinal: i64,
     #[serde(default)]
     pub token_usage: Option<TokenUsage>,
+    /// Only for [`ProviderTurn::after`]: what tells a finished turn of OpenCode's.
+    #[serde(default)]
+    pub native_turn_ref: Option<NativeTurnRef>,
+    #[serde(default)]
+    pub completed_at: Option<String>,
+    #[serde(default)]
+    pub turn_token_usage: Option<serde::de::IgnoredAny>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct NativeTurnRef {
+    #[serde(default)]
+    pub driver: String,
+}
+
+impl ProviderTurn {
+    /// The web app's `withPreviousProviderTurnUsage`: an update that says nothing
+    /// about the context keeps what the turn said before. OpenCode's last report of
+    /// a finished turn says nothing because the session compacted after that step.
+    pub(crate) fn after(mut self, previous: &Self) -> Self {
+        let compacted = self
+            .native_turn_ref
+            .as_ref()
+            .is_some_and(|r| r.driver == "opencode")
+            && self.completed_at.is_some()
+            && self.turn_token_usage.is_some();
+        if self.token_usage.is_none() && !compacted {
+            self.token_usage = previous.token_usage.clone();
+        }
+        self
+    }
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]

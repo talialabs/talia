@@ -27,8 +27,12 @@ fn chip(runtime: &mut Runtime<App>) -> Option<(String, bool)> {
     let tree = runtime.accessibility_tree();
     tree.nodes.into_iter().find_map(|(_, node)| {
         let label = node.label()?;
-        (label.ends_with("tokens of history before sending"))
-            .then(|| (label.to_owned(), format!("{:?}", node.toggled()) == "Some(True)"))
+        (label.ends_with("tokens of history before sending")).then(|| {
+            (
+                label.to_owned(),
+                format!("{:?}", node.toggled()) == "Some(True)",
+            )
+        })
     })
 }
 
@@ -90,7 +94,9 @@ fn a_message_to_a_long_idle_thread_goes_once_behind_one_compaction() {
         let main = runtime.state.main();
         main.is_some_and(|main| main.compact_unavailable() == Some("Nothing to compact yet"))
     });
-    send(&mut runtime, "Is the lamp on?");
+    // Only the made-up agent's answers in pieces say that the history is large.
+    send(&mut runtime, "stream lamp");
+    home.release(1);
     until(&mut runtime, "the answer", idle);
     assert!(!offered(&runtime), "the cache still holds the history");
 
@@ -104,16 +110,21 @@ fn a_message_to_a_long_idle_thread_goes_once_behind_one_compaction() {
     assert_eq!(chip(&mut runtime), Some((label.to_owned(), false)));
     runtime.click("message");
     assert!(!named(&runtime, "Compact and send"));
-    send(&mut runtime, "Is the door shut?");
+    send(&mut runtime, "stream door");
+    home.release(1);
     until(&mut runtime, "the second answer", idle);
-    assert_eq!(said(&runtime), ["Is the lamp on?", "Is the door shut?"]);
+    assert_eq!(said(&runtime), ["stream lamp", "stream door"]);
 
     until(&mut runtime, "the offer again", offered);
-    assert_eq!(chip(&mut runtime), Some((label.to_owned(), false)), "as chosen");
+    assert_eq!(
+        chip(&mut runtime),
+        Some((label.to_owned(), false)),
+        "as chosen"
+    );
     runtime.click("compact-first");
     assert_eq!(chip(&mut runtime), Some((label.to_owned(), true)));
     runtime.click("message");
-    for letter in "And the window?".chars() {
+    for letter in "stream window".chars() {
         runtime.key(rune::KeyEvent::from(rune::Key::Text(letter.to_string())));
     }
     runtime.frame(FRAME);
@@ -122,14 +133,22 @@ fn a_message_to_a_long_idle_thread_goes_once_behind_one_compaction() {
     until(&mut runtime, "the compaction", |runtime| {
         said(runtime).iter().any(|one| one.starts_with('['))
     });
+    // The compaction, and then the message's own turn.
     home.release(1);
     let line = "[Context compacted before sending 37.3K \u{2192} 4.84K tokens]";
+    until(&mut runtime, "the compaction's end", |runtime| {
+        said(runtime).iter().any(|one| one == line)
+    });
+    home.release(1);
     until(&mut runtime, "the message behind it", |runtime| {
-        said(runtime).last().is_some_and(|one| one == "And the window?") && idle(runtime)
+        said(runtime)
+            .last()
+            .is_some_and(|one| one == "stream window")
+            && idle(runtime)
     });
     assert_eq!(
         said(&runtime),
-        ["Is the lamp on?", "Is the door shut?", line, "And the window?"]
+        ["stream lamp", "stream door", line, "stream window"]
     );
 
     // With "Never" nothing is offered.

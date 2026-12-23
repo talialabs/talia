@@ -27,11 +27,11 @@ use crate::secret;
 use crate::time::{Millis, optional};
 use crate::turns::banners::{self, Interrupt, RunStop};
 use crate::turns::compact;
+use crate::turns::resume;
 use crate::wire::{
     Attempt, ContextUsage, DeltaTarget, FileOperation, HistoryPage, ProviderThread, ProviderTurn,
     Run, RuntimeRequest, Sent, TextDelta, ThreadItem, ThreadSnapshot, TurnItem, VisibleItem,
 };
-use crate::turns::resume;
 use crate::workflows::tool::Workflow;
 use crate::{handoff_request, link_request};
 
@@ -1219,7 +1219,7 @@ impl ThreadFold {
             "provider-turn.updated" => {
                 let turn = read::<ProviderTurn>(payload)?;
                 match self.turns.iter().rposition(|old| old.id == turn.id) {
-                    Some(index) => self.turns[index] = turn,
+                    Some(index) => self.turns[index] = turn.after(&self.turns[index]),
                     None => self.turns.push(turn),
                 }
                 Ok(true)

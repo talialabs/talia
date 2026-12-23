@@ -490,11 +490,18 @@ fn a_compaction_nobody_typed_is_named_for_why_it_was_made() {
         [format!("Context compacted before sending{counts}")]
     );
     assert_eq!(
-        idle_turn("beforeCacheExpires", "completed", Some(("completed", sizes()))),
+        idle_turn(
+            "beforeCacheExpires",
+            "completed",
+            Some(("completed", sizes()))
+        ),
         [format!("Auto-compacted before cache expiry{counts}")]
     );
     // Before the server has a row of its own, the request itself stands for it.
-    assert_eq!(idle_turn("onReturn", "running", None), ["Compacting\u{2026}"]);
+    assert_eq!(
+        idle_turn("onReturn", "running", None),
+        ["Compacting\u{2026}"]
+    );
     assert_eq!(
         idle_turn("beforeCacheExpires", "running", None),
         ["Compacting before the cache expires\u{2026} (ahead)"]
@@ -503,4 +510,33 @@ fn a_compaction_nobody_typed_is_named_for_why_it_was_made() {
         idle_turn("onReturn", "failed", None),
         ["Context compaction failed"]
     );
+}
+
+#[test]
+fn a_later_word_of_a_turn_keeps_what_it_said_about_the_context() {
+    let mut fold = ThreadFold::new("t");
+    fold.apply(snapshot(&[], "running", json!({}))).unwrap();
+    let usage = json!({"usedTokens": 250_000, "maxTokens": 1_000_000,
+        "updatedAt": "2026-12-21T10:00:00.000Z"});
+    let turn = |more: Value| {
+        let mut turn = json!({"id": "turn", "ordinal": 1});
+        for (key, value) in more.as_object().unwrap() {
+            turn[key] = value.clone();
+        }
+        turn
+    };
+    let mut send = |sequence, more| {
+        fold.apply(event(sequence, "provider-turn.updated", turn(more)))
+            .unwrap();
+        fold.context().map(|context| context.used_tokens)
+    };
+    assert_eq!(send(11, json!({"tokenUsage": usage})), Some(250_000));
+    assert_eq!(
+        send(12, json!({"completedAt": "2026-12-21T10:01:00.000Z"})),
+        Some(250_000)
+    );
+    // OpenCode compacted after its last step: the size before is no longer true.
+    let finished = json!({"completedAt": "2026-12-21T10:01:00.000Z", "turnTokenUsage": {},
+        "nativeTurnRef": {"driver": "opencode"}});
+    assert_eq!(send(13, finished), None);
 }
