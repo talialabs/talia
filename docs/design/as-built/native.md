@@ -342,10 +342,23 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
 - A Markdown file has Preview and Source; the choice is kept on the device.
   Preview leaves front matter out, and links and pictures start from the file's
   own folder (`tests/upstream/file_markdown.mjs`).
-- Missing in Preview: ticking a task (it writes the file, so it comes with
-  editing), `#heading` links, pictures from the web and `data:` addresses,
-  HTML such as `<img>`.
-- Not built yet: editing, CSV and TSV as a table, PDF, HTML as a page.
+- Missing in Preview: ticking a task, `#heading` links, pictures from the web
+  and `data:` addresses, HTML such as `<img>`.
+- A text file of the project is edited where it is shown (`app/file_tools/
+  edit.rs`, `client/src/file_tools/{save,text}.rs`): written 500 ms after the
+  last letter, at once on ⌘S or when the tab is left, as the web app's save
+  sessions (`tests/upstream/file_saves.mjs`). Files that are cut off (over
+  1 MiB), not text, or outside the project are only shown. Line breaks, a
+  missing last one and a byte order mark stay.
+- Unlike the web app, autosave asks when the file changed on disk meanwhile
+  ("Keep mine" / "Take the file's"): the file is read before each write and an
+  agent's change is never overwritten silently. `projects.writeFile` takes no
+  expected version, so a change between that read and the write (one round
+  trip) is not seen.
+- Unsaved text stays in memory through a closed tab, another thread and a lost
+  connection; it is lost if the app quits or the window goes to another server.
+- An open file is read again when its tab is shown, not while it stays open.
+- Not built yet: CSV and TSV as a table, PDF, HTML as a page.
 
 ## What is missing
 

@@ -63,6 +63,15 @@ pub fn picture_address(thread: &str, cwd: &str, path: &str) -> Call {
     Call::read("assets.createUrl", json!({ "resource": resource }))
 }
 
+/// Writes a file of `cwd`, making it if it is gone. Never asked twice.
+#[must_use]
+pub fn write(cwd: &str, path: &str, contents: &str) -> Call {
+    Call::change(
+        "projects.writeFile",
+        json!({"cwd": cwd, "relativePath": path, "contents": contents}),
+    )
+}
+
 /// How files are shown, which holds for every file (the web app keeps it in the browser).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Views {

@@ -1,17 +1,22 @@
 //! What can be done with an open file: editing, rendered forms, finding, comments, downloading: the state, and what changes it.
 
+mod edit;
+
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use rune::{Image, ImageCache, Pixels, Waker};
 use talia_native_client::attached::{self, Decoded, Source};
 use talia_native_client::file_tools::{self, Form, Views, markdown};
+use talia_native_client::time::Millis;
 use talia_native_client::{NOT_REACHED, Refusal, Store};
 
 use super::Main;
 use super::conversation::{Opened, decode};
 use super::notices::Notice;
 use super::right::Surface;
+
+pub use edit::{Disk, Editing};
 
 /// The longest side a picture's pixels are kept at.
 const LARGEST: u32 = 4096;
@@ -42,6 +47,14 @@ pub struct State {
     decoding: HashSet<String>,
     /// Decodes them, and wakes the window when one is ready.
     cache: Option<ImageCache>,
+    /// Files in the editor.
+    editing: HashMap<Key, Editing>,
+    /// When the window last looked at them.
+    now: Millis,
+    /// The line of the editor to scroll to, once.
+    reveal: Option<usize>,
+    /// Whether there was a connection when the window last looked.
+    online: bool,
 }
 
 /// A picture that a Markdown file shows.
@@ -121,10 +134,17 @@ impl Main {
             _ => None,
         };
         let changed = key != self.file_tools.shown;
-        self.file_tools.shown.clone_from(&key);
+        let before = std::mem::replace(&mut self.file_tools.shown, key.clone());
         if changed {
             self.file_tools.embedded.clear();
             self.file_tools.decoding.clear();
+            if let Some(before) = &before {
+                self.leave_file(before);
+            }
+            if let Some(key) = &key {
+                self.hold_file(key);
+                self.refresh_file(key);
+            }
         }
         let Some(key) = key else {
             return false;

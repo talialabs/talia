@@ -354,6 +354,7 @@ impl Main {
                 main.conversation.files.remove(&key);
             }
             Err(refusal) => {
+                main.file_unreadable(&key);
                 main.conversation
                     .files
                     .insert(key, Opened::Failed(refusal.text));
@@ -370,8 +371,47 @@ impl Main {
             },
             None => Opened::Failed("The file cannot be read.".to_owned()),
         };
-        self.conversation.files.insert(key, opened);
+        self.conversation.files.insert(key.clone(), opened);
         self.load_markdown_pictures();
+        self.file_read(&key, answer);
+    }
+
+    /// Reads a file that is here once more: it may have changed. What is here is shown meanwhile.
+    pub(super) fn refresh_file(&mut self, key: &(String, String)) {
+        if !matches!(self.conversation.files.get(key), Some(Opened::Ready { .. })) {
+            return;
+        }
+        let key = key.clone();
+        self.call(
+            file_link::read(&key.0, &key.1),
+            move |main, answer| match answer {
+                Ok(value) => main.keep_file(key, &value),
+                // What is here stays. A write compares it with the disk anyway.
+                Err(refusal) if refusal.tag == NOT_REACHED => {}
+                Err(refusal) => {
+                    main.file_unreadable(&key);
+                    main.conversation
+                        .files
+                        .insert(key, Opened::Failed(refusal.text));
+                }
+            },
+        );
+    }
+
+    /// What was written to a file is what it says now.
+    pub(super) fn keep_written(&mut self, key: &(String, String), contents: &str) {
+        let opened = Opened::Ready {
+            lines: contents.lines().map(str::to_owned).collect(),
+            text: contents.into(),
+            truncated: false,
+        };
+        self.conversation.files.insert(key.clone(), opened);
+    }
+
+    /// Forgets what a file said and reads it again if it is shown.
+    pub(super) fn read_file_again(&mut self, key: &(String, String)) {
+        self.conversation.files.remove(key);
+        self.load_shown_file();
     }
 
     pub(super) fn forget_file(&mut self, path: &str) {

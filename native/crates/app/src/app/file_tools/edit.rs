@@ -14,10 +14,15 @@ use talia_native_client::file_tools::{self, Form, text};
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, NOT_REACHED, Refusal, file_link};
 
+use crate::file_tools_view::{LINE, SCROLL};
+
+use super::super::notices::Notice;
 use super::{Key, Main};
 
 /// Wakes the window when a write is due.
 const WAKE: WakeKey = WakeKey::new(48);
+/// Editors kept besides those with something unsaved.
+const KEPT: usize = 8;
 
 /// What the disk is expected to hold when the next write is made.
 #[derive(Debug)]
@@ -49,11 +54,13 @@ pub struct Editing {
     conflict: Option<Disk>,
     /// The editor's text when it was last looked at.
     seen: String,
+    /// The message that says a write failed, while it does.
+    failure: Option<u64>,
 }
 
 impl Editing {
     fn new(contents: &str) -> Self {
-        let shown = text::for_editor(contents);
+        let shown = text::for_editor(contents).into_owned();
         Self {
             edit: TextEdit::new(shown.clone()),
             base: contents.to_owned(),
@@ -61,6 +68,7 @@ impl Editing {
             save: Save::default(),
             conflict: None,
             seen: shown,
+            failure: None,
         }
     }
 
@@ -68,7 +76,7 @@ impl Editing {
     fn take(&mut self, contents: &str) {
         contents.clone_into(&mut self.base);
         self.expected = Expected::Text(contents.to_owned());
-        let shown = text::for_editor(contents);
+        let shown = text::for_editor(contents).into_owned();
         if self.edit.text != shown {
             let caret = shown.floor_char_boundary(self.edit.focus);
             self.edit = TextEdit::new(shown.clone());
@@ -136,27 +144,82 @@ impl Main {
             .editing
             .get(key)
             .is_some_and(Editing::is_unsaved);
-        if unsaved {
-            // Compared when it is written.
-            return;
-        }
-        if !writable {
-            self.file_tools.editing.remove(key);
-            return;
-        }
-        match self.file_tools.editing.get_mut(key) {
-            Some(editing) if editing.base != contents => editing.take(contents),
-            Some(_) => {}
-            None => {
-                let editing = Editing::new(contents);
-                self.file_tools
-                    .editing
-                    .insert(key.clone(), editing);
-                if self.file_tools.shown.as_ref() == Some(key) {
-                    self.hold_file(key);
+        // What is typed and not written is compared with the disk when it is written.
+        if !unsaved {
+            if !writable {
+                self.file_tools.editing.remove(key);
+                return;
+            }
+            match self.file_tools.editing.get_mut(key) {
+                Some(editing) if editing.base != contents => editing.take(contents),
+                Some(_) => {}
+                None => {
+                    let editing = Editing::new(contents);
+                    self.make_room(key);
+                    self.file_tools.editing.insert(key.clone(), editing);
+                    if self.file_tools.shown.as_ref() == Some(key) {
+                        self.hold_file(key);
+                    }
                 }
             }
         }
+        // A file opened at a line: the editor goes there.
+        if self.file_tools.shown.as_ref() == Some(key)
+            && let Some(line) = self.take_jump()
+        {
+            self.reveal_line(key, line);
+        }
+    }
+
+    /// The file cannot be read: an editor that holds nothing of the person's goes, so that this
+    /// is what is shown.
+    pub(crate) fn file_unreadable(&mut self, key: &Key) {
+        let editing = self.file_tools.editing.get(key);
+        if editing.is_some_and(|one| !one.is_unsaved() && !one.is_writing()) {
+            self.file_tools.editing.remove(key);
+        }
+    }
+
+    /// Drops the editors that hold nothing of the person's, when there are many.
+    fn make_room(&mut self, key: &Key) {
+        let files = &mut self.file_tools;
+        if files.editing.len() > KEPT {
+            let shown = files.shown.as_ref();
+            files.editing.retain(|one, editing| {
+                editing.is_unsaved() || editing.is_writing() || Some(one) == shown || one == key
+            });
+        }
+    }
+
+    fn reveal_line(&mut self, key: &Key, line: u32) {
+        let Some(editing) = self.file_tools.editing.get_mut(key) else {
+            return;
+        };
+        let line = line.saturating_sub(1) as usize;
+        let start = { editing.edit.text.split_inclusive('\n') }
+            .take(line)
+            .map(str::len)
+            .sum();
+        (editing.edit.anchor, editing.edit.focus) = (start, start);
+        self.file_tools.reveal = Some(line);
+    }
+
+    /// Selects the bytes from `start` to `end` of the editor's text and scrolls to them.
+    pub fn reveal_range(&mut self, path: &str, start: usize, end: usize) {
+        let Some(key) = self.key_of(path) else {
+            return;
+        };
+        let Some(editing) = self.file_tools.editing.get_mut(&key) else {
+            return;
+        };
+        let text = &editing.edit.text;
+        let (start, end) = (
+            text.floor_char_boundary(start),
+            text.floor_char_boundary(end),
+        );
+        let line = text[..start].matches('\n').count();
+        (editing.edit.anchor, editing.edit.focus) = (start, end);
+        self.file_tools.reveal = Some(line);
     }
 
     /// The file is shown: its writes go on.
@@ -220,6 +283,11 @@ impl Main {
     pub(crate) fn files_tick(&mut self, now: Millis, tx: &mut Tx) {
         self.file_tools.now = now;
         let connected = matches!(self.view.connection, Connection::Connected { .. });
+        let regained = connected && !self.file_tools.online;
+        self.file_tools.online = connected;
+        if regained {
+            self.write_what_was_left();
+        }
         let keys: Vec<Key> = self.file_tools.editing.keys().cloned().collect();
         for key in keys {
             self.notice_typing(&key);
@@ -231,6 +299,33 @@ impl Main {
             self.saving(&key, effects);
         }
         self.wake_for_files(tx);
+        if let Some(line) = self.file_tools.reveal.take() {
+            // A few lines above it stay in sight.
+            #[expect(clippy::cast_precision_loss, reason = "lines of a file")]
+            let above = line.saturating_sub(3) as f32 * LINE;
+            tx.scroll_to(SCROLL, 0.0, above);
+        }
+    }
+
+    /// The connection is back: what a file that is no longer shown still holds is written.
+    fn write_what_was_left(&mut self) {
+        let now = self.file_tools.now;
+        let shown = self.file_tools.shown.clone();
+        let left: Vec<Key> = { self.file_tools.editing.iter() }
+            .filter(|(key, one)| {
+                Some(*key) != shown.as_ref() && one.is_unsaved() && one.conflict.is_none()
+            })
+            .map(|(key, _)| key.clone())
+            .collect();
+        for key in left {
+            let Some(editing) = self.file_tools.editing.get_mut(&key) else {
+                continue;
+            };
+            let mut effects = editing.save.set_writable(true, now);
+            effects.extend(editing.save.hold(now));
+            effects.extend(editing.save.leave(now));
+            self.saving(&key, effects);
+        }
     }
 
     fn wake_for_files(&self, tx: &mut Tx) {
@@ -244,17 +339,14 @@ impl Main {
         for effect in effects {
             match effect {
                 Effect::Write(contents) => self.compare_and_write(key.clone(), contents),
-                // Nothing of it is needed once it is all on the disk and not shown.
-                Effect::Closed => {
-                    let editing = self.file_tools.editing.get(key);
-                    if editing.is_some_and(|one| !one.is_unsaved()) {
-                        self.file_tools.editing.remove(key);
+                Effect::FailureGone => {
+                    let editing = self.file_tools.editing.get_mut(key);
+                    if let Some(id) = editing.and_then(|one| one.failure.take()) {
+                        self.dismiss_notice(id);
                     }
                 }
-                Effect::Pending(_)
-                | Effect::Saved(_)
-                | Effect::FailureShown
-                | Effect::FailureGone => {}
+                // The editor stays, with what can be undone in it.
+                Effect::Closed | Effect::Pending(_) | Effect::Saved(_) | Effect::FailureShown => {}
             }
         }
     }
@@ -276,7 +368,7 @@ impl Main {
             Ok(value) => match file_link::contents(&value) {
                 Some((disk, false)) if disk == contents => {
                     // Somebody else has written the same.
-                    return self.written(key, contents, Ok(()));
+                    return self.file_written(key, contents, Ok(()));
                 }
                 Some((disk, false)) => match &editing.expected {
                     Expected::Text(expected) if disk == expected => None,
@@ -311,6 +403,14 @@ impl Main {
             Some(found) => {
                 editing.conflict = Some(found);
                 let effects = editing.save.refuse(now);
+                // The question stands over the editor. A file that is left has none.
+                if self.file_tools.shown.as_ref() != Some(&key) {
+                    self.notify(
+                        Notice::warning(format!("Not saved: {} changed on disk", key.1))
+                            .text("Open the file again to choose which to keep.")
+                            .stays(),
+                    );
+                }
                 self.saving(&key, effects);
             }
         }
@@ -318,11 +418,11 @@ impl Main {
 
     fn send_file_write(&mut self, key: Key, contents: String, call: Call) {
         self.call(call, move |main, answer| {
-            main.written(key, contents, answer.map(|_| ()));
+            main.file_written(key, contents, answer.map(|_| ()));
         });
     }
 
-    fn written(&mut self, key: Key, contents: String, answer: Result<(), Refusal>) {
+    fn file_written(&mut self, key: Key, contents: String, answer: Result<(), Refusal>) {
         let now = self.file_tools.now;
         let Some(editing) = self.file_tools.editing.get_mut(&key) else {
             return;
@@ -342,7 +442,13 @@ impl Main {
             Err(refusal) => {
                 let effects = editing.save.written(false, now);
                 if effects.contains(&Effect::FailureShown) {
-                    self.notice = Some(format!("Could not save file. {}", refusal.text));
+                    let said = Notice::error("Could not save file")
+                        .text(format!("{}: {}", key.1, refusal.text))
+                        .stays();
+                    let id = self.notify(said);
+                    if let Some(editing) = self.file_tools.editing.get_mut(&key) {
+                        editing.failure = Some(id);
+                    }
                 }
                 effects
             }
@@ -390,6 +496,6 @@ impl Main {
         } else {
             self.file_tools.editing.remove(&key);
         }
-        self.read_file_again(key);
+        self.read_file_again(&key);
     }
 }
