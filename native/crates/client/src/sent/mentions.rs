@@ -9,8 +9,8 @@ use rune_markdown::{Event, LinkType, Parser, Tag, TagEnd};
 use crate::file_link::{self, Target};
 use crate::places::{is_currency, is_script_punctuation};
 
-/// The address of the link a skill is written as.
-const SKILL: &str = "t3-context://v1/mentioned-skill/";
+/// The address of the link a skill is written as, before the skill's name.
+pub const SKILL: &str = "t3-context://v1/mentioned-skill/";
 /// What may stand between a skill's name and the next space (`SKILL_TRAILING_PUNCTUATION`).
 const TRAILING: &str = "*~.,;:!?…)]}\"'’”»";
 

@@ -26,7 +26,13 @@ const CARD: &str = "link-card";
 
 /// The link's handlers and the chips of thread links, on a message's words.
 pub fn wire(look: &Look, main: &Main, words: &str, markdown: Markdown) -> Markdown {
-    wire_with(look, main, words, markdown, Rc::default(), |_, _, _| {})
+    wire_with(
+        look,
+        main,
+        words,
+        markdown,
+        Rc::default(),
+        BTreeMap::new(), |_, _, _| {})
 }
 
 /// [`wire`], with `chips` beside the links: by address, what `open` is given on a press.
@@ -36,10 +42,11 @@ pub(crate) fn wire_with(
     words: &str,
     markdown: Markdown,
     chips: Rc<BTreeMap<String, String>>,
+    signs: BTreeMap<String, &'static Icon>,
     open: fn(&mut App, &str, &mut Tx),
 ) -> Markdown {
     let mut own = DefaultHasher::new();
-    (&chips, look.kit.dark).hash(&mut own);
+    (&chips, signs.keys().collect::<Vec<_>>(), look.kit.dark).hash(&mut own);
     let own = own.finish();
     let origin = Some(main.origin.clone()).filter(|origin| !origin.is_empty());
     let origins: Vec<String> = origin.into_iter().collect();
@@ -76,6 +83,7 @@ pub(crate) fn wire_with(
         })
         .on_link_secondary_key(own);
     if chips.is_empty()
+        && signs.is_empty()
         && !words.contains("t3-thread:")
         && !words.contains("/threads/")
         && !origins.iter().any(|origin| words.contains(origin))
@@ -100,8 +108,10 @@ pub(crate) fn wire_with(
     let held = look.hover;
     markdown
         .link_pill(move |url| {
-            if chips.contains_key(url) {
-                return Some((PillStyle::new().bg(held).radius(4.0), None));
+            let sign = signs.get(url);
+            if sign.is_some() || chips.contains_key(url) {
+                let style = PillStyle::new().bg(held).radius(4.0);
+                return Some((sign.map_or(style, |sign| style.icon(sign)), None));
             }
             let origins: Vec<&str> = origins.iter().map(String::as_str).collect();
             let link = read::thread_link(url, &origins)?;

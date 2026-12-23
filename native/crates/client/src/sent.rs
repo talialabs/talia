@@ -7,6 +7,8 @@
 
 mod mentions;
 
+pub use mentions::SKILL;
+
 use std::ops::Range;
 
 use rune_markdown::{Event, Options, Parser, Tag, TagEnd};
