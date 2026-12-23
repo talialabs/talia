@@ -9,7 +9,8 @@ use talia_native_client::pull_code::DIFF;
 use talia_native_client::{NOT_REACHED, Refusal, Store};
 
 use crate::changes::a_stuck_header_covers_the_lines;
-use crate::pull_review::typed;
+use crate::diff_comments::plus;
+use crate::pull_review::{reach, typed};
 use crate::pulls::{asked, heard, press, says};
 use crate::window::main_of;
 use crate::{scene, scene_in, settle};
@@ -678,4 +679,32 @@ fn a_field_scrolled_back_into_the_diff_does_not_take_the_words_from_another() {
     }
     settle(&mut runtime);
     assert_eq!(words(&runtime), (line, "first second".to_owned()));
+}
+
+#[test]
+fn a_comment_added_to_the_review_is_not_back_in_its_box_after_the_tab() {
+    let mut runtime = with_one();
+    reach(&mut runtime, "viewed:src/lamp.ts");
+    reach(&mut runtime, "viewed:src/lamp.ts");
+    plus(&mut runtime, "light() { this.on = true; }");
+    for letter in "Once.".chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(&mut runtime);
+    reach(&mut runtime, "pull-line-add");
+    assert!(
+        runtime.find("pull-line-comment").is_none(),
+        "the box closed"
+    );
+    assert_eq!(held(&runtime).len(), 2);
+    reach(&mut runtime, "pull-tab-summary");
+    reach(&mut runtime, "pull-tab-code");
+    assert!(
+        main_of(&runtime).pull_writing().is_none(),
+        "nothing written"
+    );
+    assert!(
+        runtime.find("pull-line-comment").is_none(),
+        "the box is back"
+    );
 }
