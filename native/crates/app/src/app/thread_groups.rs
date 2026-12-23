@@ -19,6 +19,7 @@ use talia_native_client::shell::{self, Section, ThreadRow};
 use talia_native_client::thread_groups::{self, Group, Line, Part};
 use talia_native_client::threads::snooze::{self, Preset};
 
+use super::folders;
 use super::group_icon::IconEdit;
 use super::one_list::Listed;
 use super::tidy::working_shelf;
@@ -109,6 +110,11 @@ pub(crate) enum Entry {
     Head(Arc<Head>),
     /// The thread at this place of those of the block.
     Row(usize),
+    /// A project folder's heading, its thread at this place of those of the list, and its "Show
+    /// more" (`app/folders.rs`).
+    Folder(Arc<folders::Folder>),
+    Folded(usize),
+    More(Arc<folders::Folder>),
 }
 
 /// One thread, and the group it was in.

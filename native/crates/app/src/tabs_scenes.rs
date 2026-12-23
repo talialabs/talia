@@ -17,6 +17,8 @@ use crate::scenes::{self, Scene};
 pub(crate) const ALL: &[(&str, Scene)] = &[
     ("tabs", |app| tabs(app, false)),
     ("tabs-dark", |app| tabs(app, true)),
+    ("many-tabs", |app| many(app, false)),
+    ("many-tabs-dark", |app| many(app, true)),
     ("new-tab", |app| new_tab(app, false)),
     ("new-tab-dark", |app| new_tab(app, true)),
     ("beside-approval", |app| {
@@ -71,6 +73,29 @@ fn tabs(app: &mut App, dark: bool) {
     main.open_in_tab("t4");
     main.open_row("t3");
     main.open_row("t1");
+}
+
+/// Ten threads in the pane beside another, the last one shown.
+fn many(app: &mut App, dark: bool) {
+    beside(app, dark, scenes::streaming, None);
+    let Some(main) = app.main_mut() else { return };
+    let shell = Arc::make_mut(&mut main.view.shell);
+    let Some(row) = { shell.threads.iter() }.find(|row| row.id == "t3").cloned() else {
+        return;
+    };
+    for number in 1..=9 {
+        let mut row = (*row).clone();
+        row.id = format!("m{number}");
+        row.title = format!("Lamp {number} of the harbour wall");
+        shell.threads.push(Arc::new(row));
+    }
+    let left = main.pane();
+    if let Some(other) = main.panes().into_iter().find(|pane| *pane != left) {
+        main.focus_pane(other);
+    }
+    for number in 1..=9 {
+        main.open_in_tab(&format!("m{number}"));
+    }
 }
 
 pub(crate) type Other = fn(&mut App, bool);
