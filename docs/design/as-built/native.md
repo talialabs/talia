@@ -3025,6 +3025,11 @@ is `app/src/links_view.rs`, its state and requests `app/src/app/links.rs`.
 - A right press on a web link or a file link has the web app's entries in its
   order (`app/src/app/link_menu.rs`). "Open diff" takes the newest turn that
   changed the file (held against `findLatestTurnChangingFile`).
+- On a page a pull request link opens the Pull requests page and an issue link the
+  Issues page, whose filters stay; so does a pull request linked to an issue. Any
+  other link goes to the system's browser. The web app opens a pull request named
+  on its Issues page beside that list. A right press there offers the system's
+  browser and "Copy Link": no thread is there to link to.
 
 Differences from the web app in these two:
 

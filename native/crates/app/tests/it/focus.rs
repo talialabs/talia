@@ -131,7 +131,6 @@ const HANGS: [&str; 3] = [".anchored(", ".anchored_fit(", ".anchored_backdrop("]
 /// The files whose lists hang on a key without a pane, how often, and why that is there once.
 const HUNG: &[(&str, usize, &str)] = &[
     ("diff_panel.rs", 2, "the pane is in the key"),
-    ("issues_view.rs", 5, "the pane is in the key, or a page"),
     ("mentions.rs", 1, "the pane is in the key"),
     ("navigate_view.rs", 4, "the pane is in the key"),
     (
@@ -142,8 +141,6 @@ const HUNG: &[(&str, usize, &str)] = &[
     ("plan.rs", 2, "a plan's id is its own"),
     ("find_view.rs", 1, "the list of threads is there once"),
     ("release_view.rs", 1, "the list of threads is there once"),
-    ("pulls_view.rs", 3, "a page in the place of the panes"),
-    ("saved_views_view.rs", 2, "a page in the place of the panes"),
     (
         "voice_device_view.rs",
         2,
@@ -420,5 +417,48 @@ fn the_lists_of_an_issue_open_in_the_pane_where_they_were_asked_for() {
     for pane in panes.into_iter().rev() {
         hangs(&mut runtime, pane, "issue-actions", "issue-menu");
         hangs(&mut runtime, pane, "issue-labels", "issue-menu");
+    }
+}
+
+#[test]
+fn the_lists_of_two_pages_side_by_side_hang_on_their_own_buttons() {
+    let mut runtime = scene("tools");
+    let main = main_mut(&mut runtime);
+    let left = main.pane();
+    main.open_page(Page::Issues);
+    let shown = main.tab_pane().and_then(|pane| pane.active.clone());
+    main.split_tab(&shown.expect("the page's tab"), Direction::Right);
+    let right = main.pane();
+    assert_ne!(left, right);
+    main.focus_pane(left);
+    main.open_page(Page::Pulls);
+    assert_eq!(main.page(), Some(Page::Pulls));
+    settle(&mut runtime);
+    let of = |pane| main_of(&runtime).with_pane(pane, Main::page);
+    assert_eq!(of(right), Some(Some(Page::Issues)));
+    for pane in [right, left] {
+        hangs(&mut runtime, pane, "saved-views", "views-menu");
+    }
+    for button in ["pull-filters", "pull-sort"] {
+        hangs(&mut runtime, left, button, "pull-menu");
+    }
+    for button in ["issue-filters", "issue-sort"] {
+        hangs(&mut runtime, right, button, "issue-menu");
+    }
+    // What a line of the filters opens is beside that line.
+    for (pane, button, line, list) in [
+        (left, "pull-filters", "pulls-labels", "pull-submenu"),
+        (right, "issue-filters", "filter-labels", "issue-submenu"),
+    ] {
+        press(&mut runtime, pane, button);
+        runtime.click(line);
+        settle(&mut runtime);
+        let (_, y) = runtime.find(line).expect("the line");
+        let [_, top, _, high] = only(&runtime, list);
+        assert!(
+            top - 20.0 <= y && y <= top + high,
+            "{list} at {top}, {high} high, and {line} at {y}"
+        );
+        press(&mut runtime, pane, button);
     }
 }

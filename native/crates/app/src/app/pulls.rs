@@ -451,7 +451,7 @@ impl Main {
     }
 
     /// The page of all pull requests, with this one beside the list.
-    pub(super) fn show_pull_page(&mut self, one: Pull) {
+    pub fn show_pull_page(&mut self, one: Pull) {
         self.open_page(Page::Pulls);
         self.in_page(Page::Pulls, |main| {
             main.choose_pull(Some(one));

@@ -121,7 +121,7 @@ pub(crate) fn host_button(look: &Look, main: &Main) -> El {
         .child(icon(&icons::PLUG, 14.0).color(look.muted))
         .child(text(words).font(SMALL_MEDIUM).color(look.text))
         .child(chevron(look));
-    dropper(button, Dropdown::Host, main.pulls.menu())
+    dropper(button, Dropdown::Host, "pull-host", main)
 }
 
 /// The forges, and one that could not be read with why.
@@ -164,5 +164,5 @@ pub(crate) fn hosts(look: &Look, main: &Main) -> [El; 2] {
             );
         }
     }
-    dropdown(look, "pull-host", "Filter by provider", rows)
+    dropdown(look, main, "pull-host", "Filter by provider", rows)
 }

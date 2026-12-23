@@ -1010,6 +1010,7 @@ pub(crate) fn prose(look: &Look, key: String, words: &str) -> El {
                 main.notice = Some(format!("This link cannot be opened here: {url}"));
             }
         })
+        .on_link_secondary(crate::links_view::secondary)
         .wrap_code(true)
         .build(&look.kit)
 }

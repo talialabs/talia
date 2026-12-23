@@ -14,6 +14,7 @@ use crate::icons;
 use crate::issues_view::{button, chevron, dot, entry, page_notice, scrolls, tool};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::pages_view::{self, Beside};
+use crate::pane_view;
 use crate::saved_views_view;
 
 /// The key of the search field.
@@ -122,7 +123,6 @@ fn controls(look: &Look, main: &Main) -> El {
         .key(SEARCH)
         .fill(look.raised)
         .radius(8.0);
-    let open = state.menu();
     let filter = state.filter();
     let shown = state.shown_filters();
     let count = [
@@ -160,15 +160,18 @@ fn controls(look: &Look, main: &Main) -> El {
         .child(dropper(
             button(look, "pull-sort", &icons::SORT, "Sort").child(chevron(look)),
             Dropdown::Sort,
-            open,
+            "pull-sort",
+            main,
         ))
-        .child(dropper(filters, Dropdown::Filters, open))
+        .child(dropper(filters, Dropdown::Filters, "pull-filters", main))
         .child(saved_views_view::button::<PullViews>(look, main))
         .child(refresh)
 }
 
-pub(crate) fn dropper(element: El, menu: Dropdown, open: Option<Dropdown>) -> El {
-    element
+/// The button of this key, under which the list opens.
+pub(crate) fn dropper(element: El, menu: Dropdown, key: &str, main: &Main) -> El {
+    let open = main.pulls.menu();
+    pane_view::opens(main, key, element)
         .expanded(open == Some(menu))
         .on_press(move |app: &mut App| act(app, |main| main.toggle_pull_menu(menu)))
 }
@@ -197,17 +200,21 @@ fn list(look: &Look, key: &str, label: &str, rows: Vec<El>) -> El {
 }
 
 /// A list under the button of this key, and what closes it on a press beside it.
-pub(crate) fn dropdown(look: &Look, anchor: &'static str, label: &str, rows: Vec<El>) -> [El; 2] {
+pub(crate) fn dropdown(look: &Look, main: &Main, key: &str, label: &str, rows: Vec<El>) -> [El; 2] {
     let scrim = el()
         .key("pull-scrim")
         .a11y_hidden()
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
-        .anchored_backdrop(anchor)
+        .anchored_backdrop(pane_view::way_back(main, key))
         .on_press(|app: &mut App| act(app, Main::close_pull_menu));
-    let list =
-        list(look, "pull-menu", label, rows).anchored(anchor, Side::Bottom, rune::Align::End, 4.0);
+    let list = list(look, "pull-menu", label, rows).anchored(
+        pane_view::way_back(main, key),
+        Side::Bottom,
+        rune::Align::End,
+        4.0,
+    );
     [scrim, list]
 }
 
@@ -260,7 +267,13 @@ fn sorts(look: &Look, main: &Main) -> [El; 2] {
         entry(look, format!("pull-sort:{words}"), words, Some(on))
             .on_press(move |app: &mut App| act(app, |main| main.set_pull_sort(sort)))
     });
-    dropdown(look, "pull-sort", "Sort pull requests", rows.collect())
+    dropdown(
+        look,
+        main,
+        "pull-sort",
+        "Sort pull requests",
+        rows.collect(),
+    )
 }
 
 fn sub_of(sub: Sub) -> (&'static str, &'static str, &'static Icon) {
@@ -338,6 +351,7 @@ fn opener(look: &Look, main: &Main, sub: Sub) -> El {
         )
         .child(icon(&icons::CHEVRON, 12.0).color(look.faint))
         .on_press(move |app: &mut App| act(app, |main| main.open_pull_sub(sub)));
+    let line = pane_view::opens(main, key, line);
     if open { line.fill(look.hover) } else { line }
 }
 
@@ -357,12 +371,12 @@ fn filters(look: &Look, main: &Main) -> Vec<El> {
         rows.push(rule("pulls-project-rule"));
         rows.push(opener(look, main, Sub::Project));
     }
-    let mut shown: Vec<El> = dropdown(look, "pull-filters", "Filters", rows).into();
+    let mut shown: Vec<El> = dropdown(look, main, "pull-filters", "Filters", rows).into();
     if let Some(sub) = main.pulls.sub() {
         let (key, label, _) = sub_of(sub);
         let rows = sublist(look, main, sub);
         shown.push(list(look, "pull-submenu", label, rows).anchored(
-            key,
+            pane_view::way_back(main, key),
             Side::Left,
             rune::Align::Start,
             6.0,

@@ -29,7 +29,8 @@ pub enum Linked {
 #[derive(Clone, Debug)]
 pub struct Open {
     pub pane: PaneId,
-    thread: String,
+    /// None on a page, whose links are of no thread.
+    thread: Option<String>,
     pub linked: Linked,
     pub at: PointerPress,
 }
@@ -63,15 +64,19 @@ impl Main {
     /// A right press on a link. True when it has a menu.
     pub fn open_link_menu(&mut self, address: &str, at: PointerPress) -> bool {
         self.links.menu = None;
-        let Some(thread) = self.thread_id().map(str::to_owned) else {
+        let thread = self.thread_id().map(str::to_owned);
+        if thread.is_none() && self.page().is_none() {
             return false;
-        };
+        }
         if self.thread_link(address).is_some() {
             return false;
         }
         let linked = if address.starts_with("http://") || address.starts_with("https://") {
             Linked::Web(address.to_owned())
         } else {
+            if thread.is_none() {
+                return false;
+            }
             let folder = self.project_folder();
             let target = folder.and_then(|cwd| file_link::target(address, &cwd));
             let Some(target) = target else { return false };
@@ -133,7 +138,8 @@ impl Main {
         };
         let mut entries = Vec::new();
         let mut add = |entry, words: &str| entries.push((entry, words.to_owned()));
-        let browser = self.browser_supported();
+        // Its tabs are of a thread.
+        let browser = self.browser_supported() && open.thread.is_some();
         match &open.linked {
             Linked::Web(address) => {
                 if self.linked_as(address).is_some() {
@@ -203,7 +209,7 @@ impl Main {
             return;
         };
         // The thread may have been left while the menu was open.
-        if self.thread_id() != Some(open.thread.as_str()) {
+        if self.thread_id() != open.thread.as_deref() {
             return;
         }
         match open.linked {

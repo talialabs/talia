@@ -170,7 +170,8 @@ pub(crate) fn open_web(app: &mut App, url: &str, tx: &mut Tx) -> bool {
     }
 }
 
-fn secondary(app: &mut App, url: &str, at: PointerPress, _: &mut Tx) {
+/// The menu of a link, on a right press.
+pub(crate) fn secondary(app: &mut App, url: &str, at: PointerPress, _: &mut Tx) {
     if let Some(main) = app.main_mut() {
         main.open_link_menu(url, at);
     }

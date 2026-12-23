@@ -17,6 +17,7 @@ use talia_native_client::thread::Kind;
 use talia_native_client::thread_pulls::identity::Identity;
 use talia_native_client::time::Millis;
 use talia_native_client::trackers;
+use talia_native_client::workflows;
 use talia_native_client::{Call, NOT_REACHED, wire};
 
 use super::Main;
@@ -370,7 +371,7 @@ impl Main {
             .then(|| self.issue_named(url, &projects, current.as_deref()))
             .flatten();
         if self.thread_id().is_none() {
-            return Followed::Browser(url.to_owned());
+            return self.follow_from_page(url, pull, issue);
         }
         if let Some(pull) = pull {
             self.close_link_card();
@@ -391,6 +392,32 @@ impl Main {
         } else {
             Followed::Browser(url.to_owned())
         }
+    }
+
+    /// On a page a pull request and an issue open on the pages that list them, whose filters
+    /// stay.
+    fn follow_from_page(
+        &mut self,
+        url: &str,
+        pull: Option<Pull>,
+        issue: Option<Reference>,
+    ) -> Followed {
+        if self.page().is_none() {
+            return Followed::Browser(url.to_owned());
+        }
+        if let Some(pull) = pull {
+            self.show_pull_page(workflows::Pull {
+                project: pull.project,
+                host: Some(pull.host),
+                repository: pull.repository,
+                number: pull.number,
+            });
+        } else if let Some(reference) = issue {
+            self.show_issue_page(reference, url.to_owned());
+        } else {
+            return Followed::Browser(url.to_owned());
+        }
+        Followed::Done
     }
 
     /// For scenes, which set the server's address after the thread is shown.

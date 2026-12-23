@@ -102,6 +102,7 @@ pub(crate) fn markdown(look: &Look, key: String, words: &str) -> El {
                 main.notify(Notice::error("Unable to open link").text(url.to_string()));
             }
         })
+        .on_link_secondary(crate::links_view::secondary)
         .wrap_code(true)
         .build(&look.kit)
         .selection_group(false)
