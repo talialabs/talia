@@ -262,6 +262,43 @@ fn path_button(look: &Look, key: String, words: String, path: &str) -> El {
     ))
 }
 
+/// A question of the stop as a button that takes it to an agent; "Ask about this stop" where
+/// `question` is empty. A long question wraps.
+fn asking(look: &Look, key: String, page: &str, stop: &Stop, at: usize, question: &str) -> El {
+    let whole = question.is_empty();
+    let words = if whole {
+        "Ask about this stop"
+    } else {
+        question
+    };
+    let label = if whole {
+        words.to_owned()
+    } else {
+        format!("Ask an agent: {words}")
+    };
+    let (page, stop, question) = (page.to_owned(), stop.clone(), question.to_owned());
+    let line = row()
+        .key(key)
+        .role("button")
+        .focusable(true)
+        .label(label)
+        .min_w(0.0)
+        .px(8.0)
+        .py(5.0)
+        .gap(7.0)
+        .radius(7.0)
+        .items_start()
+        .hover_fill(look.hover)
+        .on_press(move |app: &mut App| {
+            act(app, |main| main.ask_about_stop(&page, &stop, at, &question));
+        })
+        .child(icon(&icons::QUESTION, 14.0).color(look.muted))
+        .child(col().min_w(0.0).child(said(words, look.text)));
+    // Only as wide as its words, as in the web app.
+    let line = if whole { line } else { line.fill(look.hover) };
+    row().child(line)
+}
+
 /// Lines of an excerpt drawn at most; the file has the rest.
 const MOST_LINES: usize = 200;
 
@@ -287,43 +324,58 @@ fn quoted(look: &Look, main: &Main, stop: &Stop, excerpt: &Excerpt, at: usize) -
         el().w(34.0)
             .child(text(words).font(look.code_font).color(look.faint))
     };
-    let drawn = lines.into_iter().take(MOST_LINES).map(|line| {
-        let (sign, ink) = match line.kind {
-            LineKind::Added => ("+", Some(look.added)),
-            LineKind::Removed => ("-", Some(look.removed)),
-            LineKind::Context => (" ", None),
-        };
-        let code = format!("{sign} {}", line.text);
-        let mut drawn = row()
-            .px(8.0)
-            .gap(6.0)
-            .label(code.clone())
-            .child(number(line.old))
-            .child(number(line.new))
-            .child(
-                text(code)
-                    .font(look.code_font)
-                    .color(look.text)
-                    .truncate()
-                    .grow(1.0)
-                    .min_w(0.0),
-            );
-        if !line.markers.is_empty() {
-            let letters = line.markers.join(" ");
-            drawn = drawn.child(text(letters).font(TINY_MEDIUM).color(look.title));
-        }
-        match ink {
-            Some(ink) => drawn.fill(ink.alpha(0.12)),
-            None => drawn,
-        }
-    });
+    // The numbers and the letters stay where they are while a long line is read by scrolling
+    // sideways, as in the web app.
+    let letters = { lines.iter().take(MOST_LINES) }
+        .map(|line| line.markers.len())
+        .max()
+        .unwrap_or_default();
+    let (gutter, drawn): (Vec<El>, Vec<El>) = lines
+        .into_iter()
+        .take(MOST_LINES)
+        .map(|line| {
+            let (sign, ink) = match line.kind {
+                LineKind::Added => ("+", Some(look.added)),
+                LineKind::Removed => ("-", Some(look.removed)),
+                LineKind::Context => (" ", None),
+            };
+            let code = format!("{sign} {}", line.text);
+            let mut beside = row()
+                .pl(8.0)
+                .gap(6.0)
+                .child(number(line.old))
+                .child(number(line.new));
+            if letters > 0 {
+                let wide = 14.0 * f32::from(u8::try_from(letters).unwrap_or(u8::MAX));
+                let marks = text(line.markers.join(" "))
+                    .font(TINY_MEDIUM)
+                    .color(look.title);
+                beside = beside.child(el().w(wide).child(marks));
+            }
+            let drawn = row()
+                .px(6.0)
+                .label(code.clone())
+                .child(text(code).font(look.code_font).color(look.text));
+            match ink {
+                Some(ink) => (beside.fill(ink.alpha(0.12)), drawn.fill(ink.alpha(0.12))),
+                None => (beside, drawn),
+            }
+        })
+        .unzip();
+    // The fills are as wide as the longest line.
+    let scrolled = row()
+        .key("pull-excerpt-scroll")
+        .grow(1.0)
+        .min_w(0.0)
+        .scroll_x()
+        .child(col().grow(1.0).children(drawn));
     col()
         .key(key)
         .radius(8.0)
         .border(1.0, look.line)
         .py(4.0)
         .clip_rounded(8.0)
-        .children(drawn)
+        .child(row().child(col().children(gutter)).child(scrolled))
         .children((more > 0).then(|| {
             let words = format!("{more} more lines: open the file to read them.");
             row().px(8.0).child(said(words, look.muted))
@@ -467,10 +519,13 @@ fn one_stop(
                 .color(look.muted)
                 .key("pull-questions"),
         );
+    }
+    if let Some(page) = main.pull_key() {
         for (index, question) in stop.questions.iter().enumerate() {
-            view =
-                view.child(said(question.clone(), look.text).key(format!("pull-question:{index}")));
+            let key = format!("pull-question:{index}");
+            view = view.child(asking(look, key, &page, stop, at, question));
         }
+        view = view.child(asking(look, "pull-stop-ask".into(), &page, stop, at, ""));
     }
     let foot = match guide.stops.get(at + 1) {
         Some(after) => Some(button(
