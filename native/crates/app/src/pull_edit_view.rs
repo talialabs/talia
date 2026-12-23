@@ -9,7 +9,7 @@ use talia_native_client::pull_edit::{self, Person};
 use crate::app::comment_help::Field;
 use crate::app::pull_edit::{Kind, Part, Picker};
 use crate::app::{App, Main, Screen};
-use crate::git_actions::pull::{card, heading, quiet};
+use crate::git_actions::pull::{card, quiet};
 use crate::issues_view::{choice, dot};
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM, TITLE};
 use crate::opened::opened_in_pane;

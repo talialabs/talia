@@ -19,7 +19,7 @@ use crate::opened::opened_in_pane;
 use crate::pull_talk_view::{REPLY, reactions, rewriting};
 use crate::{comment_help_view, pull_media_view};
 
-/// How tall a reply's rule is inset.
+/// How wide the rule beside the replies is.
 const RULE: f32 = 2.0;
 
 fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
