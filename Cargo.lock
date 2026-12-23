@@ -3357,6 +3357,7 @@ dependencies = [
  "futures-util",
  "http-body-util",
  "hyper",
+ "nix 0.32.0",
  "regex",
  "regress",
  "rustix",
