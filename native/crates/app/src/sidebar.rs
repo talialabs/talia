@@ -27,7 +27,7 @@ use crate::app::drag::{DISTANCE, Line, Over};
 use crate::app::folders as app_folders;
 use crate::app::glance::Marks;
 use crate::app::glance::card::Part as CardPart;
-use crate::app::one_list::Listed;
+use crate::app::one_list::{Listed, RowHints};
 use crate::app::palette::Page;
 use crate::app::thread_groups::Entry;
 use crate::app::tidy as app_tidy;
@@ -96,6 +96,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
     let shelved = app_tidy::working_shelf(main);
     let listed: Threads = app_tidy::top_rows(&all, shelved).into();
     let folders = app_folders::on(main);
+    let hints = app.row_hints();
     // What is written and not sent stands above the threads, and is not searched.
     let drafts = if searching || main.hides(app.shown_server()) {
         Vec::new()
@@ -115,12 +116,20 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
             // A folder that is kept without threads is something to see.
             Some(tree) if !(none && tree.folders.is_empty()) => {
                 let (rows, lines) = folders_view::lines(app, main, &all, tree);
-                cards("threads", rows, Some(lines), 0, arranged(main), dark)
+                cards(
+                    "threads",
+                    rows,
+                    Some(lines),
+                    0,
+                    arranged(main),
+                    &hints,
+                    dark,
+                )
             }
             _ if none => find_view::no_threads(app, look, main),
             _ => {
                 let lines = app.group_lines(main, &listed, Section::Active);
-                cards("threads", listed, lines, 0, arranged(main), dark)
+                cards("threads", listed, lines, 0, arranged(main), &hints, dark)
             }
         }
     };
@@ -148,7 +157,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
                     let line = app.dragged_to(Marker::SettledHeader);
                     (places.contains(&Marker::SettledHeader), line)
                 });
-                shelf(app, main, which, threads, settled, dark)
+                shelf(app, main, which, threads, settled, &hints, dark)
             })
             .flatten(),
         )
@@ -182,7 +191,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
                 })
                 .child(el().key(LIST_TOP).h(0.0))
                 .children(drafts_view::rows(look, main, &drafts, |thread| {
-                    app.row_hint(app.shown_server(), thread)
+                    hints.of(app.shown_server(), thread)
                 }))
                 .child(list)
                 .children(empty(Marker::ActivePlaceholder)),
@@ -358,8 +367,10 @@ fn cards(
     lines: Lines,
     hidden: usize,
     arranged: bool,
+    hints: &RowHints,
     dark: bool,
 ) -> El {
+    let hints = hints.clone();
     // The shelves of those that rest have a line for each.
     let one_line = threads
         .iter()
@@ -461,7 +472,7 @@ fn cards(
                 } else {
                     (false, None)
                 };
-                let hint = app.row_hint(server, &thread.id);
+                let hint = hints.of(server, &thread.id);
                 let tinted =
                     (app.main()).is_some_and(|main| main.device().on("sidebarThreadGroupTint"));
                 let two = folded && (app.main()).is_some_and(app_folders::multiline);
@@ -749,6 +760,7 @@ fn shelf(
     threads: Threads,
     // Where a row is dragged to settle it: whether the shelf shows with none, and its line.
     settled: Option<(bool, Option<Line>)>,
+    hints: &RowHints,
     dark: bool,
 ) -> Option<[El; 2]> {
     let look = app.look(dark);
@@ -836,7 +848,15 @@ fn shelf(
             .scroll(ScrollSpec {
                 stick_bottom: false,
             })
-            .child(cards(name, threads, lines, hidden, arranged(main), dark))
+            .child(cards(
+                name,
+                threads,
+                lines,
+                hidden,
+                arranged(main),
+                hints,
+                dark,
+            ))
     } else {
         el()
     };
