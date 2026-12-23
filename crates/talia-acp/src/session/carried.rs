@@ -23,6 +23,11 @@ impl State {
         turn: &mut Turn,
         ending: Ending,
     ) {
+        // What is held back of their words is written, however the turn ends
+        // (`flushPendingSubagentAssistant`).
+        for subagent in turn.subagents.values_mut() {
+            subagent.flush(emit);
+        }
         if ending == Ending::Completed && turn.subagents_outlive {
             let mut working = turn.working_subagents(emit);
             // A child that is told of as a session is kept with its turn.

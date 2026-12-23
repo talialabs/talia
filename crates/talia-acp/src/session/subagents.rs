@@ -389,6 +389,18 @@ impl Turn {
         self.keep_subagent(emit, subagent);
     }
 
+    /// The subagent of `task` begins anew: what it said is no longer of what
+    /// it does now.
+    pub(super) fn restart_subagent(&mut self, emit: &mut Emit<'_>, task: &str) {
+        if let Some(subagent) = self.subagents.get_mut(task) {
+            subagent.flush(emit);
+            subagent.report.result = None;
+            subagent.answered = false;
+            subagent.said = None;
+            subagent.own.forget_words();
+        }
+    }
+
     /// Ends what the subagent of `task` has open (`terminalizeSubagentTools`).
     pub(super) fn end_subagent_calls(&mut self, emit: &mut Emit<'_>, task: &str) {
         if let Some(subagent) = self.subagents.get_mut(task) {

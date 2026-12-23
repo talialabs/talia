@@ -343,10 +343,26 @@ impl State {
         }
     }
 
-    fn set_child(&mut self, session: &str, status: SubagentStatus, result: Option<String>) {
-        if let Some(child) = self.work.children.known.get_mut(session) {
-            child.status = status;
-            child.result = result;
+    /// Takes in how a child stands. As it takes up work again, what it said
+    /// before is not its result (`setNativeChildState`).
+    fn set_child(
+        &mut self,
+        session: &str,
+        status: SubagentStatus,
+        result: Option<String>,
+        out: &mut Vec<AdapterEvent>,
+        now: Timestamp,
+    ) {
+        let Some(child) = self.work.children.known.get_mut(session) else {
+            return;
+        };
+        let anew = child.status != SubagentStatus::Running && status == SubagentStatus::Running;
+        child.status = status;
+        child.result = result;
+        if anew && let (Some(task), Some(owner)) = (child.task.clone(), child.owner.clone()) {
+            self.with_owner(&owner, out, now, |turn, emit| {
+                turn.restart_subagent(emit, &task);
+            });
         }
     }
 
@@ -449,7 +465,7 @@ impl State {
             .filter(|id| !child.told.contains(id));
         let prompt = child.prompt.clone();
         if more.is_some() && child.status != SubagentStatus::Running {
-            self.set_child(session, SubagentStatus::Running, None);
+            self.set_child(session, SubagentStatus::Running, None, out, now);
         }
         let children = &self.work.children;
         let Some(child) = children.known.get(session) else {
@@ -614,8 +630,8 @@ impl State {
             };
             let error = update.get("error").filter(|_| idle);
             let error = error.and_then(|it| it["message"].as_str());
-            child.result = error.or(unfinished).map(str::to_owned);
-            child.status = status;
+            let result = error.or(unfinished).map(str::to_owned);
+            self.set_child(session, status, result, out, now);
         }
         self.sync_children(out, now);
         let wake = self.child_frame(session, params, out, now);
@@ -656,8 +672,7 @@ impl State {
                 }
                 if let Some(status) = *status {
                     child.unsaid = false;
-                    child.status = status;
-                    child.result.clone_from(result);
+                    self.set_child(session, status, result.clone(), out, now);
                 } else if !known {
                     child.unsaid = true;
                     child.status = SubagentStatus::Completed;
@@ -719,13 +734,13 @@ impl State {
             .map(|(session, _)| session.clone())
             .collect();
         for session in working {
-            self.set_child(&session, status, None);
+            self.set_child(&session, status, None, out, now);
         }
         // Also the cards of those that waited only for one below them.
         let shown: Vec<String> = self.work.children.known.keys().cloned().collect();
         for session in shown {
             if self.card_over(&session) == Some(false) {
-                self.set_child(&session, status, None);
+                self.set_child(&session, status, None, out, now);
                 self.publish_child(&session, status, out, now);
             }
         }
