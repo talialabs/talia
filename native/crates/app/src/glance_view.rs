@@ -1,12 +1,16 @@
 //! What a row of the thread list says at a glance: what is drawn.
 
-use rune::{Color, Cycle, El, Icon, hex, icon, row, text};
+use std::sync::Arc;
+
+use rune::{Color, Cycle, El, Icon, Tx, hex, icon, row, text};
 use talia_native_client::glance::marks::{IssueTone, State};
 use talia_native_client::glance::{Mark, Shown};
 use talia_native_client::time::{Millis, working};
 
 use crate::app::glance::Marks;
+use crate::app::notices::Notice;
 use crate::app::{App, Main};
+use crate::composer;
 use crate::icons;
 use crate::look::{Look, TINY, TINY_MEDIUM};
 
@@ -39,6 +43,12 @@ fn sign(look: &Look, mark: Mark) -> (&'static Icon, Color) {
     }
 }
 
+/// The sign of a word by itself.
+pub(crate) fn sign_of(look: &Look, mark: Mark) -> El {
+    let (picture, color) = sign(look, mark);
+    icon(picture, 14.0).color(color)
+}
+
 /// The corner of a card: the word of the row, with how long it has been so, else `rest`, which is
 /// its age.
 pub(crate) fn corner(look: &Look, shown: Shown, rest: &str, now: Millis) -> El {
@@ -64,14 +74,26 @@ pub(crate) fn corner(look: &Look, shown: Shown, rest: &str, now: Millis) -> El {
 }
 
 /// What stands for a thread beside its agent: its running terminals, its subagents, its pull
-/// request and its issues (`SidebarThreadRow`). A settled or snoozed line has no subagents.
-pub(crate) fn marks(look: &Look, thread: &str, marks: &Marks, subagents: u64) -> Vec<El> {
+/// request and its issues (`SidebarThreadRow`). A settled or snoozed line has no subagents. A
+/// press is done on the screen of the row's server, which is then shown.
+pub(crate) fn marks(
+    look: &Look,
+    (server, thread): (&Arc<str>, &str),
+    marks: &Marks,
+    subagents: u64,
+) -> Vec<El> {
     let terminal = (marks.terminals > 0).then(|| {
         let count = marks.terminals;
         let es = if count == 1 { "" } else { "es" };
         let label = format!("{count} terminal process{es} running. Open terminal");
-        pressed(look, "row-terminal", label, thread, Main::open_row_terminal)
-            .child(icon(&icons::TERMINAL, 12.0).color(look.added).cycle(PULSE))
+        pressed(
+            look,
+            "row-terminal",
+            label,
+            (server, thread),
+            Main::open_row_terminal,
+        )
+        .child(icon(&icons::TERMINAL, 12.0).color(look.added).cycle(PULSE))
     });
     let subagents = (subagents > 0).then(|| {
         let s = if subagents == 1 { "" } else { "s" };
@@ -98,13 +120,26 @@ pub(crate) fn marks(look: &Look, thread: &str, marks: &Marks, subagents: u64) ->
             Some(_) => color,
         };
         let picture = if badge.stack { &icons::LAYERS } else { picture };
+        let url = badge.target.url.clone();
+        let own = (Arc::clone(server), thread.to_owned());
         pressed(
             look,
             "row-pull",
             badge.label.clone(),
-            thread,
+            (server, thread),
             Main::open_row_pull,
         )
+        // With "Open pull requests in talia" off, the badge leads to the host.
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            if app.main().is_none_or(Main::opens_pulls_here) {
+                app.open_there(&own.0, tx, |main| main.open_row_pull(&own.1));
+                composer::focus_shown(app, tx);
+            } else if tx.open_url(&url).is_err()
+                && let Some(main) = app.main_mut()
+            {
+                main.notify(Notice::error("Unable to open link").text(url.clone()));
+            }
+        })
         .child(icon(picture, 12.0).color(color))
         .child(text(badge.text.clone()).font(TINY).color(ink))
     });
@@ -119,7 +154,7 @@ pub(crate) fn marks(look: &Look, thread: &str, marks: &Marks, subagents: u64) ->
             look,
             "row-issue",
             badge.label.clone(),
-            thread,
+            (server, thread),
             Main::open_row_issue,
         )
         .child(icon(picture, 12.0).color(color))
@@ -138,8 +173,14 @@ fn merged(look: &Look) -> Color {
 }
 
 /// A mark that is a button of its own on the row.
-fn pressed(look: &Look, key: &str, label: String, thread: &str, press: fn(&mut Main, &str)) -> El {
-    let thread = thread.to_owned();
+fn pressed(
+    look: &Look,
+    key: &str,
+    label: String,
+    (server, thread): (&Arc<str>, &str),
+    press: fn(&mut Main, &str),
+) -> El {
+    let (server, thread) = (Arc::clone(server), thread.to_owned());
     row()
         .key(key.to_owned())
         .role("button")
@@ -151,9 +192,8 @@ fn pressed(look: &Look, key: &str, label: String, thread: &str, press: fn(&mut M
         .items_center()
         .radius(4.0)
         .hover_fill(look.hover)
-        .on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                press(main, &thread);
-            }
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            app.open_there(&server, tx, |main| press(main, &thread));
+            composer::focus_shown(app, tx);
         })
 }

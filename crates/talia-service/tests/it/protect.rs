@@ -234,10 +234,10 @@ async fn it_does_not_protect_agents() {
         let refused = machine.run(YES).await.unwrap_err().to_string();
         assert!(refused.contains("could not start its agents"), "{refused}");
     }
-    // The terminals of the server are not.
+    // An older server, whose terminals are not.
     put(&on(&machine), format!("{own} 500 part").as_bytes());
     let refused = machine.run(YES).await.unwrap_err().to_string();
-    assert!(refused.contains("but not yet its terminals"), "{refused}");
+    assert!(refused.contains("but not its terminals"), "{refused}");
     assert_eq!(drop_ins(&units(&machine)), []);
 
     let mac = Machine::mac();

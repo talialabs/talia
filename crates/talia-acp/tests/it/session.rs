@@ -1207,3 +1207,35 @@ async fn a_server_the_agent_cannot_reach_is_said_to_be_left_out_once() {
     let title = json!("MCP servers skipped: remote");
     assert_eq!(said, [(json!("warning"), title)]);
 }
+
+/// What the session's log was given: the protocol of each frame, and whether
+/// the server sent it.
+#[derive(Default)]
+struct Heard(std::sync::Mutex<Vec<(String, bool)>>);
+
+impl talia_provider::SessionLog for Heard {
+    fn frame(&self, protocol: &str, outgoing: bool, _decoded: bool, _payload: serde_json::Value) {
+        self.0.lock().unwrap().push((protocol.to_owned(), outgoing));
+    }
+
+    fn hide(&self, _value: &serde_json::Value) {}
+}
+
+impl Heard {
+    fn both_ways(&self, protocol: &str) -> bool {
+        let frames = self.0.lock().unwrap();
+        [true, false]
+            .iter()
+            .all(|outgoing| frames.contains(&(protocol.to_owned(), *outgoing)))
+    }
+}
+
+#[tokio::test]
+async fn what_passes_is_recorded() {
+    let heard = Arc::new(Heard::default());
+    let log = talia_provider::NativeLog::new(heard.clone());
+    let agent = Agent::new(usual());
+    let opening = Session::open(&agent, Plain::default(), open_input("full-access", None));
+    log.during(opening).await.unwrap();
+    assert!(heard.both_ways("acp.json-rpc"));
+}

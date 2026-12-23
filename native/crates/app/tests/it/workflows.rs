@@ -64,7 +64,7 @@ fn reads(runtime: &Runtime<App>) -> Vec<(u64, String)> {
 }
 
 /// The calls of a method, with their numbers.
-fn calls(runtime: &Runtime<App>, method: &str) -> Vec<(u64, Value)> {
+pub(crate) fn calls(runtime: &Runtime<App>, method: &str) -> Vec<(u64, Value)> {
     (actions(runtime).iter())
         .filter_map(|action| match action {
             Action::Call { number, call } if call.method == method => {
@@ -96,7 +96,7 @@ fn told(runtime: &mut Runtime<App>, value: Value) {
     settle(runtime);
 }
 
-fn answered(runtime: &mut Runtime<App>, number: u64, value: Value) {
+pub(crate) fn answered(runtime: &mut Runtime<App>, number: u64, value: Value) {
     let main = runtime.state.main_mut().expect("the main screen");
     main.heard(Event::Answered {
         number,
@@ -590,10 +590,10 @@ fn another_servers_runs_are_picked_on_the_page() {
     });
     runtime.click("open-workflows");
     until(&mut runtime, "the picker of servers", |runtime| {
-        runtime.find("workflows-server").is_some()
+        runtime.find("workflows-server-trigger").is_some()
     });
     assert_eq!(runtime.state.machines.current.as_ref(), Some(&id_b));
-    click(&mut runtime, "workflows-server");
+    click(&mut runtime, "workflows-server-trigger");
     let other = (runtime.elements().into_iter())
         .find(|one| one.role == "option" && one.path.contains(&id_a))
         .expect("the other server");
@@ -762,7 +762,7 @@ fn unanswered(runtime: &mut Runtime<App>, number: u64) {
 }
 
 /// `ship.ts` in the editor with the files read, and its text as it is on disk.
-fn editing() -> (Runtime<App>, String) {
+pub(crate) fn editing() -> (Runtime<App>, String) {
     let mut runtime = scene("workflows");
     click(&mut runtime, "workflows-definitions");
     answer_read(&mut runtime, files());
@@ -776,7 +776,7 @@ fn draft(runtime: &Runtime<App>) -> String {
     editor.expect("an editor").text.clone()
 }
 
-fn write_more(runtime: &mut Runtime<App>, text: &str) {
+pub(crate) fn write_more(runtime: &mut Runtime<App>, text: &str) {
     runtime.click("definition-editor");
     type_in(runtime, text);
 }

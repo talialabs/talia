@@ -1,0 +1,391 @@
+//! The card of a thread the agent asks to move to another machine, and the line of one that was
+//! answered (the web app's `HandoffRequestCard.tsx`). What is picked lives in `app/handoff.rs`.
+
+use rune::{El, Icon, Tx, col, el, icon, row, text};
+use rune_kit::{Button, ButtonVariant, Select, SelectOption};
+use talia_native_client::handoff_request::{Asked, State, can_take, line as line_of};
+use talia_native_client::store::Machine;
+use talia_native_client::thread::Item;
+
+use crate::app::handoff_request::{Around, Form, Held, List, around};
+use crate::app::second_machine::Then;
+use crate::app::{App, Main};
+use crate::icons;
+use crate::look::{Look, SMALL, TITLE};
+use crate::rows::Shown;
+use crate::sign_in_view::{alert, button, words};
+
+const TITLE_LINE: &str = "Move this thread";
+
+pub fn view(item: &Item, asked: &Asked, shown: &Shown) -> El {
+    match shown.handoffs.form(&item.id) {
+        Some(form) if asked.state == State::Pending => {
+            let allowed = shown.handoffs.allowed();
+            let ask = (item.id.as_str(), asked);
+            card(ask, form, allowed, shown.around, shown.machines, shown.look)
+        }
+        _ => line(asked, shown.look),
+    }
+}
+
+fn line(asked: &Asked, look: &Look) -> El {
+    let sign: &'static Icon = match asked.state {
+        State::Pending | State::Elsewhere => &icons::LOCK,
+        State::Accepted(_) => &icons::CHECK,
+        State::Declined | State::Closed => &icons::MINUS,
+    };
+    let said = format!("{TITLE_LINE}  {}", asked.state.outcome());
+    row()
+        .py(6.0)
+        .gap(8.0)
+        .child(el().pt(1.0).child(icon(sign, 14.0).color(look.muted)))
+        .child(
+            text(said.trim_end().to_owned())
+                .font(SMALL)
+                .color(look.muted)
+                .grow(1.0)
+                .wrap_anywhere()
+                .selectable(true),
+        )
+}
+
+/// Why the list has nothing to choose, or not what the agent suggested.
+fn missing(form: &Form, machines: &[Machine]) -> Option<String> {
+    let targets = form.offered.as_ref()?.as_ref().ok()?;
+    let unlinked = form
+        .suggested_machine()
+        .filter(|id| !targets.iter().any(|one| one.environment_id == *id));
+    if let Some(id) = unlinked {
+        let known = machines.iter().find(|one| one.environment_id == id);
+        let name = known.map_or("The suggested machine", |one| one.label.as_str());
+        return Some(format!("{name} is not linked to this server."));
+    }
+    let none = !targets.iter().any(can_take);
+    none.then(|| "No linked machine can take this thread. Link one first.".to_owned())
+}
+
+/// What is sent there once the thread has arrived.
+fn first_message(look: &Look, message: Option<&str>) -> El {
+    let said = match message {
+        Some(_) => "The agent's message below is sent there first, and work goes on at once.",
+        None => "A short message to continue is sent there, and work goes on at once.",
+    };
+    let message = message.map(|message| {
+        col()
+            .key("then-words")
+            .role("note")
+            .label(message.to_owned())
+            .padding(8.0)
+            .radius(8.0)
+            .border(1.0, look.line)
+            .child(words(look, message.to_owned()))
+    });
+    col()
+        .key("then")
+        .gap(4.0)
+        .child(words(look, said))
+        .children(message)
+}
+
+/// Which project there the work goes into when the agent named one, open to a change. The web
+/// app shows less, since the server takes the agent's choice as it is.
+fn named_project(item: &str, form: &Form, around: &Around, off: bool, look: &Look) -> Option<El> {
+    if form.needs_project() {
+        return None;
+    }
+    let current = form.named()?;
+    let target = form.target()?;
+    let projects = form.projects(around);
+    let what = projects.iter().find(|one| one.id == current).map_or_else(
+        || format!("the project with the id {current}"),
+        |one| format!("the project {} ({})", one.title, one.workspace_root),
+    );
+    let who = if form.changed() {
+        ""
+    } else {
+        ", chosen by the agent"
+    };
+    let said = format!("Into {what}{who}");
+    let other = projects.iter().any(|one| one.id != current);
+    let change = other
+        .then(|| project_list(item, form, around))
+        .flatten()
+        .map(|list| {
+            row()
+                .key("change")
+                .child(list.disabled(off).build_trigger(&look.kit))
+        });
+    let away = (!other
+        && !around
+            .there
+            .iter()
+            .any(|(on, _)| *on == target.environment_id))
+    .then(|| {
+        let label = &target.label;
+        let said = format!("To choose another project, connect this app to {label}.");
+        row().key("away").child(words(look, said))
+    });
+    Some(
+        col()
+            .key("into")
+            .gap(4.0)
+            .child(
+                col()
+                    .key("into-words")
+                    .role("status")
+                    .label(said.clone())
+                    .child(words(look, said)),
+            )
+            .children(change)
+            .children(away),
+    )
+}
+
+/// "Add project and move", where the machine has no copy to choose and can get one.
+fn add_button(ask: (&str, &Asked), form: &Form, around: &Around, look: &Look) -> Option<El> {
+    let target = form.target().filter(|one| one.choices().is_empty())?;
+    let environment = target.environment_id.clone();
+    let can = { around.clonable.iter() }.any(|(id, _)| *id == environment);
+    if !form.needs_project() || !can {
+        return None;
+    }
+    let (item, thread) = (ask.0.to_owned(), ask.1.thread.clone());
+    let key = format!("handoff-add-project:{item}:{environment}");
+    let button = Button::new("Add project and move")
+        .variant(ButtonVariant::Contrast)
+        .on_press(move |app: &mut App| {
+            let Some(main) = app.main() else { return };
+            let project = { main.view.shell.thread(&thread) }.map(|row| row.project_id.clone());
+            let then = Then::Card {
+                item: item.clone(),
+                thread: thread.clone(),
+            };
+            if let Some(project) = project {
+                app.ask_add_project(&project, Some(&environment), Some(then));
+            }
+        });
+    Some(button.build(&look.kit).key(key))
+}
+
+fn card(
+    ask: (&str, &Asked),
+    form: &Form,
+    allowed: bool,
+    around: &Around,
+    machines: &[Machine],
+    look: &Look,
+) -> El {
+    let item = ask.0;
+    let off = around.held.as_ref().is_some_and(Held::busy) || !allowed;
+    let title = row()
+        .gap(8.0)
+        .items_center()
+        .child(icon(&icons::SERVER, 16.0).color(look.waiting))
+        .child(
+            text("Move this thread to another machine?")
+                .font(TITLE)
+                .color(look.text)
+                .grow(1.0)
+                .wrap_anywhere(),
+        );
+    let about = words(
+        look,
+        "It moves with its conversation and its code, uncommitted changes included. This copy \
+         becomes read-only.",
+    );
+    let project = form
+        .needs_project()
+        .then(|| match project_list(item, form, around) {
+            Some(list) => row()
+                .key("project")
+                .child(list.disabled(off).build_trigger(&look.kit)),
+            None => {
+                let reason = form.target().and_then(|one| one.reason.clone());
+                let said =
+                    reason.unwrap_or_else(|| "No project is available on this machine.".to_owned());
+                row().key("no-project").child(words(look, said))
+            }
+        });
+    let failed = form.offered.as_ref().and_then(|one| one.as_ref().err());
+    let error = match &around.held {
+        Some(Held::Failed(why)) => Some(why.as_str()),
+        _ => None,
+    };
+    let problem = match error.or(failed.map(String::as_str)) {
+        Some(error) => Some(row().key("error").child(alert(look, error))),
+        None if !allowed => Some(row().key("not-allowed").child(words(
+            look,
+            "Only someone who can run agents on this machine can move it or decline.",
+        ))),
+        None => None,
+    };
+    let short = missing(form, machines);
+    let again = match (failed, &short) {
+        (Some(_), _) => Some("Try again"),
+        (None, Some(_)) => Some("Check again"),
+        (None, None) => None,
+    };
+    let retry = again.map(|again| {
+        let item = item.to_owned();
+        button(
+            look,
+            "retry",
+            again,
+            ButtonVariant::Ghost,
+            false,
+            move |main| {
+                main.retry_handoff(&item);
+            },
+        )
+    });
+    let (moving, declining) = (item.to_owned(), item.to_owned());
+    let actions = row()
+        .key("actions")
+        .gap(6.0)
+        .justify_end()
+        .flex_wrap()
+        .children(retry)
+        .child(match add_button(ask, form, around, look).filter(|_| !off) {
+            Some(add) => add,
+            None => button(
+                look,
+                "move",
+                match around.held {
+                    Some(Held::Adding) => "Adding the project…",
+                    _ => "Move",
+                },
+                ButtonVariant::Contrast,
+                off || form.destination().is_none(),
+                move |main| main.move_thread(&moving),
+            ),
+        })
+        .child(button(
+            look,
+            "not-now",
+            "Not now",
+            ButtonVariant::Ghost,
+            off,
+            move |main| main.decline_handoff(&declining),
+        ));
+    let none = !matches!(&form.offered, Some(Ok(machines)) if !machines.is_empty());
+    col().py(6.0).child(
+        col()
+            .key("handoff")
+            .role("group")
+            .label(TITLE_LINE)
+            .padding(12.0)
+            .gap(10.0)
+            .radius(14.0)
+            .fill(look.card)
+            .border(1.0, look.line)
+            .child(title)
+            .child(about)
+            .child(first_message(look, ask.1.message.as_deref()))
+            .child(
+                row().key("machine").child(
+                    machine_list(item, form)
+                        .disabled(off || none)
+                        .build_trigger(&look.kit),
+                ),
+            )
+            .children(short.map(|said| row().key("unlinked").child(words(look, said))))
+            .children(project)
+            .children(named_project(item, form, around, off, look))
+            .children(problem)
+            .child(actions),
+    )
+}
+
+/// A list of the card. Its button is in the row and its menu over the window, under one key.
+fn list(
+    item: &str,
+    form: &Form,
+    which: List,
+    name: &'static str,
+    options: Vec<SelectOption>,
+) -> Select {
+    let key = match which {
+        List::Machine => format!("handoff-machine-{item}"),
+        List::Project => format!("handoff-project-{item}"),
+    };
+    let (toggled, closed, chosen) = (item.to_owned(), item.to_owned(), item.to_owned());
+    Select::options(key, options)
+        .label(name)
+        .open(form.open == Some(which))
+        .on_toggle(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.toggle_handoff_list(&toggled, which);
+            }
+        })
+        .on_close(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.close_handoff_list(&closed);
+            }
+        })
+        .on_choose(move |app: &mut App, id, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.choose_handoff(&chosen, which, id);
+            }
+        })
+}
+
+fn machine_list(item: &str, form: &Form) -> Select {
+    let targets = match &form.offered {
+        Some(Ok(machines)) => machines.as_slice(),
+        _ => &[],
+    };
+    let options = (targets.iter())
+        .map(|one| {
+            SelectOption::new(one.environment_id.clone(), line_of(one)).disabled(!can_take(one))
+        })
+        .collect();
+    let target = form.target();
+    let asking = form.offered.is_none();
+    list(item, form, List::Machine, "Machine to continue on", options)
+        .current(target.map(|one| one.environment_id.as_str()))
+        .placeholder(if asking {
+            "Asking linked machines…"
+        } else {
+            "Choose a machine"
+        })
+}
+
+/// Nothing when there is no project to offer on the machine.
+fn project_list(item: &str, form: &Form, around: &Around) -> Option<Select> {
+    let projects = form.projects(around);
+    if projects.is_empty() {
+        return None;
+    }
+    let options = (projects.iter())
+        .map(|one| {
+            SelectOption::new(one.id.clone(), one.title.clone()).detail(one.workspace_root.clone())
+        })
+        .collect();
+    let list = list(item, form, List::Project, "Choose a project", options)
+        .current(match form.needs_project() {
+            true => form.project().map(|one| one.id.as_str()),
+            false => form.named(),
+        })
+        .placeholder("Choose a project");
+    Some(list)
+}
+
+/// The open menu of a card, over everything else.
+pub fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
+    let Some((item, form)) = main.handoff_cards.opened() else {
+        return;
+    };
+    let open = match form.open {
+        Some(List::Machine) => machine_list(item, form),
+        Some(List::Project) => {
+            let asked = main.handoff_asked(item);
+            let around = asked.map(|asked| around(app, main, item, asked));
+            match around.and_then(|around| project_list(item, form, &around)) {
+                Some(list) => list,
+                None => return,
+            }
+        }
+        None => return,
+    };
+    open.build_overlay(&app.look(dark).kit, layer);
+}

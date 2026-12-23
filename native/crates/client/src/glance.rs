@@ -2,6 +2,7 @@
 //! `resolveSidebarThreadStatus`), what it counts, and whether the work keeps it among those that
 //! are at work (`isThreadWorking`).
 
+pub mod drafts;
 pub mod marks;
 
 use std::sync::Arc;

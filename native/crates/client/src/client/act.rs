@@ -136,6 +136,10 @@ impl Worker {
                 Ok(())
             }
             Action::RetryNow => Ok(()),
+            Action::Wake(wake) => match self.wakes.take(wake) {
+                Some(wake) => self.probe(link, wake).await,
+                None => Ok(()),
+            },
             Action::Fetch {
                 number,
                 source,
@@ -164,6 +168,10 @@ impl Worker {
             }
             Action::Voice(ask) => {
                 self.voice(ask);
+                Ok(())
+            }
+            Action::ReadAloud(ask) => {
+                self.read_aloud(ask);
                 Ok(())
             }
             Action::Access { number, ask } => {
@@ -254,7 +262,10 @@ impl Worker {
         let (method, payload) = sending.next(&commands::id("command", random()));
         let origin = Origin::Message(sending);
         // Every step of a message may arrive twice: the server takes each once, by its id.
-        let call = Call::change(method, payload).repeatable();
+        let mut call = Call::change(method, payload).repeatable();
+        if method == UPLOAD {
+            call = call.within(UPLOAD_TIMEOUT);
+        }
         self.start(link, call, origin).await
     }
 

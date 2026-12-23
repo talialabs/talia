@@ -40,9 +40,9 @@ pub struct ProjectClone {
     stalled: bool,
     /// Why it failed.
     pub error: Option<String>,
-    /// Tells a new clone of a project from an earlier one that is still listed.
+    /// Which attempt this is.
     #[serde(default)]
-    pub started_at: Option<String>,
+    pub started_at: Value,
 }
 
 impl ProjectClone {
@@ -60,6 +60,12 @@ impl ProjectClone {
         let windows = drive || path.starts_with("\\\\");
         let mut parts = path.rsplit(|sign| sign == '/' || windows && sign == '\\');
         parts.find(|part| !part.is_empty()).unwrap_or(path)
+    }
+
+    /// Where it goes.
+    #[must_use]
+    pub fn destination(&self) -> &str {
+        &self.destination_path
     }
 
     /// How far it is (`projectCloneProgressSummary`).

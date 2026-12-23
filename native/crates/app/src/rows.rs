@@ -1,6 +1,7 @@
 //! One row of a thread. A row is built from its [`Row`] alone, so that `memo` can keep it: what else
 //! it depends on belongs into the version in `thread.rs`.
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use std::collections::HashMap;
@@ -19,14 +20,19 @@ use talia_native_client::work::{self, Action as Did, Sign};
 
 use crate::app::code_blocks;
 use crate::app::conversation::Loaded;
+use crate::app::handoff_request;
+use crate::app::link;
 use crate::app::notices::Notice;
+use crate::app::secrets;
 use crate::app::viewer;
-use crate::app::{App, Aside, Main};
+use crate::app::{App, Aside, Main, PaneId};
 use crate::look::{BODY, Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::media;
+use crate::read_aloud_view;
 use crate::{
-    answer, approval, ask, code_blocks_view, compaction, diff_stat, events_view, forks_view, icons,
-    links_view, plan, printed, subagent, tables, warnings_view,
+    answer, approval, ask, code_blocks_view, compaction, diff_stat, events_view, forks_view,
+    handoff_card, icons, link_card, links_view, mcp_sign_in_card, navigate_view, plan, printed,
+    secret_card, subagent, tables, warnings_view,
 };
 
 /// What a row needs besides itself.
@@ -50,16 +56,28 @@ pub struct Shown<'a> {
     pub dark: bool,
     /// Where these rows stand, which is how wide a shown page is.
     pub place: html::Place,
+    /// The pane the row is in, for what a card's field says itself.
+    pub pane: PaneId,
+    /// The forms of the secret cards.
+    pub secrets: &'a secrets::Secrets,
+    /// What the hand-off cards offer.
+    pub handoffs: &'a handoff_request::Handoffs,
+    /// What a hand-off card reads from outside its pane.
+    pub around: &'a handoff_request::Around,
+    pub link_cards: &'a link::Links,
     /// The servers the app knows, by which a move names where it came from.
     pub machines: &'a [Machine],
     /// What the links of answers are read against.
     pub links: &'a Main,
+    /// The side chat or subagent whose rows these are; `None` for the thread's.
+    pub beside: Option<&'a str>,
 }
 
 pub fn view(row: &Row, shown: &Shown) -> El {
     let look = shown.look;
     match row {
         Row::Older(older) => earlier(look, *older),
+        Row::Viewed { pictures, .. } => media::strip(look, pictures, shown.seen, shown.beside),
         Row::Item(item) if is_step(item) => {
             let room = if shown.tight { 0.0 } else { 8.0 };
             item_row(item, shown).pb(room)
@@ -223,11 +241,9 @@ fn item_row(item: &Item, shown: &Shown) -> El {
     match &item.kind {
         Kind::User { .. } => events_view::user(item, shown),
         // As deep as under an answer with its copy button, which it becomes when the turn ends.
-        Kind::Assistant { text, streaming } => {
-            col()
-                .pb(10.0)
-                .child(said(look, &item.id, text, *streaming, shown.links))
-        }
+        Kind::Assistant { text, streaming } => col()
+            .pb(10.0)
+            .child(said(look, &item.id, text, *streaming, shown)),
         Kind::Plan { text, streaming } => plan::card(item, text, *streaming, shown),
         Kind::Reasoning { text, .. } => {
             let words = work::line(item, shown.root);
@@ -246,6 +262,12 @@ fn item_row(item: &Item, shown: &Shown) -> El {
         Kind::Agent(agent) => subagent::line(item, agent, shown),
         Kind::Approval(approval) if approval.waiting.pending => approval::card(approval, shown),
         Kind::Approval(approval) => approval::answered(approval, item.status == Status::Done, look),
+        Kind::Secret(asked) => secret_card::view(item, asked, shown),
+        Kind::Handoff(asked) => handoff_card::view(item, asked, shown),
+        Kind::Link(asked) => link_card::view(item, asked, shown),
+        Kind::McpSignIn(asked) => {
+            mcp_sign_in_card::view(item, asked, shown.aside.mcp.as_ref(), look)
+        }
         Kind::Question(asked) => {
             let said = { asked.given.iter() }.map(|(_, answer)| answer.as_str());
             let said = said.collect::<Vec<_>>().join(" · ").replace('\n', " ");
@@ -275,8 +297,6 @@ fn item_row(item: &Item, shown: &Shown) -> El {
         Kind::Notice {
             words, info, count, ..
         } => warning(look, words, *info, *count),
-        // Drawn with what is done at it (`handoff_card_view`).
-        Kind::HandoffRequest(_) => el(),
         Kind::Created { .. } => events_view::created(look, item, false, shown.aside.events.opens),
         Kind::Unshown => unshown(look, item.status == Status::Running),
         Kind::Page(page) => {
@@ -380,28 +400,43 @@ pub fn action_button(
 }
 
 /// What the agent said, with a button under each table that copies it, as in the web app.
-pub fn said(look: &Look, id: &str, words: &str, streaming: bool, main: &Main) -> El {
+pub fn said(look: &Look, id: &str, words: &str, streaming: bool, shown: &Shown) -> El {
+    let (main, beside) = (shown.links, shown.beside);
     let words = &*main.relabelled(words);
     let code = &main.code_blocks;
     let count = answer::texts(words).len();
+    // What the find in the thread looks for, and which of this item's hits it is at.
+    // It looks in the thread, not in what stands beside it.
+    let find = main.navigate.find.as_ref().filter(|_| beside.is_none());
+    let looked = find.and_then(|find| find.marked());
+    let at = find
+        .filter(|find| find.row.as_deref() == Some(id))
+        .and_then(|find| find.hit.as_ref().map(|hit| hit.occurrence));
+    let seen = Cell::new(0);
     let text = |index: usize, part: &tables::Part| {
         let key = if index == 0 {
             format!("text:{id}")
         } else {
             format!("text:{id}:{index}")
         };
-        let text = links_view::wire(
+        let written = markdown(
             look,
-            main,
+            key.clone(),
             part.words,
-            markdown(
-                look,
-                key.clone(),
-                part.words,
-                streaming && index + 1 == count,
-            ),
+            streaming && index + 1 == count,
         );
-        let text = media::inline(text, id, part.words, main.seen());
+        let written = match looked {
+            Some(words) => {
+                let mut before = seen.get();
+                let marked =
+                    navigate_view::marked(look, written, part.words, words, at, &mut before);
+                seen.set(before);
+                marked
+            }
+            None => written,
+        };
+        let text = links_view::wire(look, main, part.words, written);
+        let text = media::inline(text, id, part.words, main.seen(), beside);
         let text = code_blocks_view::frames(
             text,
             look,
@@ -431,7 +466,7 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, main: &Main) ->
         id,
         toggled: main.details.get(id).copied().unwrap_or_default(),
         // What was found may be in a part that is closed.
-        all: main.found_row() == Some(id),
+        all: main.found_row() == Some(id) || at.is_some(),
     };
     let answer = col()
         .py(2.0)
@@ -442,13 +477,20 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, main: &Main) ->
     if streaming || !words.contains("![") {
         return answer;
     }
-    let item = id.to_owned();
-    let answer = answer.on_layout(move |app: &mut App, _| {
-        if let Some(main) = app.main_mut() {
-            main.want_answer_media(&item);
-        }
-    });
-    let played = media::played(look, id, words, main.seen());
+    let (again, of) = (id.to_owned(), beside.map(str::to_owned));
+    let (item, shown_beside) = (id.to_owned(), of.clone());
+    let answer = answer
+        .on_mount(move |app: &mut App, _| {
+            if let Some(main) = app.main_mut() {
+                main.retry_answer_media(of.as_deref(), &again);
+            }
+        })
+        .on_layout(move |app: &mut App, _| {
+            if let Some(main) = app.main_mut() {
+                main.want_answer_media_of(shown_beside.as_deref(), &item);
+            }
+        });
+    let played = media::played(look, id, words, main.seen(), beside);
     answer.children(played)
 }
 
@@ -467,6 +509,12 @@ fn answer(item: &Item, shown: &Shown) -> El {
         .gap(8.0)
         .items_center()
         .group_opacity(0.0, 1.0)
+        .children(
+            shown
+                .aside
+                .reading
+                .map(|state| read_aloud_view::button(look, &item.id, words, state)),
+        )
         .child(copy_button(
             look.muted,
             look.hover,
@@ -484,7 +532,7 @@ fn answer(item: &Item, shown: &Shown) -> El {
     col()
         .hover_group()
         .pb(16.0)
-        .child(said(look, &item.id, words, false, shown.links))
+        .child(said(look, &item.id, words, false, shown))
         .child(meta)
 }
 
@@ -503,11 +551,12 @@ pub fn copy_button(ink: Color, hover: Color, key: &str, label: &str, copies: &st
 }
 
 fn markdown(look: &Look, key: String, words: &str, streaming: bool) -> Markdown {
-    Markdown::new(words)
+    let markdown = Markdown::new(words)
         .key(key)
         .style(look.markdown.clone())
         .streaming(streaming)
-        .selectable(true)
+        .selectable(true);
+    look.typeset(markdown, words)
 }
 
 /// Whether the row is one step among the agent's work.
@@ -619,9 +668,13 @@ fn tool_row(item: &Item, tool: &Tool, shown: &Shown) -> El {
                     return body;
                 }
                 let entries = viewer::tool_entries(item, tool, count);
-                col()
-                    .child(body)
-                    .child(media::of_tool(look, &item.id, entries, shown.seen))
+                col().child(body).child(media::of_tool(
+                    look,
+                    &item.id,
+                    entries,
+                    shown.seen,
+                    shown.beside,
+                ))
             })
         })
         .map(|body| body.unwrap_or_else(el));

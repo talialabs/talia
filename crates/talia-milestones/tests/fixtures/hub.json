@@ -1,0 +1,2065 @@
+{
+ "startedAt": "2026-01-01T00:00:00.000Z",
+ "steps": [
+  {
+   "op": "read",
+   "options": {
+    "cursor": null,
+    "limit": 10
+   },
+   "result": {
+    "events": [],
+    "cursor": "mjuohs00.0",
+    "truncated": false,
+    "hasMore": false
+   }
+  },
+  {
+   "op": "read",
+   "options": {
+    "cursor": "mjuohs00.0",
+    "limit": 10
+   },
+   "result": {
+    "events": [],
+    "cursor": "mjuohs00.0",
+    "truncated": false,
+    "hasMore": false
+   }
+  },
+  {
+   "op": "publish",
+   "event": {
+    "id": "thread.run_settled:run:1",
+    "occurredAt": "2026-01-01T00:00:01.000Z",
+    "projectId": "project:odd",
+    "threadId": "thread:1",
+    "parentThreadId": null,
+    "actor": {
+     "type": "agent",
+     "id": "codex"
+    },
+    "isSubagentChild": false,
+    "type": "thread.run_settled",
+    "runId": "run:1",
+    "outcome": "completed"
+   }
+  },
+  {
+   "op": "publish",
+   "event": {
+    "id": "thread.run_settled:run:2",
+    "occurredAt": "2026-01-01T00:00:02.000Z",
+    "projectId": "project:even",
+    "threadId": "thread:2",
+    "parentThreadId": null,
+    "actor": {
+     "type": "agent",
+     "id": "codex"
+    },
+    "isSubagentChild": false,
+    "type": "thread.run_settled",
+    "runId": "run:2",
+    "outcome": "completed"
+   }
+  },
+  {
+   "op": "publish",
+   "event": {
+    "id": "thread.run_settled:run:3",
+    "occurredAt": "2026-01-01T00:00:03.000Z",
+    "projectId": "project:odd",
+    "threadId": "thread:0",
+    "parentThreadId": null,
+    "actor": {
+     "type": "agent",
+     "id": "codex"
+    },
+    "isSubagentChild": false,
+    "type": "thread.run_settled",
+    "runId": "run:3",
+    "outcome": "completed"
+   }
+  },
+  {
+   "op": "publish",
+   "event": {
+    "id": "thread.run_settled:run:4",
+    "occurredAt": "2026-01-01T00:00:04.000Z",
+    "projectId": "project:even",
+    "threadId": "thread:1",
+    "parentThreadId": null,
+    "actor": {
+     "type": "agent",
+     "id": "codex"
+    },
+    "isSubagentChild": false,
+    "workflowRunId": "workflow-run:a",
+    "type": "thread.run_settled",
+    "runId": "run:4",
+    "outcome": "completed"
+   }
+  },
+  {
+   "op": "publish",
+   "event": {
+    "id": "thread.run_settled:run:5",
+    "occurredAt": "2026-01-01T00:00:05.000Z",
+    "projectId": "project:odd",
+    "threadId": "thread:2",
+    "parentThreadId": null,
+    "actor": {
+     "type": "agent",
+     "id": "codex"
+    },
+    "isSubagentChild": true,
+    "type": "thread.run_settled",
+    "runId": "run:5",
+    "outcome": "completed"
+   }
+  },
+  {
+   "op": "publish",
+   "event": {
+    "id": "thread.run_settled:run:6",
+    "occurredAt": "2026-01-01T00:00:06.000Z",
+    "projectId": "project:even",
+    "threadId": "thread:0",
+    "parentThreadId": null,
+    "actor": {
+     "type": "agent",
+     "id": "codex"
+    },
+    "isSubagentChild": false,
+    "type": "thread.run_settled",
+    "runId": "run:6",
+    "outcome": "completed"
+   }
+  },
+  {
+   "op": "publish",
+   "event": {
+    "id": "thread.run_settled:run:7",
+    "occurredAt": "2026-01-01T00:00:07.000Z",
+    "projectId": "project:odd",
+    "threadId": "thread:1",
+    "parentThreadId": null,
+    "actor": {
+     "type": "agent",
+     "id": "codex"
+    },
+    "isSubagentChild": false,
+    "type": "thread.run_settled",
+    "runId": "run:7",
+    "outcome": "completed"
+   }
+  },
+  {
+   "op": "publish",
+   "event": {
+    "id": "thread.run_settled:run:8",
+    "occurredAt": "2026-01-01T00:00:08.000Z",
+    "projectId": "project:even",
+    "threadId": "thread:2",
+    "parentThreadId": null,
+    "actor": {
+     "type": "agent",
+     "id": "codex"
+    },
+    "isSubagentChild": false,
+    "workflowRunId": "workflow-run:a",
+    "type": "thread.run_settled",
+    "runId": "run:8",
+    "outcome": "completed"
+   }
+  },
+  {
+   "op": "publish",
+   "event": {
+    "id": "thread.run_settled:run:9",
+    "occurredAt": "2026-01-01T00:00:09.000Z",
+    "projectId": "project:odd",
+    "threadId": "thread:0",
+    "parentThreadId": null,
+    "actor": {
+     "type": "agent",
+     "id": "codex"
+    },
+    "isSubagentChild": false,
+    "type": "thread.run_settled",
+    "runId": "run:9",
+    "outcome": "completed"
+   }
+  },
+  {
+   "op": "publish",
+   "event": {
+    "id": "thread.run_settled:run:10",
+    "occurredAt": "2026-01-01T00:00:10.000Z",
+    "projectId": "project:even",
+    "threadId": "thread:1",
+    "parentThreadId": null,
+    "actor": {
+     "type": "agent",
+     "id": "codex"
+    },
+    "isSubagentChild": true,
+    "type": "thread.run_settled",
+    "runId": "run:10",
+    "outcome": "completed"
+   }
+  },
+  {
+   "op": "publish",
+   "event": {
+    "id": "thread.run_settled:run:11",
+    "occurredAt": "2026-01-01T00:00:11.000Z",
+    "projectId": "project:odd",
+    "threadId": "thread:2",
+    "parentThreadId": null,
+    "actor": {
+     "type": "agent",
+     "id": "codex"
+    },
+    "isSubagentChild": false,
+    "type": "thread.run_settled",
+    "runId": "run:11",
+    "outcome": "completed"
+   }
+  },
+  {
+   "op": "publish",
+   "event": {
+    "id": "thread.run_settled:run:12",
+    "occurredAt": "2026-01-01T00:00:12.000Z",
+    "projectId": "project:even",
+    "threadId": "thread:0",
+    "parentThreadId": null,
+    "actor": {
+     "type": "agent",
+     "id": "codex"
+    },
+    "isSubagentChild": false,
+    "workflowRunId": "workflow-run:a",
+    "type": "thread.run_settled",
+    "runId": "run:12",
+    "outcome": "completed"
+   }
+  },
+  {
+   "op": "publish",
+   "event": {
+    "id": "workflow.run_started:workflow-run:13",
+    "occurredAt": "2026-01-01T00:00:13.000Z",
+    "projectId": null,
+    "threadId": null,
+    "parentThreadId": null,
+    "actor": {
+     "type": "system"
+    },
+    "isSubagentChild": false,
+    "workflowRunId": "workflow-run:13",
+    "workflow": "review",
+    "runTitle": "review 13",
+    "parentWorkflowRunId": null,
+    "type": "workflow.run_started"
+   }
+  },
+  {
+   "op": "publish",
+   "event": {
+    "id": "workflow.run_started:workflow-run:14",
+    "occurredAt": "2026-01-01T00:00:14.000Z",
+    "projectId": null,
+    "threadId": null,
+    "parentThreadId": null,
+    "actor": {
+     "type": "system"
+    },
+    "isSubagentChild": true,
+    "workflowRunId": "workflow-run:14",
+    "workflow": "triage",
+    "runTitle": "triage 14",
+    "parentWorkflowRunId": "workflow-run:13",
+    "type": "workflow.run_started"
+   }
+  },
+  {
+   "op": "publish",
+   "event": {
+    "id": "thread.needs_input:request:1",
+    "occurredAt": "2026-01-01T00:00:15.000Z",
+    "projectId": "project:odd",
+    "threadId": "thread:0",
+    "parentThreadId": null,
+    "actor": {
+     "type": "agent",
+     "id": "codex"
+    },
+    "isSubagentChild": true,
+    "type": "thread.needs_input",
+    "requestId": "request:1",
+    "kind": "approval"
+   }
+  },
+  {
+   "op": "publish",
+   "event": {
+    "id": "thread.run_settled:run:3",
+    "occurredAt": "2026-01-01T00:00:03.000Z",
+    "projectId": "project:odd",
+    "threadId": "thread:0",
+    "parentThreadId": null,
+    "actor": {
+     "type": "agent",
+     "id": "codex"
+    },
+    "isSubagentChild": false,
+    "type": "thread.run_settled",
+    "runId": "run:3",
+    "outcome": "completed"
+   }
+  },
+  {
+   "op": "advance",
+   "ms": 20000
+  },
+  {
+   "op": "read",
+   "options": {
+    "cursor": null,
+    "limit": 10
+   },
+   "result": {
+    "events": [],
+    "cursor": "mjuohs00.15",
+    "truncated": false,
+    "hasMore": false
+   }
+  },
+  {
+   "op": "read",
+   "options": {
+    "cursor": "mjuohs00.0",
+    "limit": 100
+   },
+   "result": {
+    "events": [
+     [
+      "thread.run_settled:run:1",
+      "mjuohs00.1"
+     ],
+     [
+      "thread.run_settled:run:2",
+      "mjuohs00.2"
+     ],
+     [
+      "thread.run_settled:run:3",
+      "mjuohs00.3"
+     ],
+     [
+      "thread.run_settled:run:4",
+      "mjuohs00.4"
+     ],
+     [
+      "thread.run_settled:run:6",
+      "mjuohs00.6"
+     ],
+     [
+      "thread.run_settled:run:7",
+      "mjuohs00.7"
+     ],
+     [
+      "thread.run_settled:run:8",
+      "mjuohs00.8"
+     ],
+     [
+      "thread.run_settled:run:9",
+      "mjuohs00.9"
+     ],
+     [
+      "thread.run_settled:run:11",
+      "mjuohs00.11"
+     ],
+     [
+      "thread.run_settled:run:12",
+      "mjuohs00.12"
+     ],
+     [
+      "workflow.run_started:workflow-run:13",
+      "mjuohs00.13"
+     ]
+    ],
+    "cursor": "mjuohs00.15",
+    "truncated": false,
+    "hasMore": false
+   }
+  },
+  {
+   "op": "read",
+   "options": {
+    "cursor": "mjuohs00.3",
+    "limit": 100
+   },
+   "result": {
+    "events": [
+     [
+      "thread.run_settled:run:4",
+      "mjuohs00.4"
+     ],
+     [
+      "thread.run_settled:run:6",
+      "mjuohs00.6"
+     ],
+     [
+      "thread.run_settled:run:7",
+      "mjuohs00.7"
+     ],
+     [
+      "thread.run_settled:run:8",
+      "mjuohs00.8"
+     ],
+     [
+      "thread.run_settled:run:9",
+      "mjuohs00.9"
+     ],
+     [
+      "thread.run_settled:run:11",
+      "mjuohs00.11"
+     ],
+     [
+      "thread.run_settled:run:12",
+      "mjuohs00.12"
+     ],
+     [
+      "workflow.run_started:workflow-run:13",
+      "mjuohs00.13"
+     ]
+    ],
+    "cursor": "mjuohs00.15",
+    "truncated": false,
+    "hasMore": false
+   }
+  },
+  {
+   "op": "read",
+   "options": {
+    "cursor": "mjuohs00.15",
+    "limit": 100
+   },
+   "result": {
+    "events": [],
+    "cursor": "mjuohs00.15",
+    "truncated": false,
+    "hasMore": false
+   }
+  },
+  {
+   "op": "read",
+   "options": {
+    "cursor": "mjuohs00.16",
+    "limit": 100
+   },
+   "result": {
+    "events": [
+     [
+      "thread.run_settled:run:1",
+      "mjuohs00.1"
+     ],
+     [
+      "thread.run_settled:run:2",
+      "mjuohs00.2"
+     ],
+     [
+      "thread.run_settled:run:3",
+      "mjuohs00.3"
+     ],
+     [
+      "thread.run_settled:run:4",
+      "mjuohs00.4"
+     ],
+     [
+      "thread.run_settled:run:6",
+      "mjuohs00.6"
+     ],
+     [
+      "thread.run_settled:run:7",
+      "mjuohs00.7"
+     ],
+     [
+      "thread.run_settled:run:8",
+      "mjuohs00.8"
+     ],
+     [
+      "thread.run_settled:run:9",
+      "mjuohs00.9"
+     ],
+     [
+      "thread.run_settled:run:11",
+      "mjuohs00.11"
+     ],
+     [
+      "thread.run_settled:run:12",
+      "mjuohs00.12"
+     ],
+     [
+      "workflow.run_started:workflow-run:13",
+      "mjuohs00.13"
+     ]
+    ],
+    "cursor": "mjuohs00.15",
+    "truncated": true,
+    "hasMore": false
+   }
+  },
+  {
+   "op": "read",
+   "options": {
+    "cursor": "mjuohs00.",
+    "limit": 100
+   },
+   "result": {
+    "events": [
+     [
+      "thread.run_settled:run:1",
+      "mjuohs00.1"
+     ],
+     [
+      "thread.run_settled:run:2",
+      "mjuohs00.2"
+     ],
+     [
+      "thread.run_settled:run:3",
+      "mjuohs00.3"
+     ],
+     [
+      "thread.run_settled:run:4",
+      "mjuohs00.4"
+     ],
+     [
+      "thread.run_settled:run:6",
+      "mjuohs00.6"
+     ],
+     [
+      "thread.run_settled:run:7",
+      "mjuohs00.7"
+     ],
+     [
+      "thread.run_settled:run:8",
+      "mjuohs00.8"
+     ],
+     [
+      "thread.run_settled:run:9",
+      "mjuohs00.9"
+     ],
+     [
+      "thread.run_settled:run:11",
+      "mjuohs00.11"
+     ],
+     [
+      "thread.run_settled:run:12",
+      "mjuohs00.12"
+     ],
+     [
+      "workflow.run_started:workflow-run:13",
+      "mjuohs00.13"
+     ]
+    ],
+    "cursor": "mjuohs00.15",
+    "truncated": false,
+    "hasMore": false
+   }
+  },
+  {
+   "op": "read",
+   "options": {
+    "cursor": "mjuohs00. 4 ",
+    "limit": 100
+   },
+   "result": {
+    "events": [
+     [
+      "thread.run_settled:run:6",
+      "mjuohs00.6"
+     ],
+     [
+      "thread.run_settled:run:7",
+      "mjuohs00.7"
+     ],
+     [
+      "thread.run_settled:run:8",
+      "mjuohs00.8"
+     ],
+     [
+      "thread.run_settled:run:9",
+      "mjuohs00.9"
+     ],
+     [
+      "thread.run_settled:run:11",
+      "mjuohs00.11"
+     ],
+     [
+      "thread.run_settled:run:12",
+      "mjuohs00.12"
+     ],
+     [
+      "workflow.run_started:workflow-run:13",
+      "mjuohs00.13"
+     ]
+    ],
+    "cursor": "mjuohs00.15",
+    "truncated": false,
+    "hasMore": false
+   }
+  },
+  {
+   "op": "read",
+   "options": {
+    "cursor": "mjuohs00.4.9",
+    "limit": 100
+   },
+   "result": {
+    "events": [
+     [
+      "thread.run_settled:run:6",
+      "mjuohs00.6"
+     ],
+     [
+      "thread.run_settled:run:7",
+      "mjuohs00.7"
+     ],
+     [
+      "thread.run_settled:run:8",
+      "mjuohs00.8"
+     ],
+     [
+      "thread.run_settled:run:9",
+      "mjuohs00.9"
+     ],
+     [
+      "thread.run_settled:run:11",
+      "mjuohs00.11"
+     ],
+     [
+      "thread.run_settled:run:12",
+      "mjuohs00.12"
+     ],
+     [
+      "workflow.run_started:workflow-run:13",
+      "mjuohs00.13"
+     ]
+    ],
+    "cursor": "mjuohs00.15",
+    "truncated": false,
+    "hasMore": false
+   }
+  },
+  {
+   "op": "read",
+   "options": {
+    "cursor": "mjuohs00.-1",
+    "limit": 100
+   },
+   "result": {
+    "events": [
+     [
+      "thread.run_settled:run:1",
+      "mjuohs00.1"
+     ],
+     [
+      "thread.run_settled:run:2",
+      "mjuohs00.2"
+     ],
+     [
+      "thread.run_settled:run:3",
+      "mjuohs00.3"
+     ],
+     [
+      "thread.run_settled:run:4",
+      "mjuohs00.4"
+     ],
+     [
+      "thread.run_settled:run:6",
+      "mjuohs00.6"
+     ],
+     [
+      "thread.run_settled:run:7",
+      "mjuohs00.7"
+     ],
+     [
+      "thread.run_settled:run:8",
+      "mjuohs00.8"
+     ],
+     [
+      "thread.run_settled:run:9",
+      "mjuohs00.9"
+     ],
+     [
+      "thread.run_settled:run:11",
+      "mjuohs00.11"
+     ],
+     [
+      "thread.run_settled:run:12",
+      "mjuohs00.12"
+     ],
+     [
+      "workflow.run_started:workflow-run:13",
+      "mjuohs00.13"
+     ]
+    ],
+    "cursor": "mjuohs00.15",
+    "truncated": true,
+    "hasMore": false
+   }
+  },
+  {
+   "op": "read",
+   "options": {
+    "cursor": "mjuohs00.1.5",
+    "limit": 100
+   },
+   "result": {
+    "events": [
+     [
+      "thread.run_settled:run:2",
+      "mjuohs00.2"
+     ],
+     [
+      "thread.run_settled:run:3",
+      "mjuohs00.3"
+     ],
+     [
+      "thread.run_settled:run:4",
+      "mjuohs00.4"
+     ],
+     [
+      "thread.run_settled:run:6",
+      "mjuohs00.6"
+     ],
+     [
+      "thread.run_settled:run:7",
+      "mjuohs00.7"
+     ],
+     [
+      "thread.run_settled:run:8",
+      "mjuohs00.8"
+     ],
+     [
+      "thread.run_settled:run:9",
+      "mjuohs00.9"
+     ],
+     [
+      "thread.run_settled:run:11",
+      "mjuohs00.11"
+     ],
+     [
+      "thread.run_settled:run:12",
+      "mjuohs00.12"
+     ],
+     [
+      "workflow.run_started:workflow-run:13",
+      "mjuohs00.13"
+     ]
+    ],
+    "cursor": "mjuohs00.15",
+    "truncated": false,
+    "hasMore": false
+   }
+  },
+  {
+   "op": "read",
+   "options": {
+    "cursor": "mjuohs00.x",
+    "limit": 100
+   },
+   "result": {
+    "events": [
+     [
+      "thread.run_settled:run:1",
+      "mjuohs00.1"
+     ],
+     [
+      "thread.run_settled:run:2",
+      "mjuohs00.2"
+     ],
+     [
+      "thread.run_settled:run:3",
+      "mjuohs00.3"
+     ],
+     [
+      "thread.run_settled:run:4",
+      "mjuohs00.4"
+     ],
+     [
+      "thread.run_settled:run:6",
+      "mjuohs00.6"
+     ],
+     [
+      "thread.run_settled:run:7",
+      "mjuohs00.7"
+     ],
+     [
+      "thread.run_settled:run:8",
+      "mjuohs00.8"
+     ],
+     [
+      "thread.run_settled:run:9",
+      "mjuohs00.9"
+     ],
+     [
+      "thread.run_settled:run:11",
+      "mjuohs00.11"
+     ],
+     [
+      "thread.run_settled:run:12",
+      "mjuohs00.12"
+     ],
+     [
+      "workflow.run_started:workflow-run:13",
+      "mjuohs00.13"
+     ]
+    ],
+    "cursor": "mjuohs00.15",
+    "truncated": true,
+    "hasMore": false
+   }
+  },
+  {
+   "op": "read",
+   "options": {
+    "cursor": "mjuohs00",
+    "limit": 100
+   },
+   "result": {
+    "events": [
+     [
+      "thread.run_settled:run:1",
+      "mjuohs00.1"
+     ],
+     [
+      "thread.run_settled:run:2",
+      "mjuohs00.2"
+     ],
+     [
+      "thread.run_settled:run:3",
+      "mjuohs00.3"
+     ],
+     [
+      "thread.run_settled:run:4",
+      "mjuohs00.4"
+     ],
+     [
+      "thread.run_settled:run:6",
+      "mjuohs00.6"
+     ],
+     [
+      "thread.run_settled:run:7",
+      "mjuohs00.7"
+     ],
+     [
+      "thread.run_settled:run:8",
+      "mjuohs00.8"
+     ],
+     [
+      "thread.run_settled:run:9",
+      "mjuohs00.9"
+     ],
+     [
+      "thread.run_settled:run:11",
+      "mjuohs00.11"
+     ],
+     [
+      "thread.run_settled:run:12",
+      "mjuohs00.12"
+     ],
+     [
+      "workflow.run_started:workflow-run:13",
+      "mjuohs00.13"
+     ]
+    ],
+    "cursor": "mjuohs00.15",
+    "truncated": true,
+    "hasMore": false
+   }
+  },
+  {
+   "op": "read",
+   "options": {
+    "cursor": "other.3",
+    "limit": 100
+   },
+   "result": {
+    "events": [
+     [
+      "thread.run_settled:run:1",
+      "mjuohs00.1"
+     ],
+     [
+      "thread.run_settled:run:2",
+      "mjuohs00.2"
+     ],
+     [
+      "thread.run_settled:run:3",
+      "mjuohs00.3"
+     ],
+     [
+      "thread.run_settled:run:4",
+      "mjuohs00.4"
+     ],
+     [
+      "thread.run_settled:run:6",
+      "mjuohs00.6"
+     ],
+     [
+      "thread.run_settled:run:7",
+      "mjuohs00.7"
+     ],
+     [
+      "thread.run_settled:run:8",
+      "mjuohs00.8"
+     ],
+     [
+      "thread.run_settled:run:9",
+      "mjuohs00.9"
+     ],
+     [
+      "thread.run_settled:run:11",
+      "mjuohs00.11"
+     ],
+     [
+      "thread.run_settled:run:12",
+      "mjuohs00.12"
+     ],
+     [
+      "workflow.run_started:workflow-run:13",
+      "mjuohs00.13"
+     ]
+    ],
+    "cursor": "mjuohs00.15",
+    "truncated": true,
+    "hasMore": false
+   }
+  },
+  {
+   "op": "read",
+   "options": {
+    "cursor": "junk",
+    "limit": 100
+   },
+   "result": {
+    "events": [
+     [
+      "thread.run_settled:run:1",
+      "mjuohs00.1"
+     ],
+     [
+      "thread.run_settled:run:2",
+      "mjuohs00.2"
+     ],
+     [
+      "thread.run_settled:run:3",
+      "mjuohs00.3"
+     ],
+     [
+      "thread.run_settled:run:4",
+      "mjuohs00.4"
+     ],
+     [
+      "thread.run_settled:run:6",
+      "mjuohs00.6"
+     ],
+     [
+      "thread.run_settled:run:7",
+      "mjuohs00.7"
+     ],
+     [
+      "thread.run_settled:run:8",
+      "mjuohs00.8"
+     ],
+     [
+      "thread.run_settled:run:9",
+      "mjuohs00.9"
+     ],
+     [
+      "thread.run_settled:run:11",
+      "mjuohs00.11"
+     ],
+     [
+      "thread.run_settled:run:12",
+      "mjuohs00.12"
+     ],
+     [
+      "workflow.run_started:workflow-run:13",
+      "mjuohs00.13"
+     ]
+    ],
+    "cursor": "mjuohs00.15",
+    "truncated": true,
+    "hasMore": false
+   }
+  },
+  {
+   "op": "read",
+   "options": {
+    "cursor": "",
+    "limit": 100
+   },
+   "result": {
+    "events": [
+     [
+      "thread.run_settled:run:1",
+      "mjuohs00.1"
+     ],
+     [
+      "thread.run_settled:run:2",
+      "mjuohs00.2"
+     ],
+     [
+      "thread.run_settled:run:3",
+      "mjuohs00.3"
+     ],
+     [
+      "thread.run_settled:run:4",
+      "mjuohs00.4"
+     ],
+     [
+      "thread.run_settled:run:6",
+      "mjuohs00.6"
+     ],
+     [
+      "thread.run_settled:run:7",
+      "mjuohs00.7"
+     ],
+     [
+      "thread.run_settled:run:8",
+      "mjuohs00.8"
+     ],
+     [
+      "thread.run_settled:run:9",
+      "mjuohs00.9"
+     ],
+     [
+      "thread.run_settled:run:11",
+      "mjuohs00.11"
+     ],
+     [
+      "thread.run_settled:run:12",
+      "mjuohs00.12"
+     ],
+     [
+      "workflow.run_started:workflow-run:13",
+      "mjuohs00.13"
+     ]
+    ],
+    "cursor": "mjuohs00.15",
+    "truncated": true,
+    "hasMore": false
+   }
+  },
+  {
+   "op": "read",
+   "options": {
+    "cursor": "mjuohs00.0",
+    "limit": 3
+   },
+   "result": {
+    "events": [
+     [
+      "thread.run_settled:run:1",
+      "mjuohs00.1"
+     ],
+     [
+      "thread.run_settled:run:2",
+      "mjuohs00.2"
+     ],
+     [
+      "thread.run_settled:run:3",
+      "mjuohs00.3"
+     ]
+    ],
+    "cursor": "mjuohs00.3",
+    "truncated": false,
+    "hasMore": true
+   }
+  },
+  {
+   "op": "read",
+   "options": {
+    "cursor": "mjuohs00.3",
+    "limit": 1
+   },
+   "result": {
+    "events": [
+     [
+      "thread.run_settled:run:4",
+      "mjuohs00.4"
+     ]
+    ],
+    "cursor": "mjuohs00.4",
+    "truncated": false,
+    "hasMore": true
+   }
+  },
+  {
+   "op": "read",
+   "options": {
+    "cursor": "mjuohs00.0",
+    "limit": 0
+   },
+   "result": {
+    "events": [
+     [
+      "thread.run_settled:run:1",
+      "mjuohs00.1"
+     ]
+    ],
+    "cursor": "mjuohs00.1",
+    "truncated": false,
+    "hasMore": true
+   }
+  },
+  {
+   "op": "read",
+   "options": {
+    "cursor": "junk",
+    "limit": 3
+   },
+   "result": {
+    "events": [
+     [
+      "thread.run_settled:run:1",
+      "mjuohs00.1"
+     ],
+     [
+      "thread.run_settled:run:2",
+      "mjuohs00.2"
+     ],
+     [
+      "thread.run_settled:run:3",
+      "mjuohs00.3"
+     ]
+    ],
+    "cursor": "mjuohs00.3",
+    "truncated": true,
+    "hasMore": true
+   }
+  },
+  {
+   "op": "read",
+   "options": {
+    "cursor": "mjuohs00.0",
+    "limit": 100,
+    "maxAgeMs": 25000
+   },
+   "result": {
+    "events": [
+     [
+      "thread.run_settled:run:1",
+      "mjuohs00.1"
+     ],
+     [
+      "thread.run_settled:run:2",
+      "mjuohs00.2"
+     ],
+     [
+      "thread.run_settled:run:3",
+      "mjuohs00.3"
+     ],
+     [
+      "thread.run_settled:run:4",
+      "mjuohs00.4"
+     ],
+     [
+      "thread.run_settled:run:6",
+      "mjuohs00.6"
+     ],
+     [
+      "thread.run_settled:run:7",
+      "mjuohs00.7"
+     ],
+     [
+      "thread.run_settled:run:8",
+      "mjuohs00.8"
+     ],
+     [
+      "thread.run_settled:run:9",
+      "mjuohs00.9"
+     ],
+     [
+      "thread.run_settled:run:11",
+      "mjuohs00.11"
+     ],
+     [
+      "thread.run_settled:run:12",
+      "mjuohs00.12"
+     ],
+     [
+      "workflow.run_started:workflow-run:13",
+      "mjuohs00.13"
+     ]
+    ],
+    "cursor": "mjuohs00.15",
+    "truncated": false,
+    "hasMore": false
+   }
+  },
+  {
+   "op": "read",
+   "options": {
+    "cursor": "mjuohs00.0",
+    "limit": 100,
+    "maxAgeMs": 0
+   },
+   "result": {
+    "events": [],
+    "cursor": "mjuohs00.15",
+    "truncated": true,
+    "hasMore": false
+   }
+  },
+  {
+   "op": "read",
+   "options": {
+    "cursor": "mjuohs00.0",
+    "limit": 100,
+    "maxAgeMs": 10000000
+   },
+   "result": {
+    "events": [
+     [
+      "thread.run_settled:run:1",
+      "mjuohs00.1"
+     ],
+     [
+      "thread.run_settled:run:2",
+      "mjuohs00.2"
+     ],
+     [
+      "thread.run_settled:run:3",
+      "mjuohs00.3"
+     ],
+     [
+      "thread.run_settled:run:4",
+      "mjuohs00.4"
+     ],
+     [
+      "thread.run_settled:run:6",
+      "mjuohs00.6"
+     ],
+     [
+      "thread.run_settled:run:7",
+      "mjuohs00.7"
+     ],
+     [
+      "thread.run_settled:run:8",
+      "mjuohs00.8"
+     ],
+     [
+      "thread.run_settled:run:9",
+      "mjuohs00.9"
+     ],
+     [
+      "thread.run_settled:run:11",
+      "mjuohs00.11"
+     ],
+     [
+      "thread.run_settled:run:12",
+      "mjuohs00.12"
+     ],
+     [
+      "workflow.run_started:workflow-run:13",
+      "mjuohs00.13"
+     ]
+    ],
+    "cursor": "mjuohs00.15",
+    "truncated": false,
+    "hasMore": false
+   }
+  },
+  {
+   "op": "read",
+   "options": {
+    "cursor": "mjuohs00.0",
+    "limit": 100,
+    "filter": {}
+   },
+   "result": {
+    "events": [
+     [
+      "thread.run_settled:run:1",
+      "mjuohs00.1"
+     ],
+     [
+      "thread.run_settled:run:2",
+      "mjuohs00.2"
+     ],
+     [
+      "thread.run_settled:run:3",
+      "mjuohs00.3"
+     ],
+     [
+      "thread.run_settled:run:4",
+      "mjuohs00.4"
+     ],
+     [
+      "thread.run_settled:run:6",
+      "mjuohs00.6"
+     ],
+     [
+      "thread.run_settled:run:7",
+      "mjuohs00.7"
+     ],
+     [
+      "thread.run_settled:run:8",
+      "mjuohs00.8"
+     ],
+     [
+      "thread.run_settled:run:9",
+      "mjuohs00.9"
+     ],
+     [
+      "thread.run_settled:run:11",
+      "mjuohs00.11"
+     ],
+     [
+      "thread.run_settled:run:12",
+      "mjuohs00.12"
+     ],
+     [
+      "workflow.run_started:workflow-run:13",
+      "mjuohs00.13"
+     ]
+    ],
+    "cursor": "mjuohs00.15",
+    "truncated": false,
+    "hasMore": false
+   }
+  },
+  {
+   "op": "read",
+   "options": {
+    "cursor": "mjuohs00.0",
+    "limit": 100,
+    "filter": {
+     "includeSubagentChildren": true
+    }
+   },
+   "result": {
+    "events": [
+     [
+      "thread.run_settled:run:1",
+      "mjuohs00.1"
+     ],
+     [
+      "thread.run_settled:run:2",
+      "mjuohs00.2"
+     ],
+     [
+      "thread.run_settled:run:3",
+      "mjuohs00.3"
+     ],
+     [
+      "thread.run_settled:run:4",
+      "mjuohs00.4"
+     ],
+     [
+      "thread.run_settled:run:5",
+      "mjuohs00.5"
+     ],
+     [
+      "thread.run_settled:run:6",
+      "mjuohs00.6"
+     ],
+     [
+      "thread.run_settled:run:7",
+      "mjuohs00.7"
+     ],
+     [
+      "thread.run_settled:run:8",
+      "mjuohs00.8"
+     ],
+     [
+      "thread.run_settled:run:9",
+      "mjuohs00.9"
+     ],
+     [
+      "thread.run_settled:run:10",
+      "mjuohs00.10"
+     ],
+     [
+      "thread.run_settled:run:11",
+      "mjuohs00.11"
+     ],
+     [
+      "thread.run_settled:run:12",
+      "mjuohs00.12"
+     ],
+     [
+      "workflow.run_started:workflow-run:13",
+      "mjuohs00.13"
+     ],
+     [
+      "workflow.run_started:workflow-run:14",
+      "mjuohs00.14"
+     ],
+     [
+      "thread.needs_input:request:1",
+      "mjuohs00.15"
+     ]
+    ],
+    "cursor": "mjuohs00.15",
+    "truncated": false,
+    "hasMore": false
+   }
+  },
+  {
+   "op": "read",
+   "options": {
+    "cursor": "mjuohs00.0",
+    "limit": 100,
+    "filter": {
+     "types": [
+      "thread.needs_input"
+     ]
+    }
+   },
+   "result": {
+    "events": [],
+    "cursor": "mjuohs00.15",
+    "truncated": false,
+    "hasMore": false
+   }
+  },
+  {
+   "op": "read",
+   "options": {
+    "cursor": "mjuohs00.0",
+    "limit": 100,
+    "filter": {
+     "types": [
+      "workflow.run_started"
+     ]
+    }
+   },
+   "result": {
+    "events": [
+     [
+      "workflow.run_started:workflow-run:13",
+      "mjuohs00.13"
+     ]
+    ],
+    "cursor": "mjuohs00.15",
+    "truncated": false,
+    "hasMore": false
+   }
+  },
+  {
+   "op": "read",
+   "options": {
+    "cursor": "mjuohs00.0",
+    "limit": 100,
+    "filter": {
+     "types": [
+      "workflow.run_started"
+     ],
+     "includeSubagentChildren": true
+    }
+   },
+   "result": {
+    "events": [
+     [
+      "workflow.run_started:workflow-run:13",
+      "mjuohs00.13"
+     ],
+     [
+      "workflow.run_started:workflow-run:14",
+      "mjuohs00.14"
+     ]
+    ],
+    "cursor": "mjuohs00.15",
+    "truncated": false,
+    "hasMore": false
+   }
+  },
+  {
+   "op": "read",
+   "options": {
+    "cursor": "mjuohs00.0",
+    "limit": 100,
+    "filter": {
+     "types": []
+    }
+   },
+   "result": {
+    "events": [],
+    "cursor": "mjuohs00.15",
+    "truncated": false,
+    "hasMore": false
+   }
+  },
+  {
+   "op": "read",
+   "options": {
+    "cursor": "mjuohs00.0",
+    "limit": 100,
+    "filter": {
+     "projectIds": [
+      "project:even"
+     ]
+    }
+   },
+   "result": {
+    "events": [
+     [
+      "thread.run_settled:run:2",
+      "mjuohs00.2"
+     ],
+     [
+      "thread.run_settled:run:4",
+      "mjuohs00.4"
+     ],
+     [
+      "thread.run_settled:run:6",
+      "mjuohs00.6"
+     ],
+     [
+      "thread.run_settled:run:8",
+      "mjuohs00.8"
+     ],
+     [
+      "thread.run_settled:run:12",
+      "mjuohs00.12"
+     ]
+    ],
+    "cursor": "mjuohs00.15",
+    "truncated": false,
+    "hasMore": false
+   }
+  },
+  {
+   "op": "read",
+   "options": {
+    "cursor": "mjuohs00.0",
+    "limit": 100,
+    "filter": {
+     "threadIds": [
+      "thread:1"
+     ]
+    }
+   },
+   "result": {
+    "events": [
+     [
+      "thread.run_settled:run:1",
+      "mjuohs00.1"
+     ],
+     [
+      "thread.run_settled:run:4",
+      "mjuohs00.4"
+     ],
+     [
+      "thread.run_settled:run:7",
+      "mjuohs00.7"
+     ]
+    ],
+    "cursor": "mjuohs00.15",
+    "truncated": false,
+    "hasMore": false
+   }
+  },
+  {
+   "op": "read",
+   "options": {
+    "cursor": "mjuohs00.0",
+    "limit": 100,
+    "filter": {
+     "threadIds": []
+    }
+   },
+   "result": {
+    "events": [],
+    "cursor": "mjuohs00.15",
+    "truncated": false,
+    "hasMore": false
+   }
+  },
+  {
+   "op": "read",
+   "options": {
+    "cursor": "mjuohs00.0",
+    "limit": 100,
+    "filter": {
+     "workflows": [
+      "review"
+     ]
+    }
+   },
+   "result": {
+    "events": [
+     [
+      "workflow.run_started:workflow-run:13",
+      "mjuohs00.13"
+     ]
+    ],
+    "cursor": "mjuohs00.15",
+    "truncated": false,
+    "hasMore": false
+   }
+  },
+  {
+   "op": "read",
+   "options": {
+    "cursor": "mjuohs00.0",
+    "limit": 100,
+    "filter": {
+     "workflows": [
+      "triage"
+     ],
+     "includeSubagentChildren": true
+    }
+   },
+   "result": {
+    "events": [
+     [
+      "workflow.run_started:workflow-run:14",
+      "mjuohs00.14"
+     ]
+    ],
+    "cursor": "mjuohs00.15",
+    "truncated": false,
+    "hasMore": false
+   }
+  },
+  {
+   "op": "read",
+   "options": {
+    "cursor": "mjuohs00.0",
+    "limit": 100,
+    "filter": {
+     "workflowRunIds": [
+      "workflow-run:a"
+     ]
+    }
+   },
+   "result": {
+    "events": [
+     [
+      "thread.run_settled:run:4",
+      "mjuohs00.4"
+     ],
+     [
+      "thread.run_settled:run:8",
+      "mjuohs00.8"
+     ],
+     [
+      "thread.run_settled:run:12",
+      "mjuohs00.12"
+     ]
+    ],
+    "cursor": "mjuohs00.15",
+    "truncated": false,
+    "hasMore": false
+   }
+  },
+  {
+   "op": "read",
+   "options": {
+    "cursor": "mjuohs00.0",
+    "limit": 100,
+    "filter": {
+     "workflowRunIds": [
+      "workflow-run:13",
+      "workflow-run:14"
+     ],
+     "includeSubagentChildren": true
+    }
+   },
+   "result": {
+    "events": [
+     [
+      "workflow.run_started:workflow-run:13",
+      "mjuohs00.13"
+     ],
+     [
+      "workflow.run_started:workflow-run:14",
+      "mjuohs00.14"
+     ]
+    ],
+    "cursor": "mjuohs00.15",
+    "truncated": false,
+    "hasMore": false
+   }
+  },
+  {
+   "op": "follow",
+   "options": {
+    "cursor": null
+   },
+   "publishing": {
+    "id": "thread.run_settled:run:154",
+    "occurredAt": "2026-01-01T00:02:34.000Z",
+    "projectId": "project:even",
+    "threadId": "thread:1",
+    "parentThreadId": null,
+    "actor": {
+     "type": "agent",
+     "id": "codex"
+    },
+    "isSubagentChild": false,
+    "type": "thread.run_settled",
+    "runId": "run:154",
+    "outcome": "completed"
+   },
+   "result": {
+    "cursor": "mjuohs00.15",
+    "truncated": false,
+    "items": [
+     {
+      "tag": "Milestone",
+      "id": "thread.run_settled:run:154",
+      "cursor": "mjuohs00.16"
+     }
+    ]
+   }
+  },
+  {
+   "op": "follow",
+   "options": {
+    "cursor": "mjuohs00.10"
+   },
+   "publishing": {
+    "id": "thread.run_settled:run:155",
+    "occurredAt": "2026-01-01T00:02:35.000Z",
+    "projectId": "project:odd",
+    "threadId": "thread:2",
+    "parentThreadId": null,
+    "actor": {
+     "type": "agent",
+     "id": "codex"
+    },
+    "isSubagentChild": false,
+    "type": "thread.run_settled",
+    "runId": "run:155",
+    "outcome": "completed"
+   },
+   "result": {
+    "cursor": "mjuohs00.10",
+    "truncated": false,
+    "items": [
+     {
+      "tag": "Milestone",
+      "id": "thread.run_settled:run:11",
+      "cursor": "mjuohs00.11"
+     },
+     {
+      "tag": "Milestone",
+      "id": "thread.run_settled:run:12",
+      "cursor": "mjuohs00.12"
+     },
+     {
+      "tag": "Milestone",
+      "id": "workflow.run_started:workflow-run:13",
+      "cursor": "mjuohs00.13"
+     },
+     {
+      "tag": "Milestone",
+      "id": "thread.run_settled:run:154",
+      "cursor": "mjuohs00.16"
+     },
+     {
+      "tag": "Milestone",
+      "id": "thread.run_settled:run:155",
+      "cursor": "mjuohs00.17"
+     }
+    ]
+   }
+  },
+  {
+   "op": "follow",
+   "options": {
+    "cursor": "junk"
+   },
+   "publishing": {
+    "id": "thread.run_settled:run:156",
+    "occurredAt": "2026-01-01T00:02:36.000Z",
+    "projectId": "project:even",
+    "threadId": "thread:0",
+    "parentThreadId": null,
+    "actor": {
+     "type": "agent",
+     "id": "codex"
+    },
+    "isSubagentChild": false,
+    "workflowRunId": "workflow-run:a",
+    "type": "thread.run_settled",
+    "runId": "run:156",
+    "outcome": "completed"
+   },
+   "result": {
+    "cursor": "mjuohs00.0",
+    "truncated": true,
+    "items": [
+     {
+      "tag": "Milestone",
+      "id": "thread.run_settled:run:1",
+      "cursor": "mjuohs00.1"
+     },
+     {
+      "tag": "Milestone",
+      "id": "thread.run_settled:run:2",
+      "cursor": "mjuohs00.2"
+     },
+     {
+      "tag": "Milestone",
+      "id": "thread.run_settled:run:3",
+      "cursor": "mjuohs00.3"
+     },
+     {
+      "tag": "Milestone",
+      "id": "thread.run_settled:run:4",
+      "cursor": "mjuohs00.4"
+     },
+     {
+      "tag": "Milestone",
+      "id": "thread.run_settled:run:6",
+      "cursor": "mjuohs00.6"
+     },
+     {
+      "tag": "Milestone",
+      "id": "thread.run_settled:run:7",
+      "cursor": "mjuohs00.7"
+     },
+     {
+      "tag": "Milestone",
+      "id": "thread.run_settled:run:8",
+      "cursor": "mjuohs00.8"
+     },
+     {
+      "tag": "Milestone",
+      "id": "thread.run_settled:run:9",
+      "cursor": "mjuohs00.9"
+     },
+     {
+      "tag": "Milestone",
+      "id": "thread.run_settled:run:11",
+      "cursor": "mjuohs00.11"
+     },
+     {
+      "tag": "Milestone",
+      "id": "thread.run_settled:run:12",
+      "cursor": "mjuohs00.12"
+     },
+     {
+      "tag": "Milestone",
+      "id": "workflow.run_started:workflow-run:13",
+      "cursor": "mjuohs00.13"
+     },
+     {
+      "tag": "Milestone",
+      "id": "thread.run_settled:run:154",
+      "cursor": "mjuohs00.16"
+     },
+     {
+      "tag": "Milestone",
+      "id": "thread.run_settled:run:155",
+      "cursor": "mjuohs00.17"
+     },
+     {
+      "tag": "Milestone",
+      "id": "thread.run_settled:run:156",
+      "cursor": "mjuohs00.18"
+     }
+    ]
+   }
+  },
+  {
+   "op": "follow",
+   "options": {
+    "cursor": "mjuohs00.0",
+    "filter": {
+     "types": [
+      "thread.needs_input"
+     ]
+    }
+   },
+   "publishing": {
+    "id": "thread.run_settled:run:157",
+    "occurredAt": "2026-01-01T00:02:37.000Z",
+    "projectId": "project:odd",
+    "threadId": "thread:1",
+    "parentThreadId": null,
+    "actor": {
+     "type": "agent",
+     "id": "codex"
+    },
+    "isSubagentChild": false,
+    "type": "thread.run_settled",
+    "runId": "run:157",
+    "outcome": "completed"
+   },
+   "result": {
+    "cursor": "mjuohs00.18",
+    "truncated": false,
+    "items": [
+     {
+      "tag": "Position",
+      "cursor": "mjuohs00.19"
+     }
+    ]
+   }
+  },
+  {
+   "op": "follow",
+   "options": {
+    "cursor": "mjuohs00.0",
+    "filter": {
+     "types": [
+      "workflow.run_started"
+     ]
+    }
+   },
+   "publishing": {
+    "id": "thread.run_settled:run:158",
+    "occurredAt": "2026-01-01T00:02:38.000Z",
+    "projectId": "project:even",
+    "threadId": "thread:2",
+    "parentThreadId": null,
+    "actor": {
+     "type": "agent",
+     "id": "codex"
+    },
+    "isSubagentChild": false,
+    "type": "thread.run_settled",
+    "runId": "run:158",
+    "outcome": "completed"
+   },
+   "result": {
+    "cursor": "mjuohs00.12",
+    "truncated": false,
+    "items": [
+     {
+      "tag": "Milestone",
+      "id": "workflow.run_started:workflow-run:13",
+      "cursor": "mjuohs00.13"
+     },
+     {
+      "tag": "Position",
+      "cursor": "mjuohs00.19"
+     },
+     {
+      "tag": "Position",
+      "cursor": "mjuohs00.20"
+     }
+    ]
+   }
+  },
+  {
+   "op": "follow",
+   "options": {
+    "cursor": "mjuohs00.0",
+    "filter": {
+     "types": []
+    }
+   },
+   "publishing": {
+    "id": "thread.run_settled:run:159",
+    "occurredAt": "2026-01-01T00:02:39.000Z",
+    "projectId": "project:odd",
+    "threadId": "thread:0",
+    "parentThreadId": null,
+    "actor": {
+     "type": "agent",
+     "id": "codex"
+    },
+    "isSubagentChild": false,
+    "type": "thread.run_settled",
+    "runId": "run:159",
+    "outcome": "completed"
+   },
+   "result": {
+    "cursor": "mjuohs00.20",
+    "truncated": false,
+    "items": [
+     {
+      "tag": "Position",
+      "cursor": "mjuohs00.21"
+     }
+    ]
+   }
+  },
+  {
+   "op": "follow",
+   "options": {
+    "cursor": "mjuohs00.0",
+    "maxAgeMs": 8000
+   },
+   "publishing": {
+    "id": "thread.run_settled:run:160",
+    "occurredAt": "2026-01-01T00:02:40.000Z",
+    "projectId": "project:even",
+    "threadId": "thread:1",
+    "parentThreadId": null,
+    "actor": {
+     "type": "agent",
+     "id": "codex"
+    },
+    "isSubagentChild": false,
+    "workflowRunId": "workflow-run:a",
+    "type": "thread.run_settled",
+    "runId": "run:160",
+    "outcome": "completed"
+   },
+   "result": {
+    "cursor": "mjuohs00.11",
+    "truncated": true,
+    "items": [
+     {
+      "tag": "Milestone",
+      "id": "thread.run_settled:run:12",
+      "cursor": "mjuohs00.12"
+     },
+     {
+      "tag": "Milestone",
+      "id": "workflow.run_started:workflow-run:13",
+      "cursor": "mjuohs00.13"
+     },
+     {
+      "tag": "Milestone",
+      "id": "thread.run_settled:run:154",
+      "cursor": "mjuohs00.16"
+     },
+     {
+      "tag": "Milestone",
+      "id": "thread.run_settled:run:155",
+      "cursor": "mjuohs00.17"
+     },
+     {
+      "tag": "Milestone",
+      "id": "thread.run_settled:run:156",
+      "cursor": "mjuohs00.18"
+     },
+     {
+      "tag": "Milestone",
+      "id": "thread.run_settled:run:157",
+      "cursor": "mjuohs00.19"
+     },
+     {
+      "tag": "Milestone",
+      "id": "thread.run_settled:run:158",
+      "cursor": "mjuohs00.20"
+     },
+     {
+      "tag": "Milestone",
+      "id": "thread.run_settled:run:159",
+      "cursor": "mjuohs00.21"
+     },
+     {
+      "tag": "Milestone",
+      "id": "thread.run_settled:run:160",
+      "cursor": "mjuohs00.22"
+     }
+    ]
+   }
+  }
+ ]
+}

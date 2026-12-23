@@ -17,12 +17,12 @@ pub mod settings;
 
 use std::rc::Rc;
 
-use rune::{Key, KeyEvent, Tx};
+use rune::{Key, KeyEvent, Mods, Tx, WakeKey};
 use serde_json::Value;
 use talia_native_client::browser::Input;
 use talia_native_client::preferences::Return;
 use talia_native_client::settings::Appearance;
-use talia_native_client::shortcuts::{self, Context, Rule, Stroke};
+use talia_native_client::shortcuts::{self, Context, Held, Rule, Stroke};
 use talia_native_client::tabs::Direction;
 use talia_native_client::time::Millis;
 
@@ -48,6 +48,98 @@ pub struct State {
     now: Millis,
     /// The Keybindings page of the settings.
     settings: settings::State,
+    /// The rules whose keys the menu bar shows.
+    in_menu: Option<Rc<[Rule]>>,
+}
+
+/// The end of the wait before the rows show the keys that open them.
+const HINTS: WakeKey = WakeKey::new(130);
+/// `THREAD_JUMP_HINT_SHOW_DELAY_MS`: a shortcut that is typed quickly shows nothing.
+const HINTS_AFTER: Millis = 200;
+
+struct Hints {
+    /// Of `thread.jump.1` to `9`.
+    keys: Vec<Option<String>>,
+    due: Millis,
+    shown: bool,
+}
+
+/// The keys that open the rows, while the modifiers of `thread.jump` are held. They are the
+/// app's and not a screen's: a jump can show another server.
+#[derive(Default)]
+pub struct JumpKeys(Option<Hints>);
+
+impl App {
+    /// The modifiers held changed. Those of a `thread.jump` command, held unchanged for a
+    /// moment, show on each row the keys that open it (`useThreadJumpHintsVisible`).
+    pub fn hold_modifiers(&mut self, mods: Mods, tx: &mut Tx) {
+        let now = self.time();
+        let mac = cfg!(target_os = "macos");
+        // Off macOS Rune reports Control as `cmd` too.
+        let held = Held {
+            meta: mods.logo || mac && mods.cmd,
+            ctrl: mods.ctrl || !mac && mods.cmd,
+            shift: mods.shift,
+            alt: mods.alt,
+        };
+        let keys = self.main_mut().and_then(|main| {
+            let context = main.key_context(tx, mac);
+            shortcuts::jump_hints(&main.rules(), context, held)
+        });
+        self.jump_keys.0 = keys.map(|keys| {
+            let due = now + HINTS_AFTER;
+            tx.wake_at_unix_key(HINTS, due);
+            Hints {
+                keys,
+                due,
+                shown: false,
+            }
+        });
+    }
+
+    /// Shows the keys once their modifiers were held long enough. True when that is now.
+    pub fn hints_due(&mut self, now: Millis) -> bool {
+        match &mut self.jump_keys.0 {
+            Some(hints) if !hints.shown && hints.due <= now => {
+                hints.shown = true;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// The window is left: a key let go elsewhere is not heard of here.
+    pub(crate) fn drop_hints(&mut self) {
+        self.jump_keys.0 = None;
+    }
+
+    /// The keys as they are shown once ⌘ or Control was held, for a picture.
+    pub(crate) fn show_jump_hints(&mut self) {
+        let mac = cfg!(target_os = "macos");
+        let held = Held {
+            meta: mac,
+            ctrl: !mac,
+            ..Held::default()
+        };
+        let context = Context {
+            mac,
+            ..Context::default()
+        };
+        let keys = self
+            .main_mut()
+            .and_then(|main| shortcuts::jump_hints(&main.rules(), context, held));
+        self.jump_keys.0 = keys.map(|keys| Hints {
+            keys,
+            due: 0,
+            shown: true,
+        });
+    }
+
+    /// The keys of `thread.jump.1` to `9`, while they are shown.
+    pub(super) fn shown_jump_keys(&self) -> Option<&[Option<String>]> {
+        let hints = self.jump_keys.0.as_ref().filter(|hints| hints.shown)?;
+        Some(&hints.keys)
+    }
 }
 
 /// Where the keys of a command work.
@@ -307,12 +399,13 @@ const DONE: &[(&str, Reach, Run)] = &[
         tabs_view::step(main, tx, true)
     }),
     // Closing asks first: it ends the shell.
-    ("terminal.close", Reach::Thread, |main, _| {
-        let open = main.held().map(|held| held.surface.id());
-        if let Some(id) = &open {
-            main.close_surface(id);
+    ("terminal.close", Reach::Thread, |main, tx| {
+        let terminal = main.shown_terminal();
+        if let Some(terminal) = &terminal {
+            main.close_terminal(terminal);
+            composer::focus(main, tx);
         }
-        open.is_some()
+        terminal.is_some()
     }),
     ("terminal.new", Reach::Thread, |main, tx| {
         main.new_terminal();
@@ -324,6 +417,12 @@ const DONE: &[(&str, Reach, Run)] = &[
     }),
     ("terminal.previous", Reach::Thread, |main, tx| {
         commands::step_terminal(main, tx, true)
+    }),
+    ("terminal.split", Reach::Thread, |main, tx| {
+        split(main, tx, false)
+    }),
+    ("terminal.splitVertical", Reach::Thread, |main, tx| {
+        split(main, tx, true)
     }),
     ("terminal.toggle", Reach::Thread, |main, tx| {
         if main.toggle_terminal() {
@@ -375,6 +474,9 @@ const DONE: &[(&str, Reach, Run)] = &[
     ("usage.period.quarter", Reach::List, |main, _| {
         commands::usage_days(main, 90)
     }),
+    ("thread.undo", Reach::List, |main, _| {
+        main.undo_last_thread_action()
+    }),
     ("usage.period.week", Reach::List, |main, _| {
         commands::usage_days(main, 7)
     }),
@@ -400,16 +502,20 @@ pub const WAITING: &[&str] = &[
     "layout.moveWorkspaceUp",
     "layout.overview",
     "layout.shortcutSheet",
-    // The right panel cannot be maximized, and a terminal cannot be split.
+    // The right panel cannot be maximized.
     "rightPanel.toggleMaximized",
-    "terminal.split",
-    "terminal.splitVertical",
     // No themes beyond light and dark.
     "theme.select",
     "themeEditor.toggle",
-    // Nothing keeps what a thread action undid.
-    "thread.undo",
 ];
+
+fn split(main: &mut Main, tx: &mut Tx, vertical: bool) -> bool {
+    if main.split_terminal(vertical).is_some() {
+        composer::focus(main, tx);
+    }
+    // Also at the limit the keys are the app's, as in the web app.
+    main.held_terminal().is_some()
+}
 
 fn new_thread(main: &mut Main, tx: &mut Tx) -> bool {
     main.new_thread();
@@ -490,6 +596,7 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
         return false;
     }
     let several = app.several_servers();
+    let by_list = several || app.lists_groups();
     let Some(main) = app.main_mut() else {
         return false;
     };
@@ -507,15 +614,13 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     let Some(command) = main.shortcut(event, tx) else {
         return false;
     };
-    // While a terminal or a web page has the keyboard its keys are the program's, but for the
-    // thread before and after and, as in the web app, the preview's own; what it leaves comes back
-    // here. Escape is first for whatever is open.
-    let in_program = tx
-        .focused()
-        .is_some_and(|key| key == PAGE || key.starts_with(&terminal_view::key("")));
-    let kept = in_program
-        && !matches!(command.as_str(), "thread.previous" | "thread.next")
-        && !command.starts_with("preview.");
+    // While a terminal or a web page has the keyboard its keys are the program's, but for those
+    // the web app takes there; what the program leaves comes back here. Escape is first for
+    // whatever is open.
+    let kept = tx.focused().is_some_and(|key| {
+        let terminal = key.starts_with(&terminal_view::key(""));
+        (terminal || key == PAGE) && !taken_from_program(&command, terminal)
+    });
     if first && (kept || command == "thread.stop") {
         return false;
     }
@@ -523,14 +628,18 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
         return tx.key_repeat() || cycle_appearance(app);
     }
     let (name, number) = numbered(&command);
+    if name == "thread.undo" && several {
+        return main.reaches(name, Reach::List) && (tx.key_repeat() || app.undo_newest());
+    }
     let to = match (name, number) {
         ("thread.next", None) => Some(Go::Next { back: false }),
         ("thread.previous", None) => Some(Go::Next { back: true }),
         ("thread.jump", Some(number)) => Some(Go::Number(number)),
         _ => None,
     };
-    // With more than one server the list these go by is not one screen's.
-    let Some(to) = to.filter(|_| several) else {
+    // With more than one server, or with groups, the list these go by is not the screen's rows as
+    // they come.
+    let Some(to) = to.filter(|_| by_list) else {
         return main.run_command(&command, now, tx);
     };
     if !main.reaches(name, Reach::List) {
@@ -538,6 +647,17 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     }
     // A held key runs a command once.
     tx.key_repeat() || app.go_in_list(to, tx)
+}
+
+/// The commands that work while a program has the keyboard: a web page, or a `terminal`, which
+/// gives up those of `handleBeforeKey` (`ThreadTerminalDrawer.tsx`).
+fn taken_from_program(command: &str, terminal: bool) -> bool {
+    matches!(command, "thread.previous" | "thread.next")
+        || command.starts_with("preview.")
+        || terminal
+            && (command == "diff.toggle"
+                || command.starts_with("terminal.")
+                || command.starts_with("thread.jump."))
 }
 
 impl Main {
@@ -560,7 +680,7 @@ impl Main {
     }
 
     /// The rules in effect now.
-    fn rules(&mut self) -> Rc<[Rule]> {
+    pub(crate) fn rules(&mut self) -> Rc<[Rule]> {
         let sent = &self.server_config().value()["keybindings"];
         if let Some((of, rules)) = &self.shortcuts.rules
             && of == sent
@@ -575,10 +695,9 @@ impl Main {
 
     fn key_context(&self, tx: &Tx, mac: bool) -> Context {
         let focused = tx.focused();
-        let terminal = terminal_view::key("");
         Context {
             mac,
-            terminal_focus: focused.is_some_and(|key| key.starts_with(&terminal)),
+            terminal_focus: focused.is_some_and(|key| key.starts_with(terminal_view::KEYS)),
             editable_focus: tx.text_focused(),
             // The key of the element with the focus is the one inside the field.
             composer_focus: tx.focus_within(composer::FIELD),
@@ -600,7 +719,9 @@ impl Main {
     fn reaches(&self, name: &str, reach: Reach) -> bool {
         let palette = name == "commandPalette.toggle";
         // The palette has the keyboard to itself, and so have the dialogs.
-        let asked = self.places.adding.is_some() || self.asking_delete().is_some();
+        let asked = self.places.adding.is_some()
+            || self.asking_delete().is_some()
+            || self.add_secret_dialog().is_some();
         if self.palette().is_some() && !palette || palette && asked {
             return false;
         }
@@ -660,6 +781,43 @@ impl Main {
                 self.in_pane(pane, |main| run(main, tx)) == Some(true)
             }
             _ => run(self, tx),
+        }
+    }
+}
+
+/// Puts the menu bar up anew: whether there is a server, and the bindings that are in effect.
+pub type MenuBar = Box<dyn Fn(bool, &[Rule])>;
+
+impl App {
+    pub(crate) fn tell_menu_bar(&mut self) {
+        if self.menu_bar.is_none() {
+            return;
+        }
+        let rules = self.main_mut().map(|main| {
+            let rules = main.rules();
+            main.shortcuts.in_menu = Some(rules.clone());
+            rules
+        });
+        if let Some(menu_bar) = &self.menu_bar {
+            match rules {
+                Some(rules) => menu_bar(true, &rules),
+                None => menu_bar(false, shortcuts::defaults()),
+            }
+        }
+    }
+
+    /// The menu bar is put up anew when the server's bindings changed.
+    pub(crate) fn follow_menu_keys(&mut self) {
+        if self.menu_bar.is_none() {
+            return;
+        }
+        let changed = self.main_mut().is_some_and(|main| {
+            let rules = main.rules();
+            let shown = main.shortcuts.in_menu.as_ref();
+            shown.is_none_or(|shown| !Rc::ptr_eq(shown, &rules))
+        });
+        if changed {
+            self.tell_menu_bar();
         }
     }
 }

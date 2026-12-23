@@ -4,15 +4,20 @@
 //!
 //! **What this changes on the machine**: one unit file, that it is enabled, and
 //! whether it runs; `update` also the installed version, as `scripts/install`
-//! does. `talia install` adds a command and `talia uninstall` removes all of it.
+//! does, and `talia update` fetches one first (`fetch.rs`). `talia install` adds a command and `talia uninstall` removes all of it.
 //! Only `protect` uses `sudo` and adds settings to units of others, after
 //! it has shown them.
 
 mod command;
+mod fetch;
+mod github;
 mod launchd;
 mod manager;
+mod progress;
 mod protect;
+mod release;
 mod server;
+mod staging;
 mod systemd;
 mod unit;
 mod up;
@@ -22,13 +27,19 @@ use std::ffi::OsString;
 use std::io::Write as _;
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
 use talia_prims::{Clock, DateTimeUtc};
 
+pub use crate::command::misplaced;
+pub use crate::fetch::Fetch;
+pub use crate::github::Token;
 use crate::manager::{Manager, State};
+pub use crate::progress::Terminal;
 pub use crate::protect::Protect;
+pub use crate::release::Channel;
 use crate::systemd::Systemd;
 pub use crate::systemd::is_inside;
 use crate::unit::EVERYWHERE;
@@ -106,6 +117,8 @@ pub enum Command {
     Uninstall,
     /// To the package in this folder.
     Update(PathBuf),
+    /// `talia update`: to the newest release.
+    Fetch(Fetch),
     /// Keep the server's memory when agents fill the machine's.
     Protect(Protect),
     /// `talia install`: the command `talia`.
@@ -176,7 +189,23 @@ pub struct Around {
     pub progress: fn(&str),
     /// Asks a question, with the answer of an empty line.
     pub ask: fn(&str, bool) -> Answer,
+    /// The system and the processor, by Rust's names.
+    pub machine: (&'static str, &'static str),
+    /// What the package of this program says it is, and the program's file.
+    pub own: String,
+    pub program_file: Option<PathBuf>,
+    /// Where progress is drawn, and how.
+    pub write: fn(&str),
+    pub terminal: Option<Terminal>,
+    /// Ends when somebody wants this to stop, with Ctrl+C for example. It
+    /// counts from when it is asked for.
+    pub interrupted: fn() -> Interrupted,
+    /// SECURITY: for tests alone: a server in the place of GitHub, over plain
+    /// HTTP. No option and no variable sets it.
+    pub stand_in: Option<String>,
 }
+
+pub type Interrupted = Pin<Box<dyn Future<Output = ()>>>;
 
 impl Around {
     fn program(&self) -> PathBuf {
@@ -208,6 +237,7 @@ pub async fn run(command: Command, around: &Around) -> Result<String, Refused> {
     match command {
         Command::AddCommand => return command::put(around),
         Command::RemoveAll { yes } => return command::uninstall(around, yes).await,
+        Command::Fetch(fetch) => return fetch::run(&fetch, around).await,
         _ => {}
     }
     let mut reached = Manager::reach(around).await;
@@ -244,8 +274,8 @@ pub async fn run(command: Command, around: &Around) -> Result<String, Refused> {
         Command::Uninstall => service.uninstall().await,
         Command::Update(package) => service.update(&package).await,
         Command::Protect(protect) => service.protect(protect).await,
-        // Above: neither needs a manager.
-        Command::AddCommand | Command::RemoveAll { .. } => Ok(String::new()),
+        // Above: they do not need a manager.
+        Command::AddCommand | Command::RemoveAll { .. } | Command::Fetch(_) => Ok(String::new()),
     }
 }
 
@@ -652,6 +682,10 @@ impl Service<'_> {
         let ours = before.as_ref().filter(|_| state.is_up());
         self.check_free(options, &state, ours)?;
         self.keep_running().await?;
+        // A new data folder there is refused where the options are read.
+        if let Some(misplaced) = misplaced(&self.around.home, &options.base_dir, true) {
+            (self.around.progress)(&misplaced);
+        }
 
         let old = std::fs::read_to_string(self.manager.unit()).unwrap_or_default();
         if tells
@@ -696,7 +730,7 @@ impl Service<'_> {
             "\nSign in a browser:   {}\nHow it is:           {}\nA newer version:     {}\n",
             self.pair(options),
             self.command("service status"),
-            self.command("service update <package>"),
+            self.command("update"),
         ));
         if let Some(note) = self.unseen_variables(options) {
             said.push('\n');

@@ -9,8 +9,7 @@
 //! other ([`drop_at`]). Until the server has it, the list is shown as the drop leaves it
 //! ([`Held`], the web app's `SidebarOptimisticDrop`).
 //!
-//! Thread groups (a switch under Labs, off unless turned on) are not read: with it off the web
-//! app lists as if no thread had one.
+//! Where a server has thread groups on, [`crate::thread_groups::arrange`] orders theirs.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -48,14 +47,21 @@ pub fn implied(at: Millis) -> String {
 /// What a thread is sorted by (`computeInboxThreadSortKey`): the key the user gave it, unless it
 /// has returned since, and its return otherwise. `stamped` is when the key was written.
 pub(super) fn sort_key(key: Option<&str>, stamped: Option<Millis>, returned: Millis) -> String {
-    match (key, stamped) {
-        (Some(key), Some(stamped)) if returned <= stamped => {
-            // One written above the first row may be far in the future: a later return beats it.
-            let top = implied(stamped + SKEW);
-            if *key < *top { top } else { key.to_owned() }
-        }
-        _ => implied(returned),
-    }
+    arranged(key, stamped, returned).unwrap_or_else(|| implied(returned))
+}
+
+/// The place the user gave a thread, if it still holds at `returned` (`arrangedInboxKey`).
+pub(crate) fn arranged(
+    key: Option<&str>,
+    stamped: Option<Millis>,
+    returned: Millis,
+) -> Option<String> {
+    let (key, stamped) = key.zip(stamped)?;
+    (returned <= stamped).then(|| {
+        // One written above the first row may be far in the future: a later return beats it.
+        let top = implied(stamped + SKEW);
+        if *key < *top { top } else { key.to_owned() }
+    })
 }
 
 fn valid(key: &str) -> bool {
@@ -482,8 +488,17 @@ pub struct Held {
     order: Vec<Name>,
     /// Every thread that block had, shown or not.
     known: HashSet<Name>,
-    /// For each thread that is given a key: the key, and the one it had.
-    keys: HashMap<Name, (String, Option<String>)>,
+    /// For each thread that is given a key.
+    keys: HashMap<Name, Given>,
+}
+
+#[derive(Clone, Debug)]
+struct Given {
+    key: String,
+    /// The key it had at the drop.
+    had: Option<String>,
+    /// When the server had written its place among the active ones, at the drop.
+    stamped: Option<Millis>,
 }
 
 impl Held {
@@ -516,8 +531,13 @@ impl Held {
             .filter_map(|step| {
                 let key = step.key()?;
                 let name = (step.server.clone(), step.thread.clone());
-                let now = find(every, &name).and_then(|row| stored(row, pinned));
-                Some((name, (key.to_owned(), now.map(str::to_owned))))
+                let row = find(every, &name);
+                let given = Given {
+                    key: key.to_owned(),
+                    had: row.and_then(|row| stored(row, pinned)).map(str::to_owned),
+                    stamped: row.and_then(|row| row.active_at),
+                };
+                Some((name, given))
             })
             .collect();
         Self {
@@ -549,7 +569,7 @@ impl Held {
             if moved {
                 row.pinned = self.pinned;
             }
-            if let Some((_, (key, _))) = key {
+            if let Some((_, Given { key, .. })) = key {
                 if self.pinned {
                     row.pin_key = Some(key.clone());
                 } else {
@@ -577,13 +597,20 @@ impl Held {
             return true;
         }
         let mut landed = true;
-        for (name, (key, had)) in &self.keys {
-            let now = find(every, name).and_then(|row| stored(row, self.pinned));
-            if now == Some(key.as_str()) {
+        for (name, given) in &self.keys {
+            let row = find(every, name);
+            let now = row.and_then(|row| stored(row, self.pinned));
+            // Among the active ones a key counts from the time it was written (`sort_key`), so
+            // the key a thread already had has landed only once that time is new. The web app
+            // compares keys alone, and shows its own write of the time before the server does.
+            let unstamped = !self.pinned
+                && given.had.as_deref() == Some(given.key.as_str())
+                && row.is_some_and(|row| row.active_at == given.stamped);
+            if now == Some(given.key.as_str()) && !unstamped {
                 continue;
             }
             landed = false;
-            if had.as_deref() != now {
+            if given.had.as_deref() != now {
                 return true;
             }
         }

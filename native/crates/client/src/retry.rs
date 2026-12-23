@@ -138,6 +138,7 @@ mod tests {
         ThreadView {
             context: None,
             workflows: Arc::default(),
+            subagents: Arc::default(),
             id: "t".into(),
             turns: Arc::default(),
             work: Arc::default(),

@@ -7,21 +7,26 @@
 
 use std::collections::BTreeSet;
 
-use rune::TextEdit;
+use rune::{TextEdit, WakeKey};
 use serde_json::Value;
 use talia_native_client::commits::refusal_words;
 use talia_native_client::connection::State as Connection;
+use talia_native_client::handoff_request;
 use talia_native_client::places::clones::{Phase, ProjectClone};
 use talia_native_client::second_machine::{self as add, Listing, Protocol};
 use talia_native_client::shell::ShellView;
 use talia_native_client::time::Millis;
 use talia_native_client::{NOT_REACHED, Refusal};
 
+use super::handoff_request::Held;
 use super::notices::Notice;
 use super::{App, Main};
 
 /// Of a clone or a copy that was asked for and never answered.
 const LOOK: &str = "No answer came; it may have been done. Look at that machine once connected.";
+
+/// Wakes when a project has had its time to say which repository it is.
+pub(crate) const WAKE: WakeKey = WakeKey::new(166);
 
 /// How long a project may take to say which repository it is, once its clone is off the list.
 const NAMING: Millis = 15_000;
@@ -41,6 +46,8 @@ pub struct Form {
     pub title: String,
     /// What the repository is called.
     pub repository: String,
+    /// By what key other copies of the repository are known.
+    key: String,
     /// Of the source project.
     cwd: String,
     subdirectory: String,
@@ -94,10 +101,10 @@ pub(crate) struct Answer {
 enum Stage {
     Reading,
     /// With the clones listed there before the clone was asked for, and the connection.
-    Starting(Vec<(String, Option<String>)>, u64),
+    Starting(Vec<(String, Value)>, u64),
     /// With the clones listed there before it was asked for.
     Cloning {
-        earlier: Vec<(String, Option<String>)>,
+        earlier: Vec<(String, Value)>,
         seen: bool,
         /// How often that machine had been connected to anew when the clone was asked for.
         connection: u64,
@@ -114,6 +121,7 @@ struct Job {
     label: String,
     title: String,
     cwd: String,
+    key: String,
     subdirectory: String,
     url: String,
     destination: String,
@@ -269,7 +277,7 @@ impl App {
         } else {
             targets
         };
-        let Some((url, repository, _)) = repository(&main.view.shell, project) else {
+        let Some((url, repository, key)) = repository(&main.view.shell, project) else {
             return;
         };
         let Some(source) = main
@@ -291,6 +299,7 @@ impl App {
             number,
             title: source.title.clone(),
             repository,
+            key,
             cwd: source.workspace_root.clone(),
             subdirectory: add::subdirectory(root, &source.workspace_root),
             protocol: add::protocol(&url),
@@ -373,6 +382,15 @@ impl App {
         if form.target != target || form.selected.len() != count || form.files.is_none() {
             return;
         }
+        if let Some(Then::Card { item, .. }) = &form.then
+            && main
+                .handoff
+                .cards
+                .get(item)
+                .is_some_and(|(_, held)| held.busy())
+        {
+            return;
+        }
         let destination = form.path.text.trim().to_owned();
         if destination.is_empty() {
             form.error = Some("Choose a folder on the other machine.".to_owned());
@@ -393,6 +411,7 @@ impl App {
             label: form.label().to_owned(),
             title: form.title.clone(),
             cwd: form.cwd.clone(),
+            key: form.key.clone(),
             subdirectory: form.subdirectory.clone(),
             url: form.remote(),
             destination,
@@ -409,8 +428,8 @@ impl App {
             then: form.then.clone(),
         };
         main.handoff.jobs.insert(number);
-        if let Some(Then::Card { item, .. }) = &job.then {
-            main.card_adding(item, true, None);
+        if let Some(Then::Card { item, thread }) = &job.then {
+            main.hold_card(item, thread, Some(Held::Adding));
         }
         // Read first, so that the copy is of the files as they are now.
         for (index, (path, _)) in job.files.iter().enumerate() {
@@ -434,12 +453,14 @@ impl App {
         self.step_adding();
     }
 
-    fn screen_of(&mut self, environment_id: &str) -> Option<&mut Main> {
-        if self.machines.current.as_deref() == Some(environment_id) {
-            self.main_mut()
-        } else {
-            self.machines.parked_main(environment_id)
-        }
+    /// When the first clone that is off its list has had its time.
+    #[must_use]
+    pub fn adding_due(&self) -> Option<Millis> {
+        let due = self.second.jobs.iter().filter_map(|job| match &job.stage {
+            Stage::Cloning { gone, .. } => gone.map(|since| since + NAMING),
+            _ => None,
+        });
+        due.min()
     }
 
     /// Takes each job as far as the answers and the clones' news allow. True when one moved.
@@ -464,7 +485,7 @@ impl App {
     }
 
     fn answers(&mut self, environment_id: &str, job: u64) -> Option<Vec<Answer>> {
-        let main = self.screen_of(environment_id)?;
+        let main = self.screen_of_mut(environment_id)?;
         // A server that was paired again has a new screen, which knows nothing of the job.
         if !main.handoff.jobs.contains(&job) {
             return None;
@@ -488,10 +509,10 @@ impl App {
                 .text(words.to_owned())
                 .stays(),
         );
-        if let Some(main) = self.screen_of(&job.source) {
+        if let Some(main) = self.screen_of_mut(&job.source) {
             main.handoff.jobs.remove(&job.number);
-            if let Some(Then::Card { item, .. }) = &job.then {
-                main.card_adding(item, false, Some(words.to_owned()));
+            if let Some(Then::Card { item, thread }) = &job.then {
+                main.hold_card(item, thread, Some(Held::Failed(words.to_owned())));
             }
         }
     }
@@ -591,7 +612,7 @@ impl App {
             &job.destination,
             &job.subdirectory,
         );
-        let Some(main) = self.screen_of(&job.target) else {
+        let Some(main) = self.screen_of_mut(&job.target) else {
             return Step::Over;
         };
         let earlier = { main.places.clones.iter() }
@@ -620,7 +641,7 @@ impl App {
         else {
             return Step::Wait;
         };
-        let Some(main) = self.screen_of(&job.target) else {
+        let Some(main) = self.screen_of_mut(&job.target) else {
             return Step::Over;
         };
         let new = |one: &&ProjectClone| {
@@ -647,7 +668,9 @@ impl App {
             }
             let mut projects = main.view.shell.projects.iter();
             let project = projects.find(|one| one.id == job.project);
-            if project.is_some_and(|one| one.repository_identity.is_some()) {
+            let identity = project.and_then(|one| one.repository_identity.as_ref());
+            // Any repository will not do: an empty folder can lie inside another one.
+            if identity.is_some_and(|identity| identity.canonical_key == job.key) {
                 self.write_files(job);
                 return Step::Again;
             }
@@ -697,7 +720,7 @@ impl App {
                 Some((index, add::write_file(&folder, path, &text)))
             })
             .collect();
-        let Some(main) = self.screen_of(&job.target) else {
+        let Some(main) = self.screen_of_mut(&job.target) else {
             return;
         };
         for (index, call) in calls {
@@ -713,7 +736,7 @@ impl App {
     }
 
     fn finish(&mut self, job: &Job) {
-        if let Some(main) = self.screen_of(&job.target) {
+        if let Some(main) = self.screen_of_mut(&job.target) {
             main.handoff.jobs.remove(&job.number);
         }
         // A move makes this copy read-only: not while the one there lacks a file.
@@ -736,7 +759,7 @@ impl App {
         }
         let target = job.target.clone();
         let project = job.project.clone();
-        let Some(main) = self.screen_of(&job.source) else {
+        let Some(main) = self.screen_of_mut(&job.source) else {
             return;
         };
         main.handoff.jobs.remove(&job.number);
@@ -745,13 +768,13 @@ impl App {
                 main.move_to(thread, &target, &job.label, Some(&project));
             }
             Some(Then::Card { item, thread }) if !stays => {
-                main.card_adding(item, false, None);
-                main.move_added(item, thread, &target, &project);
+                let call = handoff_request::start(thread, item, &target, Some(&project));
+                main.answer_card(item, thread, call);
             }
             Some(Then::Card { item, thread }) => {
                 // The list from before says the project is not there.
-                main.ask_card_machines(item, thread);
-                main.card_adding(item, false, Some(words));
+                main.each_pane(|pane| pane.retry_handoff(item));
+                main.hold_card(item, thread, Some(Held::Failed(words)));
             }
             Some(Then::Move { .. }) | None => {}
         }
@@ -791,7 +814,7 @@ mod tests {
         app.machines.current = Some("env-reef".into());
         app.park();
         app.machines.current = Some("env-desk".into());
-        crate::handoff_scenes::asked(&mut app, false);
+        crate::handoff_request_scenes::asked(&mut app, false);
         let job = Job {
             number: 7,
             source: "env-desk".into(),
@@ -799,6 +822,7 @@ mod tests {
             label: "Reef".into(),
             title: "Lighthouse".into(),
             cwd: "/here".into(),
+            key: "example.test/lighthouse".into(),
             subdirectory: String::new(),
             url: String::new(),
             destination: String::new(),
@@ -821,22 +845,52 @@ mod tests {
         (app, job)
     }
 
+    fn card_job() -> Then {
+        Then::Card {
+            item: "waits".into(),
+            thread: "t1".into(),
+        }
+    }
+
+    fn held(main: &Main) -> Option<&Held> {
+        main.handoff.cards.get("waits").map(|(_, held)| held)
+    }
+
     #[test]
     fn a_move_stays_here_when_a_file_could_not_be_copied() {
-        let then = Then::Card {
-            item: "move".into(),
-            thread: "t1".into(),
-        };
-        let (mut app, mut job) = waiting("talia-native-add-failed", Some(then));
+        let (mut app, mut job) = waiting("talia-native-add-failed", Some(card_job()));
         job.failed.push(".env: no room".into());
         app.finish(&job);
         let main = app.main().expect("the screen");
         assert_eq!(sent(main, "threadHandoff.start"), 0);
-        let card = main.move_card("move").expect("the card");
-        let why = card.error.as_deref().expect("why");
+        let Some(Held::Failed(why)) = held(main) else {
+            panic!("{:?}", held(main));
+        };
         assert!(why.contains("The thread stayed here."), "{why}");
         assert!(why.contains(".env: no room"), "{why}");
-        assert!(!card.busy && card.targets.is_none());
+        let form = main.handoff_cards.form("waits").expect("the card");
+        assert!(form.offered.is_none(), "the machines are asked again");
+    }
+
+    #[test]
+    fn a_card_left_in_the_middle_of_a_clone_stays_busy_and_hears_how_it_ended() {
+        let (mut app, job) = waiting("talia-native-add-left", Some(card_job()));
+        let main = app.main_mut().expect("the screen");
+        main.hold_card("waits", "t1", Some(Held::Adding));
+        // Leaving a thread drops its forms; coming back makes them anew.
+        main.handoff_cards.clear();
+        main.keep_handoffs();
+        main.move_thread("waits");
+        main.decline_handoff("waits");
+        assert_eq!(sent(main, "threadHandoff.start"), 0);
+        assert_eq!(sent(main, "threadHandoff.cancel"), 0);
+        main.handoff_cards.clear();
+        app.give_up(&job, "Could not add it", "No room.");
+        let main = app.main_mut().expect("the screen");
+        main.keep_handoffs();
+        assert_eq!(held(main), Some(&Held::Failed("No room.".into())));
+        main.decline_handoff("waits");
+        assert_eq!(sent(main, "threadHandoff.cancel"), 1);
     }
 
     #[test]
@@ -853,6 +907,9 @@ mod tests {
         assert!(view.shell.loaded);
         // The project may not have said which repository it is yet.
         assert!(matches!(app.watch_clone(&mut job, "About"), Step::Wait));
+        app.second.jobs.push(job);
+        assert_eq!(app.adding_due(), Some(NAMING));
+        let mut job = app.second.jobs.pop().expect("the job");
         app.clock = || NAMING;
         assert!(matches!(app.watch_clone(&mut job, "About"), Step::Over));
     }

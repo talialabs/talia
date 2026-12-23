@@ -14,7 +14,7 @@ use crate::app::{App, Main};
 use crate::composer;
 use crate::look::{Look, SMALL_MEDIUM, TINY, TITLE};
 
-pub(crate) type Press = Box<dyn Fn(&mut Main)>;
+type Press = Box<dyn Fn(&mut Main)>;
 type Pressed = Box<dyn Fn(&mut App, &mut Tx)>;
 
 fn act(app: &mut App, act: impl FnOnce(&mut Main)) {
@@ -40,7 +40,7 @@ pub(crate) fn said(words: impl Into<String>, color: Color) -> El {
 }
 
 /// One of the things to choose from. Where it cannot be chosen it says why.
-pub(crate) fn choice(
+fn choice(
     look: &Look,
     key: String,
     name: &str,

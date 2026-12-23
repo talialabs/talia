@@ -145,7 +145,8 @@ const web = await import(bundle);
 const items = web.SETTINGS_SEARCH_ITEMS.map((item) => {
   const out = {
     id: item.id,
-    title: item.title,
+    // Another name stands here; in the two "T3 Connect" rows, which are not built, it is a service's.
+    title: item.title.replace("in T3 Code", "in talia"),
     page: item.to.replace("/settings/", ""),
     terms: item.searchTerms ?? [],
   };
@@ -212,6 +213,25 @@ const found = QUERIES.map((query) => ({
   ids: web.searchSettings(query, web.SETTINGS_SEARCH_ITEMS).map((item) => item.id),
 }));
 
+// The defaults of the settings, and which of them a project can have of its own.
+const contracts = join(scratch, "settings.mjs");
+await esbuild.build({
+  entryPoints: [join(scratch, "packages/contracts/src/settings.ts")],
+  outfile: contracts,
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  logLevel: "error",
+  plugins: [sources],
+  nodePaths: [join(upstream, "apps/web/node_modules"), join(store, "node_modules")],
+});
+const settings = await import(contracts);
+const defaults = {
+  server: settings.DEFAULT_SERVER_SETTINGS,
+  client: settings.DEFAULT_CLIENT_SETTINGS,
+  scoped: settings.PROJECT_SCOPED_SERVER_SETTING_KEYS,
+};
+
 const here = new URL(".", import.meta.url).pathname;
 mkdirSync(join(here, "../../src/preferences"), { recursive: true });
 mkdirSync(join(here, "expected"), { recursive: true });
@@ -220,5 +240,6 @@ writeFileSync(
   `${JSON.stringify({ pages, items })}\n`,
 );
 writeFileSync(join(here, "expected/preferences.json"), `${JSON.stringify(found, null, 1)}\n`);
+writeFileSync(join(here, "expected/setting-defaults.json"), `${JSON.stringify(defaults, null, 1)}\n`);
 rmSync(scratch, { recursive: true, force: true });
 console.log(`${items.length} settings, ${found.length} queries`);

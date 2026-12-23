@@ -18,7 +18,7 @@ const READING: Millis = 500;
 pub struct Editing {
     pub project: String,
     pub name: TextEdit,
-    /// The name the server has, or was last sent.
+    /// The name the server has, or was last sent and has not refused.
     saved: String,
     /// The question, while the user is asked whether to remove it.
     pub removing: Option<Removal>,
@@ -83,11 +83,26 @@ impl Main {
         let project = editing.project.clone();
         let command = self.new_id("command");
         let call = projects::rename(&command, &project, &title);
-        self.call(call, |main, answer| {
+        self.call(call, move |main, answer| {
             if let Err(refusal) = answer {
+                main.rename_refused(&project, &title);
                 main.notify(Notice::error("Failed to rename project").text(refusal.text));
             }
         });
+    }
+
+    /// The name was not taken: the same one can be sent again.
+    fn rename_refused(&mut self, project: &str, title: &str) {
+        let mut projects = self.view.shell.projects.iter();
+        let has = projects.find(|one| one.id == project);
+        let has = has.map(|one| one.title.clone());
+        if let Some(editing) = &mut self.places.editing
+            && editing.project == project
+            && editing.saved == title
+            && let Some(has) = has
+        {
+            editing.saved = has;
+        }
     }
 
     /// Leaving the dialog keeps what was written, as leaving the web app's field does. A removal
@@ -145,18 +160,24 @@ impl Main {
     }
 
     pub fn cancel_clone(&mut self) {
-        self.act_on_clone(clones::cancel, "Failed to cancel clone");
+        if let Some(project) = self.open_clone().map(|one| one.project_id.clone()) {
+            self.act_on_clone(&project, clones::cancel, "Failed to cancel clone");
+        }
     }
 
     pub fn retry_clone(&mut self) {
-        self.act_on_clone(clones::retry, "Failed to retry clone");
+        if let Some(project) = self.open_clone().map(|one| one.project_id.clone()) {
+            self.act_on_clone(&project, clones::retry, "Failed to retry clone");
+        }
     }
 
-    fn act_on_clone(&mut self, call: fn(&str) -> Call, failed: &'static str) {
-        let Some(project) = self.open_clone().map(|one| one.project_id.clone()) else {
-            return;
-        };
-        self.call(call(&project), move |main, answer| {
+    pub(super) fn act_on_clone(
+        &mut self,
+        project: &str,
+        call: fn(&str) -> Call,
+        failed: &'static str,
+    ) {
+        self.call(call(project), move |main, answer| {
             if let Err(refusal) = answer {
                 main.notify(Notice::error(failed).text(refusal.text));
             }

@@ -6,7 +6,6 @@
 //! given, and nothing here shows anything.
 
 use std::collections::{HashMap, HashSet};
-use std::io;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
@@ -734,18 +733,30 @@ fn alert(row: &ThreadRow, kind: Kind, status: Status) -> Alert {
     }
 }
 
-/// What the device does with alerts (`notificationMode`). The web app's "Sound only" is not here:
-/// this app plays no sounds of its own, only the system's with a notification.
+/// What the device does with alerts (`notificationMode`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Mode {
     #[default]
     Off,
     Notifications,
+    Sound,
     WithSound,
 }
 
 impl Mode {
-    pub const ALL: [Self; 3] = [Self::Off, Self::Notifications, Self::WithSound];
+    pub const ALL: [Self; 4] = [Self::Off, Self::Notifications, Self::Sound, Self::WithSound];
+
+    /// Whether the app plays a sound of its own.
+    #[must_use]
+    pub fn sounds(self) -> bool {
+        matches!(self, Self::Sound | Self::WithSound)
+    }
+
+    /// Whether the system is told.
+    #[must_use]
+    pub fn notifies(self) -> bool {
+        matches!(self, Self::Notifications | Self::WithSound)
+    }
 
     /// As the web app writes it.
     #[must_use]
@@ -753,6 +764,7 @@ impl Mode {
         match self {
             Self::Off => "off",
             Self::Notifications => "notifications",
+            Self::Sound => "sound",
             Self::WithSound => "notifications-and-sound",
         }
     }
@@ -762,24 +774,37 @@ impl Mode {
         match self {
             Self::Off => "Off",
             Self::Notifications => "Notifications only",
+            Self::Sound => "Sound only",
             Self::WithSound => "Notifications with sound",
         }
     }
 }
 
-/// The two settings of the web app's "Notifications" that this app has. Off until chosen, as there.
+/// The settings of the web app's "Notifications" that this app has. Off until chosen, as there.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Preferences {
     pub mode: Mode,
     /// Finished turns stay quiet; approvals, questions and failures still tell.
     pub only_when_needed: bool,
+    /// A message in the window when another thread finishes, fails or needs the user.
+    pub in_app: bool,
 }
 
 impl Preferences {
-    /// Whether an alert of this kind is told at all.
+    /// Whether an alert of this kind is heard.
     #[must_use]
-    pub fn tells(self, kind: Kind) -> bool {
-        self.mode != Mode::Off && !(self.only_when_needed && kind == Kind::Completion)
+    pub fn sounds(self, kind: Kind) -> bool {
+        self.mode.sounds() && !self.quiet(kind)
+    }
+
+    /// Whether the system is told of an alert of this kind.
+    #[must_use]
+    pub fn posts(self, kind: Kind) -> bool {
+        self.mode.notifies() && !self.quiet(kind)
+    }
+
+    fn quiet(self, kind: Kind) -> bool {
+        self.only_when_needed && kind == Kind::Completion
     }
 }
 
@@ -799,18 +824,38 @@ impl Store {
         Preferences {
             mode: mode.unwrap_or_default(),
             only_when_needed: kept["notificationsOnlyWhenNeeded"] == true,
+            in_app: kept["inAppNotificationsEnabled"] == true,
         }
     }
 
+    /// Keeps what `chosen` changes of `before`, as the file has the rest now, and gives back
+    /// both together.
+    ///
     /// # Errors
     /// When the file cannot be written.
-    pub fn keep_alerts(&self, preferences: Preferences) -> io::Result<()> {
-        std::fs::create_dir_all(self.folder())?;
+    pub fn change_alerts(
+        &self,
+        before: Preferences,
+        chosen: Preferences,
+    ) -> std::io::Result<Preferences> {
+        let _lock = self.hold_choices()?;
+        let mut kept = self.alerts();
+        if chosen.mode != before.mode {
+            kept.mode = chosen.mode;
+        }
+        if chosen.only_when_needed != before.only_when_needed {
+            kept.only_when_needed = chosen.only_when_needed;
+        }
+        if chosen.in_app != before.in_app {
+            kept.in_app = chosen.in_app;
+        }
         let value = json!({
-            "notificationMode": preferences.mode.word(),
-            "notificationsOnlyWhenNeeded": preferences.only_when_needed,
+            "notificationMode": kept.mode.word(),
+            "notificationsOnlyWhenNeeded": kept.only_when_needed,
+            "inAppNotificationsEnabled": kept.in_app,
         });
-        std::fs::write(self.folder().join(FILE), talia_json::stringify(&value))
+        self.put_file(FILE, talia_json::stringify(&value).as_bytes())?;
+        Ok(kept)
     }
 }
 

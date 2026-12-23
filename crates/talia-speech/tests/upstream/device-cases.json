@@ -1,0 +1,6 @@
+[
+  { "deviceType": "cpu", "kind": "cpu", "name": "CPU", "description": "A processor" },
+  { "deviceType": "gpu", "kind": "vulkan", "name": "Vulkan0", "description": "A big card", "deviceId": "0000:01:00.0" },
+  { "deviceType": "accel", "kind": "blas", "name": "BLAS", "description": "" },
+  { "deviceType": "igpu", "kind": "metal", "name": "Built in", "description": "" }
+]
