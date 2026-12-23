@@ -15,12 +15,13 @@ use regex::Regex;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use talia_prims::Clock;
+use url::Url;
 
 use crate::bitbucket::is_waited_for;
 use crate::github::{
     Answer, GitHubError, Limits, Method, Transport, retry_at_from_header, retry_hint,
 };
-use crate::remote::encode_component;
+use crate::remote::{encode_component, path_from_url, remote_host};
 use crate::tool::{Tool, Unrun};
 
 /// The git host, which every repository on Origin has.
@@ -151,6 +152,34 @@ pub(crate) fn on_git_host(key: String) -> String {
 
 pub(crate) const MISNAMED: &str =
     "Specify an Origin repository as owner/name or a Cursor Origin URL.";
+
+/// `parseOriginRepository`: `owner/name` as typed, or out of the address of a
+/// remote on Origin or of a repository's page on cursor.com.
+pub(crate) fn parse_repository(input: &str) -> Option<String> {
+    static PAGE: LazyLock<Option<Regex>> = LazyLock::new(|| {
+        let below = "tree|blob|commits?|pulls?";
+        Regex::new(&format!(
+            r"^/codebase/([^/]+/[^/]+?)(?:/(?:{below})(?:/|$)|/?$)"
+        ))
+        .ok()
+    });
+    let input = talia_prims::js::trim(input);
+    if input.is_empty() {
+        return None;
+    }
+    if remote_host(input).as_deref() == Some(HOST) {
+        return segments(&path_from_url(input)?);
+    }
+    let Ok(url) = Url::parse(input) else {
+        return segments(input);
+    };
+    if !matches!(url.scheme(), "http" | "https")
+        || !matches!(url.host_str(), Some("cursor.com" | "www.cursor.com"))
+    {
+        return None;
+    }
+    segments(PAGE.as_ref()?.captures(url.path())?.get(1)?.as_str())
+}
 
 /// `normalizeOriginRepositoryPath`: `owner/name`, if that is what `path` says.
 /// A `%` is refused too: none is in a name, and it could hide a segment.

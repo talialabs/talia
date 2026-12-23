@@ -590,7 +590,12 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main) -> El {
             )
             .key("about-card"),
         )
-        .child(crate::about_view::legal(look))
+        .child(crate::preferences_view::around(
+            look,
+            main,
+            "open-source-licenses",
+            crate::about_view::legal(look),
+        ))
 }
 
 /// The question before the desktop app of a server is updated.

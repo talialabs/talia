@@ -346,8 +346,8 @@ pub trait ForgeLogins: Send + Sync {
 pub struct PolicyAboveCeiling(pub String);
 
 /// Git makes no checkout there, because an undo that was cut off left a lock and what
-/// it set aside is not found. Only a person can tell whether that is gone, so the
-/// message is shown to them, also for an undo ([`WorktreeRestore::make_again_for_undo`]).
+/// it set aside is not found, or git did not finish the one that is there. Only a
+/// person can go on, so the message is shown to them, also for an undo ([`WorktreeRestore::make_again_for_undo`]).
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("{0}")]
 pub struct WorktreeLocked(pub String);
@@ -878,6 +878,11 @@ pub trait WorktreeRestore: Send + Sync {
     /// whom `restore` would wait for ever.
     async fn restore_held(&self, thread: &Thread, _lease: Arc<FolderLease>) -> Result<(), Cause> {
         self.restore(thread).await
+    }
+    /// Why nothing may work in `folder`, for the user: git did not finish the
+    /// worktree that it is in. `None` when there is nothing to refuse.
+    async fn unfinished(&self, _folder: &Path) -> Option<String> {
+        None
     }
     /// What an undo finds instead of the thread's worktree, when it needs one and
     /// this server would have made it.

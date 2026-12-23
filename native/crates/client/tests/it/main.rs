@@ -2,6 +2,7 @@
 
 mod approval_text;
 mod comment_help;
+mod composer_tokens;
 mod device_settings;
 mod dictation;
 mod first_run;
@@ -16,6 +17,7 @@ mod mcp_frame;
 mod merged;
 mod order;
 mod pull_sharing;
+mod raw_audio;
 mod returns;
 #[cfg(unix)]
 mod snapshot;

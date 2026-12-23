@@ -77,35 +77,45 @@ fn button(look: &Look, key: &str, words: &str, variant: ButtonVariant, run: fn(&
 
 /// The words of this pull request as they are drawn: on GitHub its `:emoji:` names are pictures.
 pub(crate) fn pulled(look: &Look, key: String, words: &str, provider: &str) -> El {
+    built(look, pulled_markdown(look, key, words, provider))
+}
+
+/// The same before it is built, so that a text can be given its pictures.
+pub(crate) fn pulled_markdown(look: &Look, key: String, words: &str, provider: &str) -> Markdown {
     if provider == "github" {
-        markdown(look, key, &talia_native_client::emoji::markdown(words))
+        linked(look, key, &talia_native_client::emoji::markdown(words))
     } else {
-        markdown(look, key, words)
+        linked(look, key, words)
     }
 }
 
-pub(crate) fn markdown(look: &Look, key: String, words: &str) -> El {
+pub(crate) fn built(look: &Look, markdown: Markdown) -> El {
+    markdown.build(&look.kit).selection_group(false)
+}
+
+/// A press on an address in a text of the page. A link into the diff of the page shown is
+/// followed here; only a web address is handed on.
+pub(crate) fn follow(app: &mut App, url: &str, tx: &mut Tx) {
+    if let Some(main) = app.main_mut()
+        && main.reveal_pull_link(url)
+    {
+        main.answer_pull_reveal(tx);
+        return;
+    }
+    if !(web(url) && crate::links_view::open_web(app, url, tx))
+        && let Some(main) = app.main_mut()
+    {
+        main.notify(Notice::error("Unable to open link").text(url.to_string()));
+    }
+}
+
+fn linked(look: &Look, key: String, words: &str) -> Markdown {
     look.typeset(Markdown::new(words), words)
         .key(key)
         .style(look.markdown.clone())
         .selectable(true)
-        .on_link_tx(|app: &mut App, url: &str, tx: &mut Tx| {
-            // A link into the diff of the page shown is followed here.
-            if let Some(main) = app.main_mut()
-                && main.reveal_pull_link(url)
-            {
-                main.answer_pull_reveal(tx);
-                return;
-            }
-            if !(web(url) && crate::links_view::open_web(app, url, tx))
-                && let Some(main) = app.main_mut()
-            {
-                main.notify(Notice::error("Unable to open link").text(url.to_string()));
-            }
-        })
+        .on_link_tx(follow)
         .wrap_code(true)
-        .build(&look.kit)
-        .selection_group(false)
 }
 
 pub(crate) fn card(look: &Look) -> El {

@@ -55,6 +55,11 @@ impl AgentPullRequests for Opener {
             }
             None => None,
         };
+        if let Some(host) = &host
+            && let Some(why) = host.unfinished(&cwd.to_string_lossy()).await
+        {
+            return Err(AgentPullRequestError::Failed(why));
+        }
         let creation = self.creation.get().cloned();
         let unread = |error: talia_git::Error| AgentPullRequestError::Failed(error.to_string());
         let mut approval = None;
@@ -208,6 +213,14 @@ impl Checkout {
 
     async fn open(&self, input: &AgentPullRequest) -> Result<OpenedForAgent, Stopped> {
         let forge = self.changes().forge().await?;
+        // Upstream has private ones there: to say "open a public one" would
+        // publish what was to stay private.
+        if input.private && forge.kind() == "tanstack-source" {
+            let detail = "This server cannot open a private pull request on TanStack Source \
+                          yet. Nothing was pushed. Open it on source.tanstack.com. A public one \
+                          would show what the commits say.";
+            return Err(self.refused(detail.to_owned()).into());
+        }
         if input.private {
             return Err(self
                 .refused(format!(

@@ -37,6 +37,11 @@ pub enum Origin {
     Viewed { item: String, path: String },
     /// Of the message being written.
     Draft(Arc<[u8]>),
+    /// One of a pull request's page, which is here already.
+    Hosted {
+        address: Option<String>,
+        bytes: Arc<[u8]>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -553,7 +558,7 @@ impl Main {
         then: impl FnOnce(&mut Self, Result<Arc<[u8]>, Refusal>) + 'static,
     ) {
         match origin {
-            Origin::Draft(bytes) => then(self, Ok(bytes)),
+            Origin::Draft(bytes) | Origin::Hosted { bytes, .. } => then(self, Ok(bytes)),
             Origin::Attachment(id) => self.asked_file(attached::ask(&id), then),
             Origin::Named { source, .. } => self.named_file(beside, &source, then),
             Origin::Viewed { path, .. } => {
@@ -641,6 +646,16 @@ impl Main {
 
     /// The same for an answer of the thread or of what stands `beside` it.
     pub fn want_answer_media_of(&mut self, beside: Option<&str>, item: &str) {
+        self.want_named(beside, item, true);
+    }
+
+    /// Only its videos and sounds, while it is still being said: they are players already, and
+    /// its pictures are asked for once it has been.
+    pub(crate) fn want_players_of(&mut self, beside: Option<&str>, item: &str) {
+        self.want_named(beside, item, false);
+    }
+
+    fn want_named(&mut self, beside: Option<&str>, item: &str, pictures_too: bool) {
         let Some(thread) = self.view_of(beside) else {
             return;
         };
@@ -656,7 +671,7 @@ impl Main {
                 Some(Media::Video | Media::Audio) => {
                     self.want_played(beside, &source, cwd.as_deref());
                 }
-                _ if pictured(&source, cwd.as_deref()) => {
+                _ if pictures_too && pictured(&source, cwd.as_deref()) => {
                     let key = kept(beside, &source);
                     let origin = Origin::Named {
                         item: String::new(),

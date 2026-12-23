@@ -1,0 +1,4664 @@
+{
+ "indexes": [
+  {
+   "name": "plain",
+   "index": "RElSQwAAAAIAAAAFayv9lSOOQBxrK/2VI45AHAAACAEAAijkAACBpAAAA+gAAAPoAAAABkpYAHBSpl+8L8P5EPKFX0WkBY50AAVhLnR4dAAAAAAAayv9lSOOQBxrK/2VI45AHAAACAEAAijoAACgAAAAA+gAAAPoAAAABY0Uy/mDs/rWgxcclBiZjZ9oNAgjAARsaW5rAAAAAAAAayv9lSOOQBxrK/2VI45AHAAACAEAAijmAACBpAAAA+gAAAPoAAAABWWy34f33zru3vBL6WcD5VrBnCz7AAxuZXN0ZWQvYi50eHQAAAAAAABrK/2VI45AHGsr/ZUjjkAcAAAIAQACKOcAAIHtAAAD6AAAA+gAAAAKGiSFJRwzpwQyOUyT+4kzDvIUv8kABnJ1bi5zaAAAAABrK/2VI45AHGsr/ZUjjkAcAAAIAQACKOUAAIGkAAAD6AAAA+gAAAAGv6ZVERKTA3pVZAiNGpu8pMvPRGsADO+7v25vdGVzLnR4dAAAAAAAAFRSRUUAAAA4ADUgMQr6WElxaoCYyggW/UOMG2a5CfO6im5lc3RlZAAxIDAKI7CK81SMbSwWEbFnE4WiXpqf4evOcADte4m3GeNf+mbSUS2uSu8j5g==",
+   "paths": [
+    "a.txt",
+    "link",
+    "nested/b.txt",
+    "run.sh",
+    "﻿notes.txt"
+   ],
+   "restated": [
+    {
+     "variant": "as recorded",
+     "verify": true,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": "RElSQwAAAAIAAAAF8AAAAAAAA+hrK/2VI45AHP7cupjuaygAAACBpAAAAfUAAAAUAAAABkpYAHBSpl+8L8P5EPKFX0WkBY50AAVhLnR4dAAAAAAA8AAAAQAAA+lrK/2VI45AHP7cupjuaygBAACgAAAAAfUAAAAUAAAABY0Uy/mDs/rWgxcclBiZjZ9oNAgjAARsaW5rAAAAAAAA8AAAAgAAA+prK/2VI45AHP7cupjuaygCAACBpAAAAfUAAAAUAAAABWWy34f33zru3vBL6WcD5VrBnCz7AAxuZXN0ZWQvYi50eHQAAAAAAADwAAADAAAD62sr/ZUjjkAc/ty6mO5rKAMAAIHtAAAB9QAAABQAAAAKGiSFJRwzpwQyOUyT+4kzDvIUv8kABnJ1bi5zaAAAAADwAAAEAAAD7Gsr/ZUjjkAc/ty6mO5rKAQAAIGkAAAB9QAAABQAAAAGv6ZVERKTA3pVZAiNGpu8pMvPRGsADO+7v25vdGVzLnR4dAAAAAAAAFRSRUUAAAA4ADUgMQr6WElxaoCYyggW/UOMG2a5CfO6im5lc3RlZAAxIDAKI7CK81SMbSwWEbFnE4WiXpqf4euOnhd6fYgF38R4vQwVB2l/5TRD1A=="
+    },
+    {
+     "variant": "as recorded",
+     "verify": false,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": "RElSQwAAAAIAAAAF8AAAAAAAA+hrK/2VI45AHP7cupjuaygAAACBpAAAAfUAAAAUAAAABkpYAHBSpl+8L8P5EPKFX0WkBY50AAVhLnR4dAAAAAAA8AAAAQAAA+lrK/2VI45AHP7cupjuaygBAACgAAAAAfUAAAAUAAAABY0Uy/mDs/rWgxcclBiZjZ9oNAgjAARsaW5rAAAAAAAA8AAAAgAAA+prK/2VI45AHP7cupjuaygCAACBpAAAAfUAAAAUAAAABWWy34f33zru3vBL6WcD5VrBnCz7AAxuZXN0ZWQvYi50eHQAAAAAAADwAAADAAAD62sr/ZUjjkAc/ty6mO5rKAMAAIHtAAAB9QAAABQAAAAKGiSFJRwzpwQyOUyT+4kzDvIUv8kABnJ1bi5zaAAAAADwAAAEAAAD7Gsr/ZUjjkAc/ty6mO5rKAQAAIGkAAAB9QAAABQAAAAGv6ZVERKTA3pVZAiNGpu8pMvPRGsADO+7v25vdGVzLnR4dAAAAAAAAFRSRUUAAAA4ADUgMQr6WElxaoCYyggW/UOMG2a5CfO6im5lc3RlZAAxIDAKI7CK81SMbSwWEbFnE4WiXpqf4euOnhd6fYgF38R4vQwVB2l/5TRD1A=="
+    },
+    {
+     "variant": "another size",
+     "verify": true,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 7,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": null
+    },
+    {
+     "variant": "another size",
+     "verify": false,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 7,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": "RElSQwAAAAIAAAAF8AAAAAAAA+hrK/2VI45AHP7cupjuaygAAACBpAAAAfUAAAAUAAAAB0pYAHBSpl+8L8P5EPKFX0WkBY50AAVhLnR4dAAAAAAA8AAAAQAAA+lrK/2VI45AHP7cupjuaygBAACgAAAAAfUAAAAUAAAABY0Uy/mDs/rWgxcclBiZjZ9oNAgjAARsaW5rAAAAAAAA8AAAAgAAA+prK/2VI45AHP7cupjuaygCAACBpAAAAfUAAAAUAAAABWWy34f33zru3vBL6WcD5VrBnCz7AAxuZXN0ZWQvYi50eHQAAAAAAADwAAADAAAD62sr/ZUjjkAc/ty6mO5rKAMAAIHtAAAB9QAAABQAAAAKGiSFJRwzpwQyOUyT+4kzDvIUv8kABnJ1bi5zaAAAAADwAAAEAAAD7Gsr/ZUjjkAc/ty6mO5rKAQAAIGkAAAB9QAAABQAAAAGv6ZVERKTA3pVZAiNGpu8pMvPRGsADO+7v25vdGVzLnR4dAAAAAAAAFRSRUUAAAA4ADUgMQr6WElxaoCYyggW/UOMG2a5CfO6im5lc3RlZAAxIDAKI7CK81SMbSwWEbFnE4WiXpqf4evfbe6VytQm/hvpWAUS3nQvOdz3xw=="
+    },
+    {
+     "variant": "another mtime",
+     "verify": true,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 7,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": null
+    },
+    {
+     "variant": "another mtime",
+     "verify": false,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 7,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": "RElSQwAAAAIAAAAF8AAAAAAAA+hrK/2VAAAAB/7cupjuaygAAACBpAAAAfUAAAAUAAAABkpYAHBSpl+8L8P5EPKFX0WkBY50AAVhLnR4dAAAAAAA8AAAAQAAA+lrK/2VI45AHP7cupjuaygBAACgAAAAAfUAAAAUAAAABY0Uy/mDs/rWgxcclBiZjZ9oNAgjAARsaW5rAAAAAAAA8AAAAgAAA+prK/2VI45AHP7cupjuaygCAACBpAAAAfUAAAAUAAAABWWy34f33zru3vBL6WcD5VrBnCz7AAxuZXN0ZWQvYi50eHQAAAAAAADwAAADAAAD62sr/ZUjjkAc/ty6mO5rKAMAAIHtAAAB9QAAABQAAAAKGiSFJRwzpwQyOUyT+4kzDvIUv8kABnJ1bi5zaAAAAADwAAAEAAAD7Gsr/ZUjjkAc/ty6mO5rKAQAAIGkAAAB9QAAABQAAAAGv6ZVERKTA3pVZAiNGpu8pMvPRGsADO+7v25vdGVzLnR4dAAAAAAAAFRSRUUAAAA4ADUgMQr6WElxaoCYyggW/UOMG2a5CfO6im5lc3RlZAAxIDAKI7CK81SMbSwWEbFnE4WiXpqf4esgyGjxghJLKM7W5hsFwVXyVlfK9A=="
+    },
+    {
+     "variant": "another type",
+     "verify": true,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": null
+    },
+    {
+     "variant": "another type",
+     "verify": false,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": null
+    },
+    {
+     "variant": "a missing file",
+     "verify": true,
+     "stats": [
+      null,
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": null
+    },
+    {
+     "variant": "a missing file",
+     "verify": false,
+     "stats": [
+      null,
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": null
+    },
+    {
+     "variant": "two paths on one file",
+     "verify": true,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": null
+    },
+    {
+     "variant": "two paths on one file",
+     "verify": false,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": null
+    }
+   ]
+  },
+  {
+   "name": "intent to add",
+   "index": "RElSQwAAAAMAAAAGayv9lSWzkPhrK/2VJbOQ+AAACAEAAikjAACBpAAAA+gAAAPoAAAABkpYAHBSpl+8L8P5EPKFX0WkBY50AAVhLnR4dAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACBpAAAAAAAAAAAAAAAAOad4puy0dZDS4sprnda2MLkjFORQAUgAGxhdGVyAAAAayv9lSWzkPhrK/2VJbOQ+AAACAEAAiknAACgAAAAA+gAAAPoAAAABY0Uy/mDs/rWgxcclBiZjZ9oNAgjAARsaW5rAAAAAAAAayv9lSWzkPhrK/2VJbOQ+AAACAEAAiklAACBpAAAA+gAAAPoAAAABWWy34f33zru3vBL6WcD5VrBnCz7AAxuZXN0ZWQvYi50eHQAAAAAAABrK/2VJbOQ+Gsr/ZUls5D4AAAIAQACKSYAAIHtAAAD6AAAA+gAAAAKGiSFJRwzpwQyOUyT+4kzDvIUv8kABnJ1bi5zaAAAAABrK/2VJbOQ+Gsr/ZUls5D4AAAIAQACKSQAAIGkAAAD6AAAA+gAAAAGv6ZVERKTA3pVZAiNGpu8pMvPRGsADO+7v25vdGVzLnR4dAAAAAAAAFRSRUUAAAAlAC0xIDEKbmVzdGVkADEgMAojsIrzVIxtLBYRsWcThaJemp/h60wqR742w7q6YAZpquB9n0WvkbuK",
+   "paths": [
+    "a.txt",
+    "later",
+    "link",
+    "nested/b.txt",
+    "run.sh",
+    "﻿notes.txt"
+   ],
+   "restated": [
+    {
+     "variant": "as recorded",
+     "verify": true,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 0,
+       "mtimeNanoseconds": 0,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 0,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531845,
+       "ctimeNanoseconds": 1005,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000005,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": "RElSQwAAAAMAAAAG8AAAAAAAA+hrK/2VJbOQ+P7cupjuaygAAACBpAAAAfUAAAAUAAAABkpYAHBSpl+8L8P5EPKFX0WkBY50AAVhLnR4dAAAAAAA8AAAAQAAA+kAAAAAAAAAAP7cupjuaygBAACBpAAAAfUAAAAUAAAAAOad4puy0dZDS4sprnda2MLkjFORQAUgAGxhdGVyAAAA8AAAAgAAA+prK/2VJbOQ+P7cupjuaygCAACgAAAAAfUAAAAUAAAABY0Uy/mDs/rWgxcclBiZjZ9oNAgjAARsaW5rAAAAAAAA8AAAAwAAA+trK/2VJbOQ+P7cupjuaygDAACBpAAAAfUAAAAUAAAABWWy34f33zru3vBL6WcD5VrBnCz7AAxuZXN0ZWQvYi50eHQAAAAAAADwAAAEAAAD7Gsr/ZUls5D4/ty6mO5rKAQAAIHtAAAB9QAAABQAAAAKGiSFJRwzpwQyOUyT+4kzDvIUv8kABnJ1bi5zaAAAAADwAAAFAAAD7Wsr/ZUls5D4/ty6mO5rKAUAAIGkAAAB9QAAABQAAAAGv6ZVERKTA3pVZAiNGpu8pMvPRGsADO+7v25vdGVzLnR4dAAAAAAAAFRSRUUAAAAlAC0xIDEKbmVzdGVkADEgMAojsIrzVIxtLBYRsWcThaJemp/h603pRUEraD9GOLqXDykNqDR5bWzO"
+    },
+    {
+     "variant": "as recorded",
+     "verify": false,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 0,
+       "mtimeNanoseconds": 0,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 0,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531845,
+       "ctimeNanoseconds": 1005,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000005,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": "RElSQwAAAAMAAAAG8AAAAAAAA+hrK/2VJbOQ+P7cupjuaygAAACBpAAAAfUAAAAUAAAABkpYAHBSpl+8L8P5EPKFX0WkBY50AAVhLnR4dAAAAAAA8AAAAQAAA+kAAAAAAAAAAP7cupjuaygBAACBpAAAAfUAAAAUAAAAAOad4puy0dZDS4sprnda2MLkjFORQAUgAGxhdGVyAAAA8AAAAgAAA+prK/2VJbOQ+P7cupjuaygCAACgAAAAAfUAAAAUAAAABY0Uy/mDs/rWgxcclBiZjZ9oNAgjAARsaW5rAAAAAAAA8AAAAwAAA+trK/2VJbOQ+P7cupjuaygDAACBpAAAAfUAAAAUAAAABWWy34f33zru3vBL6WcD5VrBnCz7AAxuZXN0ZWQvYi50eHQAAAAAAADwAAAEAAAD7Gsr/ZUls5D4/ty6mO5rKAQAAIHtAAAB9QAAABQAAAAKGiSFJRwzpwQyOUyT+4kzDvIUv8kABnJ1bi5zaAAAAADwAAAFAAAD7Wsr/ZUls5D4/ty6mO5rKAUAAIGkAAAB9QAAABQAAAAGv6ZVERKTA3pVZAiNGpu8pMvPRGsADO+7v25vdGVzLnR4dAAAAAAAAFRSRUUAAAAlAC0xIDEKbmVzdGVkADEgMAojsIrzVIxtLBYRsWcThaJemp/h603pRUEraD9GOLqXDykNqDR5bWzO"
+    },
+    {
+     "variant": "another size",
+     "verify": true,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 7,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 0,
+       "mtimeNanoseconds": 0,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 0,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531845,
+       "ctimeNanoseconds": 1005,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000005,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": null
+    },
+    {
+     "variant": "another size",
+     "verify": false,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 7,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 0,
+       "mtimeNanoseconds": 0,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 0,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531845,
+       "ctimeNanoseconds": 1005,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000005,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": "RElSQwAAAAMAAAAG8AAAAAAAA+hrK/2VJbOQ+P7cupjuaygAAACBpAAAAfUAAAAUAAAAB0pYAHBSpl+8L8P5EPKFX0WkBY50AAVhLnR4dAAAAAAA8AAAAQAAA+kAAAAAAAAAAP7cupjuaygBAACBpAAAAfUAAAAUAAAAAOad4puy0dZDS4sprnda2MLkjFORQAUgAGxhdGVyAAAA8AAAAgAAA+prK/2VJbOQ+P7cupjuaygCAACgAAAAAfUAAAAUAAAABY0Uy/mDs/rWgxcclBiZjZ9oNAgjAARsaW5rAAAAAAAA8AAAAwAAA+trK/2VJbOQ+P7cupjuaygDAACBpAAAAfUAAAAUAAAABWWy34f33zru3vBL6WcD5VrBnCz7AAxuZXN0ZWQvYi50eHQAAAAAAADwAAAEAAAD7Gsr/ZUls5D4/ty6mO5rKAQAAIHtAAAB9QAAABQAAAAKGiSFJRwzpwQyOUyT+4kzDvIUv8kABnJ1bi5zaAAAAADwAAAFAAAD7Wsr/ZUls5D4/ty6mO5rKAUAAIGkAAAB9QAAABQAAAAGv6ZVERKTA3pVZAiNGpu8pMvPRGsADO+7v25vdGVzLnR4dAAAAAAAAFRSRUUAAAAlAC0xIDEKbmVzdGVkADEgMAojsIrzVIxtLBYRsWcThaJemp/h6x/qY0Yp/V9cQsj/kj203Ul2kRG/"
+    },
+    {
+     "variant": "another mtime",
+     "verify": true,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 7,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 0,
+       "mtimeNanoseconds": 0,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 0,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531845,
+       "ctimeNanoseconds": 1005,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000005,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": null
+    },
+    {
+     "variant": "another mtime",
+     "verify": false,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 7,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 0,
+       "mtimeNanoseconds": 0,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 0,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531845,
+       "ctimeNanoseconds": 1005,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000005,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": "RElSQwAAAAMAAAAG8AAAAAAAA+hrK/2VAAAAB/7cupjuaygAAACBpAAAAfUAAAAUAAAABkpYAHBSpl+8L8P5EPKFX0WkBY50AAVhLnR4dAAAAAAA8AAAAQAAA+kAAAAAAAAAAP7cupjuaygBAACBpAAAAfUAAAAUAAAAAOad4puy0dZDS4sprnda2MLkjFORQAUgAGxhdGVyAAAA8AAAAgAAA+prK/2VJbOQ+P7cupjuaygCAACgAAAAAfUAAAAUAAAABY0Uy/mDs/rWgxcclBiZjZ9oNAgjAARsaW5rAAAAAAAA8AAAAwAAA+trK/2VJbOQ+P7cupjuaygDAACBpAAAAfUAAAAUAAAABWWy34f33zru3vBL6WcD5VrBnCz7AAxuZXN0ZWQvYi50eHQAAAAAAADwAAAEAAAD7Gsr/ZUls5D4/ty6mO5rKAQAAIHtAAAB9QAAABQAAAAKGiSFJRwzpwQyOUyT+4kzDvIUv8kABnJ1bi5zaAAAAADwAAAFAAAD7Wsr/ZUls5D4/ty6mO5rKAUAAIGkAAAB9QAAABQAAAAGv6ZVERKTA3pVZAiNGpu8pMvPRGsADO+7v25vdGVzLnR4dAAAAAAAAFRSRUUAAAAlAC0xIDEKbmVzdGVkADEgMAojsIrzVIxtLBYRsWcThaJemp/h63Pm7ymHFNGzUgh8IPKk18qKpkv8"
+    },
+    {
+     "variant": "another type",
+     "verify": true,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 0,
+       "mtimeNanoseconds": 0,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 0,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531845,
+       "ctimeNanoseconds": 1005,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000005,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": null
+    },
+    {
+     "variant": "another type",
+     "verify": false,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 0,
+       "mtimeNanoseconds": 0,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 0,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531845,
+       "ctimeNanoseconds": 1005,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000005,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": null
+    },
+    {
+     "variant": "a missing file",
+     "verify": true,
+     "stats": [
+      null,
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 0,
+       "mtimeNanoseconds": 0,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 0,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531845,
+       "ctimeNanoseconds": 1005,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000005,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": null
+    },
+    {
+     "variant": "a missing file",
+     "verify": false,
+     "stats": [
+      null,
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 0,
+       "mtimeNanoseconds": 0,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 0,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531845,
+       "ctimeNanoseconds": 1005,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000005,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": null
+    },
+    {
+     "variant": "two paths on one file",
+     "verify": true,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 0,
+       "mtimeNanoseconds": 0,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 0,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531845,
+       "ctimeNanoseconds": 1005,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000005,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": null
+    },
+    {
+     "variant": "two paths on one file",
+     "verify": false,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 0,
+       "mtimeNanoseconds": 0,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 0,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531845,
+       "ctimeNanoseconds": 1005,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 632525048,
+       "dev": 4275878552,
+       "ino": 4000000005,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": null
+    }
+   ]
+  },
+  {
+   "name": "a submodule",
+   "index": "RElSQwAAAAIAAAAGayv9lSeb2NhrK/2VJ5vY2AAACAEAAiliAACBpAAAA+gAAAPoAAAABkpYAHBSpl+8L8P5EPKFX0WkBY50AAVhLnR4dAAAAAAAayv9lSeb2NhrK/2VJ5vY2AAACAEAAilmAACgAAAAA+gAAAPoAAAABY0Uy/mDs/rWgxcclBiZjZ9oNAgjAARsaW5rAAAAAAAAayv9lSeb2NhrK/2VJ5vY2AAACAEAAilkAACBpAAAA+gAAAPoAAAABWWy34f33zru3vBL6WcD5VrBnCz7AAxuZXN0ZWQvYi50eHQAAAAAAABrK/2VJ5vY2Gsr/ZUnm9jYAAAIAQACKWUAAIHtAAAD6AAAA+gAAAAKGiSFJRwzpwQyOUyT+4kzDvIUv8kABnJ1bi5zaAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOAAAAAAAAAAAAAAAAAALb/KzDtiTk35m6WalccIWaeRc0oACnZlbmRvci9saWIAAAAAAAAAAGsr/ZUnm9jYayv9lSeb2NgAAAgBAAIpYwAAgaQAAAPoAAAD6AAAAAa/plUREpMDelVkCI0am7yky89EawAM77u/bm90ZXMudHh0AAAAAAAAVFJFRQAAACUALTEgMQpuZXN0ZWQAMSAwCiOwivNUjG0sFhGxZxOFol6an+HrtnXH/7Qwn1aX5fT9X/Uz6u980OE=",
+   "paths": [
+    "a.txt",
+    "link",
+    "nested/b.txt",
+    "run.sh",
+    "vendor/lib",
+    "﻿notes.txt"
+   ],
+   "restated": [
+    {
+     "variant": "as recorded",
+     "verify": true,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 0,
+       "mtimeNanoseconds": 0,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 0,
+       "kind": "directory"
+      },
+      {
+       "ctimeSeconds": 4026531845,
+       "ctimeNanoseconds": 1005,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000005,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": "RElSQwAAAAIAAAAG8AAAAAAAA+hrK/2VJ5vY2P7cupjuaygAAACBpAAAAfUAAAAUAAAABkpYAHBSpl+8L8P5EPKFX0WkBY50AAVhLnR4dAAAAAAA8AAAAQAAA+lrK/2VJ5vY2P7cupjuaygBAACgAAAAAfUAAAAUAAAABY0Uy/mDs/rWgxcclBiZjZ9oNAgjAARsaW5rAAAAAAAA8AAAAgAAA+prK/2VJ5vY2P7cupjuaygCAACBpAAAAfUAAAAUAAAABWWy34f33zru3vBL6WcD5VrBnCz7AAxuZXN0ZWQvYi50eHQAAAAAAADwAAADAAAD62sr/ZUnm9jY/ty6mO5rKAMAAIHtAAAB9QAAABQAAAAKGiSFJRwzpwQyOUyT+4kzDvIUv8kABnJ1bi5zaAAAAADwAAAEAAAD7AAAAAAAAAAA/ty6mO5rKAQAAOAAAAAB9QAAABQAAAAALb/KzDtiTk35m6WalccIWaeRc0oACnZlbmRvci9saWIAAAAAAAAAAPAAAAUAAAPtayv9lSeb2Nj+3LqY7msoBQAAgaQAAAH1AAAAFAAAAAa/plUREpMDelVkCI0am7yky89EawAM77u/bm90ZXMudHh0AAAAAAAAVFJFRQAAACUALTEgMQpuZXN0ZWQAMSAwCiOwivNUjG0sFhGxZxOFol6an+Hr86+z1VJnNrnIZEIdeHrzHfESm3M="
+    },
+    {
+     "variant": "as recorded",
+     "verify": false,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 0,
+       "mtimeNanoseconds": 0,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 0,
+       "kind": "directory"
+      },
+      {
+       "ctimeSeconds": 4026531845,
+       "ctimeNanoseconds": 1005,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000005,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": "RElSQwAAAAIAAAAG8AAAAAAAA+hrK/2VJ5vY2P7cupjuaygAAACBpAAAAfUAAAAUAAAABkpYAHBSpl+8L8P5EPKFX0WkBY50AAVhLnR4dAAAAAAA8AAAAQAAA+lrK/2VJ5vY2P7cupjuaygBAACgAAAAAfUAAAAUAAAABY0Uy/mDs/rWgxcclBiZjZ9oNAgjAARsaW5rAAAAAAAA8AAAAgAAA+prK/2VJ5vY2P7cupjuaygCAACBpAAAAfUAAAAUAAAABWWy34f33zru3vBL6WcD5VrBnCz7AAxuZXN0ZWQvYi50eHQAAAAAAADwAAADAAAD62sr/ZUnm9jY/ty6mO5rKAMAAIHtAAAB9QAAABQAAAAKGiSFJRwzpwQyOUyT+4kzDvIUv8kABnJ1bi5zaAAAAADwAAAEAAAD7AAAAAAAAAAA/ty6mO5rKAQAAOAAAAAB9QAAABQAAAAALb/KzDtiTk35m6WalccIWaeRc0oACnZlbmRvci9saWIAAAAAAAAAAPAAAAUAAAPtayv9lSeb2Nj+3LqY7msoBQAAgaQAAAH1AAAAFAAAAAa/plUREpMDelVkCI0am7yky89EawAM77u/bm90ZXMudHh0AAAAAAAAVFJFRQAAACUALTEgMQpuZXN0ZWQAMSAwCiOwivNUjG0sFhGxZxOFol6an+Hr86+z1VJnNrnIZEIdeHrzHfESm3M="
+    },
+    {
+     "variant": "another size",
+     "verify": true,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 7,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 0,
+       "mtimeNanoseconds": 0,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 0,
+       "kind": "directory"
+      },
+      {
+       "ctimeSeconds": 4026531845,
+       "ctimeNanoseconds": 1005,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000005,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": null
+    },
+    {
+     "variant": "another size",
+     "verify": false,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 7,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 0,
+       "mtimeNanoseconds": 0,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 0,
+       "kind": "directory"
+      },
+      {
+       "ctimeSeconds": 4026531845,
+       "ctimeNanoseconds": 1005,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000005,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": "RElSQwAAAAIAAAAG8AAAAAAAA+hrK/2VJ5vY2P7cupjuaygAAACBpAAAAfUAAAAUAAAAB0pYAHBSpl+8L8P5EPKFX0WkBY50AAVhLnR4dAAAAAAA8AAAAQAAA+lrK/2VJ5vY2P7cupjuaygBAACgAAAAAfUAAAAUAAAABY0Uy/mDs/rWgxcclBiZjZ9oNAgjAARsaW5rAAAAAAAA8AAAAgAAA+prK/2VJ5vY2P7cupjuaygCAACBpAAAAfUAAAAUAAAABWWy34f33zru3vBL6WcD5VrBnCz7AAxuZXN0ZWQvYi50eHQAAAAAAADwAAADAAAD62sr/ZUnm9jY/ty6mO5rKAMAAIHtAAAB9QAAABQAAAAKGiSFJRwzpwQyOUyT+4kzDvIUv8kABnJ1bi5zaAAAAADwAAAEAAAD7AAAAAAAAAAA/ty6mO5rKAQAAOAAAAAB9QAAABQAAAAALb/KzDtiTk35m6WalccIWaeRc0oACnZlbmRvci9saWIAAAAAAAAAAPAAAAUAAAPtayv9lSeb2Nj+3LqY7msoBQAAgaQAAAH1AAAAFAAAAAa/plUREpMDelVkCI0am7yky89EawAM77u/bm90ZXMudHh0AAAAAAAAVFJFRQAAACUALTEgMQpuZXN0ZWQAMSAwCiOwivNUjG0sFhGxZxOFol6an+Hr9e7Ym8FIVlBD3MKThbvldyGAtaU="
+    },
+    {
+     "variant": "another mtime",
+     "verify": true,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 7,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 0,
+       "mtimeNanoseconds": 0,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 0,
+       "kind": "directory"
+      },
+      {
+       "ctimeSeconds": 4026531845,
+       "ctimeNanoseconds": 1005,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000005,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": null
+    },
+    {
+     "variant": "another mtime",
+     "verify": false,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 7,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 0,
+       "mtimeNanoseconds": 0,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 0,
+       "kind": "directory"
+      },
+      {
+       "ctimeSeconds": 4026531845,
+       "ctimeNanoseconds": 1005,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000005,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": "RElSQwAAAAIAAAAG8AAAAAAAA+hrK/2VAAAAB/7cupjuaygAAACBpAAAAfUAAAAUAAAABkpYAHBSpl+8L8P5EPKFX0WkBY50AAVhLnR4dAAAAAAA8AAAAQAAA+lrK/2VJ5vY2P7cupjuaygBAACgAAAAAfUAAAAUAAAABY0Uy/mDs/rWgxcclBiZjZ9oNAgjAARsaW5rAAAAAAAA8AAAAgAAA+prK/2VJ5vY2P7cupjuaygCAACBpAAAAfUAAAAUAAAABWWy34f33zru3vBL6WcD5VrBnCz7AAxuZXN0ZWQvYi50eHQAAAAAAADwAAADAAAD62sr/ZUnm9jY/ty6mO5rKAMAAIHtAAAB9QAAABQAAAAKGiSFJRwzpwQyOUyT+4kzDvIUv8kABnJ1bi5zaAAAAADwAAAEAAAD7AAAAAAAAAAA/ty6mO5rKAQAAOAAAAAB9QAAABQAAAAALb/KzDtiTk35m6WalccIWaeRc0oACnZlbmRvci9saWIAAAAAAAAAAPAAAAUAAAPtayv9lSeb2Nj+3LqY7msoBQAAgaQAAAH1AAAAFAAAAAa/plUREpMDelVkCI0am7yky89EawAM77u/bm90ZXMudHh0AAAAAAAAVFJFRQAAACUALTEgMQpuZXN0ZWQAMSAwCiOwivNUjG0sFhGxZxOFol6an+Hr15bvcG+ew7ndKXwlUw1HmHMVwxc="
+    },
+    {
+     "variant": "another type",
+     "verify": true,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 0,
+       "mtimeNanoseconds": 0,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 0,
+       "kind": "directory"
+      },
+      {
+       "ctimeSeconds": 4026531845,
+       "ctimeNanoseconds": 1005,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000005,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": null
+    },
+    {
+     "variant": "another type",
+     "verify": false,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 0,
+       "mtimeNanoseconds": 0,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 0,
+       "kind": "directory"
+      },
+      {
+       "ctimeSeconds": 4026531845,
+       "ctimeNanoseconds": 1005,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000005,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": null
+    },
+    {
+     "variant": "a missing file",
+     "verify": true,
+     "stats": [
+      null,
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 0,
+       "mtimeNanoseconds": 0,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 0,
+       "kind": "directory"
+      },
+      {
+       "ctimeSeconds": 4026531845,
+       "ctimeNanoseconds": 1005,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000005,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": null
+    },
+    {
+     "variant": "a missing file",
+     "verify": false,
+     "stats": [
+      null,
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 0,
+       "mtimeNanoseconds": 0,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 0,
+       "kind": "directory"
+      },
+      {
+       "ctimeSeconds": 4026531845,
+       "ctimeNanoseconds": 1005,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000005,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": null
+    },
+    {
+     "variant": "two paths on one file",
+     "verify": true,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 0,
+       "mtimeNanoseconds": 0,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 0,
+       "kind": "directory"
+      },
+      {
+       "ctimeSeconds": 4026531845,
+       "ctimeNanoseconds": 1005,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000005,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": null
+    },
+    {
+     "variant": "two paths on one file",
+     "verify": false,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 0,
+       "mtimeNanoseconds": 0,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 0,
+       "kind": "directory"
+      },
+      {
+       "ctimeSeconds": 4026531845,
+       "ctimeNanoseconds": 1005,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000005,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": null
+    },
+    {
+     "variant": "a missing submodule",
+     "verify": true,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      null,
+      {
+       "ctimeSeconds": 4026531845,
+       "ctimeNanoseconds": 1005,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000005,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": "RElSQwAAAAIAAAAG8AAAAAAAA+hrK/2VJ5vY2P7cupjuaygAAACBpAAAAfUAAAAUAAAABkpYAHBSpl+8L8P5EPKFX0WkBY50AAVhLnR4dAAAAAAA8AAAAQAAA+lrK/2VJ5vY2P7cupjuaygBAACgAAAAAfUAAAAUAAAABY0Uy/mDs/rWgxcclBiZjZ9oNAgjAARsaW5rAAAAAAAA8AAAAgAAA+prK/2VJ5vY2P7cupjuaygCAACBpAAAAfUAAAAUAAAABWWy34f33zru3vBL6WcD5VrBnCz7AAxuZXN0ZWQvYi50eHQAAAAAAADwAAADAAAD62sr/ZUnm9jY/ty6mO5rKAMAAIHtAAAB9QAAABQAAAAKGiSFJRwzpwQyOUyT+4kzDvIUv8kABnJ1bi5zaAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOAAAAAAAAAAAAAAAAAALb/KzDtiTk35m6WalccIWaeRc0oACnZlbmRvci9saWIAAAAAAAAAAPAAAAUAAAPtayv9lSeb2Nj+3LqY7msoBQAAgaQAAAH1AAAAFAAAAAa/plUREpMDelVkCI0am7yky89EawAM77u/bm90ZXMudHh0AAAAAAAAVFJFRQAAACUALTEgMQpuZXN0ZWQAMSAwCiOwivNUjG0sFhGxZxOFol6an+HrlhvI5yIzC97VGKbJY+tabp5+rl4="
+    },
+    {
+     "variant": "a missing submodule",
+     "verify": false,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      null,
+      {
+       "ctimeSeconds": 4026531845,
+       "ctimeNanoseconds": 1005,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 664525016,
+       "dev": 4275878552,
+       "ino": 4000000005,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": "RElSQwAAAAIAAAAG8AAAAAAAA+hrK/2VJ5vY2P7cupjuaygAAACBpAAAAfUAAAAUAAAABkpYAHBSpl+8L8P5EPKFX0WkBY50AAVhLnR4dAAAAAAA8AAAAQAAA+lrK/2VJ5vY2P7cupjuaygBAACgAAAAAfUAAAAUAAAABY0Uy/mDs/rWgxcclBiZjZ9oNAgjAARsaW5rAAAAAAAA8AAAAgAAA+prK/2VJ5vY2P7cupjuaygCAACBpAAAAfUAAAAUAAAABWWy34f33zru3vBL6WcD5VrBnCz7AAxuZXN0ZWQvYi50eHQAAAAAAADwAAADAAAD62sr/ZUnm9jY/ty6mO5rKAMAAIHtAAAB9QAAABQAAAAKGiSFJRwzpwQyOUyT+4kzDvIUv8kABnJ1bi5zaAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOAAAAAAAAAAAAAAAAAALb/KzDtiTk35m6WalccIWaeRc0oACnZlbmRvci9saWIAAAAAAAAAAPAAAAUAAAPtayv9lSeb2Nj+3LqY7msoBQAAgaQAAAH1AAAAFAAAAAa/plUREpMDelVkCI0am7yky89EawAM77u/bm90ZXMudHh0AAAAAAAAVFJFRQAAACUALTEgMQpuZXN0ZWQAMSAwCiOwivNUjG0sFhGxZxOFol6an+HrlhvI5yIzC97VGKbJY+tabp5+rl4="
+    }
+   ]
+  },
+  {
+   "name": "a name longer than the flags hold",
+   "index": "RElSQwAAAAIAAAAGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACBpAAAAAAAAAAAAAAAAEpYAHBSpl+8L8P5EPKFX0WkBY50D/8wZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8yZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8zZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC80ZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC81ZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC82ZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC83ZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC84ZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC85ZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xMGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xMWRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xMmRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xM2RkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xNGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xNWRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xNmRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xN2RkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xOGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xOWRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8yMGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8yMWRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8yMmRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8yM2RkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZAAAAGsr/ZUqHLctayv9lSocty0AAAgBAAIpqQAAgaQAAAPoAAAD6AAAAAZKWABwUqZfvC/D+RDyhV9FpAWOdAAFYS50eHQAAAAAAGsr/ZUqHLctayv9lSocty0AAAgBAAIprQAAoAAAAAPoAAAD6AAAAAWNFMv5g7P61oMXHJQYmY2faDQIIwAEbGluawAAAAAAAGsr/ZUqHLctayv9lSocty0AAAgBAAIpqwAAgaQAAAPoAAAD6AAAAAVlst+H99867t7wS+lnA+VawZws+wAMbmVzdGVkL2IudHh0AAAAAAAAayv9lSocty1rK/2VKhy3LQAACAEAAimsAACB7QAAA+gAAAPoAAAAChokhSUcM6cEMjlMk/uJMw7yFL/JAAZydW4uc2gAAAAAayv9lSocty1rK/2VKhy3LQAACAEAAimqAACBpAAAA+gAAAPoAAAABr+mVRESkwN6VWQIjRqbvKTLz0RrAAzvu79ub3Rlcy50eHQAAAAAAABUUkVFAAAAJQAtMSAxCm5lc3RlZAAxIDAKI7CK81SMbSwWEbFnE4WiXpqf4ev9oSBrp4HroKI9Dr19Hg2eS+WCSA==",
+   "paths": [
+    "0ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/1ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/2ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/3ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/4ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/5ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/6ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/7ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/8ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/9ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/10dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/11dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/12dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/13dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/14dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/15dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/16dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/17dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/18dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/19dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/20dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/21dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/22dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd/23dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "a.txt",
+    "link",
+    "nested/b.txt",
+    "run.sh",
+    "﻿notes.txt"
+   ],
+   "restated": [
+    {
+     "variant": "as recorded",
+     "verify": true,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 0,
+       "mtimeNanoseconds": 0,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 0,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531845,
+       "ctimeNanoseconds": 1005,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000005,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": "RElSQwAAAAIAAAAG8AAAAAAAA+gAAAAAAAAAAP7cupjuaygAAACBpAAAAfUAAAAUAAAAAEpYAHBSpl+8L8P5EPKFX0WkBY50D/8wZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8yZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8zZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC80ZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC81ZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC82ZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC83ZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC84ZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC85ZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xMGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xMWRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xMmRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xM2RkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xNGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xNWRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xNmRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xN2RkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xOGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xOWRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8yMGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8yMWRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8yMmRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8yM2RkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZAAAAPAAAAEAAAPpayv9lSocty3+3LqY7msoAQAAgaQAAAH1AAAAFAAAAAZKWABwUqZfvC/D+RDyhV9FpAWOdAAFYS50eHQAAAAAAPAAAAIAAAPqayv9lSocty3+3LqY7msoAgAAoAAAAAH1AAAAFAAAAAWNFMv5g7P61oMXHJQYmY2faDQIIwAEbGluawAAAAAAAPAAAAMAAAPrayv9lSocty3+3LqY7msoAwAAgaQAAAH1AAAAFAAAAAVlst+H99867t7wS+lnA+VawZws+wAMbmVzdGVkL2IudHh0AAAAAAAA8AAABAAAA+xrK/2VKhy3Lf7cupjuaygEAACB7QAAAfUAAAAUAAAAChokhSUcM6cEMjlMk/uJMw7yFL/JAAZydW4uc2gAAAAA8AAABQAAA+1rK/2VKhy3Lf7cupjuaygFAACBpAAAAfUAAAAUAAAABr+mVRESkwN6VWQIjRqbvKTLz0RrAAzvu79ub3Rlcy50eHQAAAAAAABUUkVFAAAAJQAtMSAxCm5lc3RlZAAxIDAKI7CK81SMbSwWEbFnE4WiXpqf4evFYRUnnjIcivNDAHyrcF2J+9ni7w=="
+    },
+    {
+     "variant": "as recorded",
+     "verify": false,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 0,
+       "mtimeNanoseconds": 0,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 0,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531845,
+       "ctimeNanoseconds": 1005,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000005,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": "RElSQwAAAAIAAAAG8AAAAAAAA+gAAAAAAAAAAP7cupjuaygAAACBpAAAAfUAAAAUAAAAAEpYAHBSpl+8L8P5EPKFX0WkBY50D/8wZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8yZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8zZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC80ZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC81ZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC82ZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC83ZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC84ZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC85ZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xMGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xMWRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xMmRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xM2RkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xNGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xNWRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xNmRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xN2RkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xOGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xOWRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8yMGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8yMWRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8yMmRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8yM2RkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZAAAAPAAAAEAAAPpayv9lSocty3+3LqY7msoAQAAgaQAAAH1AAAAFAAAAAZKWABwUqZfvC/D+RDyhV9FpAWOdAAFYS50eHQAAAAAAPAAAAIAAAPqayv9lSocty3+3LqY7msoAgAAoAAAAAH1AAAAFAAAAAWNFMv5g7P61oMXHJQYmY2faDQIIwAEbGluawAAAAAAAPAAAAMAAAPrayv9lSocty3+3LqY7msoAwAAgaQAAAH1AAAAFAAAAAVlst+H99867t7wS+lnA+VawZws+wAMbmVzdGVkL2IudHh0AAAAAAAA8AAABAAAA+xrK/2VKhy3Lf7cupjuaygEAACB7QAAAfUAAAAUAAAAChokhSUcM6cEMjlMk/uJMw7yFL/JAAZydW4uc2gAAAAA8AAABQAAA+1rK/2VKhy3Lf7cupjuaygFAACBpAAAAfUAAAAUAAAABr+mVRESkwN6VWQIjRqbvKTLz0RrAAzvu79ub3Rlcy50eHQAAAAAAABUUkVFAAAAJQAtMSAxCm5lc3RlZAAxIDAKI7CK81SMbSwWEbFnE4WiXpqf4evFYRUnnjIcivNDAHyrcF2J+9ni7w=="
+    },
+    {
+     "variant": "another size",
+     "verify": true,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 0,
+       "mtimeNanoseconds": 0,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 1,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531845,
+       "ctimeNanoseconds": 1005,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000005,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": null
+    },
+    {
+     "variant": "another size",
+     "verify": false,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 0,
+       "mtimeNanoseconds": 0,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 1,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531845,
+       "ctimeNanoseconds": 1005,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000005,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": "RElSQwAAAAIAAAAG8AAAAAAAA+gAAAAAAAAAAP7cupjuaygAAACBpAAAAfUAAAAUAAAAAUpYAHBSpl+8L8P5EPKFX0WkBY50D/8wZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8yZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8zZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC80ZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC81ZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC82ZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC83ZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC84ZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC85ZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xMGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xMWRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xMmRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xM2RkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xNGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xNWRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xNmRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xN2RkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xOGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xOWRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8yMGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8yMWRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8yMmRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8yM2RkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZAAAAPAAAAEAAAPpayv9lSocty3+3LqY7msoAQAAgaQAAAH1AAAAFAAAAAZKWABwUqZfvC/D+RDyhV9FpAWOdAAFYS50eHQAAAAAAPAAAAIAAAPqayv9lSocty3+3LqY7msoAgAAoAAAAAH1AAAAFAAAAAWNFMv5g7P61oMXHJQYmY2faDQIIwAEbGluawAAAAAAAPAAAAMAAAPrayv9lSocty3+3LqY7msoAwAAgaQAAAH1AAAAFAAAAAVlst+H99867t7wS+lnA+VawZws+wAMbmVzdGVkL2IudHh0AAAAAAAA8AAABAAAA+xrK/2VKhy3Lf7cupjuaygEAACB7QAAAfUAAAAUAAAAChokhSUcM6cEMjlMk/uJMw7yFL/JAAZydW4uc2gAAAAA8AAABQAAA+1rK/2VKhy3Lf7cupjuaygFAACBpAAAAfUAAAAUAAAABr+mVRESkwN6VWQIjRqbvKTLz0RrAAzvu79ub3Rlcy50eHQAAAAAAABUUkVFAAAAJQAtMSAxCm5lc3RlZAAxIDAKI7CK81SMbSwWEbFnE4WiXpqf4etNLrjS3u6fPgGN8krFdcBm6pg4/Q=="
+    },
+    {
+     "variant": "another mtime",
+     "verify": true,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 0,
+       "mtimeNanoseconds": 7,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 0,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531845,
+       "ctimeNanoseconds": 1005,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000005,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": null
+    },
+    {
+     "variant": "another mtime",
+     "verify": false,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 0,
+       "mtimeNanoseconds": 7,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 0,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531845,
+       "ctimeNanoseconds": 1005,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000005,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": "RElSQwAAAAIAAAAG8AAAAAAAA+gAAAAAAAAAB/7cupjuaygAAACBpAAAAfUAAAAUAAAAAEpYAHBSpl+8L8P5EPKFX0WkBY50D/8wZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8yZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8zZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC80ZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC81ZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC82ZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC83ZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC84ZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC85ZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xMGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xMWRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xMmRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xM2RkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xNGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xNWRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xNmRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xN2RkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xOGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8xOWRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8yMGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8yMWRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8yMmRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZC8yM2RkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZGRkZAAAAPAAAAEAAAPpayv9lSocty3+3LqY7msoAQAAgaQAAAH1AAAAFAAAAAZKWABwUqZfvC/D+RDyhV9FpAWOdAAFYS50eHQAAAAAAPAAAAIAAAPqayv9lSocty3+3LqY7msoAgAAoAAAAAH1AAAAFAAAAAWNFMv5g7P61oMXHJQYmY2faDQIIwAEbGluawAAAAAAAPAAAAMAAAPrayv9lSocty3+3LqY7msoAwAAgaQAAAH1AAAAFAAAAAVlst+H99867t7wS+lnA+VawZws+wAMbmVzdGVkL2IudHh0AAAAAAAA8AAABAAAA+xrK/2VKhy3Lf7cupjuaygEAACB7QAAAfUAAAAUAAAAChokhSUcM6cEMjlMk/uJMw7yFL/JAAZydW4uc2gAAAAA8AAABQAAA+1rK/2VKhy3Lf7cupjuaygFAACBpAAAAfUAAAAUAAAABr+mVRESkwN6VWQIjRqbvKTLz0RrAAzvu79ub3Rlcy50eHQAAAAAAABUUkVFAAAAJQAtMSAxCm5lc3RlZAAxIDAKI7CK81SMbSwWEbFnE4WiXpqf4evgBUByenco1C8mA0iQdum4D2Zcqw=="
+    },
+    {
+     "variant": "another type",
+     "verify": true,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 0,
+       "mtimeNanoseconds": 0,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 0,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531845,
+       "ctimeNanoseconds": 1005,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000005,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": null
+    },
+    {
+     "variant": "another type",
+     "verify": false,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 0,
+       "mtimeNanoseconds": 0,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 0,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531845,
+       "ctimeNanoseconds": 1005,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000005,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": null
+    },
+    {
+     "variant": "a missing file",
+     "verify": true,
+     "stats": [
+      null,
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531845,
+       "ctimeNanoseconds": 1005,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000005,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": null
+    },
+    {
+     "variant": "a missing file",
+     "verify": false,
+     "stats": [
+      null,
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531845,
+       "ctimeNanoseconds": 1005,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000005,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": null
+    },
+    {
+     "variant": "two paths on one file",
+     "verify": true,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 0,
+       "mtimeNanoseconds": 0,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 0,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531845,
+       "ctimeNanoseconds": 1005,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000005,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": null
+    },
+    {
+     "variant": "two paths on one file",
+     "verify": false,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 0,
+       "mtimeNanoseconds": 0,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 0,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531845,
+       "ctimeNanoseconds": 1005,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 706524973,
+       "dev": 4275878552,
+       "ino": 4000000005,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": null
+    }
+   ]
+  },
+  {
+   "name": "skip-worktree",
+   "index": "RElSQwAAAAMAAAAFayv9lSydlYNrK/2VLJ2VgwAACAEAAswkAACBpAAAA+gAAAPoAAAABkpYAHBSpl+8L8P5EPKFX0WkBY50QAVAAGEudHh0AAAAayv9lSydlYNrK/2VLJ2VgwAACAEAAsw/AACgAAAAA+gAAAPoAAAABY0Uy/mDs/rWgxcclBiZjZ9oNAgjAARsaW5rAAAAAAAAayv9lSydlYNrK/2VLJ2VgwAACAEABDSLAACBpAAAA+gAAAPoAAAABWWy34f33zru3vBL6WcD5VrBnCz7AAxuZXN0ZWQvYi50eHQAAAAAAABrK/2VLJ2Vg2sr/ZUsnZWDAAAIAQACzD0AAIHtAAAD6AAAA+gAAAAKGiSFJRwzpwQyOUyT+4kzDvIUv8kABnJ1bi5zaAAAAABrK/2VLJ2Vg2sr/ZUsnZWDAAAIAQACzDQAAIGkAAAD6AAAA+gAAAAGv6ZVERKTA3pVZAiNGpu8pMvPRGsADO+7v25vdGVzLnR4dAAAAAAAAFRSRUUAAAAlAC0xIDEKbmVzdGVkADEgMAojsIrzVIxtLBYRsWcThaJemp/h69vvQk88XS3TFwUxXj7AcY6WZedw",
+   "paths": null,
+   "restated": []
+  },
+  {
+   "name": "assume-unchanged",
+   "index": "RElSQwAAAAIAAAAFayv9lS+nyA9rK/2VL6fIDwAACAEABDU2AACBpAAAA+gAAAPoAAAABkpYAHBSpl+8L8P5EPKFX0WkBY50gAVhLnR4dAAAAAAAayv9lS+nyA9rK/2VL6fIDwAACAEABDU6AACgAAAAA+gAAAPoAAAABY0Uy/mDs/rWgxcclBiZjZ9oNAgjAARsaW5rAAAAAAAAayv9lS+nyA9rK/2VL6fIDwAACAEABDU4AACBpAAAA+gAAAPoAAAABWWy34f33zru3vBL6WcD5VrBnCz7AAxuZXN0ZWQvYi50eHQAAAAAAABrK/2VL6fID2sr/ZUvp8gPAAAIAQAENTkAAIHtAAAD6AAAA+gAAAAKGiSFJRwzpwQyOUyT+4kzDvIUv8kABnJ1bi5zaAAAAABrK/2VL6fID2sr/ZUvp8gPAAAIAQAENTcAAIGkAAAD6AAAA+gAAAAGv6ZVERKTA3pVZAiNGpu8pMvPRGsADO+7v25vdGVzLnR4dAAAAAAAAFRSRUUAAAAlAC0xIDEKbmVzdGVkADEgMAojsIrzVIxtLBYRsWcThaJemp/h650LFGzqUdlrxxGth7rlGbJe+U7Z",
+   "paths": null,
+   "restated": []
+  },
+  {
+   "name": "version 4",
+   "index": "RElSQwAAAAQAAAAFayv9lTIopmVrK/2VMiimZQAACAEABDWGAACBpAAAA+gAAAPoAAAABkpYAHBSpl+8L8P5EPKFX0WkBY50AAUAYS50eHQAayv9lTI36KRrK/2VMjfopAAACAEABDWYAACgAAAAA+gAAAPoAAAABY0Uy/mDs/rWgxcclBiZjZ9oNAgjAAQFbGluawBrK/2VMiimZWsr/ZUyKKZlAAAIAQAENYgAAIGkAAAD6AAAA+gAAAAFZbLfh/ffOu7e8EvpZwPlWsGcLPsADARuZXN0ZWQvYi50eHQAayv9lTI36KRrK/2VMjfopAAACAEABDWJAACB7QAAA+gAAAPoAAAAChokhSUcM6cEMjlMk/uJMw7yFL/JAAYMcnVuLnNoAGsr/ZUyKKZlayv9lTIopmUAAAgBAAQ1hwAAgaQAAAPoAAAD6AAAAAa/plUREpMDelVkCI0am7yky89EawAMBu+7v25vdGVzLnR4dABUUkVFAAAAOAA1IDEK+lhJcWqAmMoIFv1DjBtmuQnzuopuZXN0ZWQAMSAwCiOwivNUjG0sFhGxZxOFol6an+Hrr21yzdUkUyYOJ0KPwqa9bMUCSOM=",
+   "paths": null,
+   "restated": []
+  },
+  {
+   "name": "untracked cache",
+   "index": "RElSQwAAAAIAAAAFayv9lTRse75rK/2VNGx7vgAACAEABDcCAACBpAAAA+gAAAPoAAAABkpYAHBSpl+8L8P5EPKFX0WkBY50AAVhLnR4dAAAAAAAayv9lTRse75rK/2VNGx7vgAACAEABDcIAACgAAAAA+gAAAPoAAAABY0Uy/mDs/rWgxcclBiZjZ9oNAgjAARsaW5rAAAAAAAAayv9lTRse75rK/2VNGx7vgAACAEABDcEAACBpAAAA+gAAAPoAAAABWWy34f33zru3vBL6WcD5VrBnCz7AAxuZXN0ZWQvYi50eHQAAAAAAABrK/2VNGx7vmsr/ZU0bHu+AAAIAQAENwYAAIHtAAAD6AAAA+gAAAAKGiSFJRwzpwQyOUyT+4kzDvIUv8kABnJ1bi5zaAAAAABrK/2VNGx7vmsr/ZU0bHu+AAAIAQAENwMAAIGkAAAD6AAAA+gAAAAGv6ZVERKTA3pVZAiNGpu8pMvPRGsADO+7v25vdGVzLnR4dAAAAAAAAFRSRUUAAAA4ADUgMQr6WElxaoCYyggW/UOMG2a5CfO6im5lc3RlZAAxIDAKI7CK81SMbSwWEbFnE4WiXpqf4etVTlRSAAAAwkFMb2NhdGlvbiAvdG1wL3RtcC5qczJ6M2VzaVZ5L3JlY29yZC1wSzdrdlgvaW5kZXgtNywgc3lzdGVtIExpbnV4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAALmdpdGlnbm9yZQAAkgwRm8EAF+F785khvGqwnismVmg=",
+   "paths": null,
+   "restated": []
+  },
+  {
+   "name": "split index",
+   "index": "RElSQwAAAAIAAAAFayv9lTbO1ZZrK/2VNs7VlgAACAEABDdPAACBpAAAA+gAAAPoAAAABkpYAHBSpl+8L8P5EPKFX0WkBY50AAAAAGsr/ZU23hfVayv9lTbeF9UAAAgBAAQ3UwAAoAAAAAPoAAAD6AAAAAWNFMv5g7P61oMXHJQYmY2faDQIIwAAAABrK/2VNs7Vlmsr/ZU2ztWWAAAIAQAEN1EAAIGkAAAD6AAAA+gAAAAFZbLfh/ffOu7e8EvpZwPlWsGcLPsAAAAAayv9lTbeF9VrK/2VNt4X1QAACAEABDdSAACB7QAAA+gAAAPoAAAAChokhSUcM6cEMjlMk/uJMw7yFL/JAAAAAGsr/ZU2ztWWayv9lTbO1ZYAAAgBAAQ3UAAAgaQAAAPoAAAD6AAAAAa/plUREpMDelVkCI0am7yky89EawAAAABsaW5rAAAARBnG4D+ovUSMRkMaJEK8d1nlE7t0AAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAFAAAAAgAAAAIAAAAAAAAAAAAAAB8AAAAAVFJFRQAAADgANSAxCvpYSXFqgJjKCBb9Q4wbZrkJ87qKbmVzdGVkADEgMAojsIrzVIxtLBYRsWcThaJemp/h6zWMl6OgbYf2zuFngBidAZIEAT5c",
+   "paths": null,
+   "restated": []
+  },
+  {
+   "name": "conflict",
+   "index": "RElSQwAAAAIAAAAHAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACBpAAAAAAAAAAAAAAAAEpYAHBSpl+8L8P5EPKFX0WkBY50EAVhLnR4dAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACBpAAAAAAAAAAAAAAAALopBtBmbPcmx+qt0s09thXe3986IAVhLnR4dAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACBpAAAAAAAAAAAAAAAAORcnCZm1E4DJ8H5wjmnTFCDNgU+MAVhLnR4dAAAAAAAayv9lTmMvOdrK/2VOYy85wAACAEABDfLAACgAAAAA+gAAAPoAAAABY0Uy/mDs/rWgxcclBiZjZ9oNAgjAARsaW5rAAAAAAAAayv9lTmMvOdrK/2VOYy85wAACAEABDfJAACBpAAAA+gAAAPoAAAABWWy34f33zru3vBL6WcD5VrBnCz7AAxuZXN0ZWQvYi50eHQAAAAAAABrK/2VOYy852sr/ZU5jLznAAAIAQAEN8oAAIHtAAAD6AAAA+gAAAAKGiSFJRwzpwQyOUyT+4kzDvIUv8kABnJ1bi5zaAAAAABrK/2VOYy852sr/ZU5jLznAAAIAQAEN8gAAIGkAAAD6AAAA+gAAAAGv6ZVERKTA3pVZAiNGpu8pMvPRGsADO+7v25vdGVzLnR4dAAAAAAAAFRSRUUAAAAlAC0xIDEKbmVzdGVkADEgMAojsIrzVIxtLBYRsWcThaJemp/h6wAtzsdWZ7AI8U86HwmHyy2HliD6",
+   "paths": null,
+   "restated": []
+  },
+  {
+   "name": "an unknown optional extension",
+   "index": "RElSQwAAAAIAAAAFayv9lSOOQBxrK/2VI45AHAAACAEAAijkAACBpAAAA+gAAAPoAAAABkpYAHBSpl+8L8P5EPKFX0WkBY50AAVhLnR4dAAAAAAAayv9lSOOQBxrK/2VI45AHAAACAEAAijoAACgAAAAA+gAAAPoAAAABY0Uy/mDs/rWgxcclBiZjZ9oNAgjAARsaW5rAAAAAAAAayv9lSOOQBxrK/2VI45AHAAACAEAAijmAACBpAAAA+gAAAPoAAAABWWy34f33zru3vBL6WcD5VrBnCz7AAxuZXN0ZWQvYi50eHQAAAAAAABrK/2VI45AHGsr/ZUjjkAcAAAIAQACKOcAAIHtAAAD6AAAA+gAAAAKGiSFJRwzpwQyOUyT+4kzDvIUv8kABnJ1bi5zaAAAAABrK/2VI45AHGsr/ZUjjkAcAAAIAQACKOUAAIGkAAAD6AAAA+gAAAAGv6ZVERKTA3pVZAiNGpu8pMvPRGsADO+7v25vdGVzLnR4dAAAAAAAAFRSRUUAAAA4ADUgMQr6WElxaoCYyggW/UOMG2a5CfO6im5lc3RlZAAxIDAKI7CK81SMbSwWEbFnE4WiXpqf4etGT09PAAAAAFLxrmWK9N2p5QY6hNvmnBWXlqLx",
+   "paths": [
+    "a.txt",
+    "link",
+    "nested/b.txt",
+    "run.sh",
+    "﻿notes.txt"
+   ],
+   "restated": [
+    {
+     "variant": "as recorded",
+     "verify": true,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": "RElSQwAAAAIAAAAF8AAAAAAAA+hrK/2VI45AHP7cupjuaygAAACBpAAAAfUAAAAUAAAABkpYAHBSpl+8L8P5EPKFX0WkBY50AAVhLnR4dAAAAAAA8AAAAQAAA+lrK/2VI45AHP7cupjuaygBAACgAAAAAfUAAAAUAAAABY0Uy/mDs/rWgxcclBiZjZ9oNAgjAARsaW5rAAAAAAAA8AAAAgAAA+prK/2VI45AHP7cupjuaygCAACBpAAAAfUAAAAUAAAABWWy34f33zru3vBL6WcD5VrBnCz7AAxuZXN0ZWQvYi50eHQAAAAAAADwAAADAAAD62sr/ZUjjkAc/ty6mO5rKAMAAIHtAAAB9QAAABQAAAAKGiSFJRwzpwQyOUyT+4kzDvIUv8kABnJ1bi5zaAAAAADwAAAEAAAD7Gsr/ZUjjkAc/ty6mO5rKAQAAIGkAAAB9QAAABQAAAAGv6ZVERKTA3pVZAiNGpu8pMvPRGsADO+7v25vdGVzLnR4dAAAAAAAAFRSRUUAAAA4ADUgMQr6WElxaoCYyggW/UOMG2a5CfO6im5lc3RlZAAxIDAKI7CK81SMbSwWEbFnE4WiXpqf4etGT09PAAAAAIir9KnlxhLWx2aShqTNwYt0Nmz6"
+    },
+    {
+     "variant": "as recorded",
+     "verify": false,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": "RElSQwAAAAIAAAAF8AAAAAAAA+hrK/2VI45AHP7cupjuaygAAACBpAAAAfUAAAAUAAAABkpYAHBSpl+8L8P5EPKFX0WkBY50AAVhLnR4dAAAAAAA8AAAAQAAA+lrK/2VI45AHP7cupjuaygBAACgAAAAAfUAAAAUAAAABY0Uy/mDs/rWgxcclBiZjZ9oNAgjAARsaW5rAAAAAAAA8AAAAgAAA+prK/2VI45AHP7cupjuaygCAACBpAAAAfUAAAAUAAAABWWy34f33zru3vBL6WcD5VrBnCz7AAxuZXN0ZWQvYi50eHQAAAAAAADwAAADAAAD62sr/ZUjjkAc/ty6mO5rKAMAAIHtAAAB9QAAABQAAAAKGiSFJRwzpwQyOUyT+4kzDvIUv8kABnJ1bi5zaAAAAADwAAAEAAAD7Gsr/ZUjjkAc/ty6mO5rKAQAAIGkAAAB9QAAABQAAAAGv6ZVERKTA3pVZAiNGpu8pMvPRGsADO+7v25vdGVzLnR4dAAAAAAAAFRSRUUAAAA4ADUgMQr6WElxaoCYyggW/UOMG2a5CfO6im5lc3RlZAAxIDAKI7CK81SMbSwWEbFnE4WiXpqf4etGT09PAAAAAIir9KnlxhLWx2aShqTNwYt0Nmz6"
+    },
+    {
+     "variant": "another size",
+     "verify": true,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 7,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": null
+    },
+    {
+     "variant": "another size",
+     "verify": false,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 7,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": "RElSQwAAAAIAAAAF8AAAAAAAA+hrK/2VI45AHP7cupjuaygAAACBpAAAAfUAAAAUAAAAB0pYAHBSpl+8L8P5EPKFX0WkBY50AAVhLnR4dAAAAAAA8AAAAQAAA+lrK/2VI45AHP7cupjuaygBAACgAAAAAfUAAAAUAAAABY0Uy/mDs/rWgxcclBiZjZ9oNAgjAARsaW5rAAAAAAAA8AAAAgAAA+prK/2VI45AHP7cupjuaygCAACBpAAAAfUAAAAUAAAABWWy34f33zru3vBL6WcD5VrBnCz7AAxuZXN0ZWQvYi50eHQAAAAAAADwAAADAAAD62sr/ZUjjkAc/ty6mO5rKAMAAIHtAAAB9QAAABQAAAAKGiSFJRwzpwQyOUyT+4kzDvIUv8kABnJ1bi5zaAAAAADwAAAEAAAD7Gsr/ZUjjkAc/ty6mO5rKAQAAIGkAAAB9QAAABQAAAAGv6ZVERKTA3pVZAiNGpu8pMvPRGsADO+7v25vdGVzLnR4dAAAAAAAAFRSRUUAAAA4ADUgMQr6WElxaoCYyggW/UOMG2a5CfO6im5lc3RlZAAxIDAKI7CK81SMbSwWEbFnE4WiXpqf4etGT09PAAAAAD1E8ll8xnmYUcC4eM8yj+lUpzXa"
+    },
+    {
+     "variant": "another mtime",
+     "verify": true,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 7,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": null
+    },
+    {
+     "variant": "another mtime",
+     "verify": false,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 7,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": "RElSQwAAAAIAAAAF8AAAAAAAA+hrK/2VAAAAB/7cupjuaygAAACBpAAAAfUAAAAUAAAABkpYAHBSpl+8L8P5EPKFX0WkBY50AAVhLnR4dAAAAAAA8AAAAQAAA+lrK/2VI45AHP7cupjuaygBAACgAAAAAfUAAAAUAAAABY0Uy/mDs/rWgxcclBiZjZ9oNAgjAARsaW5rAAAAAAAA8AAAAgAAA+prK/2VI45AHP7cupjuaygCAACBpAAAAfUAAAAUAAAABWWy34f33zru3vBL6WcD5VrBnCz7AAxuZXN0ZWQvYi50eHQAAAAAAADwAAADAAAD62sr/ZUjjkAc/ty6mO5rKAMAAIHtAAAB9QAAABQAAAAKGiSFJRwzpwQyOUyT+4kzDvIUv8kABnJ1bi5zaAAAAADwAAAEAAAD7Gsr/ZUjjkAc/ty6mO5rKAQAAIGkAAAB9QAAABQAAAAGv6ZVERKTA3pVZAiNGpu8pMvPRGsADO+7v25vdGVzLnR4dAAAAAAAAFRSRUUAAAA4ADUgMQr6WElxaoCYyggW/UOMG2a5CfO6im5lc3RlZAAxIDAKI7CK81SMbSwWEbFnE4WiXpqf4etGT09PAAAAALATDTS+nZ/UzeOkuqSi2oqOxP8K"
+    },
+    {
+     "variant": "another type",
+     "verify": true,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": null
+    },
+    {
+     "variant": "another type",
+     "verify": false,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": null
+    },
+    {
+     "variant": "a missing file",
+     "verify": true,
+     "stats": [
+      null,
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": null
+    },
+    {
+     "variant": "a missing file",
+     "verify": false,
+     "stats": [
+      null,
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000001,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": null
+    },
+    {
+     "variant": "two paths on one file",
+     "verify": true,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": null
+    },
+    {
+     "variant": "two paths on one file",
+     "verify": false,
+     "stats": [
+      {
+       "ctimeSeconds": 4026531840,
+       "ctimeNanoseconds": 1000,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531841,
+       "ctimeNanoseconds": 1001,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000000,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "symlink"
+      },
+      {
+       "ctimeSeconds": 4026531842,
+       "ctimeNanoseconds": 1002,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000002,
+       "uid": 501,
+       "gid": 20,
+       "size": 5,
+       "kind": "file"
+      },
+      {
+       "ctimeSeconds": 4026531843,
+       "ctimeNanoseconds": 1003,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000003,
+       "uid": 501,
+       "gid": 20,
+       "size": 10,
+       "kind": "executable"
+      },
+      {
+       "ctimeSeconds": 4026531844,
+       "ctimeNanoseconds": 1004,
+       "mtimeSeconds": 1798045077,
+       "mtimeNanoseconds": 596525084,
+       "dev": 4275878552,
+       "ino": 4000000004,
+       "uid": 501,
+       "gid": 20,
+       "size": 6,
+       "kind": "file"
+      }
+     ],
+     "bytes": null
+    }
+   ]
+  },
+  {
+   "name": "an unknown required extension",
+   "index": "RElSQwAAAAIAAAAFayv9lSOOQBxrK/2VI45AHAAACAEAAijkAACBpAAAA+gAAAPoAAAABkpYAHBSpl+8L8P5EPKFX0WkBY50AAVhLnR4dAAAAAAAayv9lSOOQBxrK/2VI45AHAAACAEAAijoAACgAAAAA+gAAAPoAAAABY0Uy/mDs/rWgxcclBiZjZ9oNAgjAARsaW5rAAAAAAAAayv9lSOOQBxrK/2VI45AHAAACAEAAijmAACBpAAAA+gAAAPoAAAABWWy34f33zru3vBL6WcD5VrBnCz7AAxuZXN0ZWQvYi50eHQAAAAAAABrK/2VI45AHGsr/ZUjjkAcAAAIAQACKOcAAIHtAAAD6AAAA+gAAAAKGiSFJRwzpwQyOUyT+4kzDvIUv8kABnJ1bi5zaAAAAABrK/2VI45AHGsr/ZUjjkAcAAAIAQACKOUAAIGkAAAD6AAAA+gAAAAGv6ZVERKTA3pVZAiNGpu8pMvPRGsADO+7v25vdGVzLnR4dAAAAAAAAFRSRUUAAAA4ADUgMQr6WElxaoCYyggW/UOMG2a5CfO6im5lc3RlZAAxIDAKI7CK81SMbSwWEbFnE4WiXpqf4et0ZXN0AAAAAJ9wBNwdwP3JAktj7a1Rw3+ra2Np",
+   "paths": null,
+   "restated": []
+  },
+  {
+   "name": "a wrong checksum",
+   "index": "RElSQwAAAAIAAAAFayv9lSOOQBxrK/2VI45AHAAACAEAAijkAACBpAAAA+gAAAPoAAAABkpYAHBSpl+8L8P5EPKFX0WkBY50AAVhLnR4dAAAAAAAayv9lSOOQBxrK/2VI45AHAAACAEAAijoAACgAAAAA+gAAAPoAAAABY0Uy/mDs/rWgxcclBiZjZ9oNAgjAARsaW5rAAAAAAAAayv9lSOOQBxrK/2VI45AHAAACAEAAijmAACBpAAAA+gAAAPoAAAABWWy34f33zru3vBL6WcD5VrBnCz7AAxuZXN0ZWQvYi50eHQAAAAAAABrK/2VI45AHGsr/ZUjjkAcAAAIAQACKOcAAIHtAAAD6AAAA+gAAAAKGiSFJRwzpwQyOUyT+4kzDvIUv8kABnJ1bi5zaAAAAABrK/2VI45AHGsr/ZUjjkAcAAAIAQACKOUAAIGkAAAD6AAAA+gAAAAGv6ZVERKTA3pVZAiNGpu8pMvPRGsADO+7v25vdGVzLnR4dAAAAAAAAFRSRUUAAAA4ADUgMQr6WElxaoCYyggW/UOMG2a5CfO6im5lc3RlZAAxIDAKI7CK81SMbSwWEbFnE4WiXpqf4evOcADte4m3GeNf+mbSUS2uSu8j5w==",
+   "paths": null,
+   "restated": []
+  }
+ ],
+ "fingerprints": [
+  {
+   "name": "plain",
+   "config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tbare = false\n",
+   "info": null,
+   "xdg": null,
+   "mine": null,
+   "fingerprint": "076f164b2dfd37df"
+  },
+  {
+   "name": "filters, line endings and both attribute files",
+   "config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tbare = false\n\tautocrlf = input\n\teol = lf\n[filter \"lfs\"]\n\tsmudge = cat %f\n\trequired = true\n[lfs]\n\turl = https://example.invalid/lfs\n",
+   "info": "Ki5ub3RoaW5nIHRleHQK",
+   "xdg": "Ki5vdGhlciAtdGV4dAo=",
+   "mine": null,
+   "fingerprint": "0bda212920b5fb12"
+  },
+  {
+   "name": "a named attributes file under home",
+   "config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tbare = false\n\tattributesFile = ~/mine\n",
+   "info": null,
+   "xdg": "bm90IHJlYWQK",
+   "mine": "Ki5taW5lIGVvbD1sZgo=",
+   "fingerprint": "dea5f17d0aaa7991"
+  },
+  {
+   "name": "a setting without a value",
+   "config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tbare = false\n\tsymlinks\n",
+   "info": null,
+   "xdg": null,
+   "mine": null,
+   "fingerprint": "75c19e60acbc16c0"
+  },
+  {
+   "name": "attributes that are not UTF-8",
+   "config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tbare = false\n",
+   "info": "IyD//iDDCg==",
+   "xdg": null,
+   "mine": null,
+   "fingerprint": "d760fcaf9a418cf2"
+  },
+  {
+   "name": "sparse, said as No",
+   "config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tbare = false\n\tsparseCheckout = No\n",
+   "info": null,
+   "xdg": null,
+   "mine": null,
+   "fingerprint": "2fe237484b3144ef"
+  },
+  {
+   "name": "sparse",
+   "config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tbare = false\n\tsparseCheckout = true\n",
+   "info": null,
+   "xdg": null,
+   "mine": null,
+   "fingerprint": null
+  },
+  {
+   "name": "a relative attributes file",
+   "config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tbare = false\n\tattributesFile = attributes\n",
+   "info": null,
+   "xdg": null,
+   "mine": null,
+   "fingerprint": null
+  }
+ ]
+}

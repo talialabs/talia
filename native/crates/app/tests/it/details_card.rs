@@ -1395,3 +1395,51 @@ fn a_real_servers_tracked_repository_is_committed_alone() {
     assert_eq!(git("web", &["log", "-1", "--format=%s"]), "start");
     assert!(!git("web", &["status", "--porcelain"]).is_empty());
 }
+
+#[test]
+fn the_card_stays_above_a_terminal_and_opens_over_split_panes_and_a_narrow_window() {
+    let there = |runtime: &Runtime<App>| runtime.find("details").is_some();
+    let press_button = |runtime: &mut Runtime<App>| {
+        runtime.click("details-toggle");
+        settle(runtime);
+    };
+
+    // A terminal under the conversation, with the keyboard in it.
+    let mut runtime = scene("tools");
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").open_terminal();
+    });
+    settle(&mut runtime);
+    assert_eq!(runtime.state.main().expect("main").panes().len(), 2);
+    let [x, y, _, h] = drawn_at(&runtime, "details");
+    let [field_x, field_y, field_w, field_h] = drawn_at(&runtime, "message");
+    assert!(field_x + field_w <= x, "beside the conversation");
+    assert!(y + h <= field_y + field_h + 60.0, "above the terminal");
+    assert!(drawn_at(&runtime, "branch")[1] < field_y, "with the branch");
+    press_button(&mut runtime);
+    assert!(!there(&runtime));
+    press_button(&mut runtime);
+    assert!(there(&runtime));
+
+    // A diff beside the conversation: the card opens over both, and a press beside it closes it.
+    let mut runtime = scene("tools");
+    runtime.click("changes");
+    settle(&mut runtime);
+    assert!(!there(&runtime));
+    press_button(&mut runtime);
+    assert!(there(&runtime));
+    runtime.click("details-behind");
+    settle(&mut runtime);
+    assert!(!there(&runtime));
+    press_button(&mut runtime);
+    press_button(&mut runtime);
+    assert!(!there(&runtime));
+
+    // A narrow window.
+    let mut runtime = crate::scene_in("tools", (1100.0, 800.0), || NOW);
+    assert!(!there(&runtime));
+    press_button(&mut runtime);
+    assert!(there(&runtime));
+    press_button(&mut runtime);
+    assert!(!there(&runtime));
+}

@@ -174,7 +174,7 @@ impl Main {
     #[must_use]
     pub fn running_threads(&self) -> usize {
         { self.view.shell.threads.iter() }
-            .filter(|row| row.state.is_running())
+            .filter(|row| row.is_running())
             .count()
     }
 
@@ -182,7 +182,7 @@ impl Main {
     #[must_use]
     pub fn running_on(&self, instance: &str) -> usize {
         { self.view.shell.threads.iter() }
-            .filter(|row| row.state.is_running() && row.selection.instance_id == instance)
+            .filter(|row| row.is_running() && row.selection.instance_id == instance)
             .count()
     }
 
