@@ -5555,6 +5555,8 @@ async function mcpApp(walk) {
   await shoot("mcp-app");
 
   // A thread of Codex shows the app of a server Codex has, and the app asks it.
+  const codexBin = join(walk.sandbox.bin, "codex");
+  const hadCodex = existsSync(codexBin);
   addCodex(walk.sandbox);
   await walk.restart();
   await page.reload();
@@ -5567,6 +5569,11 @@ async function mcpApp(walk) {
   await app.getByText("refresh answered the app.", { exact: true }).waitFor({ timeout: 30_000 });
   await settle();
   await shoot("mcp-app-codex");
+  // The steps after this one have the providers they had.
+  if (!hadCodex) {
+    rmSync(codexBin);
+    await walk.restart();
+  }
 
   await page.goto(`${origin}/settings/tools`);
   await page.getByRole("button", { name: "Remove app-walk from T3 Code" }).click();
