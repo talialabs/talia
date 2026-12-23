@@ -371,6 +371,7 @@ pub fn rows(look: &Look, main: &Main) -> Vec<El> {
 fn offers(look: &Look, offered: &[Offered]) -> Vec<El> {
     let heading = (!offered.is_empty()).then(|| {
         row()
+            .key("offered-actions")
             .h(22.0)
             .px(10.0)
             .items_center()
@@ -450,7 +451,10 @@ fn head(look: &Look, main: &Main, first: Option<(usize, &ProjectAction)>) -> El 
                 main.toggle_actions();
             }
         });
+    // Keyed, as every row here: rows above this one come when git has answered, and a press on a
+    // row that is known by its place is lost then.
     row()
+        .key("actions-head")
         .items_center()
         .child(run.grow(1.0).min_w(0.0))
         .child(more)
@@ -492,7 +496,11 @@ fn other(look: &Look, index: usize, action: &ProjectAction) -> El {
             tx.focus(NAME, true);
         }
     });
-    row().items_center().child(run).child(edit)
+    row()
+        .key(format!("action-row-{index}"))
+        .items_center()
+        .child(run)
+        .child(edit)
 }
 
 fn form(look: &Look, typed: &Form, saving: bool) -> El {
