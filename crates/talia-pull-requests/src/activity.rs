@@ -10,7 +10,7 @@ use serde_json::{Map, Value, json};
 use crate::answers::About;
 use crate::bitbucket::waited_for;
 use crate::detail::{limited, nodes, trimmed};
-use crate::github::{Context, GitHubError, GraphQlRequest};
+use crate::github::{GitHubError, GraphQlRequest};
 use crate::list::{Listing, Repository};
 use crate::summary::{ReadFailure, Reason};
 
@@ -358,7 +358,7 @@ impl Listing {
             max_bytes: None,
             timeout: None,
         };
-        let context = Context::new(&repository.host, OPERATION);
+        let context = repository.context(OPERATION);
         let answer = self.github.graphql(&context, request).await;
         let data = answer
             .and_then(crate::github::GraphQlAnswer::strict)
@@ -425,7 +425,7 @@ impl Listing {
             max_bytes: None,
             timeout: None,
         };
-        let context = Context::new(&target.repository.host, operation).interactive(true);
+        let context = target.repository.context(operation).interactive(true);
         let answer = self.github.graphql(&context, request).await?;
         let date = answer.date;
         Ok((answer.strict()?, date))

@@ -15,7 +15,7 @@ use talia_pull_requests::{Listing, Summaries};
 use talia_shell::{ProjectChange, ProjectShells};
 
 use crate::branch::{git, git_driver};
-use crate::fake::{Answer, Fake, NOW};
+use crate::fake::{Answer, Chosen, Fake, NOW};
 use crate::summary::Folders;
 
 pub struct Projects(pub Vec<OrchestrationProjectShell>);
@@ -144,7 +144,8 @@ async fn a_list_answered_after_a_merge_is_older_than_what_was_read_since() -> an
 }
 
 /// Asks `listing` what each recorded case asked upstream, with GitHub answering
-/// as recorded, and compares.
+/// as recorded, and compares. Settings choose a login for the repositories, and
+/// every request is made as that login.
 pub async fn against_recording(
     recorded: &str,
     projects: Vec<OrchestrationProjectShell>,
@@ -207,8 +208,16 @@ pub async fn against_recording(
             })
         });
         let shells: Arc<dyn ProjectShells> = projects.clone();
+        let chosen = Chosen::default();
+        chosen.choose(json!({
+            "acme/app": "worker", "acme/tool": "worker", "acme/tools": "worker", "acme/lib": "worker",
+        }));
+        // A question about an account may name a repository without a choice.
+        let of = case["input"]["repository"].as_str().map(str::to_lowercase);
+        let ruled = of.is_some_and(|of| of.starts_with("acme/"));
+        let other = case["input"].get("host").is_some() && !ruled;
         let listing = Arc::new(Listing::new(
-            fake.github(),
+            fake.github_as(&chosen)?,
             git_driver(fake.dir.path()),
             Want::ready(shells),
             Arc::new(SystemClock::default()),
@@ -223,8 +232,22 @@ pub async fn against_recording(
             Err(error) => json!({ "error": error }),
         };
         timeless(&mut answer);
+        // Upstream was asked without a choice of login, so its errors name the
+        // other account.
+        let named = answer.to_string();
+        let named = named.replace("gh account worker", "gh account octo");
+        let answer: Value = serde_json::from_str(&named)?;
         let mut differences = Vec::new();
         differ("", &answer, &case["answer"], &mut differences);
+        for sent in fake.server.seen() {
+            // Upstream leaves the artifacts out of `withRepositoryAccount`.
+            let unchosen = sent.path.contains("/artifacts?") || other;
+            let login = if unchosen { "octo" } else { "worker" };
+            if sent.login() != login {
+                let asked = sent.operation();
+                differences.push(format!("asked as {}, not {login}: {asked}", sent.login()));
+            }
+        }
         // An action that answers nothing is only right if it sent what upstream sent.
         let seen = fake.server.seen();
         let exchanges = case["exchanges"].as_array().unwrap();
@@ -281,7 +304,7 @@ fn writes(body: &Value, method: Option<&str>) -> bool {
 }
 
 /// Where two answers differ, ours first.
-fn differ(at: &str, ours: &Value, theirs: &Value, found: &mut Vec<String>) {
+pub fn differ(at: &str, ours: &Value, theirs: &Value, found: &mut Vec<String>) {
     match (ours, theirs) {
         (Value::Object(a), Value::Object(b)) => {
             for key in a.keys().chain(b.keys().filter(|key| !a.contains_key(*key))) {
