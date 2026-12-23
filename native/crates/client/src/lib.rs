@@ -22,6 +22,7 @@ pub mod commits;
 pub mod connection;
 pub mod devices;
 pub mod dictation;
+pub mod file_icons;
 pub mod file_link;
 pub mod find;
 pub mod forks;

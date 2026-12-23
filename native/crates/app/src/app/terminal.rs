@@ -53,6 +53,8 @@ enum Gesture {
 
 #[derive(Default)]
 pub struct State {
+    /// What is typed into a terminal as soon as its shell is there.
+    typed_at_start: HashMap<Id, String>,
     terms: HashMap<Id, Term>,
     /// The server's terminals, of all threads.
     listed: Vec<Listed>,
@@ -199,9 +201,12 @@ impl Main {
 
     /// A new terminal of the open thread, in a tab of its own.
     pub fn new_terminal(&mut self) {
-        let Some(thread) = self.thread_id().map(str::to_owned) else {
-            return;
-        };
+        self.add_terminal();
+    }
+
+    /// The id of the terminal that [`Main::new_terminal`] opens.
+    fn add_terminal(&mut self) -> Option<String> {
+        let thread = self.thread_id().map(str::to_owned)?;
         self.follow_terminals();
         let suffix = (!self.terminal.known).then(|| self.uuid());
         let open = self.tabs_of_thread().iter().filter_map(|tab| match tab {
@@ -215,7 +220,21 @@ impl Main {
             .filter(|(of, _)| *of == thread)
             .map(|(_, id)| id.as_str());
         let id = wire::next_id(open.chain(listed).chain(held), suffix.as_deref());
-        self.open_surface(Surface::Terminal(id));
+        self.open_surface(Surface::Terminal(id.clone()));
+        Some(id)
+    }
+
+    /// Runs a line of a code block in a new terminal, as the web app's "Run in terminal".
+    pub fn run_in_terminal(&mut self, command: &str) {
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        if let Some(terminal) = self.add_terminal() {
+            let typed = format!("{command}\r");
+            self.terminal
+                .typed_at_start
+                .insert((thread, terminal), typed);
+        }
     }
 
     /// Random, in the form of a UUID, which is what may follow a terminal's number.
@@ -315,7 +334,10 @@ impl Main {
             }
             term.opened = true;
             let size = term.told;
-            main.attach_terminal(id, &place, size);
+            main.attach_terminal(id.clone(), &place, size);
+            if let Some(typed) = main.terminal.typed_at_start.remove(&id) {
+                main.terminal_input(&id, typed);
+            }
         });
     }
 

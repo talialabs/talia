@@ -354,6 +354,7 @@ impl App {
                 main.environment = environment;
                 main.sign_in = sign_in::State::at(&origin);
                 main.load_scope(self.store.clone());
+                main.apply_word_wrap(self.store.word_wrap());
                 main.watch_config();
                 main.watch_clones();
                 Screen::Main(Box::new(main))

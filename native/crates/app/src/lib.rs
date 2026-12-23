@@ -35,6 +35,7 @@ mod diff_stat;
 mod diff_tree;
 pub mod failed;
 pub mod field;
+mod file_icons;
 mod file_view;
 mod find_scenes;
 pub mod find_view;
@@ -212,7 +213,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     });
     let mut menus = Vec::new();
     row_menu::view(app, main, dark, &mut menus);
-    code_blocks_view::menu(app, main, dark, &mut menus);
+    code_blocks_view::layers(app, main, dark, cx.window_size(), &mut menus);
     let mut questions = Vec::new();
     delete_dialog::view(app, main, dark, &mut questions);
     row()
@@ -249,4 +250,6 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(terminal_view::layers(app, main, dark))
         .children(git_actions::layers(app, main, dark))
         .children(questions)
+        // Last, so that it renames nothing when it comes and goes.
+        .children(code_blocks_view::picture(look, main))
 }

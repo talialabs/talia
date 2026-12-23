@@ -16,9 +16,12 @@ What `native/` does with a thread. The layout of the workspace is in
 | "vs main" | `review.getDiffPreview` when the status changes, else the status' counts | `client/src/vcs.rs` |
 | Project actions | `terminal.open`, `write`, `attach`; a new one saved with `projects.mutate` | `client/src/client/run.rs`, `app/src/actions.rs` |
 | Under an answer and a table | copy, and the time | `app/src/rows.rs`, `tables.rs` |
-| A code block | its file or language, a wrap switch (on at first), copy | `client/src/code_blocks.rs`, `app/src/code_blocks_view.rs` |
-| A table's button | a menu: Markdown, CSV, HTML, text for chat apps, written as the web writes them (`tests/upstream/tables.mjs`) | `client/src/code_blocks/table.rs` |
-| A Mermaid block | the diagram, a button for its code, copy; its source while it arrives or if it cannot be drawn | `app/src/code_blocks_view.rs` (Rune draws it, no browser) |
+| A code block | its file or language, with the icon of either, a wrap switch, "Run in terminal" for one line of a shell, copy | `client/src/code_blocks.rs`, `app/src/code_blocks_view.rs` |
+| A ```` ```diff ```` block | the same head, its lines in the colours of added and removed | `app/src/code_blocks_view.rs` |
+| File icons | Pierre's and the web app's own, written from upstream's sources (`tests/upstream/file_icons.mjs`, licences in `app/src/file_icons/NOTICE.md`) | `client/src/file_icons.rs`, `app/src/file_icons.rs` |
+| "Word wrap" | on the Appearance page, kept on this device; code blocks and the diff panel start by it | `client/src/settings.rs` |
+| A table's button | a menu: Markdown, CSV, HTML, text for chat apps, written as the web writes them (`tests/upstream/tables.mjs`), and PNG (a second drawing of the table, off the window) | `client/src/code_blocks/table.rs`, `app/src/code_blocks_view.rs` |
+| A Mermaid block | the diagram, a button for its code, copy, a press shows it large; its source while it arrives or if it cannot be drawn | `app/src/code_blocks_view.rs` (Rune draws it, no browser) |
 | A link to a page | no underline, a globe or the GitHub mark after it | `app/src/look.rs` |
 | Model, effort, access, branch | `server.getConfig`, `vcs.listRefs`, `vcs.switchRef` | `client/src/catalog.rs`, `app/src/choose.rs` |
 
@@ -34,8 +37,9 @@ What `native/` does with a thread. The layout of the workspace is in
   into the client by path. A change there is a change of the app.
 
 - Rune's own drawing of a diagram it cannot draw is the bare source, with no
-  head, so the app gives it a renderer of its own. A renderer keeps Rune from
-  caching a text, so only a text with a diagram has one.
+  head, so the app gives it a renderer of its own. A renderer, as a `diff`
+  frame, keeps Rune from caching a text, so only a text with such a block has
+  one.
 - A queued message is not a turn item: the list comes from the runs that wait
   and their messages.
 - Rune reads only text from the clipboard, so a pasted picture is read with
