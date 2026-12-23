@@ -8,11 +8,15 @@ use serde_json::Value;
 
 const MIN_HEIGHT: f64 = 80.0;
 const MAX_HEIGHT: f64 = 2000.0;
-/// A page's own height is followed up to here (`HTML_RENDER_MAX_FIT_HEIGHT`).
-const MAX_FIT_HEIGHT: f64 = 20_000.0;
 const MAX_TITLE: usize = 200;
 /// The widths the server draws.
 pub const WIDTHS: (u32, u32) = (240, 1144);
+/// How tall one picture of a page is at most, in CSS pixels; a longer page comes in several. The
+/// server's `STRIP`.
+pub const STRIP: u32 = 1600;
+/// Strips are asked for up to here, as the web app follows a page's height
+/// (`HTML_RENDER_MAX_FIT_HEIGHT`).
+pub const MOST: u32 = 20_000;
 
 /// What the thread holds of a shown page (`HtmlRenderReference`), and the thread it is of.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -124,11 +128,21 @@ pub fn frame_height(page: &Page, width: u32) -> u32 {
     here.min(cap)
 }
 
-/// The height a drawn page stands in, from its picture's height at `width` of `size`.
+/// How many pictures a page of `height` is drawn in.
 #[must_use]
-pub fn fit_height(size: (u32, u32), width: u32) -> u32 {
-    let height = f64::from(size.1) * f64::from(width) / f64::from(size.0.max(1));
-    pixels(height, MAX_FIT_HEIGHT)
+pub fn strips(height: u32) -> u32 {
+    height.min(MOST).div_ceil(STRIP).max(1)
+}
+
+/// The whole page's height in CSS pixels, which the server writes into each picture of it (a
+/// `taHt` chunk right after the PNG's header).
+#[must_use]
+pub fn page_height(picture: &[u8]) -> Option<u32> {
+    if !picture.starts_with(b"\x89PNG") || picture.get(37..41)? != b"taHt" {
+        return None;
+    }
+    let height = picture.get(41..45)?.try_into().ok()?;
+    Some(u32::from_be_bytes(height))
 }
 
 fn encode(text: &str) -> String {
@@ -143,39 +157,56 @@ fn encode(text: &str) -> String {
     out
 }
 
-/// Where the picture of `page` is, `width` points wide on a window of `scale`.
+/// Where the picture of `page` is, `width` points wide on a window of `scale`: its `strip`th one,
+/// counted from nought.
 #[must_use]
-pub fn picture_path(page: &Page, width: u32, scale: u32, dark: bool, background: u32) -> String {
+pub fn picture_path(
+    page: &Page,
+    width: u32,
+    scale: u32,
+    dark: bool,
+    background: u32,
+    strip: u32,
+) -> String {
     format!(
-        "/api/talia/page-picture?thread={}&page={}&width={}&scale={}&appearance={}&background={:06x}",
+        "/api/talia/page-picture?thread={}&page={}&width={}&scale={}&appearance={}&background={:06x}&from={}",
         encode(&page.thread),
         encode(&page.attachment),
         width.clamp(WIDTHS.0, WIDTHS.1),
         scale.clamp(1, 2),
         if dark { "dark" } else { "light" },
         background & 0x00ff_ffff,
+        strip.saturating_mul(STRIP),
     )
 }
 
 /// Why there is no picture, told from what the fetch said.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Why {
     /// The server has no route for pictures: it is older, or not talia's.
     NoSuchRoute,
     /// The server has the route and not the page.
     Gone,
+    /// The server says why it did not draw it. It can be asked again.
+    Said(String),
     /// Not drawn, or not reached: it can be asked again.
     Failed,
 }
 
 #[must_use]
 pub fn why(refusal: &str) -> Why {
-    if refusal.contains("404") {
-        Why::NoSuchRoute
-    } else if refusal.contains("410") {
-        Why::Gone
-    } else {
-        Why::Failed
+    // Only the status counts: an address or a port can hold the same digits.
+    let Some(answer) = refusal.strip_prefix("The server answered with ") else {
+        return Why::Failed;
+    };
+    match answer.get(..3) {
+        Some("404") => Why::NoSuchRoute,
+        Some("410") => Why::Gone,
+        Some("503") => match answer.split_once(": ") {
+            Some((_, words)) => Why::Said(words.trim().to_owned()),
+            None => Why::Failed,
+        },
+        _ => Why::Failed,
     }
 }
 
@@ -228,7 +259,6 @@ mod tests {
         assert_eq!(frame_height(&measured, 2000), 450);
         // Lower than the page was asked for: it stays that low.
         assert_eq!(frame_height(&page(300, json!([[728, 500]])), 728), 300);
-        assert_eq!(fit_height((800, 600), 400), 300);
     }
 
     #[test]
@@ -241,8 +271,8 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            picture_path(&page, 4000, 3, true, 0x15_1515),
-            "/api/talia/page-picture?thread=thread%3Aa%2Fb&page=a-html&width=1144&scale=2&appearance=dark&background=151515"
+            picture_path(&page, 4000, 3, true, 0x15_1515, 2),
+            "/api/talia/page-picture?thread=thread%3Aa%2Fb&page=a-html&width=1144&scale=2&appearance=dark&background=151515&from=3200"
         );
         assert_eq!(
             why("The server answered with 404 Not Found."),
@@ -250,5 +280,29 @@ mod tests {
         );
         assert_eq!(why("The server answered with 410 Gone."), Why::Gone);
         assert_eq!(why("The server did not answer in time."), Why::Failed);
+        assert_eq!(
+            why("http://127.0.0.1:4104 cannot be reached: refused"),
+            Why::Failed
+        );
+        assert_eq!(
+            why("The server answered with 503 Service Unavailable: It is busy."),
+            Why::Said("It is busy.".to_owned())
+        );
+        assert_eq!(
+            why("The server answered with 503 Service Unavailable."),
+            Why::Failed
+        );
+    }
+
+    #[test]
+    fn a_long_page_is_drawn_in_strips_up_to_a_limit() {
+        assert_eq!([strips(0), strips(1600), strips(1601)], [1, 1, 2]);
+        assert_eq!(strips(1_000_000), 13);
+        let mut picture = b"\x89PNG\r\n\x1a\n".to_vec();
+        picture.resize(37, 0);
+        picture.extend_from_slice(b"taHt");
+        picture.extend_from_slice(&5000u32.to_be_bytes());
+        assert_eq!(page_height(&picture), Some(5000));
+        assert_eq!(page_height(&picture[..44]), None);
     }
 }

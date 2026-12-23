@@ -40,6 +40,9 @@ pub enum HttpError {
     SignInRefused,
     #[error("The server answered with {0}.")]
     Status(StatusCode),
+    /// It is busy or cannot, and says in words why.
+    #[error("The server answered with {0}: {1}")]
+    Refused(StatusCode, String),
     #[error("The server's answer cannot be read: {0}")]
     Unreadable(String),
 }
@@ -61,6 +64,11 @@ async fn ask_within(
     body: Bytes,
 ) -> Result<Bytes, HttpError> {
     let (status, body) = transfer(patience, origin, trust, request, body).await?;
+    read_status(status, body)
+}
+
+/// The body of an answer that says yes.
+fn read_status(status: StatusCode, body: Bytes) -> Result<Bytes, HttpError> {
     match status {
         _ if status.is_success() => Ok(body),
         StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Err(HttpError::SignInRefused),
@@ -155,15 +163,20 @@ pub(crate) async fn own_file(
     let request = Request::builder()
         .uri(path)
         .header(header::AUTHORIZATION, format!("Bearer {token}"));
-    let patience = if path.starts_with("/api/talia/page-picture?") {
-        PICTURE_PATIENCE
-    } else {
-        PATIENCE
-    };
-    Ok(ask_within(patience, origin, trust, request, Bytes::new())
-        .await?
-        .to_vec())
+    if !path.starts_with("/api/talia/page-picture?") {
+        return Ok(ask(origin, trust, request, Bytes::new()).await?.to_vec());
+    }
+    let (status, body) = transfer(PICTURE_PATIENCE, origin, trust, request, Bytes::new()).await?;
+    // Why a page is not drawn is said to the person, so it is kept.
+    if status == StatusCode::SERVICE_UNAVAILABLE && (1..=MOST_WORDS).contains(&body.len()) {
+        let words = String::from_utf8_lossy(&body).into_owned();
+        return Err(HttpError::Refused(status, words));
+    }
+    Ok(read_status(status, body)?.to_vec())
 }
+
+/// The longest refusal that is read as words for the person.
+const MOST_WORDS: usize = 500;
 
 /// As long as a large attachment may take over a slow link.
 const UPLOAD_PATIENCE: Duration = Duration::from_secs(10 * 60);

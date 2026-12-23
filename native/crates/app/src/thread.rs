@@ -151,6 +151,7 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         links: main,
         html: &main.html,
         dark,
+        place: crate::app::html::Place::Conversation,
     };
     // The row of a running turn counts seconds.
     let now = (matches!(entry.row, Row::Working { paused: None, .. }) || entry.counts_seconds())
@@ -160,6 +161,8 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         main.code_blocks.version(),
         main.links.version,
         main.html.version,
+        // What a row asks for is named by its pane.
+        main.pane(),
     );
     let deps = (entry.version, dark, now, tight, drawn);
     let card = (first_sent == Some(index))

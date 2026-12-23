@@ -113,7 +113,8 @@ async fn a_long_page_comes_in_strips_to_its_end() -> anyhow::Result<()> {
 async fn reading_downloads_no_browser_and_says_what_to_do() -> anyhow::Result<()> {
     let server = Server::start(None).await?;
     keep(&server, "<!doctype html>x")?;
-    let answer = ask(server.address, Some("reader"), &query("t", 400, 1));
+    let one = query("t", 400, 1);
+    let answer = ask(server.address, Some("reader"), &one);
     let (status, _, body) = tokio::time::timeout(crate::support::PATIENCE, answer).await??;
     assert_eq!(status, 503);
     let words = String::from_utf8(body)?;

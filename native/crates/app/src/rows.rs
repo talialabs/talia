@@ -43,6 +43,8 @@ pub struct Shown<'a> {
     /// The pictures of shown pages, and whether the window is dark.
     pub html: &'a html::State,
     pub dark: bool,
+    /// Where these rows stand, which is how wide a shown page is.
+    pub place: html::Place,
     /// What the links of answers are read against.
     pub links: &'a Main,
 }
@@ -257,7 +259,13 @@ fn item_row(item: &Item, shown: &Shown) -> El {
         Kind::Error(text) => failure(look, text),
         Kind::Notice(text) => notice(look, &icons::NOTICE, "", text, look.muted),
         Kind::Unshown => unshown(look, item.status == Status::Running),
-        Kind::Page(page) => html_view::row(look, page, shown.html, shown.dark),
+        Kind::Page(page) => {
+            let spot = html::Spot {
+                pane: shown.links.pane(),
+                place: shown.place,
+            };
+            html_view::row(look, page, shown.html, spot, shown.dark)
+        }
         Kind::Wake(wake) => {
             let line = Line {
                 icon: wake_icon(wake),

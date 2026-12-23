@@ -211,17 +211,22 @@ Less than upstream:
 
 ## Talia only: the picture of a shown page
 
-`GET /api/talia/page-picture?thread=&page=&width=&scale=&appearance=` (`render/picture_route.rs`).
-Upstream has no such route: its clients draw an `html_render` page in a frame or a web view. The
-native app has neither and shows this PNG.
+`GET /api/talia/page-picture?thread=&page=&width=&scale=&appearance=&background=&from=`
+(`render/picture_route.rs`). Upstream has no such route: its clients draw an `html_render` page in
+a frame or a web view. The native app has neither and shows this PNG.
 
 - Needs `orchestration:read`. The page is named by its thread and attachment id; the id must be of
   that thread's segment. The caller never gives HTML, a path or an address.
 - Drawn by the same throwaway browser as `html_preview`: empty profile, no file, no address of
   this machine or its networks (`render/proxy.rs`). It **may** load from the public internet, as
   the web app's frame may; the frame can also reach the viewer's own network, this cannot.
-- Limits: width 240–1144, scale 1–2, height 4000 CSS pixels, page 26 MiB, 45 s, 2 browsers at
-  once, 8 calls at most drawing or waiting. A caller that leaves ends its browser.
-- 410: no such page. 413: too large. 503: not drawn, or too many wait.
-- Nothing is kept on the server; the client keeps the picture while the thread is open.
+- One answer is a strip of 1600 CSS pixels at most, from `from` (up to 20,000) down. Each names
+  the whole page's height, in `x-talia-content-height` and in a `taHt` chunk of the PNG.
+- Limits: width 240–1144, scale 1–2, page 26 MiB, 45 s, 8 calls at most drawing or waiting.
+  Readers hold one of the two browsers, so `html_preview` and `html_render` always have the other.
+  A caller's place is held until its picture is sent. A caller that leaves ends its browser.
+- Reading downloads no browser: with none installed it is 503 at once.
+- 410: no such page. 413: too large. 416: `from` is past the end. 503: not drawn, or too many
+  wait, with the reason in words.
+- Nothing is kept on the server; the client keeps what it shows, within a budget.
 - A fork's inherited page is named by the thread its item is of.
