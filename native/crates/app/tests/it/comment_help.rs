@@ -396,15 +396,26 @@ fn a_waiting_approval_and_a_waiting_reply_go_once_with_the_words() {
 }
 
 /// The pointer's press and its release on a control, with a frame between them as in a window.
-fn clicked(runtime: &mut Runtime<App>, key: &str) {
+/// What was there is returned, for a failure to say.
+fn clicked(runtime: &mut Runtime<App>, key: &str) -> String {
+    let rect = |runtime: &Runtime<App>| {
+        let mut all = runtime.elements().into_iter();
+        all.find(|one| one.key.as_deref() == Some(key))
+            .map(|one| one.rect)
+    };
+    let before = rect(runtime);
     // The middle of it.
     let (x, y) = runtime.find(key).unwrap_or_else(|| panic!("no {key}"));
     runtime.pointer_move(x, y);
-    settle(runtime);
+    runtime.frame(crate::FRAME);
+    let moved = rect(runtime);
     runtime.pointer_down(x, y);
+    runtime.frame(crate::FRAME);
     settle(runtime);
+    let down = rect(runtime);
     runtime.pointer_up(x, y);
     settle(runtime);
+    format!("at {x},{y}: {before:?}, moved {moved:?}, down {down:?}")
 }
 
 /// What the host answers for a list after `sigil`, and the row that is clicked.
@@ -439,7 +450,8 @@ fn a_click_puts_it_in(scene_name: &str, field: Field, key: &str, sigil: &str) {
     let row = format!("comment-suggestion:{token}");
     assert!(runtime.find(&row).is_some(), "{context}: no list");
     let sent = crate::window::actions(&runtime).len();
-    clicked(&mut runtime, &row);
+    let there = clicked(&mut runtime, &row);
+    let context = format!("{context} ({there})");
     let text = |runtime: &Runtime<App>| {
         let edit = main_of(runtime).help_edit(field).expect("the field");
         (edit.text.to_string(), edit.range())
