@@ -3863,6 +3863,7 @@ dependencies = [
  "talia-json",
  "talia-kernel",
  "talia-log",
+ "talia-milestones",
  "talia-model",
  "talia-net",
  "talia-prims",

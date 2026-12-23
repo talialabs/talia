@@ -369,6 +369,7 @@ mod tests {
                 issued_at: 0,
             })),
             thread_groups: false,
+            workflows: false,
             agent_feedback: false,
             feedback_offered: false,
             origin: None,
