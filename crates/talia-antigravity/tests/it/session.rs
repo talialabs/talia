@@ -12,7 +12,9 @@ use talia_acp::testing::{Agent, Reply, Session, open_input, soon, usual};
 use talia_antigravity::catalog::Catalog;
 use talia_antigravity::flavor::Antigravity;
 use talia_antigravity::launch::Instance;
-use talia_provider::{AdapterEvent, AwaitTasks, OpenSession, StartTurn, TerminalStatus};
+use talia_provider::{
+    AdapterEvent, AwaitTasks, OpenSession, ResumeThread, StartTurn, TerminalStatus,
+};
 
 /// An executable file that is named as `agy` is.
 pub fn program(folder: &Path, script: &str) -> String {
@@ -288,4 +290,46 @@ async fn a_command_that_is_not_waited_for_holds_the_turn_no_longer() {
         matches!(status, TerminalStatus::Completed { .. }),
         "{status:?}"
     );
+}
+
+/// The conversation of a stored or imported thread: `agy` is asked to go on
+/// with it, and the next prompt goes into it. For one that is not there the
+/// thread's resume fails with what `agy` said, and the history is handed over.
+#[tokio::test]
+async fn a_conversation_is_gone_on_with_or_said_to_be_missing() {
+    for there in [true, false] {
+        let folder = tempfile::tempdir().unwrap();
+        let agy = agy();
+        let agent = Agent::new(move |method, params| match method {
+            "session/resume" if !there => Reply::Error(-32002, "Session not found".to_owned()),
+            _ => agy(method, params),
+        });
+        let input = opening(Some("conversation-7"));
+        let mut session = Session::open(&agent, flavor(folder.path()), input)
+            .await
+            .unwrap();
+        let asked = agent.heard("session/resume").await;
+        assert_eq!(asked.params()["sessionId"], "conversation-7");
+        let resume = ResumeThread {
+            provider_thread: session.thread.clone(),
+            thread_id: session.thread.app_thread_id.clone(),
+            model_selection: None,
+            runtime_policy: None,
+            imported_native_session: true,
+            restart_continuation_run: None,
+        };
+        let resumed = session.runtime.resume_thread(resume).await;
+        if there {
+            resumed.unwrap();
+            assert_eq!(agent.count("session/new"), 0);
+            let next = turn(&mut session, "go on", "antigravity-default");
+            let prompt = session.start(next).await;
+            assert_eq!(prompt.params()["sessionId"], "conversation-7");
+            answered(&agent, &mut session, &prompt).await;
+        } else {
+            let error = resumed.unwrap_err();
+            let cause = std::error::Error::source(&error).unwrap().to_string();
+            assert!(cause.contains("Session not found"), "{cause}");
+        }
+    }
 }
