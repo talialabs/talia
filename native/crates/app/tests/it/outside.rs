@@ -11,6 +11,7 @@ use std::sync::mpsc;
 use rune::{Env, Runtime};
 use serde_json::Value;
 use talia_native::app::right::Surface;
+use talia_native::app::settings::Page;
 use talia_native::app::{App, Phase, Screen};
 use talia_native::{SIZE, host_with};
 use talia_native_client::Store;
@@ -724,6 +725,8 @@ fn the_command_opens_a_folder_and_is_told_the_ids() {
     assert!(!home.path().join("nowhere").exists());
     let relative = run(&mut runtime, command("tower", system, "five"));
     refused(&relative, "project-create-failed");
+    // What the command prints is this app's own sentence, under its own name.
+    assert_eq!(relative["message"], "talia could not add the project.");
     let other = if system == "linux" { "darwin" } else { "linux" };
     let foreign = run(&mut runtime, command(&path, other, "six"));
     refused(&foreign, "platform-mismatch");
@@ -746,5 +749,156 @@ fn the_command_opens_a_folder_and_is_told_the_ids() {
     let last = run(&mut runtime, command(&path, system, "eight"));
     ids(&last);
     assert_eq!(projects(&runtime), 2);
+
+    // Something half written in Settings: the command is told so at once, and the window asks.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("a server");
+        main.open_settings(Page::Scheduled);
+        main.new_task();
+    });
+    settle(&mut runtime);
+    let asked_first = run(&mut runtime, command(&path, system, "nine"));
+    refused(&asked_first, "thread-open-failed");
+    let main = runtime.state.main().expect("a server");
+    assert!(main.task_editor().is_some(), "the form stands");
+    assert!(
+        says(&runtime, "Leave Settings to open a folder?"),
+        "{:?}",
+        alerts(&runtime)
+    );
+    drop(server);
+}
+
+/// The link to pair that the system passes.
+fn pairing_link(url: &str) -> String {
+    let encoded = url.bytes().map(|byte| match byte {
+        b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'.' | b'-' => char::from(byte).to_string(),
+        other => format!("%{other:02X}"),
+    });
+    format!("talia://pair?pairingUrl={}", encoded.collect::<String>())
+}
+
+/// Nothing that comes from outside takes what is being written in Settings with it without asking.
+#[test]
+fn every_way_in_asks_before_it_takes_what_is_written_in_settings() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (server, link, pairing) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "thread-a", "The lamp").await;
+        let link = server.new_pairing_url(&session).await;
+        let pairing = server.new_pairing_url(&session).await;
+        (server, link, pairing)
+    });
+    let folder = home.path().join("tower");
+    std::fs::create_dir_all(&folder).expect("a folder");
+    let host = host_with(Store::in_home(&home.path().join("home")), standing);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the server", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.view.shell.loaded && !main.server_config().value().is_null())
+    });
+    let writing = |runtime: &Runtime<App>| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.task_editor().is_some())
+    };
+    let write = |runtime: &mut Runtime<App>| {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("a server");
+            main.open_settings(Page::Scheduled);
+            main.new_task();
+        });
+        settle(runtime);
+    };
+    // The form stands, and the question says what would be left for what.
+    let asked = |runtime: &mut Runtime<App>, to: &str| {
+        until(runtime, "it taken up", |runtime| {
+            runtime.state.outside_waiting() == 0
+        });
+        assert!(writing(runtime), "the form stands: {to}");
+        let title = format!("Leave Settings {to}?");
+        assert!(says(runtime, &title), "{title}: {:?}", alerts(runtime));
+    };
+
+    // A folder on the command line.
+    write(&mut runtime);
+    assert!(writing(&runtime), "the form of a new task");
+    open(&mut runtime, &folder.display().to_string());
+    asked(&mut runtime, "to open a folder");
+    answer(&mut runtime);
+    new_thread_of(&mut runtime, "tower");
+    assert!(!writing(&runtime));
+
+    // A press on a notification.
+    write(&mut runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("a server");
+        main.open_told("thread-a");
+    });
+    settle(&mut runtime);
+    asked(&mut runtime, "to open a thread");
+    answer(&mut runtime);
+    until(&mut runtime, "the thread", |runtime| {
+        let main = runtime.state.main().expect("a server");
+        main.thread_id() == Some("thread-a") && main.settings_page().is_none()
+    });
+
+    // The dialog of a project's action, which another thread would take down.
+    runtime.update(|app, _| app.main_mut().expect("a server").toggle_new_action());
+    settle(&mut runtime);
+    let acting = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("a server");
+        main.action_form.is_some()
+    };
+    assert!(acting(&runtime));
+    open(&mut runtime, &folder.display().to_string());
+    until(&mut runtime, "the folder taken up", |runtime| {
+        runtime.state.outside_waiting() == 0
+    });
+    assert!(acting(&runtime), "the dialog stands");
+    assert!(
+        says(&runtime, "Leave the project action to open a folder?"),
+        "{:?}",
+        alerts(&runtime)
+    );
+    answer(&mut runtime);
+    new_thread_of(&mut runtime, "tower");
+
+    // A pairing link, whose screen puts the server aside. It is asked once, also over the dialog.
+    runtime.update(|app, _| app.main_mut().expect("a server").toggle_new_action());
+    settle(&mut runtime);
+    assert!(acting(&runtime));
+    assert!(follow(&mut runtime, &pairing_link(&pairing)));
+    settle(&mut runtime);
+    assert!(acting(&runtime), "the dialog stands");
+    assert!(
+        says(&runtime, "Leave the project action to pair a server?"),
+        "{:?}",
+        alerts(&runtime)
+    );
+    answer(&mut runtime);
+    until(
+        &mut runtime,
+        "the screen of the start",
+        |runtime| matches!(&runtime.state.screen, Screen::Pairing(form) if form.link.text == pairing),
+    );
+    runtime.update(|app, tx| app.leave_pairing(tx));
+    until(&mut runtime, "the server again", |runtime| {
+        runtime.state.main().is_some()
+    });
+    write(&mut runtime);
+    assert!(follow(&mut runtime, &pairing_link(&pairing)));
+    asked(&mut runtime, "to pair a server");
+    answer(&mut runtime);
+    until(
+        &mut runtime,
+        "the screen of the start",
+        |runtime| matches!(&runtime.state.screen, Screen::Pairing(form) if form.link.text == pairing),
+    );
     drop(server);
 }

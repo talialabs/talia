@@ -4,10 +4,12 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
+use talia_native_client::catalog::Trait;
 use talia_native_client::shell::{Asking, Section, ThreadRow, ThreadState};
 use talia_native_client::store::Machine;
 use talia_native_client::thread::agent::{Agent, Record, Remote, State};
 use talia_native_client::thread::{Item, Kind, RunStatus, Status};
+use talia_native_client::wire::{ModelSelection, OptionValue};
 use talia_native_client::workflows::tool::Workflow;
 use talia_native_client::{Action, Event, News};
 
@@ -163,6 +165,8 @@ pub(crate) fn panel(app: &mut App, dark: bool) {
     for (id, parent, title, state) in under {
         let id = format!("{id}-thread");
         let mut row = ThreadRow::sample(&id, title, "Lighthouse", state, NOW - 60_000);
+        // The project of the thread above, whose id the list's sample has.
+        row.project_id = "p1".into();
         row.listed = false;
         row.section = Section::Unlisted;
         row.kin.parent = Some(parent.into());
@@ -182,8 +186,40 @@ pub(crate) fn panel(app: &mut App, dark: bool) {
 /// The same thread with the card's "Lineage" beside it, the panel closed.
 pub(crate) fn card(app: &mut App, dark: bool) {
     panel(app, dark);
-    if let Some(main) = app.main_mut() {
-        main.close_surface(&Surface::Subagents.id());
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    main.close_surface(&Surface::Subagents.id());
+    // One of them was asked to answer fast: its model has the switch, and its thread has it on.
+    let catalog = Arc::make_mut(&mut main.view.catalog);
+    let models = (catalog.providers.iter_mut()).flat_map(|provider| provider.models.iter_mut());
+    for model in models.filter(|model| model.slug == "claude-sonnet-5-5") {
+        model.traits.push(Trait {
+            id: "fastMode".into(),
+            label: "Fast mode".into(),
+            choices: Vec::new(),
+            select: false,
+            reasoning: false,
+            steps: Vec::new(),
+        });
+    }
+    let shell = Arc::make_mut(&mut main.view.shell);
+    for row in shell
+        .threads
+        .iter_mut()
+        .filter(|row| row.id == "oil-thread")
+    {
+        let row = Arc::make_mut(row);
+        row.selection = ModelSelection {
+            instance_id: "claudeAgent".into(),
+            model: "claude-sonnet-5-5".into(),
+            options: [("effort", json!("high")), ("fastMode", json!(true))]
+                .map(|(id, value)| OptionValue {
+                    id: id.into(),
+                    value,
+                })
+                .into(),
+        };
     }
 }
 

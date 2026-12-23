@@ -274,13 +274,22 @@ impl Main {
                 let payload = actions::visit(&command, &row.id, &visited_at, opened);
                 let thread = row.id.clone();
                 // No press of a person: it may arrive twice.
-                self.call(Call::command(payload).repeatable(), move |main, answer| {
-                    if answer.is_err() {
-                        main.visits.lost(&thread);
-                    }
-                });
+                self.call(
+                    Call::command(payload).repeatable(),
+                    move |main, answer| match answer {
+                        Ok(_) => main.visits.arrived(&thread),
+                        Err(refusal) => main.visits.lost(&thread, &refusal),
+                    },
+                );
                 None
             }
+        }
+    }
+
+    /// A visit that failed over a connection that is gone goes once more over the next.
+    pub(crate) fn forget_failed_visit(&mut self) {
+        if !matches!(self.view.connection, Connection::Connected { .. }) {
+            self.visits.disconnected();
         }
     }
 

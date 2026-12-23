@@ -117,6 +117,7 @@ pub mod pull_media;
 pub mod pull_review;
 pub(crate) mod pull_sharing;
 pub mod pull_stack;
+pub mod pull_stacks;
 pub mod pull_talk;
 pub mod pull_timeline;
 pub mod pulls;
@@ -148,6 +149,7 @@ pub mod sign_in;
 pub mod small_menu;
 pub mod snapshot;
 pub(crate) mod snapshot_keys;
+pub mod snapshot_linux;
 pub mod snapshot_settings;
 pub mod snooze_options;
 pub mod spread;
@@ -1174,12 +1176,12 @@ impl App {
                     let file = main.definition_file().map_or("", |open| open.name.as_str());
                     file.to_owned()
                 });
-                let secret = main.unsendable_secret();
-                let secret = secret.map(|name| format!("the typed secret of {name}"));
+                let secrets = main.unsendable_secrets().into_iter();
+                let secrets = secrets.map(|name| format!("the typed secret of {name}"));
                 let server = (self.machines.known.iter())
                     .find(|one| one.environment_id == id)
                     .map_or("this server", |one| one.label.as_str());
-                (file.into_iter().chain(secret)).map(move |what| format!("{what} on {server}"))
+                (file.into_iter().chain(secrets)).map(move |what| format!("{what} on {server}"))
             })
             .collect();
         let unsaved = !drafts.is_empty();
@@ -1446,6 +1448,7 @@ impl Main {
             wakes.at(VISIT, main.visit(now));
         });
         self.every_pane(|main| {
+            main.forget_failed_visit();
             main.send_due_size(now);
             // A file's page follows what was written, read or closed since.
             main.sync_file_page();
