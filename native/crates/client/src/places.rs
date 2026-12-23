@@ -1,4 +1,4 @@
-//! What the message field suggests for `@`, `/` and `$`, and what choosing one writes into it
+//! What the message field suggests for `@`, `#`, `/` and `$`, and what choosing one writes into it
 //! (`useComposerMenuItems.ts` and `onSelectComposerItem` of the web app).
 
 pub mod actions;
@@ -6,11 +6,14 @@ pub mod clones;
 pub mod files;
 pub mod link;
 pub mod projects;
+pub mod pulls;
 pub mod removal;
 mod search;
 pub mod trigger;
 
 use serde_json::{Value, json};
+
+use crate::pull_list::Entry;
 
 pub use search::skills as ranked_skills;
 pub use trigger::{Kind, Trigger, detect};
@@ -198,6 +201,8 @@ pub enum Pick {
     Thread { id: String, title: String },
     /// Writes a machine's chip.
     Machine { id: String, label: String },
+    /// Writes a pull request's chip.
+    Pull(Box<Entry>),
     /// Opens the list of models.
     Model,
     /// Forks the thread from its last answer.
@@ -217,6 +222,16 @@ pub enum Sign {
     Model,
     Command,
     Skill,
+    Pull(State),
+}
+
+/// Where a pull request stands, as its row says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum State {
+    Open,
+    Draft,
+    Closed,
+    Merged,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -271,6 +286,10 @@ pub struct Offer<'a> {
     pub found: &'a [Found],
     pub threads: &'a [Mention<'a>],
     pub machines: &'a [Machine<'a>],
+    /// The pull requests `#` offers, already matched and in order, and the project's own
+    /// repository.
+    pub pulls: &'a [Entry],
+    pub repository: &'a str,
 }
 
 const PATHS: &str = "Files and folders";
@@ -493,6 +512,28 @@ fn machines<'a>(offer: &'a Offer<'_>) -> impl Iterator<Item = Row> + 'a {
     })
 }
 
+fn pull_rows<'a>(offer: &'a Offer<'_>) -> impl Iterator<Item = Row> + 'a {
+    offer.pulls.iter().map(|pull| Row {
+        id: format!("pull-request:{}:{}", pull.project_id, pull.key()),
+        sign: Sign::Pull(match pull.state.as_str() {
+            "open" if pull.is_draft => State::Draft,
+            "open" => State::Open,
+            "merged" => State::Merged,
+            _ => State::Closed,
+        }),
+        prefix: "",
+        label: format!("#{}", pull.number),
+        description: pull.title.clone(),
+        group: "Pull requests".to_owned(),
+        metadata: if pulls::same(&pull.repository, offer.repository) {
+            String::new()
+        } else {
+            pull.repository.clone()
+        },
+        pick: Pick::Pull(Box::new(pull.clone())),
+    })
+}
+
 /// The rows of the list, in the order the keys go through them.
 #[must_use]
 pub fn rows(trigger: &Trigger, offer: &Offer<'_>) -> Vec<Row> {
@@ -502,6 +543,8 @@ pub fn rows(trigger: &Trigger, offer: &Offer<'_>) -> Vec<Row> {
             .chain(machines(offer))
             .chain(paths(offer, &trigger.query))
             .collect(),
+        // `#` lists pull requests, then threads.
+        Kind::Pull => pull_rows(offer).chain(threads(offer)).collect(),
         Kind::Slash => slash(offer, &trigger.query),
         Kind::Skill => dollar(offer, &trigger.query),
     }
@@ -514,6 +557,7 @@ pub fn apply(text: &str, trigger: &Trigger, pick: &Pick) -> (String, usize) {
         Pick::Path(path) => format!("{} ", link::file_link(path)),
         Pick::Thread { id, title } => format!("{} ", crate::forks::aside::link(title, id)),
         Pick::Machine { id, label } => format!("{} ", crate::forks::aside::machine(id, label).0),
+        Pick::Pull(pull) => format!("{} ", pulls::chip(pull).0),
         Pick::Command(name) => format!("/{name} "),
         Pick::Skill(name) => format!("${name} "),
         // The word goes, and the list of models opens.
