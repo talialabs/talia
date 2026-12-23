@@ -60,11 +60,13 @@ fn cloner() -> Arc<dyn CheckoutCloner> {
     native_cloner().unwrap_or_else(|| Arc::new(Copying))
 }
 
+type Then = Box<dyn Fn(&Path) -> io::Result<()> + Send + Sync>;
+
 /// Clones `after` paths, then does something in place of the next.
 struct Interrupted {
     after: usize,
     done: AtomicUsize,
-    then: Box<dyn Fn(&Path) -> io::Result<()> + Send + Sync>,
+    then: Then,
 }
 
 impl std::fmt::Debug for Interrupted {
@@ -1240,39 +1242,123 @@ async fn a_worktree_without_an_index_is_never_unlocked() {
     assert!(fixture.record(&worktree).join("locked").exists());
 }
 
-/// A cancel whose clean-up cannot remove the folder.
+/// A cancel whose clean-up cannot remove the folder. The lock stays, here
+/// also because the index is gone by then: either alone keeps it.
 #[tokio::test]
 async fn a_removal_that_fails_leaves_the_lock_on() {
     let fixture = Fixture::new();
     let (held, reached) = (fixture.path("held"), fixture.path("reached"));
     fs::create_dir(&held).unwrap();
-    // As a checkout cut short leaves it, in a folder nothing can leave.
     hook(
         &fixture,
         "post-checkout",
         &format!(
-            "rm \"$(git rev-parse --absolute-git-dir)/index\"; chmod a-w '{}'; : > '{}'; while :; do sleep 1; done",
+            "chmod a-w '{}'; : > '{}'; while :; do sleep 1; done",
             held.display(),
             reached.display()
         ),
     );
-    let cancel = CancellationToken::new();
-    let driver = fixture.driver.with_cancel(cancel.clone());
     let mut request = fixture.request("fast");
     let worktree = held.join("fast");
     request.path = Some(worktree.to_string_lossy().into_owned());
-    let settings = fixture.settings(false);
+    let made = cancelled_at_the_hook(&fixture, &request, false, &reached).await;
+    fs::set_permissions(&held, fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(made.unwrap_err().is_cancelled());
+    assert!(worktree.join("README.md").exists());
+    assert!(fixture.record(&worktree).join("locked").exists());
+}
+
+/// As a kill in the middle leaves it: some files have moved aside and the
+/// rest cannot.
+#[tokio::test]
+async fn a_removal_that_stops_in_the_middle_of_the_files_reads_as_half_made() {
+    for fast in [false, true] {
+        let fixture = cached().await;
+        let reached = fixture.path("reached");
+        hook(
+            &fixture,
+            "post-checkout",
+            &format!(
+                "chmod a-w src; : > '{}'; while :; do sleep 1; done",
+                reached.display()
+            ),
+        );
+        let request = fixture.request("fast");
+        let made = cancelled_at_the_hook(&fixture, &request, fast, &reached).await;
+        let worktree = fixture.path("fast");
+        fs::set_permissions(worktree.join("src"), fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(made.unwrap_err().is_cancelled());
+        let record = fixture.record(&worktree);
+        assert!(record.join("locked").exists(), "fast={fast}");
+        assert!(!record.join("index").exists(), "fast={fast}");
+    }
+}
+
+#[tokio::test]
+async fn a_folder_that_vanishes_during_a_cancel_leaves_no_record_and_no_branch() {
+    let fixture = cached().await;
+    let reached = fixture.path("reached");
+    for fast in [false, true] {
+        hook(
+            &fixture,
+            "post-checkout",
+            &format!(
+                "rm -rf \"$(pwd)\"; : > '{}'; while :; do sleep 1; done",
+                reached.display()
+            ),
+        );
+        let request = fixture.request("fast");
+        let made = cancelled_at_the_hook(&fixture, &request, fast, &reached).await;
+        fs::remove_file(&reached).unwrap();
+        assert!(made.unwrap_err().is_cancelled());
+        assert!(!fixture.git(&["worktree", "list"]).contains("/fast "));
+        assert_eq!(
+            fixture.git(&["branch", "--list", "fast"]),
+            "",
+            "fast={fast}"
+        );
+    }
+    // The same branch can be made again.
+    fs::remove_file(fixture.repo.join(".git/hooks/post-checkout")).unwrap();
+    assert!(fixture.create("fast").await.join("README.md").exists());
+}
+
+#[tokio::test]
+async fn a_creation_cancelled_during_its_registration_leaves_nothing() {
+    let fixture = cached().await;
+    let cancel = CancellationToken::new();
+    let driver = fixture.driver.with_cancel(cancel.clone());
+    let (request, settings) = (fixture.request("fast"), fixture.settings(true));
+    let link = fixture.path("fast").join(".git");
     let made = tokio::join!(driver.create_worktree(&request, &settings, None), async {
-        while !reached.exists() {
+        while !link.exists() {
             tokio::task::yield_now().await;
         }
         cancel.cancel();
     })
     .0;
-    fs::set_permissions(&held, fs::Permissions::from_mode(0o755)).unwrap();
     assert!(made.unwrap_err().is_cancelled());
-    assert!(worktree.join("README.md").exists());
-    let record = fixture.record(&worktree);
-    assert!(!record.join("index").exists());
-    assert!(record.join("locked").exists());
+    assert!(!fixture.path("fast").exists());
+    assert!(!fixture.git(&["worktree", "list"]).contains("/fast "));
+    assert_eq!(fixture.git(&["branch", "--list", "fast"]), "");
+}
+
+/// Creates, and cancels once the post-checkout hook says that it runs.
+async fn cancelled_at_the_hook(
+    fixture: &Fixture,
+    request: &NewWorktree,
+    fast: bool,
+    reached: &Path,
+) -> Result<()> {
+    let cancel = CancellationToken::new();
+    let driver = fixture.driver.with_cancel(cancel.clone());
+    let settings = fixture.settings(fast);
+    tokio::join!(driver.create_worktree(request, &settings, None), async {
+        while !reached.exists() {
+            tokio::task::yield_now().await;
+        }
+        cancel.cancel();
+    })
+    .0
+    .map(drop)
 }

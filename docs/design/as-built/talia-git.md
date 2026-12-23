@@ -89,7 +89,8 @@ Unlike upstream:
   last, so a killed server leaves what reads as half made. The rollback removes
   it with the lock on. After a kill while moving from an older cached commit,
   talia does not clean up by itself: the person removes the worktree with the
-  command in the sentence.
+  command in the sentence. The rollback moves the files out one by one, so it
+  deletes the record's `index` first.
 - A build whose checkout settings changed meanwhile is dropped (upstream
   publishes it under the old fingerprint).
 - `attr.tree` and `refs/replace` make the cache step aside.

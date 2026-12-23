@@ -227,8 +227,10 @@ pub fn directories_unchanged(entry: &Path) -> bool {
     let mut fields: Vec<&str> = record.split('\0').collect();
     fields.pop();
     let (times, directories): (Vec<&str>, Vec<&str>) = fields
-        .chunks_exact(2)
-        .map(|pair| (pair[0], pair[1]))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|&[time, directory]| (time, directory))
         .unzip();
     !directories.is_empty() && directory_times(&entry.join(FILES), &directories) == times
 }

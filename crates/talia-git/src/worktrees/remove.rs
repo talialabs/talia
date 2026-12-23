@@ -564,6 +564,15 @@ impl GitDriver {
             .map(Into::into)
             .into();
             args.extend(force.map(Into::into));
+            // A record whose folder is gone holds nothing to lose, and the
+            // caller has found its own lock on it. A folder that is there
+            // and is no worktree keeps git's refusal.
+            let gone = tokio::fs::symlink_metadata(&worktree)
+                .await
+                .is_err_and(|error| error.kind() == io::ErrorKind::NotFound);
+            if gone {
+                args.extend(again.map(Into::into));
+            }
             args.push("--".into());
             args.push(worktree.into_os_string());
             return self.run_removal(cwd, args).await;
@@ -644,6 +653,17 @@ impl GitDriver {
                     format_args!("'{}' stays: {reason}", worktree.display()),
                 ));
             }
+        }
+        // The files of an unfinished creation move one by one. Without its
+        // index the record reads as half made from the first of them on.
+        if held.is_some()
+            && let Err(error) = tokio::fs::remove_file(admin.join("index")).await
+            && error.kind() != io::ErrorKind::NotFound
+        {
+            return Err(refuse(
+                cwd,
+                format_args!("cannot remove the index of '{}'", worktree.display()),
+            ));
         }
         let (folder, moved) = (worktree.clone(), aside.clone());
         let removed = tokio::task::spawn_blocking(move || remove_folder(&folder, &moved)).await;

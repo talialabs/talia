@@ -304,8 +304,8 @@ impl CheckoutCache {
             deleted: Vec::new(),
             written: Vec::new(),
         };
-        for pair in fields.chunks_exact(2) {
-            let (status, file) = (pair[0], pair[1].to_owned());
+        for &[status, file] in fields.as_chunks::<2>().0 {
+            let file = file.to_owned();
             changes.count += 1;
             // `read-tree -m -u` leaves unchanged files alone, even when their
             // attributes changed.
@@ -421,6 +421,7 @@ impl CheckoutCache {
 
     /// Has git write `tree` into `files`, with an index of its own at
     /// `index`. With `from`, `files` already hold that tree.
+    #[allow(clippy::too_many_arguments)]
     pub(super) async fn write_tree(
         &self,
         git: &GitDriver,
