@@ -731,7 +731,13 @@ fn question(look: &Look, main: &Main) -> El {
             .chain([
                 list("delete-goes", "Deleted for good", asked_of.goes),
                 list("delete-stays", "Kept", asked_of.stays),
-                row().gap(8.0).justify_end().child(cancel).child(go),
+                // A key: the note above it is only sometimes there.
+                row()
+                    .key("delete-now-buttons")
+                    .gap(8.0)
+                    .justify_end()
+                    .child(cancel)
+                    .child(go),
             ])
             .collect(),
         Main::cleanup_question_shown,
