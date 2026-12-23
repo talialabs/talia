@@ -20,6 +20,14 @@ pub struct Identity {
     pub provider: Option<String>,
     pub owner: Option<String>,
     pub name: Option<String>,
+    /// A fork's parent, which names the group it is shown in (`repositoryGroupingKeyOf`).
+    pub origin: Option<Grouping>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Grouping {
+    pub canonical_key: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
