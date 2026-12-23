@@ -249,6 +249,9 @@ pub struct Tool {
     pub provider: bool,
     pub version: Option<String>,
     pub chip: (&'static str, State),
+    /// Who the tool is signed in as. Not in the summary: a screen hides it until asked.
+    pub account: Option<String>,
+    /// The rest of what is said of it; empty when there is nothing besides the account.
     pub summary: String,
     pub logins: Vec<Found>,
 }
@@ -291,6 +294,8 @@ impl Tool {
             })
             .collect();
         let detail = option(&auth["detail"]);
+        let account = option(&auth["account"])
+            .filter(|_| !coming && available && provider && status == "authenticated");
         let summary = if coming {
             format!("Support for {label} is coming soon.")
         } else if !available {
@@ -298,13 +303,10 @@ impl Tool {
         } else if !provider {
             "Available".to_owned()
         } else if status == "authenticated" {
-            let signed = option(&auth["account"]).map_or_else(
-                || "Signed in".to_owned(),
-                |account| format!("Signed in as {account}"),
-            );
-            match detail {
-                Some(detail) => format!("{signed} · {detail}"),
-                None => signed,
+            match (&account, detail) {
+                (Some(_), detail) => detail.unwrap_or_default(),
+                (None, Some(detail)) => format!("Signed in · {detail}"),
+                (None, None) => "Signed in".to_owned(),
             }
         } else if status == "unauthenticated" {
             match executable {
@@ -331,6 +333,7 @@ impl Tool {
             label,
             provider,
             chip,
+            account,
             summary,
             logins,
         }
@@ -672,7 +675,8 @@ mod tests {
         .unwrap();
         assert!(tools(&json!({})).is_none());
         assert_eq!(found[0].chip.0, "Coming soon");
-        assert_eq!(found[1].summary, "Signed in as octo");
+        assert_eq!(found[1].account.as_deref(), Some("octo"));
+        assert_eq!(found[1].summary, "");
         assert_eq!(found[1].logins[0].account, "octo");
         assert_eq!(found[2].chip, ("Not installed", State::Off));
         assert_eq!(

@@ -177,20 +177,34 @@ fn signed_in_as(look: &Look, main: &Main, id: &str, key: &str, end: &str) -> Opt
         "Click to reveal email"
     };
     let instance = id.to_owned();
-    Some(
-        row()
-            .key(key.to_owned())
-            .role("button")
-            .focusable(true)
-            .label("Toggle account email visibility")
-            .help(help)
-            .child(words(look, format!("Signed in as {said}{end}")))
-            .on_press(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.toggle_login_email(&instance);
-                }
-            }),
-    )
+    let label = "Toggle account email visibility".to_owned();
+    let shown = words(look, format!("Signed in as {said}{end}"));
+    Some(redacted(key, label, help, shown, move |main| {
+        main.toggle_login_email(&instance);
+    }))
+}
+
+/// A button over what is hidden until it is pressed, as the web's `RedactedSensitiveText`. The
+/// label says what it does, and nothing of what is hidden.
+pub(crate) fn redacted(
+    key: &str,
+    label: String,
+    help: &str,
+    face: El,
+    press: impl Fn(&mut Main) + 'static,
+) -> El {
+    row()
+        .key(key.to_owned())
+        .role("button")
+        .focusable(true)
+        .label(label)
+        .help(help.to_owned())
+        .child(face)
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                press(main);
+            }
+        })
 }
 
 /// The card of a Codex the server runs itself: which ChatGPT account it uses, and changing it.
