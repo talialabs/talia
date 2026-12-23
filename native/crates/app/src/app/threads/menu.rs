@@ -199,7 +199,7 @@ impl Main {
             && self.thread_id() == Some(row.id.as_str());
         let next = leaves.then(|| self.after(&row.id)).flatten();
         let (id, project) = (row.id.clone(), row.project_id.clone());
-        let batch = self.sending_batch();
+        let batch = self.sending_batch(row, action);
         let undo = self.before_row_action(row, action, leaves);
         self.call(Call::command(payload), move |main, answer| {
             let refused = answer.err().map(|refusal| refusal.text);

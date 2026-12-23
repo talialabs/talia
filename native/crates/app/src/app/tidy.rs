@@ -14,7 +14,7 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::shell::{self, Section, ThreadRow};
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::Preset;
-use talia_native_client::tidy::{self, End, Entry, Pick, Selection, Several, Tally};
+use talia_native_client::tidy::{self, End, Entry, Part, Pick, Selection, Several, Tally};
 use talia_native_client::time::Millis;
 
 use crate::app::notices::Notice;
@@ -27,6 +27,8 @@ pub struct Window {
     picked: Selection<Pick>,
     /// The threads the question about deleting several, or the dialog of a snooze time, is about.
     asked: Vec<Pick>,
+    /// Their titles, for one whose server is gone by the time of the answer.
+    titles: Vec<String>,
     /// The time that dialog was given for them.
     snoozed: Option<Preset>,
 }
@@ -48,6 +50,10 @@ pub struct State {
     /// What the calls being sent belong to.
     sending: Option<Told>,
     deletion: Option<Deletion>,
+    /// Those sent to be told together that have not been heard of.
+    open: Vec<Open>,
+    /// Threads this screen has deleted: their rows may stand a moment longer.
+    deleted: Vec<String>,
     /// The width the list was dragged to, and where it is kept.
     width: Option<f32>,
     store: Option<Store>,
@@ -56,6 +62,48 @@ pub struct State {
     /// Files of another program are held over the list, or over the row of this thread.
     over: bool,
     over_row: Option<String>,
+}
+
+/// One call of several that are told together.
+struct Open {
+    told: Told,
+    action: Several,
+    thread: String,
+    title: String,
+}
+
+/// What is done to several that is told together.
+fn told_together(action: RowAction) -> Option<Several> {
+    match action {
+        RowAction::Snooze => Some(Several::Snooze),
+        RowAction::RegenerateTitle => Some(Several::RegenerateTitle),
+        _ => None,
+    }
+}
+
+/// A tally for calls of one press: with several servers its words name them.
+fn tally(app: &App) -> Told {
+    let told = Told::default();
+    locked(&told).names_servers = app.several_servers();
+    told
+}
+
+/// Ends one of several, and returns what there is to tell when it was the last.
+fn end(told: &Told, action: Several, end: End) -> Vec<Notice> {
+    let mut tally = locked(told);
+    if !tally.end(end) {
+        return Vec::new();
+    }
+    let named = tally.names_servers;
+    let notices = tally.told(action).into_iter().map(|(title, text)| {
+        let notice = Notice::error(title).text(text);
+        if named {
+            notice.naming_servers()
+        } else {
+            notice
+        }
+    });
+    notices.collect()
 }
 
 /// Threads of this server that are deleted one after the other, as the web app does: a worktree is
@@ -137,8 +185,8 @@ pub fn drawn(app: &App) -> Vec<Pick> {
         .collect()
 }
 
-/// The selected threads that are drawn, in the order in which they were picked: what the menu
-/// counts and what is done to (`threadByKey`).
+/// The selected threads that are drawn and not being deleted, in the order in which they were
+/// picked: what the menu counts and what is done to (`threadByKey`).
 #[must_use]
 pub fn picked_drawn(app: &App) -> Vec<Pick> {
     let Some(main) = app.main() else {
@@ -147,7 +195,12 @@ pub fn picked_drawn(app: &App) -> Vec<Pick> {
     let drawn = drawn(app);
     let window = locked(&main.tidy.window);
     let picked = window.picked.ids().iter();
-    picked.filter(|one| drawn.contains(one)).cloned().collect()
+    let going = |one: &Pick| {
+        let screen = app.server_screen(&one.server);
+        screen.is_some_and(|screen| screen.goes(&one.thread))
+    };
+    let drawn = picked.filter(|one| drawn.contains(one) && !going(one));
+    drawn.cloned().collect()
 }
 
 fn row<'a>(app: &'a App, pick: &Pick) -> Option<&'a Arc<ThreadRow>> {
@@ -259,7 +312,7 @@ fn each(app: &mut App, picks: &[Pick], one: impl Fn(&mut Main, &str)) {
     if let Some(main) = app.main_mut() {
         main.clear_picks();
     }
-    let told = Told::default();
+    let told = tally(app);
     for (server, ids) in tidy::by_server(picks) {
         if let Some(main) = app.server_mut(&server) {
             main.send_together(ids, &told, &one);
@@ -313,9 +366,17 @@ fn ask_delete(app: &mut App, picks: Vec<Pick>) {
         .first()
         .and_then(|pick| row(app, pick))
         .map(Arc::clone);
+    let titles: Vec<String> = { picks.iter() }
+        .map(|pick| row(app, pick).map_or_else(String::new, |row| row.title.clone()))
+        .collect();
     let (Some(first), Some(main)) = (first, app.main()) else {
         return;
     };
+    // Switched off, they go at once (`confirmThreadDelete`).
+    if !main.device().on("confirmThreadDelete") {
+        delete_these(app, &picks, &titles);
+        return;
+    }
     // With several servers the question says whose they are.
     let whose = app.several_servers().then(|| {
         let mut whose = Vec::new();
@@ -327,7 +388,10 @@ fn ask_delete(app: &mut App, picks: Vec<Pick>) {
         format!("{}.", whose.join(", "))
     });
     let count = picks.len();
-    locked(&main.tidy.window).asked = picks;
+    let mut window = locked(&main.tidy.window);
+    window.asked = picks;
+    window.titles = titles;
+    drop(window);
     if let Some(main) = app.main_mut() {
         main.ask_about_several(first, count, whose);
     }
@@ -342,21 +406,41 @@ pub fn delete_confirmed(app: &mut App, server: &str) {
     if !main.take_question_about_several() {
         return;
     }
-    let picks = std::mem::take(&mut locked(&main.tidy.window).asked);
-    let narrowed = keep_shelves(app, &picks);
-    let told = Told::default();
+    let mut window = locked(&main.tidy.window);
+    let picks = std::mem::take(&mut window.asked);
+    let titles = std::mem::take(&mut window.titles);
+    drop(window);
+    delete_these(app, &picks, &titles);
+}
+
+fn delete_these(app: &mut App, picks: &[Pick], titles: &[String]) {
+    let narrowed = keep_shelves(app, picks);
+    let told = tally(app);
     // All are counted before the first can end.
-    for _ in &picks {
+    for _ in picks {
         locked(&told).sent();
     }
-    for (server, ids) in tidy::by_server(&picks) {
+    let mut said = Vec::new();
+    for (server, ids) in tidy::by_server(picks) {
         if let Some(main) = app.server_mut(&server) {
             main.delete_in_turn(ids, narrowed, &told);
-        } else {
-            // Its server is not here any more: nothing of it can be deleted.
-            for _ in &ids {
-                locked(&told).end(End::Done);
+            continue;
+        }
+        // Its server is not here any more: nothing of it can be deleted.
+        for (pick, title) in picks.iter().zip(titles) {
+            if pick.server == server {
+                let part = tidy::Part {
+                    server: None,
+                    title: title.clone(),
+                };
+                let why = "Its server is not here any more.".to_owned();
+                said.extend(end(&told, Several::Delete, End::Failed(part, why)));
             }
+        }
+    }
+    if let Some(main) = app.main_mut() {
+        for notice in said {
+            main.notify(notice);
         }
     }
 }
@@ -506,11 +590,40 @@ impl Main {
             })
     }
 
+    /// Whether this one is being deleted, waits to be, or has been.
+    fn goes(&self, thread: &str) -> bool {
+        let gone = self.tidy.deleted.iter().any(|one| one == thread);
+        let waits = self.tidy.deletion.as_ref().is_some_and(|deletion| {
+            let current = deletion.current.as_ref();
+            current.is_some_and(|(id, ..)| id == thread)
+                || deletion.rest.iter().any(|(id, _)| id == thread)
+        });
+        gone || waits || self.is_deleting(thread)
+    }
+
+    /// `title` of this server, as a tally names it.
+    fn part(&self, told: &Told, title: String) -> Part {
+        let server = locked(told).names_servers.then(|| self.environment.clone());
+        Part { server, title }
+    }
+
     /// What a call that is about to be sent belongs to; it is counted there.
-    pub(in crate::app) fn sending_batch(&self) -> Option<Arc<Mutex<Tally>>> {
-        let told = self.tidy.sending.as_ref()?;
-        locked(told).sent();
-        Some(Arc::clone(told))
+    pub(in crate::app) fn sending_batch(
+        &mut self,
+        row: &ThreadRow,
+        action: RowAction,
+    ) -> Option<Arc<Mutex<Tally>>> {
+        let told = Arc::clone(self.tidy.sending.as_ref()?);
+        locked(&told).sent();
+        if let Some(action) = told_together(action) {
+            self.tidy.open.push(Open {
+                told: Arc::clone(&told),
+                action,
+                thread: row.id.clone(),
+                title: row.title.clone(),
+            });
+        }
+        Some(told)
     }
 
     /// Does to each of `ids` what `one` does to one thread, as part of `told`.
@@ -535,12 +648,7 @@ impl Main {
     ) -> bool {
         let failed = refused.is_some();
         let title = self.listed(thread).map(|row| row.title.clone());
-        let together = match action {
-            RowAction::Snooze => Some(Several::Snooze),
-            RowAction::RegenerateTitle => Some(Several::RegenerateTitle),
-            _ => None,
-        };
-        let Some((told, together)) = batch.as_ref().zip(together) else {
+        let Some((told, together)) = batch.as_ref().zip(told_together(action)) else {
             if let Some(why) = refused {
                 let why = match &title {
                     Some(title) if batch.is_some() => tidy::named(&[title], &why),
@@ -550,27 +658,61 @@ impl Main {
             }
             return failed;
         };
-        let end = match refused {
-            Some(why) => End::Failed {
-                title: title.unwrap_or_default(),
-                why,
-            },
+        let at = self.tidy.open.iter();
+        let mut at = at.enumerate();
+        let at = at.find(|(_, one)| Arc::ptr_eq(&one.told, told) && one.thread == thread);
+        let sent = at.map(|(at, _)| at).map(|at| self.tidy.open.remove(at));
+        let end_as = match refused {
+            Some(why) => {
+                // The title of one that has left the list since.
+                let title = title.or(sent.map(|one| one.title));
+                End::Failed(self.part(told, title.unwrap_or_default()), why)
+            }
             None => End::Done,
         };
-        self.ended(told, together, end);
+        self.ended(told, together, end_as);
         failed
     }
 
     /// One of several has ended; with the last, what failed is told.
-    fn ended(&mut self, told: &Told, action: Several, end: End) {
-        let mut tally = locked(told);
-        if tally.end(end) {
-            let said = tally.told(action);
-            drop(tally);
-            for (title, text) in said {
-                self.notify(Notice::error(title).text(text));
-            }
+    fn ended(&mut self, told: &Told, action: Several, end_as: End) {
+        for notice in end(told, action, end_as) {
+            self.notify(notice);
         }
+    }
+
+    /// This screen goes, and nothing more is heard of what it sent: ends each of several that is
+    /// open and returns what there is now to tell.
+    pub(in crate::app) fn tidy_let_go(&mut self, why: &str) -> Vec<Notice> {
+        let mut said = Vec::new();
+        for one in std::mem::take(&mut self.tidy.open) {
+            let part = self.part(&one.told, one.title);
+            let end_as = End::Failed(part, format!("{why} It is not known whether it was done."));
+            said.extend(end(&one.told, one.action, end_as));
+        }
+        let Some(deletion) = self.tidy.deletion.take() else {
+            return said;
+        };
+        if let Some((id, title, told)) = deletion.current {
+            let part = self.part(&told, title);
+            // While it was asked about, nothing had been sent to delete it.
+            let end_as = if self.is_deleting(&id) {
+                End::Unknown(part, why.to_owned())
+            } else {
+                End::Failed(part, why.to_owned())
+            };
+            said.extend(end(&told, Several::Delete, end_as));
+        }
+        for (id, told) in deletion.rest {
+            let title = self.view.shell.thread(&id).map(|row| row.title.clone());
+            let part = self.part(&told, title.unwrap_or(id));
+            said.extend(end(
+                &told,
+                Several::Delete,
+                End::Failed(part, why.to_owned()),
+            ));
+        }
+        said
     }
 
     /// Deletes this server's `ids` one after the other, after those already under way.
@@ -599,12 +741,17 @@ impl Main {
             };
             let narrowed = deletion.narrowed;
             // As the web app: one that has left the list's drawn rows meanwhile is not deleted.
-            let row = self.view.shell.thread(&id);
-            let row = row.filter(|row| !self.is_deleting(&row.id) && self.draws(row, narrowed));
+            let gone = self.is_deleting(&id) || self.tidy.deleted.contains(&id);
+            let row = self.view.shell.thread(&id).filter(|_| !gone);
             let Some(row) = row.map(Arc::clone) else {
                 self.ended(&told, Several::Delete, End::Done);
                 continue;
             };
+            if !self.draws(&row, narrowed) {
+                let part = self.part(&told, row.title.clone());
+                self.ended(&told, Several::Delete, End::Skipped(part));
+                continue;
+            }
             if let Some(deletion) = &mut self.tidy.deletion {
                 deletion.current = Some((row.id.clone(), row.title.clone(), told));
             }
@@ -620,7 +767,11 @@ impl Main {
     }
 
     /// The one under way has come to its end. False where this thread is not it.
-    fn deletion_over(&mut self, thread: &str, end: impl FnOnce(String) -> End) -> bool {
+    fn deletion_over(
+        &mut self,
+        thread: &str,
+        how: impl FnOnce(&Self, &Told, String) -> End,
+    ) -> bool {
         let Some(deletion) = &mut self.tidy.deletion else {
             return false;
         };
@@ -628,7 +779,8 @@ impl Main {
         let Some((_, title, told)) = ours else {
             return false;
         };
-        self.ended(&told, Several::Delete, end(title));
+        let end_as = how(self, &told, title);
+        self.ended(&told, Several::Delete, end_as);
         self.delete_next();
         true
     }
@@ -637,25 +789,22 @@ impl Main {
     /// together.
     pub(in crate::app) fn deletion_ended(&mut self, thread: &str, failure: Option<&str>) -> bool {
         if failure.is_none() {
+            self.tidy.deleted.push(thread.to_owned());
             let server = self.server().to_owned();
             locked(&self.tidy.window)
                 .picked
                 .remove(|one| *one.server == *server && one.thread == thread);
         }
-        self.deletion_over(thread, |title| match failure {
-            Some(why) => End::Failed {
-                title,
-                why: why.to_owned(),
-            },
+        self.deletion_over(thread, |main, told, title| match failure {
+            Some(why) => End::Failed(main.part(told, title), why.to_owned()),
             None => End::Done,
         })
     }
 
     /// [`Main::deletion_ended`] of one that may have been deleted: the connection was lost.
     pub(in crate::app) fn deletion_unknown(&mut self, thread: &str, why: &str) -> bool {
-        self.deletion_over(thread, |title| End::Unknown {
-            title,
-            why: why.to_owned(),
+        self.deletion_over(thread, |main, told, title| {
+            End::Unknown(main.part(told, title), why.to_owned())
         })
     }
 

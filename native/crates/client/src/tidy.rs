@@ -350,29 +350,58 @@ pub fn titles_failed(failed: usize, asked: usize) -> String {
     }
 }
 
+/// Which thread of several it is that did not go as asked.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Part {
+    /// Its server's name, where the window has several.
+    pub server: Option<String>,
+    pub title: String,
+}
+
 /// How one of several calls ended.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum End {
     Done,
-    Failed {
-        title: String,
-        why: String,
-    },
+    Failed(Part, String),
     /// The connection was lost: it may have been done.
-    Unknown {
-        title: String,
-        why: String,
-    },
+    Unknown(Part, String),
+    /// It was not asked of the server: the thread is there, and the list no longer draws it.
+    Skipped(Part),
 }
 
 /// What became of several calls that are told together, on one server or several.
 #[derive(Debug, Default)]
 pub struct Tally {
+    /// Its words name the servers, so no other name goes before them.
+    pub names_servers: bool,
     asked: usize,
     open: usize,
-    /// The titles of those that failed, and what was said of the first.
-    failed: (Vec<String>, String),
-    unknown: (Vec<String>, String),
+    failed: Vec<(Part, String)>,
+    unknown: Vec<(Part, String)>,
+    skipped: Vec<(Part, String)>,
+}
+
+/// A line for each reason on each server, with the threads it is about.
+fn lines(parts: &[(Part, String)]) -> String {
+    let mut reasons: Vec<(Option<&str>, &str, Vec<&str>)> = Vec::new();
+    for (part, why) in parts {
+        let server = part.server.as_deref();
+        let same = reasons
+            .iter_mut()
+            .find(|(of, said, _)| *of == server && *said == why.as_str());
+        match same {
+            Some((.., titles)) => titles.push(&part.title),
+            None => reasons.push((server, why, vec![&part.title])),
+        }
+    }
+    let lines = reasons.iter().map(|(server, why, titles)| {
+        let said = named(titles, why);
+        match server {
+            Some(server) => format!("{server}: {said}"),
+            None => said,
+        }
+    });
+    lines.collect::<Vec<_>>().join("\n")
 }
 
 impl Tally {
@@ -384,38 +413,30 @@ impl Tally {
 
     /// One has ended. True when it was the last, and it is time to tell.
     pub fn end(&mut self, end: End) -> bool {
-        let (list, title, why) = match end {
-            End::Done => {
-                self.open = self.open.saturating_sub(1);
-                return self.open == 0;
+        match end {
+            End::Done => {}
+            End::Failed(part, why) => self.failed.push((part, why)),
+            End::Unknown(part, why) => self.unknown.push((part, why)),
+            End::Skipped(part) => {
+                let why = "it is no longer in the list".to_owned();
+                self.skipped.push((part, why));
             }
-            End::Failed { title, why } => (&mut self.failed, title, why),
-            End::Unknown { title, why } => (&mut self.unknown, title, why),
-        };
-        if list.0.is_empty() {
-            list.1 = why;
         }
-        list.0.push(title);
         self.open = self.open.saturating_sub(1);
         self.open == 0
     }
 
-    fn said(list: &(Vec<String>, String)) -> String {
-        let titles: Vec<&str> = list.0.iter().map(String::as_str).collect();
-        named(&titles, &list.1)
-    }
-
-    /// The titles and words of what is to be told of `action`, when something failed.
+    /// The titles and words of what is to be told of `action`, when something did not go as asked.
     #[must_use]
     pub fn told(&self, action: Several) -> Vec<(String, String)> {
         let mut all = Vec::new();
-        let failed = self.failed.0.len();
-        let lost = self.unknown.0.len();
+        let failed = self.failed.len();
+        let lost = self.unknown.len();
         match action {
             Several::Delete => {
                 if failed > 0 {
                     let title = "Failed to delete threads".to_owned();
-                    all.push((title, Self::said(&self.failed)));
+                    all.push((title, lines(&self.failed)));
                 }
                 if lost > 0 {
                     let title = if lost == 1 {
@@ -423,16 +444,19 @@ impl Tally {
                     } else {
                         "It is not known whether the threads were deleted"
                     };
-                    all.push((title.to_owned(), Self::said(&self.unknown)));
+                    all.push((title.to_owned(), lines(&self.unknown)));
+                }
+                if !self.skipped.is_empty() {
+                    all.push(("Not deleted".to_owned(), lines(&self.skipped)));
                 }
             }
             Several::Snooze if failed > 0 => {
                 let title = snooze_failed(failed, self.asked);
-                all.push((title, Self::said(&self.failed)));
+                all.push((title, lines(&self.failed)));
             }
             Several::RegenerateTitle if failed > 0 => {
                 let title = titles_failed(failed, self.asked);
-                all.push((title, Self::said(&self.failed)));
+                all.push((title, lines(&self.failed)));
             }
             _ => {}
         }
@@ -539,16 +563,15 @@ mod tests {
         for _ in 0..3 {
             tally.sent();
         }
-        let failed = |title: &str, why: &str| End::Failed {
+        let part = |title: &str| Part {
+            server: None,
             title: title.to_owned(),
-            why: why.to_owned(),
         };
+        let failed = |title: &str, why: &str| End::Failed(part(title), why.to_owned());
         assert!(!tally.end(failed("Lamps", "It is busy.")));
         assert!(!tally.end(End::Done));
-        assert!(tally.end(End::Unknown {
-            title: "Buoys".to_owned(),
-            why: "The connection was lost.".to_owned(),
-        }));
+        let lost = "The connection was lost.".to_owned();
+        assert!(tally.end(End::Unknown(part("Buoys"), lost)));
         let snooze = tally.told(Several::Snooze);
         assert_eq!(
             snooze,
@@ -565,6 +588,40 @@ mod tests {
         );
         assert_eq!(delete[1].1, "\"Buoys\": The connection was lost.");
         assert!(tally.told(Several::Settle).is_empty());
+    }
+
+    #[test]
+    fn each_reason_has_its_own_line_with_its_server() {
+        let mut tally = Tally::default();
+        let part = |server: &str, title: &str| Part {
+            server: Some(server.to_owned()),
+            title: title.to_owned(),
+        };
+        for _ in 0..5 {
+            tally.sent();
+        }
+        tally.end(End::Failed(part("Quay", "Lamps"), "It is busy.".to_owned()));
+        tally.end(End::Failed(part("Quay", "Buoys"), "It is busy.".to_owned()));
+        tally.end(End::Failed(part("Pier", "Ropes"), "It is busy.".to_owned()));
+        tally.end(End::Failed(
+            part("Quay", "Nets"),
+            "It is locked.".to_owned(),
+        ));
+        tally.end(End::Skipped(part("Pier", "Oars")));
+        let told = tally.told(Several::Delete);
+        assert_eq!(
+            told[0].1,
+            "Quay: \"Lamps\", \"Buoys\": It is busy.\n\
+             Pier: \"Ropes\": It is busy.\n\
+             Quay: \"Nets\": It is locked."
+        );
+        assert_eq!(
+            told[1],
+            (
+                "Not deleted".to_owned(),
+                "Pier: \"Oars\": it is no longer in the list".to_owned()
+            )
+        );
     }
 
     #[test]
