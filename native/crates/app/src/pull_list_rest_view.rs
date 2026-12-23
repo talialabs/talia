@@ -3,7 +3,7 @@
 
 use rune::{El, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Menu, MenuItem};
-use talia_native_client::pull_list::Entry;
+use talia_native_client::pull_list::Label;
 
 use crate::app::notices::Notice;
 use crate::app::{App, Main, settings};
@@ -78,11 +78,11 @@ pub(crate) fn narrow_the_search(look: &Look) -> El {
     )
 }
 
-/// The labels of a row: whole chips, and the rest folded into "+N" that says which.
-pub(crate) fn labels(look: &Look, one: &Entry, wide: f32) -> Vec<El> {
+/// The labels of the row `key`: whole chips, and the rest folded into "+N" that says which.
+pub(crate) fn labels(look: &Look, key: &str, labels: &[&Label], wide: f32) -> Vec<El> {
     let room = if wide < NARROW { 1 } else { MOST_LABELS };
     let small = |words: String| text(words).font(TINY).color(look.muted).truncate();
-    let mut chips: Vec<El> = { one.labels.iter() }
+    let mut chips: Vec<El> = { labels.iter() }
         .take(room)
         .map(|label| {
             row()
@@ -92,7 +92,7 @@ pub(crate) fn labels(look: &Look, one: &Entry, wide: f32) -> Vec<El> {
                 .child(small(label.name.clone()))
         })
         .collect();
-    let folded: Vec<&str> = { one.labels.iter() }
+    let folded: Vec<&str> = { labels.iter() }
         .skip(room)
         .map(|label| label.name.as_str())
         .collect();
@@ -100,7 +100,7 @@ pub(crate) fn labels(look: &Look, one: &Entry, wide: f32) -> Vec<El> {
         let names = folded.join(", ");
         chips.push(
             row()
-                .key(format!("pull-labels-more:{}", one.key()))
+                .key(format!("pull-labels-more:{key}"))
                 .role("img")
                 .label(format!("{} more labels: {names}", folded.len()))
                 .help(names)
