@@ -176,26 +176,80 @@ fn a_key_is_read_from_a_secret_provider() {
     assert_eq!(saved["apiKey"], from);
 }
 
+/// What the field of the key holds, if the form is open.
+fn held_key(runtime: &Runtime<App>) -> Option<String> {
+    let wizard = crate::window::main_of(runtime).generators.wizard.as_ref();
+    wizard.map(|one| one.key.text.clone())
+}
+
 #[test]
-fn a_typed_key_leaves_the_field_and_is_nowhere_to_be_read() {
+fn a_typed_key_stays_until_it_is_saved_and_is_nowhere_to_be_read() {
+    let word = "made-up-word-for-a-test";
     let mut runtime = open();
     press(&mut runtime, "generators-add");
     // A known service needs a key.
     let before = actions(&runtime).len();
     press(&mut runtime, "generator-connect");
     assert_eq!(actions(&runtime).len(), before);
-    type_in(&mut runtime, "generator-key", "made-up-word-for-a-test");
+    type_in(&mut runtime, "generator-key", word);
     press(&mut runtime, "generator-connect");
     let (number, payload) = called(&runtime, MODELS);
     assert_eq!(payload["id"], "openai-2");
-    assert!(payload["config"]["apiKey"] == "made-up-word-for-a-test");
+    assert!(payload["config"]["apiKey"] == word);
     let shown = format!("{:?} {:?}", runtime.elements(), actions(&runtime));
     assert!(!shown.contains("made-up-word"), "the key can be read");
+
+    // While the check is out, nothing of what is checked changes.
+    type_in(&mut runtime, "generator-key", "x");
+    type_in(&mut runtime, "generator-name", "x");
+    press(&mut runtime, "generator-service-custom");
+    assert!(runtime.find("generator-url").is_none());
+    assert_eq!(held_key(&runtime).as_deref(), Some(word));
+
     let refused = "OpenAI turned the key down.";
     answer(&mut runtime, number, Err(refused));
     assert!(said(&runtime, refused));
-    let wizard = crate::window::main_of(&runtime).generators.wizard.as_ref();
-    assert!(wizard.is_some_and(|one| one.key.text.is_empty()));
+    assert!(!said(&runtime, word), "the key can be read");
+
+    // The next press sends the same key, also after a check that was not answered in time.
+    for _ in 0..2 {
+        press(&mut runtime, "generator-connect");
+        let (number, payload) = called(&runtime, MODELS);
+        assert!(payload["config"]["apiKey"] == word);
+        answer(
+            &mut runtime,
+            number,
+            Err("The server did not confirm it in time."),
+        );
+    }
+    // With another service and so another address, it is still the new key that goes.
+    press(&mut runtime, "generator-service-custom");
+    type_in(&mut runtime, "generator-url", "http://127.0.0.1:1234/v1");
+    press(&mut runtime, "generator-connect");
+    let (number, payload) = called(&runtime, MODELS);
+    assert!(payload["config"]["apiKey"] == word);
+    answer(&mut runtime, number, Ok(models_answer()));
+    // It stays while the save is out, and goes when the server saved it.
+    let (number, payload) = called(&runtime, UPDATE);
+    let id = "custom-2";
+    let entry = payload["patch"]["textGenerators"][id].clone();
+    assert!(entry["apiKey"] == word);
+    assert_eq!(held_key(&runtime).as_deref(), Some(word));
+    let saved = with(&runtime, |settings| {
+        settings["textGenerators"][id] = entry.clone();
+        settings["textGenerators"][id]["apiKey"] = KEPT.into();
+    });
+    answer(&mut runtime, number, Ok(saved));
+    assert_eq!(held_key(&runtime).as_deref(), Some(""));
+
+    // Closing the form lets it go.
+    press(&mut runtime, "generator-done");
+    press(&mut runtime, "generators-add");
+    type_in(&mut runtime, "generator-key", word);
+    press(&mut runtime, "generator-cancel");
+    assert_eq!(held_key(&runtime), None);
+    press(&mut runtime, "generators-add");
+    assert_eq!(held_key(&runtime).as_deref(), Some(""));
 }
 
 #[test]

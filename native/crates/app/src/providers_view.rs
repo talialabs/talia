@@ -69,6 +69,9 @@ struct Input {
     secure: bool,
 }
 
+/// Takes back what was typed into a field. True when there was something to take back.
+type Back = Box<dyn Fn(&mut Main) -> bool>;
+
 /// A field. It saves on Return, and, unless it holds a secret, when it is left.
 fn input(look: &Look, main: &Main, one: Input) -> Option<El> {
     let Input {
@@ -117,7 +120,7 @@ fn input(look: &Look, main: &Main, one: Input) -> Option<El> {
     field = field.on_submit(submit);
     let left = matches!(
         saves,
-        Saves::Name | Saves::Config(_) | Saves::Variables | Saves::Reference(_)
+        Saves::Name | Saves::Config(_) | Saves::Variables | Saves::Reference(_) | Saves::Arguments
     );
     if !secure && left {
         field = field.on_blur(move |app: &mut App, _: &mut Tx| {
@@ -127,12 +130,18 @@ fn input(look: &Look, main: &Main, one: Input) -> Option<El> {
         });
     }
     // The server runs what these say: Escape leaves them as they were.
-    if let Saves::Config(config @ ("binaryPath" | "launchArgs")) = saves {
+    let back: Option<Back> = match (saves, which) {
+        (Saves::Config(config @ ("binaryPath" | "commandPath" | "launchArgs")), _) => {
+            Some(Box::new(move |main: &mut Main| main.revert_config(config)))
+        }
+        (Saves::Arguments, Text::Argument(id)) => {
+            Some(Box::new(move |main: &mut Main| main.revert_argument(id)))
+        }
+        _ => None,
+    };
+    if let Some(back) = back {
         field = field.on_key_preview(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
-            event.key == Key::Escape
-                && app
-                    .main_mut()
-                    .is_some_and(|main| main.revert_config(config))
+            event.key == Key::Escape && app.main_mut().is_some_and(&back)
         });
     }
     Some(field.build(&look.kit).key(key))

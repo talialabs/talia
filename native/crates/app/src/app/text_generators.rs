@@ -64,7 +64,7 @@ pub struct Wizard {
     /// The id, once saved.
     pub saved: Option<String>,
     pub base_url: TextEdit,
-    /// Emptied when it is sent.
+    /// Emptied once the server said that it saved it; until then a press sends it again.
     pub key: TextEdit,
     /// Where the key is read from instead, and what stands beside the field for it.
     pub source: SourceDraft,
@@ -320,7 +320,9 @@ impl Main {
     }
 
     pub(super) fn set_generator_source(&mut self, from: Option<Reference>) {
-        if let Some(wizard) = &mut self.generators.wizard {
+        if let Some(wizard) = &mut self.generators.wizard
+            && !wizard.checking
+        {
             wizard.from = from;
             wizard.error = None;
         }
@@ -455,7 +457,6 @@ impl Main {
         if let Some(wizard) = &mut self.generators.wizard {
             wizard.checking = true;
             wizard.error = None;
-            wizard.key = TextEdit::new("").secure();
         }
         let check = rules::check(&id, entry.clone());
         // Sent once: a check is a press, and it carries the key.
@@ -524,6 +525,7 @@ impl Main {
             .insert(id.clone(), List::Ready(models));
         if let Some(wizard) = self.generator_wizard(number) {
             wizard.checking = false;
+            wizard.key = TextEdit::new("").secure();
             wizard.saved = Some(id);
             wizard.count = count;
             wizard.step = 1;

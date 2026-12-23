@@ -5,7 +5,7 @@
 //! A secret lives only in its field (a secure `TextEdit`) and in the request that carries it; the
 //! field is emptied as the request leaves. Nothing here is `Debug`.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use rune::TextEdit;
 use rune_kit::Hsv;
@@ -185,6 +185,8 @@ pub struct Editor {
     pub rows: Vec<RowDraft>,
     /// A local command's arguments, one to a row.
     pub arguments: Vec<(u64, TextEdit)>,
+    /// What each of those rows held in the list it was last matched with, by the row's id.
+    stood: BTreeMap<u64, String>,
     pub models: Models,
 }
 
@@ -233,6 +235,7 @@ impl Editor {
                 .collect(),
             rows: Vec::new(),
             arguments: Vec::new(),
+            stood: BTreeMap::new(),
             models: Models::default(),
             seen: Entry::new(),
             theirs: Entry::new(),
@@ -240,7 +243,7 @@ impl Editor {
             driver,
         };
         editor.variables_of(&entry, &theirs, rows);
-        editor.arguments_of(&[], providers::arguments(&entry), rows);
+        editor.arguments_of(&providers::arguments(&entry), rows);
         editor.seen = entry;
         editor.theirs = theirs;
         editor
@@ -284,34 +287,49 @@ impl Editor {
             source.reseed(of(&self.seen).as_ref(), of(&entry).as_ref());
         }
         self.variables_of(&entry, &theirs, rows);
-        let before = providers::arguments(&self.seen);
-        self.arguments_of(&before, providers::arguments(&entry), rows);
+        self.arguments_of(&providers::arguments(&entry), rows);
         self.seen = entry;
         self.theirs = theirs;
     }
 
-    /// The rows of a local command's arguments. One that is being typed in stays, by its place.
-    fn arguments_of(&mut self, before: &[String], now: Vec<String>, ids: &mut u64) {
-        let mut old = std::mem::take(&mut self.arguments).into_iter();
-        for (at, value) in now.iter().enumerate() {
-            let row = match old.next() {
+    /// The rows of a local command's arguments. A row is matched by what it held, not by its
+    /// place, so that one being typed in neither drops nor doubles an argument when the list
+    /// changes elsewhere. When what it held is not there any more, or is there fewer times than
+    /// it was, nothing says where its text belongs: it is let go, as in the web app.
+    fn arguments_of(&mut self, now: &[String], ids: &mut u64) {
+        let stood = std::mem::take(&mut self.stood);
+        let mut slots: Vec<Option<(u64, TextEdit)>> = now.iter().map(|_| None).collect();
+        let mut free = Vec::new();
+        for (id, edit) in std::mem::take(&mut self.arguments) {
+            let held = stood.get(&id).unwrap_or(&edit.text);
+            let typed = *held != edit.text;
+            let lost = stood.values().filter(|one| *one == held).count()
+                > now.iter().filter(|one| *one == held).count();
+            if typed && lost {
+                continue;
+            }
+            let at = (0..now.len()).find(|&at| slots[at].is_none() && now[at] == *held);
+            match at {
+                Some(at) => slots[at] = Some((id, edit)),
+                None => free.push((id, edit)),
+            }
+        }
+        // A row whose value changed stays the same field, or the caret would be lost.
+        let mut free = free.into_iter();
+        for (slot, value) in slots.into_iter().zip(now) {
+            let row = slot.unwrap_or_else(|| match free.next() {
                 Some((id, mut edit)) => {
-                    if before.get(at) == Some(&edit.text) && edit.text != *value {
-                        edit.replace_text(value.clone());
-                    }
+                    edit.replace_text(value.clone());
                     (id, edit)
                 }
                 None => {
                     *ids += 1;
                     (*ids, TextEdit::new(value.clone()))
                 }
-            };
+            });
+            self.stood.insert(row.0, value.clone());
             self.arguments.push(row);
         }
-        let typed = |(at, row): (usize, (u64, TextEdit))| {
-            (before.get(now.len() + at) != Some(&row.1.text)).then_some(row)
-        };
-        self.arguments.extend(old.enumerate().filter_map(typed));
     }
 
     fn variables_of(&mut self, entry: &Entry, theirs: &Entry, ids: &mut u64) {
@@ -1057,6 +1075,8 @@ impl Main {
 
     pub fn commit_arguments(&mut self) {
         self.edit_shown(|entry, editor| {
+            let rows = editor.arguments.iter();
+            editor.stood = rows.map(|one| (one.0, one.1.text.clone())).collect();
             let typed = editor.arguments.iter().map(|one| one.1.text.clone());
             providers::set_arguments(entry, typed.collect());
         });
@@ -1161,6 +1181,23 @@ impl Main {
         match edit {
             Some((_, edit)) if edit.text != saved => {
                 *edit = TextEdit::new(saved);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// The same for a row of the arguments.
+    pub fn revert_argument(&mut self, id: u64) -> bool {
+        let Some(editor) = &mut self.providers.editor else {
+            return false;
+        };
+        let Some(saved) = editor.stood.get(&id) else {
+            return false;
+        };
+        match editor.arguments.iter_mut().find(|one| one.0 == id) {
+            Some((_, edit)) if edit.text != *saved => {
+                *edit = TextEdit::new(saved.clone());
                 true
             }
             _ => false,

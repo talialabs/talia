@@ -587,7 +587,12 @@ pub(crate) fn slug(label: &str) -> String {
 pub fn offered_id(driver: &Driver, label: &str, taken: &BTreeSet<String>) -> String {
     let word = slug(label);
     let base = if label == driver.label || word.is_empty() {
-        driver.kind.to_owned()
+        // The web app keeps the registry's own name free.
+        if driver.kind == REGISTRY.kind {
+            format!("{}_custom", driver.kind)
+        } else {
+            driver.kind.to_owned()
+        }
     } else {
         format!("{}_{word}", driver.kind)
     };
@@ -1053,6 +1058,8 @@ mod tests {
             "claudeAgent_my_work_2"
         );
         assert_eq!(offered_id(driver("pi").unwrap(), "Pi", &taken), "pi");
+        // An agent typed in without a name.
+        assert_eq!(offered_id(&REGISTRY, "", &taken), "acpRegistry_custom");
     }
 
     #[test]

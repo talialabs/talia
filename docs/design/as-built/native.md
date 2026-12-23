@@ -1115,8 +1115,9 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   cleanup and test it), switch, remove after a question, list and refresh the
   models (`client/src/text_generators.rs`, compared with the web app's code;
   `app/text_generators.rs`, `text_generators_view.rs`). Unlike the web app, the
-  second step opens only once the server has saved the generator, a form that is
-  cancelled during the check saves nothing, and a sent key leaves its field.
+  second step opens only once the server has saved the generator, and a form that
+  is cancelled during the check saves nothing. A typed key stays in its masked
+  field until the server said it is saved, so that a failed check sends it again.
   The model pickers there are plain lists by provider, without the model
   picker's favourites and search. The key can be read from a secret provider.
 - "Or choose from ACP Registry" in "Add provider": search, have the server
@@ -1125,9 +1126,12 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   `app/acp_registry.rs`, `acp_registry_view.rs`). The web app's sign-in is a
   step of the dialog instead. "Enter manually" types an official agent in by
   its id; "Local ACP command" adds an installed program. The card of an agent
-  has its settings and, for a program, its arguments. Unlike the web app, the
-  dialog has no variables for a local program (they are added on its card), and
-  there are no agents' icons and no list of their sessions.
+  has its settings and, for a program, its arguments. An argument row is matched
+  by its value when the list changes elsewhere. Unlike the web app, the dialog
+  has no variables for a local program (they are added on its card: the rows are
+  tied to the card), no field of a card shows a lock of the policy's
+  `lockedInstanceFields`, and there are no agents' icons and no list of their
+  sessions.
 - Install and update are under "Installing an agent's program". Not built here:
   per-project overrides.
 

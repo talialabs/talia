@@ -161,6 +161,11 @@ pub(crate) fn search(look: &Look, main: &Main) -> Vec<El> {
         let words = text(words.clone()).font(SMALL).color(look.failed).wrap();
         rows.push(words.key("registry-error").role("alert"));
     }
+    // "Next" was pressed with nothing picked: also said here, not only over what is typed in.
+    if let Some(words) = adding.selection_error().filter(|_| adding.attempted) {
+        let words = text(words).font(TINY).color(look.failed).wrap();
+        rows.push(words.key("add-agent-error").role("alert"));
+    }
     match &registry.agents {
         None if registry.searching => {
             let words = text("Searching the registry...");

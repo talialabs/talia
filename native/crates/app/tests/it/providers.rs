@@ -568,6 +568,98 @@ fn an_agent_is_typed_in_by_its_registry_id() {
     assert_eq!(instance(&payload)["config"], json!({"agentId": "devin"}));
 }
 
+/// The arguments of the local agent were changed somewhere else.
+fn arguments_elsewhere(runtime: &mut Runtime<App>, to: Value) {
+    let mut settings = as_it_is(runtime);
+    settings["providerInstances"]["agent"]["config"]["commandArgs"] = to;
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut config = main.server_config().value().clone();
+    config["settings"] = settings;
+    main.set_config(&config);
+    settle(runtime);
+}
+
+#[test]
+fn an_argument_being_typed_is_saved_when_it_is_left_and_stays_with_its_value() {
+    let mut runtime = tall("providers-agent-local");
+    let rows = |runtime: &Runtime<App>| {
+        let editor = main_of(runtime).provider_editor().expect("a card");
+        let rows = editor.arguments.iter();
+        rows.map(|one| (one.0, one.1.text.clone()))
+            .collect::<Vec<_>>()
+    };
+    let sent = |payload: &Value| {
+        payload["providerInstanceMutation"]["instance"]["config"]["commandArgs"].clone()
+    };
+    let [(id, value)] = &rows(&runtime)[..] else {
+        panic!("one argument: {:?}", rows(&runtime));
+    };
+    let (id, key) = (*id, format!("provider-arg-{id}"));
+    assert_eq!(value, "acp");
+
+    // Escape and then leaving the field saves nothing, for the program too.
+    let before = calls_made(&runtime);
+    for field in [key.as_str(), "provider-config-commandPath"] {
+        type_in(&mut runtime, field, "half");
+        runtime.key(KeyEvent::from(Key::Escape));
+        settle(&mut runtime);
+        press(&mut runtime, "provider-name");
+    }
+    assert_eq!(calls_made(&runtime), before);
+    assert_eq!(rows(&runtime), [(id, "acp".to_owned())]);
+
+    // Put before it elsewhere while it is typed in: nothing is dropped or doubled.
+    type_in(&mut runtime, &key, "serve");
+    arguments_elsewhere(&mut runtime, json!(["--quiet", "acp"]));
+    assert_eq!(rows(&runtime)[1], (id, "serve".to_owned()));
+    assert_eq!(rows(&runtime)[0].1, "--quiet");
+    // Leaving the field saves it.
+    press(&mut runtime, "provider-name");
+    let (number, payload) = asked(&runtime);
+    assert_eq!(sent(&payload), json!(["--quiet", "serve"]));
+    let mut settings = as_it_is(&runtime);
+    settings["providerInstances"]["agent"] =
+        payload["providerInstanceMutation"]["instance"].clone();
+    answer(&mut runtime, number, Ok(settings));
+
+    // What was typed goes along when a row is added, and is not lost.
+    type_in(&mut runtime, &key, "run");
+    press(&mut runtime, "provider-arg-add");
+    let (number, payload) = asked(&runtime);
+    assert_eq!(sent(&payload), json!(["--quiet", "run", ""]));
+    // Leaving the row saved it, and the press asked for the row: both are answered.
+    let mut settings = as_it_is(&runtime);
+    settings["providerInstances"]["agent"] =
+        payload["providerInstanceMutation"]["instance"].clone();
+    answer(&mut runtime, number - 1, Ok(settings.clone()));
+    answer(&mut runtime, number, Ok(settings));
+
+    // Changed elsewhere: nothing says where the typed text belongs.
+    type_in(&mut runtime, &key, "walk");
+    arguments_elsewhere(&mut runtime, json!(["--loud"]));
+    let now: Vec<String> = rows(&runtime).into_iter().map(|one| one.1).collect();
+    assert_eq!(now, ["--loud"]);
+}
+
+#[test]
+fn next_says_what_is_missing_over_the_search_too() {
+    let mut runtime = tall("providers-add-registry");
+    press(&mut runtime, "registry-manual");
+    press(&mut runtime, "registry-back");
+    assert!(runtime.find("add-agent-error").is_none());
+    press(&mut runtime, "add-next");
+    assert!(runtime.find("registry-search").is_some());
+    assert!(runtime.find("add-agent-error").is_some());
+    // Typed in without a name, it is offered an id that leaves the registry's own free.
+    press(&mut runtime, "registry-manual");
+    type_in(&mut runtime, "add-config-agentId", "devin");
+    press(&mut runtime, "add-next");
+    assert_eq!(
+        words_of(&runtime, Scope::Add, Text::Id),
+        "acpRegistry_custom"
+    );
+}
+
 /// The settings the server has, as an answer says them.
 pub(crate) fn as_it_is(runtime: &Runtime<App>) -> Value {
     main_of(runtime).server_config().settings().clone()

@@ -633,6 +633,20 @@ fn wizard(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
                 .autofocus(),
             )
     };
+    let fields = col()
+        .key(format!("generator-body-{}", wizard.step))
+        .min_h(0.0)
+        .gap(10.0)
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        })
+        .children(body);
+    // What is checked is what is saved: nothing of it changes until the answer.
+    let fields = if wizard.checking {
+        fields.aria_disabled(true).read_only(true).opacity(0.6)
+    } else {
+        fields
+    };
     let dialog = panel(look, "generator-dialog", title.clone(), 560.0)
         .max_h((window.1 - 80.0).max(320.0))
         .modal(false, |app: &mut App| {
@@ -644,16 +658,7 @@ fn wizard(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
             "Writes thread titles, commit messages, and other short text without starting a coding agent. Your API key is stored on this environment.",
         ))
         .child(steps(look, wizard.step))
-        .child(
-            col()
-                .key(format!("generator-body-{}", wizard.step))
-                .min_h(0.0)
-                .gap(10.0)
-                .scroll(ScrollSpec {
-                    stick_bottom: false,
-                })
-                .children(body),
-        )
+        .child(fields)
         .child(footer);
     Some(over("generator-overlay", dialog, layer))
 }
