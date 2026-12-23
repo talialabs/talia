@@ -372,3 +372,57 @@ async fn an_approval_says_what_it_grants_beside_the_reason() {
         soon(play.codex.answer(&id)).await;
     }
 }
+
+/// The older protocol names the thread only, and has words of its own.
+#[tokio::test]
+async fn the_older_approvals_are_answered_in_their_words() {
+    let mut play = at_work(RuntimeMode::ApprovalRequired).await;
+    let command = json!({
+        "callId": "run", "approvalId": "again", "conversationId": ROOT.0,
+        "command": ["make"], "cwd": "/w", "parsedCmd": [], "reason": null,
+    });
+    let change = json!({
+        "callId": "patch", "conversationId": ROOT.0, "reason": null, "grantRoot": "/w",
+        "fileChanges": { "/w/a.ts": { "type": "add", "content": "" } },
+    });
+    let denied = json!({ "denied": { "rejection": "User declined the request." } });
+    let answers = [
+        ("accept", json!("approved")),
+        ("decline", denied),
+        ("cancel", json!("abort")),
+        ("acceptForSession", json!("approved_for_session")),
+    ];
+    for (method, params, kind, prompt, native) in [
+        (
+            "execCommandApproval",
+            command,
+            "command",
+            "make\ncwd /w",
+            "again",
+        ),
+        (
+            "applyPatchApproval",
+            change,
+            "file-change",
+            "add /w/a.ts\nwrite /w",
+            "patch",
+        ),
+    ] {
+        for (decision, answer) in &answers {
+            play.asks("1", method, params.clone()).await;
+            let (request, row) = shown(&mut play).await;
+            assert_eq!(request["kind"], kind);
+            assert_eq!(request["nativeRequestRef"]["nativeId"], native);
+            assert_eq!(row["prompt"], prompt);
+            play.decides(&request, decision).await;
+            let expected = json!({ "decision": answer });
+            assert_eq!(soon(play.codex.answer("1")).await, expected);
+        }
+        // The last one was for the whole session.
+        let before = play.requests().await.len();
+        play.asks("2", method, params).await;
+        let expected = json!({ "decision": "approved_for_session" });
+        assert_eq!(soon(play.codex.answer("2")).await, expected);
+        assert_eq!(play.requests().await.len(), before);
+    }
+}
