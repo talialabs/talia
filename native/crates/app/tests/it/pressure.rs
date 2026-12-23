@@ -47,7 +47,9 @@ fn listed(runtime: &Runtime<App>) -> Vec<String> {
     let under = elements
         .iter()
         .filter(|one| one.path.contains("pressure-list"));
-    under.filter_map(|one| one.label.clone()).collect()
+    under
+        .filter_map(|one| one.label.clone().or_else(|| one.text.clone()))
+        .collect()
 }
 
 fn sign(runtime: &Runtime<App>) -> Option<String> {
@@ -80,6 +82,13 @@ fn an_overloaded_machine_has_a_sign_that_is_dismissed_for_an_hour() {
     assert_eq!(focused(&runtime).as_deref(), Some("host-pressure"));
     key(&mut runtime, Key::Enter);
     assert_eq!(focused(&runtime).as_deref(), Some("pressure-list"));
+    // Tab goes on to the first line, and Return presses it.
+    key(&mut runtime, Key::Tab);
+    let line = focused(&runtime).expect("a line of the list");
+    assert!(line.starts_with("pressure-agent:env-desk:"), "{line}");
+    key(&mut runtime, Key::Enter);
+    assert!(listed(&runtime).is_empty(), "the thread is opened");
+    press(&mut runtime, "host-pressure");
     press(&mut runtime, "pressure-hour");
     assert_eq!(sign(&runtime), None);
     assert!(listed(&runtime).is_empty());

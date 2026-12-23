@@ -27,11 +27,12 @@ pub fn foot(app: &App, main: &Main, look: &Look, mut release: Vec<El>) -> Vec<El
         .help(words)
         .expanded(app.pressure.open)
         .child(icon(&icons::WARNING, 16.0).color(look.waiting))
+        .press_on_return()
         .on_press(|app: &mut App, tx: &mut Tx| {
             app.pressure.open = !app.pressure.open;
             // The keyboard goes into the list, where Tab reaches its lines and Escape closes it.
             if app.pressure.open {
-                tx.focus_when_shown(LIST, false);
+                tx.focus(LIST, false);
             }
         });
     // One gap pushes both to the end; `release` brings its own.
@@ -106,6 +107,7 @@ fn explanations(look: &Look, kinds: &[Kind], one: Option<&Strained>) -> Vec<El> 
         let title = pressure::title(kind, one.map(|one| one.label.as_str()));
         let means = pressure::explanation(kind, one.map(|one| &one.pressure));
         col()
+            .key(format!("pressure-kind:{}", pressure::title(kind, None)))
             .pt(if at == 0 { 0.0 } else { 12.0 })
             .gap(4.0)
             .child(
@@ -163,6 +165,7 @@ fn word(look: &Look, key: String, words: &str, label: String) -> El {
         .items_center()
         .role("button")
         .focusable(true)
+        .press_on_return()
         .label(label)
         .hover_fill(look.hover)
         .child(text(words.to_owned()).font(TINY).color(look.muted))
@@ -182,7 +185,8 @@ fn agents(app: &App, main: &Main, look: &Look, one: &Strained) -> Option<El> {
         .into_iter()
         .enumerate()
         .map(|(at, agent)| line(look, server, screen, at, agent));
-    Some(col().pt(8.0).gap(4.0).children(lines))
+    let list = col().key(format!("pressure-agents:{server}"));
+    Some(list.pt(8.0).gap(4.0).children(lines))
 }
 
 fn line(look: &Look, server: &str, screen: &Main, at: usize, agent: Agent) -> El {
@@ -210,6 +214,7 @@ fn line(look: &Look, server: &str, screen: &Main, at: usize, agent: Agent) -> El
         title_of = title_of
             .role("button")
             .focusable(true)
+            .press_on_return()
             .label(name.clone())
             .radius(5.0)
             .hover_fill(look.hover)
@@ -252,6 +257,7 @@ fn line(look: &Look, server: &str, screen: &Main, at: usize, agent: Agent) -> El
         })
     });
     row()
+        .key(format!("{key}:line"))
         .gap(8.0)
         .items_center()
         .child(title_of.child(title))
@@ -271,6 +277,7 @@ fn dismiss(look: &Look, shown: &[Strained]) -> El {
             .items_center()
             .role("button")
             .focusable(true)
+            .press_on_return()
             .label(words)
             .hover_fill(look.hover)
             .child(icon(sign, 14.0).color(look.muted))
@@ -287,6 +294,7 @@ fn dismiss(look: &Look, shown: &[Strained]) -> El {
         )
     });
     col()
+        .key("pressure-dismiss")
         .pt(12.0)
         .child(el().h(1.0).w_full().fill(look.line))
         .child(
