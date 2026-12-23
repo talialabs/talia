@@ -2111,6 +2111,7 @@ source = "git+https://github.com/anomalyco/rune?rev=45b360cafadc85dfea7727e9eb6e
 dependencies = [
  "rune-core",
  "rune-deflate",
+ "rune-font",
 ]
 
 [[package]]
@@ -2737,6 +2738,7 @@ dependencies = [
  "rune",
  "rune-kit-core",
  "rune-notify",
+ "rune-text-fonts",
  "serde_json",
  "talia-native-client",
  "talia-native-testing",

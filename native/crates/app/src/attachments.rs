@@ -57,6 +57,16 @@ fn tile(look: &Look, main: &Main, index: usize, picture: &Picture) -> El {
         Some(pixels) => image.pixels_fit(pixels, SurfaceFit::Fill),
         None => image.child(icon(&icons::PICTURE, 16.0).color(look.muted)),
     };
+    let image = image
+        .key("open-picture")
+        .role("button")
+        .focusable(true)
+        .label(format!("Preview {}", picture.name))
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.open_draft_picture(index);
+            }
+        });
     let remove = el()
         .key("remove-picture")
         .absolute(TILE - REMOVE - 4.0, 4.0)
