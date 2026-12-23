@@ -74,6 +74,7 @@ use crate::hosted::{Api, LoginSettings, Logins, Network, Processes};
 use crate::links::{self, PullRequestCommands};
 use crate::live::Live;
 use crate::media::{self, Fetcher};
+use crate::origin::OriginHost;
 use crate::settlement::Settlement;
 use crate::sign_in::SignIn;
 use crate::summary::{ReadFailure, Summaries};
@@ -133,6 +134,7 @@ impl WatchHost for Shared {
             || listing.on_bitbucket(reference).await.is_some()
             || listing.on_azure(reference).await.is_some()
             || listing.on_tanstack(reference).await.is_some()
+            || listing.on_origin(reference).await.is_some()
         {
             return;
         }
@@ -759,7 +761,9 @@ impl Needs {
             Arc::clone(&env.clock),
         );
         let notices = Arc::new(Notices::default());
+        let origin = OriginHost::new(variables.clone(), Arc::clone(&env.clock));
         let branches = BranchLookup::new(git.clone(), github.clone(), variables.clone())
+            .with_origin(origin.clone())
             .with_bitbucket(variables.clone(), Arc::clone(&settings))
             .with_azure(variables)
             .with_hosted(Arc::clone(&hosted));
@@ -777,6 +781,7 @@ impl Needs {
         .with_bitbucket(glab_env.clone(), Arc::clone(&settings))
         .with_azure(glab_env.clone())
         .with_hosted(hosted)
+        .with_origin(origin)
         .with_gitlab(glab_env)
         .with_sign_in(Arc::clone(&sign_in))
         .with_notices(Arc::clone(&notices))
@@ -1127,6 +1132,9 @@ impl PullRequestActions for Shared {
                 if let Some(read) = self.0.listing.asked_azure_summary(&input).await {
                     return read;
                 }
+                if let Some(read) = self.0.listing.asked_origin_summary(&input).await {
+                    return read;
+                }
                 let reference: PullRequestRef = serde_json::from_value(input)
                     .map_err(|error| operation_failed(method, &error.to_string()))?;
                 let read = self.0.summaries.summary(&reference, true).await;
@@ -1305,6 +1313,14 @@ fn register_methods(app: &mut Registry, services: &Shared) {
                 return read.map_err(|failure| RpcError::Fail(failure.wire()));
             }
             if let Some(read) = shared.0.listing.asked_azure_summary(&request.payload).await {
+                return read.map_err(RpcError::Fail);
+            }
+            if let Some(read) = shared
+                .0
+                .listing
+                .asked_origin_summary(&request.payload)
+                .await
+            {
                 return read.map_err(RpcError::Fail);
             }
             let read = shared.0.summaries.summary(&reference, true).await;

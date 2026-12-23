@@ -33,7 +33,7 @@ fn found(body: &str) -> Result<Found, ApiError> {
     let answer: Answer = decoded(body)?;
     let name = format!("{}/{}", answer.owner, answer.name);
     let name = tanstack::named(&name).filter(|served| *served == name);
-    let name = name.ok_or_else(|| failed("TanStack Source returned an unreadable response."))?;
+    let name = name.ok_or_else(tanstack::unreadable)?;
     Ok(Found {
         url: clone_url(&name),
         name,
@@ -82,11 +82,8 @@ pub(crate) async fn publish(api: &Api, asked: &str, private: bool) -> Result<Fou
     let repository = tanstack::named(asked).ok_or(Unmade::Refused)?;
     let visibility = if private { "private" } else { "public" };
     let made = create(api, &repository, visibility).await;
-    made.map_err(|error| {
-        let unread = error.detail == "TanStack Source returned an unreadable response.";
-        match unread || tanstack::unclear(&error).is_some() {
-            true => Unmade::Unsure,
-            false => Unmade::Refused,
-        }
+    made.map_err(|error| match error.unclear {
+        true => Unmade::Unsure,
+        false => Unmade::Refused,
     })
 }

@@ -233,6 +233,11 @@ pub(crate) struct TanStackListed {
     pub failure: Option<ApiError>,
 }
 
+/// The text, unless it is empty: upstream leaves such a field out.
+fn filled(text: Option<&str>) -> Option<&str> {
+    text.filter(|text| !text.is_empty())
+}
+
 impl Listing {
     /// Who the server is signed in as, held for the credential that was asked
     /// with.
@@ -247,6 +252,7 @@ impl Listing {
             reason: error.reason,
             detail: error.message,
             retry_at: None,
+            unclear: false,
         })?;
         let mark = URL_SAFE_NO_PAD.encode(Sha256::digest(login.token.expose()));
         let key = format!("tanstack viewer {host} {mark}");
@@ -460,9 +466,11 @@ impl Listing {
         if let Some(held) = self.held(&key, TTL_MS, TTL_MS) {
             return Ok(held);
         }
+        let about = About::of(repository, number);
+        let mark = self.mark(&about);
         let detail = self.tanstack_read(api, repository, number).await;
         let detail = detail.map_err(|error| unavailable(&error, "detail"))?;
-        self.hold_about(key, About::of(repository, number), detail.clone());
+        self.hold_read(key, about, mark, detail.clone());
         Ok(detail)
     }
 
@@ -520,7 +528,6 @@ impl Listing {
             "changedFiles": changed.unwrap_or(0),
             "headBranch": wire::head_branch(&row.head),
             "headRepositoryNameWithOwner": pull.head_repo,
-            "headSha": pull.head_sha,
             "baseBranch": pull.base,
             "createdAt": iso(row.created_at),
             "updatedAt": iso(row.created_at),
@@ -535,7 +542,10 @@ impl Listing {
             "baseComparison": base_comparison,
             "autoMergeEnabled": pull.auto_merge.is_some(),
         });
-        if let Some(sha) = &pull.merge_commit_sha {
+        if let Some(sha) = filled(pull.head_sha.as_deref()) {
+            detail["headSha"] = json!(sha);
+        }
+        if let Some(sha) = filled(pull.merge_commit_sha.as_deref()) {
             detail["mergeCommitSha"] = json!(sha);
         }
         if let Some(by) = wire::actor(pull.merged_by.as_deref(), &repository.host) {
@@ -547,7 +557,7 @@ impl Listing {
         if let Some(visibility) = wire::visibility(row) {
             detail["visibility"] = json!(visibility);
         }
-        if let Some(viewer) = viewer {
+        if let Some(viewer) = filled(viewer.as_deref()) {
             detail["viewer"] = json!(viewer);
         }
         Ok(detail)
@@ -643,7 +653,7 @@ impl Listing {
         if let Some(state) = wire::checks_state(&checks) {
             summary["checksState"] = json!(state);
         }
-        if let Some(head) = &pull.head_sha {
+        if let Some(head) = filled(pull.head_sha.as_deref()) {
             summary["headSha"] = json!(head);
         }
         if let Some(method) = auto_merge_method(&pull) {
@@ -664,9 +674,11 @@ impl Listing {
         if let Some(held) = self.held(&key, TTL_MS, TTL_MS) {
             return Some(Ok(held));
         }
+        let about = About::of(&repository, number);
+        let mark = self.mark(&about);
         let read = self.tanstack_summary(api, &repository, number).await;
         if let Ok(summary) = &read {
-            self.hold_about(key, About::of(&repository, number), summary.clone());
+            self.hold_read(key, about, mark, summary.clone());
         }
         Some(read)
     }

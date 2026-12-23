@@ -26,6 +26,9 @@ pub struct ApiError {
     pub detail: String,
     /// When a limited request may be tried again, in epoch milliseconds.
     pub retry_at: Option<i64>,
+    /// The request may have arrived and been done: no answer, a 5xx, or a
+    /// success that could not be read.
+    pub unclear: bool,
 }
 
 impl ApiError {
@@ -34,6 +37,7 @@ impl ApiError {
             reason: Reason::Failed,
             detail: detail.into(),
             retry_at: None,
+            unclear: false,
         }
     }
 }
@@ -118,6 +122,7 @@ impl Api {
             reason: error.reason,
             detail: error.message,
             retry_at: None,
+            unclear: false,
         })?;
         let (root, below) = match forge {
             Forge::GitCafe => ("/api", "/api/"),
@@ -137,7 +142,11 @@ impl Api {
                 agent: Some("talia"),
                 follow: false,
             };
-            let answer = self.http.send(request).await.map_err(|_| unreachable())?;
+            let answer = self.http.send(request).await;
+            let answer = answer.map_err(|_| ApiError {
+                unclear: true,
+                ..unreachable()
+            })?;
             match redirect(method, &url, &answer, below).filter(|_| hops < MAX_REDIRECTS) {
                 Some(next) => url = next,
                 None => break answer,
@@ -175,6 +184,7 @@ impl Api {
             reason,
             detail,
             retry_at,
+            unclear: answer.status >= 500,
         })
     }
 }

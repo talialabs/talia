@@ -110,6 +110,8 @@ impl Listing {
             repository
         } else if let Some((_, repository)) = self.on_tanstack(input).await {
             repository
+        } else if let Some((_, repository)) = self.on_origin(input).await {
+            repository
         } else {
             self.addressed(input).await?
         };
@@ -155,6 +157,8 @@ impl Listing {
             self.azure_diff(pages, &repository, input).await?
         } else if let Some((api, repository)) = self.on_tanstack(input).await {
             self.tanstack_diff(api, &repository, input).await?
+        } else if let Some((pages, repository)) = self.on_origin(input).await {
+            self.origin_diff(pages, &repository, input).await?
         } else {
             let found = self.patch(&named.repository, input).await;
             found.map_err(|failed| match failed {
@@ -197,9 +201,11 @@ impl Listing {
             let slice = match self.held(&key, TTL_MS, TTL_MS) {
                 Some(slice) => slice,
                 None => {
+                    let about = About::of(&repository, number);
+                    let mark = self.mark(&about);
                     let listed = self.tanstack_changed_paths(api, &repository, number);
                     let slice = json!({ "files": listed.await?, "nextCursor": null });
-                    self.hold_about(key, About::of(&repository, number), slice.clone());
+                    self.hold_read(key, about, mark, slice.clone());
                     slice
                 }
             };

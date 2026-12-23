@@ -30,6 +30,15 @@ pub(crate) fn failed(detail: impl Into<String>) -> ApiError {
         reason: HostReason::Failed,
         detail: detail.into(),
         retry_at: None,
+        unclear: false,
+    }
+}
+
+/// A success that says nothing talia can read.
+pub(crate) fn unreadable() -> ApiError {
+    ApiError {
+        unclear: true,
+        ..failed("TanStack Source returned an unreadable response.")
     }
 }
 
@@ -94,16 +103,13 @@ pub(crate) fn pull_number(digits: &str) -> Option<u64> {
     let plain = !digits.starts_with('0') && digits.bytes().all(|b| b.is_ascii_digit());
     let number: u64 = plain.then(|| digits.parse().ok())??;
     // Beyond this upstream's numbers are not whole.
-    (number <= (1 << 53) - 1).then_some(number)
+    (number < (1 << 53)).then_some(number)
 }
 
 /// What is said of a write that got no answer to go by: the request may have
 /// arrived and been done. `None` when TanStack Source did answer.
 pub(crate) fn unclear(error: &ApiError) -> Option<&'static str> {
-    let none = error.reason == HostReason::Failed
-        && (error.detail == "Could not reach TanStack Source."
-            || error.detail.starts_with("TanStack Source answered HTTP 5"));
-    none.then_some(
+    error.unclear.then_some(
         "TanStack Source gave no clear answer. It may have been done; look there before trying \
          again.",
     )
@@ -172,7 +178,7 @@ pub(crate) fn read_failure(error: &ApiError, operation: &'static str) -> ReadFai
 
 /// An answer as `T`.
 pub(crate) fn decoded<T: DeserializeOwned>(body: &str) -> Result<T, ApiError> {
-    wire::read(body).ok_or_else(|| failed("TanStack Source returned an unreadable response."))
+    wire::read(body).ok_or_else(unreadable)
 }
 
 /// The query of a page of a pull request's CI runs. Its writer is not `Send`,

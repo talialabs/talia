@@ -10,10 +10,11 @@ use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_app::Want;
 use talia_git::{GitDriver, GitSettings};
+use talia_kernel::PullRequestCheckout;
 use talia_prims::{SystemClock, SystemRandom, Uuids};
 use talia_pull_requests::{
-    Api, Call, Failure, Http, HttpRequest, HttpResponse, Listing, LoginSettings, Logins, Output,
-    Tools, Unreachable,
+    Api, BranchLookup, Call, Failure, Http, HttpRequest, HttpResponse, Listing, LoginSettings,
+    Logins, Output, Tools, Unreachable,
 };
 use talia_shell::ProjectShells;
 
@@ -62,7 +63,11 @@ struct Replay {
     replies: HashMap<Asked, Value>,
     /// The requests, each with its `Authorization`.
     seen: Mutex<Vec<(Asked, String)>>,
+    /// Done once, while the next request is being answered.
+    during: Mutex<Option<During>>,
 }
+
+type During = Box<dyn FnOnce() + Send>;
 
 #[async_trait]
 impl Http for Replay {
@@ -72,6 +77,9 @@ impl Http for Replay {
         let reply = self.replies.get(&asked).cloned();
         let mut seen = self.seen.lock().map_err(|_| Unreachable)?;
         seen.push((asked, authorization));
+        if let Some(during) = self.during.lock().map_err(|_| Unreachable)?.take() {
+            during();
+        }
         let reply = reply.ok_or(Unreachable)?;
         let headers = reply["headers"].as_object().into_iter().flatten();
         Ok(HttpResponse {
@@ -99,6 +107,7 @@ fn replay(cases: &[Value]) -> Arc<Replay> {
     Arc::new(Replay {
         replies,
         seen: Mutex::default(),
+        during: Mutex::default(),
     })
 }
 
@@ -200,6 +209,19 @@ fn comparable(method: &str, mut answer: Value) -> Value {
         }
     }
     answer
+}
+
+const UNCLEAR: &str = "TanStack Source gave no clear answer. It may have been done; look there \
+                       before trying again.";
+
+fn asked_of(case: &Value) -> impl Iterator<Item = &Value> {
+    case["asked"].as_array().into_iter().flatten()
+}
+
+fn failed_on_the_host(one: &Value) -> bool {
+    one["reply"]["status"]
+        .as_u64()
+        .is_some_and(|status| status >= 500)
 }
 
 /// The first place two answers differ.
@@ -309,15 +331,213 @@ async fn the_pages_and_answers_are_upstreams() -> anyhow::Result<()> {
                 }
                 continue;
             }
-            let (ours, theirs) = (
-                comparable(method, said),
-                comparable(method, case["answer"].clone()),
-            );
+            let mut theirs = case["answer"].clone();
+            // A write that a 5xx answered may have been done: talia says so
+            // instead of the host's text, which upstream repeats.
+            if asked_of(case).any(|one| one["method"] != "GET" && failed_on_the_host(one)) {
+                theirs["error"]["detail"] = json!(UNCLEAR);
+            }
+            let (ours, theirs) = (comparable(method, said), comparable(method, theirs));
             if ours != theirs {
                 wrong.push(format!("{name}: {}", difference(&ours, &theirs)));
             }
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
+/// The recorded case of `group` named `name`.
+fn case<'a>(recorded: &'a Value, group: &str, name: &str) -> anyhow::Result<&'a Value> {
+    let cases = recorded[group].as_array().into_iter().flatten();
+    let mut named = cases.filter(|case| case["name"] == name);
+    named
+        .next()
+        .ok_or_else(|| anyhow::anyhow!("no case {name}"))
+}
+
+/// What was asked of the host since the last time, the viewer apart.
+fn taken(http: &Replay) -> anyhow::Result<BTreeSet<String>> {
+    let seen = std::mem::take(&mut *http.seen.lock().map_err(|_| anyhow::anyhow!("lock"))?);
+    let urls = seen.into_iter().map(|((_, url, _), _)| url);
+    Ok(urls.filter(|url| !url.ends_with("/user")).collect())
+}
+
+/// Every page of the recorded server that ran with one memory.
+fn server(recorded: &Value) -> &[Value] {
+    let pages = recorded["pages"].as_array().map_or(&[][..], Vec::as_slice);
+    let shared = pages
+        .iter()
+        .position(|case| case["name"] == "a refused token, the list");
+    &pages[..shared.unwrap_or(pages.len())]
+}
+
+#[tokio::test]
+async fn a_read_that_a_change_overtook_is_not_held() -> anyhow::Result<()> {
+    let recorded = recorded()?;
+    let fake = Fake::start().await?;
+    for (method, name) in [
+        ("detail", "one pull request"),
+        ("activity", "its conversation"),
+        ("checks", "its checks"),
+        ("preview", "the preview of one that was read"),
+        ("changeBreakdown", "its lines by kind"),
+        ("stack", "its stack"),
+    ] {
+        let case = case(&recorded, "pages", name)?;
+        for overtaken in [false, true] {
+            let http = replay(server(&recorded));
+            let one = listing(&fake, Arc::clone(&http), case)?;
+            if overtaken {
+                let changed = Arc::downgrade(&one);
+                *http.during.lock().map_err(|_| anyhow::anyhow!("lock"))? =
+                    Some(Box::new(move || {
+                        if let Some(one) = changed.upgrade() {
+                            one.invalidate();
+                        }
+                    }));
+            }
+            let mut asked = Vec::new();
+            for _ in 0..2 {
+                let answered = match method {
+                    "stack" => one.stack(&case["input"]).await.is_ok(),
+                    _ => ask(&one, method, &case["input"]).await.get("ok").is_some(),
+                };
+                assert!(answered, "{method}");
+                asked.push(taken(&http)?);
+            }
+            assert_eq!(asked[0] == asked[1], overtaken, "{method}: {asked:?}");
+        }
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_head_the_host_does_not_name_is_left_out() -> anyhow::Result<()> {
+    let recorded = recorded()?;
+    let fake = Fake::start().await?;
+    let one_pull = case(&recorded, "pages", "one pull request")?;
+    let mut served = server(&recorded).to_vec();
+    for asked in served
+        .iter_mut()
+        .flat_map(|case| case["asked"].as_array_mut())
+    {
+        for one in asked {
+            let pull = one["url"]
+                .as_str()
+                .unwrap_or_default()
+                .ends_with("/pulls/4");
+            if let (true, Some(body)) = (pull, one["reply"]["body"].as_str()) {
+                let mut body: Value = serde_json::from_str(body)?;
+                body["headSha"] = Value::Null;
+                body["mergeCommitSha"] = json!("");
+                one["reply"]["body"] = json!(body.to_string());
+            }
+        }
+    }
+    for method in ["detail", "summary"] {
+        let one = listing(&fake, replay(&served), one_pull)?;
+        let said = match method {
+            "summary" => {
+                let read = one.linked_summary(&one_pull["input"]).await;
+                read.and_then(Result::ok)
+            }
+            _ => {
+                let said = ask(&one, method, &one_pull["input"]).await;
+                assert!(said["error"].is_null(), "{said}");
+                Some(said["ok"].clone())
+            }
+        };
+        let said = said.ok_or_else(|| anyhow::anyhow!("{method} failed"))?;
+        assert_eq!(said["number"], 4, "{method}: {said}");
+        assert_eq!(said.get("headSha"), None, "{method}");
+        assert_eq!(said.get("mergeCommitSha"), None, "{method}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_write_without_a_clear_answer_says_it_may_be_done() -> anyhow::Result<()> {
+    let recorded = recorded()?;
+    let fake = Fake::start().await?;
+    let comment = case(&recorded, "answers", "a comment")?;
+    let text = r#"{"error":"internal"}"#;
+    for (status, unclear) in [(Some(500), true), (None, true), (Some(422), false)] {
+        let mut case = comment.clone();
+        let asked = case["asked"].as_array_mut().into_iter().flatten();
+        for one in asked.filter(|one| one["method"] == "POST") {
+            match status {
+                Some(status) => {
+                    one["reply"] = json!({ "status": status, "headers": {}, "body": text });
+                }
+                // Asked for something else: no answer.
+                None => one["url"] = json!(""),
+            }
+        }
+        let http = replay(std::slice::from_ref(&case));
+        let one = listing(&fake, Arc::clone(&http), &case)?;
+        let said = ask(&one, "comment", &case["input"]).await;
+        let detail = said["error"]["detail"].as_str().unwrap_or_default();
+        assert_eq!(
+            detail.contains("may have been done"),
+            unclear,
+            "{status:?}: {said}"
+        );
+        let seen = http.seen.lock().map_err(|_| anyhow::anyhow!("lock"))?;
+        let sent = seen.iter().filter(|((method, ..), _)| method == "POST");
+        assert_eq!(sent.count(), 1, "{status:?}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_address_of_the_host_is_not_asked_of_the_checkouts_gitlab() -> anyhow::Result<()> {
+    let recorded = recorded()?;
+    let clone = case(&recorded, "branches", "where to clone from")?;
+    let fake = Fake::start().await?;
+    let folder = fake.dir.path().join("gitlab");
+    std::fs::create_dir(&folder)?;
+    for args in [
+        &["init", "-q"][..],
+        &["remote", "add", "origin", "git@gitlab.com:acme/app.git"],
+    ] {
+        let done = std::process::Command::new("git")
+            .args(args)
+            .current_dir(&folder)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .output()?;
+        assert!(done.status.success(), "{done:?}");
+    }
+    let env: HashMap<String, String> = [
+        ("PATH", "/usr/bin:/bin".to_owned()),
+        ("HOME", fake.dir.path().to_string_lossy().into_owned()),
+        ("GIT_CONFIG_GLOBAL", "/dev/null".to_owned()),
+    ]
+    .into_iter()
+    .map(|(name, value)| (name.to_owned(), value))
+    .collect();
+    let logins = Logins::new(
+        Arc::new(Environment(true)),
+        Arc::new(Saved(false)),
+        Arc::new(SystemClock::new()),
+        "/work".to_owned(),
+    );
+    let http = replay(std::slice::from_ref(clone));
+    let settings = env.iter().map(|(name, value)| (name.into(), value.into()));
+    let uuids = Uuids::new(Arc::new(SystemRandom), Arc::new(SystemClock::new()));
+    let git = GitDriver::new(GitSettings::new(settings.collect()), Arc::new(uuids));
+    let lookup = BranchLookup::new(git, fake.github(), env).with_hosted(Arc::new(Api {
+        http: Arc::clone(&http) as Arc<dyn Http>,
+        logins,
+    }));
+    let cwd = folder.to_string_lossy();
+    let urls = lookup.clone_urls(&cwd, HOST, "acme/app").await;
+    let urls = urls.map_err(|error| anyhow::anyhow!("{error:?}"))?;
+    assert!(
+        urls.https.starts_with(&format!("https://{HOST}/")),
+        "{}",
+        urls.https
+    );
+    assert_eq!(taken(&http)?.len(), 1);
     Ok(())
 }

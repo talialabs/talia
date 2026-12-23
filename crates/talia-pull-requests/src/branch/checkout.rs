@@ -460,6 +460,9 @@ impl PullRequestCheckout for BranchLookup {
         if self.of_a_tanstack(cwd, &repo, reference).await {
             return self.tanstack_pull_request(cwd, &repo, reference).await;
         }
+        if self.of_an_origin(cwd, &repo, reference).await {
+            return self.origin_pull_request(cwd, &repo, reference).await;
+        }
         if self.of_an_azure(cwd, &repo, reference).await {
             return self.azure_pull_request(cwd, &repo, reference).await;
         }
@@ -497,6 +500,9 @@ impl PullRequestCheckout for BranchLookup {
         };
         if self.of_a_tanstack(cwd, &repo, reference).await {
             return self.tanstack_check_out(cwd, &repo, reference).await;
+        }
+        if self.of_an_origin(cwd, &repo, reference).await {
+            return self.origin_check_out(cwd, &repo, reference).await;
         }
         if self.of_an_azure(cwd, &repo, reference).await {
             return self.azure_check_out(cwd, &repo, reference).await;
@@ -585,14 +591,14 @@ impl PullRequestCheckout for BranchLookup {
         let repo = Repo::new(&self.git, cwd, &self.environment, &self.ids);
         // A URL of another forge's public host names that forge's repository,
         // whatever the checkout is on.
+        if host.eq_ignore_ascii_case(crate::tanstack::HOST) && self.hosted.is_some() {
+            return self.tanstack_clone_urls(repository).await;
+        }
         if host.eq_ignore_ascii_case("gitlab.com")
             || (!remote::is_github_name(host) && self.of_a_gitlab(cwd, &repo, "").await)
         {
             let found = self.glab.clone_urls(cwd, repository).await;
             return found.map_err(|error| of_gitlab(OPERATION, None, error));
-        }
-        if host.eq_ignore_ascii_case(crate::tanstack::HOST) && self.hosted.is_some() {
-            return self.tanstack_clone_urls(repository).await;
         }
         // Likewise for a repository on bitbucket.org, or one the checkout's
         // Bitbucket has.
@@ -630,7 +636,7 @@ impl PullRequestCheckout for BranchLookup {
     }
 
     fn repository_key(&self, url: &str) -> String {
-        let key = remote::normalize_url(url);
+        let key = crate::origin::on_git_host(remote::normalize_url(url));
         // Azure DevOps spells one repository in several ways.
         talia_fold::azure_key(&key.to_lowercase()).unwrap_or(key)
     }

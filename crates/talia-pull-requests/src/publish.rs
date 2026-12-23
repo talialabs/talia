@@ -1,5 +1,4 @@
 //! `sourceControl.publishRepository`: a local project becomes a repository on
-//! `sourceControl.publishRepository`: a local project becomes a repository on
 //! GitHub, GitLab, Forgejo, Bitbucket, Azure DevOps, Cursor Origin or TanStack
 //! Source, added as a remote and pushed (upstream
 //! `SourceControlRepositoryService.publishRepository` and those providers'
