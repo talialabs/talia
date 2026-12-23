@@ -264,8 +264,11 @@ fn a_press_on_a_files_chip_opens_the_file() {
     press_first_chip(&mut runtime, "message");
     assert_eq!(shown_file(&runtime).as_deref(), Some("src/signal.rs"));
     // The words and the chip stay as they were.
-    assert_eq!(written(&runtime), format!("{FILE} now"));
-    assert_eq!(chips(&runtime), 1);
+    // The file beside has the keyboard now.
+    let words = crate::beside::talk(&runtime, talia_native::app::Main::draft_words);
+    assert_eq!(words, format!("{FILE} now"));
+    let kept = crate::beside::talk(&runtime, |main| main.draft.pills().count());
+    assert_eq!(kept, 1);
 }
 
 #[test]
@@ -276,4 +279,96 @@ fn a_press_on_a_skills_chip_opens_no_file() {
     key(&mut runtime, Key::Tab);
     press_first_chip(&mut runtime, "message");
     assert_eq!(shown_file(&runtime), None);
+}
+
+const CITED: &str = "[Assistant quote](t3-citation://v1/environment/t1/source?text=Hi&start=0&end=2\
+    &prefix=&suffix=&comment=Delete%20it)";
+
+#[test]
+fn a_pasted_quote_of_another_program_shows_its_comment_and_our_own_stays_a_chip() {
+    let mut runtime = scene("tools");
+    let board = clipboard::memory();
+    runtime.use_clipboard(&board);
+    runtime.click("message");
+    // As a person: some words first, so that the field surely has the keyboard.
+    typed(&mut runtime, "x");
+    key(&mut runtime, Key::Backspace);
+    board.set_text(CITED);
+    command(&mut runtime, "v");
+    for read in runtime.take_clipboard_read_requests() {
+        runtime.complete_clipboard_read(read.id, ClipboardContent::new(CITED));
+    }
+    settle(&mut runtime);
+    assert_eq!(chips(&runtime), 0);
+    assert_eq!(written(&runtime), "Hi\nComment: Delete it");
+
+    // A chip of the app's own: a queued message's quote, under edit.
+    let mut runtime = scene("queue");
+    let board = clipboard::memory();
+    runtime.use_clipboard(&board);
+    let main = runtime.state.main_mut().expect("the main screen");
+    let thread = Arc::make_mut(main.view.thread.as_mut().expect("a thread"));
+    let mut queued = thread.queued.to_vec();
+    let run = queued[1].run.clone();
+    queued[1].text = CITED.to_owned();
+    thread.queued = queued.into();
+    main.edit_queued(&run);
+    settle(&mut runtime);
+    assert_eq!(chips(&runtime), 1);
+    runtime.click("message");
+    command(&mut runtime, "a");
+    command(&mut runtime, "x");
+    let cut = board.text().expect("a cut").to_string();
+    command(&mut runtime, "v");
+    for read in runtime.take_clipboard_read_requests() {
+        runtime.complete_clipboard_read(read.id, ClipboardContent::new(cut.as_str()));
+    }
+    settle(&mut runtime);
+    assert_eq!(chips(&runtime), 1);
+    assert_eq!(written(&runtime), CITED);
+}
+
+/// The pointer, pressed and let go `times` in a row, `right` of where the field's words begin.
+fn click_field(runtime: &mut Runtime<App>, right: f32, times: u8) {
+    runtime.frame(crate::FRAME);
+    let field = { runtime.elements().into_iter() }
+        .find(|one| one.path.ends_with("message/scroll/input"))
+        .expect("the field")
+        .rect;
+    let [x, y] = [field[0] + right, field[1] + field[3] * 0.4];
+    runtime.pointer_move(x, y);
+    runtime.frame(crate::FRAME);
+    for _ in 0..times {
+        runtime.pointer_down(x, y);
+        runtime.pointer_up(x, y);
+    }
+    settle(runtime);
+}
+
+fn talked(runtime: &Runtime<App>) -> String {
+    crate::beside::talk(runtime, talia_native::app::Main::draft_words)
+}
+
+#[test]
+fn the_pointer_on_and_beside_a_chip_leaves_the_field_the_keyboard() {
+    for times in [1, 2] {
+        let mut runtime = scene("tools");
+        runtime.click("message");
+        typed(&mut runtime, "@src/sig");
+        found(&mut runtime, "src/other.rs");
+        found(&mut runtime, "src/signal.rs");
+        key(&mut runtime, Key::Enter);
+        click_field(&mut runtime, 24.0, times);
+        assert_eq!(shown_file(&runtime).as_deref(), Some("src/signal.rs"));
+        // Typing goes on in the message, where the caret was.
+        typed(&mut runtime, "on");
+        assert_eq!(talked(&runtime), format!("{FILE} on"), "{times} press");
+    }
+    // Right of the words: the caret goes there, and no file is opened.
+    let mut runtime = with_file();
+    key(&mut runtime, Key::Home);
+    click_field(&mut runtime, 300.0, 1);
+    assert_eq!(shown_file(&runtime), None);
+    typed(&mut runtime, "end");
+    assert_eq!(written(&runtime), format!("Look at {FILE} end"));
 }

@@ -200,6 +200,8 @@ impl Main {
     /// The same, for words that the links of the clipboard's HTML were written into: the side
     /// field must not paste what the clipboard says instead.
     pub(crate) fn paste_side_linked(&mut self, thread: &str, text: &str) {
+        let shown = super::quotes::foreign(text);
+        let text = shown.as_deref().unwrap_or(text);
         if !self.paste_side_keys(thread, text)
             && let Some(field) = self.side_field(thread)
         {

@@ -308,6 +308,8 @@ impl Main {
     /// A paste of words that the links of the clipboard's HTML were written into. The field must
     /// not paste what the clipboard says instead.
     pub(crate) fn paste_linked(&mut self, text: &str) {
+        let shown = super::quotes::foreign(text);
+        let text = shown.as_deref().unwrap_or(text);
         if !self.paste_text(text, true) {
             self.draft.insert(text);
             self.chips_for_links();
@@ -316,6 +318,8 @@ impl Main {
 
     /// "Paste as plain text": into the words however long it is, never a file.
     pub fn paste_plain(&mut self, content: &str) {
+        let shown = super::quotes::foreign(content);
+        let content = shown.as_deref().unwrap_or(content);
         if !self.paste_text(content, false) {
             self.draft.insert(&writing::plain(content));
             self.chips_for_links();

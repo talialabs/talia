@@ -492,7 +492,7 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
         // A quoted answer is a chip in the field, as in the thread's.
         .pill_icon(crate::composer::pill_sign)
         .pill_colors(look.link.alpha(0.0), Some(look.link))
-        .pill_copy_text(|link| Some(link.to_owned()))
+        .pill_copy_text(crate::app::quotes::copy_of)
         .on_pill_press(|app: &mut App, link, _: PointerPress, _: &mut Tx| {
             app.main_mut().is_some_and(|main| main.open_mention(link))
         })
@@ -521,8 +521,10 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
                 if crate::writing_view::picture_of(main, content, &secret) {
                     return true;
                 }
-                let linked = { main.side_field(&secret) }
-                    .and_then(|field| crate::writing_view::with_links(content, field));
+                let linked = crate::app::quotes::foreign(content.text()).or_else(|| {
+                    { main.side_field(&secret) }
+                        .and_then(|field| crate::writing_view::with_links(content, field))
+                });
                 match linked {
                     Some(text) => {
                         main.paste_side_linked(&secret, &text);

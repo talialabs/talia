@@ -360,7 +360,8 @@ pub fn defused(text: &str) -> String {
     // A link to anything but a page: a quote, what goes with the words, a file.
     for (at, _) in text.match_indices("](") {
         let to = &text[at + 2..];
-        let page = ["http://", "https://", "mailto:", "#"];
+        // Not `#…`: the field makes a file chip of an anchor that ends in the label.
+        let page = ["http://", "https://", "mailto:"];
         if !page.iter().any(|start| to.starts_with(start)) {
             breaks.push(at + 1);
         }
