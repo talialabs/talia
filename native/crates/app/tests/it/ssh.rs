@@ -1,6 +1,7 @@
 //! "Add environment" over SSH, in the window, with the client tests' scripted `ssh` and a server
 //! of this checkout for the other machine.
 
+use std::cell::Cell;
 use std::os::unix::fs::PermissionsExt as _;
 
 use rune::{Env, Key, KeyEvent, Runtime};
@@ -20,6 +21,21 @@ const ANSWER: &str = "a-password-of-the-test";
 const HOST_KEY: &str = "The authenticity of host 'devbox' can't be established.\n\
     ED25519 key fingerprint is SHA256:of-the-test.\n\
     Are you sure you want to continue connecting (yes/no/[fingerprint])? ";
+
+thread_local! {
+    /// How far this test's clock has been moved on.
+    static LATER: Cell<i64> = const { Cell::new(0) };
+}
+
+fn clock() -> i64 {
+    now() + LATER.get()
+}
+
+/// The question on the screen has stood long enough to be agreed to.
+fn read_it(runtime: &mut Runtime<App>) {
+    LATER.set(LATER.get() + 1000);
+    runtime.frame(FRAME);
+}
 
 /// The scripted `ssh`, the other machine's home folder and this one's.
 struct Machines {
@@ -64,7 +80,7 @@ impl Machines {
     }
 
     fn open(&self, store: &Store) -> Runtime<App> {
-        let host = host_with(store.clone(), now);
+        let host = host_with(store.clone(), clock);
         let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
         let at = self.folder.path();
         runtime.state.ssh.options = Options {
@@ -267,7 +283,11 @@ fn an_unknown_host_is_shown_and_trusted_only_by_its_button() {
         .map(|(asked, _)| asked.question.id);
     assert_eq!(still, Some(id));
 
+    // A press at once is nobody's who has read it.
     runtime.frame(FRAME);
+    runtime.click(&format!("ssh-yes:{id}"));
+    assert!(asked(&runtime));
+    read_it(&mut runtime);
     runtime.click(&format!("ssh-yes:{id}"));
     until(&mut runtime, "the password's question", asked);
     // A second press of the same button is not the next question's answer.
@@ -500,5 +520,105 @@ fn what_is_typed_for_one_machine_never_reaches_another_s_question() {
         let shown = runtime.state.machines.current.clone();
         shown.is_some_and(|id| id != first && runtime.state.ssh.linked(&id))
     });
+    assert!(!runtime.state.ssh.linked(&first));
+}
+
+/// Picks "Add environment" over SSH for a host that is typed.
+fn ask_for(runtime: &mut Runtime<App>, host: &str) {
+    runtime.frame(FRAME);
+    runtime.click("ssh-open");
+    runtime.frame(FRAME);
+    runtime.click("ssh-host");
+    enter(runtime, host);
+    until(runtime, "the question", asked);
+}
+
+/// The first machine's question ends by itself under the hands that type its password, and the
+/// second's comes a moment later: the rest of the password reaches nobody.
+#[test]
+fn after_a_question_ended_by_itself_the_next_takes_no_keys() {
+    let machines = Machines::new();
+    let store = Store::new(machines.folder.path().join("store"));
+    machines.second("the-second-password");
+    let mut runtime = machines.open(&store);
+    ask_for(&mut runtime, "box2");
+    runtime.frame(FRAME);
+    enter(&mut runtime, "the-second-password");
+    until(&mut runtime, "the second machine", connected);
+    let second = runtime.state.machines.current.clone().expect("shown");
+
+    runtime.frame(FRAME);
+    runtime.click("environments");
+    runtime.click("add-environment");
+    runtime.frame(FRAME);
+    machines.break_off();
+    until(&mut runtime, "its question", asked);
+    let (question, _) = runtime.state.ssh.asked().expect("asked");
+    let given_up = question.question.id;
+    runtime.update(|app, _| app.ssh_cancel(given_up));
+
+    ask_for(&mut runtime, "devbox");
+    runtime.frame(FRAME);
+    runtime.key(KeyEvent::from(Key::Text("a-pass".to_owned())));
+    let (question, _) = runtime.state.ssh.asked().expect("asked");
+    let ended = std::process::Command::new("kill")
+        .arg(question.question.id.to_string())
+        .status()
+        .expect("kill");
+    assert!(ended.success());
+    until(&mut runtime, "it ended", |runtime| !asked(runtime));
+    runtime.update(|app, _| app.ssh_connect_asked(&second));
+    until(&mut runtime, "the second's question", asked);
+    runtime.frame(FRAME);
+    runtime.key(KeyEvent::from(Key::Text("word".to_owned())));
+    runtime.key(KeyEvent::from(Key::Enter));
+    crate::settle(&mut runtime);
+    let (question, destination) = runtime.state.ssh.asked().expect("still asked");
+    assert_eq!(destination, "box2");
+    assert!(question.quiet);
+    assert_eq!(question.answer.text.to_string(), "");
+}
+
+/// A double press on "Trust" agrees to one key, not to the one that takes its place.
+#[test]
+fn a_second_press_does_not_trust_the_next_key() {
+    let machines = Machines::new();
+    let store = Store::new(machines.folder.path().join("store"));
+    machines.second("the-second-password");
+    let mut runtime = machines.open(&store);
+    let first = added(&mut runtime);
+
+    let at = machines.folder.path();
+    let scenario = json!({
+        "home": at.join("there"),
+        "homes": { "box2": at.join("there2") },
+        "asks": [[HOST_KEY, "yes"]],
+    });
+    std::fs::write(at.join("scenario.json"), scenario.to_string()).expect("the scenario");
+    runtime.frame(FRAME);
+    runtime.click("environments");
+    runtime.click("add-environment");
+    runtime.click("link");
+    runtime.frame(FRAME);
+    machines.break_off();
+    until(&mut runtime, "the first one's key", asked);
+    ask_for(&mut runtime, "box2");
+    until(&mut runtime, "the second one's key", |runtime| {
+        let asked = runtime.state.ssh.asked();
+        asked.is_some_and(|(_, destination)| destination == "box2")
+    });
+    let (question, _) = runtime.state.ssh.asked().expect("asked");
+    let second = question.question.id;
+    read_it(&mut runtime);
+    runtime.click(&format!("ssh-yes:{second}"));
+    crate::settle(&mut runtime);
+    let (question, destination) = runtime.state.ssh.asked().expect("the first one's");
+    assert_eq!(destination, "devbox");
+    let next = question.question.id;
+    runtime.frame(FRAME);
+    runtime.click(&format!("ssh-yes:{next}"));
+    crate::settle(&mut runtime);
+    let still = runtime.state.ssh.asked().map(|(one, _)| one.question.id);
+    assert_eq!(still, Some(next));
     assert!(!runtime.state.ssh.linked(&first));
 }
