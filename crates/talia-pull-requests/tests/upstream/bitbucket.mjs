@@ -506,6 +506,110 @@ for (const test of WRITES) {
   console.log(test.name, answered.error ? answered.error.detail ?? answered.error.requirement : "ok");
 }
 
+// The logs of checks and running their pipelines again, which the agents' tools
+// ask for. Each case says what the statuses, pipelines, steps and logs are.
+const result = (number) => `https://bitbucket.org/acme/web/pipelines/results/${number}`;
+const stated = (key, state, url, hash = sha("b")) => ({ key, name: key, state, url, ...(hash ? { commit: { hash } } : {}) });
+const refTarget = { type: "pipeline_ref_target", ref_type: "branch", ref_name: "feature/4", commit: { hash: sha("b") } };
+const built = (number, over = {}) => ({ uuid: `{p-${number}}`, state: { name: "COMPLETED" }, target: refTarget, ...over });
+const stepped = (uuid, name, outcome, over = {}) => ({ uuid: `{${uuid}}`, name, started_on: "2026-01-01T10:00:00Z", state: { result: { name: outcome } }, ...over });
+const LINES = "one\ntwo\nthree\nfour\n\n";
+const scene =
+  ({ statuses, pipelines = {}, steps = {}, logs = {}, posted, refuse }) =>
+  (url, method) => {
+    const path = decodeURIComponent(url.pathname.slice("/2.0".length));
+    const refused = refuse?.(path, method);
+    if (refused !== undefined) return { status: refused, body: { type: "error" } };
+    if (method === "POST") return path === `${REPO}/pipelines/` ? (posted ?? { status: 201, body: {} }) : undefined;
+    if (path === `${REPO}/pullrequests/4/statuses`) return { body: { values: statuses } };
+    const log = new RegExp(`^${REPO}/pipelines/[^/]+/steps/([^/]+)/log$`).exec(path);
+    if (log) return { body: logs[log[1]] ?? LINES };
+    const listed = new RegExp(`^${REPO}/pipelines/([^/]+)/steps$`).exec(path);
+    if (listed) return { body: { values: steps[listed[1]] ?? [stepped("s1", "Build", "SUCCESSFUL"), stepped("s2", "Test", "FAILED")] } };
+    const one = new RegExp(`^${REPO}/pipelines/(\\d+)$`).exec(path);
+    if (one) return pipelines[one[1]] === undefined ? { status: 404, body: { type: "error" } } : { body: pipelines[one[1]] };
+    return undefined;
+  };
+const MIXED = [
+  stated("tests", "FAILED", result(1)),
+  stated("lint", "SUCCESSFUL", result(2)),
+  stated("outside", "FAILED", "https://ci.example.test/7"),
+  stated("another-repository", "FAILED", "https://bitbucket.org/acme/other/pipelines/results/1"),
+  stated("another-commit", "FAILED", result(3)),
+  stated("in-the-fragment", "STOPPED", "https://bitbucket.org/Acme/Web/addon/pipelines/home#!/results/1/steps"),
+  stated("no-commit", "FAILED", result(1), null),
+];
+const MIXED_PIPELINES = {
+  1: built(1),
+  2: built(2),
+  3: built(3, { target: { ...refTarget, commit: { hash: sha("7") } } }),
+};
+const mixed = (over = {}) => scene({ statuses: MIXED, pipelines: MIXED_PIPELINES, ...over });
+const failing = (steps, logs) => scene({ statuses: [stated("tests", "FAILED", result(1))], pipelines: MIXED_PIPELINES, steps: { "{p-1}": steps }, logs });
+const four = ["a", "b", "c", "d"].map((name) => stepped(name, `Step ${name}`, "FAILED"));
+const TARGETS = {
+  11: built(11),
+  12: built(12, { target: { ...refTarget, ref_type: "tag", ref_name: "v1", selector: { type: "custom", pattern: "nightly" } } }),
+  13: built(13, { target: { type: "pipeline_pullrequest_target", source: "feature/4", destination: "main", destination_commit: { hash: sha("a") }, commit: { hash: sha("b") }, pullrequest: { id: 4 }, selector: { type: "pull-requests", pattern: "**" } } }),
+  14: built(14, { target: { type: "pipeline_commit_target", commit: { hash: sha("b") }, selector: { type: "custom", pattern: "deploy" } } }),
+  15: built(15, { target: { type: "pipeline_commit_target", commit: { hash: sha("b") }, selector: { type: "default" } } }),
+  16: built(16, { has_variables: true }),
+  17: built(17, { state: { name: "IN_PROGRESS" } }),
+  18: built(18, { target: { type: "pipeline_something_else", commit: { hash: sha("b") } } }),
+  19: built(19, { target: { type: "pipeline_pullrequest_target", source: "feature/4", commit: { hash: sha("b") } } }),
+};
+const targets = (over = {}) =>
+  scene({ statuses: Object.keys(TARGETS).map((number) => stated(`run-${number}`, "FAILED", result(number))), pipelines: TARGETS, ...over });
+const shared = (over = {}) =>
+  scene({ statuses: [stated("first", "FAILED", result(1)), stated("second", "FAILED", result(1))], pipelines: MIXED_PIPELINES, ...over });
+const on = (suffix, code, verb = "GET") => (path, method) => (method === verb && path.endsWith(suffix) ? code : undefined);
+const logs = (input = {}) => ({ method: "checkLogs", input: { ...reference, tailLines: 200, ...input } });
+const rerun = (input = {}) => ({ method: "rerunChecks", input: { ...reference, ...input } });
+const RUNS = [
+  { name: "the logs of what failed", ...logs(), change: mixed() },
+  { name: "the log of one that passed", ...logs({ check: "Lint" }), change: mixed({ steps: { "{p-2}": [stepped("s1", "Build", "SUCCESSFUL"), stepped("s3", "Lint", "SUCCESSFUL"), stepped("s4", "Later", "NOT_RUN")] } }) },
+  { name: "a check that is not there", ...logs({ check: "nothing" }), change: mixed() },
+  { name: "nothing failed", ...logs(), change: scene({ statuses: [stated("lint", "SUCCESSFUL", result(2))] }) },
+  { name: "more failures than are read", ...logs(), change: scene({ statuses: [1, 2, 3, 4, 5, 6, 7].map((n) => stated(`outside-${n}`, "FAILED", `https://ci.example.test/${n}`)) }) },
+  { name: "more failed steps than fit", ...logs(), change: failing(four) },
+  { name: "fewer lines than failed steps", ...logs({ tailLines: 2 }), change: failing(four) },
+  { name: "no step has run", ...logs(), change: failing([stepped("s1", "Build", "SKIPPED"), { uuid: "{s2}", name: "Waiting" }]) },
+  { name: "a step with no log, a blank one and a nameless one", ...logs(), change: failing([stepped("a", "Gone", "ERROR"), stepped("b", "Empty", "FAILED"), stepped("c", " ", "FAILED")], { "{b}": "" }) },
+  { name: "a long line is cut", ...logs(), change: failing([stepped("s1", "Build", "FAILED")], { "{s1}": `${"x".repeat(40_000)}\n` }) },
+  { name: "a log that is refused", ...logs(), change: mixed({ refuse: on("/log", 403) }) },
+  { name: "a log that is not there", ...logs(), change: mixed({ refuse: on("/log", 404) }) },
+  { name: "a log that fails", ...logs(), change: mixed({ refuse: on("/log", 500) }) },
+  { name: "a log the token may not ask for", ...logs(), change: mixed({ refuse: on("/log", 401) }) },
+  { name: "steps that are refused", ...logs(), change: mixed({ refuse: on("/steps", 403) }) },
+  { name: "steps that are not there", ...logs(), change: mixed({ refuse: on("/steps", 404) }) },
+  { name: "a pipeline that is refused", ...logs(), change: mixed({ refuse: on("/pipelines/1", 403) }) },
+  { name: "a pipeline that is not there", ...logs(), change: mixed({ refuse: on("/pipelines/1", 404) }) },
+  { name: "too many requests for a pipeline", ...logs(), change: mixed({ refuse: on("/pipelines/1", 429) }) },
+  { name: "statuses that are refused", ...logs(), change: mixed({ refuse: on("/statuses", 403) }) },
+  { name: "without a token, a log is not there", ...logs(), change: mixed({ refuse: on("/log", 404) }), env: {} },
+  { name: "every kind of pipeline runs again", ...rerun(), change: targets() },
+  { name: "one pipeline for two checks", ...rerun(), change: shared() },
+  { name: "what is not a pipeline", ...rerun(), change: mixed() },
+  { name: "a named check runs again", ...rerun({ check: "lint" }), change: mixed() },
+  { name: "nothing failed to run again", ...rerun(), change: scene({ statuses: [] }) },
+  { name: "running is refused", ...rerun(), change: shared({ refuse: on("/pipelines/", 403, "POST") }) },
+  { name: "running is not there", ...rerun(), change: shared({ refuse: on("/pipelines/", 404, "POST") }) },
+  { name: "running is turned down", ...rerun(), change: shared({ refuse: on("/pipelines/", 400, "POST") }) },
+  { name: "running fails", ...rerun(), change: shared({ refuse: on("/pipelines/", 500, "POST") }) },
+  { name: "too many requests to run", ...rerun(), change: shared({ refuse: on("/pipelines/", 429, "POST") }) },
+  { name: "the pipeline to run cannot be read", ...rerun(), change: shared({ refuse: on("/pipelines/1", 500) }) },
+];
+const runs = [];
+for (const test of RUNS) {
+  const runner = pages({ change: test.change, ...(test.env ? { env: test.env } : {}) });
+  const answered = await runner.call(test.method, test.input);
+  await runner.dispose();
+  const { change: _change, env, ...rest } = test;
+  if (answered.error) delete answered.error.cause;
+  runs.push({ ...rest, ...(env ? { credentialed: false } : {}), answer: answered, asked: runner.taken() });
+  console.log(test.name, answered.error ? (answered.error.detail ?? answered.error.requirement) : JSON.stringify(answered.ok).slice(0, 160));
+}
+
 // What the git actions ask of the provider to open a pull request.
 const creation = [];
 const temporary = mkdtempSync(join(tmpdir(), "bitbucket-"));
@@ -564,4 +668,4 @@ for (const test of CREATION) {
 }
 rmSync(temporary, { recursive: true });
 
-writeExpected("bitbucket", { api: API, body: BODY, pages: recorded, branches, creation, writes });
+writeExpected("bitbucket", { api: API, body: BODY, pages: recorded, branches, creation, writes, runs });

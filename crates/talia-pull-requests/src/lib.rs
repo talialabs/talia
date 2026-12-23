@@ -8,6 +8,7 @@ mod agent_env;
 mod answers;
 mod around;
 mod bitbucket;
+mod bitbucket_logs;
 mod bitbucket_page;
 mod bitbucket_write;
 mod branch;

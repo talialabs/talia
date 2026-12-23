@@ -251,12 +251,16 @@ fn check(status: &Value) -> Option<((String, String), Value)> {
         Some("INPROGRESS") => "pending",
         _ => "neutral",
     };
-    let check = json!({
+    let mut check = json!({
         "name": name,
         "status": state,
         "description": trimmed(&status["description"]),
         "url": trimmed(&status["url"]),
     });
+    // The commit the status is on, for the log readers.
+    if let Some(commit) = trimmed(&status["commit"]["hash"]).filter(|hash| is_commit_sha(hash)) {
+        check["nativeId"] = json!(commit);
+    }
     Some(((key.unwrap_or_default().to_owned(), name.to_owned()), check))
 }
 
@@ -288,6 +292,21 @@ fn page_of_checks(statuses: &[Value]) -> Vec<Value> {
 }
 
 async fn checks_of(
+    api: &Bitbucket,
+    repository: &str,
+    number: u64,
+) -> Result<Vec<Value>, BitbucketError> {
+    let mut checks = statuses_of(api, repository, number).await?;
+    for check in &mut checks {
+        if let Some(check) = check.as_object_mut() {
+            check.shift_remove("nativeId");
+        }
+    }
+    Ok(checks)
+}
+
+/// The checks with the commit each is on (`nativeId`), which no page is shown.
+pub(crate) async fn statuses_of(
     api: &Bitbucket,
     repository: &str,
     number: u64,

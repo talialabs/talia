@@ -2,7 +2,8 @@
 //! write it (`BitbucketApi`). The token goes to the API's address and nowhere
 //! else: a redirect or a next page that names another origin is refused, not
 //! followed. A write is one request: no redirect of its is followed, and
-//! nothing sends it again.
+//! nothing sends it again. Only a pipeline's log is followed to the server that
+//! stores it, without the token.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -194,10 +195,11 @@ impl Bitbucket {
         url: &Url,
         headers: HeaderMap,
         body: Option<Vec<u8>>,
+        max_bytes: usize,
     ) -> Result<Answer, BitbucketError> {
         let asked =
             self.http
-                .send_following(0, method, url.as_str(), headers, body, MAX_BYTES, None);
+                .send_following(0, method, url.as_str(), headers, body, max_bytes, None);
         talia_prims::timeout(self.clock.as_ref(), TIMEOUT, asked)
             .await
             .and_then(Result::ok)
@@ -211,7 +213,7 @@ impl Bitbucket {
         let _permit = self.requests.acquire().await.ok();
         for hop in 0.. {
             let answer = self
-                .exchange(Method::GET, &url, headers.clone(), None)
+                .exchange(Method::GET, &url, headers.clone(), None, MAX_BYTES)
                 .await?;
             if (300..400).contains(&answer.status)
                 && hop < MAX_REDIRECTS
@@ -256,12 +258,53 @@ impl Bitbucket {
             }
         };
         let _permit = self.requests.acquire().await.ok();
-        let answer = self.exchange(method, &url, headers, body).await?;
+        let answer = self
+            .exchange(method, &url, headers, body, MAX_BYTES)
+            .await?;
         if (300..400).contains(&answer.status) {
             // One that names another server is said to.
             self.redirected(&url, &answer)?;
         }
         read(answer, credentialed)
+    }
+
+    /// The log at `path`, cut at `max_bytes`. Bitbucket sends a finished one's
+    /// reader on to where it is stored: the token stays behind as soon as that
+    /// is another origin, and an `https` API is never left for plain HTTP.
+    pub(crate) async fn log(&self, path: &str, max_bytes: usize) -> Result<Body, BitbucketError> {
+        let (mut headers, credentialed) = self.headers().await?;
+        let mut url = self.address(path)?;
+        let api = url.clone();
+        let _permit = self.requests.acquire().await.ok();
+        for hop in 0.. {
+            let answer = self
+                .exchange(Method::GET, &url, headers.clone(), None, max_bytes)
+                .await?;
+            if (300..400).contains(&answer.status)
+                && hop < MAX_REDIRECTS
+                && let Some(location) = answer.headers.get(LOCATION)
+            {
+                let location = location.to_str().map_err(|_| elsewhere(None))?;
+                url = url.join(location).map_err(|_| elsewhere(None))?;
+                if url.scheme() != "https" && url.scheme() != api.scheme() {
+                    return Err(elsewhere(Some(&url)));
+                }
+                if url.origin() != api.origin() {
+                    headers.remove(AUTHORIZATION);
+                }
+                continue;
+            }
+            // Asked without a credential, Bitbucket says 404 as if the log
+            // were gone.
+            if answer.status == 404 && !credentialed {
+                return Err(BitbucketError::Refused {
+                    status: 401,
+                    credentialed,
+                });
+            }
+            return read(answer, credentialed);
+        }
+        Err(BitbucketError::Unsent)
     }
 
     /// The JSON that `operation` reads from `path`.

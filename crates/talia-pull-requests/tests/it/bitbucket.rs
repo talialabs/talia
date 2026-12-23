@@ -673,3 +673,106 @@ async fn the_pages_write_to_bitbucket_what_upstream_writes() -> anyhow::Result<(
     }
     Ok(())
 }
+
+#[tokio::test]
+async fn checks_are_read_and_run_again_as_upstream_does() -> anyhow::Result<()> {
+    let recorded = recorded()?;
+    let api = recorded["api"].as_str().unwrap();
+    for case in recorded["runs"].as_array().unwrap() {
+        let name = case["name"].as_str().unwrap();
+        let fake = Fake::start().await?;
+        replay(&fake, api, std::slice::from_ref(case));
+        let credentialed = case["credentialed"] != false;
+        let listing = listing(&fake, environment(&fake, credentialed))?;
+        let input = &case["input"];
+        let done = match case["method"].as_str().unwrap() {
+            "checkLogs" => listing.bitbucket_check_logs(input).await,
+            _ => listing.bitbucket_rerun_checks(input).await,
+        };
+        let done = done.expect(name);
+        let failed = done.is_err();
+        match done {
+            Ok(found) => assert_eq!(&found, case["answer"].get("ok").expect(name), "{name}"),
+            Err(error) => {
+                assert!(!error.to_string().contains(TOKEN), "{name}");
+                assert_eq!(told(error), case["answer"]["error"], "{name}");
+            }
+        }
+        // Several logs are read at once, so in no order of their own.
+        let seen = fake.server.seen();
+        same_writes(api, &seen, &case["asked"], name);
+        let mut ours: Vec<_> = seen.iter().map(|one| one.path.as_str()).collect();
+        let theirs = case["asked"].as_array().unwrap();
+        let mut theirs: Vec<_> = theirs.iter().map(|one| path_of(api, one)).collect();
+        ours.sort_unstable();
+        theirs.sort_unstable();
+        if failed {
+            // Upstream drops the reads beside the one that failed the call.
+            theirs.retain(|path| !ours.contains(path));
+            assert!(theirs.is_empty(), "{name}: {theirs:#?}");
+        } else {
+            assert_eq!(ours, theirs, "{name}");
+        }
+    }
+    Ok(())
+}
+
+/// A finished step's log is stored elsewhere, and Bitbucket sends its reader
+/// there: without the token.
+#[tokio::test]
+async fn a_log_is_followed_to_its_storage_without_the_token() -> anyhow::Result<()> {
+    let recorded = recorded()?;
+    let api = recorded["api"].as_str().unwrap();
+    let runs = recorded["runs"].as_array().unwrap();
+    let case = runs
+        .iter()
+        .find(|case| case["name"] == "the logs of what failed")
+        .unwrap();
+    let storage = Fake::start().await?;
+    storage.server.handle(|_| {
+        Some(Answer {
+            status: 200,
+            headers: Vec::new(),
+            body: "stored\n".to_owned(),
+        })
+    });
+    let fake = Fake::start().await?;
+    let mut replies = HashMap::new();
+    for one in case["asked"].as_array().unwrap() {
+        replies.insert(asked_for(api, one), Answer::recorded(&one["reply"]));
+    }
+    // The log of the first check is moved within the API and then away.
+    let away = format!("{}/signed", storage.base);
+    fake.server.handle(move |seen| {
+        let to = |location: &str| Answer {
+            status: 307,
+            headers: vec![("location".to_owned(), location.to_owned())],
+            body: String::new(),
+        };
+        Some(if seen.path.ends_with("/log") {
+            to("/2.0/moved")
+        } else if seen.path == "/2.0/moved" {
+            to(&away)
+        } else {
+            replies
+                .get(&(seen.method.clone(), seen.path.clone()))?
+                .clone()
+        })
+    });
+    let listing = listing(&fake, environment(&fake, true))?;
+    let mut input = case["input"].clone();
+    input["check"] = json!("tests");
+    let read = listing.bitbucket_check_logs(&input).await.unwrap().unwrap();
+    assert_eq!(read[0]["log"], "Step: Test\nstored");
+    let seen = fake.server.seen();
+    let moved = seen.iter().find(|one| one.path == "/2.0/moved").unwrap();
+    assert_eq!(
+        moved.header("authorization"),
+        Some(format!("Bearer {TOKEN}").as_str())
+    );
+    let stored = storage.server.seen();
+    assert_eq!(stored.len(), 1);
+    assert_eq!(stored[0].path, "/signed");
+    assert_eq!(stored[0].header("authorization"), None);
+    Ok(())
+}
