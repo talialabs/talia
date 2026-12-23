@@ -2,12 +2,13 @@
 //! came from has a new event (`readSnapshotTimelineIndex`).
 
 use std::collections::HashSet;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use talia_model::ThreadId;
 use talia_store::rusqlite::Connection;
 
 use crate::error::Result;
+use crate::fold::{Facts, FactsOf};
 use crate::projection::Projection;
 use crate::{read, records, visibility};
 
@@ -18,11 +19,41 @@ const KEPT: usize = 8;
 #[derive(Default)]
 pub struct HistoryCache(Mutex<Vec<Kept>>);
 
+/// The whole index of a thread.
+pub(super) struct Index {
+    pub projection: Projection,
+    /// Read when a page first folds.
+    facts: OnceLock<FactsOf>,
+}
+
+impl Index {
+    pub fn read(conn: &Connection, thread: &ThreadId) -> Result<Self> {
+        Ok(Self {
+            projection: read::history_projection(conn, thread)?,
+            facts: OnceLock::new(),
+        })
+    }
+
+    /// What folding asks of the rows, the inherited ones included.
+    pub fn facts(&self, conn: &Connection) -> Result<&FactsOf> {
+        if let Some(facts) = self.facts.get() {
+            return Ok(facts);
+        }
+        let rows = &self.projection.visible_turn_items;
+        let threads: HashSet<&ThreadId> = rows.iter().map(|row| &row.source_thread_id).collect();
+        let mut facts = FactsOf::new();
+        for thread in threads {
+            facts.extend(Facts::read(conn, thread, 0..=i64::MAX)?);
+        }
+        Ok(self.facts.get_or_init(|| facts))
+    }
+}
+
 struct Kept {
     thread: ThreadId,
     /// The last event of the thread and of each it forked from.
     sequences: Vec<(ThreadId, u64)>,
-    index: Arc<Projection>,
+    index: Arc<Index>,
 }
 
 impl HistoryCache {
@@ -35,7 +66,7 @@ impl HistoryCache {
         &self,
         conn: &Connection,
         thread: &ThreadId,
-    ) -> Result<Option<Arc<Projection>>> {
+    ) -> Result<Option<Arc<Index>>> {
         let held = {
             let mut held = self.held();
             held.iter()
@@ -60,7 +91,7 @@ impl HistoryCache {
 
     /// Reads the whole index of `thread` and keeps it, the longest unused
     /// going first.
-    pub(super) fn read(&self, conn: &Connection, thread: &ThreadId) -> Result<Arc<Projection>> {
+    pub(super) fn read(&self, conn: &Connection, thread: &ThreadId) -> Result<Arc<Index>> {
         // Before the rows: an event in between then ages the index, and never
         // hides behind it.
         let mut sequences = Vec::new();
@@ -75,7 +106,7 @@ impl HistoryCache {
             let sequence = read::snapshot_sequence(conn, &id)?;
             sequences.push((id, sequence));
         }
-        let index = Arc::new(read::history_projection(conn, thread)?);
+        let index = Arc::new(Index::read(conn, thread)?);
         let mut held = self.held();
         held.retain(|kept| kept.thread != *thread);
         if held.len() >= KEPT {

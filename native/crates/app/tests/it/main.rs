@@ -68,6 +68,7 @@ mod links;
 mod live_html;
 mod local_env;
 mod machines;
+mod made_up_people;
 mod many;
 mod math;
 mod mcp_frame;

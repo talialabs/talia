@@ -13,7 +13,6 @@ use talia_native_client::threads::actions::thread_link;
 use talia_native_client::{Call, NOT_REACHED, Refusal};
 
 use super::notices::Notice;
-use super::pages::Page;
 use super::right::Surface;
 use super::threads::menu::Copied;
 use super::*;
@@ -215,10 +214,9 @@ impl Main {
         });
     }
 
-    /// The settings or a page lie over the panes. A new tab is itself one of them.
+    /// The settings or the usage lie over the panes. Any other page is in one of them.
     pub(super) fn panes_covered(&self) -> bool {
-        let page = self.page().is_some_and(|page| page != Page::NewTab);
-        page || self.settings_page().is_some()
+        self.covers_panes() || self.settings_page().is_some()
     }
 
     /// The layout command would change something now.

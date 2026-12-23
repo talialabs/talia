@@ -194,7 +194,7 @@ impl App {
         shown.into_iter().chain(self.machines.every_parked_by_id())
     }
 
-    pub(super) fn machine_name(&self, environment: &str, main: &Main) -> String {
+    pub(crate) fn machine_name(&self, environment: &str, main: &Main) -> String {
         let mut known = self.machines.known.iter();
         let known = known.find(|one| one.environment_id == environment);
         known.map_or_else(|| main.environment.clone(), |one| one.label.clone())
@@ -215,7 +215,8 @@ impl App {
         }
         let lists: Vec<(&str, &Main)> = self.all_screens().collect();
         let projects = (lists.iter()).map(|(id, main)| (*id, main.view.shell.projects.as_slice()));
-        let all = groups(projects, shown);
+        let rules = self.main().map(Main::grouping_rules).unwrap_or_default();
+        let all = groups(projects, shown, &rules);
         let group = all.iter().find(|group| {
             let mut members = group.members.iter();
             members.any(|one| one.server == shown && one.project.id == project)

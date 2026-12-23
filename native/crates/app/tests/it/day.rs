@@ -865,6 +865,9 @@ fn a_thread_in_its_own_worktree_is_deleted_with_it() {
     // second of the app's time, which a slow computer does not reach in half a second of its own.
     wait_out_a_double_click(&mut day.runtime);
     day.press("button", "Delete thread");
+    // The second question comes when the server has answered, and its half second starts then: a
+    // press before that is over is dropped, and the question stays.
+    day.sees("Delete the worktree too?");
     wait_out_a_double_click(&mut day.runtime);
     day.press("button", "Delete worktree");
     day.until("the worktree gone", |day| trees(day) == 1);

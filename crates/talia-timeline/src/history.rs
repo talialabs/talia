@@ -8,10 +8,14 @@
 //! ([`window`]); what needs the whole index keeps it until the thread's next
 //! event ([`HistoryCache`]).
 //!
+//! A client can leave finished work folded, and open one fold at a time
+//! ([`folding`]).
+//!
 //! A jump far up gets a page around its target alone (`readDetachedHistoryPage`),
 //! for a client that can hold a gap.
 
 mod cache;
+mod folding;
 #[cfg(test)]
 mod tests;
 mod window;
@@ -20,19 +24,21 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 pub use cache::HistoryCache;
+use cache::Index;
+use folding::Folding;
 use window::Below;
 
 use serde_json::{Map, Value};
-use talia_model::{MessageId, NodeId, RunId, Subagent, ThreadId, TurnItem};
+use talia_model::{Message, MessageId, NodeId, RunId, Subagent, ThreadId, TurnItem};
 use talia_store::rusqlite::Connection;
 use talia_store::rusqlite::types::Value as Sql;
 
 use crate::dedupe::{self, Records, SubagentBodies};
 use crate::error::{Error, Result};
+use crate::fold::{self, DeferredWork, Facts, FactsOf, Fold, Work};
 use crate::item::{self, Item};
 use crate::paging::{self, Cursor, Page, Prefix, encoded_bytes, is_human_user_message};
 use crate::policy::{self, PagePolicy};
-use crate::projection::Projection;
 use crate::projection::VisibleItem;
 use crate::read;
 use crate::records;
@@ -53,6 +59,7 @@ pub struct HistoryRequest {
     pub conversation_only: bool,
     /// The client can hold a gap between this page and the rows it has.
     pub detach: bool,
+    pub work: Work,
 }
 
 /// A jump closer to the cursor than this loads with the rows between them.
@@ -125,6 +132,16 @@ fn subagent_ids<'a>(rows: &'a [VisibleItem], thread_id: &ThreadId) -> Vec<&'a st
         .collect()
 }
 
+/// The message of a reply of the thread's own.
+fn reply_id<'a>(row: &'a VisibleItem, thread_id: &ThreadId) -> Option<&'a str> {
+    match &*row.item {
+        TurnItem::AssistantMessage(item) if row.source_thread_id == *thread_id => {
+            Some(item.message_id.as_str())
+        }
+        _ => None,
+    }
+}
+
 /// What each subagent record costs, as stored.
 fn subagent_sizes(
     conn: &Connection,
@@ -150,12 +167,14 @@ fn subagent_sizes(
 
 /// The rows cut for the wire, newest first until they cost more than the page
 /// may: the first too many stays, so that the selection sees there is more.
-/// The cost of each is returned at its position.
+/// The cost of each is returned at its position. `messages` are what the
+/// records cost that go out with the replies.
 fn materialize(
     conn: &Connection,
     thread_id: &ThreadId,
     candidates: &[VisibleItem],
     policy: &PagePolicy,
+    mut messages: HashMap<String, usize>,
 ) -> Result<(Vec<VisibleItem>, HashMap<u64, usize>)> {
     let sizes = subagent_sizes(conn, thread_id, &subagent_ids(candidates, thread_id))?;
     let mut counted: HashSet<String> = HashSet::new();
@@ -177,7 +196,9 @@ fn materialize(
         // Measured at the position it has in the page, counted from the end.
         let mut measured = row.clone();
         measured.position = loaded.len() as u64;
-        let bytes = encoded_bytes(&measured) + subagent.unwrap_or(0);
+        // Each record goes out once.
+        let message = reply_id(&row, thread_id).and_then(|id| messages.remove(id));
+        let bytes = encoded_bytes(&measured) + subagent.or(message).unwrap_or(0);
         costs.insert(row.position, bytes);
         total += bytes;
         let full = !loaded.is_empty() && total > policy.max_encoded_bytes;
@@ -242,18 +263,26 @@ fn first_entry(rows: &[VisibleItem], conversation_only: bool) -> Option<String> 
             !conversation_only
                 || matches!(
                     *row.item,
-                    TurnItem::UserMessage(_) | TurnItem::AssistantMessage(_)
+                    TurnItem::UserMessage(_)
+                        | TurnItem::AssistantMessage(_)
+                        | TurnItem::ProposedPlan(_)
                 )
         })
         .map(|row| row.source_item_id.to_string())
 }
 
 /// The records a page's bodies may be left to.
-struct PageRecords<'a>(&'a [Subagent]);
+struct PageRecords<'a> {
+    messages: &'a [Message],
+    subagents: &'a [Subagent],
+}
 
 impl Records for PageRecords<'_> {
-    fn message_text(&self, _: &MessageId) -> Option<&str> {
-        None
+    fn message_text(&self, id: &MessageId) -> Option<&str> {
+        self.messages
+            .iter()
+            .find(|message| message.id == *id)
+            .map(|message| message.text.as_str())
     }
 
     fn checkpoint_files(
@@ -264,7 +293,7 @@ impl Records for PageRecords<'_> {
     }
 
     fn subagent(&self, id: &NodeId) -> Option<SubagentBodies<'_>> {
-        self.0
+        self.subagents
             .iter()
             .find(|subagent| subagent.id == *id)
             .map(SubagentBodies::from)
@@ -293,7 +322,7 @@ pub fn history_page_cached(
 }
 
 /// How many rows the first window below a cursor holds; each next one holds
-/// twice as many.
+/// twice as many, or more when [`rows_needed`] says so.
 const FIRST_STEP: Option<i64> = Some(policy::TURN_SNAPSHOT_ROW_LIMIT);
 
 /// Pages cut from a window, for the tests to see that there are some.
@@ -318,67 +347,150 @@ fn read_page(
         Some(cache) => cache.current(conn, thread_id)?,
         None => None,
     };
+    let folding = match request.work {
+        Work::Folded(fold) => Some(fold),
+        Work::Whole | Work::Opened => None,
+    };
+    let latest_run = match folding {
+        Some(Fold::Turns) => fold::latest_started_run(conn, thread_id)?,
+        _ => None,
+    };
     let no_rows = Selection {
         conn,
         thread_id,
         history: &[],
         requests: &[],
         below: None,
+        trusted: None,
+        folding: None,
         sequence,
         conversation: request.conversation_only,
         options,
     };
-    // A jump looks for its target anywhere, a fork's page may reach the rows of
-    // other threads, and an index already held answers as fast.
+    // A jump looks for its target anywhere, and an index already held answers
+    // as fast.
     let near = kept.is_none()
+        && first_step.is_some()
+        && request.cursor.source_thread_id == thread_id.as_str();
+    let inherits = visibility::inherited_fork(&thread).is_some();
+    if near
+        && request.work == Work::Opened
+        && let Some(fields) = no_rows.opened_near(request)?
+    {
+        return Ok(fields);
+    }
+    // Without folds a fork's page may reach the rows of other threads.
+    if near
+        && request.work != Work::Opened
         && request.through_entry_id.is_none()
         && !request.through_start
-        && visibility::inherited_fork(&thread).is_none()
-        && request.cursor.source_thread_id == thread_id.as_str();
-    if near
+        && (folding.is_some() || !inherits)
         && let Some(mut step) = first_step
         && let Some(upper) = window::cursor_ordinal(conn, thread_id, &request.cursor)?
     {
         loop {
-            let window = window::read(conn, thread_id, upper, step)?;
+            let trusted = window::rows_below(conn, thread_id, upper, step)?;
+            let (mut lower, mut higher) = (trusted, upper);
+            if folding.is_some()
+                && let Some((first, last)) =
+                    folding::whole_runs(conn, thread_id, trusted.unwrap_or(0), upper)?
+            {
+                lower = lower.map(|lower| lower.min(first));
+                higher = higher.max(last);
+            }
+            let window = window::read(conn, thread_id, lower, higher)?;
             // A cursor whose row is hidden falls back to its place in the
-            // whole.
-            if !window.holds(&request.cursor) {
+            // whole. A fork's page needs an own turn under the cursor: whether
+            // an inherited one is there is not known here.
+            if !window.holds(&request.cursor)
+                || (inherits && !window.has_user_turn_before(&request.cursor))
+            {
                 break;
             }
+            let facts = match folding {
+                Some(_) => Facts::read(conn, thread_id, lower.unwrap_or(0)..=higher)?,
+                None => FactsOf::new(),
+            };
             let selection = Selection {
                 history: &window.rows,
                 requests: &window.requests,
                 below: window.below.as_ref(),
+                trusted,
+                folding: folding.map(|fold| Folding {
+                    fold,
+                    facts: &facts,
+                    limit: policy::INLINE_WORK_ITEM_LIMIT as usize,
+                    retain: None,
+                    latest_run: latest_run.as_deref(),
+                }),
                 ..no_rows
             };
             match selection.page(&request.cursor, &policy::OLDER_PAGE, None)? {
+                // A page that ends at a fork's first own row goes on into the
+                // inherited ones.
+                Cut::Page(fields)
+                    if inherits
+                        && lower.is_none()
+                        && fields.get("hasMoreHistory") != Some(&true.into()) =>
+                {
+                    break;
+                }
                 Cut::Page(fields) => {
                     #[cfg(test)]
                     WINDOWED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     return Ok(fields);
                 }
-                Cut::Wider => step = step.saturating_mul(2),
+                Cut::Wider { rows } => {
+                    step = rows.clamp(step.saturating_mul(2), step.saturating_mul(32));
+                }
                 Cut::Unreached => break,
             }
         }
     }
 
-    let projection: Arc<Projection> = match (kept, cache) {
+    let index: Arc<Index> = match (kept, cache) {
         (Some(kept), _) => kept,
         (None, Some(cache)) => cache.read(conn, thread_id)?,
-        (None, None) => Arc::new(read::history_projection(conn, thread_id)?),
+        (None, None) => Arc::new(Index::read(conn, thread_id)?),
     };
+    let projection = &index.projection;
     let history = &projection.visible_turn_items;
+    let selection = Selection {
+        history,
+        requests: history,
+        ..no_rows
+    };
+    if request.work == Work::Opened {
+        return selection.opened(
+            index.facts(conn)?,
+            &request.cursor,
+            request.through_entry_id.as_deref(),
+        );
+    }
     let through = request
         .through_start
         .then(|| first_entry(history, request.conversation_only))
         .flatten()
         .or_else(|| request.through_entry_id.clone());
     let selection = Selection {
-        history,
-        requests: history,
-        ..no_rows
+        folding: match folding {
+            None => None,
+            Some(fold) => Some(Folding {
+                fold,
+                facts: index.facts(conn)?,
+                // A jump that leaves no gap loads every row on its way, so all
+                // the work there stays folded. The pages around a gap fold as
+                // others do: they share rows.
+                limit: if through.is_none() || request.detach {
+                    policy::INLINE_WORK_ITEM_LIMIT as usize
+                } else {
+                    1
+                },
+                retain: through.as_deref(),
+                latest_run: latest_run.as_deref(),
+            }),
+        },
+        ..selection
     };
     // A fork shows rows of other threads, which a client cannot place beside a
     // gap.
@@ -396,7 +508,7 @@ fn read_page(
     let policy = page_policy(history, &request.cursor, through.as_deref());
     match selection.page(&request.cursor, &policy, None)? {
         Cut::Page(fields) => Ok(fields),
-        Cut::Wider | Cut::Unreached => Ok(Map::new()),
+        Cut::Wider { .. } | Cut::Unreached => Ok(Map::new()),
     }
 }
 
@@ -468,16 +580,52 @@ fn detached_ends<'a>(
     ends
 }
 
+/// Numbers the rows of a page from its first.
+fn renumber(rows: &mut [VisibleItem]) {
+    for (position, row) in rows.iter_mut().enumerate() {
+        row.position = position as u64;
+    }
+}
+
 /// What a selection came to.
 enum Cut {
     Page(Map<String, Value>),
     /// The page was to reach an entry, and did not.
     Unreached,
-    /// The rows given do not reach far enough down.
-    Wider,
+    /// The rows given do not reach far enough down. This many might.
+    Wider {
+        rows: i64,
+    },
+}
+
+/// How many rows a page is of when `read` rows came to `shown`. Where turns fold
+/// it is of many times the rows it shows, and a window that only doubled would
+/// read most of them several times.
+fn rows_needed(read: usize, shown: &[VisibleItem], policy: &PagePolicy) -> i64 {
+    let turns = shown.iter().filter(|row| item::is_user_turn(&row.item));
+    let of = |most: i64, found: usize| {
+        let read = i64::try_from(read).unwrap_or(i64::MAX);
+        read.saturating_mul(most) / (found.max(1) as i64)
+    };
+    let rows = of(policy.max_turn_items, shown.len()).min(of(policy.max_user_turns, turns.count()));
+    // A little more, for turns further down that are longer.
+    rows.saturating_add(rows / 10)
+}
+
+/// The rows of a page, and what is said of the rest.
+struct Rows {
+    rows: Vec<VisibleItem>,
+    next: Option<Cursor>,
+    has_more: bool,
+    has_earlier_user_message: bool,
+    /// The page is alone, with a gap after it.
+    detached: bool,
+    /// The page is of an opened turn, whose replies the client has no records of.
+    opened_turn: bool,
 }
 
 /// What every page of one read is cut from.
+#[derive(Clone, Copy)]
 struct Selection<'a> {
     conn: &'a Connection,
     thread_id: &'a ThreadId,
@@ -486,6 +634,10 @@ struct Selection<'a> {
     /// Rows among which every interrupt request of the history is.
     requests: &'a [VisibleItem],
     below: Option<&'a Below>,
+    /// The lowest ordinal that a page may reach. `history` begins further down
+    /// where a run that folds does.
+    trusted: Option<i64>,
+    folding: Option<Folding<'a>>,
     sequence: u64,
     conversation: bool,
     options: WireOptions,
@@ -527,29 +679,43 @@ impl Selection<'_> {
             history,
             requests,
             below,
+            trusted,
+            folding,
             sequence,
             conversation,
-            options,
+            options: _,
         } = *self;
         let under = below.map(Below::prefix);
-        let page: Page = paging::select_older(
-            history,
-            cursor.end_index(history),
-            sequence,
-            policy,
-            |_| 0,
-            under.as_ref(),
-        );
+        let under = under.as_ref();
+        let kept = folding
+            .map(|folding| folding::kept(conn, history, &folding, cursor, policy, under))
+            .transpose()?;
+        let (shown, end, folds) = match &kept {
+            Some(kept) => (&*kept.rows, kept.end, Some(&kept.folds)),
+            None => (history, cursor.end_index(history), None),
+        };
+        // Without its row the cursor falls back to a place, which only the
+        // whole index has.
+        if below.is_some() && kept.is_some() && !shown.iter().any(|row| cursor.names(row)) {
+            return Ok(Cut::Unreached);
+        }
+        let page: Page = paging::select_older(shown, end, sequence, policy, |_| 0, under);
         // The selection has to stop by itself above the lowest row given:
         // what it would take below it is unknown.
         if below.is_some()
             && page.oldest_scanned.as_ref().is_none_or(|oldest| {
-                history
+                shown
                     .first()
                     .is_some_and(|lowest| lowest.source_item_id == oldest.source_item_id)
+                    || trusted.is_some_and(|trusted| (item::ordinal(&oldest.item) as i64) < trusted)
             })
         {
-            return Ok(Cut::Wider);
+            return Ok(Cut::Wider {
+                rows: match folding {
+                    Some(_) => rows_needed(cursor.end_index(history), &page.items, policy),
+                    None => 0,
+                },
+            });
         }
         // The selection renumbers its rows; here they keep their place in history.
         let place: HashMap<(&ThreadId, &str), u64> = history
@@ -581,8 +747,8 @@ impl Selection<'_> {
         if has_user_turns {
             candidates.retain(|row| is_conversation(&row.item));
         }
-        records::hydrate(conn, &mut candidates)?;
-        let (items, costs) = materialize(conn, thread_id, &candidates, policy)?;
+        self.load(&mut candidates, folds)?;
+        let (items, costs) = materialize(conn, thread_id, &candidates, policy, HashMap::new())?;
         let before_start = items.first().map(|row| row.position).or(oldest);
         let before: &[VisibleItem] = match before_start {
             Some(start) => &history[..history.partition_point(|row| row.position < start)],
@@ -590,7 +756,9 @@ impl Selection<'_> {
         };
         let mut prefix = prefix_of(before);
         if let Some(under) = under {
-            prefix.started_runs.extend(under.started_runs);
+            prefix
+                .started_runs
+                .extend(under.started_runs.iter().cloned());
             prefix.has_user_turn |= under.has_user_turn;
             prefix.has_human_user_message |= under.has_human_user_message;
         }
@@ -623,9 +791,7 @@ impl Selection<'_> {
             Vec::new()
         };
         let mut rows: Vec<VisibleItem> = requests.into_iter().chain(bounded.items).collect();
-        for (position, row) in rows.iter_mut().enumerate() {
-            row.position = position as u64;
-        }
+        renumber(&mut rows);
         if conversation {
             rows.retain(|row| is_conversation(&row.item));
         }
@@ -637,6 +803,151 @@ impl Selection<'_> {
             return Ok(Cut::Unreached);
         }
 
+        let has_more = bounded.has_more_history || page.has_more_history;
+        self.fields(Rows {
+            rows,
+            next,
+            has_more,
+            has_earlier_user_message: has_more
+                && if bounded.has_more_history {
+                    bounded.has_earlier_user_message
+                } else {
+                    page.has_earlier_user_message
+                },
+            detached: reach.is_some(),
+            opened_turn: false,
+        })
+        .map(Cut::Page)
+    }
+
+    /// Puts the stored items in, those that folds stand behind saying so.
+    fn load(
+        &self,
+        rows: &mut [VisibleItem],
+        folds: Option<&HashMap<u64, DeferredWork>>,
+    ) -> Result<()> {
+        records::hydrate(self.conn, rows)?;
+        if let Some(folds) = folds.filter(|folds| !folds.is_empty()) {
+            for row in rows {
+                if let Some(work) = folds.get(&row.position) {
+                    item::set_deferred_work(Arc::make_mut(&mut row.item), work.clone());
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The page of an opened fold from the rows between its first one and the
+    /// cursor, `None` when they are not all found there.
+    fn opened_near(&self, request: &HistoryRequest) -> Result<Option<Map<String, Value>>> {
+        let Self {
+            conn, thread_id, ..
+        } = *self;
+        let cursor = &request.cursor;
+        let Some(anchor) = request.through_entry_id.as_deref() else {
+            return Ok(None);
+        };
+        let first = Cursor {
+            source_item_id: anchor.to_owned(),
+            ..cursor.clone()
+        };
+        let (Some(mut lower), Some(mut upper)) = (
+            window::cursor_ordinal(conn, thread_id, &first)?,
+            window::cursor_ordinal(conn, thread_id, cursor)?,
+        ) else {
+            return Ok(None);
+        };
+        // Which replies stayed is known from the whole run alone.
+        if cursor.deferred_turn
+            && let Some((first, last)) = folding::whole_run_of(conn, anchor)?
+        {
+            lower = lower.min(first);
+            upper = upper.max(last);
+        }
+        let window = window::read(conn, thread_id, Some(lower), upper)?;
+        if !window.holds(cursor) || !window.holds(&first) {
+            return Ok(None);
+        }
+        let facts = Facts::read(conn, thread_id, lower..=upper)?;
+        let selection = Selection {
+            history: &window.rows,
+            ..*self
+        };
+        selection.opened(&facts, cursor, Some(anchor)).map(Some)
+    }
+
+    /// The page before `cursor` of the fold whose first row is `anchor`.
+    fn opened(
+        &self,
+        facts: &FactsOf,
+        cursor: &Cursor,
+        anchor: Option<&str>,
+    ) -> Result<Map<String, Value>> {
+        let Self {
+            conn,
+            thread_id,
+            sequence,
+            ..
+        } = *self;
+        let policy = &policy::OLDER_PAGE;
+        let behind = folding::opened(conn, self.history, facts, cursor, anchor)?;
+        let place: HashMap<&str, u64> = behind
+            .iter()
+            .map(|row| (row.source_item_id.as_str(), row.position))
+            .collect();
+        let page = paging::select_older(&behind, behind.len(), sequence, policy, |_| 0, None);
+        let mut candidates = page.items;
+        for row in &mut candidates {
+            if let Some(position) = place.get(row.source_item_id.as_str()) {
+                row.position = *position;
+            }
+        }
+        self.load(&mut candidates, None)?;
+        let messages = if cursor.deferred_turn {
+            let replies = candidates.iter().filter_map(|row| reply_id(row, thread_id));
+            folding::message_sizes(conn, thread_id, &replies.collect::<Vec<_>>())?
+        } else {
+            HashMap::new()
+        };
+        let (items, costs) = materialize(conn, thread_id, &candidates, policy, messages)?;
+        let bounded = paging::select_older(
+            &items,
+            items.len(),
+            sequence,
+            policy,
+            |row| costs.get(&row.position).copied().unwrap_or(0),
+            None,
+        );
+        let next = if bounded.has_more_history {
+            bounded.next_cursor
+        } else {
+            page.next_cursor
+        };
+        let mut rows = bounded.items;
+        renumber(&mut rows);
+        self.fields(Rows {
+            rows,
+            next: next.map(|next| Cursor {
+                deferred_turn: cursor.deferred_turn,
+                deferred_subagents: Some(cursor.deferred_subagents != Some(false)),
+                ..next
+            }),
+            has_more: bounded.has_more_history || page.has_more_history,
+            has_earlier_user_message: false,
+            detached: false,
+            opened_turn: cursor.deferred_turn,
+        })
+    }
+
+    /// A page as it goes out, with the records of the subagents in it.
+    fn fields(&self, page: Rows) -> Result<Map<String, Value>> {
+        let Self {
+            conn,
+            thread_id,
+            options,
+            ..
+        } = *self;
+        let Rows { mut rows, .. } = page;
         let ids = subagent_ids(&rows, thread_id);
         let mut subagents: Vec<Subagent> = if ids.is_empty() {
             Vec::new()
@@ -653,13 +964,25 @@ impl Selection<'_> {
                 ],
             )?
         };
-        let has_more = bounded.has_more_history || page.has_more_history;
-        let earlier_user = has_more
-            && if bounded.has_more_history {
-                bounded.has_earlier_user_message
-            } else {
-                page.has_earlier_user_message
-            };
+        let messages: Vec<Message> = if page.opened_turn {
+            let ids: Vec<&str> = rows
+                .iter()
+                .filter_map(|row| reply_id(row, thread_id))
+                .collect();
+            rows::named_all(
+                conn,
+                "SELECT payload_json FROM orchestration_v2_projection_messages
+             WHERE thread_id = :thread
+               AND message_id IN (SELECT value FROM json_each(:ids))
+             ORDER BY created_at ASC, message_id ASC",
+                &[
+                    (":thread", Sql::Text(thread_id.as_str().to_owned())),
+                    (":ids", Sql::Text(id_list(ids))),
+                ],
+            )?
+        } else {
+            Vec::new()
+        };
 
         if options.compact_item_bodies {
             for row in &mut rows {
@@ -673,8 +996,11 @@ impl Selection<'_> {
                 }
             }
         }
-        if options.dedupe_bodies && !subagents.is_empty() {
-            let records = PageRecords(&subagents);
+        if options.dedupe_bodies && !(subagents.is_empty() && messages.is_empty()) {
+            let records = PageRecords {
+                messages: &messages,
+                subagents: &subagents,
+            };
             for row in &mut rows {
                 if let Some(deduped) = dedupe::turn_item(&row.item, &records) {
                     row.item = Arc::new(deduped);
@@ -683,24 +1009,30 @@ impl Selection<'_> {
         }
 
         let mut fields = Map::new();
-        fields.insert("snapshotSequence".into(), sequence.into());
+        fields.insert("snapshotSequence".into(), self.sequence.into());
         fields.insert("items".into(), serde_json::to_value(&rows)?);
         fields.insert(
             "nextCursor".into(),
-            next.map(|cursor| cursor.encode()).into(),
+            page.next.map(|cursor| cursor.encode()).into(),
         );
-        fields.insert("hasMoreHistory".into(), has_more.into());
+        fields.insert("hasMoreHistory".into(), page.has_more.into());
         if !subagents.is_empty() {
             fields.insert("subagents".into(), serde_json::to_value(&subagents)?);
         }
-        if reach.is_some() {
+        if !messages.is_empty() {
+            fields.insert("messages".into(), serde_json::to_value(&messages)?);
+        }
+        if page.opened_turn {
+            fields.insert("deferredTurn".into(), true.into());
+        }
+        if page.detached {
             fields.insert("detached".into(), true.into());
-        } else if earlier_user {
+        } else if page.has_earlier_user_message {
             fields.insert("hasEarlierUserMessage".into(), true.into());
         }
         if options.compact_ids {
             intern_top_ids(&mut fields);
         }
-        Ok(Cut::Page(fields))
+        Ok(fields)
     }
 }

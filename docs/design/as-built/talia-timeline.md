@@ -32,6 +32,9 @@ One thread as a client reads it. Upstream: `ProjectionStore.ts` (reads),
   eight until a thread they came from has a new event (`history/cache.rs`).
   `history::tests` cuts the pages of made-up threads both ways. Upstream also
   takes the window for some forks' pages; talia reads those whole.
+- `fold.rs`, `fold/`, `history/folding.rs`: finished work, or whole finished
+  turns, behind its first row, whose `deferredWork` holds a cursor that opens it
+  (see Folding).
 - `detail.rs`: one item as it is when opened (`getTurnItem`): bodies bounded
   at 256 KiB, and the command of an old background notice found again.
 - `transcript.rs`: the whole thread as a file for another one
@@ -44,10 +47,62 @@ Compared with upstream through `talia-thread-stream`'s fixtures.
 
 ## Missing
 
-- Deferred work and deferred turns: left out by the task. A client that
-  accepts them gets the plain window.
 - Search.
 - Hydrating a migrated (V1) thread's transcript before the first read.
+
+## Folding
+
+Only for a client that asks. `FOLDING` in `fold.rs` turns all of it off; the
+tests of folds then pass without looking, and `folding_is_on` fails to say so.
+A linked environment is answered whole, as upstream (`talia-thread-stream.md`).
+
+- More than 150 rows of finished work of one run, attempt and stretch between two
+  user messages fold. With turns, so do the replies, subagents and checkpoints
+  that upstream's rules (`fold/replies.rs`) count as said on the way. Folds are
+  planned at every read and stored nowhere.
+- A snapshot's window folds work in upstream's SQL and plans turns here
+  (`fold/window.rs`). Three things are asked otherwise than upstream, with the
+  same rows kept (`folded_openings_keep_the_same_rows`): a thread without a run
+  that can fold, and without a queued one, takes the whole form; `tail`, which
+  finds how far down is enough, runs only when the window index says that it could
+  find something; the runs that a stop keeps open are found in the fold index.
+- A history page folds in memory. It needs every row of each run it folds, so
+  its window goes on to the ends of the runs it touches. A folded page is of up to
+  40 turns: the second window is sized by the turns in the first.
+- A fork's folded page may take the window too, if the page ends in its own rows.
+  Its cursor's `p` then counts from the fork's first row, and on the whole index
+  from the thread's. `p` is read only where `o` is missing; `placeless` in
+  `history/tests.rs` leaves it out of the comparison.
+- Upstream folds work on `detach=1` even without `deferWork=1`; talia only when
+  asked. The web app always sends both.
+- `view=work` with a missing or wrong `throughEntryId` answers 500, as upstream.
+
+Milliseconds of processor time in a made-up thread of 2,000 turns: later answers /
+the first of a new connection with the file not in memory; KiB of the answer.
+`what_folding_costs` measures it.
+
+| rows a turn | asked | opening | older page | a fold opened | jump, index kept |
+|---|---|---|---|---|---|
+| 10 | whole | 9.7 / 23, 61 | 10 / 20, 238 | | 9 / 184, 118 |
+| 10 | work | 9.7 / 24, 61 | 12 / 23, 238 | | 30 / 263, 118 |
+| 10 | turns | 9.1 / 25, 61 | 12 / 22, 238 | | 34 / 265, 118 |
+| 60 | whole | 18.9 / 39, 231 | 21 / 32, 492 | | 44 / 624, 243 |
+| 60 | work | 18.9 / 41, 231 | 26 / 37, 492 | | 138 / 869, 243 |
+| 60 | turns | 18.6 / 40, 231 | 27 / 40, 492 | | 184 / 891, 243 |
+| 200 | whole | 17.9 / 40, 228 | 22 / 33, 496 | | not measured |
+| 200 | work | 20.4 / 53, 41 | 40 / 90, 153 | 4 / 8, 74 | not measured |
+| 200 | turns | 19.4 / 51, 23 | 58 / 117, 72 | 4 / 10, 74 | not measured |
+
+With 200 rows a turn a folded page is of 40 turns and a whole one of two or three.
+So folding is dearer than the whole form in two places: such a page, by 18 to 36
+ms, and the opening of a thread whose turns fold, by 2 to 3 ms (11 to 13 the first
+time), before the smaller answer is hashed, packed and sent.
+A jump plans the folds of the whole thread at each request, kept index or not.
+
+A known limit: each page of an opened fold reads the fold's whole range again
+(`opened_near`), where upstream walks back 152 rows at a time. In one turn of 10,000
+rows a page took 42 to 54 ms with folded work and 59 to 83 ms with folded turns, all
+66 of them 1.5 and 3.9 s (`what_a_long_fold_costs`). Ordinary turns do not feel it.
 
 ## What surprised
 

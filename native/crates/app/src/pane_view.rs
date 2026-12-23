@@ -20,6 +20,7 @@ use rune::{
     StateAccess, StepHandler, Tx, TxHandler, ValueHandler, VisibleRowsHandler, WheelHandler,
 };
 
+use crate::app::pages::Page;
 use crate::app::{App, Main, PaneId};
 
 /// Runs a handler in its pane, and not at all when that is gone.
@@ -79,9 +80,9 @@ pub fn focus_now(main: &Main, tx: &mut Tx, key: &str, ring: bool) {
 }
 
 /// Whether nothing else in the window has the same keys: beside the only pane is its card, which
-/// is not in it, and a page is drawn instead of the panes.
+/// is not in it, and the usage page is drawn instead of the panes. Any other page is a tab in one.
 fn alone(main: &Main) -> bool {
-    main.panes().len() == 1 || main.page().is_some()
+    main.panes().len() == 1 || main.page() == Some(Page::Usage)
 }
 
 /// The key of the box round something of the pane that is worked for. The pane is in it, because a
@@ -89,6 +90,16 @@ fn alone(main: &Main) -> bool {
 #[must_use]
 pub fn way_back(main: &Main, key: &str) -> String {
     format!("{key}:{}", main.pane_key())
+}
+
+/// `button`, under which a list can open: that names [`way_back`] of the same key as its anchor.
+///
+/// An anchor too is the first of its key in the window. What has the key with the pane lies over
+/// the button and is as large, so that the button keeps its own key and its size.
+#[must_use]
+pub fn opens(main: &Main, key: &str, button: El) -> El {
+    let mark = rune::el().key(way_back(main, key));
+    button.child(mark.absolute(0.0, 0.0).w_full().h_full())
 }
 
 /// A handler that runs in a pane.

@@ -445,6 +445,7 @@ impl Services {
                 base_branch: None,
                 repositories: &repositories,
                 checkouts: &[],
+                new_folder: None,
                 cancel: &self.stopping,
             },
         );
@@ -740,6 +741,7 @@ impl Services {
                 base_branch: None,
                 repositories: &repositories,
                 checkouts: &[],
+                new_folder: None,
                 cancel: &never,
             },
         );

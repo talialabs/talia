@@ -867,7 +867,7 @@ impl Main {
                 page.fresh = false;
             }
             // The list beside it is of before the merge.
-            if main.page() == Some(Open::Pulls) {
+            if main.shows_page(Open::Pulls) {
                 main.refresh_pulls();
             }
             let refusal = match answer {

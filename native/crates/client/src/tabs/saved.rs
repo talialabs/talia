@@ -52,7 +52,7 @@ impl Content {
         }
     }
 
-    /// None for what cannot be read, which makes the whole layout unreadable.
+    /// None for what cannot be read, such as a tab of a later version.
     pub(super) fn read(value: &Value, ids: Ids) -> Option<Self> {
         let kind = value.get("kind")?.as_str()?;
         if let Some(kind) = PageKind::ALL.into_iter().find(|page| page.name() == kind) {
@@ -152,7 +152,10 @@ impl Pane {
             id: value.get("id")?.as_str()?.to_owned(),
             size: positive(value.get("size")).filter(|size| *size <= 1.0)?,
             active: name(value, "activeTabId")?,
-            tabs: list(value, "tabs", |tab| Tab::read(tab, ids))?,
+            // One that cannot be read takes none of the others along.
+            tabs: { value.get("tabs")?.as_array()?.iter() }
+                .filter_map(|tab| Tab::read(tab, ids))
+                .collect(),
         })
     }
 }
@@ -202,13 +205,17 @@ impl Layout {
         json!({"workspaces": workspaces, "focusedWorkspaceId": self.focused})
     }
 
-    /// A saved layout, or a new one when any of it cannot be read (`decodePersistedLayoutState`).
+    /// A saved layout, or a new one when it cannot be read (`decodePersistedLayoutState`). Unlike
+    /// upstream, only the tabs that cannot be read are left out, as long as there are others.
     pub fn read(value: &Value, ids: Ids) -> Self {
         let read = |ids: Ids| {
-            Some(Self {
+            let layout = Self {
                 workspaces: list(value, "workspaces", |one| Workspace::read(one, ids))?,
                 focused: value.get("focusedWorkspaceId")?.as_str()?.to_owned(),
-            })
+            };
+            let tabs = value.pointer("/workspaces/0/columns/0/panes/0/tabs");
+            let lost = tabs.is_some_and(|tabs| tabs != &json!([]));
+            (!lost || layout.tabs().next().is_some()).then_some(layout)
         };
         match read(ids) {
             Some(mut layout) => {

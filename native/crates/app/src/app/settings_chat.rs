@@ -15,6 +15,10 @@ use super::Main;
 use super::notices::Notice;
 use crate::draw;
 
+/// Called before a picture is made beside the window, on the thread that makes it. A test holds
+/// the making there for as long as it looks at what is shown meanwhile.
+pub type Gate = Arc<dyn Fn() + Send + Sync>;
+
 struct Job {
     tag: u64,
     name: String,
@@ -39,6 +43,8 @@ struct Worker {
 pub(crate) struct Coming {
     /// Without one there is no window to keep drawing, and the work is done at once.
     waker: Option<Waker>,
+    /// None in the app: nothing waits.
+    gate: Option<Gate>,
     worker: Option<Worker>,
     /// Each one's number and the thread whose message it is for.
     waiting: Vec<(u64, String)>,
@@ -46,11 +52,14 @@ pub(crate) struct Coming {
 }
 
 impl Worker {
-    fn start(waker: Waker) -> Self {
+    fn start(waker: Waker, gate: Option<Gate>) -> Self {
         let (jobs, asked) = mpsc::channel::<Job>();
         let (answer, done) = mpsc::channel();
         std::thread::spawn(move || {
             for job in asked {
+                if let Some(gate) = &gate {
+                    gate();
+                }
                 let made = Made {
                     tag: job.tag,
                     // A decoder that gives up must not leave a message waiting for ever.
@@ -110,6 +119,11 @@ impl Main {
         self.field.coming.waker = waker;
     }
 
+    /// What the thread that makes pictures asks before each. Set before the first one.
+    pub fn set_picture_gate(&mut self, gate: Gate) {
+        self.field.coming.gate = Some(gate);
+    }
+
     /// How many pictures of the thread's message are not ready.
     #[must_use]
     pub fn pictures_coming(&self, thread: &str) -> usize {
@@ -148,7 +162,8 @@ impl Main {
             coming.tags += 1;
             let tag = coming.tags;
             coming.waiting.push((tag, thread.to_owned()));
-            let worker = coming.worker.get_or_insert_with(|| Worker::start(waker));
+            let gate = coming.gate.clone();
+            let worker = (coming.worker).get_or_insert_with(|| Worker::start(waker, gate));
             let name = name.to_owned();
             // The thread ends only with the screen.
             let _ = worker.jobs.send(Job {

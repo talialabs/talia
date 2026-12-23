@@ -360,7 +360,9 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         let look = app.look(dark);
         pane_view::later(app, pane, |main| note(look, main.diff_files().get(index)))
     })
-    .build(app, &look.kit);
+    .build(app, &look.kit)
+    // The keyboard stands on it as a whole.
+    .label("Changes");
     let diff = col()
         .key("diff-files")
         .grow(1.0)
@@ -803,6 +805,7 @@ pub fn menu(app: &App, main: &Main, dark: bool) -> Vec<El> {
     let anchor = place(main, anchor);
     let scrim = el()
         .key("diff-scrim")
+        .a11y_hidden()
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
