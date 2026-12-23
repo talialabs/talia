@@ -1,23 +1,30 @@
-//! `talia environment name` (`cli/environment.ts`): the name this environment
-//! has on every device. It is a setting, so it works with or without a server,
-//! and a server picks it up as it is saved.
-//!
-//! `environment link`, `list` and `unlink` are not here.
+//! `talia environment` (`cli/environment.ts`). `name` is here: the name this
+//! environment has on every device. It is a setting, so it works with or without
+//! a server, and a server picks it up as it is saved. The links are in `links`.
 
 use serde_json::Value;
 use talia_prims::js;
 use talia_web::HostFacts;
 
-use crate::Around;
 use crate::failure::Failure;
 use crate::spec::Line;
 use crate::theme::{folders, read_settings, update_settings};
+use crate::{Around, links};
 
 /// `ENVIRONMENT_NAME_MAX_LENGTH`, in UTF-16 units.
 const NAME_MAX: usize = 64;
 const KEY: &str = "environmentName";
 
 pub(crate) async fn run(line: &Line, around: &Around) -> Result<(), Failure> {
+    match line.path.get(1).copied() {
+        Some("link") => links::link(line, around).await,
+        Some("list") => links::list(line, around).await,
+        Some("unlink") => links::unlink(line, around).await,
+        _ => name(line, around).await,
+    }
+}
+
+async fn name(line: &Line, around: &Around) -> Result<(), Failure> {
     let settings_file = folders(around, line)?.settings;
     let name = line.arguments.first().map(|name| js::trim(name));
     if line.switch("reset") {

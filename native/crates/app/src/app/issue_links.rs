@@ -14,7 +14,7 @@ use talia_native_client::time::Millis;
 use super::Main;
 
 /// The wake of the hover card's waits.
-pub(crate) const WAKE: WakeKey = WakeKey::new(32);
+pub(crate) const WAKE: WakeKey = WakeKey::new(33);
 
 /// The web's shared tooltip: how long the pointer rests before the card opens, how soon after one
 /// closed the next opens at once, and how long the pointer has to get from the row into the card.

@@ -14,6 +14,8 @@ pub(crate) enum Kind {
     Duration,
     /// A calendar day, `2026-02-28`.
     Day,
+    /// What a link's agents may do: `AuthMcpClientAccess`.
+    Access,
     Switch,
     /// An integer from 1 to 500, the size of a page.
     Page,
@@ -26,7 +28,7 @@ impl Kind {
         match self {
             Self::Text | Self::Duration | Self::Day => " string",
             Self::Count | Self::Positive | Self::Page => " integer",
-            Self::Choice(_) => " choice",
+            Self::Access | Self::Choice(_) => " choice",
             Self::Switch => "",
         }
     }
@@ -113,6 +115,14 @@ const GLOBAL_FLAGS: &[(&str, &str)] = &[
         "--log-level <all|trace|debug|info|warn|warning|error|fatal|none>",
         "Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)",
     ),
+];
+
+const ACCESS: &[&str] = &[
+    "read-only",
+    "approval-required",
+    "auto-accept-edits",
+    "auto",
+    "full-access",
 ];
 
 const LEVELS: &[&str] = &[
@@ -229,7 +239,7 @@ fn suggestion(wrong: &str, known: impl Iterator<Item = String>) -> String {
 }
 
 /// The flags that may be given more than once. Upstream takes each other once.
-const REPEATED: &[&str] = &["scope", "option", "track"];
+const REPEATED: &[&str] = &["scope", "option", "track", "url"];
 
 /// Effect's words for booleans.
 fn boolean(value: &str) -> Option<&'static str> {
@@ -249,6 +259,10 @@ fn check(flag: &Flag, value: String) -> Result<String, String> {
     };
     match flag.kind {
         Kind::Text => Ok(value),
+        Kind::Access => match ACCESS.contains(&value.as_str()) {
+            true => Ok(value),
+            false => wrong(&format!("Expected: \"{}\"", ACCESS.join("\" | \""))),
+        },
         Kind::Day => {
             let shaped = value.len() == 10
                 && value.bytes().enumerate().all(|(at, byte)| match at {

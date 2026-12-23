@@ -1,6 +1,6 @@
 //! What status reads from git's `-z` output.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use crate::diffs::is_binary_format;
 
@@ -50,6 +50,23 @@ pub(crate) struct Porcelain {
     /// Every path named, a rename with both of its names, in order.
     pub changed: Vec<String>,
     pub untracked: Vec<String>,
+    /// How each of them differs from `HEAD`; none for the source of a copy.
+    pub statuses: HashMap<String, &'static str>,
+}
+
+/// `parsePorcelainEntry`'s status of a record that names a path.
+fn file_status(record: &str) -> Option<&'static str> {
+    let xy = record.split(' ').nth(1).unwrap_or_default().as_bytes();
+    let (index, work_tree) = (xy.first(), xy.get(1));
+    match record.chars().next()? {
+        '?' => Some("untracked"),
+        '2' => Some("renamed"),
+        'u' => Some("modified"),
+        '1' if work_tree == Some(&b'D') || xy == b"D." => Some("deleted"),
+        '1' if index == Some(&b'A') || work_tree == Some(&b'A') => Some("added"),
+        '1' => Some("modified"),
+        _ => None,
+    }
 }
 
 fn divergence(value: &str) -> (u64, u64) {
@@ -95,6 +112,10 @@ impl Porcelain {
                 };
                 if let Some(path) = porcelain_path(line) {
                     name(path);
+                    match file_status(line) {
+                        Some(status) => read.statuses.insert(path.to_owned(), status),
+                        None => read.statuses.remove(path),
+                    };
                     if line.starts_with("? ") {
                         read.untracked.push(path.to_owned());
                     }
@@ -104,7 +125,13 @@ impl Porcelain {
                 if line.starts_with("2 ")
                     && let Some(original) = records.next().filter(|p| !p.is_empty())
                 {
+                    let first = !read.statuses.contains_key(original);
                     name(original);
+                    // The old name of a rename is gone; a copy's source stays.
+                    let renamed = line.split(' ').nth(1).is_some_and(|xy| xy.contains('R'));
+                    if first && renamed {
+                        read.statuses.insert(original.to_owned(), "deleted");
+                    }
                 }
             }
         }

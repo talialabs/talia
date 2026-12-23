@@ -2,6 +2,7 @@
 //! methods here. Nothing here waits: the server is on a thread of its own ([`talia_native_client`])
 //! and [`poll`] takes what it has published.
 
+pub mod activity;
 pub mod alerts;
 mod asked;
 pub mod background;
@@ -87,6 +88,8 @@ pub struct App {
     pub menu_bar: Option<Box<dyn Fn(bool)>>,
     store: Store,
     waker: Option<Waker>,
+    /// What this device does about notifications.
+    pub notices: alerts::Device,
 }
 
 pub enum Screen {
@@ -160,6 +163,7 @@ pub struct Main {
     /// Who waits for the answers of [`Main::call`] and [`Main::follow`].
     waiting: calls::Waiting,
     /// One part of the app each, so that several people can work on them.
+    pub activity: activity::State,
     pub alerts: alerts::State,
     pub keyboard: keyboard::State,
     pub rewind: rewind::State,
@@ -289,6 +293,7 @@ impl App {
             clock,
             store,
             waker: None,
+            notices: alerts::Device::default(),
         }
     }
 
@@ -350,6 +355,7 @@ impl App {
                 main.sign_in = sign_in::State::at(&origin);
                 main.load_scope(self.store.clone());
                 main.watch_config();
+                main.watch_clones();
                 Screen::Main(Box::new(main))
             }
             Err(error) => Screen::Pairing(Box::new(Pairing::refused("", &error.to_string()))),
@@ -469,9 +475,12 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         }
     }
     if let Some(main) = app.main_mut() {
+        changed |= main.code_blocks.expire(now);
         changed |= main.issues_tick(now);
         changed |= main.tick_git(now);
     }
+    changed |= alerts::tick(app, now, tx);
+    activity::tick(app, now, tx);
     changed |= app.next_change().is_some_and(|due| due <= now);
     if changed {
         app.now = now;
@@ -520,6 +529,7 @@ impl Main {
             asking: None,
             advance_at: None,
             waiting: calls::Waiting::default(),
+            activity: activity::State::default(),
             alerts: alerts::State::default(),
             keyboard: keyboard::State::default(),
             rewind: rewind::State::default(),
@@ -564,12 +574,13 @@ impl Main {
         };
         let news = client.news();
         let events: Vec<Event> = std::iter::from_fn(|| client.event()).collect();
-        let changed = news.is_some() || !events.is_empty();
+        let mut changed = news.is_some();
         if let Some(view) = news {
             self.show(view, tx);
         }
         for event in events {
             self.heard(event);
+            changed |= !std::mem::take(&mut self.activity.answered);
         }
         if let Some(line) = self.take_jump() {
             tx.scroll_center(crate::file_view::line_key(line));

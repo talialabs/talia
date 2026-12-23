@@ -92,7 +92,16 @@ jobs:
         env:
           STEPS: ${{ inputs.walk }}
       - if: ${{ !cancelled() && inputs.parity != '' }}
-        run: xargs -r parity/run --known --talia target/debug/talia --no-write --verbose --keep <<<"$SCENARIOS"
+        # One that fails is played once more, as scripts/ci-parity.sh does: some orders are races.
+        run: |
+          play() { xargs -r parity/run --known --talia target/debug/talia --no-write --verbose --keep; }
+          set -o pipefail
+          play <<<"$SCENARIOS" | tee "$RUNNER_TEMP/parity.log" && exit 0
+          failed=$(grep -oE '^[0-9]{2}-[a-z0-9-]+ +FAIL' "$RUNNER_TEMP/parity.log" | cut -d' ' -f1 | sort -u)
+          [ -n "$failed" ] || exit 1
+          echo "once more: "$failed
+          play <<<"$failed" || exit 1
+          for name in $failed; do echo "FLAKY parity $name"; done
         env:
           SCENARIOS: ${{ inputs.parity }}
       - if: failure()

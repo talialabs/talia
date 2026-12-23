@@ -1,6 +1,8 @@
 //! What a code block and a table offer: wrap, language, other forms: the requests, and what their
 //! answers mean.
 
+pub mod table;
+
 /// A fenced block of a Markdown text: its info line, split as the web app splits it, and its code.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Fence {
