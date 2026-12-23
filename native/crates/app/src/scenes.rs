@@ -122,6 +122,8 @@ pub const ALL: &[(&str, Scene)] = &[
         usage_scenes::page(app, false, Metric::Tokens, Breakdown::Time)
     }),
     ("usage-access", |app| usage_scenes::access(app, false)),
+    ("usage-limits", |app| usage_scenes::limits(app, false)),
+    ("usage-limits-dark", |app| usage_scenes::limits(app, true)),
     ("issues", |app| issues_scenes::page(app, false)),
     ("issues-dark", |app| issues_scenes::page(app, true)),
     ("issue", |app| issues_scenes::open(app, false)),

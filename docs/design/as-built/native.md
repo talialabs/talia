@@ -123,9 +123,14 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
 
 - The web asks which agents may be read before it shows anything; the answer is
   saved on the server as each provider's `usageAccess`.
-- The web opens on its Limits tab; the native app has none yet and opens on Cost.
-- Not built: Limits, the filter of providers, a model's dialog, model prices,
-  several environments, keeping the chosen period and metric across starts.
+- The Limits tab (the one it opens on) pools every login of a provider:
+  `client/src/usage/pools.rs`, recorded from the web's code by
+  `tests/upstream/pools.mjs`; drawn by `app/src/usage_limits_view.rs`.
+- The access question needs the session's scopes,
+  which only `GET /api/auth/session` says (`Source::Own`).
+- Not built: redeeming a reset credit (they are only counted), the filter of
+  providers, a model's dialog, model prices, several environments, keeping the
+  chosen period and metric across starts.
 
 ## What is missing
 
