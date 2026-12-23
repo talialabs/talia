@@ -244,6 +244,9 @@ try:
     run(["launchctl", "disable", JOB])
     said = talia("service", "status").stdout
     check("status sees that somebody disabled it", "somebody has disabled it" in said, said)
+    # The session of the trial works only on a loopback address.
+    with open(f"{data}/service.env", "w") as file:
+        file.write(environment.replace(f"TALIA_TEST_SESSION='{SECRET}'\n", ""))
     said = talia("up", "--lan", "--yes", "--base-dir", data)
     print(said.stdout, said.stderr, flush=True)
     check("up starts it again and opens it", said.returncode == 0 and "Warning: talia serves your local networks" in said.stdout, said)
