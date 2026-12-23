@@ -22,7 +22,8 @@ on:
 
 concurrency:
   group: native-${{ github.ref }}
-  cancel-in-progress: true
+  # On `main` a run is finished before the newest one starts: a push every half hour cancelled the Mac build each time.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read

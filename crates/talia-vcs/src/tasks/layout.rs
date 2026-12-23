@@ -1,15 +1,17 @@
 //! The commands a project lays its task folders out with (`worktreeLayout` in
 //! its `t3.json`). Only the exact text a person approved is run.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use talia_contracts_rpc::WorktreeLayoutCommandKind as Kind;
+use talia_git::RunError;
 use talia_model::ThreadId;
-use tokio::io::AsyncReadExt as _;
 use tokio::sync::OwnedMutexGuard;
 use tokio_util::sync::CancellationToken;
 
+use super::create::common_dir;
+use super::remove::{ELSEWHERE, checkouts, is_gone, lies_in};
 use super::repositories::project_file;
 use super::{Folder, Operation, TaskError, approvals};
 use crate::feature::Services;
@@ -36,7 +38,26 @@ pub(super) struct LayoutRun<'a> {
     pub branch: &'a str,
     pub base_branch: Option<&'a str>,
     pub repositories: &'a [String],
+    /// Where a create command may check out what, with the repository first.
+    pub checkouts: &'a [(String, String)],
     pub cancel: &'a CancellationToken,
+}
+
+/// Why a run did not do what it was for.
+#[derive(Debug, thiserror::Error)]
+pub(super) enum LayoutError {
+    #[error(transparent)]
+    Failed(TaskError),
+    /// Also, a checkout that git did not finish is still there.
+    #[error(transparent)]
+    Unfinished(TaskError),
+}
+
+impl From<LayoutError> for TaskError {
+    fn from(error: LayoutError) -> Self {
+        let (LayoutError::Failed(error) | LayoutError::Unfinished(error)) = error;
+        error
+    }
 }
 
 /// A project's turn to run a layout command.
@@ -168,12 +189,77 @@ impl Services {
         }
     }
 
+    /// Runs the project's command for a folder of which something is gone
+    /// (`TaskFolders.restore`). It may rebuild what no plain checkout has. If it may
+    /// not run, or fails, the caller goes on without it.
+    pub(crate) async fn lay_out_again(
+        &self,
+        folder: &Folder,
+        branch: &str,
+        commands: Commands,
+        cancel: &CancellationToken,
+    ) -> Result<(), String> {
+        let left_out = |reason: &str| {
+            tracing::info!(
+                root = folder.root,
+                reason,
+                "plain checkouts come back in place of the project's worktree layout"
+            );
+        };
+        let asker = Asker::Request(commands);
+        let command = match self.layout_command(folder, Kind::Create, &asker).await {
+            None => return Ok(()),
+            Some(Cleared::Refused(reason)) => {
+                left_out(reason);
+                return Ok(());
+            }
+            Some(Cleared::Run(command)) => command,
+        };
+        let made = tokio::fs::create_dir_all(&folder.root).await;
+        made.map_err(|error| error.to_string())?;
+        let Some(turn) = self.layout_turn(&folder.project_root, cancel).await else {
+            return Ok(());
+        };
+        let cleared = self.still_cleared(folder, Kind::Create, &asker, &command);
+        if let Err(reason) = cleared.await {
+            left_out(reason);
+            return Ok(());
+        }
+        // Stricter than upstream: a command that begins with an empty folder
+        // would take the work of what is still there.
+        if !self.all_saved(folder).await {
+            left_out("the folder holds work that is nowhere else.");
+            return Ok(());
+        }
+        let repositories = folder.repositories.iter();
+        let repositories: Vec<_> = repositories.map(|it| it.repository_path.clone()).collect();
+        let run = LayoutRun {
+            operation: Operation::Create,
+            command: &command,
+            folder,
+            branch,
+            base_branch: None,
+            repositories: &repositories,
+            checkouts: &checkouts(folder),
+            cancel,
+        };
+        match self.run_layout(&turn, run).await {
+            Ok(()) => Ok(()),
+            Err(LayoutError::Failed(error)) => {
+                tracing::warn!(%error, root = folder.root, "the layout command failed at a restore");
+                Ok(())
+            }
+            // What git did not finish would count as whole.
+            Err(LayoutError::Unfinished(error)) => Err(error.detail),
+        }
+    }
+
     /// Runs the approved text in the project folder.
     pub(super) async fn run_layout(
         &self,
         _turn: &Turn,
         run: LayoutRun<'_>,
-    ) -> Result<(), TaskError> {
+    ) -> Result<(), LayoutError> {
         let LayoutRun {
             operation,
             command,
@@ -181,6 +267,7 @@ impl Services {
             branch,
             base_branch,
             repositories,
+            checkouts,
             cancel,
         } = run;
         let failed = |detail: String| {
@@ -189,70 +276,189 @@ impl Services {
                 format!("The project's worktree layout command failed: {detail}"),
             )
         };
-        let mut shell = tokio::process::Command::new("sh");
-        shell
-            .arg("-c")
-            .arg(command)
-            .current_dir(&folder.project_root)
-            .env_clear()
-            .envs(
-                self.environment
-                    .iter()
-                    .filter(|(name, _)| !REPOSITORY_SELECTORS.iter().any(|it| name == it))
-                    .map(|(name, value)| (name, value)),
-            )
-            .env("T3_PROJECT_ROOT", &folder.project_root)
-            .env("T3_WORKTREE_ROOT", &folder.root)
-            .env("T3_WORKTREE_PROJECT_PATH", &folder.project_path)
-            .env("T3_WORKTREE_BRANCH", branch)
-            .env("T3_WORKTREE_BASE", base_branch.unwrap_or(""))
-            .env("T3_WORKTREE_REPOSITORIES", repositories.join("\n"))
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::piped())
-            .process_group(0)
-            .kill_on_drop(true);
-        let mut child = shell.spawn().map_err(|error| failed(error.to_string()))?;
-        let group = child.id();
-        let stderr = child.stderr.take();
-        let run = async {
-            let mut tail = Vec::new();
-            if let Some(mut stderr) = stderr {
-                let mut chunk = [0; 4096];
-                while let Ok(read @ 1..) = stderr.read(&mut chunk).await {
-                    tail.extend_from_slice(&chunk[..read]);
-                    let over = tail.len().saturating_sub(TAIL);
-                    tail.drain(..over);
-                }
-            }
-            (child.wait().await, tail)
-        };
-        let ended = tokio::select! {
-            ended = run => Some(ended),
-            () = self.env.clock.sleep(TIMEOUT) => None,
-            () = cancel.cancelled() => None,
-        };
-        let Some((status, tail)) = ended else {
-            // Also what the command started.
-            if let Some(group) = group.and_then(|id| i32::try_from(id).ok()) {
-                let group = rustix::process::Pid::from_raw(group);
-                if let Some(group) = group {
-                    let _ =
-                        rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
-                }
-            }
-            return Err(failed("it did not end in time".to_owned()));
-        };
-        let status = status.map_err(|error| failed(error.to_string()))?;
-        if status.success() {
-            return Ok(());
+        let empty = self.empty_places(checkouts).await;
+        let inherited = self.environment.iter();
+        let mut env: talia_git::Env = inherited
+            .filter(|(name, _)| !REPOSITORY_SELECTORS.iter().any(|it| name == it))
+            .map(|(name, value)| (name.clone(), value.clone()))
+            .collect();
+        for (name, value) in [
+            ("T3_PROJECT_ROOT", folder.project_root.as_str()),
+            ("T3_WORKTREE_ROOT", &folder.root),
+            ("T3_WORKTREE_PROJECT_PATH", &folder.project_path),
+            ("T3_WORKTREE_BRANCH", branch),
+            ("T3_WORKTREE_BASE", base_branch.unwrap_or("")),
+            ("T3_WORKTREE_REPOSITORIES", &repositories.join("\n")),
+        ] {
+            env.insert(name.into(), value.into());
         }
-        let said = String::from_utf8_lossy(&tail).trim().to_owned();
-        let code = status
-            .code()
-            .map_or("none".to_owned(), |code| code.to_string());
-        Err(failed(
-            format!("exit code {code}. {said}").trim().to_owned(),
-        ))
+        let mut tail = Vec::new();
+        let mut keep_tail = |chunk: &[u8]| {
+            tail.extend_from_slice(chunk);
+            let over = tail.len().saturating_sub(TAIL);
+            tail.drain(..over);
+        };
+        // The time limit is a stop too: the run comes back once all it started
+        // has ended.
+        let stop = cancel.child_token();
+        let args = ["-c".into(), command.into()];
+        let run = talia_git::run_with_all_it_starts(talia_git::Spec {
+            program: Path::new("sh"),
+            args: &args,
+            env: &env,
+            cwd: Some(Path::new(&folder.project_root)),
+            stdin: None,
+            timeout: None,
+            max_output_bytes: 0,
+            output_mode: talia_git::OutputMode::Truncate,
+            truncated_marker: "",
+            stop_at_limit: false,
+            cancel: &stop,
+            on_stdout: None,
+            on_stderr: Some(&mut keep_tail),
+            on_spawn: None,
+        });
+        let limit = async {
+            self.env.clock.sleep(TIMEOUT).await;
+            stop.cancel();
+            std::future::pending().await
+        };
+        let ran = tokio::select! {
+            ran = run => ran,
+            never = limit => never,
+        };
+        let code = ran.as_ref().ok().and_then(|output| output.code);
+        // A shell tells with these that a signal ended what it ran.
+        if code.is_none_or(|code| code > 128) {
+            for place in empty {
+                let taken_back = self.take_back_unfinished(folder, place).await;
+                taken_back.map_err(|why| LayoutError::Unfinished(failed(why)))?;
+            }
+        }
+        let ended = match (ran, code) {
+            (Ok(_), Some(0)) => Ok(()),
+            (Ok(_), code) => {
+                let code = code.map_or("none".to_owned(), |code| code.to_string());
+                let said = String::from_utf8_lossy(&tail);
+                let said = format!("exit code {code}. {}", said.trim());
+                Err(failed(said.trim().to_owned()))
+            }
+            (
+                Err(
+                    RunError::Spawn(error)
+                    | RunError::Stdin { source: error, .. }
+                    | RunError::Read { source: error, .. },
+                ),
+                _,
+            ) => Err(failed(error.to_string())),
+            (Err(_), _) => Err(failed("it did not end in time".to_owned())),
+        };
+        ended.map_err(LayoutError::Failed)
+    }
+
+    /// The places among `checkouts` that a run would fill: nothing is there, and
+    /// nobody locked git's record of what was.
+    async fn empty_places(&self, checkouts: &[(String, String)]) -> Vec<Place> {
+        let mut empty = Vec::new();
+        for (repository, worktree) in checkouts {
+            let common = common_dir(&self.workflow.git, repository).await;
+            let place = Place {
+                repository: repository.into(),
+                common,
+                worktree: worktree.into(),
+            };
+            let looked = tokio::task::spawn_blocking(move || {
+                let is_locked = place.record().is_some_and(|record| has_lock(&record));
+                (is_gone(&place.worktree) && !is_locked).then_some(place)
+            });
+            empty.extend(looked.await.ok().flatten());
+        }
+        empty
+    }
+
+    /// A checkout that git did not finish has its `.git` and would count as
+    /// whole, with most of its files missing. So after a run that did not end
+    /// by itself, what is no whole checkout goes from `place`, with git's record
+    /// of it. All of it came with that run, and nobody has worked in it yet.
+    async fn take_back_unfinished(&self, folder: &Folder, place: Place) -> Result<(), String> {
+        let looked = tokio::task::spawn_blocking(move || (place.unfinished(), place));
+        let (unfinished, place) = looked.await.map_err(|error| error.to_string())?;
+        let Some(unfinished) = unfinished else {
+            return Ok(());
+        };
+        let worktree = place.worktree.display();
+        tracing::warn!(%worktree, "taking back what an ended layout command left of a checkout");
+        let left = |why: String| {
+            format!("it was ended while it made {worktree}, which could not be taken back: {why}")
+        };
+        if !is_gone(&place.worktree) {
+            if !lies_in(folder, &worktree.to_string()) {
+                return Err(left(ELSEWHERE.to_owned()));
+            }
+            let removed = tokio::fs::remove_dir_all(&place.worktree).await;
+            removed.map_err(|error| left(error.to_string()))?;
+        }
+        if unfinished.is_recorded {
+            let git = &self.workflow.git;
+            let forgotten = git.forget_worktree(&place.repository, &place.worktree);
+            forgotten.await.map_err(|error| left(error.to_string()))?;
+        }
+        Ok(())
+    }
+}
+
+/// Where a layout command may check out what.
+struct Place {
+    repository: PathBuf,
+    /// The git folder that holds the repository's records of its checkouts.
+    common: Option<PathBuf>,
+    worktree: PathBuf,
+}
+
+struct Unfinished {
+    is_recorded: bool,
+}
+
+/// What git has beside its record while it fills or changes a checkout.
+fn has_lock(record: &Path) -> bool {
+    let locks = ["locked", "index.lock"];
+    locks.iter().any(|it| !is_gone(record.join(it)))
+}
+
+impl Place {
+    /// git's record of a checkout here.
+    fn record(&self) -> Option<PathBuf> {
+        let real = |path: &Path| {
+            let parent = path.parent().map(std::fs::canonicalize);
+            match (parent, path.file_name()) {
+                (Some(Ok(parent)), Some(name)) => parent.join(name),
+                _ => path.to_owned(),
+            }
+        };
+        let wanted = real(&self.worktree);
+        let records = std::fs::read_dir(self.common.as_ref()?.join("worktrees"));
+        let mut records = records.ok()?.flatten().map(|record| record.path());
+        records.find(|record| {
+            let file = std::fs::read_to_string(record.join("gitdir"));
+            file.is_ok_and(|file| {
+                let file = record.join(file.trim_end_matches(['\r', '\n']));
+                file.parent().is_some_and(|it| real(it) == wanted)
+            })
+        })
+    }
+
+    fn unfinished(&self) -> Option<Unfinished> {
+        let own = self.worktree.join(".git");
+        let is_empty = is_gone(&self.worktree);
+        // A repository of its own is not git's half-made worktree.
+        let is_own = own.is_dir();
+        let record = self.record();
+        let is_whole = match &record {
+            Some(record) => !has_lock(record) && (is_empty || own.is_file()),
+            None => is_empty || is_own,
+        };
+        (!is_whole).then_some(Unfinished {
+            is_recorded: record.is_some(),
+        })
     }
 }

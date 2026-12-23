@@ -17,7 +17,8 @@ use talia_contracts::{GuestMessageId, ThreadGuestMessageStatus};
 use talia_documents::DocumentText;
 use talia_kernel::{
     Cause, CommandIntake, DispatchError, DispatchOptions, Dispatched, Dispatcher, Env, EventSink,
-    OrchestrationRegistry as _, Reads, RunPreparations, SettingsReader, WorkspaceHolds, cause,
+    OrchestrationRegistry as _, Reads, RunPreparations, SettingsReader, StopListener,
+    WorkspaceHolds, cause,
 };
 use talia_model::{
     ClientCommand, Command, CommandId, EventBody, ProviderInstanceId, RecordField, RunId,
@@ -50,7 +51,9 @@ impl Feature for IntakeFeature {
             retries: Mutex::default(),
             documents: std::sync::OnceLock::new(),
         };
-        app.provides::<dyn CommandIntake>(Arc::new(intake));
+        let intake = Arc::new(intake);
+        app.provides::<dyn CommandIntake>(intake.clone());
+        app.provides::<dyn StopListener>(intake);
         // What claimed a file also lets it go.
         let cleanup = AttachmentCleanup {
             reads: app.needs::<dyn Reads>(),
@@ -121,18 +124,15 @@ impl CommandIntake for Intake {
                 let (thread_id, run_id) = (retry.thread_id.clone(), retry.run_id.clone());
                 self.retry_preparation(command, thread_id, run_id).await
             }
-            ClientCommand::ThreadStop(ref stop) => {
-                let thread_id = stop.thread_id.clone();
-                let sent = self.send(command).await?;
-                // `stopWorkspaceRetries`, after a Stop that was accepted.
-                if !sent.replayed
-                    && let Some(waiting) = self.retries().remove(&thread_id)
-                {
-                    waiting.cancel();
-                }
-                Ok(sent)
-            }
             command => self.send(command).await,
+        }
+    }
+}
+
+impl StopListener for Intake {
+    fn stopped(&self, thread_id: &ThreadId) {
+        if let Some(waiting) = self.retries().remove(thread_id) {
+            waiting.cancel();
         }
     }
 }
@@ -157,18 +157,22 @@ impl Intake {
             }
         }
         self.check_provider(&command).await?;
-        if called_off.is_cancelled() {
-            let why = cause("Workspace preparation retry was stopped.");
-            return Err(DispatchError::failed(&command.into(), why));
-        }
         let command_id = Command::from(command.clone()).command_id().clone();
         let engine = Arc::clone(self.engine.get());
         let preparations = self.preparations.get().map(Arc::clone);
         // Only this call starts what the run then waits for, so it goes on when
         // the caller goes away.
         let retry = tokio::spawn(async move {
-            let options = DispatchOptions::default();
-            let sent = engine.dispatch(command.into(), options).await?;
+            // A Stop is told of under this lock ([`StopListener`]).
+            let lock = engine.lock_thread(&thread_id).await;
+            let why = "Workspace preparation retry was stopped.";
+            let options = DispatchOptions {
+                called_off: called_off.is_cancelled().then_some(why),
+                ..DispatchOptions::default()
+            };
+            let command = command.into();
+            let sent = engine.dispatch_held_with(&lock, command, options).await?;
+            drop(lock);
             if let Some(preparations) = preparations {
                 preparations
                     .prepare_run(&command_id, &thread_id, &run_id)

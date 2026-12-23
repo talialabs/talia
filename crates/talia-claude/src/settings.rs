@@ -37,12 +37,33 @@ struct RawSettings {
     idle_compaction: Option<String>,
 }
 
-/// One variable of the instance. A secret nobody resolved has no value.
+/// One variable of the instance. A secret nobody resolved has no value: the
+/// variable is taken from the environment rather than set empty.
 #[derive(Clone, Deserialize)]
+#[serde(from = "Written")]
 pub struct Variable {
     pub name: String,
-    #[serde(default)]
     pub value: Option<String>,
+}
+
+/// A variable as the settings file has it, one that names a secret with an
+/// empty value beside the reference.
+#[derive(Deserialize)]
+struct Written {
+    name: String,
+    #[serde(default)]
+    value: Option<String>,
+    #[serde(default)]
+    secret: Option<serde::de::IgnoredAny>,
+}
+
+impl From<Written> for Variable {
+    fn from(written: Written) -> Self {
+        Self {
+            name: written.name,
+            value: written.value.filter(|_| written.secret.is_none()),
+        }
+    }
 }
 
 #[derive(Deserialize, Default)]
@@ -769,6 +790,18 @@ fn token_count(value: &str) -> Option<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_secret_nobody_resolved_is_no_value() {
+        let entry = serde_json::json!({"environment": [
+            {"name": "NAMED", "value": "", "sensitive": true,
+             "secret": {"provider": "vault", "reference": "key"}},
+            {"name": "EMPTY", "value": "", "sensitive": false},
+        ]});
+        let (_, variables) = parse_instance(&entry).unwrap();
+        assert_eq!(variables[0].value, None);
+        assert_eq!(variables[1].value.as_deref(), Some(""));
+    }
 
     /// A talia that an agent starts, for example to test it, has scopes off.
     #[test]

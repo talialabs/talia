@@ -15,7 +15,7 @@ runs:
           echo "TALIA_WEB_DIR=$HOME/.cache/talia/web/${UPSTREAM_COMMIT:0:7}"; } >> "$GITHUB_ENV"
     # The pin fixes upstream's lockfile; the scripts decide what is made of it.
     - id: upstream
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
       with:
         path: |
           ${{ env.TALIA_UPSTREAM }}
@@ -26,7 +26,7 @@ runs:
       shell: bash
       run: scripts/ci-upstream.sh
     - if: steps.upstream.outputs.cache-hit != 'true'
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
       with:
         path: |
           ${{ env.TALIA_UPSTREAM }}
@@ -39,7 +39,7 @@ runs:
       run: echo "version=$("$TALIA_NODE_DIR/bin/node" -p "require('$TALIA_UPSTREAM/apps/web/node_modules/playwright/package.json').version")" >> "$GITHUB_OUTPUT"
     - id: chromium
       if: inputs.browser == 'true'
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
       with:
         path: ~/.cache/ms-playwright
         key: chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
@@ -47,7 +47,7 @@ runs:
       shell: bash
       run: '"$TALIA_NODE_DIR/bin/node" "$TALIA_UPSTREAM/apps/web/node_modules/playwright/cli.js" install --only-shell chromium'
     - if: inputs.browser == 'true' && steps.chromium.outputs.cache-hit != 'true'
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
       with:
         path: ~/.cache/ms-playwright
         key: ${{ steps.chromium.outputs.cache-primary-key }}

@@ -250,6 +250,22 @@ fn picked_labels_and_people_are_written_when_the_picker_closes() {
 }
 
 #[test]
+fn a_refusal_that_comes_after_the_issue_was_closed_is_said_on_the_page() {
+    let mut runtime = scene("issue-labels");
+    press(&mut runtime, "label:harbour");
+    press(&mut runtime, "issue-close");
+    let refused = Refusal {
+        tag: "IssueOperationError".to_owned(),
+        text: r#"{"_tag":"IssueOperationError","operation":"update","detail":"Not yours."}"#
+            .to_owned(),
+    };
+    answer(&mut runtime, "issues.update", Err(refused));
+    assert!(says(&runtime, "#41: Could not change labels: Not yours."));
+    press(&mut runtime, "issues-notice-close");
+    assert!(runtime.find("issues-notice").is_none());
+}
+
+#[test]
 fn a_view_is_saved_applied_renamed_and_deleted() {
     let mut runtime = scene("issues");
     press(&mut runtime, "saved-views");

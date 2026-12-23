@@ -38,6 +38,7 @@ talia-git = { path = "../talia-git" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-prims = { path = "../talia-prims" }
+talia-provider = { path = "../talia-provider" }
 talia-rules = { path = "../talia-rules" }
 talia-settlement = { path = "../talia-settlement" }
 talia-shell = { path = "../talia-shell" }

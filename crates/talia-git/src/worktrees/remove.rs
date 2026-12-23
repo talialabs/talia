@@ -429,6 +429,21 @@ impl GitDriver {
         done
     }
 
+    /// Drops git's record of the checkout at `worktree`, whose folder is gone. A
+    /// prune keeps one that is locked, and drops others too.
+    pub async fn forget_worktree(&self, cwd: &Path, worktree: &Path) -> Result<()> {
+        let mut args: Vec<OsString> = ["worktree", "remove", "--force", "--force"]
+            .map(OsString::from)
+            .to_vec();
+        args.push(worktree.into());
+        let exec = Exec::new(OPERATION, cwd, args)
+            .timeout(REMOVE_TIMEOUT)
+            .fallback("git worktree remove failed");
+        let done = self.run_git(exec).await.map(|_| ());
+        self.invalidate_refs(cwd).await;
+        done
+    }
+
     async fn prune_worktrees_inner(&self, cwd: &Path) -> Result<()> {
         let exec = Exec::new("GitVcsDriver.pruneWorktrees", cwd, ["worktree", "prune"])
             .timeout(PRUNE_TIMEOUT)
