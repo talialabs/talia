@@ -213,6 +213,42 @@ fn a_second_key_does_not_remove_a_machine() {
     assert!(runtime.find(&opener).is_some());
 }
 
+/// "Remove" answers Return since every plain button of the sidebar does: a key that is held, from
+/// the row or on "Remove" itself, still presses nothing.
+#[test]
+fn a_held_key_does_not_remove_a_machine() {
+    let mut runtime = scene("environments");
+    if runtime.find("environment-list").is_none() {
+        click(&mut runtime, "environments");
+    }
+    let row = "environment:laptop";
+    let hold = |runtime: &mut Runtime<App>, code| {
+        for _ in 0..5 {
+            stroke(runtime, code, true);
+        }
+        assert!(runtime.find(row).is_some());
+    };
+    for code in [SPACE, ENTER] {
+        tab_to(&mut runtime, "remove-environment:laptop");
+        stroke(&mut runtime, code, false);
+        hold(&mut runtime, code);
+    }
+    // The question stands, from Space; "Cancel" has the keyboard.
+    if runtime.find("remove-confirm").is_none() {
+        tab_to(&mut runtime, "remove-environment:laptop");
+        stroke(&mut runtime, SPACE, false);
+    }
+    tab_to(&mut runtime, "remove-confirm");
+    for code in [SPACE, ENTER] {
+        hold(&mut runtime, code);
+        assert!(runtime.find("remove-confirm").is_some());
+    }
+    // A press of its own does remove it.
+    stroke(&mut runtime, ENTER, false);
+    assert!(runtime.find("remove-confirm").is_none());
+    assert!(runtime.find(row).is_none());
+}
+
 #[test]
 fn a_second_key_does_not_remove_a_theme() {
     let mut runtime = scene("appearance");
