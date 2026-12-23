@@ -1,6 +1,7 @@
 //! One row of a thread. A row is built from its [`Row`] alone, so that `memo` can keep it: what else
 //! it depends on belongs into the version in `thread.rs`.
 
+use crate::app::notices::Notice;
 use std::rc::Rc;
 
 use std::collections::HashMap;
@@ -234,6 +235,7 @@ fn item_row(item: &Item, shown: &Shown) -> El {
         Kind::Stopped(text) => notice(look, &icons::STOPPED, "Run interrupted", text, look.muted),
         Kind::Error(text) => failure(look, text),
         Kind::Notice(text) => notice(look, &icons::NOTICE, "", text, look.muted),
+        Kind::Unshown => unshown(look, item.status == Status::Running),
         Kind::Wake(wake) => {
             let line = Line {
                 icon: wake_icon(wake),
@@ -378,7 +380,7 @@ fn markdown(
             if let (false, Some(main)) = (opened, app.main_mut())
                 && (page || !main.open_link(url))
             {
-                main.notice = Some(format!("This link cannot be opened here: {url}"));
+                main.notify(Notice::error("Unable to open link").text(url.to_string()));
             }
         });
     code_blocks_view::frames(markdown, look, &key, words, code)
@@ -503,8 +505,8 @@ fn tool_row(item: &Item, tool: &Tool, shown: &Shown) -> El {
                 .gap(6.0)
                 .items_center()
                 .justify_end()
-                .child(text(format!("+{added}")).font(TINY).color(look.done))
-                .child(text(format!("−{removed}")).font(TINY).color(look.failed)),
+                .child(text(format!("+{added}")).font(TINY).color(look.added))
+                .child(text(format!("−{removed}")).font(TINY).color(look.removed)),
         );
     }
     row
@@ -566,6 +568,18 @@ fn failure(look: &Look, words: &str) -> El {
                     .selectable(true),
             ),
         )
+}
+
+/// What stands where the app has nothing to show, so that nobody waits for an agent that waits.
+fn unshown(look: &Look, waits: bool) -> El {
+    let (words, ink) = match waits {
+        true => (
+            "The agent asks for something this app cannot show yet. Answer it in the web app.",
+            look.waiting,
+        ),
+        false => ("Something this app cannot show yet.", look.muted),
+    };
+    notice(look, &icons::NOTICE, "", words, ink)
 }
 
 fn notice(look: &Look, sign: &'static Icon, title: &str, words: &str, ink: Color) -> El {

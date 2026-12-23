@@ -4,8 +4,11 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 
-use talia_contracts::NonBlankString;
-use talia_contracts_rpc::{TerminalSessionSnapshot, TerminalSessionStatus, TerminalSummary};
+use talia_contracts::{NonBlankString, lit};
+use talia_contracts_rpc::{
+    TerminalAttachStreamEvent, TerminalAttachStreamEventActivity, TerminalSessionSnapshot,
+    TerminalSessionStatus, TerminalSummary,
+};
 use talia_prims::js::utf16_len;
 
 use crate::history::History;
@@ -139,6 +142,8 @@ pub struct Session {
     pub rows: u16,
     pub running_subprocess: bool,
     pub running_command: Option<String>,
+    /// Of the last command the shell's integration marked as finished.
+    pub last_command_exit_code: Option<i64>,
     pub(super) quiet: Option<super::poll::Quiet>,
     /// Where the history file stands.
     pub(super) written: Option<crate::history::Cursor>,
@@ -242,6 +247,7 @@ impl Session {
             exit_code: self.exit_code,
             exit_signal: self.exit_signal,
             has_running_subprocess: self.running_subprocess,
+            last_command_exit_code: self.last_command_exit_code,
             label: self.label(),
             updated_at: self.updated_at.clone(),
         }
@@ -279,4 +285,25 @@ impl Session {
             .map(|(_, data)| data.as_str())
             .collect()
     }
+}
+
+/// The `activity` event of what a terminal is doing now, with its grid when
+/// that is what changed.
+pub(super) fn activity(
+    key: &Key,
+    sequence: u64,
+    session: &Session,
+    grid: Option<(u16, u16)>,
+) -> TerminalAttachStreamEvent {
+    TerminalAttachStreamEvent::Activity(TerminalAttachStreamEventActivity {
+        thread_id: key.0.clone(),
+        terminal_id: key.1.clone(),
+        sequence: Some(Some(sequence)),
+        r#type: lit::Activity,
+        has_running_subprocess: session.running_subprocess,
+        last_command_exit_code: session.last_command_exit_code,
+        label: session.label(),
+        cols: grid.map(|(cols, _)| Some(cols.into())),
+        rows: grid.map(|(_, rows)| Some(rows.into())),
+    })
 }

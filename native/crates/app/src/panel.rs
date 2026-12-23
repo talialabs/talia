@@ -116,6 +116,7 @@ fn card(look: &Look, main: &Main, now: Millis) -> El {
         .children(limits::section(look, main, now))
         .children(context.map(|context| filled(look, main, context)))
         .children(crate::forks_view::lineage(look, main))
+        .children(crate::forks_view::side_chats(look, main))
         .on_key(choose::key)
 }
 

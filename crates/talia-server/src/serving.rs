@@ -1,25 +1,43 @@
 //! The connections of the HTTP server: which are served (`--lan`'s filter,
-//! [`crate::private_network`]) and how long one may stay without a request.
-//! `axum::serve` closes none, so anybody who reaches the port could hold
-//! connections until the process has no file descriptor left for git or an
-//! agent.
+//! [`crate::private_network`]) and what one may cost. `axum::serve` closes none
+//! and limits nothing, so anybody who reaches the port could hold connections
+//! until the process has no file descriptor or memory left.
+//!
+//! A connection goes by its last request: it is a stranger's until somebody
+//! vouched for that ([`BodyDeadline`]). Strangers have so many connections at
+//! once ([`Capacity`]). When they hold all of them, a few more are still taken
+//! in, to hear who it is, and only stay if it is somebody who is known. Known
+//! ones are not counted, and neither is a socket. A stranger's is closed when it
+//! has taken nothing of an answer for [`STALLED`]; a known one may stop reading,
+//! as a player does that was paused, and so may one that is sent what a signed
+//! address opens, though it counts.
 
+use std::convert::Infallible;
+use std::io;
 use std::net::SocketAddr;
-use std::sync::Arc;
+use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::task::{Context, Poll};
 use std::time::Duration;
 
 use axum::Router;
+use axum::body::Body;
 use axum::extract::{ConnectInfo, Request};
+use axum::response::Response;
 use axum::serve::Listener;
 use hyper::server::conn::http1;
 use hyper::service::{Service as _, service_fn};
 use hyper_util::rt::{TokioIo, TokioTimer};
 use hyper_util::service::TowerToHyperService;
+use talia_app::{BodyDeadline, Refusals, Sender};
 use talia_prims::Clock;
+use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::Notify;
+use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore};
 use tokio::task::JoinHandle;
 
+use crate::deadline;
 use crate::private_network::{PrivateOnly, Rule};
 
 /// Node's `headersTimeout`: a connection that has not sent a whole request head
@@ -30,57 +48,329 @@ const FIRST_HEAD: Duration = Duration::from_secs(60);
 /// longer than the 95 seconds that `front` promises.
 const NEXT_HEAD: Duration = Duration::from_secs(100);
 
+/// The same when strangers hold all their connections: whoever wants in then has
+/// to say soon who it is.
+const HURRIED_HEAD: Duration = Duration::from_secs(3);
+
+/// How long a stranger may take nothing of the answer it is sent.
+const STALLED: Duration = Duration::from_secs(60);
+
+/// What hyper keeps of one connection, each way; a head that is longer is
+/// refused with 431, as Node does with one over 16 KiB.
+const BUFFER: usize = 64 * 1024;
+
+/// What the system keeps of an answer that it cannot send yet. With it a socket
+/// takes more as soon as half of this has left, so that a slow reader's
+/// progress shows; without it that takes megabytes on a fast network.
+#[cfg(target_os = "linux")]
+const UNSENT: u32 = 128 * 1024;
+
+/// How many files the server asks to have open: enough for any use, and far
+/// below what would trouble a program that inherits it.
+pub const DESCRIPTORS: u64 = 65_536;
+
+/// The most connections that are not known to be somebody's. Each can cost some
+/// 200 KB; a browser takes six.
+const CONNECTIONS: usize = 1_024;
+
+/// How much of what the process may have open goes to strangers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Capacity {
+    /// Their connections at once.
+    pub strangers: usize,
+    /// More of them, kept for whoever turns out to be known.
+    pub kept: usize,
+    /// Bodies of theirs that are waited for at once ([`crate::deadline`]).
+    pub bodies: usize,
+}
+
+impl Capacity {
+    /// For a process that may have `descriptors` open. A connection takes one,
+    /// and a second for the file it is sent, so a third of them leaves as much
+    /// for sockets, the database, git and agents.
+    pub(crate) fn of(descriptors: Option<u64>) -> Self {
+        let third = descriptors.map_or(CONNECTIONS, |descriptors| {
+            usize::try_from(descriptors / 3).unwrap_or(CONNECTIONS)
+        });
+        let connections = third.clamp(16, CONNECTIONS);
+        let kept = connections / 8;
+        let strangers = connections - kept;
+        Self {
+            strangers,
+            kept,
+            bodies: (strangers / 4).min(128),
+        }
+    }
+}
+
+/// The places [`Capacity`] gives.
+#[derive(Clone)]
+struct Places {
+    strangers: Arc<Semaphore>,
+    kept: Arc<Semaphore>,
+    refusals: Refusals,
+}
+
+impl Places {
+    fn new(capacity: Capacity) -> Self {
+        Self {
+            strangers: Arc::new(Semaphore::new(capacity.strangers)),
+            kept: Arc::new(Semaphore::new(capacity.kept)),
+            refusals: Refusals::new("There are too many connections of unknown senders."),
+        }
+    }
+
+    /// Waits for a place of either kind. The connection after that one waits
+    /// with the system meanwhile, which costs no descriptor.
+    async fn take(&self, clock: &Arc<dyn Clock>, from: Sender) -> Option<Place> {
+        let strangers = || Arc::clone(&self.strangers);
+        if let Ok(place) = strangers().try_acquire_owned() {
+            return Some(Place::Stranger(place));
+        }
+        if self.kept.available_permits() == 0 {
+            self.refusals.note(clock, "the next one waits", from);
+        }
+        tokio::select! {
+            biased;
+            place = strangers().acquire_owned() => place.ok().map(Place::Stranger),
+            place = Arc::clone(&self.kept).acquire_owned() => place.ok().map(Place::Kept),
+        }
+    }
+}
+
+/// Held, not looked into: dropping it gives the place back.
+enum Place {
+    Stranger(#[allow(dead_code)] OwnedSemaphorePermit),
+    Kept(#[allow(dead_code)] OwnedSemaphorePermit),
+}
+
+/// Whose a connection is.
+struct Standing {
+    places: Places,
+    /// `None` while it is somebody's who is known.
+    place: Mutex<Option<Place>>,
+    /// It may stop reading.
+    pauses: AtomicBool,
+}
+
+impl Standing {
+    fn place(&self) -> MutexGuard<'_, Option<Place>> {
+        self.place.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Before a request, whose sender is a stranger so far. False when there is
+    /// no place for one.
+    fn enter(&self) -> bool {
+        Self::has_strangers(&mut self.place(), &self.places)
+    }
+
+    fn has_strangers(place: &mut Option<Place>, places: &Places) -> bool {
+        if matches!(place, Some(Place::Stranger(_))) {
+            return true;
+        }
+        let Ok(free) = Arc::clone(&places.strangers).try_acquire_owned() else {
+            return false;
+        };
+        *place = Some(Place::Stranger(free));
+        true
+    }
+
+    /// After a request was answered. False when the connection has to go: it is
+    /// a stranger's, and there are too many. One that was somebody's can be a
+    /// stranger's next, since a tunnel uses its connections for everybody.
+    fn settle(&self, asked: &BodyDeadline) -> bool {
+        let mut place = self.place();
+        self.pauses.store(asked.pauses_allowed(), Ordering::Release);
+        if asked.vouched() {
+            *place = None;
+            return true;
+        }
+        Self::has_strangers(&mut place, &self.places)
+    }
+}
+
+type Alarm = Pin<Box<dyn Future<Output = ()> + Send>>;
+
+/// A connection that fails when its client may not pause and takes nothing for
+/// [`STALLED`]. One with nothing to send may be silent as long as it likes.
+struct Watched {
+    stream: TcpStream,
+    standing: Arc<Standing>,
+    clock: Arc<dyn Clock>,
+    stalled: Option<Alarm>,
+}
+
+impl Watched {
+    fn progress(
+        &mut self,
+        cx: &mut Context<'_>,
+        written: Poll<io::Result<usize>>,
+    ) -> Poll<io::Result<usize>> {
+        if written.is_ready() || self.standing.pauses.load(Ordering::Acquire) {
+            self.stalled = None;
+            return written;
+        }
+        let clock = &self.clock;
+        let stalled = self.stalled.get_or_insert_with(|| clock.sleep(STALLED));
+        if stalled.as_mut().poll(cx).is_pending() {
+            return Poll::Pending;
+        }
+        self.stalled = None;
+        Poll::Ready(Err(io::ErrorKind::TimedOut.into()))
+    }
+}
+
+impl AsyncRead for Watched {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buffer: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.stream).poll_read(cx, buffer)
+    }
+}
+
+impl AsyncWrite for Watched {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        bytes: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        let written = Pin::new(&mut self.stream).poll_write(cx, bytes);
+        self.progress(cx, written)
+    }
+
+    fn poll_write_vectored(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        bytes: &[io::IoSlice<'_>],
+    ) -> Poll<io::Result<usize>> {
+        let written = Pin::new(&mut self.stream).poll_write_vectored(cx, bytes);
+        self.progress(cx, written)
+    }
+
+    fn is_write_vectored(&self) -> bool {
+        self.stream.is_write_vectored()
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.stream).poll_flush(cx)
+    }
+
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.stream).poll_shutdown(cx)
+    }
+}
+
 /// Serves `app` on `socket` until the returned task is ended; with a `filter`,
 /// only the connections it lets through.
 pub(crate) fn start(
     socket: TcpListener,
     filter: Option<Rule>,
     app: Router,
+    capacity: Capacity,
     clock: Arc<dyn Clock>,
 ) -> JoinHandle<()> {
     match filter {
         Some(rule) => {
             tracing::info!("connections from outside the local network and the tailnet are closed");
             let socket = PrivateOnly::new(socket, Arc::clone(&clock), rule);
-            tokio::spawn(accept(socket, app, clock))
+            tokio::spawn(accept(socket, app, capacity, clock))
         }
-        None => tokio::spawn(accept(socket, app, clock)),
+        None => tokio::spawn(accept(socket, app, capacity, clock)),
     }
 }
 
-async fn accept<L>(mut listener: L, app: Router, clock: Arc<dyn Clock>)
+async fn accept<L>(mut listener: L, app: Router, capacity: Capacity, clock: Arc<dyn Clock>)
 where
     L: Listener<Io = TcpStream, Addr = SocketAddr>,
 {
+    let places = Places::new(capacity);
     loop {
         // The listener waits out the errors of `accept`.
         let (stream, peer) = listener.accept().await;
-        tokio::spawn(connection(stream, peer, app.clone(), Arc::clone(&clock)));
+        let Some(place) = places.take(&clock, Sender::at(peer)).await else {
+            return;
+        };
+        let standing = Standing {
+            places: places.clone(),
+            place: Mutex::new(Some(place)),
+            pauses: AtomicBool::new(false),
+        };
+        let app = app.clone();
+        tokio::spawn(connection(stream, peer, app, standing, Arc::clone(&clock)));
     }
 }
 
-async fn connection(stream: TcpStream, peer: SocketAddr, app: Router, clock: Arc<dyn Clock>) {
+/// What `app` says to a request, or that there are too many strangers.
+async fn answer(
+    app: TowerToHyperService<Router>,
+    mut request: Request,
+    standing: Arc<Standing>,
+    clock: Arc<dyn Clock>,
+) -> Response {
+    let asked = BodyDeadline::default();
+    if !standing.enter() {
+        asked.crowd();
+    }
+    request.extensions_mut().insert(asked.clone());
+    let from = Sender::of(request.headers(), request.extensions());
+    let Ok(response) = app.call(request).await;
+    if standing.settle(&asked) {
+        return response;
+    }
+    let refusals = &standing.places.refusals;
+    refusals.note(&clock, "refused", from);
+    deadline::too_many()
+}
+
+async fn connection(
+    stream: TcpStream,
+    peer: SocketAddr,
+    app: Router,
+    standing: Standing,
+    clock: Arc<dyn Clock>,
+) {
     // Node's servers send small writes at once; held back, each would wait for
     // the answer to the one before it. A socket that refuses is served as is.
     let _ = stream.set_nodelay(true);
-    let heard = Arc::new(Notify::new());
+    #[cfg(target_os = "linux")]
+    let _ = socket2::SockRef::from(&stream).set_tcp_notsent_lowat(UNSENT);
+    let first_head = match *standing.place() {
+        Some(Place::Kept(_)) => HURRIED_HEAD,
+        _ => FIRST_HEAD,
+    };
     let app = TowerToHyperService::new(app);
+    let standing = Arc::new(standing);
+    let heard = Arc::new(Notify::new());
     let service = {
-        let heard = Arc::clone(&heard);
-        service_fn(move |mut request: Request<hyper::body::Incoming>| {
+        let (heard, standing) = (Arc::clone(&heard), Arc::clone(&standing));
+        let clock = Arc::clone(&clock);
+        service_fn(move |request: hyper::Request<hyper::body::Incoming>| {
             heard.notify_one();
+            let mut request = request.map(Body::new);
             // Who asks, for the handlers (`ConnectInfo`).
             request.extensions_mut().insert(ConnectInfo(peer));
-            app.call(request)
+            let (standing, clock) = (Arc::clone(&standing), Arc::clone(&clock));
+            let answer = answer(app.clone(), request, standing, clock);
+            async move { Ok::<_, Infallible>(answer.await) }
         })
     };
     let mut http = http1::Builder::new();
-    http.timer(TokioTimer::new()).header_read_timeout(NEXT_HEAD);
+    http.timer(TokioTimer::new())
+        .header_read_timeout(NEXT_HEAD)
+        .max_buf_size(BUFFER);
+    let silent = clock.sleep(first_head);
+    let stream = Watched {
+        stream,
+        standing,
+        clock,
+        stalled: None,
+    };
     let served = http
         .serve_connection(TokioIo::new(stream), service)
         .with_upgrades();
     let mut served = std::pin::pin!(served);
-    let silent = clock.sleep(FIRST_HEAD);
     let ended = tokio::select! {
         ended = &mut served => ended,
         () = heard.notified() => served.await,
@@ -96,6 +386,9 @@ async fn connection(stream: TcpStream, peer: SocketAddr, app: Router, clock: Arc
 mod tests {
     use std::net::SocketAddr;
 
+    use axum::Extension;
+    use axum::body::Bytes;
+    use axum::http::Uri;
     use axum::routing::get;
     use talia_prims::ManualClock;
     use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
@@ -104,12 +397,50 @@ mod tests {
 
     const REQUEST: &[u8] = b"GET / HTTP/1.1\r\nHost: x\r\n\r\n";
 
+    /// More than any socket takes at once.
+    const LARGE: usize = 64 * 1024 * 1024;
+
     async fn serve(filter: Option<Rule>, clock: &ManualClock) -> SocketAddr {
+        serve_most(filter, (100, 1), clock).await
+    }
+
+    /// With so many places for strangers and kept ones.
+    async fn serve_most(
+        filter: Option<Rule>,
+        (strangers, kept): (usize, usize),
+        clock: &ManualClock,
+    ) -> SocketAddr {
+        async fn large(crowd: Option<Extension<BodyDeadline>>, uri: Uri) -> Body {
+            match (crowd, uri.query()) {
+                (Some(Extension(asked)), Some("known")) => asked.vouch(),
+                (Some(Extension(asked)), Some("signed")) => {
+                    let mut extensions = axum::http::Extensions::new();
+                    extensions.insert(asked);
+                    BodyDeadline::allow_pauses_for(&extensions);
+                }
+                _ => {}
+            }
+            let pieces =
+                (0..LARGE / 65_536).map(|_| Ok::<_, io::Error>(Bytes::from(vec![7; 65_536])));
+            Body::from_stream(futures_util::stream::iter(pieces))
+        }
         let socket = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let at = socket.local_addr().unwrap();
         let who = |ConnectInfo(peer): ConnectInfo<SocketAddr>| async move { peer.to_string() };
-        let app = Router::new().route("/", get(who));
-        start(socket, filter, app, Arc::new(clock.clone()));
+        let known = |ConnectInfo(peer): ConnectInfo<SocketAddr>, asked: Extension<BodyDeadline>| async move {
+            asked.vouch();
+            peer.to_string()
+        };
+        let app = Router::new()
+            .route("/", get(who))
+            .route("/known", get(known))
+            .route("/large", get(large));
+        let capacity = Capacity {
+            strangers,
+            kept,
+            bodies: 1,
+        };
+        start(socket, filter, app, capacity, Arc::new(clock.clone()));
         at
     }
 
@@ -128,7 +459,12 @@ mod tests {
     }
 
     async fn ask(client: &mut TcpStream) -> String {
-        client.write_all(REQUEST).await.unwrap();
+        ask_for(client, "/").await
+    }
+
+    async fn ask_for(client: &mut TcpStream, path: &str) -> String {
+        let request = format!("GET {path} HTTP/1.1\r\nHost: x\r\n\r\n");
+        client.write_all(request.as_bytes()).await.unwrap();
         let me = client.local_addr().unwrap().to_string();
         heard(client, &me).await
     }
@@ -171,6 +507,153 @@ mod tests {
         clock.advance(FIRST_HEAD).await;
         assert_eq!(heard(&mut silent, "never").await, "");
         assert_eq!(heard(&mut half, "never").await, "");
+    }
+
+    /// The one place of strangers is held, and so is the one that is kept.
+    #[tokio::test]
+    async fn one_connection_too_many_waits_for_another_to_end() {
+        let clock = ManualClock::at(0);
+        let at = serve_most(None, (1, 1), &clock).await;
+        let mut first = TcpStream::connect(at).await.unwrap();
+        assert!(ask(&mut first).await.contains("200 OK"));
+        let mut silent = TcpStream::connect(at).await.unwrap();
+        waiting(&clock, 1).await;
+        let mut second = TcpStream::connect(at).await.unwrap();
+        second.write_all(REQUEST).await.unwrap();
+        let mut byte = [0];
+        for _ in 0..50 {
+            tokio::task::yield_now().await;
+        }
+        let early = second.try_read(&mut byte);
+        assert_eq!(early.unwrap_err().kind(), io::ErrorKind::WouldBlock);
+        // Whoever is let in on a kept place has little time to say who it is.
+        clock.advance(HURRIED_HEAD).await;
+        assert_eq!(heard(&mut silent, "never").await, "");
+        assert!(heard(&mut second, "\r\n\r\n").await.contains("503"));
+        assert_eq!(heard(&mut second, "never").await, "");
+    }
+
+    #[tokio::test]
+    async fn who_is_known_gets_in_when_strangers_hold_all_they_may() {
+        let clock = ManualClock::at(0);
+        let at = serve_most(None, (1, 1), &clock).await;
+        let mut stranger = TcpStream::connect(at).await.unwrap();
+        assert!(ask(&mut stranger).await.contains("200 OK"));
+        // They are not counted: the kept place is free again after each.
+        let mut known = Vec::new();
+        for _ in 0..5 {
+            let mut client = TcpStream::connect(at).await.unwrap();
+            assert!(ask_for(&mut client, "/known").await.contains("200 OK"));
+            known.push(client);
+        }
+        // A tunnel uses its connections for everybody.
+        let mut reused = known.pop().unwrap();
+        reused.write_all(REQUEST).await.unwrap();
+        assert!(heard(&mut reused, "\r\n\r\n").await.contains("503"));
+        assert!(ask(&mut stranger).await.contains("200 OK"));
+        drop(stranger);
+        let mut client = known.pop().unwrap();
+        // The server hears of the end a moment later.
+        while !ask_for(&mut client, "/known").await.contains("200 OK") {}
+        let last = b"GET / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n";
+        loop {
+            let mut next = TcpStream::connect(at).await.unwrap();
+            next.write_all(last).await.unwrap();
+            if heard(&mut next, "never").await.contains("200 OK") {
+                break;
+            }
+        }
+    }
+
+    /// Reads until there has been nothing for a moment; how much it was.
+    async fn drain(client: &mut TcpStream) -> usize {
+        let mut piece = vec![0; 65_536];
+        let mut all = 0;
+        loop {
+            let read = tokio::time::timeout(Duration::from_millis(200), client.read(&mut piece));
+            match read.await {
+                Ok(Ok(read)) if read > 0 => all += read,
+                _ => return all,
+            }
+        }
+    }
+
+    async fn stops_reading(at: SocketAddr, path: &str) -> TcpStream {
+        let mut client = TcpStream::connect(at).await.unwrap();
+        let request = format!("GET {path} HTTP/1.1\r\nHost: x\r\n\r\n");
+        client.write_all(request.as_bytes()).await.unwrap();
+        client
+    }
+
+    #[tokio::test]
+    async fn a_stranger_that_stops_reading_is_let_go() {
+        let clock = ManualClock::at(0);
+        let at = serve(None, &clock).await;
+        let mut client = stops_reading(at, "/large").await;
+        waiting(&clock, 1).await;
+        // Some of it each time is enough.
+        let mut piece = vec![0; 8 * 1024 * 1024];
+        let mut read = 0;
+        for _ in 0..3 {
+            clock.advance(STALLED - Duration::from_secs(1)).await;
+            read += client.read_exact(&mut piece).await.unwrap();
+            // The server has written more, and waits again.
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+        waiting(&clock, 1).await;
+        clock.advance(STALLED).await;
+        read += drain(&mut client).await;
+        assert!(read < LARGE, "{read}");
+    }
+
+    #[tokio::test]
+    async fn who_is_known_may_stop_reading() {
+        let clock = ManualClock::at(0);
+        let at = serve(None, &clock).await;
+        let mut client = stops_reading(at, "/large?known").await;
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        clock.advance(STALLED * 10).await;
+        assert!(drain(&mut client).await >= LARGE);
+    }
+
+    /// Whoever has a signed address may be anybody.
+    #[tokio::test]
+    async fn who_reads_a_signed_address_may_stop_and_is_counted() {
+        let clock = ManualClock::at(0);
+        let at = serve_most(None, (1, 1), &clock).await;
+        let mut client = stops_reading(at, "/large?signed").await;
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        clock.advance(STALLED * 10).await;
+        let mut next = TcpStream::connect(at).await.unwrap();
+        next.write_all(REQUEST).await.unwrap();
+        assert!(heard(&mut next, "\r\n\r\n").await.contains("503"));
+        assert!(drain(&mut client).await >= LARGE);
+    }
+
+    #[tokio::test]
+    async fn a_head_has_a_length() {
+        let clock = ManualClock::at(0);
+        let at = serve(None, &clock).await;
+        let mut client = TcpStream::connect(at).await.unwrap();
+        let head = format!("GET / HTTP/1.1\r\nHost: x\r\nX: {}", "x".repeat(BUFFER));
+        client.write_all(head.as_bytes()).await.unwrap();
+        assert!(heard(&mut client, "\r\n\r\n").await.contains("431"));
+    }
+
+    #[test]
+    fn descriptors_are_left_for_everything_else() {
+        let of = |limit| {
+            let Capacity {
+                strangers,
+                kept,
+                bodies,
+            } = Capacity::of(limit);
+            (strangers, kept, bodies)
+        };
+        assert_eq!(of(Some(256)), (75, 10, 18));
+        assert_eq!(of(Some(1024)), (299, 42, 74));
+        assert_eq!(of(Some(DESCRIPTORS)), (896, 128, 128));
+        assert_eq!(of(Some(1_048_576)), of(None));
     }
 
     #[tokio::test]

@@ -132,10 +132,12 @@ impl Sending {
             return ("assets.persistChatAttachments", payload);
         }
         self.step = Step::Message;
-        let delivery = match (self.running, self.message.queue) {
-            (false, _) => Delivery::Auto,
-            (true, false) => Delivery::Steer,
-            (true, true) => Delivery::Queue,
+        // A message that is to wait says so whatever the list says, as in the web app: the turn
+        // may be one the list has not heard of yet, and the server would steer it into that.
+        let delivery = match (self.message.queue, self.running) {
+            (true, _) => Delivery::Queue,
+            (false, true) => Delivery::Steer,
+            (false, false) => Delivery::Auto,
         };
         let mut payload = commands::message(&self.id, &self.thread, &self.message.text, delivery);
         if let Some(stored) = &self.stored {
@@ -221,6 +223,21 @@ mod tests {
         assert_eq!(dispatch["attachments"], json!([{"id": "a"}]));
         assert_eq!(dispatch["modelSelection"]["model"], "claude-opus-5-5");
         assert!(!sending.goes_on(None));
+    }
+
+    #[test]
+    fn a_queued_message_waits_even_before_the_list_says_a_turn_runs() {
+        let message = Outgoing {
+            text: "later".into(),
+            queue: true,
+            ..Outgoing::default()
+        };
+        let mut sending = Sending::new("t".into(), message, "command:1".into(), false);
+
+        let (_, dispatch) = sending.next("command:2");
+
+        assert_eq!(dispatch["dispatchMode"]["type"], "queue_after_active");
+        assert_eq!(dispatch.get("deliveryIntent"), None);
     }
 
     #[test]

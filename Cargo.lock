@@ -2603,6 +2603,7 @@ dependencies = [
  "talia-model",
  "talia-prims",
  "talia-provider",
+ "talia-timeline",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -2620,9 +2621,12 @@ dependencies = [
  "axum",
  "futures-util",
  "serde_json",
+ "talia-prims",
  "thiserror 2.0.21",
  "tokio",
  "tokio-util",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -2782,6 +2786,7 @@ dependencies = [
  "talia-auth",
  "talia-contracts",
  "talia-contracts-rpc",
+ "talia-feedback",
  "talia-json",
  "talia-kernel",
  "talia-peers",
@@ -3587,6 +3592,7 @@ dependencies = [
  "anyhow",
  "async-trait",
  "axum",
+ "flate2",
  "futures-util",
  "http-body-util",
  "hyper",
@@ -3959,6 +3965,7 @@ dependencies = [
  "getrandom 0.4.4",
  "icu_collator",
  "jiff",
+ "rustix",
  "serde",
  "serde_json",
  "sha2",
@@ -4013,6 +4020,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "talia-contracts",
+ "talia-json",
  "talia-model",
  "talia-prims",
  "thiserror 2.0.21",
@@ -4321,11 +4329,11 @@ dependencies = [
  "futures-util",
  "hyper",
  "hyper-util",
- "nix 0.32.0",
  "regex",
  "rustix",
  "serde",
  "serde_json",
+ "socket2",
  "subtle",
  "sysinfo",
  "talia-acp-bridge",
@@ -4425,6 +4433,7 @@ dependencies = [
 name = "talia-service"
 version = "0.0.0"
 dependencies = [
+ "rustix",
  "serde",
  "talia-json",
  "talia-prims",
@@ -4687,6 +4696,7 @@ version = "0.0.0"
 dependencies = [
  "anyhow",
  "icu_normalizer",
+ "regex",
  "rusqlite",
  "rustix",
  "serde",

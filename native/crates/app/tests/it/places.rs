@@ -12,7 +12,7 @@ use talia_native_client::thread::Kind;
 use talia_native_client::{Action, Event, NOT_CONNECTED, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, PATIENCE, Server};
 
-use crate::window::{actions, main_of};
+use crate::window::{actions, main_of, toast, toasted};
 use crate::{scene, settle};
 
 thread_local! {
@@ -828,6 +828,9 @@ fn a_real_server_hands_a_thread_over_to_another_providers_model() {
         if let Some(notice) = main.and_then(|main| main.notice.as_ref()) {
             panic!("{notice}");
         }
+        if let Some(said) = main.and_then(|main| main.notices_said().into_iter().next()) {
+            panic!("{said:?}");
+        }
         let handed = main.and_then(|main| main.thread_row());
         answers(runtime) == 2
             && handed.is_some_and(|row| row.selection.instance_id == "claude_work")
@@ -921,8 +924,8 @@ fn a_removal_that_is_not_answered_can_be_put_out_of_the_way() {
         text: "There are new threads.".to_owned(),
     };
     reply(&mut runtime, number, Err(refused));
-    let notice = main_of(&runtime).notice.as_deref();
-    assert!(notice.is_some_and(|notice| notice.ends_with("There are new threads.")));
+    let said = toasted(&runtime);
+    assert!(said.is_some_and(|(title, _)| title.ends_with("There are new threads.")));
 }
 
 #[test]
@@ -976,11 +979,8 @@ fn a_project_that_is_being_cloned_says_so_and_takes_no_message() {
         text: "No clone runs.".to_owned(),
     };
     reply(&mut runtime, number, Err(refused));
-    let notice = main_of(&runtime).notice.clone();
-    assert_eq!(
-        notice.as_deref(),
-        Some("Failed to cancel clone: No clone runs.")
-    );
+    let said = toasted(&runtime);
+    assert_eq!(said, toast("Failed to cancel clone", "No clone runs."));
 
     // Done: the banner goes and the message can be sent.
     runtime.update(|app, _| {
