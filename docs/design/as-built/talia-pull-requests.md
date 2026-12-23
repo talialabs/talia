@@ -316,6 +316,11 @@ approves, ticks a file and merges. All of it against a server of our own, never 
 
 ## Missing, against `PullRequestService.ts`
 
+- `threadPullRequestLinking` is not announced. It is the one link of a thread that a client sends as
+  `thread.metadata.update` with `linkedPullRequest`, which `talia-cmd-thread` refuses as not built
+  (`mutation.rs`). The web app sends it too, when the branch of a thread with such a link has a newer
+  pull request in place of a merged or closed one; a person sees "Unable to update the thread pull
+  request". Threads linked here or by agents use `thread.pull-request.link`, which is built.
 - A push from the git menu sends no `turn-pushed` refresh (a turn's end does send one).
 - A summary is not answered from a detail read a moment before (upstream's `lastGoodSummary`
   is fed by both), so it asks GitHub once more.
