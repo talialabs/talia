@@ -138,6 +138,8 @@ fn it_opens_with_the_actions_and_the_threads_last_used_but_the_open_one() {
             "Layout…",
             "Add project",
             "Change appearance",
+            "Change theme",
+            "Toggle theme editor",
             "Open pull requests",
             "Open issues",
             "Open usage",

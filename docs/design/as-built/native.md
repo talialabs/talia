@@ -2134,9 +2134,41 @@ What was chosen is kept on the device under the web app's client setting keys
 - **Contrast** moves words and lines in `Look::styled`, by the web app's own
   mixes.
 
-Missing: themes (their choice and import), the previews under the fonts, font
-smoothing (Mac), "Restore device defaults". The other rows of the web app's
-page (style, motion, app icon and so on) are not of row 55.
+Missing: the previews under the fonts, font smoothing (Mac), "Restore device
+defaults". The other rows of the web app's page (style, motion, app icon and so
+on) are not of row 55.
+
+### Themes
+
+The web app keeps the chosen theme in the browser, so the desktop app cannot read
+it: the built-in themes are chosen here by name, and one of the person's own
+comes over as the file the web app exports ("Add theme": a file, chosen or
+dropped, or its text pasted; several files at once are paired and told apart as
+the web app does it).
+
+- `client/src/themes/` reads colours, theme files, the two-colour "vivid" theme
+  and one changed colour as `themeColors.ts` and `themeFile.ts` do; the built-in
+  themes are generated from the web app's source
+  (`tests/upstream/themes.mjs`, which also writes the expected answers).
+- A file is bounded (256 KiB, 100 files and themes, names of 48, the nesting
+  `serde_json` follows) and checked; only a plain file is read, and nothing it
+  names is followed. `collection`, `css` and `syntax` are kept, and exported
+  again, but the last two are not yet used.
+- The choice is per appearance (`themeLight`, `themeDark`), so a theme of one
+  appearance takes that one only. `look.rs` maps the theme's roles to the look
+  as the web app's sheet maps them to its variables.
+- The editor lies over the window and the app wears the draft at once. It is
+  opened by "New theme", "Edit" and `themeEditor.toggle`; `theme.select` opens
+  the palette's list of themes.
+- The settings are a modal dialog, and what floats over a modal without being
+  one cannot be pressed or typed in. So the editor is a modal of its own.
+- `rune::Color` is linear light. Numbers in sRGB (a theme's) go in through
+  `Color::srgba_u8`, and what the web app mixes in sRGB is encoded first.
+
+Missing against the web app: `lab()`, `lch()` and `color()` in a file; a theme's
+style sheet and code colours; the themes a server publishes (`t3 theme set`);
+editing a theme's name into another installed one does not merge them; black
+chrome; the search of Open VSX and VS Code theme import.
 
 ## What is missing
 

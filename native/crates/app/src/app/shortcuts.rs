@@ -222,6 +222,12 @@ const DONE: &[(&str, Reach, Run)] = &[
         main.shortcuts.sheet = true;
         true
     }),
+    ("theme.select", Reach::Everywhere, |main, tx| {
+        palette_view::open_themes(main, main.shortcuts.now, tx);
+        true
+    }),
+    // Done in [`press`]: the editor is the whole app's.
+    ("themeEditor.toggle", Reach::Everywhere, |_, _| false),
     ("layout.moveLeft", Reach::List, |main, _| {
         main.lay_out("layout.moveLeft")
     }),
@@ -541,9 +547,6 @@ pub const WAITING: &[&str] = &[
     "layout.moveWorkspaceDown",
     "layout.moveWorkspaceUp",
     "layout.overview",
-    // No themes beyond light and dark.
-    "theme.select",
-    "themeEditor.toggle",
 ];
 
 /// A key came up: what a command does while its keys are held ends.
@@ -721,6 +724,12 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     }
     if command == "appearance.cycle" {
         return tx.key_repeat() || cycle_appearance(app);
+    }
+    if command == "themeEditor.toggle" {
+        if !tx.key_repeat() {
+            app.toggle_theme_editor();
+        }
+        return true;
     }
     let (name, number) = numbered(&command);
     if matches!(name, "thread.recent.next" | "thread.recent.previous") {
