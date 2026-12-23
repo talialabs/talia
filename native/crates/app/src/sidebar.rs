@@ -89,7 +89,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
     } else if none {
         find_view::no_threads(app, look, main)
     } else {
-        cards("threads", listed, dark)
+        cards("threads", listed, 0, dark)
     };
     let shelves = (!searching).then(|| {
         col().key("shelves").px(8.0).children(
@@ -284,7 +284,8 @@ fn search(app: &App, look: &Look, main: &Main) -> El {
         .child(new)
 }
 
-fn cards(key: &str, threads: Threads, dark: bool) -> El {
+/// `hidden`: how many the list leaves out, which a last row offers to show.
+fn cards(key: &str, threads: Threads, hidden: usize, dark: bool) -> El {
     // The shelves of those that rest have a line for each.
     let one_line = threads
         .iter()
@@ -295,15 +296,16 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
         .role("list")
         .growth(GrowthSpec::default())
         .virtual_rows(
-            threads.len(),
+            threads.len() + usize::from(hidden > 0),
             if one_line { SLIM_PITCH } else { PITCH },
             move |_: &App, index| {
                 let key = keys.get(index).map(|it| it.key.clone());
-                key.unwrap_or_default().into()
+                key.unwrap_or_else(|| "more".into()).into()
             },
             move |app: &App, index| {
                 let Some(it) = threads.get(index) else {
-                    return el();
+                    let more = tidy_view::show_more(app.look(dark), hidden);
+                    return more.unwrap_or_else(el);
                 };
                 let Some(main) = app.server_screen(&it.server) else {
                     return el();
@@ -499,7 +501,7 @@ fn shelf(look: &Look, main: &Main, which: Shelf, threads: Threads, dark: bool) -
         Shelf::Settled => main.settled_listed(threads.to_vec()).into(),
         Shelf::Working | Shelf::Snoozed => threads,
     };
-    let more = tidy_view::show_more(look, count - threads.len());
+    let hidden = count - threads.len();
     let press: fn(&mut App, &mut Tx) = match (which, open) {
         (Shelf::Working, true) => |app, _| set_shelf(app, Shelf::Working, false),
         (Shelf::Working, false) => |app, _| set_shelf(app, Shelf::Working, true),
@@ -533,7 +535,7 @@ fn shelf(look: &Look, main: &Main, which: Shelf, threads: Threads, dark: bool) -
             Shelf::Snoozed | Shelf::Settled => SLIM_PITCH,
         };
         #[expect(clippy::cast_precision_loss, reason = "a height in points")]
-        let height = threads.len() as f32 * pitch + if more.is_some() { SLIM_PITCH } else { 0.0 };
+        let height = threads.len() as f32 * pitch + if hidden > 0 { SLIM_PITCH } else { 0.0 };
         let height = height.min(SHELF);
         col()
             .key(format!("{name}-threads"))
@@ -541,8 +543,7 @@ fn shelf(look: &Look, main: &Main, which: Shelf, threads: Threads, dark: bool) -
             .scroll(ScrollSpec {
                 stick_bottom: false,
             })
-            .child(cards(name, threads, dark))
-            .children(more)
+            .child(cards(name, threads, hidden, dark))
     } else {
         el()
     };

@@ -46,6 +46,8 @@ pub(super) struct Undos {
     until: Option<Millis>,
     /// Something was added whose time has not begun.
     fresh: bool,
+    /// The newest offer has `mod+z`, also in a text field, until another key is pressed.
+    claims_key: bool,
     /// What a screen reader is to be told.
     said: Vec<String>,
     /// What was last told of the offer.
@@ -189,6 +191,7 @@ impl Main {
         entry.order = next_order();
         undos.list.push(entry);
         undos.fresh = true;
+        undos.claims_key = true;
     }
 
     /// A draft of `thread` was thrown away: offers it back.
@@ -205,6 +208,7 @@ impl Main {
         let undos = &mut self.notices.undos;
         undos.list.push(entry);
         undos.fresh = true;
+        undos.claims_key = true;
     }
 
     /// What is done to `thread` now ends these.
@@ -229,6 +233,18 @@ impl Main {
     /// place.
     pub(in crate::app) fn take_over_undos(&mut self, old: &mut Main) {
         self.notices.undos = std::mem::take(&mut old.notices.undos);
+    }
+
+    /// Whether what is offered here still has `mod+z` wherever the keyboard is
+    /// (`threadUndoClaimsShortcut`).
+    pub(in crate::app) fn undo_claims_key(&self) -> bool {
+        let undos = &self.notices.undos;
+        undos.claims_key && !undos.list.is_empty()
+    }
+
+    /// Another key was pressed: `mod+z` is the text field's again.
+    pub(in crate::app) fn release_undo_key(&mut self) {
+        self.notices.undos.claims_key = false;
     }
 
     /// Something was just offered here.

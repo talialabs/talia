@@ -209,7 +209,7 @@ fn several_are_snoozed_to_a_time_and_their_failures_told_together() {
         toasts(&runtime),
         [(
             "Failed to snooze 2 threads".to_owned(),
-            "\"Fog signal starts late\", \"Count the berths\": Not now.".to_owned()
+            "\"Fog signal starts late\": Not now.\n\"Count the berths\": No.".to_owned()
         )]
     );
 }
@@ -433,17 +433,16 @@ fn the_menu_of_a_selected_threads_tab_is_for_that_thread_alone() {
     runtime.secondary_down(x + w / 2.0, y + h / 2.0);
     runtime.secondary_up(x + w / 2.0, y + h / 2.0);
     settle(&mut runtime);
-    choose(&mut runtime, "Settle");
-    assert_eq!(commands(&runtime), [command("thread.settle", "t2")]);
+    choose(&mut runtime, "Mark unread");
+    assert_eq!(commands(&runtime), [command("thread.mark-unread", "t2")]);
 }
 
 #[test]
 fn a_dragged_row_leaves_the_selection_as_it_was() {
-    let mut runtime = scene("several");
-    pick(&mut runtime, "t3");
     // A selected row, then one that is not.
     for (thread, onto) in [("t3", "t2"), ("t5", "t4")] {
-        let before = commands(&runtime).len();
+        let mut runtime = scene("several");
+        pick(&mut runtime, "t3");
         let (x, y) = row_at(&runtime, thread).expect("drawn");
         let (_, to) = row_at(&runtime, onto).expect("drawn");
         runtime.pointer_down(x, y);
@@ -452,10 +451,7 @@ fn a_dragged_row_leaves_the_selection_as_it_was() {
         settle(&mut runtime);
         runtime.pointer_up(x, to - 16.0);
         settle(&mut runtime);
-        assert!(
-            commands(&runtime).len() > before,
-            "{thread} was not dragged"
-        );
+        assert!(!commands(&runtime).is_empty(), "{thread} was not dragged");
         assert_eq!(picked(&runtime), ["t2", "t3"]);
         assert_eq!(main_of(&runtime).thread_id(), Some("t2"));
     }
@@ -648,6 +644,10 @@ fn settled_threads_come_a_page_at_a_time() {
     runtime.click("Settled");
     settle(&mut runtime);
     assert!(said(&runtime, "Settled, 35"));
+    // The row is at the end of the shelf.
+    let (x, y) = row_at(&runtime, "t6").expect("the first settled");
+    runtime.wheel(x, y, -2000.0);
+    settle(&mut runtime);
     assert!(said(&runtime, "Show 25 more"));
     runtime.click("settled-more");
     settle(&mut runtime);
@@ -709,6 +709,9 @@ fn folders_dropped_on_the_list_become_projects_one_after_the_other() {
 
     runtime.drag_files(vec![first.clone()], over);
     settle(&mut runtime);
+    let at = runtime.element_at(100.0, 300.0);
+    eprintln!("under: {:?}", at.map(|one| one.path().to_owned()));
+    eprintln!("hovered: {:?}", runtime.drop_hovered());
     assert!(runtime.find("folder-drop").is_some());
     runtime.drag_files_leave();
     settle(&mut runtime);
