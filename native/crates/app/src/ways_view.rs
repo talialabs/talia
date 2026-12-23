@@ -70,8 +70,7 @@ pub fn badge(look: &Look, main: &Main) -> Option<El> {
 /// The key that writes the suggested prompt the field shows.
 pub fn suggestion(look: &Look, main: &Main) -> Option<El> {
     main.prompt_suggestion().map(|_| {
-        el()
-            .key("use-suggestion")
+        el().key("use-suggestion")
             .role("button")
             .label("Use suggested prompt")
             .focusable(true)

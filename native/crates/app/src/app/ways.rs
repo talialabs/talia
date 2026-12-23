@@ -92,7 +92,7 @@ impl Main {
         }
     }
 
-    pub(super) fn hold(&mut self, thread: &str, queue: bool, then: Option<Then>) {
+    pub(crate) fn hold(&mut self, thread: &str, queue: bool, then: Option<Then>) {
         let held = Held {
             thread: thread.to_owned(),
             queue,
@@ -273,6 +273,19 @@ impl Main {
         true
     }
 
+    /// A suggestion as a server would have sent it, for scenes.
+    pub(crate) fn show_suggestion(&mut self, words: &str) {
+        let thread = self.thread().and_then(|one| {
+            let run = one.runs.last()?.id.clone();
+            Some((one.id.clone(), run))
+        });
+        self.ways.suggestion = thread.map(|(thread, run)| Suggestion {
+            thread,
+            number: 0,
+            value: Some((run, words.to_owned())),
+        });
+    }
+
     fn heard_suggestion(&mut self, thread: &str, news: News) {
         let followed = self.ways.suggestion.as_mut();
         let Some(followed) = followed.filter(|one| one.thread == thread) else {
@@ -321,7 +334,11 @@ impl Main {
         if self.prompt_suggestion().is_none() {
             return false;
         }
-        let value = self.ways.suggestion.as_ref().and_then(|one| one.value.as_ref());
+        let value = self
+            .ways
+            .suggestion
+            .as_ref()
+            .and_then(|one| one.value.as_ref());
         if let Some((run, _)) = value {
             self.ways.dismissed.insert(run.clone());
         }

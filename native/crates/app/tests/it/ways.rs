@@ -297,10 +297,7 @@ fn suggesting() -> (Runtime<App>, u64) {
     let mut runtime = scene("tools");
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
-        let mut settings = main.server_config().settings().clone();
-        settings["promptSuggestionsEnabled"] = json!(true);
-        main.configured(&json!({"type": "settingsUpdated",
-            "payload": {"settings": settings}}));
+        main.set_config(&json!({"settings": {"promptSuggestionsEnabled": true}}));
     });
     settle(&mut runtime);
     let mut followed = actions(&runtime)
