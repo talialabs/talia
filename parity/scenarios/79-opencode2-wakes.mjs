@@ -33,7 +33,8 @@ export default {
     await sendMessage(t, threadId, "subagent", "PARITY DELEGATE BACKGROUND");
     await ended();
     // The subagent begins after its caller's turn.
-    await new Promise((resolve) => setTimeout(resolve, 2500));
+    wake("begin");
+    await new Promise((resolve) => setTimeout(resolve, 1500));
     await t.settle();
     wake("subagent");
     await ended();

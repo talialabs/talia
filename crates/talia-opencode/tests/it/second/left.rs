@@ -200,6 +200,21 @@ async fn a_shell_found_running_has_a_row_of_the_thread() {
     second.until_beside(false).await;
 }
 
+/// So the run that comes next is stored after it, not before.
+#[tokio::test]
+async fn what_was_found_running_can_be_read_once_the_thread_is_loaded() {
+    let mut second = Second::open().await;
+    // Nothing is asked of OpenCode after this list, as its rules are written.
+    second.server.world().jobs =
+        vec![json!({"kind": "codemode", "id": "job_1", "sessionID": SESSION, "status": "running"})];
+    second.reopen().await;
+    let mut found = Vec::new();
+    while let Ok(event) = second.events.try_recv() {
+        found.extend(tasks(event.unwrap()));
+    }
+    assert_eq!(found.last().unwrap()[0]["taskId"], "job_1");
+}
+
 /// `pendingScriptDiscovery`: nobody knows yet that nothing runs.
 #[tokio::test]
 async fn a_thread_whose_scripts_could_not_be_listed_counts_as_at_work() {
