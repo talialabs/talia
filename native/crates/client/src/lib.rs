@@ -34,6 +34,7 @@ pub mod code_path;
 pub mod codex_setup;
 pub mod command_link;
 pub mod commands;
+pub mod comment_help;
 pub mod commits;
 pub mod connection;
 #[cfg(test)]
@@ -121,6 +122,7 @@ pub mod pull_code;
 pub mod pull_edit;
 pub mod pull_guide;
 pub mod pull_list;
+pub mod pull_media;
 pub mod pull_query;
 pub mod pull_review;
 pub mod pull_sharing;

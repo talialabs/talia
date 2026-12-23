@@ -5,6 +5,7 @@ use rune::privacy::{self, Permission};
 use rune::{El, ShortcutError, col, row, text};
 use rune_kit::{Button, ButtonVariant, ShortcutRecorder, shortcut_error_message};
 
+use crate::app::notices::Notice;
 use crate::app::snapshot_settings::{Bound, Choices, Sound, Step, unfit};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TITLE};
@@ -281,10 +282,17 @@ fn permission(
     setting(look, title, about, None, vec![control])
 }
 
-fn allow(which: Permission) {
+fn allow(app: &mut App, which: Permission) {
     // The system asks once; after that only its settings change the answer.
     privacy::request(which, |_| {});
-    privacy::open_privacy_settings(which).ok();
+    if privacy::open_privacy_settings(which).is_err()
+        && let Some(main) = app.main_mut()
+    {
+        main.notify(
+            Notice::error("Unable to open System Settings")
+                .text("Allow talia under Privacy & Security, Screen Recording."),
+        );
+    }
 }
 
 fn setup(look: &Look, app: &App, step: Step) -> El {
@@ -316,7 +324,7 @@ fn setup(look: &Look, app: &App, step: Step) -> El {
                 "Capture the window you're using.",
                 !waiting,
                 "snap-shot-allow-screen",
-                |_| allow(Permission::ScreenRecording),
+                |app| allow(app, Permission::ScreenRecording),
             )],
         )),
         Step::Access => None,

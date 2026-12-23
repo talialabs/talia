@@ -93,23 +93,41 @@ impl Main {
         let Some(detail) = self.pull_page().and_then(|page| page.detail.as_ref()) else {
             return;
         };
-        let (_, term) = pull_ask::terms(&detail.url);
         let (prompt, records) = pull_ask::guide_stop(detail, shown.number, stop, index, question);
-        let what = asked_words(term, &prompt);
+        self.ask_from_guide(page, &prompt, records);
+    }
+
+    /// What the review guide asks goes into the thread beside the page, else a new one in the
+    /// project, which keeps the guide beside it. Whether a composer got it.
+    pub(super) fn ask_from_guide(
+        &mut self,
+        page: &str,
+        prompt: &str,
+        records: [Record; 2],
+    ) -> bool {
+        let Some(shown) = self.shown_pull().filter(|shown| shown.key == page) else {
+            return false;
+        };
+        let Some(detail) = self.pull_page().and_then(|page| page.detail.as_ref()) else {
+            return false;
+        };
+        let (_, term) = pull_ask::terms(&detail.url);
+        let what = asked_words(term, prompt);
         if self.hands_off() {
-            if let Some(thread) = self.thread_id().map(str::to_owned) {
-                self.write_for_thread(&thread, &prompt, records.into(), &what);
-            }
-            return;
+            let Some(thread) = self.thread_id().map(str::to_owned) else {
+                return false;
+            };
+            self.write_for_thread(&thread, prompt, records.into(), &what);
+            return true;
         }
         let words = |name: &str| shown.payload[name].as_str().map(str::to_owned);
         let (Some(project), Some(repository)) = (words("projectId"), words("repository")) else {
-            return;
+            return false;
         };
         let Some(thread) = self.asked_thread(&project) else {
-            return;
+            return false;
         };
-        self.write_for_thread(&thread, &prompt, records.into(), &what);
+        self.write_for_thread(&thread, prompt, records.into(), &what);
         self.open_surface(Surface::PullRequest {
             project: Some(project),
             host: words("host"),
@@ -117,6 +135,7 @@ impl Main {
             number: shown.number,
         });
         self.choose_pull_tab(Tab::Guide);
+        true
     }
 
     /// A new thread on the pull request: the checkout dialog, with its address, asks where.

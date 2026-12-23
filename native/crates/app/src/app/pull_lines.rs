@@ -91,7 +91,7 @@ pub(super) fn hunks(patch: &FileDiff) -> Vec<Hunk> {
         .collect()
 }
 
-fn spot(at: LineRef) -> Spot {
+pub(super) fn spot(at: LineRef) -> Spot {
     match at.side {
         Side::Old => Spot::Old(at.line),
         Side::New => Spot::New(at.line),
@@ -245,14 +245,22 @@ impl Main {
         if writing.text.text.trim().is_empty() {
             return;
         }
-        let held = self.pull_talk.held.entry(key.clone()).or_default();
+        let held = writing.held(String::new());
+        self.pull_code.lines.writing.remove(&key);
+        self.keep_pull_held(&key, held);
+    }
+
+    /// A comment written anywhere on a page's diff waits for its review, under a number of
+    /// its own.
+    pub(super) fn keep_pull_held(&mut self, page: &str, mut one: Held) {
+        let held = self.pull_talk.held.entry(page.to_owned()).or_default();
         let last = { held.iter() }
             .filter_map(|one| one.id.strip_prefix("held-")?.parse::<u64>().ok())
             .max();
         let number = self.pull_code.lines.numbered.max(last.unwrap_or(0)) + 1;
         self.pull_code.lines.numbered = number;
-        held.push(writing.held(format!("held-{number}")));
-        self.pull_code.lines.writing.remove(&key);
+        one.id = format!("held-{number}");
+        held.push(one);
         self.mark_pull_lines();
     }
 
@@ -525,5 +533,6 @@ impl Main {
         if let Some(diff) = self.pull_diff_mut() {
             diff.set_annotations(marks);
         }
+        self.mark_guide_lines();
     }
 }
