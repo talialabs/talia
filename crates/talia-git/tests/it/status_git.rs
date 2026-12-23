@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use talia_git::{GitDriver, GitSettings, LocalStatusOptions};
 
-use crate::support::{Counter, env};
+use crate::support::{Counter, driver, env};
 
 struct Repository {
     _temp: tempfile::TempDir,
@@ -109,6 +109,38 @@ async fn the_background_fetch_is_given_no_hook_of_either_kind() {
     }
 }
 
+/// A worktree beside its bare repository, which Git does not find from its own
+/// folder (`safe.bareRepository=explicit`): the fetch runs there.
+#[tokio::test]
+async fn the_background_fetch_of_a_bare_repository_is_given_none_of_its_hooks() {
+    let repository = Repository::new();
+    repository.shell(
+        "git clone -q --bare ../origin.git ../proj/.bare
+         cd ../proj/.bare
+         git config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
+         git config hook.loud.command true
+         git config hook.loud.event reference-transaction
+         git fetch -q origin
+         git worktree add -q ../main main
+         cd ../main && git branch -q --set-upstream-to=origin/main",
+    );
+    let seen = repository.root.join("seen");
+    let git = repository.driver(&format!(
+        "case \" $* \" in *' fetch '*) env > '{}';; esac",
+        seen.display()
+    ));
+
+    git.status_details(
+        &repository.root.join("proj/main"),
+        LocalStatusOptions::default(),
+    )
+    .await
+    .unwrap();
+
+    let seen = std::fs::read_to_string(seen).unwrap();
+    assert_eq!(given(&seen, "hook.loud.enabled").as_deref(), Some("false"));
+}
+
 fn copies(folder: &Path) -> Vec<String> {
     std::fs::read_dir(folder.join(".git"))
         .unwrap()
@@ -117,20 +149,34 @@ fn copies(folder: &Path) -> Vec<String> {
         .collect()
 }
 
+/// A pipe that a script writes to when it runs, and what ends once it did.
+fn signal(repository: &Repository) -> (PathBuf, tokio::sync::oneshot::Receiver<()>) {
+    let started = repository.root.join("started");
+    repository.shell(&format!("mkfifo '{}'", started.display()));
+    let (running, runs) = tokio::sync::oneshot::channel();
+    let pipe = started.clone();
+    // A thread of its own: nothing waits for it if the script never runs.
+    std::thread::spawn(move || {
+        let _ = std::fs::read(pipe);
+        running.send(())
+    });
+    (started, runs)
+}
+
+/// A driver whose refresh of the index copy says that it runs and does not end.
+fn stuck_in_the_refresh(repository: &Repository, started: &Path) -> GitDriver {
+    repository.driver(&format!(
+        "case \" $* \" in *' update-index '*) : > '{}'; exec sleep 30;; esac",
+        started.display()
+    ))
+}
+
 /// A client that goes away, or a poll that is stopped, drops the read half way.
 #[tokio::test]
 async fn a_read_given_up_leaves_no_copy_of_the_index() {
     let repository = Repository::new();
-    let started = repository.root.join("started");
-    repository.shell(&format!("mkfifo '{}'", started.display()));
-    // The refresh of the copy says that it runs and does not end.
-    let git = repository.driver(&format!(
-        "case \" $* \" in *' update-index '*) : > '{}'; exec sleep 30;; esac",
-        started.display()
-    ));
-    let (running, runs) = tokio::sync::oneshot::channel();
-    // A thread of its own: nothing waits for it if the refresh never starts.
-    std::thread::spawn(move || running.send(std::fs::read(started)));
+    let (started, runs) = signal(&repository);
+    let git = stuck_in_the_refresh(&repository, &started);
 
     tokio::select! {
         read = git.status_details_local(&repository.folder, LocalStatusOptions::default()) => {
@@ -140,4 +186,56 @@ async fn a_read_given_up_leaves_no_copy_of_the_index() {
     }
 
     assert_eq!(copies(&repository.folder), Vec::<String>::new());
+}
+
+/// The real git holds `<copy>.lock` while a filter reads a file, and killed
+/// before it can act on SIGTERM it leaves it. The filter stops it first, so
+/// that this does not depend on which of the two signals it sees.
+#[tokio::test]
+async fn a_read_given_up_leaves_no_lock_of_the_copy() {
+    let repository = Repository::new();
+    let (started, runs) = signal(&repository);
+    repository.shell(&format!(
+        "git config filter.slow.clean \"kill -STOP \\$PPID; : > '{}'; exec sleep 30\"
+         echo '*.txt filter=slow' > .git/info/attributes
+         touch -d 2001-01-01 a.txt",
+        started.display()
+    ));
+    let git = driver(env(&repository.root.join("home")));
+    let mut read =
+        Box::pin(git.status_details_local(&repository.folder, LocalStatusOptions::default()));
+
+    tokio::select! {
+        read = &mut read => panic!("the read ended: {read:?}"),
+        _ = runs => {}
+    }
+    let held = copies(&repository.folder);
+    assert!(held.iter().any(|name| name.ends_with(".lock")), "{held:?}");
+    drop(read);
+
+    assert_eq!(copies(&repository.folder), Vec::<String>::new());
+}
+
+/// Several features have a driver of their own, and may read one repository at
+/// the same time.
+#[tokio::test]
+async fn a_read_leaves_the_index_copy_of_another_driver_alone() {
+    let repository = Repository::new();
+    let (started, runs) = signal(&repository);
+    let first = stuck_in_the_refresh(&repository, &started);
+    let mut held =
+        Box::pin(first.status_details_local(&repository.folder, LocalStatusOptions::default()));
+    tokio::select! {
+        read = &mut held => panic!("the read ended: {read:?}"),
+        _ = runs => {}
+    }
+    let copy = copies(&repository.folder);
+    assert_eq!(copy.len(), 1, "{copy:?}");
+
+    driver(env(&repository.root.join("home")))
+        .status_details_local(&repository.folder, LocalStatusOptions::default())
+        .await
+        .unwrap();
+
+    assert_eq!(copies(&repository.folder), copy);
 }

@@ -308,13 +308,7 @@ fn send(look: &Look, page: &str, words: Option<String>) -> El {
         .justify_center()
         .border(1.0, look.edge)
         .hover_fill(look.hover)
-        .child(
-            text(words)
-                .font(SMALL)
-                .color(look.title)
-                .wrap()
-                .min_w(0.0),
-        )
+        .child(text(words).font(SMALL).color(look.title).wrap().min_w(0.0))
         .on_press(move |app: &mut App| act(app, |main| main.send_pull_reviewers(&page, &said)))
 }
 

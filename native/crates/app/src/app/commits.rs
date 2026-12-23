@@ -12,13 +12,14 @@ use rune::TextEdit;
 use serde_json::{Value, json};
 use talia_native_client::commits::editors::{self, open_payload};
 use talia_native_client::commits::{
-    Confirmation, Items, Progress, Run, Stacked, Status, Term, confirmation, failure_words,
+    Confirmation, Items, Next, Progress, Run, Stacked, Status, Term, confirmation, failure_words,
     feature_branch_unavailable, needs_confirmation, refusal_words,
 };
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, Follow, News, commands};
 
 use super::Main;
+use super::links::Followed;
 
 /// How long what an action has done is said (`GIT_ACTION_SUCCESS_VISIBLE_MS`).
 const SHOWN_FOR: Millis = 10_000;
@@ -210,7 +211,7 @@ impl Main {
         self.checkout.as_ref()?.error.as_deref()
     }
 
-    fn git_cwd(&self) -> Option<&str> {
+    pub(super) fn git_cwd(&self) -> Option<&str> {
         Some(self.checkout.as_ref()?.cwd.as_str())
     }
 
@@ -222,8 +223,9 @@ impl Main {
     /// Something that changes the open folder is under way.
     #[must_use]
     pub fn git_busy(&self) -> bool {
-        self.running_here().is_some() || { self.git_cwd() }
-            .is_some_and(|cwd| self.commits.plain.contains(cwd))
+        self.running_here().is_some()
+            || { self.git_cwd() }.is_some_and(|cwd| self.commits.plain.contains(cwd))
+            || self.publish_busy()
     }
 
     /// How the action in the open folder goes on.
@@ -340,6 +342,17 @@ impl Main {
     pub fn run_git(&mut self, action: Stacked) {
         self.commits.menu = false;
         self.start_action(Start::new(action));
+    }
+
+    /// What a result offered next, which is said as it was: only for the checkout it was offered
+    /// for, since the message can outlive the look at it.
+    fn run_offered(&mut self, cwd: &str, action: Stacked) {
+        if self.git_cwd() == Some(cwd) {
+            self.start_action(Start {
+                by_key: true,
+                ..Start::new(action)
+            });
+        }
     }
 
     /// `git.commitPush`. False when the list of actions does not offer it now.
@@ -474,6 +487,10 @@ impl Main {
                     let notice = Notice::success(title);
                     let notice = match description {
                         Some(words) => notice.text(words),
+                        None => notice,
+                    };
+                    let notice = match done.next {
+                        Some(next) => offer(notice, next, said_in.clone(), run.cwd),
                         None => notice,
                     };
                     self.notify(match said_in {
@@ -636,5 +653,32 @@ impl Main {
         let gone = self.commits.success.as_ref().and_then(|one| one.until);
         let asks = self.commits.pulls.changes_at();
         second.into_iter().chain(gone).chain(asks).min()
+    }
+}
+
+/// The button of a result, as the web app's toast has it.
+fn offer(notice: Notice, next: Next, thread: Option<String>, cwd: String) -> Notice {
+    let notice = notice.lasting(SHOWN_FOR);
+    match next {
+        Next::OpenRequest { label, url } => notice.action_tx(&label, move |main, tx| {
+            // Beside the thread where it can be read, else in the browser.
+            let opened = match main.follow_link(&url, false) {
+                Followed::Done => true,
+                Followed::Browser(url) => tx.open_url(&url).is_ok(),
+                Followed::Nothing => false,
+            };
+            if !opened {
+                main.notify(Notice::error("Unable to open pull request link").text(url));
+            }
+        }),
+        Next::Run { label, action } => notice.action(&label, move |main| {
+            // In the pane that shows the thread, which may not be the one with the keyboard.
+            match thread.and_then(|thread| main.pane_of(&thread)) {
+                Some(pane) => {
+                    main.in_pane(pane, |main| main.run_offered(&cwd, action));
+                }
+                None => main.run_offered(&cwd, action),
+            }
+        }),
     }
 }

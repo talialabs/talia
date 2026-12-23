@@ -1,6 +1,7 @@
 //! Compaction in the background, after upstream's cases in
 //! `provider-opencode/src/server/adapter.test.ts`.
 
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use serde_json::{Value, json};
@@ -715,4 +716,34 @@ async fn a_running_turn_reports_its_context_after_a_step_only_with_the_switch_on
         "Background compaction is off"
     );
     assert!(calls(&off, "/fork").is_empty());
+}
+
+/// What the session's log was given: the protocol of each frame, and whether
+/// the server sent it.
+#[derive(Default)]
+struct Heard(std::sync::Mutex<Vec<(String, bool)>>);
+
+impl talia_provider::SessionLog for Heard {
+    fn frame(&self, protocol: &str, outgoing: bool, _decoded: bool, _payload: serde_json::Value) {
+        self.0.lock().unwrap().push((protocol.to_owned(), outgoing));
+    }
+
+    fn hide(&self, _value: &serde_json::Value) {}
+}
+
+impl Heard {
+    fn both_ways(&self, protocol: &str) -> bool {
+        let frames = self.0.lock().unwrap();
+        [true, false]
+            .iter()
+            .all(|outgoing| frames.contains(&(protocol.to_owned(), *outgoing)))
+    }
+}
+
+#[tokio::test]
+async fn what_passes_is_recorded() {
+    let heard = Arc::new(Heard::default());
+    let log = talia_provider::NativeLog::new(heard.clone());
+    let _opened = log.during(Opened::new(false)).await;
+    assert!(heard.both_ways("opencode.http"));
 }

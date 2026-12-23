@@ -593,7 +593,7 @@ fn reviewers_are_asked_only_by_the_button_that_names_them() {
 
 #[test]
 fn a_title_and_a_description_stay_open_until_the_host_has_them() {
-    let mut runtime = scene("pull-talk");
+    let runtime = scene("pull-talk");
     assert!(runtime.find("pull-title-edit").is_none());
     let mut runtime = scene("pull-rewrite");
     typed(&mut runtime, "pull-title-field", " again");

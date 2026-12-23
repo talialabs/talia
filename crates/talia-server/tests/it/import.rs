@@ -6,13 +6,16 @@ use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
 
 use serde_json::json;
-use talia_contracts_rpc::{OrchestrationSubscribeShellRpc, ServerGetUsageSummaryRpc};
+use talia_contracts_rpc::{
+    OrchestrationDispatchCommandRpc, OrchestrationSubscribeShellRpc, ServerGetUsageSummaryRpc,
+};
 use talia_prims::{Clock as _, DateTimeUtc, SystemClock};
 use talia_store::rusqlite::Connection;
 use talia_store::{Options, StateDir, Store};
 
 use crate::busy;
 use crate::client::Client;
+use crate::first_turn::use_fake_claude;
 use crate::server::{Home, Server, path};
 
 /// `sha256` of "antigravity", the id of the first account.
@@ -236,4 +239,82 @@ async fn a_thread_that_cannot_be_read_whole_is_there_and_at_rest() {
          ('queued', 'preparing', 'starting', 'running', 'waiting')";
     let at_work: i64 = { database.query_row(at_work, [], |row| row.get(0)) }.expect("a number");
     assert_eq!(at_work, 0);
+}
+
+/// T3 Code was moving these to another machine, which talia has no link to: the
+/// first start takes none of them up, and each takes a message.
+#[tokio::test]
+async fn a_thread_that_was_moving_stays_and_nothing_starts_for_it() {
+    let home = Home::new();
+    let source = home.path().join("source");
+    let state = StateDir::new(source.join("userdata"));
+    let store = Store::open(Options::new(state.clone())).await;
+    store.expect("a database").close().await;
+    let threads = [
+        ("parity-asking", "departing"),
+        ("parity-talk", "pending"),
+        ("parity-tree", "departing"),
+    ];
+    {
+        let database = Connection::open(state.database()).expect("the database");
+        busy::load(&database);
+        for (thread, state) in threads {
+            let mut handoff = json!({"state": state, "handoffId": thread,
+                "environmentId": "env-other", "label": "Other machine"});
+            if thread == "parity-asking" {
+                handoff["confirmingImport"] = json!(true);
+            }
+            let moving = "UPDATE orchestration_v2_projection_threads
+                 SET payload_json = json_set(payload_json, '$.handoff', json(?2))
+                 WHERE thread_id = ?1";
+            let changed = database.execute(moving, [thread, &handoff.to_string()]);
+            assert_eq!(changed.expect("a move"), 1);
+        }
+    }
+    let done = import(&home, &source).await;
+    let said = String::from_utf8_lossy(&done.stdout).into_owned();
+    assert!(done.status.success(), "{said}");
+    assert!(said.contains("being moved to another machine"), "{said}");
+    use_fake_claude(&home);
+    let count = |sql: &str, thread: &str| -> i64 {
+        let database = Connection::open(home.state_dir().join("statev2.sqlite")).expect("the copy");
+        let sql = format!("SELECT COUNT(*) FROM {sql} AND thread_id = ?1");
+        let found = database.query_row(&sql, [thread], |row| row.get(0));
+        found.expect("a number")
+    };
+    let runs = "orchestration_v2_projection_runs WHERE 1";
+    let before = threads.map(|(thread, _)| count(runs, thread));
+
+    let server = Server::start(&home).await;
+    let mut client = Client::connect(&server).await;
+    for (thread, _) in threads {
+        let sent = client
+            .call::<OrchestrationDispatchCommandRpc>(json!({
+                "type": "message.dispatch", "createdBy": "user", "creationSource": "web",
+                "commandId": format!("command-{thread}"), "threadId": thread,
+                "messageId": format!("message-{thread}"),
+                "dispatchMode": {"type": "start_immediately"},
+                "text": "Go on here", "attachments": [],
+            }))
+            .await;
+        assert!(
+            sent.is_some(),
+            "{thread}: {}\n{}",
+            client.report,
+            server.log.text()
+        );
+    }
+    drop(client);
+    server.stop().await;
+
+    // The one turn of each is what was asked for just now.
+    for ((thread, _), before) in threads.into_iter().zip(before) {
+        assert_eq!(count(runs, thread), before + 1, "{thread}");
+        let ended = "orchestration_v2_projection_threads
+             WHERE payload_json ->> '$.handoff.state' = 'failed'";
+        assert_eq!(count(ended, thread), 1, "{thread}");
+        let told = "orchestration_v2_projection_messages
+             WHERE payload_json ->> '$.text' LIKE '%the move failed%'";
+        assert_eq!(count(told, thread), 0, "{thread}");
+    }
 }

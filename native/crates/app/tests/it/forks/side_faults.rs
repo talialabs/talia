@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use rune::{Env, Key, KeyEvent, Mods, Runtime};
+use rune::{Env, Key, KeyEvent, Mods, PhysicalInput, PhysicalKeyCode, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::{SIZE, host_with};
@@ -212,6 +212,36 @@ fn a_digit_belongs_to_the_question_with_the_keyboard() {
     alt(&mut runtime, "1");
     assert_eq!(main(&runtime).len(), 1);
     assert_eq!(side_choice(&runtime), ["Blue"]);
+
+    // A real keyboard: Option types another sign there, and the key says which digit it is.
+    let first = main(&runtime);
+    option_key(&mut runtime, PhysicalKeyCode::Digit2, "™");
+    assert_ne!(main(&runtime), first);
+    press(&mut runtime, &format!("side-field-{ASIDE}"));
+    option_key(&mut runtime, PhysicalKeyCode::Digit1, "¡");
+    assert_eq!(side_choice(&runtime), ["Red"]);
+    assert_eq!(field(&runtime), "");
+}
+
+fn option_key(runtime: &mut Runtime<App>, key: PhysicalKeyCode, typed: &str) {
+    let mods = Mods {
+        alt: true,
+        ..Mods::default()
+    };
+    let press = PhysicalInput::Key {
+        key,
+        mods,
+        pressed: true,
+        repeat: false,
+        text: Some(typed.to_owned()),
+        consumed_mods: Mods::default(),
+    };
+    let event = KeyEvent {
+        key: Key::Text(typed.to_owned()),
+        mods,
+    };
+    runtime.physical_key_input(press, event, None);
+    settle(runtime);
 }
 
 #[test]

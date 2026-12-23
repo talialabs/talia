@@ -17,6 +17,7 @@ use tokio_tungstenite::tungstenite::Message as Frame;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
 use url::form_urlencoded::byte_serialize;
 
+use super::models;
 use super::{
     Ask, Capabilities, Engine, Failure, Heard, OPENROUTER_MODEL, Offer, Options, Provider, Way,
     request_body, s16le,
@@ -40,10 +41,10 @@ const WINDOW: u32 = 2;
 
 const NOT_PREPARED: &str = "Could not prepare voice transcription.";
 const NOT_WRITTEN: &str = "Voice transcription failed. Check the destination in Settings → Voice.";
-/// The server can write speech down and has no model for it. The web app asks here to download
-/// one; this app cannot yet.
+/// The server can write speech down and has no model for it: one is downloaded on the Voice
+/// settings page (`models`).
 const NO_MODEL: &str = "Could not start voice input. The server has no speech model yet: \
-                        download one in Settings → Voice of the web app.";
+                        download one in Settings → Voice.";
 const CLOSED: &str = "The voice connection closed. Please record again.";
 const UNEXPECTED: &str = "Unexpected speech stream response.";
 
@@ -56,7 +57,7 @@ pub(crate) struct Wires {
 }
 
 impl Wires {
-    fn tell(&self, number: u64, heard: Heard) {
+    pub(super) fn tell(&self, number: u64, heard: Heard) {
         // Nobody listens when the app is closing.
         let _ = self.events.send(Event::Voice { number, heard });
         (self.wake)();
@@ -69,7 +70,7 @@ impl Wires {
 
     /// The status and the JSON of a request with the session. No redirect is followed: sound and
     /// token stay with this server.
-    async fn request(
+    pub(super) async fn request(
         &self,
         method: Method,
         path: &str,
@@ -95,7 +96,7 @@ impl Wires {
     }
 
     /// The answer of a `GET` that worked.
-    async fn get(&self, path: &str) -> Option<Value> {
+    pub(super) async fn get(&self, path: &str) -> Option<Value> {
         let answer = self
             .request(Method::GET, path, Vec::new(), PATIENCE)
             .await?;
@@ -112,6 +113,7 @@ enum Feed {
 #[derive(Default)]
 pub(crate) struct Desk {
     takes: HashMap<u64, mpsc::UnboundedSender<Feed>>,
+    watch: Option<tokio::task::JoinHandle<()>>,
 }
 
 impl Desk {
@@ -144,6 +146,22 @@ impl Desk {
                 };
                 tokio::spawn(take.run(feed));
             }
+            Ask::Models { number } => {
+                // The newest look replaces the one before.
+                if let Some(watch) = self.watch.take() {
+                    watch.abort();
+                }
+                self.watch = Some(tokio::spawn(models::watch(wires, number)));
+            }
+            Ask::Model {
+                number,
+                watched,
+                change,
+                id,
+            } => {
+                // Not to be dropped with a look at the list: a download goes on.
+                tokio::spawn(models::change(wires, number, watched, change, id));
+            }
             Ask::Audio { number, samples } => self.feed(number, Feed::Audio(samples)),
             Ask::Finish { number } => self.feed(number, Feed::Finish),
             Ask::Again { number } => self.feed(number, Feed::Again),
@@ -168,6 +186,7 @@ async fn offer(wires: &Wires, capabilities: Capabilities) -> Result<Offer, Strin
         let status = wires.get("/api/voice/status").await;
         let status = status.ok_or_else(unreachable)?;
         offer.engine = ready(&status).then(|| engine(&status));
+        offer.no_model = status["supported"] == true && status["state"] == "missing-model";
     }
     if capabilities.cloud {
         let keys = wires.get("/api/voice/cloud/keys").await;
