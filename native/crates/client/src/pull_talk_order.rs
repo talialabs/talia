@@ -11,7 +11,6 @@ use serde_json::Value;
 
 use crate::Store;
 use crate::pull_talk::{Item, Remark, Talk, Thread};
-use crate::pull_timeline::Outcome;
 use crate::time::millis;
 use crate::unsent::write_private;
 
@@ -209,8 +208,8 @@ fn standing(talk: &Talk) -> Vec<Pinned> {
     let facts = &talk.facts;
     let asks = |one: &Remark| outcome(one.review.as_deref()) == Some("changes-requested");
     let open = open_review_threads(talk);
-    { talk.reviewed.verdicts.iter() }
-        .filter(|said| said.outcome == Outcome::ChangesRequested && !said.stale)
+    { talk.outcomes.iter() }
+        .filter(|said| said.outcome == "changes-requested" && !said.stale)
         .filter_map(|said| {
             // The comment of that verdict: the newest of its author, the first of one instant.
             let (index, one) = { talk.items.iter().enumerate() }

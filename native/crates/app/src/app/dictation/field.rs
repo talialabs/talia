@@ -64,24 +64,38 @@ pub enum Press {
         page: String,
         action: &'static str,
     },
+    /// "Add to message" or "Send" of an annotation.
+    Mark {
+        send: bool,
+    },
 }
 
 impl Main {
     /// Whether the field takes dictation, as in the web app.
     #[must_use]
     pub fn field_takes_speech(field: Field) -> bool {
-        matches!(field, Field::Line | Field::Draft | Field::Reply)
+        matches!(
+            field,
+            Field::Line | Field::Draft | Field::Reply | Field::Mark
+        )
     }
 
     /// The field the caret is in, where it takes dictation.
     pub(in crate::app) fn speaking_field(&self) -> Option<Field> {
         self.help_focused_field()
             .filter(|field| Self::field_takes_speech(*field))
+            .or_else(|| self.mark_focused().then_some(Field::Mark))
     }
 
     fn field_at(&self, field: Field) -> Option<At> {
         if self.settings_page().is_some() {
             return None;
+        }
+        // The annotation of a live page is not of a pull request's page.
+        if field == Field::Mark {
+            let (page, what) = self.mark_field_at()?;
+            let tab = Tab::Summary;
+            return Some(At { page, tab, what });
         }
         let what = match field {
             Field::Line => {
@@ -93,7 +107,9 @@ impl Main {
                 thread.filter(|id| self.reply_drawn(id))?.to_owned()
             }
             Field::Draft => (self.composer_drawn()).then(|| self.pull_reviewing().to_string())?,
-            Field::Rewrite | Field::Gone | Field::Body | Field::Guide(_) => return None,
+            Field::Rewrite | Field::Gone | Field::Body | Field::Guide(_) | Field::Mark => {
+                return None;
+            }
         };
         Some(At {
             page: self.pull_key()?,
@@ -136,7 +152,7 @@ impl Main {
                     };
                     open(thread.resolved) && under_its_line
                 }),
-                Tab::Guide | Tab::Timeline => false,
+                Tab::Guide | Tab::Timeline | Tab::Artifacts => false,
             }
     }
 
@@ -149,7 +165,7 @@ impl Main {
             && match self.drawn_tab() {
                 Tab::Summary => true,
                 Tab::Code => self.pull_code.lines.review_open && !self.pull_held().is_empty(),
-                Tab::Guide | Tab::Timeline => false,
+                Tab::Guide | Tab::Timeline | Tab::Artifacts => false,
             }
     }
 
@@ -184,6 +200,7 @@ impl Main {
         match field {
             Field::Draft => self.pull_sending(),
             Field::Reply => (self.pull_replying()).is_some_and(|id| self.pull_thread_busy(id)),
+            Field::Mark => self.mark_going(),
             _ => false,
         }
     }
@@ -220,9 +237,12 @@ impl Main {
         let (false, Some(way), Some(at)) = (busy, self.voice_way(), self.field_at(field)) else {
             return;
         };
-        let project = self
-            .shown_pull()
-            .and_then(|shown| Some(shown.payload.get("projectId")?.as_str()?.to_owned()));
+        let project = if field == Field::Mark {
+            self.thread_row().map(|row| row.project_id.clone())
+        } else {
+            self.shown_pull()
+                .and_then(|shown| Some(shown.payload.get("projectId")?.as_str()?.to_owned()))
+        };
         let (Some(edit), Some(project)) = (self.help_edit(field), project) else {
             return;
         };
@@ -394,6 +414,8 @@ impl Main {
             Press::And { page, action } => self.post_comment_and(&page, action),
             // Added to the review here: nothing goes to the host.
             Press::Hold => return self.hold_pull_comment(),
+            // The page is asked first; what comes of it is said there.
+            Press::Mark { send } => return self.submit_marking(send, self.outbox_time()),
         }
         if self.pull_talk_tries() == tries {
             self.notify(Notice::error("Not sent. The words are in the field."));

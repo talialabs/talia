@@ -22,6 +22,7 @@ use talia_native_client::thread_menu::Title;
 use crate::app::folders;
 use crate::app::notices::Notice;
 use crate::app::one_list::Listed;
+use crate::app::shift_guard;
 use crate::app::thread_groups::Entry as Line;
 use crate::app::{App, Main};
 
@@ -39,6 +40,8 @@ pub struct Window {
     hidden: Vec<String>,
     /// The list by project folders.
     folders: folders::Window,
+    /// Which rows have just moved under the pointer.
+    guard: shift_guard::Guard,
 }
 
 /// One [`Window`] for the screens of every server.
@@ -570,6 +573,24 @@ impl Main {
         locked(&window).folders.load(&store);
         self.tidy.store = Some(store);
         self.tidy.window = window;
+    }
+
+    /// What the shift guard is told (`Sidebar.shiftGuard.ts`).
+    pub(crate) fn list_news(&self) {
+        locked(&self.tidy.window).guard.news();
+    }
+
+    pub(crate) fn own_input(&self) {
+        locked(&self.tidy.window).guard.own();
+    }
+
+    pub(crate) fn list_seen(&self, order: Vec<Pick>, now: Millis) {
+        locked(&self.tidy.window).guard.seen(order, now);
+    }
+
+    /// Whether a press of the pointer on a row counts: not one on a row that just moved.
+    pub(crate) fn row_takes_press(&self, server: &Arc<str>, thread: &str, now: Millis) -> bool {
+        locked(&self.tidy.window).guard.press(server, thread, now)
     }
 
     /// What the window knows of the folders.

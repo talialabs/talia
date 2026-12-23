@@ -1,9 +1,13 @@
 //! The drafts at the head of the thread list (`sidebar/SidebarDraftBlock.tsx`): a row for each new
 //! thread that something is written in, and the menu of such a row.
 
+use std::sync::Arc;
+
 use rune::{El, PointerPress, Tx, col, el, icon, row, text};
 use rune_kit::{Menu, MenuEntry, MenuItem};
+use talia_native_client::shell::ThreadRow;
 
+use crate::app::one_list::RowHints;
 use crate::app::threads::drafts::DraftRow;
 use crate::app::{App, Main};
 use crate::look::{BODY, Look, TINY};
@@ -14,33 +18,50 @@ use crate::{composer, glance_view, icons, pane_view, sidebar};
 pub const KEY: &str = "draft-menu";
 
 /// The rows, and a line under them; none without drafts.
-pub fn rows(
+pub(crate) fn rows(
+    app: &App,
     look: &Look,
-    main: &Main,
-    drafts: &[DraftRow],
-    hint: impl Fn(&str) -> Option<String>,
+    shown: &Main,
+    drafts: &[(Arc<str>, DraftRow)],
+    hints: &RowHints,
 ) -> Option<El> {
     if drafts.is_empty() {
         return None;
     }
+    let names = app.project_names(shown);
     let line = el().key("draft-line").mt(4.0).h(1.0).fill(look.line);
     let list = col()
         .key("drafts")
         .role("list")
         .label("Drafts")
-        .children(
-            drafts
-                .iter()
-                .filter_map(|draft| one(look, main, draft, hint(&draft.id))),
-        )
+        .children(drafts.iter().filter_map(|(server, draft)| {
+            let main = if **server == *app.shown_server() {
+                shown
+            } else {
+                app.server_screen(server)?
+            };
+            let hint = hints.of(server, &draft.id);
+            let mut thread = main.draft_thread(&draft.id)?.clone();
+            if let Some(name) = names.title(server, &draft.project) {
+                name.clone_into(&mut thread.project);
+            }
+            Some(one(look, (shown, main), &thread, server, draft, hint))
+        }))
         .child(line);
     Some(list)
 }
 
-fn one(look: &Look, main: &Main, draft: &DraftRow, hint: Option<String>) -> Option<El> {
-    let thread = main.draft_thread(&draft.id)?;
+/// A row, whose thread is on `main`, the screen of its server; `shown` has the window's own choices.
+fn one(
+    look: &Look,
+    (shown, main): (&Main, &Main),
+    thread: &ThreadRow,
+    server: &Arc<str>,
+    draft: &DraftRow,
+    hint: Option<String>,
+) -> El {
     let project = thread.project.as_str();
-    let layout = main.row_layout();
+    let layout = shown.row_layout();
     let (fill, hover) = if draft.open {
         (look.card, look.card)
     } else {
@@ -59,13 +80,14 @@ fn one(look: &Look, main: &Main, draft: &DraftRow, hint: Option<String>) -> Opti
         .items_center()
         .child(icon(&icons::PENCIL, 12.0).color(look.waiting))
         .child(text("Draft").font(TINY).color(look.muted));
-    let id = draft.id.clone();
+    let own = || (Arc::clone(server), draft.id.clone());
+    let (of, id) = own();
     let discard = sidebar::small(look, "draft-discard", "Discard draft")
         .w(20.0)
         .fill(look.raised)
         .child(icon(&icons::CLOSE, 12.0).color(look.muted))
         .on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
+            if let Some(main) = app.server_mut(&of) {
                 main.discard_draft(&id);
             }
         });
@@ -100,7 +122,7 @@ fn one(look: &Look, main: &Main, draft: &DraftRow, hint: Option<String>) -> Opti
         buttons: Some(buttons),
     };
     let (lines, height) = row_layout_view::draft_card(look, &layout, pieces, cornered);
-    let (open, tab, menu) = (draft.id.clone(), draft.id.clone(), draft.id.clone());
+    let ((of_open, open), (of_tab, tab), (of_menu, menu)) = (own(), own(), own());
     let card = col()
         .key("card")
         .min_h(height)
@@ -114,21 +136,15 @@ fn one(look: &Look, main: &Main, draft: &DraftRow, hint: Option<String>) -> Opti
         .fill(fill)
         .hover_fill(hover)
         .on_press(move |app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.open_row(&open);
-                composer::focus(main, tx);
-            }
+            app.open_there(&of_open, tx, |main| main.open_row(&open));
+            composer::focus_shown(app, tx);
         })
         .on_middle_press(move |app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.open_in_tab(&tab);
-                composer::focus(main, tx);
-            }
+            app.open_there(&of_tab, tx, |main| main.open_in_tab(&tab));
+            composer::focus_shown(app, tx);
         })
         .on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.open_draft_row_menu(&menu, at);
-            }
+            app.row_menu_on(&of_menu, |main, _| main.open_draft_row_menu(&menu, at));
         })
         .child(lines);
     let card = if draft.open {
@@ -136,16 +152,20 @@ fn one(look: &Look, main: &Main, draft: &DraftRow, hint: Option<String>) -> Opti
     } else {
         card
     };
-    let place = col()
+    col()
         .key(format!("draft-{}", draft.id))
         .pt(CARD_TOP)
         .pb(PITCH - CARD - CARD_TOP)
-        .child(card);
-    Some(place)
+        .child(card)
 }
 
 /// "Copy", "Project settings" and "Discard draft" (`buildDraftActionMenuItems`).
-pub fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
+pub fn menu(app: &App, shown: &Main, dark: bool, layer: &mut Vec<El>) {
+    // The menu is on the screen of the row's server.
+    let up = app.screen_with(shown, |screen| screen.draft_row_menu().is_some());
+    let Some((server, main)) = up else {
+        return;
+    };
     let Some(open) = main.draft_row_menu() else {
         return;
     };
@@ -153,34 +173,37 @@ pub fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     let mut copies = Vec::new();
     for (words, key, copied) in [("Path", "path", path), ("Branch", "branch", branch)] {
         let Some(copied) = copied else { continue };
+        let of = Arc::clone(&server);
         let item = MenuItem::new(words)
             .key(format!("{KEY}-{key}"))
             .on_select_tx(move |app: &mut App, tx: &mut Tx| {
                 tx.copy(copied.clone());
-                if let Some(main) = app.main_mut() {
+                if let Some(main) = app.server_mut(&of) {
                     main.close_draft_row_menu();
-                    composer::focus(main, tx);
                 }
+                composer::focus_shown(app, tx);
             });
         copies.push(MenuEntry::item(item));
     }
+    let of = Arc::clone(&server);
     let mut menu = Menu::new(KEY)
         .label("Draft actions")
         .at(open.at.x, open.at.y)
         .open(true)
-        .focus_return(pane_view::way_back(main, composer::FIELD))
-        .on_close(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
+        .focus_return(pane_view::way_back(shown, composer::FIELD))
+        .on_close(move |app: &mut App| {
+            if let Some(main) = app.server_mut(&of) {
                 main.close_draft_row_menu();
             }
         });
     let none = copies.is_empty();
+    let of = Arc::clone(&server);
     let copy = MenuItem::new("Copy")
         .key(format!("{KEY}-copy"))
         .aria_disabled(none)
         .submenu(copies, open.copy && !none)
-        .on_submenu(|app: &mut App, open| {
-            if let Some(main) = app.main_mut() {
+        .on_submenu(move |app: &mut App, open| {
+            if let Some(main) = app.server_mut(&of) {
                 main.show_draft_copy(open);
             }
         });
@@ -188,13 +211,14 @@ pub fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     let thread = open.thread.clone();
     let project = main.thread_project(&thread);
     if let Some(project) = project {
+        let of = Arc::clone(&server);
         let item = MenuItem::new("Project settings")
             .key(format!("{KEY}-project"))
-            .on_select(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
+            .on_select_tx(move |app: &mut App, tx: &mut Tx| {
+                if let Some(main) = app.server_mut(&of) {
                     main.close_draft_row_menu();
-                    main.set_up_project(&project);
                 }
+                app.open_project_page_on(&of, &project, tx);
             });
         menu = menu.item(item);
     }
@@ -203,7 +227,7 @@ pub fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         .icon(&icons::TRASH)
         .danger(true)
         .on_select(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
+            if let Some(main) = app.server_mut(&server) {
                 main.discard_draft(&thread);
             }
         });
