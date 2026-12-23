@@ -419,6 +419,11 @@ pub fn last_migration(state: &StateDir) -> Result<Option<u32>> {
     last_migration_of(&database).map(Some)
 }
 
+/// How large the database of `state` is, with its log.
+pub fn database_bytes(state: &StateDir) -> u64 {
+    bytes_of(&resolved(&state.database()))
+}
+
 /// Refuses when there is no room for the copy that a server makes before it
 /// migrates this database.
 pub fn check_room_for_copy(state: &StateDir) -> Result<()> {

@@ -13,7 +13,9 @@ use std::time::Duration;
 
 use crate::server;
 use crate::systemd::run;
-use crate::{APP, Install, LAST_MIGRATION, Refused, Service, Started, indented, one_line, shown};
+use crate::{
+    APP, Answer, Install, LAST_MIGRATION, Refused, Service, Started, indented, one_line, shown,
+};
 
 const INSTALLER: &str = include_str!("../../../scripts/install");
 /// A package is a few hundred megabytes, copied and then read twice.
@@ -23,6 +25,43 @@ const PRINTING: Duration = Duration::from_secs(30);
 /// How often a new version is looked at, twice a second: half an hour, which is
 /// what upstream gives one that changes a large database.
 const PATIENCE: u32 = 60 * 60;
+
+/// What a change of a database takes by upstream's one measurement of a
+/// database that is larger than the memory, for each GiB (`servicePreflight.ts`).
+const SECONDS_PER_GIB: u64 = 36;
+/// From this size on upstream refuses an update that somebody has to wait for.
+const VERY_LARGE: u64 = 32 << 30;
+
+struct Change {
+    said: String,
+    /// This may stop waiting before it is done.
+    may_outlast: bool,
+}
+
+/// What to know before a database of this size is changed. None: it is quick.
+fn change_of(bytes: u64) -> Option<Change> {
+    let minutes = (bytes.div_ceil(1 << 20) * SECONDS_PER_GIB).div_ceil(60 << 10);
+    if bytes < 1 << 30 {
+        return None;
+    }
+    let may_outlast = bytes > VERY_LARGE;
+    let size = talia_store::format_bytes(bytes);
+    let more = if may_outlast {
+        " This waits half an hour for it. After that the change goes on by itself, but if the new \
+         version then fails, nobody goes back to the one before."
+    } else {
+        ""
+    };
+    Some(Change {
+        said: format!(
+            "The new version changes the database before it starts. With {size} that can take \
+             {minutes} minute{} or more, on a slow disk much more, and talia cannot be reached \
+             meanwhile.{more}",
+            if minutes == 1 { "" } else { "s" }
+        ),
+        may_outlast,
+    })
+}
 
 impl Service<'_> {
     fn version_in(&self, folder: &Path) -> String {
@@ -133,6 +172,13 @@ impl Service<'_> {
         if brings > has {
             let state = server::state(&options.base_dir);
             talia_store::check_room_for_copy(&state).map_err(|error| Refused(error.to_string()))?;
+            if let Some(change) = change_of(talia_store::database_bytes(&state)) {
+                (self.around.progress)(&change.said);
+                let ask = || (self.around.ask)("Update now?", true);
+                if change.may_outlast && matches!(ask(), Answer::Said(false) | Answer::Left) {
+                    return Err(Refused("Nothing was changed.".to_owned()));
+                }
+            }
         }
         Ok(())
     }
@@ -360,5 +406,25 @@ impl Service<'_> {
     fn back_to(&self, folder: &Path) -> String {
         let folder = shown(&self.around.home, folder);
         self.command(&format!("service update {folder}"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_large_database_is_said_to_take_long() {
+        assert!(change_of((1 << 30) - 1).is_none());
+        let change = change_of(10 << 30).unwrap();
+        assert!(
+            change
+                .said
+                .contains("With 10.00 GiB that can take 6 minutes")
+        );
+        assert!(!change.may_outlast);
+        let change = change_of(60 << 30).unwrap();
+        assert!(change.may_outlast && change.said.contains("36 minutes"));
+        assert!(change.said.contains("nobody goes back"));
     }
 }

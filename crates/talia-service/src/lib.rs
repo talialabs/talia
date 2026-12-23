@@ -40,6 +40,8 @@ pub const LAST_MIGRATION: [&str; 2] = ["service", "last-migration"];
 /// changes a large database goes on after that.
 const LOOK: Duration = Duration::from_millis(500);
 const PATIENCE: u32 = 120;
+/// How often a manager is asked that lingering has just started.
+const WAKES: u32 = 10;
 
 /// How often in a row the manager may not answer meanwhile, on a machine that
 /// has much to do. Each time takes up to 20 seconds.
@@ -121,7 +123,7 @@ pub struct Around {
     pub home: PathBuf,
     /// `XDG_CONFIG_HOME`, if it is a full path.
     pub config_home: Option<PathBuf>,
-    /// `XDG_RUNTIME_DIR`, or the folder it would name.
+    /// `XDG_RUNTIME_DIR`. None: the usual one, if it is there.
     pub runtime_dir: Option<PathBuf>,
     pub uid: u32,
     /// Run with `sudo` by another user.
@@ -173,7 +175,22 @@ pub async fn run(command: Command, around: &Around) -> Result<String, Refused> {
             "Run this as yourself, without sudo: the service would be root's otherwise.".to_owned(),
         ));
     }
-    let manager = match (Manager::reach(around).await, &command) {
+    let mut reached = Manager::reach(around).await;
+    let installs = matches!(command, Command::Install(_) | Command::Up(_));
+    if installs && reached.as_ref().is_err_and(|why| why.has_systemd) {
+        // A user who is not signed in, as one that only `su` or cron runs as, has
+        // no manager until its services run without that.
+        if Manager::linger(around).await.is_ok() {
+            for _ in 0..WAKES {
+                around.clock.sleep(LOOK).await;
+                reached = Manager::reach(around).await;
+                if reached.is_ok() {
+                    break;
+                }
+            }
+        }
+    }
+    let manager = match (reached, &command) {
         (Ok(manager), _) => manager,
         (Err(why), Command::Up(up)) => return up::up_without(up, around, &why.why),
         (Err(why), Command::Overview { base_dir, json }) => {
@@ -486,18 +503,34 @@ impl Service<'_> {
         }))
     }
 
+    /// Makes the user's services run while nobody is signed in.
+    async fn keep_running(&self) -> Result<(), Refused> {
+        if self.manager.lingers().await? {
+            return Ok(());
+        }
+        let turned = Manager::linger(self.around).await;
+        if turned.is_ok() && self.manager.lingers().await? {
+            (self.around.progress)(
+                "Turned lingering on (loginctl enable-linger): your services start with the \
+                 machine and run while you are not signed in.",
+            );
+            return Ok(());
+        }
+        let why = turned
+            .err()
+            .map_or_else(String::new, |why| format!(" ({why})"));
+        Err(Refused(format!(
+            "The services of your user stop when you sign out and do not start with the machine, \
+             because lingering is off, and it could not be turned on without your password{why}. \
+             Turn it on with this command, then run this one again:\n\n    sudo loginctl \
+             enable-linger \"$(id -un)\""
+        )))
+    }
+
     /// `tells`: says first what becomes of lines of the unit file.
     async fn install(&self, options: &Install, tells: bool) -> Result<String, Refused> {
         self.check_files(options)?;
         let unit = unit::render(&self.program(), options)?;
-        if !self.manager.lingers().await? {
-            return Err(Refused(
-                "The services of your user stop when you sign out and do not start with the \
-                 machine, because lingering is off. Turn it on with this command, then run this \
-                 one again:\n\n    sudo loginctl enable-linger \"$(id -un)\""
-                    .to_owned(),
-            ));
-        }
         let before = self.installed()?;
         if let Some(before) = &before
             && before.base_dir != options.base_dir
@@ -507,6 +540,7 @@ impl Service<'_> {
         let state = self.manager.state().await?;
         let ours = before.as_ref().filter(|_| state.is_up());
         self.check_free(options, &state, ours)?;
+        self.keep_running().await?;
 
         let old = std::fs::read_to_string(self.manager.unit()).unwrap_or_default();
         if tells

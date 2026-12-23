@@ -7,16 +7,19 @@
   <home>/.local/share/talia-app             a link to the one that is used
 
 The package is copied and the copy checked, then the link is switched in one
-step. The version before stays; older ones are removed if no process runs from
-them. A `talia-app` that is a folder, as older installations are, is moved into
+step. The version before stays; older ones are removed an hour after they were
+installed, if no process runs from them and no service, no command on the PATH
+and no script beside it names them. A `talia-app` that is a folder, as older installations are, is moved into
 talia-apps first, if nothing runs from it. Nothing is started, stopped or
 restarted: a running talia keeps the files it started with.
 
 --home is the home folder to install for; default: yours. See docs/running.md.
 """
-import argparse, fcntl, hashlib, os, re, shlex, shutil, subprocess, sys
+import argparse, fcntl, hashlib, os, re, shlex, shutil, subprocess, sys, time
 
 INSTALLING = ".installing"
+# Somebody may be about to use one that was installed just now.
+YOUNG = 60 * 60
 
 
 class Refused(Exception):
@@ -108,6 +111,8 @@ def copy(source, target, home):
             for name in files:
                 sync(os.path.join(at, name))
             sync(at)
+        # Not when the package was made: this says how long it is here.
+        os.utime(staging)
         os.rename(staging, target)
         sync(os.path.dirname(target))
     finally:
@@ -223,6 +228,49 @@ def running_from(folder, running):
     return [p.pid for p in running if p.runs_from(folder)]
 
 
+def files_that_name(home):
+    """What starts something for this user: services, commands and the shell's own files."""
+    config = os.path.join(home, ".config")
+    services = [os.path.join(config, "systemd", "user"), os.path.join(home, "Library", "LaunchAgents")]
+    for folder in services + [os.path.join(config, "autostart"), os.path.join(home, ".local", "share", "applications")]:
+        for at, _, files in os.walk(folder):
+            yield from (os.path.join(at, name) for name in files)
+    for name in (".bashrc", ".bash_profile", ".bash_aliases", ".profile", ".zshrc", ".zprofile", ".zshenv",
+                 ".config/fish/config.fish"):
+        yield os.path.join(home, name)
+    own = [os.path.join(home, ".local", "bin"), os.path.join(home, "bin")]
+    for folder in own + [f for f in os.environ.get("PATH", "").split(os.pathsep) if os.path.isabs(f)]:
+        try:
+            names = os.listdir(folder)
+        except OSError:
+            continue
+        # Those of the system are many, and not about talia unless they say so.
+        yield from (os.path.join(folder, name) for name in names
+                    if below(folder, home) or "talia" in name)
+
+
+def named_by(home, apps):
+    """Which files lead to a version: (the version's folder, the file)."""
+    spelled = {apps, os.path.join(home, ".local", "share", "talia-apps")}
+    pattern = re.compile("(?:" + "|".join(map(re.escape, spelled)) + r")/([A-Za-z0-9_-]+)")
+    found = []
+    for path in files_that_name(home):
+        try:
+            if os.path.islink(path):
+                texts = [os.path.realpath(path), os.readlink(path)]
+            elif os.path.getsize(path) <= 1 << 18:
+                with open(path, encoding="utf-8", errors="replace") as file:
+                    text = file.read()
+                texts = [re.sub(r"(?:~|\$HOME|\$\{HOME\}|%h)(?=/)", lambda _: home, text)]
+            else:
+                continue
+        except OSError:
+            continue
+        for text in texts:
+            found += [(os.path.join(apps, name), path) for name in pattern.findall(text)]
+    return found
+
+
 def switch(link, target):
     new = os.path.join(os.path.dirname(link), ".talia-app.new")
     if os.path.lexists(new):
@@ -299,6 +347,7 @@ def install(package, home, home_given):
                     copy(source, target, home)
                     break
                 if files_of(target) == files_of(source):
+                    os.utime(target)
                     break
                 number += 1
         check_package(target)
@@ -337,6 +386,7 @@ def install(package, home, home_given):
                     print(note)
 
         running = processes()
+        names = named_by(home, apps)
         for name in sorted(os.listdir(apps)):
             old = os.path.join(apps, name)
             if old in (target, previous) or name.startswith(".") or os.path.islink(old):
@@ -344,7 +394,12 @@ def install(package, home, home_given):
             if read_version(old) is None:
                 continue
             pids = None if running is None else running_from(old, running)
-            if pids is None:
+            by = [path for version, path in names if version == old]
+            if by:
+                print(f"Kept {old}: {by[0]} names it.")
+            elif os.stat(old).st_mtime > time.time() - YOUNG:
+                print(f"Kept {old}: it was installed less than an hour ago.")
+            elif pids is None:
                 print(f"Kept {old}: whether something runs from it cannot be seen here.")
             elif pids:
                 print(f"Kept {old}: process {pids[0]} runs from it.")
