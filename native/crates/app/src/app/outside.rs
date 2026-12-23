@@ -903,6 +903,11 @@ impl Main {
                     main.leave_for_link(move |main| {
                         main.open_thread(&thread);
                         if main.thread_id() == Some(&thread) && main.editing_queued().is_none() {
+                            // The whole draft goes, as upstream discards it: no picture or
+                            // file of it is sent with a link's words.
+                            main.cancel_held(&thread);
+                            main.field.take(&thread);
+                            main.take_files(&thread);
                             main.fill_field(&linked);
                             main.outside.moved.start();
                         }
