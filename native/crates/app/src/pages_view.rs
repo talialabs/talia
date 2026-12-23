@@ -48,14 +48,14 @@ pub(crate) fn covered(main: &Main) -> bool {
 }
 
 /// The bottom row of the sidebar.
-pub fn footer(look: &Look, main: &Main) -> El {
+pub fn footer(app: &App, look: &Look, main: &Main) -> El {
     if covered(main) {
-        return back(look).children(notices_view::undo(look, main));
+        return back(look).children(notices_view::undo(app, look, main));
     }
     let pages = ENTRIES.iter().filter(|&&page| available(main, page));
     settings_page::footer(look, main.mcp_failing() > 0)
         .children(pages.map(|&page| entry(look, page)))
-        .children(notices_view::undo(look, main))
+        .children(notices_view::undo(app, look, main))
 }
 
 fn entry(look: &Look, page: Page) -> El {

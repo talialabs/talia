@@ -80,8 +80,8 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> Option<El> {
 }
 
 /// "Settled, Undo" in the free space of the sidebar's foot (`SidebarThreadUndoNotice`).
-pub fn undo(look: &Look, main: &Main) -> Option<El> {
-    let (done, count) = main.undo_offer()?;
+pub fn undo(app: &App, look: &Look, main: &Main) -> Option<El> {
+    let (_, done, count) = app.newest_undo(main)?;
     let button = el()
         .key("undo-last")
         .role("button")
@@ -93,9 +93,7 @@ pub fn undo(look: &Look, main: &Main) -> Option<El> {
         .center()
         .hover_fill(look.hover)
         .on_press(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.undo_last_thread_action();
-            }
+            app.undo_newest();
         })
         .child(text("Undo").font(TINY_MEDIUM).color(look.text));
     Some(

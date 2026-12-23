@@ -441,7 +441,14 @@ pub(super) fn poll(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
     main.notices.undos.speak(tx);
     let mut changed = main.tick_notices(now);
     changed |= main.expire_undos(now);
-    if let Some(due) = main.notices_due() {
+    let mut due = main.notices_due();
+    // What was done to a row of another server is offered back in the same place.
+    for there in app.machines.every_parked() {
+        there.notices.undos.speak(tx);
+        changed |= there.expire_undos(now);
+        due = due.into_iter().chain(there.notices.undos.due()).min();
+    }
+    if let Some(due) = due {
         tx.wake_at_unix_key(WAKE, due);
     }
     changed

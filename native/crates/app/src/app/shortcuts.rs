@@ -524,6 +524,9 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
         return tx.key_repeat() || cycle_appearance(app);
     }
     let (name, number) = numbered(&command);
+    if name == "thread.undo" && several {
+        return main.reaches(name, Reach::List) && (tx.key_repeat() || app.undo_newest());
+    }
     let to = match (name, number) {
         ("thread.next", None) => Some(Go::Next { back: false }),
         ("thread.previous", None) => Some(Go::Next { back: true }),

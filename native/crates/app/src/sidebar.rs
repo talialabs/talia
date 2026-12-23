@@ -132,7 +132,7 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
         .children(updates_view::sidebar(look, main))
         .child(environments::switcher(app, main, dark).key("machines"))
         .child(
-            pages_view::footer(look, main)
+            pages_view::footer(app, look, main)
                 .key("footer")
                 .children(release_view::sign(app, main, look)),
         )
