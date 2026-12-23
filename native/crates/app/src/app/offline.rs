@@ -87,7 +87,8 @@ impl Main {
                     && self.pictures().is_empty()
                     && self.files().is_empty()
             });
-        if self.selected.is_some() && !again {
+        // Where nothing is open now, the user closed it.
+        if !again && (self.selected.is_some() || self.has_tabs()) {
             return None;
         }
         let first = self.first_to_open()?;

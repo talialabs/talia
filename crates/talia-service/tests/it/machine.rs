@@ -195,6 +195,7 @@ impl Machine {
                 inside: false,
                 path: Some(bin.into()),
                 variables: Vec::new(),
+                proxy_by_option: false,
                 version_of,
                 address: |host, port, _| match host {
                     "0.0.0.0" => format!("http://this-machine:{port}"),

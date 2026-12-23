@@ -1,6 +1,7 @@
 //! Archived threads: seeing, searching, unarchiving and deleting them: the requests, and what their
 //! answers mean. After the web app's `ArchivedThreadsPanel.tsx`.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use serde::Deserialize;
@@ -27,6 +28,8 @@ pub struct Entry {
     pub created_at: String,
     /// Where the server counts them.
     pub messages: Option<u64>,
+    /// The thread this one is deleted with: its parent, where it is a side chat or a subagent.
+    pub goes_with: Option<String>,
 }
 
 /// The archived threads of one project.
@@ -49,7 +52,7 @@ pub struct Group {
 pub fn read(answer: &Value) -> Result<Vec<Group>, serde_json::Error> {
     let snapshot = ShellSnapshot::deserialize(answer)?;
     let projects: Vec<Arc<Project>> = snapshot.projects.into_iter().map(Arc::new).collect();
-    let counts: Vec<(&str, u64)> = { answer["threads"].as_array().into_iter().flatten() }
+    let counts: HashMap<&str, u64> = { answer["threads"].as_array().into_iter().flatten() }
         .filter_map(|thread| Some((thread["id"].as_str()?, thread["messageCount"].as_u64()?)))
         .collect();
     let groups = projects.iter().map(|project| {
@@ -60,9 +63,11 @@ pub fn read(answer: &Value) -> Result<Vec<Group>, serde_json::Error> {
                 archived_at: { thread.archived_at.clone() }
                     .unwrap_or_else(|| thread.created_at.clone()),
                 created_at: thread.created_at.clone(),
-                messages: { counts.iter() }
-                    .find(|(id, _)| *id == thread.id)
-                    .map(|(_, count)| *count),
+                messages: counts.get(thread.id.as_str()).copied(),
+                goes_with: { thread.lineage.parent_thread_id.clone() }.filter(|_| {
+                    thread.lineage.side_chat == Some(true)
+                        || thread.lineage.relationship_to_parent.as_deref() == Some("subagent")
+                }),
             })
             .collect();
         threads.sort_by(|a, b| {
