@@ -13,7 +13,7 @@ use talia_native_testing::{Home, Server};
 
 use crate::server::{now, until};
 use crate::window::{actions, main_of};
-use crate::{FRAME, enter, scene, settle};
+use crate::{FRAME, beside, enter, scene, settle};
 
 use super::{answered, asked};
 
@@ -40,8 +40,9 @@ fn draft(runtime: &Runtime<App>) -> String {
     main_of(runtime).draft_words()
 }
 
+/// What is said at the conversation's field, also of a side chat beside it.
 fn notice(runtime: &Runtime<App>) -> String {
-    main_of(runtime).notice.clone().unwrap_or_default()
+    beside::notice(runtime).unwrap_or_default()
 }
 
 /// The messages that were sent, by thread.
