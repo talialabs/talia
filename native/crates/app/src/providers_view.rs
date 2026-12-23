@@ -1,6 +1,6 @@
 //! Providers: several accounts, keys and variables, models, installing and updating: what is drawn.
 //! So far: the fields of the shown instance, the wizard that adds one and the question before one
-//! is removed. Words and order are those of the web app's `ProviderInstanceCard` and
+//! is removed. The list of models is `provider_models_view`'s. Words and order are those of the web app's `ProviderInstanceCard` and
 //! `AddProviderInstanceDialog`.
 
 use rune::{Color, El, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
@@ -15,7 +15,7 @@ use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::settings_page::{card, heading};
 use crate::sign_in_view::button;
 
-fn lens(app: &mut App, scope: Scope, which: Text) -> &mut rune::TextEdit {
+pub(crate) fn lens(app: &mut App, scope: Scope, which: Text) -> &mut rune::TextEdit {
     match &mut app.screen {
         Screen::Main(main) => match main.provider_text_mut(scope, which) {
             Some(edit) => edit,
@@ -698,7 +698,7 @@ fn variables(look: &Look, main: &Main, editor: &Editor) -> El {
         .children(note)
 }
 
-/// "Setup", "Runtime" and "Environment" of the shown instance.
+/// "Setup", "Runtime", "Environment" and "Models" of the shown instance.
 pub(crate) fn sections(look: &Look, main: &Main, layer: &mut Vec<El>, one: &Provider) -> Vec<El> {
     let Some(editor) = main
         .provider_editor()
@@ -759,6 +759,7 @@ pub(crate) fn sections(look: &Look, main: &Main, layer: &mut Vec<El>, one: &Prov
         "Environment",
         vec![variables(look, main, editor)],
     ));
+    sections.extend(crate::provider_models_view::section(look, main, one));
     sections
 }
 

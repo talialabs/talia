@@ -65,7 +65,11 @@ mod diff_panel;
 pub mod diff_scenes;
 mod diff_stat;
 mod diff_tree;
+pub mod draw;
+mod draw_view;
 pub mod environments;
+mod events_scenes;
+mod events_view;
 pub mod failed;
 pub mod field;
 mod file_icons;
@@ -100,10 +104,16 @@ mod linking_view;
 mod links_scenes;
 mod links_view;
 pub mod look;
+mod many_scenes;
+mod many_view;
 mod media;
 pub mod mentions;
 pub mod menu;
 pub mod microphone;
+mod model_picker_scenes;
+pub mod model_picker_view;
+pub mod navigate_scenes;
+pub mod navigate_view;
 pub mod new_thread;
 mod notices_scenes;
 mod notices_view;
@@ -124,6 +134,7 @@ pub mod printed;
 pub mod project_menu;
 mod project_setup_scenes;
 mod project_setup_view;
+mod provider_models_view;
 mod providers_scenes;
 mod providers_view;
 pub mod pull_review_scenes;
@@ -135,6 +146,9 @@ mod pullwork_view;
 mod queue_view;
 mod quotes_scenes;
 pub mod quotes_view;
+mod release_scenes;
+mod release_view;
+pub mod rest_scenes;
 pub mod rewind_scenes;
 mod rewind_view;
 pub mod right_panel;
@@ -145,6 +159,8 @@ pub mod scenes;
 mod schedule_form_view;
 pub mod scheduled_scenes;
 mod scheduled_view;
+mod secrets_page_scenes;
+mod secrets_page_view;
 pub mod settings_page;
 pub mod settings_scenes;
 mod setup_card;
@@ -185,13 +201,18 @@ mod usage_limits_view;
 mod usage_model_view;
 pub mod usage_scenes;
 pub mod usage_view;
+pub mod viewer_scenes;
+mod viewer_view;
 mod waits_scenes;
+mod warnings_view;
 mod ways_scenes;
 mod ways_view;
 mod window_frame_scenes;
 mod window_frame_view;
 pub mod workflows_scenes;
 mod workflows_view;
+mod writing_scenes;
+mod writing_view;
 
 use app::{App, Main, Screen};
 
@@ -269,6 +290,7 @@ fn host_in(
     .on_modifiers(|app: &mut App, mods, _| {
         if let Some(main) = app.main_mut() {
             main.set_pull_speed(mods.shift && !(mods.cmd || mods.ctrl || mods.alt));
+            main.alternate_held = mods.cmd || mods.ctrl;
         }
     })
     .on_quit_request(app::quit_requested)
@@ -485,6 +507,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     delete_dialog::view(app, main, dark, &mut questions);
     actions::question(app, main, dark, &mut questions);
     snooze_dialog::view(app, main, dark, &mut questions);
+    many_view::question(app, main, dark, &mut questions);
     starts_view::dialog(app, main, dark, &mut questions);
     questions.extend(file_tools_view::quit_dialog(app, dark));
     row()
@@ -512,7 +535,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(plan::overlays(app, main, dark))
         .children(quotes_view::toolbar(look, main, cx))
         .children(quotes_view::popover(look, main))
-        .children(media::preview(look, main))
+        .children(viewer_view::view(look, main))
+        .children(diff_comments::peek(look, main))
         .children(html_view::dialog(app, main, dark, cx.window_size()))
         .children(add_project::overlay(look, main))
         .children(find_view::scope_menu(app, main, dark))
@@ -541,4 +565,5 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         // Last, so that it renames nothing when it comes and goes.
         .children(code_blocks_view::picture(look, main))
         .children(window_frame_view::quit_hint(app, dark))
+        .children(release_view::notice_layer(app, main, look))
 }

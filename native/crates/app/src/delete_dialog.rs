@@ -3,6 +3,8 @@
 //! No button answers until a double click would be over: the second press of one that opened a
 //! question, or answered the one before, must not answer this one.
 
+use std::sync::Arc;
+
 use rune::{Color, El, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant};
 use talia_native_client::threads::delete;
@@ -77,11 +79,21 @@ fn question(asking: &Asking) -> Question {
     }
 }
 
-fn button(look: &Look, key: &str, label: &str, variant: ButtonVariant, press: fn(&mut Main)) -> El {
+fn button(
+    look: &Look,
+    server: &Arc<str>,
+    key: &str,
+    label: &str,
+    variant: ButtonVariant,
+    press: fn(&mut Main),
+) -> El {
+    let server = Arc::clone(server);
     Button::new(label)
         .variant(variant)
         .on_press(move |app: &mut App, tx: &mut Tx| {
-            let Some(main) = app.main_mut() else { return };
+            let Some(main) = app.server_mut(&server) else {
+                return;
+            };
             if main.takes_an_answer(tx.clock(), tx.double_click_interval()) {
                 press(main);
             }
@@ -93,9 +105,21 @@ fn button(look: &Look, key: &str, label: &str, variant: ButtonVariant, press: fn
 }
 
 pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
+    // The question is of the server whose thread it asks about, shown or not.
+    let Some((server, main)) = app.screen_with(main, |screen| screen.asking_delete().is_some())
+    else {
+        return;
+    };
     let Some(asking) = main.asking_delete() else {
         return;
     };
+    // Drawn anew for another server, so that its own card is said to have come up.
+    let name = if server.as_ref() == app.shown_server() {
+        "delete-question".to_owned()
+    } else {
+        format!("delete-question:{server}")
+    };
+    let (mounted, left) = (Arc::clone(&server), Arc::clone(&server));
     let look = &app.look(dark);
     let question = question(asking);
     let no = question.no;
@@ -110,13 +134,13 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         .fill(look.raised)
         .border(1.0, look.line)
         .box_shadow(look.raised_shadow)
-        .on_mount(|app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.main_mut() {
+        .on_mount(move |app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.server_mut(&mounted) {
                 main.question_shown(tx.clock());
             }
         })
         .modal(false, move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
+            if let Some(main) = app.server_mut(&left) {
                 no(main);
             }
         })
@@ -136,6 +160,7 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                 .child(
                     button(
                         look,
+                        &server,
                         "delete-cancel",
                         question.keep,
                         ButtonVariant::Neutral,
@@ -145,6 +170,7 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                 )
                 .child(button(
                     look,
+                    &server,
                     "delete-confirm",
                     question.yes,
                     ButtonVariant::Danger,
@@ -154,7 +180,7 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     layer.push(
         col()
             // Without a name it is drawn anew when something comes or goes before it.
-            .key("delete-question")
+            .key(name)
             .absolute(0.0, 0.0)
             .w_full()
             .h_full()
