@@ -777,6 +777,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(workflows_view::dialogs(look, main, cx.window_size()))
         .children(thread_pulls_view::dialog(app, main, dark))
         .children(pull_edit_view::overlay(look, main).into_iter().flatten())
+        .children(pull_checks_view::overlay(look, main).into_iter().flatten())
         .children(publish_view::dialog(app, main, dark))
         .children(pasted_view::dialog(app, main, dark))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))

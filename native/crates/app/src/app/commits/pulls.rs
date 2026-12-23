@@ -401,7 +401,7 @@ impl Main {
     /// No page asks to be pressed again any more: what is in front of the user has changed, or
     /// the user looked elsewhere. True when one did.
     pub(crate) fn disarm_pulls(&mut self) -> bool {
-        self.disarm_pull_branch() | self.disarm_merge()
+        self.disarm_pull_branch() | self.disarm_merge() | self.close_pull_methods()
     }
 
     /// The same for the merge button alone: a press anywhere but on it, which another button

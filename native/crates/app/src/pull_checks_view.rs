@@ -2,19 +2,20 @@
 //! it — checks, reviews, conflicts — each folded until it is pressed
 //! (`PullRequestReadinessCard`). The merge button under them is `git_actions::pull`'s.
 
-use rune::{El, Tx, col, icon, row, text};
+use rune::{Align, El, Key, KeyEvent, Side, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Spinner};
-use talia_native_client::commits::pulls::{Check, Detail};
+use talia_native_client::commits::pulls::{Check, Detail, method_words};
+use talia_native_client::pull_branch;
 use talia_native_client::pull_checks::{self, Reviewed, Reviewer};
 use talia_native_client::pull_timeline::Outcome;
-use talia_native_client::pull_branch;
 
 use crate::app::commits::pulls::Page;
 use crate::app::notices::Notice;
 use crate::app::pull_checks::{Part, Run};
 use crate::app::{App, Main};
-use crate::icons;
 use crate::look::{Look, SMALL, TINY};
+use crate::opened::opened_in_pane;
+use crate::{icons, pane_view};
 
 /// A row and, where it is open, what it holds.
 struct Shown {
@@ -386,4 +387,131 @@ fn conflicts(look: &Look, main: &Main, key: &str, page: &Page, detail: &Detail) 
             col().child(line(look, "Changes can be cleanly merged."))
         }
     })
+}
+
+/// What the host is going to do by itself, or where the queue has it.
+pub(crate) fn waits(look: &Look, detail: &Detail, words: Option<&str>) -> Option<El> {
+    let words = words?;
+    if detail.merge_queue.is_some() {
+        return Some(crate::git_actions::pull::heading(look, words));
+    }
+    let said = format!("{words} is on: the host merges this once its requirements are met");
+    Some(
+        row()
+            .key("pull-auto-on")
+            .label(said.clone())
+            .gap(6.0)
+            .items_center()
+            .child(sign(&icons::MERGE, look.working))
+            .child(
+                text(said)
+                    .font(SMALL)
+                    .color(look.working)
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .wrap(),
+            ),
+    )
+}
+
+const WAYS: &str = "pull-methods";
+
+/// The button beside the merge button under which the ways of merging are listed.
+pub(crate) fn methods_button(look: &Look, main: &Main, chosen: &str, merging: bool) -> El {
+    let page = main.pull_key().unwrap_or_default();
+    let said = format!("Merge method: {}", method_words(chosen));
+    let button = Button::new("")
+        .variant(ButtonVariant::Neutral)
+        .icon(&icons::CHEVRON_DOWN)
+        .disabled(merging)
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.toggle_pull_methods(&page);
+            }
+        })
+        .build(&look.kit)
+        .key(WAYS)
+        .label(said)
+        .expanded(main.pull_methods_open());
+    pane_view::opens(main, WAYS, button)
+}
+
+/// The open list of the ways of merging, and what closes it on a press beside it. It is mounted
+/// at the window's root, like the other lists of the page.
+pub(crate) fn overlay(look: &Look, main: &Main) -> Option<[El; 2]> {
+    if !main.pull_methods_open() {
+        return None;
+    }
+    let page = main.pull_page()?;
+    let detail = page.detail.as_ref().filter(|_| !page.merging)?;
+    let chosen = main.merge_method()?;
+    let rows = detail.merge_methods().into_iter().map(|method| {
+        let on = method == chosen;
+        let method = method.to_owned();
+        let words = method_words(&method);
+        let key = format!("pull-method:{method}");
+        let choice = row()
+            .key(key.clone())
+            .role("menuitemradio")
+            .checked(on)
+            .focusable(true)
+            .label(words)
+            .h(28.0)
+            .px(8.0)
+            .gap(8.0)
+            .radius(7.0)
+            .items_center()
+            .hover_fill(look.hover)
+            .child(text(words).font(SMALL).color(look.text).grow(1.0))
+            .children(on.then(|| sign(&icons::CHECK, look.text)))
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.choose_merge_method(&method);
+                    main.close_pull_methods();
+                }
+            });
+        // The keys go to the one that is chosen.
+        if on {
+            opened_in_pane(choice, key)
+        } else {
+            choice
+        }
+    });
+    let scrim = el()
+        .key("pull-methods-scrim")
+        .a11y_hidden()
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .anchored_backdrop(pane_view::way_back(main, WAYS))
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.close_pull_methods();
+            }
+        });
+    let list = col()
+        .key("pull-methods-menu")
+        .role("menu")
+        .label("Merge method")
+        .w(220.0)
+        .padding(4.0)
+        .radius(10.0)
+        .fill(look.raised)
+        .border(1.0, look.edge)
+        .box_shadow(look.raised_shadow)
+        .on_key(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
+            let Some(main) = app.main_mut().filter(|_| event.key == Key::Escape) else {
+                return false;
+            };
+            main.close_pull_methods();
+            true
+        })
+        .children(rows)
+        .anchored(
+            pane_view::way_back(main, WAYS),
+            Side::Bottom,
+            Align::Start,
+            4.0,
+        );
+    Some([scrim, list])
 }

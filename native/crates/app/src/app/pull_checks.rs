@@ -43,6 +43,8 @@ pub struct State {
     answers: u64,
     /// By page: when its pull request was read.
     read: HashMap<String, u64>,
+    /// The page whose list of the ways of merging is open.
+    methods: Option<String>,
 }
 
 impl State {
@@ -66,6 +68,23 @@ impl Main {
         if !self.pull_checks.open.remove(&held) {
             self.pull_checks.open.insert(held);
         }
+    }
+
+    /// Whether the ways of merging are listed on the shown page.
+    #[must_use]
+    pub fn pull_methods_open(&self) -> bool {
+        let open = self.pull_checks.methods.as_deref();
+        open.is_some() && self.pull_key().as_deref() == open
+    }
+
+    pub fn toggle_pull_methods(&mut self, page: &str) {
+        let open = self.pull_methods_open();
+        self.pull_checks.methods = (!open).then(|| page.to_owned());
+    }
+
+    /// True when it was open.
+    pub fn close_pull_methods(&mut self) -> bool {
+        self.pull_checks.methods.take().is_some()
     }
 
     pub(crate) fn pull_checks_read(&mut self, key: &str) {

@@ -343,7 +343,11 @@ fn merging(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El>
     }
     card = card.children(crate::pullwork_view::page(look, main));
     let waiting = detail.waiting_words();
-    card = card.children(waiting.as_deref().map(|words| heading(look, words)));
+    card = card.children(crate::pull_checks_view::waits(
+        look,
+        detail,
+        waiting.as_deref(),
+    ));
     card = card.children(crate::pull_branch_view::auto_merge(
         look, main, page, detail,
     ));
@@ -370,44 +374,6 @@ fn merging(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El>
         return Some(card.children(asked.map(|words| quiet(look, words.to_owned()))));
     }
     let methods = detail.merge_methods();
-    if methods.len() > 1 {
-        // By key: the methods come once the stack is known, above the button.
-        card = card.child(
-            row()
-                .key("pull-methods")
-                .role("radiogroup")
-                .label("Merge method")
-                .gap(6.0)
-                .children(methods.iter().map(|method| {
-                    let method = (*method).to_owned();
-                    let words = pulls::method_words(&method);
-                    let on = method == chosen;
-                    let choice = row()
-                        .key(format!("pull-method:{method}"))
-                        .role("radio")
-                        .checked(on)
-                        .focusable(true)
-                        .label(words)
-                        .h(26.0)
-                        .px(10.0)
-                        .radius(7.0)
-                        .items_center()
-                        .border(1.0, look.line)
-                        .hover_fill(look.hover)
-                        .children(on.then(|| icon(&icons::CHECK, 12.0).color(look.text).mr(6.0)))
-                        .child(text(words).font(TINY_MEDIUM).color(look.text));
-                    // What was confirmed is what stays chosen while it is sent.
-                    if page.merging {
-                        return choice.aria_disabled(true);
-                    }
-                    choice.on_press(move |app: &mut App| {
-                        if let Some(main) = app.main_mut() {
-                            main.choose_merge_method(&method);
-                        }
-                    })
-                })),
-        );
-    }
     // Read again for auto-merge, which the merge button does not speak for.
     let enabling = main.pull_branch_running() == Some("enable-auto-merge");
     let words = if page.merging && !enabling {
@@ -449,5 +415,13 @@ fn merging(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El>
         }
         _ => merge,
     };
-    Some(card.child(row().key("pull-merge-row").child(merge)))
+    let ways = (methods.len() > 1)
+        .then(|| crate::pull_checks_view::methods_button(look, main, &chosen, page.merging));
+    let merge = row()
+        .key("pull-merge-row")
+        .gap(4.0)
+        .items_center()
+        .child(merge)
+        .children(ways);
+    Some(card.child(merge))
 }

@@ -13,6 +13,14 @@ pub const ALL: &[(&str, Scene)] = &[
     ("pull-checks-runs", |app| {
         open(app, false, &detail(), &[Part::Checks, Part::Reviews]);
     }),
+    ("pull-checks-methods", |app| {
+        open(app, false, &detail(), &[]);
+        if let Some(main) = app.main_mut()
+            && let Some(page) = main.pull_key()
+        {
+            main.toggle_pull_methods(&page);
+        }
+    }),
     ("pull-checks-runs-dark", |app| {
         open(app, true, &detail(), &[Part::Checks, Part::Reviews]);
     }),

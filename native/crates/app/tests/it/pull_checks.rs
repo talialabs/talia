@@ -97,3 +97,19 @@ fn a_failing_run_is_handed_to_a_thread_with_the_web_apps_words() {
     assert!(words.contains("> unit tests (linux"), "{words}");
     assert!(words.contains("pull-request-context"), "{words}");
 }
+
+#[test]
+fn the_ways_of_merging_are_listed_beside_the_button_and_escape_closes_them() {
+    let mut runtime = scene("pull-checks-rows");
+    assert!(runtime.find("pull-method:squash").is_none());
+    reach(&mut runtime, "pull-methods");
+    assert!(says(&runtime, "Merge method: Merge"));
+    // The keys are in the list: Escape closes it.
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(runtime.find("pull-method:squash").is_none());
+    reach(&mut runtime, "pull-methods");
+    crate::pulls::press(&mut runtime, "pull-method:squash");
+    assert!(runtime.find("pull-methods-menu").is_none());
+    assert!(says(&runtime, "Merge method: Squash and merge"));
+}
