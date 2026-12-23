@@ -303,6 +303,7 @@ use serde_json::{Value, json};
 use talia_native::app::settings::Page;
 use talia_native_client::attached::{File, Source};
 use talia_native_client::updates::install;
+use talia_native_client::usage::SESSION;
 use talia_native_client::{Action, Event, News};
 
 use crate::window::{actions, main_of};
@@ -499,24 +500,27 @@ fn set_up_all_turns_on_what_is_off() {
 
 /// The server says that this session may manage providers.
 fn may_manage(runtime: &mut Runtime<App>) {
-    let number = actions(runtime)
+    // Others ask the same question: the one that is meant need not be the last.
+    let asked: Vec<u64> = actions(runtime)
         .iter()
-        .rev()
-        .find_map(|action| match action {
+        .filter_map(|action| match action {
             Action::Fetch {
                 number,
-                source: Source::Own(_),
+                source: Source::Own(path),
                 ..
-            } => Some(*number),
+            } if path == SESSION => Some(*number),
             _ => None,
+        })
+        .collect();
+    assert!(!asked.is_empty(), "the question about the session");
+    for number in asked {
+        let session = json!({"authenticated": true, "permissions": ["providers:manage"]});
+        let file = Ok(File {
+            bytes: session.to_string().into_bytes().into(),
+            decoded: None,
         });
-    let session = json!({"authenticated": true, "permissions": ["providers:manage"]});
-    let file = Ok(File {
-        bytes: session.to_string().into_bytes().into(),
-        decoded: None,
-    });
-    let number = number.expect("the question about the session");
-    hear(runtime, Event::Fetched { number, file });
+        hear(runtime, Event::Fetched { number, file });
+    }
 }
 
 fn hear(runtime: &mut Runtime<App>, event: Event) {
