@@ -109,6 +109,8 @@ mod providers_scenes;
 mod providers_view;
 pub mod pulls_scenes;
 pub mod pulls_view;
+mod pullwork_scenes;
+mod pullwork_view;
 mod queue_view;
 mod quotes_scenes;
 pub mod quotes_view;

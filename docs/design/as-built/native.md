@@ -505,8 +505,14 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
 - The panel's "Linked items" tab (`thread_pulls_view.rs`): rows with stacks,
   copy, open, unlink or dismiss, and "Link pull request". The details card has
   the other links below the one it names.
-- Not there yet: watch and stop watching, mark ready, "Fix" checks and
-  conflicts, publishing a repository, linked issues in this tab, the dialog's
+- `client/src/pullwork.rs`, `app/src/app/pullwork.rs`: beside the card's row
+  "Resolve", "Ready" or "Fix" as the web app chooses, and "Resolve conflicts"
+  and "Ready for review" on the page. "Fix" and "Resolve" write the web app's
+  words into the message field (nothing is sent), "Fix" with the chip of the
+  pull request. A row's menu watches and stops watching. Held against the web
+  app's code (`tests/upstream/pullwork.mjs`). The page has no "Fix": the web's
+  there also carries the review threads.
+- Not there yet: publishing a repository, linked issues in this tab, the dialog's
   preview of the pull request's title and author, live state (the rows show what
   the server last synced), and the sort is not remembered after a restart.
 
