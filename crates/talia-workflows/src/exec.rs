@@ -110,6 +110,7 @@ impl Exec {
             .process_group(0)
             .kill_on_drop(true)
             .spawn()?;
+        talia_prims::descriptors::give_back(child.id());
         if let Some(group) = child.id() {
             put(&self.host_dir.join(RECORD), &format!("{group} {mark}"))?;
         }

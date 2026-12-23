@@ -17,13 +17,16 @@ use std::rc::Rc;
 use rune::{Key, KeyEvent, Tx};
 use serde_json::Value;
 use talia_native_client::shortcuts::{self, Context, Rule, Stroke};
+use talia_native_client::time::Millis;
 
 use crate::app::browser::{ADDRESS, PAGE};
 use crate::app::pages::Page;
 use crate::app::right::Surface;
 use crate::app::{App, Main};
 use crate::field::Menu;
-use crate::{browse_view, composer, quotes_view, right_panel, tabs_view, terminal_view};
+use crate::{
+    browse_view, composer, palette_view, quotes_view, right_panel, tabs_view, terminal_view,
+};
 
 #[derive(Default)]
 pub struct State {
@@ -47,6 +50,8 @@ type Run = fn(&mut Main, &mut Tx) -> bool;
 
 /// The commands this app has. `thread.jump.1` to `9` stand together as `thread.jump`.
 const DONE: &[(&str, Reach, Run)] = &[
+    // Over the file that is shown; there is no search in the conversation yet.
+    ("chat.find", Reach::Thread, browse_view::find_in_file),
     // Bound while a part of an answer is selected.
     ("chat.citeSelection", Reach::Thread, |main, tx| {
         quotes_view::cite(main, tx);
@@ -57,12 +62,7 @@ const DONE: &[(&str, Reach, Run)] = &[
         composer::focus(tx);
         true
     }),
-    // There is no command palette here; its key goes to what searches threads.
-    ("commandPalette.toggle", Reach::List, |main, tx| {
-        main.sidebar_hidden = false;
-        tx.focus_when_shown(SEARCH, false);
-        true
-    }),
+    ("commandPalette.toggle", Reach::Everywhere, |_, _| false),
     ("diff.toggle", Reach::Thread, |main, _| {
         right_panel::toggle_diff(main);
         true
@@ -153,7 +153,6 @@ const DONE: &[(&str, Reach, Run)] = &[
 /// The default commands whose function the app does not have. Their keys do nothing here.
 pub const WAITING: &[&str] = &[
     "appearance.cycle",
-    "chat.find",
     "chat.newLocal",
     "chat.newWithoutProject",
     "composer.branch",
@@ -233,9 +232,6 @@ pub const WAITING: &[&str] = &[
     "workspace.focusPrevious",
 ];
 
-/// The key of the sidebar's search field.
-const SEARCH: &str = "search";
-
 fn step(main: &mut Main, tx: &mut Tx, back: bool) -> bool {
     let went = main.step_thread(back);
     if went {
@@ -259,6 +255,7 @@ fn numbered(command: &str) -> (&str, Option<usize>) {
 /// A key that went down. With `first` this is before whatever has the keyboard sees it, as the web
 /// app's listeners are; without, it is what that has left. True when a command took it.
 pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -> bool {
+    let now = app.time();
     let Some(main) = app.main_mut() else {
         return false;
     };
@@ -274,7 +271,7 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     if first && (kept || command == "thread.stop") {
         return false;
     }
-    main.run_command(&command, tx)
+    main.run_command(&command, now, tx)
 }
 
 impl Main {
@@ -336,14 +333,18 @@ impl Main {
     }
 
     /// Does what a command says. False when it has no function, or nothing to do here.
-    pub fn run_command(&mut self, command: &str, tx: &mut Tx) -> bool {
+    pub fn run_command(&mut self, command: &str, now: Millis, tx: &mut Tx) -> bool {
         let (name, number) = numbered(command);
         let Some(&(_, reach, run)) = DONE.iter().find(|(of, ..)| *of == name) else {
             return false;
         };
-        let list = self.settings_page().is_none()
-            && self.places.adding.is_none()
-            && self.asking_delete().is_none();
+        let palette = name == "commandPalette.toggle";
+        // The palette has the keyboard to itself, and so have the dialogs.
+        let asked = self.places.adding.is_some() || self.asking_delete().is_some();
+        if self.palette().is_some() && !palette || palette && asked {
+            return false;
+        }
+        let list = self.settings_page().is_none() && !asked;
         let there = match reach {
             Reach::Everywhere => true,
             Reach::List => list,
@@ -354,6 +355,17 @@ impl Main {
         }
         // A held key runs a command once.
         if tx.key_repeat() {
+            return true;
+        }
+        if palette {
+            // One of these windows at a time.
+            if self.picker().is_some() {
+                self.close_picker();
+            }
+            if self.content_search().is_some() {
+                self.close_content_search();
+            }
+            palette_view::toggle(self, now, tx);
             return true;
         }
         match number {

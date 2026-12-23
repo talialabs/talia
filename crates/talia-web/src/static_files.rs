@@ -1,6 +1,7 @@
 //! The built web app (`http.ts:982-1251`).
 
 use std::collections::{HashMap, HashSet};
+use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -9,6 +10,7 @@ use serde::Deserialize;
 use talia_prims::DateTimeUtc;
 
 use crate::mime;
+use crate::packed::Version;
 use crate::reply::{Body, Reply};
 
 #[derive(Deserialize)]
@@ -92,6 +94,8 @@ fn invalid() -> Reply {
 struct Found {
     path: PathBuf,
     relative: String,
+    id: (u64, u64),
+    changed: (i64, i64),
     len: u64,
     modified: SystemTime,
 }
@@ -101,6 +105,8 @@ async fn file(root: &Path, relative: &str) -> Option<Found> {
     let meta = tokio::fs::metadata(&path).await.ok()?;
     meta.is_file().then(|| Found {
         relative: relative.to_owned(),
+        id: (meta.dev(), meta.ino()),
+        changed: (meta.ctime(), meta.ctime_nsec()),
         len: meta.len(),
         modified: meta.modified().unwrap_or(UNIX_EPOCH),
         path,
@@ -207,6 +213,7 @@ pub(crate) async fn serve(
     let kind = mime::static_file(&found.relative);
     let html = kind.starts_with("text/html");
     let forever = !html && hashed_name(&found.relative) && immutable.contains(&found.relative);
+    let etag = weak_etag(found.len, found.modified);
     let mut reply = Reply::empty(StatusCode::OK);
     reply.set(
         header::CACHE_CONTROL,
@@ -221,7 +228,6 @@ pub(crate) async fn serve(
         reply.set(header::CONTENT_SECURITY_POLICY, "frame-ancestors 'none'");
         reply.set(header::X_FRAME_OPTIONS, "DENY");
     } else {
-        let etag = weak_etag(found.len, found.modified);
         let modified = http_date(found.modified);
         reply.set(header::ETAG, &etag);
         reply.set(header::LAST_MODIFIED, &modified);
@@ -239,10 +245,14 @@ pub(crate) async fn serve(
             reply.set(header::VARY, "Accept-Encoding");
             return reply;
         }
-        if forever {
-            reply.keep_compressed = Some((found.path.clone(), etag));
-        }
     }
+    // A deployment can keep a page's size and time and change the names in it
+    // (`validators`), but not when the file itself was last changed.
+    let (seconds, nanos) = found.changed;
+    reply.version = Some(Version {
+        file: found.id,
+        stamp: format!("{etag} {seconds}.{nanos}"),
+    });
     reply.body = Body::File {
         path: found.path,
         offset: 0,

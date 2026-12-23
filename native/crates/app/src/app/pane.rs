@@ -515,6 +515,8 @@ impl Main {
         self.disarm_pulls();
         self.threads.menu = None;
         self.terminal.closing = None;
+        // Its terminals are not drawn now, so a shell for the line would open later.
+        self.forget_runs();
     }
 
     /// The pane is gone: what is written in it is kept, and what it follows ends.
