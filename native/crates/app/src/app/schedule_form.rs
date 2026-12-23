@@ -160,6 +160,19 @@ impl Main {
         self.open_task_editor(form, typed);
     }
 
+    /// Gives a task that has no model the one its project starts with: the form can be open before
+    /// the server has looked at its providers. The web app reads it whenever it draws the form.
+    pub(super) fn aim_new_task(&mut self) {
+        let form = self.task_editor().map(|editor| &editor.form);
+        let Some(form) = form.filter(|form| form.model.is_none()) else {
+            return;
+        };
+        let model = self.task_model(&form.project);
+        if let Some(editor) = self.task_editor_mut() {
+            editor.form.model = model;
+        }
+    }
+
     pub fn edit_task(&mut self, id: &str) {
         let task = self.scheduled_task(id);
         if let Some((form, typed)) = task.and_then(|task| Form::edit(&task.raw)) {

@@ -9,6 +9,6 @@ here=crates/talia-codex/tests/oracle
 # A private HOME, so that nothing upstream's code does can touch the real one.
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-for script in data elicitation home instructions managed requests; do
+for script in data elicitation home images instructions managed requests; do
   env -i PATH="$PATH" HOME="$tmp" TALIA_UPSTREAM="$TALIA_UPSTREAM" node "$here/$script.mjs"
 done

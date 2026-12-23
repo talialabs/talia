@@ -51,6 +51,8 @@ mod delete_dialog;
 mod details_card_scenes;
 mod details_card_view;
 pub mod devices_scenes;
+pub mod devices_tools_scenes;
+mod devices_tools_view;
 mod devices_view;
 pub mod dictation_scenes;
 mod dictation_view;
@@ -60,6 +62,8 @@ mod diff_panel;
 pub mod diff_scenes;
 mod diff_stat;
 mod diff_tree;
+pub mod draw;
+mod draw_view;
 pub mod environments;
 mod events_scenes;
 mod events_view;
@@ -102,6 +106,8 @@ pub mod menu;
 pub mod microphone;
 mod model_picker_scenes;
 pub mod model_picker_view;
+pub mod navigate_scenes;
+pub mod navigate_view;
 pub mod new_thread;
 mod notices_scenes;
 mod notices_view;
@@ -134,6 +140,9 @@ mod pullwork_view;
 mod queue_view;
 mod quotes_scenes;
 pub mod quotes_view;
+mod release_scenes;
+mod release_view;
+pub mod rest_scenes;
 pub mod rewind_scenes;
 mod rewind_view;
 pub mod right_panel;
@@ -187,7 +196,10 @@ mod usage_limits_view;
 mod usage_model_view;
 pub mod usage_scenes;
 pub mod usage_view;
+pub mod viewer_scenes;
+mod viewer_view;
 mod waits_scenes;
+mod warnings_view;
 mod ways_scenes;
 mod ways_view;
 mod window_frame_scenes;
@@ -273,6 +285,7 @@ fn host_in(
     .on_modifiers(|app: &mut App, mods, _| {
         if let Some(main) = app.main_mut() {
             main.set_pull_speed(mods.shift && !(mods.cmd || mods.ctrl || mods.alt));
+            main.alternate_held = mods.cmd || mods.ctrl;
         }
     })
     .on_quit_request(app::quit_requested)
@@ -358,7 +371,9 @@ fn panes(app: &App, main: &Main, dark: bool, beside: bool, room: f32) -> El {
             .filter_map(|(row, (id, height))| {
                 let (id, height) = (*id, *height);
                 main.with_pane(id, |main| {
-                    let shown = if main.on_new_tab() {
+                    let shown = if let Some(terminal) = main.held_terminal() {
+                        tabs_view::held(app, main, dark, terminal)
+                    } else if main.on_new_tab() {
                         tabs_view::new_tab(app, main, dark)
                     } else if let Some(draft) = main.new_draft() {
                         new_thread::view(app, main, draft, dark, narrow)
@@ -452,15 +467,19 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let listed = main.page().is_none() && new.is_none() && main.thread_row().is_some();
     // Side by side, a thread shows what the card has at its message field.
     let alone = main.panes().len() == 1;
+    // Beside a terminal stands what its thread's conversation has there.
+    let beside = main.panel_pane();
+    let has_panel = |main: &Main| main.held().is_none() && main.panel_tabs().is_some();
     let shows = listed || main.page().is_none() && main.page_beside_draft();
-    let open = shows && main.panel_tabs().is_some();
+    let open = shows && main.with_pane(beside, has_panel) == Some(true);
     // The panel takes the details card's place.
-    let offered = alone && !open && width >= panel::FITS && listed;
+    let talks = alone && main.held().is_none();
+    let offered = talks && !open && width >= panel::FITS && listed;
     let details = offered && !main.details_hidden;
     let right = open.then(|| right_panel::width(main, width));
     let thread = page.unwrap_or_else(|| {
-        let beside = right.or(details.then_some(panel::WIDTH)).unwrap_or(0.0);
-        let room = width - sidebar::width(main) - beside;
+        let taken = right.or(details.then_some(panel::WIDTH)).unwrap_or(0.0);
+        let room = width - sidebar::width(main) - taken;
         panes(app, main, dark, details || open, room)
     });
     let mut menus = Vec::new();
@@ -498,9 +517,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             thread
         })
         .children(open.then(|| right_panel::handle(main, width)))
-        .children(right.map(|wide| {
-            pane_view::own(main.pane(), right_panel::column(app, main, dark, wide))
-                .key("side-column")
+        .children(right.and_then(|wide| {
+            let column = |main: &Main| right_panel::column(app, main, dark, wide);
+            let column = main.with_pane(beside, column)?;
+            Some(pane_view::own(beside, column).key("side-column"))
         }))
         .children(details.then(|| {
             pane_view::own(main.pane(), panel::column(app, main, dark)).key("details-column")
@@ -509,7 +529,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(plan::overlays(app, main, dark))
         .children(quotes_view::toolbar(look, main, cx))
         .children(quotes_view::popover(look, main))
-        .children(media::preview(look, main))
+        .children(viewer_view::view(look, main))
+        .children(diff_comments::peek(look, main))
         .children(add_project::overlay(look, main))
         .children(find_view::scope_menu(app, main, dark))
         .children(project_menu::dialog(look, main))
@@ -537,4 +558,5 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         // Last, so that it renames nothing when it comes and goes.
         .children(code_blocks_view::picture(look, main))
         .children(window_frame_view::quit_hint(app, dark))
+        .children(release_view::notice_layer(app, main, look))
 }
