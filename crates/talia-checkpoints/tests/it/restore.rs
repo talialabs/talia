@@ -149,7 +149,10 @@ fn snapshot_of(checkpoint: &Checkpoint) -> String {
 #[tokio::test]
 async fn what_a_failed_undo_left_in_a_submodule_keeps_it() {
     let (place, scope, checkpoint) = with_submodule().await;
-    place.sh("repo", "echo 'by hand' > sub/x.txt; echo mine > sub/mine.txt");
+    place.sh(
+        "repo",
+        "echo 'by hand' > sub/x.txt; echo mine > sub/mine.txt",
+    );
     let script = "case \"$* \" in *\"/sub clean \"*) exit 1;; esac";
     let git = git_that(&place, script);
     let checkpoints = place.checkpoints(&env().0, Some(git));
