@@ -3946,6 +3946,12 @@ the record. In a low pane the looks scroll and the buttons stay. The marking's
 panel is 400 wide, not upstream's 360: at 360 the count of elements ran under the
 button that unfolds the looks; in a narrower pane the count is cut with an ellipsis.
 
+A marked page that is left (another thread, a tab in front of it) ends the marking
+and is put back, as in the web app, so that the agent is not held up by a marking
+nobody sees. The typed comment stays with its thread and tab for the next marking,
+and one sentence says that what was marked is gone. The web app drops all of it
+without a word.
+
 
 ## The review guide of a pull request
 

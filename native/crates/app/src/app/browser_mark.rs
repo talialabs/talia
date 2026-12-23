@@ -500,6 +500,36 @@ impl Main {
         }
     }
 
+    /// The page that is shown is being left: the marking ends and the page is put back, as in the
+    /// web app, so that nothing of it holds the page for the agent. What was typed stays with its
+    /// thread and tab, for the next marking.
+    pub(super) fn leave_marking(&mut self) {
+        let Some(on) = self.marking() else {
+            self.end_element_pick();
+            return;
+        };
+        let comment = self.mark_comment(&on.thread, &on.tab);
+        let typed = comment.is_some_and(|edit| !edit.text.trim().is_empty());
+        let marked = self.marked() > 0;
+        let spoken = self.field_is_held(Field::Mark);
+        if spoken {
+            self.cancel_dictation();
+        }
+        self.browser_mark.pressed = false;
+        self.end_element_pick();
+        if marked || typed || spoken {
+            let kept = if typed { "; your comment is kept" } else { "" };
+            let lost = if spoken {
+                " What you were saying was not added."
+            } else {
+                ""
+            };
+            self.notify(Notice::error(format!(
+                "What you marked is gone{kept}.{lost}"
+            )));
+        }
+    }
+
     /// Ends it on the page that is shown; the page goes back to how it was. Another pane's is
     /// not this one's to end.
     pub fn end_element_pick(&mut self) {
@@ -713,7 +743,9 @@ impl Main {
 
     /// The chip into the thread's field and the picture of what is marked with the others.
     fn add_marking(&mut self, thread: &str, tab: &str, message: &Value) -> bool {
-        if !self.takes_drawing() || !self.room_for_one() {
+        // An answer that comes while another thread is shown goes nowhere: all below, the picture
+        // too, is of the shown one.
+        if self.thread_id() != Some(thread) || !self.takes_drawing() || !self.room_for_one() {
             return false;
         }
         let sent = picked::submitted(message);
