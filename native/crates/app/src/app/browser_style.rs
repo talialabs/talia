@@ -77,10 +77,17 @@ pub struct State {
     panel: Option<Panel>,
     /// Whether width and height keep their ratio.
     locked: bool,
-    /// What the three colour swatches hold (`color.value`), black until one is picked or typed.
+    /// The colour each swatch shows, the one its field names and the page has. Upstream's stay
+    /// black until a colour is picked or typed.
     swatches: [Hsv; 3],
+    /// How opaque each is; none where the page's words for it cannot be read here.
+    alphas: [Option<f64>; 3],
+    /// Which colours were set here since the fields were read.
+    edited: [bool; 3],
     /// The colour whose picker is open.
     picker: Option<Field>,
+    /// The choice whose list is open: the font or the weight.
+    list: Option<Field>,
 }
 
 impl Default for State {
@@ -92,7 +99,55 @@ impl Default for State {
             panel: None,
             locked: true,
             swatches: [Hsv::new(0.0, 0.0, 0.0); 3],
+            alphas: [None; 3],
+            edited: [false; 3],
             picker: None,
+            list: None,
+        }
+    }
+}
+
+/// The colour controls and their CSS properties, by the place of their swatch.
+const COLOURS: [(Field, &str); 3] = [
+    (Field::TextColor, "color"),
+    (Field::Background, "background-color"),
+    (Field::BorderColor, "border-color"),
+];
+
+impl State {
+    /// The swatch shows `colour`. A grey has no hue of its own: the one there stays.
+    fn paint(&mut self, at: usize, ([red, green, blue], alpha): ([u8; 3], f64)) {
+        let colour = Hsv::from_srgb8([red, green, blue]);
+        if colour.hex() != self.swatches[at].hex() {
+            self.swatches[at] = colour.keep_hue(self.swatches[at]);
+        }
+        self.alphas[at] = Some(alpha);
+    }
+
+    /// The swatches take the page's colours, which may also have moved without their being set (a
+    /// border's colour follows the text's), and so do the fields that nothing was typed into. An
+    /// open picker is left alone: what the page says may be behind what is being dragged.
+    fn follow_page(&mut self) {
+        for (at, (field, property)) in COLOURS.into_iter().enumerate() {
+            if self.picker == Some(field) {
+                continue;
+            }
+            let Some(words) = self.looks[property].as_str().map(str::to_owned) else {
+                continue;
+            };
+            let page = styles::colour(&words);
+            match page {
+                Some(colour) => self.paint(at, colour),
+                None => self.alphas[at] = None,
+            }
+            if let Some(panel) = &mut self.panel
+                && !self.edited[at]
+                && page.is_some()
+                && panel.says(field) == panel.set[field as usize]
+                && styles::colour(panel.says(field)) != page
+            {
+                panel.write(field, &words);
+            }
         }
     }
 }
@@ -105,13 +160,6 @@ fn swatch(field: Field) -> Option<usize> {
         Field::BorderColor => Some(2),
         _ => None,
     }
-}
-
-/// `#rrggbb`, which is all a colour input takes.
-fn hex(value: &str) -> Option<Hsv> {
-    let digits = value.strip_prefix('#')?;
-    let six = digits.len() == 6 && digits.bytes().all(|b| b.is_ascii_hexdigit());
-    six.then(|| Hsv::from_hex(value)).flatten()
 }
 
 impl Main {
@@ -134,20 +182,26 @@ impl Main {
         if state.ids.is_empty() {
             state.panel = None;
             state.picker = None;
+            state.list = None;
         } else if state.open && (added || state.panel.is_none()) {
             self.read_styles();
+        } else {
+            state.follow_page();
         }
     }
 
     fn read_styles(&mut self) {
         let state = &mut self.browser_style;
         state.panel = styles::shown(&state.looks).map(|shown| Panel::new(&shown));
+        state.edited = [false; 3];
+        state.follow_page();
     }
 
     /// The button that unfolds the panel, and folds it.
     pub fn toggle_style_panel(&mut self) {
         self.browser_style.open = !self.browser_style.open;
         self.browser_style.picker = None;
+        self.browser_style.list = None;
         if self.browser_style.open && !self.browser_style.ids.is_empty() {
             self.read_styles();
         }
@@ -204,13 +258,12 @@ impl Main {
         if let Some((other, words)) = &made.other {
             panel.write(*other, words);
         }
-        // A colour in words shows on the swatch where the words are one it takes. The picker keeps
-        // its own hue where the words are what it holds: a grey has none to read back.
-        if let Some(at) = swatch(field)
-            && let Some(colour) = hex(value.trim())
-            && colour.hex() != self.browser_style.swatches[at].hex()
-        {
-            self.browser_style.swatches[at] = colour;
+        // A colour in numbers shows on the swatch at once; what other words come to, the page says.
+        if let Some(at) = swatch(field) {
+            self.browser_style.edited[at] = true;
+            if let Some(colour) = styles::colour(value) {
+                self.browser_style.paint(at, colour);
+            }
         }
         for (property, value) in made.properties {
             self.send_browser(&json!({
@@ -244,10 +297,32 @@ impl Main {
         self.browser_style.picker
     }
 
+    /// How opaque a colour is; none where it cannot be told here.
+    #[must_use]
+    pub fn style_alpha(&self, field: Field) -> Option<f64> {
+        swatch(field).and_then(|at| self.browser_style.alphas[at])
+    }
+
+    #[must_use]
+    pub fn style_list(&self) -> Option<Field> {
+        self.browser_style.list
+    }
+
+    /// The button of a choice was pressed.
+    pub fn toggle_style_list(&mut self, field: Field) {
+        let open = self.browser_style.list == Some(field);
+        self.browser_style.list = (!open).then_some(field);
+    }
+
+    pub fn close_style_list(&mut self) {
+        self.browser_style.list = None;
+    }
+
     /// The swatch of a colour was pressed.
     pub fn toggle_style_picker(&mut self, field: Field) {
         let open = self.browser_style.picker == Some(field);
         self.browser_style.picker = (!open).then_some(field);
+        self.browser_style.follow_page();
     }
 
     /// The picker moved to a colour.
@@ -256,6 +331,7 @@ impl Main {
             return;
         };
         self.browser_style.swatches[at] = colour;
+        self.browser_style.alphas[at] = Some(1.0);
         let words = colour.hex();
         if (self.browser_style.panel.as_ref()).is_some_and(|panel| panel.says(field) != words) {
             self.set_style(field, &words);

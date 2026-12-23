@@ -237,6 +237,100 @@ pub fn sets(field: Field, value: &str, held: Option<f64>) -> Set {
     }
 }
 
+/// A colour in the words a page tells it in, or a person types as numbers: its sRGB channels and
+/// its alpha. None for other words (a colour's name, `lab()`): the page says what those come to.
+#[must_use]
+pub fn colour(words: &str) -> Option<([u8; 3], f64)> {
+    let words = words.trim().to_ascii_lowercase();
+    if words == "transparent" {
+        return Some(([0; 3], 0.0));
+    }
+    if let Some(digits) = words.strip_prefix('#') {
+        return hex(digits);
+    }
+    let (function, inside) = words.strip_suffix(')')?.split_once('(')?;
+    let mut parts = (inside.split(|c: char| c.is_whitespace() || c == ',' || c == '/'))
+        .filter(|part| !part.is_empty());
+    if function == "color" && parts.next() != Some("srgb") {
+        return None;
+    }
+    let parts: Vec<&str> = parts.collect();
+    let (&[first, second, third], alpha) = parts.split_first_chunk::<3>()?;
+    let alpha = match alpha {
+        [] => 1.0,
+        [alpha] => part(alpha, 1.0)?,
+        _ => return None,
+    };
+    let channels = match function {
+        "rgb" | "rgba" => [
+            part(first, 255.0)? / 255.0,
+            part(second, 255.0)? / 255.0,
+            part(third, 255.0)? / 255.0,
+        ],
+        "color" => [part(first, 1.0)?, part(second, 1.0)?, part(third, 1.0)?],
+        "oklab" => from_oklab(part(first, 1.0)?, part(second, 0.4)?, part(third, 0.4)?),
+        "oklch" => {
+            let chroma = part(second, 0.4)?;
+            let hue = part(third.strip_suffix("deg").unwrap_or(third), 360.0)?.to_radians();
+            from_oklab(part(first, 1.0)?, chroma * hue.cos(), chroma * hue.sin())
+        }
+        _ => return None,
+    };
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "held to a byte"
+    )]
+    let channels = channels.map(|channel| round(channel.clamp(0.0, 1.0) * 255.0) as u8);
+    Some((channels, alpha.clamp(0.0, 1.0)))
+}
+
+/// One part of a colour function: a number, a percentage of `whole`, or `none`.
+fn part(word: &str, whole: f64) -> Option<f64> {
+    if word == "none" {
+        return Some(0.0);
+    }
+    let value = match word.strip_suffix('%') {
+        Some(percent) => number(percent)?.parse::<f64>().ok()? / 100.0 * whole,
+        None => number(word)?.parse().ok()?,
+    };
+    Some(value)
+}
+
+/// `#rgb`, `#rgba`, `#rrggbb` and `#rrggbbaa`, without the `#`.
+fn hex(digits: &str) -> Option<([u8; 3], f64)> {
+    if !digits.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let wide: String = match digits.len() {
+        3 | 4 => digits.chars().flat_map(|c| [c, c]).collect(),
+        6 | 8 => digits.to_owned(),
+        _ => return None,
+    };
+    let byte = |at: usize| u8::from_str_radix(wide.get(at..at + 2)?, 16).ok();
+    let alpha = byte(6).map_or(1.0, |alpha| f64::from(alpha) / 255.0);
+    Some(([byte(0)?, byte(2)?, byte(4)?], alpha))
+}
+
+/// `Oklab` to sRGB, by the matrices of CSS Color 4.
+fn from_oklab(light: f64, a: f64, b: f64) -> [f64; 3] {
+    let long = (light + 0.396_337_777_4 * a + 0.215_803_757_3 * b).powi(3);
+    let medium = (light - 0.105_561_345_8 * a - 0.063_854_172_8 * b).powi(3);
+    let short = (light - 0.089_484_177_5 * a - 1.291_485_548 * b).powi(3);
+    let linear = [
+        4.076_741_662_1 * long - 3.307_711_591_3 * medium + 0.230_969_929_2 * short,
+        -1.268_438_004_6 * long + 2.609_757_401_1 * medium - 0.341_319_396_5 * short,
+        -0.004_196_086_3 * long - 0.703_418_614_7 * medium + 1.707_614_701 * short,
+    ];
+    linear.map(|one| {
+        if one <= 0.003_130_8 {
+            12.92 * one
+        } else {
+            1.055 * one.powf(1.0 / 2.4) - 0.055
+        }
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -291,6 +385,38 @@ mod tests {
             assert_eq!(Value::from(properties), case["properties"], "{case}");
             let other = made.other.map(|(_, value)| value);
             assert_eq!(other.as_deref(), case["other"].as_str(), "{case}");
+        }
+    }
+
+    #[test]
+    fn a_pages_colours_are_read_as_it_shows_them() {
+        let read = |words: &str| colour(words).map(|(rgb, alpha)| (rgb, (alpha * 100.0).round()));
+        for (words, rgb, alpha) in [
+            ("rgb(255, 255, 255)", [255, 255, 255], 100.0),
+            ("rgba(37, 99, 235, 0.5)", [37, 99, 235], 50.0),
+            ("rgba(0, 0, 0, 0)", [0, 0, 0], 0.0),
+            ("rgb(1 2 3 / 25%)", [1, 2, 3], 25.0),
+            ("#2563EB", [37, 99, 235], 100.0),
+            ("#fa0", [255, 170, 0], 100.0),
+            ("transparent", [0, 0, 0], 0.0),
+            ("color(srgb 1 0.5 0 / 0.5)", [255, 128, 0], 50.0),
+            // Tailwind's blue 500.
+            ("oklch(0.623 0.214 259.815)", [43, 127, 255], 100.0),
+            ("oklab(1 0 0)", [255, 255, 255], 100.0),
+        ] {
+            assert_eq!(read(words), Some((rgb, alpha)), "{words}");
+        }
+        // Words the page has to say the meaning of, and more than one colour.
+        for words in [
+            "red",
+            "lab(50% 40 30)",
+            "color(display-p3 1 0 0)",
+            "rgb(0, 0, 0) rgb(1, 1, 1)",
+            "rgb(0, 0)",
+            "#12",
+            "",
+        ] {
+            assert_eq!(colour(words), None, "{words:?}");
         }
     }
 

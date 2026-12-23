@@ -1,7 +1,11 @@
-//! The style panel inside a marking's panel: upstream's controls, four groups that scroll.
+//! The style panel inside a marking's panel: upstream's controls, four groups that scroll, and the
+//! lists of its two selects, which are drawn over everything.
 
 use rune::{El, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
-use rune_kit::{ColorPicker, Slider, TextInput};
+use rune_kit::{
+    ColorPicker, ScrollBar, ScrollBarStyle, Select, SelectAppearance, SelectOption, Slider,
+    TextInput,
+};
 use talia_native_client::browser_draw::styles::{FONTS, Field, OPACITY_STEPS, WEIGHTS};
 
 use crate::app::browser_style::Panel;
@@ -37,9 +41,9 @@ pub fn toggle(look: &Look, main: &Main) -> Option<El> {
 pub fn panel(look: &Look, main: &Main) -> Option<El> {
     let panel = main.style_panel()?;
     let typography = [
-        chips(look, panel, "Font", Field::Font, &FONTS),
+        choice(look, main, panel, "Font", Field::Font),
         typed(look, panel, "Font size", Field::FontSize, "16", Some("px")),
-        chips(look, panel, "Font weight", Field::Weight, &WEIGHTS),
+        choice(look, main, panel, "Font weight", Field::Weight),
         typed(
             look,
             panel,
@@ -72,12 +76,18 @@ pub fn panel(look: &Look, main: &Main) -> Option<El> {
         typed(look, panel, "Margin", Field::Margin, "0 0 0 0", None),
         typed(look, panel, "Gap", Field::Gap, "0px", None),
     ];
+    // A line between two groups only: one above the first reads as a row that is cut off.
     let section = |key: &'static str, rows: Vec<El>| {
+        let line = if key == "browser-style-text" {
+            0.0
+        } else {
+            1.0
+        };
         col()
             .key(key)
             .gap(4.0)
             .py(8.0)
-            .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
+            .border_sides([line, 0.0, 0.0, 0.0], look.line)
             .children(rows)
     };
     Some(
@@ -87,13 +97,20 @@ pub fn panel(look: &Look, main: &Main) -> Option<El> {
             .label("Styles")
             .max_h(176.0)
             .min_h(0.0)
+            .pr(12.0)
             .scroll(ScrollSpec {
                 stick_bottom: false,
             })
             .child(section("browser-style-text", typography.into()))
             .child(section("browser-style-colours", colours.into()))
             .child(section("browser-style-borders", borders.into()))
-            .child(section("browser-style-sizing", sizing.into())),
+            .child(section("browser-style-sizing", sizing.into()))
+            // There for as long as something is out of sight, whatever the system is set to.
+            .scroll_bar_styled(
+                ScrollBarStyle::native(look.muted, look.text)
+                    .inside()
+                    .always_visible(),
+            ),
     )
 }
 
@@ -112,41 +129,55 @@ fn line(look: &Look, name: &'static str, control: El) -> El {
         .child(col().grow(1.0).min_w(0.0).child(control))
 }
 
-/// One choice out of a few (upstream's two selects).
-fn chips(
-    look: &Look,
-    panel: &Panel,
-    name: &'static str,
-    field: Field,
-    all: &'static [&'static str],
-) -> El {
-    let current = panel.says(field);
-    let chips = all.iter().map(|&value| {
-        let on = value == current;
-        el().key(format!("browser-style-{name}-{value}"))
-            .role("button")
-            .label(format!("{name} {value}"))
-            .checked(on)
-            .focusable(true)
-            .h(22.0)
-            .px(6.0)
-            .center()
-            .radius(6.0)
-            .fill(if on { look.hover } else { look.card })
-            .hover_fill(look.hover)
-            .child(
-                text(value)
-                    .font(TINY)
-                    .color(if on { look.text } else { look.muted }),
-            )
-            .on_press(move |app: &mut App| {
-                // A choice that is already made changes nothing, as with a select.
-                if let Some(main) = app.main_mut().filter(|_| !on) {
-                    main.set_style(field, value);
-                }
-            })
-    });
-    line(look, name, row().flex_wrap().gap(3.0).children(chips))
+/// One of upstream's two selects.
+fn select(main: &Main, panel: &Panel, name: &'static str, field: Field) -> Select {
+    let (key, all): (_, &[&str]) = match field {
+        Field::Font => ("browser-style-font", &FONTS),
+        _ => ("browser-style-weight", &WEIGHTS),
+    };
+    let options = all.iter().map(|&value| SelectOption::new(value, value));
+    Select::options(key, options)
+        .label(name)
+        .appearance(SelectAppearance::Field)
+        .fill()
+        .current(Some(panel.says(field)))
+        .open(main.style_list() == Some(field))
+        .on_toggle(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.toggle_style_list(field);
+            }
+        })
+        .on_close(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.close_style_list();
+            }
+        })
+        .on_choose(move |app: &mut App, value, _| {
+            let Some(main) = app.main_mut() else { return };
+            main.close_style_list();
+            // A choice that is already made changes nothing.
+            if (main.style_panel()).is_some_and(|panel| panel.says(field) != value) {
+                main.set_style(field, value);
+            }
+        })
+}
+
+fn choice(look: &Look, main: &Main, panel: &Panel, name: &'static str, field: Field) -> El {
+    line(
+        look,
+        name,
+        select(main, panel, name, field).build_trigger(&look.kit),
+    )
+}
+
+/// The lists of the selects, over everything.
+pub fn menus(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
+    let Some(panel) = main.style_panel() else {
+        return;
+    };
+    let look = app.look(dark);
+    select(main, panel, "Font", Field::Font).build_overlay(&look.kit, layer);
+    select(main, panel, "Font weight", Field::Weight).build_overlay(&look.kit, layer);
 }
 
 fn field_of(app: &mut App, field: Field) -> &mut rune::TextEdit {
@@ -214,6 +245,8 @@ fn typed(
 /// A swatch that opens a picker, and the colour in words.
 fn colour(look: &Look, main: &Main, panel: &Panel, name: &'static str, field: Field) -> El {
     let chosen = main.style_swatch(field);
+    #[expect(clippy::cast_possible_truncation, reason = "between none and all")]
+    let alpha = main.style_alpha(field).map(|alpha| alpha as f32);
     let open = main.style_picker() == Some(field);
     let swatch = el()
         .key(format!("browser-style-swatch-{name}"))
@@ -223,8 +256,15 @@ fn colour(look: &Look, main: &Main, panel: &Panel, name: &'static str, field: Fi
         .focusable(true)
         .size(20.0, 20.0)
         .radius(5.0)
-        .fill(chosen.to_color())
+        .fill(chosen.to_color().alpha(alpha.unwrap_or(0.0)))
         .border(1.0, look.edge)
+        .center()
+        // A colour that is not there, and one that cannot be shown, do not pass for white.
+        .children(match alpha {
+            None => Some(text("?").font(TINY).color(look.muted)),
+            Some(0.0) => Some(icon(&icons::CIRCLE_SLASH, 14.0).color(look.muted)),
+            Some(_) => None,
+        })
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.toggle_style_picker(field);

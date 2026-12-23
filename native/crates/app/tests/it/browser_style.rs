@@ -4,7 +4,9 @@ use rune::{Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::{App, Server};
 use talia_native_client::Action;
+use talia_native_client::browser_draw::styles::Field;
 
+use crate::browser_pick::say;
 use crate::{enter, scene, settle};
 
 /// The properties that were set on the page, in the order they were sent.
@@ -39,6 +41,33 @@ fn reached_the_page(runtime: &Runtime<App>) -> Vec<String> {
         (pressed || said["type"] == "wheel" || said["type"] == "key").then(|| message.to_string())
     };
     actions.iter().filter_map(input).collect()
+}
+
+/// The colour a swatch shows.
+fn swatch(runtime: &Runtime<App>, field: Field) -> String {
+    let main = runtime.state.main().expect("the main screen");
+    main.style_swatch(field).hex()
+}
+
+fn said(runtime: &Runtime<App>, field: Field) -> String {
+    let main = runtime.state.main().expect("the main screen");
+    main.style_panel()
+        .expect("the panel")
+        .says(field)
+        .to_owned()
+}
+
+/// The page tells the selected element's looks again, with these text and border colours.
+fn page_says(runtime: &mut Runtime<App>, color: &str, border: &str) {
+    let looks = json!({
+        "color": color, "background-color": "rgb(37, 99, 235)", "border-color": border,
+        "rectWidth": 200, "rectHeight": 70,
+    });
+    let selection = json!({
+        "type": "selection", "view": [600, 760], "changes": 1, "styles": looks,
+        "elements": [{"id": "element_a", "rect": {"x": 30, "y": 408, "width": 200, "height": 70}}],
+    });
+    say(runtime, selection);
 }
 
 fn pairs(all: &[(&str, &str)]) -> Vec<(String, String)> {
@@ -76,11 +105,19 @@ fn the_panels_controls_set_looks_on_the_page() {
     let mut runtime = scene("browser-style");
     settle(&mut runtime);
     assert_eq!(sets(&runtime), []);
+    // A swatch shows the colour its field names, which is the page's.
+    assert_eq!(swatch(&runtime, Field::TextColor), "#ffffff");
+    assert_eq!(swatch(&runtime, Field::Background), "#2563eb");
+    assert_eq!(swatch(&runtime, Field::BorderColor), "#ffffff");
     // A colour's words take the room beside their swatch.
     let width = |key: &str| place(&runtime, key).expect("on the screen")[2];
     assert!(width("browser-style-Text color") > width("browser-style-Font size") - 40.0);
-    press(&mut runtime, "browser-style-Font weight-700");
-    press(&mut runtime, "browser-style-Font-serif");
+    press(&mut runtime, "browser-style-weight-trigger");
+    runtime.click("browser-style-weight-option-700");
+    settle(&mut runtime);
+    press(&mut runtime, "browser-style-font-trigger");
+    runtime.click("browser-style-font-option-serif");
+    settle(&mut runtime);
     assert_eq!(
         sets(&runtime),
         pairs(&[("font-weight", "700"), ("font-family", "serif")])
@@ -103,6 +140,21 @@ fn the_panels_controls_set_looks_on_the_page() {
     settle(&mut runtime);
     assert_eq!(sets(&runtime)[4..], pairs(&[("gap", "0px 2px")]));
 
+    // A colour's name shows on the swatch once the page has said what it comes to; a border that
+    // takes the text's colour follows, in its field too.
+    press(&mut runtime, "browser-style-Text color");
+    for _ in 0..30 {
+        runtime.key(KeyEvent::from(Key::Backspace));
+    }
+    enter(&mut runtime, "green");
+    settle(&mut runtime);
+    assert_eq!(sets(&runtime)[5..], pairs(&[("color", "green")]));
+    page_says(&mut runtime, "rgb(0, 128, 0)", "rgb(0, 128, 0)");
+    assert_eq!(swatch(&runtime, Field::TextColor), "#008000");
+    assert_eq!(said(&runtime, Field::TextColor), "green");
+    assert_eq!(swatch(&runtime, Field::BorderColor), "#008000");
+    assert_eq!(said(&runtime, Field::BorderColor), "rgb(0, 128, 0)");
+
     // What is done in the panel stays in it.
     assert_eq!(reached_the_page(&runtime), Vec::<String>::new());
 
@@ -116,7 +168,7 @@ fn the_panels_controls_set_looks_on_the_page() {
     let main = runtime.state.main().expect("the main screen");
     assert!(!main.picking_element());
     assert!(runtime.find("browser-style").is_none());
-    assert_eq!(sets(&runtime).len(), 5);
+    assert_eq!(sets(&runtime).len(), 6);
     let ended = json!({"type": "pick", "on": false}).to_string();
     let Server::Scripted(actions) = &main.server else {
         panic!("a scripted server");
