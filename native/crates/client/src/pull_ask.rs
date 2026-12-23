@@ -7,7 +7,9 @@ use std::ops::Range;
 use rune_markdown::{Event, Options, Parser, Tag, TagEnd};
 
 use crate::commits::pulls::Detail;
+use crate::outside::link::visible;
 use crate::pull_guide::Stop;
+use crate::pull_html;
 use crate::pull_talk::{Remark, Talk, Thread};
 use crate::pull_timeline::visible_body;
 use crate::pullwork::{self, Subject};
@@ -62,6 +64,8 @@ fn html_comments(body: &str) -> Vec<(usize, usize)> {
 fn readable_body(raw: &str) -> Option<String> {
     visible_body(raw)?;
     let body = raw.replace("\r\n", "\n").replace('\r', "\n");
+    // Neither a script's words nor letters that show as nothing are on the screen.
+    let body = visible(&pull_html::without_scripts(&body));
     let blank = |one: char| matches!(one, ' ' | '\t');
     let mut readable = String::new();
     let mut from = 0;

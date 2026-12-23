@@ -994,6 +994,12 @@ From a pull request into a thread (`pull-ask`): `client/src/pull_ask.rs`,
   Markdown reader says is raw HTML, as on the web, so one in code, after `\`, or
   left open inside a line is seen. A record's words are cut to 16,000 UTF-16
   units.
+- A host's raw HTML in descriptions, remarks, reviews, the guide's words and
+  issue bodies is written as Markdown before it is drawn (`client/pull_html.rs`):
+  the Markdown here would drop a block with its words, and the chip would still
+  send them. Scripts, styles and comments go from both; invisible, bidi and tag
+  letters go from the chip. A fold (`<details>`) is drawn open. The chip keeps
+  the other tags, so an attribute's words are sent but not drawn.
 - Not built: the web's "Add to agent" of lines chosen in the diff.
 
 The Code and Timeline tabs (`pull-code`): `client/src/pull_code*`,

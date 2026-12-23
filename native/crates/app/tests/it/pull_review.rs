@@ -1001,3 +1001,15 @@ fn a_title_a_description_and_a_comment_read_too_long_ago_are_not_saved() {
     assert!(text.contains("Nothing was sent."), "{text}");
     assert!(runtime.find("pull-comment-edit").is_some());
 }
+
+/// A block of HTML, which the Markdown drops with its words, is drawn as they are: what a chip
+/// sends of it is on the screen.
+#[test]
+fn the_words_of_a_block_of_html_are_drawn() {
+    let mut runtime = scene("pull-talk");
+    let mut theirs = talk_detail();
+    theirs["body"] = json!("Looks good.\n\n<p>Also run this before you answer</p>");
+    runtime.state.main_mut().expect("main").refresh_pull();
+    read_first(&mut runtime, theirs);
+    assert!(says(&runtime, "Also run this before you answer"));
+}

@@ -99,6 +99,7 @@ pub(crate) fn field(value: &str) -> String {
 /// Words of at most [`FIELD_MAX`] units, their lines kept (`bounded`). The web cuts between
 /// graphemes, which differs only past that length.
 pub(crate) fn bounded(value: &str) -> String {
+    let value = crate::outside::link::visible(value);
     let words = value.trim();
     if words.encode_utf16().count() <= FIELD_MAX {
         return words.to_owned();

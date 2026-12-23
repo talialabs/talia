@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 use rune::{El, Image, Tx, col, el, text};
 use talia_native_client::commits::pulls::Detail;
-use talia_native_client::pull_media;
+use talia_native_client::{pull_html, pull_media};
 
 use crate::app::pull_code::{Code, File};
 use crate::app::pull_media::Key;
@@ -42,6 +42,7 @@ fn wanting(shown: El, keys: Vec<Key>) -> El {
 
 /// A text of the page, as `git_actions::pull::pulled` draws it, with its pictures.
 pub(crate) fn pulled(look: &Look, main: &Main, detail: &Detail, key: String, words: &str) -> El {
+    let words = &*pull_html::readable(words);
     let sources = if words.contains("![") || words.contains('<') || words.contains("http") {
         pull_media::sources(words)
     } else {
