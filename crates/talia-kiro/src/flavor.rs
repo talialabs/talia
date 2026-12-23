@@ -509,7 +509,9 @@ impl Flavor for Kiro {
         subagent(call)
     }
 
-    /// `kiroPromptFailure`
+    /// `kiroPromptFailure`: errors of a prompt are written for the user, such as
+    /// the one about a model that is not available. Those of other requests are
+    /// not shown.
     fn prompt_failure(&self, error: &AcpError) -> Option<ProviderFailure> {
         let AcpError::Request { code, message, .. } = error else {
             return None;
@@ -520,15 +522,6 @@ impl Flavor for Kiro {
             class: Some(FailureClass::ProviderError),
             ..FailureInput::default()
         }))
-    }
-
-    /// Kiro's prompt errors are written for the user, such as the one about a
-    /// model that is not available.
-    fn failure(&self, error: &AcpError) -> Option<String> {
-        match error {
-            AcpError::Request { message, .. } => Some(message.clone()),
-            _ => None,
-        }
     }
 
     /// Kiro answers such errors with the code that elsewhere asks for a sign-in.

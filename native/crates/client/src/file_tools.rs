@@ -1,7 +1,9 @@
 //! What can be done with an open file: editing, rendered forms, finding, comments, downloading: the requests, and what their answers mean.
 
+pub mod diff;
 pub mod markdown;
 pub mod save;
+pub mod table;
 pub mod text;
 
 use std::fmt::Write as _;
@@ -19,6 +21,8 @@ pub enum Form {
     Picture,
     /// Source, or rendered on request.
     Markdown,
+    /// CSV and TSV: source, or a table ([`table`]).
+    Table,
     /// Text of any other kind.
     Text,
 }
@@ -39,6 +43,8 @@ pub fn form(path: &str) -> Form {
         Form::Picture
     } else if ends_with_one_of(path, &[".md", ".mdx", ".markdown", ".mdown", ".mkd"]) {
         Form::Markdown
+    } else if table::delimiter(path).is_some() {
+        Form::Table
     } else {
         Form::Text
     }
@@ -92,10 +98,21 @@ fn sha256(text: &str) -> String {
 }
 
 /// How files are shown, which holds for every file (the web app keeps it in the browser).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Views {
     /// Markdown is rendered rather than shown as its source.
     pub markdown: bool,
+    /// CSV and TSV are shown as a table.
+    pub table: bool,
+}
+
+impl Default for Views {
+    fn default() -> Self {
+        Self {
+            markdown: false,
+            table: true,
+        }
+    }
 }
 
 const VIEWS: &str = "file-views.json";
@@ -110,15 +127,16 @@ impl Store {
             .unwrap_or_default();
         Views {
             markdown: value["renderMarkdown"].as_bool().unwrap_or_default(),
+            table: value["renderTable"].as_bool().unwrap_or(true),
         }
     }
 
     /// # Errors
     /// When the file cannot be written.
     pub fn keep_file_views(&self, views: Views) -> io::Result<()> {
-        std::fs::create_dir_all(self.folder())?;
-        let value = json!({ "renderMarkdown": views.markdown });
-        std::fs::write(self.folder().join(VIEWS), talia_json::stringify(&value))
+        let _lock = self.hold_choices()?;
+        let value = json!({"renderMarkdown": views.markdown, "renderTable": views.table});
+        self.put_choice(VIEWS, talia_json::stringify(&value).as_bytes())
     }
 }
 
@@ -149,7 +167,10 @@ mod tests {
         for markdown in ["README.md", "a.MDX", "notes.mkd"] {
             assert_eq!(form(markdown), Form::Markdown, "{markdown}");
         }
-        for text in ["a.rs", "png", "a.md.txt", "Makefile"] {
+        for table in ["a.csv", "B.TSV"] {
+            assert_eq!(form(table), Form::Table, "{table}");
+        }
+        for text in ["a.rs", "png", "a.md.txt", "Makefile", "a.csv.bak"] {
             assert_eq!(form(text), Form::Text, "{text}");
         }
     }
@@ -172,8 +193,12 @@ mod tests {
         let store = Store::new(folder.path());
         assert_eq!(store.file_views(), Views::default());
         store
-            .keep_file_views(Views { markdown: true })
+            .keep_file_views(Views {
+                markdown: true,
+                table: false,
+            })
             .expect("written");
-        assert!(Store::new(folder.path()).file_views().markdown);
+        let read = Store::new(folder.path()).file_views();
+        assert!(read.markdown && !read.table);
     }
 }

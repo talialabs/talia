@@ -13,7 +13,7 @@ use talia_native_client::html::{self, Page, Told};
 
 use super::browser::{Pressed, page_key, painter};
 use super::html::{Place, Size, Spot};
-use super::mcp_apps;
+use super::mcp_frame;
 use super::notices::Notice;
 use super::{Main, Millis, links::Followed};
 
@@ -54,7 +54,7 @@ pub struct Live {
     /// When a press went to the page, until a link was opened for it.
     pub(super) armed: Option<Millis>,
     /// When what runs is an MCP app: its host.
-    pub app: Option<Box<mcp_apps::Run>>,
+    pub app: Option<Box<mcp_frame::Run>>,
 }
 
 impl Live {
@@ -64,7 +64,7 @@ impl Live {
         size: Size,
         height: u32,
         number: u64,
-        app: Option<Box<mcp_apps::Run>>,
+        app: Option<Box<mcp_frame::Run>>,
     ) -> Self {
         Self {
             spot,

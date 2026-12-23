@@ -32,6 +32,11 @@ fn part(look: &Look, signs: &[&'static Icon], words: &str) -> El {
         let tint = if claude { look.claude } else { look.muted };
         icon(sign, 13.0).color(tint)
     };
+    let words = (!words.is_empty()).then(|| {
+        let words = text(words).font(TINY_MEDIUM).color(look.muted);
+        // Cut off where the line has no room for them.
+        words.truncate().shrink().min_w(0.0)
+    });
     row()
         .h(22.0)
         .px(5.0)
@@ -39,7 +44,7 @@ fn part(look: &Look, signs: &[&'static Icon], words: &str) -> El {
         .radius(6.0)
         .items_center()
         .children(signs.iter().map(drawn))
-        .children((!words.is_empty()).then(|| text(words).font(TINY_MEDIUM).color(look.muted)))
+        .children(words)
 }
 
 /// A part of the line that opens a list.
@@ -70,6 +75,9 @@ fn opens(
             }
         })
 }
+
+/// A part with its sign alone, which the names of the branch and the model are cut down to.
+const SIGN: f32 = 23.0;
 
 /// `narrow`: the names of the choices are left to the screen reader and the hint.
 pub fn line(look: &Look, main: &Main, details: bool, narrow: bool) -> El {
@@ -120,13 +128,14 @@ pub fn line(look: &Look, main: &Main, details: bool, narrow: bool) -> El {
         None => vec![agent(&selection.instance_id)],
     };
     let here = !details && !thread.cwd.is_empty();
-    let branch = main
-        .branch()
-        .filter(|_| here)
-        .map(|words| opens(Menu::Branch, "Branch", &[&icons::BRANCH], words).shrink());
+    let branch = main.branch().filter(|_| here).map(|words| {
+        let part = opens(Menu::Branch, "Branch", &[&icons::BRANCH], words);
+        part.shrink().min_w(SIGN)
+    });
     line.children(branch)
         .child({
             let part = opens(Menu::Model, "Model", &agents, &model_words);
+            let part = part.shrink().min_w(SIGN);
             match &names {
                 // All of them, where the words say "2 more".
                 Some(names) => part.label(format!("Model: {}", names.join(", "))),

@@ -40,7 +40,7 @@ pub use limits::{GraphQlProblem, LimitKind, rate_limit_kind};
 pub use pulls::{HeadPullRequest, State, Wanted};
 
 use credentials::Credentials;
-use limits::{Limits, retry_at_from_header};
+pub(crate) use limits::{Limits, retry_at_from_header};
 
 /// GitHub's secondary limits punish bursts.
 const CONCURRENCY: usize = 8;

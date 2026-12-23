@@ -69,6 +69,8 @@ pub struct SessionDeps {
     pub scopes: Want<AgentScopes>,
     pub agent_servers: Want<dyn AgentServers>,
     pub viewers: Want<dyn ThreadViewers>,
+    /// Where what passes between the server and the agents is recorded.
+    pub native_log: Want<dyn NativeSink>,
 }
 
 /// `busyTurnKey`: provider thread and run ordinal.
@@ -583,6 +585,18 @@ impl Inner {
                 settings.is_some_and(|settings| settings.current().background_compaction_enabled);
         }
         let thread_id = input.thread_id.clone();
+        let native = self.deps.native_log.get().map(|sink| {
+            if let Some(settings) = &launched {
+                sink.hide(settings);
+            }
+            // The secrets of the project, which the agent's commands get.
+            let policy = input.runtime_policy.environment.values();
+            let policy = policy
+                .map(|value| serde_json::json!({ "value": value.reveal(), "sensitive": true }));
+            sink.hide(&serde_json::Value::Array(policy.collect()));
+            let driver = adapter.driver().as_str();
+            NativeLog::new(sink.session(driver, id.as_str(), thread_id.as_str()))
+        });
         self.forget_scope(&thread_id).await;
         // The adapter may read the credential as soon as it opens.
         let opening = async {
@@ -591,7 +605,9 @@ impl Inner {
                 ("provider", adapter.driver().as_str().to_owned()),
                 ("operation", "open".to_owned()),
             ];
-            let opened = adapter.open_session(input);
+            let opened = native
+                .unwrap_or_default()
+                .during(adapter.open_session(input));
             let opened = meter::measured(&meter::PROVIDER_SESSIONS, None, labels, opened);
             Ok::<_, AdapterError>((lease, opened.await?))
         };

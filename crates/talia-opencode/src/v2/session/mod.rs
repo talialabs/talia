@@ -2,6 +2,7 @@
 //! turn streams and asks, Stop, and compaction. Steering, subagents, rollback,
 //! fork and background work are not here yet.
 
+mod subagents;
 mod submit;
 mod turn;
 
@@ -25,6 +26,7 @@ use talia_provider::{
 use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
 
+use self::subagents::{Call, CallKey, Child};
 use self::turn::{End, Native, Pending, Turn};
 use super::api::{Api, Failure};
 use super::rules;
@@ -73,7 +75,7 @@ fn cause(
     Some(Arc::new(error))
 }
 
-const NOT_BUILT: [(&str, &str); 14] = [
+const NOT_BUILT: [(&str, &str); 10] = [
     ("turns", "supportsActiveSteering"),
     ("threads", "canReadThreadSnapshot"),
     ("threads", "canRollbackThread"),
@@ -82,11 +84,7 @@ const NOT_BUILT: [(&str, &str); 14] = [
     ("checkpointing", "providerCanRollbackConversation"),
     ("checkpointing", "providerRollbackReturnsSnapshot"),
     ("checkpointing", "providerCanReadConversationSnapshot"),
-    ("subagents", "supportsSubagents"),
-    ("subagents", "exposesSubagentThreadIds"),
-    ("subagents", "emitsSubagentLifecycle"),
     ("subagents", "canWaitForSubagents"),
-    ("approvals", "approvalsCanOriginateFromSubagents"),
     ("tools", "supportsBackgroundWait"),
 ];
 
@@ -148,23 +146,48 @@ struct Thread {
     /// What it runs beside its turns was read from OpenCode rather than seen,
     /// until a turn begins (`sessionScopedBackground`).
     session_scoped: bool,
+    /// Whether work beneath the session was last said to be running.
+    published: Option<bool>,
+    /// Set for a subagent's session.
+    child: Option<Child>,
 }
 
-/// A session OpenCode made for a subagent. They are not shown yet.
-struct Subagent {
-    /// The session of the thread it works for.
-    root: String,
-    agent: String,
-    busy: bool,
+impl Thread {
+    /// A session of which nothing has been seen yet.
+    fn new(record: ProviderThread, directory: String, policy: RuntimePolicy) -> Self {
+        Self {
+            record,
+            directory,
+            agent: "build".to_owned(),
+            model: None,
+            rules: None,
+            policy,
+            grants: Vec::new(),
+            instructions: None,
+            mcp: None,
+            turn: None,
+            command_start: None,
+            busy: false,
+            unsettled: false,
+            unsettled_started: false,
+            session_scoped: false,
+            published: None,
+            child: None,
+        }
+    }
 }
 
 struct State {
-    subagents: HashMap<String, Subagent>,
     out: Option<Sender>,
     session: ProviderSession,
     threads: HashMap<String, Thread>,
     pending: IndexMap<String, Pending>,
     lost: bool,
+    calls: IndexMap<CallKey, Call>,
+    /// The sessions OpenCode made for a subagent, by the session at the top.
+    owners: HashMap<String, String>,
+    /// What OpenCode said of one that no call has named yet.
+    announced: HashMap<String, Value>,
 }
 
 struct Shared {
@@ -235,12 +258,14 @@ pub(crate) async fn open(
         connection,
         opened: session.clone(),
         state: Mutex::new(State {
-            subagents: HashMap::new(),
             out: Some(out),
             session,
             threads: HashMap::new(),
             pending: IndexMap::new(),
             lost: false,
+            calls: IndexMap::new(),
+            owners: HashMap::new(),
+            announced: HashMap::new(),
         }),
         models: Mutex::default(),
         gates: Mutex::default(),
@@ -285,15 +310,17 @@ impl State {
 
     /// The thread's record with `patch`, sent on (`emitProviderThread`).
     fn thread(&mut self, out: &mut Out, native: &str, patch: Value) {
+        let background = self.has_background(native);
         let Some(thread) = self.threads.get_mut(native) else {
             return;
         };
+        thread.published = Some(background);
         if let Some(record) = patched(out.driver(), &thread.record, patch) {
             thread.record = record;
         }
         out.push(AdapterEvent::ThreadUpdated {
             thread: Box::new(thread.record.clone()),
-            pending_background_work: Some(false),
+            pending_background_work: Some(background),
             session_scoped: thread.session_scoped,
             retained_native_turn_ids: None,
         });
@@ -307,29 +334,10 @@ impl State {
             .is_some_and(|it| it.id == *turn)
     }
 
-    /// OpenCode names the sessions it makes under one of a thread.
-    fn session_created(&mut self, data: &Value) {
-        let (Some(id), Some(parent)) = (data["sessionID"].as_str(), data["parentID"].as_str())
-        else {
-            return;
-        };
-        let root = match self.subagents.get(parent) {
-            Some(above) => above.root.clone(),
-            None if self.threads.contains_key(parent) => parent.to_owned(),
-            None => return,
-        };
-        let agent = data["agent"].as_str().unwrap_or("build").to_owned();
-        let subagent = Subagent {
-            root,
-            agent,
-            busy: false,
-        };
-        self.subagents.insert(id.to_owned(), subagent);
-    }
-
     /// `markUnsettled`
     fn mark_unsettled(&mut self, native: &str) {
-        if let Some(thread) = self.threads.get_mut(native) {
+        let thread = self.threads.get_mut(native);
+        if let Some(thread) = thread.filter(|it| it.child.is_none()) {
             thread.unsettled = true;
             thread.unsettled_started = thread.busy;
         }
@@ -343,21 +351,36 @@ impl State {
         let Some(thread) = self.threads.get_mut(native) else {
             return;
         };
-        let Some(turn) = thread.turn.take() else {
+        let child = thread.child.is_some();
+        let Some(mut turn) = thread.turn.take() else {
             return;
         };
+        // What a subagent in the background asks outlasts the turn that shows it.
+        let failed = matches!(end, End::Failed(_));
         let gone: Vec<String> = self
             .pending
             .iter()
-            .filter(|(_, pending)| pending.session == native)
+            .filter(|(_, pending)| {
+                pending.session == native
+                    || (pending.turn == turn.id
+                        && (failed || !self.below_background(&pending.session)))
+            })
             .map(|(id, _)| id.clone())
             .collect();
         for id in gone {
             if let Some(pending) = self.pending.shift_remove(&id)
                 && !pending.answering
             {
-                pending.settle(&turn.thread, out, "cancelled");
+                pending.settle(out, "cancelled");
             }
+        }
+        turn.close_blocks(out, &end);
+        let status = end.status();
+        self.settle_calls_of(out, native, &turn.id, status);
+        if child {
+            turn.finish(out, end.clone(), disposition);
+            self.child_turn_ended(out, native, &end);
+            return;
         }
         let terminal = turn.finish(out, end, disposition);
         let status = match disposition {
@@ -366,15 +389,21 @@ impl State {
         };
         let patch = json!({ "status": status, "updatedAt": out.now });
         self.thread(out, native, patch);
+        let running = self
+            .threads
+            .values()
+            .any(|it| it.child.is_none() && it.turn.is_some());
         let status = if !self.pending.is_empty() {
             "waiting"
-        } else if self.threads.values().any(|it| it.turn.is_some()) {
+        } else if running {
             "running"
         } else {
             "ready"
         };
         self.status(out, status, None);
-        out.push(terminal);
+        if let Some(terminal) = terminal {
+            out.push(terminal);
+        }
     }
 
     /// `forgetRequest`
@@ -437,6 +466,10 @@ impl Shared {
     fn lose(&self) {
         self.update(|state, out| {
             state.lost = true;
+            // What ran can no longer be heard to end.
+            for thread in state.threads.values_mut() {
+                thread.busy = false;
+            }
             let running: Vec<String> = state
                 .threads
                 .iter()
@@ -464,17 +497,7 @@ impl Shared {
         let Some(native) = session.as_str() else {
             return;
         };
-        let ended = matches!(
-            kind,
-            "session.execution.succeeded"
-                | "session.execution.failed"
-                | "session.execution.interrupted"
-        );
-        if (ended || kind == "session.execution.started")
-            && let Some(subagent) = self.lock().subagents.get_mut(native)
-        {
-            subagent.busy = !ended;
-        }
+        let ended = execution_ended(kind);
         if let Some(thread) = self.lock().threads.get_mut(native) {
             if kind == "session.execution.started" {
                 // Executions are serial: a second start proves that the one
@@ -516,58 +539,97 @@ impl Shared {
                     let Some(id) = found.map(|(id, _)| id.clone()) else {
                         return;
                     };
-                    let thread = state.threads.get(native);
-                    let thread = thread.and_then(|it| it.turn.as_ref());
-                    let Some(thread) = thread.map(|turn| turn.thread.clone()) else {
-                        return;
-                    };
                     if let Some(pending) = state.forget(out, &id) {
                         let status = if answered { "resolved" } else { "cancelled" };
-                        pending.settle(&thread, out, status);
+                        pending.settle(out, status);
                     }
                 });
             }
-            _ => self.update(|state, out| {
-                if kind == "session.model.selected"
-                    && data["model"].is_object()
-                    && let Some(thread) = state.threads.get_mut(native)
+            _ => self.hear(native, kind, data, event["created"].as_i64().unwrap_or(0)),
+        }
+        if ended || kind == "session.execution.started" || kind.starts_with("session.inbox.") {
+            self.update(|state, out| state.sync_roster(out, native));
+        }
+    }
+
+    /// An event of a session's running turn, or the start of a subagent's.
+    fn hear(self: &Arc<Self>, native: &str, kind: &str, data: &Value, created: i64) {
+        let ended = execution_ended(kind);
+        let unruled = self.update(|state, out| {
+            if kind == "session.model.selected"
+                && data["model"].is_object()
+                && let Some(thread) = state.threads.get_mut(native)
+            {
+                thread.model = Some(data["model"].clone());
+            }
+            if matches!(kind, "session.model.selected" | "session.step.started") {
+                self.report_model(state, out, native, &data["model"]);
+            }
+            let thread = state.threads.get_mut(native)?;
+            if thread.turn.is_none()
+                && let Some(child) = thread.child.as_mut()
+            {
+                if kind == "session.execution.started" {
+                    self.start_child_turn(state, out, native);
+                } else if kind == "session.inbox.enqueued"
+                    && data["item"]["type"] == "user"
+                    && child.prompt.is_none()
                 {
-                    thread.model = Some(data["model"].clone());
+                    let text = data["item"]["payload"]["text"].as_str();
+                    child.prompt = text.map(str::to_owned);
                 }
-                if matches!(kind, "session.model.selected" | "session.step.started") {
-                    self.report_model(state, out, native, &data["model"]);
+                return None;
+            }
+            let turn = thread.turn.as_mut()?;
+            if turn.awaiting_start {
+                turn.awaiting_start = kind != "session.execution.started";
+                return None;
+            }
+            // An execution OpenCode began by itself can end before the prompt
+            // has gone: the turn still has to send it.
+            if turn.unsent && ended {
+                return None;
+            }
+            if let Some(end) = turn.event(out, kind, data, created) {
+                state.finish(out, native, end);
+            } else if kind == "session.compaction.ended" {
+                let used = state.threads.get(native).is_some_and(|it| {
+                    serde_json::to_value(&it.record)
+                        .is_ok_and(|record| !record["contextUsage"].is_null())
+                });
+                if used {
+                    let patch = json!({ "contextUsage": null, "updatedAt": out.now });
+                    state.thread(out, native, patch);
                 }
-                let turn = state
-                    .threads
-                    .get_mut(native)
-                    .and_then(|it| it.turn.as_mut());
-                let Some(turn) = turn else {
+            } else if kind.starts_with("session.tool.") {
+                return state.subagent_event(out, native, kind, data);
+            }
+            None
+        });
+        // A session that was not announced keeps what rules it has.
+        if let Some(child) = unruled {
+            let shared = Arc::clone(self);
+            tokio::spawn(async move {
+                let policy = {
+                    let state = shared.lock();
+                    state.threads.get(&child).map(|it| it.policy.clone())
+                };
+                let Some(policy) = policy else {
                     return;
                 };
-                if turn.awaiting_start {
-                    turn.awaiting_start = kind != "session.execution.started";
-                    return;
+                let write = shared.write_rules(&child, &policy);
+                let written = timeout(&*shared.instance.host.env.clock, CONFIRM, write).await;
+                if !matches!(written, Some(Ok(()))) {
+                    tracing::warn!("could not write the rules of an OpenCode subagent");
                 }
-                // An execution OpenCode began by itself can end before the
-                // prompt has gone: the turn still has to send it.
-                if turn.unsent && ended {
-                    return;
-                }
-                let created = event["created"].as_i64().unwrap_or(0);
-                if let Some(end) = turn.event(out, kind, data, created) {
-                    state.finish(out, native, end);
-                } else if kind == "session.compaction.ended" {
-                    let used = state.threads.get(native).is_some_and(|it| {
-                        serde_json::to_value(&it.record)
-                            .is_ok_and(|record| !record["contextUsage"].is_null())
-                    });
-                    if used {
-                        let patch = json!({ "contextUsage": null, "updatedAt": out.now });
-                        state.thread(out, native, patch);
-                    }
-                }
-            }),
+            });
         }
+    }
+
+    /// The tokens a model of a folder takes, if its list has been read.
+    fn listed_window(&self, directory: &str, slug: &str) -> Option<i64> {
+        let models = self.models.lock().unwrap_or_else(PoisonError::into_inner);
+        models.get(directory)?.get(slug)?.window
     }
 
     /// The model OpenCode says the session uses, on its thread.
@@ -575,7 +637,12 @@ impl Shared {
         let Some(thread) = state.threads.get(native) else {
             return;
         };
-        let reported = self.with_model(thread.record.clone(), Some(model));
+        let reported = with_model(
+            self.driver(),
+            &self.instance.id,
+            thread.record.clone(),
+            Some(model),
+        );
         if reported == thread.record {
             return;
         }
@@ -599,15 +666,36 @@ impl Shared {
         {
             return;
         }
-        let turn = state
-            .threads
-            .get_mut(session)
-            .and_then(|it| it.turn.as_mut());
+        // A subagent's question is the thread's at the top; the call it names
+        // is its own.
+        let tool = match &native {
+            Native::Permission {
+                source: Some(source),
+                ..
+            } => state
+                .threads
+                .get(session)
+                .and_then(|it| it.turn.as_ref())
+                .and_then(|turn| turn.tool_name(source))
+                .map(str::to_owned),
+            _ => None,
+        };
+        let root = state.root_of(session).to_owned();
+        let turn = state.threads.get_mut(&root).and_then(|it| it.turn.as_mut());
         let Some(turn) = turn else {
             return;
         };
         let uuid = self.instance.host.env.uuids.v4();
-        let shown = Pending::show(turn, out, session, &self.session_id, native, asked, &uuid);
+        let shown = Pending::show(
+            turn,
+            out,
+            session,
+            &self.session_id,
+            native,
+            asked,
+            &uuid,
+            tool.as_deref(),
+        );
         if let Some(pending) = shown {
             state
                 .pending
@@ -645,17 +733,18 @@ impl Shared {
     fn takes_questions(self: &Arc<Self>, session: &str, asked: Asked) -> bool {
         {
             let state = self.lock();
-            match state.threads.get(session) {
-                Some(thread) => match &thread.turn {
-                    Some(turn) if !turn.awaiting_start => return true,
-                    Some(_) => {}
-                    None if !thread.unsettled => return false,
-                    None => {}
-                },
-                // A subagent's question has nowhere to be shown yet, so it is
-                // refused: the parent would wait for it with nothing to see.
-                None if state.subagents.contains_key(session) => {}
-                None => return false,
+            let known = state.threads.contains_key(session) || state.owners.contains_key(session);
+            let Some(thread) = known
+                .then(|| state.threads.get(state.root_of(session)))
+                .flatten()
+            else {
+                return false;
+            };
+            match &thread.turn {
+                Some(turn) if !turn.awaiting_start => return true,
+                Some(_) => {}
+                None if !thread.unsettled => return false,
+                None => {}
             }
         }
         let shared = Arc::clone(self);
@@ -819,8 +908,10 @@ impl Shared {
     async fn write_rules(&self, native: &str, policy: &RuntimePolicy) -> Result<(), Failure> {
         let Some((directory, agent, grants, written, app_thread)) = ({
             let state = self.lock();
+            let root = state.threads.get(state.root_of(native));
+            let app = root.map(|it| serde_json::to_value(&it.record).unwrap_or_default());
+            let app = app.unwrap_or_default();
             state.threads.get(native).map(|thread| {
-                let app = serde_json::to_value(&thread.record).unwrap_or_default();
                 (
                     thread.directory.clone(),
                     thread.agent.clone(),
@@ -850,23 +941,18 @@ impl Shared {
     /// A subagent that still runs gets the rules of the turn that begins: the
     /// mode may be tighter than the one it was made under. Best effort, as it
     /// outlives the turn.
-    async fn write_subagent_rules(&self, root: &str, directory: &str, input: &StartTurn) {
-        let running: Vec<(String, String)> = {
+    async fn write_subagent_rules(&self, root: &str, policy: &RuntimePolicy) {
+        let running: Vec<String> = {
             let state = self.lock();
-            let below = state.subagents.iter();
-            below
-                .filter(|(_, it)| it.busy && it.root == root)
-                .map(|(native, it)| (native.clone(), it.agent.clone()))
-                .collect()
+            let below = state.threads.iter().filter(|(_, thread)| {
+                thread.busy && thread.child.as_ref().is_some_and(|it| it.root == root)
+            });
+            below.map(|(native, _)| native.clone()).collect()
         };
-        for (native, agent) in running {
-            let policy = &input.runtime_policy;
-            let rules = self.rules(directory, &agent, &[], policy, input.thread_id.as_str());
-            let body = json!({ "permissions": rules.await });
-            let path = format!("/api/session/{}", encoded(&native));
-            let write = self.call(Method::PATCH, &path, Some(body));
+        for native in running {
+            let write = self.write_rules(&native, policy);
             let written = timeout(&*self.instance.host.env.clock, CONFIRM, write).await;
-            if !matches!(written, Some(Ok(_))) {
+            if !matches!(written, Some(Ok(()))) {
                 tracing::warn!("could not write the rules of an OpenCode subagent");
             }
         }
@@ -885,28 +971,12 @@ impl Shared {
             .as_str()
             .ok_or_else(|| self.protocol("OpenCode named no session"))?;
         let model = info["model"].is_object().then(|| info["model"].clone());
-        let record = self.with_model(record, model.as_ref());
+        let record = with_model(self.driver(), &self.instance.id, record, model.as_ref());
         let mut state = self.lock();
         let thread = state
             .threads
             .entry(native.to_owned())
-            .or_insert_with(|| Thread {
-                record: record.clone(),
-                directory: directory.to_owned(),
-                agent: "build".to_owned(),
-                model: None,
-                rules: None,
-                policy: policy.clone(),
-                grants: Vec::new(),
-                instructions: None,
-                mcp: None,
-                turn: None,
-                command_start: None,
-                busy: false,
-                unsettled: false,
-                unsettled_started: false,
-                session_scoped: false,
-            });
+            .or_insert_with(|| Thread::new(record.clone(), directory.to_owned(), policy.clone()));
         thread.record = record.clone();
         thread.model = model;
         directory.clone_into(&mut thread.directory);
@@ -915,34 +985,6 @@ impl Shared {
         }
         thread.rules = info["permissions"].as_array().cloned();
         Ok(record)
-    }
-
-    /// `withReportedModel`
-    fn with_model(&self, record: ProviderThread, model: Option<&Value>) -> ProviderThread {
-        let Some(model) = model else {
-            return record;
-        };
-        let (Some(provider), Some(id)) = (model["providerID"].as_str(), model["id"].as_str())
-        else {
-            return record;
-        };
-        let options = match model["variant"].as_str() {
-            Some(variant) => json!([{ "id": "variant", "value": variant }]),
-            None => json!([]),
-        };
-        let selection = json!({
-            "instanceId": self.instance.id,
-            "model": format!("{provider}/{id}"),
-            "options": options,
-        });
-        let value = serde_json::to_value(&record).unwrap_or_default();
-        let mut metadata = value["nativeMetadata"]
-            .as_object()
-            .cloned()
-            .unwrap_or_default();
-        metadata.insert("modelSelection".to_owned(), selection);
-        let patch = json!({ "nativeMetadata": metadata });
-        patched(self.driver(), &record, patch).unwrap_or(record)
     }
 
     async fn ensure(&self, input: EnsureThread) -> Result<ProviderThread, AdapterError> {
@@ -1379,7 +1421,8 @@ impl Shared {
             .await
             .map_err(asked)?;
         self.write_title(&session, input).await;
-        self.write_subagent_rules(&native, &directory, input).await;
+        self.write_subagent_rules(&native, &input.runtime_policy)
+            .await;
         if !current
             .as_ref()
             .is_some_and(|current| rules::same_model(&model, current))
@@ -1531,7 +1574,7 @@ impl Shared {
             };
             let mut turn = Turn::new(
                 input.thread_id.clone(),
-                input.run_id.clone(),
+                Some(input.run_id.clone()),
                 input.root_node_id.clone(),
                 input.run_ordinal,
                 input.provider_thread.id.clone(),
@@ -1539,6 +1582,9 @@ impl Shared {
                 record.clone(),
                 window,
                 input.provider_turn_ordinal,
+                Arc::clone(&self.instance.host.mcp),
+                Box::new(input.app_thread.clone()),
+                input.model_selection.model.to_string(),
             );
             if let Ok(plan) = PlanId::try_from(plan) {
                 turn.set_plan(plan);
@@ -1715,18 +1761,22 @@ impl Shared {
             (session, path, body, method, grants, note)
         };
         if !grants.is_empty() {
+            // Kept for the session that asked, under the thread's policy as it
+            // is now.
             let gate = self.gate(&session);
             let _one = gate.lock().await;
             let policy = {
                 let mut state = self.lock();
-                state.threads.get_mut(&session).map(|thread| {
+                let root = state.root_of(&session).to_owned();
+                let policy = state.threads.get(&root).map(|it| it.policy.clone());
+                if let Some(thread) = state.threads.get_mut(&session) {
                     for grant in grants {
                         if !thread.grants.contains(&grant) {
                             thread.grants.push(grant);
                         }
                     }
-                    thread.policy.clone()
-                })
+                }
+                policy
             };
             if let Some(policy) = policy
                 && let Err(error) = self.write_rules(&session, &policy).await
@@ -1819,6 +1869,38 @@ impl Shared {
     }
 }
 
+/// `withReportedModel`
+fn with_model(
+    driver: &ProviderDriverKind,
+    instance: &ProviderInstanceId,
+    record: ProviderThread,
+    model: Option<&Value>,
+) -> ProviderThread {
+    let Some(model) = model else {
+        return record;
+    };
+    let (Some(provider), Some(id)) = (model["providerID"].as_str(), model["id"].as_str()) else {
+        return record;
+    };
+    let options = match model["variant"].as_str() {
+        Some(variant) => json!([{ "id": "variant", "value": variant }]),
+        None => json!([]),
+    };
+    let selection = json!({
+        "instanceId": instance,
+        "model": format!("{provider}/{id}"),
+        "options": options,
+    });
+    let value = serde_json::to_value(&record).unwrap_or_default();
+    let mut metadata = value["nativeMetadata"]
+        .as_object()
+        .cloned()
+        .unwrap_or_default();
+    metadata.insert("modelSelection".to_owned(), selection);
+    let patch = json!({ "nativeMetadata": metadata });
+    patched(driver, &record, patch).unwrap_or(record)
+}
+
 /// `updateGoal`: what OpenCode says the thread's goal is, on the thread. What
 /// it cannot mean is left out.
 fn put_goal(state: &mut State, out: &mut Out, native: &str, goal: &Value) {
@@ -1839,6 +1921,15 @@ fn put_goal(state: &mut State, out: &mut Out, native: &str, goal: &Value) {
         shown
     };
     state.thread(out, native, json!({ "goal": goal, "updatedAt": out.now }));
+}
+
+fn execution_ended(kind: &str) -> bool {
+    matches!(
+        kind,
+        "session.execution.succeeded"
+            | "session.execution.failed"
+            | "session.execution.interrupted"
+    )
 }
 
 /// Whether what was answered is over already (`permissionGone`, `formGone`).

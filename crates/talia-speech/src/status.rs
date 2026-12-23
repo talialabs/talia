@@ -36,7 +36,7 @@ struct Supported<'a> {
     benchmark_tier: &'static str,
     model_unload_timeout: SpeechModelUnloadTimeout,
     model_load_state: &'static str,
-    gpu_devices: [Value; 0],
+    gpu_devices: &'a [Value],
 }
 
 /// What the status and the list of models are made of.
@@ -68,6 +68,7 @@ impl Looked<'_> {
 pub(crate) fn status(
     looked: &Looked<'_>,
     unsupported: Option<String>,
+    devices: &[Value],
 ) -> serde_json::Result<Value> {
     let model = looked.catalog.selected(&looked.settings.speech_model_id);
     let (Some(model), None) = (model, &unsupported) else {
@@ -77,10 +78,15 @@ pub(crate) fn status(
                 .unwrap_or_else(|| "voice transcription is not available".to_owned()),
         });
     };
-    // No graphics devices are asked for yet: `auto` is the CPU.
+    // `auto` is the CPU without a device, and where loading came to it.
     let tier = match &looked.settings.speech_acceleration {
-        SpeechAcceleration::Cpu(_) | SpeechAcceleration::Auto(_) => "cpu",
-        SpeechAcceleration::String(_) => "accelerated",
+        SpeechAcceleration::Cpu(_) => "cpu",
+        SpeechAcceleration::Auto(_)
+            if devices.is_empty() || looked.recognizer.auto_uses_cpu(&model.id) =>
+        {
+            "cpu"
+        }
+        SpeechAcceleration::Auto(_) | SpeechAcceleration::String(_) => "accelerated",
     };
     let ready = looked.installed(model);
     serde_json::to_value(Supported {
@@ -113,7 +119,7 @@ pub(crate) fn status(
         } else {
             "unloaded"
         },
-        gpu_devices: [],
+        gpu_devices: devices,
     })
 }
 

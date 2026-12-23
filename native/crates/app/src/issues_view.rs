@@ -709,7 +709,14 @@ pub(crate) fn dot(look: &Look, color: Option<&str>) -> El {
 }
 
 /// A line of a list of labels or people: a sign, a name with more words, and a tick.
-fn choice(look: &Look, key: String, sign: El, name: &str, more: Option<&str>, on: bool) -> El {
+pub(crate) fn choice(
+    look: &Look,
+    key: String,
+    sign: El,
+    name: &str,
+    more: Option<&str>,
+    on: bool,
+) -> El {
     let words = more.map_or_else(|| name.to_owned(), |more| format!("{name} {more}"));
     row()
         .key(key)
@@ -1587,13 +1594,13 @@ fn alerts(look: &Look, opened: &Opened) -> Vec<El> {
 }
 
 fn markdown(look: &Look, key: String, words: &str) -> El {
-    Markdown::new(words)
+    look.typeset(Markdown::new(words), words)
         .key(key)
         .style(look.markdown.clone())
         .selectable(true)
         .on_link_tx(|app: &mut App, url: &str, tx: &mut Tx| {
             let web = url.starts_with("http://") || url.starts_with("https://");
-            if !web || tx.open_url(url).is_err() {
+            if !web || !crate::links_view::open_web(app, url, tx) {
                 act(app, |main| {
                     main.notify(Notice::error("Unable to open link").text(url.to_string()));
                 });
@@ -1625,10 +1632,11 @@ fn description(look: &Look, main: &Main, id: &str, opened: &Opened, detail: &Det
     let can = can_react(detail);
     let body_reactions = { detail.reactions.as_deref() }.map(|read| opened.reactions("", read));
     let none_yet = body_reactions.as_ref().is_some_and(Vec::is_empty);
-    let heading_add = (none_yet && can).then(|| react_button(look, main, id, "", &[]));
+    let heading_add =
+        (none_yet && can).then(|| react_button(look, &issue_reactions(main, id), "", &[]));
     let under_body = body_reactions
         .filter(|shown| !shown.is_empty())
-        .map(|shown| reaction_bar(look, main, id, "", &shown, can));
+        .map(|shown| reaction_bar(look, &issue_reactions(main, id), "", &shown, can));
     let fact = |words: &str| {
         row()
             .key(words.to_owned())
@@ -1863,11 +1871,34 @@ fn react_key(id: &str, subject: &str) -> String {
     }
 }
 
+fn issue_reactions<'a>(main: &'a Main, id: &'a str) -> Reacting<'a> {
+    Reacting {
+        id,
+        open: main.issue_reacting(),
+        react: |main, id, subject, content, wanted| {
+            main.react_to_issue(id, subject, content, wanted);
+        },
+        toggle: Main::toggle_issue_reactions,
+        close: Main::close_issue_menu,
+    }
+}
+
+/// What a text's reactions do when pressed, on the page that shows them.
+pub(crate) struct Reacting<'a> {
+    /// Of what is shown: an issue, say.
+    pub(crate) id: &'a str,
+    /// The button whose menu is open.
+    pub(crate) open: Option<&'a str>,
+    /// `(main, id, subject, content, wanted)`.
+    pub(crate) react: fn(&mut Main, &str, &str, &'static str, bool),
+    pub(crate) toggle: fn(&mut Main, &str),
+    pub(crate) close: fn(&mut Main),
+}
+
 /// The reactions on a text, each with its count, and the button for another.
-fn reaction_bar(
+pub(crate) fn reaction_bar(
     look: &Look,
-    main: &Main,
-    id: &str,
+    how: &Reacting,
     subject: &str,
     shown: &[Reaction],
     can: bool,
@@ -1894,13 +1925,12 @@ fn reaction_bar(
             .find(|one| *one == reaction.content);
         match content.filter(|_| can) {
             Some(content) => {
-                let (id, subject) = (id.to_owned(), subject.to_owned());
+                let (id, subject) = (how.id.to_owned(), subject.to_owned());
+                let react = how.react;
                 chip.focusable(true)
                     .hover_fill(look.hover)
                     .on_press(move |app: &mut App| {
-                        act(app, |main| {
-                            main.react_to_issue(&id, &subject, content, !mine);
-                        });
+                        act(app, |main| react(main, &id, &subject, content, !mine));
                     })
             }
             None => chip.disabled(true),
@@ -1912,18 +1942,19 @@ fn reaction_bar(
         .items_center()
         .flex_wrap()
         .children(chips)
-        .children(can.then(|| react_button(look, main, id, subject, shown)))
+        .children(can.then(|| react_button(look, how, subject, shown)))
 }
 
 /// The button "Add a reaction", with the eight under it while they are open.
-fn react_button(look: &Look, main: &Main, id: &str, subject: &str, shown: &[Reaction]) -> El {
-    let key = react_key(id, subject);
-    let open = main.issue_reacting() == Some(key.as_str());
+fn react_button(look: &Look, how: &Reacting, subject: &str, shown: &[Reaction]) -> El {
+    let key = react_key(how.id, subject);
+    let open = how.open == Some(key.as_str());
+    let (react, toggle, close) = (how.react, how.toggle, how.close);
     let toggled = key.clone();
     let button = tool(look, &key, &icons::SMILE_PLUS, "Add a reaction")
         .size(24.0, 22.0)
         .expanded(open)
-        .on_press(move |app: &mut App| act(app, |main| main.toggle_issue_reactions(&toggled)));
+        .on_press(move |app: &mut App| act(app, |main| toggle(main, &toggled)));
     let menu = open.then(|| {
         let scrim = el()
             .key("issue-scrim")
@@ -1931,10 +1962,10 @@ fn react_button(look: &Look, main: &Main, id: &str, subject: &str, shown: &[Reac
             .w_full()
             .h_full()
             .anchored_backdrop(key.clone())
-            .on_press(|app: &mut App| act(app, Main::close_issue_menu));
+            .on_press(move |app: &mut App| act(app, close));
         let choices = reactions::ORDER.into_iter().map(|content| {
             let mine = { shown.iter() }.any(|one| one.content == content && one.viewer_has_reacted);
-            let (id, subject) = (id.to_owned(), subject.to_owned());
+            let (id, subject) = (how.id.to_owned(), subject.to_owned());
             el().key(format!("react:{content}"))
                 .role("menuitemcheckbox")
                 .focusable(true)
@@ -1947,9 +1978,7 @@ fn react_button(look: &Look, main: &Main, id: &str, subject: &str, shown: &[Reac
                 .hover_fill(look.hover)
                 .child(text(reactions::emoji(content)).font(SMALL))
                 .on_press(move |app: &mut App| {
-                    act(app, |main| {
-                        main.react_to_issue(&id, &subject, content, !mine);
-                    });
+                    act(app, |main| react(main, &id, &subject, content, !mine));
                 })
         });
         let list = row()
@@ -1962,11 +1991,11 @@ fn react_button(look: &Look, main: &Main, id: &str, subject: &str, shown: &[Reac
             .fill(look.raised)
             .border(1.0, look.edge)
             .box_shadow(look.raised_shadow)
-            .on_key(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
+            .on_key(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
                 if event.key != Key::Escape {
                     return false;
                 }
-                act(app, Main::close_issue_menu);
+                act(app, close);
                 true
             })
             .children(choices)
@@ -2069,8 +2098,9 @@ fn activity(look: &Look, main: &Main, id: &str, opened: &Opened, detail: &Detail
                 .children(comment.reactions.as_deref().and_then(|read| {
                     let shown = opened.reactions(&comment.id, read);
                     let can = can_react(detail);
-                    (can || !shown.is_empty())
-                        .then(|| reaction_bar(look, main, id, &comment.id, &shown, can))
+                    (can || !shown.is_empty()).then(|| {
+                        reaction_bar(look, &issue_reactions(main, id), &comment.id, &shown, can)
+                    })
                 }));
             (comment.created_at.as_str(), card)
         })

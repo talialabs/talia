@@ -13,6 +13,8 @@ pub const ALL: &[(&str, scenes::Scene)] = &[
     ("turns", |app| long(app, false, Older::None)),
     ("turns-dark", |app| long(app, true, Older::None)),
     ("turns-older", |app| long(app, false, Older::More)),
+    ("turns-away", |app| away(app, false)),
+    ("turns-away-dark", |app| away(app, true)),
     ("thread-find", |app| found(app, false)),
     ("thread-find-dark", |app| found(app, true)),
 ];
@@ -61,6 +63,21 @@ fn long(app: &mut App, dark: bool, older: Older) {
     scenes::show(app, dark, thread(older));
     if let Some(main) = app.main_mut() {
         main.set_config(&json!({"threadFind": true, "settings": {}}));
+    }
+}
+
+/// Some way up, with an approval waiting below and the overview under the pointer.
+fn away(app: &mut App, dark: bool) {
+    let mut thread = thread(Older::None);
+    let mut items = thread.items.to_vec();
+    items.push(waiting());
+    thread.items = items.into();
+    scenes::show(app, dark, thread);
+    if let Some(main) = app.main_mut() {
+        main.set_config(&json!({"threadFind": true, "settings": {}}));
+        main.navigate.over = true;
+        main.navigate.hover = Some(31);
+        main.go_to_turn(30);
     }
 }
 

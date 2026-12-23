@@ -8,6 +8,7 @@ use talia_contracts::OrchestrationV2ProviderSessionStatus as Status;
 use talia_kernel::testing::Call;
 use talia_kernel::*;
 use talia_prims::Clock;
+use talia_provider::failure::ProcessExited;
 use talia_provider::*;
 use talia_sessions::SessionsFeature;
 use tokio_util::sync::CancellationToken;
@@ -85,6 +86,54 @@ async fn two_threads_use_one_process() {
     world.settle().await;
     assert!(release().await);
     assert_eq!(world.agent(0).closes(), 1);
+}
+
+/// A run asks the session it was given, so the answer has to come through what
+/// the manager puts around the agent's.
+#[tokio::test]
+async fn a_run_learns_whether_the_agents_login_is_still_current() {
+    let world = World::new();
+    world.adapter.behaviour.lock().unwrap().login = Some(("a@example.com", "work"));
+    let session = world.open("thread:1", S).await;
+
+    assert_eq!(session.is_usage_login_current(None), Some(true));
+    let same = Some(("a@example.com", "work"));
+    assert_eq!(session.is_usage_login_current(same), Some(true));
+    let other = Some(("b@example.com", "work"));
+    assert_eq!(session.is_usage_login_current(other), Some(false));
+}
+
+/// A method with a default that the wrapper leaves out answers for the agent.
+#[test]
+fn the_managers_session_passes_every_method_on() {
+    let left_out = talia_provider_methods()
+        .into_iter()
+        // A forced close releases the session as `close` does; the other is a
+        // helper of the default bodies.
+        .filter(|name| !["force_close", "unsupported"].contains(name))
+        .filter(|name| !include_str!("../../src/exposed.rs").contains(&format!("fn {name}(")))
+        .collect::<Vec<_>>();
+    assert_eq!(left_out, [""; 0]);
+}
+
+fn talia_provider_methods() -> Vec<&'static str> {
+    let source = include_str!("../../../talia-provider/src/session.rs");
+    let (_, rest) = source
+        .split_once("pub trait SessionRuntime")
+        .expect("the trait");
+    let (body, _) = rest.split_once("\n}\n").expect("its end");
+    let methods: Vec<_> = body
+        .lines()
+        .filter_map(|line| line.strip_prefix("    "))
+        .filter_map(|line| {
+            line.strip_prefix("async ")
+                .unwrap_or(line)
+                .strip_prefix("fn ")
+        })
+        .filter_map(|line| line.split(['(', '<']).next())
+        .collect();
+    assert!(methods.len() > 40, "{methods:?}");
+    methods
 }
 
 /// `backgroundCompactionEnabled` reaches the session, as upstream's session
@@ -445,6 +494,38 @@ async fn a_process_that_dies_fails_the_run_that_waits() {
     assert!(matches!(late, Err(AdapterError::TurnStart { .. })));
     world.open("thread:1", S).await;
     assert_eq!(world.agents(), 2);
+}
+
+#[tokio::test]
+async fn the_banner_says_how_the_agents_process_ended_and_nothing_it_wrote() {
+    let world = World::new();
+    world.open("thread:1", S).await;
+    let exited = ProcessExited {
+        code: Some(1),
+        signal: None,
+        stderr: Some("Bearer abc123 of a private project".to_owned()),
+    };
+    let died = AdapterError::EventStream {
+        driver: id("codex"),
+        session: id(S),
+        detached_thread: None,
+        raised_by_server: false,
+        cause: Some(cause(exited)),
+    };
+    world.agent(0).fail(died).await;
+    world.settle().await;
+    let events = world.store.log.events();
+    let banner = events.iter().rev().find_map(|stored| {
+        let payload = stored.event.body.payload_json().expect("a payload");
+        payload["lastError"].as_str().map(str::to_owned)
+    });
+    assert_eq!(
+        banner.as_deref(),
+        Some(
+            "The provider event stream closed unexpectedly: the provider process exited with \
+             code 1. Check the server logs for the provider's output, then retry the turn."
+        )
+    );
 }
 
 #[tokio::test]

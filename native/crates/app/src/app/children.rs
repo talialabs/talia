@@ -10,7 +10,7 @@ use talia_native_client::output::Detail;
 use talia_native_client::thread::{Item, Kind, ThreadFold, ThreadView};
 use talia_native_client::timeline::Row;
 use talia_native_client::wire::ThreadItem;
-use talia_native_client::{Call, Follow, News};
+use talia_native_client::{Call, Follow, News, STALLED};
 
 use crate::app::Main;
 
@@ -183,7 +183,7 @@ impl Main {
             let payload = json!({
                 "threadId": thread, "requestCompletionMarker": true, "acceptTextDeltas": true,
             });
-            let follow = Follow::always("orchestration.subscribeThread", payload);
+            let follow = Follow::retrying("orchestration.subscribeThread", payload);
             let heard = thread.clone();
             let number = self.follow(follow, move |main, news| main.child_news(&heard, news));
             let child = Child {
@@ -221,6 +221,8 @@ impl Main {
                 }
                 child.view = Some(view);
             }
+            // Its card stands until it is read again.
+            News::Ended(Some(why)) if why.tag == STALLED => return,
             // Nothing can be answered in it from here any more.
             News::Ended(_) => (child.number, child.view) = (None, None),
         }

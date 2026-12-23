@@ -154,6 +154,8 @@ pub struct Thread {
     pub last_error: Option<String>,
     pub pending_runtime_request: Option<PendingRequest>,
     pub latest_user_message_at: Option<String>,
+    /// Who handed this work to the thread, for one that another delegated.
+    pub delegated_from: Value,
     pub latest_user_authored_message_at: Option<String>,
     pub latest_run_requested_at: Option<String>,
     pub latest_run_started_at: Option<String>,
@@ -173,12 +175,18 @@ pub struct Thread {
     pub pinned_at: Option<String>,
     /// Set while the server is writing a new title.
     pub title_regeneration: Option<serde_json::Value>,
+    pub last_title_regeneration: Option<serde_json::Value>,
+    pub auto_settle_disabled_at: Option<String>,
     pub pull_requests: Vec<crate::thread_pulls::Link>,
     pub linked_pull_request: Option<crate::commits::pulls::Linked>,
     pub handoff: Option<crate::handoff::Handoff>,
+    /// Set where an agent of a linked machine started it.
+    pub link_origin: Option<crate::handoff::LinkOrigin>,
     pub branch_pull_request: Option<crate::commits::pulls::Linked>,
     /// Where the user put it among the pinned ones.
     pub pin_order_key: Option<String>,
+    /// The group of threads it is in.
+    pub group: Option<crate::thread_groups::Group>,
     /// Where the user put it among the active ones, and when.
     pub active_order_key: Option<String>,
     pub active_order_at: Option<String>,
@@ -544,6 +552,8 @@ pub struct Attempt {
 #[serde(rename_all = "camelCase", default)]
 pub struct TurnItem {
     pub id: String,
+    /// The thread it is a row of.
+    pub thread_id: String,
     pub updated_at: Option<String>,
     /// Of a Stop that the provider did not confirm in time.
     pub unresponsive_at: Option<String>,
@@ -586,8 +596,6 @@ pub struct TurnItem {
     // Which item of the provider this is, to find the files an approval is about.
     pub provider_turn_id: Option<String>,
     pub provider_thread_id: Option<String>,
-    /// The thread the item is of.
-    pub thread_id: Option<String>,
     pub native_item_ref: Option<NativeRef>,
     pub changes: Option<Vec<FileOperation>>,
 
@@ -635,10 +643,33 @@ pub struct TurnItem {
     pub source: Option<ForkSource>,
     pub target_thread_id: Option<String>,
 
+    // A secret that is asked for (`secret_request`), with `reason` above.
+    pub label: Option<String>,
+    pub placeholder: Option<String>,
+    pub url: Option<String>,
+    pub delivery: Option<String>,
+    /// The named values, when it asks for more than one.
+    pub fields: Value,
+    pub secret_status: Option<String>,
+
+    // A thread the agent asks to move (`handoff_request`).
+    pub handoff_status: Option<String>,
+    pub accepted_label: Option<String>,
+    pub environment_id: Option<String>,
+    pub project_id: Option<String>,
+
+    // A machine the agent asks to be linked to (`link_request`), with `url` and `reason` above.
+    pub link_status: Option<String>,
+    pub requested_access: Option<String>,
+    pub linked_label: Option<String>,
+    pub linked_access: Option<String>,
+    pub hint: Option<String>,
+
     // Notices.
     pub message: Option<String>,
     /// `info`, `warning` or `error`.
     pub level: Option<String>,
+    /// A server that needs a sign-in, with `provider_thread_id` above.
     pub mcp_sign_in: Value,
     /// How often the provider has tried again, on an `error` item.
     pub retry: Value,

@@ -21,7 +21,10 @@ use talia_pull_requests::{BranchLookup, Listing};
 use talia_shell::ProjectShells;
 
 use crate::fake::{Answer, Fake, Seen};
+use crate::gitlab_checks::Read;
 use crate::list::Projects;
+use crate::ticks::Ticks;
+use crate::watch::Server;
 
 const TOKEN: &str = "test-token";
 
@@ -116,6 +119,10 @@ fn same_writes(api: &str, seen: &[Seen], asked: &Value, name: &str) {
 }
 
 fn listing(fake: &Fake, env: HashMap<String, String>) -> anyhow::Result<Arc<Listing>> {
+    Ok(Arc::new(unshared(fake, env)?))
+}
+
+fn unshared(fake: &Fake, env: HashMap<String, String>) -> anyhow::Result<Listing> {
     let project = serde_json::from_value(json!({
         "id": "app",
         "title": "app",
@@ -145,7 +152,7 @@ fn listing(fake: &Fake, env: HashMap<String, String>) -> anyhow::Result<Arc<List
         Arc::new(SystemClock::new()),
     )
     .with_bitbucket(env, Arc::new(NoSettings));
-    Ok(Arc::new(listing))
+    Ok(listing)
 }
 
 /// What differs from one run to the next, or is not built.
@@ -170,9 +177,6 @@ fn comparable(method: &str, mut answer: Value) -> Value {
     if method == "detail" && answer["ok"].is_object() {
         let ok = &mut answer["ok"];
         ok["observedAt"] = json!(0);
-        // Files ticked as viewed are not built for Bitbucket.
-        let capabilities = ok["capabilities"].as_object_mut().unwrap();
-        capabilities.shift_remove("viewedFiles");
     }
     answer
 }
@@ -214,6 +218,7 @@ async fn the_pages_of_a_bitbucket_project_answer_as_upstream_does() -> anyhow::R
                 "detail" => listing.detail(input).await,
                 "activity" => listing.activity(input).await,
                 "checks" => listing.checks(input).await,
+                "preview" => listing.preview(input).await,
                 "changeBreakdown" => listing.change_breakdown(input).await,
                 "summary" => {
                     let read = listing.linked_summary(input).await.unwrap();
@@ -671,5 +676,261 @@ async fn the_pages_write_to_bitbucket_what_upstream_writes() -> anyhow::Result<(
         let theirs = asked_of(theirs.iter().map(|one| path_of(api, one)));
         assert!(ours.is_subset(&theirs), "{name}: {ours:#?}");
     }
+    Ok(())
+}
+
+#[tokio::test]
+async fn checks_are_read_and_run_again_as_upstream_does() -> anyhow::Result<()> {
+    let recorded = recorded()?;
+    let api = recorded["api"].as_str().unwrap();
+    for case in recorded["runs"].as_array().unwrap() {
+        let name = case["name"].as_str().unwrap();
+        let fake = Fake::start().await?;
+        replay(&fake, api, std::slice::from_ref(case));
+        let credentialed = case["credentialed"] != false;
+        let listing = listing(&fake, environment(&fake, credentialed))?;
+        let input = &case["input"];
+        let done = match case["method"].as_str().unwrap() {
+            "checkLogs" => listing.bitbucket_check_logs(input).await,
+            _ => listing.bitbucket_rerun_checks(input).await,
+        };
+        let done = done.expect(name);
+        let failed = done.is_err();
+        match done {
+            Ok(found) => assert_eq!(&found, case["answer"].get("ok").expect(name), "{name}"),
+            Err(error) => {
+                assert!(!error.to_string().contains(TOKEN), "{name}");
+                assert_eq!(told(error), case["answer"]["error"], "{name}");
+            }
+        }
+        // Several logs are read at once, so in no order of their own.
+        let seen = fake.server.seen();
+        same_writes(api, &seen, &case["asked"], name);
+        let mut ours: Vec<_> = seen.iter().map(|one| one.path.as_str()).collect();
+        let theirs = case["asked"].as_array().unwrap();
+        let mut theirs: Vec<_> = theirs.iter().map(|one| path_of(api, one)).collect();
+        ours.sort_unstable();
+        theirs.sort_unstable();
+        if failed {
+            // Upstream drops the reads beside the one that failed the call.
+            theirs.retain(|path| !ours.contains(path));
+            assert!(theirs.is_empty(), "{name}: {theirs:#?}");
+        } else {
+            assert_eq!(ours, theirs, "{name}");
+        }
+    }
+    Ok(())
+}
+
+/// A finished step's log is stored elsewhere, and Bitbucket sends its reader
+/// there: without the token.
+#[tokio::test]
+async fn a_log_is_followed_to_its_storage_without_the_token() -> anyhow::Result<()> {
+    let recorded = recorded()?;
+    let api = recorded["api"].as_str().unwrap();
+    let runs = recorded["runs"].as_array().unwrap();
+    let case = runs
+        .iter()
+        .find(|case| case["name"] == "the logs of what failed")
+        .unwrap();
+    let storage = Fake::start().await?;
+    storage.server.handle(|_| {
+        Some(Answer {
+            status: 200,
+            headers: Vec::new(),
+            body: "stored\n".to_owned(),
+        })
+    });
+    let fake = Fake::start().await?;
+    let mut replies = HashMap::new();
+    for one in case["asked"].as_array().unwrap() {
+        replies.insert(asked_for(api, one), Answer::recorded(&one["reply"]));
+    }
+    // The log of the first check is moved within the API and then away.
+    let away = format!("{}/signed", storage.base);
+    fake.server.handle(move |seen| {
+        let to = |location: &str| Answer {
+            status: 307,
+            headers: vec![("location".to_owned(), location.to_owned())],
+            body: String::new(),
+        };
+        Some(if seen.path.ends_with("/log") {
+            to("/2.0/moved")
+        } else if seen.path == "/2.0/moved" {
+            to(&away)
+        } else {
+            replies
+                .get(&(seen.method.clone(), seen.path.clone()))?
+                .clone()
+        })
+    });
+    let listing = listing(&fake, environment(&fake, true))?;
+    let mut input = case["input"].clone();
+    input["check"] = json!("tests");
+    let read = listing.bitbucket_check_logs(&input).await.unwrap().unwrap();
+    assert_eq!(read[0]["log"], "Step: Test\nstored");
+    let seen = fake.server.seen();
+    let moved = seen.iter().find(|one| one.path == "/2.0/moved").unwrap();
+    assert_eq!(
+        moved.header("authorization"),
+        Some(format!("Bearer {TOKEN}").as_str())
+    );
+    let stored = storage.server.seen();
+    assert_eq!(stored.len(), 1);
+    assert_eq!(stored[0].path, "/signed");
+    assert_eq!(stored[0].header("authorization"), None);
+    Ok(())
+}
+
+#[tokio::test]
+async fn files_ticked_as_viewed_are_kept_as_upstream_keeps_them() -> anyhow::Result<()> {
+    let recorded = recorded()?;
+    let api = recorded["api"].as_str().unwrap();
+    for case in recorded["viewed"].as_array().unwrap() {
+        let name = case["name"].as_str().unwrap();
+        let ticks = Ticks::seeded(case).await?;
+        let fake = Fake::start().await?;
+        replay(&fake, api, std::slice::from_ref(case));
+        let listing = unshared(&fake, environment(&fake, true))?.with_store(ticks.store.clone());
+        ticks.take(&listing, case).await?;
+        let seen = fake.server.seen();
+        assert!(seen.iter().all(|one| one.method == "GET"), "{name}");
+        ticks.store.close().await;
+    }
+    Ok(())
+}
+
+/// Without when the reads resume, which each run counts from its own clock.
+fn untimed(said: &Value) -> String {
+    let mut rest = said.to_string();
+    let mut found = String::new();
+    while let Some(at) = rest.find("Retry at ") {
+        let after = at + "Retry at ".len();
+        let end = rest[after..].find("Z.").map_or(after, |end| after + end);
+        found.push_str(&rest[..after]);
+        rest = rest.split_off(end);
+    }
+    found + &rest
+}
+
+#[tokio::test]
+async fn a_rate_limit_pauses_what_upstream_pauses() -> anyhow::Result<()> {
+    let recorded = recorded()?;
+    let api = recorded["api"].as_str().unwrap();
+    let pages = recorded["pages"].as_array().unwrap();
+    for case in recorded["limited"].as_array().unwrap() {
+        let name = case["name"].as_str().unwrap();
+        let steps = case["steps"].as_array().unwrap();
+        let fake = Fake::start().await?;
+        // The pages too, for what upstream held by then and did not ask.
+        let answered: Vec<Value> = pages[..10].iter().chain(steps).cloned().collect();
+        replay(&fake, api, &answered);
+        let credentialed = case["credentialed"] != false;
+        let listing = listing(&fake, environment(&fake, credentialed))?;
+        for step in steps {
+            let method = step["method"].as_str().unwrap();
+            let input = &step["input"];
+            let said = match method {
+                "preview" => listing.preview(input).await,
+                "diff" => listing.diff(input).await,
+                "list" => listing.list(input).await,
+                "detail" => listing.detail(input).await,
+                "summary" => {
+                    let read = listing.linked_summary(input).await.unwrap();
+                    read.map_err(|error| error.wire())
+                }
+                _ => listing.act(method, input).await.map(|_| Value::Null),
+            };
+            let said = match said {
+                Ok(found) => json!({ "ok": found }),
+                Err(error) => json!({ "error": error }),
+            };
+            let seen = fake.server.take_seen();
+            let theirs = step["asked"].as_array().unwrap();
+            if theirs.is_empty() {
+                assert!(seen.is_empty(), "{name} {method}: {seen:#?}");
+            }
+            let ours = asked_of(seen.iter().map(|one| one.path.as_str()));
+            let theirs = asked_of(theirs.iter().map(|one| path_of(api, one)));
+            assert!(ours.is_subset(&theirs), "{name} {method}: {ours:#?}");
+            // A summary's error is told as the sync tells it, not as a page's.
+            if method == "summary" {
+                assert_eq!(said["error"]["_tag"], step["answer"]["error"]["_tag"]);
+                continue;
+            }
+            assert_eq!(
+                untimed(&comparable(method, said)),
+                untimed(&comparable(method, step["answer"].clone())),
+                "{name} {method}"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Bitbucket as the pages recorded it, but for pull request 4: its head is
+/// `head` and the one status of that head is `job` in `state`.
+fn building(fake: &Fake, api: &str, pages: &[Value], head: &str, job: &str, state: &str) {
+    let here = format!("{}/2.0", fake.base);
+    let mut replies = HashMap::new();
+    for one in pages
+        .iter()
+        .flat_map(|case| case["asked"].as_array())
+        .flatten()
+    {
+        let mut reply = Answer::recorded(&one["reply"]);
+        reply.body = reply.body.replace(api, &here);
+        replies.insert(asked_for(api, one), reply);
+    }
+    let status = json!({
+        "key": job, "name": job, "state": state, "url": "https://ci.example.test/9",
+        "commit": { "hash": head },
+    });
+    let head = head.to_owned();
+    fake.server.handle(move |seen| {
+        let asked = (seen.method.clone(), seen.path.clone());
+        if seen.path.contains("/pullrequests/4/statuses") {
+            return Some(Answer::ok(&json!({ "values": [status] })));
+        }
+        let mut reply = replies.get(&asked).cloned()?;
+        if seen.path.ends_with("/pullrequests/4?fields=%2Bclosed_on") {
+            let mut pull: Value = serde_json::from_str(&reply.body).ok()?;
+            pull["source"]["commit"]["hash"] = json!(head);
+            reply.body = pull.to_string();
+        }
+        Some(reply)
+    });
+}
+
+#[tokio::test]
+async fn a_watch_of_a_pull_request_tells_of_its_checks() -> anyhow::Result<()> {
+    let recorded = recorded()?;
+    let api = recorded["api"].as_str().unwrap();
+    let pages = &recorded["pages"].as_array().unwrap()[..10];
+    let (first, second) = ("b".repeat(40), "c".repeat(40));
+    let fake = Fake::start().await?;
+    building(&fake, api, pages, &first, "unit", "INPROGRESS");
+    let listing = listing(&fake, environment(&fake, true))?;
+    let server = Server::on("bitbucket.org", "acme/web", &[4]);
+    server.watch(4).await;
+    let watcher = server.over(Arc::new(Read(Arc::clone(&listing))));
+    watcher.sweep().await;
+    watcher.checks().await;
+    assert_eq!(server.told(), Vec::<String>::new());
+
+    // A build fails: the wake comes between sweeps, and names it.
+    building(&fake, api, pages, &first, "unit", "FAILED");
+    watcher.checks().await;
+    let told = server.told();
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].contains("unit"), "{told:?}");
+
+    // A new head has checks of its own, and none of the old head's.
+    building(&fake, api, pages, &second, "lint", "FAILED");
+    watcher.sweep().await;
+    let told = server.told();
+    assert_eq!(told.len(), 2, "{told:?}");
+    assert!(told[1].contains("lint"), "{told:?}");
+    assert!(!told[1].contains("unit"), "{told:?}");
     Ok(())
 }

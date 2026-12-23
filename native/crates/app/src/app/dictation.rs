@@ -8,21 +8,40 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use rune::{Tx, Waker};
 use serde_json::Value;
+use talia_native_client::client::Client;
 use talia_native_client::dictation::{
-    Ask, Capabilities, Capture, Chosen, Draft, Heard, Offer, Options, Way, change, hints,
-    project_words,
+    Ask, Capabilities, Capture, Chosen, ChosenMicrophone, Draft, Heard, ModelChange, Models, Offer,
+    Options, VoiceDevice, Way, change, hints, project_words,
 };
 use talia_native_client::time::Millis;
-use talia_native_client::{Action, Session, sign_in};
+use talia_native_client::{Action, Event, Session, sign_in};
 
 use super::notices::Notice;
 use super::quotes::written_before;
-use super::{App, Main};
+use super::settings::Page;
+use super::{App, Main, Server};
 use crate::microphone::{Hear, Opened, REFUSED, Recording};
 
-/// Opens this machine's microphone. The app is given one; tests give their own, and nothing else
-/// records.
-pub type Microphone = Rc<dyn Fn(Hear, Option<Waker>) -> Result<Opened, String>>;
+mod comment;
+
+use comment::{Note, Then};
+
+/// Opens the microphone of this id, or the system's. The app is given one; tests give their own,
+/// and nothing else records.
+pub type Microphone = Rc<dyn Fn(Option<&str>, Hear, Option<Waker>) -> Result<Opened, String>>;
+
+/// The microphones of this machine. Only the app itself asks the system.
+pub type Microphones = Rc<dyn Fn() -> Vec<ChosenMicrophone>>;
+
+/// Which of the two lists of this device is open on the settings page.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Pick {
+    Language,
+    Microphone,
+}
+
+const LEFT: &str = "Not sent: you left the thread. The words are in its message field.";
+const ASKED: &str = "Not sent: something new waits for your answer. The words were kept.";
 
 /// How long "No speech heard" stays.
 const QUIET: Millis = 2_500;
@@ -31,6 +50,11 @@ const QUIET: Millis = 2_500;
 pub struct State {
     /// None: this app cannot record, and shows nothing of it.
     source: Option<Microphone>,
+    list: Option<Microphones>,
+    /// What [`Self::list`] said when the settings were last looked at.
+    found: Vec<ChosenMicrophone>,
+    device: VoiceDevice,
+    picking: Option<Pick>,
     waker: Option<Waker>,
     environment: String,
     /// The server runs on this machine.
@@ -39,6 +63,11 @@ pub struct State {
     offer: Option<Offer>,
     /// The number of the last question for the offer, and what the server's settings were then.
     asked: Option<(u64, Capabilities, Value)>,
+    /// The server's speech models, and the number of the last question for them.
+    models: Option<Result<Models, String>>,
+    models_asked: u64,
+    /// The model whose deletion waits for the user's word.
+    deleting: Option<String>,
     /// Why the server did not say what it offers.
     problem: Option<String>,
     /// A cloud provider waits for the user's consent on the settings page.
@@ -47,6 +76,15 @@ pub struct State {
     /// The message that now holds the transcript, to be sent or queued.
     send_now: Option<Sending>,
     next: u64,
+    /// Words still being written when the server was paired again.
+    behind: Vec<Behind>,
+}
+
+/// A recording of the connection this screen replaced. That connection is kept until its words
+/// are there.
+struct Behind {
+    run: Run,
+    client: Option<Client>,
 }
 
 /// What the field was for, and what waited.
@@ -82,6 +120,23 @@ struct Run {
     levels: [f32; 3],
     /// The message is to be sent, or queued, once it has the words.
     send: Option<bool>,
+    /// It was to be, and the thread was left.
+    left: bool,
+    /// The words are for the comment on a quote, not for the message field.
+    note: Option<Note>,
+}
+
+impl Run {
+    fn shown(&self) -> Dictating<'_> {
+        Dictating {
+            phase: &self.phase,
+            partial: self
+                .partial
+                .as_ref()
+                .map(|(committed, tentative)| (committed.as_str(), tentative.as_str())),
+            levels: self.levels,
+        }
+    }
 }
 
 struct Open {
@@ -124,15 +179,25 @@ impl State {
         source: Option<Microphone>,
         waker: Option<Waker>,
         chosen: Chosen,
+        list: Option<Microphones>,
+        device: VoiceDevice,
     ) -> Self {
         Self {
             source,
+            list,
+            device,
             waker,
             environment: session.environment_id.clone(),
             local: sign_in::is_local(&session.origin),
             chosen,
             ..Self::default()
         }
+    }
+
+    /// The microphones there are to choose from, for scenes and tests.
+    pub fn set_microphones(&mut self, list: Microphones, device: VoiceDevice) {
+        self.list = Some(list);
+        self.device = device;
     }
 
     /// The thread of the recording, or of the message its words are about to go in.
@@ -173,7 +238,48 @@ impl App {
     }
 }
 
+impl App {
+    /// The language and microphone of this device, for every server.
+    pub fn choose_voice_device(&mut self, change: impl FnOnce(&mut VoiceDevice)) {
+        let mut device = self.store.voice_device();
+        change(&mut device);
+        let kept = self.store.keep_voice_device(&device);
+        for main in self.machines.every_parked() {
+            main.dictation.device = device.clone();
+        }
+        let Some(main) = self.main_mut() else {
+            return;
+        };
+        main.dictation.picking = None;
+        // What could not be kept holds until the app is closed.
+        main.dictation.device = device;
+        if let Err(error) = kept {
+            main.notify(Notice::error(format!("Voice choice not saved: {error}")));
+        }
+    }
+}
+
 impl Main {
+    #[must_use]
+    pub fn voice_device(&self) -> &VoiceDevice {
+        &self.dictation.device
+    }
+
+    /// The microphones to choose from.
+    #[must_use]
+    pub fn microphones(&self) -> &[ChosenMicrophone] {
+        &self.dictation.found
+    }
+
+    #[must_use]
+    pub fn voice_picking(&self) -> Option<Pick> {
+        self.dictation.picking
+    }
+
+    pub fn pick_voice(&mut self, pick: Option<Pick>) {
+        self.dictation.picking = pick;
+    }
+
     /// The app can record.
     #[must_use]
     pub fn has_microphone(&self) -> bool {
@@ -225,28 +331,19 @@ impl Main {
         }
     }
 
-    /// The open thread's recording.
+    /// The recording for the open thread's message field.
     #[must_use]
     pub fn dictating(&self) -> Option<Dictating<'_>> {
         let run = self.dictation.run.as_ref()?;
-        (Some(run.thread.as_str()) == self.thread_id()).then(|| Dictating {
-            phase: &run.phase,
-            partial: run
-                .partial
-                .as_ref()
-                .map(|(committed, tentative)| (committed.as_str(), tentative.as_str())),
-            levels: run.levels,
-        })
+        let mine = run.note.is_none() && Some(run.thread.as_str()) == self.thread_id();
+        mine.then(|| run.shown())
     }
 
-    /// Another thread is recorded, or its recording is still being written down.
+    /// Another thread or a comment is recorded, or its recording is still being written down.
     #[must_use]
     pub fn dictating_elsewhere(&self) -> bool {
         self.dictation.run.as_ref().is_some_and(|run| {
-            matches!(
-                run.phase,
-                Phase::Preparing | Phase::Recording | Phase::Transcribing
-            ) && Some(run.thread.as_str()) != self.thread_id()
+            run.is_busy() && (run.note.is_some() || Some(run.thread.as_str()) != self.thread_id())
         })
     }
 
@@ -276,10 +373,71 @@ impl Main {
     /// Asks again what the server offers: keys can have been saved from elsewhere.
     pub(super) fn ask_voice_again(&mut self) {
         self.dictation.confirming = None;
+        self.dictation.deleting = None;
         self.dictation.asked = None;
+        self.dictation.picking = None;
+        if self.settings_page() == Some(Page::Voice)
+            && let Some(list) = &self.dictation.list
+        {
+            self.dictation.found = list();
+        }
         if self.settings.config().loaded() {
             self.watch_voice();
+            self.ask_models();
         }
+    }
+
+    /// Asks for the server's speech models, while their settings are looked at.
+    fn ask_models(&mut self) {
+        let shown = self.settings_page() == Some(Page::Voice);
+        let config = self.settings.config().value();
+        if !shown || !Capabilities::read(config).engine {
+            return;
+        }
+        let number = self.dictation.number();
+        self.dictation.models_asked = number;
+        self.act(Action::Voice(Ask::Models { number }));
+    }
+
+    #[must_use]
+    pub fn speech_models(&self) -> Option<&Result<Models, String>> {
+        self.dictation.models.as_ref()
+    }
+
+    /// The server could write speech down, has no model for it, and the person has not chosen
+    /// another way: the microphone's button leads to where one is downloaded.
+    #[must_use]
+    pub fn voice_needs_model(&self) -> bool {
+        let state = &self.dictation;
+        state.source.is_some()
+            && state.offer.as_ref().is_some_and(|offer| offer.no_model)
+            && match state.chosen {
+                Chosen::Way(way) => way == Way::Server,
+                Chosen::Nothing => state.local,
+                Chosen::Off => false,
+            }
+    }
+
+    #[must_use]
+    pub fn deleting_model(&self) -> Option<&str> {
+        self.dictation.deleting.as_deref()
+    }
+
+    /// Asks the user before a model's file is deleted.
+    pub fn confirm_delete_model(&mut self, id: Option<String>) {
+        self.dictation.deleting = id;
+    }
+
+    pub fn change_speech_model(&mut self, change: ModelChange, id: &str) {
+        self.dictation.deleting = None;
+        let number = self.dictation.number();
+        let watched = self.dictation.models_asked;
+        self.act(Action::Voice(Ask::Model {
+            number,
+            watched,
+            change,
+            id: id.to_owned(),
+        }));
     }
 
     fn ask_voice(&mut self, capabilities: Capabilities, keys: Value) {
@@ -295,7 +453,7 @@ impl Main {
     pub fn press_dictation(&mut self) {
         let mine = Some(self.thread_id().unwrap_or_default().to_owned());
         let run = self.dictation.run.as_mut();
-        match run.filter(|run| Some(&run.thread) == mine.as_ref()) {
+        match run.filter(|run| run.note.is_none() && Some(&run.thread) == mine.as_ref()) {
             Some(run) if run.phase == Phase::Preparing => self.cancel_dictation(),
             Some(run) if run.phase == Phase::Recording => self.finish_dictation(),
             Some(run) if run.phase == Phase::Transcribing => {}
@@ -320,7 +478,6 @@ impl Main {
             return;
         }
         self.cancel_dictation();
-        let number = self.dictation.number();
         let (start, end) = self.draft.range();
         let captured = Draft {
             text: self.draft.text.to_string(),
@@ -332,6 +489,18 @@ impl Main {
             start: written_before(&self.draft, start).len(),
             end: written_before(&self.draft, end).len(),
         };
+        self.begin(thread, way, captured, captured_words, None);
+    }
+
+    fn begin(
+        &mut self,
+        thread: String,
+        way: Way,
+        captured: Draft,
+        captured_words: Draft,
+        note: Option<Note>,
+    ) {
+        let number = self.dictation.number();
         self.dictation.run = Some(Run {
             number,
             thread,
@@ -345,6 +514,8 @@ impl Main {
             partial: None,
             levels: [0.0; 3],
             send: None,
+            left: false,
+            note,
         });
         self.open_microphone();
     }
@@ -370,7 +541,9 @@ impl Main {
             let mut sound = heard.lock().unwrap_or_else(PoisonError::into_inner);
             sound.extend_from_slice(more);
         });
-        let opened = source(hear, self.dictation.waker.clone());
+        let device = self.dictation.device.microphone.as_ref();
+        let device = device.map(|chosen| chosen.id.as_str());
+        let opened = source(device, hear, self.dictation.waker.clone());
         let Some(run) = &mut self.dictation.run else {
             return;
         };
@@ -401,10 +574,15 @@ impl Main {
         let words = project_words(config, project);
         let hints = hints(&words, row.map_or("", |row| row.project.as_str()));
         let pcm16 = Capabilities::read(config).pcm16;
+        let language = self.dictation.device.language.clone();
         self.act(Action::Voice(Ask::Start {
             number,
             way,
-            options: Options { words, hints },
+            options: Options {
+                language,
+                words,
+                hints,
+            },
             pcm16,
         }));
     }
@@ -514,15 +692,19 @@ impl Main {
             self.cancel_dictation();
         }
         let thread = self.selected.clone();
+        // What waits now has been seen by the one who presses: only what comes later stops it.
+        let seen = self.aim().approvals;
         let Some(run) = &mut self.dictation.run else {
             return false;
         };
-        if Some(&run.thread) != thread.as_ref()
+        if run.note.is_some()
+            || Some(&run.thread) != thread.as_ref()
             || !matches!(run.phase, Phase::Recording | Phase::Transcribing)
         {
             return false;
         }
         run.send = Some(queue);
+        run.aim.approvals = seen;
         self.finish_dictation();
         true
     }
@@ -535,7 +717,7 @@ impl Main {
                 self.send_as(tx, false);
                 true
             }
-            _ => false,
+            _ => self.comment_takes_return(tx),
         }
     }
 
@@ -546,10 +728,101 @@ impl Main {
             return;
         }
         if let Some(run) = &mut self.dictation.run {
-            run.send = None;
+            run.left |= run.send.take().is_some();
+            if let Some(note) = &mut run.note
+                && note.then == Then::Send
+            {
+                note.then = Then::Save;
+                run.left = true;
+            }
         }
         self.dictation.send_now = None;
         self.finish_dictation();
+    }
+
+    /// The server is put aside: whichever pane records stops.
+    pub(super) fn dictation_parks(&mut self) {
+        self.where_dictated(Self::dictation_leaves);
+    }
+
+    /// The screen of the same server takes the place of `old`: what was still being written down
+    /// comes over, with the connection that writes it. A recording that had failed cannot: said.
+    pub(super) fn take_over_dictation(&mut self, old: &mut Main) -> Option<&'static str> {
+        self.dictation.next = self.dictation.next.max(old.dictation.next);
+        self.dictation.behind = std::mem::take(&mut old.dictation.behind);
+        let run = old.dictation.run.take()?;
+        match run.phase {
+            Phase::Transcribing => {
+                let client = match std::mem::replace(&mut old.server, Server::Scripted(Vec::new()))
+                {
+                    Server::Live(client) => Some(client),
+                    server @ Server::Scripted(_) => {
+                        old.server = server;
+                        None
+                    }
+                };
+                self.dictation.behind.push(Behind { run, client });
+                None
+            }
+            Phase::Failed { again: true, .. } => Some(
+                "The recording that was not written down was dropped: the server was paired again.",
+            ),
+            _ => None,
+        }
+    }
+
+    /// What the replaced connections heard. True when something changed.
+    pub(super) fn hear_behind(&mut self) -> bool {
+        let mut events = Vec::new();
+        for behind in &mut self.dictation.behind {
+            if let Some(client) = &mut behind.client {
+                events.extend(std::iter::from_fn(|| client.event()));
+            }
+        }
+        let changed = !events.is_empty();
+        for event in events {
+            match event {
+                Event::Voice { number, heard } => self.voice_heard(number, heard),
+                event
+                @ (Event::Sent { .. } | Event::NotSent { .. } | Event::NotAnswered { .. }) => {
+                    self.heard(event)
+                }
+                _ => {}
+            }
+        }
+        changed
+    }
+
+    /// An answer for a recording of a replaced connection. False when it is none of those.
+    fn heard_behind(&mut self, number: u64, heard: &Heard) -> bool {
+        let behind = &self.dictation.behind;
+        let Some(at) = behind.iter().position(|one| one.run.number == number) else {
+            return false;
+        };
+        if !matches!(heard, Heard::Transcript(_) | Heard::Failed(_)) {
+            return true;
+        }
+        let Behind { run, client } = self.dictation.behind.remove(at);
+        if let Some(client) = client {
+            client.act(Action::Close);
+            self.closing = Some(client);
+        }
+        let pane = self.pane_of(&run.thread).unwrap_or_else(|| self.pane());
+        self.in_pane(pane, |main| match heard {
+            Heard::Transcript(words) if run.note.is_some() => main.comment_dictated(run, words),
+            Heard::Transcript(words) if !words.trim().is_empty() => {
+                main.dictated_aside(&run, words);
+                if run.left {
+                    main.notify(Notice::error(LEFT));
+                }
+            }
+            Heard::Failed(failure) => {
+                let message = &failure.message;
+                main.notify(Notice::error(format!("Voice input was lost: {message}")));
+            }
+            _ => {}
+        });
+        true
     }
 
     /// Runs in the pane whose thread the recording is of, if one shows it.
@@ -562,10 +835,30 @@ impl Main {
     }
 
     pub(super) fn voice_heard(&mut self, number: u64, heard: Heard) {
+        if self.heard_behind(number, &heard) {
+            return;
+        }
         self.where_dictated(|main| main.heard_voice(number, heard));
     }
 
     fn heard_voice(&mut self, number: u64, heard: Heard) {
+        match heard {
+            Heard::Models(models) => {
+                if number == self.dictation.models_asked {
+                    self.dictation.models = Some(models);
+                }
+                return;
+            }
+            Heard::Changed(done) => {
+                if let Err(why) = done {
+                    self.notify(Notice::error(why));
+                }
+                // What can be dictated with changed with it.
+                self.ask_voice_again();
+                return;
+            }
+            _ => {}
+        }
         if let Heard::Offer(offer) = heard {
             if (self.dictation.asked.as_ref()).is_some_and(|(asked, ..)| *asked == number) {
                 match offer {
@@ -585,7 +878,7 @@ impl Main {
             return;
         }
         match heard {
-            Heard::Offer(_) => {}
+            Heard::Offer(_) | Heard::Models(_) | Heard::Changed(_) => {}
             Heard::Partial {
                 committed,
                 tentative,
@@ -595,9 +888,18 @@ impl Main {
                 run.open = None;
                 run.send = None;
                 run.phase = Phase::Failed {
-                    message: failure.message,
+                    message: failure.message.clone(),
                     again: failure.again,
                 };
+                if let Some(note) = &mut run.note {
+                    note.then = Then::Stay;
+                    // No popover to say it, and none to try again from.
+                    if self.dictating_comment().is_none() {
+                        self.cancel_dictation();
+                        let message = failure.message;
+                        self.notify(Notice::error(format!("Voice input was lost: {message}")));
+                    }
+                }
             }
         }
     }
@@ -609,7 +911,14 @@ impl Main {
         };
         // The words can only come after the recording; a server that answers before has none.
         run.open = None;
+        if run.note.is_some() {
+            self.comment_dictated(run, transcript);
+            return;
+        }
         if transcript.trim().is_empty() {
+            if run.send.take().is_some() || run.left {
+                self.notify(Notice::error("Not sent: no speech was heard."));
+            }
             run.phase = Phase::Silent { until: None };
             self.dictation.run = Some(run);
             return;
@@ -624,6 +933,9 @@ impl Main {
         };
         if moved {
             self.dictated_aside(&run, transcript);
+            if run.send.is_some() || run.left {
+                self.notify(Notice::error(ASKED));
+            }
             return;
         }
         let (captured, current) = if here {
@@ -652,6 +964,9 @@ impl Main {
                 .set_selection(change.replaced.start, change.replaced.end);
             self.draft.insert(&change.inserted);
             self.draft.set_selection(change.start, change.end);
+            if run.left {
+                self.notify(Notice::error(LEFT));
+            }
             self.dictation.send_now = run.send.map(|queue| Sending {
                 queue,
                 thread: run.thread,
@@ -661,6 +976,9 @@ impl Main {
             let mut words = current.text;
             words.replace_range(change.replaced, &change.inserted);
             self.drafts.insert(run.thread, words);
+            if run.left {
+                self.notify(Notice::error(LEFT));
+            }
         }
     }
 
@@ -706,8 +1024,8 @@ impl Main {
         // Nothing records that the open screen does not show.
         let opening = self.dictation.run.as_ref();
         let opening = opening.is_some_and(|run| run.permission.is_some());
-        let unseen =
-            self.settings_page().is_some() || self.page().is_some() || self.dictating().is_none();
+        let shown = self.dictating().is_some() || self.dictating_comment().is_some();
+        let unseen = self.settings_page().is_some() || self.page().is_some() || !shown;
         if (self.is_recording() || opening) && unseen {
             self.finish_dictation();
             changed = true;
@@ -715,11 +1033,14 @@ impl Main {
         if let Some(send) = self.dictation.send_now.take() {
             let now = self.aim();
             let answered = |request| send.aim.approvals.contains(request);
-            if self.thread_id() == Some(send.thread.as_str())
-                && now.asked == send.aim.asked
+            if self.thread_id() != Some(send.thread.as_str()) {
+                self.notify(Notice::error(LEFT));
+            } else if now.asked != send.aim.asked
                 // A message declines what waits, and the person has not seen what came since.
-                && now.approvals.iter().all(answered)
+                || !now.approvals.iter().all(answered)
             {
+                self.notify(Notice::error(ASKED));
+            } else {
                 self.send_as(tx, send.queue);
             }
             changed = true;
@@ -751,4 +1072,47 @@ fn appended(there: &str, words: &str) -> String {
     let mut text = at.text;
     text.replace_range(change.replaced, &change.inserted);
     text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn words_still_written_go_over_when_the_server_is_paired_again() {
+        let mut old = Main::new(Server::Scripted(Vec::new()));
+        old.selected = Some("t".to_owned());
+        let empty = Draft {
+            text: String::new(),
+            start: 0,
+            end: 0,
+        };
+        old.dictation.next = 4;
+        old.dictation.run = Some(Run {
+            number: 4,
+            thread: "t".to_owned(),
+            way: Way::Server,
+            aim: Aim {
+                asked: None,
+                approvals: Vec::new(),
+            },
+            permission: None,
+            captured: empty.clone(),
+            captured_words: empty,
+            phase: Phase::Transcribing,
+            open: None,
+            partial: None,
+            levels: [0.0; 3],
+            send: None,
+            left: false,
+            note: None,
+        });
+        let mut new = Main::new(Server::Scripted(Vec::new()));
+        new.take_over(old);
+        // A new recording cannot be taken for the old one.
+        assert_eq!(new.dictation.number(), 5);
+        new.voice_heard(5, Heard::Transcript("not these".to_owned()));
+        new.voice_heard(4, Heard::Transcript("the words".to_owned()));
+        assert_eq!(new.draft_words(), "the words");
+    }
 }

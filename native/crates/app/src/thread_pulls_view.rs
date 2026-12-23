@@ -41,10 +41,19 @@ fn state(look: &Look, snapshot: Option<&Snapshot>) -> (Color, &'static str) {
 /// Opens its page: beside the thread when the thread's project can read it, else in the browser.
 fn open(app: &mut App, tx: &mut Tx, which: &Which, url: &str) {
     let Some(main) = app.main_mut() else { return };
-    if main.reads_pull_of(&which.host) {
+    let here = main.opens_pulls_here();
+    if here && main.reads_pull_of(&which.host) {
         main.open_linked_pull(which);
-    } else if tx.open_url(url).is_err() {
-        main.notice = Some(format!("This link cannot be opened here: {url}"));
+        return;
+    }
+    // With the setting off the address goes where any other link does.
+    let opened = if here {
+        tx.open_url(url).is_ok()
+    } else {
+        crate::links_view::open_web(app, url, tx)
+    };
+    if !opened && let Some(main) = app.main_mut() {
+        main.say(None, format!("This link cannot be opened here: {url}"));
     }
 }
 
@@ -184,8 +193,7 @@ fn row_menu(look: &Look, main: &Main, link: &Link) -> Menu {
                     act(app, |main| {
                         main.close_linked_menu();
                         if refused {
-                            main.notice =
-                                Some(format!("This link cannot be opened here: {opened}"));
+                            main.say(None, format!("This link cannot be opened here: {opened}"));
                         }
                     });
                 }),

@@ -10,6 +10,7 @@ use talia_native_client::catalog::{Branch, Catalog};
 use talia_native_client::commits::pulls::{self, PullRef};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::events::Failure;
+use talia_native_client::link_request;
 use talia_native_client::output::{Color as Ink, Detail, Fetch, Style, Styled};
 use talia_native_client::requests::{Approval, Asked, Decision, File, Reply, Waiting};
 use talia_native_client::send::Picture;
@@ -45,20 +46,26 @@ use crate::events_scenes;
 use crate::field::Menu;
 use crate::find_scenes;
 use crate::forks_scenes;
+use crate::handoff_request_scenes;
 use crate::handoff_scenes;
 use crate::html_scenes;
 use crate::issue_links_scenes;
 use crate::issues_scenes;
+use crate::link_scenes;
 use crate::links_scenes;
-use crate::mcp_apps_scenes;
+use crate::mcp_frame_scenes;
+use crate::mcp_sign_in_scenes;
 use crate::palette_scenes;
+use crate::pasted_scenes;
 use crate::pulls_scenes;
 use crate::pullwork_scenes;
 use crate::quotes_scenes;
+use crate::read_aloud_scenes;
 use crate::release_scenes;
 use crate::rest_scenes;
 use crate::rewind_scenes;
 use crate::scheduled_scenes;
+use crate::secret_scenes;
 use crate::settings_scenes;
 use crate::sign_in_scenes;
 use crate::subagent_scenes;
@@ -86,6 +93,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::glance_scenes::ALL,
     crate::tidy_scenes::ALL,
     crate::thread_menu_scenes::ALL,
+    crate::thread_groups_scenes::ALL,
     crate::archive_scenes::ALL,
     crate::tabs_scenes::ALL,
     crate::appearance_scenes::ALL,
@@ -97,12 +105,14 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::outside_scenes::ALL,
     crate::updates_scenes::ALL,
     crate::starts_scenes::ALL,
+    crate::spread_scenes::ALL,
     crate::browse_scenes::ALL,
     crate::file_tools_scenes::ALL,
     crate::viewer_scenes::ALL,
     crate::details_card_scenes::ALL,
     crate::preferences_scenes::ALL,
     crate::providers_scenes::ALL,
+    crate::codex_setup_scenes::ALL,
     crate::model_picker_scenes::ALL,
     crate::many_scenes::ALL,
     crate::project_setup_scenes::ALL,
@@ -111,6 +121,8 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::tools_scenes::ALL,
     crate::secrets_page_scenes::ALL,
     crate::upkeep_scenes::ALL,
+    crate::pull_code_scenes::ALL,
+    crate::pull_timeline_scenes::ALL,
     crate::pull_review_scenes::ALL,
     crate::navigate_scenes::ALL,
 ];
@@ -264,6 +276,18 @@ const FIRST: &[(&str, Scene)] = &[
         dictation_scenes::settings(app, true)
     }),
     ("voice-consent", |app| dictation_scenes::consent(app, false)),
+    ("speech-models", |app| dictation_scenes::models(app, false)),
+    ("dictate-comment", |app| {
+        dictation_scenes::comment(app, false)
+    }),
+    ("voice-device", |app| dictation_scenes::devices(app, false)),
+    ("read-aloud", |app| read_aloud_scenes::reading(app, false)),
+    ("read-aloud-dark", |app| {
+        read_aloud_scenes::reading(app, true)
+    }),
+    ("read-aloud-settings", |app| {
+        read_aloud_scenes::settings(app, false)
+    }),
     ("settings", |app| {
         settings_scenes::page(app, false, Page::Appearance)
     }),
@@ -318,9 +342,15 @@ const FIRST: &[(&str, Scene)] = &[
     ("links", |app| links_scenes::answered(app, false)),
     ("links-dark", |app| links_scenes::answered(app, true)),
     ("links-pull", |app| links_scenes::pull(app, false)),
+    ("links-comment", |app| links_scenes::comment(app, false)),
+    ("links-commit", |app| links_scenes::commit(app, true)),
     ("links-issue", |app| links_scenes::issue(app, false)),
+    ("links-linear", |app| links_scenes::linear(app, false)),
     ("links-thread", |app| links_scenes::thread(app, true)),
     ("links-details", |app| links_scenes::folded(app, false)),
+    ("links-math", |app| links_scenes::math(app, false)),
+    ("links-forges", |app| links_scenes::forges(app, false)),
+    ("links-forges-dark", |app| links_scenes::forges(app, true)),
     ("links-menu", |app| {
         let at = rune::PointerPress { x: 560.0, y: 330.0 };
         links_scenes::menu(app, false, links_scenes::PAGE, at);
@@ -344,8 +374,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("html-page", |app| html_scenes::page(app, false)),
     ("html-page-dark", |app| html_scenes::page(app, true)),
     ("html-page-large", |app| html_scenes::large(app, true)),
-    ("mcp-app", |app| mcp_apps_scenes::app(app, false)),
-    ("mcp-app-dark", |app| mcp_apps_scenes::app(app, true)),
+    ("mcp-app", |app| mcp_frame_scenes::app(app, false)),
+    ("mcp-app-dark", |app| mcp_frame_scenes::app(app, true)),
     ("pulls", |app| pulls_scenes::page(app, false)),
     ("pulls-dark", |app| pulls_scenes::page(app, true)),
     ("pulls-chosen", |app| pulls_scenes::chosen(app, false)),
@@ -355,6 +385,7 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("handoff", |app| handoff_scenes::question(app, false)),
     ("handoff-dark", |app| handoff_scenes::question(app, true)),
+    ("handoff-adopt", |app| handoff_scenes::adoptable(app, false)),
     ("handoff-moved", |app| {
         handoff_scenes::moved(app, false, "departed")
     }),
@@ -381,6 +412,14 @@ const FIRST: &[(&str, Scene)] = &[
     ("pull-resolve", |app| pullwork_scenes::resolve(app, false)),
     ("pull-watch", |app| pullwork_scenes::watch(app, false)),
     ("pull-preview", |app| pullwork_scenes::preview(app, false)),
+    ("publish-menu", |app| {
+        crate::publish_scenes::menu(app, false)
+    }),
+    ("publish", |app| crate::publish_scenes::form(app, false)),
+    ("publish-dark", |app| crate::publish_scenes::form(app, true)),
+    ("publish-done", |app| {
+        crate::publish_scenes::done(app, false)
+    }),
     ("pull-issues", |app| pullwork_scenes::issues(app, false)),
     ("link-pull", |app| thread_pulls_scenes::dialog(app, false)),
     ("link-pull-dark", |app| {
@@ -392,6 +431,9 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("source-control-token", |app| {
         trackers_scenes::host(app, false)
+    }),
+    ("source-control-fields", |app| {
+        trackers_scenes::fields(app, false)
     }),
     ("source-control-remove", |app| {
         trackers_scenes::removal(app, false)
@@ -456,6 +498,28 @@ const FIRST: &[(&str, Scene)] = &[
     ("compact-dark", |app| turns_scenes::compact(app, true)),
     ("forked", |app| forks_scenes::forked(app, false)),
     ("forked-dark", |app| forks_scenes::forked(app, true)),
+    ("secret", |app| secret_scenes::asked(app, false)),
+    ("secret-dark", |app| secret_scenes::asked(app, true)),
+    ("secret-fields", |app| secret_scenes::fields(app, false)),
+    ("handoff-card", |app| {
+        handoff_request_scenes::asked(app, false)
+    }),
+    ("handoff-card-dark", |app| {
+        handoff_request_scenes::asked(app, true)
+    }),
+    ("handoff-card-projects", |app| {
+        handoff_request_scenes::projects(app, false)
+    }),
+    ("link", |app| link_scenes::asked(app, false)),
+    ("link-dialog", |app| link_scenes::dialog(app, false)),
+    ("link-dialog-dark", |app| link_scenes::dialog(app, true)),
+    ("mcp-sign-in", |app| mcp_sign_in_scenes::asked(app, false)),
+    ("mcp-sign-in-dialog", |app| {
+        mcp_sign_in_scenes::dialog(app, false)
+    }),
+    ("mcp-sign-in-dialog-dark", |app| {
+        mcp_sign_in_scenes::dialog(app, true)
+    }),
     ("unshown", |app| waits_scenes::unshown(app, false)),
     ("unshown-dark", |app| waits_scenes::unshown(app, true)),
     ("lineage", |app| forks_scenes::lineage(app, false)),
@@ -465,6 +529,14 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("events", |app| events_scenes::happened(app, false)),
     ("events-dark", |app| events_scenes::happened(app, true)),
+    ("events-files", |app| events_scenes::files(app, false)),
+    ("events-files-dark", |app| events_scenes::files(app, true)),
+    ("events-file-open", |app| {
+        events_scenes::file_open(app, false)
+    }),
+    ("events-file-open-dark", |app| {
+        events_scenes::file_open(app, true)
+    }),
     ("events-running", |app| events_scenes::running(app, false)),
     ("events-running-dark", |app| {
         events_scenes::running(app, true)
@@ -473,6 +545,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("events-senders-dark", |app| {
         events_scenes::senders(app, true)
     }),
+    ("jump-keys", |app| rest_scenes::jump_keys(app, false)),
+    ("jump-keys-dark", |app| rest_scenes::jump_keys(app, true)),
     ("sent-comment", |app| rest_scenes::sent(app, false)),
     ("sent-comment-dark", |app| rest_scenes::sent(app, true)),
     ("comment-peek", |app| diff(app, false, rest_scenes::peek)),
@@ -500,6 +574,15 @@ const FIRST: &[(&str, Scene)] = &[
     ("terminal-menu", |app| terminal_scenes::menu(app, false)),
     ("terminal-menu-dark", |app| terminal_scenes::menu(app, true)),
     ("terminal-chat", |app| terminal_scenes::chat(app, false)),
+    ("terminal-split", |app| {
+        terminal_scenes::split(app, false, false)
+    }),
+    ("terminal-split-dark", |app| {
+        terminal_scenes::split(app, true, false)
+    }),
+    ("terminal-stacked", |app| {
+        terminal_scenes::split(app, false, true)
+    }),
     ("browser", |app| browser_scenes::page(app, false)),
     ("browser-dark", |app| browser_scenes::page(app, true)),
     ("browser-empty", |app| browser_scenes::empty(app, false)),
@@ -582,6 +665,10 @@ const FIRST: &[(&str, Scene)] = &[
     ("diff-more-dark", |app| diff(app, true, diff_scenes::more)),
     ("subagents", |app| subagent_scenes::rows(app, false)),
     ("subagents-dark", |app| subagent_scenes::rows(app, true)),
+    ("subagent-panel", |app| subagent_scenes::panel(app, false)),
+    ("subagent-panel-dark", |app| {
+        subagent_scenes::panel(app, true)
+    }),
     ("subagent-asks", |app| subagent_scenes::asking(app, false)),
     ("subagent-approvals", |app| {
         subagent_scenes::approvals(app, false)
@@ -621,6 +708,14 @@ const FIRST: &[(&str, Scene)] = &[
     }),
     ("palette", |app| palette_scenes::open(app, false, "")),
     ("palette-dark", |app| palette_scenes::open(app, true, "")),
+    ("pasted-keys", |app| pasted_scenes::keys(app, false)),
+    ("pasted-keys-dark", |app| pasted_scenes::keys(app, true)),
+    ("pasted-keys-side", |app| pasted_scenes::side(app, false)),
+    ("pasted-keys-side-dark", |app| {
+        pasted_scenes::side(app, true)
+    }),
+    ("add-secret", |app| pasted_scenes::add(app, false)),
+    ("add-secret-dark", |app| pasted_scenes::add(app, true)),
     ("palette-actions", |app| {
         palette_scenes::open(app, false, ">")
     }),
@@ -691,6 +786,10 @@ const FIRST: &[(&str, Scene)] = &[
     ("field-dark", |app| field(app, true)),
     ("files", |app| mentions(app, false, "Look at @sig")),
     ("files-dark", |app| mentions(app, true, "Look at @sig")),
+    ("at", |app| mentions(app, false, "Look at @la")),
+    ("at-dark", |app| mentions(app, true, "Look at @la")),
+    ("references", |app| references(app, false)),
+    ("references-dark", |app| references(app, true)),
     ("commands", |app| mentions(app, false, "/")),
     ("skills", |app| mentions(app, false, "$")),
     ("attached", |app| attached(app, false)),
@@ -800,6 +899,10 @@ pub(crate) fn show(app: &mut App, dark: bool, thread: ThreadView) {
         Kind::Question(asked) if asked.waiting.pending => Some(ThreadState::NeedsInput),
         // The server lists a waiting card as a question.
         Kind::Unshown if item.status == Status::Running => Some(ThreadState::NeedsInput),
+        Kind::Secret(asked) if asked.open() => Some(ThreadState::NeedsInput),
+        Kind::Link(asked) if asked.state == link_request::State::Pending => {
+            Some(ThreadState::NeedsInput)
+        }
         _ => None,
     });
     let first = asks.unwrap_or(if running {
@@ -834,7 +937,7 @@ pub(crate) fn show(app: &mut App, dark: bool, thread: ThreadView) {
 }
 
 /// A thread whose checkout has two changed files.
-fn git(app: &mut App, dark: bool) {
+pub(crate) fn git(app: &mut App, dark: bool) {
     let items = vec![answer("answer", "r1", "The signal now starts at once.")];
     show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
     let file = |path: &str, insertions: u64, deletions: u64| serde_json::json!({"path": path, "insertions": insertions, "deletions": deletions});
@@ -893,11 +996,7 @@ fn pull(app: &mut App, dark: bool) {
 }
 
 /// Answers the page's two reads, which a scene's server never does.
-pub(crate) fn answer_pull(
-    main: &mut Main,
-    detail: &serde_json::Value,
-    activity: &serde_json::Value,
-) {
+pub fn answer_pull(main: &mut Main, detail: &serde_json::Value, activity: &serde_json::Value) {
     let Server::Scripted(actions) = &main.server else {
         return;
     };
@@ -1010,6 +1109,7 @@ fn shell(first: ThreadState) -> ShellView {
 pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> ThreadView {
     ThreadView {
         workflows: Arc::default(),
+        subagents: Arc::default(),
         context: Some(ContextUsage {
             used_tokens: 61_000,
             max_tokens: Some(200_000),
@@ -1191,7 +1291,7 @@ fn panel(app: &mut App, dark: bool) {
 }
 
 /// A new thread of the newest project, to start in a worktree.
-fn new_thread(app: &mut App, dark: bool) {
+pub(crate) fn new_thread(app: &mut App, dark: bool) {
     tools(app, dark);
     let Some(main) = app.main_mut() else { return };
     let mut shell = (*main.view.shell).clone();
@@ -1250,14 +1350,22 @@ fn mentions(app: &mut App, dark: bool, written: &str) {
     let Some(main) = app.main_mut() else {
         return;
     };
+    // A server that links machines, and one paired with this device for `@` to offer.
+    let mut config = main.server_config().value().clone();
+    config["environment"]["capabilities"]["peerLinks"] = serde_json::json!(true);
+    main.set_config(&config);
+    main.places.mentions.paired = vec![("laptop".into(), "Harbour laptop".into())];
     main.draft = TextEdit::new(written);
     main.draft.focused = true;
     main.typed(NOW);
     if let Server::Scripted(actions) = &main.server
-        && let Some(Action::Call { number, call }) = actions.last()
-        && call.method == "projects.searchEntries"
+        && let Some(number) = actions.iter().rev().find_map(|action| match action {
+            Action::Call { number, call } if call.method == "projects.searchEntries" => {
+                Some(*number)
+            }
+            _ => None,
+        })
     {
-        let number = *number;
         let entry = |path: &str, kind: &str| serde_json::json!({"path": path, "kind": kind});
         let answer = Ok(serde_json::json!({"entries": [
             entry("src/signal.rs", "file"),
@@ -1267,6 +1375,42 @@ fn mentions(app: &mut App, dark: bool, written: &str) {
         ]}));
         main.heard(Event::Answered { number, answer });
     }
+}
+
+/// `#` in the message field: the project's pull requests, then the threads.
+fn references(app: &mut App, dark: bool) {
+    tools(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    let mut shell = (*main.view.shell).clone();
+    for project in &mut shell.projects {
+        if project.id == "p1" {
+            let identity = crate::app::links::identity("github", "github.com/harbour/lighthouse");
+            Arc::make_mut(project).repository_identity = Some(identity);
+        }
+    }
+    main.view.shell = Arc::new(shell);
+    main.draft = TextEdit::new("Follow on from #");
+    main.draft.focused = true;
+    main.typed(NOW);
+    let pull = |number: u32, title: &str, state: &str, draft: bool| {
+        serde_json::json!({
+            "projectId": "p1", "host": "github.com", "repository": "harbour/lighthouse",
+            "number": number, "title": title, "state": state, "isDraft": draft,
+            "url": format!("https://github.com/harbour/lighthouse/pull/{number}"),
+            "headBranch": "feat/lamp", "baseBranch": "main",
+            "updatedAt": format!("2026-03-{:02}T10:00:00.000Z", number % 28),
+        })
+    };
+    let entries = [
+        pull(44, "Keep the lamp's state on disk", "open", false),
+        pull(41, "Count the fog signal in seconds", "open", true),
+        pull(38, "Start the signal on time", "merged", false),
+        pull(35, "A second lamp", "closed", false),
+    ];
+    let listing = serde_json::json!({"entries": entries, "providers": []});
+    answer_call(main, "pullRequests.list", listing);
 }
 
 /// The dialog that adds a project: where from, or a folder being browsed.

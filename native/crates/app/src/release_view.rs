@@ -10,36 +10,59 @@ use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TITLE};
 use crate::pages_view;
-use crate::settings_page::{card, heading};
 
 const SIGN: &str = "release";
 /// What the web app says where it cannot install an update itself, in talia's words.
 const GUIDANCE: &str = "talia does not update itself. Get the new version from its page and put \
                         it in place of this one.";
 
-/// What goes at the right end of the sidebar's foot.
+/// What goes at the right end of the sidebar's foot: the sign of a newer version, or after a look
+/// that failed the press that looks again (`canRetryUpdateCheck` in `SidebarUpdatePill.tsx`).
 pub fn sign(app: &App, main: &Main, look: &Look) -> Vec<El> {
-    let Some(newer) = app.releases.told() else {
-        return Vec::new();
+    let state = &app.releases;
+    let sign = match (state.told(), state.failed()) {
+        (Some(newer), _) => {
+            let title = format!("Update {} available", newer.version);
+            foot_button(look, SIGN)
+                .label("Manual update required")
+                .help(title)
+                .expanded(state.open)
+                .child(icon(&icons::UPDATE, 16.0).color(look.waiting))
+                .on_press(|app: &mut App| app.releases.open = !app.releases.open)
+        }
+        (None, Some(why)) => retry(look, state.checking(), why),
+        (None, None) => return Vec::new(),
     };
-    let title = format!("Update {} available", newer.version);
-    let open = app.releases.open;
-    let sign = el()
-        .key(SIGN)
+    // The row that goes back from a page fills the foot by itself.
+    let gap = (!pages_view::covered(main)).then(|| el().key("release-gap").grow(1.0));
+    gap.into_iter().chain([sign]).collect()
+}
+
+fn foot_button(look: &Look, key: &'static str) -> El {
+    el().key(key)
         .size(32.0, 32.0)
         .radius(8.0)
         .center()
         .role("button")
         .focusable(true)
-        .label("Manual update required")
-        .help(title)
-        .expanded(open)
         .hover_fill(look.hover)
-        .child(icon(&icons::UPDATE, 16.0).color(look.waiting))
-        .on_press(|app: &mut App| app.releases.open = !app.releases.open);
-    // The row that goes back from a page fills the foot by itself.
-    let gap = (!pages_view::covered(main)).then(|| el().key("release-gap").grow(1.0));
-    gap.into_iter().chain([sign]).collect()
+}
+
+fn retry(look: &Look, checking: bool, why: &str) -> El {
+    let words = if checking {
+        "Checking for updates…".to_owned()
+    } else {
+        format!("Check for updates: {why}")
+    };
+    let button = foot_button(look, "release-retry")
+        .label(words.clone())
+        .help(words)
+        .child(icon(&icons::SYNC, 16.0).color(look.muted));
+    if checking {
+        button.aria_disabled(true)
+    } else {
+        button.on_press(App::check_releases)
+    }
 }
 
 /// The notice of the sign, over everything beside the sidebar.
@@ -62,7 +85,8 @@ fn open_page(app: &mut App, page: &str, tx: &mut Tx) {
 
 /// What the release's authors say of it. No picture is fetched and raw HTML is not drawn.
 fn notes(look: &Look, words: &str) -> El {
-    let markdown = Markdown::new(words)
+    let markdown = look
+        .typeset(Markdown::new(words), words)
         .key("release-notes-text")
         .style(look.markdown.clone())
         .missing_image(MissingImage::AltText)
@@ -132,7 +156,7 @@ fn notice(look: &Look, title: String, words: &str, page: String) -> El {
 
 /// This app's version, and for a computer that has a download the press that looks for a newer
 /// one. None for a build from source.
-pub fn version_row(look: &Look, app: &App) -> Option<El> {
+pub(crate) fn version_row(look: &Look, app: &App) -> Option<El> {
     let state = &app.releases;
     let version = state.this.clone()?;
     let copied = version.clone();
@@ -208,17 +232,4 @@ pub fn version_row(look: &Look, app: &App) -> Option<El> {
             .child(words)
             .children(check),
     )
-}
-
-/// The About page: the row of this app over what else is said there.
-pub fn about(look: &Look, app: &App, rest: El) -> El {
-    let Some(own) = version_row(look, app) else {
-        return rest;
-    };
-    let own = col()
-        .key("release-about")
-        .gap(10.0)
-        .child(heading(look, "App"))
-        .child(card(look, vec![own]));
-    col().gap(24.0).child(own).child(rest)
 }

@@ -1,10 +1,9 @@
 //! The repository's template for a pull request's description, by forge
-//! (`gitHubChangeRequestTemplate.ts`, `gitLabChangeRequestTemplate.ts`). It is
-//! read from a commit, not from the working tree, where a path may be a link
-//! that leads anywhere.
+//! (`gitHubChangeRequestTemplate.ts`, `gitLabChangeRequestTemplate.ts`,
+//! `azureDevOpsChangeRequestTemplate.ts`). It is read from a commit, not from
+//! the working tree, where a path may be a link that leads anywhere.
 //!
-//! Upstream also reads one for Forgejo and Azure DevOps, where talia opens no
-//! pull request yet.
+//! Upstream also reads one for Forgejo, where talia opens no pull request yet.
 
 use std::path::Path;
 
@@ -39,6 +38,9 @@ const FOLDERS: [&str; 3] = [
 
 const GITLAB_FOLDER: &str = ".gitlab/merge_request_templates";
 
+/// In the order in which they are looked in; the last is the root.
+const AZURE_FOLDERS: [&str; 4] = [".azuredevops", ".vsts", "docs", ""];
+
 struct Blob {
     id: String,
     path: String,
@@ -54,8 +56,53 @@ pub(crate) async fn detect(
     match provider {
         "github" => github(git, cwd, treeish).await,
         "gitlab" => gitlab(git, cwd, treeish).await,
+        "azure-devops" => azure(git, cwd, treeish).await,
         _ => None,
     }
+}
+
+/// The first `pull_request_template` that says something, of Azure DevOps'
+/// folders in any case of letters.
+async fn azure(git: &GitDriver, cwd: &Path, treeish: &str) -> Option<String> {
+    let root = tree(git, cwd, treeish).await?;
+    for folder in AZURE_FOLDERS {
+        let listing = if folder.is_empty() {
+            root.clone()
+        } else {
+            let mut found = String::new();
+            let folders = root.split('\0').filter_map(|record| {
+                let (header, path) = record.split_once('\t')?;
+                let id = header.strip_prefix("040000 tree ")?;
+                (path.to_lowercase() == folder).then_some(id)
+            });
+            for id in folders {
+                found.push_str(&tree(git, cwd, id).await?);
+            }
+            found
+        };
+        let named = blobs_of(&listing).filter(|blob| {
+            let name = blob.path.to_ascii_lowercase();
+            matches!(
+                name.as_str(),
+                "pull_request_template.md" | "pull_request_template.txt"
+            )
+        });
+        for blob in named {
+            if let Some(template) = read(git, cwd, &blob).await? {
+                return Some(template);
+            }
+        }
+    }
+    None
+}
+
+/// What is directly in a tree, as `ls-tree -z` writes it.
+async fn tree(git: &GitDriver, cwd: &Path, treeish: &str) -> Option<String> {
+    let args = ["ls-tree", "-z", "--full-tree", treeish];
+    let invoke = Invoke::new("azureDevOpsChangeRequestTemplate.listTemplates", cwd, args)
+        .max_output(LISTING_BYTES);
+    let done = git.run(invoke).await.ok()?;
+    (!done.stdout_truncated).then_some(done.stdout)
 }
 
 /// `default.md` of GitLab's folder, in any case of letters.

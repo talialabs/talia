@@ -486,6 +486,7 @@ impl Main {
     }
 
     pub(super) fn pulls_opened(&mut self) {
+        self.check_pull_session();
         self.pulls.menu = None;
         self.pulls.sub = None;
         // What was read is read again when the page is come back to.
@@ -623,6 +624,23 @@ impl Main {
         self.pulls.filter = filter;
         self.keep_pulls();
         self.sync_pulls();
+    }
+
+    /// Takes the filter of another screen or app; `read`: the page is there to show it.
+    pub(super) fn narrow_pulls(&mut self, filter: Filter, read: bool) {
+        // Words that are typed and not sent yet stay in the field.
+        if filter.q != self.pulls.filter.q {
+            let words = filter.q.clone().unwrap_or_default();
+            words.trim().clone_into(&mut self.pulls.sent);
+            self.pulls.search = TextEdit::new(&words);
+            self.pulls.search_due = None;
+        }
+        self.pulls.first_page();
+        self.pulls.filter = filter;
+        self.pulls.views.follow(&self.pulls.filter);
+        if read {
+            self.sync_pulls();
+        }
     }
 
     pub fn set_pull_state(&mut self, state: ListState) {
