@@ -312,7 +312,7 @@ impl BranchLookup {
             });
         }
         if forge.kind == gitcafe::KIND {
-            let listed = self.cafe_list(repo, selector, wanted, PAGE);
+            let listed = self.cafe_list(&forge.remote_url, selector, wanted, PAGE);
             return listed.await.map_err(|error| Unlisted {
                 said: None,
                 error: Box::new(GitHubError::Request {

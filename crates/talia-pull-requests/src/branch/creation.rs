@@ -205,9 +205,10 @@ impl BranchLookup {
         forge.is_some_and(|forge| forge.kind == "bitbucket")
     }
 
-    async fn on_cafe(&self, cwd: &str, repo: &Repo<'_>, remote: Option<&str>) -> bool {
-        let forge = self.forge(cwd, repo, remote).await;
-        forge.is_some_and(|forge| forge.kind == super::gitcafe::KIND)
+    /// The remote's address, when requests about the folder go to GitCafe.
+    async fn on_cafe(&self, cwd: &str, repo: &Repo<'_>, remote: Option<&str>) -> Option<String> {
+        let forge = self.forge(cwd, repo, remote).await?;
+        (forge.kind == super::gitcafe::KIND).then_some(forge.remote_url)
     }
 
     async fn on_tanstack(&self, cwd: &str, repo: &Repo<'_>, remote: Option<&str>) -> bool {
@@ -346,8 +347,8 @@ impl PullRequestCreation for BranchLookup {
                 }
                 continue;
             }
-            if cafe {
-                let listed = self.cafe_list(&repo, &selector, Wanted::Open, PAGE).await?;
+            if let Some(url) = &cafe {
+                let listed = self.cafe_list(url, &selector, Wanted::Open, PAGE).await?;
                 let found = listed.into_iter().find(|pr| {
                     head::matches(pr, &context) && base.is_none_or(|base| pr.base_ref == base)
                 });
@@ -451,7 +452,7 @@ impl PullRequestCreation for BranchLookup {
         if self.on_tanstack(cwd, &repo, None).await {
             return self.tanstack_default_branch(cwd, &repo).await;
         }
-        if self.on_cafe(cwd, &repo, None).await {
+        if self.on_cafe(cwd, &repo, None).await.is_some() {
             return self.cafe_default_branch(cwd, &repo).await;
         }
         if let Some(remote) = self.on_forgejo(cwd, &repo, None).await {
@@ -554,7 +555,7 @@ impl BranchLookup {
                 .tanstack_create(cwd, &repo, &selector, from, base, title, body, draft)
                 .await;
         }
-        if self.on_cafe(cwd, &repo, None).await {
+        if self.on_cafe(cwd, &repo, None).await.is_some() {
             let from = head.repository.as_deref().filter(|_| head.cross_repository);
             return self
                 .cafe_create(cwd, &repo, &selector, from, base, title, body)
