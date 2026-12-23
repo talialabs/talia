@@ -28,7 +28,7 @@ png = "0.18"
 # library).
 hayro = "0.10"
 # The character classes of the spaces around a dictated text, as the web app's patterns name them.
-regex = { version = "1.12", default-features = false, features = ["perf", "std", "unicode-gencat", "unicode-perl", "unicode-script"] }
+regex = { version = "1.12", default-features = false, features = ["perf", "std", "unicode-bool", "unicode-gencat", "unicode-perl", "unicode-script"] }
 # The QR code of a pairing link (MIT, no dependencies); the server and the CLI make theirs with it.
 qrcodegen = "1.8.0"
 # Only the tests read a QR code back (MIT or Apache-2.0, and ISC).

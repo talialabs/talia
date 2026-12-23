@@ -223,6 +223,22 @@ fn provider(look: &Look, screen: &Main, it: &ThreadRow) -> Option<El> {
             icon(&icons::AGENT, 12.0).color(look.muted)
         }
     });
+    // A dot of the account's colour on the sign, where it has one.
+    let accent = screen.catalog().list.provider(&it.provider);
+    let accent = accent.and_then(|one| agent_sign::colour(one.accent.as_deref()?));
+    let sign = match accent {
+        Some(accent) => el().size(12.0, 12.0).child(sign).child(
+            el().key("provider-dot")
+                .role("img")
+                .label("Account colour")
+                .absolute(7.0, 7.0)
+                .size(8.0, 8.0)
+                .radius(4.0)
+                .border(1.0, look.raised)
+                .fill(accent),
+        ),
+        None => sign,
+    };
     let account = entry
         .badge
         .is_some()

@@ -19,6 +19,8 @@ use talia_prims::js;
 #[cfg(unix)]
 mod unix;
 #[cfg(unix)]
+pub(crate) use unix::prepare;
+#[cfg(unix)]
 pub use unix::{Address, Control, Socket, address, here, listen};
 
 /// What the folder and the command are called.
