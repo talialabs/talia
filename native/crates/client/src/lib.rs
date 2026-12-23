@@ -133,6 +133,7 @@ pub(crate) mod refusals;
 pub mod releases;
 pub mod requests;
 pub mod restore;
+pub mod restoring;
 pub mod retry;
 pub mod review;
 pub mod rewind;
