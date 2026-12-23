@@ -1516,6 +1516,8 @@ fn the_shared_words_are_the_servers_and_a_project_keeps_its_own() {
             .set_settings_scope(Some(scoped));
     });
     settle(&mut runtime);
+    runtime.update(|_, tx| tx.scroll_center("voice-word".to_owned()));
+    settle(&mut runtime);
     assert!(
         runtime
             .find("Saved on this device. Select All projects to change it.")

@@ -6,7 +6,6 @@
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use rune::TextEdit;
 use rune::{Mods, Tx, Waker};
 use serde_json::Value;
 use talia_native_client::client::Client;
