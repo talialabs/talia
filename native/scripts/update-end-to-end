@@ -118,6 +118,9 @@ def main():
            "TEST_RELEASES": f"https://localhost:{releases.safe.server_port}/", "TEST_RELEASES_ROOT": str(releases.root),
            "TEST_RELEASES_LIST": f"http://127.0.0.1:{releases.plain.server_port}/list"}
 
+    # Where a library that this machine lacks was unpacked.
+    env |= {name: os.environ[name] for name in ["LD_LIBRARY_PATH"] if name in os.environ}
+
     def until(what, is_so, patience=120):
         end = time.monotonic() + patience
         while not is_so():
