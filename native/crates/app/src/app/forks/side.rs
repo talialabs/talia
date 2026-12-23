@@ -680,6 +680,8 @@ impl Main {
                 main.keep_cards();
             }
         });
+        // A linked thread in a tab is read as long as it is shown, as these are.
+        self.refold_linked();
     }
 
     /// What is in the side chats that were read.
