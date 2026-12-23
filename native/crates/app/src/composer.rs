@@ -8,6 +8,7 @@ use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::places::clones::ProjectClone;
 use talia_native_client::preferences::Return;
+use talia_native_client::time::Millis;
 use talia_native_client::ways::{self, Files};
 
 use talia_native_client::requests::Reply;
@@ -148,7 +149,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                     main,
                     is_there && takes_text(main),
                 ))
-                .child(action(look, main)),
+                .child(action(look, main, app.now)),
         )
         .children(choose::menu(look, main).filter(|_| !elsewhere));
     // The web app's field stands 4 points left of the conversation's words.
@@ -328,16 +329,20 @@ fn takes_text(main: &Main) -> bool {
     question.is_none_or(|question| question.allow_custom_answer != Some(false))
 }
 
-fn action(look: &Look, main: &Main) -> El {
+fn action(look: &Look, main: &Main, now: Millis) -> El {
     // While a question is asked, its own buttons answer; the round one still stops the turn.
     let editing = main.editing_queued().is_some();
     let attached = !editing && (!main.pictures().is_empty() || !main.files().is_empty());
     let has_text = !main.draft.text.trim().is_empty() || attached;
     let connected = matches!(main.view.connection, Connection::Connected { .. });
     if main.is_running() && connected && !has_text && !editing {
+        if main.turn_stopping(now) {
+            return round(look, "stop", "Stopping", &icons::STOP, false).help("Stopping…");
+        }
         return round(look, "stop", "Stop", &icons::STOP, true).on_press(|app: &mut App| {
+            let now = app.time();
             if let Some(main) = app.main_mut() {
-                main.stop();
+                main.stop(now);
             }
         });
     }

@@ -285,6 +285,8 @@ pub struct Main {
     pub action_form: Option<crate::actions::Form>,
     /// The questions that wait, by request.
     asks: HashMap<String, Ask>,
+    /// The Stops of a turn that are under way, by thread.
+    turn_stops: HashMap<String, message::TurnStop>,
     /// Who waits for the answers of [`Main::call`] and [`Main::follow`].
     waiting: calls::Waiting,
     /// One part of the app each, so that several people can work on them.
@@ -742,6 +744,7 @@ impl App {
                 .then(|| self.now - self.now % 1_000 + 1_000);
             let background = main.background_due(self.now);
             { second.into_iter().chain(main.advance_at) }
+                .chain(main.turn_stop_due(self.now))
                 .chain(background)
                 .chain(main.browser_due())
                 .chain(main.workflows_changes_at(self.now))
@@ -1080,6 +1083,7 @@ impl Main {
             actions_open: false,
             action_form: None,
             asks: HashMap::new(),
+            turn_stops: HashMap::new(),
             waiting: calls::Waiting::default(),
             activity: activity::State::default(),
             alerts: alerts::State::default(),

@@ -5,7 +5,7 @@
 pub mod pulls;
 
 use crate::app::notices::Notice;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use rune::TextEdit;
@@ -39,8 +39,8 @@ pub struct State {
     pub dialog: Option<Dialog>,
     pub question: Option<Question>,
     pub pulls: pulls::State,
-    /// The message of a commit that failed, offered again.
-    retained: String,
+    /// The message of a commit that failed, offered again, by the folder it was written for.
+    retained: HashMap<String, String>,
     /// The files left out of the next commit.
     excluded: HashSet<String>,
     /// The list of the editors is shown.
@@ -266,10 +266,11 @@ impl Main {
         let Some(cwd) = self.git_cwd().map(str::to_owned) else {
             return;
         };
+        let retained = self.commits.retained.get(&cwd).cloned();
         self.commits.dialog = Some(Dialog {
             cwd,
             branch: self.git().and_then(|one| one.ref_name.clone()),
-            message: TextEdit::new(self.commits.retained.clone()),
+            message: TextEdit::new(retained.unwrap_or_default()),
             new_branch: false,
             choosing: false,
         });
@@ -332,8 +333,9 @@ impl Main {
             confirmed: dialog.new_branch,
             ..Start::new(Stacked::Commit)
         };
-        self.commits.dialog = None;
-        self.commits.retained.clear();
+        if let Some(dialog) = self.commits.dialog.take() {
+            self.commits.retained.remove(&dialog.cwd);
+        }
         self.start_action(start);
     }
 
@@ -460,7 +462,7 @@ impl Main {
                         None => notice,
                     });
                     if let Some(message) = run.message {
-                        self.commits.retained = message;
+                        self.commits.retained.insert(run.cwd, message);
                     }
                     return;
                 };
