@@ -1125,10 +1125,15 @@ pub fn opened_link(app: &mut App, url: &str, tx: &mut Tx) {
 /// Files the person opened with the app (macOS).
 pub fn opened_files(app: &mut App, paths: &[PathBuf], tx: &mut Tx) {
     let whole = paths.iter().filter(|path| path.is_absolute());
+    let targets: Vec<Option<String>> = whole.map(|path| path.to_str().map(str::to_owned)).collect();
+    if targets.contains(&None)
+        && let Some(main) = app.main_mut()
+    {
+        let why = "A file with a name that is not UTF-8 cannot be opened.";
+        main.notify(Notice::error("Could not open it").text(why));
+    }
     let request = Request {
-        targets: whole
-            .filter_map(|path| path.to_str().map(str::to_owned))
-            .collect(),
+        targets: targets.into_iter().flatten().collect(),
         ..Request::default()
     };
     opened(app, request, tx);
