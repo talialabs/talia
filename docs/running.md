@@ -456,6 +456,9 @@ installs of the development tools.)
   fast-forwards to what was just fetched (`git merge --ff-only`) and does not run `git pull`, so
   it puts no changes aside and asks no remote a second time; with automatic fetching off it moves
   only to what you fetched yourself.
+- **A tracked folder that is a link lying where the agent may write** (in its own folder, in the folder
+  of its task or in another tracked folder) is not granted to it: the agent has to ask before it writes
+  where the link leads, also when you made the link. Upstream grants whatever it leads to.
 - **An undo that puts files back** takes your edits of files that git tracks back too: that is what it
   is for. When it had to make the thread's worktree again and other files were in the way, such as
   an `.env` or new files, it does not delete what may be the only copy. The thread then says where

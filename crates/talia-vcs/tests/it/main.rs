@@ -9,6 +9,7 @@ mod guard;
 mod handoff;
 mod layouts;
 mod leftovers;
+mod linked_folders;
 mod losses;
 mod neighbours;
 mod repositories;

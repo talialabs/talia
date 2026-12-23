@@ -1,7 +1,8 @@
 //! The folders a thread works in besides its own
 //! (`WorkspaceFolders.forThread`), which its agent is told about and granted.
 
-use std::path::Path;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
 
 use async_trait::async_trait;
 use talia_kernel::{Cause, ThreadFolders, cause};
@@ -13,6 +14,9 @@ use super::{Folder, store};
 use crate::feature::{Services, Shared};
 use crate::records;
 use crate::restore::real_location;
+
+/// As many as Linux follows.
+const MOST_LINKS: usize = 40;
 
 fn nothing() -> Workspace {
     Workspace {
@@ -68,6 +72,7 @@ impl Services {
         project_id: &str,
         worktree: Option<&str>,
     ) -> Result<Workspace, Cause> {
+        let mut task_root = None;
         let (folders, own) = match worktree {
             // A task folder's worktrees stand in for the tracked folders: the
             // thread is told about only those, never the checkouts they were
@@ -78,6 +83,7 @@ impl Services {
                     return Ok(nothing());
                 };
                 let since = self.checked_out_since(worktree, &found).await?;
+                task_root = Some(real_location(Path::new(&found.root)).await);
                 let checkouts = found.repositories.into_iter();
                 let mut folders: Vec<_> = checkouts
                     .map(|it| WorkspaceFolder {
@@ -110,25 +116,119 @@ impl Services {
             }
         };
         let own = real_location(Path::new(&own)).await;
-        let mut extra_roots: Vec<String> = Vec::new();
-        for folder in &folders {
-            let real = real_location(Path::new(&folder.path)).await;
-            if real.starts_with(&own) {
-                continue;
-            }
-            // Both spellings: agents are told the stored path, sandboxes check
-            // the real one.
-            for path in [folder.path.clone(), real.to_string_lossy().into_owned()] {
-                if !extra_roots.contains(&path) {
-                    extra_roots.push(path);
-                }
-            }
-        }
+        let extra_roots = extra_roots(&own, task_root.as_deref(), &folders).await;
         Ok(Workspace {
             folders,
             extra_roots,
         })
     }
+}
+
+/// The links that resolving `path` goes through, each where it lies. `None` when
+/// they never end.
+async fn links_on_the_way(path: &Path) -> Option<Vec<PathBuf>> {
+    fn parts(path: &Path) -> impl Iterator<Item = OsString> {
+        let parts = path.components().rev();
+        parts.map(|part| part.as_os_str().to_owned())
+    }
+    let mut ahead: Vec<OsString> = parts(path).collect();
+    let mut at = PathBuf::new();
+    let mut links = Vec::new();
+    while let Some(part) = ahead.pop() {
+        if part == ".." {
+            at.pop();
+            continue;
+        }
+        // The root takes the place of what came before it.
+        let next = at.join(part);
+        let Ok(target) = tokio::fs::read_link(&next).await else {
+            at = next;
+            continue;
+        };
+        if links.len() == MOST_LINKS {
+            return None;
+        }
+        links.push(next);
+        ahead.extend(parts(&target));
+    }
+    Some(links)
+}
+
+/// A folder outside the thread's own.
+struct Outside<'a> {
+    stored: &'a str,
+    real: PathBuf,
+    links: Vec<PathBuf>,
+}
+
+impl Outside<'_> {
+    /// Whether whoever may write in `places` chooses where this folder leads.
+    fn steered_from(&self, places: &[PathBuf]) -> bool {
+        let mut links = self.links.iter();
+        links.any(|link| places.iter().any(|place| link.starts_with(place)))
+    }
+}
+
+/// What the agent may write to besides its own folder, without asking.
+///
+/// An agent can replace a folder where it may write with a link, to the home
+/// folder, say. So a folder that is reached through a link lying in its own
+/// folder, its task folder or another of these folders gives nothing; it stays
+/// in the list, and the agent has to ask. Upstream grants the link's target.
+async fn extra_roots(
+    own: &Path,
+    task_root: Option<&Path>,
+    folders: &[WorkspaceFolder],
+) -> Vec<String> {
+    let mut outside = Vec::new();
+    for folder in folders {
+        let path = Path::new(&folder.path);
+        let real = real_location(path).await;
+        if real.starts_with(own) {
+            continue;
+        }
+        if let Some(links) = links_on_the_way(path).await {
+            let stored = folder.path.as_str();
+            outside.push(Outside {
+                stored,
+                real,
+                links,
+            });
+        }
+    }
+    let written = |folders: &[Outside<'_>], linked: bool| -> Vec<PathBuf> {
+        let folders = folders.iter().filter(|it| linked || it.links.is_empty());
+        let reals = folders.map(|it| it.real.as_path());
+        let all = [own].into_iter().chain(task_root).chain(reals);
+        all.map(Path::to_owned).collect()
+    };
+    // First by the places no link leads to: a folder that now leads to a large
+    // place must not make that place count against the others.
+    let places = written(&outside, false);
+    outside.retain(|it| !it.steered_from(&places));
+    let places = written(&outside, true);
+    outside.retain(|it| !it.steered_from(&places));
+
+    let mut roots: Vec<String> = Vec::new();
+    for folder in &outside {
+        // One inside another is writable with it. Its own name is one the agent
+        // could give a link during the session, and sandboxes follow it then.
+        let mut others = outside.iter();
+        if others.any(|it| folder.real != it.real && folder.real.starts_with(&it.real)) {
+            continue;
+        }
+        // Both spellings: agents are told the stored path, sandboxes check the
+        // real one.
+        for path in [
+            folder.stored.to_owned(),
+            folder.real.to_string_lossy().into_owned(),
+        ] {
+            if !roots.contains(&path) {
+                roots.push(path);
+            }
+        }
+    }
+    roots
 }
 
 #[async_trait]
