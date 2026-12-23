@@ -1,9 +1,12 @@
 //! Fonts, sizes, themes, contrast, the width of the conversation.
 
+use rune::text::FontSmoothing;
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 use talia_native::app::App;
-use talia_native_client::appearance::{CONTRAST, Face, Width, chat_width, contrast, size};
+use talia_native_client::appearance::{
+    CONTRAST, Face, Width, black_chrome, chat_width, contrast, size,
+};
 use talia_native_client::settings::{Appearance, UPDATE, text_generation_default};
 use talia_native_client::themes::open_vsx::Extension;
 use talia_native_client::themes::{self, Mode, color};
@@ -442,6 +445,84 @@ fn restoring_the_defaults_names_what_was_changed_asks_and_puts_it_back() {
         sent,
         [json!({"patch": {"enableProviderUpdateChecks": true}})]
     );
+}
+
+#[test]
+fn black_chrome_is_the_light_appearance_with_a_dark_window() {
+    let (_home, mut runtime) = alone();
+    runtime.state.set_appearance(Appearance::Light);
+    settle(&mut runtime);
+    let light = runtime.state.look(false).window;
+    let panel = runtime.state.look(false).panel;
+    assert!(!runtime.state.black_chrome());
+
+    click(&mut runtime, "light-options");
+    let said = format!("{:?}", runtime.elements());
+    assert!(said.contains("Light chrome"), "{said}");
+    click(&mut runtime, "black-chrome");
+    assert!(runtime.state.black_chrome());
+    assert_eq!(runtime.state.appearance(), Appearance::Light);
+    let chrome = runtime.state.look(runtime.state.chrome_dark(false));
+    assert!(chrome.window.luminance() < light.luminance() / 4.0);
+    assert_eq!(runtime.state.look(false).panel, panel);
+    assert!(black_chrome(main_of(&runtime).device()));
+
+    // It is one of the lines that "Restore device defaults" names and takes back.
+    click(&mut runtime, "restore-defaults");
+    let said = format!("{:?}", runtime.elements());
+    let listed = said
+        .split("This will reset: ")
+        .nth(1)
+        .expect("the question");
+    let listed = listed.split('.').next().expect("its list");
+    assert!(listed.contains("Black chrome"), "{listed}");
+    wait_out_a_double_click(&mut runtime);
+    runtime.click("restore-cancel");
+    settle(&mut runtime);
+
+    // Every other choice takes it back.
+    click(&mut runtime, "theme-dark");
+    assert!(!runtime.state.black_chrome());
+    assert!(!black_chrome(main_of(&runtime).device()));
+}
+
+#[test]
+fn black_chrome_is_in_the_cycle_between_light_and_dark() {
+    let (_home, mut runtime) = alone();
+    runtime.state.set_appearance(Appearance::Light);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_config(
+            &json!({"keybindings": [{"command": "appearance.cycle", "shortcut": {
+            "key": "f9", "metaKey": false, "ctrlKey": false, "shiftKey": false,
+            "altKey": false, "modKey": false}}]}),
+        );
+    });
+    settle(&mut runtime);
+    let next = |runtime: &mut Runtime<App>| {
+        runtime.key(KeyEvent::from(Key::Function(9)));
+        settle(runtime);
+        (runtime.state.appearance(), runtime.state.black_chrome())
+    };
+    assert_eq!(next(&mut runtime), (Appearance::Light, true));
+    assert_eq!(next(&mut runtime), (Appearance::Dark, false));
+    assert_eq!(next(&mut runtime), (Appearance::System, false));
+    assert_eq!(next(&mut runtime), (Appearance::Light, false));
+}
+
+#[test]
+fn font_smoothing_is_a_switch_on_a_mac_only() {
+    let (_home, mut runtime) = alone();
+    click(&mut runtime, "typography-advanced");
+    if !cfg!(target_os = "macos") {
+        assert!(runtime.find("set-font-smoothing").is_none());
+        return;
+    }
+    assert_eq!(runtime.font_smoothing(), FontSmoothing::Off);
+    click(&mut runtime, "set-font-smoothing");
+    assert_eq!(runtime.font_smoothing(), FontSmoothing::On);
+    click(&mut runtime, "reset-font-smoothing");
+    assert_eq!(runtime.font_smoothing(), FontSmoothing::Off);
 }
 
 #[test]

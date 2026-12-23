@@ -187,7 +187,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use rune::text::FontSmoothing;
 use rune::{CloseResponse, Latest, QuitResponse, TextEdit, Tx, WakeKey, Waker};
+use talia_native_client::appearance as look_settings;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::dictation::Chosen;
 use talia_native_client::http::pair_blocking;
@@ -232,6 +234,10 @@ pub struct App {
     pub(crate) icons: favicons::Icons,
     pub screen: Screen,
     pub looks: [Look; 2],
+    /// The dark look while "Black chrome" has its place in [`Self::looks`].
+    black: bool,
+    /// How glyphs are to be drawn, until the next poll tells the window: only a Mac has the choice.
+    smoothing: Option<FontSmoothing>,
     /// The theme that is being made or changed; the app wears it meanwhile.
     pub theme_editor: Option<appearance::Editor>,
     /// Light or dark; none follows the system.
@@ -649,7 +655,7 @@ impl App {
     #[must_use]
     pub fn new(store: Store, clock: fn() -> Millis) -> Self {
         let icons = favicons::Icons::kept_in(store.icons_file());
-        Self {
+        let mut app = Self {
             quitting: None,
             groups: thread_groups::Groups::default(),
             spread: spread::State::default(),
@@ -667,6 +673,8 @@ impl App {
             microphones: None,
             speaker: None,
             looks: Look::both(&store.device()).map(|look| look.with_icons(&icons)),
+            black: false,
+            smoothing: None,
             icons,
             theme_editor: None,
             dark: store.appearance().dark(),
@@ -701,7 +709,13 @@ impl App {
             network: None,
             dragging: drag::State::default(),
             second: second_machine::State::default(),
+        };
+        let device = app.store.device();
+        app.smoothing = smoothing(&device);
+        if look_settings::black_chrome(&device) {
+            app.restyle(&device);
         }
+        app
     }
 
     /// Now, for a handler: [`App::now`] is of the last change.
@@ -719,7 +733,26 @@ impl App {
             }
             None => Look::both(device),
         };
-        self.looks = looks.map(|look| look.with_icons(&self.icons));
+        let mut looks = looks.map(|look| look.with_icons(&self.icons));
+        // Black chrome is part of the light appearance, where the dark look has no other use.
+        self.black = self.dark == Some(false) && look_settings::black_chrome(device);
+        if self.black {
+            looks[1] = Look::chrome(device).with_icons(&self.icons);
+        }
+        self.looks = looks;
+        self.smoothing = smoothing(device);
+    }
+
+    /// The window and the sidebar are black under the light appearance.
+    #[must_use]
+    pub fn black_chrome(&self) -> bool {
+        self.black
+    }
+
+    /// Which of the looks the window and the sidebar take, of a screen that is `dark` or not.
+    #[must_use]
+    pub fn chrome_dark(&self, dark: bool) -> bool {
+        dark || self.black_chrome()
     }
 
     #[must_use]
@@ -1143,6 +1176,17 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
     app.updater.leaves();
 }
 
+/// The web app's "Font smoothing", which is `-webkit-font-smoothing: antialiased` while it is on.
+/// Elsewhere than on a Mac Rune draws its own way, and the web app offers no switch.
+fn smoothing(device: &Device) -> Option<FontSmoothing> {
+    let thin = look_settings::font_smoothing(device);
+    cfg!(target_os = "macos").then_some(if thin {
+        FontSmoothing::Off
+    } else {
+        FontSmoothing::On
+    })
+}
+
 pub fn setup(app: &mut App, waker: Waker) {
     app.releases.set_waker(waker.clone());
     app.math.set_waker(waker.clone());
@@ -1152,6 +1196,9 @@ pub fn setup(app: &mut App, waker: Waker) {
 
 /// Runs when something woke the window. True when there is something new to draw.
 pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
+    if let Some(mode) = app.smoothing.take() {
+        tx.set_font_smoothing(mode);
+    }
     let mut changed = app.hear_keeper(tx);
     if app
         .main_mut()
@@ -1882,7 +1929,7 @@ impl Main {
 
     #[must_use]
     pub fn is_running(&self) -> bool {
-        let listed = self.thread_row().is_some_and(|row| row.state.is_running());
+        let listed = self.thread_row().is_some_and(|row| row.is_running());
         let working = |entry: &Entry| matches!(entry.row, Row::Working { .. });
         listed || self.rows.iter().rev().any(working)
     }

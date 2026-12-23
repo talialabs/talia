@@ -146,7 +146,7 @@ impl Main {
                 thread: row.id.clone(),
                 title: row.title.clone(),
                 model: row.model.clone(),
-                running: row.state.is_running(),
+                running: row.is_running(),
             })
             .collect();
         lines.sort_by_key(|line| !line.running);
@@ -408,7 +408,7 @@ impl Main {
     /// Something runs in it, which "Stop" ends.
     #[must_use]
     pub fn side_running(&self, thread: &str) -> bool {
-        let listed = { self.view.shell.thread(thread) }.is_some_and(|row| row.state.is_running());
+        let listed = { self.view.shell.thread(thread) }.is_some_and(|row| row.is_running());
         listed || { self.side_chat(thread) }.is_some_and(|chat| {
             let mut rows = chat.rows.iter().rev();
             rows.any(|row| matches!(row, Row::Working { .. }))
