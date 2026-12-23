@@ -144,10 +144,141 @@ fn query(app: &mut App) -> &mut TextEdit {
     }
 }
 
-fn typed(app: &mut App, _: &mut Tx) {
+fn typed(app: &mut App, tx: &mut Tx) {
     if let Some(main) = app.main_mut() {
+        main.starts.lit = None;
         main.search_refs();
+        tx.scroll_into_view(LIST_TOP);
     }
+}
+
+/// The top of the list of refs: typing takes it back there.
+const LIST_TOP: &str = "refs-top";
+
+/// The fill of the line Return takes.
+fn mark(line: El, look: &Look, lit: bool) -> El {
+    if lit { line.fill(look.hover) } else { line }
+}
+
+/// The refs the list shows: as the web app, the page it has is narrowed by what is typed, so the
+/// page of what was typed before offers nothing the words do not name.
+fn shown_refs(main: &Main) -> Vec<(&'static str, Vec<&Ref>)> {
+    let list = main.starts.list.as_ref();
+    let Some(refs) = list.and_then(|list| list.refs.as_ref()) else {
+        return Vec::new();
+    };
+    let typed = main.starts.search.text.trim().to_lowercase();
+    let mut groups = starts::grouped(&refs.refs);
+    for (_, refs) in &mut groups {
+        refs.retain(|one| one.name.to_lowercase().contains(&typed));
+    }
+    groups.retain(|(_, refs)| !refs.is_empty());
+    groups
+}
+
+/// The name of the ref the list offers to make of what is typed.
+fn offered_ref(main: &Main, draft: &Draft) -> Option<String> {
+    let list = main.starts.list.as_ref();
+    let name = starts::new_ref_name(&main.starts.search.text);
+    let taken = list
+        .and_then(|list| list.refs.as_ref())
+        .is_some_and(|refs| refs.refs.iter().any(|one| one.name == name));
+    let loading = list.is_some_and(|list| list.loading);
+    (!draft.chooses_base() && !name.is_empty() && !taken && !loading).then_some(name)
+}
+
+/// The keys of the lines that can be taken, in the order shown.
+fn takeable(main: &Main, draft: &Draft) -> Vec<String> {
+    let typed = pull::typed_key(main);
+    let refs = shown_refs(main).into_iter().flat_map(|(_, refs)| refs);
+    let refs = refs.map(|one| format!("ref:{}", one.name));
+    let pulls = main.offered_pulls().into_iter();
+    let pulls = pulls.map(|one| format!("pull:{}", one.number));
+    let made = offered_ref(main, draft).map(|_| "create-ref".to_owned());
+    typed
+        .into_iter()
+        .chain(refs)
+        .chain(pulls)
+        .chain(made)
+        .collect()
+}
+
+/// The line Return takes (`autoHighlight`): where the arrows stand, else the first of what the
+/// typed words leave, else the chosen ref.
+fn lit(main: &Main, draft: &Draft, lines: &[String]) -> Option<usize> {
+    let at = |key: &str| lines.iter().position(|line| line == key);
+    if let Some(at) = main.starts.lit.as_deref().and_then(at) {
+        return Some(at);
+    }
+    if !main.starts.search.text.trim().is_empty() {
+        return (!lines.is_empty()).then_some(0);
+    }
+    at(&format!("ref:{}", draft.base()?.name))
+}
+
+/// The keys of the search (`BranchPicker`).
+fn list_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let Some(main) = app.main_mut() else {
+        return false;
+    };
+    if event.key == Key::Escape {
+        main.threads.menu = None;
+        composer::focus(main, tx);
+        return true;
+    }
+    if event.mods.cmd || event.mods.ctrl || event.mods.alt || event.mods.shift {
+        return false;
+    }
+    if !matches!(event.key, Key::Up | Key::Down | Key::Enter) {
+        return false;
+    }
+    let Some(draft) = main.new_draft() else {
+        return false;
+    };
+    let lines = takeable(main, draft);
+    let at = lit(main, draft, &lines);
+    if event.key == Key::Enter {
+        // With nothing lit the web app's strip takes the first.
+        if let Some(line) = lines.get(at.unwrap_or(0)) {
+            take(app, line, tx);
+        }
+        return true;
+    }
+    let last = lines.len().saturating_sub(1);
+    let next = match (event.key == Key::Down, at) {
+        (true, Some(at)) if at < last => at + 1,
+        (true, _) => 0,
+        (false, Some(at)) if at > 0 => at - 1,
+        (false, _) => last,
+    };
+    if let Some(line) = lines.get(next) {
+        main.starts.lit = Some(line.clone());
+        tx.scroll_into_view(line.clone());
+    }
+    true
+}
+
+/// Does what a press of the line does.
+fn take(app: &mut App, line: &str, tx: &mut Tx) {
+    if pull::take(app, line, tx) {
+        return;
+    }
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    if line == "create-ref" {
+        let typed = main.starts.search.text.clone();
+        main.create_ref(&typed);
+    } else {
+        let mut refs = shown_refs(main).into_iter().flat_map(|(_, refs)| refs);
+        let name = line.strip_prefix("ref:");
+        let Some(picked) = refs.find(|one| name == Some(one.name.as_str())) else {
+            return;
+        };
+        let picked = picked.clone();
+        main.pick_ref(picked);
+    }
+    composer::focus(main, tx);
 }
 
 pub(crate) fn frame(look: &Look, name: &str) -> El {
@@ -272,7 +403,14 @@ pub(crate) fn modes(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
         .children(previous)
 }
 
-fn ref_line(look: &Look, main: &Main, draft: &Draft, one: &Ref, now: Millis) -> El {
+fn ref_line(
+    look: &Look,
+    main: &Main,
+    draft: &Draft,
+    one: &Ref,
+    lit: Option<&str>,
+    now: Millis,
+) -> El {
     let chosen = draft.base().is_some_and(|base| base.name == one.name);
     let name = one.name.clone();
     let badge = starts::badge(one, &draft.row.root);
@@ -287,7 +425,10 @@ fn ref_line(look: &Look, main: &Main, draft: &Draft, one: &Ref, now: Millis) -> 
         .join(", ");
     let picked = one.clone();
     let busy = main.starts.busy;
-    line(look, format!("ref:{name}"), label, Some(chosen))
+    let key = format!("ref:{name}");
+    let lit = lit == Some(key.as_str());
+    let line = line(look, key, label, Some(chosen));
+    mark(line, look, lit)
         .disabled(busy)
         .child(icon(&icons::BRANCH, 12.0).color(look.muted))
         .child(words(look, &name))
@@ -318,39 +459,32 @@ pub(crate) fn branches(app: &App, look: &Look, main: &Main, draft: &Draft) -> El
         .build(&look.kit)
         .key("ref-search")
         .radius(7.0)
-        .on_key_preview(|app: &mut App, event: &KeyEvent, tx: &mut Tx| {
-            let escape = event.key == Key::Escape;
-            if escape && let Some(main) = app.main_mut() {
-                main.threads.menu = None;
-                composer::focus(main, tx);
-            }
-            escape
-        });
+        .on_key_preview(list_key);
     let list = main.starts.list.as_ref();
     let refs = list.and_then(|list| list.refs.as_ref());
     let loading = list.is_some_and(|list| list.loading);
     let now = app.time();
     let root = &draft.row.root;
+    let keys = takeable(main, draft);
+    let lit = lit(main, draft, &keys).and_then(|at| keys.get(at));
+    let lit = lit.map(String::as_str);
     let mut lines = Vec::new();
-    lines.extend(pull::typed_line(look, main, root));
-    if let Some(refs) = refs {
-        for (group, refs) in starts::grouped(&refs.refs) {
-            lines.push(heading(look, format!("group:{group}"), group));
-            lines.extend(
-                refs.into_iter()
-                    .map(|one| ref_line(look, main, draft, one, now)),
-            );
-        }
+    lines.extend(pull::typed_line(look, main, root, lit));
+    for (group, refs) in shown_refs(main) {
+        lines.push(heading(look, format!("group:{group}"), group));
+        lines.extend(
+            refs.into_iter()
+                .map(|one| ref_line(look, main, draft, one, lit, now)),
+        );
     }
-    lines.extend(pull::open_lines(look, main, root));
+    lines.extend(pull::open_lines(look, main, root, lit));
     let typed = &main.starts.search.text;
-    let name = starts::new_ref_name(typed);
-    let taken = refs.is_some_and(|refs| refs.refs.iter().any(|one| one.name == name));
-    if !draft.chooses_base() && !name.is_empty() && !taken && !loading {
+    if let Some(name) = offered_ref(main, draft) {
         let words_of = format!("Create new ref \"{name}\"");
         let typed = typed.clone();
+        let made = line(look, "create-ref".into(), words_of.clone(), None);
         lines.push(
-            line(look, "create-ref".into(), words_of.clone(), None)
+            mark(made, look, lit == Some("create-ref"))
                 .child(words(look, &words_of))
                 .on_press(move |app: &mut App, tx: &mut Tx| {
                     if let Some(main) = app.main_mut() {
@@ -433,6 +567,7 @@ pub(crate) fn branches(app: &App, look: &Look, main: &Main, draft: &Draft) -> El
         .scroll(ScrollSpec {
             stick_bottom: false,
         })
+        .child(el().key(LIST_TOP).w_full().h(0.0))
         .children(lines);
     frame(look, branch_name(draft))
         .child(field)
