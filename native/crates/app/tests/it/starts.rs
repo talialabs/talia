@@ -587,9 +587,11 @@ fn the_keys_reach_every_way_to_add_a_project() {
 fn a_folder_with_no_origin_is_published_once_and_says_what_came_of_it() {
     let mut runtime = scene("start-publish");
     // The field is named for what the host calls the first part of a repository's path.
-    assert!(runtime.elements().into_iter().any(|one| {
-        one.role == "textbox" && one.accessible_name.as_deref() == Some("Owner")
-    }));
+    assert!(
+        runtime.elements().into_iter().any(|one| {
+            one.role == "textbox" && one.accessible_name.as_deref() == Some("Owner")
+        })
+    );
     press(&mut runtime, "publish-go");
     // While it runs there is no second press.
     assert!(element(&runtime, "publish-go").expect("it").disabled);
@@ -757,10 +759,70 @@ fn a_command_that_runs_past_its_box_says_so_outside_it() {
     let well = element(&runtime, "layout-command:create").expect("the box");
     let note = element(&runtime, "layout-length:create").expect("how long it is");
     let [_, top, _, height] = note.rect;
-    assert!(top + height <= well.rect[1], "{:?} {:?}", note.rect, well.rect);
+    assert!(
+        top + height <= well.rect[1],
+        "{:?} {:?}",
+        note.rect,
+        well.rect
+    );
     let said = "17 lines. Scroll to read all of them.";
     let mut all = runtime.elements().into_iter();
     assert!(all.any(|one| one.accessible_name.as_deref() == Some(said)));
+}
+
+#[test]
+fn a_second_start_does_not_drop_the_first_one_that_waits() {
+    let mut runtime = scene("new-thread");
+    let commands = || Ok(json!({"commands": [{"kind": "create", "command": "make-trees"}]}));
+    let open = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("the main screen");
+        main.thread_id().expect("a new thread").to_owned()
+    };
+    runtime.click("message");
+    enter(&mut runtime, "Trim the wick");
+    settle(&mut runtime);
+    let first = open(&runtime);
+    // Another new thread is written and sent while the first one's commands are being read.
+    press(&mut runtime, "new-thread");
+    assert_ne!(open(&runtime), first);
+    runtime.click("message");
+    enter(&mut runtime, "Oil the lamp");
+    settle(&mut runtime);
+    let reads = sent(&runtime, "workspace.layoutCommands");
+    assert_eq!(reads.len(), 2);
+    for (number, _) in reads {
+        runtime.update(|app, _| {
+            if let Some(main) = app.main_mut() {
+                main.heard(Event::Answered {
+                    number,
+                    answer: commands(),
+                });
+            }
+        });
+        settle(&mut runtime);
+        session(&mut runtime, "terminal:operate");
+    }
+
+    press(&mut runtime, "layout-approve:2");
+    heard(
+        &mut runtime,
+        "workspace.approveLayoutCommands",
+        Ok(json!({})),
+    );
+    assert_eq!(launches(&runtime), 1);
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            main.open_thread(&first);
+        }
+    });
+    settle(&mut runtime);
+    press(&mut runtime, "layout-approve:1");
+    heard(
+        &mut runtime,
+        "workspace.approveLayoutCommands",
+        Ok(json!({})),
+    );
+    assert_eq!(launches(&runtime), 2);
 }
 
 #[test]

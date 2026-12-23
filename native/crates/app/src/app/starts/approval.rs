@@ -12,7 +12,8 @@ use crate::app::ways::{Then, Written};
 
 #[derive(Default)]
 pub struct State {
-    asking: Option<Asking>,
+    /// The starts that wait, one per thread, the oldest first: two panes can each have one.
+    asking: Vec<Asking>,
     /// The thread and project that may start without the question: set for that one press.
     cleared: Option<(String, String)>,
     /// How many questions there were: an answer reaches only its own.
@@ -62,11 +63,7 @@ impl Main {
             state.cleared = None;
             return false;
         }
-        if state
-            .asking
-            .as_ref()
-            .is_some_and(|one| one.thread == thread)
-        {
+        if state.asking.iter().any(|one| one.thread == thread) {
             return true;
         }
         state.number += 1;
@@ -85,7 +82,7 @@ impl Main {
             message: self.written_for(thread),
             step: Step::Reading,
         };
-        self.starts.approval.asking = Some(asking);
+        self.starts.approval.asking.push(asking);
         self.call(approval::read(project), move |main, answer| {
             // The server refuses what is not approved either way, so a read that fails lets the
             // send go on to that answer.
@@ -97,8 +94,15 @@ impl Main {
 
     /// The question `number` names, if it is still the one.
     fn asking(&mut self, number: u64) -> Option<&mut Asking> {
-        let asking = self.starts.approval.asking.as_mut();
-        asking.filter(|one| one.number == number)
+        let mut asking = self.starts.approval.asking.iter_mut();
+        asking.find(|one| one.number == number)
+    }
+
+    /// The start `number` waits no longer.
+    fn take_question(&mut self, number: u64) -> Option<Asking> {
+        let asking = &mut self.starts.approval.asking;
+        let at = asking.iter().position(|one| one.number == number)?;
+        Some(asking.remove(at))
     }
 
     fn commands_read(&mut self, number: u64, commands: Vec<Command>) {
@@ -132,22 +136,20 @@ impl Main {
 
     /// Nothing is sent, and the thread says why.
     fn drop_question(&mut self, number: u64, why: String) {
-        if self.asking(number).is_none() {
-            return;
-        }
-        if let Some(asking) = self.starts.approval.asking.take() {
+        if let Some(asking) = self.take_question(number) {
             self.say_of(&asking.thread, why);
         }
     }
 
-    /// The dialog that is open.
+    /// The dialog that is open: the oldest question whose new thread is on the screen.
     #[must_use]
     pub fn commands_question(&self) -> Option<Question<'_>> {
-        let asking = self.starts.approval.asking.as_ref()?;
-        let Step::Asked(commands) = &asking.step else {
-            return None;
-        };
-        Some(Question {
+        let mut asked = self.starts.approval.asking.iter();
+        let asked = asked.find_map(|one| match &one.step {
+            Step::Asked(commands) if self.pane_of(&one.thread).is_some() => Some((one, commands)),
+            _ => None,
+        });
+        asked.map(|(asking, commands)| Question {
             number: asking.number,
             project: &asking.title,
             commands,
@@ -157,8 +159,8 @@ impl Main {
     /// The start of the open thread waits for this question.
     #[must_use]
     pub fn asks_commands(&self) -> bool {
-        let asking = self.starts.approval.asking.as_ref();
-        asking.is_some_and(|one| self.thread_id() == Some(one.thread.as_str()))
+        let mut asking = self.starts.approval.asking.iter();
+        asking.any(|one| self.thread_id() == Some(one.thread.as_str()))
     }
 
     /// "Approve and continue" on the question `number`.
@@ -186,16 +188,15 @@ impl Main {
 
     /// "Cancel": nothing is sent, and the words stay in the field.
     pub fn cancel_commands(&mut self, number: u64) {
-        if self.asking(number).is_some() {
-            self.starts.approval.asking = None;
-        }
+        self.take_question(number);
     }
 
     /// Sends the start that has nothing left to ask. True when something happened.
     pub(crate) fn send_approved(&mut self, tx: &mut Tx) -> bool {
-        let state = &mut self.starts.approval;
-        let ready = |one: &mut Asking| matches!(one.step, Step::Ready);
-        let Some(asking) = state.asking.take_if(ready) else {
+        let mut asking = self.starts.approval.asking.iter();
+        let ready = asking.find(|one| matches!(one.step, Step::Ready));
+        let number = ready.map(|one| one.number);
+        let Some(asking) = number.and_then(|number| self.take_question(number)) else {
             return false;
         };
         match self.pane_of(&asking.thread) {
@@ -216,7 +217,10 @@ impl Main {
     }
 
     fn send_asked(&mut self, asking: Asking, tx: &mut Tx) {
-        if self.written_for(&asking.thread) != asking.message {
+        // A draft that an earlier launch turned into a thread meanwhile would send the words
+        // as its next message.
+        let draft = self.new_draft().is_some();
+        if !draft || self.written_for(&asking.thread) != asking.message {
             self.say_of(&asking.thread, approval::CHANGED.to_owned());
             return;
         }
