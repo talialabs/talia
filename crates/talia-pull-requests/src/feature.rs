@@ -790,7 +790,9 @@ impl Needs {
         .with_notices(Arc::clone(&notices))
         .with_kept(Arc::clone(&kept))
         .with_store(self.store.get().as_ref().clone());
-        let summaries = Summaries::new(git.clone(), github.clone(), self.projects, clock);
+        let listing = Arc::new(listing);
+        let summaries = Summaries::new(git.clone(), github.clone(), self.projects, clock)
+            .with_listing(Arc::clone(&listing));
         let summaries = summaries.with_readings(listing.readings()).with_kept(kept);
         let summaries = Arc::new(summaries);
         let live = Arc::new(Live::new(Arc::clone(&env.clock), env.uuids.v4()));
@@ -817,7 +819,7 @@ impl Needs {
             settlement,
             repositories,
             sign_in,
-            listing: Arc::new(listing),
+            listing,
             live,
             media,
             settings: Arc::clone(self.settings.get()),

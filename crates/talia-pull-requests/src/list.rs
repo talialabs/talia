@@ -491,7 +491,9 @@ pub(crate) fn entry(repository: &Repository, row: &ListRow, viewer: &str, observ
 
 /// The repositories read over GitHub's API, and how many are on each host that
 /// is not.
-fn partition(found: Vec<(String, Repository)>) -> (Vec<Repository>, Vec<(String, String, usize)>) {
+pub(crate) fn partition(
+    found: Vec<(String, Repository)>,
+) -> (Vec<Repository>, Vec<(String, String, usize)>) {
     let mut supported = Vec::new();
     let mut unimplemented: Vec<(String, String, usize)> = Vec::new();
     for (kind, repository) in found {

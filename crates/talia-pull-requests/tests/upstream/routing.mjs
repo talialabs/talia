@@ -6,7 +6,16 @@ import { Effect } from "./harness.mjs";
 import { writeExpected } from "./lib.mjs";
 import { graphql, project, serve } from "./service.mjs";
 
-const projects = [project("app", "Acme/App"), project("tool", "Acme/Tool")];
+// One more project, on a host of a company.
+const elsewhere = project("ent", "Acme/Ent");
+elsewhere.repositoryIdentity.canonicalKey = "acme.ghe.com/acme/ent";
+elsewhere.repositoryIdentity.locator.remoteUrl = "https://acme.ghe.com/Acme/Ent.git";
+// And one of another forge.
+const lab = project("lab", "Acme/Lab");
+lab.repositoryIdentity.canonicalKey = "gitlab.com/acme/lab";
+lab.repositoryIdentity.locator.remoteUrl = "https://gitlab.com/Acme/Lab.git";
+lab.repositoryIdentity.provider = "gitlab";
+const projects = [project("app", "Acme/App"), project("tool", "Acme/Tool"), elsewhere, lab];
 const user = { status: 200, body: { id: 42, login: "octo" } };
 
 const answering = (reply) => (request) => (request.path === "/user" ? reply : { status: 404, body: { message: "Not Found" } });
@@ -24,6 +33,12 @@ const cases = [
   ["a token that may not read the user", "routing", ref, refused],
   ["an account without a number", "routing", ref, answering({ status: 200, body: { login: "octo" } })],
   ["a project nobody has", "routing", { ...ref, projectId: "gone" }, answering(user)],
+  ["a project nobody has, the repository on the host", "routing", asked({ projectId: "gone" }), answering(user)],
+  ["a project nobody has, another repository on the host", "routing", asked({ projectId: "gone", repository: "Other/Repo" }), answering(user)],
+  ["a project nobody has, a host with no checkout", "routing", asked({ projectId: "gone", host: "other.ghe.com", repository: "Other/Repo" }), answering(user)],
+  ["a project on another host than the request", "routing", asked({ host: "acme.ghe.com", repository: "Other/Repo" }), answering(user)],
+  ["a project on a host with no checkout", "routing", asked({ host: "other.ghe.com", repository: "Other/Repo" }), answering(user)],
+  ["a project of another forge", "routing", asked({ projectId: "lab", repository: "Other/Repo" }), answering(user)],
   ["the account on a host", "routingIdentity", { host: "GitHub.com" }, answering(user)],
   ["the account for a repository", "routingIdentity", { host: "github.com", repository: "Other/Repo" }, answering(user)],
   ["a host no project is on", "routingIdentity", { host: "example.com" }, answering(user)],
@@ -34,13 +49,24 @@ const cases = [
   ["another host", "verify", asked({ expectedAccountId: "42", host: "example.com" }), answering(user)],
 ];
 
-const recorded = [];
-for (const [name, method, input, answer] of cases) {
-  const service = serve(answer, projects);
-  const answered = await service.call((pullRequests) =>
-    method === "verify" ? pullRequests.withRoutingCredential(input, Effect.succeed(null)) : pullRequests[method](input),
-  );
-  recorded.push({ name, method, input, exchanges: service.exchanges(), answer: answered });
-  await service.dispose();
+// With no checkout on github.com at all, it is still read for a project here.
+const without = [
+  ["github.com with no checkout", "routing", asked({ projectId: "ent", repository: "Other/Repo" }), answering(user)],
+  ["github.com with no checkout, a project nobody has", "routing", asked({ projectId: "gone", repository: "Other/Repo" }), answering(user)],
+];
+
+for (const [file, among, asks] of [
+  ["routing", projects, cases],
+  ["routing_elsewhere", [elsewhere], without],
+]) {
+  const recorded = [];
+  for (const [name, method, input, answer] of asks) {
+    const service = serve(answer, among);
+    const answered = await service.call((pullRequests) =>
+      method === "verify" ? pullRequests.withRoutingCredential(input, Effect.succeed(null)) : pullRequests[method](input),
+    );
+    recorded.push({ name, method, input, exchanges: service.exchanges(), answer: answered });
+    await service.dispose();
+  }
+  writeExpected(file, JSON.parse(JSON.stringify(recorded, (key, value) => (key === "cause" ? undefined : value))));
 }
-writeExpected("routing", JSON.parse(JSON.stringify(recorded, (key, value) => (key === "cause" ? undefined : value))));

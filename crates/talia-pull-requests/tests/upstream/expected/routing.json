@@ -176,6 +176,184 @@
   }
  },
  {
+  "name": "a project nobody has, the repository on the host",
+  "method": "routing",
+  "input": {
+   "projectId": "gone",
+   "repository": "Acme/App",
+   "number": 7,
+   "host": "github.com"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "GET",
+     "path": "/user",
+     "body": null
+    },
+    "reply": {
+     "status": 200,
+     "body": {
+      "id": 42,
+      "login": "octo"
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "host": "github.com",
+    "provider": "github",
+    "accountId": "42",
+    "viewer": "octo",
+    "projectTitle": "app",
+    "workspaceRoot": "/work/app"
+   }
+  }
+ },
+ {
+  "name": "a project nobody has, another repository on the host",
+  "method": "routing",
+  "input": {
+   "projectId": "gone",
+   "repository": "Other/Repo",
+   "number": 7,
+   "host": "github.com"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "GET",
+     "path": "/user",
+     "body": null
+    },
+    "reply": {
+     "status": 200,
+     "body": {
+      "id": 42,
+      "login": "octo"
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "host": "github.com",
+    "provider": "github",
+    "accountId": "42",
+    "viewer": "octo",
+    "projectTitle": "app",
+    "workspaceRoot": "/work/app"
+   }
+  }
+ },
+ {
+  "name": "a project nobody has, a host with no checkout",
+  "method": "routing",
+  "input": {
+   "projectId": "gone",
+   "repository": "Other/Repo",
+   "number": 7,
+   "host": "other.ghe.com"
+  },
+  "exchanges": [],
+  "answer": {
+   "error": {
+    "_tag": "PullRequestUnavailableError",
+    "reason": "provider-unsupported"
+   }
+  }
+ },
+ {
+  "name": "a project on another host than the request",
+  "method": "routing",
+  "input": {
+   "projectId": "app",
+   "repository": "Other/Repo",
+   "number": 7,
+   "host": "acme.ghe.com"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "GET",
+     "path": "/user",
+     "body": null
+    },
+    "reply": {
+     "status": 200,
+     "body": {
+      "id": 42,
+      "login": "octo"
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "host": "acme.ghe.com",
+    "provider": "github",
+    "accountId": "42",
+    "viewer": "octo",
+    "projectTitle": "ent",
+    "workspaceRoot": "/work/ent"
+   }
+  }
+ },
+ {
+  "name": "a project on a host with no checkout",
+  "method": "routing",
+  "input": {
+   "projectId": "app",
+   "repository": "Other/Repo",
+   "number": 7,
+   "host": "other.ghe.com"
+  },
+  "exchanges": [],
+  "answer": {
+   "error": {
+    "_tag": "PullRequestUnavailableError",
+    "reason": "provider-unsupported"
+   }
+  }
+ },
+ {
+  "name": "a project of another forge",
+  "method": "routing",
+  "input": {
+   "projectId": "lab",
+   "repository": "Other/Repo",
+   "number": 7,
+   "host": "github.com"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "GET",
+     "path": "/user",
+     "body": null
+    },
+    "reply": {
+     "status": 200,
+     "body": {
+      "id": 42,
+      "login": "octo"
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "host": "github.com",
+    "provider": "github",
+    "accountId": "42",
+    "viewer": "octo",
+    "projectTitle": "app",
+    "workspaceRoot": "/work/app"
+   }
+  }
+ },
+ {
   "name": "the account on a host",
   "method": "routingIdentity",
   "input": {

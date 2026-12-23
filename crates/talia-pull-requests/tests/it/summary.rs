@@ -11,10 +11,12 @@ use talia_contracts_rpc::{PullRequestRef, PullRequestSummary};
 use talia_kernel::{Cause, ProjectFolders};
 use talia_model::ProjectId;
 use talia_pull_requests::github::GitHubError;
-use talia_pull_requests::{Locator, Summaries};
+use talia_pull_requests::{Listing, Locator, Summaries};
+use talia_shell::ProjectShells;
 
 use crate::branch::{git, git_driver};
 use crate::fake::{Answer, Fake};
+use crate::list::{Projects, project};
 
 fn recorded() -> Vec<Value> {
     serde_json::from_str(include_str!("../upstream/expected/summary.json")).unwrap()
@@ -163,6 +165,14 @@ async fn a_summary_is_read_for_the_projects_repository_and_kept() -> anyhow::Res
         Want::ready(Arc::new(Folders(folder.path().display().to_string()))),
         Arc::new(fake.clock.clone()),
     );
+    let shells: Arc<dyn ProjectShells> =
+        Arc::new(Projects(vec![project("project:one", "Example/Repo")?]));
+    let summaries = summaries.with_listing(Arc::new(Listing::new(
+        fake.github(),
+        git_driver(folder.path()),
+        Want::ready(shells),
+        Arc::new(fake.clock.clone()),
+    )));
     let open = recorded().remove(0);
     let answer = open["answer"].clone();
     fake.server.handle(move |_| Some(Answer::ok(&answer)));
@@ -223,5 +233,18 @@ async fn a_summary_is_read_for_the_projects_repository_and_kept() -> anyhow::Res
         refused.wire(),
         json!({ "_tag": "PullRequestUnavailableError", "reason": "provider-unsupported" })
     );
+    // Another machine's project: with a checkout on the named host it is read,
+    // and no other host is asked.
+    let elsewhere =
+        reference(json!({ "projectId": "project:two", "host": "github.com", "number": 8 }));
+    assert!(summaries.summary(&elsewhere, true).await.is_ok());
+    assert_eq!(asked(), 1);
+    let nowhere = reference(json!({ "projectId": "project:two", "host": "acme.ghe.com" }));
+    let refused = summaries.summary(&nowhere, true).await.unwrap_err();
+    assert_eq!(
+        refused.wire(),
+        json!({ "_tag": "PullRequestUnavailableError", "reason": "provider-unsupported" })
+    );
+    assert_eq!(asked(), 0);
     Ok(())
 }
