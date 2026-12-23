@@ -455,6 +455,12 @@ impl Listing {
             let detail = self.gitlab_detail(glab, &repository, input).await;
             return detail.map_err(|error| ReadFailure::of_wire(&error));
         }
+        if let Some((gt, repository)) = self.on_forgejo(input).await {
+            let number = input["number"].as_u64().unwrap_or_default();
+            self.release(&ref_key("detail", &repository, number));
+            let detail = self.forgejo_detail(gt, &repository, input).await;
+            return detail.map_err(|error| ReadFailure::of_wire(&error));
+        }
         let repository = self.addressed(input).await;
         let repository = repository.map_err(|error| ReadFailure::of_wire(&error))?;
         let number = input["number"].as_u64().unwrap_or_default();
@@ -475,7 +481,10 @@ impl Listing {
     pub(crate) async fn forget_detail(&self, input: &Value) {
         let repository = match self.on_gitlab(input).await {
             Some((_, repository)) => Ok(repository),
-            None => self.addressed(input).await,
+            None => match self.on_forgejo(input).await {
+                Some((_, repository)) => Ok(repository),
+                None => self.addressed(input).await,
+            },
         };
         if let Ok(repository) = repository {
             let number = input["number"].as_u64().unwrap_or_default();

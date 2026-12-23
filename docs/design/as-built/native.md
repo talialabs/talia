@@ -41,6 +41,12 @@ What `native/` does with a thread. The layout of the workspace is in
 - Rune reads only text from the clipboard, so a pasted picture is read with
   `arboard`. On a Mac, Command-V may go to the Edit menu before the field sees
   it: nobody has tried.
+- A covered window of Rune's burns a core once a late fallback font (emoji,
+  CJK) has arrived: it keeps asking for a redraw that a covered window never
+  makes. `native/vendor/rune-host` is Rune's crate with that one condition
+  repaired, put in its place by `[patch]`; its README says when to delete it.
+  That a covered window rests was seen on the Mac and on X. That an uncovered
+  one draws at once, in the new fonts, was seen on X only: the Mac half is open.
 
 ## Keys and the menu bar
 
@@ -84,6 +90,47 @@ A tab of the panel: "+" → Terminal, or Ctrl/⌘ J. `alacritty_terminal`
 - `terminal.open` comes before the attach with `resume`: a server that was away
   starts the shell again, but a closed terminal stays closed.
 - Not tried: a Mac, an input method, a screen reader over the grid.
+
+## The preview browser
+
+A tab of the panel: "+" → Browser, where the server has one. Rune has no web
+view, so the app does what the web app does in an ordinary browser: the server's
+headless Chrome draws the page and `/api/preview-stream/ws` sends pictures of it,
+with the pointer and the keys going back. `client/src/browser.rs` and
+`browser/stream.rs`, `app/src/app/browser.rs`, `app/src/browser_view.rs`, tests
+with a real page in `app/tests/it/browser.rs`.
+
+- A picture is read on the socket's task and put into the image (`rune::Pixels`),
+  which draws that image again and nothing else: a page that rests draws nothing.
+- Only the tab that is shown has a socket. A tab the agent opens gets a tab of
+  the panel, and opens the panel if it is put away.
+- The page takes its size from whoever moves it, so the size is said again when
+  control comes to you.
+- Missing: choosing files for the page, sound, input methods, the web app's
+  floating small player, its zoom and device sizes, screenshots and picking an
+  element for the agent.
+
+## Devices
+
+A tab of the panel: "+" → Device, as the web app's `components/device`: the
+setup, the list, and one device's screen with its buttons, in a flat frame.
+`client/src/devices.rs` and `devices/` (what the server says, the words, the
+input messages, the screen's sockets), `app/src/app/devices.rs`,
+`app/src/devices_view.rs`; `testing/src/devices.py` is a stand-in device hub.
+
+- Pictures: an iOS simulator's `stream.mjpeg` through `/api/device-hub`. An
+  Android emulator's only stream is H.264, which the app does not decode, so it
+  takes screenshots while the tab is shown (up to four a second after a press,
+  one a second at rest, none while the window is behind others). A Simlock pool
+  is taken the same way. A picture
+  equal to the last one draws nothing.
+- Only the tab that is shown watches. A device that an agent opens gets a tab; a
+  tab you closed stays closed.
+- Tried only against made-up pictures: the iOS stream and turning it, Simlock
+  and EAS hosts.
+- Missing: the 3D phones and foldables, the floating player, device tools
+  (appearance, text size and the rest), the accessibility overlay, renaming a
+  tab, sound.
 
 ## The frame around it
 
@@ -168,9 +215,14 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
 
 - The web asks which agents may be read before it shows anything; the answer is
   saved on the server as each provider's `usageAccess`.
-- The web opens on its Limits tab; the native app has none yet and opens on Cost.
-- Not built: Limits, the filter of providers, a model's dialog, model prices,
-  several environments, keeping the chosen period and metric across starts.
+- The Limits tab (the one it opens on) pools every login of a provider:
+  `client/src/usage/pools.rs`, recorded from the web's code by
+  `tests/upstream/pools.mjs`; drawn by `app/src/usage_limits_view.rs`.
+- The access question needs the session's scopes,
+  which only `GET /api/auth/session` says (`Source::Own`).
+- Not built: redeeming a reset credit (they are only counted), the filter of
+  providers, a model's dialog, model prices, several environments, keeping the
+  chosen period and metric across starts.
 
 ## Keys, notifications, "looked at"
 

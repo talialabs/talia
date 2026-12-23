@@ -226,6 +226,7 @@ mod tests {
             settings_writer: None,
             imported: None,
             managed: None,
+            manifest: Arc::new(talia_claude::ClaudeModels::bundled()),
             state_dir: home.join("state"),
             spawn,
             scopes: Default::default(),

@@ -31,6 +31,12 @@ pub(crate) struct Running {
     /// `--lan`.
     #[serde(default)]
     pub private_network_only: bool,
+    /// `--tailscale-serve`: the https port the server publishes itself on.
+    #[serde(default)]
+    pub tailscale_serve_port: Option<u16>,
+    /// `TALIA_TEST_SESSION`: one secret instead of sign-in.
+    #[serde(default)]
+    pub test_session: bool,
 }
 
 /// Signal 0 only asks whether the process is there; a refusal means it is.

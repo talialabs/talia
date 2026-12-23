@@ -28,7 +28,9 @@ use crate::app::right::Surface;
 use crate::app::settings::Page;
 use crate::app::usage::{Breakdown, Metric};
 use crate::app::{App, Main, Pairing, Screen, Server};
+use crate::browser_scenes;
 use crate::code_blocks_scenes;
+use crate::devices_scenes;
 use crate::diff_scenes;
 use crate::field::Menu;
 use crate::find_scenes;
@@ -129,6 +131,8 @@ pub const ALL: &[(&str, Scene)] = &[
         usage_scenes::page(app, false, Metric::Tokens, Breakdown::Time)
     }),
     ("usage-access", |app| usage_scenes::access(app, false)),
+    ("usage-limits", |app| usage_scenes::limits(app, false)),
+    ("usage-limits-dark", |app| usage_scenes::limits(app, true)),
     ("issues", |app| issues_scenes::page(app, false)),
     ("issues-dark", |app| issues_scenes::page(app, true)),
     ("issue", |app| issues_scenes::open(app, false)),
@@ -137,6 +141,7 @@ pub const ALL: &[(&str, Scene)] = &[
     ("issues-filter-labels", |app| {
         issues_scenes::filter_labels(app, false)
     }),
+    ("issues-views", |app| issues_scenes::views(app, false)),
     ("issue-labels", |app| issues_scenes::pick_labels(app, false)),
     ("issue-labels-dark", |app| {
         issues_scenes::pick_labels(app, true)
@@ -187,6 +192,8 @@ pub const ALL: &[(&str, Scene)] = &[
     ("plan-dark", |app| turns_scenes::plan(app, true)),
     ("plan-menu", turns_scenes::plan_menu),
     ("plan-save", turns_scenes::plan_save),
+    ("compact", |app| turns_scenes::compact(app, false)),
+    ("compact-dark", |app| turns_scenes::compact(app, true)),
     ("forked", |app| forks_scenes::forked(app, false)),
     ("forked-dark", |app| forks_scenes::forked(app, true)),
     ("lineage", |app| forks_scenes::lineage(app, false)),
@@ -204,6 +211,15 @@ pub const ALL: &[(&str, Scene)] = &[
     ("panel-dark", |app| panel(app, true)),
     ("terminal", |app| terminal_scenes::terminal(app, false)),
     ("terminal-dark", |app| terminal_scenes::terminal(app, true)),
+    ("browser", |app| browser_scenes::page(app, false)),
+    ("browser-dark", |app| browser_scenes::page(app, true)),
+    ("browser-empty", |app| browser_scenes::empty(app, false)),
+    ("devices", |app| devices_scenes::list(app, false)),
+    ("devices-dark", |app| devices_scenes::list(app, true)),
+    ("devices-setup", |app| devices_scenes::setup(app, false)),
+    ("devices-none", |app| devices_scenes::none(app, false)),
+    ("device", |app| devices_scenes::screen(app, false)),
+    ("device-dark", |app| devices_scenes::screen(app, true)),
     ("diff", |app| diff(app, false, diff_scenes::opened)),
     ("diff-dark", |app| diff(app, true, diff_scenes::opened)),
     ("diff-split", |app| diff(app, false, diff_scenes::split)),
