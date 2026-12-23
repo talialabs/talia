@@ -282,8 +282,9 @@ impl Listing {
         };
         let listed = rows(client, viewer, asked, resume).await?;
         // A row names no base, which the list shows: each is read in full.
-        let pulls: Vec<Result<Pull, ApiError>> = stream::iter(&listed.items)
-            .map(|row| client.pull(row.number))
+        let numbers: Vec<u64> = listed.items.iter().map(|row| row.number).collect();
+        let pulls: Vec<Result<Pull, ApiError>> = stream::iter(numbers)
+            .map(|number| async move { client.pull(number).await })
             .buffered(ROWS_AT_ONCE)
             .collect()
             .await;

@@ -125,6 +125,18 @@ pub(crate) fn decoded<T: DeserializeOwned>(body: &str) -> Result<T, ApiError> {
     wire::read(body).ok_or_else(|| failed("TanStack Source returned an unreadable response."))
 }
 
+/// The query of a page of a pull request's CI runs. Its writer is not `Send`,
+/// so it is done with before the page is asked for.
+fn runs_query(number: u64, cursor: Option<&str>) -> String {
+    let mut query = url::form_urlencoded::Serializer::new(String::new());
+    query.append_pair("pull", &number.to_string());
+    query.append_pair("limit", &CI_RUNS_LIMIT.to_string());
+    if let Some(cursor) = cursor {
+        query.append_pair("cursor", cursor);
+    }
+    query.finish()
+}
+
 /// One repository on TanStack Source.
 #[derive(Clone, Copy)]
 pub(crate) struct Client<'a> {
@@ -214,13 +226,7 @@ impl Client<'_> {
         let mut runs: Vec<CiRun> = Vec::new();
         let mut cursor: Option<String> = None;
         for _ in 0..CI_RUN_PAGES {
-            let mut query = url::form_urlencoded::Serializer::new(String::new());
-            query.append_pair("pull", &number.to_string());
-            query.append_pair("limit", &CI_RUNS_LIMIT.to_string());
-            if let Some(cursor) = &cursor {
-                query.append_pair("cursor", cursor);
-            }
-            let path = format!("{base}/ci/runs?{}", query.finish());
+            let path = format!("{base}/ci/runs?{}", runs_query(number, cursor.as_deref()));
             let listed: wire::CiRuns = self.read(&path).await?;
             let before = runs.len();
             runs.extend(listed.items.into_iter().filter(|run| run.head_sha == head));
@@ -233,21 +239,19 @@ impl Client<'_> {
             }
         }
         runs.truncate(MAX_CI_RUNS);
-        let details = stream::iter(&runs)
-            .map(|run| {
-                let path = format!("{base}/ci/runs/{}", encode_component(&run.id));
-                async move {
-                    let detail = self.read::<wire::CiRunDetail>(&path).await;
-                    detail.map(|detail| (run, detail))
-                }
-            })
+        let paths: Vec<String> = runs
+            .iter()
+            .map(|run| format!("{base}/ci/runs/{}", encode_component(&run.id)))
+            .collect();
+        let client = *self;
+        let details = stream::iter(paths)
+            .map(|path| async move { client.read::<wire::CiRunDetail>(&path).await })
             .buffered(4)
             .collect::<Vec<_>>()
             .await;
         let mut jobs = HashMap::new();
-        for detail in details {
-            let (run, detail) = detail?;
-            for job in detail.jobs {
+        for (run, detail) in runs.iter().zip(details) {
+            for job in detail?.jobs {
                 if let Some(id) = job.job_id {
                     let job = CiJob {
                         workflow: run.workflow.clone(),
