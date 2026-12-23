@@ -1773,13 +1773,16 @@ impl Feature for PullRequestsFeature {
         app.provides::<dyn ForgeLogins>(Arc::new(services.clone()));
         app.provides::<dyn ForgeEnvironment>(Arc::new(services.clone()));
         register_methods(app, &services);
-        // The list, a pull request, its conversation and diff, and acting on
-        // it are built; what the other names stand for is not.
+        // What a client that sees each name asks or sends is built here.
+        // `threadPullRequestLinking` is the one link of older clients, sent with
+        // `thread.metadata.update`, which `talia-cmd-thread` refuses.
         app.slot::<EnvironmentCapabilities>().announce(&[
             "pullRequests",
             "pullRequestChecks",
             "linkedThreadRefreshes",
             "threadPullRequestWatch",
+            "threadPullRequests",
+            "pullRequestStackActions",
         ]);
         let reads = app.wants::<dyn Reads>();
         app.reactor(Arc::new(Follow {
