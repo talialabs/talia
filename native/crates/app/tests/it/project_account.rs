@@ -10,6 +10,7 @@ use crate::window::{actions, main_of, toasted};
 use crate::{scene, settle};
 
 const UPDATE: &str = "server.updateSettings";
+const READ: &str = "server.getSettings";
 const RULE: &str = "harbour/tide-tables";
 
 fn patches(runtime: &Runtime<App>) -> Vec<Value> {
@@ -130,4 +131,40 @@ fn a_session_that_may_not_write_the_settings_cannot_choose() {
     settle(&mut runtime);
     assert!(says(&runtime, "may not change the server's settings"));
     assert!(patches(&runtime).is_empty());
+}
+
+#[test]
+fn settings_that_were_not_read_again_are_said_and_can_be_asked_for() {
+    let mut runtime = scene("project-account");
+    press(&mut runtime, "project-account-show");
+    press(&mut runtime, "project-account-trigger");
+    press(&mut runtime, "project-account-option-mira-works");
+    // The answer is lost, so the settings are asked for, and that is refused.
+    answer(
+        &mut runtime,
+        UPDATE,
+        Err(Refusal {
+            tag: "NotReached".to_owned(),
+            text: "The connection broke.".to_owned(),
+        }),
+    );
+    answer(
+        &mut runtime,
+        READ,
+        Err(Refusal {
+            tag: "ServerSettingsError".to_owned(),
+            text: "The file is locked.".to_owned(),
+        }),
+    );
+    assert!(says(&runtime, "The settings could not be read."));
+    press(&mut runtime, "project-account-read-again");
+    assert!(!says(&runtime, "The settings could not be read."));
+    let now = settings(&runtime, json!({}));
+    answer(&mut runtime, READ, Ok(now));
+    press(&mut runtime, "project-account-trigger");
+    press(&mut runtime, "project-account-option-mira-works");
+    assert_eq!(
+        patches(&runtime),
+        [chosen("mira-works"), chosen("mira-works")]
+    );
 }
