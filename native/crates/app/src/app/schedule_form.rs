@@ -291,7 +291,7 @@ impl Main {
     }
 
     pub fn save_task(&mut self) {
-        if self.edited_task_is_gone() {
+        if !self.may_operate() || self.edited_task_is_gone() {
             return;
         }
         let live = (self.task_editor())

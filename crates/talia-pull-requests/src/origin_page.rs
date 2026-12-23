@@ -337,6 +337,7 @@ impl Listing {
         cursor: Option<&Cursor>,
         given: Option<&str>,
     ) -> Part {
+        let observed = self.clock.now_millis();
         let read = pages.slice(repository, viewer, asked, cursor);
         let (rows, next) = match pages.origin.guarded(false, read).await {
             Ok(read) => read,
@@ -350,7 +351,6 @@ impl Listing {
                 };
             }
         };
-        let observed = self.clock.now_millis();
         let items: Vec<&ListRow> = rows.iter().filter(|row| unsent(row, cursor)).collect();
         // What the list does not say passes a filter on it.
         let filters = asked.filters().map(|filters| {
@@ -504,23 +504,38 @@ impl Listing {
         about: Option<About>,
         read: impl Future<Output = Result<Value, OriginError>>,
     ) -> Result<Value, OriginError> {
+        let shared = self.origin_shared_since(key, ttl, about, read).await?;
+        Ok(shared.0)
+    }
+
+    /// [`Self::origin_shared`], with when the host was asked for the answer:
+    /// by this caller, or by the one whose read is shared.
+    async fn origin_shared_since(
+        &self,
+        key: String,
+        ttl: i64,
+        about: Option<About>,
+        read: impl Future<Output = Result<Value, OriginError>>,
+    ) -> Result<(Value, i64), OriginError> {
         let flight = self.flight(key.clone());
         let _flight = flight.lock().await;
-        if let Some(held) = self.held(&key, ttl, ttl) {
+        if let Some(held) = self.held_since(&key, ttl, ttl) {
             return Ok(held);
         }
         let about = about.map(|about| {
             let mark = self.mark(&about);
             (about, mark)
         });
+        let asked_at = self.clock.now_millis();
         let found = Box::pin(read).await?;
         match about {
-            _ if found.is_null() => {}
-            None => self.hold(key, found.clone()),
+            _ if found.is_null() => return Ok((found, asked_at)),
+            None => self.hold(key.clone(), found.clone()),
             // Not what was read before the pull request was changed.
-            Some((about, mark)) => self.hold_read(key, about, mark, found.clone()),
+            Some((about, mark)) => self.hold_read(key.clone(), about, mark, found.clone()),
         }
-        Ok(found)
+        self.dated(&key, asked_at);
+        Ok((found, asked_at))
     }
 
     pub(crate) async fn origin_pull(
@@ -529,6 +544,16 @@ impl Listing {
         repository: &Repository,
         number: u64,
     ) -> Result<Pull, OriginError> {
+        let read = self.origin_pull_since(pages, repository, number);
+        Ok(read.await?.0)
+    }
+
+    async fn origin_pull_since(
+        &self,
+        pages: &OriginPages,
+        repository: &Repository,
+        number: u64,
+    ) -> Result<(Pull, i64), OriginError> {
         let path = OriginPages::pull_path(&repository.name, number)?;
         let read = async {
             let raw: Value = pages.origin.get(&repository.root, &path).await?;
@@ -536,21 +561,20 @@ impl Listing {
         };
         let key = ref_key("origin pull", repository, number);
         let about = About::of(repository, number);
-        let raw = self
-            .origin_shared(key, SHARED_MS, Some(about), read)
-            .await?;
-        pull_of(&raw)
+        let shared = self.origin_shared_since(key, SHARED_MS, Some(about), read);
+        let (raw, asked_at) = shared.await?;
+        Ok((pull_of(&raw)?, asked_at))
     }
 
-    /// The checks of a commit, and whether more follow.
+    /// The checks of a commit, and when the host was asked for them.
     async fn origin_runs(
         &self,
         pages: &OriginPages,
         repository: &Repository,
         sha: Option<&str>,
-    ) -> Result<Vec<Value>, OriginError> {
+    ) -> Result<(Vec<Value>, Option<i64>), OriginError> {
         let Some(sha) = sha else {
-            return Ok(Vec::new());
+            return Ok((Vec::new(), None));
         };
         let path = repository_path(&repository.name)?;
         let path = format!("{path}/commits/{}/check-runs", segment(sha)?);
@@ -560,11 +584,13 @@ impl Listing {
             Ok(json!(checks))
         };
         let key = format!("origin checks {path}");
-        let found = self.origin_shared(key, SHARED_MS, None, read).await?;
-        Ok(match found {
+        let shared = self.origin_shared_since(key, SHARED_MS, None, read);
+        let (found, asked_at) = shared.await?;
+        let checks = match found {
             Value::Array(checks) => checks,
             _ => Vec::new(),
-        })
+        };
+        Ok((checks, Some(asked_at)))
     }
 
     /// Whether the pull request merges without conflicts (`mergeabilityOf`).
@@ -658,17 +684,19 @@ impl Listing {
         let cwd = &repository.root;
         let asked = number.to_string();
         let of_pull = async {
-            let pull = self.origin_pull(pages, repository, number).await?;
+            let (pull, pull_at) = self.origin_pull_since(pages, repository, number).await?;
             let people = [pull.author.as_ref()];
             let args = view_args(&repository.name, &asked, "author");
-            let (checks, avatars, mergeability) = join3(
+            let (runs, avatars, mergeability) = join3(
                 self.origin_runs(pages, repository, pull.head_sha()),
                 pages.avatars_of(cwd, &people, &args),
                 self.origin_mergeability(pages, repository, &pull),
             )
             .await;
-            let checks = recovered(checks)?.unwrap_or_default();
-            Ok::<_, OriginError>((pull, checks, avatars, mergeability?))
+            let (checks, runs_at) = recovered(runs)?.unwrap_or_default();
+            // The older of the two reads, one of which may be another's.
+            let observed = runs_at.map_or(pull_at, |at| at.min(pull_at));
+            Ok::<_, OriginError>((pull, checks, avatars, mergeability?, observed))
         };
         let (of_pull, merges, viewer) = join3(
             of_pull,
@@ -678,7 +706,7 @@ impl Listing {
             unwaited(pages.origin.viewer(cwd)),
         )
         .await;
-        let (pull, checks, avatars, mergeability) = of_pull?;
+        let (pull, checks, avatars, mergeability, observed) = of_pull?;
         let merges = merges?;
         let mut detail = Value::Object(pull.fields(&avatars));
         let own = json!({
@@ -693,7 +721,7 @@ impl Listing {
             "mergeability": mergeability,
             "changedFiles": pull.changed_files(),
             "updatedAt": pull.updated_at(),
-            "observedAt": self.clock.now_millis(),
+            "observedAt": observed,
             "mergedAt": pull.merged_at(),
             "closedAt": pull.closed_at(),
             "reviewers": [],
@@ -721,10 +749,22 @@ impl Listing {
         repository: &Repository,
         number: u64,
     ) -> Result<Value, Value> {
+        let read = self.origin_checks_since(pages, repository, number);
+        Ok(read.await?.0)
+    }
+
+    async fn origin_checks_since(
+        &self,
+        pages: &OriginPages,
+        repository: &Repository,
+        number: u64,
+    ) -> Result<(Value, i64), Value> {
         let read = async {
-            let pull = self.origin_pull(pages, repository, number).await?;
-            let checks = self.origin_runs(pages, repository, pull.head_sha()).await?;
-            Ok(json!({ "state": pull.state(), "checks": checks }))
+            let (pull, pull_at) = self.origin_pull_since(pages, repository, number).await?;
+            let runs = self.origin_runs(pages, repository, pull.head_sha());
+            let (checks, runs_at) = runs.await?;
+            let checks = json!({ "state": pull.state(), "checks": checks });
+            Ok((checks, runs_at.map_or(pull_at, |at| at.min(pull_at))))
         };
         let read = pages.origin.guarded(false, read).await;
         read.map_err(|error| unavailable(&error, "checks"))
@@ -743,8 +783,8 @@ impl Listing {
         }
         let about = About::of(repository, number);
         let mark = self.mark(&about);
-        let at = self.clock.now_millis();
-        let mut checks = self.origin_checks(pages, repository, number).await?;
+        let read = self.origin_checks_since(pages, repository, number);
+        let (mut checks, at) = read.await?;
         checks["observedAt"] = json!(at);
         self.hold_read(key, about, mark, checks.clone());
         Ok(checks)
@@ -794,8 +834,8 @@ impl Listing {
         repository: &Repository,
         number: u64,
     ) -> Result<Value, OriginError> {
-        let read = self.origin_pull(pages, repository, number);
-        let pull = pages.origin.guarded(false, read).await?;
+        let read = self.origin_pull_since(pages, repository, number);
+        let (pull, observed) = pages.origin.guarded(false, read).await?;
         let avatars = lock(&pages.avatars).clone();
         let mut summary = pull.fields(&avatars);
         for unsaid in ["mergeability", "createdAt", "labels"] {
@@ -809,7 +849,7 @@ impl Listing {
         summary["closedAt"] = json!(pull.closed_at());
         summary["mergedAt"] = json!(pull.merged_at());
         summary["updatedAt"] = json!(pull.updated_at());
-        summary["observedAt"] = json!(self.clock.now_millis());
+        summary["observedAt"] = json!(observed);
         summary["changedFiles"] = json!(pull.changed_files());
         Ok(summary)
     }

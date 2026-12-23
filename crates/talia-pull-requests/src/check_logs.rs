@@ -35,7 +35,7 @@ static JOB_URL: LazyLock<[Option<Regex>; 2]> = LazyLock::new(|| {
 });
 
 /// The job of a GitHub Actions check, from its run link or its job link.
-fn job_id(url: Option<&str>) -> Option<&str> {
+pub(crate) fn job_id(url: Option<&str>) -> Option<&str> {
     let url = url?;
     JOB_URL.iter().flatten().find_map(|pattern| {
         let found = pattern.captures(url)?.get(1)?;
