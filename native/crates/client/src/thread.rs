@@ -2,6 +2,7 @@
 
 pub mod agent;
 
+use std::cell::OnceCell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -16,6 +17,7 @@ use crate::forks::lineage;
 use crate::output::arguments;
 use crate::pictures;
 use crate::requests::{Approval, Asked, Decision, File, Reply, Waiting, given};
+use crate::rewind::{self, Facts, Mark, Scope, ThreadRecord};
 use crate::time::{Millis, optional};
 use crate::turns::banners::{self, Interrupt, RunStop};
 use crate::turns::compact;
@@ -23,6 +25,7 @@ use crate::wire::{
     Attempt, ContextUsage, DeltaTarget, HistoryPage, ProviderThread, ProviderTurn, Run,
     RuntimeRequest, Sent, TextDelta, ThreadItem, ThreadSnapshot, TurnItem, VisibleItem,
 };
+use crate::workflows::tool::Workflow;
 
 /// A thread as it is now. Everything that did not change since the last one is the same `Arc`.
 #[derive(Clone, Debug)]
@@ -40,8 +43,12 @@ pub struct ThreadView {
     pub queued: Arc<[Queued]>,
     /// How full the agent's context is, once it has said.
     pub context: Option<ContextUsage>,
+    /// The workflows the agent runs itself, in the order they started.
+    pub workflows: Arc<[Arc<Workflow>]>,
     /// What the turns changed.
     pub turns: Arc<[changes::Turn]>,
+    /// What editing an earlier message looks at.
+    pub rewind: Arc<Facts>,
     /// What can still run after its turn. [`Work::derive`] makes the list of it.
     pub work: Arc<Work>,
     /// What a fork from an answer needs to know beside it. See [`crate::forks::point`].
@@ -488,6 +495,8 @@ struct Wire {
     run: Option<String>,
     node: Option<String>,
     queued: bool,
+    /// The message began its turn.
+    starts: bool,
     /// The agent's thread that wrote it.
     agent: Option<String>,
     /// The provider's own item, which an approval and its file changes share.
@@ -565,6 +574,10 @@ impl Entry {
             run: item.run_id,
             node: item.node_id,
             queued: item.input_intent.as_deref() == Some("queued_turn"),
+            starts: matches!(
+                item.input_intent.as_deref(),
+                Some("turn_start" | "queued_turn")
+            ),
             agent: item.provider_thread_id,
             native,
             files,
@@ -625,7 +638,12 @@ pub struct ThreadFold {
     transfers: Vec<lineage::Transfer>,
     turns: Vec<ProviderTurn>,
     checkpoints: Vec<Checkpoint>,
+    record: ThreadRecord,
+    scopes: Vec<Scope>,
+    /// What a rewind looks at, until something of it changes.
+    facts: OnceCell<Arc<Facts>>,
     requests: HashMap<String, RuntimeRequest>,
+    workflows: Vec<Arc<Workflow>>,
     subagents: HashMap<String, agent::Record>,
     /// The user's messages: their text and how many pictures, by id.
     /// The user's messages, without what tasks and watches send by themselves.
@@ -655,7 +673,11 @@ impl ThreadFold {
             transfers: Vec::new(),
             turns: Vec::new(),
             checkpoints: Vec::new(),
+            record: ThreadRecord::default(),
+            scopes: Vec::new(),
+            facts: OnceCell::new(),
             requests: HashMap::new(),
+            workflows: Vec::new(),
             subagents: HashMap::new(),
             cursor: None,
             older: Older::None,
@@ -728,6 +750,10 @@ impl ThreadFold {
     /// # Errors
     /// [`Gap`] when the thread has to be read anew.
     pub fn apply(&mut self, item: ThreadItem) -> Result<bool, Gap> {
+        // Text that comes in changes nothing that a rewind looks at.
+        if !matches!(item, ThreadItem::TextDelta(_)) {
+            self.facts.take();
+        }
         match item {
             ThreadItem::Snapshot(snapshot) => {
                 self.restore(*snapshot);
@@ -775,13 +801,21 @@ impl ThreadFold {
         }
         self.attempts = projection.attempts;
         self.agents = projection.provider_threads;
-        self.active_agent = projection.thread.active_provider_thread_id;
+        self.active_agent = projection.thread.active_provider_thread_id.clone();
         self.sessions = projection.provider_sessions;
         self.transfers = projection.context_transfers;
         self.turns = projection.provider_turns;
+        self.workflows = (projection.subagents.iter())
+            .filter_map(Workflow::read)
+            .map(Arc::new)
+            .collect();
         self.checkpoints = projection.checkpoints;
+        self.record = projection.thread;
+        self.scopes = projection.checkpoint_scopes;
         self.subagents.clear();
-        self.note(projection.subagents);
+        let records = (projection.subagents.iter())
+            .filter_map(|value| agent::Record::deserialize(value).ok());
+        self.note(records.collect());
         self.requests = projection
             .runtime_requests
             .into_iter()
@@ -933,9 +967,17 @@ impl ThreadFold {
                 Ok(true)
             }
             "subagent.updated" => {
+                // Read twice: a row's record, and the workflow where it is one.
+                let workflow = Workflow::read(&payload).map(Arc::new);
                 let record = read::<agent::Record>(payload)?;
                 self.note(vec![record]);
                 self.join();
+                if let Some(workflow) = workflow {
+                    match self.workflows.iter_mut().find(|old| old.id == workflow.id) {
+                        Some(old) => *old = workflow,
+                        None => self.workflows.push(workflow),
+                    }
+                }
                 Ok(true)
             }
             "runtime-request.updated" => {
@@ -957,8 +999,36 @@ impl ThreadFold {
                 self.hear(message);
                 Ok(true)
             }
+            // Each carries the whole record.
+            "thread.created"
+            | "thread.metadata-updated"
+            | "thread.runtime-mode-updated"
+            | "thread.interaction-mode-updated"
+            | "thread.model-selection-updated"
+            | "thread.provider-switched" => {
+                self.record = read::<ThreadRecord>(payload)?;
+                self.active_agent = self.record.active_provider_thread_id.clone();
+                Ok(true)
+            }
+            "checkpoint-scope.created" => {
+                let scope = read::<Scope>(payload)?;
+                match self.scopes.iter().position(|old| old.id == scope.id) {
+                    Some(index) => self.scopes[index] = scope,
+                    None => self.scopes.push(scope),
+                }
+                Ok(true)
+            }
             "provider-thread.updated" => {
                 let agent = read::<ProviderThread>(payload)?;
+                // A conversation of this thread's own becomes the one it goes on with; one that a
+                // queued message only holds a place for does not.
+                let held = agent.status.as_deref() == Some("not_loaded")
+                    && agent.first_run_ordinal.is_none()
+                    && agent.native_thread_ref.is_none()
+                    && agent.provider_session_id.is_none();
+                if agent.app_thread_id.as_ref() == Some(&self.id) && !held {
+                    self.record.active_provider_thread_id = Some(agent.id.clone());
+                }
                 match self.agents.iter().position(|old| old.id == agent.id) {
                     Some(index) => self.agents[index] = agent,
                     None => self.agents.push(agent),
@@ -1098,6 +1168,7 @@ impl ThreadFold {
         older.retain(|new| !self.entries.iter().any(|old| old.wire.id == new.wire.id));
         older.append(&mut self.entries);
         self.entries = older;
+        self.facts.take();
         self.note(page.subagents);
         self.cursor = page.next_cursor.filter(|_| page.has_more_history);
         self.older = if self.cursor.is_some() {
@@ -1274,11 +1345,54 @@ impl ThreadFold {
             loaded: self.sequence.is_some() || !self.entries.is_empty(),
             problem: self.problem.clone(),
             context: self.context(),
+            workflows: self.workflows.clone().into(),
             turns: changes::turns(&self.checkpoints).into(),
+            rewind: Arc::clone(self.facts.get_or_init(|| Arc::new(self.rewind_facts()))),
             work: Arc::new(self.work()),
             origins: Arc::new(self.origins()),
             stop: self.run_stop(),
         }
+    }
+
+    fn rewind_facts(&self) -> Facts {
+        let mut facts = Facts {
+            thread: self.record.clone(),
+            scopes: self.scopes.clone(),
+            marks: self.checkpoints.iter().map(Mark::of).collect(),
+            agents: self.agents.clone(),
+            turns: self.turns.clone(),
+            attempts: self.attempts.clone(),
+            runs: self.runs.clone(),
+            ..Facts::default()
+        };
+        let starting = self.starting();
+        facts.starting = starting.is_some();
+        facts.sequence = self.sequence.unwrap_or_default();
+        let said = { self.entries.iter() }
+            .filter(|entry| entry.local && self.is_visible(entry, starting))
+            .filter_map(|entry| {
+                // A turn that a notification woke has no message of the user, and counts as one
+                // all the same. A reply that was taken back does not.
+                let by_user = match entry.item.as_ref().map(|item| &item.kind) {
+                    Some(Kind::User { .. }) => true,
+                    Some(Kind::Assistant { text, .. })
+                        if !(text.is_empty() && entry.wire.status == "cancelled") =>
+                    {
+                        false
+                    }
+                    _ if entry.wire.kind == "notification" => false,
+                    _ => return None,
+                };
+                Some(rewind::Said {
+                    item: &entry.wire.id,
+                    run: entry.wire.run.as_deref()?,
+                    by_user,
+                    starts: entry.wire.starts,
+                })
+            });
+        let said: Vec<rewind::Said> = said.collect();
+        facts.targets = rewind::targets(&facts, &said, self.cursor.is_some());
+        facts
     }
 
     /// An ended command's row opens to the output it was told with.

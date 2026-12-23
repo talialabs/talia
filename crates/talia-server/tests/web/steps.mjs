@@ -23,7 +23,7 @@ import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
-import { addAgent, addCodex } from "../../../../parity/lib/run/sandbox.mjs";
+import { addAgent, addCodex, addTunnel } from "../../../../parity/lib/run/sandbox.mjs";
 import { openAi } from "./openai.mjs";
 import { antigravityReleases, codexReleases, replaceClaudeWithItsInstaller } from "./releases.mjs";
 import { node, serveGitHub, writeGh, writeNoSsh } from "../../../talia-git-actions/tests/upstream/github.mjs";
@@ -4550,6 +4550,18 @@ async function issueTrackers(walk) {
     );
     await settle();
     await shoot("linear-connected");
+    // As `talia import` leaves it: the project is bound and the key is not there.
+    rmSync(secret);
+    await page.reload();
+    await details.click();
+    await page.getByText("Not connected. Add your personal API key to list its issues.", { exact: true }).waitFor();
+    assert.equal(await disconnect.count(), 0, "signed out, so nothing to disconnect");
+    await settle();
+    await shoot("linear-signed-out");
+    await key.fill(LINEAR.key);
+    await key.press("Enter");
+    await disconnect.waitFor();
+    // No project is picked again: the issues are there by the binding that stayed.
     await page.goto(`${origin}/issues`);
     await page.getByText(LINEAR.row, { exact: true }).first().waitFor();
     await settle();
@@ -6026,8 +6038,7 @@ async function taskFolder(walk) {
 
 /**
  * What a turn changed in the repositories of the thread's folder, each by its
- * name. When the turn is taken back they keep it (upstream takes it back there
- * too), and the app names them.
+ * name. When the turn is taken back they all go back with it.
  */
 async function repositoryChanges(walk, folder) {
   const { page, settle, shoot } = walk;
@@ -6054,20 +6065,15 @@ async function repositoryChanges(walk, folder) {
   await LOOKS[walk.look].closePanel(page);
 
   writeFileSync(join(folder, "api", "api.txt"), "my own words\n");
-  await takeBack(walk, "Revert repositories too", "task-folder-undone", {
-    prompt: /PARITY WRITE in api a file/,
-    notice: /\bapi\b.* had no snapshot from before these turns/,
-  });
-  assert.ok(existsSync(join(folder, "api", "parity.txt")), "the repository keeps the agent's file");
-  assert.equal(readFileSync(join(folder, "api", "api.txt"), "utf8"), "my own words\n", "and what was written since");
-  assert.equal(readFileSync(join(folder, "web", "mine.txt"), "utf8"), "my own words\n");
-  // The next turn has something to change again.
-  rmSync(join(folder, "api", "parity.txt"));
+  await takeBack(walk, "Revert repositories too", "task-folder-undone", { prompt: /PARITY WRITE in api a file/ });
+  assert.ok(!existsSync(join(folder, "api", "parity.txt")), "the agent's file is gone from the repository");
+  assert.equal(readFileSync(join(folder, "api", "api.txt"), "utf8"), "api\n", "the changed file is as it was");
+  assert.deepEqual(readdirSync(join(folder, "web")).toSorted(), [".git", "web.txt"], "the other repository is as it was");
 }
 
 /**
- * A repository that was checked out in the folder while the agent worked is named
- * too, though nobody knows it from before.
+ * A repository that was checked out in the folder while the agent worked: nobody
+ * knows it from before, so it keeps the changes, and the app names it.
  */
 async function repositoryFromTheMiddle(walk, shop, folder) {
   const { page, sandbox, settle, shoot } = walk;
@@ -6088,20 +6094,15 @@ async function repositoryFromTheMiddle(walk, shop, folder) {
   const dialog = page.getByRole("alertdialog", { name: "Edit from here?" });
   await dialog.getByRole("button", { name: "Revert repositories too" }).click();
   await page.getByText("Some repositories were not rewound").first().waitFor();
-  await page.getByText(/\btools\b.* had no snapshot from before these turns, so they keep the changes\./).first().waitFor();
+  await page.getByText(/^\s*tools had no snapshot from before these turns, so it keeps the changes\./).first().waitFor();
   // Until it has slid in.
   await settle(500);
   await shoot("task-folder-not-rewound");
-  assert.ok(existsSync(join(folder, "api", "parity.txt")), "the other repository keeps its file");
+  assert.ok(!existsSync(join(folder, "api", "parity.txt")), "the repository that is known goes back");
   assert.equal(readFileSync(join(late, "work.txt"), "utf8"), "of the turn\n", "the named one keeps its work");
   await settle();
   await empty(page);
   git(tools, "worktree", "remove", "--force", late);
-  // Their worktrees do not go with the thread while they hold work.
-  for (const name of ["api", "web"]) {
-    git(join(folder, name), "checkout", "--quiet", ".");
-    git(join(folder, name), "clean", "--quiet", "--force");
-  }
 }
 
 /** A local page that says to its server what is done to it. */
@@ -6805,6 +6806,7 @@ const STEPS = [
   // Upstream's server runs from its sources, which hold no built web app for a second page.
   { name: "a machine that other devices reach", run: otherDevices, ours: true },
   { name: "a thread moved to another machine", run: moveThread, needs: ["add a project"] },
+  { name: "a guest link", run: guestLink, needs: ["add a project"] },
   { name: "a workflow file", run: workflows, needs: ["add a project"] },
   { name: "a workflow run", run: workflowRuns, needs: ["add a project"] },
   { name: "a workflow's question", run: workflowQuestion, needs: ["add a project"] },
@@ -6855,6 +6857,82 @@ const STEPS = [
   { name: "every settings page", run: everySettingsPage, needs: ["add a project"], ours: true },
   { name: "a ChatGPT account that the server keeps", run: keptChatGptAccount, ours: true },
 ];
+
+/**
+ * A guest without an account watches one thread, and the owner sends or dismisses what they write.
+ * The guest's page comes to the server directly: no tunnel runs, only one that says it does.
+ */
+async function guestLink(main) {
+  const host = "guests.example.org";
+  const other = await main.another("sharing", { prepare: (its, port) => addTunnel(its, host, port) });
+  const page = await main.open(undefined, other.origin);
+  const walk = { ...main, page, origin: other.origin, token: other.token, sandbox: other.sandbox };
+  walk.shoot = (name) => main.shoot(`guest-${name}`, page);
+  await signIn(walk);
+  await addProject({ ...walk, sandbox: { project: other.sandbox.project } });
+  await send(page, "PARITY LOG");
+  await said(page, "Read the log.").waitFor();
+  await openSettings(walk, "Labs");
+  await page.getByRole("button", { name: "I understand" }).click();
+  await page.getByRole("switch", { name: "Guest links", exact: true }).click();
+  await walk.settle(800);
+  await closeSettings(walk);
+  const share = async () => {
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.getByRole("dialog").getByRole("combobox").fill("Share with guest");
+    await page.getByRole("option", { name: /^Share with guest/ }).click();
+    await page.getByRole("button", { name: "Create link", exact: true }).click();
+    const link = page.getByRole("textbox", { name: "Guest link", exact: true });
+    await link.waitFor();
+    const url = new URL(await link.inputValue());
+    assert.equal(url.host, host);
+    await walk.shoot("link");
+    await page.getByRole("button", { name: "Done", exact: true }).click();
+    return `${other.origin}${url.pathname}${url.hash}`;
+  };
+  const link = await share();
+
+  const guest = await main.open(undefined, other.origin);
+  const look = (name) => main.shoot(`guest-there-${name}`, guest);
+  // The guest's page has no region of its own for the conversation.
+  const sees = (text) => guest.getByText(text).last();
+  await guest.goto(link);
+  await guest.getByRole("textbox", { name: "Your name", exact: true }).fill("Ada");
+  await look("asked");
+  await guest.keyboard.press("Enter");
+  await sees("Read the log.").waitFor();
+  await look("thread");
+  // The name is kept: the page comes back without the link's secret and does not ask again.
+  assert.equal(new URL(guest.url()).hash, "");
+  await guest.reload();
+  await sees("Read the log.").waitFor();
+
+  const says = async (text) => {
+    await guest.getByRole("textbox", { name: "Message", exact: true }).fill(text);
+    await guest.getByRole("button", { name: "Send", exact: true }).click();
+  };
+  await says("PARITY WRITE a file");
+  await page.getByRole("button", { name: "Send message from Ada", exact: true }).waitFor();
+  await walk.shoot("waits");
+  await page.getByRole("button", { name: "Send message from Ada", exact: true }).click();
+  await sees("Wrote parity.txt.").waitFor();
+  await says("Now something else");
+  await page.getByRole("button", { name: "Dismiss message from Ada", exact: true }).click();
+  await walk.settle();
+  await look("answered");
+  await walk.shoot("answered");
+
+  // The link lets in one browser, and nobody once the owner stops.
+  const late = await main.open(undefined, other.origin);
+  await late.goto(link);
+  await late.getByRole("textbox", { name: "Your name", exact: true }).fill("Eve");
+  await late.keyboard.press("Enter");
+  await late.getByText("This guest link was already used.", { exact: true }).waitFor();
+  await main.shoot("guest-late", late);
+  await page.getByRole("button", { name: "Stop sharing", exact: true }).click();
+  await guest.getByText("This link has ended", { exact: true }).waitFor();
+  await look("ended");
+}
 
 /** The steps to take: all, or those whose name has one of the words and what they need. */
 export function stepsFor({ real, small, only, imported, upstream }) {

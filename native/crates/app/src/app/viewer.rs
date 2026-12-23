@@ -13,11 +13,11 @@ use talia_native_client::send::Picture;
 use talia_native_client::thread::{Item, Kind, Tool};
 use talia_native_client::{Call, NOT_REACHED, Refusal, file_link};
 
-use super::Main;
 use super::conversation::decode;
 use super::drawing::Drawing;
 use super::file_tools::{Shown, whole};
 use super::notices::Notice;
+use super::{Main, PaneId};
 
 /// The pixels of a tile of the strip.
 const THUMBNAIL: (u32, u32) = (112, 72);
@@ -71,6 +71,8 @@ impl Tile {
 }
 
 pub struct Open {
+    /// The pane it was opened from, whose thread it shows.
+    pub pane: PaneId,
     /// So that what comes late goes to the viewer that asked.
     number: u64,
     pub entries: Vec<Entry>,
@@ -105,11 +107,17 @@ pub enum Answer {
     Failed,
 }
 
+/// The viewer, over the window.
 #[derive(Default)]
 pub struct State {
     open: Option<Open>,
     opened: u64,
-    /// By source, of the open thread.
+}
+
+/// What a pane has of the pictures, videos and sounds its thread names.
+#[derive(Default)]
+pub struct Seen {
+    /// By source.
     answers: HashMap<String, Answer>,
     /// Videos and sounds an answer names: the address the server gave, once it is there.
     played: HashMap<String, Option<String>>,
@@ -186,7 +194,7 @@ fn pictured(source: &str, cwd: Option<&str>) -> bool {
     }
 }
 
-impl State {
+impl Seen {
     #[must_use]
     pub fn picture(&self, source: &str) -> Option<&Image> {
         match self.answers.get(source)? {
@@ -209,8 +217,8 @@ impl State {
 
 impl Main {
     #[must_use]
-    pub fn seen(&self) -> &State {
-        &self.viewer
+    pub fn seen(&self) -> &Seen {
+        &self.seen
     }
 
     fn folder_of_thread(&self) -> Option<String> {
@@ -248,7 +256,7 @@ impl Main {
                 }
             }
             Kind::Tool(tool) => {
-                let fetched = self.view.details.get(&item.id);
+                let fetched = self.own_detail(&item.id);
                 let count = fetched.map_or(0, |detail| detail.pictures);
                 entries.extend(tool_entries(item, tool, count));
             }
@@ -296,6 +304,7 @@ impl Main {
         self.viewer.opened += 1;
         let tiles = entries.iter().map(|_| Tile::default()).collect();
         self.viewer.open = Some(Open {
+            pane: self.pane(),
             number: self.viewer.opened,
             entries,
             at,
@@ -435,7 +444,7 @@ impl Main {
             let bytes = Arc::clone(&file);
             self.get_file(Source::File(file), whole, move |main, made| {
                 let image = main.cached_image(Arc::clone(&bytes));
-                main.viewer.decoding.push(image.clone());
+                main.seen.decoding.push(image.clone());
                 let Some(tile) = main.tile(number, index) else {
                     return;
                 };
@@ -546,7 +555,7 @@ impl Main {
 
     #[must_use]
     pub fn viewer_version(&self) -> u64 {
-        self.viewer.version
+        self.seen.version
     }
 
     /// Gets what the answer `item` names and is not here: its row is on screen, as a page's
@@ -596,10 +605,10 @@ impl Main {
     }
 
     fn want_picture(&mut self, key: String, origin: Origin) {
-        if self.viewer.answers.contains_key(&key) {
+        if self.seen.answers.contains_key(&key) {
             return;
         }
-        self.viewer.answers.insert(key.clone(), Answer::Loading);
+        self.seen.answers.insert(key.clone(), Answer::Loading);
         let thread = self.thread_id().map(str::to_owned);
         self.picture_file(origin, move |main, file| {
             // Another thread is open now.
@@ -609,22 +618,22 @@ impl Main {
             match file {
                 Ok(file) => {
                     let image = main.cached_image(file);
-                    main.viewer.decoding.push(image.clone());
-                    main.viewer.answers.insert(key, Answer::Ready(image));
+                    main.seen.decoding.push(image.clone());
+                    main.seen.answers.insert(key, Answer::Ready(image));
                 }
                 Err(refusal) if refusal.tag == NOT_REACHED => {
-                    main.viewer.answers.remove(&key);
+                    main.seen.answers.remove(&key);
                 }
                 Err(_) => {
-                    main.viewer.answers.insert(key, Answer::Failed);
+                    main.seen.answers.insert(key, Answer::Failed);
                 }
             }
-            main.viewer.version += 1;
+            main.seen.version += 1;
         });
     }
 
     fn want_played(&mut self, source: &str, cwd: Option<&str>) {
-        if self.viewer.played.contains_key(source) {
+        if self.seen.played.contains_key(source) {
             return;
         }
         let Some(thread) = self.thread_id().map(str::to_owned) else {
@@ -633,8 +642,8 @@ impl Main {
         let source = source.to_owned();
         match pictures::named(&source, cwd) {
             Named::Web(address) => {
-                self.viewer.played.insert(source, Some(address));
-                self.viewer.version += 1;
+                self.seen.played.insert(source, Some(address));
+                self.seen.version += 1;
             }
             Named::File { path, relative } => {
                 let call = pictures::file_address(&thread, &path, relative);
@@ -647,48 +656,51 @@ impl Main {
     /// The same for a video or a sound that was sent with a message.
     pub fn want_attached_media(&mut self, id: &str) {
         let key = attached_key(id);
-        if !self.viewer.played.contains_key(&key) {
+        if !self.seen.played.contains_key(&key) {
             self.play_from(key, attached::ask(id));
         }
     }
 
     /// Asks where `key` is played from.
     fn play_from(&mut self, key: String, call: Call) {
-        self.viewer.played.insert(key.clone(), None);
+        self.seen.played.insert(key.clone(), None);
         let origin = self.origin.clone();
         self.call(call, move |main, answer| {
             let address = answer.ok();
             match address.as_ref().and_then(attached::address) {
                 Some(path) => {
                     let address = format!("{}{path}", origin.trim_end_matches('/'));
-                    main.viewer.played.insert(key, Some(address));
+                    main.seen.played.insert(key, Some(address));
                 }
                 // Asked again when its row is drawn anew.
                 None => {
-                    main.viewer.played.remove(&key);
+                    main.seen.played.remove(&key);
                 }
             }
-            main.viewer.version += 1;
+            main.seen.version += 1;
         });
     }
 
     /// True when a picture was decoded since this was last asked.
     pub(crate) fn answer_pictures_arrived(&mut self) -> bool {
-        let before = self.viewer.decoding.len();
-        self.viewer.decoding.retain(|image| !image.is_ready());
-        let arrived = self.viewer.decoding.len() < before;
+        let before = self.seen.decoding.len();
+        self.seen.decoding.retain(|image| !image.is_ready());
+        let arrived = self.seen.decoding.len() < before;
         if arrived {
-            self.viewer.version += 1;
+            self.seen.version += 1;
         }
         arrived
     }
 
-    /// Another thread is open: its pictures are forgotten, they are large.
+    /// Another thread is open in the pane: its pictures are forgotten, they are large.
     pub(super) fn forget_viewed(&mut self) {
-        self.viewer.open = None;
-        self.viewer.answers.clear();
-        self.viewer.played.clear();
-        self.viewer.decoding.clear();
+        let pane = self.pane();
+        if (self.viewer.open.as_ref()).is_some_and(|open| open.pane == pane) {
+            self.viewer.open = None;
+        }
+        self.seen.answers.clear();
+        self.seen.played.clear();
+        self.seen.decoding.clear();
     }
 
     // What is done with the shown one.

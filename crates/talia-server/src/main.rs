@@ -192,7 +192,7 @@ fn main() -> ExitCode {
     // Before anything looks for a program: the program runs again with what the
     // login shell adds to `PATH`.
     let read = tracing::subscriber::with_default(log(options.log_level, None, None, false), || {
-        login_path::take_up(|again| {
+        login_path::take_up(&options.server.state_dir, |again| {
             launcher::hand_to(again, launcher);
             match &options.envelope {
                 Some(line) => line.hand_to(again),
@@ -239,6 +239,8 @@ fn run_tunnel(command: talia_tunnel::command::Command, state_dir: PathBuf) -> Ex
     let around = talia_tunnel::command::Around {
         state_dir,
         env: talia_server::system_env(),
+        random: Arc::new(talia_prims::SystemRandom),
+        cloudflare: talia_tunnel::cloudflare::ADDRESS.to_owned(),
         progress: |what| eprintln!("{what}"),
     };
     match runtime.block_on(talia_tunnel::command::run(command, &around)) {

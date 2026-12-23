@@ -13,12 +13,19 @@ use crate::app::notices::Notice;
 use crate::app::viewer::{Open, Origin};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TINY};
-use crate::{draw_view, file_tools_view, icons};
+use crate::{draw_view, file_tools_view, icons, pane_view};
 
 const TILE: (f32, f32) = (56.0, 36.0);
 const GONE: &str = "Image unavailable. The file may have been moved or deleted.";
 
+/// The viewer, whose presses act in the pane it was opened from.
 pub fn view(look: &Look, main: &Main) -> Option<El> {
+    let pane = main.viewer()?.pane;
+    let drawn = main.with_pane(pane, |main| dialog(look, main))??;
+    Some(pane_view::own(pane, drawn))
+}
+
+fn dialog(look: &Look, main: &Main) -> Option<El> {
     let open = main.viewer()?;
     let entry = open.entry();
     Some(

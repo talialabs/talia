@@ -1,19 +1,27 @@
 //! What can be done with an open file: editing, rendered forms, finding, comments, downloading: what is drawn.
 
-use rune::{El, MagnifyEvent, ScrollSpec, SurfaceFit, Tx, col, el, icon, row, text};
-use rune_kit::Markdown;
+use rune::{
+    Color, El, KeyEvent, MagnifyEvent, ScrollSpec, SurfaceFit, Tx, col, el, icon, row, text,
+};
+use rune_kit::{Button, ButtonVariant, CodeEditor, Markdown};
 use talia_native_client::file_tools::{self, Form, markdown};
 
+use crate::app::browse::file::Find;
 use crate::app::conversation::Opened;
-use crate::app::file_tools::{MAX_ZOOM, MIN_ZOOM, Picture, Shown, Zoomed};
+use crate::app::file_tools::{Disk, Editing, MAX_ZOOM, MIN_ZOOM, Picture, Shown, Unsaved, Zoomed};
 use crate::app::notices::Notice;
+use crate::app::right::Surface;
 use crate::app::{App, Main};
 use crate::diff_stat::grouped;
-use crate::look::{Look, SMALL, TINY};
-use crate::{code_blocks_view, icons};
+use crate::look::{Look, SMALL, TINY, TITLE};
+use crate::{code_blocks_view, icons, keys};
 
 /// The room a picture is fitted into.
 const AREA: &str = "picture-area";
+/// What scrolls the editor.
+pub const SCROLL: &str = "file-editor";
+/// The height of a line of it.
+pub const LINE: f32 = 18.0;
 
 /// What stands behind the path in the head of the File tab: the choice between the rendered form
 /// and the source.
@@ -69,16 +77,216 @@ fn views(look: &Look, path: &str, rendered: bool, labels: [&'static str; 2]) -> 
 /// What the File tab holds when it is not the listing of the file's lines.
 pub fn body(app: &App, main: &Main, path: &str, dark: bool) -> Option<El> {
     let look = app.look(dark);
+    let editing = main.editing(path);
     match file_tools::form(path) {
         Form::Picture => Some(picture(look, main, path)),
-        Form::Markdown if main.renders_markdown(path) => match main.opened_file(path)? {
-            Opened::Ready {
-                text, truncated, ..
-            } => Some(rendered(look, main, path, text, *truncated)),
-            _ => None,
-        },
-        _ => None,
+        Form::Markdown if main.renders_markdown(path) => {
+            // What is typed and not written yet is what the page shows.
+            if let Some(editing) = editing.filter(|one| one.is_unsaved()) {
+                let page = rendered(look, main, path, &editing.edit.text, false);
+                return Some(asked(look, path, editing, page));
+            }
+            match main.opened_file(path)? {
+                Opened::Ready {
+                    text, truncated, ..
+                } => Some(rendered(look, main, path, text, *truncated)),
+                _ => None,
+            }
+        }
+        _ => editing.map(|editing| asked(look, path, editing, editor(look, main, path, editing))),
     }
+}
+
+/// A mark on the tab of a file that has something not written yet.
+pub fn mark(look: &Look, main: &Main, surface: &Surface) -> Option<El> {
+    let Surface::File(path) = surface else {
+        return None;
+    };
+    main.editing(path).filter(|one| one.is_unsaved())?;
+    Some(
+        el().key("unsaved")
+            .role("img")
+            .label("Not saved yet")
+            .size(6.0, 6.0)
+            .radius(3.0)
+            .fill(look.muted),
+    )
+}
+
+/// Asked when the app is to quit and something typed could not be written.
+pub fn quit_dialog(app: &App, dark: bool) -> Option<El> {
+    let files = app.quit_question()?;
+    let look = &app.look(dark);
+    let names: Vec<String> = files.iter().map(named).collect();
+    let said = format!("Not saved yet:\n{}", names.join("\n"));
+    let title = "Quit and lose changes?";
+    let button = |key: &'static str, words: &str, variant, press: fn(&mut App, &mut Tx)| {
+        Button::new(words)
+            .variant(variant)
+            .on_press(press)
+            .build(&look.kit)
+            .key(key)
+            .press_on_return()
+    };
+    let card = col()
+        .key("quit-files")
+        .role("alertdialog")
+        .label(title)
+        .w(420.0)
+        .padding(20.0)
+        .gap(6.0)
+        .radius(14.0)
+        .fill(look.raised)
+        .border(1.0, look.line)
+        .box_shadow(look.raised_shadow)
+        .modal(false, |app: &mut App| app.stay())
+        .child(text(title).font(TITLE).color(look.text).wrap())
+        .child(text(said).font(SMALL.lh(18.0)).color(look.muted).wrap())
+        .child(
+            row()
+                .gap(8.0)
+                .pt(10.0)
+                .child(el().grow(1.0))
+                .child(
+                    button("quit-stay", "Stay", ButtonVariant::Neutral, |app, _| {
+                        app.stay();
+                    })
+                    .autofocus(),
+                )
+                .child(button(
+                    "quit-lose",
+                    "Quit and lose the changes",
+                    ButtonVariant::Danger,
+                    App::quit_anyway,
+                )),
+        );
+    Some(
+        col()
+            .key("quit-question")
+            .absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .items_center()
+            .justify_center()
+            .fill(Color::BLACK.alpha(0.35))
+            .hit()
+            .child(card),
+    )
+}
+
+/// A file as a question names it.
+pub(crate) fn named(file: &Unsaved) -> String {
+    match &file.elsewhere {
+        Some(server) if !server.is_empty() => format!("{} (on {server})", file.path),
+        _ => file.path.clone(),
+    }
+}
+
+/// The text, to be changed.
+fn editor(look: &Look, main: &Main, path: &str, editing: &Editing) -> El {
+    let wrapped = !main.browse.file.unwrapped;
+    let found = main.file_find(path).map(Find::spans);
+    let lit = { found.into_iter().flatten() }
+        .map(|(range, current)| look.kit.find_highlight(range, current));
+    let (of, typed, saved) = (path.to_owned(), path.to_owned(), path.to_owned());
+    let name = path.rsplit('/').next().unwrap_or(path);
+    let language = name.rsplit_once('.').map_or(name, |(_, ending)| ending);
+    let field = CodeEditor::new(&editing.edit)
+        .key("editor")
+        .label(path)
+        .language(language)
+        .style(SMALL.mono().lh(LINE))
+        .plain()
+        .internal_scroll(false)
+        .wrap_anywhere(wrapped)
+        .syntax_theme(look.syntax_theme())
+        .text_highlights(lit)
+        .layout_handle(&editing.layout)
+        .use_tabs(editing.indents_with_tabs())
+        .on_edit_opt(move |app: &mut App| app.main_mut().and_then(|main| main.file_editor_mut(&of)))
+        .on_change(move |app: &mut App, tx: &mut Tx| {
+            let now = app.time();
+            if let Some(main) = app.main_mut() {
+                main.file_typed(&typed, now, tx);
+            }
+        })
+        .on_key(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
+            let save = event.mods.cmd && keys::letter(event) == Some('s');
+            if let (true, Some(main)) = (save, app.main_mut()) {
+                main.write_file_now(&saved);
+            }
+            save
+        })
+        .build(&look.kit);
+    let room = col().key(SCROLL).grow(1.0).min_h(0.0);
+    let room = if wrapped {
+        room.scroll(ScrollSpec::default())
+    } else {
+        room.scroll_xy()
+    };
+    room.child(field)
+}
+
+/// The file in the editor under the question that waits, if one does.
+fn asked(look: &Look, path: &str, editing: &Editing, below: El) -> El {
+    col()
+        .key("edited")
+        .grow(1.0)
+        .min_h(0.0)
+        .children(editing.conflict().map(|found| question(look, path, found)))
+        .child(below)
+}
+
+fn question(look: &Look, path: &str, found: &Disk) -> El {
+    let (words, give_up) = match found {
+        Disk::Changed(_) => (
+            "This file changed on disk since you started typing. Nothing was written.".to_owned(),
+            "Take the file\u{2019}s",
+        ),
+        Disk::Large => (
+            "The file on disk has grown too large to compare. Nothing was written.".to_owned(),
+            "Take the file\u{2019}s",
+        ),
+        Disk::Unreadable(reason) => (
+            format!("The file on disk cannot be read, so nothing was written. {reason}"),
+            "Discard mine",
+        ),
+    };
+    let button = |id: &'static str, words: &'static str, act: fn(&mut Main, &str)| {
+        let path = path.to_owned();
+        row()
+            .key(id)
+            .role("button")
+            .focusable(true)
+            .label(words)
+            .h(24.0)
+            .px(10.0)
+            .radius(6.0)
+            .items_center()
+            .fill(look.strip)
+            .hover_fill(look.hover)
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    act(main, &path);
+                }
+            })
+            .child(text(words).font(TINY).color(look.text))
+    };
+    col()
+        .key("conflict")
+        .role("alert")
+        .label(words.clone())
+        .px(12.0)
+        .py(8.0)
+        .gap(6.0)
+        .fill(look.hover)
+        .child(text(words).font(SMALL).color(look.text).wrap())
+        .child(
+            row()
+                .gap(8.0)
+                .child(button("keep-mine", "Keep mine", Main::keep_my_file))
+                .child(button("take-theirs", give_up, Main::take_disk_file)),
+        )
 }
 
 fn said(look: &Look, words: &str) -> El {
