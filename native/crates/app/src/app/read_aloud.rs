@@ -433,7 +433,7 @@ impl Main {
             return false;
         };
         let unseen = self.settings_page().is_some()
-            || self.page().is_some()
+            || self.covers_panes()
             || self.pane_of(&reading.thread).is_none();
         if unseen {
             self.stop_reading();

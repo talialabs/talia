@@ -696,7 +696,7 @@ fn a_machine_is_filtered_out_of_the_list_and_stays_out_over_a_restart() {
     let (a, link_a) = serve(&tokio, &first, "one", "First thread");
     let (b, link_b) = serve(&tokio, &second, "two", "Second thread");
     let store = Store::in_home(&own.path().join("home"));
-    let (id_a, _) = pair_both(&store, &link_a, &link_b);
+    let (id_a, id_b) = pair_both(&store, &link_a, &link_b);
     let there =
         |runtime: &Runtime<App>, thread: &str| runtime.find(&format!("{thread}/card")).is_some();
     let started_with = |both: bool| {
@@ -715,6 +715,14 @@ fn a_machine_is_filtered_out_of_the_list_and_stays_out_over_a_restart() {
     press(&mut runtime, "project-list");
     assert!(runtime.find("machines-all").is_none(), "folded");
     press(&mut runtime, "machines-filter");
+    // A pinned machine is listed first.
+    for (first, second) in [(&id_a, &id_b), (&id_b, &id_a)] {
+        runtime.state.pin_machine(first, true);
+        runtime.state.pin_machine(second, false);
+        settle(&mut runtime);
+        let top = |id: &str| place(&runtime, &format!("machine:{id}"))[1];
+        assert!(top(first) < top(second));
+    }
     press(&mut runtime, &format!("machine:{id_a}"));
     assert!(!there(&runtime, "one") && there(&runtime, "two"));
     drop(runtime);

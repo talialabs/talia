@@ -102,9 +102,9 @@ impl Store {
     /// # Errors
     /// When the file cannot be written.
     pub fn keep_read_aloud(&self, settings: &Settings) -> io::Result<()> {
-        std::fs::create_dir_all(self.folder())?;
+        let _held = self.hold_choices()?;
         let text = serde_json::to_string(settings)?;
-        std::fs::write(self.folder().join("read-aloud.json"), text)
+        self.put_file("read-aloud.json", text.as_bytes())
     }
 }
 

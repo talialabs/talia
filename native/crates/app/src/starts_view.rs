@@ -548,7 +548,12 @@ pub(crate) fn branches(app: &App, look: &Look, main: &Main, draft: &Draft) -> El
             .radius(7.0)
             .items_center()
             .hover_fill(look.hover)
-            .child(switch(look, draft.from_origin()).focusable(false))
+            // The row is the switch that a reader is told of.
+            .child(
+                switch(look, draft.from_origin())
+                    .focusable(false)
+                    .a11y_hidden(),
+            )
             .child(words(look, "Start from remote"))
             .child(dim(look, "fetches first"))
             .on_press(|app: &mut App, tx: &mut Tx| {

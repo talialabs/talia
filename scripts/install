@@ -19,7 +19,7 @@ keeps the files it started with.
 
 --home is the home folder to install for; default: yours. See docs/running.md.
 """
-import argparse, errno, fcntl, hashlib, os, re, shlex, shutil, subprocess, sys, time
+import argparse, errno, fcntl, hashlib, os, re, shlex, shutil, signal, subprocess, sys, time
 
 INSTALLING = ".installing"
 # What a version consists of. talia-service has the same list, in command.rs.
@@ -126,13 +126,31 @@ def sync(path):
 
 
 def run(program, argument, home):
-    """Asks a talia something that changes nothing."""
+    """Asks a talia something that changes nothing. Without a `returncode`: it did
+    not get as far as ending, and `stderr` says why."""
     env = {"HOME": home, "PATH": os.environ.get("PATH", "/usr/bin:/bin")}
     try:
         return subprocess.run([program, argument], env=env, cwd="/", capture_output=True,
                               text=True, errors="replace", timeout=30, stdin=subprocess.DEVNULL)
-    except (OSError, subprocess.TimeoutExpired) as error:
-        return subprocess.CompletedProcess([program], 1, "", str(error))
+    except OSError as error:
+        return subprocess.CompletedProcess([program], None, "", f"it could not be started: {error.strerror}")
+    except subprocess.TimeoutExpired as error:
+        return subprocess.CompletedProcess([program], None, "", f"it did not answer in {error.timeout:g} seconds")
+
+
+def why_not(ran):
+    """Why a program that should only have printed something did not."""
+    if ran.returncode is None:
+        return ran.stderr
+    if ran.returncode < 0:
+        name = signal.strsignal(-ran.returncode)
+        how = f"it was ended by signal {-ran.returncode}" + (f" ({name})" if name else "")
+    elif ran.returncode:
+        how = f"it ended with exit code {ran.returncode}"
+    else:
+        how = "it printed nothing"
+    last = ran.stderr.strip().splitlines()[-1:]
+    return f"{how}, and said last: {last[0]}" if last else how
 
 
 def copy(source, target, home):
@@ -149,7 +167,7 @@ def copy(source, target, home):
         program = os.path.join(staging, "talia")
         ran = run(program, "--help", home)
         if ran.returncode != 0:
-            raise Refused(f"the copied program does not run: {(ran.stderr or ran.stdout).strip()}")
+            raise Refused(f"the copied program does not run: {why_not(ran)}")
         # A package from before `--version` refuses it; a newer one must agree.
         said = run(program, "--version", home)
         if said.returncode == 0 and said.stdout.strip() != read_version(staging):
@@ -433,10 +451,16 @@ def install(package, home, home_given, locked, back):
         source = os.path.realpath(package)
         version = check_package(source)
         app = os.path.join(link, "talia")
+        program = os.path.join(source, "talia")
+        # One that is half copied, broken or for another processor prints nothing
+        # too, which is not the same as being from before services.
+        help_of_it = run(program, "--help", home)
+        if help_of_it.returncode != 0 or not help_of_it.stdout.strip():
+            raise Refused(f"{program} does not run: {why_not(help_of_it)}.")
         # Where systemd looks for the units of a user, unless the manager was told otherwise, and launchd.
         is_service = any(os.path.isfile(os.path.join(home, unit)) for unit in (
             ".config/systemd/user/talia.service", "Library/LaunchAgents/dev.talialabs.talia.service.plist"))
-        if is_service and "talia service" not in run(os.path.join(source, "talia"), "--help", home).stdout:
+        if is_service and "talia service" not in help_of_it.stdout:
             raise Refused(
                 f"talia is installed as a service, and {said(version)} cannot run as one: it would be "
                 "down after its next restart. Uninstall the service first, then install this again:\n"

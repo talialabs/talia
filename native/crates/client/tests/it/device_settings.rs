@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use talia_native_client::connection::State;
 use talia_native_client::device_settings::{self as hosts, SshHost};
 use talia_native_client::{Action, Client, Event};
-use talia_native_testing::{Home, Server, server_path};
+use talia_native_testing::{Home, PATIENCE, Server, server_path};
 
 use crate::{ONE_AT_A_TIME, event, until};
 
@@ -60,8 +60,19 @@ async fn a_new_host_is_saved_and_read_back_and_nothing_connects_to_it() {
         .collect();
     assert_eq!(held, [host], "{}", json!(saved["deviceHosts"]));
 
-    // At most `ssh -G`, which prints the configuration and connects nowhere.
-    let asked = std::fs::read_to_string(asked).unwrap_or_default();
+    // The server asks `ssh -G` whether the target is its own machine, which prints the
+    // configuration and opens no connection to the host.
+    let asked = tokio::time::timeout(PATIENCE, async {
+        loop {
+            let log = std::fs::read_to_string(&asked).unwrap_or_default();
+            if log.ends_with('\n') {
+                return log;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("the script was called");
     assert!(
         asked.lines().all(|line| line.contains(" -G -- ")),
         "{asked}"

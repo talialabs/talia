@@ -14,7 +14,7 @@ use talia_native_testing::{Home, Server};
 use crate::server::{now, until};
 use crate::threads::{asked, choose};
 use crate::window::{actions, main_of};
-use crate::{scene, settle};
+use crate::{scene, scene_in, settle};
 
 type Point = [f32; 2];
 
@@ -500,6 +500,8 @@ fn a_thread_let_go_over_a_message_field_is_added_to_the_message() {
         // The field takes it: no place in the panes is offered.
         assert_eq!(pill(&runtime), None);
         assert!(runtime.find("takes").is_some());
+        let words = said(&runtime, "mention-pill");
+        assert_eq!(words.as_deref(), Some("Mention thread"));
         runtime.pointer_up(to[0], to[1]);
         settle(&mut runtime);
         assert!(runtime.find("takes").is_none());
@@ -666,7 +668,7 @@ fn arranged(runtime: &Runtime<App>) -> Vec<(String, String)> {
 #[test]
 fn without_the_working_section_what_runs_is_arranged_too() {
     let mut runtime = scene("settings-general");
-    runtime.click("set-working-shelf");
+    crate::appearance::click(&mut runtime, "set-working-shelf");
     runtime.update(|app, _| app.main_mut().unwrap().close_settings());
     settle(&mut runtime);
     let running = |runtime: &Runtime<App>| {
@@ -732,6 +734,40 @@ fn a_new_tab_is_dragged_from_the_plus() {
     drag(&mut runtime, from, to);
     let after = order(&runtime);
     assert!(after.contains("t4*!"), "{after}");
+}
+
+#[test]
+fn a_narrow_window_shows_only_the_pane_with_the_keyboard() {
+    let mut runtime = scene_in("beside-two", (640.0, 480.0), now);
+    let shown_first = order(&runtime);
+    let count = main_of(&runtime).panes().len();
+    assert!(count > 1);
+    let shown = |runtime: &Runtime<App>| {
+        let elements = runtime.elements();
+        let fields = elements
+            .iter()
+            .filter(|one| one.path.ends_with("/composer"));
+        (fields.count(), frames(runtime).len())
+    };
+    assert_eq!(shown(&runtime), (1, 1));
+    // It has all the room that the panes have.
+    let ([alone], all) = (&*frames(&runtime), main_of(&runtime).panes_frame()) else {
+        panic!("one pane");
+    };
+    assert_eq!(Some(alone.frame), all);
+    assert!(alone.frame.right > 600.0, "{:?}", alone.frame);
+    let first = frames(&runtime)[0].pane.clone();
+    // The other one is gone to, not opened again.
+    let other = if shown_first.contains("t1*!") {
+        "t3"
+    } else {
+        "t1"
+    };
+    runtime.update(|app, _| app.main_mut().unwrap().open_thread(other));
+    settle(&mut runtime);
+    assert_eq!(shown(&runtime), (1, 1));
+    assert_ne!(frames(&runtime)[0].pane, first);
+    assert_eq!(main_of(&runtime).panes().len(), count);
 }
 
 #[test]

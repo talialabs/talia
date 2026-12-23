@@ -35,6 +35,7 @@ pub mod conversation;
 pub mod details_card;
 mod device;
 pub mod device_settings;
+pub mod device_settings_clouds;
 pub mod devices;
 pub mod devices_fold;
 pub mod devices_rename;
@@ -86,6 +87,7 @@ mod palette_rest;
 mod pane;
 pub mod pasted;
 pub mod pdf;
+pub mod pins;
 pub mod places;
 pub mod preferences;
 mod proactive;
@@ -154,6 +156,7 @@ pub mod upkeep;
 pub mod usage;
 pub mod usage_many;
 pub mod usage_rest;
+pub mod usage_sources;
 pub mod viewer;
 mod waking;
 pub mod ways;
@@ -359,9 +362,9 @@ pub struct Main {
     pub working_open: Option<bool>,
     pub snoozed_open: Option<bool>,
     pub settled_open: Option<bool>,
-    /// Threads left behind, and threads gone back from.
-    past: Vec<String>,
-    ahead: Vec<String>,
+    /// Threads and pages left behind, and those gone back from.
+    past: Vec<going::Place>,
+    ahead: Vec<going::Place>,
     /// Of the threads that are not open.
     drafts: HashMap<String, String>,
     /// What to say again at a thread whose words are in its field although the server may have
@@ -475,6 +478,7 @@ pub struct Main {
     pub snooze_options: snooze_options::State,
     pub providers: providers::State,
     pub generators: text_generators::State,
+    pub usage_sources: usage_sources::State,
     pub project_setup: project_setup::State,
     pub forges: forges::State,
     pub access: access::State,
@@ -1319,6 +1323,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= updates::tick(app, now, tx);
     changed |= outside::tick(app, now, tx);
     changed |= window_frame::tick(app, now, tx);
+    device_settings::tick(app, now, tx);
     activity::tick(app, now, tx);
     if let Some(main) = app.main_mut() {
         changed |= main.tick_dictation(now, tx);
@@ -1470,6 +1475,7 @@ impl Main {
             snooze_options: snooze_options::State::default(),
             providers: providers::State::default(),
             generators: text_generators::State::default(),
+            usage_sources: usage_sources::State::default(),
             project_setup: project_setup::State::default(),
             forges: forges::State::default(),
             access: access::State::default(),
@@ -1622,6 +1628,7 @@ impl Main {
             self.forget_runs();
         } else if !was {
             self.trackers_reconnected();
+            self.pages_reconnected();
             self.device_settings_reconnected();
             self.handoff.connections += 1;
         }
