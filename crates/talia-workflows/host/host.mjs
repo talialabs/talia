@@ -1416,6 +1416,8 @@ const evaluating = new NodeAsyncHooks.AsyncLocalStorage();
 const required = NodeModule.createRequire(import.meta.url);
 /** The local files each load imported or failed to find, by its `?n`. */
 const importsOf = new Map();
+/** How Node loaded the file of each load, by its `?n`. */
+const formatOf = new Map();
 
 // A load's `?n` reaches only the file itself, so a file it imports would keep its
 // first version. Packages keep theirs.
@@ -1443,6 +1445,13 @@ NodeModule.registerHooks?.({
     }
     importsOf.get(load)?.add(NodeURL.fileURLToPath(resolved.url));
     return { ...resolved, url: resolved.url + load };
+  },
+  load(url, context, next) {
+    const loaded = next(url, context);
+    const load = /\?\d+$/.exec(url)?.[0];
+    // The file itself comes first, then what it imports.
+    if (importsOf.has(load) && !formatOf.has(load)) formatOf.set(load, loaded.format);
+    return loaded;
   },
 });
 
@@ -1488,7 +1497,8 @@ const evaluate = async (url, evaluation) => {
     Schedule,
   });
   const loaded = await evaluating.run(evaluation, () => import(url));
-  const commonJs = "module.exports" in loaded;
+  // Upstream looks for the name `module.exports`, which Node has given only since 23.
+  const commonJs = formatOf.get(/\?\d+$/.exec(url)?.[0])?.startsWith("commonjs") === true;
   const exported =
     commonJs &&
     typeof loaded.default === "object" &&
@@ -1603,6 +1613,7 @@ const load = async ({ file, load: number }) => {
     clearTimeout(timer);
     evaluation.open = false;
     importsOf.delete(`?${number}`);
+    formatOf.delete(`?${number}`);
     forget(file);
   }
 };
