@@ -20,7 +20,7 @@ use crate::look::{BODY, Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::media;
 use crate::{
     approval, ask, code_blocks_view, compaction, diff_stat, forks_view, icons, plan, printed,
-    subagent, tables,
+    quotes_view, subagent, tables,
 };
 
 /// What a row needs besides itself.
@@ -250,13 +250,13 @@ fn user(look: &Look, words: &str, attached: &[Attached], pictures: &HashMap<Stri
             .py(10.0)
             .radius(14.0)
             .fill(look.bubble)
-            .child(
+            .child(quotes_view::sent(look, words).unwrap_or_else(|| {
                 text(words)
                     .font(BODY.lh(22.0))
                     .color(look.text)
                     .wrap_anywhere()
-                    .selectable(true),
-            )
+                    .selectable(true)
+            }))
     });
     col()
         .pt(24.0)

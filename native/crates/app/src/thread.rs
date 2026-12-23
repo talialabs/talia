@@ -113,6 +113,7 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
         .pb(16.0)
         // One selection across messages, as on a page.
         .selection_group(true)
+        .on_selection_change(crate::quotes_view::selected)
         .growth(GrowthSpec::default())
         .virtual_rows(
             main.rows.len(),
