@@ -127,6 +127,22 @@ pub async fn file(origin: &str, trust: &Trust, path: &str) -> Result<Vec<u8>, Ht
     Ok(ask(origin, trust, request, String::new()).await?.to_vec())
 }
 
+/// What the server answers to this session.
+///
+/// # Errors
+/// As [`file`].
+pub(crate) async fn own_file(
+    origin: &str,
+    trust: &Trust,
+    path: &str,
+    token: &str,
+) -> Result<Vec<u8>, HttpError> {
+    let request = Request::builder()
+        .uri(path)
+        .header(header::AUTHORIZATION, format!("Bearer {token}"));
+    Ok(ask(origin, trust, request, String::new()).await?.to_vec())
+}
+
 /// As long as a large attachment may take over a slow link.
 const UPLOAD_PATIENCE: Duration = Duration::from_secs(10 * 60);
 
