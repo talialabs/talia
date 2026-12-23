@@ -151,7 +151,8 @@ pub(crate) fn with_caret(main: &Main, tx: &Tx) -> Option<PaneId> {
 /// Rune has done what the press does.
 pub(crate) struct Left {
     pane: PaneId,
-    frame: u64,
+    /// The frame of the press that took it. None where the keyboard moved without one.
+    pressed: Option<u64>,
 }
 
 /// A press gave another pane the keyboard than the one with the caret. One in an open menu says
@@ -160,8 +161,8 @@ pub(crate) fn pressed_beside(app: &mut App, tx: &Tx) {
     let Some(pane) = app.caret_pane(tx) else {
         return;
     };
-    let frame = tx.frame_id();
-    app.caret_left = (Some(pane) != front(app)).then_some(Left { pane, frame });
+    let pressed = Some(tx.frame_id());
+    app.caret_left = (Some(pane) != front(app)).then_some(Left { pane, pressed });
 }
 
 /// Another pane got the keyboard without a press, such as from a notification, while the caret was
@@ -176,8 +177,10 @@ pub(crate) fn note_front(app: &mut App, tx: &Tx) {
         && app.caret_left.is_none()
         && app.caret_pane(tx).is_none()
     {
-        let frame = tx.frame_id();
-        app.caret_left = Some(Left { pane, frame });
+        app.caret_left = Some(Left {
+            pane,
+            pressed: None,
+        });
     }
 }
 
@@ -208,7 +211,7 @@ pub(crate) fn settle_caret(app: &mut App, tx: &mut Tx) -> bool {
         return false;
     };
     let now = app.caret_pane(tx);
-    let pressed_now = left.frame == tx.frame_id();
+    let pressed_now = left.pressed == Some(tx.frame_id());
     let stays = now == Some(left.pane) && now != front(app);
     if stays && pressed_now {
         tx.wake_after_key(SETTLE, SETTLES);

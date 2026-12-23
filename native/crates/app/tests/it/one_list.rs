@@ -807,8 +807,13 @@ fn the_drafts_of_every_server_stand_above_the_threads_and_stay_on_their_own() {
     assert_eq!(says(&runtime), both);
 
     // The keys through the list stop at both, and go to the server of each.
-    step(&mut runtime, true);
-    settle(&mut runtime);
+    // The other thread can stand between.
+    for _ in 0..2 {
+        if draft(&runtime).is_empty() {
+            step(&mut runtime, true);
+            settle(&mut runtime);
+        }
+    }
     assert_eq!(draft(&runtime), both[1]);
     assert_eq!(current(&runtime).as_ref(), Some(&id_b));
     assert_eq!(says(&runtime), both);
