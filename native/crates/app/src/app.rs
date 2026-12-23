@@ -41,6 +41,7 @@ pub mod outside;
 pub mod pages;
 pub mod palette;
 mod pane;
+pub mod pdf;
 pub mod places;
 pub mod preferences;
 pub mod project;
@@ -287,6 +288,7 @@ pub struct Main {
     pub starts: starts::State,
     pub browse: browse::State,
     pub file_tools: file_tools::State,
+    pub pdf: pdf::State,
     pub details_card: details_card::State,
     pub preferences: preferences::State,
     pub providers: providers::State,
@@ -551,6 +553,7 @@ impl App {
                 main.load_tabs(self.store.clone(), environment_id.clone());
                 main.load_file_views(self.store.clone());
                 main.set_file_waker(self.waker.clone());
+                main.set_pdf_waker(self.waker.clone());
                 main.load_preferences(self.store.clone());
                 main.apply_word_wrap(self.store.word_wrap());
                 main.load_issue_views(self.store.clone());
@@ -859,6 +862,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed |= main.code_blocks.expire(now);
         changed |= main.browse.file.expire(now);
         changed |= main.file_pictures_arrived();
+        changed |= main.hear_pdf();
         changed |= main.issues_tick(now);
         changed |= main.pulls_tick(now);
         changed |= main.tick_git(now);
@@ -971,6 +975,7 @@ impl Main {
             starts: starts::State::default(),
             browse: browse::State::default(),
             file_tools: file_tools::State::default(),
+            pdf: pdf::State::default(),
             details_card: details_card::State::default(),
             preferences: preferences::State::default(),
             providers: providers::State::default(),

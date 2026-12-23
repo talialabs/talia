@@ -101,6 +101,8 @@ pub mod palette_view;
 mod pane_view;
 pub mod panel;
 pub mod pdf;
+pub mod pdf_scenes;
+mod pdf_view;
 pub mod plan;
 mod preferences_scenes;
 mod preferences_view;

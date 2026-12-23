@@ -838,6 +838,32 @@ Only tried with scripted answers, not against a server with a fake GitHub: react
 - Surprises: `virtual_rows`' key replaces the row element's own; scene names are one flat list,
   and a second scene of a name is silently never drawn.
 
+## A PDF in the file view
+
+`client/src/pdf.rs` (layout and search, the web app's `pdfLayout.ts`; `tests/upstream/pdf.mjs`
+runs its code), `app/src/pdf/` (the process that reads it), `app/src/app/pdf.rs`,
+`app/src/pdf_view.rs`. The web app's `PdfViewer.tsx`.
+
+- Drawn by `hayro` 0.10 (MIT or Apache-2.0, pure Rust, no system library; about 7 MB of a
+  stripped binary, the standard fonts and CMaps in it).
+- A PDF is a file anyone may have made: the app runs itself as `--pdf-worker`, one for the open
+  document, and gives it the bytes and the password through its standard input. It is killed
+  when the view closes and when an answer takes too long (30 s to open, 20 s a page, 10 s for a
+  page's text); a crash, a stack overflow or its end for want of memory ends it and nothing
+  else. It ends itself when the app does.
+- Limits: 64 MB (the most the app reads of a server), 2,000 pages, 8 million pixels and 8,192 a
+  side for a page, 200,000 characters of a page's text, 4 MB of text searched.
+- The bytes come from `assets.createUrl` `media-file`, so another machine's file works.
+- Page number, previous and next, zoom and fit width, ⌘F by matching pages, text marked by
+  dragging and copied with ⌘C, the password prompt, "Save file".
+- Different from the web app: links in a page do nothing; no double or triple click marks a word
+  or a line; no pinch zoom; the zoom and the place are kept only while the app runs; a file that
+  changes while shown is read again when it is opened again. No "Load anyway" above 50 MB: up to
+  the limit it is opened.
+- Not held: the worker has no memory limit of its own (that needs `unsafe` or a tool of the
+  system), so a file made to eat memory can make the computer swap until the time limit.
+- Surprise: `hayro` draws only a whole page, so a large zoom is a large picture.
+
 ## Settings, Tools: MCP servers
 
 `client/src/tools.rs`, `app/src/app/tools.rs`, `app/src/tools_view.rs`. The web app's

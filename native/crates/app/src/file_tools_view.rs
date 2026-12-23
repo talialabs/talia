@@ -78,6 +78,9 @@ fn views(look: &Look, path: &str, rendered: bool, labels: [&'static str; 2]) -> 
 pub fn body(app: &App, main: &Main, path: &str, dark: bool) -> Option<El> {
     let look = app.look(dark);
     let editing = main.editing(path);
+    if talia_native_client::pdf::is_pdf(path) {
+        return Some(crate::pdf_view::view(app, main, path, dark));
+    }
     match file_tools::form(path) {
         Form::Picture => Some(picture(look, main, path)),
         Form::Markdown if main.renders_markdown(path) => {

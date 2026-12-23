@@ -1,0 +1,792 @@
+//! The PDF the file view shows: its worker, its pages, what is searched for and what is marked.
+//! A worker is asked one thing at a time, so what is asked next is chosen when the last answer is
+//! in, from what is on the screen then.
+
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::mpsc;
+
+use rune::{Pixels, TextEdit, Waker};
+use talia_native_client::Refusal;
+use talia_native_client::attached::{self, Source};
+use talia_native_client::file_tools;
+use talia_native_client::pdf;
+
+use crate::app::Main;
+use crate::pdf::host::{Heard, Lost, Patience, Worker};
+use crate::pdf::wire::{Ask, Run, Said};
+
+/// The pixels of a page to one of the window.
+const DENSITY: f32 = 2.0;
+/// Where each document was, for as many as this.
+const KEPT: usize = 40;
+
+/// A file, as the file view knows it: the thread's folder and the path.
+type Key = (String, String);
+
+pub struct State {
+    /// The program that is the worker; None: this one.
+    pub program: Option<PathBuf>,
+    pub patience: Patience,
+    doc: Option<Doc>,
+    /// Zoom and place of the documents left behind.
+    places: HashMap<Key, (Option<f64>, f32)>,
+    heard: (mpsc::Sender<Heard>, mpsc::Receiver<Heard>),
+    /// Told apart from the documents before it.
+    number: u64,
+    waker: Option<Waker>,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        Self {
+            program: None,
+            patience: Patience::default(),
+            doc: None,
+            places: HashMap::new(),
+            heard: mpsc::channel(),
+            number: 0,
+            waker: None,
+        }
+    }
+}
+
+struct Doc {
+    key: Key,
+    number: u64,
+    worker: Option<Worker>,
+    status: Status,
+    /// A question is out.
+    waiting: bool,
+}
+
+pub enum Status {
+    Loading,
+    /// A password is wanted; `wrong` once one did not do.
+    Locked {
+        wrong: bool,
+        input: Box<TextEdit>,
+        sent: bool,
+    },
+    Open(Box<Open>),
+    /// Why it cannot be shown.
+    Failed(&'static str),
+}
+
+pub struct Page {
+    /// The scale it was asked for with.
+    pub scale: f32,
+    pub pixels: Pixels,
+}
+
+/// A place in the text: a run of a page, and how many of its characters are before it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Spot {
+    pub page: usize,
+    pub run: usize,
+    pub at: usize,
+}
+
+pub struct Find {
+    pub input: TextEdit,
+    pub query: String,
+    /// The pages that hold it, in order.
+    pub pages: Vec<usize>,
+    /// The pages before this one have been looked through.
+    pub scanned: usize,
+    /// Which of `pages` was gone to last.
+    pub current: usize,
+    /// Set when the view should go to the current one.
+    jump: bool,
+}
+
+pub struct Open {
+    /// In points, of the first pages.
+    pub sizes: Vec<(f32, f32)>,
+    /// Height to width, for where the pages are.
+    pub ratios: Vec<f64>,
+    pub total: usize,
+    /// None fills the width.
+    pub zoom: Option<f64>,
+    /// The width and height of the view, once laid out.
+    pub view: (f32, f32),
+    pub top: f32,
+    pub pages: HashMap<usize, Page>,
+    pub failed: HashSet<usize>,
+    pub texts: HashMap<usize, Arc<[Run]>>,
+    /// Characters read so far: with too many, the rest is not searched.
+    read: usize,
+    pub find: Option<Find>,
+    /// From where the drag began to where it is.
+    pub marked: Option<(Spot, Spot)>,
+}
+
+impl Open {
+    /// The scale the pages are shown with and the width of each, which the first page's decides.
+    #[must_use]
+    pub fn width(&self) -> (f64, f64) {
+        let natural = self.sizes.first().map_or(612.0, |size| size.0);
+        pdf::page_width(f64::from(self.view.0), f64::from(natural), self.zoom)
+    }
+
+    #[must_use]
+    pub fn offsets(&self) -> Vec<f64> {
+        pdf::page_offsets(&self.ratios, self.width().1)
+    }
+
+    /// The page at the top, counted from 0.
+    #[must_use]
+    pub fn current(&self) -> usize {
+        pdf::current_page(&self.offsets(), f64::from(self.top))
+    }
+
+    fn shown(&self) -> std::ops::Range<usize> {
+        if self.view.1 <= 0.0 {
+            return 0..0;
+        }
+        pdf::visible_pages(&self.offsets(), f64::from(self.top), f64::from(self.view.1))
+    }
+
+    /// The scale a page's pixels are wanted at.
+    fn wanted(&self, page: usize) -> f32 {
+        let (width, height) = self.sizes[page];
+        #[expect(clippy::cast_possible_truncation, reason = "a scale of a page")]
+        let scale = self.width().1 as f32 / width * DENSITY;
+        crate::pdf::worker::bounded(width, height, scale).min(scale)
+    }
+
+    fn too_much_to_search(&self) -> bool {
+        self.read > pdf::MAX_FIND_TEXT
+    }
+
+    /// Whether every page has been looked through.
+    #[must_use]
+    pub fn searched(&self) -> bool {
+        self.find
+            .as_ref()
+            .is_none_or(|find| find.query.is_empty() || find.scanned >= self.sizes.len())
+    }
+
+    #[must_use]
+    pub fn search_is_refused(&self) -> bool {
+        self.too_much_to_search()
+    }
+
+    /// Takes the pages whose text is here into what was found, and says which page to read next.
+    fn scan(&mut self) -> Option<usize> {
+        let refused = self.too_much_to_search();
+        let find = self.find.as_mut()?;
+        if find.query.is_empty() || refused {
+            return None;
+        }
+        while find.scanned < self.sizes.len() {
+            let page = find.scanned;
+            let Some(runs) = self.texts.get(&page) else {
+                if self.failed.contains(&page) {
+                    find.scanned += 1;
+                    continue;
+                }
+                return Some(page);
+            };
+            let text: String = runs.iter().map(|run| run.text.as_str()).collect();
+            if pdf::includes(&text, &find.query) {
+                // The first hit at or after the page in view is gone to.
+                if find.pages.is_empty() {
+                    find.jump = true;
+                }
+                find.pages.push(page);
+            }
+            find.scanned += 1;
+        }
+        None
+    }
+
+    /// What is to be asked next, if anything; `unread` is the page a search waits for.
+    fn next(&mut self, unread: Option<usize>) -> Option<Ask> {
+        let shown = self.shown();
+        let current = if shown.is_empty() { 0 } else { self.current() };
+        // The page at the top first, then the others in view and around it.
+        let order = std::iter::once(current)
+            .filter(|page| shown.contains(page))
+            .chain(shown.clone().filter(|page| *page != current));
+        let order: Vec<usize> = order.collect();
+        for &page in &order {
+            let wanted = self.wanted(page);
+            let have = self.pages.get(&page).map(|page| page.scale);
+            let stale = have.is_none_or(|have| (have - wanted).abs() > wanted * 0.01);
+            if stale && !self.failed.contains(&page) {
+                return Some(Ask::Draw {
+                    page,
+                    scale: wanted,
+                });
+            }
+        }
+        for &page in &order {
+            if !self.texts.contains_key(&page) && !self.failed.contains(&page) {
+                return Some(Ask::Text { page });
+            }
+        }
+        unread.map(|page| Ask::Text { page })
+    }
+
+    /// Drops the pixels of the pages that are far from the view.
+    fn forget(&mut self) {
+        // Before the view is laid out nothing is known to be far.
+        if self.view.1 <= 0.0 {
+            return;
+        }
+        let shown = self.shown();
+        self.pages.retain(|page, _| shown.contains(page));
+    }
+
+    /// The words between the two places, as they are copied.
+    #[must_use]
+    pub fn marked_words(&self) -> Option<String> {
+        let (from, to) = self.marked?;
+        let (from, to) = if from <= to { (from, to) } else { (to, from) };
+        let mut words = String::new();
+        for page in from.page..=to.page {
+            let Some(runs) = self.texts.get(&page) else {
+                continue;
+            };
+            for (index, run) in runs.iter().enumerate() {
+                let here = Spot {
+                    page,
+                    run: index,
+                    at: 0,
+                };
+                let end = Spot {
+                    page,
+                    run: index + 1,
+                    at: 0,
+                };
+                if end <= from || here > to {
+                    continue;
+                }
+                let skip = if (page, index) == (from.page, from.run) {
+                    from.at
+                } else {
+                    0
+                };
+                let until = if (page, index) == (to.page, to.run) {
+                    to.at
+                } else {
+                    usize::MAX
+                };
+                words.extend(run.text.chars().take(until).skip(skip));
+            }
+        }
+        (!words.is_empty()).then_some(words)
+    }
+
+    /// The place nearest to a point of a page, given in points of the page.
+    #[must_use]
+    pub fn spot(&self, page: usize, x: f32, y: f32) -> Option<Spot> {
+        let runs = self.texts.get(&page)?;
+        let far = |run: &Run| {
+            let down = (run.top - y).max(y - run.bottom).max(0.0);
+            let first = run.xs.first().copied().unwrap_or_default();
+            let last = run.xs.last().copied().unwrap_or_default();
+            let across = (first.min(last) - x).max(x - first.max(last)).max(0.0);
+            // A line comes before a nearer word of another line.
+            down * 1000.0 + across
+        };
+        let (index, run) = runs
+            .iter()
+            .enumerate()
+            .min_by(|a, b| far(a.1).total_cmp(&far(b.1)))?;
+        // How many characters have their middle before the point.
+        let at = (run.xs.windows(2))
+            .take_while(|pair| f32::midpoint(pair[0], pair[1]) < x)
+            .count();
+        Some(Spot {
+            page,
+            run: index,
+            at,
+        })
+    }
+}
+
+impl Main {
+    #[must_use]
+    pub fn pdf(&self, path: &str) -> Option<&Status> {
+        let doc = self.pdf.doc.as_ref().filter(|doc| doc.key.1 == path)?;
+        Some(&doc.status)
+    }
+
+    #[must_use]
+    pub fn pdf_open(&self, path: &str) -> Option<&Open> {
+        match self.pdf(path)? {
+            Status::Open(open) => Some(open),
+            _ => None,
+        }
+    }
+
+    /// The words marked in the shown document.
+    pub(crate) fn pdf_marked_words(&self) -> Option<String> {
+        match &self.pdf.doc.as_ref()?.status {
+            Status::Open(open) => open.marked_words(),
+            _ => None,
+        }
+    }
+
+    fn pdf_open_mut(&mut self) -> Option<&mut Open> {
+        match &mut self.pdf.doc.as_mut()?.status {
+            Status::Open(open) => Some(open),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn set_pdf_waker(&mut self, waker: Option<Waker>) {
+        self.pdf.waker = waker;
+    }
+
+    /// The process that reads the shown document, for a test.
+    #[must_use]
+    pub fn pdf_worker(&self) -> Option<u32> {
+        let doc = self.pdf.doc.as_ref()?;
+        Some(doc.worker.as_ref()?.id())
+    }
+
+    /// Which program reads PDFs and how long it may take, for tests.
+    pub fn set_pdf_program(&mut self, program: PathBuf, patience: Patience) {
+        self.pdf.program = Some(program);
+        self.pdf.patience = patience;
+    }
+
+    /// Keeps up with what the file view shows: None when it shows no PDF. The one left is closed,
+    /// and its worker ends.
+    pub(super) fn follow_pdf(&mut self, key: Option<&Key>) {
+        if self.pdf.doc.as_ref().map(|doc| &doc.key) == key {
+            return;
+        }
+        self.close_pdf();
+        let Some(key) = key else {
+            return;
+        };
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        self.pdf.number += 1;
+        let number = self.pdf.number;
+        self.pdf.doc = Some(Doc {
+            key: key.clone(),
+            number,
+            worker: None,
+            status: Status::Loading,
+            waiting: false,
+        });
+        let call = pdf::address(&thread, &file_tools::absolute(&key.0, &key.1));
+        self.call(call, move |main, answer| {
+            let address = answer
+                .as_ref()
+                .ok()
+                .and_then(|value| attached::address(value).map(str::to_owned));
+            let Some(address) = address else {
+                main.pdf_failed(number, "Unable to open PDF.");
+                return;
+            };
+            main.get_file(
+                Source::Path(address),
+                |_| None,
+                move |main, file| match file {
+                    Ok(file) => main.pdf_bytes(number, &file.bytes),
+                    Err(refusal) => main.pdf_unreached(number, &refusal),
+                },
+            );
+        });
+    }
+
+    fn close_pdf(&mut self) {
+        let Some(doc) = self.pdf.doc.take() else {
+            return;
+        };
+        if let Status::Open(open) = doc.status {
+            if self.pdf.places.len() >= KEPT {
+                self.pdf.places.clear();
+            }
+            self.pdf.places.insert(doc.key, (open.zoom, open.top));
+        }
+    }
+
+    fn doc_of(&mut self, number: u64) -> Option<&mut Doc> {
+        self.pdf.doc.as_mut().filter(|doc| doc.number == number)
+    }
+
+    fn pdf_failed(&mut self, number: u64, why: &'static str) {
+        if let Some(doc) = self.doc_of(number) {
+            doc.status = Status::Failed(why);
+            doc.worker = None;
+        }
+    }
+
+    fn pdf_unreached(&mut self, number: u64, refusal: &Refusal) {
+        let too_large = refusal.text.contains("length limit");
+        self.pdf_failed(
+            number,
+            if too_large {
+                "This PDF is too large to show here. Save it to read it in another app."
+            } else {
+                "Unable to open PDF."
+            },
+        );
+    }
+
+    fn pdf_bytes(&mut self, number: u64, bytes: &[u8]) {
+        let program = (self.pdf.program.clone()).or_else(|| std::env::current_exe().ok());
+        let (patience, heard) = (self.pdf.patience, self.pdf.heard.0.clone());
+        let waker = self.pdf.waker.clone();
+        let Some(doc) = self.doc_of(number) else {
+            return;
+        };
+        if bytes.len() > pdf::MAX_BYTES {
+            let why = "This PDF is too large to show here. Save it to read it in another app.";
+            self.pdf_failed(number, why);
+            return;
+        }
+        let worker = program
+            .and_then(|program| Worker::start(&program, number, patience, heard, waker).ok());
+        let Some(worker) = worker else {
+            self.pdf_failed(number, "Unable to open PDF.");
+            return;
+        };
+        worker.ask(Ask::Open {
+            password: String::new(),
+            bytes: bytes.to_vec(),
+        });
+        doc.worker = Some(worker);
+        doc.waiting = true;
+    }
+
+    /// Takes what the worker said. True when there is something new to draw.
+    pub(crate) fn hear_pdf(&mut self) -> bool {
+        let heard: Vec<Heard> = self.pdf.heard.1.try_iter().collect();
+        let changed = !heard.is_empty();
+        for (number, said) in heard {
+            self.pdf_said(number, said);
+        }
+        if changed {
+            self.pdf_next();
+        }
+        changed
+    }
+
+    fn pdf_said(&mut self, number: u64, said: Result<Said, Lost>) {
+        let place = (self.pdf.doc.as_ref()).and_then(|doc| self.pdf.places.get(&doc.key).copied());
+        let Some(doc) = self.doc_of(number) else {
+            return;
+        };
+        doc.waiting = false;
+        let said = match said {
+            Ok(said) => said,
+            Err(lost) => {
+                let why = match (lost, &doc.status) {
+                    (Lost::Slow, Status::Open(_)) => "This PDF took too long to show.",
+                    (Lost::Slow, _) => "This PDF took too long to load. Try again.",
+                    (Lost::Crashed, _) => "Unable to open PDF.",
+                };
+                self.pdf_failed(number, why);
+                return;
+            }
+        };
+        match said {
+            Said::Pages { sizes, total } => {
+                if sizes.is_empty() {
+                    self.pdf_failed(number, "Unable to open PDF.");
+                    return;
+                }
+                let sizes: Vec<(f32, f32)> = sizes
+                    .into_iter()
+                    .take(pdf::MAX_PAGES)
+                    .map(|(width, height)| {
+                        (width.clamp(1.0, 20_000.0), height.clamp(1.0, 20_000.0))
+                    })
+                    .collect();
+                let ratios = (sizes.iter())
+                    .map(|(width, height)| f64::from(*height) / f64::from(*width))
+                    .collect();
+                let (zoom, top) = place.unwrap_or((None, 0.0));
+                doc.status = Status::Open(Box::new(Open {
+                    sizes,
+                    ratios,
+                    total,
+                    zoom,
+                    view: (0.0, 0.0),
+                    top,
+                    pages: HashMap::new(),
+                    failed: HashSet::new(),
+                    texts: HashMap::new(),
+                    read: 0,
+                    find: None,
+                    marked: None,
+                }));
+            }
+            Said::Locked => {
+                let wrong = matches!(&doc.status, Status::Locked { sent: true, .. });
+                doc.status = Status::Locked {
+                    wrong,
+                    input: Box::new(TextEdit::new("").secure()),
+                    sent: false,
+                };
+            }
+            Said::Broken => self.pdf_failed(number, "Unable to open PDF."),
+            Said::Drawn {
+                page,
+                scale,
+                width,
+                height,
+                rgba,
+            } => {
+                if let Status::Open(open) = &mut doc.status
+                    && page < open.sizes.len()
+                {
+                    let pixels = Pixels::from_rgba(width, height, rgba);
+                    open.pages.insert(page, Page { scale, pixels });
+                    open.forget();
+                }
+            }
+            Said::Text { page, runs } => {
+                if let Status::Open(open) = &mut doc.status
+                    && page < open.sizes.len()
+                {
+                    open.read += runs.iter().map(|run| run.text.len()).sum::<usize>();
+                    open.texts.insert(page, runs.into());
+                }
+            }
+            Said::Failed { page } => {
+                if let Status::Open(open) = &mut doc.status {
+                    open.failed.insert(page);
+                }
+            }
+        }
+    }
+
+    /// Asks the worker for the next thing, when nothing is out.
+    pub(crate) fn pdf_next(&mut self) {
+        let Some(doc) = self.pdf.doc.as_mut() else {
+            return;
+        };
+        let Status::Open(open) = &mut doc.status else {
+            return;
+        };
+        // Looks through what is here even while a question is out.
+        let unread = open.scan();
+        if doc.waiting {
+            return;
+        }
+        if let (Some(worker), Some(ask)) = (&doc.worker, open.next(unread)) {
+            worker.ask(ask);
+            doc.waiting = true;
+        }
+    }
+
+    /// The view was laid out or scrolled: `top` is how far.
+    pub(crate) fn pdf_viewed(&mut self, width: f32, height: f32, top: f32) -> Option<f32> {
+        let open = self.pdf_open_mut()?;
+        let first = open.view.0 <= 0.0;
+        let resized = !first && (open.view.0 - width).abs() > 0.5;
+        let before = open.width().1;
+        open.view = (width, height);
+        let mut go = None;
+        if first && open.top > 0.0 && (top - open.top).abs() > 0.5 {
+            // Where it was left.
+            go = Some(open.top);
+        } else if resized && open.zoom.is_none() {
+            let after = open.width().1;
+            let kept = pdf::resized_scroll_top(&open.ratios, f64::from(top), before, after);
+            #[expect(clippy::cast_possible_truncation, reason = "a place in a view")]
+            let kept = kept as f32;
+            open.top = kept;
+            go = Some(kept);
+        } else {
+            open.top = top;
+        }
+        open.forget();
+        self.pdf_next();
+        go
+    }
+
+    /// One step larger or smaller, or None to fill the width. Gives the place to scroll to.
+    pub(crate) fn pdf_zoom(&mut self, larger: Option<bool>) -> Option<f32> {
+        let open = self.pdf_open_mut()?;
+        let (scale, before) = open.width();
+        open.zoom = larger.map(|larger| pdf::step_zoom(scale, larger));
+        let after = open.width().1;
+        let top = pdf::resized_scroll_top(&open.ratios, f64::from(open.top), before, after);
+        #[expect(clippy::cast_possible_truncation, reason = "a place in a view")]
+        let top = top as f32;
+        open.top = top;
+        open.forget();
+        self.pdf_next();
+        Some(top)
+    }
+
+    /// The place to scroll to for the page to be at the top.
+    pub(crate) fn pdf_go(&mut self, page: usize) -> Option<f32> {
+        let open = self.pdf_open_mut()?;
+        let page = page.min(open.sizes.len().saturating_sub(1));
+        #[expect(clippy::cast_possible_truncation, reason = "a place in a view")]
+        let top = pdf::page_scroll_top(&open.offsets(), page) as f32;
+        open.top = top;
+        open.forget();
+        self.pdf_next();
+        Some(top)
+    }
+
+    pub fn open_pdf_find(&mut self) -> bool {
+        let Some(open) = self.pdf_open_mut() else {
+            return false;
+        };
+        if open.find.is_none() {
+            open.find = Some(Find {
+                input: TextEdit::new(""),
+                query: String::new(),
+                pages: Vec::new(),
+                scanned: 0,
+                current: 0,
+                jump: false,
+            });
+        }
+        true
+    }
+
+    /// True when there was a search to close.
+    pub fn close_pdf_find(&mut self) -> bool {
+        self.pdf_open_mut()
+            .is_some_and(|open| open.find.take().is_some())
+    }
+
+    pub(crate) fn pdf_find_input(&mut self) -> Option<&mut TextEdit> {
+        Some(&mut self.pdf_open_mut()?.find.as_mut()?.input)
+    }
+
+    /// The words searched for changed: looks through the pages again.
+    pub(crate) fn pdf_find_changed(&mut self) {
+        let Some(open) = self.pdf_open_mut() else {
+            return;
+        };
+        let Some(find) = open.find.as_mut() else {
+            return;
+        };
+        if find.input.text == find.query {
+            return;
+        }
+        find.query = find.input.text.clone();
+        find.pages.clear();
+        find.scanned = 0;
+        find.current = 0;
+        find.jump = false;
+        self.pdf_next();
+    }
+
+    /// The page a search that just found something is to show.
+    pub(crate) fn pdf_jump(&mut self) -> Option<f32> {
+        let open = self.pdf_open_mut()?;
+        let top = open.current();
+        let find = open.find.as_mut()?;
+        if !std::mem::take(&mut find.jump) {
+            return None;
+        }
+        // From the page in view on; what comes before it only when nothing does.
+        let at = find.pages.iter().position(|page| *page >= top).unwrap_or(0);
+        find.current = at;
+        let page = *find.pages.get(at)?;
+        self.pdf_go(page)
+    }
+
+    /// Goes to the next page that holds the words, or the one before.
+    pub(crate) fn pdf_step(&mut self, back: bool) -> Option<f32> {
+        let open = self.pdf_open_mut()?;
+        let find = open.find.as_mut()?;
+        let count = find.pages.len();
+        if count == 0 {
+            return None;
+        }
+        find.current = (find.current + if back { count - 1 } else { 1 }) % count;
+        let page = find.pages[find.current];
+        self.pdf_go(page)
+    }
+
+    /// A drag over a page begins (`new`) or goes on, at a point given in points of the page.
+    pub(crate) fn pdf_mark(&mut self, page: usize, x: f32, y: f32, new: bool) {
+        let Some(open) = self.pdf_open_mut() else {
+            return;
+        };
+        let Some(spot) = open.spot(page, x, y) else {
+            return;
+        };
+        match &mut open.marked {
+            Some((_, to)) if !new => *to = spot,
+            _ => open.marked = Some((spot, spot)),
+        }
+    }
+
+    pub(crate) fn pdf_password_input(&mut self) -> Option<&mut TextEdit> {
+        match &mut self.pdf.doc.as_mut()?.status {
+            Status::Locked { input, .. } => Some(input),
+            _ => None,
+        }
+    }
+
+    /// Tries the password that is typed.
+    pub(crate) fn pdf_unlock(&mut self) {
+        let Some(doc) = self.pdf.doc.as_mut() else {
+            return;
+        };
+        let (Status::Locked { input, sent, .. }, Some(worker)) = (&mut doc.status, &doc.worker)
+        else {
+            return;
+        };
+        if input.text.is_empty() || *sent {
+            return;
+        }
+        *sent = true;
+        worker.ask(Ask::Open {
+            password: input.text.clone(),
+            bytes: Vec::new(),
+        });
+        doc.waiting = true;
+    }
+
+    /// A scene has no server and no worker: the document is read here.
+    pub(crate) fn keep_pdf_of(&mut self, path: &str, bytes: Vec<u8>) {
+        use crate::pdf::worker;
+        let Some(cwd) = self.thread_row().map(|row| row.cwd.clone()) else {
+            return;
+        };
+        self.pdf.number += 1;
+        let number = self.pdf.number;
+        self.pdf.doc = Some(Doc {
+            key: (cwd, path.to_owned()),
+            number,
+            worker: None,
+            status: Status::Loading,
+            waiting: false,
+        });
+        let pdf = match worker::open(bytes, "") {
+            Ok(pdf) => pdf,
+            Err(said) => {
+                self.pdf_said(number, Ok(said));
+                return;
+            }
+        };
+        let pages = pdf.pages();
+        let sizes: Vec<(f32, f32)> = (pages.iter())
+            .map(hayro::hayro_syntax::page::Page::render_dimensions)
+            .collect();
+        let total = sizes.len();
+        self.pdf_said(number, Ok(Said::Pages { sizes, total }));
+        let cache = hayro::RenderCache::new();
+        let read = hayro::hayro_interpret::InterpreterCache::new();
+        for (page, shown) in pages.iter().enumerate().take(3) {
+            let runs = worker::text(shown, &read);
+            self.pdf_said(number, Ok(Said::Text { page, runs }));
+        }
+        // The view's size is not known yet: enough for a panel of the usual width.
+        for (page, shown) in pages.iter().enumerate().take(3) {
+            let drawn = worker::draw(shown, &cache, page, 1.6);
+            self.pdf_said(number, Ok(drawn));
+        }
+    }
+}

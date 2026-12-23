@@ -45,6 +45,7 @@ mod outside;
 mod pages;
 mod palette;
 mod panes;
+mod pdf;
 mod places;
 mod preferences;
 mod project_setup;
