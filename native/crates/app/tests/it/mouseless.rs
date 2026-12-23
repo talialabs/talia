@@ -23,7 +23,9 @@ fn focused(runtime: &Runtime<App>) -> (String, f32, Option<bool>) {
 fn after_a_mouse_press(name: &str, key: &str, path: &str) -> f32 {
     let mut runtime = scene(name);
     tab_to(&mut runtime, key);
-    runtime.click(key);
+    // By its path: a scene has several folds, and the key alone names the first of them.
+    assert_eq!(focused(&runtime).0, path);
+    runtime.click(path);
     settle(&mut runtime);
     let elements = runtime.elements();
     let one = elements.iter().find(|element| element.path == path);
@@ -88,11 +90,13 @@ fn a_mouse_press_on_them_leaves_the_caret_in_the_message() {
         ("offline-banner", "retry"),
     ] {
         let mut runtime = scene(name);
-        // Tab brings the control into sight: a mouse reaches it there.
+        // Tab brings the control into sight: a mouse reaches it there. A scene has several folds,
+        // so it is pressed by its path.
         tab_to(&mut runtime, key);
+        let (path, ..) = focused(&runtime);
         runtime.click("message");
         enter_text(&mut runtime, "half");
-        runtime.click(key);
+        runtime.click(&path);
         settle(&mut runtime);
         enter_text(&mut runtime, "way");
         assert_eq!(draft(&runtime), "halfway", "{name} {key}");
