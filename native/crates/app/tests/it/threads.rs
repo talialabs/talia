@@ -458,15 +458,20 @@ fn a_setup_is_cancelled_on_the_real_server() {
     assert_eq!(main.notice, None);
     let said = format!("{:?}", runtime.elements());
     assert!(!said.contains("Unknown request tag"), "{said}");
-    // The worktree went with it: the project's own folder is the only one.
+    // The worktree goes with it: the project's own folder is the only one. The
+    // server removes it after it has said that the script stopped.
     let project = home.path().join("project");
-    let listed = Command::new("git")
-        .args(["worktree", "list", "--porcelain"])
-        .current_dir(&project)
-        .output()
-        .expect("git runs");
-    let listed = String::from_utf8_lossy(&listed.stdout).into_owned();
-    assert_eq!(listed.matches("worktree ").count(), 1, "{listed}");
+    until(&mut runtime, "the worktree gone", |_| {
+        let listed = Command::new("git")
+            .args(["worktree", "list", "--porcelain"])
+            .current_dir(&project)
+            .output()
+            .expect("git runs");
+        String::from_utf8_lossy(&listed.stdout)
+            .matches("worktree ")
+            .count()
+            == 1
+    });
     drop(runtime);
     tokio.block_on(server.kill());
 }

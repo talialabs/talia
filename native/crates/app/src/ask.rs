@@ -118,7 +118,7 @@ pub fn panel(look: &Look, main: &Main) -> Option<El> {
             ))
     });
     let error = ask.error.as_ref().map(|error| {
-        row()
+        col()
             .role("alert")
             .px(14.0)
             .pb(8.0)
