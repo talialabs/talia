@@ -7,6 +7,7 @@ use std::sync::Arc;
 use rune::{PointerPress, TextEdit};
 use serde_json::Value;
 use talia_native_client::Call;
+use talia_native_client::commits::refusal_words;
 use talia_native_client::shell::{Section, ThreadRow};
 use talia_native_client::threads::actions::{self, Offers, RowAction};
 use talia_native_client::threads::snooze::{self, Preset};
@@ -163,6 +164,22 @@ impl Main {
         let command = self.new_id("command");
         let payload = actions::snooze(&command, thread, &until);
         self.send_row_action(&row, RowAction::Snooze, payload);
+    }
+
+    /// The user has read that it woke: it is told as seen, which is all the word goes by.
+    pub fn dismiss_woke(&mut self, thread: &str) {
+        self.threads.row_menu = None;
+        let Some(row) = self.listed(thread).map(Arc::clone) else {
+            return;
+        };
+        let command = self.new_id("command");
+        let payload = actions::visit(&command, thread, &row.marks.updated, false);
+        self.call(Call::command(payload).repeatable(), |main, answer| {
+            if let Err(refusal) = answer {
+                let why = refusal_words(&refusal);
+                main.notify(Notice::error("Could not dismiss Woke").text(why));
+            }
+        });
     }
 
     fn send_row_action(&mut self, row: &Arc<ThreadRow>, action: RowAction, payload: Value) {

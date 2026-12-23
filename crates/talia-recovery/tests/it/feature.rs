@@ -54,7 +54,7 @@ impl Sessions for Stops {
 }
 
 /// Nothing is carried on here.
-struct Silent;
+pub struct Silent;
 
 #[async_trait]
 impl Dispatcher for Silent {

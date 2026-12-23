@@ -6,8 +6,8 @@ use std::sync::Arc;
 use rune::{El, Key, KeyEvent, ScrollSpec, Span, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::TextInput;
 use talia_native_client::find::{self, Match};
+use talia_native_client::shell::groups::Member;
 use talia_native_client::time::age;
-use talia_native_client::wire::Project;
 
 use crate::app::find::FoundAt;
 use crate::app::{App, Main, Screen};
@@ -41,20 +41,19 @@ pub(crate) fn row_key(thread: &str) -> String {
 
 /// The button beside the search that filters the list by project (`SidebarProjectScopeMenu`).
 pub fn scope_button(app: &App, look: &Look, main: &Main) -> El {
-    let scoped = app.scoped(main);
+    let scoped = app.scoped_titles(main);
     let name = if scoped.is_empty() {
         "Projects".to_owned()
     } else {
-        let names: Vec<&str> = scoped.iter().map(|one| one.title.as_str()).collect();
-        format!("Projects: {}", names.join(", "))
+        format!("Projects: {}", scoped.join(", "))
     };
-    let sign = match scoped[..] {
+    let sign = match &scoped[..] {
         [] => icon(&icons::FOLDER, 16.0).color(look.muted),
-        [one] => sidebar::badge(look, &one.title),
+        [one] => sidebar::badge(look, one),
         [first, second, ..] => row()
             .gap(1.0)
-            .child(sidebar::badge(look, &first.title))
-            .child(sidebar::badge(look, &second.title)),
+            .child(sidebar::badge(look, first))
+            .child(sidebar::badge(look, second)),
     };
     el().key(SCOPE)
         .size(28.0, 28.0)
@@ -120,70 +119,120 @@ fn choice(look: &Look, key: String, label: &str, sign: El, on: Option<bool>) -> 
     }
 }
 
-/// Picks one project, or with Shift adds it to the ones picked or takes it out.
-fn pick(app: &mut App, tx: &mut Tx, server: &str, id: &str) {
-    let now = app.time();
-    let toggle = tx.mods().shift;
-    if !toggle {
-        close(app);
+/// A server and a project of it.
+type ProjectOf = (Arc<str>, String);
+
+/// A line of the list of projects: a project, or with several servers those of one repository.
+struct Line {
+    name: String,
+    /// The one its key and its settings are.
+    stands: ProjectOf,
+    members: Vec<ProjectOf>,
+    /// Whose they are, once there is more than one server.
+    servers: Option<String>,
+}
+
+fn project_lines(app: &App, main: &Main) -> Vec<Line> {
+    if !app.several_servers() {
+        let server: Arc<str> = Arc::from(app.shown_server());
+        let projects = main.view.shell.projects.iter();
+        return projects
+            .map(|project| Line {
+                name: project.title.clone(),
+                stands: (Arc::clone(&server), project.id.clone()),
+                members: vec![(Arc::clone(&server), project.id.clone())],
+                servers: None,
+            })
+            .collect();
     }
-    let due = if toggle {
-        let main = app.server_mut(server);
-        main.and_then(|main| main.toggle_scope(id, now))
+    let of = |one: Member| (Arc::from(one.server), one.project.id.clone());
+    app.project_groups(main)
+        .into_iter()
+        .map(|group| {
+            let mut servers: Vec<&str> = Vec::new();
+            for member in &group.members {
+                let screen = app.server_screen(member.server);
+                let name = screen.map(|screen| screen.environment.as_str());
+                if let Some(name) = name
+                    && !servers.contains(&name)
+                {
+                    servers.push(name);
+                }
+            }
+            Line {
+                stands: of(group.representative),
+                members: group.members.iter().map(|&one| of(one)).collect(),
+                servers: Some(servers.join(", ")),
+                name: group.label,
+            }
+        })
+        .collect()
+}
+
+/// Picks a line's projects, or with Shift adds them to the ones picked or takes them out.
+fn pick(app: &mut App, tx: &mut Tx, members: &[ProjectOf], on: bool) {
+    let now = app.time();
+    let due = if tx.mods().shift {
+        let mut due = None;
+        for (at, (server, _)) in members.iter().enumerate() {
+            if members[..at].iter().any(|(known, _)| known == server) {
+                continue;
+            }
+            let projects: Vec<&str> = { members.iter() }
+                .filter(|(of, _)| of == server)
+                .map(|(_, id)| id.as_str())
+                .collect();
+            let main = app.server_mut(server);
+            let next = main.and_then(|main| main.toggle_scope(&projects, !on, now));
+            due = due.into_iter().chain(next).min();
+        }
+        due
     } else {
-        app.set_scope_everywhere(Some((server, id)))
+        close(app);
+        app.set_scope_everywhere(members)
     };
     if let Some(due) = due {
         tx.wake_at_unix_key(crate::app::find::WAKE, due);
     }
 }
 
-/// A server whose projects are listed: `name` once there is more than one.
-struct Of<'a> {
-    server: &'a str,
-    screen: &'a Main,
-    shown: bool,
-    name: Option<&'a str>,
-}
-
-fn project_line(look: &Look, of: &Of, project: &Project) -> El {
-    let id = project.id.clone();
-    let on = of.screen.scoped_projects().iter().any(|one| one.id == id);
-    let sign = sidebar::badge(look, &project.title);
-    let server: Arc<str> = Arc::from(of.server);
+fn project_line(app: &App, look: &Look, line: Line) -> El {
+    let Line {
+        name,
+        stands: (server, id),
+        members,
+        servers,
+    } = line;
+    let on = members.iter().any(|(server, id)| {
+        let screen = app.server_screen(server);
+        screen.is_some_and(|screen| screen.scoped_projects().iter().any(|one| one.id == *id))
+    });
+    let sign = sidebar::badge(look, &name);
     // The keys of the shown server's lines are the plain ones.
-    let line = if of.shown {
+    let key = if *server == *app.shown_server() {
         id.clone()
     } else {
         format!("{server}:{id}")
     };
-    let settings = {
-        let (id, server) = (id.clone(), Arc::clone(&server));
-        el().key(format!("manage:{line}"))
-            .size(22.0, 22.0)
-            .radius(5.0)
-            .center()
-            .role("button")
-            .label(format!("Project settings for {}", project.title))
-            .hover_fill(look.hover)
-            .child(icon(&icons::SETTINGS, 14.0).color(look.muted))
-            .on_press(move |app: &mut App, tx: &mut Tx| {
-                if server.as_ref() != app.shown_server() {
-                    close(app);
-                }
-                app.open_there(&server, tx, |main| main.edit_project(&id));
-            })
-    };
-    let mut choice = choice(
-        look,
-        format!("scope:{line}"),
-        &project.title,
-        sign,
-        Some(on),
-    );
-    if let Some(name) = of.name {
-        choice = choice.label(format!("{} on {name}", project.title)).child(
-            text(name.to_owned())
+    let settings = el()
+        .key(format!("manage:{key}"))
+        .size(22.0, 22.0)
+        .radius(5.0)
+        .center()
+        .role("button")
+        .label(format!("Project settings for {name}"))
+        .hover_fill(look.hover)
+        .child(icon(&icons::SETTINGS, 14.0).color(look.muted))
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            if *server != *app.shown_server() {
+                close(app);
+            }
+            app.open_there(&server, tx, |main| main.edit_project(&id));
+        });
+    let mut choice = choice(look, format!("scope:{key}"), &name, sign, Some(on));
+    if let Some(servers) = servers {
+        choice = choice.label(format!("{name} on {servers}")).child(
+            text(servers)
                 .font(TINY)
                 .color(look.faint)
                 .max_w(96.0)
@@ -192,7 +241,7 @@ fn project_line(look: &Look, of: &Of, project: &Project) -> El {
     }
     choice
         .child(settings)
-        .on_press(move |app: &mut App, tx: &mut Tx| pick(app, tx, &server, &id))
+        .on_press(move |app: &mut App, tx: &mut Tx| pick(app, tx, &members, on))
 }
 
 /// The list of the projects, under the button (`SidebarProjectScopeMenu`).
@@ -241,29 +290,17 @@ pub fn scope_menu(app: &App, main: &Main, dark: bool) -> Option<El> {
             choice(look, "scope-all".into(), "All projects", folder, Some(all)).on_press(
                 |app: &mut App, tx: &mut Tx| {
                     close(app);
-                    if let Some(due) = app.set_scope_everywhere(None) {
+                    if let Some(due) = app.set_scope_everywhere(&[]) {
                         tx.wake_at_unix_key(crate::app::find::WAKE, due);
                     }
                 },
             ),
         );
     }
-    let several = app.every_screen(main).nth(1).is_some();
-    let found: Vec<El> = app
-        .every_screen(main)
-        .enumerate()
-        .flat_map(|(at, (server, screen))| {
-            let of = Of {
-                server,
-                screen,
-                shown: at == 0,
-                name: several.then_some(screen.environment.as_str()),
-            };
-            { screen.view.shell.projects.iter() }
-                .filter(|project| find::fold(&project.title).contains(&query))
-                .map(|project| project_line(look, &of, project))
-                .collect::<Vec<_>>()
-        })
+    let found: Vec<El> = project_lines(app, main)
+        .into_iter()
+        .filter(|line| find::fold(&line.name).contains(&query))
+        .map(|line| project_line(app, look, line))
         .collect();
     if found.is_empty() && !query.is_empty() {
         lines.push(
@@ -307,8 +344,8 @@ pub fn scope_menu(app: &App, main: &Main, dark: bool) -> Option<El> {
 
 /// What stands where the filter or the server leaves no thread to list (`showEmptyState`).
 pub fn no_threads(app: &App, look: &Look, main: &Main) -> El {
-    let scoped = app.scoped(main);
-    let narrowed = !scoped.is_empty();
+    let scoped = app.scoped_titles(main);
+    let narrowed = app.narrowed(main);
     let settled = app.every_screen(main).any(|(_, screen)| {
         screen.view.shell.threads.iter().any(|thread| {
             thread.section == talia_native_client::shell::Section::Settled
@@ -321,10 +358,10 @@ pub fn no_threads(app: &App, look: &Look, main: &Main) -> El {
     let words = if none {
         "No projects yet".to_owned()
     } else {
-        match scoped[..] {
+        match &scoped[..] {
             [] => "No threads yet".to_owned(),
-            [one] if settled => format!("No active threads in {}", one.title),
-            [one] => format!("No threads in {} yet", one.title),
+            [one] if settled => format!("No active threads in {one}"),
+            [one] => format!("No threads in {one} yet"),
             _ if settled => "No active threads in these projects".to_owned(),
             _ => "No threads in these projects yet".to_owned(),
         }
