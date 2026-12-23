@@ -29,6 +29,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("details-repositories-add", |app| addable(app, false)),
     ("details-repositories-add-dark", |app| addable(app, true)),
     ("details-repositories-dark", |app| repositories(app, true)),
+    ("details-repositories-task", |app| task(app, false)),
+    ("details-repositories-task-dark", |app| task(app, true)),
     ("details-tasks", |app| tasks(app, false)),
     ("details-tasks-dark", |app| tasks(app, true)),
     ("details-menu", |app| menu(app, false)),
@@ -165,20 +167,92 @@ pub fn repositories(app: &mut App, dark: bool) {
         ("web", status("main".into(), true, (1, 4, 0), Value::Null)),
     ];
     for (name, status) in heard {
-        let cwd = format!("/work/{name}");
-        let followed = last(main, |action| match action {
-            Action::Follow { number, follow }
-                if follow.method == "subscribeVcsStatus" && follow.payload["cwd"] == cwd =>
-            {
-                Some(*number)
-            }
-            _ => None,
-        });
-        if let Some(number) = followed {
-            let news = News::Values(vec![status]);
-            main.heard(Event::Streamed { number, news });
+        status_of(main, &format!("/work/{name}"), status);
+    }
+}
+
+/// Answers the newest follow of a folder's status, if there is one.
+fn status_of(main: &mut Main, cwd: &str, status: Value) {
+    let followed = last(main, |action| match action {
+        Action::Follow { number, follow }
+            if follow.method == "subscribeVcsStatus" && follow.payload["cwd"] == cwd =>
+        {
+            Some(*number)
+        }
+        _ => None,
+    });
+    if let Some(number) = followed {
+        let news = News::Values(vec![status]);
+        main.heard(Event::Streamed { number, news });
+    }
+}
+
+/// Answers the newest call of a method, if there is one.
+fn answered(main: &mut Main, method: &str, answer: Value) {
+    let asked = last(main, |action| match action {
+        Action::Call { number, call } if call.method == method => Some(*number),
+        _ => None,
+    });
+    if let Some(number) = asked {
+        let answer = Ok(answer);
+        main.heard(Event::Answered { number, answer });
+    }
+}
+
+/// The repositories that can be added, as `workspace.listFolders` says them.
+fn tracked() -> Value {
+    let folder = |name: &str, state: &str| json!({"name": name, "path": format!("/work/{name}"), "state": state});
+    json!({"folders": [folder("api", "git"), folder("lantern", "git"), folder("notes", "plain"),
+        folder("quay", "git"), folder("web", "git")]})
+}
+
+/// The same thread in a task folder that has worktrees of two repositories, the second of them
+/// changed, with the list of those that can be added open.
+pub fn task(app: &mut App, dark: bool) {
+    repositories(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let id = main.thread_row().map(|row| row.id.clone());
+    let mut shell = (*main.view.shell).clone();
+    for row in &mut shell.threads {
+        if Some(&row.id) == id.as_ref() {
+            let row = Arc::make_mut(row);
+            row.worktree = true;
+            row.cwd = "/task/work".to_owned();
         }
     }
+    main.view.shell = Arc::new(shell);
+    if let Some(thread) = main.view.thread.as_mut() {
+        let facts = Arc::make_mut(&mut Arc::make_mut(thread).rewind);
+        facts.scopes = vec![Scope {
+            id: "web".to_owned(),
+            repository_path: Some("/work/web".to_owned()),
+            cwd: "/task/web".to_owned(),
+            label: None,
+        }];
+    }
+    main.follow_repositories();
+    let worktree = |name: &str| {
+        json!({"repositoryPath": format!("/work/{name}"), "worktreePath": format!("/task/{name}"),
+            "name": name})
+    };
+    let folder = json!({"root": "/task", "projectRoot": "/work", "projectIsWorktree": false,
+        "repositories": [worktree("api"), worktree("web")]});
+    answered(
+        main,
+        "workspace.taskFolder",
+        json!({ "taskFolder": folder }),
+    );
+    allow(main, &["filesystem:read", "source-control:write"]);
+    for name in ["api", "web"] {
+        let status = json!({"_tag": "snapshot",
+            "local": {"isRepo": true, "refName": "task-fog", "isDefaultRef": false,
+                "hasPrimaryRemote": true, "hasWorkingTreeChanges": false,
+                "workingTree": {"files": [], "fileCount": 0, "insertions": 0, "deletions": 0}},
+            "remote": {"hasUpstream": false, "aheadCount": 0, "behindCount": 0, "pr": null}});
+        status_of(main, &format!("/task/{name}"), status);
+    }
+    main.toggle_repository_picker();
+    answered(main, "workspace.listFolders", tracked());
 }
 
 /// The same thread in a project that tracks folders, with the list of those that can be added
@@ -197,17 +271,7 @@ pub fn addable(app: &mut App, dark: bool) {
     main.show_on_card("repositories", true);
     allow(main, &["filesystem:read"]);
     main.toggle_repository_picker();
-    let folder = |name: &str, state: &str| json!({"name": name, "path": format!("/work/{name}"), "state": state});
-    let folders = json!({"folders": [folder("api", "git"), folder("lantern", "git"),
-        folder("notes", "plain"), folder("quay", "git")]});
-    let asked = last(main, |action| match action {
-        Action::Call { number, call } if call.method == "workspace.listFolders" => Some(*number),
-        _ => None,
-    });
-    if let Some(number) = asked {
-        let answer = Ok(folders);
-        main.heard(Event::Answered { number, answer });
-    }
+    answered(main, "workspace.listFolders", tracked());
 }
 
 /// Five scheduled tasks that run in the open thread, of which the card lists four.

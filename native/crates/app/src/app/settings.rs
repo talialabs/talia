@@ -17,6 +17,7 @@ use super::{App, Main};
 pub enum Page {
     General,
     Appearance,
+    Layout,
     Voice,
     Providers,
     Threads,
@@ -27,6 +28,7 @@ pub enum Page {
     SnapShots,
     Tools,
     Browser,
+    Devices,
     Projects,
     SourceControl,
     Worktrees,
@@ -52,6 +54,7 @@ impl Page {
         match self {
             Self::General => "general",
             Self::Appearance => "appearance",
+            Self::Layout => "layout",
             Self::Voice => "voice",
             Self::Providers => "providers",
             Self::Threads => "threads",
@@ -63,6 +66,7 @@ impl Page {
             Self::SnapShots => "snap-shot",
             Self::Tools => "tools",
             Self::Browser => "browser",
+            Self::Devices => "devices",
             Self::Projects => "projects",
             Self::SourceControl => "source-control",
             Self::Worktrees => "worktrees",
@@ -81,6 +85,7 @@ impl Page {
         match self {
             Self::General => "General",
             Self::Appearance => "Appearance",
+            Self::Layout => "Layout",
             Self::Voice => "Voice",
             Self::Providers => "Providers",
             Self::Threads => "Threads",
@@ -92,6 +97,7 @@ impl Page {
             Self::SnapShots => "SnapShots",
             Self::Tools => "Tools",
             Self::Browser => "Browser",
+            Self::Devices => "Devices",
             Self::Projects => "Projects",
             Self::SourceControl => "Source control & issues",
             Self::Worktrees => "Worktrees",
@@ -222,8 +228,14 @@ impl Main {
         self.commit_typed();
         self.unmark_setting();
         self.settings.page = Some(page);
+        if page != Page::Layout {
+            self.layout_editor = super::layout_page::Editor::default();
+        }
         self.settings.choosing = None;
         self.settings.problem = None;
+        // A folded section is met folded.
+        self.sharing.unfolded = false;
+        self.sharing.choosing = None;
         self.usage_settings_opened();
         self.links_opened();
         self.close_menu();
@@ -244,6 +256,7 @@ impl Main {
         self.sync_tools();
         self.sync_upkeep();
         self.sync_secrets_page();
+        self.sync_device_settings();
         self.sync_archive();
         self.sync_trackers();
         self.sync_access();
@@ -256,6 +269,7 @@ impl Main {
         self.unmark_setting();
         self.leave_scope();
         self.settings.page = None;
+        self.layout_editor = super::layout_page::Editor::default();
         self.settings.choosing = None;
         self.links_left();
         self.close_sign_in();
@@ -265,6 +279,7 @@ impl Main {
         self.sync_tools();
         self.sync_upkeep();
         self.sync_secrets_page();
+        self.sync_device_settings();
         self.sync_archive();
         self.sync_trackers();
         self.sync_access();
@@ -424,6 +439,8 @@ impl Main {
             self.watch_voice();
             self.sync_providers();
             self.sync_codex_setup();
+            // Before the browser asks for its tabs.
+            self.report_browser_settings();
             self.sync_browser();
             self.sync_updates();
             self.fill_upkeep();
@@ -432,6 +449,7 @@ impl Main {
             self.sync_tools();
             self.sync_secrets_page();
             self.trackers_follow_settings();
+            self.warn_of_keybindings();
             if event["type"] == "snapshot" {
                 self.check_move_session();
                 self.check_publish_session();

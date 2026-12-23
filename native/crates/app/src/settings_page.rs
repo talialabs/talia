@@ -8,16 +8,20 @@ use talia_native_client::settings::{self, Appearance, Provider, Tone};
 use talia_native_client::wire::ModelSelection;
 
 use crate::access_view;
+use crate::agent_sign;
 use crate::app::settings::{Choice, Page};
 use crate::app::{App, Main};
 use crate::appearance_view;
 use crate::archive_view;
+use crate::browser_settings_view;
+use crate::device_settings_view;
 use crate::dictation_view;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::preferences_view;
 use crate::project_setup_view;
 use crate::providers_view;
+use crate::restore_view;
 use crate::schedule_form_view;
 use crate::scheduled_view;
 use crate::secrets_page_view;
@@ -42,6 +46,7 @@ const GROUPS: &[(&str, &[(Page, &Icon)])] = &[
         &[
             (Page::General, &icons::SETTINGS),
             (Page::Appearance, &icons::PALETTE),
+            (Page::Layout, &icons::LAYOUT),
             (Page::Voice, &icons::MIC),
             (Page::Chat, &icons::THREADS),
             (Page::Diffs, &icons::FILE_CHANGED),
@@ -56,6 +61,7 @@ const GROUPS: &[(&str, &[(Page, &Icon)])] = &[
             (Page::Tools, &icons::PLUG),
             (Page::Threads, &icons::THREADS),
             (Page::Browser, &icons::GLOBE),
+            (Page::Devices, &icons::PHONE),
             (Page::Scheduled, &icons::TIMER),
         ],
     ),
@@ -135,6 +141,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
     let body = match page {
         Page::General => preferences_view::general(look, app, main, &mut layer),
         Page::Appearance => appearance(look, app, main, &mut layer),
+        Page::Layout => crate::layout_page_view::page(look, main, &mut layer),
         Page::Voice => col()
             .gap(24.0)
             .children(
@@ -152,13 +159,14 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         Page::Diffs => preferences_view::diffs(look, app, main, &mut layer),
         Page::Keybindings => shortcuts_view::page(look, app, main, &mut layer),
         Page::SnapShots => crate::snapshot_settings_view::page(look, app, main),
-        Page::Browser => preferences_view::browser(look, main, &mut layer),
+        Page::Browser => browser_settings_view::page(look, main, &mut layer),
         Page::Tools => tools_view::tools(look, app, main, &mut layer),
         Page::Projects => project_setup_view::page(look, app, main, &mut layer),
         Page::SourceControl => trackers_view::page(look, main, &mut layer),
         Page::Worktrees => upkeep_view::worktrees(look, app, main, &mut layer),
         Page::Access => access_view::page(look, app, main, &mut layer),
         Page::Secrets => secrets_page_view::page(look, main),
+        Page::Devices => device_settings_view::page(look, main),
         Page::Maintenance => upkeep_view::maintenance(look, app, main, &mut layer),
         Page::Diagnostics => upkeep_view::diagnostics(look, app, main, &mut layer),
         Page::Labs => crate::labs_view::page(look, main, &mut layer),
@@ -167,7 +175,10 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         Page::Links => col()
             .gap(12.0)
             .child(crate::linking_view::page(look, main, app.now))
-            .children(crate::spread_view::settings(app, look)),
+            .children(crate::spread_view::settings(app, look))
+            .children(crate::pull_sharing_view::settings(
+                app, look, main, &mut layer,
+            )),
     };
     let problem = main.settings_problem().map(|words| {
         col().key("settings-problem").px(24.0).pb(8.0).child(
@@ -204,7 +215,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
                 .grow(1.0)
                 .min_w(0.0)
                 .h_full()
-                .child(header(look, main, page, &mut layer))
+                .child(header(look, app, main, page, &mut layer))
                 .children(problem)
                 .child(
                     col()
@@ -249,6 +260,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
             .children(access_view::dialogs(look, main, window))
             .children(tools_view::dialogs(look, main, window))
             .children(secrets_page_view::dialogs(look, main, window))
+            .children(device_settings_view::dialogs(look, main, window))
             .children(scheduled_view::dialogs(look, main, window))
             .children(schedule_form_view::dialog(look, main, window, app.now))
             .children(project_setup_view::dialogs(look, main, window))
@@ -256,7 +268,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
     )
 }
 
-fn header(look: &Look, main: &Main, page: Page, layer: &mut Vec<El>) -> El {
+fn header(look: &Look, app: &App, main: &Main, page: Page, layer: &mut Vec<El>) -> El {
     row()
         .h(52.0)
         .pl(20.0)
@@ -274,6 +286,8 @@ fn header(look: &Look, main: &Main, page: Page, layer: &mut Vec<El>) -> El {
         )
         .child(el().grow(1.0))
         .children(preferences_view::scope_picker(look, main, page, layer))
+        // Appearance has it beside its first heading.
+        .children((page == Page::General).then(|| restore_view::button(look, app, main)))
         .child(
             el().key("close-settings")
                 .size(28.0, 28.0)
@@ -606,7 +620,13 @@ fn appearance(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
     };
     let modes = col()
         .gap(10.0)
-        .child(heading(look, "Appearance mode"))
+        .child(
+            row()
+                .items_center()
+                .child(heading(look, "Appearance mode"))
+                .child(el().grow(1.0))
+                .child(restore_view::button(look, app, main)),
+        )
         .child(
             row()
                 .role("radiogroup")
@@ -669,10 +689,12 @@ fn providers(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
             .gap(10.0)
             .items_center()
             .child(
-                icon(sign(&one.driver), 16.0).color(if one.driver == "claudeAgent" {
-                    look.claude
-                } else {
-                    look.muted
+                agent_sign::of(look, main, &one.instance, 16.0, look.muted).unwrap_or_else(|| {
+                    icon(sign(&one.driver), 16.0).color(if one.driver == "claudeAgent" {
+                        look.claude
+                    } else {
+                        look.muted
+                    })
                 }),
             )
             .child(
@@ -756,7 +778,7 @@ fn providers(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
         .children(
             main.server_config()
                 .loaded()
-                .then(|| upkeep_view::providers_advanced(look, main)),
+                .then(|| upkeep_view::providers_advanced(look, main, layer)),
         )
 }
 
@@ -813,7 +835,10 @@ fn detail(look: &Look, main: &Main, one: &Provider) -> El {
                 .h(24.0)
                 .gap(8.0)
                 .items_center()
-                .child(icon(sign(&one.driver), 16.0).color(look.muted))
+                .child(
+                    agent_sign::of(look, main, &one.instance, 16.0, look.muted)
+                        .unwrap_or_else(|| icon(sign(&one.driver), 16.0).color(look.muted)),
+                )
                 .child(
                     text(one.name.clone())
                         .font(TITLE)
@@ -915,6 +940,9 @@ pub(crate) fn picked(id: &str, current: Option<&ModelSelection>) -> Option<Model
 
 /// The sign of the provider a model is of.
 pub(crate) fn model_sign(look: &Look, main: &Main, instance: &str) -> El {
+    if let Some(own) = agent_sign::of(look, main, instance, 14.0, look.muted) {
+        return own;
+    }
     let all = settings::providers(main.server_config());
     let driver = all
         .iter()

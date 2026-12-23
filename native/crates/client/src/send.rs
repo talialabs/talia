@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use crate::browser_draw;
 use crate::commands::{self, Delivery};
 use crate::places::files::{self, File};
-use crate::turns::plan;
+use crate::turns::{compact, plan};
 
 /// The largest picture the server takes, and how many go with one message.
 pub const LARGEST_PICTURE: usize = 10 * 1024 * 1024;
@@ -76,6 +76,9 @@ pub struct Outgoing {
     pub leave_plan: bool,
     /// The records that the words point at with their links.
     pub context: Option<Value>,
+    /// A `/compact` goes first, and the message waits behind it: the user came back to a thread
+    /// whose prompt cache has run out.
+    pub compact_first: bool,
 }
 
 /// A message on its way.
@@ -89,6 +92,7 @@ pub(crate) struct Sending {
     stored: Option<Value>,
     access_set: bool,
     plan_left: bool,
+    compacted: bool,
     step: Step,
 }
 
@@ -97,6 +101,7 @@ enum Step {
     Access,
     Mode,
     Pictures,
+    Compact,
     Message,
 }
 
@@ -110,6 +115,7 @@ impl Sending {
             stored: None,
             access_set: false,
             plan_left: false,
+            compacted: false,
             step: Step::Message,
         }
     }
@@ -137,10 +143,20 @@ impl Sending {
             });
             return ("assets.persistChatAttachments", payload);
         }
+        if self.message.compact_first && !self.compacted {
+            self.step = Step::Compact;
+            let mut payload = commands::message(id, &self.thread, compact::COMMAND, Delivery::Auto);
+            payload["idleCompaction"] = "onReturn".into();
+            if let Some(model) = &self.message.model {
+                payload["modelSelection"] = model.clone();
+            }
+            return (dispatch, payload);
+        }
         self.step = Step::Message;
         // A message that is to wait says so whatever the list says, as in the web app: the turn
         // may be one the list has not heard of yet, and the server would steer it into that.
-        let delivery = match (self.message.queue, self.running) {
+        let waits = self.message.queue || self.message.compact_first;
+        let delivery = match (waits, self.running) {
             (true, _) => Delivery::Queue,
             (false, true) => Delivery::Steer,
             (false, false) => Delivery::Auto,
@@ -182,6 +198,7 @@ impl Sending {
                 let stored = stored.unwrap_or_else(|| json!([]));
                 self.stored = Some(with_sources(stored, &self.message.pictures));
             }
+            Step::Compact => self.compacted = true,
             Step::Message => return false,
         }
         true
@@ -232,6 +249,7 @@ mod tests {
             access: Some("full-access"),
             leave_plan: true,
             context: Some(json!({"version": 1, "records": []})),
+            compact_first: false,
         };
         let mut sending = Sending::new("t".into(), message, "command:1".into(), true);
 
@@ -260,6 +278,30 @@ mod tests {
         assert_eq!(dispatch["attachments"], json!([{"id": "a"}]));
         assert_eq!(dispatch["modelSelection"]["model"], "claude-opus-5-5");
         assert_eq!(dispatch["context"]["version"], 1);
+        assert!(!sending.goes_on(None));
+    }
+
+    #[test]
+    fn a_compaction_goes_once_before_the_message_which_waits_behind_it() {
+        let message = Outgoing {
+            text: "go on".into(),
+            compact_first: true,
+            ..Outgoing::default()
+        };
+        let mut sending = Sending::new("t".into(), message, "command:1".into(), false);
+
+        let (_, compaction) = sending.next("command:2");
+        assert_eq!(compaction["text"], "/compact");
+        assert_eq!(compaction["idleCompaction"], "onReturn");
+        assert_eq!(compaction["messageId"], "command:2");
+        assert!(!sending.at_message());
+        assert!(sending.goes_on(None));
+
+        let (_, dispatch) = sending.next("command:3");
+        assert_eq!(dispatch["commandId"], "command:1");
+        assert_eq!(dispatch["text"], "go on");
+        assert_eq!(dispatch["dispatchMode"]["type"], "queue_after_active");
+        assert_eq!(dispatch.get("idleCompaction"), None);
         assert!(!sending.goes_on(None));
     }
 

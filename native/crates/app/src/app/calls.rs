@@ -17,6 +17,7 @@ use std::collections::HashMap;
 use serde_json::Value;
 use talia_native_client::attached::{Decoder, File, Source};
 use talia_native_client::browser_files::Job;
+use talia_native_client::pull_sharing::route;
 use talia_native_client::{Action, Call, Follow, News, Refusal, STALLED, usage};
 
 use super::pane::Asker;
@@ -65,6 +66,23 @@ impl Main {
             }
             then(main, answer);
         };
+        self.waiting.calls.insert(number, (asker, Box::new(then)));
+        // A pull request call may be another machine's to answer (`pull_sharing`).
+        if self.sharing.on && route::routed(call.method) {
+            self.sharing.asked.push((number, call));
+        } else {
+            self.act(Action::Call { number, call });
+        }
+    }
+
+    /// Asks this server itself, whatever is shared: what the router asks with.
+    pub(crate) fn call_straight(
+        &mut self,
+        call: Call,
+        then: impl FnOnce(&mut Self, Result<Value, Refusal>) + 'static,
+    ) {
+        let number = self.waiting.next();
+        let asker = self.asker();
         self.waiting.calls.insert(number, (asker, Box::new(then)));
         self.act(Action::Call { number, call });
     }

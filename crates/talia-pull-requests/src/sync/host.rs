@@ -34,7 +34,8 @@ fn decoded(reference: &Value) -> Result<PullRequestRef, ReadFailure> {
 
 impl Listing {
     /// A linked pull request as its host has it now, or `None` for one that is
-    /// on none of GitLab, Forgejo, Bitbucket, Azure DevOps and Cursor Origin.
+    /// on none of GitLab, Forgejo, Bitbucket, Azure DevOps, GitCafe, TanStack
+    /// Source and Cursor Origin.
     pub async fn linked_summary(&self, reference: &Value) -> Option<Result<Value, ReadFailure>> {
         let number = reference["number"].as_u64().unwrap_or_default();
         let (repository, read) = if let Some((glab, repository)) = self.on_gitlab(reference).await {
@@ -45,6 +46,12 @@ impl Listing {
             (repository, read)
         } else if let Some((api, repository)) = self.on_bitbucket(reference).await {
             let read = self.bitbucket_summary(api, &repository, number).await;
+            (repository, read)
+        } else if let Some((api, repository)) = self.on_gitcafe(reference).await {
+            let read = self.gitcafe_summary(api, &repository, number).await;
+            (repository, read)
+        } else if let Some((api, repository)) = self.on_tanstack(reference).await {
+            let read = self.tanstack_summary(api, &repository, number).await;
             (repository, read)
         } else if let Some((pages, repository)) = self.on_origin(reference).await {
             let read = self.origin_summary(pages, &repository, number).await;
@@ -71,8 +78,14 @@ impl ProjectReads<'_> {
         self.summaries.linked(&decoded(reference)?).await
     }
 
-    /// Only GitHub has stacks.
+    /// Of the linked pull requests only those of GitHub and of TanStack Source
+    /// have stacks.
     pub(crate) async fn stack(&self, reference: &Value) -> Result<Value, ReadFailure> {
+        if let Some((api, repository)) = self.listing.on_tanstack(reference).await {
+            let number = reference["number"].as_u64().unwrap_or_default();
+            let stack = self.listing.tanstack_stack(api, &repository, number).await;
+            return stack.map_err(|error| ReadFailure::of_wire(&error));
+        }
         if !self.batches(reference).await {
             return Ok(Value::Null);
         }
@@ -87,6 +100,8 @@ impl ProjectReads<'_> {
             || (self.listing.on_gitlab(reference).await.is_none()
                 && self.listing.on_forgejo(reference).await.is_none()
                 && self.listing.on_bitbucket(reference).await.is_none()
+                && self.listing.on_gitcafe(reference).await.is_none()
+                && self.listing.on_tanstack(reference).await.is_none()
                 && self.listing.on_origin(reference).await.is_none()
                 && self.listing.on_azure(reference).await.is_none())
     }

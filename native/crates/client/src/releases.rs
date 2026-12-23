@@ -115,16 +115,33 @@ pub fn is_version(text: &str) -> bool {
     version(text).is_some()
 }
 
-/// The newest release in `list` that is after `this` and has `download`. A version with a suffix is
-/// offered only to a program that has one itself.
+/// `1.2.3-nightly.20261223.1`: such versions are a channel of their own, as upstream's.
+fn is_nightly(version: &str) -> bool {
+    let digits = |text: &str| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
+    version
+        .split_once("-nightly.")
+        .and_then(|(_, rest)| rest.split_once('.'))
+        .is_some_and(|(day, number)| day.len() == 8 && digits(day) && digits(number))
+}
+
+/// Whether a program that is `this` may become `other`: a later version of the same channel, never
+/// the same or an older one. A version with a suffix is offered only to a program that has one
+/// itself, and a nightly only to a nightly, which is offered nothing else.
+#[must_use]
+pub fn offered(this: &str, other: &str) -> bool {
+    let same_channel = is_nightly(this) == is_nightly(other);
+    match (version(this), version(other)) {
+        (Some(this), Some(other)) => same_channel && other > this && (!this.1 || other.1),
+        _ => false,
+    }
+}
+
+/// The newest release in `list` that is offered to `this` and has `download`.
 ///
 /// # Errors
 /// When `list` is no list of releases.
 pub fn newer(this: &str, list: &[u8], download: &str) -> Result<Option<Newer>, LookError> {
     let listed: Vec<Listed> = serde_json::from_slice(list).map_err(|_| LookError::Unreadable)?;
-    let Some(this) = version(this) else {
-        return Ok(None);
-    };
     let found = listed
         .iter()
         .filter(|release| !release.draft)
@@ -133,8 +150,7 @@ pub fn newer(this: &str, list: &[u8], download: &str) -> Result<Option<Newer>, L
             let tag = release.tag_name.strip_prefix('v')?;
             Some((version(tag)?, tag, release))
         })
-        .filter(|((_, whole, _), _, _)| !this.1 || *whole)
-        .filter(|(found, _, _)| *found > this)
+        .filter(|(_, tag, _)| offered(this, tag))
         .max_by(|one, other| one.0.cmp(&other.0));
     Ok(found.map(|(_, tag, release)| {
         let notes = release.body.as_deref().unwrap_or_default();
@@ -288,6 +304,22 @@ mod tests {
         assert_eq!(found("0.3.0", &releases), None);
         let whole = [("v0.3.0", false, ASSET)];
         assert_eq!(found("0.3.0-rc.2", &whole).as_deref(), Some("0.3.0"));
+    }
+
+    #[test]
+    fn nightlies_are_offered_to_nightlies_alone() {
+        let releases = [
+            ("v0.3.0-nightly.20261223.2", false, ASSET),
+            ("v0.2.9", false, ASSET),
+            ("v0.4.0", false, ASSET),
+        ];
+        let nightly = "0.3.0-nightly.20261223.1";
+        let next = Some("0.3.0-nightly.20261223.2");
+        assert_eq!(found(nightly, &releases).as_deref(), next);
+        assert_eq!(found("0.3.0-rc.1", &releases).as_deref(), Some("0.4.0"));
+        assert_eq!(found("0.3.0-alpha.1", &releases[..1]), None);
+        assert!(!offered("0.3.0", "0.3.0") && !offered("0.3.0", "0.2.0"));
+        assert!(!offered("", "0.3.0") && !offered("0.1.0", "later"));
     }
 
     #[test]

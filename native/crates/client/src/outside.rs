@@ -375,6 +375,13 @@ pub fn add_folder(command: &str, project: &str, path: &str) -> Call {
     call
 }
 
+/// `pullRequests.linkedThreads`: the threads that work on a request, as the project knows them.
+#[must_use]
+pub fn pull_threads(project: &str, repository: &str, number: u64) -> Call {
+    let payload = json!({"projectId": project, "repository": repository, "number": number});
+    Call::read("pullRequests.linkedThreads", payload)
+}
+
 /// `assets.createUrl` for a web page in a file of this machine.
 #[must_use]
 pub fn page(thread: &str, path: &str) -> Call {

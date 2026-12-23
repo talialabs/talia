@@ -71,6 +71,12 @@ impl Subagent {
         self.report.session.as_deref()
     }
 
+    /// Whether the report is about this one.
+    pub(super) fn is_of(&self, report: &SubagentReport) -> bool {
+        let same = report.session.is_some() && self.report.session == report.session;
+        same || self.report.task == report.task
+    }
+
     pub(super) fn is_working(&self) -> bool {
         !is_over(self.report.status)
     }
@@ -164,12 +170,10 @@ impl Subagent {
         emit.session_subagent(self.record.task.clone());
     }
 
-    /// One update of its session, read while `turn` runs.
-    pub fn hear(&mut self, emit: &mut Emit<'_>, turn: &mut Turn, update: Update) {
-        let mut own = std::mem::take(&mut self.own);
-        let (_, place) = self.words();
-        own.update(emit, turn, &place, update);
-        self.own = own;
+    /// One update of its session.
+    pub fn hear(&mut self, emit: &mut Emit<'_>, update: Update, commands: Option<&Vec<String>>) {
+        let (own, place) = self.words();
+        own.update(emit, &place, update, commands);
     }
 
     /// Writes what has been held back of its words.
@@ -212,7 +216,7 @@ impl Subagent {
 }
 
 /// `acpSubagentStatusIsTerminal`
-fn is_over(status: SubagentStatus) -> bool {
+pub(super) fn is_over(status: SubagentStatus) -> bool {
     !matches!(
         status,
         SubagentStatus::Pending | SubagentStatus::Running | SubagentStatus::Waiting
@@ -388,26 +392,10 @@ impl Turn {
             .any(|known| known.report.session.as_deref() == Some(session))
     }
 
-    /// One update of the session a subagent runs in.
-    pub fn subagent_update(&mut self, emit: &mut Emit<'_>, session: &str, update: Update) {
+    /// The subagent that runs in this session.
+    pub fn subagent_of(&mut self, session: &str) -> Option<&mut Subagent> {
         let mut all = self.subagents.values_mut();
-        let Some(known) = all.find(|known| known.report.session.as_deref() == Some(session)) else {
-            return;
-        };
-        let task = known.report.task.clone();
-        let thread = known.thread.clone();
-        let provider_thread = known.provider_thread.clone();
-        // Taken out, so that the turn can be asked what is worth showing.
-        let mut own = std::mem::take(&mut known.own);
-        let place = Place {
-            task: &task,
-            thread: &thread,
-            provider_thread: provider_thread.as_ref(),
-        };
-        own.update(emit, self, &place, update);
-        if let Some(known) = self.subagents.get_mut(&task) {
-            known.own = own;
-        }
+        all.find(|known| known.report.session.as_deref() == Some(session))
     }
 
     /// Writes the words of subagents that were held back long enough.
@@ -526,6 +514,65 @@ impl Turn {
             "updatedAt": now,
             "messageId": id,
             "text": report.prompt,
+            "createdBy": "agent",
+            "creationSource": "provider",
+            "type": "user_message",
+            "senderThreadId": sender,
+            "inputIntent": "turn_start",
+            "attachments": [],
+        }));
+    }
+
+    /// Writes more that a subagent was asked to do into its thread.
+    pub(super) fn tell_subagent(
+        &mut self,
+        emit: &mut Emit<'_>,
+        task: &str,
+        native: &str,
+        text: &str,
+    ) {
+        let Some(subagent) = self.subagents.get_mut(task) else {
+            return;
+        };
+        let ordinal = subagent.own.ordinal(native);
+        let thread = subagent.thread.clone();
+        let provider_thread = subagent.provider_thread.clone();
+        let id = emit.names.message(native);
+        let root = emit.names.node(&format!("{task}:child-root"));
+        let sender = &self.input.thread_id;
+        let now = emit.now;
+        emit.message(json!({
+            "createdBy": "agent",
+            "creationSource": "provider",
+            "id": id,
+            "threadId": thread,
+            "runId": null,
+            "nodeId": root,
+            "role": "user",
+            "senderThreadId": sender,
+            "text": text,
+            "attachments": [],
+            "streaming": false,
+            "createdAt": now,
+            "updatedAt": now,
+        }));
+        emit.item(json!({
+            "id": emit.names.item(native),
+            "threadId": thread,
+            "runId": null,
+            "nodeId": root,
+            "providerThreadId": provider_thread,
+            "providerTurnId": null,
+            "nativeItemRef": emit.names.native(native, "weak"),
+            "parentItemId": null,
+            "ordinal": ordinal,
+            "status": "completed",
+            "title": null,
+            "startedAt": now,
+            "completedAt": now,
+            "updatedAt": now,
+            "messageId": id,
+            "text": text,
             "createdBy": "agent",
             "creationSource": "provider",
             "type": "user_message",

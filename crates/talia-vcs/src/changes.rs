@@ -14,6 +14,8 @@ use talia_contracts_rpc::{
 use talia_git::{NewWorktree, RemoveWorktree, SubmoduleMode, WorktreeSettings, resolve_path};
 use talia_kernel::FolderLease;
 
+use crate::at_risk::{ASKED, reason_to_keep};
+use crate::broadcaster::real_folder;
 use crate::error::{self, Result, VcsError};
 use crate::feature::Services;
 use crate::guard::assert_checkout_idle;
@@ -220,8 +222,21 @@ impl Services {
                     force: false,
                     allow_untracked: false,
                 };
-                let removed = self.workflow.git.remove_worktree(&request).await;
-                removed.map_err(VcsError::from)?;
+                let git = &self.workflow.git;
+                let removed = match force {
+                    true => git.remove_worktree_with_submodules(&request, ASKED).await,
+                    false => git.remove_worktree(&request).await,
+                };
+                if let Err(error) = removed {
+                    // The submodules were looked into again right before.
+                    // What that found is said as the first look says it.
+                    let real = real_folder(&named).await;
+                    let lost = reason_to_keep(git, Path::new(&real), force).await;
+                    return Err(match lost {
+                        Some(reason) if force => VcsError::Kept(reason).into(),
+                        _ => VcsError::from(error).into(),
+                    });
+                }
             }
         }
         // The client asks for the project's own status right after. Those who

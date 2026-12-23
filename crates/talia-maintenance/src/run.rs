@@ -19,7 +19,7 @@ use tokio::sync::mpsc;
 use crate::install::{behind, which};
 use crate::{
     Action, Install, Maintenance, Program, Source, Update, installed_version, latest, machine_lock,
-    runs, semver, update_to,
+    runs, semver, targeted, update_to,
 };
 
 const RESTART: &str =
@@ -36,6 +36,7 @@ const RUNNING: &str = "An update is already running for this provider.";
 const CHANGED: &str = "Provider installation changed. Refresh and try again.";
 const UNVERIFIED: &str =
     "Could not verify the latest provider version. Check the network connection and try again.";
+const NOT_CHOSEN: &str = "This version is no longer recommended or this installer cannot install a specific version. Refresh provider settings.";
 const INCOMPATIBLE: &str = "The latest provider version is incompatible with this T3 Code release. Review provider settings.";
 /// curl then gives up a stalled download while Homebrew still holds its locks.
 const BREW_CURL_LIMITS: &str = "connect-timeout = 30\nspeed-limit = 1\nspeed-time = 120\n";
@@ -70,6 +71,14 @@ pub trait Instances: Send + Sync {
     fn incompatible(&self, _driver: &str, _version: &str) -> bool {
         false
     }
+    /// Whether the model manifest recommends just this version of `driver`,
+    /// and rates it supported.
+    fn recommends(&self, _driver: &str, _version: &str) -> bool {
+        false
+    }
+    /// What was just shown on these instances is about a chosen version, so
+    /// being the newest does not make it old news.
+    fn keep(&self, _instances: &[String]) {}
 }
 
 /// What an update that nobody asked for is for: it goes on only while `gate`
@@ -175,6 +184,8 @@ struct Run {
     shown_on: Vec<String>,
     started: Option<String>,
     unattended: Option<Unattended>,
+    /// The one version asked for, instead of the newest.
+    chosen: Option<String>,
 }
 
 impl Runner {
@@ -221,6 +232,9 @@ impl Runner {
                 "output": output,
             })),
         );
+        if run.chosen.is_some() {
+            self.instances.keep(&run.shown_on);
+        }
     }
 
     /// Leaves the instances as they were before an update that nobody asked
@@ -282,8 +296,8 @@ impl Runner {
         instance: &str,
         target_version: Option<&str>,
     ) -> Result<Vec<Value>, &'static str> {
-        let targeted = target_version.is_some();
-        self.start(instance, targeted, None).await?;
+        let chosen = target_version.map(str::to_owned);
+        self.start(instance, chosen, None).await?;
         Ok(self.instances.list())
     }
 
@@ -301,13 +315,13 @@ impl Runner {
             gate,
             before: shown.and_then(|it| it.get("updateState")).cloned(),
         };
-        self.start(instance, false, Some(unattended)).await
+        self.start(instance, None, Some(unattended)).await
     }
 
     async fn start(
         self: &Arc<Self>,
         instance: &str,
-        targeted: bool,
+        chosen: Option<String>,
         unattended: Option<Unattended>,
     ) -> Result<(), &'static str> {
         let (program, install) = self.install(instance).await.ok_or(UNSUPPORTED)?;
@@ -326,6 +340,7 @@ impl Runner {
             shown_on: Vec::new(),
             started: None,
             unattended,
+            chosen,
         };
         let temporary = crate::temporary(&program.server);
         let runner = Arc::clone(self);
@@ -358,7 +373,7 @@ impl Runner {
             if machine.is_none() && run.unattended.is_some() {
                 return runner.put_back(&run);
             }
-            runner.run(&mut run, &temporary, targeted).await;
+            runner.run(&mut run, &temporary).await;
         });
         if let Err(error) = task.await {
             tracing::error!(%error, "a provider update ended badly");
@@ -392,7 +407,7 @@ impl Runner {
         }
     }
 
-    async fn run(&self, run: &mut Run, temporary: &std::path::Path, targeted: bool) {
+    async fn run(&self, run: &mut Run, temporary: &std::path::Path) {
         run.started = Some(self.now());
         self.state(run, "running", "Checking for the latest version", None);
         // The program may have changed while another update ran.
@@ -409,37 +424,54 @@ impl Runner {
         if run.driver == "opencode" && program.version.is_none() {
             return self.state(run, "failed", UNVERIFIED, None);
         }
-        if targeted {
-            let why = "This version is no longer recommended or this installer cannot install a specific version. Refresh provider settings.";
-            return self.state(run, "failed", why, None);
-        }
+        // A chosen version is one that the manifest recommends now, of a
+        // package manager that installs it. Nothing else of the newest release
+        // is about it.
+        let chosen = match &run.chosen {
+            None => None,
+            Some(version) => {
+                let command = (install.update())
+                    .and_then(|update| targeted(update, install.package, version))
+                    .filter(|_| {
+                        install.package.is_none_or(|package| runs(package, version))
+                            && self.instances.recommends(&run.driver, version)
+                    });
+                match command {
+                    Some(command) => Some(command),
+                    None => return self.state(run, "failed", NOT_CHOSEN, None),
+                }
+            }
+        };
         let Some(planned) = install.update().cloned() else {
             return self.download(run, &install).await;
         };
-        let latest = self.maintenance.latest.of(&install, true).await;
-        if let Some(why) = self.refused(run, &install, latest.as_deref()) {
-            return self.state(run, "failed", why, None);
-        }
-        // The wait for another installer can outlast the reason the update was
-        // started, and a newer release can have landed.
-        if let Some(unattended) = &run.unattended
-            && !unattended.may_start(latest.as_deref()).await
-        {
-            return self.put_back(run);
-        }
-        let before = self.instances.check(&run.instance).await;
-        if let (Some(snapshot), Some(latest)) = (&before, &latest)
-            && snapshot["installed"] == true
-            && snapshot["status"] != "error"
-            && installed_version(snapshot)
-                .is_some_and(|version| install.compare(version, latest).is_ge())
-        {
-            let message = if server_is_older(run, snapshot) {
-                RESTART
-            } else {
-                "Already up to date."
-            };
-            return self.state(run, "succeeded", message, None);
+        let mut latest = None;
+        if chosen.is_none() {
+            latest = self.maintenance.latest.of(&install, true).await;
+            if let Some(why) = self.refused(run, &install, latest.as_deref()) {
+                return self.state(run, "failed", why, None);
+            }
+            // The wait for another installer can outlast the reason the update
+            // was started, and a newer release can have landed.
+            if let Some(unattended) = &run.unattended
+                && !unattended.may_start(latest.as_deref()).await
+            {
+                return self.put_back(run);
+            }
+            let before = self.instances.check(&run.instance).await;
+            if let (Some(snapshot), Some(latest)) = (&before, &latest)
+                && snapshot["installed"] == true
+                && snapshot["status"] != "error"
+                && installed_version(snapshot)
+                    .is_some_and(|version| install.compare(version, latest).is_ge())
+            {
+                let message = if server_is_older(run, snapshot) {
+                    RESTART
+                } else {
+                    "Already up to date."
+                };
+                return self.state(run, "succeeded", message, None);
+            }
         }
         self.state(
             run,
@@ -513,7 +545,8 @@ impl Runner {
         if self.instances.working(&users).await {
             return self.busy(run);
         }
-        let mut update = update_to(&planned, install.package, latest.as_deref());
+        let mut update =
+            chosen.unwrap_or_else(|| update_to(&planned, install.package, latest.as_deref()));
         // OpenCode's installer takes the newest release of any major unless one
         // is named.
         if update.lock_key == "opencode-native"
@@ -585,9 +618,12 @@ impl Runner {
         self.instances.after_update(&run.instance).await;
         let snapshot = self.instances.check(&run.instance).await;
         let after = self.install(&run.instance).await;
+        // A chosen version is meant to be older than the newest one.
         let latest = match &after {
-            Some((_, install)) => self.maintenance.latest.of(install, true).await,
-            None => None,
+            Some((_, install)) if run.chosen.is_none() => {
+                self.maintenance.latest.of(install, true).await
+            }
+            _ => None,
         };
         let behind_its_download = after.as_ref().is_some_and(|(_, install)| {
             matches!(
@@ -603,6 +639,11 @@ impl Runner {
                 || snapshot["status"] == "error"
                     && (snapshot["auth"]["status"] != "unauthenticated"
                         || snapshot["version"].as_str().is_none())
+                || run.chosen.as_deref().is_some_and(|chosen| {
+                    let found = installed_version(snapshot)
+                        .map(|version| version.strip_prefix('v').unwrap_or(version));
+                    found != Some(chosen)
+                })
         });
         let outdated = behind_its_download
             || snapshot.as_ref().is_some_and(|snapshot| {
@@ -693,7 +734,7 @@ impl Runner {
             None
         };
         let mut command = Command::new(program);
-        latest::in_home(&mut command, &env);
+        latest::run_in(&mut command, update.folder.as_deref(), &env);
         command
             .args(&update.args)
             .env_clear()

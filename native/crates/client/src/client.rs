@@ -15,7 +15,7 @@ mod run;
 mod wake;
 
 use calls::Followed;
-pub use calls::{Call, Follow, NOT_CONNECTED, NOT_REACHED, News, STALLED};
+pub use calls::{Call, Follow, NOT_CONNECTED, NOT_REACHED, NOT_SENT_LATE, News, STALLED};
 pub use opened::Beside;
 use opened::Opened;
 use outbox::{Outbox, Wrote};
@@ -288,6 +288,8 @@ pub enum Event {
     },
     /// Something else the user asked for did not work.
     Failed { reason: String },
+    /// The same, where there are words for what it was.
+    FailedAt { title: &'static str, reason: String },
     /// An approval or a question did not take its answer, and can be answered again. `feedback` is a
     /// text that belongs back into the message field.
     NotAnswered {
@@ -532,6 +534,8 @@ enum Origin {
         thread: String,
         branch: String,
     },
+    /// The thread is told of the branch its folder was switched to.
+    Switched,
     /// The terminal of a project action, which is typed into once it is open.
     Terminal {
         terminal: String,
@@ -1375,6 +1379,14 @@ fn answer_command(action: Action, id: &str) -> Option<(Value, Origin)> {
     })
 }
 
+/// What the web gave, or the refusal that stands for all that can go wrong there.
+fn taken(got: Result<Vec<u8>, HttpError>) -> Result<Arc<[u8]>, Refusal> {
+    got.map(Arc::from).map_err(|error| Refusal {
+        tag: String::new(),
+        text: error.to_string(),
+    })
+}
+
 async fn fetch(keys: &Keys, source: Source, decode: Decoder) -> Result<File, Refusal> {
     let bytes: Arc<[u8]> = match source {
         Source::File(bytes) => bytes,
@@ -1385,15 +1397,8 @@ async fn fetch(keys: &Keys, source: Source, decode: Decoder) -> Result<File, Ref
             Arc::default()
         }
         // As a browser's broken picture, whatever went wrong: it is not asked again by itself.
-        Source::Web(address) => match http::foreign(&address, keys.trust()).await {
-            Ok(bytes) => bytes.into(),
-            Err(error) => {
-                return Err(Refusal {
-                    tag: String::new(),
-                    text: error.to_string(),
-                });
-            }
-        },
+        Source::Web(address) => taken(http::foreign(&address, keys.trust()).await)?,
+        Source::AgentIcon(address) => taken(http::agent_icon(&address, keys.trust()).await)?,
         Source::Own(path) => match http::own_file(keys, &path).await {
             Ok(bytes) => bytes.into(),
             Err(error) => return Err(calls::not_reached(&error.to_string())),

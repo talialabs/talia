@@ -43,6 +43,8 @@ const CHECKS_TTL_MS: i64 = 15_000;
 /// once: reads this close together share one request.
 const SHARED_MS: i64 = 1_000;
 const TIP_MS: i64 = 2_000;
+/// How the keys of the bases' heads begin.
+pub(crate) const BASE_TIP: &str = "origin tip ";
 const SETTINGS_MS: i64 = 5 * 60_000;
 /// What two commits decide does not change.
 const COMMITS_MS: i64 = 60 * 60_000;
@@ -581,7 +583,7 @@ impl Listing {
         let path = repository_path(&repository.name)?;
         let base = segment(&format!("heads/{}", pull.base.name))?;
         let at = format!("{path}/git/ref/{base}");
-        let tip = self.origin_shared(format!("origin tip {at}"), TIP_MS, None, async {
+        let tip = self.origin_shared(format!("{BASE_TIP}{at}"), TIP_MS, None, async {
             let found: GitRef = pages.origin.get(cwd, &at).await?;
             Ok(json!(found.sha()))
         });
