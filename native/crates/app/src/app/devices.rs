@@ -171,9 +171,13 @@ fn turned(size: (u32, u32), rgba: Vec<u8>, turn: u16) -> ((u32, u32), Vec<u8>) {
     (out, result)
 }
 
-/// Puts a picture of the video where it is shown.
+/// Puts a picture of the video, turned, where it is shown.
 fn drawer(into: Pixels) -> Draw {
-    std::sync::Arc::new(move |width, height, rgba| into.set(width, height, rgba))
+    std::sync::Arc::new(move |width, height, rgba, turn| {
+        let (size, rgba) = turned((width, height), rgba, turn);
+        into.set(size.0, size.1, rgba);
+        size
+    })
 }
 
 fn session_key(one: &devices::Opened) -> String {
