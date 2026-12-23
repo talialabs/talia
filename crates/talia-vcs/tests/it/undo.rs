@@ -7,7 +7,7 @@ use std::sync::Arc;
 use anyhow::{Result, anyhow};
 use serde_json::json;
 use talia_kernel::{FolderLease, MissingWorktree, ReplacedFolder, UndoAttempt};
-use talia_model::{CommandId, Thread};
+use talia_model::{CommandId, Thread, ThreadId};
 
 use crate::fixture::Server;
 use crate::restore::thread_at;
@@ -765,12 +765,7 @@ async fn a_checkout_that_gave_way_is_none_for_git() -> Result<()> {
     // Or the server is killed right after the checkout was moved.
     for is_killed in [false, true] {
         let server = server().await?;
-        server.sh(
-            "git config --global protocol.file.allow always; git init -q sub; cd sub
-             echo sub > x; git add -A; git commit -qm sub
-             cd ../repo; git checkout -q one; git submodule --quiet add ../sub sub 2> /dev/null
-             git commit -qm sub; git checkout -q -",
-        )?;
+        server.sh(SUBMODULE)?;
         leave_files(&server)?;
         let replaced = made(&server, MissingWorktree::Leftover).await?;
         // A repository of its own stays one.
@@ -986,6 +981,8 @@ async fn what_is_written_after_the_merge_is_kept() -> Result<()> {
         ("true", false),
         ("echo log > new", true),
         ("echo log > sub/log", true),
+        // The checkout has it too.
+        ("echo since > a.txt", true),
     ] {
         let server = server().await?;
         leave_files(&server)?;
@@ -1004,26 +1001,47 @@ async fn what_is_written_after_the_merge_is_kept() -> Result<()> {
     Ok(())
 }
 
+const SUBMODULE: &str = "git config --global protocol.file.allow always; git init -q sub; cd sub
+    echo sub > x; git add -A; git commit -qm sub
+    cd ../repo; git checkout -q one; git submodule --quiet add ../sub sub 2> /dev/null
+    git commit -qm sub; git checkout -q -";
+
+/// Commits that no branch of the repository has, in the worktree and its submodule.
+const WORK: &str = "git checkout -q --detach; echo work > a.txt; git commit -qam work
+    cd sub; git checkout -q -b mine; echo work > x; git commit -qam mine
+    echo stash > x; git stash -q; cd ..";
+
+/// All of [`WORK`] is in the only folder that is set aside, or named for it.
+fn is_saved(server: &Server) -> Result<()> {
+    let folder = aside(server)?[0].clone();
+    let name = folder.to_string_lossy();
+    let random = name.rsplit('-').next().unwrap_or_default();
+    server.sh(&format!(
+        "[ $(git -C repo log -1 --format=%s refs/talia/undo/{random}) = work ]
+         cd {name}; [ -f changed/.git-was ]
+         its='git --git-dir=modules/sub --work-tree=changed/sub'
+         [ $($its log -1 --format=%s mine) = mine ]; [ $($its stash list | wc -l) = 1 ]"
+    ))
+}
+
 /// Git forgets them with the worktree, at the next prune.
 #[tokio::test]
 async fn commits_in_a_checkout_that_gave_way_are_not_lost() -> Result<()> {
     // By this server, by the next undo after a kill, or by the start of a turn.
-    for way in ["drop", "undo", "turn"] {
+    // Newer versions of git can write a relative path into `.git`.
+    for way in ["drop", "relative", "undo", "turn"] {
         let server = server().await?;
-        server.sh(
-            "git config --global protocol.file.allow always; git init -q sub; cd sub
-             echo sub > x; git add -A; git commit -qm sub
-             cd ../repo; git checkout -q one; git submodule --quiet add ../sub sub 2> /dev/null
-             git commit -qm sub; git checkout -q -",
-        )?;
+        server.sh(SUBMODULE)?;
         leave_files(&server)?;
         let replaced = made(&server, MissingWorktree::Leftover).await?;
-        server.sh(&format!(
-            "cd {TREE}; git checkout -q --detach; echo work > a.txt; git commit -qam work
-             cd sub; git checkout -q -b mine; echo work > x; git commit -qam mine
-             echo stash > x; git stash -q"
-        ))?;
-        if way == "drop" {
+        server.sh(&format!("cd {TREE}; {WORK}"))?;
+        if way == "relative" {
+            let to = "../../../../repo/.git/worktrees/one";
+            server.sh(&format!(
+                "cd {TREE}; echo 'gitdir: {to}' > .git; git status > /dev/null"
+            ))?;
+        }
+        if ["drop", "relative"].contains(&way) {
             drop(replaced);
             assert_eq!(named(&server, UNDO, false).await?.len(), 1);
             server.sh(&format!("rm -r {TREE}"))?;
@@ -1041,15 +1059,7 @@ async fn commits_in_a_checkout_that_gave_way_are_not_lost() -> Result<()> {
         } else {
             again = made(&server, MissingWorktree::Gone).await?;
         }
-        let folder = aside(&server)?[0].clone();
-        let name = folder.to_string_lossy();
-        let random = name.rsplit('-').next().unwrap_or_default();
-        server.sh(&format!(
-            "[ $(git -C repo log -1 --format=%s refs/talia/undo/{random}) = work ]
-             cd {name}; [ -f changed/.git-was ]
-             its='git --git-dir=modules/sub --work-tree=changed/sub'
-             [ $($its log -1 --format=%s mine) = mine ]; [ $($its stash list | wc -l) = 1 ]"
-        ))?;
+        is_saved(&server)?;
         // The worktree made since has its own.
         assert_eq!(read(&server, "sub/x").as_deref(), Some("sub\n"), "{way}");
         server.sh(&format!("git -C {TREE}/sub status --porcelain"))?;
@@ -1058,16 +1068,104 @@ async fn commits_in_a_checkout_that_gave_way_are_not_lost() -> Result<()> {
     Ok(())
 }
 
+/// Until then another thread of the repository can need its worktree, and git prunes.
+#[tokio::test]
+async fn nothing_makes_git_forget_a_checkout_that_is_not_saved_yet() -> Result<()> {
+    let server = server().await?;
+    server.sh(SUBMODULE)?;
+    leave_files(&server)?;
+    let replaced = made(&server, MissingWorktree::Leftover).await?;
+    // The ref for the commit cannot be made beside this one.
+    server.sh(&format!(
+        "git -C repo update-ref refs/talia/undo one; git -C repo branch two
+         cd {TREE}; {WORK}"
+    ))?;
+    drop(replaced);
+    assert_eq!(named(&server, UNDO, false).await?.len(), 1);
+    server.sh(&format!("rm -r {TREE}"))?;
+
+    let two = format!("{}/{TREE}", server.root).replace("repo/one", "repo/two");
+    let two = thread_at("project", Some("two"), &two)?;
+    let restored = server.restores.restore(&two).await;
+    restored.map_err(|error| anyhow!("{error}"))?;
+    server.sh("git -C repo worktree prune")?;
+
+    // Nor does a turn go on without it, also of another thread in the same worktree.
+    let mut other = thread(&server)?;
+    other.id = ThreadId::new("other")?;
+    let failure = async || {
+        let restored = server.restores.restore(&other).await;
+        restored.map_or_else(|error| error.to_string(), |()| String::new())
+    };
+    let failed = failure().await;
+    assert!(failed.contains("could not be saved: "), "{failed}");
+    assert!(failed.contains("'refs/talia/undo' exists"), "{failed}");
+    // As when its disk is away.
+    server.sh("mv repo away")?;
+    assert_ne!(failure().await, "");
+    server.sh("mv away repo; git -C repo update-ref -d refs/talia/undo")?;
+    assert_eq!(failure().await, "");
+    is_saved(&server)?;
+    server.sh("[ ! -e repo/.git/worktrees/one/locked ]")?;
+    Ok(())
+}
+
+/// One that a kill left right before the checkout moved, or that did not help because
+/// it could not move, is no lock for good. One that a person made is.
+#[tokio::test]
+async fn a_lock_goes_unless_a_person_made_it() -> Result<()> {
+    let record = "repo/.git/worktrees/one";
+    for way in ["killed", "killed, then gone", "failed", "person"] {
+        let server = server().await?;
+        leave_files(&server)?;
+        let replaced = made(&server, MissingWorktree::Leftover).await?;
+        let folder = aside(&server)?[0].clone();
+        let folder = folder.display();
+        if way.starts_with("killed") {
+            killed(replaced)?;
+            server.sh(&format!(
+                "ln -s $PWD/{record} {folder}/record
+                 printf 'an undo of talia moves this checkout' > {record}/locked"
+            ))?;
+            let mut missing = MissingWorktree::SetAside;
+            if way != "killed" {
+                server.sh(&format!("rm -r {TREE}"))?;
+                missing = MissingWorktree::Gone;
+            }
+            let again = made(&server, missing).await?;
+            let mut again = again.ok_or_else(|| anyhow!("it was not found"))?;
+            again.merge().await;
+            again.discard().await;
+            assert!(aside(&server)?.is_empty(), "{way}");
+        } else if way == "failed" {
+            // A folder that nobody may write to cannot get another parent.
+            server.sh(&format!("chmod 555 {TREE}"))?;
+            drop(replaced);
+            assert_eq!(named(&server, UNDO, false).await?.len(), 1);
+            server.sh(&format!("chmod 755 {TREE}; [ ! -L {folder}/record ]"))?;
+            assert_eq!(read(&server, "a.txt").as_deref(), Some("one\n"));
+        } else {
+            server.sh(&format!(
+                "git -C repo worktree lock --reason mine ../{TREE}"
+            ))?;
+            server.sh(&format!("echo work > {TREE}/a.txt"))?;
+            drop(replaced);
+            assert_eq!(named(&server, UNDO, false).await?.len(), 1);
+            server.sh(&format!("[ -f {folder}/changed/.git-was ]"))?;
+        }
+        let is_locked = if way == "person" { "= mine" } else { "= ''" };
+        server.sh(&format!(
+            "[ \"$(cat {record}/locked 2> /dev/null)\" {is_locked} ]; [ ! -e {record}/talia-lock ]"
+        ))?;
+    }
+    Ok(())
+}
+
 /// A worktree made since at the same place has the same record.
 #[tokio::test]
 async fn the_submodules_of_a_later_worktree_stay_where_they_are() -> Result<()> {
     let server = server().await?;
-    server.sh(
-        "git config --global protocol.file.allow always; git init -q sub; cd sub
-         echo sub > x; git add -A; git commit -qm sub
-         cd ../repo; git checkout -q one; git submodule --quiet add ../sub sub 2> /dev/null
-         git commit -qm sub; git checkout -q -",
-    )?;
+    server.sh(SUBMODULE)?;
     leave_files(&server)?;
     killed(made(&server, MissingWorktree::Leftover).await?)?;
     server.sh(&format!(

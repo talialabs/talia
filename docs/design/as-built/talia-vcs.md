@@ -108,6 +108,7 @@ A removal that a person asked for writes no note. If the server is killed during
 | `changed` | a new checkout that gave way, with anything in it that git did not put there, or before that is known. Never deleted |
 | `checkout` | such a checkout in which nothing was written since git was asked. Deleted |
 | `modules` | the repositories of the submodules in `changed`, with their branches and stashes |
+| `record` | a link to git's record of the worktree, while our lock is on that |
 | `kept` | the rest of `folder`. Never deleted |
 | `told` | the request whose message named it, written before the message |
 | `failed` | git's error, of a checkout made only in part that waits for the last attempt |
@@ -117,19 +118,28 @@ A removal that a person asked for writes no note. If the server is killed during
   is left in it: a person was told to look there, and may have worked in it. A `told`
   folder that is not merged yet becomes `kept` before the next merge, so nothing of it
   moves into the worktree, where the undo could delete it. It also becomes `kept` when a
-  file is left that differs and is not in `superseded`: something that still runs in the
-  folder wrote it after the merge. A folder in which `told` cannot be
+  file is left that differs and is not in `superseded`, or has a ctime that is not older
+  than that list: something that still runs in the folder wrote it after the merge. A folder in which `told` cannot be
   written is not named while it still has a `folder`.
 - A folder that cannot be read, on either side, is left out by itself; the rest arrives.
   A folder with a `.git` on both sides (a clone in `vendor/`) is one unit and stays whole.
 - `.git` in a `changed` is renamed to `.git-was`, also in its submodules: it names git's
   record, which the worktree made next gets, and a commit would land there. Before that,
   what only the record has is saved, since the next prune deletes it: `modules` moves into
-  the aside (copied if the repository is on another disk), and if no branch is checked out
-  the commit gets the ref `refs/talia/undo/<random>`. Nothing removes that ref: delete it
-  with the folder (`git update-ref -d`). Not saved: a commit that only the worktree's reflog
-  names. After a kill in between, the next undo or start of a turn does all this before
-  it prunes, and fails if it cannot. For git in a submodule of a `changed`, from the aside:
+  the aside (copied if the repository is on another disk, without sockets and pipes), and if
+  no branch is checked out the commit gets the ref `refs/talia/undo/<random>`. Nothing
+  removes that ref: delete it with the folder (`git update-ref -d`). After a kill in
+  between, the next undo or start of a turn in that worktree, of any thread, does all this
+  before it prunes, and fails with the reason if it cannot.
+- Until that is done the record has git's `locked` file, so that no prune drops it, not
+  even one for another thread's worktree or by a person. The file says that talia made it;
+  one that a person made stays, and then git makes no worktree there until they unlock it.
+- Not saved: what else only the record names, which is the reflog, what was staged and then
+  changed again, and the autostash and state of a rebase. The objects stay in the
+  repository until git's gc removes them, by default after two weeks: `git fsck
+  --lost-found` finds them. Moving the whole record into the aside would not change that,
+  since gc looks only at records that are in the repository.
+- For git in a submodule of a `changed`, from the aside:
   `git --git-dir=modules/<name> --work-tree=changed/<path> log`.
 - A merge moves with a rename that replaces nothing (`RENAME_NOREPLACE`, else a hard link),
   because the agent is open by then. What it made meanwhile stays, and so does the aside's.
@@ -141,4 +151,5 @@ A removal that a person asked for writes no note. If the server is killed during
   the next one goes on with it, so an undo leaves one `changed`, not five with a
   `node_modules` each. If git made the checkout only in part (a hook failed), the
   attempts after it give the same error without trying again; a new undo does try.
-- Not covered: folders that become unreadable or change while they are compared.
+- Not covered: folders that become unreadable or change while they are compared, and a
+  clock that was set back between a merge and what is written after it.
