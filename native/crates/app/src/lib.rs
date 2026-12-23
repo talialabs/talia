@@ -157,6 +157,8 @@ mod quotes_scenes;
 pub mod quotes_view;
 pub mod read_aloud_scenes;
 mod read_aloud_view;
+mod recent_scenes;
+mod recent_view;
 mod release_scenes;
 mod release_view;
 pub mod rest_scenes;
@@ -308,6 +310,7 @@ fn host_in(
     .on_key_capture(keyboard_view::capture)
     .on_modifiers(|app: &mut App, mods, tx| {
         let now = app.time();
+        app.recent_modifiers(mods, tx);
         if let Some(main) = app.main_mut() {
             main.hold_modifiers(mods, now, tx);
             main.set_pull_speed(mods.shift && !(mods.cmd || mods.ctrl || mods.alt));
@@ -593,6 +596,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(git_actions::layers(app, main, dark))
         .children(questions)
         .children(notices_view::view(app, main, dark, width))
+        .children(recent_view::overlay(app, main, dark))
         // Last, so that it renames nothing when it comes and goes.
         .children(code_blocks_view::picture(look, main))
         .children(window_frame_view::quit_hint(app, dark))

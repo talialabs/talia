@@ -74,6 +74,7 @@ pub mod pulls;
 pub mod pullwork;
 pub mod quotes;
 pub mod read_aloud;
+pub mod recent;
 pub mod releases;
 pub mod review;
 pub mod rewind;
@@ -175,6 +176,8 @@ pub struct App {
     pub downloads: Option<PathBuf>,
     /// Told whether there is a server whenever the screen changes: the menu bar of a Mac.
     pub menu_bar: Option<MenuBar>,
+    /// The threads that were on screen, and their switcher.
+    pub(crate) recent: recent::Recent,
     /// What dictation records with. Tests give their own, or none.
     pub microphone: Option<dictation::Microphone>,
     /// What reading aloud is heard with. Tests give their own, or none.
@@ -489,6 +492,7 @@ impl App {
             clipboard: crate::clipboard::picture,
             downloads: None,
             menu_bar: None,
+            recent: recent::Recent::default(),
             microphone: None,
             speaker: None,
             looks: Look::both(&store.device()),
@@ -672,6 +676,10 @@ impl App {
 
     /// The window got the user's eyes, or lost them.
     pub(crate) fn window_focus(&mut self, focused: bool) {
+        // Ctrl may be let go where the window does not hear it.
+        if !focused {
+            self.recent.drop_list();
+        }
         self.away = !focused;
         let now = self.time();
         if let Some(main) = self.main_mut() {
@@ -922,6 +930,8 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         main.each_pane(|main| changed |= main.follow_suggestion());
     }
     app.follow_menu_keys();
+    app.note_visit();
+    changed |= app.recent_tick(app.time(), tx);
     changed |= crate::sign_in_view::open_waiting(app, tx);
     let now = (app.clock)();
     changed |= app.machines.wake_parked(now);

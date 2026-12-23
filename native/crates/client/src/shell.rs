@@ -705,7 +705,9 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         marks: Watermarks {
             updated: thread.updated_at.clone(),
             visited: thread.last_visited_at.clone(),
-            completed: thread.latest_run_completed_at.clone(),
+            // A scheduled check that said nothing has no result (`hasUnseenCompletion`).
+            completed: { thread.latest_run_completed_at.clone() }
+                .filter(|_| !thread.latest_run_quiet),
         },
         used: used(thread),
         facts,
