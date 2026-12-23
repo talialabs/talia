@@ -58,7 +58,9 @@ pub fn config(method: &str) -> Value {
         "serverSelfUpdateProgress": true, "serverUpdateThreadContinuation": true,
         "desktopAppUpdate": true,
     });
-    if !method.is_empty() {
+    if method.is_empty() {
+        capabilities["serverInstallation"] = json!({"kind": "npx"});
+    } else {
         capabilities["serverSelfUpdate"] = json!(method);
     }
     config["environment"] =

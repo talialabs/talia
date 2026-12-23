@@ -11,6 +11,7 @@ use talia_native::app::{App, poll};
 use talia_native::updates_scenes::config;
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::attached::{File, Source};
+use talia_native_client::connection::State;
 use talia_native_client::updates::{
     UPDATE_PROVIDER, UPDATE_SERVER, UPDATE_SERVER_PROGRESS, may_maintain, provider_payload,
     server_payload, words,
@@ -255,12 +256,14 @@ fn a_server_that_cannot_update_itself_gives_the_command() {
 
 #[test]
 fn a_desktop_app_is_asked_about_first() {
-    let mut runtime = scene("update-desktop");
+    let mut runtime = scene_timed("update-desktop", || scenes::NOW + PASSED.get());
     assert!(runtime.find("update-question").is_some());
     assert!(nothing_was_started(&runtime));
     press(&mut runtime, "update-question-cancel");
     assert!(nothing_was_started(&runtime));
     press(&mut runtime, "update-server");
+    // Time to read it.
+    PASSED.set(PASSED.get() + 600);
     press(&mut runtime, "update-question-confirm");
     assert!(followed(&runtime, UPDATE_SERVER_PROGRESS).is_some());
 }
@@ -441,6 +444,57 @@ fn update_all_asks_for_each_and_says_how_it_went() {
     );
 }
 
+#[test]
+fn a_server_of_another_protocol_ends_the_wait_at_once() {
+    let mut runtime = scene("update-running");
+    let complete = json!({"type": "complete",
+        "result": {"targetVersion": "0.1.17", "method": "respawn"}});
+    says_to(&mut runtime, UPDATE_SERVER_PROGRESS, complete);
+    let why = "The server speaks another version of the protocol.";
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.view.connection = State::Blocked {
+            reason: why.to_owned(),
+            pair_again: false,
+        };
+    });
+    pass(&mut runtime, 0);
+    let run = main_of(&runtime).updates.run().expect("the update");
+    assert_eq!(run.failed.as_deref(), Some(why));
+}
+
+#[test]
+fn a_session_that_could_not_be_read_is_read_again() {
+    let mut runtime = scene_timed("tools", || scenes::NOW + PASSED.get());
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.set_config(&config("respawn"));
+    });
+    let asked = |runtime: &Runtime<App>| -> Vec<u64> {
+        let actions = actions(runtime).iter();
+        let sessions = actions.filter_map(|one| match one {
+            Action::Fetch {
+                number,
+                source: Source::Own(_),
+                ..
+            } => Some(*number),
+            _ => None,
+        });
+        sessions.collect()
+    };
+    let before = asked(&runtime);
+    let number = *before.last().expect("the session is asked about");
+    let file = Err(Refusal {
+        tag: talia_native_client::NOT_REACHED.to_owned(),
+        text: "Not connected.".to_owned(),
+    });
+    hear(&mut runtime, Event::Fetched { number, file });
+    assert!(says(&runtime, "Could not read what this session may do."));
+    pass(&mut runtime, 0);
+    pass(&mut runtime, 11_000);
+    assert_eq!(asked(&runtime).len(), before.len() + 1);
+}
+
 /// What talia's own server says: who may update it, and that it never replaces itself. No
 /// program is run: the provider that is asked for does not exist.
 #[test]
@@ -509,4 +563,183 @@ fn the_real_server_says_who_may_update_and_refuses_what_it_cannot_do() {
 
 fn now() -> i64 {
     scenes::NOW
+}
+
+// Review of 8c6c3a3f8: each asserts what is right, and fails there. The two with `interrupted()`
+// are COULD: upstream's server at the pin was seen to close the socket (1001) without an `Exit`.
+
+fn interrupted() -> Refusal {
+    // What `rpc.rs` makes of an `Exit` whose cause is only an interrupt.
+    Refusal {
+        tag: String::new(),
+        text: "The server interrupted the request.".to_owned(),
+    }
+}
+
+#[test]
+fn review_a_failure_goes_once_the_server_has_another_version() {
+    let mut runtime = scene("update-failed");
+    let mut new = config("respawn");
+    new["environment"]["serverVersion"] = json!("0.1.17");
+    runtime.update(|app, _| app.main_mut().expect("main").set_config(&new));
+    settle(&mut runtime);
+    assert!(main_of(&runtime).server_offer().is_none());
+    assert!(!says(&runtime, "The download did not finish."));
+}
+
+#[test]
+fn review_a_request_the_stopping_server_interrupts_is_a_restart() {
+    let mut runtime = scene("update-running");
+    let (number, _) = followed(&runtime, UPDATE_SERVER_PROGRESS).expect("the update");
+    let news = News::Ended(Some(interrupted()));
+    hear(&mut runtime, Event::Streamed { number, news });
+    let stage = label(&runtime, "update-stage");
+    assert_eq!(stage.as_deref(), Some("Restarting…"));
+}
+
+#[test]
+fn review_the_way_back_is_followed_again_when_the_stopping_server_ends_it() {
+    let mut runtime = scene("update-running");
+    let complete = json!({"type": "complete",
+        "result": {"targetVersion": "0.1.17", "method": "respawn"}});
+    says_to(&mut runtime, UPDATE_SERVER_PROGRESS, complete);
+    let (first, _) = followed(&runtime, "subscribeServerLifecycle").expect("the way back");
+    let news = News::Ended(Some(interrupted()));
+    hear(
+        &mut runtime,
+        Event::Streamed {
+            number: first,
+            news,
+        },
+    );
+    // The new server is there and says so to whoever asks.
+    says_to(
+        &mut runtime,
+        "subscribeServerLifecycle",
+        ready("0.1.17", "b"),
+    );
+    assert!(
+        main_of(&runtime).updates.run().is_none(),
+        "still restarting"
+    );
+}
+
+#[test]
+fn review_the_half_hour_counts_from_the_restart_also_while_another_server_is_shown() {
+    let mut runtime = scene_timed("update-running", || scenes::NOW + PASSED.get());
+    let (number, _) = followed(&runtime, UPDATE_SERVER_PROGRESS).expect("the update");
+    let complete = json!({"type": "complete",
+        "result": {"targetVersion": "0.1.17", "method": "respawn"}});
+    let news = News::Values(vec![complete]);
+    // A parked server hears its events and has no tick.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.heard(Event::Streamed { number, news });
+    });
+    PASSED.set(PASSED.get() + 40 * 60 * 1000);
+    pass(&mut runtime, 0);
+    let run = main_of(&runtime).updates.run().expect("the update");
+    assert!(run.failed.is_some(), "a new half hour begins");
+}
+
+#[test]
+fn review_a_server_is_not_restarted_under_an_installer() {
+    let mut runtime = scene("update-server");
+    let mut busy = config("respawn");
+    busy["providers"][0]["updateState"] = json!({"status": "running",
+        "startedAt": "2026-12-21T12:00:00.000Z", "finishedAt": null,
+        "message": "Running npm install", "output": null});
+    runtime.update(|app, _| app.main_mut().expect("main").set_config(&busy));
+    settle(&mut runtime);
+    assert!(says(&runtime, "Updating Claude"));
+    press(&mut runtime, "update-server");
+    assert!(nothing_was_started(&runtime), "the restart kills it");
+}
+
+#[test]
+fn review_the_second_press_of_a_double_press_does_not_answer_the_question() {
+    let mut runtime = scene("update-desktop");
+    press(&mut runtime, "update-question-cancel");
+    press(&mut runtime, "update-server");
+    assert!(runtime.find("update-question").is_some());
+    runtime.key(rune::KeyEvent::from(rune::Key::Enter));
+    settle(&mut runtime);
+    assert!(nothing_was_started(&runtime), "nobody read the question");
+}
+
+#[test]
+fn review_what_an_installer_printed_is_plain_short_and_has_its_error() {
+    let shown = |output: String| {
+        let mut runtime = scene("update-provider-failed");
+        let mut failed = config("respawn");
+        failed["providers"][0]["updateState"] = json!({"status": "failed",
+            "startedAt": "2026-12-21T12:00:00.000Z", "finishedAt": "2026-12-21T12:00:00.000Z",
+            "message": "Update command exited with code 1.", "output": output});
+        runtime.update(|app, _| app.main_mut().expect("main").set_config(&failed));
+        settle(&mut runtime);
+        label(&runtime, "provider-update-output").expect("the output")
+    };
+    let mut wrong = Vec::new();
+    if shown("\u{1b}[31mno\u{1b}[0m".to_owned()).contains('\u{1b}') {
+        wrong.push("escape sequences");
+    }
+    // A progress bar has no line ends.
+    if shown("50%\r".repeat(2_400)).len() > 4_000 {
+        wrong.push("one line of 9600 characters");
+    }
+    // The server puts what went to stderr first.
+    let both = format!(
+        "npm error code EACCES\n\n{}",
+        "added a package\n".repeat(20)
+    );
+    if !shown(both).contains("EACCES") {
+        wrong.push("the error is cut off");
+    }
+    assert_eq!(wrong, Vec::<&str>::new());
+}
+
+#[test]
+fn review_without_a_connection_nothing_can_be_pressed() {
+    let mut runtime = scene("update-server");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.view.connection = State::Waiting {
+            failures: 3,
+            reason: "gone".to_owned(),
+        };
+    });
+    settle(&mut runtime);
+    press(&mut runtime, "update-server");
+    assert!(nothing_was_started(&runtime));
+}
+
+#[test]
+fn review_an_installer_that_may_still_run_is_not_said_to_have_failed() {
+    let mut runtime = scene("update-providers");
+    press(&mut runtime, "provider-update-run");
+    let number = called(&runtime, UPDATE_PROVIDER)[0].0;
+    let broke = Refusal {
+        tag: talia_native_client::NOT_REACHED.to_owned(),
+        text: "The connection broke before the server answered.".to_owned(),
+    };
+    let answer = Err(broke);
+    hear(&mut runtime, Event::Answered { number, answer });
+    let title = toasted(&runtime).map(|(title, _)| title);
+    assert_ne!(title.as_deref(), Some("Could not update Claude"));
+}
+
+#[test]
+fn review_update_all_leaves_out_a_program_whose_update_was_just_asked_for() {
+    let mut runtime = scene("update-providers");
+    let mut two = config("respawn");
+    let mut work = two["providers"][0].clone();
+    work["instanceId"] = json!("claude_work");
+    two["providers"].as_array_mut().expect("a list").push(work);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.set_config(&two);
+        main.update_provider("claude_work");
+        main.update_all_providers();
+    });
+    assert_eq!(called(&runtime, UPDATE_PROVIDER).len(), 1);
 }

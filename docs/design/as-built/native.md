@@ -340,19 +340,20 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
 **What exists**: a server older than `APP_VERSION` (kept equal to `talia-web`'s `SERVER_VERSION` by a test) is said in a card of the
 sidebar and on the About page, which is now shown. A server that updates itself is updated by a press, with the stages, the desktop
 app's question, and the way back through `subscribeServerLifecycle` (the new version, the launcher's reason, or after 32 minutes a
-sentence). One that cannot gives its command to copy. A provider's page has its version card (update, install, reinstall, progress,
+sentence). One that cannot gives its command to copy, only for a known `serverInstallation.kind` of upstream's (else "Update the server on its machine."). The button says why it cannot be pressed (no connection, no right, an installer running there). A provider's page has its version card (update, install, reinstall, progress,
 failure with the last lines of the output, the command by hand) and "Update all"; the sidebar has the pill of running and finished
 updates. Nothing starts without a press; the words beside it say what restarts and how many threads run.
 
-**Beyond the web app**: the restart and thread count beside the buttons, and the installer's output (the web app shows only the message).
+**Beyond the web app**: the restart and thread count beside the buttons, the installer's output as plain text with its start and end (the web app shows only the message), the reason beside a disabled button, the wait for an installer before a restart, a lost connection said as "may still be running", and 500 ms before the desktop question takes a "yes".
 
 **Missing**: "Update everything" (`UpdateEverythingDialog`), release notes, updating a server too old to connect
 (`OutdatedServerUpdateAction`: the app stops at another protocol version), the desktop track switch, the composer's banner for a
 running or failed server update, the version row of Sharing & access, an update button in the providers' list rows.
 
-**For the successor**: talia's own server advertises no `serverSelfUpdate` and no `serverInstallation`, so an old talia would be given
-upstream's `npx t3@…`, as the web app's rule says, which is not talia. The state is per server (`Main`); the pill and the deadline
-run on the window's wake (`app::updates::tick`).
+**For the successor**: talia's own server advertises no `serverSelfUpdate` and no `serverInstallation` (the coordinator was asked for
+`{"kind":"talia"}`). The state is per server (`Main`) and goes over when a server is paired again (`take_over_updates`); the
+deadline also runs for servers that are not shown (`app::updates::tick`). `Main::note_time` is the clock it reads, so a press in
+its views notes the time first.
 
 ## What is missing
 

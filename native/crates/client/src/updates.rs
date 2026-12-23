@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use crate::client::NOT_REACHED;
 use crate::limits::driver_name;
-use crate::rpc::Refusal;
+use crate::rpc::{INTERRUPTED, Refusal};
 
 /// The version this app is built against, as the web app's `APP_VERSION`: a server that says an
 /// older one is behind. Kept in step with the server's by a test below.
@@ -228,6 +228,19 @@ pub struct Offer {
     pub continues: bool,
 }
 
+/// The command for a server that cannot update itself. Only for an install of upstream's that is
+/// known: any other server (talia, or a kind of a later version) would get `npx t3`, which puts
+/// another program beside it.
+fn by_hand(target: &str, installation: &Value) -> Way {
+    match installation["kind"].as_str() {
+        Some("npx" | "pnpm-dlx" | "bunx" | "npm-global" | "t3-launcher") => Way::Copy {
+            command: manual_command(target, installation),
+            install: updates_install(installation),
+        },
+        _ => Way::Note("Update the server on its machine."),
+    }
+}
+
 /// What the configuration says about an old server, for an app of version `app`.
 #[must_use]
 pub fn offer(config: &Value, app: &str) -> Option<Offer> {
@@ -249,18 +262,14 @@ pub fn offer(config: &Value, app: &str) -> Option<Offer> {
         Some(Method::Desktop) if capabilities["desktopAppUpdate"] != true => {
             Way::Note("Update the desktop app on that machine to update this server.")
         }
-        Some(_) if crosses_track(&from, &to) => Way::Note("Switch tracks in About → Update track"),
+        Some(_) if crosses_track(&from, &to) => Way::Note(
+            "Switching between Stable and Nightly is done in the web app or on that machine.",
+        ),
         Some(method) => Way::Run {
             method,
             progress: capabilities["serverSelfUpdateProgress"] == true,
         },
-        None => {
-            let installation = &capabilities["serverInstallation"];
-            Way::Copy {
-                command: manual_command(&to, installation),
-                install: updates_install(installation),
-            }
-        }
+        None => by_hand(&to, &capabilities["serverInstallation"]),
     };
     let continues = capabilities["serverUpdateThreadContinuation"] == true
         && config["settings"]["continueThreadsAfterServerUpdate"] != false;
@@ -423,6 +432,15 @@ pub fn commit_payload(token: &str) -> Value {
 pub fn lost(refusal: &Refusal) -> bool {
     refusal.tag == NOT_REACHED && !refusal.never_sent()
 }
+
+/// The server ended the request without an answer or an error, as one that stops does.
+#[must_use]
+pub fn interrupted(refusal: &Refusal) -> bool {
+    refusal.tag.is_empty() && refusal.text == INTERRUPTED
+}
+
+/// What is said of an installer whose end was not heard.
+pub const MAY_STILL_RUN: &str = "Connection lost; the update may still be running.";
 
 /// What a refusal says, as the message of upstream's error class.
 #[must_use]
@@ -653,11 +671,66 @@ pub fn problem(provider: &Value) -> Option<String> {
     .flatten()
 }
 
-/// What the program printed while it was to be updated.
+/// What the program printed while it was to be updated, as it can be shown.
 #[must_use]
 pub fn output(provider: &Value) -> Option<String> {
     problem(provider)?;
-    text(&provider["updateState"], "output").filter(|output| !output.trim().is_empty())
+    let shown = readable(&text(&provider["updateState"], "output")?);
+    (!shown.is_empty()).then_some(shown)
+}
+
+/// How many lines and characters of it are shown, and how many of them from its start: the server
+/// puts what went to stderr first.
+const OUTPUT_LINES: (usize, usize) = (12, 8);
+const OUTPUT_CHARS: (usize, usize) = (2000, 1500);
+
+/// Terminal output as plain text: without escape sequences and control characters, a line that a
+/// progress bar wrote over as it ended up, and the middle left out of what is long.
+fn readable(printed: &str) -> String {
+    let mut plain = String::new();
+    let mut chars = printed.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\u{1b}' => match chars.next() {
+                // A control sequence ends with a letter or a sign, a string command with BEL or ST.
+                Some('[') => {
+                    chars.find(|c| ('@'..='~').contains(c));
+                }
+                Some(']') => {
+                    while let Some(c) = chars.next() {
+                        if c == '\u{7}' || (c == '\u{1b}' && chars.next_if_eq(&'\\').is_some()) {
+                            break;
+                        }
+                    }
+                }
+                _ => {}
+            },
+            '\n' | '\r' | '\t' => plain.push(c),
+            c if c.is_control() => {}
+            c => plain.push(c),
+        }
+    }
+    let lines: Vec<&str> = { plain.lines() }
+        .map(|line| {
+            let written = line.rsplit('\r').find(|part| !part.is_empty());
+            written.unwrap_or_default().trim_end()
+        })
+        .collect();
+    let mut all = lines.join("\n").trim_matches('\n').to_owned();
+    let lines: Vec<&str> = all.lines().collect();
+    let (most, head) = OUTPUT_LINES;
+    if lines.len() > most {
+        let tail = &lines[lines.len() - (most - head)..];
+        all = format!("{}\n…\n{}", lines[..head].join("\n"), tail.join("\n"));
+    }
+    let length = all.chars().count();
+    let (most, head) = OUTPUT_CHARS;
+    if length > most {
+        let start: String = all.chars().take(head).collect();
+        let end: String = all.chars().skip(length - (most - head)).collect();
+        all = format!("{start}\n…\n{end}");
+    }
+    all
 }
 
 /// An update that is installed but not yet the running one (`getProviderRestartNotice`).
@@ -967,6 +1040,16 @@ pub enum Ran {
         message: Option<String>,
     },
     Failed(String),
+    /// The connection broke while it ran.
+    Unknown(String),
+}
+
+/// How the message after "Update all" is coloured.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Told {
+    Success,
+    Warning,
+    Error,
 }
 
 /// `getProviderUpdateRunOutcome`.
@@ -975,6 +1058,9 @@ pub fn ran(driver: &str, instance: &str, machine: &str, result: &Result<Value, R
     let label = driver_name(driver);
     let answer = match result {
         Ok(answer) => answer,
+        Err(refusal) if lost(refusal) => {
+            return Ran::Unknown(format!("{label}: {MAY_STILL_RUN}\n{machine}"));
+        }
         Err(refusal) => return Ran::Failed(format!("{label}: {}\n{machine}", words(refusal))),
     };
     let provider = all(&answer["providers"]).find(|one| one["instanceId"] == instance);
@@ -993,19 +1079,21 @@ pub fn ran(driver: &str, instance: &str, machine: &str, result: &Result<Value, R
     }
 }
 
-/// The message after "Update all": whether it went well, its title and words
+/// The message after "Update all": how it went, its title and words
 /// (`getProviderUpdateRunToastView`).
 #[must_use]
-pub fn run_summary(runs: &[Ran]) -> Option<(bool, String, String)> {
+pub fn run_summary(runs: &[Ran]) -> Option<(Told, String, String)> {
     if runs.is_empty() {
         return None;
     }
     let mut failures = Vec::new();
+    let mut unknown = Vec::new();
     let mut successes: Vec<&String> = Vec::new();
     let mut updated = HashSet::new();
     for run in runs {
         match run {
             Ran::Failed(line) => failures.push(line.clone()),
+            Ran::Unknown(line) => unknown.push(line.clone()),
             Ran::Updated { driver, message } => {
                 updated.insert(driver.as_str());
                 if let Some(message) = message
@@ -1015,6 +1103,15 @@ pub fn run_summary(runs: &[Ran]) -> Option<(bool, String, String)> {
                 }
             }
         }
+    }
+    if failures.is_empty() && !unknown.is_empty() {
+        let title = if unknown.len() == 1 {
+            "A provider update may still be running".to_owned()
+        } else {
+            "Provider updates may still be running".to_owned()
+        };
+        unknown.extend(successes.into_iter().cloned());
+        return Some((Told::Warning, title, unknown.join("\n")));
     }
     if failures.is_empty() {
         let count = updated.len();
@@ -1036,7 +1133,7 @@ pub fn run_summary(runs: &[Ran]) -> Option<(bool, String, String)> {
                 .collect::<Vec<_>>()
                 .join("\n")
         };
-        return Some((true, title, words));
+        return Some((Told::Success, title, words));
     }
     let title = if failures.len() < runs.len() {
         format!(
@@ -1049,8 +1146,9 @@ pub fn run_summary(runs: &[Ran]) -> Option<(bool, String, String)> {
     } else {
         "Provider updates failed".to_owned()
     };
+    failures.extend(unknown);
     failures.extend(successes.into_iter().cloned());
-    Some((false, title, failures.join("\n")))
+    Some((Told::Error, title, failures.join("\n")))
 }
 
 #[cfg(test)]
@@ -1157,8 +1255,12 @@ mod tests {
                     )
                 })
                 .collect();
-            let said = run_summary(&runs).map(|(good, title, words)| {
-                let kind = if good { "success" } else { "error" };
+            let said = run_summary(&runs).map(|(told, title, words)| {
+                let kind = match told {
+                    Told::Success => "success",
+                    Told::Warning => "warning",
+                    Told::Error => "error",
+                };
                 json!({"type": kind, "title": title, "description": words})
             });
             assert_eq!(json!(said), one["view"], "{one}");
@@ -1187,6 +1289,7 @@ mod tests {
         let mut old = server("", "0.1.16");
         old["managedPolicy"] =
             json!({"organization": "Acme", "limits": {"updates": {"mode": "off"}}});
+        old["environment"]["capabilities"]["serverInstallation"] = json!({"kind": "npx"});
         let copy = offer(&old, "0.1.17").expect("behind");
         assert_eq!(
             copy.denial.as_deref(),
@@ -1280,5 +1383,43 @@ mod tests {
         );
         assert!(!lost(&refusal(NOT_REACHED, "Not connected.")));
         assert!(lost(&refusal(NOT_REACHED, "The connection broke.")));
+    }
+
+    #[test]
+    fn what_an_installer_printed_loses_its_terminal_codes_and_its_middle() {
+        assert_eq!(
+            readable("\u{1b}]0;title\u{7}\u{1b}[31mno\u{1b}[0m\u{8}\r\n"),
+            "no"
+        );
+        assert_eq!(readable("10%\r55%\r100%\r\ndone\n"), "100%\ndone");
+        let many: Vec<String> = (1..=20).map(|n| n.to_string()).collect();
+        assert_eq!(
+            readable(&many.join("\n")),
+            "1\n2\n3\n4\n5\n6\n7\n8\n…\n17\n18\n19\n20"
+        );
+        assert_eq!(readable(&"é".repeat(9000)).chars().count(), 2003);
+    }
+
+    #[test]
+    fn a_lost_update_of_all_is_not_said_to_have_failed() {
+        let lost = Refusal {
+            tag: NOT_REACHED.into(),
+            text: "The connection broke before the server answered.".into(),
+        };
+        let run = ran("codex", "codex", "box", &Err(lost));
+        let (told, title, words) = run_summary(&[run]).expect("a message");
+        assert_eq!(told, Told::Warning);
+        assert_eq!(title, "A provider update may still be running");
+        assert!(words.contains(MAY_STILL_RUN), "{words}");
+    }
+
+    /// Review of 8c6c3a3f8: asserts what is right, and fails there. What talia's server says
+    /// today: no `serverSelfUpdate`, no `serverInstallation`.
+    #[test]
+    fn review_an_old_talia_is_not_told_to_run_t3() {
+        let talia = json!({"environment": {"serverVersion": "0.1.17", "capabilities": {
+            "repositoryIdentity": true, "npmReleaseLookup": true}}});
+        let offer = offer(&talia, "0.1.18").expect("behind");
+        assert!(matches!(offer.way, Way::Note(_)), "{:?}", offer.way);
     }
 }

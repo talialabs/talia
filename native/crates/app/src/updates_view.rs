@@ -14,9 +14,6 @@ use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::settings_page::{card, heading, setting};
 
-/// How many lines of what a failed installer printed are shown.
-const OUTPUT_LINES: usize = 12;
-
 type Press = fn(&mut Main);
 
 fn button(
@@ -32,13 +29,37 @@ fn button(
         .control_size(ControlSize::Regular)
         .disabled(!on)
         .on_press(move |app: &mut App| {
+            let now = app.time();
             if let Some(main) = app.main_mut() {
+                main.note_time(now);
                 press(main);
             }
         })
         .build(&look.kit)
         .key(key.to_owned())
         .press_on_return()
+}
+
+/// The button that updates the server, and under it why it cannot be pressed.
+fn update_button(
+    look: &Look,
+    main: &Main,
+    prefix: &str,
+    key: &str,
+    words: &str,
+    variant: ButtonVariant,
+) -> El {
+    let why = main.why_not_update_server();
+    let key = format!("{prefix}{key}");
+    let on = why.is_none();
+    col()
+        .gap(4.0)
+        .child(row().child(button(look, &key, words, variant, on, Main::update_server)))
+        .children(why.map(|why| {
+            line(why.clone(), look.muted)
+                .key(format!("{prefix}update-why"))
+                .label(why)
+        }))
 }
 
 /// Puts `command` on the clipboard and says so.
@@ -84,13 +105,13 @@ fn action(look: &Look, main: &Main, offer: &Offer, prefix: &str, words: &str) ->
     }
     match &offer.way {
         Way::Note(note) => line(*note, look.muted),
-        Way::Run { .. } => button(
+        Way::Run { .. } => update_button(
             look,
-            &format!("{prefix}update-server"),
+            main,
+            prefix,
+            "update-server",
             words,
             ButtonVariant::Contrast,
-            main.updates.may_maintain(),
-            Main::update_server,
         ),
         Way::Copy { command, install } => {
             let label = main.server_label();
@@ -183,13 +204,13 @@ fn run_block(look: &Look, main: &Main, run: &Run, prefix: &str) -> El {
                         .label(why.clone()),
                 )
                 .children(again.then(|| {
-                    button(
+                    update_button(
                         look,
-                        &format!("{prefix}retry-update"),
+                        main,
+                        prefix,
+                        "retry-update",
                         "Retry",
                         ButtonVariant::Neutral,
-                        main.updates.may_maintain(),
-                        Main::update_server,
                     )
                 }))
         }
@@ -324,7 +345,7 @@ pub(crate) fn sidebar(look: &Look, main: &Main) -> Option<El> {
 /// "Update all" beside the providers' heading.
 pub(crate) fn update_all(look: &Look, main: &Main) -> Option<El> {
     let running = main.updates.updating_all();
-    let those = update::one_click(main.providers_said());
+    let those = main.updatable_at_once();
     if !main.updates.may_manage() || (those.is_empty() && !running) {
         return None;
     }
@@ -430,17 +451,15 @@ pub(crate) fn provider(look: &Look, main: &Main, instance: &str) -> Option<El> {
                 .label(problem.clone()),
         );
         if let Some(output) = update::output(said) {
-            let all: Vec<&str> = output.trim_end().lines().collect();
-            let last = all[all.len().saturating_sub(OUTPUT_LINES)..].join("\n");
             block = block.child(
                 col()
                     .key("provider-update-output")
                     .role("log")
-                    .label(last.clone())
+                    .label(output.clone())
                     .padding(8.0)
                     .radius(8.0)
                     .fill(look.code)
-                    .child(text(last).font(TINY.mono()).color(look.muted).wrap()),
+                    .child(text(output).font(TINY.mono()).color(look.muted).wrap()),
             );
         }
     }
@@ -531,11 +550,15 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     );
     let running = main.running_threads();
     let continues = main.server_offer().is_some_and(|offer| offer.continues);
+    let why = main.why_not_update_server();
     let answer = |key: &str, words: &str, variant, yes: bool| {
         Button::new(words)
             .variant(variant)
+            .disabled(yes && why.is_some())
             .on_press(move |app: &mut App| {
+                let now = app.time();
                 if let Some(main) = app.main_mut() {
+                    main.note_time(now);
                     main.answer_update_question(yes);
                 }
             })
@@ -562,6 +585,7 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         .child(text("Update the desktop app?").font(TITLE).color(look.text))
         .child(text(said).font(SMALL.lh(18.0)).color(look.muted).wrap())
         .child(line(restarts(running, continues), look.muted))
+        .children(why.clone().map(|why| line(why, look.waiting)))
         .child(
             row()
                 .gap(8.0)

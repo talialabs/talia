@@ -41,6 +41,10 @@ impl State {
         found.map(|(_, main)| &**main)
     }
 
+    pub(super) fn parked_mut(&mut self) -> impl Iterator<Item = &mut Main> {
+        self.parked.iter_mut().map(|(_, main)| &mut **main)
+    }
+
     /// Takes the screen of a server that is not shown: it was removed, or has another session now.
     fn take(&mut self, environment_id: &str) -> Option<Box<Main>> {
         let at = self
@@ -261,6 +265,7 @@ impl Main {
         self.places.take_over(old.places);
         self.threads.take_over(old.threads);
         self.issues.take_over(old.issues);
+        self.take_over_updates(old.updates);
         // Before anything is said here: going to a thread puts away what was said.
         if let Some(open) = open {
             self.switch(&open);
