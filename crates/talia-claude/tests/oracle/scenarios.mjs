@@ -418,6 +418,30 @@ const saved = [
   row(2, "assistant", [{ type: "text", text: "Let me" }]),
 ];
 const stopped = [{ type: "text", text: "[Request interrupted by user]" }];
+/** A session that was cut off, and what the next CLI is told to resume at. */
+const cutOff = (name, rows) => {
+  // Names, not ids, which are numbered as they come: the case is which one is named.
+  const named = (uuid) => uuid && `message-${uuid.at(-2)}`;
+  const transcript = rows.map((it) => ({ ...it, uuid: named(it.uuid), parentUuid: named(it.parentUuid) }));
+  return {
+    ...base,
+    name: `resume after ${name}`,
+    steps: [hello, { restart: { transcript } }, { turn: { text: "", resume: true } }],
+    play: restarted,
+  };
+};
+const run = row(1, "user", "Run the task");
+const call = (n) => row(n, "assistant", [{ type: "tool_use", id: "pending", name: "Bash", input: {} }]);
+const came = (n, id, content, failed = false) =>
+  row(n, "user", [{ type: "tool_result", tool_use_id: id, content, is_error: failed }]);
+const refused = "The user doesn't want to proceed with this tool use. STOP";
+/** A steer Claude took while it worked, as it is saved. */
+const taken = (n, prompt) => ({
+  ...row(n, "user", ""),
+  type: "attachment",
+  message: undefined,
+  attachment: { type: "queued_command", prompt, commandMode: "prompt" },
+});
 const resumed = (name, transcript) => ({
   ...base,
   name,
@@ -1622,6 +1646,52 @@ export const scenarios = [
     steps: [hello, { transcript: [...written, typed] }, again()],
     play: [[inBackground("Started."), answer(11, "Hi again.")]],
   },
+  cutOff("an interrupted reply", [
+    run,
+    row(2, "assistant", [{ type: "text", text: "Partial response" }]),
+    row(3, "user", stopped),
+  ]),
+  cutOff("an interrupted tool", [
+    run,
+    came(2, "done", "Saved"),
+    call(3),
+    came(4, "pending", refused, true),
+    row(5, "user", "[Request interrupted by user for tool use]"),
+  ]),
+  cutOff("a refusal", [run, call(2), came(3, "pending", refused, true)]),
+  cutOff("a steer Claude took", [
+    run,
+    call(2),
+    came(3, "done", "Saved"),
+    taken(4, "Also tell me what 2+2 is."),
+    row(5, "user", stopped),
+  ]),
+  asks(
+    "sent back where Auto cannot run",
+    wants("Bash", bash),
+    [{ after: pending, respond: { decision: "decline" } }],
+    {
+      policy: { ...fullAccess, runtimeMode: "auto" },
+      // Claude Code says twice what it runs in; the person is told once.
+      play: [[[...[{ ...init, permissionMode: "default" }, ...uses("Bash", bash).slice(1)], { ask: wants("Bash", bash) }, { ...init, permissionMode: "default" }, ...outcomeOf("no", true)]]],
+    },
+  ),
+  {
+    ...base,
+    name: "a CLI that exits before and after it starts",
+    steps: [hello, again(), again()],
+    play: [[[{ exit: 1 }]], [[init, { exit: 1 }]], [answer(11, "Hi.")]],
+  },
+  {
+    ...base,
+    name: "a prompt completed that never started",
+    play: [[[init, lifecycle("completed")]]],
+  },
+  {
+    ...base,
+    name: "a prompt completed after it started",
+    play: [[[init, lifecycle("queued"), lifecycle("started"), lifecycle("completed"), result(10, "Done.")]]],
+  },
   compacts("a compaction", {}, compactsWell),
   compacts("a compaction typed otherwise", { text: " /Compact " }, compactsWell),
   compacts("nothing to compact", {}, [
@@ -1717,6 +1787,13 @@ export const scenarios = [
   serverAsks("a choice of this time", [
     fields({ answer: { enum: ["deny", "allow_once", "always"] }, remember: { type: "boolean", title: "Always allow" } }, { required: ["answer"] }),
   ], says("accept")),
+  serverAsks(
+    "this time however it is spelled",
+    ["allow_once", "Allow", "accept_once", "Approve once", "allow_this_time", "allow_once_only"].map(
+      (choice) => fields({ decision: { type: "string", enum: ["disallow", choice, "always"] } }, { required: ["decision"] }),
+    ),
+    says("accept", "accept", "accept", "accept", "accept", "accept"),
+  ),
   serverAsks("a page to sign in", [serverWants({ mode: "url", url: "https://example.test/sign-in", elicitation_id: "e-1", requested_schema: undefined })], []),
   serverAsks("something to type", [fields({ name: { type: "string", default: "Ann" } }, { required: ["name"] })], []),
   {

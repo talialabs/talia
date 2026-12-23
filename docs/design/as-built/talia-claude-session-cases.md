@@ -37,7 +37,7 @@ same and no test was looked for or found that shows the whole case.
 | 24-26 | managed policy and project policy | read: `policy.rs` |
 | 27 | Claude in Chrome only when allowed | read: `chrome.rs` |
 | 28 | asks before restricted Full access tools, over turns | read: `policy.rs`, `session/permissions.rs` |
-| 29 | feedback on an approval goes to the tool that asked | read: `approvals.rs` `result` |
+| 29 | feedback on an approval goes to the tool that asked | same: oracle "approval declined with words"; a subagent's: read |
 | 30 | a tool sent back in Auto, the notice once | read: `failure.rs` `auto_mode_notice` |
 | 31 | an approval in a held wake turn | read: `session/permissions.rs` |
 | 32 | cards closed when Claude withdraws a request | same: oracle "withdrawn" cases |
@@ -47,7 +47,7 @@ same and no test was looked for or found that shows the whole case.
 | 41 | earlier skill instructions on sends with attachments | read: `skills/`; `it::skills` |
 | 43 | a leading path is literal text | read: `prompt.rs` `is_slash_command`, `session/steer.rs` |
 | 56 | a warm process replaced when its transcript gained messages | was missing, repaired: oracle "a warm process …" cases |
-| 57 | the one-time elicitation choice however spelled | read: `elicitation.rs`; oracle "server asks" |
+| 57 | the one-time elicitation choice however spelled | same: oracle "server asks: this time however it is spelled" |
 | 58 | late MCP display data and tool images | read: `talia-claude-events` |
 | 59, 60 | a command, and the exit code of a failed one | same: oracle "a PowerShell command", "a command that failed" |
 | 61, 62 | MCP apps and their failures | same: `tests/oracle/apps.mjs` |
@@ -56,12 +56,12 @@ same and no test was looked for or found that shows the whole case.
 | 65 | app context with turns and steers | same: oracle "context"; after a compaction: read |
 | 66 | approval-only forms of MCP servers | same: oracle "server asks" cases |
 | 67 | the server's own recorded approval | missing: `talia-mcp` asks no questions before a push (T93) |
-| 85 | typed plans across turns and subagents | read: `talia-claude-events` `plans.rs` |
-| 86 | tasks read back from the store after a restart | read: `plans.rs` |
+| 85 | typed plans across turns and subagents | same: `talia-claude-events` fixtures "plans", "task_list", "proposed_plan"; a subagent's: read |
+| 86 | tasks read back from the store after a restart | same: `stored_tasks_come_back_from_either_store_after_a_restart`, `a_task_update_shows_the_stored_list` |
 | 91, 92 | rollback of a fork and of an interrupted turn | same: oracle "back to" cases |
 | 93 | rollback cursors, `/compact`, fork bounds | same: oracle "back to a compaction without an answer", "fork during a turn" |
 | 94 | a stopped query resumes with the resume prompt | same: oracle "resume turn in the same session" |
-| 95 | the session a `/clear` chose is resumed | read: `session.rs` `adopt_session_id` |
+| 95 | the session a `/clear` chose is resumed | same: `the_session_a_clear_selected_is_the_one_resumed` |
 | 110 | a lost conversation stays lost for the next session | same: `a_conversation_claude_lost_stays_lost_for_the_next_session` |
 | 111 | a new process that exits before `init` drops the prompt | read: `finish.rs` `prompt_dropped` |
 | 112 | a prompt completed without starting fails | read: `handle.rs` |
