@@ -31,8 +31,8 @@ use std::sync::Arc;
 use serde_json::{Map, Value, json};
 use talia_app::{Feature, Registry};
 use talia_kernel::{
-    DelegatedTasks, Dispatcher, EventSink, LinkedEnvironments, PageRenderer, Reads, Sessions,
-    SettingsReader, ThreadWorktrees, WorkflowRuns, WorktreeRestore,
+    AttachmentTexts, DelegatedTasks, Dispatcher, EventSink, LinkedEnvironments, PageRenderer,
+    Reads, Sessions, SettingsReader, ThreadWorktrees, WorkflowRuns, WorktreeRestore,
 };
 use talia_shell::ProjectShells;
 use tokio::sync::OnceCell;
@@ -58,6 +58,7 @@ fn services(app: &mut Registry) -> Arc<Services> {
         dispatcher: app.wants::<dyn Dispatcher>(),
         sink: app.wants::<dyn EventSink>(),
         restore: app.wants::<dyn WorktreeRestore>(),
+        texts: app.wants::<dyn AttachmentTexts>(),
         settings: app.wants::<dyn SettingsReader>(),
         projects: app.wants::<dyn ProjectShells>(),
         linked: app.wants::<dyn LinkedEnvironments>(),
