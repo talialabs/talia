@@ -62,6 +62,10 @@ pub struct Decide<'a> {
     /// thread: a cancelled wake takes its whole cohort of delegated results
     /// along (`disposes: "cohort"`).
     pub dispose_whole_cohort: bool,
+    /// Set by `thread.auto-settle` around its nested `thread.settle`
+    /// (`dispatchThreadMutation`'s origin): a delegate keeps the session that
+    /// holds a background compaction for a follow-up.
+    pub auto_settle: bool,
     /// The live threads that an archive, unarchive or delete takes along,
     /// parents before their children. The engine found them and holds their
     /// locks. Empty for other commands.
@@ -87,6 +91,7 @@ impl<'a> Decide<'a> {
             can_remember_project_approval: false,
             preserve_queue_hold: false,
             dispose_whole_cohort: false,
+            auto_settle: false,
             cascade: Vec::new(),
             lock,
             overlay,
