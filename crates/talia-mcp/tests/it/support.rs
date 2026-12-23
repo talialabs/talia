@@ -355,7 +355,15 @@ impl World {
 
     /// [`Self::new`] as talia is: agents are offered no feedback.
     pub fn without_feedback() -> Self {
-        Self::of_offering(false, false, false, Path::new("/nowhere"), false, &[])
+        Self::of_offering(
+            false,
+            false,
+            false,
+            Path::new("/nowhere"),
+            false,
+            false,
+            &[],
+        )
     }
 
     /// The fakes, and `services` besides.
@@ -426,7 +434,16 @@ impl World {
         real_ids: bool,
         more: &[&dyn Feature],
     ) -> Self {
-        Self::of_offering(true, bare, stored, state_dir, own_settings, more)
+        let offered = true;
+        Self::of_offering(
+            offered,
+            bare,
+            stored,
+            state_dir,
+            own_settings,
+            real_ids,
+            more,
+        )
     }
 
     fn of_offering(
@@ -435,6 +452,7 @@ impl World {
         stored: bool,
         state_dir: &Path,
         own_settings: bool,
+        real_ids: bool,
         more: &[&dyn Feature],
     ) -> Self {
         let around = Surroundings {
