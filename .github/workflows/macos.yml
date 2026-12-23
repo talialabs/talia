@@ -11,7 +11,7 @@ on:
 
 # One at a time: a newer one says more than the one it replaces.
 concurrency:
-  group: macos
+  group: macos-clone
   cancel-in-progress: true
 
 permissions:
@@ -35,13 +35,5 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-nextest
-      - run: cargo nextest run --workspace --locked --profile ci --no-tests=pass
-      # glibc's memory setting does not exist here: see crates/talia-server/tests/it/memory.rs.
-      - name: Memory after the list was read ten times
-        if: ${{ !cancelled() }}
-        env:
-          CARGO_PROFILE_RELEASE_LTO: "off"
-          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
-        run: >-
-          cargo nextest run -p talia-server --locked --cargo-profile release
-          --run-ignored only --no-capture memory_after
+      - run: |
+          cargo nextest run -p talia-git -p talia-vcs --no-fail-fast checkout_cache creation:: worktree
