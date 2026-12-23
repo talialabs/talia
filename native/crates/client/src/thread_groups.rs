@@ -19,6 +19,8 @@ use crate::shell::{Section, ThreadRow, order};
 use crate::store::Store;
 use crate::time::Millis;
 
+pub mod drag;
+
 /// The longest a name can be, in UTF-16 units.
 pub const NAME_MAX: usize = 80;
 

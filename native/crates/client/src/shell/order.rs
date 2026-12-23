@@ -153,7 +153,7 @@ pub fn spread(count: usize) -> Vec<String> {
 /// `keys` and `writable` go with the rows and `moved` is one of them; `taken` are the keys of the
 /// rows elsewhere. `top` is where the first place begins, which leaves room for what returns;
 /// the pinned threads have none.
-fn plan(
+pub(crate) fn plan(
     keys: &[Option<&str>],
     writable: &[bool],
     moved: usize,
