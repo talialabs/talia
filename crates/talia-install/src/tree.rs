@@ -381,7 +381,7 @@ pub fn remove_file(file: &Path) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use talia_prims::ManualClock;
+    use talia_prims::{ManualClock, SystemRandom, Uuids};
 
     use super::*;
 
@@ -391,15 +391,23 @@ mod tests {
         let temporary = tempfile::tempdir().unwrap();
         let managed = temporary.path().join("managed");
         fs::create_dir(&managed).unwrap();
-        for round in 0..2000 {
-            let scratch =
-                Scratch::new(&managed, &managed, ".install-", &talia_prims::OsUuids).unwrap();
+        let uuids = Uuids::new(Arc::new(SystemRandom), Arc::new(ManualClock::default()));
+        for round in 0..200 {
+            let scratch = Scratch::new(&managed, &managed, ".install-", &uuids).unwrap();
             let folder = scratch.path.clone();
+            // So many that they are still being removed when the file comes.
+            for file in 0..50 {
+                fs::write(folder.join(file.to_string()), "").unwrap();
+            }
             let start = Arc::new(std::sync::Barrier::new(2));
             let late = {
                 let (folder, start) = (folder.clone(), Arc::clone(&start));
                 std::thread::spawn(move || {
                     start.wait();
+                    // A little later each round.
+                    for _ in 0..round * 1000 {
+                        std::hint::spin_loop();
+                    }
                     let _ = fs::write(folder.join("download"), "");
                 })
             };
