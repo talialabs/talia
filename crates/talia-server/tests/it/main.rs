@@ -8,6 +8,7 @@ mod desktop;
 mod documents;
 mod first_turn;
 mod get;
+mod hooks;
 mod import;
 mod install;
 mod lan;
