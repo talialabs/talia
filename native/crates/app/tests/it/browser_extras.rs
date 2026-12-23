@@ -561,7 +561,7 @@ fn shows(runtime: &Runtime<App>, words: &str) -> bool {
 fn the_dialogs_files_go_only_to_the_picker_it_was_opened_for() {
     let mut runtime = scene("browser-files");
     assert!(
-        shows(&runtime, "http://localhost:5173 asks for"),
+        shows(&runtime, "A page at http://localhost:5173 asks for"),
         "who asks"
     );
     runtime.click("browser-files:choose");

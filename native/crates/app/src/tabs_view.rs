@@ -368,6 +368,19 @@ pub fn entries(main: &Main, menu: Menu) -> Menu {
                 },
             ));
         }
+        Some(Surface::Browser(page)) if main.browser_supported() => {
+            let page = page.clone();
+            let thread = held.as_ref().map(|held| held.thread.clone());
+            own = true;
+            menu = menu.item(
+                MenuItem::new("Duplicate")
+                    .key("tab-duplicate")
+                    .on_select_tx(move |app: &mut App, tx: &mut Tx| {
+                        let Some(thread) = &thread else { return };
+                        act_there(app, tx, |main| main.duplicate_browser_tab(thread, &page));
+                    }),
+            );
+        }
         Some(Surface::File(path)) => {
             let thread = held.as_ref().map(|held| held.thread.clone());
             if let Some(whole) = main.path_of(thread.as_deref(), path) {
