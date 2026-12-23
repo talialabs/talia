@@ -77,6 +77,12 @@ As upstream, by its recorded answers (`cases/pr_*.json`), but for the last two p
 
 `agent.rs` is `createPullRequest` of `GitManager.ts` (`talia_kernel::AgentPullRequests`), behind the MCP tool `pull_request_create`: push where it is needed and open with the agent's title, description, base and draft, for the branch of this or another worktree. A caller below full access pushes either with git's hooks off, the configured ones too (`hook.<name>.enabled=false`), or with only the hooks a person approved (`talia_git`'s `pushing_approved`): it is told which before the push, and again if they changed by the time the push starts. Git 2.43 here runs no configured hooks, so only the arguments are tested, not their effect. `it::agent` proves it over real repositories; its refusals were read in upstream's source, not recorded.
 
+## A worktree git did not finish
+
+A stacked action, the agents' `pull_request_create` and checking a pull request out in place
+refuse there before anything is staged (`GitActionHost::unfinished`, `talia-vcs`'s `half.rs`).
+Upstream has no such check.
+
 ## Missing
 
 - `sourceControl.publishRepository`.

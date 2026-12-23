@@ -12,6 +12,7 @@ use rune_kit::diff::{DiffMode, DiffState, FileDiff, FileStatus};
 use serde_json::Value;
 use talia_native_client::changes::{self, Against, Changed, Preview, Turn};
 use talia_native_client::changes::{base, commits, tool, tree};
+use talia_native_client::commits::refusal_words;
 use talia_native_client::thread::{RunStatus, Status};
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, Refusal};
@@ -75,6 +76,8 @@ struct Of {
     spaces: bool,
     /// Of the checkout's status when it was asked.
     revision: String,
+    /// Which of the connections: what failed without one is read again on the next.
+    connection: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -481,10 +484,12 @@ impl Main {
             if (&list.cwd, &list.base) != (&asked.0, &asked.1) {
                 return;
             }
-            list.read = Some(answer.map_err(|refusal| refusal.text).and_then(|answer| {
-                let read = commits::read(&answer);
-                read.ok_or_else(|| "The server's answer could not be read.".to_owned())
-            }));
+            list.read = Some(answer.map_err(|refusal| refusal_words(&refusal)).and_then(
+                |answer| {
+                    let read = commits::read(&answer);
+                    read.ok_or_else(|| "The server's answer could not be read.".to_owned())
+                },
+            ));
         });
     }
 
@@ -746,6 +751,9 @@ impl Main {
 
     /// How diffs are shown until the panel is told otherwise: the settings of this device.
     pub(super) fn diff_defaults(&mut self, split: bool, spaces: bool, expanded: bool) {
+        let changed = self.changes.expanded != expanded
+            || self.changes.split != split
+            || self.changes.spaces_by_default != spaces;
         self.changes.expanded = expanded;
         if self.changes.split != split {
             self.changes.split = split;
@@ -758,6 +766,9 @@ impl Main {
             self.changes.spaces_by_default = spaces;
             self.changes.spaces = spaces;
             self.every_pane(Self::follow_diff);
+        }
+        if changed {
+            self.every_pane(Self::follow_pull_settings);
         }
     }
 
@@ -835,6 +846,7 @@ impl Main {
             call,
             spaces: self.changes.spaces,
             revision,
+            connection: self.handoff.connections,
         })
     }
 
@@ -1054,7 +1066,7 @@ impl File {
                     self.patch = Some(FileDiff::from_texts(path, "", ""));
                 }
             }
-            Err(refusal) => self.failed = Some(refusal.text),
+            Err(refusal) => self.failed = Some(refusal_words(&refusal)),
         }
     }
 }
@@ -1063,21 +1075,25 @@ impl Shown {
     /// The answer to the question for its files.
     fn take(&mut self, what: What, answer: Result<Value, Refusal>, expanded: bool) {
         self.asking = false;
-        let read = answer.map_err(|refusal| refusal.text).and_then(|answer| {
-            let read = match what {
-                What::Turn(_) => changes::read_turn(&answer).map(|(patch, cut)| {
-                    let (mut preview, files) = of_patch(patch);
-                    preview.truncated = cut;
-                    (preview, files)
-                }),
-                What::Call => tool::read(&answer).map(|change| of_call(change, &self.of.cwd)),
-                What::Checkout(against) => changes::read_preview(&answer, against).map(|preview| {
-                    let files = listed(&preview, &self.files);
-                    (preview, files)
-                }),
-            };
-            read.ok_or_else(|| "The server's answer could not be read.".to_owned())
-        });
+        let read = answer
+            .map_err(|refusal| refusal_words(&refusal))
+            .and_then(|answer| {
+                let read = match what {
+                    What::Turn(_) => changes::read_turn(&answer).map(|(patch, cut)| {
+                        let (mut preview, files) = of_patch(patch);
+                        preview.truncated = cut;
+                        (preview, files)
+                    }),
+                    What::Call => tool::read(&answer).map(|change| of_call(change, &self.of.cwd)),
+                    What::Checkout(against) => {
+                        changes::read_preview(&answer, against).map(|preview| {
+                            let files = listed(&preview, &self.files);
+                            (preview, files)
+                        })
+                    }
+                };
+                read.ok_or_else(|| "The server's answer could not be read.".to_owned())
+            });
         match read {
             Ok((preview, mut files)) => {
                 // The files of a turn come with their patches; which are open stays.

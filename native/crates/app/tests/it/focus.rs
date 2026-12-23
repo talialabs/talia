@@ -3,6 +3,7 @@
 
 use std::fs;
 use std::path::Path;
+use std::sync::Arc;
 
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::Value;
@@ -12,13 +13,15 @@ use talia_native::app::workflows::Scope;
 use talia_native::app::{App, Main, PaneId};
 use talia_native::issues_scenes;
 use talia_native::workflows_scenes;
+use talia_native_client::Action;
 use talia_native_client::tabs::Direction;
+use talia_native_client::thread::Kind;
 
 use crate::panes::{both, main_mut, path_in, press};
 use crate::server::now;
 use crate::terminal::{answer, calls};
 use crate::wake_keys::sources;
-use crate::window::main_of;
+use crate::window::{actions, main_of};
 use crate::{scene, settle};
 
 /// What takes the first of a key in the whole window.
@@ -79,6 +82,7 @@ const EXCEPT: &[(&str, usize, &str)] = &[
     ),
     ("palette_view.rs", 2, "the palette lies over the window"),
     ("plan.rs", 1, "a dialog"),
+    ("sign_in_terminal_view.rs", 2, "a dialog"),
     ("add_project.rs", 1, "a dialog"),
     ("app/ssh.rs", 2, "a dialog"),
     ("saved_views_view.rs", 2, "a dialog"),
@@ -461,4 +465,202 @@ fn the_lists_of_two_pages_side_by_side_hang_on_their_own_buttons() {
         );
         press(&mut runtime, pane, button);
     }
+}
+
+/// Another link than any that the scenes have.
+const LINK: &str = "https://example.invalid/caret";
+
+/// How a person presses in a pane without giving anything there the caret.
+#[derive(Clone, Copy, Debug)]
+enum Pressed {
+    Link,
+    /// The right button, and Escape for the list that opens.
+    Secondary,
+}
+
+const PRESSES: [Pressed; 2] = [Pressed::Link, Pressed::Secondary];
+
+/// An answer with a link in the right thread, beside whatever else it shows.
+fn with_a_link(runtime: &mut Runtime<App>) {
+    let main = main_mut(runtime);
+    let mut view = main.view.clone();
+    let mut beside = (*view.beside).clone();
+    let one = beside.get_mut("t3").expect("the right thread");
+    let thread = Arc::make_mut(&mut one.thread);
+    let mut item = (*thread.items[0]).clone();
+    item.id = "with-a-link".to_owned();
+    item.kind = Kind::Assistant {
+        text: format!("It is in [the manual]({LINK})."),
+        streaming: false,
+    };
+    let mut items = thread.items.to_vec();
+    items.push(Arc::new(item));
+    thread.items = items.into();
+    view.beside = beside.into();
+    main.show_at_once(view);
+    settle(runtime);
+}
+
+/// The caret, or whatever has the focus, is in this pane.
+fn has_caret(runtime: &mut Runtime<App>, pane: PaneId) -> bool {
+    let key = { main_of(runtime).pane_ref(pane) }.map(|pane| format!("pane:{}", pane.place()));
+    let key = key.expect("a pane");
+    let mut there = false;
+    runtime.update(|_, tx| there = tx.focus_within(&key));
+    there
+}
+
+fn press_the_link(runtime: &mut Runtime<App>, pressed: Pressed) {
+    let (x, y) = runtime.find(LINK).expect("the link");
+    runtime.pointer_move(x, y);
+    settle(runtime);
+    match pressed {
+        Pressed::Link => {
+            runtime.click(LINK);
+            settle(runtime);
+        }
+        Pressed::Secondary => {
+            secondary(runtime, LINK);
+            assert!(main_of(runtime).link_menu().is_some());
+            key(runtime, Key::Escape);
+            assert!(main_of(runtime).link_menu().is_none());
+        }
+    }
+}
+
+/// A key with ⌘ or Ctrl, and with Alt.
+fn held(runtime: &mut Runtime<App>, key: Key, alt: bool) {
+    let mac = cfg!(target_os = "macos");
+    let mods = Mods {
+        cmd: true,
+        logo: mac,
+        ctrl: !mac,
+        alt,
+        ..Mods::default()
+    };
+    runtime.key(KeyEvent { key, mods });
+    settle(runtime);
+}
+
+/// The second choice of the question whose field has the caret.
+fn second_choice(runtime: &mut Runtime<App>) {
+    let mods = Mods {
+        alt: true,
+        ..Mods::default()
+    };
+    let key = Key::Text("2".to_owned());
+    runtime.key(KeyEvent { key, mods });
+    settle(runtime);
+}
+
+/// The threads that were sent a message.
+fn sent(runtime: &Runtime<App>) -> Vec<String> {
+    let sent = actions(runtime).iter().filter_map(|action| match action {
+        Action::Send { thread, .. } => Some(thread.clone()),
+        _ => None,
+    });
+    sent.collect()
+}
+
+fn picked(runtime: &Runtime<App>, pane: PaneId) -> Vec<String> {
+    let answer = main_of(runtime).with_pane(pane, Main::answer);
+    answer.flatten().expect("a question").selected
+}
+
+#[test]
+fn a_press_beside_the_caret_does_not_send_the_message_that_is_half_written_there() {
+    for pressed in PRESSES {
+        for alt in [false, true] {
+            let mut runtime = scene("beside-streaming");
+            with_a_link(&mut runtime);
+            let (left, right) = both(&runtime);
+            press(&mut runtime, right, "message");
+            write(&mut runtime, "half");
+            press(&mut runtime, left, "message");
+            write(&mut runtime, "own");
+            assert!(has_caret(&mut runtime, left));
+            press_the_link(&mut runtime, pressed);
+            assert_eq!(main_of(&runtime).thread_id(), Some("t3"));
+            assert!(!has_caret(&mut runtime, left), "{pressed:?}");
+            held(&mut runtime, Key::Enter, alt);
+            assert_eq!(sent(&runtime), [""; 0], "{pressed:?} {alt}");
+            // Nor is anything typed where nobody looks.
+            write(&mut runtime, "x");
+            let (other, own) = written(&runtime, (left, right));
+            assert_eq!(other, "own", "{pressed:?} {alt}");
+            assert!(own == "half" || own == "halfx", "{pressed:?} {alt}: {own}");
+        }
+    }
+}
+
+#[test]
+fn a_press_beside_the_caret_does_not_let_a_digit_answer_the_question_there() {
+    for pressed in PRESSES {
+        let mut runtime = scene("beside-question");
+        with_a_link(&mut runtime);
+        let (left, right) = both(&runtime);
+        press(&mut runtime, left, "message");
+        press_the_link(&mut runtime, pressed);
+        second_choice(&mut runtime);
+        assert_eq!(picked(&runtime, right), [""; 0], "{pressed:?}");
+        // With the caret there it is that question's.
+        press(&mut runtime, right, "message");
+        second_choice(&mut runtime);
+        assert_eq!(picked(&runtime, right).len(), 1, "{pressed:?}");
+    }
+}
+
+#[test]
+fn a_press_beside_a_shell_takes_the_keys_from_it() {
+    for pressed in PRESSES {
+        let mut runtime = scene("beside-streaming");
+        with_a_link(&mut runtime);
+        let (left, right) = both(&runtime);
+        main_mut(&mut runtime).in_pane(left, |main| {
+            main.open_surface(Surface::Terminal("term-1".to_owned()));
+        });
+        settle(&mut runtime);
+        answer(&mut runtime);
+        let shell = main_of(&runtime).panes().into_iter();
+        let shell = { shell.filter(|pane| *pane != right) }
+            .find(|pane| path_in(&runtime, *pane, SHELL).is_some())
+            .expect("the shell of t1");
+        press(&mut runtime, shell, SHELL);
+        assert_eq!(next_goes_to(&mut runtime), "t1");
+        let before = calls(&runtime, "terminal.write").len();
+        press_the_link(&mut runtime, pressed);
+        write(&mut runtime, "a");
+        assert_eq!(
+            calls(&runtime, "terminal.write").len(),
+            before,
+            "{pressed:?}"
+        );
+        // The pane that was pressed is the one whose tab is closed; the shell stays.
+        held(&mut runtime, Key::Command('w'), false);
+        assert!(path_in(&runtime, shell, SHELL).is_some(), "{pressed:?}");
+        assert_eq!(main_of(&runtime).pane_of("t3"), None, "{pressed:?}");
+    }
+}
+
+/// A notification or another machine can give a pane the keyboard while somebody types beside it.
+#[test]
+fn a_key_is_for_the_pane_with_the_caret_when_another_got_the_keyboard_without_a_press() {
+    let mut runtime = scene("beside-streaming");
+    let (left, right) = both(&runtime);
+    press(&mut runtime, right, "message");
+    write(&mut runtime, "half");
+    press(&mut runtime, left, "message");
+    write(&mut runtime, "own");
+    main_mut(&mut runtime).focus_pane(right);
+    settle(&mut runtime);
+    held(&mut runtime, Key::Enter, true);
+    assert_eq!(sent(&runtime), ["t1"]);
+
+    let mut runtime = scene("beside-question");
+    let (left, right) = both(&runtime);
+    press(&mut runtime, left, "message");
+    main_mut(&mut runtime).focus_pane(right);
+    settle(&mut runtime);
+    second_choice(&mut runtime);
+    assert_eq!(picked(&runtime, right), [""; 0]);
 }

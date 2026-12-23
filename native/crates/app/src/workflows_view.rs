@@ -1,6 +1,7 @@
 //! The workflows page (`WorkflowsPage`, `WorkflowInbox`): the list of runs or of the questions
 //! that wait, and beside it the picked run (`run.rs`) or question.
 
+pub(crate) mod about;
 mod asks;
 mod beside;
 mod files;
@@ -755,7 +756,9 @@ fn detail(app: &App, main: &Main, dark: bool, snapshot: &Snapshot, none: bool) -
         Some(ask) if !main.workflow_run_open() => question(app, main, dark, snapshot, &picked, ask),
         ask => {
             let shown = main.shown_workflow_run().unwrap_or_default();
-            match nodes.iter().find_map(|node| node.find(&shown)) {
+            // A run older than the list is what was read of it.
+            let read = (main.workflow_detail()).map(Node::of_detail);
+            match (nodes.iter().find_map(|node| node.find(&shown))).or(read.as_ref()) {
                 Some(node) => {
                     let back = ask.is_some().then(|| {
                         row().child(small_button(

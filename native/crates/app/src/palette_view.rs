@@ -16,6 +16,7 @@ use crate::app::threads::Menu;
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::project_setup_view::icon;
+use crate::theme_previews;
 use crate::{
     agent_sign, browse_view, composer, find_view, icons, navigate_view, surfaces, tabs_view,
 };
@@ -90,8 +91,10 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         }
         return;
     }
-    if let Command::Appearance(appearance) = command {
-        app.set_appearance(appearance);
+    match command {
+        Command::Appearance(appearance) => app.set_appearance(appearance),
+        Command::BlackChrome => app.set_black_chrome(),
+        _ => {}
     }
     match &command {
         Command::Theme(id) => app.choose_theme(id),
@@ -118,7 +121,11 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
     // How the app looks can be changed wherever one is.
     let looks = matches!(
         command,
-        Command::Appearance(_) | Command::Theme(_) | Command::ThemeEditor | Command::Folders(_)
+        Command::Appearance(_)
+            | Command::BlackChrome
+            | Command::Theme(_)
+            | Command::ThemeEditor
+            | Command::Folders(_)
     );
     if !looks && main.page() == Some(Shown::Usage) {
         main.close_page();
@@ -205,6 +212,7 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         | Command::ChooseSnooze
         | Command::ChooseCopy
         | Command::Appearance(_)
+        | Command::BlackChrome
         | Command::Ports(_)
         | Command::ChooseTheme
         | Command::Theme(_)
@@ -327,6 +335,7 @@ fn sign_of(command: &Command) -> &'static Icon {
         Command::ChooseAppearance => &icons::MONITOR,
         Command::TakeSnapShot => &icons::CAMERA,
         Command::ChooseTheme | Command::Theme(_) | Command::ThemeEditor => &icons::MONITOR,
+        Command::BlackChrome => &icons::APP_WINDOW,
         Command::Appearance(appearance) => match appearance.dark() {
             None => &icons::MONITOR,
             Some(false) => &icons::SUN,
@@ -459,6 +468,7 @@ fn line(look: &Look, main: &Main, entry: &Entry, query: &str, index: usize, lit:
             line.child(drawn(look, sign_of(&entry.command)))
                 .child(words)
                 .children(current.then(|| dim(look, "Current")))
+                .children(theme_previews::dots(main, &entry.command))
                 .children(
                     keys.and_then(|command| keys_of(main, command))
                         .map(|keys| dim(look, &keys)),

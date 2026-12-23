@@ -496,13 +496,47 @@ fn a_confirmed_removal_is_finished_after_the_page_is_left() {
 fn a_saved_secret_is_not_left_looking_like_plain_text() {
     let mut runtime = scene("settings-tools");
     click(&mut runtime, "mcp-files/actions/mcp-edit");
+    // While it is kept, the box does not turn it into plain text.
+    click(&mut runtime, "mcp-variable-1/mcp-variable-secret");
+    assert!(main_of(&runtime).mcp_editor().unwrap().rows[0].sensitive);
+    // A value typed in its place is plain once unticked, and only that goes: the saved secret
+    // is not sent along.
     write(&mut runtime, "mcp-variable-value", SECRET);
     click(&mut runtime, "mcp-variable-1/mcp-variable-secret");
-    assert!(!said(&runtime).contains(SECRET));
-    // Unticked, it is plain text, which has to be typed: the saved secret is not sent along.
     click(&mut runtime, "mcp-save");
-    assert!(sent(&runtime).is_empty(), "{:?}", sent(&runtime));
-    assert!(said(&runtime).contains("Enter a value, or remove it."));
+    let calls = sent(&runtime);
+    let [(_, call)] = &calls[..] else {
+        panic!("one call, not {}", calls.len());
+    };
+    let variable = &call.payload["patch"]["mcpServers"]["files"]["transport"]["env"][0];
+    assert_eq!(variable["value"], SECRET);
+    assert_eq!(variable["sensitive"], false);
+    assert!(variable.get("valueRedacted").is_none(), "{variable}");
+}
+
+#[test]
+fn unticking_secret_keeps_what_was_typed() {
+    let mut runtime = scene("settings-tools");
+    click(&mut runtime, "mcp-add");
+    write(&mut runtime, "mcp-name", "beacon");
+    write(&mut runtime, "mcp-command", "python3");
+    click(&mut runtime, "mcp-add-variable");
+    write(&mut runtime, "mcp-variable-name", "LAMP_PORT");
+    write(&mut runtime, "mcp-variable-value", "4180");
+    click(&mut runtime, "mcp-variable-1/mcp-variable-secret");
+    assert!(said(&runtime).contains("4180"), "shown in plain");
+    click(&mut runtime, "mcp-variable-1/mcp-variable-secret");
+    assert!(!said(&runtime).contains("4180"), "masked again");
+    click(&mut runtime, "mcp-variable-1/mcp-variable-secret");
+    click(&mut runtime, "mcp-save");
+    let calls = sent(&runtime);
+    let [(_, call)] = &calls[..] else {
+        panic!("one call, not {}", calls.len());
+    };
+    assert_eq!(
+        call.payload["patch"]["mcpServers"]["beacon"]["transport"]["env"],
+        json!([{"name": "LAMP_PORT", "value": "4180", "sensitive": false}])
+    );
 }
 
 #[test]

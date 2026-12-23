@@ -4,13 +4,110 @@
 
 use crate::commits::pulls::Detail;
 use crate::pull_guide::Stop;
-use crate::pull_talk::{Remark, Thread};
+use crate::pull_talk::{Remark, Talk, Thread};
 use crate::pull_timeline::visible_body;
 use crate::pullwork::{self, Subject};
-use crate::review::{self, Record};
+use crate::review::{self, Excerpt, Record, Section};
+
+/// The most a review's words and its line comments take in a chip, in UTF-16 units.
+const REVIEW_MAX: usize = 16_000;
+/// The most a request, and a field of a chip, take, in UTF-16 units.
+const REQUEST_MAX: usize = 1_000;
 
 const ANSWER: &str = "Answer the question asked in this message. Do not change any code, and do \
 not check anything out unless asked to.";
+
+/// The HTML comments outside code, as byte ranges. Indented code blocks are not told apart.
+fn html_comments(body: &str) -> Vec<(usize, usize)> {
+    let bytes = body.as_bytes();
+    let run = |at: usize, mark: u8| bytes[at..].iter().take_while(|one| **one == mark).count();
+    let mut found = Vec::new();
+    let mut at = 0;
+    while at < bytes.len() {
+        let line = body[..at].rfind('\n').map_or(0, |one| one + 1);
+        let mark = bytes[at];
+        if mark == b'`' || mark == b'~' {
+            let length = run(at, mark);
+            let fence = length >= 3 && body[line..at].trim().is_empty();
+            let mut next = at + length;
+            if fence {
+                // To a line of the same mark, at least as long, or to the end.
+                let mut from = body[next..]
+                    .find('\n')
+                    .map_or(body.len(), |one| next + one + 1);
+                next = body.len();
+                while from < body.len() {
+                    let end = body[from..]
+                        .find('\n')
+                        .map_or(body.len(), |one| from + one + 1);
+                    let words = body[from..end].trim();
+                    if words.len() >= length && words.bytes().all(|one| one == mark) {
+                        next = end;
+                        break;
+                    }
+                    from = end;
+                }
+            } else if mark == b'`' {
+                // A span ends at a run as long as the one that began it.
+                let mut from = next;
+                while let Some(one) = body[from..].find('`') {
+                    let begins = from + one;
+                    from = begins + run(begins, b'`');
+                    if from - begins == length {
+                        next = from;
+                        break;
+                    }
+                }
+            }
+            at = next;
+        } else if body[at..].starts_with("<!--")
+            && !body[at + 4..].starts_with('>')
+            && !body[at + 4..].starts_with("->")
+        {
+            let end = { body[at + 4..].find("-->") }.map_or(body.len(), |one| at + 4 + one + 3);
+            found.push((at, end));
+            at = end;
+        } else {
+            // Past the whole letter, which may take several bytes.
+            at += body[at..].chars().next().map_or(1, char::len_utf8);
+        }
+    }
+    found
+}
+
+/// `readableBody`: the words without the HTML comments a reader never sees.
+fn readable_body(raw: &str) -> Option<String> {
+    visible_body(raw)?;
+    let body = raw.replace("\r\n", "\n").replace('\r', "\n");
+    let blank = |one: char| matches!(one, ' ' | '\t');
+    let mut readable = String::new();
+    let mut from = 0;
+    for (start, end) in html_comments(&body) {
+        if start < from {
+            continue;
+        }
+        readable.push_str(&body[from..start]);
+        // A line that was all comment is dropped rather than left as a blank one.
+        let head = readable
+            .trim_end_matches(|one| blank(one) || one == '>')
+            .len();
+        let starts = head == 0 || readable[..head].ends_with('\n');
+        let rest = body[end..].trim_start_matches(blank);
+        if starts && (rest.is_empty() || rest.starts_with('\n')) {
+            readable.truncate(head);
+            from = if rest.is_empty() {
+                end
+            } else {
+                body.len() - rest.len() + 1
+            };
+        } else {
+            from = end;
+        }
+    }
+    readable.push_str(&body[from..]);
+    let readable = readable.trim();
+    (!readable.is_empty()).then(|| readable.to_owned())
+}
 
 /// `PR` and `pull request`, or what the forge of this one calls it.
 #[must_use]
@@ -40,6 +137,39 @@ pub fn reference(detail: &Detail, number: u64) -> Record {
     if let Some(pull) = record.pull_request.as_mut() {
         pull["state"] = detail.state.clone().into();
     }
+    record
+}
+
+/// `bounded`: what was asked, as far as it goes into the message.
+#[must_use]
+pub fn request(words: &str) -> String {
+    let words = words.trim();
+    if words.encode_utf16().count() <= REQUEST_MAX {
+        return words.to_owned();
+    }
+    let mut taken = 0;
+    let end = { words.char_indices() }
+        .find(|(_, letter)| {
+            taken += letter.len_utf16();
+            taken > REQUEST_MAX - 3
+        })
+        .map_or(words.len(), |(at, _)| at);
+    format!("{}...", words[..end].trim_end())
+}
+
+/// "Add to agent" on lines of the diff: their chip, which has no words of its own
+/// (`buildAddSelectionToAgentHandoff`).
+#[must_use]
+pub fn selection(detail: &Detail, number: u64, path: &str, excerpt: &Excerpt) -> Record {
+    let section = Section {
+        id: format!("pull-request:{number}"),
+        title: format!("PR #{number} review ({})", request(&detail.url)),
+    };
+    let mut record = Record::new("selection", &section, path, excerpt, "");
+    record.context_id = pullwork::scoped_id(&format!(
+        "pull-request-selection:{}:{path}:{}:{}",
+        detail.url, excerpt.start_index, excerpt.end_index
+    ));
     record
 }
 
@@ -122,11 +252,80 @@ pub fn explain(detail: &Detail, number: u64) -> (String, Record) {
     (format!("Explain this {term}."), record)
 }
 
-/// One comment brought in to talk about; none where it has no words.
+/// One comment brought in to talk about; none where it has no words. A GitHub review's takes
+/// its link and the line comments it posted along (`reviewLineComments`).
 #[must_use]
-pub fn comment(detail: &Detail, number: u64, said: &Remark) -> Option<Record> {
+pub fn comment(detail: &Detail, number: u64, said: &Remark, talk: &Talk) -> Option<Record> {
     let path = said.path.as_deref();
-    remark(detail, number, &said.id, &said.author, &said.body, path)
+    let mut record = remark(detail, number, &said.id, &said.author, &said.body, path)?;
+    let after = line_comments(said, talk);
+    if !after.is_empty() {
+        record.text = with_review(&record.text, &after.join("\n\n"));
+    }
+    Some(record)
+}
+
+/// The part of an address after `#`, as two of them are compared.
+fn anchor(url: &str) -> String {
+    url.split_once('#')
+        .map_or_else(String::new, |(_, anchor)| anchor.to_lowercase())
+}
+
+/// Nothing but for a review that GitHub links its line comments to.
+fn line_comments(said: &Remark, talk: &Talk) -> Vec<String> {
+    let Some(url) = said.url.as_deref().filter(|_| said.kind == "review") else {
+        return Vec::new();
+    };
+    let review = anchor(url);
+    let digits = review.strip_prefix("pullrequestreview-");
+    if !digits.is_some_and(|one| !one.is_empty() && one.bytes().all(|b| b.is_ascii_digit())) {
+        return Vec::new();
+    }
+    let posted: Vec<String> = { talk.posted.iter() }
+        .filter(|one| anchor(&one.review_url) == review)
+        .filter_map(|one| {
+            let body = readable_body(&one.body)?;
+            let before = if one.left { " (before)" } else { "" };
+            let line =
+                { one.line }.map_or_else(String::new, |line| format!(" line {line}{before}"));
+            let (author, path) = (&one.author, &one.path);
+            Some(format!("{author} on `{path}`{line}: {body}"))
+        })
+        .collect();
+    let mut lines = vec![format!("Review: {url}")];
+    lines.push(match () {
+        () if !posted.is_empty() => {
+            format!("Line comments in this review:\n\n{}", posted.join("\n\n"))
+        }
+        () if talk.threads_complete => "This review posted no line comments.".to_owned(),
+        () => "No line comments from this review were loaded.".to_owned(),
+    });
+    if !talk.threads_complete {
+        lines.push("More may exist; see the review link.".to_owned());
+    }
+    lines
+}
+
+/// `remarkText`: the line comments are kept, and the review's own words cut for them.
+fn with_review(words: &str, after: &str) -> String {
+    let units = |text: &str| text.encode_utf16().count();
+    let room = (REVIEW_MAX / 2).max(REVIEW_MAX.saturating_sub(units(after) + 200));
+    if units(words) <= room {
+        return format!("{words}\n\n{after}");
+    }
+    let mut taken = 0;
+    let end = { words.char_indices() }
+        .find(|(_, letter)| {
+            taken += letter.len_utf16();
+            taken > room
+        })
+        .map_or(words.len(), |(at, _)| at);
+    let kept = words[..end].trim_end();
+    let omitted = units(words) - units(kept);
+    format!(
+        "{kept}\n… {omitted} more characters of the review summary are omitted; read it at the \
+         review link.\n\n{after}"
+    )
 }
 
 /// The same of a comment that is not held as one: a review of the timeline.
@@ -139,7 +338,7 @@ pub fn remark(
     body: &str,
     path: Option<&str>,
 ) -> Option<Record> {
-    let body = visible_body(&body.replace("\r\n", "\n"))?;
+    let body = readable_body(body)?;
     Some(Record {
         version: 1,
         context_id: pullwork::scoped_id(&format!("pr-comment:{}:comment:{id}", detail.url)),
@@ -149,7 +348,8 @@ pub fn remark(
         section_title: format!("PR #{number} conversation"),
         file_path: path.map_or_else(|| format!("@{author}"), str::to_owned),
         range_label: "comment".to_owned(),
-        text: format!("{author}: {}", body.trim()),
+        text: format!("{author}: {body}"),
+        fence_language: path.map_or_else(String::new, review::fence_language),
         ..Record::default()
     })
 }
@@ -159,8 +359,8 @@ pub fn remark(
 pub fn conversation(detail: &Detail, number: u64, thread: &Thread) -> Option<Record> {
     let said: Vec<String> = { thread.comments.iter() }
         .filter_map(|one| {
-            let body = visible_body(&one.body.replace("\r\n", "\n"))?;
-            Some(format!("{}: {}", one.author, body.trim()))
+            let body = readable_body(&one.body)?;
+            Some(format!("{}: {body}", one.author))
         })
         .collect();
     if said.is_empty() {
@@ -185,6 +385,94 @@ pub fn conversation(detail: &Detail, number: u64, thread: &Thread) -> Option<Rec
         end_index: index,
         range_label: line,
         text: said.join("\n"),
+        fence_language: thread
+            .path
+            .as_deref()
+            .map_or_else(String::new, review::fence_language),
         ..Record::default()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::*;
+    use crate::pull_talk::{self, Item};
+
+    fn same(record: Option<Record>, expected: &Value, why: &Value) {
+        let Some(record) = record else {
+            assert!(expected.is_null(), "{why}");
+            return;
+        };
+        let text = |name: &str| expected[name].as_str().unwrap_or_default();
+        assert_eq!(record.context_id, pullwork::scoped_id(text("id")), "{why}");
+        assert_eq!(record.section_title, text("sectionTitle"), "{why}");
+        assert_eq!(record.file_path, text("filePath"), "{why}");
+        assert_eq!(record.range_label, text("rangeLabel"), "{why}");
+        assert_eq!(json!(record.start_index), expected["startIndex"], "{why}");
+        assert_eq!(record.text, text("text"), "{why}");
+        assert_eq!(record.fence_language, text("fenceLanguage"), "{why}");
+    }
+
+    #[test]
+    fn words_of_letters_that_take_several_bytes_are_read() {
+        let read = |raw: &str| readable_body(raw).unwrap_or_default();
+        assert_eq!(read("Größe 🙂<!-- é --> gut"), "Größe 🙂 gut");
+        assert_eq!(read("`ü <!-- bleibt -->` ñ"), "`ü <!-- bleibt -->` ñ");
+        assert_eq!(
+            read("```\nü <!-- x -->\n```\nя<!-- 🙂"),
+            "```\nü <!-- x -->\n```\nя"
+        );
+    }
+
+    #[test]
+    fn what_is_added_to_a_chat_is_what_the_web_app_adds() {
+        let recorded = include_str!("../tests/upstream/expected/pull_ask.json");
+        let recorded: Vec<Value> = serde_json::from_str(recorded).expect("the recorded answers");
+        for one in &recorded {
+            let detail = Detail {
+                url: one["pull"]["url"].as_str().expect("an address").to_owned(),
+                ..Detail::default()
+            };
+            for case in one["comments"].as_array().expect("cases") {
+                let talk = pull_talk::read(&json!({
+                    "comments": [case["comment"]],
+                    "reviewThreads": case["threads"],
+                    "reviewThreadsTruncated": case["truncated"],
+                }));
+                let id = &case["comment"]["id"];
+                let said = talk.items.iter().find_map(|item| match item {
+                    Item::Comment(said) if json!(said.id) == *id => Some(said),
+                    _ => None,
+                });
+                let record = said.and_then(|said| comment(&detail, 44, said, &talk));
+                same(record, &case["record"], &case["name"]);
+            }
+            let lines = &one["selection"];
+            let excerpt = Excerpt {
+                start_index: 0,
+                end_index: 1,
+                range_label: "+1 to +2".to_owned(),
+                diff: "@@ -0,0 +1,2 @@\n+a\n+b".to_owned(),
+                end: crate::review::Spot::New(2),
+            };
+            let asked = lines["asked"].as_str().expect("a request");
+            assert_eq!(request(asked), lines["prompt"].as_str().expect("a prompt"));
+            let record = selection(&detail, 44, "src/lamp.rs", &excerpt);
+            assert_eq!(record.section_title, lines["sectionTitle"]);
+            assert_eq!(record.text, "");
+            for case in one["conversations"].as_array().expect("cases") {
+                let talk = pull_talk::read(&json!({"reviewThreads": [case["thread"]]}));
+                let Some(Item::Thread(thread)) = talk.items.first() else {
+                    panic!("no thread: {case}");
+                };
+                same(
+                    conversation(&detail, 44, thread),
+                    &case["record"],
+                    &case["thread"]["id"],
+                );
+            }
+        }
+    }
 }
