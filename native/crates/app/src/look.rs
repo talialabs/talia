@@ -3,14 +3,15 @@
 //! the screen, measured in both themes (`native/looks` shows both).
 
 use rune::tok::{Family, TextStyle};
-use rune::{Color, Shadow, hex};
+use rune::{Color, El, Shadow, hex};
 use rune_kit::syntax::{Syntax, SyntaxTheme};
 use rune_kit::{Kit, Markdown, MarkdownStyle, PaletteSeed, TextAreaMetrics};
-use talia_native_client::appearance::Typography;
+use talia_native_client::appearance::{self, Style, Typography};
 use talia_native_client::preferences::Device;
 use talia_native_client::themes::{self, Colors, Mode, color as theme_color};
 
 use crate::forge_signs;
+use crate::surface_style::{self, Finishes, Ground};
 
 pub struct Look {
     /// What stands for the projects (`app/favicons.rs`).
@@ -72,6 +73,11 @@ pub struct Look {
     pub column: f32,
     /// [`Self::kit`] with the message field's font.
     pub field: Kit,
+    /// [`Self::kit`] as it is before the setting "Style", for the samples of the others.
+    plain: Kit,
+    /// What the styles are made from, and what the one that is worn comes to.
+    ground: Ground,
+    pub(crate) finishes: Option<Finishes>,
 }
 
 pub const BODY: TextStyle = TextStyle::new(14.0, 400.0);
@@ -359,8 +365,46 @@ impl Look {
                 look.kit.roles.removed = Some(look.removed);
             }
             look.math = device.value("mathRenderingEnabled") == true;
+            look.wear(appearance::style(device));
             look
         })
+    }
+
+    /// Puts the setting "Style" on the buttons, the surfaces, menus and dialogs.
+    fn wear(&mut self, style: Style) {
+        let Some(finishes) = surface_style::finishes(style, self.ground) else {
+            return;
+        };
+        surface_style::dress(&mut self.kit, &finishes);
+        self.raised = finishes.card.middle();
+        self.strip = finishes.tray;
+        self.raised_shadow = finishes.popover.edge();
+        self.finishes = Some(finishes);
+    }
+
+    /// The ready-made components as `style` has them, whichever is worn.
+    pub(crate) fn sample(&self, style: Style) -> Kit {
+        let mut kit = self.plain.clone();
+        if let Some(finishes) = surface_style::finishes(style, self.ground) {
+            surface_style::dress(&mut kit, &finishes);
+        }
+        kit
+    }
+
+    /// A card of the settings: `element` on the raised ground.
+    pub(crate) fn card_face(&self, element: El) -> El {
+        match &self.finishes {
+            Some(finishes) => finishes.card.cover(element),
+            None => element.fill(self.raised),
+        }
+    }
+
+    /// Where a message is written.
+    pub(crate) fn composer_face(&self, element: El) -> El {
+        match &self.finishes {
+            Some(finishes) => finishes.composer.cover(element),
+            None => element.fill(self.raised).box_shadow(self.raised_shadow),
+        }
     }
 
     /// What every Markdown of the app gets for its `words`: a source-control host's mark before a
@@ -492,6 +536,20 @@ impl Look {
         let markdown = SYNTAX.iter().fold(markdown, |style, (kind, light, night)| {
             style.syntax(*kind, c(light, night))
         });
+        let themed = theme.is_some();
+        let ground = Ground {
+            dark,
+            background: panel,
+            primary: kit.c.bg_contrast,
+            words: text,
+            // The web app's `--ring`, the same in the light and the dark.
+            ring: if themed {
+                kit.c.border_focus
+            } else {
+                color("#8aa4ff")
+            },
+            themed,
+        };
         let mut field = kit.clone();
         let mut written = lined(typography.prompt, 13.0, 13.0 * 1.35);
         written.family = named(&typography.prompt_family, Family::Sans);
@@ -506,6 +564,9 @@ impl Look {
             terminal_font,
             column: typography.width.points().unwrap_or(100_000.0),
             field,
+            plain: kit.clone(),
+            ground,
+            finishes: None,
             kit,
             terminal_back: of("terminalBackground", "#f5f5f5", "#151515"),
             terminal_text: match theme {

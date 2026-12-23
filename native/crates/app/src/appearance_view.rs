@@ -18,6 +18,7 @@ use crate::look::{Look, SMALL_MEDIUM, TINY};
 use crate::preferences_view::{appearance as table, marked};
 use crate::row_layout_view;
 use crate::settings_page::{card, heading, setting, switch};
+use crate::style_view;
 use crate::themes_view;
 
 /// Under the choice of light and dark.
@@ -78,6 +79,12 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
             main,
             "theme",
             themes_view::section(look, main),
+        ))
+        .child(marked(
+            look,
+            main,
+            "surface-style",
+            style_view::section(look, main),
         ))
         .child(interface)
         .child(typography)

@@ -58,6 +58,7 @@ pub const BUILT: &[&str] = &[
     #[cfg(target_os = "macos")]
     "font-smoothing",
     "math-rendering",
+    "surface-style",
     "word-wrap",
     // General
     "thread-notifications",

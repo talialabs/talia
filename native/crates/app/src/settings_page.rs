@@ -469,11 +469,8 @@ pub(crate) fn card(look: &Look, rows: Vec<El>) -> El {
             one.border_sides([1.0, 0.0, 0.0, 0.0], look.line)
         }
     });
-    col()
-        .radius(12.0)
-        .border(1.0, look.line)
-        .fill(look.raised)
-        .children(rows)
+    let card = col().radius(12.0).border(1.0, look.line);
+    look.card_face(card).children(rows)
 }
 
 /// A setting: its name and what it means, and its control at the right.

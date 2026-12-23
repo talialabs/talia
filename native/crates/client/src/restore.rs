@@ -4,7 +4,7 @@
 
 use serde_json::{Value, json};
 
-use crate::appearance::{self, Face, Width};
+use crate::appearance::{self, Face, Style, Width};
 use crate::details_card::items;
 use crate::preferences::{self, Device};
 use crate::row_layout::{self, Layout};
@@ -113,6 +113,11 @@ pub fn changed(now: &Now) -> Vec<(&'static str, Put)> {
         Put::Forget(vec![appearance::CHAT_WIDTH]),
     );
     list.device("Render math", "mathRenderingEnabled");
+    list.add(
+        appearance::style(device) != Style::default(),
+        "Style",
+        Put::Forget(vec![appearance::SURFACE_STYLE]),
+    );
     let start = alerts::Preferences::default();
     list.add(
         now.alerts.mode != start.mode,
