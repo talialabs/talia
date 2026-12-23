@@ -14,6 +14,7 @@ use talia_native_client::store::Store;
 use talia_native_client::unsent::{Message, Shelf, Unsent, over_limit};
 
 use super::Main;
+use super::notices::Notice;
 
 /// Writing waits for a pause as long as this one, as the web app's does.
 const PAUSE: Duration = Duration::from_millis(300);
@@ -188,14 +189,17 @@ impl Main {
         }
         // While a question waits the field holds its answer, and while a queued message is edited
         // that one's words: the thread's own are beside it.
-        if let Some(open) = &self.selected {
-            let text = match (self.own_words_while_editing(), &self.asking) {
+        let fields = self.of_panes(|main| {
+            let text = match (main.own_words_while_editing(), &main.asking) {
                 (Some(own), _) => own.to_owned(),
                 (None, Some(asking)) => asking.kept.clone(),
-                (None, None) => self.draft_words(),
+                (None, None) => main.draft_words(),
             };
+            Some((main.selected.clone()?, text))
+        });
+        for (open, text) in fields.into_iter().flatten() {
             if !text.is_empty() {
-                of(&mut all, open).written.text = text;
+                of(&mut all, &open).written.text = text;
             }
         }
         for (thread, pictures) in &self.field.pictures {
@@ -219,6 +223,13 @@ impl Main {
         for (thread, outgoing) in &self.unsent.sending {
             of(&mut all, thread).sending.push(message(outgoing));
         }
+        for (thread, one) in &mut all {
+            let messages = [&one.written].into_iter().chain(&one.asked);
+            let texts: Vec<&str> = { messages.chain(&one.sending) }
+                .map(|message| message.text.as_str())
+                .collect();
+            one.comments = self.linked_line_comments(thread, &texts);
+        }
         for one in &self.unsent.waiting {
             all.insert(one.thread.clone(), one.clone());
         }
@@ -228,9 +239,8 @@ impl Main {
     /// Puts into the window what was read for a thread.
     fn bring_back(&mut self, one: Unsent) {
         let thread = one.thread;
-        if !one.sending.is_empty() {
-            self.notice = Some(format!("Not sent. {CLOSED}"));
-        }
+        self.restore_line_comments(&thread, one.comments);
+        let unsent = !one.sending.is_empty();
         // What was on its way when the app ended is taken as not arrived: it goes back into the
         // field, before what was written since.
         let mut texts = Vec::new();
@@ -244,6 +254,12 @@ impl Main {
         }
         if !texts.is_empty() {
             self.put_back(&thread, texts.join("\n\n"));
+        }
+        // What was on its way may have arrived.
+        if unsent {
+            let said = self.doubt_message(&thread, CLOSED);
+            let pane = self.pane_of(&thread).unwrap_or(self.pane());
+            self.in_pane(pane, |main| main.notice = Some(said));
         }
         for picture in &pictures {
             self.make_thumbnail(picture);
@@ -259,15 +275,12 @@ impl Main {
     /// What waits for the server's list, or for a connection.
     pub(super) fn bring_back_waiting(&mut self) {
         let projects = &self.view.shell.projects;
-        // The copy of the list on this computer can be older than a launch that was not answered:
-        // only the server's own list says whether it was started.
-        let copied = self.view.shell.copied;
+        // The copy of the list on this computer will do: what was written is shown at once.
         let (ready, waiting): (Vec<Unsent>, Vec<Unsent>) = std::mem::take(&mut self.unsent.waiting)
             .into_iter()
             .partition(|one| {
                 let project = one.new.as_ref().map(|new| new.project.as_str());
-                (one.asked.is_none() || !copied)
-                    && projects.iter().any(|one| Some(one.id.as_str()) == project)
+                projects.iter().any(|one| Some(one.id.as_str()) == project)
             });
         self.unsent.waiting = waiting;
         for mut one in ready {
@@ -282,6 +295,7 @@ impl Main {
                 self.restore_new_thread(&thread, &new, asked);
             }
         }
+        self.settle_asked();
         if matches!(self.view.connection, Connection::Connected { .. }) {
             for (thread, tag) in std::mem::take(&mut self.unsent.uploads) {
                 self.upload_file(thread, tag);
@@ -304,13 +318,17 @@ impl Main {
 
     /// Throws away what was written for a thread that is gone.
     pub(super) fn forget_unsent(&mut self, thread: &str) {
-        if self.thread_id() == Some(thread) {
-            self.park();
-            self.end_queued_edit();
-            self.leave_quotes();
-            self.set_draft_words("");
+        if let Some(pane) = self.pane_of(thread) {
+            self.in_pane(pane, |main| {
+                main.park();
+                main.end_queued_edit();
+                main.leave_quotes();
+                main.set_draft_words("");
+            });
         }
         self.drafts.remove(thread);
+        self.doubts.remove(thread);
+        self.forget_line_comments(thread);
         self.field.forget(thread);
         self.field.take(thread);
         self.take_files(thread);
@@ -330,17 +348,16 @@ impl Main {
         };
         let mut said = false;
         if let Some(why) = failure {
-            self.notice = Some(format!("Drafts could not be saved. {why}"));
+            self.notify(Notice::error("Drafts could not be saved").text(why));
             said = true;
         }
         let now = self.unsent_now();
         if self.unsent.kept.as_ref() != Some(&now) {
             let too_much = over_limit(&now);
             if too_much && !self.unsent.warned {
-                self.notice = Some(
-                    "Draft attachment could not be saved locally and may be lost when the app \
-                     quits."
-                        .into(),
+                self.notify(
+                    Notice::warning("Draft attachment could not be saved locally")
+                        .text("It may be lost when the app quits."),
                 );
                 said = true;
             }
@@ -374,6 +391,7 @@ impl Main {
 mod tests {
     use std::sync::Arc;
 
+    use talia_native_client::review::Record;
     use talia_native_client::thread::Queued;
 
     use super::*;
@@ -416,5 +434,30 @@ mod tests {
         main.forget_unsent(&id);
         assert_eq!(main.unsent_now(), []);
         assert_eq!(main.draft_words(), "");
+    }
+
+    #[test]
+    fn a_comment_is_kept_with_the_words_that_link_to_it() {
+        let comment = |id: &str| Record {
+            context_id: id.into(),
+            kind: "review-comment".into(),
+            label: "lamp.rs L2".into(),
+            text: "Why here?".into(),
+            ..Record::default()
+        };
+        let (linked, other) = (comment("review-comment_1"), comment("review-comment_2"));
+        let words = format!("Look {}", linked.link());
+        let mut main = Main::new(Server::Scripted(Vec::new()));
+        main.drafts.insert("t".into(), words.clone());
+        main.restore_line_comments("t", vec![linked.clone(), other]);
+        let kept = main.unsent_now();
+        assert_eq!(kept[0].comments, [linked]);
+
+        let mut again = Main::new(Server::Scripted(Vec::new()));
+        again.bring_back(kept[0].clone());
+        let context = again.review_context("t", &words).expect("a context");
+        assert_eq!(context["records"][0]["text"], "Why here?");
+        again.forget_unsent("t");
+        assert_eq!(again.review_context("t", &words), None);
     }
 }

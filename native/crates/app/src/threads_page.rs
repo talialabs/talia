@@ -9,14 +9,14 @@ use talia_native_client::catalog::{self, Catalog, MODES, chosen};
 use talia_native_client::settings::{self, Config, Defaults};
 use talia_native_client::wire::ModelSelection;
 
-use crate::app::Main;
 use crate::app::settings::Choice;
+use crate::app::{App, Main};
 use crate::choose::access_sign;
 use crate::icons;
 use crate::look::{Look, SMALL};
 use crate::preferences_view::{marked, section, shared, source, way_back};
 use crate::settings_page::{
-    Pick, card, heading, model_id, model_sign, models, pick, picked, setting_noted,
+    Pick, card, heading, model_id, model_sign, models, pick, picked, setting_noted, switch,
 };
 
 pub(crate) fn threads(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
@@ -33,6 +33,7 @@ pub(crate) fn threads(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
         fallback_row(look, main, layer, &catalog, &defaults),
         access_row(look, main, layer, &defaults),
         workspace_row(look, main, layer, &defaults),
+        start_from_remote_row(look, main, &defaults),
     ];
     let limits = section(look, main, layer, "threads", "Usage limits", Vec::new());
     let settling = section(look, main, layer, "threads", "Auto-settle", Vec::new());
@@ -371,6 +372,42 @@ fn workspace_row(look: &Look, main: &Main, layer: &mut Vec<El>, defaults: &Defau
         ),
         back,
         vec![workspace],
+    )
+}
+
+/// Whether a new worktree starts from the remote. The web app has it on Worktrees, under
+/// "Creation" (`WorktreesSettings.tsx`); it can move there with that page.
+fn start_from_remote_row(look: &Look, main: &Main, defaults: &Defaults) -> El {
+    const KEY: &str = "newWorktreesStartFromOrigin";
+    let on = defaults.from_origin;
+    let back = way_back(
+        look,
+        main,
+        "start-from-origin",
+        (KEY, "Reset new worktrees start from remote to default"),
+        !on,
+        |main| main.change_scoped(KEY, json!(true)),
+    );
+    let control = switch(look, on)
+        .key("start-from-origin")
+        .label("Start new worktrees from remote by default")
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.change_scoped(KEY, json!(!on));
+            }
+        });
+    row_of(
+        look,
+        main,
+        ("start-from-origin", KEY),
+        (
+            "Start from remote",
+            "Uses the latest commit of the base branch’s tracked remote branch, even if its name \
+             differs. Otherwise uses the same-named branch on origin. Uses your local branch if \
+             that remote branch is missing.",
+        ),
+        back,
+        vec![control],
     )
 }
 

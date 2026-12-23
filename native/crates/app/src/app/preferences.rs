@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use rune::{TextEdit, Tx};
 use serde_json::Value;
 use talia_native_client::preferences::{
-    self, Control, Device, Held, Return, SCOPED, Setting, TABLE,
+    self, Control, Device, Held, Item, Return, SCOPED, Setting, TABLE,
 };
 use talia_native_client::settings::Config;
 use talia_native_client::{Store, settings};
@@ -54,6 +54,16 @@ fn words(value: &Value) -> String {
         Value::Null => String::new(),
         other => other.to_string(),
     }
+}
+
+/// The page of this app that has the row of a found setting.
+#[must_use]
+pub fn page_with(item: &Item) -> Option<Page> {
+    // The web app has this one with the worktrees.
+    if item.id == "start-from-origin" {
+        return Some(Page::Threads);
+    }
+    page_of(&item.page)
 }
 
 /// The page of this app that holds a page of the web app.
@@ -393,7 +403,7 @@ impl Main {
 
     /// Opens the page a found setting is on and shows its row.
     pub fn open_setting(&mut self, id: &'static str, tx: &mut Tx) {
-        let Some(page) = preferences::item(id).and_then(|item| page_of(&item.page)) else {
+        let Some(page) = preferences::item(id).and_then(page_with) else {
             return;
         };
         self.open_settings(page);

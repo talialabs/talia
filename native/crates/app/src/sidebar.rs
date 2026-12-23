@@ -15,6 +15,7 @@ use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::wake_label;
 use talia_native_client::time::{Millis, age, working};
 
+use crate::app::glance::Marks;
 use crate::app::{App, Main, Screen};
 use crate::composer;
 use crate::environments;
@@ -76,7 +77,7 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
         cards("threads", listed, dark)
     };
     let shelves = (!searching).then(|| {
-        col().px(8.0).children(
+        col().key("shelves").px(8.0).children(
             [
                 (Shelf::Working, Section::Working),
                 (Shelf::Snoozed, Section::Snoozed),
@@ -112,8 +113,8 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
                 .child(list),
         )
         .children(shelves)
-        .child(environments::switcher(app, main, dark))
-        .child(pages_view::footer(look, main))
+        .child(environments::switcher(app, main, dark).key("machines"))
+        .child(pages_view::footer(look, main).key("footer"))
 }
 
 /// The row with the window's buttons on the left (macOS), and the way back and forth.
@@ -289,6 +290,10 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                     when(thread, app.now)
                 };
                 let snoozable = thread.can_snooze(app.now);
+                let marks = main.row_marks(thread);
+                // While the times are open from the row's clock, its buttons stay.
+                let held = { main.row_menu() }
+                    .is_some_and(|(row, _, menu)| menu.only_times && row.id == thread.id);
                 let version = (
                     (
                         &thread.title,
@@ -297,12 +302,13 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                         &when,
                         &counted,
                         &main.environment,
+                        (&marks, thread.glance.subagents),
                     ),
                     (
                         (shown.mark.map(|mark| mark as u8), shown.recedes),
                         thread.section as u8,
                         thread.pinned,
-                        (thread.settled, thread.retitling, snoozable),
+                        (thread.settled, thread.retitling, snoozable, held),
                         one_line,
                         chosen,
                         dark,
@@ -319,7 +325,7 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                         col()
                             .h(SLIM_PITCH)
                             .py(2.0)
-                            .child(slim(look, thread, shown, &when, chosen, title))
+                            .child(slim(look, thread, shown, &when, &marks, chosen, title))
                     } else {
                         col().h(PITCH).pt(4.0).child(card(
                             look,
@@ -327,10 +333,11 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                             thread,
                             shown,
                             &when,
+                            &marks,
                             app.now,
                             chosen,
                             title,
-                            snoozable,
+                            Buttons { snoozable, held },
                         ))
                     }
                 };
@@ -463,9 +470,18 @@ fn surface(look: &Look, row: El, thread: &ThreadRow, shown: Shown, chosen: bool)
                 }
             }
         })
+        .on_middle_press({
+            let id = id.clone();
+            move |app: &mut App, tx: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.open_in_tab(&id);
+                    composer::focus(tx);
+                }
+            }
+        })
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
-                main.open_thread(&id);
+                main.open_row(&id);
                 composer::focus(tx);
             }
         });
@@ -519,6 +535,14 @@ fn title_field(look: &Look, title: &TextEdit) -> El {
         })
 }
 
+/// What the buttons of a row depend on.
+#[derive(Clone, Copy)]
+struct Buttons {
+    snoozable: bool,
+    /// They stay without the pointer.
+    held: bool,
+}
+
 #[expect(clippy::too_many_arguments, reason = "one card, drawn in one place")]
 fn card(
     look: &Look,
@@ -526,10 +550,11 @@ fn card(
     thread: &ThreadRow,
     shown: Shown,
     when: &str,
+    marks: &Marks,
     now: Millis,
     chosen: bool,
     field: Option<El>,
-    snoozable: bool,
+    Buttons { snoozable, held }: Buttons,
 ) -> El {
     // A title the user need not look at now is lighter (`shouldRecedeThreadListRow`).
     let receded = !chosen && shown.recedes;
@@ -554,8 +579,8 @@ fn card(
         )
         .children(thread.pinned.then(|| unpin(look, &thread.id)))
         // Over how the thread is doing: it is on its way out.
-        .child(
-            glance_view::corner(
+        .child({
+            let corner = glance_view::corner(
                 look,
                 if when == DELETING {
                     Shown {
@@ -567,21 +592,30 @@ fn card(
                 },
                 when,
                 now,
-            )
-            .group_opacity(1.0, 0.0),
-        );
-    // Over the corner, and as much of the line as they need, on the pointer's arrival.
+            );
+            if held {
+                corner.opacity(0.0)
+            } else {
+                corner.group_opacity(1.0, 0.0)
+            }
+        });
+    // Over the corner, and as much of the line as they need, under the pointer and while the
+    // keyboard is in the row, which a press of the pointer alone does not count as.
     let top = el()
         .h(20.0)
         .child(top.w_full())
         .children((when != DELETING).then(|| {
-            row()
+            let buttons = row()
                 .absolute(0.0, 0.0)
                 .w_full()
                 .h(20.0)
                 .justify_end()
-                .group_opacity(0.0, 1.0)
-                .child(actions(look, thread, snoozable))
+                .child(actions(look, thread, snoozable));
+            if held {
+                buttons
+            } else {
+                buttons.group_opacity(0.0, 1.0)
+            }
         }));
     let agent = if thread.provider == "claudeAgent" {
         icon(&icons::CLAUDE, 12.0).color(look.claude.alpha(0.6))
@@ -617,6 +651,12 @@ fn card(
                         .grow(1.0)
                         .truncate(),
                 )
+                .children(glance_view::marks(
+                    look,
+                    &thread.id,
+                    marks,
+                    thread.glance.subagents,
+                ))
                 .child(agent),
         );
     surface(look, body, thread, shown, chosen)
@@ -718,6 +758,7 @@ fn slim(
     thread: &ThreadRow,
     shown: Shown,
     when: &str,
+    marks: &Marks,
     chosen: bool,
     field: Option<El>,
 ) -> El {
@@ -740,6 +781,7 @@ fn slim(
                 .grow(1.0)
                 .truncate(),
         })
+        .children(glance_view::marks(look, &thread.id, marks, 0))
         .child(
             match slim_action(look, thread).filter(|_| when != DELETING) {
                 Some(button) => el()

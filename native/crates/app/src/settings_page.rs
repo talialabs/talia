@@ -61,7 +61,11 @@ const GROUPS: &[(&str, &[(Page, &Icon)])] = &[
     ),
     (
         "Connections",
-        &[(Page::Access, &icons::SHIELD), (Page::Secrets, &icons::KEY)],
+        &[
+            (Page::Access, &icons::SHIELD),
+            (Page::Links, &icons::SERVER),
+            (Page::Secrets, &icons::KEY),
+        ],
     ),
     (
         "",
@@ -108,7 +112,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
     let mut layer = Vec::new();
     let body = match page {
         Page::General => preferences_view::general(look, app, main, &mut layer),
-        Page::Appearance => appearance(look, app),
+        Page::Appearance => appearance(look, app, main),
         Page::Providers => providers(look, main),
         Page::Threads => threads_page::threads(look, main, &mut layer),
         Page::Scheduled => scheduled_view::page(look, main, &mut layer, app.now),
@@ -125,6 +129,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
         Page::Diagnostics => upkeep_view::diagnostics(look, app, main, &mut layer),
         Page::About => updates_view::page(look, app, main, &mut layer),
         Page::Archived => archive_view::page(look, app, main, &mut layer),
+        Page::Links => crate::handoff_view::page(look, main, app.now),
     };
     let problem = main.settings_problem().map(|words| {
         col().key("settings-problem").px(24.0).pb(8.0).child(
@@ -175,7 +180,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
                                 .pt(24.0)
                                 .pb(32.0)
                                 .gap(12.0)
-                                .child(body),
+                                .child(col().key("page-body").child(body)),
                         ),
                 ),
         );
@@ -272,7 +277,11 @@ fn nav(look: &Look, main: &Main, page: Page) -> El {
         .iter()
         .enumerate()
         .filter_map(|(at, (heading, pages))| {
-            let mut shown = pages.iter().filter(|(one, _)| one.built()).peekable();
+            let offered = |one: Page| one != Page::Links || main.links_offered();
+            let mut shown = pages
+                .iter()
+                .filter(|(one, _)| one.built() && offered(*one))
+                .peekable();
             shown.peek()?;
             let above = (!heading.is_empty()).then(|| {
                 row()
@@ -423,7 +432,7 @@ fn sketch(dark: bool, width: f32) -> El {
         )
 }
 
-fn appearance(look: &Look, app: &App) -> El {
+fn appearance(look: &Look, app: &App, main: &Main) -> El {
     let current = app.appearance();
     let width = (CONTENT - 2.0 * 16.0) / 3.0;
     let choice = |one: Appearance, name: &'static str| {
@@ -474,7 +483,7 @@ fn appearance(look: &Look, app: &App) -> El {
             .child(text(name).font(SMALL_MEDIUM).color(look.text))
             .on_press(move |app: &mut App| app.set_appearance(one))
     };
-    col()
+    let modes = col()
         .gap(10.0)
         .child(heading(look, "Appearance mode"))
         .child(
@@ -485,7 +494,39 @@ fn appearance(look: &Look, app: &App) -> El {
                 .child(choice(Appearance::System, "System"))
                 .child(choice(Appearance::Light, "Light"))
                 .child(choice(Appearance::Dark, "Dark")),
-        )
+        );
+    let modes = preferences_view::marked(look, main, "color-scheme", modes);
+    let wrap = word_wrap(look, app.word_wrap());
+    col()
+        .gap(10.0)
+        .child(modes)
+        .child(preferences_view::marked(look, main, "word-wrap", wrap))
+}
+
+fn word_wrap(look: &Look, on: bool) -> El {
+    let words = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(2.0)
+        .child(text("Word wrap").font(SMALL_MEDIUM).color(look.text))
+        .child(
+            text("Wrap long lines in code blocks and diffs by default.")
+                .font(TINY)
+                .color(look.muted)
+                .wrap(),
+        );
+    let switch = switch(look, on)
+        .key("word-wrap")
+        .focusable(true)
+        .label("Wrap code and diffs by default")
+        .on_press(move |app: &mut App| app.set_word_wrap(!on));
+    row()
+        .mt(14.0)
+        .gap(16.0)
+        .items_center()
+        .justify_between()
+        .child(words)
+        .child(switch)
 }
 
 fn sign(driver: &str) -> &'static Icon {
@@ -560,7 +601,12 @@ fn providers(look: &Look, main: &Main) -> El {
                     main.enable_provider(&instance, &driver, !enabled);
                 }
             });
-        let line = row().px(10.0).gap(8.0).radius(8.0).items_center();
+        let line = row()
+            .key(format!("provider-line-{}", one.instance))
+            .px(10.0)
+            .gap(8.0)
+            .radius(8.0)
+            .items_center();
         let line = if on { line.fill(look.hover) } else { line };
         line.child(entry).child(switch)
     });

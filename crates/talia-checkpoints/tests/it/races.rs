@@ -23,7 +23,7 @@ use crate::support::{Place, Server, env, records};
 pub const SCOPE: &str = "checkpoint-scope:thread:thread%3At:name:root";
 
 /// The records after the first run of a case ended, in this place's folder.
-fn after_the_run(place: &Place) -> ThreadRecords {
+pub fn after_the_run(place: &Place) -> ThreadRecords {
     let case = include_str!("../upstream/expected/no_changes.json");
     let case = case.replace("$ROOT", place.root.to_str().unwrap());
     let case: Value = serde_json::from_str(&case).unwrap();
@@ -122,7 +122,7 @@ fn slow_git(place: &Place) -> PathBuf {
     path
 }
 
-fn baseline(place: &Place, ordinal: u64) -> BaselineInput {
+pub fn baseline(place: &Place, ordinal: u64) -> BaselineInput {
     let scope = after_the_run(place).checkpoint_scopes.remove(0);
     BaselineInput {
         scope,

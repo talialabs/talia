@@ -17,6 +17,8 @@ pub struct RunView {
     pub thread: String,
     pub name: String,
     pub detail: Arc<Detail>,
+    /// The [`Script::tag`], once the server has taken the command.
+    pub typed: Option<u64>,
 }
 
 /// What it takes to run one.
@@ -30,6 +32,10 @@ pub struct Script {
     /// The project's folder, and the worktree's where the thread has one.
     pub root: String,
     pub worktree: bool,
+    /// The server ends it when the thread settles.
+    pub stop_on_settle: bool,
+    /// Who asked for this run can know it again by this.
+    pub tag: u64,
 }
 
 pub(super) struct Run {
@@ -75,6 +81,7 @@ impl Run {
             thread: script.thread.clone(),
             name: script.name.clone(),
             detail: Arc::new(Detail::loading()),
+            typed: None,
         };
         Self {
             script,
@@ -96,7 +103,7 @@ impl Run {
         json!({
             "threadId": script.thread, "terminalId": self.terminal, "cwd": script.cwd,
             "worktreePath": script.worktree.then_some(&script.cwd),
-            "cols": 120, "rows": 30, "env": env,
+            "cols": 120, "rows": 30, "env": env, "stopOnSettle": script.stop_on_settle,
         })
     }
 
@@ -111,6 +118,10 @@ impl Run {
             "threadId": self.script.thread, "terminalId": self.terminal,
             "data": format!(" {command}\r"),
         })
+    }
+
+    pub(super) fn typed(&mut self) {
+        self.view.typed = Some(self.script.tag);
     }
 
     pub(super) fn close(&self) -> Value {
@@ -170,6 +181,8 @@ mod tests {
                 cwd: "/repo/wt".to_owned(),
                 root: "/repo".to_owned(),
                 worktree: true,
+                stop_on_settle: true,
+                tag: 1,
             },
             "terminal:1".to_owned(),
         )
@@ -181,6 +194,7 @@ mod tests {
         let open = run().open();
         assert_eq!(open["env"]["T3CODE_PROJECT_ROOT"], "/repo");
         assert_eq!(open["env"]["T3CODE_WORKTREE_PATH"], "/repo/wt");
+        assert_eq!(open["stopOnSettle"], true);
     }
 
     #[test]

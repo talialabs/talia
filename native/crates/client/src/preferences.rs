@@ -33,6 +33,9 @@ use crate::store::Store;
 
 /// The ids of the settings this app can find. Each page has its own block.
 pub const BUILT: &[&str] = &[
+    // Appearance
+    "color-scheme",
+    "word-wrap",
     // General
     "thread-notifications",
     "notifications-only-when-needed",
@@ -48,6 +51,7 @@ pub const BUILT: &[&str] = &[
     "default-model",
     "fallback-model",
     "default-permissions",
+    "start-from-origin",
     "auto-resume-limited-threads",
     "snooze-limited-threads",
     "auto-settle-merged-threads",

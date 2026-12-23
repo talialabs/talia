@@ -8,6 +8,7 @@ use std::sync::Arc;
 use rune::{Key, KeyEvent, Pixels, TextEdit, Tx};
 use serde_json::Value;
 use talia_native_client::attached::{Decoded, Source};
+use talia_native_client::places::actions::Offered;
 use talia_native_client::places::clones::ProjectClone;
 use talia_native_client::places::files::{self, File, Kind as FileKind, LARGEST_FILE, Upload};
 use talia_native_client::places::projects::{self, Folder};
@@ -36,6 +37,20 @@ pub struct State {
     /// The sidebar's menu of projects is open.
     pub menu: bool,
     pub editing: Option<super::project::Editing>,
+    /// The folder whose `t3.json` was read, and what it offers.
+    pub(crate) offered: (String, Vec<Offered>),
+    /// How many actions were run, by which each run is known again.
+    pub(crate) runs: u64,
+    /// The address to open once the command of this run is in its terminal: the run's number, the
+    /// thread and the address as its row showed it.
+    pub(crate) preview_after: Option<(u64, String, String)>,
+    /// A server is being stopped.
+    pub(crate) stopping: bool,
+    /// A changed list of actions is on its way to the server: a second change would be made from
+    /// the list it replaces.
+    pub(crate) saving_actions: bool,
+    /// How many forms for an action were opened.
+    pub(crate) action_forms: u64,
     /// The clones the server knows of.
     pub(crate) clones: Vec<ProjectClone>,
     /// A project that was added and whose new thread opens once the list has it.
@@ -484,6 +499,17 @@ impl Main {
         let tag = file.tag;
         attached.files.entry(thread.clone()).or_default().push(file);
         self.upload_file(thread, tag);
+    }
+
+    /// Takes a file back into the message of a thread, open or not.
+    pub(super) fn restore_file(&mut self, thread: &str, name: &str, bytes: Vec<u8>) {
+        let attached = &mut self.places.attached;
+        attached.tags += 1;
+        let file = File::new(attached.tags, name, bytes);
+        let tag = file.tag;
+        let files = attached.files.entry(thread.to_owned()).or_default();
+        files.push(file);
+        self.upload_file(thread.to_owned(), tag);
     }
 
     pub(super) fn upload_file(&mut self, thread: String, tag: u64) {

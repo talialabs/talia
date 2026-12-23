@@ -6,7 +6,7 @@ use serde_json::Value;
 use talia_native_client::preferences::{self, Control, Held, Item, SCOPED, Setting, TABLE};
 
 use crate::alerts_view;
-use crate::app::preferences::{SCOPED_PAGES, page_of};
+use crate::app::preferences::{SCOPED_PAGES, page_with};
 use crate::app::settings::{Choice, Page};
 use crate::app::{App, Main, Screen};
 use crate::icons;
@@ -474,7 +474,7 @@ pub(crate) fn search_field(look: &Look, main: &Main) -> El {
 }
 
 fn result(look: &Look, item: &'static Item, active: bool) -> El {
-    let page = page_of(&item.page).map_or("", crate::app::settings::Page::name);
+    let page = page_with(item).map_or("", crate::app::settings::Page::name);
     let found = col()
         .key(format!("found-{}", item.id))
         .role("button")

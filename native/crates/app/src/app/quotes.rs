@@ -56,7 +56,8 @@ impl Editor {
     }
 }
 
-fn chip(label: &str) -> String {
+/// What a chip says: the start of a long label.
+pub(super) fn chip(label: &str) -> String {
     match label.char_indices().nth(CHIP) {
         Some((end, _)) => format!("{}…", label[..end].trim_end()),
         None => label.to_owned(),
@@ -381,7 +382,7 @@ impl Main {
         let after = self.draft.text.len() - caret;
         let words = self.draft_words();
         self.set_draft_words(&words);
-        self.draft
-            .set_caret(self.draft.text.len().saturating_sub(after));
+        let caret = self.draft.text.len().saturating_sub(after);
+        self.draft.set_caret(caret);
     }
 }

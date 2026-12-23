@@ -491,6 +491,7 @@ fn access(look: &Look, main: &Main, asks: &[usage::Ask]) -> El {
             })
         };
         row()
+            .key(format!("usage-ask:{}", ask.instance))
             .px(16.0)
             .py(14.0)
             .gap(14.0)
@@ -661,7 +662,15 @@ pub(crate) fn access_setting(
             .py(14.0)
             .gap(6.0)
             .children(email)
-            .child(row().gap(14.0).items_center().child(words).child(switch))
+            // By key: the account's address appears above it.
+            .child(
+                row()
+                    .key("provider-usage-access")
+                    .gap(14.0)
+                    .items_center()
+                    .child(words)
+                    .child(switch),
+            )
             .children(problem),
     )
 }

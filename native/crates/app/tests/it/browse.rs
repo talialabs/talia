@@ -2,7 +2,8 @@
 
 use std::cell::Cell;
 
-use rune::{Env, Key, KeyEvent, Mods, Runtime};
+use rune::clipboard;
+use rune::{Env, Key, KeyEvent, Mods, QuitKeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::conversation::Opened;
@@ -437,4 +438,137 @@ fn expanding_all_ends_at_a_link_to_a_folder_above() {
     }
     assert_eq!(deepest, 64);
     assert!(shows(&runtime, "Collapse all folders"));
+}
+
+/// The scene "files" with `src/lamp.rs` open and read.
+fn reading() -> Runtime<App> {
+    reading_of(true)
+}
+
+/// The same; a file that may be written is in the editor.
+fn reading_of(read_only: bool) -> Runtime<App> {
+    let mut runtime = timed("project-files");
+    runtime.update(|app, _| {
+        app.main_mut()
+            .expect("the main screen")
+            .open_project_file("src/lamp.rs", None, true);
+    });
+    settle(&mut runtime);
+    answer(
+        &mut runtime,
+        "projects.readFile",
+        json!({
+            "contents": "fn lamp() {\n    let Lamp = lamps;\n}\n",
+            "truncated": false,
+            "readOnly": read_only,
+        }),
+    );
+    runtime
+}
+
+#[test]
+fn the_find_field_counts_steps_and_takes_its_switches() {
+    let mut runtime = reading();
+    assert!(runtime.find("file-find").is_none());
+    command(&mut runtime, 'f', false);
+    assert!(runtime.find("file-find").is_some());
+    enter_slowly(&mut runtime, "lamp");
+    assert!(shows(&runtime, "1 of 3"), "{:?}", labels(&runtime));
+    press(&mut runtime, Key::Enter);
+    assert!(shows(&runtime, "2 of 3"));
+    press(&mut runtime, Key::Enter);
+    press(&mut runtime, Key::Enter);
+    assert!(shows(&runtime, "1 of 3"));
+    click(&mut runtime, "find-previous");
+    assert!(shows(&runtime, "3 of 3"));
+    // Onward from the lit match's line.
+    click(&mut runtime, "find-word");
+    assert!(shows(&runtime, "2 of 2"), "{:?}", labels(&runtime));
+    click(&mut runtime, "find-case");
+    assert!(shows(&runtime, "1 of 1"), "{:?}", labels(&runtime));
+    press(&mut runtime, Key::Escape);
+    assert!(runtime.find("file-find").is_none());
+}
+
+#[test]
+fn a_file_in_the_editor_is_looked_through_as_it_is_typed_and_its_lines_wrap() {
+    let mut runtime = reading_of(false);
+    assert!(runtime.find("editor").is_some());
+    let selected = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("the main screen");
+        let edit = &main.editing("src/lamp.rs").expect("the editor").edit;
+        (edit.anchor, edit.focus)
+    };
+    command(&mut runtime, 'f', false);
+    assert!(runtime.find("file-find").is_some());
+    enter_slowly(&mut runtime, "lamp");
+    assert!(shows(&runtime, "1 of 3"), "{:?}", labels(&runtime));
+    assert_eq!(selected(&runtime), (3, 7));
+    press(&mut runtime, Key::Enter);
+    assert_eq!(selected(&runtime), (20, 24));
+
+    // What is typed is looked through too, though it is not written yet.
+    runtime.update(|app, tx| {
+        let now = app.time();
+        let main = app.main_mut().expect("the main screen");
+        let edit = main.file_editor_mut("src/lamp.rs").expect("the editor");
+        edit.text.push_str("// lamp");
+        main.file_typed("src/lamp.rs", now, tx);
+    });
+    settle(&mut runtime);
+    assert!(shows(&runtime, "2 of 4"), "{:?}", labels(&runtime));
+
+    let board = clipboard::memory();
+    runtime.use_clipboard(&board);
+    click(&mut runtime, "file-copy");
+    let copied = board.text().expect("a copy").to_string();
+    assert!(copied.ends_with("// lamp"));
+    click(&mut runtime, "file-wrap");
+    assert!(shows(&runtime, "Enable word wrap"));
+}
+
+#[test]
+fn holding_command_q_asks_about_a_file_that_is_not_written() {
+    let mut runtime = reading_of(false);
+    runtime.update(|app, tx| {
+        let now = app.time();
+        let main = app.main_mut().expect("the main screen");
+        let edit = main.file_editor_mut("src/lamp.rs").expect("the editor");
+        edit.text.push_str("typed");
+        main.file_typed("src/lamp.rs", now, tx);
+    });
+    runtime.quit_key(QuitKeyEvent::Pressed);
+    wait(&mut runtime);
+    wait(&mut runtime);
+    runtime.quit_key(QuitKeyEvent::Released);
+    settle(&mut runtime);
+    assert_eq!(runtime.take_shell_request(), None);
+    // No server answers the write, so in the end the person is asked.
+    for _ in 0..8 {
+        wait(&mut runtime);
+    }
+    assert_eq!(runtime.take_shell_request(), None);
+    assert!(runtime.find("quit-question").is_some());
+}
+
+#[test]
+fn a_files_lines_wrap_until_asked_not_to_and_the_whole_file_is_copied() {
+    let mut runtime = reading();
+    let board = clipboard::memory();
+    runtime.use_clipboard(&board);
+    assert!(runtime.find("file-sideways").is_none());
+    click(&mut runtime, "file-wrap");
+    assert!(shows(&runtime, "Enable word wrap"));
+    assert!(runtime.find("file-sideways").is_some());
+    click(&mut runtime, "file-copy");
+    assert_eq!(
+        board.text().as_deref().map(String::as_str),
+        Some("fn lamp() {\n    let Lamp = lamps;\n}\n")
+    );
+    assert!(shows(&runtime, "Copied"));
+    wait(&mut runtime);
+    wait(&mut runtime);
+    wait(&mut runtime);
+    wait(&mut runtime);
+    assert!(shows(&runtime, "Copy contents"));
 }
