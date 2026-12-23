@@ -22,6 +22,7 @@ pub const COMMITS: usize = 10;
 pub enum Tab {
     #[default]
     Summary,
+    Guide,
     Timeline,
     Code,
 }
@@ -304,6 +305,7 @@ impl Main {
         self.pull_code.more = false;
         self.pull_code.tabs.insert(shown.key, tab);
         self.follow_pull_code();
+        self.load_pull_guide();
     }
 
     /// The Code tab of the page that is shown.

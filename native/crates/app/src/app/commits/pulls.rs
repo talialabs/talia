@@ -410,6 +410,7 @@ impl Main {
         if self.pull_page().is_some_and(|page| !page.merging) {
             self.read_pull(shown, true, Then::Show);
         }
+        self.load_pull_guide();
     }
 
     /// `from_host`: past what the server keeps.

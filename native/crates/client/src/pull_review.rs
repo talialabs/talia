@@ -357,6 +357,12 @@ pub fn may_write(session: &Value) -> bool {
     holds("scopes", SCOPE) || holds("scopes", "orchestration:operate")
 }
 
+/// Whether this session may have an agent work: `orchestration:operate`.
+#[must_use]
+pub fn may_operate(session: &Value) -> bool {
+    crate::handoff::holds(session, "orchestration:operate")
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
