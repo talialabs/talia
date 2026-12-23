@@ -3193,11 +3193,21 @@ const LOADING =
 const BROKEN =
   /\w+\.\w+ is not available on this server yet|Defect|SchemaError|_tag|\[object |\bundefined\b|\bNaN\b|An error occurred|went wrong|Unknown request|Failed to|Could not/;
 
-/** What the calls that failed said, from the server's trace file. */
-function tracedFailures(sandbox) {
+/** The records of the server's trace file. */
+function traced(sandbox) {
   const file = join(sandbox.base, "userdata", "logs", "server.trace.ndjson");
-  const records = readFileSync(file, "utf8").split("\n").filter(Boolean);
-  return records.map((line) => JSON.parse(line).exit).flatMap((exit) => (exit._tag === "Failure" ? [exit.cause] : []));
+  return readFileSync(file, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line));
+}
+
+/**
+ * What the calls that failed said: the server's own in their `exit`, those that
+ * the web app sent in their `status`, as OpenTelemetry has it.
+ */
+function tracedFailures(sandbox) {
+  return traced(sandbox).flatMap(({ exit, status }) => {
+    if (exit?._tag === "Failure") return [exit.cause];
+    return status?.code === "2" ? [status.message ?? "Failure"] : [];
+  });
 }
 
 /**
@@ -3262,8 +3272,12 @@ async function everySettingsPage(walk) {
   // The redesigned app has one page more.
   for (const name of walk.look === "redesign" ? [...SETTINGS, "layout"] : SETTINGS) {
     await visit(name);
-    // The calls made so far are in the server's trace file, which the page reads.
-    if (name === "diagnostics") await page.getByText(/ws\.rpc\./).first().waitFor();
+    // The calls made so far are in the server's trace file, which the page reads. Its
+    // lists have ten places, which after a long walk the web app's own spans fill.
+    if (name === "diagnostics") {
+      assert.ok(traced(sandbox).some((record) => record.name.startsWith("ws.rpc.")), "no call is in the trace file");
+      await page.getByRole("heading", { name: "Top Span Names" }).waitFor();
+    }
     await check(name);
     if (name === "tools") {
       await page.getByText("walk-server").first().waitFor();

@@ -110,6 +110,49 @@ impl Reference {
         })
     }
 
+    /// The issue it is, when its address reads as one.
+    #[must_use]
+    pub fn issue(&self) -> Option<crate::issues::Reference> {
+        if self.kind != "issue" {
+            return None;
+        }
+        let text = |key: &str| string(&self.address, key);
+        Some(crate::issues::Reference {
+            project_id: text("projectId")?,
+            tracker: text("tracker")?,
+            host: text("host").unwrap_or_default(),
+            scope: text("scope")?,
+            key: text("key")?,
+        })
+    }
+
+    /// The pull request it is, when its address reads as one.
+    #[must_use]
+    pub fn pull(&self) -> Option<Pull> {
+        if self.kind != "pullRequest" {
+            return None;
+        }
+        Some(Pull {
+            project: string(&self.address, "projectId")?,
+            host: string(&self.address, "host"),
+            repository: string(&self.address, "repository")?,
+            number: self.address["number"].as_u64()?,
+        })
+    }
+
+    /// The app has a view of it: an issue, a pull request or a thread. Anything else opens on
+    /// the web.
+    #[must_use]
+    pub fn opens_in_app(&self) -> bool {
+        self.issue().is_some() || self.pull().is_some() || self.thread().is_some()
+    }
+
+    /// The same thing, however far the two know of it.
+    #[must_use]
+    pub fn same(&self, other: &Self) -> bool {
+        self.kind == other.kind && self.key == other.key
+    }
+
     /// The thread it is, in this environment.
     #[must_use]
     pub fn thread(&self) -> Option<&str> {
@@ -149,6 +192,15 @@ impl Reference {
         host.and_then(|url| url.host_str().map(str::to_owned))
             .unwrap_or_else(|| self.kind.clone())
     }
+}
+
+/// Where a pull request of a reference is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Pull {
+    pub project: String,
+    pub host: Option<String>,
+    pub repository: String,
+    pub number: u64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
