@@ -503,6 +503,10 @@ const FIRST: &[(&str, Scene)] = &[
         code_blocks_scenes::unwrapped(app, true)
     }),
     ("links", |app| code_blocks_scenes::links(app, false)),
+    ("footnotes", |app| code_blocks_scenes::footnotes(app, false)),
+    ("footnotes-dark", |app| {
+        code_blocks_scenes::footnotes(app, true)
+    }),
     ("diagram", |app| {
         code_blocks_scenes::diagram(app, false, false)
     }),
