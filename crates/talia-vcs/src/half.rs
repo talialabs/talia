@@ -8,7 +8,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use talia_git::resolve_path;
+use talia_git::{GitDriver, resolve_path};
 
 use crate::VcsError;
 use crate::feature::Services;
@@ -157,7 +157,7 @@ impl Services {
     /// is in. Waits first while this server is still making that.
     pub(crate) async fn unfinished_in(&self, folder: &Path) -> Option<String> {
         let at = folder.to_owned();
-        let half = match self.settled(move || half_around(&at)).await {
+        let half = match settled(&self.workflow.git, move || half_around(&at)).await {
             None => return self.unfinished_left(folder).await,
             Some(Err(StillMade)) => return Some(STILL_MADE.to_owned()),
             Some(Ok(half)) => half,
@@ -220,7 +220,9 @@ impl Services {
     ) -> Option<String> {
         let common = self.git_folder_of(repository).await.ok()?;
         let (repository, worktree) = (repository.to_owned(), worktree.to_owned());
-        let half = self.settled(move || half_gone(&common, &repository, &worktree));
+        let half = settled(&self.workflow.git, move || {
+            half_gone(&common, &repository, &worktree)
+        });
         let Ok(half) = half.await? else {
             return Some(STILL_MADE.to_owned());
         };
@@ -235,21 +237,52 @@ impl Services {
             half.command()
         ))
     }
+}
 
-    /// What `look` finds once no creation of this server is at work on it.
-    async fn settled(
-        &self,
-        look: impl Fn() -> Option<Half> + Clone + Send + 'static,
-    ) -> Option<Result<Half, StillMade>> {
-        let half = looked(look.clone()).await?;
-        let Some(branch) = half.branch() else {
-            return Some(Ok(half));
-        };
-        let git = &self.workflow.git;
-        let over = git.creation_over(&half.repository, &branch);
-        let waited = tokio::time::timeout(CREATION_WAIT, over).await;
-        // Over or not, what is there now is what counts.
-        let half = looked(look).await?;
-        Some(waited.map(|()| half).map_err(|_| StillMade))
+/// What `look` finds once no creation of this server is at work on it.
+async fn settled(
+    git: &GitDriver,
+    look: impl Fn() -> Option<Half> + Clone + Send + 'static,
+) -> Option<Result<Half, StillMade>> {
+    let half = looked(look.clone()).await?;
+    let Some(branch) = half.branch() else {
+        return Some(Ok(half));
+    };
+    let over = git.creation_over(&half.repository, &branch);
+    let waited = tokio::time::timeout(CREATION_WAIT, over).await;
+    // Over or not, what is there now is what counts.
+    let half = looked(look).await?;
+    Some(waited.map(|()| half).map_err(|_| StillMade))
+}
+
+/// [`STILL_MADE`] for a worktree that this server is still making, after
+/// waiting for that. A removal asks before it looks for programs: the git that
+/// fills the folder runs in it.
+pub(crate) async fn still_made(git: &GitDriver, folder: &Path) -> Option<String> {
+    let at = folder.to_owned();
+    let found = settled(git, move || half_around(&at)).await;
+    matches!(found, Some(Err(StillMade))).then(|| STILL_MADE.to_owned())
+}
+
+/// Why a worktree is not removed while it is locked or git has not finished it,
+/// or `None`. The command that removes it all the same is named only for one
+/// that [`is_half`] counts: under anyone else's lock is what they mean to keep.
+pub(crate) async fn held(git: &GitDriver, folder: &Path) -> Option<String> {
+    let at = folder.to_owned();
+    // The worktree whose top folder it is, not one that it lies in.
+    let top = move || worktree_around(&at).filter(|it| it.at == at);
+    let half = top.clone();
+    match settled(git, move || half().filter(|it| is_half(&it.record))).await {
+        Some(Err(StillMade)) => return Some(STILL_MADE.to_owned()),
+        Some(Ok(half)) => return Some(half.refusal("")),
+        None => {}
     }
+    looked(move || {
+        let lock = fs::read_to_string(top()?.record.join("locked")).ok()?;
+        Some(match lock.trim() {
+            "" => "The worktree is locked, so it stays.".to_owned(),
+            reason => format!("The worktree is locked, so it stays. Lock reason: {reason}"),
+        })
+    })
+    .await
 }
