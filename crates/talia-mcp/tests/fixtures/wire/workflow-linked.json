@@ -503,6 +503,113 @@
         },
         "isError": false
       }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "signal",
+      "arguments": {
+        "action": "signal",
+        "runId": "wf:1",
+        "wait": "go",
+        "value": {
+          "choice": "yes"
+        }
+      },
+      "launched": [
+        [
+          "signal",
+          {
+            "runId": "wf:1",
+            "wait": "go"
+          },
+          {
+            "choice": "yes"
+          },
+          "<new>",
+          "T3 Code · full-access"
+        ]
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"delivery\":\"delivered\"}"
+          }
+        ],
+        "structuredContent": {
+          "delivery": "delivered"
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "withdraw",
+      "arguments": {
+        "action": "withdraw",
+        "runId": "wf:1",
+        "wait": "go"
+      },
+      "launched": [
+        [
+          "withdraw",
+          "wf:1",
+          "go",
+          "T3 Code · full-access",
+          null
+        ],
+        [
+          "get",
+          "wf:1"
+        ]
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"run\":{\"runId\":\"wf:1\",\"workflow\":\"nightly\",\"version\":1,\"title\":\"Nightly wf:1\",\"status\":\"completed\",\"detail\":null,\"result\":{\"ok\":true},\"pauses\":0,\"retired\":false,\"resumesAt\":null,\"parentRunId\":null,\"parentStep\":null,\"startedAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-01T00:00:00.000Z\",\"endedAt\":\"2026-01-01T00:00:00.000Z\"},\"steps\":[{\"name\":\"fetch\",\"kind\":\"step\",\"status\":\"completed\",\"attempts\":1,\"detail\":null,\"threadId\":null,\"environmentId\":null,\"result\":3,\"said\":null,\"startedAt\":\"2026-01-01T00:00:00.000Z\",\"endedAt\":\"2026-01-01T00:00:00.000Z\"}],\"questions\":[],\"withdrawal\":\"withdrawn\"}"
+          }
+        ],
+        "structuredContent": {
+          "run": {
+            "runId": "wf:1",
+            "workflow": "nightly",
+            "version": 1,
+            "title": "Nightly wf:1",
+            "status": "completed",
+            "detail": null,
+            "result": {
+              "ok": true
+            },
+            "pauses": 0,
+            "retired": false,
+            "resumesAt": null,
+            "parentRunId": null,
+            "parentStep": null,
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "endedAt": "2026-01-01T00:00:00.000Z"
+          },
+          "steps": [
+            {
+              "name": "fetch",
+              "kind": "step",
+              "status": "completed",
+              "attempts": 1,
+              "detail": null,
+              "threadId": null,
+              "environmentId": null,
+              "result": 3,
+              "said": null,
+              "startedAt": "2026-01-01T00:00:00.000Z",
+              "endedAt": "2026-01-01T00:00:00.000Z"
+            }
+          ],
+          "questions": [],
+          "withdrawal": "withdrawn"
+        },
+        "isError": false
+      }
     }
   ]
 }

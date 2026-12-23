@@ -480,6 +480,57 @@
         ],
         "isError": true
       }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "signal",
+      "arguments": {
+        "action": "signal",
+        "runId": "wf:1",
+        "wait": "go",
+        "value": {
+          "choice": "yes"
+        }
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"Only a caller with full-access/default access can start or change workflow runs, or read hook paths, because that work picks its own modes. This caller is limited to auto/default.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "withdraw",
+      "arguments": {
+        "action": "withdraw",
+        "runId": "wf:1",
+        "wait": "go"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"Only a caller with full-access/default access can start or change workflow runs, or read hook paths, because that work picks its own modes. This caller is limited to auto/default.\"}"
+          }
+        ],
+        "isError": true
+      }
     }
   ]
 }

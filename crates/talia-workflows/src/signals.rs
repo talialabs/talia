@@ -96,6 +96,9 @@ pub(crate) struct Signal {
 pub(crate) enum Delivery {
     Delivered,
     Buffered,
+    /// A retry, or an answer to a question that has closed. A body is told
+    /// `delivered`.
+    AlreadyDelivered,
 }
 
 /// What a signal or a withdrawal changed: the runs to tell of.
@@ -288,7 +291,7 @@ pub(crate) fn send(
     }
     // A sender's retry of a signal that already woke a wait is not a second one.
     if seen(tx, &signal.id)? {
-        return Ok(Ok(Delivery::Delivered));
+        return Ok(Ok(Delivery::AlreadyDelivered));
     }
     let at = now.format_iso();
     let kept: Option<Text> = tx.first(
@@ -304,7 +307,7 @@ pub(crate) fn send(
     if let Some(token) = &signal.question
         && wait.as_ref().is_none_or(|wait| &wait.token != token)
     {
-        return Ok(Ok(Delivery::Delivered));
+        return Ok(Ok(Delivery::AlreadyDelivered));
     }
     if let Some(wait) = wait {
         if let Some(request) = &wait.request_json

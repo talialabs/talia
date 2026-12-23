@@ -2640,6 +2640,23 @@ pub trait WorkflowRuns: Send + Sync {
     ) -> Result<String, WorkflowRefusal>;
     async fn resume(&self, run_id: &str) -> Result<(), WorkflowRefusal>;
     async fn cancel(&self, run_id: &str, reason: Option<String>) -> Result<(), WorkflowRefusal>;
+    /// `Workflows.signal`. `address` is `{runId, wait}` or `{workflow, channel}`, the same
+    /// `id` is the same signal and `answered_by` is what the caller's client is called.
+    async fn signal(
+        &self,
+        address: serde_json::Value,
+        value: serde_json::Value,
+        id: &str,
+        answered_by: Option<String>,
+    ) -> Result<SignalDelivery, WorkflowRefusal>;
+    /// Closes an open question without an answer; `false` when none is open.
+    async fn withdraw(
+        &self,
+        run_id: &str,
+        wait: &str,
+        by: &str,
+        reason: Option<String>,
+    ) -> Result<bool, WorkflowRefusal>;
     /// What workflows keep under keys that start with `prefix`.
     async fn stored(&self, prefix: &str) -> Result<Vec<serde_json::Value>, WorkflowRefusal>;
     /// Keeps `value` under `key`; `None` removes the key.
@@ -2660,6 +2677,17 @@ pub struct WorkflowFilter {
     /// Only runs after the run with this id.
     pub before: Option<String>,
     pub limit: Option<u32>,
+}
+
+/// What became of a signal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SignalDelivery {
+    /// It ended a wait.
+    Delivered,
+    /// Nothing waits for it yet; it is kept.
+    Buffered,
+    /// A retry of one that already ended its wait, or an answer to a question that has closed.
+    AlreadyDelivered,
 }
 
 #[derive(Debug, Clone, thiserror::Error)]

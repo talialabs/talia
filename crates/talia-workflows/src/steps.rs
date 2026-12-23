@@ -87,7 +87,8 @@ impl Engine {
             .await
             .map_err(told)??;
         Ok(match sent {
-            Delivery::Delivered => "delivered",
+            // Upstream's step is not told a retry from the first.
+            Delivery::Delivered | Delivery::AlreadyDelivered => "delivered",
             Delivery::Buffered => "buffered",
         }
         .into())
@@ -243,6 +244,52 @@ impl Engine {
             .await
             .map_err(told)?;
         Ok(Value::Null)
+    }
+
+    /// A signal from outside a run, as `t3_workflow` sends it: under the name of
+    /// the client, with no session, no question's token and no grant, so it ends
+    /// no wait that a body's `signal` could not.
+    pub(crate) async fn signal_from(
+        &self,
+        address: Address,
+        value: Value,
+        id: String,
+        answered_by: Option<String>,
+    ) -> Result<Delivery, RunError> {
+        let signal = Signal {
+            address,
+            value,
+            id,
+            ttl_ms: None,
+            forever: false,
+            sender: Sender {
+                label: answered_by,
+                session: None,
+            },
+            question: None,
+            grant: false,
+        };
+        self.signalled(move |tx, now, touched| signals::send(tx, now, &signal, touched))
+            .await?
+            .map_err(RunError::Input)
+    }
+
+    /// Closes an open question of a run without an answer; `false` when none is
+    /// open.
+    pub(crate) async fn withdraw_question(
+        &self,
+        run_id: &str,
+        name: &str,
+        by: &str,
+        reason: Option<String>,
+    ) -> Result<bool, RunError> {
+        self.require(run_id).await?;
+        let (run_id, name, by) = (run_id.to_owned(), name.to_owned(), by.to_owned());
+        Ok(self
+            .signalled(move |tx, now, touched| {
+                signals::withdraw(tx, now, &run_id, &name, &by, reason.as_deref(), touched)
+            })
+            .await?)
     }
 
     /// A person's answer to the question `name` of a run. One that is answered
