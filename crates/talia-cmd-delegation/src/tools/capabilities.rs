@@ -191,21 +191,24 @@ impl Delegation {
         let mut providers = snapshots.current();
         let refresh = arguments.get("refresh").and_then(Value::as_bool) == Some(true);
         // Health is only looked at while a client watches, so a failing one is
-        // checked again here.
+        // checked again here. `refresh` looks at every one of them again, also
+        // one that was not installed (`providerRegistry.refresh()`).
         let stale: Vec<ProviderInstanceId> = providers
             .iter()
-            .filter(|it| it.enabled && it.installed)
             .filter(|it| {
                 refresh
-                    || (matches!(it.status, State::Error)
-                        || it.auth.status == AuthStatus::Unauthenticated)
+                    || it.enabled
+                        && it.installed
+                        && (matches!(it.status, State::Error)
+                            || it.auth.status == AuthStatus::Unauthenticated)
                         && enabled(&it.instance_id)
                         && capable.contains(&it.instance_id)
             })
             .map(|it| it.instance_id.clone())
             .collect();
-        for instance in stale {
-            providers = snapshots.refresh(&instance).await;
+        if !stale.is_empty() {
+            join_all(stale.iter().map(|instance| snapshots.refresh(instance))).await;
+            providers = snapshots.current();
         }
         let folder = match caller {
             Some(caller) => self.folder_of(caller).await,
