@@ -13,7 +13,7 @@ use talia_prims::js;
 use talia_provider::NativeLog;
 
 /// What the native provider log calls this.
-pub(crate) const PROTOCOL: &str = "opencode.http";
+const PROTOCOL: &str = "opencode.http";
 
 /// The connections of every server talia speaks to.
 #[derive(Clone)]
@@ -52,7 +52,7 @@ impl Http {
 
 /// The log of the session, which never shows the server's password, should a
 /// tool print it.
-pub(crate) fn recording(password: &str) -> NativeLog {
+fn recording(password: &str) -> NativeLog {
     let native = NativeLog::current();
     native.environment([(&"OPENCODE_SERVER_PASSWORD".into(), &password.into())]);
     native

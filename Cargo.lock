@@ -4202,7 +4202,6 @@ dependencies = [
  "talia-net",
  "talia-prims",
  "talia-provider",
- "talia-provider-logs",
  "talia-rules",
  "talia-timeline",
  "talia-tls",

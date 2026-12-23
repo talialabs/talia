@@ -11,11 +11,10 @@ use http_body_util::{BodyExt as _, Full};
 use hyper::body::Bytes;
 use hyper::header::{ACCEPT, AUTHORIZATION, HeaderValue};
 use hyper::{Method, Request};
-use serde_json::{Value, json};
+use serde_json::Value;
 use talia_prims::{Clock, js, timeout};
-use talia_provider::NativeLog;
 
-use crate::client::{Events, Http, PROTOCOL, recording};
+use crate::client::{Events, Http};
 
 /// Why a request got no usable answer.
 #[derive(Debug, thiserror::Error)]
@@ -48,10 +47,7 @@ pub(crate) struct Api {
     /// Without a `/` at its end.
     pub base: String,
     authorization: HeaderValue,
-    password: Arc<str>,
     clock: Arc<dyn Clock>,
-    /// That of the session this is used for, none otherwise.
-    native: NativeLog,
 }
 
 /// `?location[directory]=…`, or nothing: the server then uses its own.
@@ -72,27 +68,7 @@ impl Api {
             http,
             base: base.trim_end_matches('/').to_owned(),
             authorization,
-            password: password.into(),
             clock,
-            native: NativeLog::default(),
-        }
-    }
-
-    /// The same server, recorded in the log of the session being opened.
-    pub fn recording(&self) -> Self {
-        Self {
-            native: recording(&self.password),
-            ..self.clone()
-        }
-    }
-
-    /// Records an event of the stream. A part's deltas are left out: what they
-    /// add up to comes whole when it ends.
-    pub fn heard(&self, event: &Value) {
-        let kind = event["type"].as_str();
-        if self.native.is_recording() && !kind.is_some_and(|kind| kind.ends_with(".delta")) {
-            let named = json!({ "type": event["type"], "payload": event });
-            self.native.received(PROTOCOL, &named);
         }
     }
 
@@ -125,26 +101,11 @@ impl Api {
         path: &str,
         body: Option<&Value>,
     ) -> Result<Value, Failure> {
-        let request = self.request(method.clone(), path, body)?;
-        if self.native.is_recording() {
-            let asked = json!({ "method": method.as_str(), "path": path, "body": body });
-            self.native.sent(PROTOCOL, &asked);
-        }
+        let request = self.request(method, path, body)?;
         let response = self.http.open(request).await.ok_or(Failure::Unreachable)?;
         let status = response.status();
         let bytes = response.into_body().collect().await;
         let bytes = bytes.map_err(|_| Failure::Unreachable)?.to_bytes();
-        if self.native.is_recording() {
-            let answered = serde_json::from_slice::<Value>(&bytes)
-                .unwrap_or_else(|_| String::from_utf8_lossy(&bytes).into());
-            let answered = json!({
-                "method": method.as_str(),
-                "path": path,
-                "status": status.as_u16(),
-                "body": answered,
-            });
-            self.native.received(PROTOCOL, &answered);
-        }
         if status.as_u16() == 401 {
             return Err(Failure::Unauthorized);
         }

@@ -228,8 +228,7 @@ pub(crate) async fn open(
     };
     let home = instance.host.cwd.display().to_string();
     let connection = instance.v2.connect(&home, &instance.env).await;
-    let mut connection = connection.map_err(failed)?;
-    connection.api = connection.api.recording();
+    let connection = connection.map_err(failed)?;
     let probed = instance.probed_version().unwrap_or_default();
     let now = instance.host.env.now();
     let session: ProviderSession = record(
@@ -298,10 +297,7 @@ async fn read(shared: Arc<Shared>, mut events: Events) {
         tokio::select! {
             () = shared.ended.cancelled() => return,
             event = events.next() => match event {
-                Some(Ok(event)) => {
-                    shared.api().heard(&event);
-                    shared.handle(&event);
-                }
+                Some(Ok(event)) => shared.handle(&event),
                 _ => break,
             },
         }

@@ -50,7 +50,6 @@ url.workspace = true
 axum.workspace = true
 futures-util.workspace = true
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }
-talia-provider-logs = { path = "../talia-provider-logs" }
 tempfile.workspace = true
 
 [lints]

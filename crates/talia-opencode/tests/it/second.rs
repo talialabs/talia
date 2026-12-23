@@ -15,13 +15,12 @@ use serde_json::{Value, json};
 use talia_model::*;
 use talia_provider::{
     AdapterEvent, AdapterEvents, Continuations, Disposition, EnsureThread, InterruptTurn,
-    McpSession, McpSessions, McpTools, NativeLog, NativeSink as _, RequestResponse, RollbackTarget,
-    RollbackThread, Secret, SessionRuntime, SteerStatus, SteerTurn, TerminalStatus,
+    McpSession, McpSessions, McpTools, RequestResponse, RollbackTarget, RollbackThread, Secret,
+    SessionRuntime, SteerStatus, SteerTurn, TerminalStatus,
 };
-use talia_provider_logs::{Limits, Sink, Store};
 use tokio::sync::{Notify, broadcast};
 
-use super::fake::{PASSWORD, open, policy, selection, start_turn};
+use super::fake::{open, policy, selection, start_turn};
 
 const SESSION: &str = "ses_1";
 
@@ -47,9 +46,6 @@ struct Server {
     /// Nothing runs that a Stop could interrupt.
     idle: Arc<AtomicBool>,
 }
-
-/// A provider's key, as OpenCode lists it with a model.
-const KEY: &str = "sk-made-up-provider-key-0001";
 
 async fn answer(State(server): State<Server>, method: Method, uri: Uri, body: Bytes) -> Response {
     let path = uri.path();
@@ -110,11 +106,6 @@ async fn answer(State(server): State<Server>, method: Method, uri: Uri, body: By
             json(StatusCode::OK, json!({"data": session}))
         }
         ("GET", "/api/session/active") => json(StatusCode::OK, json!({"data": {}})),
-        ("GET", "/api/model") => {
-            let settings = json!({"apiKey": KEY});
-            let model = json!({"id": "claude", "providerID": "anthropic", "settings": settings});
-            json(StatusCode::OK, json!({"data": [model]}))
-        }
         ("GET", "/api/command") => json(StatusCode::OK, json!({"data": [{"name": "parity"}]})),
         ("GET", _) => json(StatusCode::OK, json!({"data": [], "cursor": {}})),
         ("POST", path) if path.ends_with("/command") => {
@@ -632,39 +623,4 @@ async fn a_stop_between_two_executions_takes_the_steer_back() {
     let cancelled = format!("DELETE /api/session/{SESSION}/inbox/");
     let calls = second.calls();
     assert!(calls.iter().any(|(call, _)| call.starts_with(&cancelled)));
-}
-
-#[tokio::test]
-async fn what_passes_is_logged_without_the_password_or_a_providers_key() {
-    let folder = tempfile::tempdir().unwrap();
-    let clock = Arc::new(talia_prims::ManualClock::at(0));
-    let path = folder.path().join("events.log");
-    let store = Store::open(&path, Limits::default(), clock).await.unwrap();
-    let sink = Sink::default();
-    sink.attach(store);
-    let log = NativeLog::new(sink.session("opencode", "session", "thread"));
-    let mut second = log.during(Second::open()).await;
-    second.start("hello").await;
-    second.execution("session.execution.started");
-    let words = format!("the password is {PASSWORD} and the key {KEY}");
-    second.said(&words).await;
-    second.push(
-        "session.text.delta",
-        json!({"sessionID": SESSION, "delta": "tok"}),
-    );
-    second.execution("session.execution.succeeded");
-    second.ended().await;
-    sink.store().unwrap().close().await;
-    let written = std::fs::read_to_string(folder.path().join("events.thread.log")).unwrap();
-    for found in [
-        "/prompt",
-        "/api/model",
-        "session.text.ended",
-        "the password is",
-    ] {
-        assert!(written.contains(found), "{found} is not logged:\n{written}");
-    }
-    assert!(!written.contains(PASSWORD), "{written}");
-    assert!(!written.contains(KEY), "{written}");
-    assert!(!written.contains("session.text.delta"), "{written}");
 }
