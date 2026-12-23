@@ -1773,13 +1773,16 @@ impl Feature for PullRequestsFeature {
         app.provides::<dyn ForgeLogins>(Arc::new(services.clone()));
         app.provides::<dyn ForgeEnvironment>(Arc::new(services.clone()));
         register_methods(app, &services);
-        // The list, a pull request, its conversation and diff, and acting on
-        // it are built; what the other names stand for is not.
+        // What a client that sees each name asks or sends is built here.
         app.slot::<EnvironmentCapabilities>().announce(&[
             "pullRequests",
             "pullRequestChecks",
             "linkedThreadRefreshes",
+            // The one link of a thread, sent with `thread.metadata.update`.
+            "threadPullRequestLinking",
             "threadPullRequestWatch",
+            "threadPullRequests",
+            "pullRequestStackActions",
         ]);
         let reads = app.wants::<dyn Reads>();
         app.reactor(Arc::new(Follow {
