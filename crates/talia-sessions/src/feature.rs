@@ -3,7 +3,7 @@ use std::sync::Arc;
 use talia_app::{Feature, HookError, Phase, Registry};
 use talia_kernel::{
     AgentServers, AttachmentTexts, BrokenRuntimes, CommandOutput, Dispatcher, Env, EventSink,
-    McpCredentials, Reads, SessionEventStore, Sessions, SettingsReader, SignInGate,
+    McpCredentials, Reads, SessionEventStore, Sessions, SettingsReader, SignInGate, ThreadViewers,
 };
 use talia_provider::AdapterCatalog;
 use tokio::signal::unix::{SignalKind, signal};
@@ -34,6 +34,7 @@ impl Feature for SessionsFeature {
             broken: app.wants::<dyn BrokenRuntimes>(),
             attachment_texts: app.wants::<dyn AttachmentTexts>(),
             agent_servers: app.wants::<dyn AgentServers>(),
+            viewers: app.wants::<dyn ThreadViewers>(),
         });
         app.provides::<dyn Sessions>(Arc::new(manager.clone()));
         app.stream(
