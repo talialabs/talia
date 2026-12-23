@@ -1,7 +1,7 @@
 //! SnapShots with the system stood in by scripts in place of the Mac's programs. No picture of a
 //! screen is ever taken here.
 
-use std::os::unix::fs::PermissionsExt as _;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -26,9 +26,18 @@ fn png(width: u32, height: u32) -> Vec<u8> {
 
 fn script(folder: &Path, name: &str, body: &str) -> PathBuf {
     let path = folder.join(name);
-    std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).expect("write");
-    let runs = std::fs::Permissions::from_mode(0o755);
-    std::fs::set_permissions(&path, runs).expect("chmod");
+    // Written by a program of its own: a file this process still holds open for writing, or has
+    // handed to another test's child, cannot be run ("Text file busy").
+    let mut writer = std::process::Command::new("/bin/sh")
+        .args(["-c", "cat > \"$0\" && chmod 755 \"$0\""])
+        .arg(&path)
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .expect("sh");
+    let mut input = writer.stdin.take().expect("its input");
+    write!(input, "#!/bin/sh\n{body}\n").expect("write");
+    drop(input);
+    assert!(writer.wait().expect("sh ends").success());
     path
 }
 
