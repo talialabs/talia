@@ -114,7 +114,8 @@ fn a_thread_lists_its_subagents_and_stops_one_of_them() {
         { all }.find(|one| one.key.as_deref() == Some(key))
     };
     let previous = row(&runtime, "lineage-previous").expect("the earlier ones");
-    assert_eq!(previous.label.as_deref(), Some("3 previous agents"));
+    // Three of this server, and one that a linked server did.
+    assert_eq!(previous.label.as_deref(), Some("4 previous agents"));
     // Those at work are there; the earlier ones, and one that a subagent started, are not.
     for (thread, shown) in [
         ("oil", true),
@@ -148,6 +149,10 @@ fn a_thread_lists_its_subagents_and_stops_one_of_them() {
         let key = format!("agent-open:thread:{thread}-thread");
         assert!(runtime.find(&key).is_some(), "{thread}");
     }
+    let rows = agents(&runtime).expect("the card").previous.rows;
+    let far = rows.iter().filter(|one| one.remote.is_some());
+    let far: Vec<&str> = far.map(|one| one.title.as_str()).collect();
+    assert_eq!(far, ["Read the tide tables"]);
     runtime.click("agent-open:thread:wick-thread");
     settle(&mut runtime);
     let beside = Surface::Side("wick-thread".into());
