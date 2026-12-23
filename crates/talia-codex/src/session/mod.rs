@@ -7,6 +7,7 @@
 
 mod again;
 mod apps;
+mod context;
 mod failure;
 mod fork;
 mod goals;
@@ -20,7 +21,7 @@ mod threads;
 mod turns;
 mod unload;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
@@ -112,17 +113,20 @@ struct State {
     retired: bool,
     /// The titles Codex knows its threads by.
     titles: HashMap<String, String>,
-    /// Titles that wait for a resume.
+    /// The resumes at work.
+    resumes: usize,
+    /// Titles that wait for them: Codex drops one that comes meanwhile.
     waiting_titles: HashMap<String, String>,
     /// The notes each thread was sent last.
     context: HashMap<String, Map<String, Value>>,
-    /// Native threads that are loaded, and whether with this server's tools.
-    loads: HashMap<String, bool>,
+    /// Native threads whose compaction may have dropped those notes.
+    compacted: HashSet<String>,
+    loads: HashMap<String, threads::Load>,
     /// Who waits for a person.
     requests: HashMap<RuntimeRequestId, Waiting>,
     /// What a person allowed for the rest of the session, by native thread and
     /// for the mode it was allowed in.
-    allowed: HashMap<String, (RuntimeMode, Vec<&'static str>)>,
+    allowed: HashMap<String, (RuntimeMode, requests::Allowed)>,
     /// Native threads Codex is unloading; cancelled when it has.
     closings: HashMap<String, CancellationToken>,
 }
@@ -141,7 +145,8 @@ struct Shared {
     /// Counts the changes of the state, for whoever waits for one.
     revision: watch::Sender<u64>,
     ended: CancellationToken,
-    late_compaction: std::sync::OnceLock<bool>,
+    /// What this version of Codex can do.
+    version: std::sync::OnceLock<Version>,
     /// The MCP sign-ins Codex is waiting on.
     sign_ins: Mutex<SignIns>,
 }
@@ -233,8 +238,10 @@ pub(crate) async fn open(
             out: Some(out),
             retired: false,
             titles: HashMap::new(),
+            resumes: 0,
             waiting_titles: HashMap::new(),
             context: HashMap::new(),
+            compacted: HashSet::new(),
             loads: HashMap::new(),
             requests: HashMap::new(),
             allowed: HashMap::new(),
@@ -243,7 +250,7 @@ pub(crate) async fn open(
         changed: Arc::new(Notify::new()),
         revision: watch::Sender::new(0),
         ended: CancellationToken::new(),
-        late_compaction: std::sync::OnceLock::new(),
+        version: std::sync::OnceLock::new(),
         sign_ins: Mutex::default(),
         adapter,
     });
@@ -318,13 +325,15 @@ impl Handler for Listener {
             if method == "turn/completed" {
                 shared.goal_may_wait(&params).await;
             }
+            let thread = params["threadId"].as_str().unwrap_or_default();
             shared.update(|state, now| {
                 let step = state.events.notification(method, &params, before, now);
                 if method == "thread/closed" {
-                    state.closed(params["threadId"].as_str().unwrap_or_default());
+                    state.closed(thread);
                 }
                 step
             });
+            shared.keep_context(method, thread, &params);
         }
     }
 
@@ -664,16 +673,23 @@ impl Shared {
             }
             Err(error) => return Err(error.into()),
         };
-        let _ = self.late_compaction.set(takes_threshold(&agent));
+        let _ = self.version.set(Version::of(&agent));
         self.client.notify("initialized", None)?;
         Ok(())
     }
 
     fn compaction(&self) -> Compaction {
+        // The user can change it while the session goes on.
+        let settings = self.adapter.host.settings.as_ref();
+        let background = settings.map(|it| it.current().background_compaction_enabled);
         Compaction {
-            background: self.background_compaction,
-            late: self.late_compaction.get().copied().unwrap_or(false),
+            background: background.unwrap_or(self.background_compaction),
+            late: self.version().takes_threshold,
         }
+    }
+
+    fn version(&self) -> Version {
+        self.version.get().copied().unwrap_or_default()
     }
 
     /// `config/read`. `None` when Codex cannot say.
@@ -718,19 +734,34 @@ pub fn initialize_params() -> Value {
     })
 }
 
-/// `supportsCompactionThreshold`: 0.163 and later. Its first prereleases still
-/// take only a boolean.
-fn takes_threshold(user_agent: &str) -> bool {
-    regex!(VERSION, r"/(\d+)\.(\d+)\.\d+(-\S+)?");
-    VERSION.captures(user_agent).is_some_and(|version| {
-        let number = |index| {
-            version
-                .get(index)
-                .and_then(|it| it.as_str().parse::<u64>().ok())
+/// What Codex can do since one version or another. One that does not say its
+/// version can do none of it.
+#[derive(Clone, Copy, Debug, Default)]
+struct Version {
+    /// `supportsCompactionThreshold`: 0.163 and later. Its first prereleases
+    /// still take only a boolean.
+    takes_threshold: bool,
+    /// `compactionKeepsAdditionalContext`: 0.171 and later.
+    keeps_context: bool,
+}
+
+impl Version {
+    fn of(user_agent: &str) -> Self {
+        regex!(VERSION, r"/(\d+)\.(\d+)\.\d+(-\S+)?");
+        let Some(version) = VERSION.captures(user_agent) else {
+            return Self::default();
         };
-        let (major, minor) = (number(1).unwrap_or(0), number(2).unwrap_or(0));
-        major > 0 || minor > 163 || (minor == 163 && version.get(3).is_none())
-    })
+        let number = |index| {
+            let number = version.get(index).map(|it| it.as_str().parse::<u64>());
+            number.and_then(Result::ok).unwrap_or(0)
+        };
+        let (major, minor) = (number(1), number(2));
+        let since = |first| major > 0 || minor >= first;
+        Self {
+            takes_threshold: since(164) || (since(163) && version.get(3).is_none()),
+            keeps_context: since(171),
+        }
+    }
 }
 
 impl State {

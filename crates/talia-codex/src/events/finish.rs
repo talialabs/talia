@@ -8,7 +8,7 @@ use talia_contracts::OrchestrationV2ProviderFailureClass as Class;
 use talia_contracts::OrchestrationV2TurnItemStatus as TurnItemStatus;
 use talia_model::*;
 use talia_provider::failure::{FailureInput, RETRY_BUDGET, failure_item, provider_failure};
-use talia_provider::{AdapterEvent, Disposition, TerminalStatus, TurnFailure};
+use talia_provider::{AdapterEvent, Disposition, StartTurn, TerminalStatus, TurnFailure};
 
 use super::failure::{self, LatestFailure, Retry, retry_row};
 use super::turn::{Phase, Turn};
@@ -176,6 +176,21 @@ impl Events {
     /// Whether a turn nobody owns still runs on the thread.
     pub fn has_orphan(&self, thread: &str) -> bool {
         self.orphans.contains_key(thread)
+    }
+
+    /// The turn of an earlier run that is still open on the thread. The runs
+    /// of a thread follow each other, so nobody waits for it any more.
+    pub fn left_open(&mut self, native_thread: &str, input: &StartTurn) -> Option<ProviderTurnId> {
+        let turn = self.turns.values().find(|turn| {
+            turn.phase == Phase::Active
+                && turn.native_thread == native_thread
+                && turn.subagent.is_none()
+                && turn.input.thread_id == input.thread_id
+                && turn.input.attempt_id != input.attempt_id
+        })?;
+        let (id, native) = (turn.id.clone(), turn.native.clone());
+        self.orphaned.push(native);
+        Some(id)
     }
 
     /// `finalizeCodexTurn`.
