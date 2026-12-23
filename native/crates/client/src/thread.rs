@@ -1265,7 +1265,7 @@ impl ThreadFold {
                     {
                         false
                     }
-                    None if entry.wire.kind == "notification" => false,
+                    _ if entry.wire.kind == "notification" => false,
                     _ => return None,
                 };
                 Some(Said {
