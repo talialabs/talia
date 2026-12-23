@@ -92,10 +92,11 @@ fn replay(home: &Path, case: &Value) -> anyhow::Result<()> {
                 .iter()
                 .position(|other| other["method"] == "GET" && other["path"] == path)
                 .unwrap();
-            std::fs::write(
-                home.join(format!("then-{at}")),
-                one["then"]["body"].to_string(),
-            )?;
+            let body = match one["then"]["text"].as_str() {
+                Some(text) => text.to_owned(),
+                None => one["then"]["body"].to_string(),
+            };
+            std::fs::write(home.join(format!("then-{at}")), body)?;
             then = format!("cp \"$here/then-{at}\" \"$here/reply-{changed}\"; ");
         }
         replies.push_str(&format!(
@@ -221,6 +222,7 @@ async fn the_pages_of_a_forgejo_project_answer_as_upstream_does() -> anyhow::Res
             "detail" => listing.detail(input).await,
             "activity" => listing.activity(input).await,
             "diff" => listing.diff(input).await,
+            "preview" => listing.preview(input).await,
             "summary" => {
                 let read = listing.linked_summary(input).await.unwrap();
                 read.map_err(|error| error.wire())
@@ -405,6 +407,54 @@ async fn a_forgejo_write_without_a_clear_answer_may_have_landed() -> anyhow::Res
     }
     let (said, _) = acted(&case).await?;
     assert!(detail(&said).contains(unclear), "{said}");
+
+    // The branch is deleted after the merge, and a refusal of that says
+    // nothing about the merge.
+    let denied = json!({ "status": 403, "body": { "message": "denied" } });
+    let elsewhere = pull(true, &"d".repeat(40))["body"].clone();
+    for (look, told) in [
+        (json!({ "text": "<html>" }), true),
+        (json!({ "body": elsewhere }), true),
+        (json!({ "body": pull(false, &head)["body"] }), false),
+    ] {
+        let mut case = with("a merge", merge, denied.clone());
+        for one in case["asked"].as_array_mut().unwrap() {
+            if one["path"] == "repos/acme/app" {
+                one["reply"]["body"]["default_delete_branch_after_merge"] = json!(true);
+            }
+            if one["method"] == "POST" {
+                let mut then = look.clone();
+                then["path"] = json!("repos/acme/app/pulls/4");
+                one["then"] = then;
+            }
+        }
+        let (said, _) = acted(&case).await?;
+        assert_eq!(detail(&said).contains(unclear), told, "{said}");
+    }
+
+    // The new title is taken and nothing readable comes back.
+    let patch = "PATCH repos/acme/app/pulls/4";
+    for name in ["returned to a draft", "marked ready"] {
+        let mut case = with(name, patch, json!({ "text": "<html>" }));
+        for one in case["asked"].as_array_mut().unwrap() {
+            if one["method"] == "PATCH" {
+                one["then"] = json!({ "path": "repos/acme/app/pulls/4", "text": "<html>" });
+            }
+        }
+        let (said, _) = acted(&case).await?;
+        assert!(detail(&said).contains(unclear), "{name}: {said}");
+    }
+
+    // A first prefix comes off and a second cannot.
+    let mut case = named("marked ready").clone();
+    for one in case["asked"].as_array_mut().unwrap() {
+        if one["method"] == "PATCH" {
+            one["reply"]["body"]["title"] = json!("WIP:");
+            one["reply"]["body"]["draft"] = json!(true);
+        }
+    }
+    let (said, _) = acted(&case).await?;
+    assert!(detail(&said).contains("already been removed"), "{said}");
 
     let comment = "POST repos/acme/app/issues/4/comments";
     let (said, _) = acted(&with("a comment", comment, lost)).await?;

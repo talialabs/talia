@@ -278,6 +278,8 @@ const CASES = [
   { name: "one that is not there", method: "detail", input: { ...reference, number: 77 } },
   { name: "its conversation", method: "activity", input: reference },
   { name: "its changes", method: "diff", input: reference },
+  { name: "what a hover shows", method: "preview", input: reference },
+  { name: "a hover on one that is not there", method: "preview", input: { ...reference, number: 77 } },
   ...[4, 3, 77].map((number) => ({ name: `the summary of ${number}`, method: "summary", input: { ...reference, number }, options: { bypassCache: true } })),
   { name: "the labels to choose from", method: "labelCandidates", input: reference },
   { name: "a label put on", method: "setLabels", input: { ...reference, labels: ["docs"], applied: true } },

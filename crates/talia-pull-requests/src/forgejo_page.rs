@@ -783,6 +783,40 @@ impl Listing {
         Ok(detail)
     }
 
+    /// `pullRequests.preview`, of a detail already held where there is one.
+    pub(crate) async fn forgejo_preview(
+        &self,
+        gt: &ForgejoCli,
+        repository: &Repository,
+        input: &Value,
+    ) -> Result<Value, Value> {
+        let number = input["number"].as_u64().unwrap_or_default();
+        if let Some(held) = self.held_preview(repository, number) {
+            return Ok(held);
+        }
+        let read = async {
+            let forge = Forge::new(gt, repository).await?;
+            let pull = forge.get(&forge.pull(number)).await?;
+            let fields = fields(&pull).ok_or_else(invalid)?;
+            Ok::<_, ForgejoError>(fields)
+        };
+        let fields = read.await.map_err(|error| unavailable(&error, "preview"))?;
+        let preview = json!({
+            "projectId": repository.project_id,
+            "repository": repository.name,
+            "number": number,
+            "title": fields["title"],
+            "url": fields["url"],
+            "author": fields["author"],
+            "state": fields["state"],
+            "isDraft": fields["isDraft"],
+            "createdAt": fields["createdAt"],
+        });
+        let key = ref_key("preview", repository, number);
+        self.hold_about(key, About::of(repository, number), preview.clone());
+        Ok(preview)
+    }
+
     /// A pull request as the sync of linked ones reads it, never an earlier
     /// answer.
     pub(crate) async fn forgejo_summary(

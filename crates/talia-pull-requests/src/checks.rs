@@ -120,6 +120,9 @@ impl Listing {
         if let Some((api, repository)) = self.on_bitbucket(input).await {
             return self.bitbucket_preview(api, &repository, input).await;
         }
+        if let Some((gt, repository)) = self.on_forgejo(input).await {
+            return self.forgejo_preview(gt, &repository, input).await;
+        }
         if let Some((pages, repository)) = self.on_azure(input).await {
             let number = input["number"].as_u64().unwrap_or_default();
             return self.azure_preview(pages, &repository, number).await;
@@ -181,7 +184,7 @@ impl Listing {
     }
 
     /// A preview out of what is held: of the detail, else of an earlier one.
-    fn held_preview(&self, repository: &Repository, number: u64) -> Option<Value> {
+    pub(crate) fn held_preview(&self, repository: &Repository, number: u64) -> Option<Value> {
         let detail = ref_key("detail", repository, number);
         if let Some(held) = self.held(&detail, PREVIEW_TTL_MS, MERGED_PREVIEW_TTL_MS) {
             let fields = PREVIEW_FIELDS

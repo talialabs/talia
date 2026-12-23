@@ -85,6 +85,14 @@ requests and pages that read and write; on Azure DevOps the reads, opening one a
   have been done, a merge is looked up then and counts only at the head the person saw, and a
   comment id that is not a number is refused. A `runAction` answers no summary, so the client
   reads again. Not seen against a real Forgejo, `gt` or `fj`.
+  Kept as upstream has it: without `expectedHeadSha` a merge sends no head. Whether Forgejo checks
+  `head_commit_id` for a scheduled merge, or drops the schedule at a later push, is not known.
+  Starting a thread in a checkout with no `origin` and a first remote on an unknown host can fetch
+  another repository's head (local only). The test of `prepare.rs` covers
+  `git.resolvePullRequest` only. A hover is answered as the others are (`preview`). A branch's
+  pull request is looked for through the whole list: where the server ignores `head` it is read
+  once and then only what is newer, for an hour, as upstream does (tested against a server of our
+  own, not recorded from upstream).
 - On a Forgejo remote, over `gt` (`forgejo_branch.rs`): the git menu opens a pull request (a
   draft by its `WIP:` title) and finds the open one, a branch's status names it, and one is
   opened as a thread (`gt pr checkout`, or its `refs/pull/<n>/head`). An address of another
@@ -317,9 +325,8 @@ approves, ticks a file and merges. All of it against a server of our own, never 
   errors name why (more than one pull request with the head, a list too long).
 - GitLab pages read neither a file GitLab withholds nor instances too old for `/diffs`.
   Nothing done on one has run against a GitLab: a script plays `glab`.
-- Forgejo has no hover preview or line counts, and `gt`
-  is asked who is signed in before each read. A branch's pull request is looked for in ten pages
-  of fifty; publishing to Forgejo is not built, nor is its pull request template read.
+- Forgejo rows have no counts from `listStats` (upstream reads none either), and `gt` is asked who
+  is signed in before each read. Publishing to Forgejo is not built.
 - `fj`: a server mounted under a path is not found. Upstream resolves an SSH remote's web
   address from the account (`webUrl`); here such a project's host has no port, so a pull request
   link that has one is not taken for the project's. `gt`'s `ssh_host` setting is not read.
@@ -413,5 +420,4 @@ When the lookup of a branch's pull request fails, storage clean-up shows why in 
 
 ## Next on these forges, not begun
 
-- Forgejo and Gitea hover preview, line counts, a branch's pull request past ten pages and its template: upstream is `ForgejoPullRequestProvider.ts`, `ForgejoSourceControlProvider.ts` and `forgejoChangeRequestTemplate.ts`; record them as `record.sh forgejo` does.
 - Publishing: `publish.rs` needs Forgejo's `createRepository` (`ForgejoSourceControlProvider.ts`) and a `publishHost` that names the host (GitLab's reads the remotes and `glab`'s login), so that `expectedHost` can be confirmed and a self-hosted GitLab chosen.

@@ -120,6 +120,16 @@ impl Permissions {
     }
 }
 
+/// The refusal with one more sentence, unless it says it already.
+fn also(mut refusal: Refused, sentence: &str) -> Refused {
+    if let Some(detail) = refusal.0["detail"].as_str()
+        && !detail.contains(sentence)
+    {
+        refusal.0["detail"] = json!(format!("{detail} {sentence}"));
+    }
+    refusal
+}
+
 /// Whether the server said no, so that nothing was done.
 fn turned_down(error: &ForgejoError) -> bool {
     match error {
@@ -175,13 +185,12 @@ impl Call<'_> {
     /// The error of a write: one the server did not clearly turn down may
     /// have landed, which is said.
     fn unwritten(&self, error: &ForgejoError) -> Refused {
-        let mut refusal = refused(error, self.operation);
-        if !turned_down(error)
-            && let Some(detail) = refusal.0["detail"].as_str()
-        {
-            refusal.0["detail"] = json!(format!("{detail} {UNCLEAR}"));
+        let refusal = refused(error, self.operation);
+        if turned_down(error) {
+            refusal
+        } else {
+            also(refusal, UNCLEAR)
         }
-        refusal
     }
 
     async fn write(&self, method: &str, path: &str, body: Option<Value>) -> Result<(), Refused> {
@@ -382,14 +391,23 @@ impl Call<'_> {
         // Forgejo merges before it deletes the branch, so a refused deletion
         // still merged; and an answer that got lost may hide a merge. Only a
         // merge of the head the person saw counts.
-        if (delete_branch || !turned_down(&error))
-            && let Ok(pull) = self.pull().await
+        if !delete_branch && turned_down(&error) {
+            return Err(self.unwritten(&error));
+        }
+        let look = self.pull().await.ok();
+        if let Some(pull) = &look
             && pull["merged"] == true
             && head.is_none_or(|head| pull["head"]["sha"] == head.as_str())
         {
             return Ok(());
         }
-        Err(self.unwritten(&error))
+        let unmerged = look.is_some_and(|pull| pull["merged"] == false);
+        let refusal = self.unwritten(&error);
+        Err(if delete_branch && !unmerged && turned_down(&error) {
+            also(refusal, UNCLEAR)
+        } else {
+            refusal
+        })
     }
 
     /// The pull request as the server holds it after its title was set.
@@ -400,7 +418,7 @@ impl Call<'_> {
         let reply = reply.map_err(|error| self.unwritten(&error))?;
         match reply.json() {
             Ok(pull) if pull["title"].is_string() => Ok(pull),
-            _ => self.pull().await,
+            _ => self.pull().await.map_err(|refusal| also(refusal, UNCLEAR)),
         }
     }
 
@@ -439,14 +457,26 @@ impl Call<'_> {
     }
 
     async fn ready(&self) -> Result<(), Refused> {
+        let mut patched = false;
+        let done = self.unprefix(&mut patched).await;
+        done.map_err(|refusal| match patched {
+            true => also(
+                refusal,
+                "One WIP prefix has already been removed from the title.",
+            ),
+            false => refusal,
+        })
+    }
+
+    /// Takes WIP prefixes off the title until Forgejo stops calling it a draft.
+    async fn unprefix(&self, patched: &mut bool) -> Result<(), Refused> {
         let refuse = |detail: &str| Err(Refused::say("runAction", detail));
         let mut current = self.pull().await?;
-        let mut patched = false;
         while is_draft(&current) {
             let before = text(&current, "title").to_owned();
             let title = strip_wip(&before);
             if title == before {
-                return refuse(if patched {
+                return refuse(if *patched {
                     "Forgejo still marks this pull request as a draft after removing the WIP prefix. Edit the pull request title to remove any remaining server WIP prefix."
                 } else {
                     "Forgejo marks this pull request as a draft with a prefix T3 Code does not recognize. Edit the pull request title to remove the server's WIP prefix."
@@ -458,7 +488,7 @@ impl Call<'_> {
                 );
             }
             let updated = self.retitle(title).await?;
-            patched = true;
+            *patched = true;
             let now = text(&updated, "title");
             if now != title && now != talia_prims::js::trim(title) && is_draft(&updated) {
                 return refuse(if now == before {
