@@ -322,6 +322,13 @@ impl Turn {
         }
     }
 
+    /// Keeps a call that tells of a subagent of an earlier turn, so that what
+    /// is said of it later is read with it. It has no row.
+    pub fn keep_subagent_call(&mut self, call: ToolCall) {
+        self.subagent_calls.insert(call.id.clone());
+        self.tools.insert(call.id.clone(), call);
+    }
+
     /// What the commands in the terminals of a call say it is.
     fn embedded(&self, call: &str) -> Option<McpIdentity> {
         let lines = self.terminal_commands.get(call)?;

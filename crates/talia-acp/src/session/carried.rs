@@ -10,7 +10,7 @@ use super::emit::Emit;
 use super::subagents::{Subagent, is_over};
 use super::turn::{Ending, Turn};
 use crate::flavor::{SharedFlavor, SubagentEnd, SubagentReport, SubagentStatus};
-use crate::model::ToolCall;
+use crate::model::{ToolCall, merge_tool_call};
 use crate::update::Update;
 
 impl State {
@@ -180,7 +180,10 @@ impl State {
         if self.carried.is_empty() && !self.work.children.keeps_turns() {
             return false;
         }
-        let Some(report) = self.reported(flavor, &flavor.normalize_call(*call.clone())) else {
+        // A turn reads a call with what it was told of it before (`emitTool`).
+        let known = self.turn.as_ref().and_then(|turn| turn.tools.get(&call.id));
+        let call = flavor.normalize_call(merge_tool_call(known, call));
+        let Some(report) = self.reported(flavor, &call) else {
             return false;
         };
         let mut emit = Emit {
@@ -189,7 +192,7 @@ impl State {
             out,
         };
         let quiet = self.turn.is_none() && self.carried_quiet;
-        if let Some(known) = self.carried.iter_mut().find(|it| it.is_of(&report)) {
+        let carried = if let Some(known) = self.carried.iter_mut().find(|it| it.is_of(&report)) {
             if is_over(report.status) && known.is_working() {
                 if quiet {
                     known.over_later(report.status, report.result);
@@ -197,9 +200,14 @@ impl State {
                     known.over(&mut emit, report.status, report.result);
                 }
             }
-            return true;
+            true
+        } else {
+            self.work.children.report(&mut emit, report)
+        };
+        if carried && let Some(turn) = self.turn.as_mut() {
+            turn.keep_subagent_call(call);
         }
-        self.work.children.report(&mut emit, report)
+        carried
     }
 
     /// The subagent a call tells of, if this agent's are read.
