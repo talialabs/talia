@@ -104,15 +104,19 @@ fn a_terminal_is_opened_and_hidden() {
     for key in [command('j'), alt(command('t'))] {
         let mut runtime = scene("tools");
         press(&mut runtime, key.clone());
-        assert!(matches!(
-            main_of(&runtime).surface(),
-            Some(Surface::Terminal(_))
-        ));
-        assert!(runtime.find("right-panel").is_some());
+        let main = main_of(&runtime);
+        let terminal = main.held_terminal().expect("a terminal").to_owned();
+        assert_eq!(main.panes().len(), 2, "below its thread");
+        assert!(runtime.find("right-panel").is_none());
         // The terminal has the keyboard now: the app's key is pressed from outside it.
         runtime.update(|_, tx| tx.blur());
+        press(&mut runtime, key.clone());
+        assert_eq!(main_of(&runtime).held_terminal(), None);
+        assert_eq!(main_of(&runtime).panes().len(), 1);
+        // It comes back as it was.
         press(&mut runtime, key);
-        assert!(runtime.find("right-panel").is_none());
+        assert_eq!(main_of(&runtime).held_terminal(), Some(terminal.as_str()));
+        assert_eq!(main_of(&runtime).panes().len(), 2);
     }
 }
 
@@ -138,12 +142,8 @@ fn the_letters_of_the_launcher_open_what_they_stand_by() {
         runtime.click("add-surface");
         settle(&mut runtime);
         press(&mut runtime, typed(letter));
-        let surface = main_of(&runtime).surface().cloned();
-        if terminal {
-            assert!(matches!(surface, Some(Surface::Terminal(_))), "{surface:?}");
-        } else {
-            assert_eq!(surface, Some(Surface::Diff));
-        }
+        assert_eq!(main_of(&runtime).held_terminal().is_some(), terminal);
+        assert_eq!(main_of(&runtime).surface(), Some(&Surface::Diff));
         assert!(runtime.find("open:diff").is_none(), "the launcher is gone");
     }
 }
@@ -224,12 +224,10 @@ fn every_entry_of_the_menu_bar_does_something() {
     pick(&mut runtime, "Toggle Right Panel");
     assert!(runtime.find("right-panel").is_some());
     pick(&mut runtime, "Toggle Terminal");
-    assert!(matches!(
-        main_of(&runtime).surface(),
-        Some(Surface::Terminal(_))
-    ));
+    assert!(main_of(&runtime).held_terminal().is_some());
+    assert!(runtime.find("right-panel").is_some());
     pick(&mut runtime, "Toggle Terminal");
-    assert!(runtime.find("right-panel").is_none());
+    assert_eq!(main_of(&runtime).held_terminal(), None);
 
     let open = main_of(&runtime).thread_id().map(str::to_owned);
     pick(&mut runtime, "New Thread");

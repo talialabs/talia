@@ -3,7 +3,7 @@
 use std::cell::Cell;
 
 use rune::{ClipboardContent, Env, Key, KeyEvent, Mods, Runtime};
-use talia_native::app::right::Surface;
+use talia_native::app::notices::Notice;
 use talia_native::app::threads::Stage;
 use talia_native::app::{App, Screen, Server as Shown};
 use talia_native::{SIZE, host_with};
@@ -454,6 +454,11 @@ fn what_was_under_way_comes_back_when_the_server_is_paired_again() {
         Some(Stage::Sending("with a picture".into()))
     );
 
+    // A refusal that nobody has read yet.
+    if let Some(main) = runtime.state.main_mut() {
+        main.notify(Notice::error("The disk is full.").stays());
+    }
+
     // What it has on disk comes up at another address, and is paired instead.
     let copied = Home::new();
     for folder in ["base", "home", "project"] {
@@ -483,6 +488,19 @@ fn what_was_under_way_comes_back_when_the_server_is_paired_again() {
     assert_eq!(stage(&runtime), Some(Stage::Writing));
     assert_eq!(draft(&runtime), "with a picture");
     assert_eq!(attached(&runtime), (1, 0));
+    // It lies under what was said since: the pointer spreads them out.
+    let front = { runtime.elements().into_iter() }
+        .find(|one| one.path.contains("/notices/") && one.role == "alert")
+        .expect("a message")
+        .rect;
+    runtime.pointer_move(front[0] + 20.0, front[1] + front[3] / 2.0);
+    settle(&mut runtime);
+    let said = runtime.elements().into_iter();
+    let said: Vec<String> = said.filter_map(|one| one.label).collect();
+    assert!(
+        said.iter().any(|label| label == "The disk is full."),
+        "{said:?}"
+    );
     drop(runtime);
     tokio.block_on(server.kill());
     tokio.block_on(other.kill());
@@ -522,8 +540,8 @@ fn a_paste_goes_only_to_the_shell_it_was_asked_for() {
     settle(&mut runtime);
     answer_all(&mut runtime);
     let main = runtime.state.main().expect("main");
-    let tab = main.surface().map(Surface::id);
-    assert!(main.terminal("term-1").is_some(), "{tab:?}");
+    let shown = main.held_terminal();
+    assert!(main.terminal("term-1").is_some(), "{shown:?}");
 
     runtime.update(|app, _| app.main_mut().expect("main").open_thread(&first));
     settle(&mut runtime);
