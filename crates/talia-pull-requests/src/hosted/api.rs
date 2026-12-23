@@ -9,17 +9,40 @@ use serde_json::Value;
 use talia_prims::js::{slice, utf16_len};
 use url::Url;
 
-use super::Forge;
+use super::forge::{Forge, Reason};
+use super::http::{Http, HttpRequest, HttpResponse};
 use super::login::Logins;
-use crate::http::{Http, HttpRequest, HttpResponse};
-use crate::secrets::Token;
-use crate::tracker::{Reason, TrackerError};
+use super::token::Token;
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_REDIRECTS: usize = 3;
 const MAX_PROBLEM_TEXT: usize = 300;
 
-pub(super) struct Api {
+/// A request that has no answer to give.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{detail}")]
+pub struct ApiError {
+    pub reason: Reason,
+    pub detail: String,
+    /// When a limited request may be tried again, in epoch milliseconds.
+    pub retry_at: Option<i64>,
+    /// The request may have arrived and been done: no answer, a 5xx, or a
+    /// success that could not be read.
+    pub unclear: bool,
+}
+
+impl ApiError {
+    fn failed(detail: impl Into<String>) -> Self {
+        Self {
+            reason: Reason::Failed,
+            detail: detail.into(),
+            retry_at: None,
+            unclear: false,
+        }
+    }
+}
+
+pub struct Api {
     pub http: Arc<dyn Http>,
     pub logins: Logins,
 }
@@ -76,32 +99,36 @@ fn redirect(method: &str, from: &Url, answer: &HttpResponse, below: &str) -> Opt
 impl Api {
     /// The body of a successful answer. `path` is below the API's root and
     /// starts with `/`.
-    pub(super) async fn request(
+    /// # Errors
+    ///
+    /// The host is not the forge's, there is no login, or no good answer came.
+    pub async fn request(
         &self,
         forge: Forge,
         host: &str,
         method: &'static str,
         path: &str,
         body: Option<&Value>,
-    ) -> Result<String, TrackerError> {
+    ) -> Result<String, ApiError> {
         let Some(own) = forge.host(host) else {
             let product = forge.label();
             let hosts = forge.hosts().join(" and ");
-            return Err(TrackerError::failed(format!(
+            return Err(ApiError::failed(format!(
                 "{product} lives on {hosts}, not {host}."
             )));
         };
         let login = self.logins.get(forge, own).await;
-        let login = login.map_err(|error| TrackerError {
+        let login = login.map_err(|error| ApiError {
             reason: error.reason,
             detail: error.message,
             retry_at: None,
+            unclear: false,
         })?;
         let (root, below) = match forge {
             Forge::GitCafe => ("/api", "/api/"),
             Forge::TanStackSource => ("/api/v1", "/api/v1/"),
         };
-        let unreachable = || TrackerError::failed(format!("Could not reach {}.", forge.label()));
+        let unreachable = || ApiError::failed(format!("Could not reach {}.", forge.label()));
         let mut url =
             Url::parse(&format!("https://{own}{root}{path}")).map_err(|_| unreachable())?;
         let mut hops = 0;
@@ -115,7 +142,11 @@ impl Api {
                 agent: Some("talia"),
                 follow: false,
             };
-            let answer = self.http.send(request).await.map_err(|_| unreachable())?;
+            let answer = self.http.send(request).await;
+            let answer = answer.map_err(|_| ApiError {
+                unclear: true,
+                ..unreachable()
+            })?;
             match redirect(method, &url, &answer, below).filter(|_| hops < MAX_REDIRECTS) {
                 Some(next) => url = next,
                 None => break answer,
@@ -149,10 +180,11 @@ impl Api {
                 let now = self.logins.now();
                 now.saturating_add((seconds * 1_000.0) as i64)
             });
-        Err(TrackerError {
+        Err(ApiError {
             reason,
             detail,
             retry_at,
+            unclear: answer.status >= 500,
         })
     }
 }

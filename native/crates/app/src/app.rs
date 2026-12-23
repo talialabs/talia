@@ -58,6 +58,7 @@ pub mod issue_links;
 pub mod issues;
 mod keeping;
 pub mod keyboard;
+pub mod layout_page;
 pub mod link;
 pub mod link_menu;
 pub mod linking;
@@ -85,6 +86,7 @@ pub mod pasted;
 pub mod pdf;
 pub mod places;
 pub mod preferences;
+mod proactive;
 pub mod project;
 pub mod project_setup;
 pub mod provider_models;
@@ -102,6 +104,7 @@ pub mod quotes;
 pub mod read_aloud;
 pub mod recent;
 pub mod releases;
+pub mod resume;
 pub mod review;
 pub mod rewind;
 pub mod right;
@@ -137,6 +140,7 @@ pub mod trackers;
 mod trial;
 pub mod turns;
 pub mod unsent;
+pub mod updater;
 pub mod updates;
 pub mod upkeep;
 pub mod usage;
@@ -261,6 +265,8 @@ pub struct App {
     network: Option<rune::NetworkStatus>,
     /// Whether there is a newer release of this program.
     pub releases: releases::State,
+    /// The update of this app itself.
+    pub updater: updater::State,
     /// Math is typeset aside; this window hears when an equation is ready.
     math: rune_kit::math::Client,
     /// A row of the list on its way to another place.
@@ -426,6 +432,9 @@ pub struct Main {
     pub thread_menu: thread_menu::State,
     pub archive: archive::State,
     pub tabs: tabs::State,
+    pub layout_editor: layout_page::Editor,
+    /// The panels that have opened by themselves, over all threads.
+    panels_offered: talia_native_client::proactive::Offers,
     drag: carry::State,
     pub appearance: appearance::State,
     pub shortcuts: shortcuts::State,
@@ -453,6 +462,7 @@ pub struct Main {
     pub trackers: trackers::State,
     pub secrets_page: secrets_page::State,
     pub upkeep: upkeep::State,
+    pub resume: resume::State,
     access_extras: access_extras::State,
 }
 
@@ -610,6 +620,7 @@ impl App {
             parting: None,
             parting_drafts: Vec::new(),
             releases: releases::State::new(store.dismissed_release()),
+            updater: updater::State::default(),
             about: about::State::default(),
             local_env: local_env::State::default(),
             math: rune_kit::math::Client::default(),
@@ -895,6 +906,7 @@ impl App {
             let background = main.background_due(self.now);
             { second.into_iter().chain(main.advance_at) }
                 .chain(main.turn_stop_due(self.now))
+                .chain(main.resume_due(self.now))
                 .chain(background)
                 .chain(main.workflows_changes_at(self.now))
                 .chain(main.subagents_change_at(self.now))
@@ -1026,7 +1038,10 @@ impl App {
                     tx.close_window();
                 }
             }
-            Some(Parting::Quit) => tx.cancel_quit(),
+            Some(Parting::Quit) => {
+                self.updater.stays();
+                tx.cancel_quit();
+            }
             Some(Parting::Close) | None => {}
         }
     }
@@ -1048,6 +1063,8 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
     app.keep_before_quit();
     app.ssh.shut();
     app.stop_here();
+    // Last: from here on nothing is written.
+    app.updater.leaves();
 }
 
 pub fn setup(app: &mut App, waker: Waker) {
@@ -1070,6 +1087,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.take_pairing();
     let (again, told) = app.releases_tick(app.time());
     changed |= told;
+    changed |= app.updater_tick(tx);
     if let Some(due) = again {
         tx.wake_at_unix_key(releases::WAKE, due);
     }
@@ -1246,6 +1264,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
             tx.wake_at_unix_key(pull_edit::WAKE, due);
         }
         changed |= main.tick_git(now);
+        main.each_pane(|main| main.resume_tick(now));
         changed |= main.access_tick(now);
         if let Some(due) = main.browse_tick(now) {
             tx.wake_at_unix_key(browse::WAKE, due);
@@ -1390,6 +1409,8 @@ impl Main {
             thread_menu: thread_menu::State::default(),
             archive: archive::State::default(),
             tabs: tabs::State::default(),
+            layout_editor: layout_page::Editor::default(),
+            panels_offered: Default::default(),
             drag: carry::State::default(),
             appearance: appearance::State::default(),
             shortcuts: shortcuts::State::default(),
@@ -1417,6 +1438,7 @@ impl Main {
             trackers: trackers::State::default(),
             secrets_page: secrets_page::State::default(),
             upkeep: upkeep::State::default(),
+            resume: resume::State::default(),
             access_extras: access_extras::State::default(),
         }
     }
@@ -1597,6 +1619,7 @@ impl Main {
             main.name_relatives();
             main.load_card_pull();
             main.see_workflow_rows();
+            main.open_panels_unasked();
         });
         self.every_pane(Self::follow_checkout);
         self.close_gone_tabs(&before);
@@ -1654,6 +1677,9 @@ impl Main {
             }
             Event::Failed { reason } => {
                 self.notify(Notice::error(reason));
+            }
+            Event::FailedAt { title, reason } => {
+                self.notify(Notice::error(title).text(reason));
             }
             Event::Voice { number, heard } => self.voice_heard(number, heard),
             Event::ReadAloud { number, heard } => self.read_aloud_heard(number, heard),

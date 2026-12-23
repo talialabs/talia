@@ -1,0 +1,195 @@
+#!/usr/bin/env python3
+"""The update of the Linux app from end to end: two real builds, a release server on this machine
+that speaks HTTPS, and a screen that is none.
+
+  scripts/update-end-to-end [folder for the builds]
+
+0.1.0 finds, fetches and checks 0.2.0 and restarts into it. Then 0.3.0 is released, a program that
+says its version and ends: 0.2.0 comes back by itself and does not fetch 0.3.0 again. All the while a
+person who cannot wait starts the app again and again: none of these starts changes what comes out. The apps are
+`examples/updates_from.rs`, which is told where the releases are and presses the button; everything
+else is as in a release. Needs Xvfb, openssl and a Vulkan driver (Mesa's own will do).
+"""
+import hashlib, http.server, io, json, os, pathlib, shutil, signal, ssl, subprocess, sys, tarfile, tempfile, threading, time
+
+NATIVE = pathlib.Path(__file__).resolve().parent.parent
+NAME = "talia-desktop-linux-x64"
+BAD = '#!/bin/sh\n[ "$1" = --release-version ] && echo "talia 0.3.0" && exit\nexit 1\n'
+
+
+def build(version, into):
+    """Here and not on another machine: the program is started afterwards."""
+    program = into / f"talia-desktop-{version}"
+    env = os.environ | {"TALIA_RELEASE_VERSION": version, "TALIA_HERE": "1"}
+    command = ["cargo", "build", "--locked", "-p", "talia-native", "--example", "updates_from"]
+    subprocess.run([NATIVE.parent / "scripts/heavy", *command], cwd=NATIVE, env=env, check=True)
+    shutil.copy2(NATIVE / "target/debug/examples/updates_from", program)
+    subprocess.run(["strip", "--strip-debug", program], check=True)
+    return program
+
+
+def archive(version, program):
+    held, data = io.BytesIO(), {"talia-desktop": program, "VERSION": f"talia test\nrelease {version}\n".encode(),
+                                "README.md": f"This is {version}.\n".encode()}
+    with tarfile.open(fileobj=held, mode="w:gz", compresslevel=1) as tar:
+        for name, content in data.items():
+            entry = tarfile.TarInfo(f"{NAME}/{name}")
+            entry.size, entry.mode = len(content), 0o755 if name == "talia-desktop" else 0o644
+            tar.addfile(entry, io.BytesIO(content))
+    return held.getvalue()
+
+
+class Releases:
+    def __init__(self, folder):
+        self.files, self.asked = {}, []
+        key, root, asked = folder / "key.pem", folder / "root.pem", folder / "root.der"
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=localhost",
+                        "-addext", "subjectAltName=DNS:localhost", "-addext", "basicConstraints=critical,CA:FALSE",
+                        "-keyout", key, "-out", root], check=True, stderr=subprocess.DEVNULL)
+        subprocess.run(["openssl", "x509", "-in", root, "-outform", "der", "-out", asked], check=True)
+        self.root = asked
+        releases = self
+
+        class Answer(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                releases.asked.append(self.path)
+                found = releases.files.get(self.path)
+                self.send_response(200 if found is not None else 404)
+                self.send_header("content-length", str(len(found or b"")))
+                self.end_headers()
+                self.wfile.write(found or b"")
+
+            def log_message(self, *_):
+                pass
+
+        self.plain = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Answer)
+        self.safe = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Answer)
+        tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        tls.load_cert_chain(root, key)
+        self.safe.socket = tls.wrap_socket(self.safe.socket, server_side=True)
+        for server in (self.plain, self.safe):
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    def publish(self, version, program):
+        packed = archive(version, program)
+        name = f"{NAME}.tar.gz"
+        self.files[f"/v{version}/{name}"] = packed
+        self.files[f"/v{version}/SHA256SUMS"] = f"{hashlib.sha256(packed).hexdigest()}  {name}\n".encode()
+        self.files["/list"] = json.dumps([{"tag_name": f"v{version}", "assets": [{"name": name}]}]).encode()
+
+
+def running(app):
+    """The processes whose program lies under the app's name, or did."""
+    found = []
+    for process in pathlib.Path("/proc").glob("[0-9]*"):
+        try:
+            if os.readlink(process / "exe").startswith(str(app.parent)):
+                found.append(int(process.name))
+        except OSError:
+            pass
+    return found
+
+
+def says(app):
+    return subprocess.run([app, "--release-version"], capture_output=True, text=True, timeout=20).stdout.strip()
+
+
+def main():
+    work = pathlib.Path(tempfile.mkdtemp(prefix="talia-update-"))
+    builds = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else work
+    builds.mkdir(exist_ok=True)
+    old, new = ((builds / f"talia-desktop-{version}") for version in ("0.1.0", "0.2.0"))
+    for program, version in ((old, "0.1.0"), (new, "0.2.0")):
+        if not program.exists():
+            build(version, builds)
+    releases, home = Releases(work), work / "home"
+    app = work / "apps" / "talia-desktop"
+    log = work / "log"
+    for folder in (home, app.parent, work / "run"):
+        folder.mkdir(mode=0o700)
+    shutil.copy2(old, app)
+    (app.parent / "VERSION").write_text("talia test\nrelease 0.1.0\n")
+    (app.parent / "README.md").write_text("This is 0.1.0.\n")
+    releases.publish("0.2.0", new.read_bytes())
+
+    screen = subprocess.Popen(["Xvfb", "-displayfd", "1", "-screen", "0", "1400x900x24", "-nolisten", "tcp"],
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    env = {"PATH": os.environ["PATH"], "HOME": str(home), "XDG_RUNTIME_DIR": str(work / "run"), "LANG": "C.UTF-8",
+           "DISPLAY": f":{screen.stdout.readline().strip()}", "TEST_LOG": str(log),
+           "TEST_RELEASES": f"https://localhost:{releases.safe.server_port}/", "TEST_RELEASES_ROOT": str(releases.root),
+           "TEST_RELEASES_LIST": f"http://127.0.0.1:{releases.plain.server_port}/list"}
+
+    # Where a library that this machine lacks was unpacked.
+    env |= {name: os.environ[name] for name in ["LD_LIBRARY_PATH"] if name in os.environ}
+
+    def until(what, is_so, patience=120):
+        end = time.monotonic() + patience
+        while not is_so():
+            if time.monotonic() > end:
+                said = log.read_text() if log.exists() else ""
+                raise SystemExit(f"FAIL: {what}\n{said}\n{(work / 'output').read_text()}\nkept in {work}")
+            time.sleep(0.2)
+        print(f"ok: {what}")
+
+    def settled():
+        return not (app.parent / ".talia-desktop.update" / "trying.json").exists()
+
+    impatient = []
+
+    def start():
+        """As a person who sees no window, up to twenty times for one update."""
+        if len([one for one in impatient if one.poll() is None]) < 20:
+            impatient.append(subprocess.Popen([app], env=env, cwd=home, stdin=subprocess.DEVNULL,
+                                              stdout=open(work / "output", "a"), stderr=subprocess.STDOUT,
+                                              start_new_session=True))
+
+    def after_starts(is_so):
+        def asked():
+            done = is_so()
+            if not done:
+                start()
+            return done
+        return asked
+
+    try:
+        first = subprocess.Popen([app], env=env, cwd=home, stdin=subprocess.DEVNULL,
+                                 stdout=open(work / "output", "w"), stderr=subprocess.STDOUT, start_new_session=True)
+        until("0.1.0 found and fetched 0.2.0", lambda: "/v0.2.0/SHA256SUMS" in releases.asked)
+        until("0.1.0 quit for the update", lambda: first.poll() is not None)
+        assert first.returncode == 0, first.returncode
+        start()
+        until("0.2.0 lies under the app's name", after_starts(lambda: says(app) == "talia 0.2.0"))
+        start()
+        until("0.2.0 said that it runs", after_starts(settled))
+        until("only 0.2.0 runs", lambda: len(running(app)) == 1)
+        assert says(app) == "talia 0.2.0"
+        ended = [one.poll() for one in impatient]
+        assert len(ended) >= 2 and set(ended) == {0}, ended
+        print(f"ok: {len(ended)} other starts waited and handed over to it")
+        impatient.clear()
+        folder = app.parent / ".talia-desktop.update"
+        assert says(folder / "before" / "talia-desktop") == "talia 0.1.0"
+        assert not (folder / "next").exists() and not (folder / "download").exists()
+        assert (app.parent / "README.md").read_text() == "This is 0.2.0.\n"
+        second = running(app)[0]
+
+        releases.publish("0.3.0", BAD.encode())
+        until("0.2.0 fetched 0.3.0, which ends at once", lambda: "/v0.3.0/SHA256SUMS" in releases.asked)
+        until("0.2.0 quit for the update", lambda: second not in running(app))
+        until("0.2.0 is back", after_starts(lambda: (folder / "failed.json").exists() and settled()))
+        assert says(app) == "talia 0.2.0"
+        until("one app runs again", lambda: len(running(app)) == 1 and running(app)[0] != second)
+        until("it says that 0.3.0 did not apply",
+              lambda: "0.2.0 Available: Update 0.3.0 did not apply. Click to retry." in log.read_text())
+        time.sleep(3)
+        assert releases.asked.count("/v0.3.0/SHA256SUMS") == 1, "it was fetched again"
+        print(log.read_text())
+        print("PASS")
+    finally:
+        for process in running(app):
+            os.kill(process, signal.SIGKILL)
+        screen.kill()
+    shutil.rmtree(work)
+
+
+main()

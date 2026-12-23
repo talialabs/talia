@@ -42,13 +42,17 @@ fn word(look: &Look, main: &Main, one: &Word) -> El {
                     .grow(1.0),
             )
             .children((one.aliases.len() < ALIASES).then(|| {
-                button(look, "Alias", false, move |app| {
-                    if let Some(main) = app.main_mut() {
-                        main.alias_word((!open).then(|| opened.clone()));
-                    }
-                })
-                .key(format!("alias:{term}"))
-                .label(format!("Add alias for {term}"))
+                button(look, "Alias", false, |_| {})
+                    .on_press(move |app: &mut App, tx: &mut Tx| {
+                        if let Some(main) = app.main_mut() {
+                            main.alias_word((!open).then(|| opened.clone()));
+                            if !open {
+                                tx.focus("voice-alias", false);
+                            }
+                        }
+                    })
+                    .key(format!("alias:{term}"))
+                    .label(format!("Add alias for {term}"))
             }))
             .child(
                 button(look, "Remove", false, move |app| app.remove_word(&removed))

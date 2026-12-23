@@ -101,6 +101,10 @@ fn woken(runtime: &mut Runtime<App>) {
 }
 
 fn click(runtime: &mut Runtime<App>, key: &str) {
+    // Page Voice is longer than the window.
+    let seen = key.to_owned();
+    runtime.update(move |_, tx| tx.scroll_into_view(seen));
+    settle(runtime);
     runtime.click(key);
     settle(runtime);
     woken(runtime);
