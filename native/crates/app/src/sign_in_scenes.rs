@@ -44,6 +44,19 @@ pub fn waiting() -> Value {
     state
 }
 
+/// The state of a login that asks in a terminal, with what it has printed. The server says
+/// `offset` once it keeps only the end of that.
+#[must_use]
+pub fn asking(output: &str, offset: Option<u64>) -> Value {
+    let mut state = state("waiting");
+    state["flowId"] = "flow-1".into();
+    state["interaction"] = json!({"type": "terminal", "id": "terminal", "output": output});
+    if let Some(offset) = offset {
+        state["interaction"]["outputOffset"] = offset.into();
+    }
+    state
+}
+
 /// The thread with Claude signed out.
 pub fn signed_out(app: &mut App, dark: bool) {
     settings_scenes::limits(app, dark, 46);

@@ -72,6 +72,8 @@ impl Scripted {
             this.program(name, &script)?;
         }
         fs::write(dir.join("calls"), "")?;
+        // There only in the unified tree of control groups.
+        fs::write(dir.join("cgroup/cgroup.controllers"), "cpu memory pids\n")?;
         fs::write(dir.join("proc/sys/kernel/random/boot_id"), "this-boot\n")?;
         fs::write(dir.join("proc/self/cgroup"), "0::/user.slice/shell.scope\n")?;
         symlink("pid:[1]", dir.join("proc/self/ns/pid"))?;

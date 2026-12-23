@@ -116,6 +116,19 @@ fn solve(base: Oklch, against: &[Rgb], wanted: f64, lighter: bool) -> Oklch {
     lit(base, if lighter { high } else { low })
 }
 
+/// `readableThemeColorOn`: the colour, with another lightness where it is too dim on `surface`.
+pub(super) fn readable_on(color_text: &str, surface: &str, wanted: f64) -> String {
+    let (Some(color), Some(surface)) = (color::parse(color_text), color::parse(surface)) else {
+        return color_text.to_owned();
+    };
+    let surface = rgb(surface);
+    if contrast(rgb(color), surface) >= wanted {
+        return color_text.to_owned();
+    }
+    let lighter = luminance(surface) < MIDDLE;
+    color::rgb_hex(rgb(solve(color, &[surface], wanted, lighter)))
+}
+
 /// The words of the app's own that read best on a surface.
 fn words_on(background: Rgb) -> Rgb {
     let light = contrast(background, LIGHT_WORDS);
