@@ -11,6 +11,7 @@ use std::sync::Arc;
 use talia_native_client::browser_record::{Clock, Decode, Finishing, Tap};
 use talia_native_client::time::Millis;
 
+use super::devices::Live as Screened;
 use super::notices::Notice;
 use super::{Action, App, Main};
 
@@ -27,6 +28,8 @@ pub struct State {
     /// Sockets that stay open only for their recording.
     kept: HashMap<Page, u64>,
     running: HashSet<Page>,
+    /// Device screens being recorded, by their socket's number, with their thread.
+    screens: HashMap<u64, (String, Tap)>,
     /// Movies being finished, with their thread.
     ending: Vec<(String, Finishing)>,
     due: Option<Millis>,
@@ -70,8 +73,8 @@ fn base36(mut number: u64) -> String {
 }
 
 /// A name no file in `folder` has.
-fn file_in(folder: &Path, now: Millis) -> PathBuf {
-    let stem = format!("browser-recording-{}", base36(now.unsigned_abs()));
+fn file_in(folder: &Path, of: &str, now: Millis) -> PathBuf {
+    let stem = format!("{of}-recording-{}", base36(now.unsigned_abs()));
     let mut path = folder.join(format!("{stem}.mp4"));
     let mut n = 1;
     while path.exists() {
@@ -82,6 +85,19 @@ fn file_in(folder: &Path, now: Millis) -> PathBuf {
 }
 
 impl App {
+    /// Starts recording the device screen of the open thread's tab, or ends it.
+    pub fn toggle_device_recording(&mut self) {
+        let (clock, folder) = (self.clock, self.downloads.clone());
+        let Some(main) = self.main_mut() else {
+            return;
+        };
+        if main.device_recording_time().is_some() {
+            main.stop_device_recording();
+        } else if let Some(folder) = folder {
+            main.start_device_recording(&folder, Arc::new(clock));
+        }
+    }
+
     /// Starts recording a tab of the open thread into the downloads folder, or ends it.
     pub fn toggle_page_recording(&mut self, tab: &str) {
         let (clock, folder) = (self.clock, self.downloads.clone());
@@ -112,8 +128,7 @@ impl Main {
     #[must_use]
     pub fn page_recording_time(&self, tab: &str) -> Option<String> {
         let since = self.page_recorded_since(self.thread_id()?, tab)?;
-        let seconds = (self.browser.records.now - since).max(0) / 1_000;
-        Some(format!("{}:{:02}", seconds / 60, seconds % 60))
+        Some(self.run_since(since))
     }
 
     fn start_page_recording(&mut self, thread: &str, tab: &str, folder: &Path, clock: Clock) {
@@ -121,7 +136,7 @@ impl Main {
         let chosen = self.device().value("browserRecordingFrameRate");
         let frame_rate = if chosen == 60 { 60 } else { 30 };
         let tap = self.browser.records.tap(thread, tab);
-        match tap.start(&file_in(folder, now), decode(), frame_rate, clock) {
+        match tap.start(&file_in(folder, "browser", now), decode(), frame_rate, clock) {
             Ok(()) => {
                 let records = &mut self.browser.records;
                 records.running.insert((thread.to_owned(), tab.to_owned()));
@@ -140,6 +155,72 @@ impl Main {
         if let (Some(thread), Some(tab)) = (self.thread_id().map(str::to_owned), tab) {
             self.stop_page_recording(&thread, &tab);
         }
+    }
+
+    /// The minutes and seconds the device screen in this pane has been recorded.
+    #[must_use]
+    pub fn device_recording_time(&self) -> Option<String> {
+        let live = self.device.live.as_ref()?;
+        let (_, tap) = self.browser.records.screens.get(&live.number())?;
+        Some(self.run_since(tap.since()?))
+    }
+
+    fn start_device_recording(&mut self, folder: &Path, clock: Clock) {
+        let now = clock();
+        let Some(live) = &self.device.live else {
+            return;
+        };
+        let (number, thread, tap) = (live.number(), live.thread.clone(), live.tap.clone());
+        if let Some((width, height, rgba)) = live.picture.to_rgba() {
+            tap.keep(rgba, (width, height));
+        }
+        match tap.start(&file_in(folder, "device", now), decode(), 30, clock) {
+            Ok(()) => {
+                let records = &mut self.browser.records;
+                records.screens.insert(number, (thread, tap));
+                records.now = now;
+                records.due = Some(now + TICK);
+            }
+            Err(error) => {
+                let notice = Notice::error("Unable to start recording").text(error.to_string());
+                self.notify(notice.in_thread(thread));
+            }
+        }
+    }
+
+    fn stop_device_recording(&mut self) {
+        if let Some(number) = self.device.live.as_ref().map(Screened::number) {
+            self.end_screen(number);
+        }
+    }
+
+    fn end_screen(&mut self, number: u64) {
+        let records = &mut self.browser.records;
+        if let Some((thread, tap)) = records.screens.remove(&number)
+            && let Some(done) = tap.stop()
+        {
+            records.ending.push((thread, done));
+            records.due = Some(records.now);
+        }
+    }
+
+    /// A screen that no pane watches any more has no more pictures: its movie is saved.
+    fn stop_unwatched_screens(&mut self) {
+        if self.browser.records.screens.is_empty() {
+            return;
+        }
+        let watched = self.of_all_panes(|main| main.device.live.as_ref().map(Screened::number));
+        let gone: Vec<u64> = (self.browser.records.screens.keys().copied())
+            .filter(|number| !watched.contains(&Some(*number)))
+            .collect();
+        for number in gone {
+            self.end_screen(number);
+        }
+    }
+
+    fn run_since(&self, since: Millis) -> String {
+        let seconds = (self.browser.records.now - since).max(0) / 1_000;
+        format!("{}:{:02}", seconds / 60, seconds % 60)
     }
 
     pub fn stop_page_recording(&mut self, thread: &str, tab: &str) {
@@ -193,7 +274,11 @@ impl Main {
             .into_iter()
             .partition(|(_, finishing)| finishing.done());
         records.ending = ending;
-        let busy = !records.running.is_empty() || !records.ending.is_empty();
+        self.stop_unwatched_screens();
+        let records = &mut self.browser.records;
+        let busy = !records.running.is_empty()
+            || !records.screens.is_empty()
+            || !records.ending.is_empty();
         records.due = busy.then_some(now + TICK);
         for (thread, finishing) in done {
             match finishing.take() {
