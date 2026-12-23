@@ -113,8 +113,9 @@ fn keys_go_to_the_shell_also_those_the_app_uses() {
         ctrl: true,
         ..Mods::default()
     };
-    // Ctrl+D is not among them: off a Mac it splits the terminal, as in the web app.
-    for letter in ['c', 'w', 'b', 'v'] {
+    // Ctrl+D and Ctrl+W are not among them: off a Mac they split and close the terminal, as in
+    // the web app.
+    for letter in ['c', 'b', 'v'] {
         key(&mut runtime, Key::Command(letter), ctrl);
     }
     key(&mut runtime, Key::Tab, Mods::default());
@@ -122,7 +123,7 @@ fn keys_go_to_the_shell_also_those_the_app_uses() {
     key(&mut runtime, Key::Up, Mods::default());
     key(&mut runtime, Key::Text("é".to_owned()), Mods::default());
     key(&mut runtime, Key::Enter, Mods::default());
-    assert_eq!(typed(&runtime), "\x03\x17\x02\x16\t\x1b\x1b[Aé\r");
+    assert_eq!(typed(&runtime), "\x03\x02\x16\t\x1b\x1b[Aé\r");
     let main = runtime.state.main().expect("main");
     assert_eq!(
         main.surface(),
