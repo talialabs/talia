@@ -352,7 +352,18 @@ impl Scratch {
 impl Drop for Scratch {
     fn drop(&mut self) {
         unlock(&self.managed, &self.path);
-        match fs::remove_dir_all(&self.path) {
+        let mut tries = 0;
+        let removed = loop {
+            tries += 1;
+            match fs::remove_dir_all(&self.path) {
+                // A cancelled download may have been opening its file on
+                // another thread, which can put it here after the folder was
+                // read. It does so once, so the next look finds it.
+                Err(error) if error.kind() == io::ErrorKind::DirectoryNotEmpty && tries < 10 => {}
+                removed => break removed,
+            }
+        };
+        match removed {
             Ok(()) => {}
             Err(error) if error.kind() == io::ErrorKind::NotFound => {}
             Err(error) => tracing::warn!(%error, "could not remove the installer's folder"),
@@ -373,6 +384,31 @@ mod tests {
     use talia_prims::ManualClock;
 
     use super::*;
+
+    /// A cancelled download's file may still be made while its folder goes.
+    #[test]
+    fn a_file_that_comes_late_does_not_keep_the_folder() {
+        let temporary = tempfile::tempdir().unwrap();
+        let managed = temporary.path().join("managed");
+        fs::create_dir(&managed).unwrap();
+        for round in 0..2000 {
+            let scratch =
+                Scratch::new(&managed, &managed, ".install-", &talia_prims::OsUuids).unwrap();
+            let folder = scratch.path.clone();
+            let start = Arc::new(std::sync::Barrier::new(2));
+            let late = {
+                let (folder, start) = (folder.clone(), Arc::clone(&start));
+                std::thread::spawn(move || {
+                    start.wait();
+                    let _ = fs::write(folder.join("download"), "");
+                })
+            };
+            start.wait();
+            drop(scratch);
+            late.join().unwrap();
+            assert!(!folder.exists(), "round {round}");
+        }
+    }
 
     #[tokio::test]
     async fn a_lock_that_another_server_took_is_not_used_or_freed() {
