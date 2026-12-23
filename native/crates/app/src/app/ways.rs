@@ -174,7 +174,7 @@ impl Main {
                 self.notify(
                     Notice::warning("Not sent")
                         .text("You left the new thread before its files were uploaded.")
-                        .action("Open draft", move |main| main.open_thread(&thread)),
+                        .action("Open draft", move |main| main.open_draft(&thread)),
                 );
             }
         }
@@ -256,7 +256,7 @@ impl Main {
         self.notify(
             notice
                 .text(reason)
-                .action("Open draft", move |main| main.open_thread(&thread)),
+                .action("Open draft", move |main| main.open_draft(&thread)),
         );
         true
     }

@@ -28,6 +28,9 @@ impl Main {
         let working = open(Section::Working, self.working_open);
         let snoozed = open(Section::Snoozed, self.snoozed_open);
         let settled = open(Section::Settled, self.settled_open);
+        // The drafts stand above them, and are not listed while a search is.
+        let drafts = self.thread_query().is_empty().then(|| self.listed_drafts());
+        let drafts = drafts.into_iter().flatten().map(|draft| draft.id);
         let shelved = self.device().on("sidebarWorkingShelfEnabled");
         let listed = threads.iter().filter(|row| self.in_scope(&row.project_id));
         // Without its Working section the list holds what runs, in an order of its own.
@@ -35,9 +38,8 @@ impl Main {
             .cloned()
             .partition(|row| !shelved && matches!(row.section, Section::Active | Section::Working));
         // The view lists the sections one after the other.
-        shell::without_shelf(mixed)
-            .iter()
-            .map(|row| row.id.clone())
+        drafts
+            .chain(shell::without_shelf(mixed).iter().map(|row| row.id.clone()))
             .chain(
                 rest.iter()
                     .filter(|row| match row.section {

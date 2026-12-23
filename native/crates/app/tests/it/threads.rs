@@ -234,9 +234,16 @@ fn a_new_threads_message_stays_while_another_thread_is_open() {
     settle(&mut runtime);
     assert_eq!(main_of(&runtime).thread_id(), Some(id.as_str()));
     assert_eq!(&*main_of(&runtime).draft.text, "Half");
+    // "New thread" takes only an empty one (`useHandleNewThread`); the written one is listed.
     runtime.key(new);
     settle(&mut runtime);
-    assert_eq!(main_of(&runtime).thread_id(), Some(id.as_str()));
+    assert_ne!(main_of(&runtime).thread_id(), Some(id.as_str()));
+    assert!(main_of(&runtime).draft.text.is_empty());
+    let listed = main_of(&runtime).listed_drafts();
+    let listed: Vec<(&str, &str)> = { listed.iter() }
+        .map(|draft| (draft.id.as_str(), draft.preview.as_str()))
+        .collect();
+    assert_eq!(listed, [(id.as_str(), "Half")]);
 }
 
 #[test]

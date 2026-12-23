@@ -597,6 +597,7 @@ impl Main {
             }
         });
         self.take_over_files(&mut old);
+        self.take_over_undos(&mut old);
         self.drafts = old.drafts;
         // What happened in between is told against what was seen.
         self.alerts = old.alerts;
@@ -726,6 +727,26 @@ mod tests {
         assert_eq!(&*old.draft.text, "queued words");
         let mut new = Main::new(Server::Scripted(Vec::new()));
         new.take_over(old);
+        assert_eq!(new.draft_words(), "my own words");
+    }
+
+    #[test]
+    fn a_draft_thrown_away_comes_back_on_the_screen_paired_again() {
+        let folder = std::env::temp_dir().join("talia-native-undo-no-session");
+        let mut app = App::new(Store::new(folder), || 0);
+        crate::scenes::tools(&mut app, false);
+        let Screen::Main(mut old) = app.screen else {
+            unreachable!("the main screen")
+        };
+        let thread = old.thread_id().expect("an open thread").to_owned();
+        old.draft.replace_text("my own words");
+        old.discard_draft(&thread);
+        assert_eq!(old.draft_words(), "");
+        let view = old.view.clone();
+        let mut new = Main::new(Server::Scripted(Vec::new()));
+        new.take_over(*old);
+        new.show_at_once(view);
+        assert!(new.undo_last_thread_action());
         assert_eq!(new.draft_words(), "my own words");
     }
 

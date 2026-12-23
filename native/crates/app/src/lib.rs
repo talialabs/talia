@@ -62,6 +62,7 @@ mod diff_panel;
 pub mod diff_scenes;
 mod diff_stat;
 mod diff_tree;
+mod drafts_view;
 pub mod environments;
 pub mod failed;
 pub mod field;
@@ -467,6 +468,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     browser_extras_more::menus(app, main, dark, &mut browser);
     let pane = main.pane();
     menus.extend(browser.into_iter().map(|menu| pane_view::own(pane, menu)));
+    drafts_view::menu(app, main, dark, &mut menus);
     tabs_view::menu(app, main, dark, &mut menus);
     thread_pulls_view::menus(app, main, dark, &mut menus);
     code_blocks_view::layers(app, main, dark, cx.window_size(), &mut menus);
