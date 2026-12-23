@@ -118,6 +118,7 @@ fn instance(recorded: &Value) -> Instance {
                 partial: reading["partial"] == true,
             })
             .collect(),
+        workspace: recorded.get("workspace").map(id),
         awaiting_first_check: recorded["awaitingFirstCheck"] == true,
     };
     let credentials = &recorded["credentials"];

@@ -91,7 +91,7 @@ pub fn panel(look: &Look, main: &Main) -> Option<El> {
                     })
                     .gap(8.0)
                     .child(
-                        Markdown::new(&question.question)
+                        look.typeset(Markdown::new(&question.question), &question.question)
                             .key("question-text")
                             .style(look.markdown.clone())
                             .selectable(true)

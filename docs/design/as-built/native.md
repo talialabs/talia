@@ -109,8 +109,12 @@ draft is kept as the words (`Main::draft_words`).
 - A press on a chip is the input's (`on_pill_press` on the builder, not on the
   built element, where it never arrived).
 - Missing: the pencil on a quote's chip (a press on the chip opens the comment;
-  "✎" is not in the font, and a pill has no second icon), and dictating a
-  comment.
+  "✎" is not in the font, and a pill has no second icon).
+- The comment is dictated from its popover (`app/src/app/dictation/comment.rs`).
+  The field holds still while it is recorded; "Save", "Send" and a press beside
+  the popover wait for the words; Escape drops the recording first. A thread
+  left meanwhile gets the words in the chip's comment; a chip that is gone, in
+  the message field. The live words stand under the field, not in it.
 
 ## The terminal
 
@@ -589,8 +593,8 @@ Of the rest, in the web app's order:
 - labels: shown on rows, not changed; reviewers: not there;
 - title and text: shown, not edited; close and reopen in the page: not there;
 - update the branch: not there; auto-merge: its state is said, not switched;
-- code with "viewed": not there (the diff panel is a thread's);
-- timeline: comments only; a thread from a pull request: not there.
+- code with "viewed", and the timeline: built (below);
+- a thread from a pull request: not there.
 
 `client/src/pull_review.rs` (what a row offers, what a forge is called, what
 is said of a refusal; held against the web's code by
@@ -611,8 +615,28 @@ is said of a refusal; held against the web's code by
   forge is offered. A lost answer, a 5xx, a 408 or a time-out is said as "it may
   have been done". Which modes are offered is
   inline in the web's components, so it is not held against its code.
+- Saving a title or description reads the host first and sends only over the text
+  the rewriting began with; else it shows the new text and waits for a second
+  press. "Close with comment" takes a second press, not sooner than 400 ms and
+  within 3 s.
 - Not built: comments on lines of the code from this page, editing a comment,
   the web's two drafts (comment and review summary), "Close with comment".
+
+The Code and Timeline tabs (`pull-code`): `client/src/pull_code*`,
+`client/src/pull_timeline.rs` (order of files, test files, folds, rows of the
+timeline and body previews are held against the web's code by
+`tests/upstream/pull_code.mjs` and `pull_timeline.mjs`), `app/src/app/pull_*`,
+`app/src/pull_*_view.rs`, scenes `pull-code*`, `pull-timeline*`.
+
+- A "viewed" mark is written to the host under the person's name, one write at
+  a time, with the version of the file that was on the screen.
+- As in the web app, files start folded while "Default diff file state" is
+  collapsed, which it is by default.
+- When a timeline was last looked at is kept in `pull-timeline-seen.json`.
+- Not built in Code: previews of changed images, showing the unchanged lines
+  around a hunk, links to a line, conversations and comments on lines, "Add to
+  agent"; the tree and "hide tests" are not kept across starts.
+- Not built in Timeline: "Add to chat", avatars, where it was scrolled to.
 
 ## Project actions
 
@@ -641,6 +665,12 @@ last is a device preference.
 
 Missing against the web app: an action's keyboard shortcut (deleting an action
 leaves a shortcut the web app gave it) and the Servers section of the card.
+
+## Choices of this device on several servers
+
+The disk is the one copy of the device's choices: a write reads, changes and writes under
+`choices.lock`, and every server's screen reads again after a write (`client/src/device.rs`,
+`app/src/app/device.rs`). The details card put away is still per screen and in memory only.
 
 ## What is not sent
 
@@ -1037,8 +1067,14 @@ samples, where the transcript goes, the microphone), `app/src/app/dictation.rs`,
   after a question. The list is asked again every second while one is coming. A
   press with no model leads there. A change with no answer may have been done.
   Tried against a scripted server only.
+- Language and microphone are this device's (`dictation/device.rs`,
+  `app/src/voice_device_view.rs`). A chosen input that is gone gives way to the
+  system's. The list of inputs is Rune's; only the app itself asks for it, and
+  no real one was listed or opened by a test. Languages the table has no name
+  for are shown by their code. The web app keeps an order of microphones; this
+  keeps the one chosen.
 - Not built: entering a provider's key, the rest of the web's voice settings
-  (language, dictionary, cleanup), linking a model file, searching and sorting
+  (dictionary, cleanup, translation to English), linking a model file, searching and sorting
   the models, their benchmarks, the web's setup window, the level line over the
   field, the shortcut, the button's context menu.
 - A waiting send that is dropped says why. Pairing the server again keeps the
@@ -1831,13 +1867,24 @@ Differences from the web app in these two:
 - "Preview media" is offered for pictures only and opens the file panel.
 - "Open diff" does not look at other repositories under the thread's folder.
 
+A link to a forge's page has that forge's mark before it (`forge_signs.rs`; the pictures are made from the
+web app's artwork by `app/assets/forges/make.mjs`). The card of a link to a comment or a commit of a pull
+request shows that comment or commit (`client/src/link_subject.rs`, from `pullRequests.activity`). A Linear
+link opens its issue when a tracker account reaches its workspace and a project reads Linear;
+`issueTrackers.list` is asked once, and only after an answer holds a `linear.app` address.
+
+The two link settings are there: "Open links in" (Settings, Browser) sends a web page to the thread's browser
+where the server has one, and "Open pull requests in talia" (Diff) off leaves a pull request to the same rule.
+A key held with the press still means the computer's browser.
+
+A thread chip with a known project has the sidebar's two letters on the project's colour as its picture
+(`project_mark.rs`; the letters are drawn from `assets/letters`, made by its `make.mjs`), else the chat sign.
+
 Missing:
 
-- A forge's sign other than GitHub's (the rest get the globe), and a project's
-  picture on a thread chip.
-- A card for a link to one comment or commit shows the pull request only.
-- Issues of a tracker that is not the repository's forge (Linear).
-- The settings that send these links to the browser or open pages inside the app.
+- Other sites' own icons (the globe stands for them), and `:emoji:` names in a comment's excerpt.
+- A project's favicon file: the app loads none anywhere, so the chip, like the sidebar, has the letters.
+  A name whose letters are not A to Z or digits keeps the chat sign on a chip.
 
 ## Workflows page: what stands beside a run
 
@@ -1865,6 +1912,35 @@ are picked in the page's header. Details are in
 - Find's words are marked in answers and plans where their Markdown is made, and
   in the other rows' plain text. Not marked: a question card's Markdown, and a
   part that is folded inside its row, such as a long message's hidden rest.
+
+## Settings: source control and issues
+
+`trackers_view.rs` over `app/trackers.rs`, calls and reading in `client/src/trackers.rs`.
+Built: what the server finds, tracker accounts (connect, add, replace, disconnect), GitHub
+and TanStack Source tokens by host, Bitbucket's and GitCafe's credentials, links that make
+a token, and the "offer when adding a project" switch. A token goes only into a private
+call; a removal names what it was asked for. GitLab, Forgejo and Azure have CLI sign-ins
+only, in the web too, so there is nothing to store for them.
+
+What is left, with the web files (`apps/web/src/components/settings/`, commit `6deba9acf3`):
+
+- GitHub's account selection rules: `SourceControlAccountSettings.tsx` and its `.logic.ts`.
+- Signing in with the GitHub app: `SourceControlAppSignInSettings.tsx`.
+- Writing style for commits and pull requests (`sourceControlWritingStyle`: mode, custom
+  instructions, follow templates) and the writer model: `SourceControlWritingSettings.tsx`.
+- Review guides (`reviewGuidesEnabled`, instructions, model): the same file.
+- Merge method (`pullRequestMergeMethod`, null is "last used"; the app already obeys it):
+  `ProjectDefaultsSettings.tsx`.
+- Projects bound to a tracker's scopes (`issueTrackers.bindProject`; the list's `bindings`
+  and `accountBindings`): `ProjectBindings` in `IssueTrackerSettings.tsx`, logic in
+  `packages/client-runtime/src/state/issueTrackers.ts`. The app only counts them.
+Math: `$…$`, `$$…$$`, `\(…\)`, `\[…\]` and ```` ```math ```` are typeset when the web app's setting "Render
+math" is on (off by default, kept on the device; Appearance). `Look::typeset` must wrap every `Markdown`:
+Rune typesets on its own since its `math` feature is on. The rows' memo keys on `rune_kit::math::version`.
+What counts as math is Rune's parser, held against the web app's in `tests/it/math.rs`; it differs on a `$`
+right after a letter or digit, `$$…$$` inside a line, and `\(…\)` starting a paragraph. With the setting off
+an equation alone on its lines shows as a code block (the web app leaves the words). Rune runs RaTeX (wasm in
+`wasmi`), not KaTeX. Cost: release binary +2.4 MB (91.9 to 94.4), eight crates more, build time about the same.
 
 ## The connection after a wake, a lost stream, a large write
 

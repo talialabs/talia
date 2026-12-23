@@ -433,15 +433,7 @@ impl Main {
             return;
         };
         let link = aside::link(&row.title, side);
-        if !self.takes_quote() {
-            self.notice = Some(
-                "The composer is not ready. Try again after the connection or pending input is \
-                 resolved."
-                    .to_owned(),
-            );
-            return;
-        }
-        let words = self.draft_words();
+        let words = self.own_draft_words();
         // One chip for a thread, however often it is added.
         if words.contains(&link) {
             return;
@@ -451,7 +443,9 @@ impl Main {
         } else {
             " "
         };
-        self.set_draft_words(&format!("{words}{space}{link} "));
+        let words = format!("{words}{space}{link} ");
+        self.in_own_draft(|draft| crate::app::quotes::put(draft, &words));
+        self.say_kept_aside();
     }
 
     /// A thread dropped on the message field of `into`, which may be another pane's.
