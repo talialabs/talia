@@ -75,6 +75,11 @@ pub(crate) struct SideChat {
 }
 
 impl SideChat {
+    /// Whether this run takes the history of the parent along.
+    pub fn carries(&self) -> bool {
+        self.waiting.is_some()
+    }
+
     pub fn of(records: &ThreadRecords, run: &Run, commands: &HashSet<MessageId>) -> Self {
         let handoffs = records.context_handoffs.iter().filter(|handoff| {
             is_side_chat_handoff(&records.thread, handoff) && handoff.status == HandoffStatus::Ready

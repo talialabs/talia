@@ -25,7 +25,7 @@ const KNOWN: &[&str] = &[
     "ProviderStatus::folder",
     "ProviderStatus::limits",
     // Only a driver that picks the program itself says which one runs
-    // (talia-antigravity, for its one-click update).
+    // (talia-antigravity and talia-codex, for the one-click update).
     "ProviderStatus::program",
     // Only a reading that takes long is left to run by itself
     // (talia-antigravity); the others answer what `limits` answers.
@@ -42,6 +42,7 @@ const KNOWN: &[&str] = &[
     "RunControls::inherited_background_items",
     // talia-import: one pass over a copied home, during which no settings change.
     "SettingsReader::changes",
+    "SettingsReader::values",
     // talia-acp-registry, talia-opencode and talia-pi read no checkout, as
     // upstream: no review guide is asked of them.
     "TextGenerator::investigate",

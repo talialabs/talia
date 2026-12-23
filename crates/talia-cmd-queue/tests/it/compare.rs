@@ -183,6 +183,10 @@ async fn check_retry(name: &str, retried: bool) {
     let theirs: Vec<Value> = theirs.map(with_decoding_defaults).collect();
     assert_eq!(world.writes(), theirs, "{name}");
     assert_eq!(world.writes().len(), usize::from(retried), "{name}");
+    // Work that the load kept going has no turn to come.
+    let run = failure["events"][0]["payload"]["id"].as_str().unwrap();
+    let ended = world.sessions.restart_loads().last().cloned();
+    assert_eq!(ended, (!retried).then(|| format!("end {run}")), "{name}");
 }
 
 macro_rules! continuations {

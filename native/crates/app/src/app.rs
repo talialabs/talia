@@ -27,6 +27,7 @@ pub mod project;
 pub mod read_aloud;
 pub mod rewind;
 pub mod right;
+pub mod schedule_form;
 pub mod scheduled;
 pub mod settings;
 pub mod sign_in;
@@ -47,7 +48,7 @@ use talia_native_client::http::pair_blocking;
 use talia_native_client::output::Detail;
 use talia_native_client::requests::{self, Answer, Approval, Asked, Decision, Reply};
 use talia_native_client::send::{Outgoing, Picture};
-use talia_native_client::shell::{ThreadRow, ThreadState};
+use talia_native_client::shell::{Section, ThreadRow, ThreadState};
 use talia_native_client::thread::{Kind, Older, ThreadView};
 use talia_native_client::time::{Millis, age_changes_in, working_changes_in};
 use talia_native_client::timeline::{Row, rows};
@@ -236,6 +237,8 @@ pub struct Aside {
     pub whole: bool,
     /// What the last action on a proposed plan did, and whether it failed.
     pub said: Option<(String, bool)>,
+    /// Under an answer that can be forked from: whether its fork is under way.
+    pub fork: Option<bool>,
 }
 
 impl PartialEq for Aside {
@@ -248,6 +251,7 @@ impl PartialEq for Aside {
         self.card == other.card
             && self.whole == other.whole
             && self.said == other.said
+            && self.fork == other.fork
             && self.details.len() == other.details.len()
             && { self.details.iter().zip(&other.details) }.all(|(one, other)| same(one, other))
     }
@@ -339,6 +343,7 @@ impl App {
                 let mut main = Main::new(Server::Live(client));
                 main.environment = environment;
                 main.sign_in = sign_in::State::at(&origin);
+                main.load_scope(self.store.clone());
                 main.watch_config();
                 Screen::Main(Box::new(main))
             }
@@ -438,11 +443,17 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         main.send_due_size(now);
     }
     if let Some(main) = app.main_mut()
+        && let Some(due) = main.search_tick(now)
+    {
+        tx.wake_at_unix_key(find::WAKE, due);
+    }
+    if let Some(main) = app.main_mut()
         && let Some(due) = main.visit(now)
     {
         tx.wake_at_unix_key(VISIT, due);
     }
     if let Some(main) = app.main_mut() {
+        changed |= main.issues_tick(now);
         changed |= main.tick_git(now);
     }
     changed |= app.next_change().is_some_and(|due| due <= now);
@@ -549,6 +560,9 @@ impl Main {
         if let Some(line) = self.take_jump() {
             tx.scroll_center(crate::file_view::line_key(line));
         }
+        if let Some(row) = self.take_found() {
+            tx.scroll_center(row);
+        }
         changed
     }
 
@@ -563,7 +577,8 @@ impl Main {
             tx.scroll_to_bottom_instant(SCROLL);
         }
         if self.selected.is_none()
-            && let Some(first) = self.view.shell.threads.first()
+            && let Some(first) = { self.view.shell.threads.iter() }
+                .find(|row| row.section != Section::Unlisted && self.in_scope(&row.project_id))
         {
             let first = first.id.clone();
             self.switch(&first);
@@ -586,8 +601,12 @@ impl Main {
         self.load_pictures();
         self.load_shown_file();
         self.refold();
+        self.find_target();
+        self.reveal_thread();
         self.follow_diff();
         self.open_added_project();
+        self.load_linked_issues();
+        self.open_fork();
         self.follow_checkout();
         self.sync_browser();
     }

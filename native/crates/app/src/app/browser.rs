@@ -53,6 +53,9 @@ pub enum Pressed {
     Paste,
 }
 
+/// The room for the page and the largest picture, as they were said, and when.
+type SaidSize = ((u32, u32), (u32, u32), Millis);
+
 /// The tab that is watched, and what its socket has said.
 pub struct Live {
     pub thread: String,
@@ -76,7 +79,7 @@ pub struct Live {
     /// The answer typed into the page's question.
     pub answer: TextEdit,
     /// The room and the largest picture last said, and when.
-    said: Option<((u32, u32), (u32, u32), Millis)>,
+    said: Option<SaidSize>,
     /// The mouse buttons held down on the page, as their bits, and where the pointer was last.
     held: u8,
     at: (f64, f64),
@@ -510,7 +513,7 @@ impl Main {
             .shown_browser_tab()
             .and_then(|tab| self.browser_tab(tab));
         let url = url.map(|tab| tab.url.clone()).unwrap_or_default();
-        if self.browser.address.text.to_string() != url {
+        if *self.browser.address.text != *url {
             self.browser.address.replace_text(url);
         }
     }

@@ -1,7 +1,7 @@
 //! The driver as the server sees it: `CodexDriver.ts` and `makeCodexAdapter`.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
 
 use async_trait::async_trait;
 use serde_json::Value;
@@ -133,6 +133,7 @@ impl DriverFactory for CodexFactory {
         config: &Value,
     ) -> Result<Option<Arc<dyn ProviderStatus>>, Cause> {
         Ok(Some(Arc::new(Status {
+            ran: RwLock::default(),
             host: self.host.clone(),
             id: instance.clone(),
             instance: self.instance(instance, config)?,

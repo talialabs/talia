@@ -42,10 +42,12 @@ const fn leaf(
 const THREAD: Positional = Positional {
     name: "thread",
     description: "Thread id.",
+    optional: false,
 };
 const MESSAGE: Positional = Positional {
     name: "message",
     description: "Message for the agent, or - to read it from stdin.",
+    optional: false,
 };
 const PROVIDER: Flag = Flag {
     name: "provider",
@@ -90,6 +92,7 @@ const THREAD_COMMANDS: &[Spec] = &[
             Positional {
                 name: "project",
                 description: "Project id or a path inside the project, such as .",
+                optional: false,
             },
             MESSAGE,
         ],
@@ -168,6 +171,7 @@ const THREAD_COMMANDS: &[Spec] = &[
 const PROJECT_IDENTIFIER: Positional = Positional {
     name: "project",
     description: "Project id or workspace root to remove.",
+    optional: false,
 };
 
 const PROJECT_COMMANDS: &[Spec] = &[
@@ -177,6 +181,7 @@ const PROJECT_COMMANDS: &[Spec] = &[
         &[Positional {
             name: "path",
             description: "Workspace root to add as a project.",
+            optional: false,
         }],
         &[
             BASE_DIR,
@@ -212,10 +217,12 @@ const PROJECT_COMMANDS: &[Spec] = &[
             Positional {
                 name: "project",
                 description: "Project id or workspace root to rename.",
+                optional: false,
             },
             Positional {
                 name: "title",
                 description: "New project title.",
+                optional: false,
             },
         ],
         &[BASE_DIR],
@@ -228,6 +235,7 @@ const BROWSER_COMMANDS: &[Spec] = &[leaf(
     &[Positional {
         name: "url",
         description: "The page to open.",
+        optional: false,
     }],
     &[BASE_DIR],
 )];
@@ -251,35 +259,101 @@ const TRACE_COMMANDS: &[Spec] = &[leaf(
     ],
 )];
 
-const SCOPE: Flag = Flag {
-    name: "scope",
+const TTL: Flag = Flag {
+    name: "ttl",
     kind: Kind::Text,
-    description: "Authorization scope to grant. Repeat for multiple scopes; replaces the default set: orchestration:read, orchestration:operate, settings:write, providers:manage, environment:maintain, preview:operate, diagnostics:read, terminal:read, terminal:operate, source-control:write, filesystem:read, filesystem:write, relay:read, access:read, access:write, relay:write.",
+    description: "TTL, for example `5m`, `1h`, `30d`, or `15 minutes`.",
+};
+const LABEL: Flag = Flag {
+    name: "label",
+    kind: Kind::Text,
+    description: "Optional human-readable label.",
 };
 
-const PAIR_FLAGS: &[Flag] = &[
-    BASE_DIR,
-    SCOPE,
-    Flag {
-        name: "ttl",
-        kind: Kind::Text,
-        description: "Token TTL, for example `5m`, `1h`, or `15 minutes`. Defaults to 5 minutes.",
-    },
-    Flag {
-        name: "label",
-        kind: Kind::Text,
-        description: "Optional label shown in the server's connections list.",
-    },
-    Flag {
-        name: "tailscale",
-        kind: Kind::Switch,
-        description: "Publish the server over Tailscale Serve HTTPS and pair through the tailnet URL.",
-    },
-    Flag {
-        name: "tailscale-serve-port",
-        kind: Kind::Count,
-        description: "HTTPS port for Tailscale Serve when --tailscale is enabled.",
-    },
+const PAIRING_COMMANDS: &[Spec] = &[
+    leaf(
+        "create",
+        "Issue a new client pairing token.",
+        &[],
+        &[
+            BASE_DIR,
+            SCOPE,
+            TTL,
+            LABEL,
+            Flag {
+                name: "base-url",
+                kind: Kind::Text,
+                description: "Optional public base URL used to print a ready `/pair#token=...` link.",
+            },
+            JSON,
+        ],
+    ),
+    leaf(
+        "list",
+        "List active client pairing tokens without revealing their secrets.",
+        &[],
+        &[BASE_DIR, JSON],
+    ),
+    leaf(
+        "revoke",
+        "Revoke an active client pairing token.",
+        &[Positional {
+            name: "id",
+            description: "Pairing credential id to revoke.",
+            optional: false,
+        }],
+        &[BASE_DIR],
+    ),
+];
+
+const SESSION_COMMANDS: &[Spec] = &[
+    leaf(
+        "issue",
+        "Issue a scoped bearer access token for headless or remote clients.",
+        &[],
+        &[
+            BASE_DIR,
+            SCOPE,
+            TTL,
+            LABEL,
+            Flag {
+                name: "subject",
+                kind: Kind::Text,
+                description: "Optional session subject.",
+            },
+            Flag {
+                name: "token-only",
+                kind: Kind::Switch,
+                description: "Print only the issued bearer token.",
+            },
+            JSON,
+        ],
+    ),
+    leaf(
+        "list",
+        "List active sessions without revealing bearer tokens.",
+        &[],
+        &[BASE_DIR, JSON],
+    ),
+    leaf(
+        "revoke",
+        "Revoke an active session.",
+        &[Positional {
+            name: "session-id",
+            description: "Session id to revoke.",
+            optional: false,
+        }],
+        &[BASE_DIR],
+    ),
+];
+
+const AUTH_COMMANDS: &[Spec] = &[
+    group(
+        "pairing",
+        "Manage one-time client pairing tokens.",
+        PAIRING_COMMANDS,
+    ),
+    group("session", "Manage bearer sessions.", SESSION_COMMANDS),
 ];
 
 const MCP_COMMANDS: &[Spec] = &[leaf(
@@ -287,6 +361,56 @@ const MCP_COMMANDS: &[Spec] = &[leaf(
     "Print the MCP URL of the running server on this machine.",
     &[],
     &[BASE_DIR, JSON],
+)];
+
+const THEME_COMMANDS: &[Spec] = &[
+    leaf(
+        "set",
+        "Set the environment's theme. The web app this server serves and the desktop app on this machine switch to it; a desktop app connected from another machine does not.",
+        &[Positional {
+            name: "theme",
+            description: "A theme id (a built-in, or one this machine publishes, where themes/nightfall.json is \"nightfall\"), or a path to a theme JSON file to publish and set in one step.",
+            optional: false,
+        }],
+        &[
+            BASE_DIR,
+            Flag {
+                name: "id",
+                kind: Kind::Text,
+                description: "Theme id to publish a file under, instead of its filename.",
+            },
+        ],
+    ),
+    leaf(
+        "clear",
+        "Remove the environment's theme; clients keep what they have.",
+        &[],
+        &[BASE_DIR],
+    ),
+    leaf(
+        "show",
+        "Show the environment's theme and its published themes.",
+        &[],
+        &[BASE_DIR],
+    ),
+];
+
+const ENVIRONMENT_COMMANDS: &[Spec] = &[leaf(
+    "name",
+    "Show or change this environment's name on every device.",
+    &[Positional {
+        name: "name",
+        description: "The new name. Leave it out to show the current one.",
+        optional: true,
+    }],
+    &[
+        BASE_DIR,
+        Flag {
+            name: "reset",
+            kind: Kind::Switch,
+            description: "Use the machine's name again.",
+        },
+    ],
 )];
 
 const SINCE: Flag = Flag {
@@ -322,6 +446,56 @@ const USAGE_COMMANDS: &[Spec] = &[
     ),
 ];
 
+const SCOPE: Flag = Flag {
+    name: "scope",
+    kind: Kind::Text,
+    description: "Authorization scope to grant. Repeat for multiple scopes; replaces the default set: orchestration:read, orchestration:operate, settings:write, providers:manage, environment:maintain, preview:operate, diagnostics:read, terminal:read, terminal:operate, source-control:write, filesystem:read, filesystem:write, relay:read, access:read, access:write, relay:write.",
+};
+
+const PAIR_FLAGS: &[Flag] = &[
+    BASE_DIR,
+    SCOPE,
+    Flag {
+        name: "ttl",
+        kind: Kind::Text,
+        description: "Token TTL, for example `5m`, `1h`, or `15 minutes`. Defaults to 5 minutes.",
+    },
+    Flag {
+        name: "label",
+        kind: Kind::Text,
+        description: "Optional label shown in the server's connections list.",
+    },
+    Flag {
+        name: "tailscale",
+        kind: Kind::Switch,
+        description: "Publish the server over Tailscale Serve HTTPS and pair through the tailnet URL.",
+    },
+    Flag {
+        name: "tailscale-serve-port",
+        kind: Kind::Count,
+        description: "HTTPS port for Tailscale Serve when --tailscale is enabled.",
+    },
+];
+
+const DOCTOR: Spec = leaf(
+    "doctor",
+    "Inspect this talia data directory and repair it. The server must be stopped for a repair.",
+    &[],
+    &[
+        BASE_DIR,
+        Flag {
+            name: "fix",
+            kind: Kind::Switch,
+            description: "Apply the recommended repairs without prompting.",
+        },
+        Flag {
+            name: "dry-run",
+            kind: Kind::Switch,
+            description: "Show the repairs without changing anything, even with --fix.",
+        },
+    ],
+);
+
 pub(crate) static ROOT: Spec = group(
     "talia",
     "Work with talia from a terminal or a script.",
@@ -342,11 +516,10 @@ pub(crate) static ROOT: Spec = group(
             "Inspect the local server trace file.",
             TRACE_COMMANDS,
         ),
-        leaf(
-            "pair",
-            "Mint a pairing token for a running talia server and print it as a QR code.",
-            &[],
-            PAIR_FLAGS,
+        group(
+            "auth",
+            "Manage the local auth control plane for headless deployments.",
+            AUTH_COMMANDS,
         ),
         group(
             "mcp",
@@ -354,9 +527,26 @@ pub(crate) static ROOT: Spec = group(
             MCP_COMMANDS,
         ),
         group(
+            "environment",
+            "Name this environment.",
+            ENVIRONMENT_COMMANDS,
+        ),
+        group(
+            "theme",
+            "Inspect and set environment-wide theme defaults.",
+            THEME_COMMANDS,
+        ),
+        group(
             "usage",
             "Read usage and subscription limits as JSON from the running local server.",
             USAGE_COMMANDS,
+        ),
+        DOCTOR,
+        leaf(
+            "pair",
+            "Mint a pairing token for a running talia server and print it as a QR code.",
+            &[],
+            PAIR_FLAGS,
         ),
     ],
 );
