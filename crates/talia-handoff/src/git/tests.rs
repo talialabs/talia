@@ -578,9 +578,6 @@ async fn what_a_killed_arrival_leaves_is_named_with_the_way_out() {
         _ = apply_in(&stuck, &locks, &request, |_| Ok(folder)) => panic!("it ended"),
         read = there => { read.unwrap(); }
     }
-    // git holds this while it checks out, and a kill leaves it.
-    let record = world.there.join(".git/worktrees/moved");
-    fs::write(record.join("index.lock"), "").unwrap();
 
     let why = world.apply(&package).await.err().unwrap().message;
     let start = "A checkout already sits where this one would go. git did not finish";
@@ -596,4 +593,6 @@ async fn what_a_killed_arrival_leaves_is_named_with_the_way_out() {
     );
     let applied = world.apply(&package).await.unwrap();
     assert_eq!(applied.branch.as_deref(), Some("feature/move"));
+    let listed = world.git(&world.there, &["worktree", "list", "--porcelain"]);
+    assert!(!listed.contains("locked"), "{listed}");
 }
