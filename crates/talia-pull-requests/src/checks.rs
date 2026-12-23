@@ -78,6 +78,18 @@ impl Listing {
             self.hold_about(key, About::of(&repository, number), checks.clone());
             return Ok(checks);
         }
+        if let Some((api, repository)) = self.on_tanstack(input).await {
+            let number = input["number"].as_u64().unwrap_or_default();
+            let key = ref_key("checks", &repository, number);
+            if let Some(held) = self.held(&key, CHECKS_TTL_MS, CHECKS_TTL_MS) {
+                return Ok(held);
+            }
+            let at = self.clock.now_millis();
+            let mut checks = self.tanstack_checks(api, &repository, number).await?;
+            checks["observedAt"] = json!(at);
+            self.hold_about(key, About::of(&repository, number), checks.clone());
+            return Ok(checks);
+        }
         let repository = self.addressed(input).await?;
         let number = input["number"].as_u64().unwrap_or_default();
         let key = ref_key("checks", &repository, number);
@@ -122,6 +134,16 @@ impl Listing {
         }
         if let Some((gt, repository)) = self.on_forgejo(input).await {
             return self.forgejo_preview(gt, &repository, input).await;
+        }
+        if let Some((api, repository)) = self.on_tanstack(input).await {
+            let number = input["number"].as_u64().unwrap_or_default();
+            if let Some(held) = self.held_preview(&repository, number) {
+                return Ok(held);
+            }
+            let preview = self.tanstack_preview(api, &repository, number).await?;
+            let key = ref_key("preview", &repository, number);
+            self.hold_about(key, About::of(&repository, number), preview.clone());
+            return Ok(preview);
         }
         if let Some((pages, repository)) = self.on_azure(input).await {
             let number = input["number"].as_u64().unwrap_or_default();

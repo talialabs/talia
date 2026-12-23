@@ -111,6 +111,15 @@ impl Listing {
             self.hold_about(key, About::of(&repository, number), activity.clone());
             return Ok(activity);
         }
+        if let Some((api, repository)) = self.on_tanstack(input).await {
+            let key = format!("activity {input}");
+            if let Some(held) = self.held(&key, TTL_MS, TTL_MS) {
+                return Ok(held);
+            }
+            let activity = self.tanstack_activity(api, &repository, input).await?;
+            self.hold_about(key, About::of(&repository, number), activity.clone());
+            return Ok(activity);
+        }
         let repository = self.addressed(input).await?;
         let key = format!("activity {} {input}", repository.login);
         if let Some(held) = self.held(&key, TTL_MS, TTL_MS) {
@@ -142,6 +151,8 @@ impl Listing {
             self.bitbucket_checks(api, &repository, number).await
         } else if let Some((pages, repository)) = self.on_azure(input).await {
             self.azure_checks(pages, &repository, number).await
+        } else if let Some((api, repository)) = self.on_tanstack(input).await {
+            self.tanstack_checks(api, &repository, number).await
         } else {
             return Err(ReadFailure {
                 reason: Reason::Failed,
@@ -174,6 +185,10 @@ impl Listing {
         }
         if let Some((pages, repository)) = self.on_azure(input).await {
             let activity = self.azure_activity(pages, &repository, input).await;
+            return activity.map_err(|error| ReadFailure::of_wire(&error));
+        }
+        if let Some((api, repository)) = self.on_tanstack(input).await {
+            let activity = self.tanstack_activity(api, &repository, input).await;
             return activity.map_err(|error| ReadFailure::of_wire(&error));
         }
         let repository = self.addressed(input).await;

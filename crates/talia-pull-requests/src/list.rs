@@ -26,11 +26,14 @@ use crate::github::rows::{self, ListRow, Slice};
 use crate::github::{Context, GitHub, GitHubError, GraphQlRequest, HostSettings, RestRequest};
 use crate::gitlab::Glab;
 use crate::gitlab_page::Listed;
+use crate::hosted::{Api, Forge};
 use crate::kept::Kept;
 use crate::routing::Identity;
 use crate::sign_in::SignIn;
 use crate::summary::{ReadFailure, Reason};
 use crate::sync::Notices;
+use crate::tanstack;
+use crate::tanstack_page::TanStackListed;
 use crate::watch::Fingerprint;
 use crate::{remote, repository};
 
@@ -154,6 +157,8 @@ pub struct Listing {
     bitbucket: Option<Bitbucket>,
     /// What reads those on Azure DevOps.
     azure: Option<AzurePages>,
+    /// What reads those on TanStack Source.
+    hosted: Option<Arc<Api>>,
     /// Knows what the app's sign-in reaches.
     pub(crate) sign_in: Option<Arc<SignIn>>,
     pub(crate) notices: Arc<Notices>,
@@ -540,6 +545,7 @@ impl Listing {
             gt: None,
             bitbucket: None,
             azure: None,
+            hosted: None,
             sign_in: None,
             identities: Mutex::default(),
             flights: Mutex::default(),
@@ -615,6 +621,13 @@ impl Listing {
         self
     }
 
+    /// Also lists and shows the projects on TanStack Source, asked with `api`.
+    #[must_use]
+    pub(crate) fn with_hosted(mut self, api: Arc<Api>) -> Self {
+        self.hosted = Some(api);
+        self
+    }
+
     /// The reader of Azure DevOps and the project's repository there, when
     /// `input` names a pull request of an Azure DevOps project, by its name or
     /// by its path.
@@ -657,16 +670,27 @@ impl Listing {
         let api = self.bitbucket.as_ref()?;
         let repository = match self.of_kind("bitbucket", input).await {
             Some(repository) => repository,
-            None => self.on_public_bitbucket(input).await?,
+            None => self.on_public_host(input, "bitbucket.org").await?,
         };
         api.serves(&repository.host).then_some((api, repository))
     }
 
-    /// The repository that `input` names on bitbucket.org, read for the
-    /// selected project.
-    async fn on_public_bitbucket(&self, input: &Value) -> Option<Repository> {
+    /// The same for TanStack Source.
+    pub(crate) async fn on_tanstack(&self, input: &Value) -> Option<(&Api, Repository)> {
+        let api = self.hosted.as_deref()?;
+        let repository = match self.of_kind(tanstack::KIND, input).await {
+            Some(repository) => repository,
+            None => self.on_public_host(input, tanstack::HOST).await?,
+        };
+        Forge::TanStackSource.host(&repository.host)?;
+        Some((api, repository))
+    }
+
+    /// The repository that `input` names on `public`, read for the selected
+    /// project.
+    async fn on_public_host(&self, input: &Value, public: &str) -> Option<Repository> {
         let host = input["host"].as_str()?.to_lowercase();
-        if host != "bitbucket.org" {
+        if host != public {
             return None;
         }
         let id = input["projectId"].as_str()?;
@@ -702,7 +726,7 @@ impl Listing {
         }
         // Another repository of a GitLab or a Bitbucket is read and acted on
         // through any checkout on that host, the selected project's first.
-        if !matches!(wanted_kind, "gitlab" | "bitbucket") {
+        if !matches!(wanted_kind, "gitlab" | "bitbucket" | tanstack::KIND) {
             return None;
         }
         let host = host?;
@@ -863,6 +887,7 @@ impl Listing {
         if self.on_forgejo(input).await.is_some()
             || self.on_bitbucket(input).await.is_some()
             || self.on_azure(input).await.is_some()
+            || self.on_tanstack(input).await.is_some()
         {
             return Ok(None);
         }
@@ -929,12 +954,14 @@ impl Listing {
         let mut bucket = of("bitbucket");
         bucket.retain(|repository| served(&repository.host));
         let azures = of("azure-devops");
+        let sources = of(tanstack::KIND);
         let (supported, mut unimplemented) = partition(found);
         unimplemented.retain(|(host, kind, _)| match kind.as_str() {
             "gitlab" => self.glab.is_none(),
             "forgejo" => self.gt.is_none(),
             "bitbucket" => !served(host),
             "azure-devops" => self.azure.is_none(),
+            tanstack::KIND => self.hosted.is_none(),
             _ => true,
         });
         let lab = match &self.glab {
@@ -967,6 +994,14 @@ impl Listing {
             _ => AzureListed::default(),
         };
         let (azure, azure_failure) = (azure.listed, azure.failure);
+        let source = match &self.hosted {
+            Some(api) if !sources.is_empty() => {
+                self.tanstack_list(api, &sources, raw, input.limit, cursors.as_ref())
+                    .await
+            }
+            _ => TanStackListed::default(),
+        };
+        let (source, source_failure) = (source.listed, source.failure);
 
         let mut hosts: Vec<&str> = Vec::new();
         for repository in &supported {
@@ -1047,7 +1082,16 @@ impl Listing {
         known.extend(azure.viewers);
         providers.extend(azure.providers);
         errors.extend(azure.errors);
-        if readable.is_empty() && !lab.read && !forge.read && !bucket.read && !azure.read {
+        known.extend(source.viewers);
+        providers.extend(source.providers);
+        errors.extend(source.errors);
+        if readable.is_empty()
+            && !lab.read
+            && !forge.read
+            && !bucket.read
+            && !azure.read
+            && !source.read
+        {
             let answer = json!({
                 "viewers": known,
                 "providers": providers,
@@ -1063,7 +1107,8 @@ impl Listing {
             // user for something.
             let of_bucket = bucket_failure
                 .map(|failure| unavailable(&failure, "list"))
-                .or_else(|| azure_failure.map(|it| crate::azure_page::unavailable(it, "list")));
+                .or_else(|| azure_failure.map(|it| crate::azure_page::unavailable(it, "list")))
+                .or_else(|| source_failure.map(|it| tanstack::unavailable(&it, "list")));
             let asks = |wire: &Value| wire["_tag"] == "PullRequestUnavailableError";
             let mut error = match (unusable, of_bucket) {
                 (Some(failure), _) => failure.wire(),
@@ -1113,11 +1158,14 @@ impl Listing {
         next.extend(forge.next);
         next.extend(bucket.next);
         next.extend(azure.next);
+        next.extend(source.next);
         let mut entries = lab.entries;
         entries.extend(forge.entries);
         entries.extend(bucket.entries);
         entries.extend(azure.entries);
+        entries.extend(source.entries);
         let mut truncated = lab.truncated || forge.truncated || bucket.truncated || azure.truncated;
+        truncated |= source.truncated;
         for batch in batches {
             if let Some(cursor) = batch.next_cursor {
                 next.insert(batch.key, json!(cursor));

@@ -11,6 +11,7 @@ use std::time::Duration;
 use serde_json::{Map, Value, json};
 
 use crate::answers::About;
+use crate::detail::ref_key;
 use crate::github::{Context, GitHubError, RestRequest, RestResponse, carrying};
 use crate::list::{Listing, Repository};
 use crate::summary::ReadFailure;
@@ -90,6 +91,7 @@ impl Listing {
             && self.on_forgejo(&input).await.is_none()
             && self.on_bitbucket(&input).await.is_none()
             && self.on_azure(&input).await.is_none()
+            && self.on_tanstack(&input).await.is_none()
         {
             let wanted = wanted.to_lowercase();
             input["commit"] = json!(self.listed_commit(&input, "diff", &wanted).await?);
@@ -106,6 +108,8 @@ impl Listing {
         } else if let Some((_, repository)) = self.on_bitbucket(input).await {
             repository
         } else if let Some((_, repository)) = self.on_azure(input).await {
+            repository
+        } else if let Some((_, repository)) = self.on_tanstack(input).await {
             repository
         } else {
             self.addressed(input).await?
@@ -141,6 +145,8 @@ impl Listing {
             self.bitbucket_diff(api, &repository, input).await?
         } else if let Some((pages, repository)) = self.on_azure(input).await {
             self.azure_diff(pages, &repository, input).await?
+        } else if let Some((api, repository)) = self.on_tanstack(input).await {
+            self.tanstack_diff(api, &repository, input).await?
         } else {
             let found = self.patch(&named.repository, input).await;
             found.map_err(|failed| match failed {
@@ -175,6 +181,22 @@ impl Listing {
     /// an earlier diff past its time.
     pub(crate) async fn changes_file(&self, input: &Value) -> Result<bool, Value> {
         let wanted = json!([input["oldPath"], input["newPath"]]);
+        // TanStack Source lists the files whole, apart from the patch, which
+        // may leave some out.
+        if let Some((api, repository)) = self.on_tanstack(input).await {
+            let number = input["number"].as_u64().unwrap_or_default();
+            let key = ref_key("paths", &repository, number);
+            let paths = match self.held(&key, TTL_MS, TTL_MS) {
+                Some(paths) => paths,
+                None => {
+                    let listed = self.tanstack_changed_paths(api, &repository, number);
+                    let paths = json!(listed.await?);
+                    self.hold_about(key, About::of(&repository, number), paths.clone());
+                    paths
+                }
+            };
+            return Ok(paths.as_array().is_some_and(|paths| paths.contains(&wanted)));
+        }
         let mut page = Map::new();
         for field in ["projectId", "repository", "host", "number", "commit"] {
             if let Some(value) = input.get(field) {

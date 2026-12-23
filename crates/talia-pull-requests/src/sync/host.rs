@@ -45,6 +45,9 @@ impl Listing {
         if let Some((api, repository)) = self.on_bitbucket(reference).await {
             return Some(self.bitbucket_summary(api, &repository, number).await);
         }
+        if let Some((api, repository)) = self.on_tanstack(reference).await {
+            return Some(self.tanstack_summary(api, &repository, number).await);
+        }
         let (pages, repository) = self.on_azure(reference).await?;
         Some(self.azure_summary(pages, &repository, number).await)
     }
@@ -60,8 +63,14 @@ impl ProjectReads<'_> {
         self.summaries.linked(&decoded(reference)?).await
     }
 
-    /// Only GitHub has stacks.
+    /// Of the linked pull requests only those of GitHub and of TanStack Source
+    /// have stacks.
     pub(crate) async fn stack(&self, reference: &Value) -> Result<Value, ReadFailure> {
+        if let Some((api, repository)) = self.listing.on_tanstack(reference).await {
+            let number = reference["number"].as_u64().unwrap_or_default();
+            let stack = self.listing.tanstack_stack(api, &repository, number).await;
+            return stack.map_err(|error| ReadFailure::of_wire(&error));
+        }
         if !self.batches(reference).await {
             return Ok(Value::Null);
         }
@@ -76,6 +85,7 @@ impl ProjectReads<'_> {
             || (self.listing.on_gitlab(reference).await.is_none()
                 && self.listing.on_forgejo(reference).await.is_none()
                 && self.listing.on_bitbucket(reference).await.is_none()
+                && self.listing.on_tanstack(reference).await.is_none()
                 && self.listing.on_azure(reference).await.is_none())
     }
 }
