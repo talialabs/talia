@@ -613,6 +613,10 @@ impl Listing {
             return Some((pages, own));
         }
         let host = input["host"].as_str()?.to_lowercase();
+        // Every project's remote is read below, so only for Azure's hosts.
+        if !host.ends_with("dev.azure.com") && !host.ends_with(".visualstudio.com") {
+            return None;
+        }
         let wanted = talia_prims::js::trim(input["repository"].as_str()?);
         let wanted = canonical_azure(&format!("{host}/{wanted}"));
         let found = self.found(&json!({})).await.ok()?;
