@@ -1,6 +1,9 @@
 //! Made-up tools and tracker accounts, for pictures and tests.
 
+use std::sync::Arc;
+
 use serde_json::{Value, json};
+use talia_native_client::thread_pulls::identity::Identity;
 use talia_native_client::{Action, Event, Refusal, trackers};
 
 use crate::app::settings::Page;
@@ -111,6 +114,82 @@ pub fn fields(app: &mut App, dark: bool) {
             json!({"apiToken": "••••••", "email": "mira@example.com"});
         main.set_config(&config);
         main.toggle_tracker_form(Target::Host("bitbucket"));
+    }
+}
+
+/// Gives the projects the repository each is a checkout of.
+fn checkouts(main: &mut Main) {
+    let shell = Arc::make_mut(&mut main.view.shell);
+    for (at, project) in shell.projects.iter_mut().enumerate() {
+        let name = if at == 0 { "tide-tables" } else { "buoys" };
+        Arc::make_mut(project).repository_identity = Some(Identity {
+            canonical_key: format!("github.com/harbour/{name}"),
+            provider: Some("github".to_owned()),
+            owner: Some("harbour".to_owned()),
+            name: Some(name.to_owned()),
+            ..Identity::default()
+        });
+    }
+}
+
+/// What a server with two `gh` logins and one that stopped working finds.
+#[must_use]
+pub fn two_logins() -> Value {
+    let mut found = found();
+    let login = |account: &str, active: bool, authenticated: bool| {
+        json!({"host": "github.com", "account": account, "active": active,
+               "authenticated": authenticated})
+    };
+    found["sourceControlProviders"][0]["auth"]["accounts"] = json!([
+        login("octo-keeper", true, true),
+        login("mira-works", false, true),
+        login("old-mira", false, false),
+    ]);
+    found
+}
+
+/// GitHub's rules open, with two logins and a rule for one owner.
+pub fn rules(app: &mut App, dark: bool) {
+    page(app, dark);
+    if let Some(main) = app.main_mut() {
+        checkouts(main);
+        let mut config = main.server_config().value().clone();
+        config["settings"]["sourceControlHosts"]["github"]["hosts"] =
+            json!({"github.com": {"enabled": true, "owners": {"harbour": "mira-works"}}});
+        main.set_config(&config);
+        main.scan_tools();
+        answer(main, trackers::DISCOVER, Ok(two_logins()));
+        main.toggle_tracker_form(Target::Host("github"));
+    }
+}
+
+/// Linear's accounts with teams to bind, and the first project bound to one.
+#[must_use]
+pub fn teams(projects: &[String]) -> Value {
+    let mut all = accounts();
+    all["trackers"][0]["scopes"] =
+        json!([{"key": "TIDE", "name": "Tides"}, {"key": "BUOY", "name": "Buoys"}]);
+    all["trackers"][0]["scopeNoun"] = json!("team");
+    if let Some(first) = projects.first() {
+        all["bindings"] = json!({ first: {"tracker": "linear", "scope": "TIDE"} });
+    }
+    all
+}
+
+/// The first Linear account open, with its projects.
+pub fn bindings(app: &mut App, dark: bool) {
+    page(app, dark);
+    if let Some(main) = app.main_mut() {
+        let projects: Vec<String> = main
+            .view
+            .shell
+            .projects
+            .iter()
+            .map(|p| p.id.clone())
+            .collect();
+        main.read_accounts();
+        answer(main, trackers::LIST, Ok(teams(&projects)));
+        main.toggle_tracker_form(Target::Account("linear:".to_owned()));
     }
 }
 

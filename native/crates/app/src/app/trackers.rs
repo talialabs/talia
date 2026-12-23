@@ -16,6 +16,8 @@ use super::notices::Notice;
 use super::providers::{SourceAt, SourceDraft};
 use super::settings::Page;
 
+mod rules;
+
 const UNREADABLE: &str = "The server's answer could not be read.";
 
 /// The row whose form is open.
@@ -144,6 +146,8 @@ pub struct State {
     sending: Vec<(u64, String)>,
     /// A change was answered and the list from after it is not in: what is shown may be old.
     stale: bool,
+    /// The list of the account rules or of a project's scopes that is open.
+    chooser: Option<String>,
 }
 
 impl Main {
@@ -155,6 +159,7 @@ impl Main {
         }
         self.trackers.shown = shown;
         // What was typed or asked goes with the page.
+        self.trackers.chooser = None;
         self.trackers.form = None;
         self.trackers.asked = None;
         self.trackers.may_write = None;
@@ -263,6 +268,7 @@ impl Main {
 
     /// Opens the form of `target`, or closes it when it is the open one.
     pub fn toggle_tracker_form(&mut self, target: Target) {
+        self.trackers.chooser = None;
         if self
             .trackers
             .form

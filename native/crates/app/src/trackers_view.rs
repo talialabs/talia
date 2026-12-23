@@ -15,6 +15,8 @@ use crate::settings_page::{card, heading, switch};
 use crate::sign_in_view::{alert, button, over_window, strong, words};
 use crate::trackers_writing_view;
 
+mod rules;
+
 pub fn page(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     col()
         .key("source-control")
@@ -168,6 +170,7 @@ fn tool(look: &Look, main: &Main, layer: &mut Vec<El>, one: &Tool) -> El {
         }
         (None, None) => None,
     };
+    let rules = (one.kind == "github" && open.is_some()).then(|| rules::accounts(look, main));
     let offered = main.host_offered(&one.kind).filter(|_| one.provider);
     let offered = offered.map(|on| offer(look, main, one, on));
     col()
@@ -176,6 +179,7 @@ fn tool(look: &Look, main: &Main, layer: &mut Vec<El>, one: &Tool) -> El {
         .children(logins)
         .children(offered)
         .children(open)
+        .children(rules)
 }
 
 /// Whether adding and publishing a project offer this host.
@@ -630,10 +634,12 @@ fn account(look: &Look, main: &Main, one: &Account) -> El {
                     .child(save(look, main, label, form)),
             )
         });
+    let bindings = open.as_ref().and_then(|_| rules::bindings(look, main, one));
     col()
         .key(format!("account:{}", one.key()))
         .child(head)
         .children(open)
+        .children(bindings)
 }
 
 fn new_account(look: &Look, main: &Main, first: &Account, form: &Form) -> El {

@@ -1092,3 +1092,145 @@ fn how_pull_requests_are_merged_is_set() {
         json!({"pullRequestMergeMethod": "squash"})
     );
 }
+
+fn github_hosts(runtime: &Runtime<App>) -> Value {
+    patched(runtime)["sourceControlHosts"]["github"]["hosts"].clone()
+}
+
+/// The server's GitHub choices as they come after a change.
+fn hosts_now(runtime: &mut Runtime<App>, hosts: Value) {
+    let main = main_of_mut(runtime);
+    let mut settings = main.server_config().settings().clone();
+    settings["sourceControlHosts"]["github"]["hosts"] = hosts;
+    let mut config = main.server_config().value().clone();
+    config["settings"] = settings.clone();
+    main.set_config(&config);
+    answer(runtime, "server.updateSettings", Ok(settings));
+    answer(
+        runtime,
+        trackers::DISCOVER,
+        Ok(trackers_scenes::two_logins()),
+    );
+    answer(runtime, trackers::LIST, Ok(trackers_scenes::accounts()));
+}
+
+fn open_with(runtime: &mut Runtime<App>, chooser: &str, choice: &str) {
+    reach(runtime, chooser);
+    reach(runtime, &format!("{chooser}:{choice}"));
+}
+
+#[test]
+fn a_hosts_default_account_is_chosen_and_given_back_to_gh() {
+    let mut runtime = scene("source-control-accounts");
+    assert!(says(&runtime, "old-mira can't be used"));
+    let rule = json!({"harbour": "mira-works"});
+    open_with(&mut runtime, "pin:github.com", "mira-works");
+    let chosen = github_hosts(&runtime);
+    assert_eq!(
+        chosen,
+        json!({"github.com": {"enabled": true, "account": "mira-works", "owners": rule}})
+    );
+    hosts_now(&mut runtime, chosen);
+    open_with(&mut runtime, "pin:github.com", "active");
+    assert_eq!(
+        github_hosts(&runtime),
+        json!({"github.com": {"enabled": true, "owners": rule}})
+    );
+}
+
+#[test]
+fn a_host_is_turned_off_and_an_unsent_choice_is_said() {
+    let mut runtime = scene("source-control-accounts");
+    reach(&mut runtime, "use:github.com");
+    assert_eq!(github_hosts(&runtime)["github.com"]["enabled"], false);
+    answer(&mut runtime, "server.updateSettings", Err(broke()));
+    assert!(says(
+        &runtime,
+        "No answer from the server: the GitHub account choice may have been saved."
+    ));
+}
+
+#[test]
+fn an_override_is_added_changed_and_removed() {
+    let mut runtime = scene("source-control-accounts");
+    open_with(
+        &mut runtime,
+        "add-override:github.com",
+        "repository:harbour/buoys",
+    );
+    let added = github_hosts(&runtime);
+    // It starts on a login the repository does not read as already.
+    assert_eq!(
+        added["github.com"]["repositories"],
+        json!({"harbour/buoys": "octo-keeper"})
+    );
+    hosts_now(&mut runtime, added);
+    let row = "rule:github.com:repository:harbour/buoys";
+    open_with(&mut runtime, row, "mira-works");
+    let changed = github_hosts(&runtime);
+    assert_eq!(
+        changed["github.com"]["repositories"],
+        json!({"harbour/buoys": "mira-works"})
+    );
+    hosts_now(&mut runtime, changed);
+    reach(&mut runtime, "drop:github.com:repository:harbour/buoys");
+    assert!(
+        github_hosts(&runtime)["github.com"]
+            .get("repositories")
+            .is_none()
+    );
+}
+
+#[test]
+fn a_project_is_bound_to_a_second_team_and_unbound_from_both() {
+    let mut runtime = scene("source-control-teams");
+    let projects: Vec<String> = main_of(&runtime)
+        .view
+        .shell
+        .projects
+        .iter()
+        .map(|one| one.id.clone())
+        .collect();
+    let project = projects[0].clone();
+    let chooser = format!("bind:linear::{project}");
+    open_with(&mut runtime, &chooser, "BUOY");
+    assert_eq!(
+        sent(&runtime, "issueTrackers.bindProject").pop(),
+        Some(json!({"projectId": project, "binding":
+            {"tracker": "linear", "scope": "TIDE", "additionalScopes": ["BUOY"]}}))
+    );
+    answer(&mut runtime, "issueTrackers.bindProject", Ok(json!(null)));
+    answer(
+        &mut runtime,
+        trackers::DISCOVER,
+        Ok(trackers_scenes::found()),
+    );
+    answer(
+        &mut runtime,
+        trackers::LIST,
+        Ok(trackers_scenes::teams(&projects)),
+    );
+    reach(&mut runtime, &format!("{chooser}:TIDE"));
+    assert_eq!(
+        sent(&runtime, "issueTrackers.bindProject").pop(),
+        Some(json!({"projectId": project, "binding": null}))
+    );
+    answer(&mut runtime, "issueTrackers.bindProject", Err(broke()));
+    assert!(says(&runtime, "may have been changed."));
+}
+
+#[test]
+fn the_writing_styles_arrow_also_takes_the_instructions_back() {
+    let mut runtime = scene("source-control");
+    let arrow = "reset-source-control-writing-style";
+    assert!(runtime.find(arrow).is_none());
+    settings_now(
+        &mut runtime,
+        json!({"sourceControlWritingStyle": {"mode": "repo_conventions",
+            "customInstructions": "Be short."}}),
+    );
+    reach(&mut runtime, arrow);
+    let sent = sent(&runtime, "server.updateSettings");
+    let cleared = json!({"sourceControlWritingStyle": {"customInstructions": ""}});
+    assert!(sent.iter().any(|one| one["patch"] == cleared), "{sent:?}");
+}
