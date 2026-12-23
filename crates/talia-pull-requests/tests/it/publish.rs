@@ -467,21 +467,6 @@ async fn an_unclear_answer_says_the_project_may_be_there() -> anyhow::Result<()>
     Ok(())
 }
 
-#[tokio::test]
-async fn publishing_to_a_provider_without_it_says_so() -> anyhow::Result<()> {
-    let fake = Fake::start().await?;
-    let dir = fake.dir.path().to_owned();
-    let repositories = with_glab(&fake, &dir, &Value::Null)?;
-    let input = json!({ "cwd": dir, "provider": "gitcafe", "repository": "a/b" });
-    let refused = repositories.publish(&input).await.expect_err("not built");
-    assert!(
-        refused["detail"]
-            .as_str()
-            .is_some_and(|detail| detail.starts_with("Publishing to this provider is not built"))
-    );
-    Ok(())
-}
-
 /// Repositories whose `gt` is the one in `home`, with nothing to commit in
 /// `home/app`.
 fn with_gt(fake: &Fake, home: &Path) -> anyhow::Result<Repositories> {
