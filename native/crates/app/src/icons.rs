@@ -96,6 +96,7 @@ icons! {
     THREADS r#"<path d="M9.75 2.75h-6a1.25 1.25 0 0 0-1.25 1.25v5.75l1.75-1.5h5.5a1.25 1.25 0 0 0 1.25-1.25V4a1.25 1.25 0 0 0-1.25-1.25zM13.5 6.5v6.75l-1.75-1.5h-4.5a1.25 1.25 0 0 1-1.25-1.25"/>"#
     USER r#"<circle cx="8" cy="5" r="2.5"/><path d="M4 13.5a4 4 0 0 1 8 0"/>"#
     USERS r#"<circle cx="6" cy="5" r="2.5"/><path d="M2 13.5a4 4 0 0 1 8 0M10.5 2.75a2.5 2.5 0 0 1 0 4.5M11.5 9.75a4 4 0 0 1 2.5 3.75"/>"#
+    BOOKMARK r#"<path d="M4.25 2.75h7.5v10.5L8 10.5l-3.75 2.75z"/>"#
     TAG r#"<path d="M2.5 7.5V3.25a.75.75 0 0 1 .75-.75H7.5l6 6-5 5z"/><circle cx="5.25" cy="5.25" r="1" fill="currentColor"/>"#
     USER_PLUS r#"<circle cx="6" cy="5" r="2.5"/><path d="M2 13.5a4 4 0 0 1 8 0M12.5 5v4M10.5 7h4"/>"#
     CIRCLE_DOT r#"<circle cx="8" cy="8" r="5.75"/><circle cx="8" cy="8" r="1" fill="currentColor"/>"#

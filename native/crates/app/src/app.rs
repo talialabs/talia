@@ -347,6 +347,7 @@ impl App {
                 main.environment = environment;
                 main.sign_in = sign_in::State::at(&origin);
                 main.load_scope(self.store.clone());
+                main.load_issue_views(self.store.clone());
                 main.watch_config();
                 Screen::Main(Box::new(main))
             }

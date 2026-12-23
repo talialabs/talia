@@ -222,6 +222,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(add_project::overlay(look, main))
         .children(find_view::scope_menu(app, main, dark))
         .children(project_menu::dialog(look, main))
+        .children(issues_view::dialog(look, main))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
         .children(menus)
         .children(terminal_view::layers(app, main, dark))

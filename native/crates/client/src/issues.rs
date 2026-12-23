@@ -5,11 +5,12 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use crate::find::fold;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::Call;
 use crate::rpc::Refusal;
+use crate::store::Store;
 use crate::time::{Millis, age, millis};
 
 /// Rows of one repository in a page of the list.
@@ -17,7 +18,8 @@ const PAGE: u32 = 50;
 /// The longest search the server takes.
 const QUERY: usize = 200;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Status {
     #[default]
     Open,
@@ -47,9 +49,11 @@ impl Status {
 }
 
 /// Whose issues.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Who {
     #[default]
+    #[serde(rename = "all")]
     Everyone,
     Assigned,
     Authored,
@@ -84,7 +88,8 @@ impl Who {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Order {
     #[default]
     Updated,
@@ -103,18 +108,23 @@ impl Order {
     }
 }
 
-/// What the list is narrowed to.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// What the list is narrowed to. It is also what the page remembers between visits and what a
+/// saved view holds, under the web app's names (`IssueListPreferences`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Filter {
     pub status: Status,
     pub who: Who,
     pub order: Order,
+    #[serde(rename = "q")]
     pub query: String,
     /// One tracker's host; none reads them all.
     pub host: Option<String>,
     /// Ids of the projects left out.
+    #[serde(rename = "hideProjects")]
     pub hidden: BTreeSet<String>,
     /// Label names an issue must carry, every one of them.
+    #[serde(rename = "label")]
     pub labels: Vec<String>,
     /// The login of one assignee.
     pub assignee: Option<String>,
@@ -1099,6 +1109,106 @@ impl Part {
     }
 }
 
+/// The longest name of a saved view.
+pub const VIEW_NAME: usize = 80;
+/// The longest text a remembered filter keeps.
+const KEPT_TEXT: usize = 200;
+const VIEWS_FILE: &str = "issue-views.json";
+const FILTER_FILE: &str = "issue-filter.json";
+
+impl Filter {
+    /// Within the web app's bounds on what is remembered.
+    fn bounded(mut self) -> Self {
+        let cut = |text: &mut String| {
+            if let Some((end, _)) = text.char_indices().nth(KEPT_TEXT) {
+                text.truncate(end);
+            }
+        };
+        cut(&mut self.query);
+        self.host.iter_mut().for_each(cut);
+        self.assignee.iter_mut().for_each(cut);
+        self.labels.truncate(MOST_LABELS);
+        self.labels.iter_mut().for_each(cut);
+        self
+    }
+
+    /// Whether both narrow and order the list alike.
+    #[must_use]
+    pub fn same_view(&self, other: &Self) -> bool {
+        let level = |filter: &Self| {
+            let mut filter = filter.clone();
+            filter.query = filter.query.trim().to_owned();
+            filter.labels.sort();
+            filter
+        };
+        level(self) == level(other)
+    }
+}
+
+/// A search, filters and a sort order kept under a name on this device.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SavedView {
+    pub id: String,
+    pub name: String,
+    pub preferences: Filter,
+}
+
+/// Why a view cannot be named so, in the web app's words.
+#[must_use]
+pub fn view_name_error(
+    name: &str,
+    views: &[SavedView],
+    renaming: Option<&str>,
+) -> Option<&'static str> {
+    let name = name.trim().to_lowercase();
+    if name.is_empty() {
+        Some("Enter a name for this view.")
+    } else if name.chars().count() > VIEW_NAME {
+        Some("Use 80 characters or fewer.")
+    } else {
+        { views.iter() }
+            .any(|view| Some(view.id.as_str()) != renaming && view.name.to_lowercase() == name)
+            .then_some("A view with this name already exists.")
+    }
+}
+
+impl Store {
+    /// The filter of the last visit.
+    #[must_use]
+    pub fn issue_filter(&self) -> Filter {
+        let kept = std::fs::read_to_string(self.folder().join(FILTER_FILE));
+        let read = kept
+            .ok()
+            .and_then(|kept| serde_json::from_str::<Filter>(&kept).ok());
+        read.unwrap_or_default().bounded()
+    }
+
+    /// # Errors
+    /// When the file cannot be written.
+    pub fn keep_issue_filter(&self, filter: &Filter) -> std::io::Result<()> {
+        self.keep_json(FILTER_FILE, &filter.clone().bounded())
+    }
+
+    #[must_use]
+    pub fn issue_views(&self) -> Vec<SavedView> {
+        let kept = std::fs::read_to_string(self.folder().join(VIEWS_FILE));
+        let read = kept.ok().and_then(|kept| serde_json::from_str(&kept).ok());
+        read.unwrap_or_default()
+    }
+
+    /// # Errors
+    /// When the file cannot be written.
+    pub fn keep_issue_views(&self, views: &[SavedView]) -> std::io::Result<()> {
+        self.keep_json(VIEWS_FILE, &views)
+    }
+
+    fn keep_json(&self, file: &str, value: &impl Serialize) -> std::io::Result<()> {
+        std::fs::create_dir_all(self.folder())?;
+        std::fs::write(self.folder().join(file), serde_json::to_vec(value)?)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1307,5 +1417,49 @@ mod tests {
         assert_eq!(names, ["old", "bug"]);
         assert_eq!(label_choices(&known, &picked, "BU").len(), 1);
         assert_eq!(person_choices(&[], Some("mira"), "", &[]).len(), 1);
+    }
+    #[test]
+    fn a_view_is_kept_under_the_web_apps_names_and_matched_whatever_the_order_of_labels() {
+        let filter = Filter {
+            who: Who::Everyone,
+            status: Status::Closed,
+            order: Order::Created,
+            query: "lamp".to_owned(),
+            labels: vec!["b".to_owned(), "a".to_owned()],
+            ..Filter::default()
+        };
+        let kept = serde_json::to_value(&filter).unwrap();
+        assert_eq!(kept["who"], "all");
+        assert_eq!(kept["status"], "closed");
+        assert_eq!(kept["order"], "created");
+        assert_eq!(kept["q"], "lamp");
+        assert_eq!(serde_json::from_value::<Filter>(kept).unwrap(), filter);
+        let mut other = filter.clone();
+        other.labels.reverse();
+        assert!(filter.same_view(&other));
+        other.assignee = Some("mira".to_owned());
+        assert!(!filter.same_view(&other));
+    }
+
+    #[test]
+    fn a_name_is_refused_as_the_web_app_refuses_it() {
+        let views = vec![SavedView {
+            id: "1".to_owned(),
+            name: "Mine".to_owned(),
+            ..SavedView::default()
+        }];
+        assert_eq!(
+            view_name_error("  ", &views, None),
+            Some("Enter a name for this view.")
+        );
+        assert_eq!(
+            view_name_error("mine", &views, None),
+            Some("A view with this name already exists.")
+        );
+        assert_eq!(view_name_error("mine", &views, Some("1")), None);
+        assert_eq!(
+            view_name_error(&"x".repeat(81), &views, None),
+            Some("Use 80 characters or fewer.")
+        );
     }
 }

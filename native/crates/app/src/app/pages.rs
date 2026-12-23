@@ -26,6 +26,7 @@ impl Main {
     pub fn open_page(&mut self, page: Page) {
         self.actions_open = false;
         self.threads.menu = None;
+        self.close_issue_menu();
         self.pages.open = Some(page);
         match page {
             Page::Issues => self.issues_opened(),
@@ -34,6 +35,7 @@ impl Main {
 
     /// Back to the thread.
     pub fn close_page(&mut self) {
+        self.close_issue_menu();
         self.pages.open = None;
     }
 }
