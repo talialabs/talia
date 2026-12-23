@@ -256,6 +256,7 @@ pub fn launcher(look: &Look, main: &Main, room: f32) -> Option<(El, Vec<Vec<Stri
             .key(format!("open:{letter}"))
             .role("button")
             .focusable(true)
+            .press_on_return()
             .label(label.trim_end().to_owned())
             .h(34.0)
             .grow(1.0)

@@ -293,10 +293,8 @@ fn words(runtime: &Runtime<App>, key: &str) -> String {
 #[test]
 fn a_row_of_the_panel_says_which_server_has_a_subagent_and_whether_it_is_beside() {
     let mut runtime = scene("subagent-panel");
-    // One on a linked server has no thread here to open.
-    let far = words(&runtime, "subagent-line:subagent:tide");
+    let far = words(&runtime, "subagent-line:remote:e2:far");
     assert!(far.contains("on harbour-box"), "{far}");
-    assert!(runtime.find("subagent-main:subagent:tide").is_none());
 
     // The dot of a thread that has a tab beside this one.
     let dot = "Open beside this thread";

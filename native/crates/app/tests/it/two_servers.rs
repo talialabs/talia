@@ -6,7 +6,7 @@ use std::path::Path;
 use rune::{ClipboardContent, Key, KeyEvent, Mods, Runtime};
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main};
-use talia_native_client::Store;
+use talia_native_client::{Session, Store};
 use talia_native_client::thread::Kind;
 use talia_native_testing::{Home, Server};
 
@@ -23,6 +23,7 @@ struct Two {
     store: Store,
     _own: Home,
     ids: [String; 2],
+    sessions: [Session; 2],
     runtime: Runtime<App>,
 }
 
@@ -50,10 +51,10 @@ impl Two {
                     .create_thread_in(&session, thread, thread, access)
                     .await;
                 let link = server.new_pairing_url(&session).await;
-                (server, link)
+                (server, session, link)
             })
         };
-        let ((a, link_a), (b, link_b)) = (serve(A), serve(B));
+        let ((a, session_a, link_a), (b, session_b, link_b)) = (serve(A), serve(B));
         let own = Home::new();
         let store = Store::in_home(&own.path().join("home"));
         let (id_a, id_b) = pair_both(&store, &link_a, &link_b);
@@ -65,6 +66,7 @@ impl Two {
             store,
             _own: own,
             ids: [id_a, id_b],
+            sessions: [session_a, session_b],
             runtime,
         };
         two.until("both threads in the list", |two| {
@@ -520,7 +522,7 @@ fn the_keyboard_goes_from_server_to_server_and_the_last_tab_takes_one_off() {
 }
 
 #[test]
-fn a_stop_is_for_the_server_of_their_pane() {
+fn a_stop_is_for_the_server_of_its_pane() {
     let mut two = Two::side_by_side();
     for at in [A, B] {
         two.click(at, "message");
@@ -581,6 +583,90 @@ fn a_server_that_is_removed_takes_its_panes_along_and_what_is_left_keeps_its_own
         assert!(two.runtime.find("server-name").is_none());
         two.end();
     }
+}
+
+#[test]
+fn a_row_goes_among_the_panes_of_its_own_server_and_an_edge_is_of_one_server() {
+    let mut two = Two::side_by_side();
+    // Another thread of each, to have something to drag.
+    let more = ["one-more", "two-more"];
+    for (at, thread) in [(A, more[A]), (B, more[B])] {
+        let server = two.servers[at].as_ref().expect("it runs");
+        two.tokio.block_on(async {
+            let session = &two.sessions[at];
+            server.create_thread(session, thread, thread).await;
+        });
+    }
+    two.until("the new threads", |two| {
+        { more.iter() }.all(|thread| two.runtime.find(&format!("{thread}/card")).is_some())
+    });
+    let middle = |two: &Two, path: &str, across: f32| {
+        let all = two.runtime.elements();
+        let found = all.iter().find(|one| one.path.ends_with(path));
+        let [x, y, w, h] = found.unwrap_or_else(|| panic!("no {path}")).rect;
+        [x + w * across, y + h / 2.0]
+    };
+    let drag = |two: &mut Two, from: [f32; 2], to: [f32; 2]| {
+        two.runtime.pointer_move(from[0], from[1]);
+        two.runtime.pointer_down(from[0], from[1]);
+        for share in [0.5, 1.0] {
+            let [x, y] = [0, 1].map(|side| from[side] + (to[side] - from[side]) * share);
+            two.runtime.pointer_move(x, y);
+            settle(&mut two.runtime);
+        }
+        two.runtime.pointer_up(to[0], to[1]);
+        settle(&mut two.runtime);
+    };
+    let body = |two: &Two, at: usize| two.of(at).expect("a server").pane_frames()[0].frame;
+    let columns = |two: &Two| [A, B].map(|at| two.of(at).map_or(0, |main| main.panes().len()));
+
+    // The first has the keyboard. A row of the second does nothing in the first's pane.
+    assert_eq!(two.front(), A);
+    let from = middle(&two, "two-more/card", 0.5);
+    let over = |frame: talia_native_client::tabs::Frame| {
+        let x = frame.left + (frame.right - frame.left) * 0.9;
+        [x as f32, ((frame.top + frame.bottom) / 2.0) as f32]
+    };
+    let to = over(body(&two, A));
+    drag(&mut two, from, to);
+    assert_eq!((columns(&two), two.front()), ([1, 1], A));
+    // In its own it opens there, and its server has the keyboard.
+    let to = over(body(&two, B));
+    drag(&mut two, from, to);
+    assert_eq!((columns(&two), two.front()), ([1, 2], B));
+    assert_eq!(two.of(B).and_then(Main::thread_id), Some("two-more"));
+    assert_eq!(two.of(A).and_then(Main::thread_id), Some("one"));
+
+    // Over a message field it is added there only by its own server.
+    two.click(A, "message");
+    let from = middle(&two, "one-more/card", 0.5);
+    for (at, added) in [(B, false), (A, true)] {
+        let field = two.find(at, "composer").expect("a field");
+        let to = middle(&two, &field, 0.5);
+        drag(&mut two, from, to);
+        assert_eq!(!two.draft(at).is_empty(), added);
+    }
+    assert_eq!(columns(&two), [1, 2]);
+
+    // The edge between the two columns of the second is moved while the first has the keyboard.
+    two.click(A, "message");
+    let wide = |two: &Two| {
+        let frames = two.of(B).expect("a server").pane_frames();
+        frames[0].frame.right - frames[0].frame.left
+    };
+    let (before, first) = (wide(&two), body(&two, A));
+    let all = two.runtime.elements();
+    let edges = all
+        .iter()
+        .filter(|one| one.path.contains("/edge:") && one.path.ends_with("/face"));
+    let edges: Vec<[f32; 4]> = edges.map(|one| one.rect).collect();
+    let [[x, _, w, _]] = edges[..] else {
+        panic!("{edges:?}");
+    };
+    drag(&mut two, [x + w / 2.0, 300.0], [x + w / 2.0 + 30.0, 300.0]);
+    assert!((wide(&two) - before).abs() > 5.0, "{before} {}", wide(&two));
+    assert_eq!(body(&two, A), first);
+    two.end();
 }
 
 /// Three servers on the window leave little room over each.

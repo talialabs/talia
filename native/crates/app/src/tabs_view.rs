@@ -470,6 +470,7 @@ fn line(look: &Look, key: String, name: &str) -> El {
     row()
         .key(key)
         .role("button")
+        .press_on_return()
         .focusable(true)
         .label(name.to_owned())
         .h(34.0)

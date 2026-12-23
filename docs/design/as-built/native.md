@@ -1672,6 +1672,12 @@ server, that server's panes come to the window: `[all panes of A][all panes of B
 - Kept in `window-servers.json`: which servers, from the left. What each shows is its own entry of
   `tabs.json`. A server that is away has its panes from the local copy, with the banner over the
   field and the word at its name; one whose token cannot be read has a stand-in with "Try again".
+- Dragging: a row goes among the panes of its own server, or into a message field of it; over
+  another server's it does nothing (`carry_row`, `drop_among_panes`). The handlers of what is
+  carried are not wrapped by `pane_view::own`; they name the pane. An edge is between two
+  columns of one server.
+- Removing a server takes its panes along (`App::forget`, `window_forgets`): its neighbour gets
+  the keyboard if it had it, and the panes of the others stay as they are.
 - Off the window: the cross at its name, or closing its last tab (which is there again the
   next time). Showing a server that is not on the window puts it in the place of the one with
   the keyboard; the others stay.
