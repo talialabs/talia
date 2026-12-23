@@ -939,7 +939,7 @@ async fn link_commands_without_a_server_print_what_upstreams_do() {
 
     // The token is a file only its owner reads, and a name that would draw on
     // the terminal does not get to.
-    let mut peer = Peer::called("Peer\u{1b}[2Jbox").await;
+    let peer = Peer::called("Peer\u{1b}[2Jbox").await;
     let (address, code) = peer.pair().await;
     let args = ["environment", "link", &address, "--pairing-code", &code];
     let linked = talia(&home, &args).await;
