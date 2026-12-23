@@ -119,6 +119,51 @@ fn thread_row(conn: &Connection, rowid: i64) -> Result<ReadRow, talia_store::Err
     }
 }
 
+/// The old threads that are not deleted and not converted yet, by what the
+/// first start will make of them.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Counted {
+    pub listed: i64,
+    pub left_out: i64,
+}
+
+/// Reads each as the conversion does, and writes nothing.
+pub(crate) async fn preview(store: &Store, now: Timestamp) -> Result<Counted, Error> {
+    let counted = store.read(move |conn| -> Result<Counted, Error> {
+        let pending = rows(
+            conn,
+            "SELECT rowid FROM projection_threads
+             WHERE deleted_at IS NULL AND thread_id NOT IN
+               (SELECT thread_id FROM orchestration_v2_projection_threads)",
+            [],
+            |row| row.get::<_, i64>(0),
+        )?;
+        let mut counted = Counted::default();
+        for rowid in pending {
+            match converts(conn, rowid, now) {
+                Ok(true) => counted.listed += 1,
+                Ok(false) => counted.left_out += 1,
+                Err(error) if error.of_one_row() => counted.left_out += 1,
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(counted)
+    });
+    counted.await
+}
+
+/// Whether a shell can be made of this row and its latest messages.
+fn converts(conn: &Connection, rowid: i64, now: Timestamp) -> Result<bool, Error> {
+    let Ok(row) = thread_row(conn, rowid)? else {
+        return Ok(false);
+    };
+    let thread = records::thread(&row, now)?;
+    for message in latest(conn, &row.thread_id)? {
+        records::message_events(&thread.id, &message, now)?;
+    }
+    Ok(true)
+}
+
 /// An old thread that stays as it is. The next start tries it again.
 fn skipped(thread: &str, error: &dyn std::fmt::Display) {
     tracing::warn!(thread, %error, "left out an old thread that does not read");

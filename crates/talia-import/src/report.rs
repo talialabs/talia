@@ -15,6 +15,13 @@ pub struct Report {
     pub migrations: (u32, u32),
     pub projects: i64,
     pub threads: i64,
+    /// Old threads that do not read, which the first start leaves out.
+    pub unreadable_threads: i64,
+    /// Threads that only the older database has, `state.sqlite` beside
+    /// `statev2.sqlite`. Nothing is taken from it.
+    pub only_older: i64,
+    /// The older database could not be read to see that.
+    pub older_unread: bool,
     pub attachments: usize,
     pub stopped: Stopped,
     /// Issue trackers whose key has to be entered again.
@@ -43,6 +50,29 @@ impl fmt::Display for Report {
         )?;
         if from != to {
             writeln!(f, "The copy went from database migration {from} to {to}.")?;
+        }
+        if self.unreadable_threads > 0 {
+            writeln!(
+                f,
+                "Old threads that do not read, and will not be listed: {}. logs/talia.log names them \
+                 after the first start.",
+                self.unreadable_threads,
+            )?;
+        }
+        if self.only_older > 0 {
+            writeln!(
+                f,
+                "Not imported: threads that only the older database, userdata/state.sqlite, has: \
+                 {}. An older app may have made them after the newer database was there.",
+                self.only_older,
+            )?;
+        }
+        if self.older_unread {
+            writeln!(
+                f,
+                "The older database, userdata/state.sqlite, could not be read. Threads that only \
+                 it has are not imported."
+            )?;
         }
         if let Some(backup) = &self.backup {
             writeln!(f, "What was there before is in {}.", backup.display())?;

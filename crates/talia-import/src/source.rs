@@ -27,6 +27,7 @@ pub(crate) struct Source {
     /// `statev2.sqlite`, or the first generation's `state.sqlite` where there
     /// is none yet: upstream copies that one and upgrades the copy.
     database: PathBuf,
+    first_generation: bool,
 }
 
 /// How the file looked, to see whether somebody wrote it meanwhile.
@@ -47,7 +48,8 @@ impl Source {
         let none = || Error::NoSource(home.to_owned());
         let home = fs::canonicalize(home).map_err(|_| none())?;
         let state = StateDir::new(home.join("userdata"));
-        let database = if state.database().is_file() {
+        let first_generation = !state.database().is_file();
+        let database = if !first_generation {
             state.database()
         } else {
             // The older file is only what there is when the newer one never was.
@@ -63,6 +65,33 @@ impl Source {
             home,
             state,
             database,
+            first_generation,
+        })
+    }
+
+    pub fn is_first_generation(&self) -> bool {
+        self.first_generation
+    }
+
+    /// The threads of `state.sqlite` where `statev2.sqlite` is what is copied:
+    /// an older app may have gone on with it. Empty where there is only one.
+    pub fn older_threads(&self) -> Result<Vec<String>> {
+        let older = self.state.legacy_database();
+        if self.first_generation || !older.is_file() {
+            return Ok(Vec::new());
+        }
+        let database = fs::canonicalize(&older).map_err(file("find", &older))?;
+        let conn = open(&database, beside(&database, "-wal").exists())?;
+        let ids = || -> Result<Vec<String>, Sqlite> {
+            let mut statement = conn.prepare(
+                "SELECT CAST(thread_id AS TEXT) FROM projection_threads WHERE deleted_at IS NULL",
+            )?;
+            let ids = statement.query_map([], |row| row.get(0))?;
+            ids.collect()
+        };
+        ids().map_err(|source| Error::Copy {
+            path: database,
+            source,
         })
     }
 
@@ -86,42 +115,6 @@ impl Source {
         Ok(Look {
             bytes: found.len(),
             modified: found.modified().ok(),
-        })
-    }
-
-    /// With a write-ahead log the readers of a running server share its memory
-    /// file. Without one nobody has the database open: `immutable` then keeps
-    /// SQLite from creating those two files.
-    fn open(&self, in_use: bool) -> Result<Connection> {
-        let database = self.database.clone();
-        let how = if in_use {
-            // Neither the read marks in that file are touched.
-            "mode=ro&readonly_shm=1"
-        } else {
-            "mode=ro&immutable=1"
-        };
-        let uri = format!("file:{}?{how}", escaped(&database));
-        let flags = OpenFlags::SQLITE_OPEN_READ_ONLY
-            | OpenFlags::SQLITE_OPEN_URI
-            | OpenFlags::SQLITE_OPEN_NO_MUTEX;
-        let opened = Connection::open_with_flags(uri, flags).and_then(|conn| {
-            // The last connection to close would remove the log.
-            conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)?;
-            conn.busy_timeout(BUSY)?;
-            conn.query_row("SELECT COUNT(*) FROM sqlite_schema", [], |_| Ok(()))?;
-            Ok(conn)
-        });
-        opened.map_err(|source| match source.sqlite_error_code() {
-            Some(ErrorCode::ReadOnly | ErrorCode::CannotOpen) if in_use => {
-                Error::NeedsRecovery(database)
-            }
-            Some(ErrorCode::NotADatabase | ErrorCode::DatabaseCorrupt) => {
-                Error::NotADatabase(database, source.to_string())
-            }
-            _ => Error::Copy {
-                path: database,
-                source,
-            },
         })
     }
 
@@ -149,7 +142,7 @@ impl Source {
     /// Refuses what [`copy`](Self::copy) would refuse, before anything is made.
     pub fn migration(&self) -> Result<u32> {
         let in_use = self.is_in_use();
-        self.check(&self.open(in_use)?)
+        self.check(&open(&self.database, in_use)?)
     }
 
     fn is_in_use(&self) -> bool {
@@ -162,7 +155,7 @@ impl Source {
         for _ in 0..TRIES {
             let in_use = self.is_in_use();
             let before = self.look()?;
-            let conn = self.open(in_use)?;
+            let conn = open(&self.database, in_use)?;
             let migration = self.check(&conn)?;
             let total = self.database_bytes();
             let copied = telling(target, total, TELL, progress, || back_up(&conn, target));
@@ -184,6 +177,42 @@ impl Source {
         }
         Err(Error::Changed(self.database.clone()))
     }
+}
+
+/// With a write-ahead log the readers of a running server share its memory
+/// file. Without one nobody has the database open: `immutable` then keeps
+/// SQLite from creating those two files.
+fn open(database: &Path, in_use: bool) -> Result<Connection> {
+    let database = database.to_owned();
+    let how = if in_use {
+        // Neither the read marks in that file are touched.
+        "mode=ro&readonly_shm=1"
+    } else {
+        "mode=ro&immutable=1"
+    };
+    let uri = format!("file:{}?{how}", escaped(&database));
+    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY
+        | OpenFlags::SQLITE_OPEN_URI
+        | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let opened = Connection::open_with_flags(uri, flags).and_then(|conn| {
+        // The last connection to close would remove the log.
+        conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)?;
+        conn.busy_timeout(BUSY)?;
+        conn.query_row("SELECT COUNT(*) FROM sqlite_schema", [], |_| Ok(()))?;
+        Ok(conn)
+    });
+    opened.map_err(|source| match source.sqlite_error_code() {
+        Some(ErrorCode::ReadOnly | ErrorCode::CannotOpen) if in_use => {
+            Error::NeedsRecovery(database)
+        }
+        Some(ErrorCode::NotADatabase | ErrorCode::DatabaseCorrupt) => {
+            Error::NotADatabase(database, source.to_string())
+        }
+        _ => Error::Copy {
+            path: database,
+            source,
+        },
+    })
 }
 
 /// Does `work`, which fills `target`, and says every so often how full it is.

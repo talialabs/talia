@@ -70,7 +70,8 @@ More on the import:
   that puts away everything made in talia since, accounts and threads too, in
   `~/.talia/userdata.backup-<time>`, and starts again from what T3 Code has now.
 - It needs one and a half times the size of `~/.t3/userdata/statev2.sqlite` plus that of
-  `~/.t3/userdata/attachments`, and says so if there is less. A database of 5 GB took 15 to
+  `~/.t3/userdata/attachments`, and says so if there is less. From a T3 Code so old that it only
+  has `state.sqlite`, it needs three and a half times that file, and takes longer. A database of 5 GB took 15 to
   18 seconds here with little else going on, one of 1 GB up to 70 seconds on a busy disk.
 - Ctrl+C stops it, and nothing of T3 Code is changed. The half copy stays until the next
   `talia import`, which removes it; without one, `rm -r ~/.talia/userdata.importing-*` does.

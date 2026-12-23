@@ -21,7 +21,10 @@ goes on that the other server still does. For users: `docs/running.md`.
   again). Opening a database the usual way would leave `-wal` and `-shm` beside it. A database of any migration up
   to head is accepted and upgraded in the copy, a newer one refused. A home that only has the first
   generation's `state.sqlite` is copied to `statev2.sqlite` and upgraded there, as upstream does at its first
-  start; its threads are converted by the server (below). While it copies it says every five seconds how far it is, from the
+  start; its threads are converted by the server (below). Such a copy (any with `auto_vacuum` off) is then
+  written anew with `Store::rewrite`: upstream's `VACUUM INTO` does the same. Without it the space of what the
+  upgrade drops stays, and so do old pairing codes: of 20 000 in a home at migration 25, most could still be
+  read in the file. While it copies it says every five seconds how far it is, from the
   size the new file has: SQLite tells nothing during a backup in one step, and in several steps each write of the
   running app would start it over.
 - **Target**: empty, or `--replace`, which keeps the old state folder as `userdata.backup-<time>`. A server that
@@ -33,6 +36,10 @@ goes on that the other server still does. For users: `docs/running.md`.
   copy on write. Attachments are addressed by id, so no path needs rewriting.
 - **Not copied**: secrets, sessions, pairing links and sign-ins (rows deleted with `secure_delete`), the
   environment id, logs, caches, browser artifacts, workflow definitions. Each secret that settings name is listed.
+- **The count of threads** is of those that will be listed: each old thread is read as the conversion reads it,
+  and those that do not read are said apart.
+- **Both databases there**: only `statev2.sqlite` is taken, as upstream does. Threads that only `state.sqlite`
+  has (an older app run again) are counted and said; one that cannot be read is said too.
 - **Issue trackers** (`sign_ins.rs`): the added accounts and the bindings are kept, no key. The report lists each
   sign-in to repeat (first account, added account by its place in the settings) and the projects that read it.
   Which first accounts had a key is told from the names of the source's secret files, as upstream names them
