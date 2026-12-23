@@ -99,14 +99,15 @@ fn tunnel_row(look: &Look, main: &Main) -> El {
         control = control.disabled(true);
     }
     let row = setting(look, "Preview tunnel", words, None, vec![control]).key("preview-tunnel-row");
-    // Wrapped either way, so that the switch stays where it is when the answer changes.
-    let why = (!may).then(|| {
-        text("Your session on this environment cannot change its access.")
-            .font(TINY)
-            .color(look.muted)
-            .wrap()
-    });
-    col().child(row).children(why)
+    match may {
+        true => row,
+        false => col().child(row).child(
+            text("Your session on this environment cannot change its access.")
+                .font(TINY)
+                .color(look.muted)
+                .wrap(),
+        ),
+    }
 }
 
 /// The card, for a server that has said what it is.
