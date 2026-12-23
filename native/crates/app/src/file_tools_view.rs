@@ -4,6 +4,8 @@ use rune::{
     Color, El, KeyEvent, MagnifyEvent, ScrollSpec, SurfaceFit, Tx, col, el, icon, row, text,
 };
 use rune_kit::{Button, ButtonVariant, CodeEditor, Markdown};
+use talia_native_client::file_tools::diff::{Difference, Row, Side};
+use talia_native_client::file_tools::text::for_editor;
 use talia_native_client::file_tools::{self, Form, markdown};
 
 use crate::app::browse::file::Find;
@@ -11,7 +13,7 @@ use crate::app::conversation::Opened;
 use crate::app::file_tools::{Disk, Editing, MAX_ZOOM, MIN_ZOOM, Picture, Shown, Unsaved};
 use crate::app::notices::Notice;
 use crate::app::right::Surface;
-use crate::app::{App, Main};
+use crate::app::{App, Main, Parting};
 use crate::diff_stat::grouped;
 use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::{code_blocks_view, icons, keys};
@@ -22,6 +24,8 @@ mod table;
 const AREA: &str = "picture-area";
 /// What scrolls the editor.
 pub const SCROLL: &str = "file-editor";
+/// The letters of a line of a difference that are drawn.
+const DRAWN: usize = 2_000;
 /// The height of a line of it.
 pub const LINE: f32 = 18.0;
 
@@ -98,7 +102,7 @@ pub fn body(app: &App, main: &Main, path: &str, dark: bool) -> Option<El> {
         Form::Markdown if main.renders_markdown(path) => {
             if let Some(editing) = editing {
                 let page = rendered(look, main, path, &editing.edit.text, false, true);
-                return Some(asked(look, path, editing, page));
+                return Some(asked(look, main, path, editing, page));
             }
             match main.opened_file(path)? {
                 Opened::Ready {
@@ -110,7 +114,7 @@ pub fn body(app: &App, main: &Main, path: &str, dark: bool) -> Option<El> {
         Form::Table if main.renders_table(path) => {
             if let Some(editing) = editing {
                 let table = table::view(app, main, path, &editing.edit.text, true, dark);
-                return Some(asked(look, path, editing, table));
+                return Some(asked(look, main, path, editing, table));
             }
             match main.opened_file(path)? {
                 Opened::Ready {
@@ -119,7 +123,10 @@ pub fn body(app: &App, main: &Main, path: &str, dark: bool) -> Option<El> {
                 _ => None,
             }
         }
-        _ => editing.map(|editing| asked(look, path, editing, editor(look, main, path, editing))),
+        _ => editing.map(|editing| {
+            let below = editor(look, main, path, editing);
+            asked(look, main, path, editing, below)
+        }),
     }
 }
 
@@ -145,7 +152,10 @@ pub fn quit_dialog(app: &App, dark: bool) -> Option<El> {
     let look = &app.look(dark);
     let names: Vec<String> = files.iter().map(named).collect();
     let said = format!("Not saved yet:\n{}", names.join("\n"));
-    let title = "Quit and lose changes?";
+    let (title, lose) = match app.leaving()? {
+        Parting::Quit => ("Quit and lose changes?", "Quit and lose the changes"),
+        Parting::Close => ("Close and lose changes?", "Close and lose the changes"),
+    };
     let button = |key: &'static str, words: &str, variant, press: fn(&mut App, &mut Tx)| {
         Button::new(words)
             .variant(variant)
@@ -165,7 +175,7 @@ pub fn quit_dialog(app: &App, dark: bool) -> Option<El> {
         .fill(look.raised)
         .border(1.0, look.line)
         .box_shadow(look.raised_shadow)
-        .modal(false, |app: &mut App| app.stay())
+        .modal_tx(false, |app: &mut App, tx: &mut Tx| app.stay(tx))
         .child(text(title).font(TITLE).color(look.text).wrap())
         .child(text(said).font(SMALL.lh(18.0)).color(look.muted).wrap())
         .child(
@@ -174,14 +184,14 @@ pub fn quit_dialog(app: &App, dark: bool) -> Option<El> {
                 .pt(10.0)
                 .child(el().grow(1.0))
                 .child(
-                    button("quit-stay", "Stay", ButtonVariant::Neutral, |app, _| {
-                        app.stay();
+                    button("quit-stay", "Stay", ButtonVariant::Neutral, |app, tx| {
+                        app.stay(tx);
                     })
                     .autofocus(),
                 )
                 .child(button(
                     "quit-lose",
-                    "Quit and lose the changes",
+                    lose,
                     ButtonVariant::Danger,
                     App::quit_anyway,
                 )),
@@ -254,16 +264,92 @@ fn editor(look: &Look, main: &Main, path: &str, editing: &Editing) -> El {
 }
 
 /// The file in the editor under the question that waits, if one does.
-fn asked(look: &Look, path: &str, editing: &Editing, below: El) -> El {
+fn asked(look: &Look, main: &Main, path: &str, editing: &Editing, below: El) -> El {
+    let question = editing.conflict().map(|found| {
+        let between = match found {
+            Disk::Changed(disk) => {
+                let theirs = for_editor(disk);
+                Some(main.file_difference(&theirs, &editing.edit.text))
+            }
+            Disk::Large | Disk::Unreadable(_) => None,
+        };
+        question(look, path, found, between.as_deref())
+    });
     col()
         .key("edited")
         .grow(1.0)
         .min_h(0.0)
-        .children(editing.conflict().map(|found| question(look, path, found)))
+        .children(question)
         .child(below)
 }
 
-fn question(look: &Look, path: &str, found: &Disk) -> El {
+/// Both texts where they differ: the file's lines with "\u{2212}", the person's with "+".
+fn difference(look: &Look, between: &Difference) -> El {
+    let note = |key: String, words: String| {
+        row()
+            .key(key)
+            .px(6.0)
+            .child(text(words).font(TINY).color(look.muted).wrap())
+    };
+    let rows = between.rows.iter().enumerate().map(|(at, one)| match one {
+        Row::Gap(count) => {
+            let plural = if *count == 1 { "" } else { "s" };
+            note(
+                format!("d{at}"),
+                format!("\u{2026} {count} equal line{plural}"),
+            )
+        }
+        Row::Line(side, line) => {
+            let (mark, ink, whose) = match side {
+                Side::Both => (" ", look.muted, "Both"),
+                Side::Theirs => ("\u{2212}", look.removed, "The file\u{2019}s"),
+                Side::Mine => ("+", look.added, "Yours"),
+            };
+            let shown: String = line.chars().take(DRAWN).collect();
+            let words = text(shown.clone())
+                .font(TINY.mono())
+                .color(look.text)
+                .wrap();
+            let one = row()
+                .key(format!("d{at}"))
+                .role("listitem")
+                .label(format!("{whose}: {shown}"))
+                .px(6.0)
+                .gap(6.0)
+                .child(text(mark).font(TINY.mono()).color(ink).w(8.0))
+                .child(words.grow(1.0).min_w(0.0));
+            if *side == Side::Both {
+                one
+            } else {
+                one.fill(ink.alpha(0.14))
+            }
+        }
+    });
+    let more = (between.more > 0).then(|| {
+        let words = format!("\u{2026} and {} changed lines more", between.more);
+        note("more".to_owned(), words)
+    });
+    let same = between.rows.is_empty().then(|| {
+        note(
+            "same".to_owned(),
+            "They differ only in line breaks.".to_owned(),
+        )
+    });
+    col()
+        .key("difference")
+        .role("list")
+        .label("How the two differ")
+        .max_h(200.0)
+        .scroll(ScrollSpec::default())
+        .fill(look.strip)
+        .radius(6.0)
+        .py(4.0)
+        .children(rows)
+        .children(more)
+        .children(same)
+}
+
+fn question(look: &Look, path: &str, found: &Disk, between: Option<&Difference>) -> El {
     let (words, give_up) = match found {
         Disk::Changed(_) => (
             "This file changed on disk since you started typing. Nothing was written.".to_owned(),
@@ -298,6 +384,11 @@ fn question(look: &Look, path: &str, found: &Disk) -> El {
             })
             .child(text(words).font(TINY).color(look.text))
     };
+    let legend = between.map(|_| {
+        text("\u{2212} the file on disk, + yours")
+            .font(TINY)
+            .color(look.muted)
+    });
     col()
         .key("conflict")
         .role("alert")
@@ -307,8 +398,11 @@ fn question(look: &Look, path: &str, found: &Disk) -> El {
         .gap(6.0)
         .fill(look.hover)
         .child(text(words).font(SMALL).color(look.text).wrap())
+        .children(legend)
+        .children(between.map(|between| difference(look, between)))
         .child(
             row()
+                .key("choices")
                 .gap(8.0)
                 .child(button("keep-mine", "Keep mine", Main::keep_my_file))
                 .child(button("take-theirs", give_up, Main::take_disk_file)),

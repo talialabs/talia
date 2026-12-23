@@ -4,11 +4,14 @@ mod edit;
 mod quit;
 mod table;
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 use std::sync::Arc;
 
 use rune::{Image, ImageCache, Pixels, Waker};
 use talia_native_client::attached::{self, Decoded, Source};
+use talia_native_client::file_tools::diff::Difference;
 use talia_native_client::file_tools::{self, Form, Views, markdown};
 use talia_native_client::time::Millis;
 use talia_native_client::{NOT_REACHED, Refusal, Store};
@@ -28,6 +31,9 @@ pub const MIN_ZOOM: f32 = 0.05;
 pub const MAX_ZOOM: f32 = 8.0;
 /// Around a picture that is fitted, both sides together.
 const MARGIN: f32 = 32.0;
+/// Lines of both texts around each change, and the most rows of a difference.
+const AROUND: usize = 2;
+const ROWS: usize = 200;
 /// Pictures kept besides the one that is shown.
 const KEPT: usize = 8;
 
@@ -57,6 +63,8 @@ pub struct State {
     /// When the window last looked at them.
     now: Millis,
     table: table::State,
+    /// The last two texts that were compared, and what tells them apart.
+    compared: RefCell<Option<(String, String, Rc<Difference>)>>,
     /// The byte of the editor's text to scroll to, once.
     reveal: Option<usize>,
     /// Whether there was a connection when the window last looked.
@@ -394,6 +402,21 @@ impl Main {
         };
         self.open_file(cwd, target);
         true
+    }
+
+    /// What tells the file's text on the disk from the person's, both with the editor's line
+    /// breaks.
+    #[must_use]
+    pub fn file_difference(&self, theirs: &str, mine: &str) -> Rc<Difference> {
+        let mut compared = self.file_tools.compared.borrow_mut();
+        match &*compared {
+            Some((one, other, found)) if one == theirs && other == mine => Rc::clone(found),
+            _ => {
+                let found = Rc::new(Difference::between(theirs, mine, AROUND, ROWS));
+                *compared = Some((theirs.to_owned(), mine.to_owned(), Rc::clone(&found)));
+                found
+            }
+        }
     }
 
     /// How files were last shown.

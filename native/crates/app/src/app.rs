@@ -679,7 +679,8 @@ pub enum Parting {
 /// A quit waits for the person's word while a definition file is not saved, and for the files of
 /// the panel, which are written by themselves.
 pub fn quit_requested(app: &mut App, tx: &mut Tx) -> QuitResponse {
-    if app.ask_before(Parting::Quit) {
+    // While the files are waited for or asked about, the drafts have been answered.
+    if app.leaving().is_none() && app.ask_before(Parting::Quit) {
         // The question is in the window, which may be hidden or minimised.
         tx.unhide_app();
         tx.focus_window("main");
@@ -690,11 +691,13 @@ pub fn quit_requested(app: &mut App, tx: &mut Tx) -> QuitResponse {
 }
 
 /// So does closing the window.
-pub fn close_requested(app: &mut App, _tx: &mut Tx) -> CloseResponse {
-    if app.ask_before(Parting::Close) {
+pub fn close_requested(app: &mut App, tx: &mut Tx) -> CloseResponse {
+    if app.leaving().is_none() && app.ask_before(Parting::Close) {
         CloseResponse::Defer
-    } else {
+    } else if app.files_allow(Parting::Close, tx) {
         CloseResponse::Close
+    } else {
+        CloseResponse::Defer
     }
 }
 
@@ -742,7 +745,11 @@ impl App {
                     tx.quit();
                 }
             }
-            Some(Parting::Close) if yes => tx.close_window(),
+            Some(Parting::Close) if yes => {
+                if self.files_allow(Parting::Close, tx) {
+                    tx.close_window();
+                }
+            }
             Some(Parting::Quit) => tx.cancel_quit(),
             Some(Parting::Close) | None => {}
         }

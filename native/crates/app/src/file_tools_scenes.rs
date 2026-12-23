@@ -17,6 +17,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("file-table-dark", |app| table(app, true, TABLE)),
     ("file-table-wide", |app| table(app, false, &wide())),
     ("file-table-empty", |app| table(app, false, "")),
+    ("file-conflict", |app| conflict(app, false)),
+    ("file-conflict-dark", |app| conflict(app, true)),
 ];
 
 const TASKS: &str = "# Before the move\n\n- [x] count the lamps\n- [ ] order **wicks**\n\
@@ -123,6 +125,28 @@ fn tasks(app: &mut App, dark: bool) {
     file(app, dark, path, TASKS);
     if let Some(main) = app.main_mut() {
         main.set_rendered(path, true);
+    }
+}
+
+/// Something typed, and a file that an agent wrote meanwhile.
+fn conflict(app: &mut App, dark: bool) {
+    let path = "docs/lamp.txt";
+    let read = "Lamp notes\n\nThe lamp blinks twice.\nTrim the wick on Friday.\n";
+    file(app, dark, path, read);
+    if let Some(main) = app.main_mut() {
+        if let Some(edit) = main.file_editor_mut(path) {
+            edit.text = edit.text.replace("twice", "three times");
+        }
+        main.write_file_now(path);
+        let theirs = read.replace("on Friday", "every day") + "Order more oil.\n";
+        answer(
+            main,
+            "projects.readFile",
+            serde_json::json!({
+                "relativePath": path, "contents": theirs,
+                "byteLength": theirs.len(), "truncated": false,
+            }),
+        );
     }
 }
 

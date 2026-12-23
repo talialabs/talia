@@ -73,6 +73,8 @@ pub struct Editing {
     tabs: bool,
     /// The server refused the last write as changed, and it is being compared again.
     turned_away: bool,
+    /// How many writes of it the server refused as changed.
+    refusals: u32,
 }
 
 fn indented_with_tabs(contents: &str) -> bool {
@@ -103,6 +105,7 @@ impl Editing {
             failure: None,
             tabs: indented_with_tabs(contents),
             turned_away: false,
+            refusals: 0,
         }
     }
 
@@ -141,6 +144,12 @@ impl Editing {
     #[must_use]
     pub fn has_failed(&self) -> bool {
         self.save.has_failed()
+    }
+
+    /// How many writes the server refused because the file was not what had been read.
+    #[must_use]
+    pub fn server_refusals(&self) -> u32 {
+        self.refusals
     }
 
     /// The question that waits, if one does.
@@ -662,6 +671,7 @@ impl Main {
             // so that a server that goes on refusing is a write that failed.
             Err(refusal) if refusal.tag == FILE_CHANGED && !editing.turned_away => {
                 editing.turned_away = true;
+                editing.refusals += 1;
                 return self.compare_and_write(key, contents);
             }
             Ok(()) => {
@@ -956,7 +966,7 @@ mod unsaved_text {
         let named = app.quit_question().expect("a question");
         assert_eq!(named.len(), 1);
         assert_eq!(named[0].path, PATH);
-        app.stay();
+        app.stay(&mut tx);
         assert!(app.quit_question().is_none());
     }
 }
