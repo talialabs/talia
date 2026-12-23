@@ -759,7 +759,7 @@ mod tests {
                     .collect();
                 let recorded = one["panes"].as_array().expect("its panes");
                 assert_eq!(paths.len(), recorded.len(), "{here}");
-                for (path, wanted) in paths.zip(recorded) {
+                for (path, wanted) in paths.into_iter().zip(recorded) {
                     assert_eq!(template.is_only_chat(path), wanted["onlyChat"] == true, "{here}");
                     assert_eq!(template.can_span(path), wanted["spans"] == true, "{here}");
                     let measure = template.measure(path).map(|(axis, share)| {
