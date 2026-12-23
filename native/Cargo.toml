@@ -12,6 +12,10 @@ repository = "https://github.com/talialabs/talia"
 homepage = "https://talialabs.dev"
 
 [workspace.dependencies]
+# H.264 of an emulator's screen: BSD-2-Clause, no C. A young library, so exactly this version; its
+# picture type is in the second crate.
+rusty_h264-common = { version = "=0.19.0", default-features = false }
+rusty_h264-decoder = { version = "=0.19.0", default-features = false, features = ["std"] }
 # The reading of escape sequences and the grid of a terminal (Apache-2.0). Its own way of running a
 # shell is not used.
 alacritty_terminal = { version = "0.26", default-features = false }

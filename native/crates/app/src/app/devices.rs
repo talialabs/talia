@@ -14,7 +14,7 @@ use talia_native_client::Refusal;
 use talia_native_client::browser::stream::{REFUSED, Seen};
 use talia_native_client::client::Action;
 use talia_native_client::devices::input::{self, Button, Key, Protocol, Screen as Config, Touch};
-use talia_native_client::devices::screen::{AWAY, BACK, Paint, SAVE, Screen as Watched};
+use talia_native_client::devices::screen::{AWAY, BACK, Draw, Paint, SAVE, Screen as Watched};
 use talia_native_client::devices::{self, Configure, Device, HostKind, Platform, Service, Target};
 use talia_native_client::time::Millis;
 
@@ -65,6 +65,8 @@ pub struct Live {
     pub lost: Option<String>,
     /// Why there are no pictures.
     pub error: Option<String>,
+    /// Why there is one picture a second instead of the video.
+    pub slow: Option<String>,
     screen: Option<Config>,
     /// A finger is on the screen, and where it was last.
     finger: Option<(f64, f64)>,
@@ -163,6 +165,11 @@ fn turned(size: (u32, u32), rgba: Vec<u8>, turn: u16) -> ((u32, u32), Vec<u8>) {
     (out, result)
 }
 
+/// Puts a picture of the video where it is shown.
+fn drawer(into: Pixels) -> Draw {
+    std::sync::Arc::new(move |width, height, rgba| into.set(width, height, rgba))
+}
+
 fn session_key(one: &devices::Opened) -> String {
     format!("{}:{}:{}:{}", one.thread, one.host, one.device, one.at)
 }
@@ -248,7 +255,8 @@ impl Main {
         self.devices.watches += 1;
         let number = WATCHES + self.devices.watches;
         let picture = Pixels::new();
-        let screen = Watched::of(target, platform, kind, painter(picture.clone()));
+        let (paint, draw) = (painter(picture.clone()), drawer(picture.clone()));
+        let screen = Watched::of(target, platform, kind, paint, draw);
         let protocol = screen.protocol;
         self.act(Action::Screen { number, screen });
         self.devices.live = Some(Live {
@@ -263,6 +271,7 @@ impl Main {
             input: false,
             lost: None,
             error: None,
+            slow: None,
             screen: None,
             finger: None,
             last_home: None,
@@ -309,7 +318,11 @@ impl Main {
                 }
                 Some("screen") => live.screen = Config::read(&value),
                 Some("video") => {
-                    live.error = value["error"].as_str().map(str::to_owned);
+                    if let Some(slow) = value.get("slow") {
+                        live.slow = slow.as_str().map(str::to_owned);
+                    } else {
+                        live.error = value["error"].as_str().map(str::to_owned);
+                    }
                 }
                 Some("saved") => {
                     live.saving = false;
