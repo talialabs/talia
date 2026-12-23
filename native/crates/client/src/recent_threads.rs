@@ -189,7 +189,9 @@ mod tests {
 
     fn event(name: &str, back: Option<bool>, index: Option<usize>) -> Event {
         match name {
-            "tab" => Event::Tab { back: back.unwrap() },
+            "tab" => Event::Tab {
+                back: back.unwrap(),
+            },
             "show" => Event::Show,
             "commit" => Event::Commit,
             "choose" => Event::Choose(index.unwrap()),

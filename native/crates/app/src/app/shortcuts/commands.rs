@@ -287,8 +287,8 @@ pub(super) fn regenerate_title(main: &mut Main) -> bool {
 
 /// `rightPanel.close`: the tab that is shown goes (`layoutCommands.ts`).
 pub(super) fn close_panel_tab(main: &mut Main) -> bool {
-    let shown = { main.held().map(|held| held.surface.id()) }
-        .or_else(|| main.surface().map(Surface::id));
+    let shown =
+        { main.held().map(|held| held.surface.id()) }.or_else(|| main.surface().map(Surface::id));
     if let Some(id) = &shown {
         main.close_surface(id);
     }
