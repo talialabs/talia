@@ -25,7 +25,9 @@ pub fn detail() -> Value {
     detail["capabilities"]["edit"] =
         json!({"changeRequest": false, "comment": true, "maintainerEdits": true});
     detail["viewerPermissions"]["maintainerEdits"] = true.into();
-    detail["body"] = "After a power cut the lamp stayed dark.\n\n".repeat(20).into();
+    detail["body"] = "After a power cut the lamp stayed dark.\n\n"
+        .repeat(20)
+        .into();
     detail
 }
 

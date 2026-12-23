@@ -137,7 +137,10 @@ fn first(look: &Look, main: &Main, detail: &Detail) -> El {
                 .build(&look.kit)
                 .key("pull-browser"),
         )
-        .children(main.pull_maintainer_edits().map(|_| more_button(look, main, detail)))
+        .children(
+            main.pull_maintainer_edits()
+                .map(|_| more_button(look, main, detail)),
+        )
 }
 
 /// "Approve", on a second press.
@@ -455,17 +458,18 @@ pub(crate) fn framed(app: &App, look: &Look, main: &Main, scroller: El) -> El {
         .filter(|_| main.pull_head_scrolled())
         .map(|detail| short(app, look, detail).pin(Some(0.0), Some(0.0), None, Some(0.0)));
     let pane = main.pane();
-    let scroller = scroller.on_scroll_offset_state(move |app: &mut App, at: ScrollPos, tx: &mut Tx| {
-        let past = at.offset[1] > PAST;
-        // The walk that gives handlers their pane does not reach this one.
-        let changed = pane_view::act_in(app, pane, |app| {
-            app.main_mut()
-                .is_some_and(|main| main.set_pull_head_scrolled(&page, past))
+    let scroller =
+        scroller.on_scroll_offset_state(move |app: &mut App, at: ScrollPos, tx: &mut Tx| {
+            let past = at.offset[1] > PAST;
+            // The walk that gives handlers their pane does not reach this one.
+            let changed = pane_view::act_in(app, pane, |app| {
+                app.main_mut()
+                    .is_some_and(|main| main.set_pull_head_scrolled(&page, past))
+            });
+            if !changed {
+                tx.live_only();
+            }
         });
-        if !changed {
-            tx.live_only();
-        }
-    });
     col()
         .key("pull-framed")
         .grow(1.0)

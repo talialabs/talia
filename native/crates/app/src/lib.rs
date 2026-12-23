@@ -26,6 +26,7 @@ pub mod add_project;
 mod agent_sign;
 mod alerts_scenes;
 mod alerts_view;
+mod annotation_card;
 mod answer;
 pub mod app;
 mod appearance_scenes;
@@ -41,21 +42,20 @@ pub mod background_view;
 mod banners_view;
 mod browse_scenes;
 mod browse_view;
-pub mod browser_draw_scenes;
-mod browser_draw_view;
 mod browser_extras;
 mod browser_extras_more;
 pub mod browser_extras_scenes;
 mod browser_float_scenes;
 mod browser_float_view;
-mod browser_record_paint;
 pub mod browser_mark_scenes;
 mod browser_mark_view;
+mod browser_record_paint;
 mod browser_record_scenes;
 pub mod browser_scenes;
 mod browser_settings_scenes;
 mod browser_settings_view;
 mod browser_view;
+mod callouts;
 pub mod choose;
 pub mod clipboard;
 mod clone_banner;
@@ -202,17 +202,19 @@ mod pull_branch_view;
 pub mod pull_code_scenes;
 mod pull_code_view;
 mod pull_edit_view;
-mod pull_head_view;
 mod pull_guide_lines_view;
 pub mod pull_guide_scenes;
-pub mod pull_head_scenes;
 mod pull_guide_view;
+pub mod pull_head_scenes;
+mod pull_head_view;
 mod pull_lines_view;
 pub mod pull_media_scenes;
 mod pull_media_view;
 pub mod pull_review_scenes;
 pub mod pull_review_view;
 mod pull_sharing_view;
+pub mod pull_stack_scenes;
+mod pull_stack_view;
 mod pull_talk_view;
 pub mod pull_timeline_scenes;
 mod pull_timeline_view;
@@ -279,6 +281,8 @@ pub mod surfaces;
 mod tables;
 mod tabs_scenes;
 mod tabs_view;
+pub mod task_line_scenes;
+mod task_line_view;
 pub mod terminal_scenes;
 pub mod terminal_view;
 mod text_generators_view;
@@ -325,6 +329,7 @@ mod voice_device_view;
 mod voice_engines_view;
 mod voice_keys_view;
 mod voice_mic_view;
+mod voice_models_view;
 mod voice_words_view;
 mod waits_scenes;
 mod warnings_view;
@@ -669,6 +674,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         }
         Screen::Main(main) => main,
     };
+    if pane_view::loses_focus(app) {
+        cx.no_focus_rescue();
+    }
     // The settings, when the welcome sent the user there, lie over the app as ever.
     if let Some(welcome) = &main.first_run.welcome
         && main.settings_page().is_none()
@@ -735,6 +743,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     }
     let mut questions = Vec::new();
     delete_dialog::view(app, main, dark, &mut questions);
+    pull_stack_view::dialog(app, main, dark, &mut questions);
     restore_view::question(app, main, dark, &mut questions);
     actions::question(app, main, dark, &mut questions);
     snooze_dialog::view(app, main, dark, &mut questions);
@@ -762,6 +771,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(quotes_view::popover(look, main))
         .children(viewer_view::view(look, main))
         .children(diff_comments::peek(look, main))
+        .children(annotation_card::peek(look, main))
         .children(html_view::dialog(app, main, dark, cx.window_size()))
         .children(mcp_frame_view::full(app, main, dark, cx.window_size()))
         .children(add_project::overlay(look, main))
