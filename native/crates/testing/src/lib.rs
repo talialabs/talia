@@ -245,16 +245,22 @@ pub fn server_path(home: &Home) -> OsString {
             _ => {}
         }
     }
-    let mut folders: Vec<std::path::PathBuf> = vec![
+    // The one program of a Mac's `/usr/sbin` that the server lists listening programs with: the rest
+    // of that folder changes the machine.
+    if cfg!(target_os = "macos") {
+        match std::os::unix::fs::symlink("/usr/sbin/lsof", absent.join("lsof")) {
+            Err(error) if error.kind() != std::io::ErrorKind::AlreadyExists => {
+                panic!("the link to lsof: {error}")
+            }
+            _ => {}
+        }
+    }
+    let folders = [
         home.path().join("bin"),
         absent,
         "/usr/bin".into(),
         "/bin".into(),
     ];
-    // A Mac's `lsof`, which the server lists listening programs with.
-    if cfg!(target_os = "macos") {
-        folders.push("/usr/sbin".into());
-    }
     std::env::join_paths(folders).expect("folders without a colon")
 }
 
