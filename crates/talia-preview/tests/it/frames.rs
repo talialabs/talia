@@ -653,26 +653,21 @@ async fn a_frame_apart_is_in_the_console_and_network_entries() -> anyhow::Result
         eprintln!("no headless shell of Playwright's: skipped");
         return Ok(());
     };
+    // The pages, and what upstream's Playwright records of them
+    // (`tests/upstream/entries.record.ts`): no thrown error among them.
+    let recorded: serde_json::Value =
+        serde_json::from_str(include_str!("../fixtures/entries.json"))?;
+    let page = |path: &str| -> &'static str {
+        let page = recorded["pages"][path].as_str().unwrap_or_default();
+        page.to_owned().leak()
+    };
     let world = World::start(&browser).await?;
-    let address = serve(&[
-        (
-            "/",
-            "<link rel=icon href=data:,>\
-             <iframe src='http://b.localhost:{port}/apart'></iframe>",
-        ),
-        (
-            "/apart",
-            "<link rel=icon href=data:,><script>\
-               console.log('in the frame', 5); console.warn('careful');\
-               const read = (answer) => answer.text();\
-               fetch('/data').then(read).then(() => fetch('/missing')).then(read)\
-                 .then(() => fetch('http://b.localhost:1/refused'))\
-                 .catch(() => console.error('refused'));\
-               setTimeout(() => { throw new Error('thrown in the frame') }, 0);</script>",
-        ),
-        ("/data", "ok"),
-    ])
-    .await?;
+    let pages = [
+        ("/", page("/")),
+        ("/apart", page("/apart")),
+        ("/data", page("/data")),
+    ];
+    let address = serve(&pages).await?;
     let open = json!({ "url": address, "show": false });
     let opened = world.agents.call("one", Operation::Open, open, None).await;
     assert!(opened.is_ok(), "{opened:?}");
@@ -702,26 +697,13 @@ async fn a_frame_apart_is_in_the_console_and_network_entries() -> anyhow::Result
         };
         entries.iter().map(line).collect()
     };
-    // Upstream's Playwright lists these for the same pages, and no thrown error.
     assert_eq!(
-        told("consoleEntries", &["level", "text"]),
-        [
-            "log in the frame 5",
-            "warn careful",
-            "error Failed to load resource: the server responded with a status of 404 (Not Found)",
-            "error Failed to load resource: net::ERR_UNSAFE_PORT",
-            "error refused",
-        ]
+        json!(told("consoleEntries", &["level", "text"])),
+        recorded["console"]
     );
     assert_eq!(
-        told("networkEntries", &["method", "status", "url"]),
-        [
-            "GET 200 http://a.localhost:PORT/",
-            "GET 200 http://b.localhost:PORT/apart",
-            "GET 200 http://b.localhost:PORT/data",
-            "GET 404 http://b.localhost:PORT/missing",
-            "GET null http://b.localhost:1/refused",
-        ]
+        json!(told("networkEntries", &["method", "status", "url"])),
+        recorded["network"]
     );
     world.server.shutdown().await;
     Ok(())
