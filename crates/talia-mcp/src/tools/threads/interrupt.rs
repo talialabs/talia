@@ -195,7 +195,11 @@ impl Interrupt {
         };
         let refused = |error: &DispatchError| match error {
             DispatchError::AboveModeLimit { .. } => dispatch_failure(error),
-            _ => unable(format!("Unable to interrupt thread {named}: {error}")),
+            _ => {
+                let reason = talia_rules::user_facing_error(error);
+                let reason = reason.unwrap_or_else(|| error.to_string());
+                unable(format!("Unable to interrupt thread {named}: {reason}"))
+            }
         };
         if let Some(run) = explicit {
             if is_terminal(run.status) {

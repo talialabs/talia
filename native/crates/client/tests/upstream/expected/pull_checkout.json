@@ -1,0 +1,1154 @@
+[
+ {
+  "provider": "github",
+  "url": "https://github.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "work/7",
+  "headRepository": null,
+  "command": "gh pr checkout 7"
+ },
+ {
+  "provider": "github",
+  "url": "https://github.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "work/7",
+  "headRepository": "fork/app",
+  "command": "gh pr checkout 7"
+ },
+ {
+  "provider": "github",
+  "url": "https://github.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "work/7",
+  "headRepository": "fork/sub/app",
+  "command": "gh pr checkout 7"
+ },
+ {
+  "provider": "github",
+  "url": "https://github.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "work/7",
+  "headRepository": "fo rk/app",
+  "command": "gh pr checkout 7"
+ },
+ {
+  "provider": "github",
+  "url": "https://github.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "a b",
+  "headRepository": null,
+  "command": "gh pr checkout 7"
+ },
+ {
+  "provider": "github",
+  "url": "https://github.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "a b",
+  "headRepository": "fork/app",
+  "command": "gh pr checkout 7"
+ },
+ {
+  "provider": "github",
+  "url": "https://github.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "a b",
+  "headRepository": "fork/sub/app",
+  "command": "gh pr checkout 7"
+ },
+ {
+  "provider": "github",
+  "url": "https://github.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "a b",
+  "headRepository": "fo rk/app",
+  "command": "gh pr checkout 7"
+ },
+ {
+  "provider": "github",
+  "url": "https://github.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "x;y",
+  "headRepository": null,
+  "command": "gh pr checkout 7"
+ },
+ {
+  "provider": "github",
+  "url": "https://github.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "x;y",
+  "headRepository": "fork/app",
+  "command": "gh pr checkout 7"
+ },
+ {
+  "provider": "github",
+  "url": "https://github.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "x;y",
+  "headRepository": "fork/sub/app",
+  "command": "gh pr checkout 7"
+ },
+ {
+  "provider": "github",
+  "url": "https://github.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "x;y",
+  "headRepository": "fo rk/app",
+  "command": "gh pr checkout 7"
+ },
+ {
+  "provider": "github",
+  "url": "https://github.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "feat_1.2@z+=,",
+  "headRepository": null,
+  "command": "gh pr checkout 7"
+ },
+ {
+  "provider": "github",
+  "url": "https://github.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "feat_1.2@z+=,",
+  "headRepository": "fork/app",
+  "command": "gh pr checkout 7"
+ },
+ {
+  "provider": "github",
+  "url": "https://github.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "feat_1.2@z+=,",
+  "headRepository": "fork/sub/app",
+  "command": "gh pr checkout 7"
+ },
+ {
+  "provider": "github",
+  "url": "https://github.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "feat_1.2@z+=,",
+  "headRepository": "fo rk/app",
+  "command": "gh pr checkout 7"
+ },
+ {
+  "provider": "gitlab",
+  "url": "https://gitlab.com/acme/tools/app/-/merge_requests/7",
+  "number": 7,
+  "headBranch": "work/7",
+  "headRepository": null,
+  "command": "glab mr checkout 7"
+ },
+ {
+  "provider": "gitlab",
+  "url": "https://gitlab.com/acme/tools/app/-/merge_requests/7",
+  "number": 7,
+  "headBranch": "work/7",
+  "headRepository": "fork/app",
+  "command": "glab mr checkout 7"
+ },
+ {
+  "provider": "gitlab",
+  "url": "https://gitlab.com/acme/tools/app/-/merge_requests/7",
+  "number": 7,
+  "headBranch": "work/7",
+  "headRepository": "fork/sub/app",
+  "command": "glab mr checkout 7"
+ },
+ {
+  "provider": "gitlab",
+  "url": "https://gitlab.com/acme/tools/app/-/merge_requests/7",
+  "number": 7,
+  "headBranch": "work/7",
+  "headRepository": "fo rk/app",
+  "command": "glab mr checkout 7"
+ },
+ {
+  "provider": "gitlab",
+  "url": "https://gitlab.com/acme/tools/app/-/merge_requests/7",
+  "number": 7,
+  "headBranch": "a b",
+  "headRepository": null,
+  "command": "glab mr checkout 7"
+ },
+ {
+  "provider": "gitlab",
+  "url": "https://gitlab.com/acme/tools/app/-/merge_requests/7",
+  "number": 7,
+  "headBranch": "a b",
+  "headRepository": "fork/app",
+  "command": "glab mr checkout 7"
+ },
+ {
+  "provider": "gitlab",
+  "url": "https://gitlab.com/acme/tools/app/-/merge_requests/7",
+  "number": 7,
+  "headBranch": "a b",
+  "headRepository": "fork/sub/app",
+  "command": "glab mr checkout 7"
+ },
+ {
+  "provider": "gitlab",
+  "url": "https://gitlab.com/acme/tools/app/-/merge_requests/7",
+  "number": 7,
+  "headBranch": "a b",
+  "headRepository": "fo rk/app",
+  "command": "glab mr checkout 7"
+ },
+ {
+  "provider": "gitlab",
+  "url": "https://gitlab.com/acme/tools/app/-/merge_requests/7",
+  "number": 7,
+  "headBranch": "x;y",
+  "headRepository": null,
+  "command": "glab mr checkout 7"
+ },
+ {
+  "provider": "gitlab",
+  "url": "https://gitlab.com/acme/tools/app/-/merge_requests/7",
+  "number": 7,
+  "headBranch": "x;y",
+  "headRepository": "fork/app",
+  "command": "glab mr checkout 7"
+ },
+ {
+  "provider": "gitlab",
+  "url": "https://gitlab.com/acme/tools/app/-/merge_requests/7",
+  "number": 7,
+  "headBranch": "x;y",
+  "headRepository": "fork/sub/app",
+  "command": "glab mr checkout 7"
+ },
+ {
+  "provider": "gitlab",
+  "url": "https://gitlab.com/acme/tools/app/-/merge_requests/7",
+  "number": 7,
+  "headBranch": "x;y",
+  "headRepository": "fo rk/app",
+  "command": "glab mr checkout 7"
+ },
+ {
+  "provider": "gitlab",
+  "url": "https://gitlab.com/acme/tools/app/-/merge_requests/7",
+  "number": 7,
+  "headBranch": "feat_1.2@z+=,",
+  "headRepository": null,
+  "command": "glab mr checkout 7"
+ },
+ {
+  "provider": "gitlab",
+  "url": "https://gitlab.com/acme/tools/app/-/merge_requests/7",
+  "number": 7,
+  "headBranch": "feat_1.2@z+=,",
+  "headRepository": "fork/app",
+  "command": "glab mr checkout 7"
+ },
+ {
+  "provider": "gitlab",
+  "url": "https://gitlab.com/acme/tools/app/-/merge_requests/7",
+  "number": 7,
+  "headBranch": "feat_1.2@z+=,",
+  "headRepository": "fork/sub/app",
+  "command": "glab mr checkout 7"
+ },
+ {
+  "provider": "gitlab",
+  "url": "https://gitlab.com/acme/tools/app/-/merge_requests/7",
+  "number": 7,
+  "headBranch": "feat_1.2@z+=,",
+  "headRepository": "fo rk/app",
+  "command": "glab mr checkout 7"
+ },
+ {
+  "provider": "azure-devops",
+  "url": "https://dev.azure.com/acme/shop/_git/app/pullrequest/7",
+  "number": 7,
+  "headBranch": "work/7",
+  "headRepository": null,
+  "command": "az repos pr checkout --id 7"
+ },
+ {
+  "provider": "azure-devops",
+  "url": "https://dev.azure.com/acme/shop/_git/app/pullrequest/7",
+  "number": 7,
+  "headBranch": "work/7",
+  "headRepository": "fork/app",
+  "command": "az repos pr checkout --id 7"
+ },
+ {
+  "provider": "azure-devops",
+  "url": "https://dev.azure.com/acme/shop/_git/app/pullrequest/7",
+  "number": 7,
+  "headBranch": "work/7",
+  "headRepository": "fork/sub/app",
+  "command": "az repos pr checkout --id 7"
+ },
+ {
+  "provider": "azure-devops",
+  "url": "https://dev.azure.com/acme/shop/_git/app/pullrequest/7",
+  "number": 7,
+  "headBranch": "work/7",
+  "headRepository": "fo rk/app",
+  "command": "az repos pr checkout --id 7"
+ },
+ {
+  "provider": "azure-devops",
+  "url": "https://dev.azure.com/acme/shop/_git/app/pullrequest/7",
+  "number": 7,
+  "headBranch": "a b",
+  "headRepository": null,
+  "command": "az repos pr checkout --id 7"
+ },
+ {
+  "provider": "azure-devops",
+  "url": "https://dev.azure.com/acme/shop/_git/app/pullrequest/7",
+  "number": 7,
+  "headBranch": "a b",
+  "headRepository": "fork/app",
+  "command": "az repos pr checkout --id 7"
+ },
+ {
+  "provider": "azure-devops",
+  "url": "https://dev.azure.com/acme/shop/_git/app/pullrequest/7",
+  "number": 7,
+  "headBranch": "a b",
+  "headRepository": "fork/sub/app",
+  "command": "az repos pr checkout --id 7"
+ },
+ {
+  "provider": "azure-devops",
+  "url": "https://dev.azure.com/acme/shop/_git/app/pullrequest/7",
+  "number": 7,
+  "headBranch": "a b",
+  "headRepository": "fo rk/app",
+  "command": "az repos pr checkout --id 7"
+ },
+ {
+  "provider": "azure-devops",
+  "url": "https://dev.azure.com/acme/shop/_git/app/pullrequest/7",
+  "number": 7,
+  "headBranch": "x;y",
+  "headRepository": null,
+  "command": "az repos pr checkout --id 7"
+ },
+ {
+  "provider": "azure-devops",
+  "url": "https://dev.azure.com/acme/shop/_git/app/pullrequest/7",
+  "number": 7,
+  "headBranch": "x;y",
+  "headRepository": "fork/app",
+  "command": "az repos pr checkout --id 7"
+ },
+ {
+  "provider": "azure-devops",
+  "url": "https://dev.azure.com/acme/shop/_git/app/pullrequest/7",
+  "number": 7,
+  "headBranch": "x;y",
+  "headRepository": "fork/sub/app",
+  "command": "az repos pr checkout --id 7"
+ },
+ {
+  "provider": "azure-devops",
+  "url": "https://dev.azure.com/acme/shop/_git/app/pullrequest/7",
+  "number": 7,
+  "headBranch": "x;y",
+  "headRepository": "fo rk/app",
+  "command": "az repos pr checkout --id 7"
+ },
+ {
+  "provider": "azure-devops",
+  "url": "https://dev.azure.com/acme/shop/_git/app/pullrequest/7",
+  "number": 7,
+  "headBranch": "feat_1.2@z+=,",
+  "headRepository": null,
+  "command": "az repos pr checkout --id 7"
+ },
+ {
+  "provider": "azure-devops",
+  "url": "https://dev.azure.com/acme/shop/_git/app/pullrequest/7",
+  "number": 7,
+  "headBranch": "feat_1.2@z+=,",
+  "headRepository": "fork/app",
+  "command": "az repos pr checkout --id 7"
+ },
+ {
+  "provider": "azure-devops",
+  "url": "https://dev.azure.com/acme/shop/_git/app/pullrequest/7",
+  "number": 7,
+  "headBranch": "feat_1.2@z+=,",
+  "headRepository": "fork/sub/app",
+  "command": "az repos pr checkout --id 7"
+ },
+ {
+  "provider": "azure-devops",
+  "url": "https://dev.azure.com/acme/shop/_git/app/pullrequest/7",
+  "number": 7,
+  "headBranch": "feat_1.2@z+=,",
+  "headRepository": "fo rk/app",
+  "command": "az repos pr checkout --id 7"
+ },
+ {
+  "provider": "bitbucket",
+  "url": "https://bitbucket.org/acme/app/pull-requests/7",
+  "number": 7,
+  "headBranch": "work/7",
+  "headRepository": null,
+  "command": null
+ },
+ {
+  "provider": "bitbucket",
+  "url": "https://bitbucket.org/acme/app/pull-requests/7",
+  "number": 7,
+  "headBranch": "work/7",
+  "headRepository": "fork/app",
+  "command": "git clone --single-branch --branch work/7 https://bitbucket.org/fork/app.git talia-pr-7"
+ },
+ {
+  "provider": "bitbucket",
+  "url": "https://bitbucket.org/acme/app/pull-requests/7",
+  "number": 7,
+  "headBranch": "work/7",
+  "headRepository": "fork/sub/app",
+  "command": null
+ },
+ {
+  "provider": "bitbucket",
+  "url": "https://bitbucket.org/acme/app/pull-requests/7",
+  "number": 7,
+  "headBranch": "work/7",
+  "headRepository": "fo rk/app",
+  "command": null
+ },
+ {
+  "provider": "bitbucket",
+  "url": "https://bitbucket.org/acme/app/pull-requests/7",
+  "number": 7,
+  "headBranch": "a b",
+  "headRepository": null,
+  "command": null
+ },
+ {
+  "provider": "bitbucket",
+  "url": "https://bitbucket.org/acme/app/pull-requests/7",
+  "number": 7,
+  "headBranch": "a b",
+  "headRepository": "fork/app",
+  "command": null
+ },
+ {
+  "provider": "bitbucket",
+  "url": "https://bitbucket.org/acme/app/pull-requests/7",
+  "number": 7,
+  "headBranch": "a b",
+  "headRepository": "fork/sub/app",
+  "command": null
+ },
+ {
+  "provider": "bitbucket",
+  "url": "https://bitbucket.org/acme/app/pull-requests/7",
+  "number": 7,
+  "headBranch": "a b",
+  "headRepository": "fo rk/app",
+  "command": null
+ },
+ {
+  "provider": "bitbucket",
+  "url": "https://bitbucket.org/acme/app/pull-requests/7",
+  "number": 7,
+  "headBranch": "x;y",
+  "headRepository": null,
+  "command": null
+ },
+ {
+  "provider": "bitbucket",
+  "url": "https://bitbucket.org/acme/app/pull-requests/7",
+  "number": 7,
+  "headBranch": "x;y",
+  "headRepository": "fork/app",
+  "command": null
+ },
+ {
+  "provider": "bitbucket",
+  "url": "https://bitbucket.org/acme/app/pull-requests/7",
+  "number": 7,
+  "headBranch": "x;y",
+  "headRepository": "fork/sub/app",
+  "command": null
+ },
+ {
+  "provider": "bitbucket",
+  "url": "https://bitbucket.org/acme/app/pull-requests/7",
+  "number": 7,
+  "headBranch": "x;y",
+  "headRepository": "fo rk/app",
+  "command": null
+ },
+ {
+  "provider": "bitbucket",
+  "url": "https://bitbucket.org/acme/app/pull-requests/7",
+  "number": 7,
+  "headBranch": "feat_1.2@z+=,",
+  "headRepository": null,
+  "command": null
+ },
+ {
+  "provider": "bitbucket",
+  "url": "https://bitbucket.org/acme/app/pull-requests/7",
+  "number": 7,
+  "headBranch": "feat_1.2@z+=,",
+  "headRepository": "fork/app",
+  "command": "git clone --single-branch --branch feat_1.2@z+=, https://bitbucket.org/fork/app.git talia-pr-7"
+ },
+ {
+  "provider": "bitbucket",
+  "url": "https://bitbucket.org/acme/app/pull-requests/7",
+  "number": 7,
+  "headBranch": "feat_1.2@z+=,",
+  "headRepository": "fork/sub/app",
+  "command": null
+ },
+ {
+  "provider": "bitbucket",
+  "url": "https://bitbucket.org/acme/app/pull-requests/7",
+  "number": 7,
+  "headBranch": "feat_1.2@z+=,",
+  "headRepository": "fo rk/app",
+  "command": null
+ },
+ {
+  "provider": "forgejo",
+  "url": "https://codeberg.org/acme/app/pulls/7",
+  "number": 7,
+  "headBranch": "work/7",
+  "headRepository": null,
+  "command": "git fetch 'https://codeberg.org/acme/app' refs/pull/7/head && git checkout -B pulls/7 FETCH_HEAD"
+ },
+ {
+  "provider": "forgejo",
+  "url": "https://git.example/o'neil/app/pulls/7",
+  "number": 7,
+  "headBranch": "work/7",
+  "headRepository": null,
+  "command": "git fetch 'https://git.example/o'\\''neil/app' refs/pull/7/head && git checkout -B pulls/7 FETCH_HEAD"
+ },
+ {
+  "provider": "forgejo",
+  "url": "https://codeberg.org/acme/app/pulls/7",
+  "number": 7,
+  "headBranch": "work/7",
+  "headRepository": "fork/app",
+  "command": "git fetch 'https://codeberg.org/acme/app' refs/pull/7/head && git checkout -B pulls/7 FETCH_HEAD"
+ },
+ {
+  "provider": "forgejo",
+  "url": "https://git.example/o'neil/app/pulls/7",
+  "number": 7,
+  "headBranch": "work/7",
+  "headRepository": "fork/app",
+  "command": "git fetch 'https://git.example/o'\\''neil/app' refs/pull/7/head && git checkout -B pulls/7 FETCH_HEAD"
+ },
+ {
+  "provider": "forgejo",
+  "url": "https://codeberg.org/acme/app/pulls/7",
+  "number": 7,
+  "headBranch": "work/7",
+  "headRepository": "fork/sub/app",
+  "command": "git fetch 'https://codeberg.org/acme/app' refs/pull/7/head && git checkout -B pulls/7 FETCH_HEAD"
+ },
+ {
+  "provider": "forgejo",
+  "url": "https://git.example/o'neil/app/pulls/7",
+  "number": 7,
+  "headBranch": "work/7",
+  "headRepository": "fork/sub/app",
+  "command": "git fetch 'https://git.example/o'\\''neil/app' refs/pull/7/head && git checkout -B pulls/7 FETCH_HEAD"
+ },
+ {
+  "provider": "forgejo",
+  "url": "https://codeberg.org/acme/app/pulls/7",
+  "number": 7,
+  "headBranch": "work/7",
+  "headRepository": "fo rk/app",
+  "command": "git fetch 'https://codeberg.org/acme/app' refs/pull/7/head && git checkout -B pulls/7 FETCH_HEAD"
+ },
+ {
+  "provider": "forgejo",
+  "url": "https://git.example/o'neil/app/pulls/7",
+  "number": 7,
+  "headBranch": "work/7",
+  "headRepository": "fo rk/app",
+  "command": "git fetch 'https://git.example/o'\\''neil/app' refs/pull/7/head && git checkout -B pulls/7 FETCH_HEAD"
+ },
+ {
+  "provider": "forgejo",
+  "url": "https://codeberg.org/acme/app/pulls/7",
+  "number": 7,
+  "headBranch": "a b",
+  "headRepository": null,
+  "command": "git fetch 'https://codeberg.org/acme/app' refs/pull/7/head && git checkout -B pulls/7 FETCH_HEAD"
+ },
+ {
+  "provider": "forgejo",
+  "url": "https://git.example/o'neil/app/pulls/7",
+  "number": 7,
+  "headBranch": "a b",
+  "headRepository": null,
+  "command": "git fetch 'https://git.example/o'\\''neil/app' refs/pull/7/head && git checkout -B pulls/7 FETCH_HEAD"
+ },
+ {
+  "provider": "forgejo",
+  "url": "https://codeberg.org/acme/app/pulls/7",
+  "number": 7,
+  "headBranch": "a b",
+  "headRepository": "fork/app",
+  "command": "git fetch 'https://codeberg.org/acme/app' refs/pull/7/head && git checkout -B pulls/7 FETCH_HEAD"
+ },
+ {
+  "provider": "forgejo",
+  "url": "https://git.example/o'neil/app/pulls/7",
+  "number": 7,
+  "headBranch": "a b",
+  "headRepository": "fork/app",
+  "command": "git fetch 'https://git.example/o'\\''neil/app' refs/pull/7/head && git checkout -B pulls/7 FETCH_HEAD"
+ },
+ {
+  "provider": "forgejo",
+  "url": "https://codeberg.org/acme/app/pulls/7",
+  "number": 7,
+  "headBranch": "a b",
+  "headRepository": "fork/sub/app",
+  "command": "git fetch 'https://codeberg.org/acme/app' refs/pull/7/head && git checkout -B pulls/7 FETCH_HEAD"
+ },
+ {
+  "provider": "forgejo",
+  "url": "https://git.example/o'neil/app/pulls/7",
+  "number": 7,
+  "headBranch": "a b",
+  "headRepository": "fork/sub/app",
+  "command": "git fetch 'https://git.example/o'\\''neil/app' refs/pull/7/head && git checkout -B pulls/7 FETCH_HEAD"
+ },
+ {
+  "provider": "forgejo",
+  "url": "https://codeberg.org/acme/app/pulls/7",
+  "number": 7,
+  "headBranch": "a b",
+  "headRepository": "fo rk/app",
+  "command": "git fetch 'https://codeberg.org/acme/app' refs/pull/7/head && git checkout -B pulls/7 FETCH_HEAD"
+ },
+ {
+  "provider": "forgejo",
+  "url": "https://git.example/o'neil/app/pulls/7",
+  "number": 7,
+  "headBranch": "a b",
+  "headRepository": "fo rk/app",
+  "command": "git fetch 'https://git.example/o'\\''neil/app' refs/pull/7/head && git checkout -B pulls/7 FETCH_HEAD"
+ },
+ {
+  "provider": "forgejo",
+  "url": "https://codeberg.org/acme/app/pulls/7",
+  "number": 7,
+  "headBranch": "x;y",
+  "headRepository": null,
+  "command": "git fetch 'https://codeberg.org/acme/app' refs/pull/7/head && git checkout -B pulls/7 FETCH_HEAD"
+ },
+ {
+  "provider": "forgejo",
+  "url": "https://git.example/o'neil/app/pulls/7",
+  "number": 7,
+  "headBranch": "x;y",
+  "headRepository": null,
+  "command": "git fetch 'https://git.example/o'\\''neil/app' refs/pull/7/head && git checkout -B pulls/7 FETCH_HEAD"
+ },
+ {
+  "provider": "forgejo",
+  "url": "https://codeberg.org/acme/app/pulls/7",
+  "number": 7,
+  "headBranch": "x;y",
+  "headRepository": "fork/app",
+  "command": "git fetch 'https://codeberg.org/acme/app' refs/pull/7/head && git checkout -B pulls/7 FETCH_HEAD"
+ },
+ {
+  "provider": "forgejo",
+  "url": "https://git.example/o'neil/app/pulls/7",
+  "number": 7,
+  "headBranch": "x;y",
+  "headRepository": "fork/app",
+  "command": "git fetch 'https://git.example/o'\\''neil/app' refs/pull/7/head && git checkout -B pulls/7 FETCH_HEAD"
+ },
+ {
+  "provider": "forgejo",
+  "url": "https://codeberg.org/acme/app/pulls/7",
+  "number": 7,
+  "headBranch": "x;y",
+  "headRepository": "fork/sub/app",
+  "command": "git fetch 'https://codeberg.org/acme/app' refs/pull/7/head && git checkout -B pulls/7 FETCH_HEAD"
+ },
+ {
+  "provider": "forgejo",
+  "url": "https://git.example/o'neil/app/pulls/7",
+  "number": 7,
+  "headBranch": "x;y",
+  "headRepository": "fork/sub/app",
+  "command": "git fetch 'https://git.example/o'\\''neil/app' refs/pull/7/head && git checkout -B pulls/7 FETCH_HEAD"
+ },
+ {
+  "provider": "forgejo",
+  "url": "https://codeberg.org/acme/app/pulls/7",
+  "number": 7,
+  "headBranch": "x;y",
+  "headRepository": "fo rk/app",
+  "command": "git fetch 'https://codeberg.org/acme/app' refs/pull/7/head && git checkout -B pulls/7 FETCH_HEAD"
+ },
+ {
+  "provider": "forgejo",
+  "url": "https://git.example/o'neil/app/pulls/7",
+  "number": 7,
+  "headBranch": "x;y",
+  "headRepository": "fo rk/app",
+  "command": "git fetch 'https://git.example/o'\\''neil/app' refs/pull/7/head && git checkout -B pulls/7 FETCH_HEAD"
+ },
+ {
+  "provider": "forgejo",
+  "url": "https://codeberg.org/acme/app/pulls/7",
+  "number": 7,
+  "headBranch": "feat_1.2@z+=,",
+  "headRepository": null,
+  "command": "git fetch 'https://codeberg.org/acme/app' refs/pull/7/head && git checkout -B pulls/7 FETCH_HEAD"
+ },
+ {
+  "provider": "forgejo",
+  "url": "https://git.example/o'neil/app/pulls/7",
+  "number": 7,
+  "headBranch": "feat_1.2@z+=,",
+  "headRepository": null,
+  "command": "git fetch 'https://git.example/o'\\''neil/app' refs/pull/7/head && git checkout -B pulls/7 FETCH_HEAD"
+ },
+ {
+  "provider": "forgejo",
+  "url": "https://codeberg.org/acme/app/pulls/7",
+  "number": 7,
+  "headBranch": "feat_1.2@z+=,",
+  "headRepository": "fork/app",
+  "command": "git fetch 'https://codeberg.org/acme/app' refs/pull/7/head && git checkout -B pulls/7 FETCH_HEAD"
+ },
+ {
+  "provider": "forgejo",
+  "url": "https://git.example/o'neil/app/pulls/7",
+  "number": 7,
+  "headBranch": "feat_1.2@z+=,",
+  "headRepository": "fork/app",
+  "command": "git fetch 'https://git.example/o'\\''neil/app' refs/pull/7/head && git checkout -B pulls/7 FETCH_HEAD"
+ },
+ {
+  "provider": "forgejo",
+  "url": "https://codeberg.org/acme/app/pulls/7",
+  "number": 7,
+  "headBranch": "feat_1.2@z+=,",
+  "headRepository": "fork/sub/app",
+  "command": "git fetch 'https://codeberg.org/acme/app' refs/pull/7/head && git checkout -B pulls/7 FETCH_HEAD"
+ },
+ {
+  "provider": "forgejo",
+  "url": "https://git.example/o'neil/app/pulls/7",
+  "number": 7,
+  "headBranch": "feat_1.2@z+=,",
+  "headRepository": "fork/sub/app",
+  "command": "git fetch 'https://git.example/o'\\''neil/app' refs/pull/7/head && git checkout -B pulls/7 FETCH_HEAD"
+ },
+ {
+  "provider": "forgejo",
+  "url": "https://codeberg.org/acme/app/pulls/7",
+  "number": 7,
+  "headBranch": "feat_1.2@z+=,",
+  "headRepository": "fo rk/app",
+  "command": "git fetch 'https://codeberg.org/acme/app' refs/pull/7/head && git checkout -B pulls/7 FETCH_HEAD"
+ },
+ {
+  "provider": "forgejo",
+  "url": "https://git.example/o'neil/app/pulls/7",
+  "number": 7,
+  "headBranch": "feat_1.2@z+=,",
+  "headRepository": "fo rk/app",
+  "command": "git fetch 'https://git.example/o'\\''neil/app' refs/pull/7/head && git checkout -B pulls/7 FETCH_HEAD"
+ },
+ {
+  "provider": "cursor-origin",
+  "url": "https://origin.cursor.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "work/7",
+  "headRepository": null,
+  "command": "origin pr checkout 7"
+ },
+ {
+  "provider": "cursor-origin",
+  "url": "https://origin.cursor.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "work/7",
+  "headRepository": "fork/app",
+  "command": "origin pr checkout 7"
+ },
+ {
+  "provider": "cursor-origin",
+  "url": "https://origin.cursor.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "work/7",
+  "headRepository": "fork/sub/app",
+  "command": "origin pr checkout 7"
+ },
+ {
+  "provider": "cursor-origin",
+  "url": "https://origin.cursor.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "work/7",
+  "headRepository": "fo rk/app",
+  "command": "origin pr checkout 7"
+ },
+ {
+  "provider": "cursor-origin",
+  "url": "https://origin.cursor.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "a b",
+  "headRepository": null,
+  "command": "origin pr checkout 7"
+ },
+ {
+  "provider": "cursor-origin",
+  "url": "https://origin.cursor.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "a b",
+  "headRepository": "fork/app",
+  "command": "origin pr checkout 7"
+ },
+ {
+  "provider": "cursor-origin",
+  "url": "https://origin.cursor.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "a b",
+  "headRepository": "fork/sub/app",
+  "command": "origin pr checkout 7"
+ },
+ {
+  "provider": "cursor-origin",
+  "url": "https://origin.cursor.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "a b",
+  "headRepository": "fo rk/app",
+  "command": "origin pr checkout 7"
+ },
+ {
+  "provider": "cursor-origin",
+  "url": "https://origin.cursor.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "x;y",
+  "headRepository": null,
+  "command": "origin pr checkout 7"
+ },
+ {
+  "provider": "cursor-origin",
+  "url": "https://origin.cursor.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "x;y",
+  "headRepository": "fork/app",
+  "command": "origin pr checkout 7"
+ },
+ {
+  "provider": "cursor-origin",
+  "url": "https://origin.cursor.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "x;y",
+  "headRepository": "fork/sub/app",
+  "command": "origin pr checkout 7"
+ },
+ {
+  "provider": "cursor-origin",
+  "url": "https://origin.cursor.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "x;y",
+  "headRepository": "fo rk/app",
+  "command": "origin pr checkout 7"
+ },
+ {
+  "provider": "cursor-origin",
+  "url": "https://origin.cursor.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "feat_1.2@z+=,",
+  "headRepository": null,
+  "command": "origin pr checkout 7"
+ },
+ {
+  "provider": "cursor-origin",
+  "url": "https://origin.cursor.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "feat_1.2@z+=,",
+  "headRepository": "fork/app",
+  "command": "origin pr checkout 7"
+ },
+ {
+  "provider": "cursor-origin",
+  "url": "https://origin.cursor.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "feat_1.2@z+=,",
+  "headRepository": "fork/sub/app",
+  "command": "origin pr checkout 7"
+ },
+ {
+  "provider": "cursor-origin",
+  "url": "https://origin.cursor.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "feat_1.2@z+=,",
+  "headRepository": "fo rk/app",
+  "command": "origin pr checkout 7"
+ },
+ {
+  "provider": "gitcafe",
+  "url": "https://git.cafe/acme/app/pulls/7",
+  "number": 7,
+  "headBranch": "work/7",
+  "headRepository": null,
+  "command": "cafe pr checkout 7"
+ },
+ {
+  "provider": "gitcafe",
+  "url": "https://git.cafe/acme/app/pulls/7",
+  "number": 7,
+  "headBranch": "work/7",
+  "headRepository": "fork/app",
+  "command": "cafe pr checkout 7"
+ },
+ {
+  "provider": "gitcafe",
+  "url": "https://git.cafe/acme/app/pulls/7",
+  "number": 7,
+  "headBranch": "work/7",
+  "headRepository": "fork/sub/app",
+  "command": "cafe pr checkout 7"
+ },
+ {
+  "provider": "gitcafe",
+  "url": "https://git.cafe/acme/app/pulls/7",
+  "number": 7,
+  "headBranch": "work/7",
+  "headRepository": "fo rk/app",
+  "command": "cafe pr checkout 7"
+ },
+ {
+  "provider": "gitcafe",
+  "url": "https://git.cafe/acme/app/pulls/7",
+  "number": 7,
+  "headBranch": "a b",
+  "headRepository": null,
+  "command": "cafe pr checkout 7"
+ },
+ {
+  "provider": "gitcafe",
+  "url": "https://git.cafe/acme/app/pulls/7",
+  "number": 7,
+  "headBranch": "a b",
+  "headRepository": "fork/app",
+  "command": "cafe pr checkout 7"
+ },
+ {
+  "provider": "gitcafe",
+  "url": "https://git.cafe/acme/app/pulls/7",
+  "number": 7,
+  "headBranch": "a b",
+  "headRepository": "fork/sub/app",
+  "command": "cafe pr checkout 7"
+ },
+ {
+  "provider": "gitcafe",
+  "url": "https://git.cafe/acme/app/pulls/7",
+  "number": 7,
+  "headBranch": "a b",
+  "headRepository": "fo rk/app",
+  "command": "cafe pr checkout 7"
+ },
+ {
+  "provider": "gitcafe",
+  "url": "https://git.cafe/acme/app/pulls/7",
+  "number": 7,
+  "headBranch": "x;y",
+  "headRepository": null,
+  "command": "cafe pr checkout 7"
+ },
+ {
+  "provider": "gitcafe",
+  "url": "https://git.cafe/acme/app/pulls/7",
+  "number": 7,
+  "headBranch": "x;y",
+  "headRepository": "fork/app",
+  "command": "cafe pr checkout 7"
+ },
+ {
+  "provider": "gitcafe",
+  "url": "https://git.cafe/acme/app/pulls/7",
+  "number": 7,
+  "headBranch": "x;y",
+  "headRepository": "fork/sub/app",
+  "command": "cafe pr checkout 7"
+ },
+ {
+  "provider": "gitcafe",
+  "url": "https://git.cafe/acme/app/pulls/7",
+  "number": 7,
+  "headBranch": "x;y",
+  "headRepository": "fo rk/app",
+  "command": "cafe pr checkout 7"
+ },
+ {
+  "provider": "gitcafe",
+  "url": "https://git.cafe/acme/app/pulls/7",
+  "number": 7,
+  "headBranch": "feat_1.2@z+=,",
+  "headRepository": null,
+  "command": "cafe pr checkout 7"
+ },
+ {
+  "provider": "gitcafe",
+  "url": "https://git.cafe/acme/app/pulls/7",
+  "number": 7,
+  "headBranch": "feat_1.2@z+=,",
+  "headRepository": "fork/app",
+  "command": "cafe pr checkout 7"
+ },
+ {
+  "provider": "gitcafe",
+  "url": "https://git.cafe/acme/app/pulls/7",
+  "number": 7,
+  "headBranch": "feat_1.2@z+=,",
+  "headRepository": "fork/sub/app",
+  "command": "cafe pr checkout 7"
+ },
+ {
+  "provider": "gitcafe",
+  "url": "https://git.cafe/acme/app/pulls/7",
+  "number": 7,
+  "headBranch": "feat_1.2@z+=,",
+  "headRepository": "fo rk/app",
+  "command": "cafe pr checkout 7"
+ },
+ {
+  "provider": "tanstack-source",
+  "url": "https://tanstack.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "work/7",
+  "headRepository": null,
+  "command": "src pr checkout 7"
+ },
+ {
+  "provider": "tanstack-source",
+  "url": "https://tanstack.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "work/7",
+  "headRepository": "fork/app",
+  "command": "src pr checkout 7"
+ },
+ {
+  "provider": "tanstack-source",
+  "url": "https://tanstack.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "work/7",
+  "headRepository": "fork/sub/app",
+  "command": "src pr checkout 7"
+ },
+ {
+  "provider": "tanstack-source",
+  "url": "https://tanstack.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "work/7",
+  "headRepository": "fo rk/app",
+  "command": "src pr checkout 7"
+ },
+ {
+  "provider": "tanstack-source",
+  "url": "https://tanstack.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "a b",
+  "headRepository": null,
+  "command": "src pr checkout 7"
+ },
+ {
+  "provider": "tanstack-source",
+  "url": "https://tanstack.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "a b",
+  "headRepository": "fork/app",
+  "command": "src pr checkout 7"
+ },
+ {
+  "provider": "tanstack-source",
+  "url": "https://tanstack.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "a b",
+  "headRepository": "fork/sub/app",
+  "command": "src pr checkout 7"
+ },
+ {
+  "provider": "tanstack-source",
+  "url": "https://tanstack.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "a b",
+  "headRepository": "fo rk/app",
+  "command": "src pr checkout 7"
+ },
+ {
+  "provider": "tanstack-source",
+  "url": "https://tanstack.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "x;y",
+  "headRepository": null,
+  "command": "src pr checkout 7"
+ },
+ {
+  "provider": "tanstack-source",
+  "url": "https://tanstack.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "x;y",
+  "headRepository": "fork/app",
+  "command": "src pr checkout 7"
+ },
+ {
+  "provider": "tanstack-source",
+  "url": "https://tanstack.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "x;y",
+  "headRepository": "fork/sub/app",
+  "command": "src pr checkout 7"
+ },
+ {
+  "provider": "tanstack-source",
+  "url": "https://tanstack.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "x;y",
+  "headRepository": "fo rk/app",
+  "command": "src pr checkout 7"
+ },
+ {
+  "provider": "tanstack-source",
+  "url": "https://tanstack.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "feat_1.2@z+=,",
+  "headRepository": null,
+  "command": "src pr checkout 7"
+ },
+ {
+  "provider": "tanstack-source",
+  "url": "https://tanstack.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "feat_1.2@z+=,",
+  "headRepository": "fork/app",
+  "command": "src pr checkout 7"
+ },
+ {
+  "provider": "tanstack-source",
+  "url": "https://tanstack.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "feat_1.2@z+=,",
+  "headRepository": "fork/sub/app",
+  "command": "src pr checkout 7"
+ },
+ {
+  "provider": "tanstack-source",
+  "url": "https://tanstack.com/acme/app/pull/7",
+  "number": 7,
+  "headBranch": "feat_1.2@z+=,",
+  "headRepository": "fo rk/app",
+  "command": "src pr checkout 7"
+ }
+]

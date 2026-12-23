@@ -130,7 +130,7 @@ impl App {
         }
         // The page that is left no longer follows its server's list.
         if let Some(main) = self.main_mut() {
-            main.close_page();
+            main.drop_page(Page::Workflows);
         }
         self.open_there(server, tx, |main| main.open_page(Page::Workflows));
     }
@@ -145,7 +145,7 @@ impl Main {
 
     /// Follows the list while its page is shown.
     pub(super) fn sync_workflows(&mut self) {
-        let shown = self.page() == Some(Page::Workflows);
+        let shown = self.shows_page(Page::Workflows);
         if shown == self.workflows.following.is_some() {
             return;
         }
@@ -312,6 +312,24 @@ impl Main {
         self.keep_pick();
         self.offer_questions(false);
         self.read_run();
+        self.note_page(Page::Workflows);
+    }
+
+    /// What the page's tab says: the run, whether the questions are worked through, and the files,
+    /// with the one that is open.
+    pub(super) fn take_chosen_run(
+        &mut self,
+        run: Option<String>,
+        queue: bool,
+        files: Option<Option<String>>,
+    ) {
+        let state = &mut self.workflows;
+        state.scope = if queue { Scope::NeedsYou } else { Scope::All };
+        if let Some(run) = run {
+            // By the run alone: `keep_pick` finds its row in the list.
+            state.picked = Some((String::new(), run));
+        }
+        self.take_chosen_file(files);
     }
 
     pub fn pick_workflow_row(&mut self, key: &str, run_id: &str) {
@@ -323,6 +341,7 @@ impl Main {
         self.hold_question();
         self.offer_questions(false);
         self.read_run();
+        self.note_page(Page::Workflows);
     }
 
     /// J and K: the next open row of the list as shown, or the one before.

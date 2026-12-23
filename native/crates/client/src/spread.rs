@@ -259,9 +259,9 @@ impl Store {
     /// # Errors
     /// When the file cannot be written.
     pub fn keep_balancing(&self, chosen: &Balancing) -> io::Result<()> {
-        std::fs::create_dir_all(self.folder())?;
+        let _held = self.hold_choices()?;
         let bytes = serde_json::to_vec(chosen).map_err(io::Error::other)?;
-        std::fs::write(self.folder().join(FILE), bytes)
+        self.put_file(FILE, &bytes)
     }
 }
 

@@ -408,7 +408,7 @@ pub fn follow_setup(thread: &str) -> Value {
     payload.into()
 }
 
-/// The payload of `vcs.cancelWorktreeSetup`.
+/// The payload of `worktreeSetup.cancel`.
 #[must_use]
 pub fn cancel_setup(thread: &str) -> Value {
     json!({"threadId": thread})

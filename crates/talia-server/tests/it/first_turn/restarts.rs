@@ -1,7 +1,9 @@
 //! The server stops while agents work. The next one goes on with their turns, and
 //! every result of a delegated task reaches the thread that asked, once.
 
+use super::agent_tools::call;
 use super::delegated::{records, runs_of};
+use super::resumes::another;
 use super::*;
 
 /// How the first server ends.
@@ -203,6 +205,47 @@ async fn a_turn_goes_on_after_a_kill() {
 #[tokio::test]
 async fn a_turn_goes_on_after_a_stop() {
     a_turn_goes_on(End::Stopped).await;
+}
+
+/// An agent waits for a turn of another thread that the last server cut, and
+/// hears of the one that went on with it.
+async fn a_wait_follows_the_turn(how: End) {
+    let home = Home::new();
+    use_fake_claude(&home);
+    let server = Server::start(&home).await;
+    let mut path = steps(&home, &server).await;
+    path.create_project_and_thread().await;
+    another(&mut path, "held", "Now wait").await;
+    let mut watch = Watch::open_thread(&home, &mut path.client, "held").await;
+    let running = runs_a_command("held");
+    let stored = stored_until(&mut path, &mut watch, "running command", running).await;
+    let cut = runs_of(&stored, "held")[0]["id"].clone();
+    drop(path);
+    end(server, how).await;
+
+    let server = Server::start(&home).await;
+    let mut path = steps(&home, &server).await;
+    let mut watch = Watch::open(&home, &mut path.client).await;
+    let input = json!({"threadId": "held", "runId": cut, "timeoutMs": 45_000});
+    let waited = call(&mut path, &mut watch, "first", "t3_thread_wait", input).await;
+    let runs = continuations(&Stored::read(&home), "held");
+    let trouble = path.trouble();
+    assert_eq!(runs.len(), 1, "{trouble}");
+    assert_eq!(runs[0]["restartContinuationOfRunId"], cut);
+    assert_eq!(waited["status"], "completed", "{waited}: {trouble}");
+    assert_eq!(waited["runId"], runs[0]["id"], "{waited}: {trouble}");
+    drop(path);
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn a_wait_follows_a_turn_over_a_kill() {
+    a_wait_follows_the_turn(End::Killed).await;
+}
+
+#[tokio::test]
+async fn a_wait_follows_a_turn_over_a_stop() {
+    a_wait_follows_the_turn(End::Stopped).await;
 }
 
 /// What the first server did when it ends.

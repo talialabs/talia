@@ -194,6 +194,9 @@ pub fn popover(look: &Look, main: &Main) -> Vec<El> {
     };
     let scrim = el()
         .key("citation-scrim")
+        .a11y_hidden()
+        // It is pressed beside the comment, which holds the keyboard.
+        .modal_exempt(true)
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
@@ -301,6 +304,7 @@ pub fn popover(look: &Look, main: &Main) -> Vec<El> {
         .border(1.0, look.edge)
         .box_shadow(look.raised_shadow)
         .on_escape(|app: &mut App, tx: &mut Tx| act(app, tx, |main, _| escape(main)))
+        .modal_trap()
         .child(field)
         .children(dictation_view::comment_preview(look, main))
         .children(limit)
