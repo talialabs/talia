@@ -542,8 +542,12 @@ addresses to clone, the Add-project lookup too. `tests/it/gitcafe_branch.rs` rep
 cases of `tests/upstream/gitcafe.mjs` against a stand-in and a repository on disk; no real host
 was asked. The `cafe` CLI is not run. As upstream: GitCafe is not told of a draft, and there is
 no forced checkout. Unlike upstream: a branch's list stops after 10 pages, an opening with no
-clear answer says that it may have been done, and a branch name from the host that git could
-read as an option or a refspec is refused.
+clear answer says that it may have been done, a branch name from the host that git could
+read as an option or a refspec is refused, and a checkout in the folder never points a local
+branch that exists at another upstream: it is moved forward to the pull request's head, or the
+checkout fails. The Git menu and the agents' tool open a pull request (`talia-git-actions`,
+`tests/it/gitcafe.rs`), and a thread's checkout asks GitCafe for no `refs/pull/<n>/head`.
+`PullRequestsFeature::with_hosted_stand` gives a test a host of its own.
 
 ## TanStack Source: pull request pages, acting and publishing
 

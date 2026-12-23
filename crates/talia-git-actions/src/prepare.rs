@@ -324,7 +324,10 @@ impl Checkouts {
         let requests = self.requests(cwd);
         let own = requests.forge().await?;
         let owner = requests.forge_of(&pull.url).await?;
-        if matches!(owner.kind(), "bitbucket" | "azure-devops" | "cursor-origin") {
+        if matches!(
+            owner.kind(),
+            "bitbucket" | "azure-devops" | "cursor-origin" | "gitcafe"
+        ) {
             let detail = "This host publishes no ref for a change request's head.";
             let cwd = cwd.to_string_lossy();
             return Err(manager("changeRequestHeadRef", &cwd, detail, None, None));

@@ -303,6 +303,8 @@ impl<'a> ChangeRequests<'a> {
             "bitbucket" => "bitbucket",
             "azure-devops" => "azure-devops",
             "cursor-origin" => "cursor-origin",
+            "gitcafe" => "gitcafe",
+            "tanstack-source" => "tanstack-source",
             _ => return None,
         };
         let creation = self.creation?;

@@ -14,6 +14,7 @@ use talia_kernel::{CloneUrls, ForgeFailure, NamedPullRequest};
 use talia_prims::js::trim;
 use url::Url;
 
+use super::head::forge_of;
 use super::repo::Repo;
 use super::tanstack::plain;
 use super::{BranchLookup, HeadPullRequest, Wanted};
@@ -230,19 +231,19 @@ impl BranchLookup {
         Ok((api, at::of_remote(&url).ok_or(NO_REMOTE)?))
     }
 
-    /// The pull requests of one head branch, the newest first.
+    /// The pull requests of one head branch, the newest first, in the
+    /// repository of the branch's own remote, at `url`.
     pub(super) async fn cafe_list(
         &self,
-        repo: &Repo<'_>,
+        url: &str,
         selector: &str,
         wanted: Wanted,
         limit: u32,
     ) -> Result<Vec<HeadPullRequest>, ForgeFailure> {
         const OPERATION: &str = "listChangeRequests";
-        let cwd = repo.folder().to_string_lossy();
         let selector = trim(selector);
-        let target = self.cafe_target(&cwd, repo).await;
-        let (api, target) = target.map_err(|detail| refused(OPERATION, Some(selector), detail))?;
+        let target = self.hosted.as_ref().zip(at::of_remote(url));
+        let (api, target) = target.ok_or_else(|| refused(OPERATION, Some(selector), NO_REMOTE))?;
         let api_failed = |error: ApiError| answered(OPERATION, Some(selector), &error);
         // `owner:branch` names the branch of a fork.
         let (owner, branch) = match selector.split_once(':') {
@@ -323,14 +324,20 @@ impl BranchLookup {
     }
 
     /// Whether `GitCafe` is asked about `reference` in the checkout at `cwd`:
-    /// its own page's address, or else what the checkout is on.
+    /// its own page's address, or else, unless it is the page of another host
+    /// that is known, what the checkout is on.
     pub(super) async fn of_a_cafe(&self, cwd: &str, repo: &Repo<'_>, reference: &str) -> bool {
         if self.hosted.is_none() {
             return false;
         }
         let url = Url::parse(trim(reference)).ok();
         if let Some(host) = url.as_ref().and_then(Url::host_str) {
-            return at::host(host).is_some();
+            if at::host(host).is_some() {
+                return true;
+            }
+            if forge_of(trim(reference)).is_some_and(|forge| forge.kind != "unknown") {
+                return false;
+            }
         }
         let forge = self.forge(cwd, repo, None).await;
         forge.is_some_and(|forge| forge.kind == KIND)
@@ -476,8 +483,10 @@ impl BranchLookup {
                 return Ok(found.name);
             }
         }
-        // As the checkout reaches the host already.
-        let url = match url.as_deref().is_some_and(remote::is_ssh) {
+        // As the checkout reaches this host already, if it does: how another
+        // host is reached says nothing about this one.
+        let own = url.filter(|url| at::of_remote(url).is_some());
+        let url = match own.as_deref().is_some_and(remote::is_ssh) {
             true => source.ssh_url(),
             false => format!("{}.git", source.url()),
         };
@@ -516,7 +525,8 @@ impl BranchLookup {
             .cafe_source_remote(cwd, repo, &source, reference)
             .await?;
         let held = self.git.list_local_branch_names(folder).await;
-        if held.map_err(failed_git)?.contains(&branch) {
+        let held = held.map_err(failed_git)?.contains(&branch);
+        if held {
             self.git
                 .fetch_tracking_branch(folder, &remote, &head)
                 .await
@@ -526,11 +536,11 @@ impl BranchLookup {
                 .fetch_into_local_branch(folder, &remote, &head, &branch)
                 .await
                 .map_err(failed_git)?;
+            self.git
+                .set_branch_upstream(folder, &branch, &remote, &head)
+                .await
+                .map_err(failed_git)?;
         }
-        self.git
-            .set_branch_upstream(folder, &branch, &remote, &head)
-            .await
-            .map_err(failed_git)?;
         let (Ok(cwd), Ok(ref_name)) = (NonBlankString::new(cwd), GitRefName::new(&*branch)) else {
             return Err(failed(NOT_CHECKED_OUT));
         };
@@ -538,6 +548,19 @@ impl BranchLookup {
             .switch_ref(&VcsSwitchRefInput { cwd, ref_name })
             .await
             .map_err(failed_git)?;
+        if held {
+            // The branch and its upstream are the user's: it is moved forward
+            // to the pull request's head or not at all.
+            let start = format!("refs/remotes/{remote}/{head}");
+            let merge = ["merge", "--ff-only", "--quiet", &start];
+            self.checkout_git(
+                &folder.to_string_lossy(),
+                "GitCafeSourceControlProvider.checkoutChangeRequest.sync",
+                &merge,
+            )
+            .await
+            .map_err(failed_git)?;
+        }
         Ok(())
     }
 }

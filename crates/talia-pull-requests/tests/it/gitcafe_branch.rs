@@ -446,3 +446,72 @@ async fn a_forks_remote_is_https_where_the_checkouts_is() {
     let ran = &case(&cases, "a checkout of a fork")["ran"];
     assert_eq!(json!(fork), ran[0][1]["url"]);
 }
+
+#[tokio::test]
+async fn a_branch_of_the_persons_own_is_only_moved_forward_and_keeps_its_upstream() {
+    let cases = recorded();
+    let home = Home::new(SSH, Stand::recorded(&cases)).await;
+    let lookup = home.lookup();
+    home.read(&["branch", "-q", "--track", "feature/4", "main"]);
+    // A commit on the pull request's branch that is not here yet.
+    let moved = |message: &str| {
+        let commit = home.read(&["commit-tree", "-p", "main", "-m", message, "main^{tree}"]);
+        let bare = home.fake.dir.path().join("hosted/acme/web.git");
+        let to = format!("{commit}:refs/heads/feature/4");
+        home.read(&["push", "-q", "-f", &bare.display().to_string(), &to]);
+        commit
+    };
+    let theirs = moved("theirs");
+    lookup.check_out(&home.cwd(), "4").await.unwrap();
+    assert_eq!(home.read(&["rev-parse", "HEAD"]), theirs);
+    let upstream = ["rev-parse", "--abbrev-ref", "@{upstream}"];
+    assert_eq!(home.read(&upstream), "main");
+
+    home.read(&["commit", "-q", "--allow-empty", "-m", "mine"]);
+    let mine = home.read(&["rev-parse", "HEAD"]);
+    home.read(&["switch", "-q", "main"]);
+    moved("theirs again");
+    let refused = lookup.check_out(&home.cwd(), "4").await;
+    assert!(refused.is_err());
+    assert_eq!(home.read(&["rev-parse", "feature/4"]), mine);
+    assert_eq!(home.read(&upstream), "main");
+}
+
+/// `origin` is on GitHub, the branch on a `GitCafe` remote.
+#[tokio::test]
+async fn a_branch_on_a_gitcafe_remote_is_looked_up_there() {
+    let cases = recorded();
+    let home = Home::new("https://github.com/acme/web.git", Stand::recorded(&cases)).await;
+    home.read(&["remote", "add", "cafe", HTTPS]);
+    let mut head = head("feature/4", "acme");
+    head.remote_name = Some("cafe".to_owned());
+    let (cwd, lookup) = (home.cwd(), home.lookup());
+    let found = lookup.open_pull_request(&cwd, &head, None).await;
+    let found = found.unwrap().expect("the recorded one");
+    assert!(found.url.starts_with("https://git.cafe/acme/web/pull"));
+}
+
+#[tokio::test]
+async fn an_address_in_a_github_checkout_is_fetched_over_https() {
+    let cases = recorded();
+    let home = Home::new("git@github.com:acme/web.git", Stand::recorded(&cases)).await;
+    // The test allows no https, so the fetch after it fails.
+    let address = "https://git.cafe/acme/web/pull/4";
+    let refused = home.lookup().check_out(&home.cwd(), address).await;
+    assert!(refused.is_err());
+    let added = home.read(&["config", "--get", "remote.gitcafe.url"]);
+    assert_eq!(added, HTTPS);
+}
+
+#[tokio::test]
+async fn a_page_of_an_unknown_host_is_refused_and_nobody_is_asked() {
+    let cases = recorded();
+    let home = Home::new(HTTPS, Stand::recorded(&cases)).await;
+    let address = "https://example.com/a/b/pull/3";
+    let refused = home.lookup().pull_request(&home.cwd(), address).await;
+    assert_eq!(
+        refused.unwrap_err().detail,
+        "A GitCafe pull request is a number or a git.cafe pull request URL."
+    );
+    assert_eq!(home.stand.take(), []);
+}
