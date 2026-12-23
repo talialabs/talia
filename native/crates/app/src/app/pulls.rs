@@ -654,6 +654,17 @@ impl Main {
         }
     }
 
+    /// "Clear filters" under an empty list: everything but the words of the search.
+    pub fn clear_pull_filters(&mut self) {
+        self.filter_pulls(|filter| {
+            *filter = Filter {
+                q: filter.q.take(),
+                sort: filter.sort,
+                ..Filter::default()
+            };
+        });
+    }
+
     pub fn set_pull_state(&mut self, state: ListState) {
         self.filter_pulls(|filter| filter.state = state);
     }

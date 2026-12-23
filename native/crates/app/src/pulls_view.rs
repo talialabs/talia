@@ -12,7 +12,7 @@ use crate::app::pulls::{Dropdown, PullViews, Sub, WAKE};
 use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::issues_view::{button, chevron, dot, entry, page_notice, scrolls, tool};
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::opened::opened_in_pane;
 use crate::pages_view::{self, Beside};
 use crate::saved_views_view;
@@ -568,20 +568,7 @@ fn sublist(look: &Look, main: &Main, sub: Sub) -> Vec<El> {
 }
 
 fn notice(look: &Look, title: &str, words: Option<&str>, action: Option<El>) -> El {
-    col()
-        .key("pull-notice")
-        .py(48.0)
-        .gap(8.0)
-        .items_center()
-        .child(text(title.to_owned()).font(TITLE).color(look.text))
-        .children(words.map(|words| {
-            text(words.to_owned())
-                .font(SMALL)
-                .color(look.muted)
-                .wrap()
-                .max_w(460.0)
-        }))
-        .children(action)
+    crate::pulls_empty_view::notice(look, title, words, action.into_iter().collect())
 }
 
 fn secondary(look: &Look, key: &str, words: &str, press: fn(&mut Main)) -> El {
@@ -620,7 +607,13 @@ fn listed(look: &Look, main: &Main, now: i64) -> Vec<El> {
     let Some(listing) = state.listing() else {
         return vec![notice(look, "Loading pull requests…", None, None)];
     };
-    for provider in listing.providers.iter().filter(|one| !one.configured) {
+    // Signed out everywhere, or nothing could be read: the notice says it all.
+    let replaced = groups.is_empty() && crate::pulls_empty_view::says_the_hosts(main);
+    for provider in listing
+        .providers
+        .iter()
+        .filter(|one| !one.configured && !replaced)
+    {
         let words = provider.detail.as_deref();
         let words = words.unwrap_or("This host could not be read.");
         rows.push(
@@ -632,7 +625,7 @@ fn listed(look: &Look, main: &Main, now: i64) -> Vec<El> {
                 .py(4.0),
         );
     }
-    for failure in &listing.errors {
+    for failure in listing.errors.iter().filter(|_| !replaced) {
         rows.push(
             text(format!("{}: {}", failure.project_title, failure.message))
                 .key(format!("pull-failure:{}", failure.project_id))
@@ -645,20 +638,8 @@ fn listed(look: &Look, main: &Main, now: i64) -> Vec<El> {
     if groups.is_empty() {
         if state.loading() {
             rows.push(notice(look, "Loading pull requests…", None, None));
-        } else if state.filter().state == ListState::Open && !narrowed(main) {
-            rows.push(notice(
-                look,
-                "No open pull requests",
-                Some("Open pull requests from every project in this workspace appear here."),
-                None,
-            ));
         } else {
-            rows.push(notice(
-                look,
-                "No pull requests match",
-                Some("Widen the filters to see more."),
-                None,
-            ));
+            rows.extend(crate::pulls_empty_view::empty(look, main));
         }
     }
     for group in &groups {
@@ -689,16 +670,6 @@ fn listed(look: &Look, main: &Main, now: i64) -> Vec<El> {
         );
     }
     rows
-}
-
-/// Whether anything but the state narrows the list.
-fn narrowed(main: &Main) -> bool {
-    let filter = main.pulls.filter();
-    filter.involvement != Involvement::All
-        || filter.project_id.is_some()
-        || filter.host.is_some()
-        || !main.pulls.shown_filters().is_empty()
-        || !main.pulls.search.text.trim().is_empty()
 }
 
 fn head(look: &Look, group: &Group) -> Option<El> {

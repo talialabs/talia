@@ -1,0 +1,238 @@
+{
+ "summaries": [
+  {
+   "input": {
+    "state": "open",
+    "involvement": "all",
+    "filters": {}
+   },
+   "said": null
+  },
+  {
+   "input": {
+    "state": "all",
+    "involvement": "all",
+    "filters": {}
+   },
+   "said": "Any state is shown."
+  },
+  {
+   "input": {
+    "state": "closed",
+    "involvement": "all",
+    "filters": {}
+   },
+   "said": "State is closed."
+  },
+  {
+   "input": {
+    "state": "merged",
+    "involvement": "all",
+    "filters": {}
+   },
+   "said": "State is merged."
+  },
+  {
+   "input": {
+    "state": "open",
+    "involvement": "authored",
+    "filters": {}
+   },
+   "said": "Only yours are shown."
+  },
+  {
+   "input": {
+    "state": "open",
+    "involvement": "reviewing",
+    "filters": {}
+   },
+   "said": "Review is requested from you."
+  },
+  {
+   "input": {
+    "state": "open",
+    "involvement": "all",
+    "filters": {
+     "author": "mara"
+    }
+   },
+   "said": "Author is mara."
+  },
+  {
+   "input": {
+    "state": "open",
+    "involvement": "all",
+    "filters": {
+     "labels": [
+      [
+       "bug"
+      ]
+     ]
+    }
+   },
+   "said": "Label is bug."
+  },
+  {
+   "input": {
+    "state": "open",
+    "involvement": "all",
+    "filters": {
+     "labels": [
+      [
+       "bug",
+       "p1"
+      ],
+      [
+       "ui"
+      ]
+     ]
+    }
+   },
+   "said": "Labels are bug, p1, ui."
+  },
+  {
+   "input": {
+    "state": "open",
+    "involvement": "all",
+    "filters": {
+     "draft": "only"
+    }
+   },
+   "said": "Only drafts are shown."
+  },
+  {
+   "input": {
+    "state": "open",
+    "involvement": "all",
+    "filters": {
+     "draft": "hide"
+    }
+   },
+   "said": "Drafts are hidden."
+  },
+  {
+   "input": {
+    "state": "open",
+    "involvement": "all",
+    "filters": {
+     "review": "approved"
+    }
+   },
+   "said": "Review is approved."
+  },
+  {
+   "input": {
+    "state": "open",
+    "involvement": "all",
+    "filters": {
+     "review": "changes-requested"
+    }
+   },
+   "said": "Changes are requested."
+  },
+  {
+   "input": {
+    "state": "open",
+    "involvement": "all",
+    "filters": {
+     "review": "review-required"
+    }
+   },
+   "said": "Review is required."
+  },
+  {
+   "input": {
+    "state": "open",
+    "involvement": "all",
+    "filters": {
+     "review": "none"
+    }
+   },
+   "said": "There are no reviews."
+  },
+  {
+   "input": {
+    "state": "open",
+    "involvement": "all",
+    "filters": {
+     "checks": "passing"
+    }
+   },
+   "said": "Checks are passing."
+  },
+  {
+   "input": {
+    "state": "open",
+    "involvement": "all",
+    "filters": {
+     "checks": "failing"
+    }
+   },
+   "said": "Checks are failing."
+  },
+  {
+   "input": {
+    "state": "open",
+    "involvement": "all",
+    "filters": {},
+    "hostLabel": "GitHub"
+   },
+   "said": "Host is GitHub."
+  },
+  {
+   "input": {
+    "state": "open",
+    "involvement": "all",
+    "filters": {},
+    "projectLabel": "lighthouse"
+   },
+   "said": "Project is lighthouse."
+  },
+  {
+   "input": {
+    "state": "merged",
+    "involvement": "authored",
+    "filters": {
+     "author": "me",
+     "labels": [
+      [
+       "bug"
+      ]
+     ],
+     "draft": "hide",
+     "review": "none",
+     "checks": "failing"
+    },
+    "hostLabel": "git.example.com",
+    "projectLabel": "harbour map"
+   },
+   "said": "State is merged. Only yours are shown. Author is me. Label is bug. Drafts are hidden. There are no reviews. Checks are failing. Host is git.example.com. Project is harbour map."
+  }
+ ],
+ "queries": [
+  {
+   "query": "lamp",
+   "shown": "lamp"
+  },
+  {
+   "query": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "shown": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
+   "query": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "shown": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…"
+  },
+  {
+   "query": "word word word word word word word word word tail that goes on",
+   "shown": "word word word word word word word word word tai…"
+  },
+  {
+   "query": "éééééééééééééééééééééééééééééééééééééééééééééééééé",
+   "shown": "éééééééééééééééééééééééééééééééééééééééééééééééé…"
+  },
+  {
+   "query": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🙂 and more",
+   "shown": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…"
+  }
+ ]
+}
