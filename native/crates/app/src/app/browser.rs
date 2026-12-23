@@ -239,8 +239,16 @@ impl Main {
         }
     }
 
+    /// What is drawn has changed: a page nobody sees is let go, one that is seen again is
+    /// watched. Cheap when nothing changed.
+    pub(super) fn follow_drawn_pages(&mut self) {
+        self.note_width_followed();
+        self.every_pane(Self::watch_shown_tab);
+    }
+
     /// Asks for and follows what the panes show now. Cheap when nothing changed.
     pub fn sync_browser(&mut self) {
+        self.note_width_followed();
         self.follow_local_servers();
         if !self.browser_supported() {
             return;
@@ -583,20 +591,33 @@ impl Main {
         if wanted == watched {
             return;
         }
-        self.record_left();
-        // A page that is left is put back, over its socket while that is still this pane's: a
-        // recorded tab keeps it.
-        self.leave_marking();
-        if let Some(live) = self.page.live.take() {
-            let number = live.number;
-            if !self.browser.records.keeps(&live.thread, &live.tab, number) {
-                self.act(Action::Unwatch { number });
-            }
+        if let Some(said) = self.leave_watched_page() {
+            self.notify(Notice::error(said));
         }
         let (Some((thread, tab)), Some(area)) = (wanted, self.page.area) else {
             return;
         };
         self.watch_tab(thread, tab, area);
+    }
+
+    /// The watched page is left: put back, over its socket while that is still this pane's, and
+    /// the socket closed. What there is to say about it comes back.
+    pub(super) fn leave_watched_page(&mut self) -> Option<String> {
+        self.record_left();
+        let said = self.leave_marking();
+        let watched = self.page.live.as_ref();
+        let watched = watched.map(|live| (live.thread.clone(), live.tab.clone(), live.number));
+        if let Some((thread, tab, number)) = watched {
+            if self.browser.records.keeps(&thread, &tab, number) {
+                // A recorded tab keeps its socket for the movie, not for the person's control:
+                // our server never ends that by itself.
+                self.tell_browser(&Input::ReleaseControl);
+            } else {
+                self.act(Action::Unwatch { number });
+            }
+        }
+        self.page.live = None;
+        said
     }
 
     fn watch_tab(&mut self, thread: String, tab: String, area: Area) {

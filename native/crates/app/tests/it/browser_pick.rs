@@ -10,7 +10,7 @@ use talia_native::app::browser_mark::MarkTool;
 use talia_native::app::{App, Main, Server, poll};
 use talia_native::{SIZE, browser_scenes, dictation_scenes, host_with, scenes};
 use talia_native_client::browser::stream::Seen;
-use talia_native_client::dictation::Heard;
+use talia_native_client::dictation::{Ask, Heard};
 use talia_native_client::{Action, Event, Store};
 use talia_native_testing::{Home, Server as Talia};
 
@@ -588,6 +588,10 @@ fn speaking() -> Runtime<App> {
     let mut runtime = marking_scene();
     let main = runtime.state.main_mut().expect("the main screen");
     dictation_scenes::able(main, dictation_scenes::microphone());
+    // The same server has its browser still.
+    let mut config = main.server_config().value().clone();
+    config["environment"]["capabilities"]["serverBrowser"] = json!(true);
+    main.set_config(&config);
     settle(&mut runtime);
     start(&mut runtime);
     say(&mut runtime, selection(1));
@@ -722,6 +726,146 @@ fn leaving_a_marked_page_says_only_what_there_was() {
     in_main(&mut runtime, |main| main.open_thread("t2"));
     assert!(shows(&runtime, "What you marked is gone."));
     assert!(!shows(&runtime, "your comment is kept"));
+
+    // Only a comment of an earlier marking: nothing that was marked is gone.
+    let (mut runtime, thread) = noted();
+    say(&mut runtime, selection(0));
+    in_main(&mut runtime, |main| main.open_thread("t2"));
+    assert!(!shows(&runtime, "What you marked"));
+    in_main(&mut runtime, |main| main.open_thread(&thread));
+    assert_eq!(comment(&runtime), "Make it bluer.");
+}
+
+/// What went to the sockets of the shown server, in order.
+fn done(main: &Main) -> &[Action] {
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scripted server");
+    };
+    actions
+}
+
+/// How many sockets of pages are open.
+fn sockets(runtime: &Runtime<App>) -> usize {
+    let done = done(runtime.state.main().expect("the main screen"));
+    let opened = { done.iter() }.filter(|one| matches!(one, Action::Watch { .. }));
+    let closed = { done.iter() }.filter(|one| matches!(one, Action::Unwatch { .. }));
+    opened.count() - closed.count()
+}
+
+/// The conversation's pane takes the keyboard, and fills the window or no longer does.
+fn fill_conversation(runtime: &mut Runtime<App>, filled: bool) {
+    in_main(runtime, |main| {
+        main.focus_pane(main.talk_pane());
+        main.fill(filled);
+    });
+}
+
+#[test]
+fn a_page_behind_a_pane_that_fills_the_window_is_let_go_and_comes_back() {
+    let (mut runtime, _) = noted();
+    assert_eq!(sockets(&runtime), 1);
+    fill_conversation(&mut runtime, true);
+    assert_eq!(last(&runtime), json!({"type": "pick", "on": false}));
+    assert_eq!(sockets(&runtime), 0);
+    assert!(shows(
+        &runtime,
+        "What you marked is gone; your comment is kept."
+    ));
+    // Back without a press.
+    fill_conversation(&mut runtime, false);
+    assert_eq!(sockets(&runtime), 1);
+    assert_eq!(comment(&runtime), "Make it bluer.");
+}
+
+#[test]
+fn a_page_of_a_server_put_aside_is_let_go_and_said_on_the_one_shown() {
+    let (mut runtime, _) = noted();
+    runtime.update(|app, tx| app.look_away_and_back(tx));
+    settle(&mut runtime);
+    assert!(
+        asked(&runtime)
+            .iter()
+            .any(|one| *one == json!({"type": "pick", "on": false}))
+    );
+    assert!(!picking(&runtime));
+    assert!(shows(
+        &runtime,
+        "What you marked is gone; your comment is kept."
+    ));
+    // Shown again, so is the page.
+    assert_eq!(sockets(&runtime), 1);
+
+    // While it is aside, nothing of it is watched.
+    let mut runtime = marking_scene();
+    start(&mut runtime);
+    runtime.state.put_aside_scripted("env");
+    let aside = runtime.state.scripted_aside("env").expect("the screen");
+    let closed = { done(aside).iter() }.any(|one| matches!(one, Action::Unwatch { .. }));
+    assert!(closed);
+}
+
+#[test]
+fn a_marked_page_behind_another_tab_is_let_go() {
+    let (mut runtime, _) = noted();
+    beside::lay_over_conversation(&mut runtime, "browser:tab-1");
+    beside::open_conversation(&mut runtime);
+    assert_eq!(sockets(&runtime), 0);
+    assert_eq!(last(&runtime), json!({"type": "pick", "on": false}));
+}
+
+#[test]
+fn what_is_being_said_about_a_page_that_is_hidden_is_named_as_lost() {
+    let mut runtime = speaking();
+    press(&mut runtime, "dictate:browser-mark-comment");
+    fill_conversation(&mut runtime, true);
+    assert!(shows(&runtime, "What you were saying was not added."));
+    told(&mut runtime, Heard::Transcript("Too late.".to_owned()));
+    assert_eq!(comment(&runtime), "");
+}
+
+#[test]
+fn what_is_being_said_when_a_server_is_put_aside_is_still_written_down() {
+    let mut runtime = speaking();
+    press(&mut runtime, "dictate:browser-mark-comment");
+    runtime.update(|app, tx| app.look_away_and_back(tx));
+    settle(&mut runtime);
+    assert!(shows(&runtime, "What you marked is gone."));
+    assert!(!shows(&runtime, "What you were saying was not added."));
+    told(&mut runtime, Heard::Transcript("Make it bluer.".to_owned()));
+    // The mark is gone with the page's socket, so the words come in a message.
+    assert!(shows(&runtime, "Make it bluer."));
+    let main = runtime.state.main().expect("the main screen");
+    let asks = dictation_scenes::asked(main);
+    let count = |what: fn(&Ask) -> bool| asks.iter().filter(|ask| what(ask)).count();
+    assert_eq!(count(|ask| matches!(ask, Ask::Finish { .. })), 1);
+    assert_eq!(count(|ask| matches!(ask, Ask::Cancel { .. })), 0);
+}
+
+/// A movie keeps the socket of its page, and our server ends nobody's control by itself.
+#[test]
+fn a_recorded_page_that_is_left_gives_up_control_and_is_recorded_on() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = marking_scene();
+    runtime.state.downloads = Some(folder.path().to_owned());
+    runtime.update(|_, _| ());
+    settle(&mut runtime);
+    press(&mut runtime, "browser-record");
+    fill_conversation(&mut runtime, true);
+    let main = runtime.state.main().expect("the main screen");
+    let released = { done(main).iter() }.any(
+        |one| matches!(one, Action::Tell { message, .. } if message.contains("releaseControl")),
+    );
+    assert!(released);
+    assert_eq!(sockets(&runtime), 1);
+}
+
+/// Too narrow for two panes, the one with the keyboard is all there is.
+#[test]
+fn a_page_a_narrow_window_does_not_draw_is_not_watched() {
+    let mut runtime = crate::scene_in("browser", (700.0, 640.0), || scenes::NOW);
+    // Whichever pane had the keyboard at first: now the conversation has it.
+    in_main(&mut runtime, |main| main.focus_pane(main.talk_pane()));
+    assert_eq!(sockets(&runtime), 0);
 }
 
 /// The answer can come when another thread is shown already and the page not yet let go.
