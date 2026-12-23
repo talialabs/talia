@@ -22,7 +22,10 @@ use tokio_util::task::TaskTracker;
 use url::Url;
 
 use super::{Authorization, Redirect, link};
-use crate::flow::{Callback, Controls, Given, Phase, Refused, StopSessions, TIMEOUT, iso, refused};
+use crate::flow::{
+    Callback, Controls, Given, Phase, Refused, States, StopSessions, TIMEOUT, iso, refused,
+};
+use crate::states::{Teller, states};
 
 const LOGOUT_TIMEOUT: Duration = Duration::from_secs(90);
 const LOGOUT_FAILED: &str = "Antigravity sign-out failed. Try again.";
@@ -290,7 +293,7 @@ enum Operation {
 
 struct Watcher {
     client: String,
-    states: mpsc::UnboundedSender<Value>,
+    teller: Teller,
 }
 
 struct Shared {
@@ -361,7 +364,10 @@ impl Shared {
 
     fn tell(&mut self) {
         let mut watchers = std::mem::take(&mut self.watchers);
-        watchers.retain(|watcher| watcher.states.send(self.shown_to(&watcher.client)).is_ok());
+        watchers.retain_mut(|watcher| {
+            let state = self.shown_to(&watcher.client);
+            watcher.teller.tell(state, false)
+        });
         self.watchers = watchers;
     }
 
@@ -571,15 +577,15 @@ impl Controls for Flow {
         self.shared().access.clone()
     }
 
-    async fn subscribe(&self, client: &str) -> mpsc::UnboundedReceiver<Value> {
-        let (sender, receiver) = mpsc::unbounded_channel();
+    async fn subscribe(&self, client: &str) -> States {
+        let (mut teller, states) = states();
         let mut shared = self.shared();
-        let _ = sender.send(shared.shown_to(client));
+        teller.tell(shared.shown_to(client), false);
         shared.watchers.push(Watcher {
             client: client.to_owned(),
-            states: sender,
+            teller,
         });
-        receiver
+        states
     }
 
     async fn start(

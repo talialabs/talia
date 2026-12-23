@@ -8,6 +8,7 @@
 //! process of the agent, which reads what the command saved.
 
 use std::ffi::OsStr;
+use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -133,6 +134,28 @@ impl Drop for Agent {
     }
 }
 
+/// The command for one more launch. A temporary folder of a launch is removed
+/// with its process, so this one gets its own beside it, named for `turn`.
+async fn again(mut command: Command, turn: &str) -> Result<(Command, Option<PathBuf>), Refused> {
+    let Some(first) = command.env.get(OsStr::new(RUN_TEMP)) else {
+        return Ok((command, None));
+    };
+    let mut name = first.clone();
+    name.push("-");
+    name.push(turn);
+    let folder = PathBuf::from(&name);
+    for variable in [RUN_TEMP, "TMPDIR"] {
+        command.env.insert(variable.into(), name.clone());
+    }
+    let made = folder.clone();
+    let made =
+        tokio::task::spawn_blocking(move || std::fs::DirBuilder::new().mode(0o700).create(made));
+    if !matches!(made.await, Ok(Ok(()))) {
+        return Err(refused("start", NO_AGENT));
+    }
+    Ok((command, Some(folder)))
+}
+
 /// `appendDetail`
 pub(crate) fn append(detail: &str, reason: &str) -> String {
     let mut message = trim(reason).to_owned();
@@ -226,14 +249,22 @@ impl AcpSignIn {
         instance.ok_or_else(|| refused(operation, NO_AGENT))
     }
 
-    async fn start(
+    /// How the agent is started. A registry agent may have to be fetched first.
+    async fn command(
         &self,
         instance: &Arc<Instance>,
         operation: &'static str,
+    ) -> Result<Command, Refused> {
+        let command = self.accounts.command(instance).await;
+        command.ok_or_else(|| refused(operation, NO_AGENT))
+    }
+
+    async fn start(
+        &self,
+        command: Command,
+        operation: &'static str,
         ear: Ear,
     ) -> Result<Agent, Refused> {
-        let command = self.accounts.command(instance).await;
-        let command = command.ok_or_else(|| refused(operation, NO_AGENT))?;
         let launch = Launch {
             command,
             client_info: json!({"name": "t3-code-provider-auth", "version": "0.0.0"}),
@@ -310,14 +341,15 @@ impl AcpSignIn {
     ) -> Result<(), Refused> {
         let (ear, asked) = mpsc::unbounded_channel();
         let greeted = async {
-            let agent = self.start(instance, "start", Ear(ear)).await?;
+            let command = self.command(instance, "start").await?;
+            let agent = self.start(command.clone(), "start", Ear(ear)).await?;
             let initialized = agent.0.initialized();
             let way = listed(&initialized).iter().find(|way| way["id"] == method);
             let detail = "The agent no longer advertises this sign-in method.";
             let way = way.cloned().ok_or_else(|| refused("start", detail))?;
-            Ok::<_, Refused>((agent, way))
+            Ok::<_, Refused>((command, agent, way))
         };
-        let (agent, way) = tokio::select! {
+        let (command, agent, way) = tokio::select! {
             greeted = greeted => greeted?,
             () = attempt.stopped() => return Err(given_up()),
         };
@@ -328,11 +360,14 @@ impl AcpSignIn {
             };
         }
         // The login command runs by itself, and it is waited for to the end.
+        // It and the agent that proves it are what was started before: a
+        // second look could find another version.
         drop(agent);
-        self.run_login(instance, &way, attempt).await?;
+        self.run_login(command.clone(), &way, attempt).await?;
         attempt.verifying();
         let proven = async {
-            let agent = self.start(instance, "verify", Ear::deaf()).await?;
+            let (command, _) = again(command, "verify").await?;
+            let agent = self.start(command, "verify", Ear::deaf()).await?;
             let opened = agent.0.open_unsigned().await;
             opened.map_err(|error| failure("verify", NOT_AFTER_TERMINAL, &error))?;
             Ok(())
@@ -346,22 +381,17 @@ impl AcpSignIn {
     /// Runs the agent's command with what the way adds to it, in a terminal.
     async fn run_login(
         &self,
-        instance: &Arc<Instance>,
+        command: Command,
         way: &Value,
         attempt: &Attempt,
     ) -> Result<(), Refused> {
-        // A registry agent may have to be fetched first.
-        let command = tokio::select! {
-            command = self.accounts.command(instance) => command,
-            () = attempt.stopped() => return Err(given_up()),
-        };
-        let mut command = command.ok_or_else(|| refused("start", NO_AGENT))?;
+        let (mut command, folder) = again(command, "login").await?;
+        // Nothing removes it with a process here.
+        command.env.remove(OsStr::new(RUN_TEMP));
         let more = way["args"].as_array().into_iter().flatten();
         command
             .args
             .extend(more.filter_map(Value::as_str).map(str::to_owned));
-        // A folder for this launch alone, which the launch removes.
-        let folder = command.env.remove(OsStr::new(RUN_TEMP));
         for (name, value) in way["env"].as_object().into_iter().flatten() {
             let value = value.as_str().unwrap_or_default();
             command.env.insert(name.into(), value.into());

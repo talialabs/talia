@@ -3,19 +3,22 @@
 //! the same (`tests/upstream/terminal.mjs`, `tests/terminal.json`).
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_acp_registry::settings::Instance;
-use talia_acp_registry::spawner::Marked;
+use talia_acp_registry::spawner::{Marked, RUN_TEMP};
 use talia_claude_cli::{Command, Spawner};
 use talia_kernel::Env;
 use talia_prims::{Clock, ManualClock, SystemClock};
 use talia_sign_ins::acp::{AcpSignIn, Agents};
-use talia_sign_ins::flow::{Callback, Controls, Flow, Given, Owner};
-use tokio::sync::mpsc;
+use talia_sign_ins::flow::{
+    Attempt, Callback, Controls, Flow, Given, Interaction, Method, Owner, Refused, SignIn, States,
+};
+use tokio::sync::Notify;
 
 use crate::codex::random_ids;
 
@@ -25,6 +28,8 @@ const UPSTREAM: &str = include_str!("../terminal.json");
 /// The made-up agent, run by `sh`, in a folder of its own.
 struct MadeUp {
     home: PathBuf,
+    /// How often it was asked how the agent is started.
+    asked: AtomicUsize,
     signed: Mutex<Vec<bool>>,
 }
 
@@ -38,10 +43,16 @@ impl Agents for MadeUp {
         true
     }
     async fn command(&self, _: &Arc<Instance>) -> Option<Command> {
+        // As of a registry agent that has a temporary folder for each launch.
+        let asked = self.asked.fetch_add(1, Ordering::Relaxed);
+        let temporary = self.home.join("runs").join(format!("run-{asked}"));
+        std::fs::create_dir_all(&temporary).unwrap();
         let env = [
             ("PATH", Path::new("/usr/bin:/bin")),
             ("HOME", &self.home),
             ("FROM_INSTANCE", Path::new("yes")),
+            ("TMPDIR", &temporary),
+            (RUN_TEMP, &temporary),
         ];
         Some(Command {
             program: "/bin/sh".to_owned(),
@@ -54,7 +65,7 @@ impl Agents for MadeUp {
         self.home.clone()
     }
     fn spawner(&self) -> Arc<dyn Spawner> {
-        Arc::new(Marked::new(random_ids()))
+        Arc::new(Marked::new(random_ids()).sweeping(self.home.join("runs")))
     }
     fn signed_in(&self, _: &str, _: &Instance, signed_in: bool) {
         self.signed.lock().unwrap().push(signed_in);
@@ -65,8 +76,8 @@ struct World {
     home: tempfile::TempDir,
     agent: Arc<MadeUp>,
     flow: Flow,
-    own: mpsc::UnboundedReceiver<Value>,
-    other: mpsc::UnboundedReceiver<Value>,
+    own: States,
+    other: States,
 }
 
 impl World {
@@ -74,6 +85,7 @@ impl World {
         let home = tempfile::tempdir().unwrap();
         let agent = Arc::new(MadeUp {
             home: home.path().to_owned(),
+            asked: AtomicUsize::new(0),
             signed: Mutex::default(),
         });
         let env = Env {
@@ -139,10 +151,7 @@ impl World {
 }
 
 /// The next state that `wanted` takes, with those before it.
-async fn until(
-    states: &mut mpsc::UnboundedReceiver<Value>,
-    mut wanted: impl FnMut(&Value) -> bool,
-) -> Value {
+async fn until(states: &mut States, mut wanted: impl FnMut(&Value) -> bool) -> Value {
     let found = async {
         loop {
             let state = states.recv().await.unwrap();
@@ -202,6 +211,9 @@ async fn a_word_typed_into_the_terminal_signs_in() {
         .collect();
     assert_eq!(world.file("args"), format!("{}\n", args.join(" ")));
     assert_eq!(world.file("env"), "word xterm-256color yes\n");
+    // The login command has a temporary folder of its own.
+    let temporary = world.home.path().join("runs").join("run-2-login");
+    assert!(temporary.is_dir());
 
     // Another client sees that it goes on and nothing of the terminal, and
     // cannot type into it, even with the attempt's id.
@@ -227,10 +239,18 @@ async fn a_word_typed_into_the_terminal_signs_in() {
         state["phase"] == "verifying"
     })
     .await;
-    assert_eq!(comparable(checking), comparable(upstream["checking"].clone()));
+    assert_eq!(
+        comparable(checking),
+        comparable(upstream["checking"].clone())
+    );
     let done = until(&mut world.own, phase("succeeded")).await;
     assert_eq!(comparable(done), comparable(upstream["done"].clone()));
     assert_eq!(*world.agent.signed.lock().unwrap(), [true]);
+    // Asked once for the ways when the flow began, once again for them when the
+    // attempt began, and once for the whole sign-in: the login command and the
+    // proof take that answer, as another look could find another version.
+    assert_eq!(world.agent.asked.load(Ordering::Relaxed), 3);
+    assert!(!temporary.exists());
     // The terminal may be gone before its last words were shown.
     let output = last["output"].as_str().unwrap();
     assert!(upstream["output"].as_str().unwrap().starts_with(output));
@@ -266,6 +286,73 @@ async fn binary_input_is_one_byte_in_each_unit() {
     until(&mut world.own, phase("succeeded")).await;
     // What came of it went by before the terminal was gone, or not at all.
     assert!(world.home.path().join("word").exists());
+}
+
+/// Asks for a terminal, and it shows a thousand screens at once.
+struct Prints(Notify);
+
+fn screen(offset: u64) -> Interaction {
+    Interaction::Terminal {
+        id: "terminal".to_owned(),
+        output: "x".repeat(16_384),
+        output_offset: offset,
+    }
+}
+
+#[async_trait]
+impl SignIn for Prints {
+    async fn methods(&self) -> Result<Vec<Method>, Refused> {
+        Ok(vec![Method {
+            id: "print".to_owned(),
+            account_email: None,
+            can_remove: None,
+            name: "Print".to_owned(),
+            description: None,
+            kind: "terminal",
+        }])
+    }
+    async fn authenticate(&self, _: &str, attempt: &Attempt) -> Result<(), Refused> {
+        let _replies = attempt.ask(screen(0));
+        for offset in 1..=1000 {
+            attempt.show(screen(offset));
+        }
+        self.0.notify_one();
+        attempt.stopped().await;
+        Ok(())
+    }
+    async fn logout(&self) -> Result<Option<String>, Refused> {
+        Ok(None)
+    }
+}
+
+/// A watcher that reads nothing while the command prints finds one screen, the
+/// last, not one for each piece of output.
+#[tokio::test]
+async fn a_watcher_that_reads_nothing_gets_the_newest_screen_alone() {
+    let prints = Arc::new(Prints(Notify::new()));
+    let env = Env {
+        clock: real(),
+        uuids: random_ids(),
+    };
+    let id = "made-up".parse().unwrap();
+    let flow = Flow::new(id, Owner::Provider, Arc::clone(&prints) as _, env);
+    let mut own = flow.subscribe("own").await;
+    let mut other = flow.subscribe("other").await;
+    let stop = Box::pin(async { Ok(()) });
+    let started = flow.start("own", None, Callback::default(), stop).await;
+    started.unwrap();
+    let printed = prints.0.notified();
+    let printed = tokio::time::timeout(Duration::from_secs(60), printed).await;
+    printed.expect("nothing was shown");
+
+    for (states, offset) in [(&mut own, Some(1000)), (&mut other, None)] {
+        let waiting: Vec<Value> = std::iter::from_fn(|| states.try_recv().ok())
+            .filter(|state| state["phase"] == "waiting")
+            .collect();
+        assert_eq!(waiting.len(), 1, "{offset:?}");
+        assert_eq!(waiting[0]["interaction"]["outputOffset"].as_u64(), offset);
+    }
+    flow.close().await;
 }
 
 #[cfg(target_os = "linux")]
@@ -325,7 +412,9 @@ mod ends {
         until(&mut world.own, shows("tick\n")).await;
         let cancelled = world.flow.cancel("own", &flow);
         let cancelled = tokio::time::timeout(Duration::from_secs(30), cancelled).await;
-        cancelled.expect("cancelling waited for the command").unwrap();
+        cancelled
+            .expect("cancelling waited for the command")
+            .unwrap();
         gone(&pids).await;
     }
 

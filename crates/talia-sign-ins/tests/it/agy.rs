@@ -13,7 +13,7 @@ use talia_antigravity::spawner::Marked;
 use talia_kernel::testing::id;
 use talia_prims::ManualClock;
 use talia_sign_ins::antigravity::{Agy, Flow};
-use talia_sign_ins::flow::{Callback, Controls, Given, Refused};
+use talia_sign_ins::flow::{Callback, Controls, Given, Refused, States};
 use tokio::sync::mpsc;
 
 use crate::codex::random_ids;
@@ -70,7 +70,7 @@ struct World {
     profile: PathBuf,
     catalog: Arc<talia_antigravity::catalog::Catalog>,
     flow: Flow,
-    states: mpsc::UnboundedReceiver<Value>,
+    states: States,
     told: String,
     changes: Arc<AtomicUsize>,
 }

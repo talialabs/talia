@@ -19,7 +19,7 @@ use talia_sign_ins::chatgpt::{
     Account, ChatGptSignIn, Credentials, Parts, Place, Transferred, answer_to, return_url,
 };
 use talia_sign_ins::flow::{
-    Callback, CallbackMode, Controls, Flow, Owner, Refused, StopSessions, refused,
+    Callback, CallbackMode, Controls, Flow, Owner, Refused, States, StopSessions, refused,
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -74,8 +74,6 @@ impl Secrets for Files {
         Ok(())
     }
 }
-
-type States = mpsc::UnboundedReceiver<Value>;
 
 struct World {
     clock: ManualClock,

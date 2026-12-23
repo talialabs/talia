@@ -22,6 +22,9 @@ use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::{CancellationToken, DropGuard};
 use tokio_util::task::TaskTracker;
 
+pub use crate::states::States;
+use crate::states::{Teller, states};
+
 /// How long a person has to finish.
 pub const TIMEOUT: Duration = Duration::from_secs(300);
 
@@ -235,7 +238,7 @@ pub trait Controls: Send + Sync {
     /// Ends when the credentials a session is opened with are given up.
     fn access(&self) -> CancellationToken;
     /// Every state from the present one on, as `client` may see them.
-    async fn subscribe(&self, client: &str) -> mpsc::UnboundedReceiver<Value>;
+    async fn subscribe(&self, client: &str) -> States;
     /// Starts an attempt, or shows a client the one it has running.
     async fn start(
         &self,
@@ -368,12 +371,15 @@ impl Attempt {
     }
 
     /// Shows the interaction of the last [`Attempt::ask`] as it is now. Its
-    /// answers go on to the same place.
+    /// answers go on to the same place. A watcher that has not read the one
+    /// before gets only this one.
     pub fn show(&self, interaction: Interaction) {
-        self.publish(|state| {
-            state.phase = Phase::Waiting;
-            state.interaction = Some(interaction);
-        });
+        let mut shared = lock(&self.flow.shared);
+        if shared.is_active(self) {
+            shared.state.phase = Phase::Waiting;
+            shared.state.interaction = Some(interaction);
+            shared.told(true);
+        }
     }
 
     /// The person is done, and it is being checked.
@@ -411,7 +417,7 @@ enum Operation {
 
 struct Watcher {
     client: String,
-    states: mpsc::UnboundedSender<Value>,
+    teller: Teller,
 }
 
 struct Shared {
@@ -470,8 +476,16 @@ impl Shared {
     }
 
     fn tell(&mut self) {
+        self.told(false);
+    }
+
+    /// `newer`: only a newer look of what was told last.
+    fn told(&mut self, newer: bool) {
         let mut watchers = std::mem::take(&mut self.watchers);
-        watchers.retain(|watcher| watcher.states.send(self.shown_to(&watcher.client)).is_ok());
+        watchers.retain_mut(|watcher| {
+            let state = self.shown_to(&watcher.client);
+            watcher.teller.tell(state, newer)
+        });
         self.watchers = watchers;
     }
 
@@ -747,16 +761,16 @@ impl Controls for Flow {
         self.shared().access.clone()
     }
 
-    async fn subscribe(&self, client: &str) -> mpsc::UnboundedReceiver<Value> {
+    async fn subscribe(&self, client: &str) -> States {
         self.inner.asked.cancelled().await;
-        let (sender, receiver) = mpsc::unbounded_channel();
+        let (mut teller, states) = states();
         let mut shared = self.shared();
-        let _ = sender.send(shared.shown_to(client));
+        teller.tell(shared.shown_to(client), false);
         shared.watchers.push(Watcher {
             client: client.to_owned(),
-            states: sender,
+            teller,
         });
-        receiver
+        states
     }
 
     async fn start(
