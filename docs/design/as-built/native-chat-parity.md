@@ -1,0 +1,67 @@
+# Native chat against upstream: links and chips, model picker, media viewer
+
+Compared by reading upstream at `6deba9acf3` and the native app side by side; nothing here was
+watched on a screen. Paths of ours are under `native/crates/app/src`. A difference of the framework
+counts as "same" where the same can be done.
+
+## Links and chips in a message (row 42, `ChatMarkdown.tsx`)
+
+| Upstream | Ours | State |
+| --- | --- | --- |
+| Web link: opens here or in the browser, ⌘ for the browser | `links_view.rs:29` | same |
+| Thread link as a chip, its card on hover | `links_view.rs:459` | same |
+| Pull request and issue links, their cards on hover | `links_view.rs:204`, `:296` | same |
+| Right-click menu of a link and of a file link | `app/link_menu.rs:64`, `link_menu_view.rs:10` | same |
+| File named by a link or by inline code opens it | `links_view.rs:138` | same |
+| File link drawn as a chip with the file's icon (`MarkdownFileLink`) | a plain link | differs |
+| Code block: head, wrap, copy, run | `code_blocks_view.rs:467` | same |
+| Mermaid diagram, large view | `code_blocks_view.rs:555` | same |
+| Table and its copy menu | `code_blocks_view.rs:44` | same |
+| Math | `rows.rs:433` (Rune's `math`) | same |
+| Footnotes | `rows.rs:433` | same |
+| GitHub alerts (`> [!NOTE]`): a label and a colour | the marker is taken and no label drawn | missing |
+| `<details>`/`<summary>`, closed until pressed | raw HTML is dropped, the summary is lost | missing |
+| Codex inline directives (file citation as a link, follow-up as its label) | shown as written | missing |
+| `$skill` in an answer as a chip | plain words (chips only in sent messages) | missing |
+| Quote link (`t3-citation:`) in an answer as a citation chip | a plain link | missing |
+| Workflow run link opens the Workflows page | goes the way of a web link | missing |
+| Codex artifact template card | shown as written | missing |
+| Task boxes pressed | files and pull requests only upstream | same |
+
+## Model picker (row 44, `ProviderModelPicker*`, `ModelPickerContent.tsx`)
+
+| Upstream | Ours | State |
+| --- | --- | --- |
+| Search over all providers, ranked | `model_picker_view.rs:102` | same |
+| Favourites tab and star | `model_picker_view.rs:221` | same |
+| Rail of providers, initials and accent, unready dimmed | `model_picker_view.rs:163` | same |
+| Older models and backends folded | `model_picker_view.rs:402` | same |
+| New and Unavailable badges, provider line | `model_picker_view.rs:254` | same |
+| Update-required notices | `model_picker_view.rs:472` | same |
+| Several models with Shift | `app/many.rs:129` | same |
+| Previous/next provider and jump keys | `app/shortcuts.rs:625`, `:971` | same |
+| Arrows, Enter, Escape in the search | `model_picker_view.rs:78` | same |
+| The jump key written on each row | none | missing |
+| Provider's setup message and "Open provider setup" / "Set up X" | only the rail's tip | missing |
+| "Add provider" under the rail | none | missing |
+| Left (empty search) or Shift+Tab to the rail, Right from the rail back | Tab only | missing |
+| A cut-off name in full on hover; tips on rail and star | none | missing |
+| Model catalog refreshed when the list opens | none | missing |
+| Effort column beside the list in the composer | a menu of its own | differs |
+| Provider locked in a started thread without handoff support | not checked | differs |
+
+## Picture and video viewer (row 49, `ExpandedImageDialog.tsx`, `MediaActions.tsx`)
+
+| Upstream | Ours | State |
+| --- | --- | --- |
+| Over the window, Escape and empty press close | `viewer_view.rs:29` | same |
+| Count, arrows, tiles | `viewer_view.rs:95`, `:351` | same |
+| Zoom in/out/reset, pinch | `file_tools_view.rs:563` | same |
+| Arrows look around a zoomed picture | not checked | differs |
+| Copy, save, add to chat, draw on a draft | `viewer_view.rs:135` | same |
+| Open original / in the file viewer | `viewer_view.rs:281` | same |
+| "Could not be loaded" states | `viewer_view.rs:327` | same |
+| Right-click: copy paths or URL, open, save, copy image | none in the viewer | missing |
+| The picture's size in pixels in the bar | none | missing |
+| Snapshot's accessibility text in place of the picture | none | missing |
+| Video in the viewer and in an answer, with controls | a card; the system's player opens it (`media.rs:365`) | differs |
