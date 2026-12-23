@@ -6,11 +6,13 @@ use talia_native_client::dictation::vocabulary::{ALIASES, Word, added};
 use talia_native_client::dictation::{Provider, Shortcut, VoiceDevice, Way};
 
 use crate::app::dictation::{Book, SHARED_WORDS};
+use crate::app::settings::Choice;
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::preferences_view::around;
 use crate::preferences_view::{source, way_back};
 use crate::settings_page::{card, setting, switch};
+use crate::trackers_writing_view::{Own, able, model_row, seed};
 
 fn button(look: &Look, label: &str, off: bool, press: impl Fn(&mut App) + 'static) -> El {
     Button::new(label.to_owned())
@@ -274,7 +276,7 @@ fn recognition(look: &Look, main: &Main) -> Option<El> {
 }
 
 /// "Clean up transcripts": the person's word for it.
-fn cleanup(look: &Look, main: &Main) -> El {
+fn cleanup(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     let row = toggle(
         look,
         "voice-cleanup",
@@ -287,6 +289,10 @@ fn cleanup(look: &Look, main: &Main) -> El {
     let mut rows = vec![around(look, main, "speech-post-processing", row)];
     if main.voice_device().cleanup {
         rows.push(instructions(look, main));
+        rows.extend(
+            model(look, main, layer)
+                .map(|row| around(look, main, "speech-post-processing-model", row)),
+        );
         rows.push(around(
             look,
             main,
@@ -295,6 +301,33 @@ fn cleanup(look: &Look, main: &Main) -> El {
         ));
     }
     card(look, rows).key("voice-cleanup-card")
+}
+
+/// The server's model for cleanup, when it is not the one that writes other text.
+fn model(look: &Look, main: &Main, layer: &mut Vec<El>) -> Option<El> {
+    const KEY: &str = "speechPostProcessingModelSelection";
+    if !main.server_config().loaded() {
+        return None;
+    }
+    let config = main.scoped_config();
+    let catalog = able(&config, false);
+    let start = seed(
+        &catalog,
+        &[&config.settings()["textGenerationModelSelection"]],
+    );
+    let own = Own {
+        id: "speech-post-processing-model",
+        key: KEY,
+        title: "Cleanup model",
+        about: "Model for transcript cleanup, such as a cheaper or faster one. When off, the text \
+                generation model of the Threads page cleans.",
+        reset: "Reset cleanup model to default",
+        label: "Use a separate cleanup model",
+        model: (Choice::CleanupModel, "cleanup-model", "Cleanup model"),
+        effort: (Choice::CleanupEffort, "cleanup-effort"),
+        locked: main.voice_setting_off(KEY),
+    };
+    Some(model_row(look, main, layer, &config, &catalog, start, own))
 }
 
 /// Built-in instructions, or the person's own.
@@ -392,7 +425,7 @@ fn shortcut(look: &Look, main: &Main) -> El {
     around(look, main, "dictation-shortcut-mode", part)
 }
 
-pub fn section(look: &Look, main: &Main) -> Option<El> {
+pub fn section(look: &Look, main: &Main, layer: &mut Vec<El>) -> Option<El> {
     main.has_microphone().then(|| {
         col()
             .key("voice-taking")
@@ -404,6 +437,6 @@ pub fn section(look: &Look, main: &Main) -> Option<El> {
                     .map(|part| around(look, main, "speech-project-dictionary", part)),
             )
             .children(recognition(look, main))
-            .child(cleanup(look, main))
+            .child(cleanup(look, main, layer))
     })
 }

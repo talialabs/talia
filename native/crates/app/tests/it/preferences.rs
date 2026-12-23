@@ -91,6 +91,10 @@ fn every_row_drawn_here_is_found_and_gone_to() {
                 "microphone-test",
             ],
         ),
+        (
+            "voice-cleanup",
+            &["speech-post-processing-model", "speech-correction-word"],
+        ),
         ("read-aloud-settings", &["read-aloud"]),
     ];
     // All that is wrong at once: each case stands for itself.

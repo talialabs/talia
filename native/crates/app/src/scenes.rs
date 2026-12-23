@@ -214,6 +214,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("accounts-dark", |app| sign_in_scenes::accounts(app, true)),
     ("sign-in", |app| sign_in_scenes::dialog(app, false)),
     ("sign-in-dark", |app| sign_in_scenes::dialog(app, true)),
+    ("issue-runs", |app| workflows_scenes::issue_runs(app, false)),
+    ("pull-runs", |app| workflows_scenes::pull_runs(app, false)),
     ("workflows", |app| {
         workflows_scenes::page(app, false, Some(("r-ship", workflows_scenes::ship())));
     }),
@@ -289,6 +291,7 @@ const FIRST: &[(&str, Scene)] = &[
         dictation_scenes::settings(app, true)
     }),
     ("voice-consent", |app| dictation_scenes::consent(app, false)),
+    ("voice-cleanup", |app| dictation_scenes::cleanup(app, false)),
     ("speech-models", |app| dictation_scenes::models(app, false)),
     ("dictate-comment", |app| {
         dictation_scenes::comment(app, false)

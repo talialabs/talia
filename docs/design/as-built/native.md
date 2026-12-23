@@ -52,6 +52,8 @@ What `native/` does with a thread. The layout of the workspace is in
 - A file header of one's own gets no background from rune-kit's `DiffView`,
   so the lines show through the one that stays at the top. The diff panel and
   the Code tab put theirs on `diff_panel::on_ground`.
+- In a scroll area a child that only grows is as tall as its content: to put
+  something in the middle of one, give the child `h_full` too.
 - A queued message is not a turn item: the list comes from the runs that wait
   and their messages.
 - Rune reads only text from the clipboard, so a pasted picture is read with
@@ -546,7 +548,10 @@ task).
   upstream, with talia's own name in them; `row_samples_view.rs`), with
   "Multiple environments" and "Randomize". A draft's card is the same card with
   what a draft has (project, server, title), its Draft mark where the time would
-  be (`draftCardLines`). Missing: the samples' width cannot be dragged.
+  be (`draftCardLines`). The samples' right edge is dragged (208 to 352 points,
+  from the list's width; arrow keys step 16, pressed twice it goes back; not
+  kept), and the card being arranged follows. Unlike the web app, Escape during
+  the drag gives the earlier width back, as with the app's other edges.
 - Drafts (`app/src/app/threads/drafts.rs`, `drafts_view.rs`; the upstream file is
   `sidebar/SidebarDraftBlock.tsx`): a row for each new thread that something is
   written in, above the threads and not while searching; the latest begun first,
@@ -687,8 +692,9 @@ The rest of the details card (audit row 65; `app/details_card.rs`, `details_card
   ones first, then what it changed inside the folder; never a pin or a repository outside it. "Other
   repositories..." asks `workspace.addTaskFolderRepository` once, with no question first, as the web app; the row says
   "Adding a worktree of ..." and a refusal is shown in the server's words. It needs `source-control:write`. The app
-  removes no worktree. The branch row still shows where the task folder's project folder is no repository (the web
-  app hides it).
+  removes no worktree. Where the task folder's project folder is no repository the card has no branch row, and it
+  never offers "Initialize Git" there, on a project of several repositories or on a thread without a project
+  (`Main::offers_git_init`, which the action asks too).
 - The settings page has
   no row for the card's parts, the web app's has one. In the palette, a typed port is offered for the shown server only.
 
@@ -869,6 +875,16 @@ checked against upstream's answers from `tests/upstream/review.mjs`),
   on a comment's chip in the field opens the same card. As the web app, it does
   not go to the line in the diff.
 
+### How their answers are read
+
+- `client/src/lenient.rs`: the server may write `null` for a member it may also leave out, and a later server may add a
+  row this app cannot read. `null` reads as left out, and such a row is left out alone. Strict on purpose: a pull
+  request's `checks` and changed files, where a silent gap would mislead.
+- `client/src/contract_tests.rs` makes each answer from the contract's schema: everything, the least, and at each place
+  that allows it a `null` or an unknown word. A new answer of git, pull requests or issues gets one line there.
+- `Refusal::text` is JSON for an error without a `message` (all of git's). `commits::refusal_words` says it in words;
+  never show `text` itself for a call of this area.
+
 ## The pull requests page and its page of one (rows 62, 63)
 
 What was there before this area (`pull-review`): the list with search, filters and
@@ -952,8 +968,11 @@ From a pull request into a thread (`pull-ask`): `client/src/pull_ask.rs`,
 - "Add to chat" under a remark of the conversation, a review of the Timeline and
   a conversation of the Code tab, while a thread is beside: the pull request's
   chip once, then the remark's. A forge's words are used ("MR").
-- Not built: the web's "Add to agent" of lines chosen in the diff; in a GitHub
-  review's chip, its link and the line comments it posted.
+- A GitHub review's chip takes its link and the line comments it posted, and
+  says when more may exist. A remark goes without its HTML comments; those in
+  indented code blocks are taken for comments too, and a long review is cut
+  between letters, not graphemes.
+- Not built: the web's "Add to agent" of lines chosen in the diff.
 
 The Code and Timeline tabs (`pull-code`): `client/src/pull_code*`,
 `client/src/pull_timeline.rs` (order of files, test files, folds, rows of the
@@ -1560,8 +1579,9 @@ web app does. The dictation shortcut's mode (Auto, Hold, Toggle) is chosen there
 characters of the draft around the cursor, the dictionaries, the instructions (built in, or one's
 own) and the correction cue to the server's `post-process` route; "Skip cleanup" adds the words as
 heard. The draft is the one of when the recording began, as are the consent, instructions and
-cue. A dictated comment on a quote is cleaned the same way. No control for the cleanup model (a server
-setting).
+cue. A dictated comment on a quote is cleaned the same way. "Use a separate cleanup model" and
+its model and effort are a setting of the server, shown locked to a connection that may not change
+settings.
 Missing: raw audio, the model test and the engine rows.
 
 Under it stands the "Shared dictionary" (the server's `speechProjectCustomWords`), and with a
@@ -3324,3 +3344,13 @@ Missing, against the web:
 - Commenting on an excerpt's lines and asking about them.
 - "Also in this stop" opens a file on the Code tab; the web app folds it out in place.
 - At most 200 lines of one excerpt are drawn.
+
+## What is asked before the server is reached
+
+After a start the list and the opened threads come from the copy on this computer, and every request
+made then fails at once. So a new thread's folder (its branches, and the folders of a project of
+several) is asked only while connected, and again when the connection is a new one or the project has
+changed (`Main::follow_drafts`). The Diff tab, linked issues and relatives' titles that failed are
+read again on the next connection. Sent before the folder of a project of several was read, the new
+worktrees name no base and the server decides, as in the web app (`planComposerTurn`,
+`worktreeLaunchWithoutBaseRef`).

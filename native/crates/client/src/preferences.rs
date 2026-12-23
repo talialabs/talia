@@ -176,6 +176,7 @@ pub const BUILT: &[&str] = &[
     "speech-silence-filtering",
     "remove-filler-words",
     "speech-post-processing",
+    "speech-post-processing-model",
     "speech-correction-word",
     // Providers and devices
     "usage-providers",

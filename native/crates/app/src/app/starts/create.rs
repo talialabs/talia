@@ -214,8 +214,8 @@ impl Main {
             let answer = match answer {
                 Ok(answer) => answer,
                 Err(refusal) => {
-                    let notice = Notice::error("Could not create the project").text(refusal.text);
-                    main.notify(notice);
+                    let notice = Notice::error("Could not create the project");
+                    main.notify(notice.text(refusal_words(&refusal)));
                     return;
                 }
             };
@@ -350,7 +350,7 @@ impl Main {
                     return;
                 }
                 Ok(None) => "The server's answer names no repository.".to_owned(),
-                Err(refusal) => refusal.text,
+                Err(refusal) => refusal_words(&refusal),
             };
             if let Some(Form::Lookup { looking, .. }) = &mut main.starts.making.form {
                 *looking = false;
