@@ -12,7 +12,7 @@ use crate::{composer, icons, sidebar, starts_view, tabs_view};
 /// The widest the list of projects is.
 const PROJECTS: f32 = 440.0;
 
-pub fn view(app: &App, main: &Main, draft: &Draft, dark: bool) -> El {
+pub fn view(app: &App, main: &Main, draft: &Draft, dark: bool, narrow: bool) -> El {
     let look = app.look(dark);
     let above = match &draft.stage {
         Stage::Sending(words) => sending(look, words, "Starting…"),
@@ -47,7 +47,7 @@ pub fn view(app: &App, main: &Main, draft: &Draft, dark: bool) -> El {
                         .justify_end()
                         .child(above),
                 )
-                .child(composer::view(app, main, dark, true).key("writing"))
+                .child(composer::view(app, main, dark, true, narrow).key("writing"))
                 .child(strip(app, look, main, draft).key("strip"))
                 .child(col().key("below").grow(1.0)),
         )

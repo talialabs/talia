@@ -270,11 +270,13 @@ pub fn clock() -> Millis {
 
 /// The threads side by side, each with its tabs. `beside`: something of the one with the keyboard
 /// stands right of them.
-fn panes(app: &App, main: &Main, dark: bool, beside: bool) -> El {
+fn panes(app: &App, main: &Main, dark: bool, beside: bool, room: f32) -> El {
     let columns = main.pane_columns();
+    let shares: f32 = columns.iter().map(|column| column.width).sum();
     let (last, split) = (columns.len() - 1, main.panes().len() > 1);
     let columns = columns.iter().enumerate().map(|(index, column)| {
         let below = column.panes.len() - 1;
+        let narrow = room * column.width / shares.max(f32::EPSILON) < NARROW;
         let panes = column
             .panes
             .iter()
@@ -285,9 +287,9 @@ fn panes(app: &App, main: &Main, dark: bool, beside: bool) -> El {
                     let shown = if main.on_new_tab() {
                         tabs_view::new_tab(app, main, dark)
                     } else if let Some(draft) = main.new_draft() {
-                        new_thread::view(app, main, draft, dark)
+                        new_thread::view(app, main, draft, dark, narrow)
                     } else {
-                        thread::view(app, main, dark, beside && main.is_front())
+                        thread::view(app, main, dark, beside && index == last, narrow)
                     };
                     let pane = col()
                         .key(main.pane_key())
@@ -320,6 +322,9 @@ fn panes(app: &App, main: &Main, dark: bool, beside: bool) -> El {
         .pb(8.0)
         .children(columns.collect::<Vec<_>>())
 }
+
+/// In a narrower pane the choices under the message field are signs only.
+const NARROW: f32 = 500.0;
 
 /// Half of what is between two panes.
 const HALF_GAP: f32 = 4.0;
@@ -364,7 +369,11 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let offered = alone && !open && width >= panel::FITS && listed;
     let details = offered && !main.details_hidden;
     let right = open.then(|| right_panel::width(main, width));
-    let thread = page.unwrap_or_else(|| panes(app, main, dark, details || open));
+    let thread = page.unwrap_or_else(|| {
+        let beside = right.or(details.then_some(panel::WIDTH)).unwrap_or(0.0);
+        let room = width - sidebar::WIDTH - beside;
+        panes(app, main, dark, details || open, room)
+    });
     let mut menus = Vec::new();
     row_menu::view(app, main, dark, &mut menus);
     tabs_view::menu(app, main, dark, &mut menus);
