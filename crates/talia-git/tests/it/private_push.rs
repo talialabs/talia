@@ -98,3 +98,98 @@ async fn what_follows_a_private_repository_is_pushed_there() {
         }
     }
 }
+
+/// A repository beside whose public remote there is the private one, and in it
+/// `name`, at a commit of its own.
+async fn beside_a_private_one(home: &Path, name: &str) -> (GitDriver, std::path::PathBuf) {
+    let repo = home.join("repo");
+    fs::create_dir(&repo).unwrap();
+    let driver = driver(env(home));
+    for args in [
+        &["init", "-q", "-b", "main"] as &[&str],
+        &["config", "user.name", "t"],
+        &["config", "user.email", "t@t"],
+        &["commit", "-q", "--allow-empty", "-m", "one"],
+        &["remote", "add", "origin", PUBLIC],
+        &["remote", "add", "acme", PRIVATE],
+        &["update-ref", "refs/remotes/origin/main", "HEAD"],
+        &["switch", "-q", "-c", "secret"],
+        &["commit", "-q", "--allow-empty", "-m", "private"],
+        &["update-ref", &format!("refs/remotes/acme/{name}"), "HEAD"],
+        &["switch", "-q", "main"],
+        &["branch", "-q", "-D", "secret"],
+    ] {
+        git(&driver, &repo, args).await;
+    }
+    (driver, repo)
+}
+
+/// Found by T161, reading 710cb4a85: the branch was pushed to the private
+/// repository, then its worktree and the branch were deleted, and with the
+/// branch its settings. A message to the thread makes both again from what was
+/// pushed, without an upstream, and the next push is a public one.
+#[tokio::test]
+async fn a_private_branch_that_was_made_again_is_pushed_to_the_private_repository() {
+    let dir = tempfile::tempdir().unwrap();
+    let (driver, repo) = beside_a_private_one(dir.path(), BRANCH).await;
+    let path = dir.path().join("tree");
+    let path = path.to_string_lossy();
+    let found = driver.recreated_worktree(&repo, BRANCH, &path);
+    let request = found.await.unwrap().unwrap();
+    assert_eq!(request.ref_name, format!("refs/remotes/acme/{BRANCH}"));
+    let settings = talia_git::WorktreeSettings {
+        default_directory: dir.path().join("trees"),
+        ..Default::default()
+    };
+    let made = driver.create_worktree(&request, &settings, None).await;
+    let made = made.unwrap();
+    let cwd = Path::new(&made.path);
+    let target = driver.resolve_push_target(cwd, BRANCH, false).await;
+    assert_eq!(target.unwrap().unwrap().remote_name, "acme");
+}
+
+/// The same for a thread's new worktree that starts at the private branch.
+#[tokio::test]
+async fn a_worktree_from_a_private_branch_is_pushed_to_the_private_repository() {
+    let dir = tempfile::tempdir().unwrap();
+    let (driver, repo) = beside_a_private_one(dir.path(), "feature/8").await;
+    let request = talia_git::NewWorktree {
+        cwd: repo,
+        ref_name: "acme/feature/8".to_owned(),
+        new_ref_name: Some("t3code/ab12cd34".to_owned()),
+        base_ref_name: Some("acme/feature/8".to_owned()),
+        path: Some(dir.path().join("tree").to_string_lossy().into_owned()),
+    };
+    let settings = talia_git::WorktreeSettings::default();
+    let made = driver.create_worktree(&request, &settings, None).await;
+    let made = made.unwrap();
+    let cwd = Path::new(&made.path);
+    let target = driver.resolve_push_target(cwd, "t3code/ab12cd34", false);
+    assert_eq!(target.await.unwrap().unwrap().remote_name, "acme");
+}
+
+/// The same from the local branch of a private pull request, as the picker of
+/// a new thread's worktree and a handoff name it. Upstream publishes it too.
+#[tokio::test]
+async fn a_worktree_from_a_local_private_branch_is_not_pushed_to_the_public_remote() {
+    let dir = tempfile::tempdir().unwrap();
+    let (driver, repo) = beside_a_private_one(dir.path(), "feature/8").await;
+    let track = ["branch", "-q", "--track", BRANCH, "acme/feature/8"];
+    git(&driver, &repo, &track).await;
+    let key = format!("branch.{BRANCH}.pushRemote");
+    git(&driver, &repo, &["config", &key, "acme"]).await;
+    let request = talia_git::NewWorktree {
+        cwd: repo,
+        ref_name: BRANCH.to_owned(),
+        new_ref_name: Some("t3code/ab12cd34".to_owned()),
+        base_ref_name: Some(BRANCH.to_owned()),
+        path: Some(dir.path().join("tree").to_string_lossy().into_owned()),
+    };
+    let settings = talia_git::WorktreeSettings::default();
+    let made = driver.create_worktree(&request, &settings, None).await;
+    let made = made.unwrap();
+    let cwd = Path::new(&made.path);
+    let target = driver.resolve_push_target(cwd, "t3code/ab12cd34", false);
+    let target = target.await.unwrap().map(|target| target.remote_name);
+    assert_ne!(target.as_deref(), Some("origin"));
+}
