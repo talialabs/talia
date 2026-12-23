@@ -3650,8 +3650,9 @@ the web app: the run's limit error, Claude's pause notice and the provider's own
 are left out of the thread (`client/src/thread/limit.rs`, compared with upstream's own
 `deriveUsageLimitNoticeRows` in `tests/upstream/limit_rows.mjs`), and there is no "Run failed"
 strip. The rows are back once another run executes, and putting the limit's strip away brings none of
-them back. Where the strip is narrow its buttons take a second line. Missing: the web app's folded
-turn says "Limited at" (and "Failed after") where this app says "Worked for".
+them back. Where the strip is narrow its buttons take a second line. Missing: with "Fold each turn's
+work" off, the web app's folded turn says "Limited at" (and "Failed after") where this app says
+"Worked for".
 
 ## The task line over the message field
 
@@ -3667,3 +3668,26 @@ twelve) and "1/3"; pressed, the list. It stands above the queue (`app/task_line_
 - Open or closed is a pane's, by plan, and another thread starts closed.
 - Differs: the list scrolls past 320 points (the web app's grows), and a session's error does not
   enter the rule for a run that a usage limit stopped.
+
+## Fold each turn's work
+
+The Labs switch (`turnWorkFoldEnabled`, this device's, off by default) makes one fold of a whole turn,
+however often it was steered or woken: "Worked for", "Stopped at", "Failed after" or "Limited at",
+open from the start when it failed. A running turn's work stands under the "Working" line, showing its
+end until the line is pressed, with the tool calls shown open and ungrouped
+(`client/src/timeline/turn_fold.rs`, compared with the web app's `deriveMessagesTimelineRows` in
+`tests/upstream/turn_fold.mjs`). With the switch off no row changes. While a thread stands at a usage
+limit the limit's rows are left out, so the run is marked (`RunTimes::limited`) and its line says
+"Limited at" with no words under it; the strip says them.
+
+Missing, against the web app: a turn woken by a subagent is not joined to the one before; the items
+carry no `phase` or `delivery`, so the rules that keep a reply ignore them; a delegated task's
+"updated" outcome is not looked at; no "Thinking" row ends the running turn's work; its closed window
+is a count of rows by estimated height, not a box that scrolls; the "Working" line has no chips for
+failed tests or retries; superseded attempts have no fold.
+
+## Skipped runs kept
+
+Labs, under "Workflows" while that is on: how many skipped runs a workflow keeps
+(`workflowSkippedRunsKept`, the server's, 500 by default, at most 10,000). No number setting here says
+"Mixed".

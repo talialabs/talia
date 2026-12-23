@@ -85,6 +85,7 @@ pub(super) fn view(
                 paused: *paused,
                 compacting: *compacting,
                 warnings: Vec::new(),
+                history: None,
             };
             rows::view(&quiet, &shown)
         }

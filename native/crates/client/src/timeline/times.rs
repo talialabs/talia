@@ -14,11 +14,11 @@ use crate::wire::TurnItem;
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Stamp {
     /// `startedAt`, else `updatedAt`.
-    created: Option<Millis>,
-    updated: Option<Millis>,
+    pub(super) created: Option<Millis>,
+    pub(super) updated: Option<Millis>,
     /// When it ended: a message at its last change, work that a stop cut short when it stopped,
     /// and all else when it was made.
-    end: Option<Millis>,
+    pub(super) end: Option<Millis>,
     /// A message sent into a running turn.
     pub steer: bool,
 }
@@ -48,7 +48,7 @@ impl Stamp {
     }
 }
 
-fn stamp(stamps: &Stamps, item: &Item) -> Stamp {
+pub(super) fn stamp(stamps: &Stamps, item: &Item) -> Stamp {
     stamps.get(item.id.as_str()).copied().unwrap_or(Stamp {
         created: item.started.or(item.completed),
         updated: item.completed.or(item.started),
