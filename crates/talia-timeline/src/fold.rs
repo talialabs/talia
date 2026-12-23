@@ -18,7 +18,7 @@ use talia_contracts::{
 use crate::error::{Result, invalid};
 use crate::paging::Cursor;
 use crate::policy;
-pub(crate) use facts::{Facts, FactsOf, ReplyFacts, latest_started_run, reply_facts};
+pub(crate) use facts::{Facts, FactsOf, ReplyFacts, latest_started_run, reply_facts, tool_facts};
 use replies::Entry;
 
 /// What a folded row says of the rows behind it.
@@ -26,7 +26,7 @@ pub type DeferredWork = DeferredWorkRecord;
 
 /// Whether anything is folded at all. `false` answers every request as if the
 /// client had not asked: whole, and `view=work` as an ordinary page.
-const FOLDING: bool = true;
+pub const FOLDING: bool = true;
 
 /// How much a client lets the server fold.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -530,14 +530,16 @@ pub(crate) struct Folded {
     pub anchors: HashMap<usize, DeferredWork>,
 }
 
-/// `deferWorkHistoryRows`. The row that `retain` names stays in sight.
+/// `deferWorkHistoryRows`, of the groups that were planned. The row that
+/// `retain` names stays in sight.
 pub(crate) fn fold(
     rows: &[Row<'_>],
-    options: &Options<'_>,
+    groups: Vec<Group>,
+    fold: Fold,
     retain: Option<&str>,
 ) -> Result<Folded> {
     let mut folded = Folded::default();
-    for group in plan(rows, options, &mut |_| {}) {
+    for group in groups {
         let (Some(&anchor), Some(&last)) = (group.rows.first(), group.rows.last()) else {
             continue;
         };
@@ -554,7 +556,7 @@ pub(crate) fn fold(
             &rows[last],
             group.rows.len(),
             turn,
-            options.fold == Fold::Turns && hides_turn_content,
+            fold == Fold::Turns && hides_turn_content,
         )?;
         folded.anchors.insert(anchor, work);
     }

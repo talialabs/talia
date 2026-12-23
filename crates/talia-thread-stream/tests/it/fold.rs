@@ -319,6 +319,9 @@ macro_rules! put_together {
         $(
             #[tokio::test]
             async fn $test() -> anyhow::Result<()> {
+                if !talia_timeline::FOLDING {
+                    return Ok(());
+                }
                 let before = packed(include_bytes!(concat!("../http/folded-", $file, ".json.gz")))?;
                 #[allow(unused_mut, unused_assignments)]
                 let mut after: Option<String> = None;

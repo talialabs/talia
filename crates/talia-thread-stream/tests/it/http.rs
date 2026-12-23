@@ -359,6 +359,9 @@ macro_rules! packed_recordings {
         $(
             #[tokio::test]
             async fn $test() -> anyhow::Result<()> {
+                if !talia_timeline::FOLDING {
+                    return Ok(());
+                }
                 let file = include_bytes!(concat!("../http/", $file, ".json.gz"));
                 check($file, &packed(file)?).await
             }

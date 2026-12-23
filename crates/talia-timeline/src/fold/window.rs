@@ -13,7 +13,7 @@ use talia_model::ThreadId;
 use talia_store::rusqlite::types::Value;
 use talia_store::rusqlite::{Connection, OptionalExtension as _};
 
-use super::facts::{Attempt, COLUMNS, RAW_COLUMNS, latest_started_run};
+use super::facts::{Attempt, COLUMNS, RAW_COLUMNS, latest_started_run, tool_facts};
 use super::{
     DeferredWork, Facts, Fold, Group, Kind, Options, ReplyFacts, Row, WORK_TYPES, deferred_work,
     plan,
@@ -80,6 +80,25 @@ fn runs_since(start: &str) -> String {
     )
 }
 
+/// Whether nothing of the thread can fold, so that a folded window is the whole
+/// one. The two then differ in one case alone: the oldest live run counts with
+/// its hidden rows ([`tail`]), and it has such when it is queued.
+pub(crate) fn nothing_folds(conn: &Connection, thread_id: &ThreadId) -> Result<bool> {
+    let mut statement = conn.prepare_cached(&format!(
+        "SELECT NOT EXISTS (
+           SELECT 1 FROM orchestration_v2_projection_turn_item_counts AS counts
+           WHERE counts.thread_id = ?1 AND counts.run_key <> ''
+             AND counts.item_count > {INLINE_WORK_ITEM_LIMIT}
+             AND {}
+         ) AND NOT EXISTS (
+           SELECT 1 FROM orchestration_v2_projection_runs
+           WHERE thread_id = ?1 AND status = 'queued'
+         )",
+        run_can_fold("counts.run_key")
+    ))?;
+    Ok(statement.query_row([thread_id.as_str()], |row| row.get(0))?)
+}
+
 /// Where a window begins by its turns, and what it may fold.
 struct Boundary {
     ordinal: i64,
@@ -128,6 +147,51 @@ fn boundary(conn: &Connection, eligible: &str, params: &Params) -> Result<Bounda
             can_fold: false,
         },
     })
+}
+
+/// Rows read to find out that [`tail`] has no answer.
+const TAIL_CHECK_ROWS: i64 = 5_000;
+
+/// Whether the rows from the boundary on are too few for [`tail`] to find a full
+/// page among them. It counts them from the window index alone, hidden ones too;
+/// `tail` asks of every row what hides it.
+fn nothing_to_trim(
+    conn: &Connection,
+    thread_id: &ThreadId,
+    boundary: &Boundary,
+    tail_rows: i64,
+) -> Result<bool> {
+    let mut statement = conn.prepare_cached(&format!(
+        "WITH by_run AS MATERIALIZED (
+           SELECT run_id, COUNT(*) AS items,
+             COUNT(CASE WHEN type NOT IN {WORK_TYPES} THEN 1 END) AS visible
+           FROM (
+             SELECT type, run_id FROM orchestration_v2_projection_turn_items
+               INDEXED BY orchestration_v2_projection_turn_items_window_ordinal_idx
+             WHERE thread_id = ?1 AND inline_work_output >= 0 AND ordinal >= ?2
+             LIMIT {TAIL_CHECK_ROWS}
+           )
+           GROUP BY run_id
+         )
+         SELECT COALESCE(SUM(items), 0),
+           COALESCE(SUM(CASE WHEN EXISTS (
+             SELECT 1 FROM orchestration_v2_projection_runs AS run
+             WHERE run.run_id = by_run.run_id
+               AND run.status IN ('queued','preparing','starting','running','waiting')
+           ) THEN items ELSE visible END), 0),
+           COALESCE(SUM(CASE WHEN run_id IS NULL OR {} OR NOT {} THEN items END), 0)
+         FROM by_run",
+        short_run("by_run.run_id").replace(":thread", "?1"),
+        run_can_fold("by_run.run_id")
+    ))?;
+    let (all, visible, nonfolding): (i64, i64, i64) = statement
+        .query_row((thread_id.as_str(), boundary.ordinal), |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+        })?;
+    Ok(all < TAIL_CHECK_ROWS
+        && visible < tail_rows
+        && visible <= PAGE.max_turn_items
+        && nonfolding < tail_rows)
 }
 
 /// Where the rows begin that a window can still show, once enough of the later
@@ -439,40 +503,6 @@ fn rows_of_runs(
     Ok(found)
 }
 
-/// Reads the tool names that a plan asked for. They lie in the payload beside
-/// what the tool printed, and the rules ask for few.
-fn read_details(
-    conn: &Connection,
-    thread_id: &ThreadId,
-    rows: &mut [RunRow],
-    unread: &HashSet<usize>,
-) -> Result<()> {
-    let mut wanted: HashMap<String, usize> = HashMap::new();
-    for &at in unread {
-        rows[at].reply.unread = false;
-        wanted.insert(rows[at].id.clone(), at);
-    }
-    let mut statement = conn.prepare_cached(
-        "SELECT item.turn_item_id,
-           CASE WHEN item.type = 'dynamic_tool' THEN json_extract(item.payload_json, '$.toolName') END,
-           item.type = 'command_execution'
-             AND json_extract(item.payload_json, '$.input') = 'Preparing workspace'
-         FROM json_each(?2) AS wanted
-         -- By key alone: through a thread's index this reads every payload.
-         CROSS JOIN orchestration_v2_projection_turn_items AS item
-           ON item.turn_item_id = wanted.value AND +item.thread_id = ?1",
-    )?;
-    let ids = id_list(wanted.keys().map(String::as_str));
-    let mut found = statement.query((thread_id.as_str(), ids))?;
-    while let Some(row) = found.next()? {
-        if let Some(&at) = wanted.get(row.get_ref(0)?.as_str().unwrap_or_default()) {
-            rows[at].reply.tool = row.get(1)?;
-            rows[at].reply.prepares_workspace = row.get::<_, Option<i64>>(2)? == Some(1);
-        }
-    }
-    Ok(())
-}
-
 fn planned(
     conn: &Connection,
     thread_id: &ThreadId,
@@ -502,7 +532,16 @@ fn planned(
         if unread.is_empty() {
             return Ok(groups);
         }
-        read_details(conn, thread_id, rows, &unread)?;
+        let asked = unread.iter().map(|at| rows[*at].id.as_str());
+        let mut tools = tool_facts(conn, asked)?;
+        for at in unread {
+            let row = &mut rows[at];
+            row.reply.unread = false;
+            if let Some((tool, prepares)) = tools.remove(&row.id) {
+                row.reply.tool = tool;
+                row.reply.prepares_workspace = prepares;
+            }
+        }
     }
 }
 
@@ -585,6 +624,17 @@ pub(crate) fn retained_rows(
     window: &Window,
     fold: Fold,
 ) -> Result<WindowRows> {
+    rows_by(conn, thread_id, window, fold, true)
+}
+
+/// [`retained_rows`]. Without `checks` it asks [`tail`] always, as upstream does.
+fn rows_by(
+    conn: &Connection,
+    thread_id: &ThreadId,
+    window: &Window,
+    fold: Fold,
+    checks: bool,
+) -> Result<WindowRows> {
     let eligible = eligible(true);
     let mut params = base_params(thread_id, window);
     let boundary = boundary(conn, &eligible, &params)?;
@@ -596,7 +646,10 @@ pub(crate) fn retained_rows(
         boundary.latest.map_or(Value::Null, Value::Integer),
     ));
     let tail_rows = window.row_limit.max(TURN_SNAPSHOT_ROW_LIMIT);
-    let (tail_start, long_turn) = if boundary.items > PAGE.max_turn_items && window.row_limit >= 0 {
+    let (tail_start, long_turn) = if boundary.items > PAGE.max_turn_items
+        && window.row_limit >= 0
+        && !(checks && nothing_to_trim(conn, thread_id, &boundary, tail_rows)?)
+    {
         tail(
             conn,
             &eligible,
@@ -646,17 +699,25 @@ pub(crate) fn retained_rows(
         } else {
             "(run_status = 'completed' OR attempt_status = 'superseded')"
         };
+        let can_fold = run_can_fold("item.run_id");
         format!(
-            "{eligible}, blocked_runs AS MATERIALIZED (
-              SELECT DISTINCT run_id FROM orchestration_v2_projection_turn_items
-              WHERE thread_id = :thread AND run_id IS NOT NULL
+            "{eligible}, window_runs AS MATERIALIZED (
+              -- The plus keeps DISTINCT off the index of runs.
+              SELECT DISTINCT +run_id AS run_id FROM orchestration_v2_projection_turn_items
+                INDEXED BY orchestration_v2_projection_turn_items_window_ordinal_idx
+              WHERE thread_id = :thread AND inline_work_output >= 0 AND ordinal >= :start
+                AND run_id IS NOT NULL
+            ), blocked_runs AS MATERIALIZED (
+              SELECT DISTINCT item.run_id
+              FROM window_runs
+              -- From the fold index, so that what tools printed stays on disk.
+              CROSS JOIN orchestration_v2_projection_turn_items AS item
+                INDEXED BY orchestration_v2_projection_turn_items_fold_run_idx
+                ON item.run_id = window_runs.run_id AND item.inline_work_output >= 0
+              WHERE +item.thread_id = :thread
                 -- Only a run that can fold asks whether it is blocked: for a live
                 -- run this would read every row it ever wrote.
-                AND run_id IN (
-                  SELECT run_id FROM eligible_scan
-                  WHERE ordinal >= :start AND run_id IS NOT NULL
-                    AND {foldable}
-                )
+                AND {can_fold}
                 AND ((type IN ('run_interrupt_request', 'run_interrupt_result') AND status <> 'cancelled')
                   OR (type = 'error' AND status = 'failed' AND parent_item_id IS NULL))
             ), work_segments AS (
@@ -764,4 +825,35 @@ pub(crate) fn items(
         items.push(Item::new(item));
     }
     Ok(items)
+}
+
+/// What a window of the thread keeps, folded and by the ways around it: with
+/// [`tail`] asked always, and unfolded when [`nothing_folds`].
+#[cfg(test)]
+pub(crate) fn ways(
+    conn: &Connection,
+    thread_id: &ThreadId,
+    window: &Window,
+    fold: Fold,
+) -> Result<(Vec<String>, Vec<Vec<String>>)> {
+    let kept = |rows: &WindowRows| -> Result<Vec<String>> {
+        let items = items(
+            conn,
+            thread_id,
+            rows,
+            rows.folds.as_ref().unwrap_or(&HashMap::new()),
+        )?;
+        let items = items.iter().map(|item| talia_json::to_string(&**item));
+        Ok(items.collect::<std::result::Result<_, _>>()?)
+    };
+    let slow = kept(&rows_by(conn, thread_id, window, fold, false)?)?;
+    let mut ways = vec![kept(&rows_by(conn, thread_id, window, fold, true)?)?];
+    if nothing_folds(conn, thread_id)? {
+        let whole = crate::window::retained_rows(conn, thread_id, window)?;
+        let sql = format!("{} {}", whole.cte, crate::window::RETAINED_ITEMS);
+        let items: Vec<talia_model::TurnItem> = crate::rows::named_all(conn, &sql, &whole.params)?;
+        let items = items.iter().map(talia_json::to_string);
+        ways.push(items.collect::<std::result::Result<_, _>>()?);
+    }
+    Ok((slow, ways))
 }

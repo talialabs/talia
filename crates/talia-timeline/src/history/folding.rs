@@ -9,7 +9,8 @@ use talia_store::rusqlite::Connection;
 
 use crate::error::{Error, Result};
 use crate::fold::{
-    self, DeferredWork, Facts, FactsOf, Fold, Kind, Options, Row, RunKey, Subagents, reply_facts,
+    self, DeferredWork, Facts, FactsOf, Fold, Group, Kind, Options, ReplyFacts, Row, RunKey,
+    Subagents, reply_facts, tool_facts,
 };
 use crate::item;
 use crate::paging::{Cursor, Prefix, turn_starts};
@@ -136,6 +137,56 @@ fn candidate_runs<'a>(
     selected
 }
 
+/// Plans the folds of `rows` with what the replies of `runs` say, and reads of
+/// their tool calls only what the plan asks for.
+fn planned(
+    conn: &Connection,
+    rows: &[Row<'_>],
+    options: &Options<'_>,
+    runs: &[RunKey<'_>],
+) -> Result<Vec<Group>> {
+    if runs.is_empty() {
+        return Ok(fold::plan(rows, options, &mut |_| {}));
+    }
+    let mut replies = reply_facts(conn, runs)?;
+    let looked_at: HashSet<&RunKey<'_>> = runs.iter().collect();
+    for row in rows {
+        if matches!(row.facts.kind, Kind::Command | Kind::DynamicTool)
+            && row.run_key().is_some_and(|run| looked_at.contains(&run))
+        {
+            let unread = ReplyFacts {
+                unread: true,
+                ..ReplyFacts::default()
+            };
+            replies.insert(row.id.to_owned(), unread);
+        }
+    }
+    loop {
+        let view = rows.iter().map(|row| Row {
+            reply: replies.get(row.id),
+            ..row.clone()
+        });
+        let view: Vec<Row<'_>> = view.collect();
+        let mut unread = HashSet::new();
+        let groups = fold::plan(&view, options, &mut |at| {
+            unread.insert(rows[at].id);
+        });
+        if unread.is_empty() {
+            return Ok(groups);
+        }
+        let mut tools = tool_facts(conn, unread.iter().copied())?;
+        for id in unread {
+            let (tool, prepares_workspace) = tools.remove(id).unwrap_or_default();
+            let read = ReplyFacts {
+                tool,
+                prepares_workspace,
+                ..ReplyFacts::default()
+            };
+            replies.insert(id.to_owned(), read);
+        }
+    }
+}
+
 /// Folds `history` for the page before `cursor`.
 pub(super) fn kept(
     conn: &Connection,
@@ -145,24 +196,19 @@ pub(super) fn kept(
     policy: &PagePolicy,
     prefix: Option<&Prefix>,
 ) -> Result<Kept> {
-    let mut rows = rows_of(history, folding.facts);
+    let rows = rows_of(history, folding.facts);
     let mut options = Options {
         limit: folding.limit,
         latest_run: folding.latest_run,
         ..Options::new(folding.fold)
     };
-    let mut replies = HashMap::new();
+    let mut runs = Vec::new();
     if folding.fold == Fold::Turns {
-        let runs = candidate_runs(history, &rows, folding, cursor, policy, prefix);
-        replies = reply_facts(conn, &runs)?;
-        options.runs = Some(runs.into_iter().collect());
+        runs = candidate_runs(history, &rows, folding, cursor, policy, prefix);
+        options.runs = Some(runs.iter().copied().collect());
     }
-    if !replies.is_empty() {
-        for row in &mut rows {
-            row.reply = replies.get(row.id);
-        }
-    }
-    let folded = fold::fold(&rows, &options, folding.retain)?;
+    let groups = planned(conn, &rows, &options, &runs)?;
+    let folded = fold::fold(&rows, groups, folding.fold, folding.retain)?;
 
     let kept = history.iter().enumerate();
     let kept: Vec<VisibleItem> = kept
@@ -230,10 +276,6 @@ pub(super) fn opened(
             }
         }
     }
-    let replies = reply_facts(conn, &[run])?;
-    for row in &mut rows {
-        row.reply = replies.get(row.id);
-    }
     let options = Options {
         // What was folded opens, however few of its rows are left.
         limit: 0,
@@ -247,7 +289,7 @@ pub(super) fn opened(
         runs: Some(HashSet::from([run])),
         ..Options::new(Fold::Turns)
     };
-    let group = fold::plan(&rows, &options, &mut |_| {})
+    let group = planned(conn, &rows, &options, &[run])?
         .into_iter()
         .find(|group| group.rows.first() == Some(&start))
         .ok_or(Error::InvalidCursor)?;

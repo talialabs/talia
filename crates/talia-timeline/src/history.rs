@@ -320,7 +320,7 @@ pub fn history_page_cached(
 }
 
 /// How many rows the first window below a cursor holds; each next one holds
-/// twice as many.
+/// twice as many, or more when [`rows_needed`] says so.
 const FIRST_STEP: Option<i64> = Some(policy::TURN_SNAPSHOT_ROW_LIMIT);
 
 /// Pages cut from a window, for the tests to see that there are some.
@@ -438,7 +438,9 @@ fn read_page(
                     WINDOWED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     return Ok(fields);
                 }
-                Cut::Wider => step = step.saturating_mul(2),
+                Cut::Wider { rows } => {
+                    step = rows.clamp(step.saturating_mul(2), step.saturating_mul(32));
+                }
                 Cut::Unreached => break,
             }
         }
@@ -504,7 +506,7 @@ fn read_page(
     let policy = page_policy(history, &request.cursor, through.as_deref());
     match selection.page(&request.cursor, &policy, None)? {
         Cut::Page(fields) => Ok(fields),
-        Cut::Wider | Cut::Unreached => Ok(Map::new()),
+        Cut::Wider { .. } | Cut::Unreached => Ok(Map::new()),
     }
 }
 
@@ -588,8 +590,24 @@ enum Cut {
     Page(Map<String, Value>),
     /// The page was to reach an entry, and did not.
     Unreached,
-    /// The rows given do not reach far enough down.
-    Wider,
+    /// The rows given do not reach far enough down. This many might.
+    Wider {
+        rows: i64,
+    },
+}
+
+/// How many rows a page is of when `read` rows came to `shown`. Where turns fold
+/// it is of many times the rows it shows, and a window that only doubled would
+/// read most of them several times.
+fn rows_needed(read: usize, shown: &[VisibleItem], policy: &PagePolicy) -> i64 {
+    let turns = shown.iter().filter(|row| item::is_user_turn(&row.item));
+    let of = |most: i64, found: usize| {
+        let read = i64::try_from(read).unwrap_or(i64::MAX);
+        read.saturating_mul(most) / (found.max(1) as i64)
+    };
+    let rows = of(policy.max_turn_items, shown.len()).min(of(policy.max_user_turns, turns.count()));
+    // A little more, for turns further down that are longer.
+    rows.saturating_add(rows / 10)
 }
 
 /// The rows of a page, and what is said of the rest.
@@ -690,7 +708,12 @@ impl Selection<'_> {
                     || trusted.is_some_and(|trusted| (item::ordinal(&oldest.item) as i64) < trusted)
             })
         {
-            return Ok(Cut::Wider);
+            return Ok(Cut::Wider {
+                rows: match folding {
+                    Some(_) => rows_needed(cursor.end_index(history), &page.items, policy),
+                    None => 0,
+                },
+            });
         }
         // The selection renumbers its rows; here they keep their place in history.
         let place: HashMap<(&ThreadId, &str), u64> = history

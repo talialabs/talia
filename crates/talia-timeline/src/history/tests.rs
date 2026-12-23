@@ -481,6 +481,75 @@ async fn folded_pages_are_cut_the_same() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// A folded opening is measured by fewer statements than upstream's where they
+/// cannot matter: it keeps the same rows as with them all.
+#[tokio::test]
+async fn folded_openings_keep_the_same_rows() -> anyhow::Result<()> {
+    let home = tempfile::tempdir()?;
+    let store = Store::open(Options::new(StateDir::new(home.path()))).await?;
+    let (whole, folds) = store
+        .write(move |conn| {
+            let mut dice = Dice(5);
+            let (mut whole, mut folds) = (0, 0);
+            for round in 0..24 {
+                let name = format!("t{round}");
+                let long = round % 2 == 0;
+                let turns = 2 + dice.below(24);
+                let made = thread_of(conn, &mut dice, &name, turns, None, long)?;
+                if made.rows.is_empty() {
+                    continue;
+                }
+                // Some with a run at work, some with nothing that waits.
+                let last = &made.runs[made.runs.len() - 1];
+                for sql in [
+                    "UPDATE orchestration_v2_projection_runs SET status = 'running'
+                     WHERE run_id = ?1",
+                    "UPDATE orchestration_v2_projection_runs SET status = 'completed'
+                     WHERE thread_id = ?1 AND status = 'queued'",
+                    "UPDATE orchestration_v2_projection_runs SET status = 'interrupted'
+                     WHERE thread_id = ?1 AND status = 'completed'",
+                ] {
+                    let id = if sql.contains("run_id = ?1") {
+                        last
+                    } else {
+                        &made.thread
+                    };
+                    if dice.one_in(3) {
+                        conn.execute(sql, [id])?;
+                    }
+                }
+                let thread = ThreadId::new(made.thread.as_str()).map_err(crate::error::invalid)?;
+                for (rows, turns) in [(policy::SNAPSHOT_ROW_LIMIT, 10), (5, 2), (0, 10)] {
+                    for anchor in [None, Some(dice.below(made.rows.len() as u64) as usize)] {
+                        let anchor = anchor.map(|at| made.rows[at].id.as_str());
+                        let window = crate::window::Window {
+                            row_limit: rows,
+                            user_turn_limit: Some(turns),
+                            anchor_item_id: anchor
+                                .map(talia_model::TurnItemId::new)
+                                .transpose()
+                                .map_err(crate::error::invalid)?,
+                            ..Default::default()
+                        };
+                        for fold in [Fold::Work, Fold::Turns] {
+                            let (all, ways) =
+                                crate::fold::window::ways(conn, &thread, &window, fold)?;
+                            whole += usize::from(ways.len() > 1);
+                            folds += usize::from(all.iter().any(|it| it.contains("deferredWork")));
+                            for way in ways {
+                                assert_eq!(way, all, "{name}: {window:?} {fold:?}");
+                            }
+                        }
+                    }
+                }
+            }
+            Ok::<_, Error>((whole, folds))
+        })
+        .await?;
+    assert!(whole > 20 && folds > 20, "{whole} whole, {folds} folded");
+    Ok(())
+}
+
 /// A thread of `turns` completed turns, each of a question, `work` rows of it
 /// and an answer.
 fn steady(conn: &Connection, name: &str, turns: u64, work: u64) -> Result<Made> {
@@ -535,13 +604,32 @@ fn steady(conn: &Connection, name: &str, turns: u64, work: u64) -> Result<Made> 
     Ok(made)
 }
 
-/// `cargo test -p talia-timeline --lib what_folding_costs -- --ignored --nocapture`,
-/// with `CARGO_PROFILE_DEV_OPT_LEVEL=3` for times that mean something.
-#[tokio::test]
-#[ignore = "a measurement, not a check"]
-async fn what_folding_costs() -> anyhow::Result<()> {
-    let home = tempfile::tempdir()?;
-    let store = Store::open(Options::new(StateDir::new(home.path()))).await?;
+/// Milliseconds of processor time this thread has used: the machine is shared,
+/// and a wait for others is nobody's cost.
+fn used() -> f64 {
+    let text = std::fs::read_to_string("/proc/thread-self/schedstat").unwrap_or_default();
+    let nanos = text.split(' ').next().and_then(|text| text.parse().ok());
+    nanos.unwrap_or(0.0) / 1e6
+}
+
+/// MiB this process has read from the disk itself.
+fn fetched() -> f64 {
+    let text = std::fs::read_to_string("/proc/self/io").unwrap_or_default();
+    let line = text
+        .lines()
+        .find_map(|line| line.strip_prefix("read_bytes: "));
+    line.and_then(|text| text.parse().ok()).unwrap_or(0.0) / 1048576.0
+}
+
+/// What a reader of the made-up thread `name` asks, by how it folds.
+fn costs(
+    conn: &Connection,
+    cache: &HistoryCache,
+    name: &str,
+    fold: Option<Fold>,
+    what: &str,
+) -> Result<Option<String>> {
+    let thread = ThreadId::new(format!("thread:{name}")).map_err(crate::error::invalid)?;
     let wire = WireOptions {
         compact_turn_items: true,
         dedupe_bodies: true,
@@ -549,87 +637,157 @@ async fn what_folding_costs() -> anyhow::Result<()> {
         compact_item_bodies: true,
         prune_off_window_messages: true,
     };
+    let options = read::SnapshotOptions {
+        row_limit: policy::SNAPSHOT_ROW_LIMIT,
+        user_turn_limit: Some(policy::PAGE.max_user_turns),
+        prune_off_window_messages: true,
+        detach_prompt: true,
+        fold,
+    };
+    let open = || -> Result<String> {
+        let window = read::snapshot_window(conn, &thread, &options)?;
+        let fields = crate::bounded_snapshot(window, wire)?.fields;
+        Ok(talia_json::stringify(&Value::Object(fields)))
+    };
+    if what == "open" {
+        return open().map(Some);
+    }
+    let older = |request: &HistoryRequest| -> Result<String> {
+        let page = history_page(conn, &thread, request, WireOptions::default())?;
+        Ok(talia_json::stringify(&Value::Object(page)))
+    };
+    // Found out by the row's place, so that a cold read reads nothing before.
+    let last: i64 = conn.query_row(
+        "SELECT MAX(ordinal) FROM orchestration_v2_projection_turn_items WHERE thread_id = ?1",
+        [thread.as_str()],
+        |row| row.get(0),
+    )?;
+    let of_turn = last / 2_000;
+    let cursor = |ordinal: i64, inclusive: bool| Cursor {
+        snapshot_sequence: 0,
+        source_thread_id: thread.to_string(),
+        source_item_id: format!("item:{name}:{ordinal:07}"),
+        position: ordinal as u64,
+        ordinal: None,
+        inclusive,
+        deferred_turn: inclusive && fold == Some(Fold::Turns),
+        deferred_subagents: None,
+    };
+    let request = HistoryRequest {
+        cursor: cursor(last - 10 * of_turn + 1, false),
+        through_entry_id: None,
+        through_start: false,
+        conversation_only: false,
+        detach: false,
+        work: fold.map_or(Work::Whole, Work::Folded),
+    };
+    if what == "page" {
+        return older(&request).map(Some);
+    }
+    if what == "jump" {
+        // To the fifth turn from the start, which leaves a gap.
+        let jump = HistoryRequest {
+            through_entry_id: Some(format!("item:{name}:{:07}", 5 * of_turn + 1)),
+            detach: true,
+            ..request
+        };
+        let page = history_page_cached(conn, cache, &thread, &jump, WireOptions::default())?;
+        return Ok(Some(talia_json::stringify(&Value::Object(page))));
+    }
+    if fold.is_none() || of_turn < 152 {
+        return Ok(None);
+    }
+    let first = last - 5 * of_turn + 2;
+    older(&HistoryRequest {
+        cursor: cursor(first + of_turn - 3, true),
+        through_entry_id: Some(format!("item:{name}:{first:07}")),
+        work: Work::Opened,
+        ..request
+    })
+    .map(Some)
+}
+
+/// `TALIA_FOLD_COST=<directory> cargo test -p talia-timeline --lib
+/// what_folding_costs -- --ignored --nocapture`, with
+/// `CARGO_PROFILE_DEV_OPT_LEVEL=3` for times that mean something. The databases
+/// stay in the directory for the next run.
+#[tokio::test]
+#[ignore = "a measurement, not a check"]
+async fn what_folding_costs() -> anyhow::Result<()> {
+    let home = std::path::PathBuf::from(std::env::var("TALIA_FOLD_COST")?);
     for work in [10, 60, 200] {
         let name = format!("s{work}");
-        let made = store
-            .write(move |conn| steady(conn, &name, 2_000, work))
-            .await?;
-        let lines = store
-            .read(move |conn| {
-                let mut lines = Vec::new();
-                let thread = ThreadId::new(made.thread.as_str()).map_err(crate::error::invalid)?;
-                for (mode, fold) in [
-                    ("whole", None),
-                    ("work", Some(Fold::Work)),
-                    ("turns", Some(Fold::Turns)),
-                ] {
-                    let time = |read: &dyn Fn() -> Result<String>| -> Result<(String, String)> {
-                        let mut times = Vec::new();
-                        let mut text = String::new();
-                        for _ in 0..7 {
-                            let start = std::time::Instant::now();
-                            text = read()?;
-                            times.push(start.elapsed().as_secs_f64() * 1000.0);
-                        }
-                        let first = times[0];
-                        times.sort_by(f64::total_cmp);
-                        let kib = text.len() / 1024;
-                        Ok((
-                            format!("{:.1} ms (first {first:.1}), {kib} KiB", times[3]),
-                            text,
-                        ))
-                    };
-                    let options = read::SnapshotOptions {
-                        row_limit: policy::SNAPSHOT_ROW_LIMIT,
-                        user_turn_limit: Some(policy::PAGE.max_user_turns),
-                        prune_off_window_messages: true,
-                        detach_prompt: true,
-                        fold,
-                    };
-                    let (cost, text) = time(&|| {
-                        let window = read::snapshot_window(conn, &thread, &options)?;
-                        let fields = crate::bounded_snapshot(window, wire)?.fields;
-                        Ok(talia_json::stringify(&Value::Object(fields)))
-                    })?;
-                    lines.push(format!("{work} rows, {mode}, opening: {cost}"));
-                    let window: Value = serde_json::from_str(&text)?;
-                    let cursor = window["historyCursor"].as_str().unwrap_or_default();
-                    let request = HistoryRequest {
-                        cursor: Cursor::decode(cursor)?,
-                        through_entry_id: None,
-                        through_start: false,
-                        conversation_only: false,
-                        detach: false,
-                        work: fold.map_or(Work::Whole, Work::Folded),
-                    };
-                    let (cost, text) = time(&|| {
-                        let page = history_page(conn, &thread, &request, WireOptions::default())?;
-                        Ok(talia_json::stringify(&Value::Object(page)))
-                    })?;
-                    lines.push(format!("{work} rows, {mode}, an older page: {cost}"));
-                    let older: Value = serde_json::from_str(&text)?;
-                    let mut rows = older["items"].as_array().into_iter().flatten();
-                    let Some(row) = rows.find(|row| !row["item"]["deferredWork"].is_null()) else {
-                        continue;
-                    };
-                    let cursor = row["item"]["deferredWork"]["cursor"].as_str();
-                    let opened = HistoryRequest {
-                        cursor: Cursor::decode(cursor.unwrap_or_default())?,
-                        through_entry_id: row["sourceItemId"].as_str().map(str::to_owned),
-                        work: Work::Opened,
-                        ..request
-                    };
-                    let (cost, _) = time(&|| {
-                        let page = history_page(conn, &thread, &opened, WireOptions::default())?;
-                        Ok(talia_json::stringify(&Value::Object(page)))
-                    })?;
-                    lines.push(format!("{work} rows, {mode}, a fold opened: {cost}"));
+        let state = home.join(&name);
+        if !state.exists() {
+            let store = Store::open(Options::new(StateDir::new(&state))).await?;
+            let name = name.clone();
+            store
+                .write(move |conn| steady(conn, &name, 2_000, work).map(|_| ()))
+                .await?;
+            store.close().await;
+        }
+        for what in ["open", "page", "fold", "jump"] {
+            for (mode, fold) in [
+                ("whole", None),
+                ("work", Some(Fold::Work)),
+                ("turns", Some(Fold::Turns)),
+            ] {
+                // The first answer of a new connection with nothing of the file
+                // in memory, as after a start of the machine; then those that
+                // follow it.
+                let (mut cold, mut warm) = (Vec::new(), Vec::new());
+                let (mut read, mut size) = (0.0, 0);
+                for _ in 0..5 {
+                    let files = std::fs::read_dir(&state)?
+                        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+                        .filter(|path| path.to_string_lossy().contains("sqlite"));
+                    for path in files {
+                        std::process::Command::new("dd")
+                            .arg(format!("of={}", path.display()))
+                            .args(["oflag=nocache", "conv=notrunc,fdatasync", "count=0"])
+                            .stderr(std::process::Stdio::null())
+                            .status()?;
+                    }
+                    let store = Store::open(Options::new(StateDir::new(&state))).await?;
+                    let name = name.clone();
+                    let round = store
+                        .read(move |conn| {
+                            let cache = HistoryCache::default();
+                            let (start, before) = (used(), fetched());
+                            let Some(text) = costs(conn, &cache, &name, fold, what)? else {
+                                return Ok(None);
+                            };
+                            let first = (used() - start, fetched() - before, text.len());
+                            let mut times = Vec::new();
+                            for _ in 0..8 {
+                                let start = used();
+                                costs(conn, &cache, &name, fold, what)?;
+                                times.push(used() - start);
+                            }
+                            Ok::<_, Error>(Some((first, times)))
+                        })
+                        .await?;
+                    store.close().await;
+                    if let Some((first, times)) = round {
+                        cold.push(first.0);
+                        (read, size) = (first.1, first.2);
+                        warm.extend(times);
+                    }
                 }
-                Ok::<_, Error>(lines)
-            })
-            .await?;
-        for line in lines {
-            println!("{line}");
+                if warm.is_empty() {
+                    continue;
+                }
+                // Others share the processor's caches: the better quarter says more.
+                cold.sort_by(f64::total_cmp);
+                warm.sort_by(f64::total_cmp);
+                println!(
+                    "{work:3} rows a turn, {what}, {mode:5}: {:6.1} ms, first {:6.1} ms and \
+                     {read:5.1} MiB from disk, {:4} KiB",
+                    warm[warm.len() / 4],
+                    cold[1],
+                    size / 1024
+                );
+            }
         }
     }
     Ok(())

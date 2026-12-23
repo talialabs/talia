@@ -295,8 +295,8 @@ impl ReplyFacts {
     }
 }
 
-/// What the rules ask of the rows of `runs`, by their items' ids. A row that is
-/// not here has nothing to say.
+/// What the replies, subagents and questions of `runs` say, by their items' ids.
+/// Of tool calls see [`tool_facts`].
 pub(crate) fn reply_facts(
     conn: &Connection,
     runs: &[RunKey<'_>],
@@ -309,32 +309,50 @@ pub(crate) fn reply_facts(
         .map(|(thread, run)| serde_json::json!([thread, run]))
         .collect();
     let mut statement = conn.prepare_cached(&format!(
-        "SELECT base.turn_item_id, base.tool, base.prepares, {}
+        "SELECT base.turn_item_id, {}
          FROM (
-           SELECT item.turn_item_id,
-             CASE WHEN item.type = 'dynamic_tool' THEN json_extract(item.payload_json, '$.toolName') END AS tool,
-             CASE WHEN item.type = 'command_execution' THEN 1 ELSE 0 END AS prepares,
-             {RAW_COLUMNS}
+           SELECT item.turn_item_id, {RAW_COLUMNS}
            FROM json_each(?1) AS wanted
+           -- Types come from the fold index, so what tools printed stays on disk.
            CROSS JOIN orchestration_v2_projection_turn_items AS item
-             INDEXED BY orchestration_v2_projection_turn_items_thread_run_idx
-             ON item.thread_id = json_extract(wanted.value, '$[0]')
-               AND item.run_id = json_extract(wanted.value, '$[1]')
-           WHERE item.type IN ('assistant_message', 'subagent', 'dynamic_tool', 'user_input_request')
-             OR (item.type = 'command_execution'
-               AND json_extract(item.payload_json, '$.input') = 'Preparing workspace')
+             INDEXED BY orchestration_v2_projection_turn_items_fold_run_idx
+             ON item.run_id = json_extract(wanted.value, '$[1]')
+               AND +item.thread_id = json_extract(wanted.value, '$[0]')
+               AND item.inline_work_output >= 0
+           WHERE item.type IN ('assistant_message', 'subagent', 'user_input_request')
          ) AS base",
         *COLUMNS
     ))?;
     let mut rows = statement.query([talia_json::stringify(&wanted.into())])?;
     let mut found = HashMap::new();
     while let Some(row) = rows.next()? {
-        let facts = ReplyFacts {
-            tool: row.get(1)?,
-            prepares_workspace: row.get::<_, i64>(2)? == 1,
-            ..ReplyFacts::of(row, 3)?
-        };
-        found.insert(row.get(0)?, facts);
+        found.insert(row.get(0)?, ReplyFacts::of(row, 1)?);
+    }
+    Ok(found)
+}
+
+/// The tool that each of the items calls, and whether it prepares a workspace.
+/// They lie in the payload beside what the tool printed, and the rules ask for
+/// few.
+pub(crate) fn tool_facts<'a>(
+    conn: &Connection,
+    items: impl IntoIterator<Item = &'a str>,
+) -> Result<HashMap<String, (Option<String>, bool)>> {
+    let mut statement = conn.prepare_cached(
+        "SELECT item.turn_item_id,
+           CASE WHEN item.type = 'dynamic_tool' THEN json_extract(item.payload_json, '$.toolName') END,
+           item.type = 'command_execution'
+             AND json_extract(item.payload_json, '$.input') = 'Preparing workspace'
+         FROM json_each(?1) AS wanted
+         -- By key alone: through a thread's index this reads every payload.
+         CROSS JOIN orchestration_v2_projection_turn_items AS item
+           ON item.turn_item_id = wanted.value",
+    )?;
+    let mut rows = statement.query([id_list(items)])?;
+    let mut found = HashMap::new();
+    while let Some(row) = rows.next()? {
+        let prepares = row.get::<_, Option<i64>>(2)? == Some(1);
+        found.insert(row.get(0)?, (row.get(1)?, prepares));
     }
     Ok(found)
 }

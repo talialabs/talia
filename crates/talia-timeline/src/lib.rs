@@ -25,7 +25,7 @@ pub mod wire;
 
 pub use detail::{detail, turn_item};
 pub use error::{Error, Result};
-pub use fold::{DeferredWork, Fold, Work};
+pub use fold::{DeferredWork, FOLDING, Fold, Work};
 pub use item::Item;
 pub use projection::{Projection, VisibleItem};
 pub use read::{

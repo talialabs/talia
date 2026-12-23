@@ -342,7 +342,9 @@ pub fn retained_rows(
     thread_id: &ThreadId,
     window: &Window,
 ) -> Result<WindowRows> {
-    if let Some(fold) = window.fold {
+    if let Some(fold) = window.fold
+        && !fold::window::nothing_folds(conn, thread_id)?
+    {
         return fold::window::retained_rows(conn, thread_id, window, fold);
     }
     let eligible = eligible(false);
