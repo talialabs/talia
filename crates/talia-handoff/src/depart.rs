@@ -53,8 +53,8 @@ fn legacy_workspace_refusal(message: &str) -> bool {
     )
 }
 
-/// What was uploaded, kept while the move's outcome is open: a later attempt
-/// imports it again. A restart forgets it.
+/// What a later attempt at a move goes on from: what was uploaded while the
+/// outcome is open, or a failure not yet written. A restart forgets it.
 #[derive(Clone)]
 pub(crate) struct Uploaded {
     pub bundle: SentBundle,
@@ -66,6 +66,7 @@ pub(crate) struct Uploaded {
 pub(crate) struct Recovery {
     pub handoff_id: String,
     pub upload: Option<Uploaded>,
+    unwritten: Option<Failed>,
 }
 
 struct Attempts {
@@ -661,7 +662,14 @@ impl Moves {
             .unwrap_or_else(|| Recovery {
                 handoff_id: name.to_owned(),
                 upload: None,
+                unwritten: None,
             });
+        if let Some(failed) = recovery.unwritten {
+            let refused = Refusal::refused(failed.last_error.clone());
+            self.fail_move(thread_id, "departing", failed).await?;
+            locked(&self.recovering).remove(thread_id);
+            return Err(refused);
+        }
         let mut state = Attempts {
             recovery,
             uncertain: handoff.confirming_import.is_some(),
@@ -699,6 +707,14 @@ impl Moves {
                     label: handoff.label.clone(),
                     last_error: error.message.clone(),
                 };
+                // Should the write fail, the sweep writes it. Asking the other
+                // side again would not do: it would be a confirm, and the same
+                // refusal would then say nothing about the move.
+                let unwritten = Recovery {
+                    unwritten: Some(failed.clone()),
+                    ..state.recovery.clone()
+                };
+                locked(&self.recovering).insert(thread_id.clone(), unwritten);
                 self.fail_move(thread_id, "departing", failed).await?;
                 forget(self);
                 return Err(error);
@@ -836,3 +852,6 @@ fn imported(reply: &Value) -> Result<Imported, AgentToolFailure> {
         created: reply["created"] == json!(true),
     })
 }
+
+#[cfg(test)]
+mod tests;
