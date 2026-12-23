@@ -48,6 +48,16 @@ pub struct Unsent {
     pub comments: Vec<Record>,
     /// Put aside at this time, to be taken up in any thread: then `thread` is only its name.
     pub stashed: Option<Millis>,
+    /// A queued message that was being written anew.
+    pub editing: Option<Editing>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Editing {
+    pub run: String,
+    /// What it said when it was taken up.
+    pub original: String,
+    pub text: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -96,6 +106,7 @@ impl Unsent {
             && self.access.is_none()
             && self.asked.is_none()
             && self.sending.is_empty()
+            && self.editing.is_none()
     }
 
     fn messages(&self) -> impl Iterator<Item = &Message> {
@@ -352,6 +363,10 @@ impl Shelf {
         if let Some(at) = draft.stashed {
             value.insert("stashed".into(), at.into());
         }
+        if let Some(edit) = &draft.editing {
+            let edit = json!({"run": edit.run, "original": edit.original, "text": edit.text});
+            value.insert("editing".into(), edit);
+        }
         Ok(value.into())
     }
 
@@ -381,7 +396,8 @@ impl Shelf {
                 Upload::UnderWay | Upload::Failed(_) => None,
             };
             if blob.is_some() || id.is_some() {
-                files.push(json!({"name": file.name, "blob": blob, "id": id}));
+                let stored = file.stored;
+                files.push(json!({"name": file.name, "blob": blob, "id": id, "stored": stored}));
             }
         }
         if !files.is_empty() {
@@ -427,6 +443,13 @@ impl Shelf {
                 .filter_map(|one| Record::deserialize(one).ok())
                 .collect(),
             stashed: value["stashed"].as_i64(),
+            editing: value.get("editing").and_then(|edit| {
+                Some(Editing {
+                    run: text_of(&edit["run"])?,
+                    original: text_of(&edit["original"])?,
+                    text: text_of(&edit["text"])?,
+                })
+            }),
         })
     }
 
@@ -478,6 +501,7 @@ impl Shelf {
                 Some(id) => Upload::Done(id.to_owned()),
                 None => Upload::UnderWay,
             };
+            read.stored = file["stored"].as_i64();
             files.push(read);
         }
         Message {
@@ -577,10 +601,16 @@ mod tests {
 
         let mut file = File::new(0, "tides.txt", b"high at seven".to_vec());
         file.upload = Upload::Done("file-1".into());
+        file.stored = Some(1_700_000_000_000);
         let mut one = draft("one", "about the lamp", vec![picture("a.png", 1)]);
         one.written.files.push(file);
         one.model = Some(json!({"instanceId": "claude", "model": "opus"}));
         one.access = Some("full-access".into());
+        one.editing = Some(Editing {
+            run: "run".into(),
+            original: "as it was".into(),
+            text: "written anew".into(),
+        });
         one.comments.push(Record {
             context_id: "review-comment_c1".into(),
             text: "Why here?".into(),

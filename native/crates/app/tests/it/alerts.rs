@@ -28,7 +28,7 @@ fn device(mode: Mode) -> (tempfile::TempDir, Runtime<App>) {
         only_when_needed: false,
         in_app: false,
     };
-    store.keep_alerts(chosen).expect("kept");
+    store.change_alerts(store.alerts(), chosen).expect("kept");
     let host = host_with(store, || NOW);
     let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
     let (_, fill) = (ALL.iter())
@@ -163,8 +163,12 @@ fn sound_only_is_heard_wherever_the_user_is_and_posts_nothing() {
     a_turn_ends(&mut runtime, "t4");
     assert_eq!(orders(&mut runtime), [Order::Chime(Kind::Completion)]);
     away(&mut runtime, true);
-    a_turn_ends(&mut runtime, "t4");
-    assert_eq!(orders(&mut runtime), [Order::Chime(Kind::Completion)]);
+    says(&mut runtime, "t2", running());
+    let mut asks = running();
+    asks["pendingRuntimeRequest"] =
+        json!({"id": "q1", "kind": "command", "createdAt": "2026-12-20T10:01:00Z"});
+    says(&mut runtime, "t2", asks);
+    assert_eq!(orders(&mut runtime), [Order::Chime(Kind::Input)]);
 }
 
 #[test]
@@ -248,7 +252,7 @@ fn a_real_servers_turns_and_approvals_are_posted() {
         only_when_needed: false,
         in_app: false,
     };
-    store.keep_alerts(chosen).expect("kept");
+    store.change_alerts(store.alerts(), chosen).expect("kept");
     let host = host_with(store.clone(), now);
     let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
     runtime.frame(FRAME);
@@ -346,7 +350,7 @@ fn a_server_that_is_not_shown_is_told_of_and_counted_too() {
         only_when_needed: false,
         in_app: false,
     };
-    store.keep_alerts(chosen).expect("kept");
+    store.change_alerts(store.alerts(), chosen).expect("kept");
     let host = host_with(store.clone(), now);
     let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
     runtime.frame(FRAME);
@@ -467,7 +471,7 @@ fn a_window_left_on_the_pairing_screen_is_told_of_the_others() {
         only_when_needed: false,
         in_app: false,
     };
-    store.keep_alerts(chosen).expect("kept");
+    store.change_alerts(store.alerts(), chosen).expect("kept");
     let host = host_with(store.clone(), now);
     let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
     runtime.frame(FRAME);
@@ -521,7 +525,7 @@ fn what_ended_while_the_app_was_closed_is_not_posted() {
             only_when_needed: false,
             in_app: false,
         };
-        store.keep_alerts(chosen).expect("kept");
+        store.change_alerts(store.alerts(), chosen).expect("kept");
         let host = host_with(store, now);
         let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
         runtime.frame(FRAME);

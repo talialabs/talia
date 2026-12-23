@@ -1,10 +1,25 @@
 //! The message being written: sent, taken back, stopped.
 
+use talia_native_client::thread::RunStatus;
 use talia_native_client::ways::{self, Files};
+use talia_native_client::{Call, background};
 
 use super::threads::{Draft, Stage};
 use super::ways::Then;
 use super::*;
+
+/// A Stop that nothing has said anything about for this long can be pressed again
+/// (`STOP_PENDING_MAX_MS`).
+const STOP_PENDING_MAX: Millis = 10_000;
+/// The web app's words when a Stop is refused without any.
+const INTERRUPT_FAILED: &str = "Failed to interrupt the current turn.";
+
+/// A Stop of a turn that was pressed.
+pub(super) struct TurnStop {
+    /// The turn that ran then.
+    run: Option<String>,
+    asked: Millis,
+}
 
 impl Main {
     /// Says this of a thread where it is about that thread: over its field now if it is on the
@@ -69,8 +84,9 @@ impl Main {
             return;
         };
         self.in_pane(pane, |main| {
-            if let Some(kept) = main.kept_while_editing() {
-                // The field holds a queued message's words: it goes back with the thread's own.
+            if let Some(kept) = main.words_aside_mut() {
+                // The field holds an answer or a queued message's words: it goes back with the
+                // thread's own.
                 *kept = before(kept);
             } else {
                 let both = before(&main.draft_words());
@@ -88,6 +104,11 @@ impl Main {
     /// `queue` has the message wait for the running turn to end.
     pub fn send_as(&mut self, tx: &mut Tx, queue: bool) {
         if self.dictation_takes_send(queue) {
+            return;
+        }
+        // Nothing goes while a pasted key waits.
+        if let Some(why) = self.keys_block() {
+            self.notify(Notice::error(why));
             return;
         }
         // `/side` beats an open question, which would send the words to the thread.
@@ -119,6 +140,10 @@ impl Main {
         if self.rewinding() {
             return true;
         }
+        if let Some(why) = self.keys_block() {
+            self.notify(Notice::error(why));
+            return true;
+        }
         let text = self.message_to_send();
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return false;
@@ -132,6 +157,7 @@ impl Main {
             return true;
         }
         // A message waits until the server has its files.
+        self.renew_files();
         match ways::files(self.files()) {
             Files::Failed(_) => return true,
             Files::Going => {
@@ -148,6 +174,11 @@ impl Main {
         let step = self.step_after(then);
         self.keep_shown_tab();
         if self.new_draft().is_some() {
+            // Where new threads are spread, the machine is looked at before the first message.
+            if !self.machine_settled(queue, then) {
+                tx.wake_at_unix_key(super::spread::WAKE, 0);
+                return true;
+            }
             self.launch(tx);
             // It said why, if it was not started.
             let writing = |draft: &Draft| draft.stage == Stage::Writing;
@@ -224,19 +255,58 @@ impl Main {
         if typed.trim().is_empty() {
             return;
         }
-        let draft = self.draft_words();
-        let draft = draft.trim_end();
-        let words = if draft.is_empty() {
-            typed.to_owned()
-        } else {
-            format!("{draft}\n\n{typed}")
+        // Not into the answer of the question that waits now, nor into a queued message's words.
+        let words = match self.own_draft_words().trim_end() {
+            "" => typed.to_owned(),
+            draft => format!("{draft}\n\n{typed}"),
         };
-        self.set_draft_words(&words);
+        self.in_own_draft(|draft| super::quotes::put(draft, &words));
     }
 
-    pub fn stop(&mut self) {
-        if let Some(thread) = self.thread_id().map(str::to_owned) {
-            self.act(Action::Stop { thread });
+    /// Whether a Stop of the open thread's turn is still under way: its button waits, and no second
+    /// `thread.stop` goes out (the web app's `useStopPhase`).
+    #[must_use]
+    pub fn turn_stopping(&self, now: Millis) -> bool {
+        let id = self.thread_id().unwrap_or_default();
+        let stop = self.turn_stops.get(id);
+        stop.is_some_and(|stop| {
+            now < stop.asked + STOP_PENDING_MAX
+                && self.is_running()
+                // Another turn has its own Stop.
+                && self.running_run() == stop.run.as_deref()
+        })
+    }
+
+    /// When the button is free again, though nothing has said how the Stop went.
+    pub(super) fn turn_stop_due(&self, now: Millis) -> Option<Millis> {
+        let stop = self.turn_stops.get(self.thread_id()?)?;
+        Some(stop.asked + STOP_PENDING_MAX).filter(|due| *due > now)
+    }
+
+    fn running_run(&self) -> Option<&str> {
+        let runs = self.thread()?.runs.iter().rev();
+        let mut running = runs.filter(|run| run.status == RunStatus::Running);
+        running.next().map(|run| run.id.as_str())
+    }
+
+    pub fn stop(&mut self, now: Millis) {
+        if self.turn_stopping(now) {
+            return;
         }
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        let run = self.running_run().map(str::to_owned);
+        self.turn_stops
+            .insert(thread.clone(), TurnStop { run, asked: now });
+        self.notice = None;
+        let command = Call::command(background::stop(&thread));
+        self.call(command, move |main, answer| {
+            if let Err(refusal) = answer {
+                main.turn_stops.remove(&thread);
+                let said = Some(refusal.text).filter(|text| !text.is_empty());
+                main.notice = Some(said.unwrap_or_else(|| INTERRUPT_FAILED.to_owned()));
+            }
+        });
     }
 }

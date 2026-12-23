@@ -52,8 +52,11 @@ Turns a stored run in status `starting` into a running turn. Upstream:
   them in the prompt. A handoff is stored as `pending` before it goes out, as
   `injected` once the agent's history has it and as `inline` once the agent took
   the prompt; after a start that failed in between, the next turn moves to a new
-  session, because nobody knows what the old one holds.
-- `settle.rs`, `failure.rs`: the error item and the ended run; redaction.
+  session, because nobody knows what the old one holds. The wrapper passes every other method of
+  `SessionRuntime` on (a test reads the trait's list).
+- `settle.rs`, `failure.rs`: the error item and the ended run. What may be said and the redaction are
+  `talia-provider`'s (`failure.rs`, upstream's `curatedCauseMessages`); the kernel's `SessionError` has
+  the adapter's error as its source, so that the walk finds it.
 
 `tests/upstream/record.sh` runs upstream's service over the scenarios in
 `scenarios.mjs` with fake services and stores calls, events and the handed-over

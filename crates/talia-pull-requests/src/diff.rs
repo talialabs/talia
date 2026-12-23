@@ -450,7 +450,7 @@ pub(crate) fn quoted(path: &str) -> String {
 }
 
 /// Undoes [`quoted`], and Git's octal escapes of single bytes.
-fn unquoted(token: &str) -> String {
+pub(crate) fn unquoted(token: &str) -> String {
     let body = token
         .strip_prefix('"')
         .and_then(|rest| rest.strip_suffix('"'))
@@ -726,6 +726,28 @@ fn cut_long_lines(patch: &str, max: usize) -> String {
 
 #[cfg(test)]
 mod tests {
+    use super::file_revisions;
+    #[test]
+    fn the_head_blob_of_each_file_is_read_from_a_patch() {
+        let patch = "diff --git a/a b b/a b\nindex 111..222 100644\n--- a/a b\t\n+++ b/a b\t\n\
+                     @@ -1 +1 @@\n-index 9..9\n+x\n\
+                     diff --git a/gone b/gone\ndeleted file mode 100644\nindex 333..000\n\
+                     --- a/gone\n+++ /dev/null\n\
+                     diff --git a/old b/new\nsimilarity index 90%\nrename from old\nrename to new\n\
+                     index 444..555 100644\n\
+                     diff --git \"a/q\\ttab\" \"b/q\\ttab\"\nindex 1..2\n\
+                     diff --git a/mode b/mode\nold mode 100644\nnew mode 100755\n";
+        let mut found: Vec<(String, String)> = file_revisions(patch).into_iter().collect();
+        found.sort();
+        let expected = [
+            ("a b", "222"),
+            ("gone", "000"),
+            ("new", "555"),
+            ("q\ttab", "2"),
+        ];
+        assert_eq!(found, expected.map(|(a, b)| (a.to_owned(), b.to_owned())));
+    }
+
     use super::{file_section, grouped, quoted, section_path, unquoted};
 
     #[test]

@@ -9,6 +9,8 @@ use talia_native_client::thread::Kind;
 use talia_native_client::time::Millis;
 use talia_native_client::wire::Question;
 
+use crate::app::notices::Notice;
+use crate::app::pasted::Place;
 use crate::app::quotes::{put, written};
 use crate::app::right::Surface;
 use crate::app::{ADVANCE_AFTER, Main};
@@ -103,6 +105,10 @@ impl Main {
 
     /// Nothing is half typed in a side chat: not a message and not an answer.
     pub(super) fn side_untyped(&self, thread: &str) -> bool {
+        // A key that waits there is something typed.
+        if self.has_side_keys(thread) {
+            return false;
+        }
         let attached = !self.pictures_for(thread).is_empty() || !self.files_for(thread).is_empty();
         !attached
             && self.side_chat(thread).is_none_or(|chat| {
@@ -187,6 +193,10 @@ impl Main {
         if ask.responding || requests::answer_of(question, &answer).is_none() {
             return;
         }
+        if let Some(why) = self.keys_block_at(&Place::side(thread)) {
+            self.notify(Notice::error(why));
+            return;
+        }
         let (id, request) = (question.id.clone(), asked.request.clone());
         let next = ask.index + 1;
         let last = next >= asked.questions.len();
@@ -223,6 +233,10 @@ impl Main {
     }
 
     pub fn side_previous(&mut self, thread: &str) {
+        // The field stays while a key in it is saved.
+        if self.is_saving_at(&Place::side(thread)) {
+            return;
+        }
         let Some((asked, ask, question, answer)) = self.side_asked(thread) else {
             return;
         };

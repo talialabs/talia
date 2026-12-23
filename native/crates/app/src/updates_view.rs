@@ -12,6 +12,7 @@ use crate::app::updates::Run;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::release_view::version_row;
 use crate::settings_page::{card, heading, setting};
 
 type Press = fn(&mut Main);
@@ -509,14 +510,17 @@ pub(crate) fn provider(look: &Look, main: &Main, instance: &str) -> Option<El> {
 }
 
 /// The About page: this app's version and the server's.
-pub(crate) fn page(look: &Look, _app: &App, main: &Main, _layer: &mut Vec<El>) -> El {
-    let own = setting(
-        look,
-        "Version",
-        "Current version of the application.",
-        None,
-        vec![text(update::APP_VERSION).font(SMALL).color(look.muted)],
-    );
+pub(crate) fn page(look: &Look, app: &App, main: &Main) -> El {
+    // A build with a release version says that one and looks for newer ones.
+    let own = version_row(look, app).unwrap_or_else(|| {
+        setting(
+            look,
+            "Version",
+            "Current version of the application.",
+            None,
+            vec![text(update::APP_VERSION).font(SMALL).color(look.muted)],
+        )
+    });
     let version = main.server_config().value()["environment"]["serverVersion"]
         .as_str()
         .unwrap_or("Loading…");

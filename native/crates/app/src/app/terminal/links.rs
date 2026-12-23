@@ -138,10 +138,11 @@ impl Main {
     /// The screen has changed under the pointer.
     pub(super) fn point_again(&mut self, id: &Id) {
         let held = self.terminal.hover.as_ref().filter(|hover| hover.id == *id);
+        // In the pane that shows the thread, which need not be the one that heard of it.
         if let Some((col, row)) = held.map(|hover| hover.cell)
-            && self.thread_id() == Some(&id.0)
+            && let Some(pane) = self.pane_of(&id.0)
         {
-            self.terminal_point(&id.1, col, row);
+            self.in_pane(pane, |main| main.terminal_point(&id.1, col, row));
         }
     }
 

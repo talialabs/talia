@@ -306,15 +306,13 @@ impl Methods<'_> {
                 let polled = events::poll(self.hub, self.caller, params)?;
                 Ok(format!("{{{},{polled}}}", self.complete()))
             }
-            "events/subscribe" | "events/unsubscribe" if self.protocol == Protocol::Stateless => {
-                Err(events::webhook(self.hub, self.caller, params))
-            }
             _ => Err(RpcFailure::method_not_found(method)),
         }
     }
 
     /// The first members of every complete stateless result.
-    fn complete(&self) -> String {
+    /// The members every 2026-07-28 result starts with.
+    pub(crate) fn complete(&self) -> String {
         let info = talia_json::stringify(&server_info(self.server_version));
         format!(
             r#""_meta":{{"io.modelcontextprotocol/serverInfo":{info}}},"resultType":"complete""#

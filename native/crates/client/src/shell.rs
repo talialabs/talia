@@ -138,6 +138,8 @@ pub struct ThreadRow {
     pub kin: Kin,
     /// The lists show it: not a subagent, a side chat or a workflow's step.
     pub listed: bool,
+    /// Another thread delegated work to it, which keeps it out of a mention's list.
+    pub delegated: bool,
     /// The thread that started it, for a subagent run by its provider's own program. Such a one
     /// takes no messages (`isProviderNativeSubagentThread`).
     pub runs_under: Option<String>,
@@ -168,6 +170,8 @@ pub struct ThreadRow {
     pub pull: Option<crate::commits::pulls::PullRef>,
     /// Its linked pull requests, the dismissed ones among them.
     pub pulls: Arc<Vec<crate::thread_pulls::Link>>,
+    /// The group it is in, whether or not its server has groups switched on.
+    pub group: Option<Arc<crate::thread_groups::Member>>,
     /// Listed first, apart from how it is doing.
     pub pinned: bool,
     /// When the user last took it out of the settled ones, as the server writes it.
@@ -176,6 +180,8 @@ pub struct ThreadRow {
     pub moved_to: Option<(String, String)>,
     /// Its move to another machine.
     pub handoff: Option<Arc<crate::handoff::Handoff>>,
+    /// The machine it was moved from, while it is not yet a normal thread here.
+    pub adopt_from: Option<String>,
     /// The name of its server, where a list is of more than one; the palette searches it.
     pub server_name: Option<String>,
     /// What the thread's row says still runs. None while a run is live, when the row leaves it
@@ -202,15 +208,15 @@ pub struct ThreadRow {
     /// When a message was written that no run has taken up.
     unadopted: Option<Millis>,
     /// Its place among the pinned ones; those without one come after, newest first.
-    pin_key: Option<String>,
+    pub(crate) pin_key: Option<String>,
     /// What its section is sorted by, newest first.
-    order: Millis,
+    pub(crate) order: Millis,
     /// Where the user put it among the active ones, as the server has it.
     pub(crate) active_key: Option<String>,
     /// When the server last wrote that place.
     active_at: Option<Millis>,
     /// What the Active list sorts it by (`order.rs`), smallest first.
-    active_sort: String,
+    pub(crate) active_sort: String,
     /// The same without a Working section (`activeThreadSortKey`): where the user put it, and
     /// else when it was made or last taken out of the settled (`activeThreadAnchorTimestampMs`).
     made_sort: String,
@@ -239,6 +245,7 @@ impl ThreadRow {
             project_id: "p".to_owned(),
             kin: Kin::default(),
             listed: true,
+            delegated: false,
             runs_under: None,
             asking: None,
             root: String::new(),
@@ -256,6 +263,8 @@ impl ThreadRow {
             pull: None,
             pulls: Arc::default(),
             handoff: None,
+            group: None,
+            adopt_from: None,
             server_name: None,
             pinned: false,
             unsettled_at: None,
@@ -658,6 +667,8 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         pull,
         pulls: Arc::new(thread.pull_requests.clone()),
         handoff: thread.handoff.clone().map(Arc::new),
+        adopt_from: crate::handoff::awaits_adoption(&thread.id, thread.link_origin.as_ref())
+            .map(str::to_owned),
         server_name: None,
         id: thread.id.clone(),
         title: thread.title.clone(),
@@ -678,6 +689,7 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         }),
         worktree: thread.worktree_path.is_some(),
         listed: thread.lineage.is_listed(),
+        delegated: !thread.delegated_from.is_null(),
         runs_under: (thread.lineage.relationship_to_parent.as_deref() == Some("subagent")
             && thread.creation_source.as_deref() == Some("provider"))
         .then(|| thread.lineage.parent_thread_id.clone())
@@ -703,6 +715,17 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         used: used(thread),
         facts,
         glance,
+        group: thread.group.clone().map(|group| {
+            Arc::new(crate::thread_groups::Member {
+                group,
+                created: created.unwrap_or_default(),
+                anchor: created
+                    .max(optional(thread.unsettled_at.as_ref()))
+                    .unwrap_or_default(),
+                run: requested.max(completed).unwrap_or_default(),
+                stamped: optional(thread.active_order_at.as_ref()),
+            })
+        }),
         pinned,
         unsettled_at: thread.unsettled_at.clone(),
         moved_to: moved_to(thread),

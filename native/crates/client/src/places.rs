@@ -1,4 +1,4 @@
-//! What the message field suggests for `@`, `/` and `$`, and what choosing one writes into it
+//! What the message field suggests for `@`, `#`, `/` and `$`, and what choosing one writes into it
 //! (`useComposerMenuItems.ts` and `onSelectComposerItem` of the web app).
 
 pub mod actions;
@@ -6,11 +6,14 @@ pub mod clones;
 pub mod files;
 pub mod link;
 pub mod projects;
+pub mod pulls;
 pub mod removal;
 mod search;
 pub mod trigger;
 
 use serde_json::{Value, json};
+
+use crate::pull_list::Entry;
 
 pub use search::skills as ranked_skills;
 pub use trigger::{Kind, Trigger, detect};
@@ -194,8 +197,16 @@ pub struct Project<'a> {
 pub enum Pick {
     /// Writes a link to a file or folder.
     Path(String),
+    /// Writes a thread's chip.
+    Thread { id: String, title: String },
+    /// Writes a machine's chip.
+    Machine { id: String, label: String },
+    /// Writes a pull request's chip.
+    Pull(Box<Entry>),
     /// Opens the list of models.
     Model,
+    /// Opens "Add a secret".
+    Secret,
     /// Forks the thread from its last answer.
     Fork,
     /// Writes `/name `.
@@ -208,9 +219,22 @@ pub enum Pick {
 pub enum Sign {
     File,
     Folder,
+    Thread,
+    Machine,
     Model,
+    Secret,
     Command,
     Skill,
+    Pull(State),
+}
+
+/// Where a pull request stands, as its row says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum State {
+    Open,
+    Draft,
+    Closed,
+    Merged,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -224,7 +248,25 @@ pub struct Row {
     pub description: String,
     /// The heading it stands under.
     pub group: String,
+    /// What stands at the row's end, such as a thread's age.
+    pub metadata: String,
     pub pick: Pick,
+}
+
+/// A thread a mention offers, already matched and in order.
+#[derive(Clone, Debug)]
+pub struct Mention<'a> {
+    pub id: &'a str,
+    pub title: &'a str,
+    pub description: String,
+    pub age: String,
+}
+
+/// A machine a mention offers, already matched.
+#[derive(Clone, Copy, Debug)]
+pub struct Machine<'a> {
+    pub id: &'a str,
+    pub label: &'a str,
 }
 
 /// What the rows are made from.
@@ -245,8 +287,16 @@ pub struct Offer<'a> {
     pub side: Option<Option<&'static str>>,
     /// The setting "Show skills in slash menu".
     pub skills_in_slash: bool,
+    /// The server saves keys: "/secret" adds one.
+    pub secret: bool,
     pub projects: &'a [Project<'a>],
     pub found: &'a [Found],
+    pub threads: &'a [Mention<'a>],
+    pub machines: &'a [Machine<'a>],
+    /// The pull requests `#` offers, already matched and in order, and the project's own
+    /// repository.
+    pub pulls: &'a [Entry],
+    pub repository: &'a str,
 }
 
 const PATHS: &str = "Files and folders";
@@ -278,6 +328,7 @@ fn paths(offer: &Offer<'_>, query: &str) -> Vec<Row> {
         label: project.title.to_owned(),
         description: project.root.to_owned(),
         group: PATHS.to_owned(),
+        metadata: String::new(),
         pick: Pick::Path(project.root.to_owned()),
     });
     let entries = offer.found.iter().map(|entry| Row {
@@ -294,6 +345,7 @@ fn paths(offer: &Offer<'_>, query: &str) -> Vec<Row> {
             .rsplit_once('/')
             .map_or_else(String::new, |(folder, _)| folder.to_owned()),
         group: PATHS.to_owned(),
+        metadata: String::new(),
         pick: Pick::Path(entry.path.clone()),
     });
     projects.chain(entries).collect()
@@ -327,6 +379,10 @@ fn slash(offer: &Offer<'_>, query: &str) -> Vec<Row> {
             });
         }
     }
+    all.extend(offer.secret.then_some(search::Entry::Own {
+        name: "secret",
+        description: "Add a key or password, kept out of chat",
+    }));
     if offer.fork {
         all.push(search::Entry::Own {
             name: "fork",
@@ -354,12 +410,16 @@ fn slash(offer: &Offer<'_>, query: &str) -> Vec<Row> {
             .filter(|_| listed)
             .map(|skill| search::Entry::Skill(skill, skill_description(skill, ""))),
     );
-    // Only skills and the model picker work inside a message.
+    // Only skills, the model picker and "/secret" work inside a message.
     all.retain(|entry| {
         offer.at_start
             || matches!(
                 entry,
-                search::Entry::Skill(..) | search::Entry::Own { name: "model", .. }
+                search::Entry::Skill(..)
+                    | search::Entry::Own {
+                        name: "model" | "secret",
+                        ..
+                    }
             )
     });
     let ranked = search::entries(all, query);
@@ -372,23 +432,24 @@ fn slash(offer: &Offer<'_>, query: &str) -> Vec<Row> {
         .collect();
     let rows = ranked.into_iter().filter_map(|entry| {
         Some(match entry {
-            search::Entry::Own { name, description } => Row {
-                id: format!("slash:{name}"),
-                sign: if name == "model" {
-                    Sign::Model
-                } else {
-                    Sign::Command
-                },
-                prefix: "",
-                label: format!("/{name}"),
-                description: description.to_owned(),
-                group: "talia".to_owned(),
-                pick: match name {
-                    "model" => Pick::Model,
-                    "fork" => Pick::Fork,
-                    _ => Pick::Command(name.to_owned()),
-                },
-            },
+            search::Entry::Own { name, description } => {
+                let (sign, pick) = match name {
+                    "secret" => (Sign::Secret, Pick::Secret),
+                    "fork" => (Sign::Command, Pick::Fork),
+                    "model" => (Sign::Model, Pick::Model),
+                    _ => (Sign::Command, Pick::Command(name.to_owned())),
+                };
+                Row {
+                    id: format!("slash:{name}"),
+                    sign,
+                    prefix: "",
+                    label: format!("/{name}"),
+                    description: description.to_owned(),
+                    group: "talia".to_owned(),
+                    metadata: String::new(),
+                    pick,
+                }
+            }
             search::Entry::Command(command, description) => Row {
                 id: format!("command:{}", command.name),
                 sign: Sign::Command,
@@ -396,6 +457,7 @@ fn slash(offer: &Offer<'_>, query: &str) -> Vec<Row> {
                 label: format!("/{}", command.name),
                 description,
                 group: offer.provider.to_owned(),
+                metadata: String::new(),
                 pick: Pick::Command(command.name.clone()),
             },
             search::Entry::Skill(skill, description) => {
@@ -409,6 +471,7 @@ fn slash(offer: &Offer<'_>, query: &str) -> Vec<Row> {
                     label: skill.label().to_owned(),
                     description,
                     group: "Skills".to_owned(),
+                    metadata: String::new(),
                     pick: Pick::Skill(skill.name.clone()),
                 }
             }
@@ -426,6 +489,7 @@ fn dollar(offer: &Offer<'_>, query: &str) -> Vec<Row> {
         label: skill.label().to_owned(),
         description: skill_description(skill, "Run provider skill"),
         group: skill.source(offer.provider).to_owned(),
+        metadata: String::new(),
         pick: Pick::Skill(skill.name.clone()),
     });
     grouped(rows.collect())
@@ -443,11 +507,71 @@ fn grouped(rows: Vec<Row>) -> Vec<Row> {
     groups.into_iter().flat_map(|(_, rows)| rows).collect()
 }
 
+fn threads<'a>(offer: &'a Offer<'_>) -> impl Iterator<Item = Row> + 'a {
+    offer.threads.iter().map(|thread| Row {
+        id: format!("thread:{}", thread.id),
+        sign: Sign::Thread,
+        prefix: "",
+        label: thread.title.to_owned(),
+        description: thread.description.clone(),
+        group: "Threads".to_owned(),
+        metadata: thread.age.clone(),
+        pick: Pick::Thread {
+            id: thread.id.to_owned(),
+            title: thread.title.to_owned(),
+        },
+    })
+}
+
+fn machines<'a>(offer: &'a Offer<'_>) -> impl Iterator<Item = Row> + 'a {
+    offer.machines.iter().map(|machine| Row {
+        id: format!("environment:{}", machine.id),
+        sign: Sign::Machine,
+        prefix: "",
+        label: machine.label.to_owned(),
+        description: "Machine".to_owned(),
+        group: "Machines".to_owned(),
+        metadata: String::new(),
+        pick: Pick::Machine {
+            id: machine.id.to_owned(),
+            label: machine.label.to_owned(),
+        },
+    })
+}
+
+fn pull_rows<'a>(offer: &'a Offer<'_>) -> impl Iterator<Item = Row> + 'a {
+    offer.pulls.iter().map(|pull| Row {
+        id: format!("pull-request:{}:{}", pull.project_id, pull.key()),
+        sign: Sign::Pull(match pull.state.as_str() {
+            "open" if pull.is_draft => State::Draft,
+            "open" => State::Open,
+            "merged" => State::Merged,
+            _ => State::Closed,
+        }),
+        prefix: "",
+        label: format!("#{}", pull.number),
+        description: pull.title.clone(),
+        group: "Pull requests".to_owned(),
+        metadata: if pulls::same(&pull.repository, offer.repository) {
+            String::new()
+        } else {
+            pull.repository.clone()
+        },
+        pick: Pick::Pull(Box::new(pull.clone())),
+    })
+}
+
 /// The rows of the list, in the order the keys go through them.
 #[must_use]
 pub fn rows(trigger: &Trigger, offer: &Offer<'_>) -> Vec<Row> {
     match trigger.kind {
-        Kind::Path => paths(offer, &trigger.query),
+        // Threads and machines stand before files (`groupComposerCommandItems`).
+        Kind::Path => threads(offer)
+            .chain(machines(offer))
+            .chain(paths(offer, &trigger.query))
+            .collect(),
+        // `#` lists pull requests, then threads.
+        Kind::Pull => pull_rows(offer).chain(threads(offer)).collect(),
         Kind::Slash => slash(offer, &trigger.query),
         Kind::Skill => dollar(offer, &trigger.query),
     }
@@ -458,10 +582,13 @@ pub fn rows(trigger: &Trigger, offer: &Offer<'_>) -> Vec<Row> {
 pub fn apply(text: &str, trigger: &Trigger, pick: &Pick) -> (String, usize) {
     let words = match pick {
         Pick::Path(path) => format!("{} ", link::file_link(path)),
+        Pick::Thread { id, title } => format!("{} ", crate::forks::aside::link(title, id)),
+        Pick::Machine { id, label } => format!("{} ", crate::forks::aside::machine(id, label).0),
+        Pick::Pull(pull) => format!("{} ", pulls::chip(pull).0),
         Pick::Command(name) => format!("/{name} "),
         Pick::Skill(name) => format!("${name} "),
         // The word goes, and the list of models opens.
-        Pick::Model | Pick::Fork => String::new(),
+        Pick::Model | Pick::Secret | Pick::Fork => String::new(),
     };
     trigger::replace(text, trigger, &words)
 }

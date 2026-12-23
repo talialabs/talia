@@ -10,13 +10,14 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use rune::{App as Host, AppSpec, Cx, El, Titlebar, Tx, col, row};
-use talia_native_client::Store;
+use rune::{App as Host, AppSpec, ClockChangeKind, Cx, El, PowerEvent, Titlebar, Tx, col, row};
 use talia_native_client::first_run::{self, Local};
 use talia_native_client::time::Millis;
+use talia_native_client::{Store, Wake};
 
 mod access_scenes;
 mod access_view;
+mod acp_registry_view;
 pub mod actions;
 pub mod actions_scenes;
 pub mod add_project;
@@ -30,6 +31,7 @@ pub mod approval;
 pub mod archive_scenes;
 mod archive_view;
 pub mod ask;
+pub mod attached_view;
 pub mod attachments;
 pub mod background_scenes;
 pub mod background_view;
@@ -48,6 +50,8 @@ pub mod clipboard;
 mod clone_banner;
 mod code_blocks_scenes;
 mod code_blocks_view;
+pub mod codex_setup_scenes;
+mod codex_setup_view;
 pub mod compaction;
 pub mod composer;
 mod delete_dialog;
@@ -81,12 +85,15 @@ mod find_scenes;
 pub mod find_view;
 mod first_run_scenes;
 mod first_run_view;
+mod forge_signs;
 mod forges_scenes;
 mod forks_scenes;
 mod forks_view;
 pub mod git_actions;
 mod glance_scenes;
 mod glance_view;
+mod handoff_card;
+mod handoff_request_scenes;
 mod handoff_scenes;
 mod handoff_view;
 pub mod html_scenes;
@@ -100,13 +107,18 @@ pub mod keyboard_view;
 pub mod keys;
 pub mod kit;
 pub mod limits;
+mod link_card;
 mod link_menu_view;
+mod link_scenes;
 mod linking_view;
 mod links_scenes;
 mod links_view;
 pub mod look;
 mod many_scenes;
 mod many_view;
+mod mcp_apps_view;
+mod mcp_sign_in_card;
+mod mcp_sign_in_scenes;
 mod media;
 pub mod mentions;
 pub mod menu;
@@ -115,6 +127,7 @@ mod model_picker_scenes;
 pub mod model_picker_view;
 pub mod navigate_scenes;
 pub mod navigate_view;
+mod network_view;
 pub mod new_thread;
 mod notices_scenes;
 mod notices_view;
@@ -128,10 +141,13 @@ mod palette_scenes;
 pub mod palette_view;
 mod pane_view;
 pub mod panel;
+mod pasted_scenes;
+mod pasted_view;
 pub mod plan;
 mod preferences_scenes;
 mod preferences_view;
 pub mod printed;
+mod project_mark;
 pub mod project_menu;
 mod project_setup_scenes;
 mod project_setup_view;
@@ -140,9 +156,14 @@ mod providers_scenes;
 mod providers_view;
 mod publish_scenes;
 mod publish_view;
+pub mod pull_code_scenes;
+mod pull_code_view;
+mod pull_edit_view;
 pub mod pull_review_scenes;
 pub mod pull_review_view;
 mod pull_talk_view;
+pub mod pull_timeline_scenes;
+mod pull_timeline_view;
 pub mod pulls_scenes;
 pub mod pulls_view;
 mod pullwork_scenes;
@@ -165,6 +186,8 @@ pub mod scenes;
 mod schedule_form_view;
 pub mod scheduled_scenes;
 mod scheduled_view;
+mod secret_card;
+pub mod secret_scenes;
 mod secrets_page_scenes;
 mod secrets_page_view;
 pub mod settings_page;
@@ -178,6 +201,8 @@ mod sign_in_view;
 mod snooze_dialog;
 pub mod speaker;
 mod speech_models_view;
+mod spread_scenes;
+mod spread_view;
 mod starts_scenes;
 mod starts_view;
 pub mod subagent;
@@ -187,7 +212,10 @@ mod tabs_scenes;
 mod tabs_view;
 pub mod terminal_scenes;
 pub mod terminal_view;
+mod text_generators_view;
 pub mod thread;
+mod thread_groups_scenes;
+mod thread_groups_view;
 mod thread_menu_scenes;
 mod thread_menu_view;
 mod thread_pulls_scenes;
@@ -214,6 +242,7 @@ pub mod usage_scenes;
 pub mod usage_view;
 pub mod viewer_scenes;
 mod viewer_view;
+mod voice_device_view;
 mod waits_scenes;
 mod warnings_view;
 mod ways_scenes;
@@ -294,17 +323,37 @@ fn host_in(
         // Only the app itself, the one that also notifies, records: a picture or a test is
         // given no microphone.
         app.microphone = notify.then(|| Rc::new(microphone::open) as app::dictation::Microphone);
+        app.microphones = notify.then(|| Rc::new(microphone::list) as app::dictation::Microphones);
         app.speaker = notify.then(speaker::machine);
         app.here.config = here;
         app
     })
     .on_key_capture(keyboard_view::capture)
-    .on_modifiers(|app: &mut App, mods, _| {
+    .on_modifiers(|app: &mut App, mods, tx| {
+        app.hold_modifiers(mods, tx);
         if let Some(main) = app.main_mut() {
             main.set_pull_speed(mods.shift && !(mods.cmd || mods.ctrl || mods.alt));
             main.alternate_held = mods.cmd || mods.ctrl;
         }
     })
+    // What may have cost a connection, or brought a server back.
+    .on_visibility(|app: &mut App, visible, _| {
+        if visible {
+            app.woke(Wake::Seen);
+        }
+    })
+    .on_power(|app: &mut App, event, _| match event {
+        PowerEvent::DidWake { .. } => app.woke(Wake::Slept),
+        PowerEvent::ScreenUnlocked | PowerEvent::SessionActive => app.woke(Wake::Seen),
+        _ => {}
+    })
+    // A wake is told this way where the above is not (Linux): the client's clocks know it.
+    .on_clock_change(|app: &mut App, kind, _| {
+        if kind != ClockChangeKind::TimeZoneChanged {
+            app.woke(Wake::Seen);
+        }
+    })
+    .on_network_change(|app: &mut App, status, _| app.network_changed(status))
     .on_quit_request(app::quit_requested)
     .on_close_request(app::close_requested)
     .on_quit(app::quit)
@@ -319,9 +368,13 @@ fn host_in(
     // Only a Mac has a menu bar of its own here.
     let host = if cfg!(target_os = "macos") {
         let standard = host.standard_menus();
-        menu::items(false, talia_native_client::shortcuts::defaults())
-            .into_iter()
-            .fold(standard, Host::menu_item)
+        menu::items(
+            false,
+            app::releases::built_as().is_some(),
+            talia_native_client::shortcuts::defaults(),
+        )
+        .into_iter()
+        .fold(standard, Host::menu_item)
     } else {
         host
     };
@@ -343,7 +396,8 @@ fn host_in(
             if cfg!(target_os = "macos") {
                 app.menu_bar = Some(Box::new(move |paired, rules| {
                     // Where the menu bar cannot be changed it stays as it is.
-                    let _ = menus.set_menu(menu::items(paired, rules));
+                    let released = app::releases::built_as().is_some();
+                    let _ = menus.set_menu(menu::items(paired, released, rules));
                 }));
             }
             app.resume();
@@ -501,6 +555,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     });
     let mut menus = Vec::new();
     row_menu::view(app, main, dark, &mut menus);
+    thread_groups_view::menus(app, main, dark, &mut menus);
     // The menus of the browser in the panel, whose presses are of the pane it belongs to.
     let mut browser = Vec::new();
     browser_extras_more::menus(app, main, dark, &mut browser);
@@ -513,6 +568,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     links_view::card(app, main, dark, &mut menus);
     link_menu_view::view(app, main, dark, &mut menus);
     browse_view::menu(app, main, dark, &mut menus);
+    handoff_card::menu(app, main, dark, &mut menus);
+    pasted_view::layers(app, main, dark, &mut menus);
     if details {
         issue_links_view::hover_card(app, main, dark, &mut menus);
     }
@@ -521,8 +578,11 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     actions::question(app, main, dark, &mut questions);
     snooze_dialog::view(app, main, dark, &mut questions);
     updates_view::dialog(app, main, dark, &mut questions);
+    mcp_sign_in_card::dialog(app, main, dark, &mut questions);
+    link_card::dialog(app, main, dark, &mut questions);
     many_view::question(app, main, dark, &mut questions);
     starts_view::dialog(app, main, dark, &mut questions);
+    thread_groups_view::dialog(app, main, dark, &mut questions);
     questions.extend(file_tools_view::quit_dialog(app, dark));
     row()
         .on_window_focus(|app: &mut App, focused, _: &mut Tx| app.window_focus(focused))
@@ -565,8 +625,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(issue_links_view::picker(app, main, dark))
         .children(workflows_view::dialogs(look, main, cx.window_size()))
         .children(thread_pulls_view::dialog(app, main, dark))
+        .children(pull_edit_view::overlay(look, main).into_iter().flatten())
         .children(publish_view::dialog(app, main, dark))
         .children(handoff_view::dialog(app, main, dark))
+        .children(pasted_view::dialog(app, main, dark))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
         .children(pages_view::overlay(app, main, dark, cx.window_size()))
         .children(browse_view::overlay(app, main, dark))

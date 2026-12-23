@@ -11,8 +11,13 @@ impl Main {
             self.open_side_chat(id);
             return;
         }
+        self.open_alone(id);
+    }
+
+    /// Opens `id` in the main view, whatever it is.
+    pub(crate) fn open_alone(&mut self, id: &str) {
         if let Some(pane) = self.other_talk() {
-            self.in_pane(pane, |main| main.open_thread(id));
+            self.in_pane(pane, |main| main.open_alone(id));
             return;
         }
         self.close_page();
@@ -104,6 +109,7 @@ impl Main {
         self.leave_quotes();
         let draft = self.draft_words();
         let old = self.selected.take();
+        self.leave_keys(old.as_deref());
         if let Some(confirm) = &self.rewind.confirm
             && Some(&confirm.thread) == old.as_ref()
         {
@@ -118,6 +124,10 @@ impl Main {
         self.notice = None;
         self.open.clear();
         self.cards.clear();
+        self.secrets.clear();
+        self.mcp.leave();
+        self.handoff_cards.clear();
+        self.link_cards.clear();
         self.advance_at = None;
         self.followed.clear();
         if self.is_front() {

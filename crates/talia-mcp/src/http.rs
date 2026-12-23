@@ -13,6 +13,7 @@ use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header, request};
 use axum::response::Response;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
+use futures_util::future::BoxFuture;
 use futures_util::{FutureExt as _, StreamExt as _, stream};
 use http_body_util::LengthLimitError;
 use serde_json::{Map, Value, json};
@@ -34,6 +35,7 @@ use crate::methods::{self, Methods, Protocol, VERSIONS};
 use crate::rpc::{self, HEADER_MISMATCH, INVALID_PARAMS, RpcFailure};
 use crate::sessions::{Post, Sessions};
 use crate::tool::Tools;
+use crate::webhooks::Webhooks;
 
 /// Keeps proxies from closing a silent stream.
 const KEEPALIVE: Duration = Duration::from_secs(15);
@@ -63,6 +65,8 @@ pub struct Endpoint {
     pub server_version: &'static str,
     /// What `events/*` reads.
     pub hub: Want<Hub>,
+    /// The webhook subscriptions of `events/subscribe`.
+    pub webhooks: Arc<Webhooks>,
     /// Ends the open streams.
     pub stop: CancellationToken,
 }
@@ -791,7 +795,26 @@ impl Endpoint {
             return Ok(self.events_stream(caller, &id, &message.params));
         }
         let methods = self.methods(Protocol::Stateless, caller);
-        let answer = methods.answer(method, &message.params).await;
+        let answer = match method {
+            "events/subscribe" => {
+                let subscribed = events::subscribe(
+                    self.hub.get(),
+                    &self.webhooks,
+                    caller,
+                    &message.params,
+                    &self.env.get().clock,
+                    self.ended(caller),
+                );
+                let subscribed = subscribed.await;
+                subscribed.map(|result| format!("{{{},{result}}}", methods.complete()))
+            }
+            "events/unsubscribe" => {
+                let hub = self.hub.get();
+                events::unsubscribe(hub, &self.webhooks, caller, &message.params)
+                    .map(|()| format!("{{{}}}", methods.complete()))
+            }
+            _ => methods.answer(method, &message.params).await,
+        };
         self.announce(&methods);
         Ok(match answer {
             Ok(result) => rpc::json(StatusCode::OK, rpc::success(&id, &result)),
@@ -805,16 +828,21 @@ impl Endpoint {
         })
     }
 
-    /// `events/stream` ends itself when the client's session does, so that it
-    /// can say so first.
-    fn events_stream(&self, caller: &Caller, id: &Value, params: &Value) -> Response {
-        let revoked = match (caller.outside(), self.links.get()) {
+    /// Ends when the session of a signed-in client does.
+    fn ended(&self, caller: &Caller) -> BoxFuture<'static, ()> {
+        match (caller.outside(), self.links.get()) {
             (Some(client), Some(links)) => {
                 let (links, session) = (Arc::clone(links), client.session_id.clone());
                 async move { links.ended(&session).await }.boxed()
             }
             _ => std::future::pending().boxed(),
-        };
+        }
+    }
+
+    /// `events/stream` ends itself when the client's session does, so that it
+    /// can say so first.
+    fn events_stream(&self, caller: &Caller, id: &Value, params: &Value) -> Response {
+        let revoked = self.ended(caller);
         let around = events::Surroundings {
             clock: Arc::clone(&self.env.get().clock),
             stop: self.stop.clone(),

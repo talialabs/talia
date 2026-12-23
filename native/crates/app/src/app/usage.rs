@@ -4,7 +4,6 @@ use std::collections::{HashSet, VecDeque};
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use talia_native_client::attached::Source;
 use talia_native_client::time::Millis;
 use talia_native_client::usage::{self, Ask, Provider, Usage, Window};
 use talia_native_client::{Call, settings};
@@ -263,18 +262,12 @@ impl Main {
             return;
         }
         self.usage.checking = true;
-        self.get_file(
-            Source::Own(usage::SESSION.to_owned()),
-            |_| None,
-            |main, file| {
-                main.usage.checking = false;
-                // A check that failed says nothing: the next read of the figures asks again.
-                let session: Option<Value> =
-                    { file.ok() }.and_then(|file| serde_json::from_slice(&file.bytes).ok());
-                main.usage.may_answer = session.as_ref().map(usage::may_answer);
-                main.usage.may_write = session.as_ref().map(usage::may_write_settings);
-            },
-        );
+        self.with_session(|main, session| {
+            main.usage.checking = false;
+            // A check that failed says nothing: the next read of the figures asks again.
+            main.usage.may_answer = session.as_ref().map(usage::may_answer);
+            main.usage.may_write = session.as_ref().map(usage::may_write_settings);
+        });
     }
 
     pub fn show_usage_metric(&mut self, metric: Metric, now: Millis) {

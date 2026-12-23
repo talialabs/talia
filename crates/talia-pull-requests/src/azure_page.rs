@@ -98,6 +98,27 @@ impl AzurePages {
         Ok(self.pull(cwd, number).await?.location)
     }
 
+    /// The blob of each file the latest iteration changes, and whether the
+    /// list was followed to its end (`getFileRevisions`).
+    pub(crate) async fn head_blobs(
+        &self,
+        cwd: &str,
+        number: u64,
+    ) -> Result<(HashMap<String, String>, bool), AzError> {
+        let Some((location, iterations)) = self.scope(cwd, number, None).await? else {
+            return Ok((HashMap::new(), false));
+        };
+        let Some(latest) = iterations.last() else {
+            return Ok((HashMap::new(), true));
+        };
+        let listed = self.changes(cwd, &location, number, latest.id).await?;
+        let blobs = listed
+            .files
+            .iter()
+            .filter_map(|change| Some((change.path.clone(), change.object_id.clone()?)));
+        Ok((blobs.collect(), !listed.truncated))
+    }
+
     /// A later slice of a diff names its iteration, which the list it was cut
     /// from already holds.
     async fn scope(
@@ -459,7 +480,7 @@ impl Asked<'_> {
 }
 
 impl Listing {
-    async fn azure_viewer(
+    pub(crate) async fn azure_viewer(
         &self,
         pages: &AzurePages,
         host: &str,
@@ -736,6 +757,7 @@ impl Listing {
                     "searchCandidates": false,
                 },
                 "edit": { "changeRequest": true, "comment": false },
+                "viewedFiles": "environment",
             },
             "projectId": repository.project_id,
             "projectTitle": repository.title,

@@ -16,7 +16,7 @@ mod lineage;
 mod side;
 mod side_command;
 mod side_drafts;
-mod side_faults;
+pub(crate) mod side_faults;
 
 /// The newest request of the app, by its number. What it follows is none.
 fn asked(runtime: &Runtime<App>) -> (u64, Value) {

@@ -19,7 +19,6 @@ export default {
   // What talia does not offer yet of OpenCode 2; take each out as it is built.
   unbuilt: Object.fromEntries(
     [
-      "supportsActiveSteering",
       "canReadThreadSnapshot",
       "canRollbackThread",
       "canForkThread",
