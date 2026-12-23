@@ -222,7 +222,10 @@ impl App {
             return;
         };
         if let Some(main) = self.main_mut() {
+            // A server put aside is not polled: its microphone would stay open, unseen.
+            main.dictation_leaves();
             main.keep_unsent();
+            main.drop_link_forms();
             main.write_all_files();
             main.close_row_menu();
         }
@@ -230,6 +233,7 @@ impl App {
             Screen::Main(mut main) => {
                 main.forget_runs();
                 main.aside = true;
+                main.drop_tracker_form();
                 self.machines.parked.push((id, main));
             }
             screen @ Screen::Pairing(_) => self.screen = screen,
@@ -687,6 +691,7 @@ impl Main {
         if let Some(open) = open {
             self.switch(&open);
         }
+        self.trackers_taken_over(&old.trackers);
         self.return_launches();
         self.asks = old.asks;
         for ask in self.asks.values_mut() {

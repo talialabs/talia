@@ -58,6 +58,8 @@ pub struct Pane {
     pub writing: writing::State,
     /// The browser tab its panel shows, and the device.
     pub page: browser::Shown,
+    /// What that tab asks of the person, and the menus of its panel.
+    pub extras: browser_extras::State,
     pub device: devices::Shown,
 }
 
@@ -102,6 +104,7 @@ impl Pane {
             turns: turns::State::default(),
             writing: writing::State::default(),
             page: browser::Shown::default(),
+            extras: browser_extras::State::default(),
             device: devices::Shown::default(),
         }
     }
@@ -350,6 +353,12 @@ impl Main {
         let at = self.panes.find(id)?;
         let _back = Back(&self.panes.at, self.panes.at.replace(at));
         Some(look(self))
+    }
+
+    /// The open panes but the one that is worked for.
+    pub(super) fn other_panes(&self) -> impl Iterator<Item = &Pane> {
+        let own = self.id;
+        self.panes.open().filter(move |pane| pane.id != own)
     }
 
     /// In every pane, one after another.

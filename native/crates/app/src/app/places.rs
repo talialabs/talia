@@ -282,6 +282,7 @@ impl Main {
             at_start: trigger::at_prompt_start(&self.draft.text, open),
             compact: said && alone,
             hide_clear: said,
+            fork: alone && self.latest_fork().is_some(),
             skills_in_slash: self.device().on("showSkillsInSlashMenu"),
             projects: &projects,
             // What another folder's search found is not offered.
@@ -399,6 +400,9 @@ impl Main {
         mentions.open = None;
         mentions.highlighted = None;
         mentions.rows.clear();
+        if pick == Pick::Fork {
+            self.fork_latest();
+        }
         if pick == Pick::Model {
             if self.menu() != Some(Menu::Model) {
                 self.open_menu(Menu::Model);
