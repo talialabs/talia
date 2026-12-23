@@ -1,15 +1,17 @@
 //! `talia service`: the server as a systemd service of the user, which starts
 //! with the machine and comes back after a crash. Upstream: `cli/service.ts`
-//! and `cloud/bootService.ts`, without what downloads updates.
+//! and `cloud/bootService.ts`.
 //!
 //! **What this changes on the machine**: one unit file, that it is enabled, and
-//! whether it runs. Nothing here uses `sudo`, and no unit of anybody else is
+//! whether it runs; `update` also the installed version, as `scripts/install`
+//! does. Nothing here uses `sudo`, and no unit of anybody else is
 //! touched.
 
 mod server;
 mod systemd;
 mod unit;
 mod up;
+mod update;
 
 use std::ffi::OsString;
 use std::io::Write as _;
@@ -82,6 +84,8 @@ pub enum Command {
     Restart,
     Stop,
     Uninstall,
+    /// To the package in this folder.
+    Update(PathBuf),
     /// `talia up`: who can reach the service, and the service if there is none.
     Up(Up),
     /// `talia status`, for the data in this folder.
@@ -178,13 +182,14 @@ pub async fn run(command: Command, around: &Around) -> Result<String, Refused> {
         Command::Restart => service.restart().await,
         Command::Stop => service.stop().await,
         Command::Uninstall => service.uninstall().await,
+        Command::Update(package) => service.update(&package).await,
     }
 }
 
 /// How a start ended.
 enum Started {
     Ready(server::Running),
-    /// Not ready when [`PATIENCE`] was over.
+    /// Not ready when the patience was over.
     Slow,
     Failed(Vec<String>),
 }
@@ -525,10 +530,10 @@ impl Service<'_> {
             said.push_str(&self.changes(before, options));
         }
         said.push_str(&format!(
-            "\nSign in a browser:   {}\nHow it is:           {}\nAfter an update:     {}\n",
+            "\nSign in a browser:   {}\nHow it is:           {}\nA newer version:     {}\n",
             self.pair(options),
             self.command("service status"),
-            self.command("service restart"),
+            self.command("service update <package>"),
         ));
         if let Some(note) = self.unseen_variables(options) {
             said.push('\n');
@@ -664,6 +669,16 @@ impl Service<'_> {
 
     /// Restarts and waits until the new server is ready.
     async fn start(&self, options: &Install, before: &State) -> Result<Started, Refused> {
+        self.start_within(options, before, PATIENCE).await
+    }
+
+    /// `patience`: how often it is looked at.
+    async fn start_within(
+        &self,
+        options: &Install,
+        before: &State,
+        patience: u32,
+    ) -> Result<Started, Refused> {
         let asked = self.around.clock.now_millis();
         let restarting = before.pid.is_some();
         if self.around.inside && restarting {
@@ -679,7 +694,14 @@ impl Service<'_> {
         });
         self.manager.restart().await?;
         let mut first = None;
-        for _ in 0..PATIENCE {
+        for look in 0..patience {
+            if look == PATIENCE {
+                (self.around.progress)(
+                    "Still starting, as it does when it changes a large database. This waits up to \
+                     half an hour. Ctrl+C ends only the waiting, and then nobody goes back to the \
+                     version before if this one fails.",
+                );
+            }
             let state = self.manager.state().await?;
             let failed = !state.is_up()
                 || state.sub == "auto-restart"

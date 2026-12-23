@@ -173,6 +173,22 @@ const unread = (name, sent, over = {}) => ({
 
 const joins = { dispatchMode: { type: "steer_active", targetRunId: run(1) } };
 
+/** This thread, and the one whose agent sends into it. */
+const withSender = [
+  thread[0],
+  ...elsewhere("thread:other", thread.slice(1)),
+  ...thread.slice(1),
+];
+/** Stop ends the turn that took what `sent` put into it. */
+const dropped = (name, sent, over = {}) => ({
+  name,
+  providers: reports,
+  prepare: [...withSender, ...running(1), ...sent, other("run.interrupt", { runId: run(1), holdQueue: true }), wait],
+  watch: [says("turnInterrupted")],
+  tables: ["orchestration_v2_effect_outbox"],
+  ...over,
+});
+
 const failedStart = (n) => ({ run: [threadId, run(n), { status: "failed", completedAt: "1970-01-01T00:00:09.000Z" }] });
 /** The server stops during the first run and goes on with it in the second. */
 const restarted = [{ restart: true }, { work: 1 }];
@@ -182,6 +198,45 @@ const carriesOn = (name, before, n = 2) => ({
   watch: [failedStart(n)],
   tables: ["orchestration_v2_effect_outbox"],
 });
+
+/** A recording as a phone sends it. */
+const voice = {
+  type: "file",
+  id: "attachment-voice",
+  name: "recording-1700000000000-1200ms.m4a",
+  mimeType: "audio/mp4",
+  sizeBytes: 5000,
+};
+const spoken = "[User attached one or more files without additional text. Respond using the conversation context and the attached files.]";
+/** A thread no one has named, so that its first message titles it. */
+const unnamed = thread.map((step) =>
+  step.dispatch ? { dispatch: { ...step.dispatch, title: "New thread" } } : step,
+);
+/** The turn that the first message opened completes. */
+const opened = (name, over, sent = [], more = {}) => ({
+  name,
+  prepare: [...unnamed, ...running(1, { titleSeed: "Voice message", ...over }), ...sent, says("assistantMessage", "You asked for a list."), says("turnCompleted"), wait],
+  watch: [work],
+  tables: ["orchestration_v2_effect_outbox"],
+  ...more,
+});
+/** The recording's chip as the composer writes it, and its record. */
+const chip = "[recording](t3-context://v1/file/context-voice)";
+const chips = {
+  version: 1,
+  records: [
+    {
+      version: 1,
+      kind: "file",
+      contextId: "context-voice",
+      label: "recording",
+      attachmentId: "attachment-voice",
+      name: voice.name,
+      mimeType: voice.mimeType,
+      sizeBytes: voice.sizeBytes,
+    },
+  ],
+};
 
 export default [
   completes("completed", [queue(2)]),
@@ -418,6 +473,20 @@ export default [
     ],
     watch: [says("turnInterrupted")],
   }),
+  // The agent that sent the steer hears that it may not have arrived.
+  dropped("dropped-steer", steer(2, agent)),
+  dropped("dropped-steer-promoted", [
+    queue(2, agent),
+    other("queued-message.promote-to-steer", { queuedRunId: run(2), targetRunId: run(1) }),
+    work,
+    wait,
+  ]),
+  dropped("dropped-steer-archived", [
+    ...steer(2, agent),
+    { dispatch: { type: "thread.archive", commandId: "command:archive-other", threadId: "thread:other" } },
+  ]),
+  // A notice for each message.
+  dropped("dropped-steer-two", [...steer(2, agent), ...steer(3, agent)]),
   // Two messages wait for the turn that starts, one for a turn of its own.
   {
     name: "parked",
@@ -448,4 +517,12 @@ export default [
   ], 4),
   carriesOn("continuation-stopped", [restarted, other("run.interrupt", { runId: run(2) })]),
   carriesOn("continuation-ran", [restarted, work, says("turnRunning")]),
+  // A thread opened by a voice message is titled again from the conversation.
+  opened("voice-title", { text: spoken, attachments: [voice] }),
+  opened("voice-title-chips", { text: chip, context: chips, attachments: [voice] }),
+  opened("voice-title-words", { text: `${chip} and in writing`, context: chips, attachments: [voice] }),
+  opened("voice-title-picture", { text: spoken, attachments: [voice, image] }),
+  opened("voice-title-renamed", { text: spoken, attachments: [voice] }, [
+    other("thread.metadata.update", { title: "Mine" }),
+  ]),
 ];

@@ -551,6 +551,36 @@ impl SessionRuntime for DeliverySession {
     async fn compact_thread(&self, input: StartTurn) -> Result<(), AdapterError> {
         self.deliver(input, true).await
     }
+    fn prepares_compaction(&self) -> bool {
+        self.session.prepares_compaction()
+    }
+    fn compaction_requires_unpinned_head(&self) -> bool {
+        self.session.compaction_requires_unpinned_head()
+    }
+    async fn compaction_threshold(&self, native_thread_id: &str) -> Option<u64> {
+        self.session.compaction_threshold(native_thread_id).await
+    }
+    async fn prepare_compaction(
+        &self,
+        thread: &ProviderThread,
+        selection: &ModelSelection,
+    ) -> Result<Option<PreparedCompaction>, AdapterError> {
+        self.session.prepare_compaction(thread, selection).await
+    }
+    async fn apply_prepared_compaction(
+        &self,
+        thread: &ProviderThread,
+        prepared: &PreparedCompaction,
+        selection: &ModelSelection,
+    ) -> Result<Option<ProviderThread>, AdapterError> {
+        let session = &self.session;
+        session
+            .apply_prepared_compaction(thread, prepared, selection)
+            .await
+    }
+    async fn discard_prepared_compaction(&self, prepared: &PreparedCompaction) {
+        self.session.discard_prepared_compaction(prepared).await;
+    }
     async fn inject_history(
         &self,
         thread: &ProviderThread,

@@ -46,7 +46,9 @@ and what it stands on. What is special about one agent is a `Flavor`:
   session from being released when idle, and Stop ends it, unless it was given up for
   silence.
 - What a call of the server's own tools shows is taken from the MCP endpoint where the
-  agent reports nothing or a summary of it (`session/recovery.rs`, `McpSessions`).
+  agent reports nothing or a summary of it (`session/recovery.rs`, `McpSessions`), and an
+  `html_render` call gets its page back the same way, found by what the call was given.
+  The matching is compared with upstream's `McpProviderSessions` (`talia-provider`).
 - `/compact` goes to an agent that compacts by its own command only if it offers
   one, and a completed one is shown as "Context compacted".
 - `Flavor`: how the agent is started, which mode a policy means, how a model is

@@ -497,6 +497,60 @@ export function scenarios(capabilities) {
     },
   ];
   const usage = (usedTokens, maxTokens) => ({ contextUsage: { usedTokens, maxTokens } });
+  // Two answered runs and a third one that finds a copy compacted beside them.
+  const spent = (ordinal, usedTokens) => ({
+    ...answered(ordinal),
+    providerTurns: [
+      providerTurn(ordinal, {
+        tokenUsage: {
+          usedTokens,
+          maxTokens: 200_000,
+          autoCompactThreshold: 170_000,
+          updatedAt: at(ordinal),
+        },
+      }),
+    ],
+  });
+  const copyRecords = (patch, { used = [120_000, 150_000], more = [] } = {}) => [
+    threads(loaded({ lastRunOrdinal: 2 })),
+    spent(1, used[0]),
+    spent(2, used[1]),
+    ...last(3, patch),
+    ...more,
+  ];
+  const copy = { usedTokensAtCut: 145_000, tokensAtCut: 140_000, afterTokenCount: 8_000 };
+  const compaction = (patch = {}) =>
+    items(
+      itemOf(2, "compaction", 1, {
+        type: "compaction",
+        driver,
+        title: "Context compacted",
+        ...patch,
+      }),
+    );
+  const carried = (status) =>
+    handoff(2, told("native-1", status, ["turn-item:user:1"], []));
+  const copied = (name, records, options = {}) =>
+    scenario(name, 3, records, { live: true, hasConversation: true, copy, ...options });
+  const copies = () => [
+    copied("copy-due", copyRecords()),
+    copied("copy-command", copyRecords({ message: { text: " /Compact " } }), {
+      agent: { compacts: true },
+    }),
+    copied("copy-kept", copyRecords({}, { used: [40_000, 50_000] })),
+    copied("copy-kept-for-a-command", copyRecords({ message: { text: "/review it" } })),
+    copied("copy-does-not-fit", copyRecords(), { copy: { ...copy, afterTokenCount: 190_000 } }),
+    copied("copy-refused", copyRecords(), { agent: { apply: "none" } }),
+    copied("copy-failed", copyRecords(), { agent: { apply: "fail" } }),
+    copied("copy-dropped-meanwhile", copyRecords(), { agent: { droppedMeanwhile: true } }),
+    copied("copy-of-another-model", copyRecords(), { copy: { ...copy, model: "claude-other" } }),
+    copied("copy-turned-off", copyRecords(), { backgroundCompaction: false }),
+    copied("copy-with-history", copyRecords({}, { more: [carried("inline")] })),
+    copied("copy-with-history-under-way", copyRecords({}, { more: [carried("pending")] })),
+    copied("copy-after-a-compaction", copyRecords({}, { more: [compaction()] })),
+    copied("copy-for-a-fresh-run", copyRecords({ run: { freshContext: true } })),
+    copied("copy-after-a-steer", copyRecords({ attempt: { reason: "steering_restart" } })),
+  ];
   const gaveUp = { attemptId: attemptId(1), rootNodeId: nodeId(1) };
 
   // A turn that was cut off, and may have taken its message with it.
@@ -692,6 +746,7 @@ export function scenarios(capabilities) {
       hasConversation: true,
       agent: { compacts: true },
     }),
+    ...copies(),
     scenario("steered-baseline", 3, [
       threads(loaded()),
       turn(1, { run: { status: "completed", checkpointId: "checkpoint:1" }, attempt: { nativeThreadId: "native-1" } }),

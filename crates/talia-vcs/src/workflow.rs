@@ -312,10 +312,30 @@ impl Workflow {
         {
             return Ok(AutoPull::CheckoutChanged);
         }
-        if !local.is_default_branch || local.has_working_tree_changes {
-            return Ok(AutoPull::Refused);
+        let cwd = Path::new(cwd);
+        if !local.is_default_branch {
+            return Ok(AutoPull::Refused("not on the default branch"));
         }
-        self.git.pull_current_branch(Path::new(cwd)).await?;
+        if local.has_working_tree_changes {
+            return Ok(AutoPull::Refused("changes in the working tree"));
+        }
+        if self.git.half_done(cwd).await? {
+            return Ok(AutoPull::Refused("a merge or a rebase is not finished"));
+        }
+        if self.git.status_fetch_failed(cwd).await? {
+            tracing::info!(cwd = %cwd.display(), "not pulled: the last fetch failed");
+            return Ok(AutoPull::Refused("the last fetch failed"));
+        }
+        if let Err(error) = self.git.fast_forward_to_upstream(cwd).await {
+            let after = self.git.status_details_local(cwd, options).await;
+            if after.is_ok_and(|after| after.has_working_tree_changes) {
+                tracing::warn!(
+                    cwd = %cwd.display(),
+                    "the checkout is not clean after a failed automatic pull"
+                );
+            }
+            return Err(error.into());
+        }
         Ok(AutoPull::Pulled)
     }
 }
@@ -323,7 +343,7 @@ impl Workflow {
 pub(crate) enum AutoPull {
     /// The status that asked for it is out of date.
     CheckoutChanged,
-    /// Not the default branch, or there are changes.
-    Refused,
+    /// Not now, for the reason given.
+    Refused(&'static str),
     Pulled,
 }

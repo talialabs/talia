@@ -22,11 +22,16 @@ pub async fn http(
     cookie: Option<&str>,
     body: Option<&Value>,
 ) -> Answer {
+    let cookie = cookie.map_or_else(String::new, |cookie| format!("Cookie: {cookie}\r\n"));
+    http_with(server, line, &cookie, body).await
+}
+
+/// `headers` are whole lines, each with its end.
+pub async fn http_with(server: &Server, line: &str, headers: &str, body: Option<&Value>) -> Answer {
     let host = server.origin.strip_prefix("http://").expect("an origin");
     let body = body.map_or_else(String::new, talia_json::stringify);
-    let cookie = cookie.map_or_else(String::new, |cookie| format!("Cookie: {cookie}\r\n"));
     let request = format!(
-        "{line} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n{cookie}\
+        "{line} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n{headers}\
          Content-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
         body.len()
     );
@@ -80,7 +85,7 @@ pub async fn start(home: &Home, port: &str) -> (Server, String) {
 }
 
 /// The cookie the printed code gives.
-async fn pair(server: &Server, token: &str) -> String {
+pub async fn pair(server: &Server, token: &str) -> String {
     let paired = http(
         server,
         "POST /api/auth/browser-session",

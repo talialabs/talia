@@ -1,0 +1,4157 @@
+{
+ "status": [
+  {
+   "input": "{\"BackendState\":\"Running\",\"Self\":{\"DNSName\":\"desktop.tail.ts.net.\",\"TailscaleIPs\":[\"100.64.1.2\",\"fd7a:115c:a1e0::1\"],\"CapMap\":{\"https\":null}}}",
+   "parsed": {
+    "running": true,
+    "magicDnsName": "desktop.tail.ts.net",
+    "tailnetIpv4Addresses": [
+     "100.64.1.2"
+    ],
+    "httpsServeEnabled": true
+   }
+  },
+  {
+   "input": "{\"BackendState\":\"Running\",\"Self\":{\"DNSName\":\"desktop.tail.ts.net.\",\"TailscaleIPs\":[\"100.64.1.2\",\"fd7a:115c:a1e0::1\"],\"CapMap\":{}}}",
+   "parsed": {
+    "running": true,
+    "magicDnsName": "desktop.tail.ts.net",
+    "tailnetIpv4Addresses": [
+     "100.64.1.2"
+    ],
+    "httpsServeEnabled": false
+   }
+  },
+  {
+   "input": "{\"BackendState\":\"Running\",\"Self\":{\"DNSName\":\"desktop.tail.ts.net.\",\"TailscaleIPs\":[\"100.64.1.2\",\"fd7a:115c:a1e0::1\"],\"CapMap\":[]}}",
+   "parsed": {
+    "running": true,
+    "magicDnsName": "desktop.tail.ts.net",
+    "tailnetIpv4Addresses": [
+     "100.64.1.2"
+    ],
+    "httpsServeEnabled": null
+   }
+  },
+  {
+   "input": "{\"BackendState\":\"Running\",\"Self\":{\"DNSName\":\"  Box.example.ts.net  \",\"TailscaleIPs\":[\"100.64.1.2\",\"fd7a:115c:a1e0::1\"]}}",
+   "parsed": {
+    "running": true,
+    "magicDnsName": "Box.example.ts.net",
+    "tailnetIpv4Addresses": [
+     "100.64.1.2"
+    ],
+    "httpsServeEnabled": null
+   }
+  },
+  {
+   "input": "{\"BackendState\":\"Running\",\"Self\":{\"DNSName\":\".\",\"TailscaleIPs\":[\"100.64.1.2\",\"fd7a:115c:a1e0::1\"],\"CapMap\":{\"https\":null}}}",
+   "parsed": {
+    "running": true,
+    "magicDnsName": null,
+    "tailnetIpv4Addresses": [
+     "100.64.1.2"
+    ],
+    "httpsServeEnabled": true
+   }
+  },
+  {
+   "input": "{\"BackendState\":\"Running\",\"Self\":{\"DNSName\":4,\"TailscaleIPs\":\"100.64.0.1\",\"CapMap\":{\"https\":null}}}",
+   "parsed": {
+    "running": true,
+    "magicDnsName": null,
+    "tailnetIpv4Addresses": [],
+    "httpsServeEnabled": true
+   }
+  },
+  {
+   "input": "{\"BackendState\":\"Running\",\"Self\":{\"DNSName\":\"desktop.tail.ts.net.\",\"TailscaleIPs\":[\"100.63.0.1\",\"100.127.255.255\",\"100.128.0.1\",\"100.64.0.1x\",\"100.64.0\",7,\" 100. 70.0.1\"],\"CapMap\":{\"https\":null}}}",
+   "parsed": {
+    "running": true,
+    "magicDnsName": "desktop.tail.ts.net",
+    "tailnetIpv4Addresses": [
+     "100.127.255.255",
+     "100.64.0.1x",
+     " 100. 70.0.1"
+    ],
+    "httpsServeEnabled": true
+   }
+  },
+  {
+   "input": "{\"BackendState\":\"Stopped\",\"Self\":{\"DNSName\":\"a.ts.net.\"}}",
+   "parsed": {
+    "running": false,
+    "magicDnsName": "a.ts.net",
+    "tailnetIpv4Addresses": [],
+    "httpsServeEnabled": null
+   }
+  },
+  {
+   "input": "{\"BackendState\":null}",
+   "parsed": {
+    "running": false,
+    "magicDnsName": null,
+    "tailnetIpv4Addresses": [],
+    "httpsServeEnabled": null
+   }
+  },
+  {
+   "input": "{}",
+   "parsed": {
+    "running": null,
+    "magicDnsName": null,
+    "tailnetIpv4Addresses": [],
+    "httpsServeEnabled": null
+   }
+  },
+  {
+   "input": "{\"Self\":null}",
+   "parsed": null
+  },
+  {
+   "input": "{\"Self\":\"x\"}",
+   "parsed": null
+  },
+  {
+   "input": "[]",
+   "parsed": null
+  },
+  {
+   "input": "null",
+   "parsed": null
+  },
+  {
+   "input": "not json",
+   "parsed": null
+  }
+ ],
+ "bases": [
+  {
+   "magicDnsName": "desktop.tail.ts.net",
+   "servePort": 443,
+   "url": "https://desktop.tail.ts.net/"
+  },
+  {
+   "magicDnsName": "desktop.tail.ts.net",
+   "servePort": 8443,
+   "url": "https://desktop.tail.ts.net:8443/"
+  },
+  {
+   "magicDnsName": "Desktop.Tail.TS.net",
+   "servePort": 10000,
+   "url": "https://desktop.tail.ts.net:10000/"
+  },
+  {
+   "magicDnsName": "bücher.ts.net",
+   "servePort": 443,
+   "url": "https://xn--bcher-kva.ts.net/"
+  },
+  {
+   "magicDnsName": "a b",
+   "servePort": 443,
+   "url": null
+  }
+ ],
+ "serves": [
+  {
+   "input": "null",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "null",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "null",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "null",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "null",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "null",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "null",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "null",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "[]",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": null,
+   "holders": null
+  },
+  {
+   "input": "[]",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": null,
+   "holders": null
+  },
+  {
+   "input": "[]",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": null,
+   "holders": null
+  },
+  {
+   "input": "[]",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": null,
+   "holders": null
+  },
+  {
+   "input": "[]",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": null,
+   "holders": null
+  },
+  {
+   "input": "[]",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": null,
+   "holders": null
+  },
+  {
+   "input": "[]",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 443,
+   "routes": null,
+   "holders": null
+  },
+  {
+   "input": "[]",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 8443,
+   "routes": null,
+   "holders": null
+  },
+  {
+   "input": "x",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": null,
+   "holders": null
+  },
+  {
+   "input": "x",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": null,
+   "holders": null
+  },
+  {
+   "input": "x",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": null,
+   "holders": null
+  },
+  {
+   "input": "x",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": null,
+   "holders": null
+  },
+  {
+   "input": "x",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": null,
+   "holders": null
+  },
+  {
+   "input": "x",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": null,
+   "holders": null
+  },
+  {
+   "input": "x",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 443,
+   "routes": null,
+   "holders": null
+  },
+  {
+   "input": "x",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 8443,
+   "routes": null,
+   "holders": null
+  },
+  {
+   "input": "{\"TCP\":null}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": null,
+   "holders": null
+  },
+  {
+   "input": "{\"TCP\":null}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": null,
+   "holders": null
+  },
+  {
+   "input": "{\"TCP\":null}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": null,
+   "holders": null
+  },
+  {
+   "input": "{\"TCP\":null}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": null,
+   "holders": null
+  },
+  {
+   "input": "{\"TCP\":null}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": null,
+   "holders": null
+  },
+  {
+   "input": "{\"TCP\":null}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": null,
+   "holders": null
+  },
+  {
+   "input": "{\"TCP\":null}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 443,
+   "routes": null,
+   "holders": null
+  },
+  {
+   "input": "{\"TCP\":null}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 8443,
+   "routes": null,
+   "holders": null
+  },
+  {
+   "input": "{\"Web\":{\"a:443\":null}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": null,
+   "holders": null
+  },
+  {
+   "input": "{\"Web\":{\"a:443\":null}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": null,
+   "holders": null
+  },
+  {
+   "input": "{\"Web\":{\"a:443\":null}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": null,
+   "holders": null
+  },
+  {
+   "input": "{\"Web\":{\"a:443\":null}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": null,
+   "holders": null
+  },
+  {
+   "input": "{\"Web\":{\"a:443\":null}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": null,
+   "holders": null
+  },
+  {
+   "input": "{\"Web\":{\"a:443\":null}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": null,
+   "holders": null
+  },
+  {
+   "input": "{\"Web\":{\"a:443\":null}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 443,
+   "routes": null,
+   "holders": null
+  },
+  {
+   "input": "{\"Web\":{\"a:443\":null}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 8443,
+   "routes": null,
+   "holders": null
+  },
+  {
+   "input": "{\"TCP\":{\"443\":{\"TCPForward\":4}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": null,
+   "holders": null
+  },
+  {
+   "input": "{\"TCP\":{\"443\":{\"TCPForward\":4}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": null,
+   "holders": null
+  },
+  {
+   "input": "{\"TCP\":{\"443\":{\"TCPForward\":4}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": null,
+   "holders": null
+  },
+  {
+   "input": "{\"TCP\":{\"443\":{\"TCPForward\":4}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": null,
+   "holders": null
+  },
+  {
+   "input": "{\"TCP\":{\"443\":{\"TCPForward\":4}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": null,
+   "holders": null
+  },
+  {
+   "input": "{\"TCP\":{\"443\":{\"TCPForward\":4}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": null,
+   "holders": null
+  },
+  {
+   "input": "{\"TCP\":{\"443\":{\"TCPForward\":4}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 443,
+   "routes": null,
+   "holders": null
+  },
+  {
+   "input": "{\"TCP\":{\"443\":{\"TCPForward\":4}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 8443,
+   "routes": null,
+   "holders": null
+  },
+  {
+   "input": "{\"TCP\":{\"8443\":{\"HTTPS\":true}},\"Web\":{\"desktop.tail.ts.net:8443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [
+    {
+     "servePort": 8443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net"
+    }
+   ],
+   "holders": []
+  },
+  {
+   "input": "{\"TCP\":{\"8443\":{\"HTTPS\":true}},\"Web\":{\"desktop.tail.ts.net:8443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [
+    {
+     "servePort": 8443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net"
+    }
+   ],
+   "holders": [
+    {
+     "ours": true
+    }
+   ]
+  },
+  {
+   "input": "{\"TCP\":{\"8443\":{\"HTTPS\":true}},\"Web\":{\"desktop.tail.ts.net:8443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"TCP\":{\"8443\":{\"HTTPS\":true}},\"Web\":{\"desktop.tail.ts.net:8443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false,
+     "loopback": {
+      "host": "127.0.0.1",
+      "port": 3773
+     }
+    }
+   ]
+  },
+  {
+   "input": "{\"TCP\":{\"8443\":{\"HTTPS\":true}},\"Web\":{\"desktop.tail.ts.net:8443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"TCP\":{\"8443\":{\"HTTPS\":true}},\"Web\":{\"desktop.tail.ts.net:8443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false,
+     "loopback": {
+      "host": "127.0.0.1",
+      "port": 3773
+     }
+    }
+   ]
+  },
+  {
+   "input": "{\"TCP\":{\"8443\":{\"HTTPS\":true}},\"Web\":{\"desktop.tail.ts.net:8443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"TCP\":{\"8443\":{\"HTTPS\":true}},\"Web\":{\"desktop.tail.ts.net:8443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false,
+     "loopback": {
+      "host": "127.0.0.1",
+      "port": 3773
+     }
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net"
+    }
+   ],
+   "holders": [
+    {
+     "ours": true
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net"
+    }
+   ],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false,
+     "loopback": {
+      "host": "127.0.0.1",
+      "port": 3773
+     }
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false,
+     "loopback": {
+      "host": "127.0.0.1",
+      "port": 3773
+     }
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false,
+     "loopback": {
+      "host": "127.0.0.1",
+      "port": 3773
+     }
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:03773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net"
+    }
+   ],
+   "holders": [
+    {
+     "ours": true
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:03773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net"
+    }
+   ],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:03773\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false,
+     "loopback": {
+      "host": "127.0.0.1",
+      "port": 3773
+     }
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:03773\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:03773\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false,
+     "loopback": {
+      "host": "127.0.0.1",
+      "port": 3773
+     }
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:03773\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:03773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false,
+     "loopback": {
+      "host": "127.0.0.1",
+      "port": 3773
+     }
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:03773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net"
+    }
+   ],
+   "holders": [
+    {
+     "ours": true
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net"
+    }
+   ],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"3773\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false,
+     "loopback": {
+      "host": "127.0.0.1",
+      "port": 3773
+     }
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"3773\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"3773\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false,
+     "loopback": {
+      "host": "127.0.0.1",
+      "port": 3773
+     }
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"3773\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false,
+     "loopback": {
+      "host": "127.0.0.1",
+      "port": 3773
+     }
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net"
+    }
+   ],
+   "holders": [
+    {
+     "ours": true
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net"
+    }
+   ],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false,
+     "loopback": {
+      "host": "127.0.0.1",
+      "port": 3773
+     }
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false,
+     "loopback": {
+      "host": "127.0.0.1",
+      "port": 3773
+     }
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false,
+     "loopback": {
+      "host": "127.0.0.1",
+      "port": 3773
+     }
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"localhost:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net",
+     "ambiguous": "localhost"
+    }
+   ],
+   "holders": [
+    {
+     "ours": true
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"localhost:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net",
+     "ambiguous": "localhost"
+    }
+   ],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"localhost:3773\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net",
+     "ambiguous": "localhost"
+    }
+   ],
+   "holders": [
+    {
+     "ours": true
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"localhost:3773\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net",
+     "ambiguous": "localhost"
+    }
+   ],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"localhost:3773\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net",
+     "ambiguous": "localhost"
+    }
+   ],
+   "holders": [
+    {
+     "ours": true
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"localhost:3773\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net",
+     "ambiguous": "localhost"
+    }
+   ],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"localhost:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false,
+     "loopback": {
+      "host": "localhost",
+      "port": 3773
+     }
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"localhost:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://LOCALHOST.:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net",
+     "ambiguous": "LOCALHOST."
+    }
+   ],
+   "holders": [
+    {
+     "ours": true
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://LOCALHOST.:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net",
+     "ambiguous": "LOCALHOST."
+    }
+   ],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://LOCALHOST.:3773\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net",
+     "ambiguous": "LOCALHOST."
+    }
+   ],
+   "holders": [
+    {
+     "ours": true
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://LOCALHOST.:3773\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net",
+     "ambiguous": "LOCALHOST."
+    }
+   ],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://LOCALHOST.:3773\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net",
+     "ambiguous": "LOCALHOST."
+    }
+   ],
+   "holders": [
+    {
+     "ours": true
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://LOCALHOST.:3773\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net",
+     "ambiguous": "LOCALHOST."
+    }
+   ],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://LOCALHOST.:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false,
+     "loopback": {
+      "host": "localhost",
+      "port": 3773
+     }
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://LOCALHOST.:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.1:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net",
+     "ambiguous": "127.1"
+    }
+   ],
+   "holders": [
+    {
+     "ours": true
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.1:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net",
+     "ambiguous": "127.1"
+    }
+   ],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.1:3773\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net",
+     "ambiguous": "127.1"
+    }
+   ],
+   "holders": [
+    {
+     "ours": true
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.1:3773\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net",
+     "ambiguous": "127.1"
+    }
+   ],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.1:3773\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net",
+     "ambiguous": "127.1"
+    }
+   ],
+   "holders": [
+    {
+     "ours": true
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.1:3773\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net",
+     "ambiguous": "127.1"
+    }
+   ],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.1:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.1:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://0.0.0.0:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net"
+    }
+   ],
+   "holders": [
+    {
+     "ours": true
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://0.0.0.0:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net"
+    }
+   ],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://0.0.0.0:3773\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://0.0.0.0:3773\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://0.0.0.0:3773\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://0.0.0.0:3773\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://0.0.0.0:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://0.0.0.0:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://[::]:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net",
+     "ambiguous": "[::]"
+    }
+   ],
+   "holders": [
+    {
+     "ours": true
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://[::]:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net",
+     "ambiguous": "[::]"
+    }
+   ],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://[::]:3773\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net",
+     "ambiguous": "[::]"
+    }
+   ],
+   "holders": [
+    {
+     "ours": true
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://[::]:3773\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net",
+     "ambiguous": "[::]"
+    }
+   ],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://[::]:3773\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://[::]:3773\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://[::]:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://[::]:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://[::1]:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false,
+     "loopback": {
+      "host": "::1",
+      "port": 3773
+     }
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://[::1]:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://[::1]:3773\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net"
+    }
+   ],
+   "holders": [
+    {
+     "ours": true
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://[::1]:3773\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net"
+    }
+   ],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://[::1]:3773\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false,
+     "loopback": {
+      "host": "::1",
+      "port": 3773
+     }
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://[::1]:3773\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://[::1]:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false,
+     "loopback": {
+      "host": "::1",
+      "port": 3773
+     }
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://[::1]:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://[0:0:0:0:0:ffff:7f00:1]:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net"
+    }
+   ],
+   "holders": [
+    {
+     "ours": true
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://[0:0:0:0:0:ffff:7f00:1]:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net"
+    }
+   ],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://[0:0:0:0:0:ffff:7f00:1]:3773\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://[0:0:0:0:0:ffff:7f00:1]:3773\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://[0:0:0:0:0:ffff:7f00:1]:3773\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://[0:0:0:0:0:ffff:7f00:1]:3773\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://[0:0:0:0:0:ffff:7f00:1]:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://[0:0:0:0:0:ffff:7f00:1]:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://[::ffff:127.0.0.1]:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net"
+    }
+   ],
+   "holders": [
+    {
+     "ours": true
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://[::ffff:127.0.0.1]:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net"
+    }
+   ],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://[::ffff:127.0.0.1]:3773\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://[::ffff:127.0.0.1]:3773\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://[::ffff:127.0.0.1]:3773\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://[::ffff:127.0.0.1]:3773\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://[::ffff:127.0.0.1]:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://[::ffff:127.0.0.1]:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"https+insecure://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net"
+    }
+   ],
+   "holders": [
+    {
+     "ours": true
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"https+insecure://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net"
+    }
+   ],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"https+insecure://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false,
+     "loopback": {
+      "host": "127.0.0.1",
+      "port": 3773
+     }
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"https+insecure://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"https+insecure://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false,
+     "loopback": {
+      "host": "127.0.0.1",
+      "port": 3773
+     }
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"https+insecure://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"https+insecure://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false,
+     "loopback": {
+      "host": "127.0.0.1",
+      "port": 3773
+     }
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"https+insecure://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"https://127.0.0.1\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false,
+     "loopback": {
+      "host": "127.0.0.1",
+      "port": 443
+     }
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"https://127.0.0.1\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"https://127.0.0.1\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false,
+     "loopback": {
+      "host": "127.0.0.1",
+      "port": 443
+     }
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"https://127.0.0.1\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"https://127.0.0.1\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false,
+     "loopback": {
+      "host": "127.0.0.1",
+      "port": 443
+     }
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"https://127.0.0.1\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"https://127.0.0.1\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net"
+    }
+   ],
+   "holders": [
+    {
+     "ours": true
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"https://127.0.0.1\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 8443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net"
+    }
+   ],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://user@127.0.0.1:3773/path\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net"
+    }
+   ],
+   "holders": [
+    {
+     "ours": true
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://user@127.0.0.1:3773/path\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net"
+    }
+   ],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://user@127.0.0.1:3773/path\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false,
+     "loopback": {
+      "host": "127.0.0.1",
+      "port": 3773
+     }
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://user@127.0.0.1:3773/path\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://user@127.0.0.1:3773/path\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false,
+     "loopback": {
+      "host": "127.0.0.1",
+      "port": 3773
+     }
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://user@127.0.0.1:3773/path\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://user@127.0.0.1:3773/path\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false,
+     "loopback": {
+      "host": "127.0.0.1",
+      "port": 3773
+     }
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://user@127.0.0.1:3773/path\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"unix:/tmp/socket\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"unix:/tmp/socket\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"unix:/tmp/socket\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"unix:/tmp/socket\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"unix:/tmp/socket\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"unix:/tmp/socket\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"unix:/tmp/socket\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"unix:/tmp/socket\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:9000\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false,
+     "loopback": {
+      "host": "127.0.0.1",
+      "port": 9000
+     }
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:9000\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:9000\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false,
+     "loopback": {
+      "host": "127.0.0.1",
+      "port": 9000
+     }
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:9000\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:9000\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false,
+     "loopback": {
+      "host": "127.0.0.1",
+      "port": 9000
+     }
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:9000\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:9000\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false,
+     "loopback": {
+      "host": "127.0.0.1",
+      "port": 9000
+     }
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:9000\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.5.5.5:9000\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false,
+     "loopback": {
+      "host": "127.5.5.5",
+      "port": 9000
+     }
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.5.5.5:9000\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.5.5.5:9000\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false,
+     "loopback": {
+      "host": "127.5.5.5",
+      "port": 9000
+     }
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.5.5.5:9000\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.5.5.5:9000\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false,
+     "loopback": {
+      "host": "127.5.5.5",
+      "port": 9000
+     }
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.5.5.5:9000\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.5.5.5:9000\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false,
+     "loopback": {
+      "host": "127.5.5.5",
+      "port": 9000
+     }
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.5.5.5:9000\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://10.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://10.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://10.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://10.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://10.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://10.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://10.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://10.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://box.1:9000\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://box.1:9000\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://box.1:9000\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://box.1:9000\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://box.1:9000\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://box.1:9000\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://box.1:9000\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://box.1:9000\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/other\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/other",
+     "host": "desktop.tail.ts.net"
+    }
+   ],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/other\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/other",
+     "host": "desktop.tail.ts.net"
+    }
+   ],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/other\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/other\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/other\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/other\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/other\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/other\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:x\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:x\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:x\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:x\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:x\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:x\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:x\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"desktop.tail.ts.net:x\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"TCP\":{\"443\":{\"TCPForward\":\"127.0.0.1:9000\"},\"8443\":{\"TCPForward\":\"unix:/x\"},\"10000\":{\"TCPForward\":\"127.0.0.1:3773\"}},\"Services\":{\"svc:a\":{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}},\"svc:b\":{\"TCP\":{\"443\":{\"TCPForward\":\"localhost:3773\"}}}},\"Foreground\":{\"abc\":{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"3773\"}}}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [
+    {
+     "servePort": 10000
+    },
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net",
+     "owner": "svc:a"
+    },
+    {
+     "servePort": 443,
+     "ambiguous": "localhost",
+     "owner": "svc:b"
+    },
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net",
+     "owner": "foreground"
+    }
+   ],
+   "holders": [
+    {
+     "ours": false
+    }
+   ]
+  },
+  {
+   "input": "{\"TCP\":{\"443\":{\"TCPForward\":\"127.0.0.1:9000\"},\"8443\":{\"TCPForward\":\"unix:/x\"},\"10000\":{\"TCPForward\":\"127.0.0.1:3773\"}},\"Services\":{\"svc:a\":{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}},\"svc:b\":{\"TCP\":{\"443\":{\"TCPForward\":\"localhost:3773\"}}}},\"Foreground\":{\"abc\":{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"3773\"}}}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [
+    {
+     "servePort": 10000
+    },
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net",
+     "owner": "svc:a"
+    },
+    {
+     "servePort": 443,
+     "ambiguous": "localhost",
+     "owner": "svc:b"
+    },
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "desktop.tail.ts.net",
+     "owner": "foreground"
+    }
+   ],
+   "holders": [
+    {
+     "ours": false
+    }
+   ]
+  },
+  {
+   "input": "{\"TCP\":{\"443\":{\"TCPForward\":\"127.0.0.1:9000\"},\"8443\":{\"TCPForward\":\"unix:/x\"},\"10000\":{\"TCPForward\":\"127.0.0.1:3773\"}},\"Services\":{\"svc:a\":{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}},\"svc:b\":{\"TCP\":{\"443\":{\"TCPForward\":\"localhost:3773\"}}}},\"Foreground\":{\"abc\":{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"3773\"}}}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [
+    {
+     "servePort": 443,
+     "ambiguous": "localhost",
+     "owner": "svc:b"
+    }
+   ],
+   "holders": [
+    {
+     "ours": false
+    }
+   ]
+  },
+  {
+   "input": "{\"TCP\":{\"443\":{\"TCPForward\":\"127.0.0.1:9000\"},\"8443\":{\"TCPForward\":\"unix:/x\"},\"10000\":{\"TCPForward\":\"127.0.0.1:3773\"}},\"Services\":{\"svc:a\":{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}},\"svc:b\":{\"TCP\":{\"443\":{\"TCPForward\":\"localhost:3773\"}}}},\"Foreground\":{\"abc\":{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"3773\"}}}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [
+    {
+     "servePort": 443,
+     "ambiguous": "localhost",
+     "owner": "svc:b"
+    }
+   ],
+   "holders": [
+    {
+     "ours": false
+    }
+   ]
+  },
+  {
+   "input": "{\"TCP\":{\"443\":{\"TCPForward\":\"127.0.0.1:9000\"},\"8443\":{\"TCPForward\":\"unix:/x\"},\"10000\":{\"TCPForward\":\"127.0.0.1:3773\"}},\"Services\":{\"svc:a\":{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}},\"svc:b\":{\"TCP\":{\"443\":{\"TCPForward\":\"localhost:3773\"}}}},\"Foreground\":{\"abc\":{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"3773\"}}}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [
+    {
+     "servePort": 443,
+     "ambiguous": "localhost",
+     "owner": "svc:b"
+    }
+   ],
+   "holders": [
+    {
+     "ours": false
+    }
+   ]
+  },
+  {
+   "input": "{\"TCP\":{\"443\":{\"TCPForward\":\"127.0.0.1:9000\"},\"8443\":{\"TCPForward\":\"unix:/x\"},\"10000\":{\"TCPForward\":\"127.0.0.1:3773\"}},\"Services\":{\"svc:a\":{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}},\"svc:b\":{\"TCP\":{\"443\":{\"TCPForward\":\"localhost:3773\"}}}},\"Foreground\":{\"abc\":{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"3773\"}}}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [
+    {
+     "servePort": 443,
+     "ambiguous": "localhost",
+     "owner": "svc:b"
+    }
+   ],
+   "holders": [
+    {
+     "ours": false
+    }
+   ]
+  },
+  {
+   "input": "{\"TCP\":{\"443\":{\"TCPForward\":\"127.0.0.1:9000\"},\"8443\":{\"TCPForward\":\"unix:/x\"},\"10000\":{\"TCPForward\":\"127.0.0.1:3773\"}},\"Services\":{\"svc:a\":{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}},\"svc:b\":{\"TCP\":{\"443\":{\"TCPForward\":\"localhost:3773\"}}}},\"Foreground\":{\"abc\":{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"3773\"}}}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false
+    }
+   ]
+  },
+  {
+   "input": "{\"TCP\":{\"443\":{\"TCPForward\":\"127.0.0.1:9000\"},\"8443\":{\"TCPForward\":\"unix:/x\"},\"10000\":{\"TCPForward\":\"127.0.0.1:3773\"}},\"Services\":{\"svc:a\":{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}},\"svc:b\":{\"TCP\":{\"443\":{\"TCPForward\":\"localhost:3773\"}}}},\"Foreground\":{\"abc\":{\"Web\":{\"desktop.tail.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"3773\"}}}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false
+    }
+   ]
+  },
+  {
+   "input": "{\"TCP\":{\"443\":{\"TCPForward\":\"127.0.0.1:9000\"}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false
+    }
+   ]
+  },
+  {
+   "input": "{\"TCP\":{\"443\":{\"TCPForward\":\"127.0.0.1:9000\"}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"TCP\":{\"443\":{\"TCPForward\":\"127.0.0.1:9000\"}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false
+    }
+   ]
+  },
+  {
+   "input": "{\"TCP\":{\"443\":{\"TCPForward\":\"127.0.0.1:9000\"}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"TCP\":{\"443\":{\"TCPForward\":\"127.0.0.1:9000\"}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false
+    }
+   ]
+  },
+  {
+   "input": "{\"TCP\":{\"443\":{\"TCPForward\":\"127.0.0.1:9000\"}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"TCP\":{\"443\":{\"TCPForward\":\"127.0.0.1:9000\"}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false
+    }
+   ]
+  },
+  {
+   "input": "{\"TCP\":{\"443\":{\"TCPForward\":\"127.0.0.1:9000\"}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"a.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:9000\"}}},\"b.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "b.ts.net"
+    }
+   ],
+   "holders": [
+    {
+     "ours": false,
+     "loopback": {
+      "host": "127.0.0.1",
+      "port": 9000
+     }
+    },
+    {
+     "ours": true
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"a.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:9000\"}}},\"b.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [
+    {
+     "servePort": 443,
+     "mount": "/",
+     "host": "b.ts.net"
+    }
+   ],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"a.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:9000\"}}},\"b.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false,
+     "loopback": {
+      "host": "127.0.0.1",
+      "port": 9000
+     }
+    },
+    {
+     "ours": false,
+     "loopback": {
+      "host": "127.0.0.1",
+      "port": 3773
+     }
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"a.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:9000\"}}},\"b.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "::1",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"a.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:9000\"}}},\"b.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false,
+     "loopback": {
+      "host": "127.0.0.1",
+      "port": 9000
+     }
+    },
+    {
+     "ours": false,
+     "loopback": {
+      "host": "127.0.0.1",
+      "port": 3773
+     }
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"a.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:9000\"}}},\"b.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "192.168.1.2",
+    "port": 3773
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  },
+  {
+   "input": "{\"Web\":{\"a.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:9000\"}}},\"b.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 443,
+   "routes": [],
+   "holders": [
+    {
+     "ours": false,
+     "loopback": {
+      "host": "127.0.0.1",
+      "port": 9000
+     }
+    },
+    {
+     "ours": false,
+     "loopback": {
+      "host": "127.0.0.1",
+      "port": 3773
+     }
+    }
+   ]
+  },
+  {
+   "input": "{\"Web\":{\"a.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:9000\"}}},\"b.ts.net:443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:3773\"}}}}}",
+   "target": {
+    "host": "127.0.0.1",
+    "port": 443
+   },
+   "servePort": 8443,
+   "routes": [],
+   "holders": []
+  }
+ ],
+ "managed": [
+  {
+   "name": "empty port",
+   "serve": "{}",
+   "after": "{\"Web\":{\"desktop.tail.ts.net:8443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:{PORT}\"}}}}}",
+   "published": true,
+   "started": [
+    "serve status --json",
+    "status --json",
+    "serve --bg --https=8443 http://127.0.0.1:{PORT}"
+   ],
+   "stopped": [
+    "serve --https=8443 --set-path=/ off",
+    "serve status --json",
+    "status --json"
+   ],
+   "logs": [
+    "Tailscale Serve configured",
+    "Tailscale Serve disabled"
+   ]
+  },
+  {
+   "name": "left by an earlier run",
+   "serve": "{\"Web\":{\"desktop.tail.ts.net:8443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:{PORT}\"}}}}}",
+   "after": "{\"Web\":{\"desktop.tail.ts.net:8443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:{PORT}\"}}}}}",
+   "published": true,
+   "started": [
+    "serve status --json",
+    "status --json",
+    "serve --bg --https=8443 http://127.0.0.1:{PORT}"
+   ],
+   "stopped": [
+    "serve --https=8443 --set-path=/ off",
+    "serve status --json",
+    "status --json"
+   ],
+   "logs": [
+    "Tailscale Serve configured",
+    "Tailscale Serve disabled"
+   ]
+  },
+  {
+   "name": "left, and cannot be set again",
+   "serve": "{\"Web\":{\"desktop.tail.ts.net:8443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:{PORT}\"}}}}}",
+   "bg": "Access denied: serve config denied",
+   "published": true,
+   "started": [
+    "serve status --json",
+    "status --json",
+    "serve --bg --https=8443 http://127.0.0.1:{PORT}"
+   ],
+   "stopped": [
+    "serve --https=8443 --set-path=/ off",
+    "serve status --json",
+    "status --json"
+   ],
+   "logs": [
+    "Tailscale Serve disabled"
+   ]
+  },
+  {
+   "name": "another live server",
+   "serve": "{\"Web\":{\"desktop.tail.ts.net:8443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:{LIVE}\"}}}}}",
+   "published": false,
+   "started": [
+    "serve status --json"
+   ],
+   "stopped": [],
+   "logs": [
+    "Tailscale Serve left off; its port already serves another server or app"
+   ]
+  },
+  {
+   "name": "a dead port",
+   "serve": "{\"Web\":{\"desktop.tail.ts.net:8443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:{DEAD}\"}}}}}",
+   "after": "{\"Web\":{\"desktop.tail.ts.net:8443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:{PORT}\"}}}}}",
+   "published": true,
+   "started": [
+    "serve status --json",
+    "status --json",
+    "serve --bg --https=8443 http://127.0.0.1:{PORT}"
+   ],
+   "stopped": [
+    "serve --https=8443 --set-path=/ off",
+    "serve status --json",
+    "status --json"
+   ],
+   "logs": [
+    "Tailscale Serve configured",
+    "Tailscale Serve disabled"
+   ]
+  },
+  {
+   "name": "another app",
+   "serve": "{\"Web\":{\"desktop.tail.ts.net:8443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://10.0.0.9:80\"}}}}}",
+   "published": false,
+   "started": [
+    "serve status --json"
+   ],
+   "stopped": [],
+   "logs": [
+    "Tailscale Serve left off; its port already serves another server or app"
+   ]
+  },
+  {
+   "name": "routes cannot be read",
+   "serve": "{}",
+   "serveFails": true,
+   "published": false,
+   "started": [
+    "serve status --json"
+   ],
+   "stopped": [],
+   "logs": [
+    "Tailscale Serve left off; its current routes could not be read"
+   ]
+  },
+  {
+   "name": "cannot be configured",
+   "serve": "{}",
+   "bg": "connection refused",
+   "published": false,
+   "started": [
+    "serve status --json",
+    "status --json",
+    "serve --bg --https=8443 http://127.0.0.1:{PORT}"
+   ],
+   "stopped": [
+    "serve status --json",
+    "status --json"
+   ],
+   "logs": [
+    "Failed to configure Tailscale Serve",
+    "Tailscale Serve left on; its root route is not known to be ours"
+   ]
+  },
+  {
+   "name": "proxies to localhost only",
+   "serve": "{}",
+   "bg": "serve doesn't support connecting to remote destinations",
+   "published": false,
+   "started": [
+    "serve status --json",
+    "status --json",
+    "serve --bg --https=8443 http://127.0.0.1:{PORT}"
+   ],
+   "stopped": [],
+   "logs": [
+    "Tailscale Serve left off; this Tailscale install can only proxy to localhost, not 127.0.0.1. Bind --host 127.0.0.1 or 0.0.0.0 instead"
+   ]
+  },
+  {
+   "name": "tailnet without https",
+   "serve": "{}",
+   "status": "{\"BackendState\":\"Running\",\"Self\":{\"DNSName\":\"desktop.tail.ts.net.\",\"TailscaleIPs\":[\"100.64.1.2\",\"fd7a:115c:a1e0::1\"],\"CapMap\":{}}}",
+   "published": false,
+   "started": [
+    "serve status --json",
+    "status --json"
+   ],
+   "stopped": [
+    "serve status --json",
+    "status --json"
+   ],
+   "logs": [
+    "Failed to configure Tailscale Serve",
+    "Tailscale Serve left on; its root route is not known to be ours"
+   ]
+  },
+  {
+   "name": "not ours on the way out",
+   "serve": "{}",
+   "after": "{\"Web\":{\"desktop.tail.ts.net:8443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:{LIVE}\"}}}}}",
+   "published": true,
+   "started": [
+    "serve status --json",
+    "status --json",
+    "serve --bg --https=8443 http://127.0.0.1:{PORT}"
+   ],
+   "stopped": [
+    "serve status --json",
+    "status --json"
+   ],
+   "logs": [
+    "Tailscale Serve configured",
+    "Tailscale Serve left on; its root route is not known to be ours"
+   ]
+  },
+  {
+   "name": "under a former name",
+   "serve": "{}",
+   "after": "{\"Web\":{\"old.tail.ts.net:8443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:{PORT}\"}}}}}",
+   "published": true,
+   "started": [
+    "serve status --json",
+    "status --json",
+    "serve --bg --https=8443 http://127.0.0.1:{PORT}"
+   ],
+   "stopped": [
+    "serve status --json",
+    "status --json"
+   ],
+   "logs": [
+    "Tailscale Serve configured",
+    "Tailscale Serve left on; its root route is not known to be ours"
+   ]
+  }
+ ]
+}

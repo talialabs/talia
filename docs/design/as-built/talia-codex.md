@@ -78,9 +78,9 @@ download). While none is there, a session is refused with a sentence.
   `codex` has its home in `<state>/providers/codex/<id>/shadow`.
 - The models are those OpenAI lists for the account (`status/managed.rs`), with what
   the running Codex says of those it knows.
-- A newer release of the server's own Codex is said, but with `canUpdate: false`:
-  `server.updateProvider` does not install it yet (`talia-install`'s setup page
-  does). Upstream says `true`.
+- The check says nothing of newer releases: it names the program it ran
+  (`ProviderStatus::program`), and `talia-maintenance` offers the update of the
+  one that the server installed.
 - A turn names no service tier, and Codex is not told about agents of its own: they
   are off, as OpenAI refuses them with a shared subscription.
 - Whatever starts a `codex` (a session, a check, the skills of a folder, a title) gets

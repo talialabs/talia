@@ -7,18 +7,18 @@ use std::collections::HashMap;
 
 use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::Markdown;
-use rune_kit::markdown::CodeFrame;
 use talia_native_client::attached::{self, Attached};
 use talia_native_client::thread::{Item, Kind, Older, Status, Tool};
 use talia_native_client::time::{Millis, clock, duration};
 use talia_native_client::timeline::Row;
 use talia_native_client::work::{self, Action as Did, Sign};
 
+use crate::app::code_blocks;
 use crate::app::conversation::Loaded;
 use crate::app::{App, Aside};
 use crate::look::{BODY, Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::media;
-use crate::{approval, ask, diff_stat, icons, plan, printed, tables};
+use crate::{approval, ask, code_blocks_view, diff_stat, forks_view, icons, plan, printed, tables};
 
 /// What a row needs besides itself.
 pub struct Shown<'a> {
@@ -32,6 +32,8 @@ pub struct Shown<'a> {
     pub tight: bool,
     /// Of sent messages, by attachment.
     pub pictures: &'a HashMap<String, Loaded>,
+    /// Which code blocks do not wrap.
+    pub code: &'a code_blocks::State,
 }
 
 pub fn view(row: &Row, shown: &Shown) -> El {
@@ -176,7 +178,9 @@ fn item_row(item: &Item, shown: &Shown) -> El {
         Kind::User {
             text, attachments, ..
         } => user(look, text, &attached::attached(attachments), shown.pictures),
-        Kind::Assistant { text, streaming } => said(look, &item.id, text, *streaming).pb(10.0),
+        Kind::Assistant { text, streaming } => {
+            said(look, &item.id, text, *streaming, shown.code).pb(10.0)
+        }
         Kind::Plan { text, streaming } => plan::card(item, text, *streaming, shown),
         Kind::Reasoning { text, .. } => {
             let words = work::line(item, shown.root);
@@ -215,6 +219,7 @@ fn item_row(item: &Item, shown: &Shown) -> El {
         Kind::Stopped(text) => notice(look, &icons::STOPPED, "Run interrupted", text, look.muted),
         Kind::Error(text) => failure(look, text),
         Kind::Notice(text) => notice(look, &icons::NOTICE, "", text, look.muted),
+        Kind::Fork { thread, from } => forks_view::marker(look, thread, *from),
     }
 }
 
@@ -247,7 +252,7 @@ fn user(look: &Look, words: &str, attached: &[Attached], pictures: &HashMap<Stri
 }
 
 /// What the agent said, with a button under each table that copies it, as in the web app.
-pub fn said(look: &Look, id: &str, words: &str, streaming: bool) -> El {
+pub fn said(look: &Look, id: &str, words: &str, streaming: bool, code: &code_blocks::State) -> El {
     let parts = tables::parts(words);
     let count = parts.len();
     let parts = parts.into_iter().enumerate().map(|(index, part)| {
@@ -256,7 +261,7 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool) -> El {
         } else {
             format!("text:{id}:{index}")
         };
-        let text = markdown(look, key, part.words, streaming && index + 1 == count);
+        let text = markdown(look, key, part.words, streaming && index + 1 == count, code);
         let copy = part.table.map(|table| {
             // The button stands a little past the table's edge.
             row().mt(2.0).mr(-4.0).justify_end().child(copy_button(
@@ -303,6 +308,7 @@ fn answer(item: &Item, shown: &Shown) -> El {
             "Copy answer",
             words,
         ))
+        .children((shown.aside.fork).map(|busy| forks_view::button(look, &item.id, busy)))
         .children(at.map(|at| {
             text(clock(at, shown.now))
                 .font(TINY)
@@ -312,11 +318,11 @@ fn answer(item: &Item, shown: &Shown) -> El {
     col()
         .hover_group()
         .pb(16.0)
-        .child(said(look, &item.id, words, false))
+        .child(said(look, &item.id, words, false, shown.code))
         .child(meta)
 }
 
-fn copy_button(ink: Color, hover: Color, key: &str, label: &str, copies: &str) -> El {
+pub fn copy_button(ink: Color, hover: Color, key: &str, label: &str, copies: &str) -> El {
     let copies: Rc<str> = copies.into();
     el().key(key)
         .size(24.0, 24.0)
@@ -330,9 +336,15 @@ fn copy_button(ink: Color, hover: Color, key: &str, label: &str, copies: &str) -
         .child(icon(&icons::COPY, 12.0).color(ink))
 }
 
-fn markdown(look: &Look, key: String, words: &str, streaming: bool) -> El {
-    Markdown::new(words)
-        .key(key)
+fn markdown(
+    look: &Look,
+    key: String,
+    words: &str,
+    streaming: bool,
+    code: &code_blocks::State,
+) -> El {
+    let markdown = Markdown::new(words)
+        .key(key.clone())
         .style(look.markdown.clone())
         .streaming(streaming)
         .selectable(true)
@@ -345,39 +357,11 @@ fn markdown(look: &Look, key: String, words: &str, streaming: bool) -> El {
             {
                 main.notice = Some(format!("This link cannot be opened here: {url}"));
             }
-        })
-        // The web app's code blocks wrap their lines.
-        .wrap_code(true)
-        .code_frame(code_bar(look))
-        .code_frame_key(look.kit.dark)
+        });
+    code_blocks_view::frames(markdown, look, &key, words, code)
         .build(&look.kit)
         // It makes itself a group, and a selection would end with the message.
         .selection_group(false)
-}
-
-/// The bar over a code block, with a button that copies it, and the outline around both.
-fn code_bar(look: &Look) -> impl Fn(El, &CodeFrame<'_>) -> El + 'static {
-    let (edge, fill, ink, hover) = (look.edge, look.code_head, look.muted, look.hover);
-    move |card, code| {
-        col()
-            .key(format!("code-{}", code.index))
-            .w_full()
-            .radius(10.0)
-            .clip_rounded(10.0)
-            .border(1.0, edge)
-            .child(
-                row()
-                    .h(32.0)
-                    .pl(14.0)
-                    .pr(8.0)
-                    .items_center()
-                    .justify_between()
-                    .fill(fill)
-                    .child(icon(&icons::CODE, 14.0).color(ink))
-                    .child(copy_button(ink, hover, "copy", "Copy code", code.source)),
-            )
-            .child(card)
-    }
 }
 
 /// Whether the row is one step among the agent's work.

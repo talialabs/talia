@@ -1,0 +1,296 @@
+//! The dialog that makes or edits a scheduled task: what is typed, what is chosen, and the save.
+
+use rune::TextEdit;
+use serde_json::json;
+use talia_native_client::Call;
+use talia_native_client::schedule_form::{self, Form, Mode, Place, Typed};
+use talia_native_client::threads::{self as start, Refs};
+use talia_native_client::wire::ModelSelection;
+
+use super::Main;
+
+/// A field of the dialog that is typed in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Field {
+    Title,
+    Prompt,
+    Time,
+    RunAt,
+    Minutes,
+    Base,
+    Path,
+}
+
+/// A list of the dialog that can be open.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum List {
+    Project,
+    Model,
+    Effort,
+}
+
+pub struct Editor {
+    pub form: Form,
+    title: TextEdit,
+    prompt: TextEdit,
+    time: TextEdit,
+    run_at: TextEdit,
+    minutes: TextEdit,
+    base: TextEdit,
+    path: TextEdit,
+    open: Option<List>,
+    /// The default branch of the form's project, once it is asked for.
+    default_base: Option<String>,
+    saving: bool,
+    error: Option<String>,
+}
+
+impl Editor {
+    fn new(form: Form, typed: Typed) -> Self {
+        let line = |text: String| TextEdit::new(text);
+        Self {
+            form,
+            title: line(typed.title),
+            prompt: line(typed.prompt),
+            time: line(typed.time),
+            run_at: line(typed.run_at),
+            minutes: line(typed.minutes),
+            base: line(typed.base),
+            path: line(typed.path),
+            open: None,
+            default_base: None,
+            saving: false,
+            error: None,
+        }
+    }
+
+    #[must_use]
+    pub fn field(&self, field: Field) -> &TextEdit {
+        match field {
+            Field::Title => &self.title,
+            Field::Prompt => &self.prompt,
+            Field::Time => &self.time,
+            Field::RunAt => &self.run_at,
+            Field::Minutes => &self.minutes,
+            Field::Base => &self.base,
+            Field::Path => &self.path,
+        }
+    }
+
+    pub fn field_mut(&mut self, field: Field) -> &mut TextEdit {
+        match field {
+            Field::Title => &mut self.title,
+            Field::Prompt => &mut self.prompt,
+            Field::Time => &mut self.time,
+            Field::RunAt => &mut self.run_at,
+            Field::Minutes => &mut self.minutes,
+            Field::Base => &mut self.base,
+            Field::Path => &mut self.path,
+        }
+    }
+
+    #[must_use]
+    pub fn open(&self) -> Option<List> {
+        self.open
+    }
+
+    #[must_use]
+    pub fn default_base(&self) -> Option<&str> {
+        self.default_base.as_deref()
+    }
+
+    #[must_use]
+    pub fn saving(&self) -> bool {
+        self.saving
+    }
+
+    #[must_use]
+    pub fn error(&self) -> Option<&str> {
+        self.error.as_deref()
+    }
+
+    fn typed(&self) -> Typed {
+        Typed {
+            title: self.title.text.to_string(),
+            prompt: self.prompt.text.to_string(),
+            time: self.time.text.to_string(),
+            run_at: self.run_at.text.to_string(),
+            minutes: self.minutes.text.to_string(),
+            base: self.base.text.to_string(),
+            path: self.path.text.to_string(),
+        }
+    }
+}
+
+impl Main {
+    #[must_use]
+    pub fn task_editor(&self) -> Option<&Editor> {
+        self.scheduled.editor.as_deref()
+    }
+
+    pub fn task_editor_mut(&mut self) -> Option<&mut Editor> {
+        self.scheduled.editor.as_deref_mut()
+    }
+
+    /// Whether the task that is edited is not there any more.
+    #[must_use]
+    pub fn edited_task_is_gone(&self) -> bool {
+        let id = self.task_editor().and_then(|editor| editor.form.editing());
+        id.is_some_and(|id| self.scheduled().is_some() && self.scheduled_task(id).is_none())
+    }
+
+    /// The model a task of this project starts with.
+    fn task_model(&self, project: &str) -> Option<ModelSelection> {
+        let project = (self.view.shell.projects.iter()).find(|one| one.id == project)?;
+        let has_threads = (self.view.shell.threads.iter()).any(|row| row.project_id == project.id);
+        let config = self.server_config().value();
+        let defaults = start::defaults(config, &project.id, &project.workspace_root, has_threads);
+        defaults.model.or(defaults.first_model)
+    }
+
+    pub fn new_task(&mut self) {
+        let projects = &self.view.shell.projects;
+        let current = self.thread_row().map(|row| row.project_id.clone());
+        let current = current.filter(|id| projects.iter().any(|one| one.id == *id));
+        let first = projects.first().map(|one| one.id.clone());
+        let project = current.or(first).unwrap_or_default();
+        let (form, typed) = Form::new(&project, self.task_model(&project));
+        self.open_task_editor(form, typed);
+    }
+
+    pub fn edit_task(&mut self, id: &str) {
+        let task = self.scheduled_task(id);
+        if let Some((form, typed)) = task.and_then(|task| Form::edit(&task.raw)) {
+            self.open_task_editor(form, typed);
+        }
+    }
+
+    fn open_task_editor(&mut self, form: Form, typed: Typed) {
+        self.close_task_menu();
+        self.scheduled.editor = Some(Box::new(Editor::new(form, typed)));
+        self.ask_task_refs();
+    }
+
+    pub fn close_task_editor(&mut self) {
+        self.scheduled.editor = None;
+    }
+
+    /// Asks for the branches of the form's project, to say and use its default one.
+    fn ask_task_refs(&mut self) {
+        let Some(editor) = self.task_editor() else {
+            return;
+        };
+        let project = editor.form.project.clone();
+        let root = (self.view.shell.projects.iter())
+            .find(|one| one.id == project)
+            .map(|one| one.workspace_root.clone());
+        let Some(cwd) = root else { return };
+        let call = Call::read("vcs.listRefs", json!({"cwd": cwd}));
+        self.call(call, move |main, answer| {
+            let Some(editor) = main.task_editor_mut() else {
+                return;
+            };
+            // A folder that is no repository has no branch to name; another project can have
+            // been chosen since.
+            if let (Ok(answer), true) = (answer, editor.form.project == project) {
+                let refs = Refs::read(&answer);
+                editor.default_base = refs.default_base().map(|one| one.name.clone());
+            }
+        });
+    }
+
+    pub fn toggle_task_list(&mut self, list: List) {
+        if let Some(editor) = self.task_editor_mut() {
+            editor.open = (editor.open != Some(list)).then_some(list);
+        }
+    }
+
+    pub fn close_task_list(&mut self) {
+        if let Some(editor) = self.task_editor_mut() {
+            editor.open = None;
+        }
+    }
+
+    pub fn choose_task_project(&mut self, project: &str) {
+        let model = self.task_model(project);
+        let Some(editor) = self.task_editor_mut() else {
+            return;
+        };
+        editor.open = None;
+        if editor.form.project == project {
+            return;
+        }
+        project.clone_into(&mut editor.form.project);
+        editor.default_base = None;
+        editor.form.model = editor.form.model.take().or(model);
+        self.ask_task_refs();
+    }
+
+    pub fn choose_task_model(&mut self, model: ModelSelection) {
+        if let Some(editor) = self.task_editor_mut() {
+            editor.open = None;
+            editor.form.model = Some(model);
+        }
+    }
+
+    pub fn choose_task_mode(&mut self, mode: Mode) {
+        if let Some(editor) = self.task_editor_mut() {
+            editor.form.mode = mode;
+            editor.error = None;
+        }
+    }
+
+    pub fn choose_task_place(&mut self, place: Place) {
+        if let Some(editor) = self.task_editor_mut() {
+            editor.form.place = place;
+            editor.error = None;
+        }
+    }
+
+    pub fn toggle_task_day(&mut self, day: usize) {
+        if let Some(editor) = self.task_editor_mut()
+            && let Some(day) = editor.form.days.get_mut(day)
+        {
+            *day = !*day;
+        }
+    }
+
+    pub fn toggle_task_enabled(&mut self) {
+        if let Some(editor) = self.task_editor_mut() {
+            editor.form.enabled = !editor.form.enabled;
+        }
+    }
+
+    pub fn save_task(&mut self) {
+        if self.edited_task_is_gone() {
+            return;
+        }
+        let Some(editor) = self.task_editor_mut().filter(|editor| !editor.saving) else {
+            return;
+        };
+        let typed = editor.typed();
+        let payload = match editor.form.save(&typed, editor.default_base.as_deref()) {
+            Ok(payload) => payload,
+            Err(reason) => {
+                editor.error = Some(reason.to_owned());
+                return;
+            }
+        };
+        editor.saving = true;
+        editor.error = None;
+        let call = Call::change(schedule_form::UPSERT, payload);
+        self.call(call, |main, answer| {
+            let Some(editor) = main.task_editor_mut().filter(|editor| editor.saving) else {
+                return;
+            };
+            match answer {
+                // The list says what was saved.
+                Ok(_) => main.close_task_editor(),
+                Err(refusal) => {
+                    editor.saving = false;
+                    editor.error = Some(format!("Could not save scheduled task: {}", refusal.text));
+                }
+            }
+        });
+    }
+}

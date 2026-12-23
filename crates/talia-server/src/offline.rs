@@ -35,9 +35,14 @@ pub(crate) async fn open(options: ServerOptions) -> Result<Local, LocalError> {
         store: store.clone(),
         env: system_env(),
     };
-    let mut features = features();
+    let mut features = features(false);
     features.insert(0, Box::new(core));
-    let Assembled { mut app, .. } = assemble(&features, false).map_err(|error| failed(&error))?;
+    let Assembled {
+        mut app,
+        sessions,
+        public,
+        ..
+    } = assemble(&features, false).map_err(|error| failed(&error))?;
     let stop = CancellationToken::new();
     for (phase, feature, hook) in std::mem::take(&mut app.start) {
         if phase == Phase::Configure {
@@ -46,7 +51,8 @@ pub(crate) async fn open(options: ServerOptions) -> Result<Local, LocalError> {
                 .map_err(|error| failed(&format!("Starting {feature} failed: {error}")))?;
         }
     }
-    let routes = front::routes(&mut app, get(|| async { StatusCode::NOT_FOUND }));
+    let socket = get(|| async { StatusCode::NOT_FOUND });
+    let routes = front::routes(&mut app, socket, &sessions, public);
     Ok(Local {
         routes: Router::new().fallback_service(routes),
         close: Box::pin(async move {

@@ -4,6 +4,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+use std::time::Duration;
 
 use indexmap::IndexMap;
 use serde_json::{Value, json};
@@ -27,6 +28,8 @@ use crate::prompt::strip_instructions;
 /// How long after a look at a working subagent the next one is, growing while
 /// nothing new is said.
 const POLL: [i64; 3] = [1_000, 2_000, 5_000];
+/// How long the last reads before a turn's end may take.
+const LAST_READ: Duration = Duration::from_secs(5);
 /// A subagent can be reported over before its record has the closing reply.
 const TRAILING: [i64; 10] = [
     500, 1_000, 1_500, 2_000, 2_000, 3_000, 4_000, 5_000, 5_000, 6_000,
@@ -122,6 +125,18 @@ impl Followers {
 }
 
 impl State {
+    /// The subagents of `turn` that still work, as their records are known.
+    fn working_keys(&self, turn: &ProviderTurnId) -> Vec<(String, String)> {
+        let running = self.turn.as_ref().filter(|running| &running.id == turn);
+        let Some(running) = running else {
+            return Vec::new();
+        };
+        let working = running.subagents.iter().filter(|(_, it)| it.is_working());
+        working
+            .map(|(task, _)| (running.session.clone(), task.clone()))
+            .collect()
+    }
+
     /// Every subagent that is known, by native session: those of the turn, and
     /// those that are idle between turns.
     fn known_subagents(&self) -> IndexMap<(String, String), &Subagent> {
@@ -608,6 +623,37 @@ impl Shared {
             }
         }
         read
+    }
+
+    /// Reads to the end the records of the subagents that still work, before
+    /// the turn that is about to end says that they are over: their threads
+    /// get their last words, and no row is left running.
+    pub(super) async fn close_transcripts(&self, turn: &ProviderTurnId) {
+        if !self.adapter.flavor.follows_subagents() {
+            return;
+        }
+        // A Stop waits behind this: a disk that hangs must not hold it up, nor a
+        // look at the records that hangs and has the lock.
+        let last = async {
+            let one = self.draining.lock().await;
+            let keys = self.lock().working_keys(turn);
+            let read = self.last_transcripts(keys.clone()).await;
+            (one, keys, read)
+        };
+        let clock = &*self.adapter.host.env.clock;
+        let last = talia_prims::clock::timeout(clock, LAST_READ, last).await;
+        let Some((_one, keys, read)) = last.filter(|(_, keys, _)| !keys.is_empty()) else {
+            return;
+        };
+        let searched = self.searched();
+        self.update(|state, out, now| {
+            if state.working_keys(turn) != keys {
+                return;
+            }
+            for (key, read) in read {
+                state.write_transcript(&key, true, read, &searched, out, now);
+            }
+        });
     }
 
     /// Whether a file that a record names was there to be searched.

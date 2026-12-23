@@ -29,6 +29,8 @@ One thread for a client. Upstream: `ws.ts` (the subscription and
 - The scripts in `upstream/` record what upstream's own code answers;
   `tests/it` compares values, key order and, for the routes, bytes, status and
   headers. The sessions in the route recordings are ones upstream issued.
+- Counts who follows each thread (`ThreadViewers`), for `talia-sessions`. A
+  linked environment that reads a thread is not counted, as upstream.
 
 ## Missing
 

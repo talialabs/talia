@@ -1,12 +1,17 @@
 //! The shortcuts, each with the event a real keyboard sends: with ⌘ or Ctrl a letter comes as a
 //! command, not as text.
 
-use rune::{Key, KeyEvent, Mods, Runtime};
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::Value;
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main, Server};
-use talia_native_client::Action;
+use talia_native::menu;
+use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::send::Picture;
+use talia_native_client::{Action, Session, Store};
 
 use crate::{scene, settle};
 
@@ -118,4 +123,142 @@ fn a_picture_is_pasted() {
     runtime.click("message");
     press(&mut runtime, command('v'));
     assert_eq!(main_of(&runtime).pictures().len(), 1);
+}
+
+/// A key without ⌘ or Ctrl: the keyboard gives its letter as text.
+fn typed(letter: char) -> KeyEvent {
+    KeyEvent::from(Key::Text(letter.to_string()))
+}
+
+#[test]
+fn the_letters_of_the_launcher_open_what_they_stand_by() {
+    for (letter, terminal) in [('t', true), ('d', false)] {
+        let mut runtime = scene("tools");
+        press(&mut runtime, command('d'));
+        runtime.click("add-surface");
+        settle(&mut runtime);
+        press(&mut runtime, typed(letter));
+        let surface = main_of(&runtime).surface().cloned();
+        if terminal {
+            assert!(matches!(surface, Some(Surface::Terminal(_))), "{surface:?}");
+        } else {
+            assert_eq!(surface, Some(Surface::Diff));
+        }
+        assert!(runtime.find("open:diff").is_none(), "the launcher is gone");
+    }
+}
+
+#[test]
+fn p_in_the_launcher_opens_the_threads_pull_request() {
+    let mut runtime = scene("pull");
+    runtime.click("add-surface");
+    settle(&mut runtime);
+    // Of another tab: the page itself is not what is asked for.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_diff();
+    });
+    settle(&mut runtime);
+    runtime.click("add-surface");
+    settle(&mut runtime);
+    press(&mut runtime, typed('p'));
+    let surface = main_of(&runtime).surface().cloned();
+    assert!(
+        matches!(surface, Some(Surface::PullRequest { number: 12, .. })),
+        "{surface:?}"
+    );
+}
+
+#[test]
+fn a_letter_typed_elsewhere_opens_nothing() {
+    let mut runtime = scene("tools");
+    press(&mut runtime, command('d'));
+    runtime.click("add-surface");
+    settle(&mut runtime);
+    runtime.click("message");
+    press(&mut runtime, typed('t'));
+    assert_eq!(main_of(&runtime).surface(), Some(&Surface::Diff));
+    assert_eq!(&*main_of(&runtime).draft.text, "t");
+}
+
+#[test]
+fn escape_puts_the_launcher_away() {
+    let mut runtime = scene("tools");
+    press(&mut runtime, command('d'));
+    runtime.click("add-surface");
+    settle(&mut runtime);
+    assert!(runtime.find("open:diff").is_some());
+    press(&mut runtime, KeyEvent::from(Key::Escape));
+    assert!(runtime.find("open:diff").is_none());
+    assert_eq!(main_of(&runtime).surface(), Some(&Surface::Diff));
+}
+
+fn pick(runtime: &mut Runtime<App>, title: &str) {
+    let items = menu::items(true);
+    let item = items.iter().find(|item| item.title() == title);
+    let item = item.unwrap_or_else(|| panic!("no entry {title}"));
+    runtime.update(|app, tx| assert!(item.invoke(app, tx), "{title} is off"));
+    settle(runtime);
+}
+
+#[test]
+fn every_entry_of_the_menu_bar_does_something() {
+    for item in menu::items(true) {
+        assert!(item.key_equivalent_shortcut().is_some(), "{}", item.title());
+    }
+    let mut runtime = scene("tools");
+
+    pick(&mut runtime, "Settings…");
+    assert!(main_of(&runtime).settings_page().is_some());
+    let mut runtime = scene("tools");
+
+    pick(&mut runtime, "Toggle Sidebar");
+    assert!(main_of(&runtime).sidebar_hidden);
+    pick(&mut runtime, "Toggle Sidebar");
+    assert!(!main_of(&runtime).sidebar_hidden);
+
+    pick(&mut runtime, "Toggle Diff");
+    assert_eq!(main_of(&runtime).surface(), Some(&Surface::Diff));
+    pick(&mut runtime, "Toggle Right Panel");
+    assert!(runtime.find("right-panel").is_none());
+    pick(&mut runtime, "Toggle Right Panel");
+    assert!(runtime.find("right-panel").is_some());
+    pick(&mut runtime, "Toggle Terminal");
+    assert!(matches!(
+        main_of(&runtime).surface(),
+        Some(Surface::Terminal(_))
+    ));
+    pick(&mut runtime, "Toggle Terminal");
+    assert!(runtime.find("right-panel").is_none());
+
+    let open = main_of(&runtime).thread_id().map(str::to_owned);
+    pick(&mut runtime, "New Thread");
+    assert!(main_of(&runtime).new_draft().is_some());
+    assert_ne!(main_of(&runtime).thread_id().map(str::to_owned), open);
+}
+
+#[test]
+fn without_a_server_the_entries_of_the_menu_bar_are_off() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let store = Store::new(folder.path().to_owned());
+    let host = host_with(store.clone(), || scenes::NOW);
+    let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
+    let told = Rc::new(RefCell::new(Vec::new()));
+    let hears = told.clone();
+    runtime.state.menu_bar = Some(Box::new(move |paired| hears.borrow_mut().push(paired)));
+    for item in menu::items(false) {
+        assert!(!item.is_enabled(), "{}", item.title());
+    }
+    // A session that was kept: the app begins with its server, though it does not answer.
+    store
+        .save(&Session {
+            origin: "http://127.0.0.1:1".to_owned(),
+            environment_id: "env".to_owned(),
+            label: "beacon".to_owned(),
+            token: "none".to_owned(),
+        })
+        .expect("kept");
+    runtime.update(|app, _| app.resume());
+    runtime.update(|app, _| app.pair_again());
+    assert_eq!(*told.borrow(), [true, false]);
 }

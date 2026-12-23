@@ -68,8 +68,10 @@ failing store.
 
 ## Missing
 
-- What else keeps an idle process upstream: a compaction in the background, and for Codex a user who looks
-  at the thread (`viewedIdlePolicy`). Upstream's test cases are in `talia-sessions-cases.md`.
+- Upstream's test cases are in `talia-sessions-cases.md`.
+- A thread somebody looks at stays loaded for 8 minutes in a Codex process (`viewedIdlePolicy`, the count is
+  `talia-thread-stream`'s). Upstream also gives that up when Codex's `auth.json` changes; nothing watches
+  that file here.
 - Agent scopes. MCP credentials are prepared by `talia-session-effects`; here they are kept valid while a
   turn runs, and end with the session.
 - Live command output: these events are dropped.

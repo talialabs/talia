@@ -41,8 +41,29 @@ pub fn page(look: &Look, main: &Main, layer: &mut Vec<El>, now: Millis) -> El {
     col()
         .key("scheduled")
         .gap(12.0)
-        .child(heading(look, &main.environment))
+        .child(
+            row()
+                .gap(8.0)
+                .items_center()
+                .child(heading(look, &main.environment))
+                .child(el().grow(1.0))
+                .children(main.scheduled().is_some().then(|| {
+                    button(
+                        look,
+                        "new-task",
+                        "New task",
+                        ButtonVariant::Neutral,
+                        false,
+                        Main::new_task,
+                    )
+                })),
+        )
         .children(main.scheduled_problem().map(|problem| alert(look, problem)))
+        // Over a list from before, which would else pass for the present one.
+        .children(
+            (main.scheduled().and(main.scheduled_lost()))
+                .map(|reason| alert(look, &format!("Could not load scheduled tasks: {reason}"))),
+        )
         .child(content)
 }
 
@@ -164,7 +185,8 @@ fn enabled(look: &Look, task: &Task, busy: bool) -> El {
     })
 }
 
-/// "Run now" and "Delete". A webhook's task is run by its webhook alone.
+/// "Edit", "Run now" and "Delete". A webhook's task is run by its webhook alone, and is edited in
+/// the web app.
 fn menu(look: &Look, main: &Main, layer: &mut Vec<El>, task: &Task, busy: bool) -> El {
     let id = task.id.clone();
     let mut trigger = el()
@@ -186,8 +208,18 @@ fn menu(look: &Look, main: &Main, layer: &mut Vec<El>, task: &Task, busy: bool) 
         .trigger(trigger)
         .open(!busy && main.task_menu() == Some(task.id.as_str()));
     if task.schedule != Schedule::Webhook {
-        let run = id.clone();
+        let (edit, run) = (id.clone(), id.clone());
         menu = menu
+            .item(
+                MenuItem::new("Edit")
+                    .key("task-edit")
+                    .icon(&icons::PENCIL)
+                    .on_select(move |app: &mut App| {
+                        if let Some(main) = app.main_mut() {
+                            main.edit_task(&edit);
+                        }
+                    }),
+            )
             .item(
                 MenuItem::new("Run now")
                     .key("task-run")

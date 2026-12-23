@@ -35,6 +35,23 @@ pub struct Agent {
     pub window: Option<u64>,
     /// It says that the usage of the model before holds for the chosen one.
     pub reuses: bool,
+    /// How applying a copy ends: `none` or `fail`; else it works.
+    pub apply: Option<String>,
+    /// The copy is dropped while it is applied.
+    pub dropped_meanwhile: bool,
+    /// Where the session compacts by itself.
+    pub threshold: Option<u64>,
+}
+
+/// A copy that was compacted beside the session.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Copy {
+    pub used_tokens_at_cut: u64,
+    pub tokens_at_cut: Option<u64>,
+    pub after_token_count: Option<u64>,
+    /// When it was made with another model than the run's.
+    pub model: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -82,6 +99,8 @@ pub struct Scenario {
     pub drops_prompt: bool,
     /// What `/logout` does: whether it was one, or why it failed.
     pub sign_out: Option<Value>,
+    pub copy: Option<Copy>,
+    pub background_compaction: Option<bool>,
     pub fail: Option<Fail>,
     pub upstream: Value,
 }
@@ -158,6 +177,9 @@ pub struct World {
     /// Hears of every write, and of the run's hand-over as "run".
     pub watch: Mutex<Option<Watch>>,
     live_events: Mutex<Vec<tokio::sync::mpsc::UnboundedSender<Arc<StoredEvent>>>>,
+    compactions: Arc<BackgroundCompactions>,
+    /// Every write is stored, but its answer waits for a permit of this.
+    pub answers: Mutex<Option<Arc<tokio::sync::Semaphore>>>,
 }
 
 fn lock<T>(of: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -184,6 +206,8 @@ impl World {
             started: AtomicU64::new(0),
             watch: Mutex::default(),
             live_events: Mutex::default(),
+            compactions: Arc::default(),
+            answers: Mutex::default(),
         })
     }
 
@@ -202,6 +226,10 @@ impl World {
             worktrees: Want::absent(),
             leases: Want::absent(),
             sign_ins: Want::ready(self.clone()),
+            compactions: Want::ready(Arc::clone(&self.compactions)),
+            settings: Want::ready(Arc::new(Switch(
+                self.scenario.background_compaction.unwrap_or(true),
+            ))),
             launches: Want::absent(),
             handoffs: Want::ready(Arc::new(talia_cmd_fork::Handoffs {
                 adapters: Want::absent(),
@@ -215,6 +243,7 @@ impl World {
 
     /// Runs the scenario and returns the same as the oracle.
     pub async fn play(self: &Arc<Self>) -> Value {
+        self.hold_copy();
         let starter = Starter::new(self.services());
         let run_id = self.scenario.run_id.clone();
         let result = match self.scenario.fail.clone() {
@@ -484,6 +513,10 @@ impl EventSink for World {
         if committed {
             self.apply(&write.events);
         }
+        let answers = lock(&self.answers).clone();
+        if let Some(answers) = answers {
+            answers.acquire().await.unwrap().forget();
+        }
         Ok(Written {
             committed,
             events: Vec::new(),
@@ -547,6 +580,67 @@ impl PolicyResolver for World {
 
 /// The session; the calls go to the world.
 struct Session(Arc<World>);
+
+/// The setting of compaction in the background.
+struct Switch(bool);
+
+impl SettingsReader for Switch {
+    fn current(&self) -> Arc<ServerSettings> {
+        let settings = json!({ "backgroundCompactionEnabled": self.0 });
+        Arc::new(serde_json::from_value(settings).unwrap())
+    }
+}
+
+impl World {
+    /// Holds the scenario's copy as the watcher does once it is compacted.
+    fn hold_copy(self: &Arc<Self>) {
+        let Some(copy) = &self.scenario.copy else {
+            return;
+        };
+        let (source, start) = {
+            let records = lock(&self.records);
+            let run = records
+                .runs
+                .iter()
+                .find(|run| run.id == self.scenario.run_id);
+            let run = run.unwrap();
+            let id = run.provider_thread_id.clone().unwrap();
+            let mut threads = records.provider_threads.iter();
+            let thread = threads.find(|thread| thread.id == id).unwrap();
+            let mut selection = run.model_selection.clone();
+            if let Some(model) = &copy.model {
+                selection.model = model.parse().unwrap();
+            }
+            let start = CompactionStart {
+                app_thread_id: records.thread.id.clone(),
+                provider_thread_id: id.clone(),
+            };
+            let source = CompactionSource {
+                app_thread_id: records.thread.id.clone(),
+                provider_thread_id: id,
+                provider_session_id: thread.provider_session_id.clone().unwrap(),
+                provider_instance_id: thread.provider_instance_id.clone(),
+                source_native_thread_id: "native-1".to_owned(),
+                model_selection: selection,
+                requires_unpinned_head: true,
+                used_tokens_at_cut: copy.used_tokens_at_cut,
+            };
+            (source, start)
+        };
+        let prepared = PreparedCompaction {
+            native_thread_id: "native-compacted".to_owned(),
+            source_native_thread_id: "native-1".to_owned(),
+            cut_point: "native-turn-2".to_owned(),
+            after_token_count: copy.after_token_count,
+            tokens_at_cut: copy.tokens_at_cut,
+        };
+        let thread = start.provider_thread_id.clone();
+        let attempt = self.compactions.reserve(start).unwrap();
+        assert!(self.compactions.begin(attempt, source));
+        let owner = Arc::new(Session(Arc::clone(self)));
+        assert!(self.compactions.finish(&thread, attempt, prepared, owner));
+    }
+}
 
 #[async_trait]
 impl Sessions for World {
@@ -685,6 +779,49 @@ impl SessionRuntime for Session {
             native_turn_kept: self.0.scenario.agent.turns.is_some(),
             ..SessionFeatures::default()
         }
+    }
+    fn prepares_compaction(&self) -> bool {
+        self.0.scenario.copy.is_some()
+    }
+    async fn compaction_threshold(&self, _native_thread_id: &str) -> Option<u64> {
+        self.0.scenario.agent.threshold
+    }
+    async fn apply_prepared_compaction(
+        &self,
+        thread: &ProviderThread,
+        prepared: &PreparedCompaction,
+        selection: &ModelSelection,
+    ) -> Result<Option<ProviderThread>, AdapterError> {
+        let world = &self.0;
+        world.call(
+            "applyPreparedCompaction",
+            json!({
+                "providerThread": thread,
+                "prepared": prepared.native_thread_id,
+                "model": selection.model,
+            }),
+        );
+        let agent = &world.scenario.agent;
+        if agent.dropped_meanwhile {
+            drop(world.compactions.drop_where(|_, _| true));
+        }
+        match agent.apply.as_deref() {
+            Some("none") => Ok(None),
+            Some("fail") => Err(world.failure("resume")),
+            _ => {
+                let mut applied = json!(thread);
+                applied["nativeThreadRef"] = json!({
+                    "driver": world.driver,
+                    "nativeId": prepared.native_thread_id,
+                    "strength": "strong",
+                });
+                Ok(Some(serde_json::from_value(applied).unwrap()))
+            }
+        }
+    }
+    async fn discard_prepared_compaction(&self, prepared: &PreparedCompaction) {
+        let discarded = json!({ "prepared": prepared.native_thread_id });
+        self.0.call("discardPreparedCompaction", discarded);
     }
 
     async fn ensure_thread(&self, input: EnsureThread) -> Result<ProviderThread, AdapterError> {

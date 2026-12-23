@@ -53,6 +53,13 @@ impl Delegation {
             if is_shared || is_over || self.is_busy(session).await {
                 continue;
             }
+            // A follow-up needs this process for its copy of the session. Idle
+            // expiry still applies.
+            let thread = found.thread.active_provider_thread_id.as_ref();
+            let compactions = self.services().compactions.get();
+            if compactions.is_some_and(|held| held.for_follow_up(&session.id, thread)) {
+                continue;
+            }
             self.detach(child_id, session, result_run).await?;
         }
         Ok(())

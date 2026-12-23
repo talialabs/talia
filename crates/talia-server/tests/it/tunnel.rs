@@ -1,0 +1,519 @@
+//! A tunnel from `talia tunnel setup` to `remove`, and who gets in through it.
+//! `cloudflared` is a script here that only says it is connected; the test
+//! takes its place, and Cloudflare's, and sends what those would.
+#![allow(clippy::unwrap_used)]
+
+use std::os::unix::fs::PermissionsExt as _;
+use std::path::PathBuf;
+use std::process::Stdio;
+use std::sync::{Arc, Mutex};
+
+use base64::Engine as _;
+use serde_json::Value;
+use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader};
+use tokio::net::{TcpListener, TcpStream};
+use tokio::process::Command;
+
+use crate::server::{Home, PATIENCE, Server, command_on, mode};
+
+const HOST: &str = "talia.example.org";
+
+const PROGRAM: &str = r#"#!/bin/sh
+if [ "$1" = version ]; then echo "cloudflared version 2026.12.2 (built today)"; exit 0; fi
+echo $$ >> pids
+echo "INF Starting metrics server on ADDRESS/metrics" >&2
+echo "INF Registered tunnel connection connIndex=0 protocol=quic" >&2
+echo 'INF Updated to new configuration config="{}" version=1' >&2
+while :; do sleep 1 & wait $!; done
+"#;
+
+fn token() -> String {
+    let json = r#"{"a":"account","t":"7a11a000-0000-4000-8000-000000000001","s":"c2VjcmV0"}"#;
+    base64::engine::general_purpose::STANDARD.encode(json)
+}
+
+/// What `cloudflared` says of itself: it hands `HOST` to `service`.
+async fn metrics(service: Arc<Mutex<String>>) -> String {
+    let socket = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = socket.local_addr().unwrap().to_string();
+    tokio::spawn(async move {
+        while let Ok((mut stream, _)) = socket.accept().await {
+            let mut asked = [0; 4096];
+            let _ = stream.read(&mut asked).await;
+            let service = service.lock().unwrap().clone();
+            let body = format!(
+                r#"{{"version":1,"config":{{"ingress":[{{"hostname":"{HOST}","service":"{service}"}},{{"service":"http_status:404"}}]}}}}"#
+            );
+            let head = "HTTP/1.1 200 OK\r\nConnection: close\r\n";
+            let answer = format!("{head}Content-Length: {}\r\n\r\n{body}", body.len());
+            let _ = stream.write_all(answer.as_bytes()).await;
+        }
+    });
+    address
+}
+
+struct Answer {
+    status: u16,
+    head: String,
+    body: String,
+}
+
+/// Cloudflare and `cloudflared`, on their way to a server.
+struct Tunnel {
+    to: String,
+}
+
+impl Tunnel {
+    async fn ask(&self, line: &str, headers: &[(&str, &str)], body: &str) -> Answer {
+        let mut request = format!("{line} HTTP/1.1\r\nConnection: close\r\nHost: {HOST}\r\n");
+        for (name, value) in headers {
+            request += &format!("{name}: {value}\r\n");
+        }
+        request += &format!(
+            "CF-Ray: 8a1\r\nCF-Connecting-IP: 203.0.113.9\r\nX-Forwarded-Proto: https\r\n\
+             Content-Length: {}\r\n\r\n{body}",
+            body.len()
+        );
+        let mut socket = TcpStream::connect(&self.to).await.unwrap();
+        socket.write_all(request.as_bytes()).await.unwrap();
+        let mut answer = Vec::new();
+        let read = socket.read_to_end(&mut answer);
+        let read = tokio::time::timeout(PATIENCE, read).await;
+        read.expect("an answer in time").unwrap();
+        let answer = String::from_utf8_lossy(&answer).into_owned();
+        let (head, body) = answer.split_once("\r\n\r\n").expect("an answer");
+        Answer {
+            status: head.split(' ').nth(1).unwrap().parse().unwrap(),
+            head: head.to_owned(),
+            body: body.to_owned(),
+        }
+    }
+}
+
+struct Bench {
+    home: Home,
+    program: PathBuf,
+    /// Where the tunnel leads to at Cloudflare.
+    service: Arc<Mutex<String>>,
+}
+
+impl Bench {
+    async fn new() -> Self {
+        let home = Home::new();
+        let service = Arc::default();
+        let address = metrics(Arc::clone(&service)).await;
+        let program = home.path().join("cloudflared");
+        std::fs::write(&program, PROGRAM.replace("ADDRESS", &address)).unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let web = home.path().join("web");
+        std::fs::create_dir(&web).unwrap();
+        std::fs::write(web.join("index.html"), "<title>the app</title>").unwrap();
+        std::fs::write(home.path().join("key"), token() + "\n").unwrap();
+        let owners = std::fs::Permissions::from_mode(0o600);
+        std::fs::set_permissions(home.path().join("key"), owners).unwrap();
+        Self {
+            home,
+            program,
+            service,
+        }
+    }
+
+    /// A server with real sign-in, and its way out for the pairing links.
+    async fn start(&self) -> (Server, Tunnel) {
+        let mut command = command_on(&self.home, "0");
+        command
+            .env_remove("TALIA_TEST_SESSION")
+            .env("T3CODE_CLOUDFLARED_PATH", &self.program)
+            .arg("--log-level=debug")
+            .arg("--static-dir")
+            .arg(self.home.path().join("web"))
+            .stdout(Stdio::piped());
+        let server = Server::spawn(command).await;
+        let to = server.origin.strip_prefix("http://").unwrap().to_owned();
+        *self.service.lock().unwrap() = format!("http://{to}");
+        (server, Tunnel { to })
+    }
+
+    /// `talia tunnel …`: whether it went well, and all that it said.
+    async fn tunnel(&self, arguments: &[&str]) -> (bool, String) {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_talia"));
+        command
+            .env_clear()
+            .env("PATH", std::env::var("PATH").unwrap())
+            .env("HOME", self.home.path().join("home"))
+            .current_dir(self.home.path())
+            .arg("tunnel")
+            .args(arguments)
+            .arg("--base-dir")
+            .arg(self.home.base_dir())
+            .stdin(Stdio::null())
+            .kill_on_drop(true);
+        let output = tokio::time::timeout(PATIENCE, command.output()).await;
+        let output = output.expect("it ends in time").unwrap();
+        let said = [output.stdout, output.stderr].concat();
+        (output.status.success(), String::from_utf8(said).unwrap())
+    }
+
+    async fn set_up(&self) -> (bool, String) {
+        let address = format!("https://{HOST}");
+        self.tunnel(&["setup", "--token-file", "key", "--address", &address])
+            .await
+    }
+
+    fn state(&self, name: &str) -> PathBuf {
+        self.home.state_dir().join(name)
+    }
+
+    /// Each `cloudflared` that was started.
+    fn pids(&self) -> Vec<String> {
+        let pids = std::fs::read_to_string(self.state("tunnel/pids")).unwrap_or_default();
+        pids.lines().map(str::to_owned).collect()
+    }
+}
+
+/// Whether a process lives. Only Linux says; elsewhere what is expected.
+fn runs(pid: &str, expected: bool) -> bool {
+    if !cfg!(target_os = "linux") {
+        return expected;
+    }
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
+    let state = stat
+        .rsplit(") ")
+        .next()
+        .and_then(|rest| rest.chars().next());
+    state.is_some_and(|state| state != 'Z')
+}
+
+async fn connected(server: &Server) {
+    let mut log = server.log.clone();
+    let registered = log.wait(|line| line.contains("connection registered").then_some(()));
+    let registered = tokio::time::timeout(PATIENCE, registered).await;
+    registered.expect("in time").expect("a tunnel");
+}
+
+async fn public_link(server: &mut Server) -> String {
+    let mut lines = BufReader::new(server.take_stdout()).lines();
+    let link = async {
+        while let Some(line) = lines.next_line().await.unwrap() {
+            if let Some(link) = line.strip_prefix("Public pairing URL: ") {
+                return link.to_owned();
+            }
+        }
+        panic!("the server prints no public link");
+    };
+    tokio::time::timeout(PATIENCE, link).await.expect("a link")
+}
+
+#[tokio::test]
+async fn a_tunnel_is_taken_up_shown_and_let_go_while_talia_runs() {
+    let bench = Bench::new().await;
+    assert_eq!(bench.tunnel(&["status"]).await.1, "No tunnel is set up.\n");
+    let (server, _) = bench.start().await;
+
+    let (well, said) = bench.set_up().await;
+    assert!(
+        well && said.contains("The tunnel is open: https://talia.example.org"),
+        "{said}"
+    );
+    let kept = bench.state("secrets/tunnel-run-token.bin");
+    assert_eq!(std::fs::read_to_string(&kept).unwrap(), token() + "\n");
+    assert_eq!(mode(&kept), "600");
+    assert_eq!(mode(&bench.state("tunnel")), "700");
+    // The program is told of talia's copy; the first file may go.
+    std::fs::remove_file(bench.home.path().join("key")).unwrap();
+    let (well, said) = bench.tunnel(&["status"]).await;
+    assert!(
+        well && said.starts_with("https://talia.example.org: it is open, since "),
+        "{said}"
+    );
+    let pids = bench.pids();
+    assert!(pids.len() == 1 && runs(&pids[0], true), "{pids:?}");
+
+    // What a setup that broke off can leave.
+    let partial = bench.state("secrets/tunnel-run-token.partial");
+    std::fs::write(&partial, token()).unwrap();
+
+    // It does not take a second one in the place of the first.
+    std::fs::write(bench.home.path().join("key"), token()).unwrap();
+    let (well, said) = bench.set_up().await;
+    assert!(!well && said.contains("is set up already"), "{said}");
+
+    let (well, said) = bench.tunnel(&["remove"]).await;
+    assert!(
+        well && said.contains("the run token is forgotten"),
+        "{said}"
+    );
+    assert!(!runs(&pids[0], false));
+    assert!(!kept.exists() && !partial.exists());
+    assert_eq!(bench.tunnel(&["status"]).await.1, "No tunnel is set up.\n");
+    assert!(
+        !server.log.text().contains(&token()),
+        "the log has the token"
+    );
+    server.stop().await;
+    assert_eq!(bench.pids().len(), 1);
+}
+
+#[tokio::test]
+async fn the_token_file_is_the_persons_own_and_closed_to_others() {
+    let bench = Bench::new().await;
+    // Of root, as it is on every machine.
+    let of_root = "/etc/hosts";
+    if !rustix::process::geteuid().is_root() {
+        let address = format!("https://{HOST}");
+        let setup = ["setup", "--token-file", of_root, "--address", &address];
+        let (well, said) = bench.tunnel(&setup).await;
+        assert!(!well && said.contains("belongs to another user"), "{said}");
+    }
+    let key = bench.home.path().join("key");
+    std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o644)).unwrap();
+    let (well, said) = bench.set_up().await;
+    assert!(
+        well && said.contains("others on this machine can read it (mode 644)"),
+        "{said}"
+    );
+    assert_eq!(mode(&bench.state("secrets/tunnel-run-token.bin")), "600");
+}
+
+/// It still leads to talia's port, and without a setting nothing tells its
+/// requests from those of this machine.
+#[tokio::test]
+async fn one_left_by_a_killed_talia_is_ended_by_whatever_talia_does_next() {
+    let bench = Bench::new().await;
+    bench.set_up().await;
+    let mut ended = 0;
+    let mut left = async || {
+        let (server, _) = bench.start().await;
+        connected(&server).await;
+        server.kill().await;
+        let pid = bench.pids().pop().unwrap();
+        assert!(runs(&pid, true), "it has nobody to end it");
+        ended += 1;
+        assert_eq!(bench.pids().len(), ended);
+        pid
+    };
+
+    // `status`, which could not say otherwise that the tunnel is closed.
+    let pid = left().await;
+    let (well, said) = bench.tunnel(&["status"]).await;
+    assert!(well && said.contains("talia does not run"), "{said}");
+    assert!(!runs(&pid, false), "after status");
+
+    // `setup`, also when it refuses.
+    let pid = left().await;
+    let (well, said) = bench.set_up().await;
+    assert!(!well && said.contains("is set up already"), "{said}");
+    assert!(!runs(&pid, false), "after setup");
+
+    // A server that never opens a tunnel, before it answers anything.
+    let pid = left().await;
+    let server = Server::spawn(command_on(&bench.home, "0")).await;
+    assert!(!runs(&pid, false), "with a session for tests");
+    server.stop().await;
+
+    // One that finds none set up any more.
+    let pid = left().await;
+    let setting = bench.state("tunnel/setting.json");
+    std::fs::remove_file(&setting).unwrap();
+    let (server, _) = bench.start().await;
+    assert!(!runs(&pid, false), "without a setting");
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn a_tunnel_that_leads_elsewhere_is_ended_and_says_why() {
+    let bench = Bench::new().await;
+    let (server, _) = bench.start().await;
+    *bench.service.lock().unwrap() = "ssh://127.0.0.1:22".to_owned();
+    let (well, said) = bench.set_up().await;
+    assert!(
+        !well && said.contains("talia.example.org to ssh://127.0.0.1:22"),
+        "{said}"
+    );
+    assert!(!runs(&bench.pids()[0], false));
+    let (_, said) = bench.tunnel(&["status"]).await;
+    assert!(
+        said.contains("there is none") && said.contains("ssh://"),
+        "{said}"
+    );
+    server.stop().await;
+}
+
+const PRETENDING: &[(&str, &str)] = &[
+    ("X-Forwarded-For", "127.0.0.1"),
+    ("X-Forwarded-Host", "127.0.0.1"),
+    ("Forwarded", "for=127.0.0.1;host=localhost"),
+    ("X-Real-IP", "127.0.0.1"),
+    ("Origin", "http://127.0.0.1"),
+    ("Sec-Fetch-Site", "same-origin"),
+];
+
+#[tokio::test]
+async fn nobody_gets_in_from_the_internet_without_a_code() {
+    let bench = Bench::new().await;
+    let (_, said) = bench.set_up().await;
+    assert!(said.contains("opens when talia starts"), "{said}");
+    let (mut server, tunnel) = bench.start().await;
+    let link = public_link(&mut server).await;
+    connected(&server).await;
+
+    // What there is without a session: the web app and who the server is.
+    let page = tunnel.ask("GET /", &[], "").await;
+    assert_eq!((page.status, page.body.contains("the app")), (200, true));
+    let about = tunnel.ask("GET /.well-known/t3/environment", &[], "").await;
+    assert_eq!(about.status, 200);
+    let session = tunnel.ask("GET /api/auth/session", PRETENDING, "").await;
+    assert_eq!(session.status, 200);
+    let session = talia_json::parse(&session.body).unwrap();
+    assert_eq!(session["authenticated"], Value::Bool(false));
+
+    // Everything else that answers the internet at all, with nothing to show.
+    let upgrade: Vec<(&str, &str)> = [
+        ("Upgrade", "websocket"),
+        ("Sec-WebSocket-Version", "13"),
+        ("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ=="),
+    ]
+    .iter()
+    .chain(PRETENDING)
+    .copied()
+    .collect();
+    for line in [
+        "GET /ws?orchestrationProtocol=2",
+        "GET /ws/voice",
+        "GET /api/preview-stream/ws",
+        "GET /api/device-hub/api/devices/ws",
+    ] {
+        let answer = tunnel.ask(line, &upgrade, "").await;
+        assert!(answer.status >= 400, "{line}: {}", answer.head);
+        assert!(!answer.head.contains("101 "), "{line}: {}", answer.head);
+    }
+    let json: Vec<(&str, &str)> = PRETENDING
+        .iter()
+        .chain(&[("Content-Type", "application/json")])
+        .copied()
+        .collect();
+    for (line, body) in [
+        (
+            "POST /api/auth/browser-session",
+            r#"{"credential":"AAAAAAAAAAAA"}"#,
+        ),
+        ("POST /oauth/token", "{}"),
+        ("POST /oauth/mcp/decision", "{}"),
+        ("POST /oauth/mcp/token", "{}"),
+        ("POST /api/peer-link/client-pairing", "{}"),
+        ("GET /api/links/thread/stream?threadId=a", ""),
+        ("GET /api/links/thread/history?threadId=a", ""),
+        ("GET /api/links/thread/item?threadId=a", ""),
+        (
+            "POST /mcp",
+            r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#,
+        ),
+        (
+            "POST /mcp/up/any",
+            r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#,
+        ),
+        ("GET /api/voice/synthesis/audio?token=wrong", ""),
+        (
+            "GET /api/preview-stream/download?threadId=a&tabId=b&id=c",
+            "",
+        ),
+        (
+            "GET /api/preview-stream/download?threadId=a&tabId=b&id=c&wsTicket=wrong",
+            "",
+        ),
+        (
+            "POST /api/preview-stream/upload?threadId=a&tabId=b&wsTicket=wrong",
+            "",
+        ),
+        ("GET /api/device-hub", ""),
+        ("GET /api/device-hub/api/devices", ""),
+        (
+            "GET /api/voice/cloud/openrouter/callback?code=a&state=b",
+            "",
+        ),
+        ("POST /api/hooks/one/wrong", "{}"),
+        ("POST /api/observability/v1/traces", "{}"),
+        ("POST /api/attachments/upload/wrong", "a"),
+        ("GET /api/assets/wrong/a.png", ""),
+        // Closed before their own checks.
+        ("GET /api/orchestration/shell", ""),
+        ("POST /api/auth/pairing-token", "{}"),
+        ("POST /api/projects/mutate", "{}"),
+    ] {
+        let answer = tunnel.ask(line, &json, body).await;
+        assert!(
+            answer.status >= 400,
+            "{line}: {}\n{}",
+            answer.head,
+            answer.body
+        );
+        assert!(
+            answer.status < 500,
+            "{line}: {}\n{}",
+            answer.head,
+            answer.body
+        );
+    }
+    // The printed code opens it, once.
+    let (address, code) = link.split_once("#token=").unwrap();
+    assert_eq!(address, "https://talia.example.org/pair");
+    let credential = format!(r#"{{"credential":"{code}"}}"#);
+    let from = [
+        ("Content-Type", "application/json"),
+        ("Origin", "https://talia.example.org"),
+    ];
+    let pair = "POST /api/auth/browser-session";
+    let paired = tunnel.ask(pair, &from, &credential).await;
+    assert_eq!(paired.status, 200, "{}", paired.head);
+    assert_eq!(tunnel.ask(pair, &from, &credential).await.status, 401);
+    let cookie = paired.head.lines().find_map(|line| {
+        let (name, value) = line.split_once(": ")?;
+        name.eq_ignore_ascii_case("set-cookie").then_some(value)
+    });
+    let cookie = cookie.expect("a cookie");
+    assert!(cookie.contains("; Secure"), "{cookie}");
+    let cookie = ("Cookie", cookie.split(';').next().unwrap());
+    let shell = "GET /api/orchestration/shell";
+    let protocol = ("X-T3-Orchestration-Protocol", "2");
+    assert_eq!(tunnel.ask(shell, &[cookie, protocol], "").await.status, 200);
+    // Not when another site's page sends it.
+    let other = [cookie, protocol, ("Origin", "https://evil.example")];
+    assert!(tunnel.ask(shell, &other, "").await.status >= 400);
+
+    // Nothing says the token.
+    let said = server.log.text();
+    assert!(!said.contains(&token()), "the log has the run token");
+    assert!(!said.contains(code), "the log has the code");
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn a_killed_talia_leaves_no_second_tunnel_behind() {
+    let bench = Bench::new().await;
+    bench.set_up().await;
+    let (server, _) = bench.start().await;
+    connected(&server).await;
+    let left = bench.pids().remove(0);
+    server.kill().await;
+    assert!(runs(&left, true), "it has nobody to end it");
+    // The next start opens it again by itself, as after a restart of the
+    // machine.
+    let (server, _) = bench.start().await;
+    connected(&server).await;
+    let pids = bench.pids();
+    assert_eq!(pids.len(), 2);
+    assert!(!runs(&left, false) && runs(&pids[1], true));
+    // An orderly end takes it along.
+    server.stop().await;
+    assert!(!runs(&pids[1], false));
+
+    // Letting it go ends one that was left behind, too.
+    let (server, _) = bench.start().await;
+    connected(&server).await;
+    server.kill().await;
+    let left = bench.pids().remove(2);
+    assert!(runs(&left, true));
+    let (well, said) = bench.tunnel(&["remove"]).await;
+    assert!(well, "{said}");
+    assert!(!runs(&left, false));
+}

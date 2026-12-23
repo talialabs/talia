@@ -6,9 +6,10 @@ use std::collections::HashSet;
 use serde_json::Value;
 use talia_native_client::scheduled::{self, List, Task};
 use talia_native_client::time::Millis;
-use talia_native_client::{Call, Follow, News};
+use talia_native_client::{Call, Follow, NOT_REACHED, News};
 
 use super::Main;
+use super::schedule_form::Editor;
 use super::settings::Page;
 
 #[derive(Default)]
@@ -27,6 +28,8 @@ pub struct State {
     deleting: Option<String>,
     /// Why the last change was not made.
     problem: Option<String>,
+    /// The dialog of a new or edited task, while it is open.
+    pub(super) editor: Option<Box<Editor>>,
 }
 
 impl Main {
@@ -41,6 +44,7 @@ impl Main {
         }
         self.scheduled.menu = None;
         self.scheduled.deleting = None;
+        self.scheduled.editor = None;
         self.scheduled.problem = None;
         self.scheduled.lost = None;
         if !shown {
@@ -149,12 +153,25 @@ impl Main {
             return;
         }
         self.scheduled.problem = None;
+        let title = (self.scheduled_task(id)).map_or_else(String::new, |task| task.title.clone());
         let id = id.to_owned();
         self.call(Call::change(method, payload), move |main, answer| {
             main.scheduled.busy.remove(&id);
-            if let Err(refusal) = answer {
-                main.scheduled.problem =
-                    Some(format!("Could not update scheduled task: {}", refusal.text));
+            let Err(refusal) = answer else {
+                return;
+            };
+            // Without an answer the change may well have been made: Run now pressed again
+            // would run the task twice.
+            let said = if refusal.tag == NOT_REACHED {
+                "No answer came; it may have been done".to_owned()
+            } else {
+                format!("Could not update scheduled task: {}", refusal.text)
+            };
+            // A closed page says nothing, and the change would be taken as made.
+            if main.scheduled.following.is_none() {
+                main.notice = Some(format!("\"{title}\": {said}"));
+            } else {
+                main.scheduled.problem = Some(said);
             }
         });
     }

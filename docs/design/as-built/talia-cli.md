@@ -7,6 +7,14 @@ Upstream's `apps/server/src/cli/`. `talia-server` gives it the clock, the data f
 
 - `thread list, start, send, show, configure`: an MCP client of the running server, as
   upstream's. Exit 2 when the thread waits for an answer, 130 or 129 after a signal.
+- `workflow start, list, show, resume, cancel, signal, withdraw, questions, hooks, store`:
+  an MCP client of the server's `t3_workflow`, in the same session as `thread`. `signal`
+  names its answer after the calling thread. **`signal` and `withdraw` are refused by the
+  server's tool ("not built on this server yet")**, though `talia-workflows/src/signals.rs`
+  has both: the tool and the kernel's `WorkflowRuns` still need to call it.
+  In the text output, what a workflow or an agent wrote goes through `access_text::plain`
+  (JSON keeps its value: DEL and C1 are escaped); upstream prints it as it is. No flag of
+  `workflow` may be given twice, as upstream's.
 - `project add, remove, rename`: the server's `/api/projects`, or with no server the same routes
   in this process while it holds the data's owner lock. No worker or provider starts then; what a
   removal leaves to do, the next server does. A refusal or failure there is said in words, since
@@ -31,8 +39,13 @@ Upstream's `apps/server/src/cli/`. `talia-server` gives it the clock, the data f
   so `unsafe` or a helper): a browser it starts survives Ctrl+C and a closed terminal, but not
   what ends the whole session.
 - `pair`: a new pairing code for the running server, as QR code, address and app link.
-  The code goes to standard output and nowhere else. The link, the app link, the QR code and
-  the durations of `--ttl` are compared with upstream's own code (`tests/upstream/record.sh`).
+  The link, the app link, the QR code and the durations of `--ttl` are compared with
+  upstream's own code (`tests/upstream/record.sh`).
+- `auth pairing create, list, revoke` and `auth session issue, list, revoke`. A code or token is
+  printed to standard output; no command takes one as an argument, and the lists have neither.
+  A code, not a token, also lies in clear in the server's database until it is used or too old,
+  as upstream's does. `revoke` goes through the HTTP API, of the running server or of one in
+  this process, so that what the client has open is closed. They work without a server too.
 - Compared with upstream's own commands: `talia-server/tests/commands/record.mjs`.
 
 ## How a command gets in
@@ -43,10 +56,9 @@ process lives. It then writes itself a session into that database with the serve
 
 ## Missing
 
-- `thread`'s workflow commands, `project`'s other subcommands, `browser setup`, and the other
+- `project`'s other subcommands, `browser setup`, and the other
   command groups. `--completions` and `--wizard`. WSL's browser.
-- `auth` (list and revoke codes and sessions) is the next slice. `pair --tailscale` is
-  refused.
+- `pair --tailscale` is refused; `auth connect-device` needs T3 Connect, which talia has not.
 - Where upstream prints a thrown error with its stack, talia prints the message.
 - A server that stops between the check and the request: talia says it refused the connection
   and changes nothing, where upstream takes the lock and makes the change itself.

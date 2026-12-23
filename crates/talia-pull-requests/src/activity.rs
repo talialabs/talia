@@ -51,6 +51,8 @@ struct Threads {
     avatars: HashMap<String, String>,
     bots: HashSet<String>,
     commits: Vec<Value>,
+    /// `None` when the threads could not be read.
+    review_requests: Option<Vec<Value>>,
 }
 
 impl Listing {
@@ -319,6 +321,7 @@ impl Listing {
                 "name": target.name,
                 "number": target.number,
                 "requestedReviewers": reviewers,
+                "requestEvents": reviewers > 0,
             })
         };
         let mut data = self
@@ -430,6 +433,12 @@ impl Threads {
                 shaped["nextCommentsCursor"] = json!(next);
                 self.truncated = true;
             }
+            // Only the threads' own query asks for the hunk.
+            let hunk = nodes(&thread["firstComment"]).next();
+            let lines = snippet(hunk.and_then(|comment| comment["diffHunk"].as_str()));
+            if !lines.is_empty() {
+                shaped["snippet"] = json!(lines);
+            }
             self.comment_count += count;
             self.threads.push(shaped);
         }
@@ -453,6 +462,12 @@ impl Threads {
         for raw in requested.iter().chain(&latest) {
             self.meet(raw);
         }
+        for node in nodes(&pr["reviewRequestEvents"]).filter(|node| node.get("createdAt").is_some())
+        {
+            self.meet(&node["actor"]);
+            self.meet(&node["requestedReviewer"]);
+        }
+        self.review_requests = Some(review_requests(&pr["reviewRequestEvents"]));
         let mut listed = HashSet::new();
         for raw in requested.into_iter().chain(latest) {
             let Some(reviewer) = actor(raw).or_else(|| team(raw)) else {
@@ -477,6 +492,12 @@ impl Threads {
                     .filter_map(linked_author)
                     .collect::<Vec<_>>(),
             }));
+            if let (Some(checks), Some(shaped)) = (
+                commit_checks(&commit["statusCheckRollup"]),
+                self.commits.last_mut(),
+            ) {
+                shaped["checks"] = checks;
+            }
         }
         for node in nodes(&pr["comments"]).chain(nodes(&pr["reviews"])) {
             let Some(id) = trimmed(&node["id"]) else {
@@ -537,6 +558,97 @@ pub(crate) fn actor(raw: &Value) -> Option<Value> {
         actor["isBot"] = json!(true);
     }
     Some(actor)
+}
+
+/// `toReviewRequestEvents`: who was asked for a review and when, oldest
+/// first. A request for a deleted team names nobody.
+fn review_requests(connection: &Value) -> Vec<Value> {
+    let mut requests: Vec<Value> = nodes(connection)
+        .filter_map(|node| {
+            let at = trimmed(&node["createdAt"])?;
+            let asked = &node["requestedReviewer"];
+            let reviewer = team(asked).or_else(|| actor(asked))?;
+            Some(json!({ "actor": actor(&node["actor"]), "reviewer": reviewer, "createdAt": at }))
+        })
+        .collect();
+    requests.sort_by(|a, b| a["createdAt"].as_str().cmp(&b["createdAt"].as_str()));
+    requests
+}
+
+/// `toCommitChecks`: GitHub's verdict on a commit and how many of its checks
+/// passed.
+fn commit_checks(rollup: &Value) -> Option<Value> {
+    let contexts = &rollup["contexts"];
+    let total = contexts["totalCount"].as_u64().filter(|total| *total > 0)?;
+    let state = match rollup["state"].as_str()?.to_uppercase().as_str() {
+        "SUCCESS" => "passing",
+        "FAILURE" | "ERROR" => "failing",
+        "PENDING" | "EXPECTED" => "pending",
+        _ => return None,
+    };
+    let counted = |counts: &str, passing: &[&str]| -> u64 {
+        let entries = contexts[counts].as_array().into_iter().flatten();
+        entries
+            .filter(|entry| {
+                let state = entry["state"].as_str().unwrap_or_default().to_uppercase();
+                passing.contains(&state.as_str())
+            })
+            .filter_map(|entry| entry["count"].as_u64())
+            .sum()
+    };
+    let passed = counted("checkRunCountsByState", &["SUCCESS", "NEUTRAL", "SKIPPED"])
+        + counted("statusContextCountsByState", &["SUCCESS"]);
+    Some(json!({ "state": state, "passed": passed.min(total), "total": total }))
+}
+
+/// How many hunk lines a thread carries: its own line and the two above it.
+const SNIPPET_LINES: usize = 3;
+
+/// `reviewThreadSnippet`: the end of a comment's diff hunk, numbered.
+fn snippet(hunk: Option<&str>) -> Vec<Value> {
+    let mut lines = hunk.unwrap_or_default().split('\n');
+    let Some((mut old, mut new)) = lines.next().and_then(hunk_starts) else {
+        return Vec::new();
+    };
+    let mut numbered = Vec::new();
+    let at = |line: u64| (line > 0).then_some(line);
+    for raw in lines {
+        let (kind, line) = match raw.chars().next() {
+            Some('+') => {
+                new += 1;
+                ("added", at(new - 1))
+            }
+            Some('-') => {
+                old += 1;
+                ("deleted", at(old - 1))
+            }
+            Some(' ') | None => {
+                old += 1;
+                new += 1;
+                ("context", at(new - 1))
+            }
+            Some(_) => continue,
+        };
+        let text = raw.get(1..).unwrap_or_default();
+        numbered.push(json!({ "kind": kind, "line": line, "text": text }));
+    }
+    numbered.split_off(numbered.len().saturating_sub(SNIPPET_LINES))
+}
+
+/// The first old and new line of `@@ -a[,b] +c[,d] @@`.
+fn hunk_starts(header: &str) -> Option<(u64, u64)> {
+    let digits = |text: &str| !text.is_empty() && text.bytes().all(|c| c.is_ascii_digit());
+    let range = |text: &str| -> Option<u64> {
+        let (start, count) = match text.split_once(',') {
+            Some((start, count)) => (start, Some(count)),
+            None => (text, None),
+        };
+        (digits(start) && count.is_none_or(digits)).then_some(())?;
+        start.parse().ok()
+    };
+    let (old, rest) = header.strip_prefix("@@ -")?.split_once(" +")?;
+    let (new, _) = rest.split_once(" @@")?;
+    Some((range(old)?, range(new)?))
 }
 
 /// `org/slug`, which no user's login can be.
@@ -760,7 +872,12 @@ fn combine(host: &str, remarks: Remarks, mut threads: Threads) -> Value {
     }
     let mut author = remarks.author;
     with_avatar(&mut author, &threads, host);
-    json!({
+    let mut requests = threads.review_requests.take();
+    for request in requests.iter_mut().flatten() {
+        with_avatar(&mut request["actor"], &threads, host);
+        with_avatar(&mut request["reviewer"], &threads, host);
+    }
+    let mut conversation = json!({
         "author": author,
         "reviewers": threads.reviewers,
         "reactions": threads.reactions,
@@ -770,5 +887,9 @@ fn combine(host: &str, remarks: Remarks, mut threads: Threads) -> Value {
         "commentsTruncated": remarks.truncated || threads.truncated,
         "reviewThreadsTruncated": threads.more_threads,
         "reviewThreads": review_threads,
-    })
+    });
+    if let Some(requests) = requests {
+        conversation["reviewRequests"] = json!(requests);
+    }
+    conversation
 }

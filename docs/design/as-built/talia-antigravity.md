@@ -22,9 +22,9 @@ Google's Antigravity (`agy acp`) on top of `talia-acp` (T49). Upstream:
   opens in `$BROWSER` may also be the sign-in of a tool, such as an MCP server or `gcloud`:
   only a link that `authorization.rs` takes for `agy`'s own ends it.
 - `profile_mcp.rs`: the MCP servers of the profile and its plugins, whose names are not
-  given again. The first prompt waits until `agy` has them, and a message sent meanwhile
-  waits behind it (`talia-acp`'s `opening.rs`). A release older than 1.5.1 is refused when
-  it greets, as in the provider list.
+  given to a session again. The first prompt of a process waits up to ten seconds for them,
+  and a message sent meanwhile waits behind it (`talia-acp`'s `opening.rs`). A release older
+  than 1.5.1 is refused when it greets, as in the provider list.
 - `records.rs`, `at_work.rs`: what `agy` writes about its subagents, and who of them still
   works, sleeps or was killed by it, and whether a reply of `agy` is still to come. A
   resumed session is not cancelled while a child works, a turn stays open while one does,

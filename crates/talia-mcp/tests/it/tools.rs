@@ -375,7 +375,12 @@ async fn the_session_says_which_tools_are_not_offered() {
     }
     let world = World::new();
     let (session, _lease) = world.sign_in("thread-claude").await;
-    assert!(session.missing_tools.is_empty());
+    // Everything but what a flag turns on.
+    let missing: Vec<&str> = session.missing_tools.iter().copied().collect();
+    assert_eq!(
+        missing,
+        ["t3_widget_delete", "t3_widget_list", "t3_widget_set"]
+    );
 }
 
 #[tokio::test]

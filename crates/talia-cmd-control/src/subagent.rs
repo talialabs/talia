@@ -144,17 +144,19 @@ async fn stop_own(
         true => talia_rules::cancelled_app_owned_task(task, now),
         false => task.clone(),
     };
-    write_own(cx, command.thread_id(), &task, &records, now);
+    let (nodes, items) = (&records.nodes, &records.turn_items);
+    write_own(cx, command.thread_id(), &task, nodes, items, now);
     Ok(())
 }
 
 /// `writeAppOwnedTask`: only ever ends a task nothing runs, so none of this is
 /// activity of the thread.
-fn write_own(
+pub(crate) fn write_own(
     cx: &mut Decide<'_>,
     thread_id: &ThreadId,
     task: &Subagent,
-    records: &ThreadRecords,
+    nodes: &[Node],
+    turn_items: &[TurnItem],
     now: Timestamp,
 ) {
     let mut emit = |body: EventBody, node: &NodeId| {
@@ -164,14 +166,14 @@ fn write_own(
     };
     let body = EventBody::SubagentUpdated(Box::new(task.clone()));
     emit(body, &task.id);
-    if let Some(node) = records.nodes.iter().find(|node| node.id == task.id) {
+    if let Some(node) = nodes.iter().find(|node| node.id == task.id) {
         let mut node = node.clone();
         node.status = node_status(task.status);
         node.completed_at = task.completed_at;
         let id = node.id.clone();
         emit(EventBody::NodeUpdated(Box::new(node)), &id);
     }
-    for item in &records.turn_items {
+    for item in turn_items {
         let TurnItem::Subagent(of) = item else {
             continue;
         };

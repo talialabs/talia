@@ -8,6 +8,7 @@ mod feature;
 mod files;
 mod held;
 mod outcome;
+mod pages;
 mod protocol;
 mod questions;
 mod recovery;

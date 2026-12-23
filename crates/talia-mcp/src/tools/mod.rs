@@ -22,6 +22,7 @@ mod secret;
 mod tasks;
 mod themes;
 mod threads;
+mod widgets;
 mod workflows;
 mod worktrees;
 
@@ -40,6 +41,7 @@ use tokio::sync::Semaphore;
 use self::access::Services;
 use self::routed::{Check, add_routed};
 use self::tasks::{Task, TaskTool};
+pub use self::widgets::WidgetToolsFeature;
 use self::worktrees::{Worktree, WorktreeTool};
 use crate::catalogue::DEFINITIONS;
 use crate::preview_themes::PreviewThemes;

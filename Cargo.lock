@@ -3553,6 +3553,38 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-limit-sources"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "axum",
+ "futures-util",
+ "http-body-util",
+ "hyper",
+ "hyper-rustls",
+ "hyper-util",
+ "regex",
+ "ring",
+ "rustls",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-codex",
+ "talia-contracts",
+ "talia-json",
+ "talia-kernel",
+ "talia-prims",
+ "talia-providers",
+ "tempfile",
+ "tokio",
+ "tokio-rustls",
+ "tokio-util",
+ "tracing",
+ "url",
+]
+
+[[package]]
 name = "talia-log"
 version = "0.0.0"
 dependencies = [
@@ -3647,6 +3679,7 @@ dependencies = [
  "talia-reads",
  "talia-rules",
  "talia-run-output",
+ "talia-schema",
  "talia-search",
  "talia-settings",
  "talia-settlement",
@@ -3655,6 +3688,7 @@ dependencies = [
  "talia-themes",
  "talia-timeline",
  "talia-web",
+ "talia-widgets",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -3720,7 +3754,9 @@ name = "talia-opencode"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "axum",
  "base64 0.22.1",
+ "futures-util",
  "getrandom 0.4.4",
  "http-body-util",
  "hyper",
@@ -4108,6 +4144,7 @@ dependencies = [
  "talia-kernel",
  "talia-model",
  "talia-prims",
+ "talia-provider",
  "thiserror 2.0.21",
  "unicode-segmentation",
  "url",
@@ -4277,6 +4314,7 @@ dependencies = [
  "talia-kiro",
  "talia-launch",
  "talia-launch-slots",
+ "talia-limit-sources",
  "talia-log",
  "talia-mcp",
  "talia-memory",
@@ -4307,11 +4345,13 @@ dependencies = [
  "talia-speech",
  "talia-storage",
  "talia-store",
+ "talia-tailscale",
  "talia-telemetry",
  "talia-terminal",
  "talia-themes",
  "talia-thread-stream",
  "talia-triage",
+ "talia-tunnel",
  "talia-turn-start",
  "talia-usage",
  "talia-vcs",
@@ -4434,6 +4474,7 @@ dependencies = [
  "talia-kernel",
  "talia-model",
  "talia-prims",
+ "talia-provider",
  "talia-rules",
  "talia-store",
  "tempfile",
@@ -4603,6 +4644,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-tailscale"
+version = "0.0.0"
+dependencies = [
+ "futures-util",
+ "http-body-util",
+ "hyper",
+ "hyper-rustls",
+ "hyper-util",
+ "regex",
+ "rustix",
+ "rustls",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-json",
+ "talia-prims",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+]
+
+[[package]]
 name = "talia-telemetry"
 version = "0.0.0"
 dependencies = [
@@ -4746,6 +4813,30 @@ dependencies = [
  "talia-kernel",
  "talia-prims",
  "tempfile",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
+name = "talia-tunnel"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "regex",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "talia-app",
+ "talia-install",
+ "talia-json",
+ "talia-kernel",
+ "talia-opencode",
+ "talia-prims",
+ "talia-store",
+ "tempfile",
+ "thiserror 2.0.21",
  "tokio",
  "tokio-util",
  "tracing",

@@ -63,6 +63,12 @@ every answer to a thread's agent, at the one place where a tool's answer leaves,
 `talia-acp` takes it back for the call it shows (`McpSessions`, `talia-provider`
 `tool_results.rs`, upstream's `McpProviderSessions`). A new tool needs nothing for it.
 
+## Home Screen widgets
+
+`t3_widget_set`, `t3_widget_list` and `t3_widget_delete` (`tools/widgets.rs`) over `talia-widgets`, registered by `WidgetToolsFeature` only when `T3CODE_FEATURE_FLAGS` turns `home_widgets` on, as upstream's server does. Their definitions are a file of their own (`data/widget-tools.json`) and their arguments are decoded by upstream's schema (`talia-schema`), because the advertised one merges the elements' union. `tests/upstream/TaliaMcpWidgets.test.ts` records upstream's answers with the flag on; `tests/it/widgets.rs` makes the same calls. The flag is read here and in `talia-pull-requests` (`github_app_client_id`); `secret_providers` is not built.
+
+The orchestration instructions do not yet carry upstream's line that names `t3_widget_set` (`WIDGET_ROUTING`).
+
 ## HTML pages
 
 `page/` is upstream's `HtmlRender.ts` and `htmlRender.ts`: the refusal of viewport height units, the script and `<meta>` tags put into the page, local images made into `data:` URIs, and which files may be read (`path` only for a full-access thread; never the server's `secrets/` or database). The page is stored as `attachments/<thread>-<uuid>-html.html`; `talia-web` already serves such ids sandboxed, and `talia-timeline` and `talia-shell` already read the `htmlRender` reference in the result. `data/html_bootstrap.html` and `data/entities.json` are upstream's (`data/LICENSE.upstream`).
@@ -237,7 +243,7 @@ talia-server's `first_turn/agent_tools.rs`.
 
 ## Missing
 
-- `recordHtmlRender`, which the adapters for OpenCode and ACP agents need (their results lose `structuredContent`).
+- The OpenCode adapter does not ask for a page its agent left out of a result (`take_html_render`); the ACP adapters do.
 - A local image of a page is checked and then opened by name (`page/files.rs`), much as upstream does: one swapped for a pipe in between holds a thread for good. It takes a full-access thread.
 - The rest of preview; the rest of devices (interaction, recording).
 - The methods for events and skills.

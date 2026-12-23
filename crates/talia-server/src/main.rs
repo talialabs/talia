@@ -1,4 +1,5 @@
 use std::io::IsTerminal;
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -132,6 +133,7 @@ fn main() -> ExitCode {
         Ok(Command::Run(options)) => *options,
         Ok(Command::Import(import)) => return run_import(import),
         Ok(Command::Service(command)) => return talia_server::service::run(command),
+        Ok(Command::Tunnel(command, state_dir)) => return run_tunnel(command, state_dir),
         Ok(Command::Methods(show)) => {
             let (lines, summary) = talia_server::listing::listing(show);
             print!("{lines}");
@@ -184,6 +186,31 @@ fn main() -> ExitCode {
     // What still blocks a thread now has nothing left to finish.
     runtime.shutdown_background();
     code
+}
+
+fn run_tunnel(command: talia_tunnel::command::Command, state_dir: PathBuf) -> ExitCode {
+    let runtime = match tokio::runtime::Runtime::new() {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            eprintln!("Could not start: {error}");
+            return ExitCode::from(1);
+        }
+    };
+    let around = talia_tunnel::command::Around {
+        state_dir,
+        env: talia_server::system_env(),
+        progress: |what| eprintln!("{what}"),
+    };
+    match runtime.block_on(talia_tunnel::command::run(command, &around)) {
+        Ok(said) => {
+            print!("{said}");
+            ExitCode::SUCCESS
+        }
+        Err(refused) => {
+            eprintln!("{refused}");
+            ExitCode::from(1)
+        }
+    }
 }
 
 fn run_import(import: talia_import::Import) -> ExitCode {

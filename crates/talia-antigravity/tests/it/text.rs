@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use talia_acp::testing::{Agent, Heard, Reply};
+use talia_acp::testing::{Agent, Heard, Reply, soon};
 use talia_antigravity::text::{Writing, available};
 use talia_kernel::TextQuestion;
 use talia_prims::ManualClock;
@@ -152,4 +152,38 @@ async fn a_request_for_permission_is_turned_down() {
     .await;
     let refused = "Antigravity text generation requested a tool permission or user input.";
     assert_eq!(answer, Err(refused.to_owned()));
+}
+
+/// One `agy` that takes long over a text does not keep the next one waiting,
+/// and a sign-in still ends both.
+#[tokio::test]
+async fn texts_are_written_side_by_side_and_a_sign_in_ends_them() {
+    let folder = tempfile::tempdir().unwrap();
+    let flavor = flavor(folder.path());
+    let catalog = Arc::clone(&flavor.catalog);
+    let agent = agent();
+    let writing = Arc::new(Writing {
+        instance: flavor.instance,
+        catalog: flavor.catalog,
+        spawner: Arc::new(agent.clone()),
+        clock: Arc::new(ManualClock::at(0)),
+    });
+    let ask = || {
+        let writing = Arc::clone(&writing);
+        tokio::spawn(async move { writing.write(&question()).await })
+    };
+    let first = ask();
+    let slow = agent.heard("session/prompt").await;
+    let second = ask();
+    let quick = agent.heard("session/prompt").await;
+    assert_ne!(slow.process, quick.process);
+    let content = json!({"type": "text", "text": r#"{"title": "Two"}"#});
+    let update = json!({"sessionUpdate": "agent_message_chunk", "content": content});
+    agent.update(quick.process, SESSION, update);
+    agent.reply(&quick, json!({"stopReason": "end_turn"}));
+    assert_eq!(second.await.unwrap(), Ok(json!({"title": "Two"})));
+
+    let _setup = soon("the sign-in to start", catalog.setting_up()).await;
+    assert!(first.await.unwrap().is_err());
+    agent.killed(slow.process).await;
 }

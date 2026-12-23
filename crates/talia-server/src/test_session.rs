@@ -17,6 +17,7 @@ use talia_auth::{
     SessionCheck, TicketUse,
 };
 use talia_contracts::{AuthEnvironmentScope as Scope, AuthMcpClientAccess as Access};
+use talia_tunnel::TunnelFeature;
 use tokio_util::sync::CancellationToken;
 
 pub struct TestSession(pub String);
@@ -25,8 +26,10 @@ pub struct TestSession(pub String);
 const SIGN_IN: &str = "auth";
 
 impl TestSession {
+    /// Such a server never opens a tunnel either.
     pub fn replace_sign_in(self, features: &mut Vec<Box<dyn Feature>>) {
-        features.retain(|feature| feature.name() != SIGN_IN);
+        features.retain(|feature| ![SIGN_IN, "tunnel"].contains(&feature.name()));
+        features.push(Box::new(TunnelFeature::closed()));
         features.push(Box::new(self));
     }
 }

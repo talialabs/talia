@@ -1,0 +1,38 @@
+[package]
+name = "talia-tunnel"
+version = "0.0.0"
+description = "The server's own Cloudflare tunnel: cloudflared, its program and its life"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"
+
+[dependencies]
+base64.workspace = true
+regex.workspace = true
+rustix = { workspace = true, features = ["process"] }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+talia-app = { path = "../talia-app" }
+talia-install = { path = "../talia-install" }
+talia-json = { path = "../talia-json" }
+talia-kernel = { path = "../talia-kernel" }
+talia-opencode = { path = "../talia-opencode" }
+talia-prims = { path = "../talia-prims" }
+talia-store = { path = "../talia-store" }
+tempfile.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util = { workspace = true, features = ["rt"] }
+tracing.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }

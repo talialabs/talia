@@ -69,6 +69,10 @@ has moved while it waited (`Halt::Moved`). `tests/it/folders.rs` has these. The
 attempt is noted before the wait, so that a folder that cannot be read ends the
 run with a message on the last try and not in an endless "starting".
 
+A copy compacted beside the session (`compacted.rs`) is taken by the next run. The write that moves the
+thread onto it, and the choice to keep or delete the copy after it, run in a task of their own: a server
+that stops in between must not delete the copy the thread is on (`tests/it/compacted.rs`).
+
 `/compact` while the whole summary of a switch still waits for the agent ends with "Nothing to compact yet".
 
 A message `/logout` never reaches the agent of an instance whose sign-in takes it
@@ -79,7 +83,6 @@ person's message does this, not an agent's or a schedule's.
 ## What is missing without an error
 
 - History always goes into the prompt; `inject_history` (Codex) is not used.
-- Prepared compactions are not used.
 - After a change of model the window of the new model is known for Claude only (`getModelContextWindow`);
   OpenCode, pi and ACP agents report it with their first usage.
 - Codex only: message references, receipts for steers carried into a restart,

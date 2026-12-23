@@ -218,6 +218,92 @@ const compactsWell = [
   echo("02", "<local-command-stdout>Compacted </local-command-stdout>", { isReplay: true }),
   compactResult(""),
 ];
+/** The five hour limit is used up. */
+const limited = {
+  type: "rate_limit_event",
+  uuid: "00000000-0000-4000-8000-000000000901",
+  rate_limit_info: { status: "rejected", rateLimitType: "five_hour", resetsAt: 1791991200 },
+};
+const compactFails = (error, ...before) => [
+  init,
+  ...before,
+  compacting,
+  compacted({ compact_result: "failed", compact_error: error }),
+  compactSays(error),
+  compactResult(""),
+];
+const limitHit = "Error during compaction: You've hit your session limit \u00b7 resets 5:20pm (Europe/Berlin).";
+/** A line of a session's transcript. */
+const line = (type, uuid, parentUuid, content, more) => ({
+  type,
+  uuid,
+  parentUuid,
+  isSidechain: false,
+  message: { role: type, content },
+  ...more,
+});
+const replied = (n, parent, text) => line("assistant", say(n, text).uuid, parent, [{ type: "text", text }]);
+const asked = line("user", "00000000-0000-4000-8000-000000000c00", null, "Hello");
+const written = [asked, replied(10, asked.uuid, "Working."), replied(12, say(10, "").uuid, "Done.")];
+const after = written[2].uuid;
+const typed = line("user", "00000000-0000-4000-8000-000000000c03", after, "Typed in terminal");
+/** Two answers, then a transcript, then another turn. */
+const warm = (name, lines, runs) => ({
+  ...base,
+  name,
+  steps: [hello, { transcript: lines }, again()],
+  play: runs,
+});
+const spoke = [init, say(10, "Working."), say(12, "Done."), result(12, "Done.")];
+const stays = [[spoke, answer(11, "Hi again.")]];
+const held = {
+  "attachments/a-1.png": "not really a png",
+  "attachments/a-2.pdf": "%PDF-1.4\n1 0 obj<</Type /Page>>endobj\n%%EOF\n",
+};
+const picture = { type: "image", id: "a-1", name: "one.png", mimeType: "image/png", sizeBytes: 16 };
+const paper = { type: "file", id: "a-2", name: "two.pdf", mimeType: "application/pdf", sizeBytes: 48 };
+/** Attachments, then a restart: what the conversation holds still counts. */
+const holds = (name, pathsInBudget, first, after) => ({
+  ...base,
+  name,
+  budgets: true,
+  // The notes of each turn name the attached files by their path.
+  pathsInBudget,
+  files: held,
+  steps: [
+    { turn: { text: "Look", attachments: [picture, paper] } },
+    { restart: { transcript: saved } },
+    after,
+  ],
+  play: [[first], [answer(11, "Hi again.")]],
+});
+const autoCompacts = (more) => [
+  init,
+  compacting,
+  compacted({ compact_result: "success" }),
+  boundary({ trigger: "auto", ...more }),
+  summarised,
+  say(12, "On it."),
+  result(12, "On it."),
+];
+const command = (name, tool, content, failed, outcome) => ({
+  ...base,
+  name,
+  commands: true,
+  play: [
+    [
+      [
+        ...uses(tool, { command: "ls src/does-not-exist" }),
+        {
+          ...outcomeOf(content, failed)[0],
+          tool_use_result: outcome,
+        },
+        ...outcomeOf(content, failed).slice(1),
+      ],
+    ],
+  ],
+});
+const missed = "Exit code 2\nls: cannot access 'src/does-not-exist': No such file or directory";
 const noon = [{ key: "time", text: "It is noon." }];
 /** A turn with notes, then `compact`, then the same notes again. */
 const compacts = (name, turn, play, more) => ({
@@ -233,7 +319,111 @@ const compacts = (name, turn, play, more) => ({
   ...more,
 });
 
+/** A line of the session's transcript. */
+const savedLine = (n, parentUuid, type, message, more) => ({
+  type,
+  uuid: `00000000-0000-4000-8000-000000000${n}`,
+  parentUuid,
+  isSidechain: false,
+  cwd: "<dir>/work",
+  timestamp: "2026-01-01T00:00:00.000Z",
+  ...(message && { message }),
+  ...more,
+});
+const uuidOf = (n) => `00000000-0000-4000-8000-000000000${n}`;
+/** One prompt and its answer; the answer has the id that `say` gives it. */
+const exchange = (asked, parent, n, prompt, text) => [
+  savedLine(asked, parent, "user", { role: "user", content: prompt }),
+  savedLine(`1${n}`, uuidOf(asked), "assistant", {
+    id: `msg_${n}`,
+    type: "message",
+    role: "assistant",
+    model: "claude-sonnet-4-6",
+    content: [{ type: "text", text }],
+    stop_reason: "end_turn",
+    usage: { input_tokens: 10, output_tokens: 5 },
+  }),
+];
+const copiedTurn = exchange("801", null, 10, "Hello", "Hi.");
+const laterTurn = exchange("802", uuidOf("110"), 11, "Again", "Hi again.");
+/** What `/compact` writes to the copy. */
+const summaryRows = [
+  savedLine("901", null, "system", undefined, {
+    subtype: "compact_boundary",
+    content: "Conversation compacted",
+    compactMetadata: { trigger: "manual", preTokens: 37296 },
+  }),
+  savedLine("902", uuidOf("901"), "user", { role: "user", content: "Summary: a greeting." }, {
+    isCompactSummary: true,
+  }),
+];
+
+/** A turn that left a command running. */
+const backgroundTurn = [
+  copiedTurn[0],
+  savedLine("110", uuidOf("801"), "assistant", {
+    ...copiedTurn[1].message,
+    content: [{ type: "tool_use", id: "toolu_b", name: "Bash", input: {} }],
+    stop_reason: "tool_use",
+  }),
+  savedLine(
+    "803",
+    uuidOf("110"),
+    "user",
+    { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_b", content: "Running." }] },
+    { toolUseResult: { backgroundTaskId: "bk9", stdout: "" } },
+  ),
+  savedLine("112", uuidOf("803"), "assistant", {
+    ...copiedTurn[1].message,
+    id: "msg_12",
+    content: [{ type: "text", text: "Started." }],
+  }),
+];
+/** What a resumed CLI says first of a command of the session it came from. */
+const inherited = {
+  type: "system",
+  subtype: "task_notification",
+  uuid: "00000000-0000-4000-8000-000000000505",
+  task_id: "bk9",
+  tool_use_id: "toolu_b",
+  status: "stopped",
+  output_file: "",
+  summary: "Stopped",
+};
+/** And what it writes to the copy instead of compacting it. */
+const notice =
+  "<task-notification>\n<task-id>bk9</task-id>\n<status>stopped</status>\n</task-notification>";
+const queued = (operation, content) => ({
+  type: "queue-operation",
+  operation,
+  ...(content && { content }),
+});
+const notifiedRows = [
+  queued("enqueue", notice),
+  queued("dequeue"),
+  queued("enqueue", "/compact"),
+  savedLine("950", uuidOf("110"), "user", { role: "user", content: notice }, {
+    origin: { kind: "task-notification" },
+    promptSource: "system",
+    queueTranscriptOnly: true,
+  }),
+  queued("dequeue"),
+];
+
 const sonnet = { model: "claude-sonnet-4-6" };
+/** A turn and what follows it, on a CLI for the session and one for its copy. */
+const prepares = (name, steps, more) => ({
+  ...base,
+  name,
+  backgroundCompaction: true,
+  steps,
+  play: [
+    [answer(10, "Hi.")],
+    [[{ rows: summaryRows }, ...compactsWell]],
+    [answer(12, "Going on.")],
+  ],
+  ...more,
+});
 const fellBack = {
   type: "system",
   subtype: "model_refusal_fallback",
@@ -1460,6 +1650,82 @@ export const scenarios = [
     steps: [hello, { interrupt: { restart: true } }, again()],
     play: [[inBackground("Started.")], [answer(11, "Hi again.")]],
   },
+  compacts("a compaction that the usage limit stopped", {}, compactFails(limitHit, limited)),
+  compacts("a compaction that fails without a limit", {}, compactFails("Not enough messages to compact.")),
+  compacts("a compaction that works under a limit", {}, [init, limited, ...compactsWell.slice(1)]),
+  {
+    ...base,
+    name: "a compaction of its own that fails under a limit",
+    play: [[[
+      init,
+      limited,
+      compacting,
+      compacted({ compact_result: "failed", compact_error: limitHit }),
+      say(10, "Done."),
+      result(10, "Done."),
+    ]]],
+  },
+  {
+    ...base,
+    name: "custom models named like Claude Code's own",
+    settings: { customModels: ["haiku", "sonnet"] },
+    selection: { model: "claude-haiku-4-5" },
+    steps: [
+      hello,
+      again({ selection: { model: "haiku" } }),
+      again({ selection: { model: "sonnet" } }),
+      again({ selection: { model: "claude-haiku-4-5" } }),
+    ],
+    play: [1, 2, 3, 4].map((run) =>
+      [0, 1, 2, 3].map((n) => answer(run * 10 + n, "Hi.")),
+    ),
+  },
+  warm(
+    "a warm process that missed what a terminal added",
+    [
+      ...written,
+      typed,
+      // A long reply pushes the last emitted message out of the first read.
+      line("assistant", "00000000-0000-4000-8000-000000000c04", typed.uuid, [
+        { type: "text", text: "Answered.".repeat(2048) },
+      ]),
+    ],
+    [[spoke], [answer(11, "Hi again.")]],
+  ),
+  warm("a warm process whose transcript lags", written.slice(0, 2), stays),
+  warm(
+    "a warm process with only bookkeeping after its reply",
+    [
+      ...written,
+      { type: "system", subtype: "turn_duration", uuid: "sys-1", parentUuid: after },
+      { type: "last-prompt", leafUuid: after },
+      line("assistant", "side-1", after, [{ type: "text", text: "x" }], { isSidechain: true }),
+      line("user", "meta-1", after, "Caveat", { isMeta: true }),
+      line("user", "stop-1", after, "[Request interrupted by user]"),
+    ],
+    stays,
+  ),
+  holds("attachments count after a restart", [2, 3], answer(10, "Hi."), again({ attachments: [picture] })),
+  holds("attachments count after a resumed turn", [2, 2], answer(10, "Hi."), { turn: { text: "", resume: true } }),
+  holds("a compaction frees what was attached", [2, 1], autoCompacts(), again({ attachments: [picture] })),
+  holds(
+    "a compaction that keeps messages keeps the attachments counted",
+    [2, 3],
+    autoCompacts({ preserved_messages: { anchor_uuid: "b", uuids: ["a", "c"] } }),
+    again({ attachments: [picture] }),
+  ),
+  command("a command that failed", "Bash", missed, true, `Error: ${missed}`),
+  command("a PowerShell command", "PowerShell", "README.md", false, {
+    stdout: "README.md",
+    stderr: "",
+    interrupted: false,
+  }),
+  {
+    ...base,
+    name: "a warm process with a command in the background is kept",
+    steps: [hello, { transcript: [...written, typed] }, again()],
+    play: [[inBackground("Started."), answer(11, "Hi again.")]],
+  },
   compacts("a compaction", {}, compactsWell),
   compacts("a compaction typed otherwise", { text: " /Compact " }, compactsWell),
   compacts("nothing to compact", {}, [
@@ -1737,4 +2003,96 @@ export const scenarios = [
     ],
     play: [[inBackground("Started."), answer(11, "Hi again.")]],
   },
+  // Compaction in the background. The transcript is what Claude Code saved.
+  prepares("a copy compacted in the background and taken", [
+    hello,
+    { prepare: { transcript: copiedTurn } },
+    { apply: { transcript: [...copiedTurn, ...laterTurn] } },
+    { restart: {} },
+    { turn: { text: "Go on" } },
+  ]),
+  prepares("a copy taken without anything new", [
+    hello,
+    { prepare: { transcript: copiedTurn } },
+    { apply: {} },
+  ]),
+  prepares("a copy that is not used", [hello, { prepare: { transcript: copiedTurn } }, { discard: true }]),
+  // The CLI of the copy registers the servers of the session's CLI.
+  prepares("a copy of a thread with mcp tools", [hello, { prepare: { transcript: copiedTurn } }], {
+    mcp: mcp(1),
+  }),
+  // What tells the CLI to go on with a cut-off turn is not for the copy's.
+  prepares("a copy after a turn that resumed", [
+    { turn: { text: "Hello", resume: true } },
+    { prepare: { transcript: copiedTurn } },
+  ]),
+  prepares("no copy while claude compacts by itself", [hello, { prepare: { transcript: copiedTurn } }], {
+    play: [
+      [
+        [
+          init,
+          compacting,
+          compacted({ compact_result: "success" }),
+          boundary({ trigger: "auto" }),
+          summarised,
+          say(10, "Hi."),
+          result(10, "Hi."),
+        ],
+      ],
+    ],
+  }),
+  prepares("no copy with precompute switched off", [hello, { prepare: { transcript: copiedTurn } }], {
+    files: { "work/.claude/settings.json": JSON.stringify({ precomputeCompactionEnabled: false }) },
+  }),
+  prepares("a copy claude does not compact", [hello, { prepare: { transcript: copiedTurn } }], {
+    play: [[answer(10, "Hi.")], [[init, { ...compactResult(""), is_error: true }]]],
+  }),
+  prepares("a copy without its size", [hello, { prepare: { transcript: copiedTurn } }], {
+    play: [[answer(10, "Hi.")], [[{ rows: summaryRows }, init, compactResult("")]]],
+  }),
+  prepares("a copy of a session that compacted since", [
+    hello,
+    { prepare: { transcript: copiedTurn } },
+    { apply: { transcript: [...copiedTurn, ...summaryRows, ...laterTurn] } },
+  ]),
+  prepares("another model than the one that runs", [
+    hello,
+    { prepare: { transcript: copiedTurn, select: { model: "claude-opus-4-6" } } },
+  ]),
+  // The copy reports the command of the session, and ends that turn, before it
+  // reads `/compact`.
+  prepares(
+    "a copy of a session with a command that runs",
+    [hello, { prepare: { transcript: backgroundTurn } }, { apply: {} }],
+    { play: [[answer(10, "Hi.")], [[inherited, result(13, ""), { rows: summaryRows }, ...compactsWell]]] },
+  ),
+  prepares("a copy that only answered a notification", [hello, { prepare: { transcript: copiedTurn } }], {
+    play: [[answer(10, "Hi.")], [[{ rows: notifiedRows }, inherited, result(13, ""), result(14, "")]]],
+  }),
+  // Somebody opened the copy and went on in it: it is theirs now.
+  prepares(
+    "a copy that somebody went on with",
+    [hello, { prepare: { transcript: copiedTurn } }, { apply: {} }, { discard: true }],
+    {
+      play: [
+        [answer(10, "Hi.")],
+        [
+          [
+            { rows: [...summaryRows, savedLine("960", uuidOf("902"), "user", { role: "user", content: "Mine" })] },
+            ...compactsWell,
+          ],
+        ],
+      ],
+    },
+  ),
+  prepares("a copy of a session that went another way since", [
+    hello,
+    { prepare: { transcript: copiedTurn } },
+    {
+      apply: {
+        transcript: [copiedTurn[0], ...exchange("804", uuidOf("801"), 13, "Instead", "Another answer.")],
+      },
+    },
+    { discard: true },
+  ]),
 ];

@@ -101,18 +101,41 @@ fn only_runtime_folders(root: &Path) -> bool {
 }
 
 /// The folder of one question. What `agy` keeps of the session goes with it,
-/// also when the question is given up.
+/// also when the question is given up, once `agy` has ended and writes no more.
 struct Scratch {
-    folder: tempfile::TempDir,
+    folder: Option<tempfile::TempDir>,
     profile: PathBuf,
     session: Option<String>,
+    /// The `agy` that answers, while it may run.
+    runtime: Option<Arc<Runtime>>,
+}
+
+impl Scratch {
+    fn remove(&mut self) {
+        let folder = self.folder.take();
+        if let (Some(folder), Some(session)) = (&folder, self.session.take()) {
+            session_files::remove(&self.profile, &session, folder.path());
+        }
+    }
 }
 
 impl Drop for Scratch {
     fn drop(&mut self) {
-        if let Some(session) = &self.session {
-            session_files::remove(&self.profile, session, self.folder.path());
-        }
+        // Given up: the files are removed once `agy` has ended.
+        let Some(runtime) = self.runtime.take() else {
+            return self.remove();
+        };
+        runtime.kill();
+        let mut left = Scratch {
+            folder: self.folder.take(),
+            profile: std::mem::take(&mut self.profile),
+            session: self.session.take(),
+            runtime: None,
+        };
+        tokio::spawn(async move {
+            runtime.gone().await;
+            left.remove();
+        });
     }
 }
 
@@ -199,7 +222,7 @@ impl Writing {
     /// The object Antigravity answers the question with, or why it has none.
     pub async fn write(&self, question: &TextQuestion) -> Result<Value, String> {
         let asked = self.asked(question);
-        let asked = clock::timeout(&*self.clock, TIMEOUT, self.catalog.look(asked)).await;
+        let asked = clock::timeout(&*self.clock, TIMEOUT, self.catalog.beside(asked)).await;
         match asked {
             None => Err("Antigravity text generation timed out.".to_owned()),
             // A sign-in or sign-out ends it.
@@ -232,12 +255,14 @@ impl Writing {
         let (folder, (command, _lease)) = tokio::task::spawn_blocking(prepare)
             .await
             .map_err(|error| failed(&error))??;
+        let working = folder.path().to_path_buf();
         let mut scratch = Scratch {
-            folder,
+            folder: Some(folder),
             profile: instance.profile.clone(),
             session: None,
+            runtime: None,
         };
-        let cwd = scratch.folder.path().display().to_string();
+        let cwd = working.display().to_string();
         let launch = Launch {
             command,
             client_info: client_info(),
@@ -254,6 +279,7 @@ impl Writing {
         let runtime = Runtime::start(&*self.spawner, launch, Arc::clone(&self.clock), listener)
             .await
             .map_err(|error| told(&error))?;
+        scratch.runtime = Some(Arc::clone(&runtime));
         let written = async {
             let session = runtime
                 .open(None, None)
@@ -300,7 +326,10 @@ impl Writing {
                 Ok(Value::Null)
             }
         };
+        // What it keeps of the session is removed once it writes no more.
         runtime.kill();
+        runtime.gone().await;
+        scratch.runtime = None;
         let (said, refused) = std::mem::take(&mut *heard.lock());
         if let Some(refused) = refused {
             return Err(refused.to_owned());
@@ -308,7 +337,7 @@ impl Writing {
         if answered?["stopReason"] == "cancelled" {
             return Err("Antigravity text generation was cancelled.".to_owned());
         }
-        if !only_runtime_folders(scratch.folder.path()) {
+        if !only_runtime_folders(&working) {
             return Err("Antigravity wrote files during text generation.".to_owned());
         }
         let said = trim(&said);

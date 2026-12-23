@@ -304,13 +304,16 @@ pub fn toggle_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if !(mods.cmd || mods.ctrl) || mods.shift || !toggles {
         return false;
     }
-    let Some(main) = app.main_mut() else {
+    toggle(app, tx)
+}
+
+/// Shows a terminal and gives it the keyboard, or hides it. False where there is no panel to see.
+pub(crate) fn toggle(app: &mut App, tx: &mut Tx) -> bool {
+    // The settings page is in front of the panel.
+    let shown = app.main_mut().filter(|main| main.settings_page().is_none());
+    let Some(main) = shown else {
         return false;
     };
-    // The settings page is in front of the panel.
-    if main.settings_page().is_some() {
-        return false;
-    }
     if let Some(terminal) = main.toggle_terminal() {
         tx.focus(key(&terminal), false);
     }

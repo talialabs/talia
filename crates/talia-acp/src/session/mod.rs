@@ -301,32 +301,58 @@ impl Listener for Ear {
     }
 
     fn closed(&self, runtime: &Arc<Runtime>, error: &AcpError) {
-        if let Some(shared) = self.0.upgrade() {
-            tracing::warn!(%error, "an ACP agent's process ended");
-            shared.update(|state, out, now| {
-                if state
-                    .runtime
-                    .as_ref()
-                    .is_some_and(|live| Arc::ptr_eq(live, runtime))
-                {
-                    state.runtime = None;
-                    state.active = None;
-                    state.configured = None;
-                    state.restart = true;
-                    let fails = Shared::fails_held(state, &shared.adapter.flavor);
-                    state.cancel_requests(out, now);
-                    if fails {
-                        state.fail_held(&shared, out, now);
-                    }
-                    // After the turn, which keeps what it left idle.
-                    state.end_released(out, now, "failed");
-                    state.forget_background(out, now);
-                    if state.turn.is_none() && state.session.startup_phase.is_none() {
-                        state.report_phase(None, out, now);
-                    }
-                }
-            });
+        let Some(shared) = self.0.upgrade() else {
+            return;
+        };
+        tracing::warn!(%error, "an ACP agent's process ended");
+        // A turn that this fails has its subagents' records read first.
+        let followed = shared.adapter.flavor.follows_subagents();
+        let failing = {
+            let mut state = shared.lock();
+            let fails = followed && Shared::fails_held(&mut state, &shared.adapter.flavor);
+            let turn = state.turn.as_ref().filter(|_| fails);
+            turn.filter(|turn| turn.has_working_subagents())
+                .map(|turn| turn.id.clone())
+        };
+        let runtime = Arc::clone(runtime);
+        match failing {
+            Some(turn) => {
+                tokio::spawn(async move {
+                    shared.close_transcripts(&turn).await;
+                    shared.gone(&runtime);
+                });
+            }
+            None => shared.gone(&runtime),
         }
+    }
+}
+
+impl Shared {
+    /// The process of `runtime` is no more.
+    fn gone(self: &Arc<Self>, runtime: &Arc<Runtime>) {
+        self.update(|state, out, now| {
+            if state
+                .runtime
+                .as_ref()
+                .is_some_and(|live| Arc::ptr_eq(live, runtime))
+            {
+                state.runtime = None;
+                state.active = None;
+                state.configured = None;
+                state.restart = true;
+                let fails = Shared::fails_held(state, &self.adapter.flavor);
+                state.cancel_requests(out, now);
+                if fails {
+                    state.fail_held(self, out, now);
+                }
+                // After the turn, which keeps what it left idle.
+                state.end_released(out, now, "failed");
+                state.forget_background(out, now);
+                if state.turn.is_none() && state.session.startup_phase.is_none() {
+                    state.report_phase(None, out, now);
+                }
+            }
+        });
     }
 }
 

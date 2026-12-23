@@ -55,6 +55,20 @@ impl Discovery {
         }
     }
 
+    /// Whether a cloud machine's private network is to be left out. Looked up
+    /// once.
+    pub(crate) async fn on_cloud_vm(&self) -> bool {
+        self.private_network_only
+            && *self
+                .cloud
+                .get_or_init(|| async {
+                    let cloud = self.machine.in_a_cloud().await;
+                    tracing::info!(cloud, "looked for a cloud machine's metadata service");
+                    cloud
+                })
+                .await
+    }
+
     /// The direct addresses of a server that listens on `host` and `port`.
     pub(crate) async fn endpoints(
         &self,
@@ -62,8 +76,7 @@ impl Discovery {
         host: Option<String>,
         port: u16,
     ) -> Vec<Value> {
-        let on_cloud_vm = self.private_network_only
-            && *self.cloud.get_or_init(|| self.machine.in_a_cloud()).await;
+        let on_cloud_vm = self.on_cloud_vm().await;
         let machine = self.machine.clone();
         let found = tokio::task::spawn_blocking(move || {
             let interfaces = machine.interfaces();

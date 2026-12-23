@@ -165,6 +165,42 @@ async fn a_dropped_connection_sends_the_turn_on_once() {
     assert_eq!(agent.count("session/prompt"), 2);
 }
 
+/// The "continue" the adapter sends by itself is no message of the person: the
+/// thread shows nothing as waiting to be read, whether it works or not.
+#[tokio::test]
+async fn what_the_adapter_sends_by_itself_is_no_message_of_the_person() {
+    let dropped: &[u8] = b"There was a network issue connecting to the server, please try again.";
+    for works in [true, false] {
+        let folder = tempfile::tempdir().unwrap();
+        let agent = agent();
+        let (mut session, prompt, profile) = prompted(folder.path(), &agent).await;
+        // Words that are not closed by a `usage_update` when the call drops.
+        chunk(&agent, prompt.process, "Reading it.");
+        log(
+            &profile,
+            &[(USER_INPUT, 3, b"go"), (PLANNER_RESPONSE, 3, b"reply")],
+        );
+        log(&profile, &[(ERROR_MESSAGE, 3, dropped)]);
+        agent.reply(&prompt, json!({"stopReason": "end_turn"}));
+        let again = agent.heard("session/prompt").await;
+        chunk(&agent, again.process, " Done.");
+        log(&profile, &[(PLANNER_RESPONSE, 3, b"reply")]);
+        if !works {
+            log(&profile, &[(ERROR_MESSAGE, 3, dropped)]);
+        }
+        agent.reply(&again, json!({"stopReason": "end_turn"}));
+        let over = |event: &AdapterEvent| matches!(event, AdapterEvent::TurnTerminal { .. });
+        let events = session.until(over).await;
+        let steered = |event: &AdapterEvent| matches!(event, AdapterEvent::SteerUpdated { .. });
+        assert!(!events.iter().any(steered), "{events:?}");
+        let Some(AdapterEvent::TurnTerminal { status, .. }) = events.last() else {
+            panic!("{events:?}");
+        };
+        let failed = matches!(status, TerminalStatus::Failed(_));
+        assert_eq!(failed, !works, "{status:?}");
+    }
+}
+
 #[tokio::test]
 async fn an_error_that_only_the_log_has_fails_the_turn() {
     let folder = tempfile::tempdir().unwrap();

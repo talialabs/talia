@@ -16,6 +16,7 @@ use tokio::io::{AsyncRead, AsyncReadExt as _};
 use tokio::process::Command;
 use tokio::sync::mpsc;
 
+use crate::install::{behind, which};
 use crate::{
     Action, Install, Maintenance, Program, Source, Update, installed_version, latest, machine_lock,
     runs, semver, update_to,
@@ -240,7 +241,7 @@ impl Runner {
 
     async fn install(&self, instance: &str) -> Option<(Program, Install)> {
         let program = self.instances.program(instance)?;
-        let install = self.maintenance.resolve(&program).await?;
+        let install = self.maintenance.resolve_now(&program).await?;
         Some((program, install))
     }
 
@@ -528,7 +529,7 @@ impl Runner {
         self.verify(run, output).await;
     }
 
-    /// Antigravity's download lands beside the release that open sessions hold,
+    /// The server's download lands beside the release that open sessions hold,
     /// so nothing stops for it (`managedUpdate`).
     async fn download(&self, run: &Run, planned: &Install) {
         if let Some(unattended) = &run.unattended
@@ -549,9 +550,12 @@ impl Runner {
         let works = snapshot.is_some_and(|it| it["installed"] == true && it["status"] != "error");
         let found = self.install(&run.instance).await;
         if let Some((_, install)) = &found
-            && let Action::Download { installed, newest } = &install.action
-            && newest.is_some()
-            && newest == installed
+            && let Action::Download {
+                installed: Some(installed),
+                newest: Some(newest),
+                versions,
+            } = &install.action
+            && !behind(installed, newest, *versions)
             && works
         {
             return self.state(run, "succeeded", "Already up to date.", None);
@@ -561,7 +565,7 @@ impl Runner {
             return self.state(run, "failed", UNSUPPORTED, None);
         };
         let told = |step: String| self.state(run, "running", &step, None);
-        if let Err(why) = downloads.install(&told).await {
+        if let Err(why) = downloads.install(&run.driver, &told).await {
             return self.state(run, "failed", &why, None);
         }
         self.verify(run, None).await;
@@ -579,8 +583,10 @@ impl Runner {
         let behind_its_download = after.as_ref().is_some_and(|(_, install)| {
             matches!(
                 &install.action,
-                Action::Download { installed, newest: Some(newest) }
-                    if installed.as_ref() != Some(newest)
+                Action::Download { installed, newest: Some(newest), versions }
+                    if installed
+                        .as_ref()
+                        .is_none_or(|installed| behind(installed, newest, *versions))
             )
         });
         let broken = snapshot.as_ref().is_none_or(|snapshot| {
@@ -655,7 +661,7 @@ impl Runner {
             None,
         );
         // By the whole environment's `PATH`, not this process's.
-        let program = talia_claude_cli::executable::find_on_path(&update.executable, &update.env)
+        let program = which(&update.executable, &update.env)
             .unwrap_or_else(|| update.executable.clone().into());
         let mut env = update.env.clone();
         if update.lock_key == "homebrew" {

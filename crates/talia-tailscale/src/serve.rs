@@ -1,0 +1,226 @@
+//! `manageTailscaleServe`: publishing this server for as long as it runs.
+
+use std::time::Duration;
+
+use tokio::sync::oneshot;
+use tokio_util::sync::CancellationToken;
+
+use crate::parse::Target;
+use crate::{Diagnostic, Error, RootHolder, Tailscale};
+
+/// `TAILSCALE_SERVE_REPAIR_INTERVAL`.
+const REPAIR: Duration = Duration::from_secs(30);
+
+/// What is published where.
+#[derive(Clone, Debug)]
+pub struct Publication {
+    /// The server's address as a URL names it: `127.0.0.1`, `[::1]`.
+    pub url_host: String,
+    pub local_port: u16,
+    pub serve_port: u16,
+}
+
+struct Route<'a> {
+    tailscale: &'a Tailscale,
+    publication: Publication,
+    target: Target,
+    /// A route of ours may be there: the port was ever seen not to be
+    /// somebody else's.
+    may_own: bool,
+}
+
+impl Route<'_> {
+    async fn holder(&mut self) -> Result<RootHolder, Error> {
+        let holder = self
+            .tailscale
+            .root_holder(self.publication.serve_port, &self.target)
+            .await?;
+        if holder != RootHolder::Other {
+            self.may_own = true;
+        }
+        Ok(holder)
+    }
+
+    async fn ensure(&self) -> Result<(), Error> {
+        let publication = &self.publication;
+        self.tailscale
+            .ensure_serve(
+                &publication.url_host,
+                publication.local_port,
+                publication.serve_port,
+            )
+            .await
+    }
+
+    /// Whether the route is up; None for an install that fails the same way
+    /// every time.
+    async fn publish(&mut self) -> Option<bool> {
+        let (local_port, serve_port) = (self.publication.local_port, self.publication.serve_port);
+        let holder = self.holder().await;
+        let holder = match holder {
+            Ok(RootHolder::Other) => {
+                tracing::warn!(
+                    local_port,
+                    serve_port,
+                    "Tailscale Serve left off; its port already serves another server or app"
+                );
+                return Some(false);
+            }
+            Err(error) => {
+                tracing::warn!(
+                    local_port,
+                    serve_port,
+                    %error,
+                    "Tailscale Serve left off; its current routes could not be read"
+                );
+                return Some(false);
+            }
+            Ok(holder) => holder,
+        };
+        let Err(error) = self.ensure().await else {
+            tracing::info!(local_port, serve_port, "Tailscale Serve configured");
+            replaced(serve_port, &holder);
+            return Some(true);
+        };
+        // A route an earlier run left already reaches this server. Setting it
+        // again can fail, as without a Tailscale operator, while it serves.
+        if holder == RootHolder::Ours {
+            return Some(true);
+        }
+        let diagnostic = error.diagnostic().map(Diagnostic::name);
+        if error.diagnostic() == Some(Diagnostic::UnsupportedTarget) {
+            tracing::warn!(
+                local_port,
+                serve_port,
+                %error,
+                diagnostic,
+                "Tailscale Serve left off; this Tailscale install can only proxy to localhost, \
+                 not {}. Bind --host 127.0.0.1 or 0.0.0.0 instead",
+                self.publication.url_host
+            );
+            return None;
+        }
+        tracing::warn!(
+            local_port,
+            serve_port,
+            %error,
+            diagnostic,
+            "Failed to configure Tailscale Serve"
+        );
+        Some(false)
+    }
+
+    /// Takes the port when it is found empty or on a dead port.
+    async fn repair(&mut self) {
+        let Ok(holder) = self.holder().await else {
+            return;
+        };
+        if matches!(holder, RootHolder::Nobody | RootHolder::Dead(_)) && self.ensure().await.is_ok()
+        {
+            replaced(self.publication.serve_port, &holder);
+            tracing::info!(
+                local_port = self.publication.local_port,
+                serve_port = self.publication.serve_port,
+                "Tailscale Serve repaired"
+            );
+        }
+    }
+
+    /// Turns off the root route, only while it is still this server's: another
+    /// may hold it by now, or it may sit under a former name of the machine.
+    async fn release(&self) {
+        let serve_port = self.publication.serve_port;
+        let (routes, status) = tokio::join!(
+            self.tailscale.serve_routes_to(&self.target),
+            self.tailscale.status()
+        );
+        let ours = match (routes, status) {
+            (Ok(routes), Ok(status)) => {
+                let name = status.magic_dns_name.map(|name| name.to_lowercase());
+                routes.iter().any(|route| {
+                    route.serve_port == i64::from(serve_port)
+                        && route.mount.as_deref() == Some("/")
+                        && route.owner.is_none()
+                        && route.ambiguous.is_none()
+                        && route.host.as_ref().map(|host| host.to_lowercase()) == name
+                })
+            }
+            _ => false,
+        };
+        if !ours {
+            tracing::info!(
+                serve_port,
+                "Tailscale Serve left on; its root route is not known to be ours"
+            );
+            return;
+        }
+        match self.tailscale.disable_serve(serve_port).await {
+            Ok(()) => tracing::info!(serve_port, "Tailscale Serve disabled"),
+            Err(error) => {
+                tracing::warn!(serve_port, %error, "Failed to disable Tailscale Serve");
+            }
+        }
+    }
+}
+
+/// A route that led to a port where nothing listened just then may be one the
+/// person made for an app that was restarting: they are told what it was.
+fn replaced(serve_port: u16, holder: &RootHolder) {
+    if let RootHolder::Dead(old) = holder {
+        tracing::warn!(
+            serve_port,
+            "Tailscale Serve replaced the route to http://{old}, where nothing answered"
+        );
+    }
+}
+
+/// Publishes the server until `stop`, leaving another live server's route
+/// alone, taking the port once it is empty or left on a dead port, and turning
+/// off on the way out only the route that is still ours. `published` is told
+/// whether the start published it.
+pub async fn manage(
+    tailscale: &Tailscale,
+    publication: Publication,
+    published: oneshot::Sender<bool>,
+    stop: CancellationToken,
+) {
+    let target = Target {
+        host: publication
+            .url_host
+            .trim_start_matches('[')
+            .trim_end_matches(']')
+            .to_owned(),
+        port: publication.local_port,
+    };
+    let mut route = Route {
+        tailscale,
+        publication,
+        target,
+        may_own: false,
+    };
+    // Not interrupted: a publish that was cut may still have taken effect.
+    let Some(up) = route.publish().await else {
+        let _ = published.send(false);
+        return;
+    };
+    let _ = published.send(up);
+    // Only the wait is cut: a repair that is under way ends first, or the
+    // release could look before the route it sets is there.
+    loop {
+        tokio::select! {
+            biased;
+            () = stop.cancelled() => break,
+            () = tailscale.clock.sleep(REPAIR) => {}
+        }
+        route.repair().await;
+    }
+    if route.may_own {
+        let release = route.release();
+        // macOS ends a program that takes longer to quit.
+        if cfg!(target_os = "macos") {
+            talia_prims::timeout(&*tailscale.clock, Duration::from_millis(750), release).await;
+        } else {
+            release.await;
+        }
+    }
+}

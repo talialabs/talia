@@ -15,6 +15,7 @@ use talia_kernel::{
 };
 use talia_model::*;
 use talia_prims::ManualClock;
+use talia_provider::{BackgroundCompactions, CompactionStart};
 use talia_settlement::{IdleCompaction, IdleServices};
 
 use crate::support::{Settings, lock};
@@ -205,6 +206,15 @@ async fn replay(case: &Value, now: i64) -> Result<Arc<World>> {
         now,
         locks: KeyedLocks::default(),
     });
+    // A copy of the thread that is still being made, until a step ends it.
+    let compactions = Arc::new(BackgroundCompactions::default());
+    if case["copy"] == true {
+        let start = CompactionStart {
+            app_thread_id: parse(&case["records"]["thread"]["id"]),
+            provider_thread_id: parse(&case["records"]["thread"]["activeProviderThreadId"]),
+        };
+        compactions.reserve(start).context("nothing held")?;
+    }
     let env = Env {
         clock: Arc::new(clock.clone()),
         uuids: Arc::new(CountingUuids::default()),
@@ -216,6 +226,7 @@ async fn replay(case: &Value, now: i64) -> Result<Arc<World>> {
         dispatcher: Need::ready(world.clone()),
         settings: Need::ready(settings),
         tasks: Want::ready(world.clone()),
+        compactions: Want::ready(compactions.clone()),
     });
     service.start();
     for (number, step) in case["steps"]
@@ -245,6 +256,9 @@ async fn replay(case: &Value, now: i64) -> Result<Arc<World>> {
                 .map_err(|error| anyhow::anyhow!(error))?;
         } else if !step["records"].is_null() {
             *lock(&world.records) = step["records"].clone();
+        } else if step["copyReady"] == true {
+            // Whoever waits wakes the same way when a copy is finished.
+            compactions.drop_where(|_, _| true);
         } else {
             let minutes = step["advance"].as_u64().context("a step")?;
             clock.advance(Duration::from_secs(minutes * MINUTE)).await;

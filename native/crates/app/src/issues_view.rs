@@ -1,0 +1,1512 @@
+//! The issues page, one issue beside it or beside a thread, and the linked issues of the details
+//! card: the web app's `IssuesPage.tsx`, `IssueDetailPanel.tsx` and `ThreadDetailsIssueRows.tsx`.
+
+use rune::{
+    Color, El, Icon, Key, KeyEvent, ScrollSpec, Side, TextEdit, Tx, col, el, icon, row, text,
+};
+use rune_kit::{Button, ButtonVariant, ControlSize, Markdown, TextArea, TextInput};
+use talia_native_client::issues::{
+    self, Actor, Detail, Entry, Group, IssueState, Label, Order, Reference, Status, Tone, Who,
+};
+
+use crate::app::issues::{self as state, Dropdown, Opened};
+use crate::app::{App, Main, Screen};
+use crate::icons;
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+
+/// The key of the search field.
+pub const SEARCH: &str = "issue-search";
+/// The key of the comment's field.
+pub const COMMENT: &str = "issue-comment-field";
+/// Wakes the window when a search is to be sent.
+const TYPING: rune::WakeKey = rune::WakeKey::new(31);
+/// The widest the list is.
+const LIST: f32 = 1000.0;
+
+fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
+    if let Some(main) = app.main_mut() {
+        change(main);
+    }
+}
+
+fn search_field(app: &mut App) -> &mut TextEdit {
+    match &mut app.screen {
+        Screen::Main(main) => &mut main.issues.search,
+        Screen::Pairing(_) => &mut app.nowhere,
+    }
+}
+
+fn comment_field(app: &mut App) -> &mut TextEdit {
+    match &mut app.screen {
+        Screen::Main(main) => &mut main.issues.comment,
+        Screen::Pairing(_) => &mut app.nowhere,
+    }
+}
+
+fn scrolls() -> ScrollSpec {
+    ScrollSpec {
+        stick_bottom: false,
+    }
+}
+
+fn state_sign(look: &Look, state: &IssueState) -> (&'static Icon, Color) {
+    match state.tone() {
+        Tone::Open => (&icons::CIRCLE_DOT, look.done),
+        // Violet, as a merged pull request.
+        Tone::Done => (&icons::CIRCLE_CHECK, look.project(13)),
+        Tone::Dropped => (&icons::CIRCLE_SLASH, look.muted),
+    }
+}
+
+fn glyph(look: &Look, state: &IssueState) -> El {
+    let (sign, color) = state_sign(look, state);
+    el().role("img")
+        .label(state.name.clone())
+        .w(16.0)
+        .center()
+        .child(icon(sign, 16.0).color(color))
+}
+
+/// The first letter of the login, for the picture that is not read.
+fn avatar(look: &Look, actor: &Actor) -> El {
+    let letter = actor.login.chars().next().unwrap_or('?').to_uppercase();
+    el().label(actor.login.clone())
+        .size(16.0, 16.0)
+        .radius(8.0)
+        .center()
+        .fill(look.text.alpha(0.08))
+        .child(text(letter.to_string()).font(TINY).color(look.muted))
+}
+
+fn person(look: &Look, actor: Option<&Actor>) -> El {
+    let ghost = Actor {
+        login: "ghost".to_owned(),
+        name: None,
+    };
+    let actor = actor.unwrap_or(&ghost);
+    row()
+        .gap(5.0)
+        .items_center()
+        .child(avatar(look, actor))
+        .child(
+            text(actor.login.clone())
+                .font(TINY_MEDIUM)
+                .color(look.text)
+                .truncate(),
+        )
+}
+
+fn chip(look: &Look, label: &Label) -> El {
+    let color = label
+        .color
+        .as_deref()
+        .and_then(|color| rune::hex(&format!("#{}", color.trim_start_matches('#'))));
+    row()
+        .h(16.0)
+        .px(5.0)
+        .radius(4.0)
+        .items_center()
+        .fill(color.map_or_else(|| look.text.alpha(0.07), |color| color.alpha(0.16)))
+        .child(text(label.name.clone()).font(TINY_MEDIUM).color(look.title))
+}
+
+/// A button with a sign and words, such as "Sort" and "Filters".
+fn button(look: &Look, key: &str, sign: &'static Icon, words: &str) -> El {
+    row()
+        .key(key.to_owned())
+        .role("button")
+        .focusable(true)
+        .label(words.to_owned())
+        .h(32.0)
+        .px(10.0)
+        .gap(7.0)
+        .radius(8.0)
+        .items_center()
+        .fill(look.raised)
+        .border(1.0, look.line)
+        .hover_fill(look.hover)
+        .child(icon(sign, 14.0).color(look.muted))
+        .child(text(words.to_owned()).font(SMALL_MEDIUM).color(look.text))
+}
+
+fn chevron(look: &Look) -> El {
+    icon(&icons::CHEVRON_DOWN, 12.0).color(look.faint)
+}
+
+/// A square button with only a sign.
+fn tool(look: &Look, key: &str, sign: &'static Icon, words: &str) -> El {
+    el().key(key.to_owned())
+        .role("button")
+        .focusable(true)
+        .label(words.to_owned())
+        .help(words.to_owned())
+        .size(28.0, 28.0)
+        .radius(7.0)
+        .center()
+        .hover_fill(look.hover)
+        .child(icon(sign, 14.0).color(look.muted))
+}
+
+fn dropper(element: El, menu: Dropdown, open: Option<Dropdown>) -> El {
+    element
+        .expanded(open == Some(menu))
+        .on_press(move |app: &mut App| act(app, |main| main.toggle_issue_menu(menu)))
+}
+
+/// A list under the button of this key, and what closes it on a press beside it.
+fn dropdown(look: &Look, anchor: &'static str, label: &str, rows: Vec<El>) -> [El; 2] {
+    let scrim = el()
+        .key("issue-scrim")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .anchored_backdrop(anchor)
+        .on_press(|app: &mut App| act(app, Main::close_issue_menu));
+    let list = col()
+        .key("issue-menu")
+        .role("menu")
+        .label(label.to_owned())
+        .anchored(anchor, Side::Bottom, rune::Align::End, 4.0)
+        .w(250.0)
+        .max_h(420.0)
+        .scroll(scrolls())
+        .padding(4.0)
+        .radius(10.0)
+        .fill(look.raised)
+        .border(1.0, look.edge)
+        .box_shadow(look.raised_shadow)
+        .on_key(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
+            if event.key != Key::Escape {
+                return false;
+            }
+            act(app, Main::close_issue_menu);
+            true
+        })
+        .children(rows);
+    [scrim, list]
+}
+
+/// A line of a list; `on`: it has a tick.
+fn entry(look: &Look, key: String, words: &str, on: Option<bool>) -> El {
+    let tick = on.map(|on| {
+        el().w(14.0)
+            .children(on.then(|| icon(&icons::CHECK, 14.0).color(look.text)))
+    });
+    let line = row()
+        .key(key)
+        .role(match on {
+            Some(_) => "menuitemcheckbox",
+            None => "menuitem",
+        })
+        .focusable(true)
+        .label(words.to_owned())
+        .h(28.0)
+        .px(8.0)
+        .gap(8.0)
+        .radius(7.0)
+        .items_center()
+        .hover_fill(look.hover)
+        .children(tick)
+        .child(
+            text(words.to_owned())
+                .font(SMALL)
+                .color(look.text)
+                .truncate()
+                .min_w(0.0)
+                .grow(1.0),
+        );
+    match on {
+        Some(on) => line.checked(on),
+        None => line,
+    }
+}
+
+fn head(look: &Look, words: &str) -> El {
+    row()
+        .key(format!("head:{words}"))
+        .h(24.0)
+        .px(8.0)
+        .items_center()
+        .child(text(words.to_owned()).font(TINY).color(look.muted))
+}
+
+fn tab(look: &Look, words: String, sign: &'static Icon) -> El {
+    row()
+        .h(36.0)
+        .px(12.0)
+        .gap(7.0)
+        .items_center()
+        .corners([9.0, 9.0, 0.0, 0.0])
+        .fill(look.panel)
+        .child(icon(sign, 14.0).color(look.muted))
+        .child(text(words).font(SMALL_MEDIUM).color(look.text))
+}
+
+/// The page, in the thread's place.
+pub fn view(app: &App, main: &Main, dark: bool) -> El {
+    let look = app.look(dark);
+    let list = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .h_full()
+        .child(
+            row().h(44.0).items_end().window_drag().child(
+                tab(look, "Issues".to_owned(), &icons::CIRCLE_DOT)
+                    .role("heading")
+                    .key("tab"),
+            ),
+        )
+        .child(
+            col()
+                .key("panel")
+                .role("main")
+                .label("Issues")
+                .grow(1.0)
+                .min_h(0.0)
+                .corners([0.0, 12.0, 12.0, 12.0])
+                .fill(look.panel)
+                .clip_rounded(12.0)
+                .items_center()
+                .child(controls(look, main))
+                .child(
+                    col()
+                        .key("issue-list")
+                        .w_full()
+                        .grow(1.0)
+                        .min_h(0.0)
+                        .items_center()
+                        .scroll(scrolls())
+                        .child(
+                            col()
+                                .w_full()
+                                .max_w(LIST)
+                                .px(20.0)
+                                .pb(24.0)
+                                .children(listed(look, main, app.now)),
+                        ),
+                ),
+        );
+    let selected = main
+        .issues
+        .selected()
+        .filter(|id| main.issues.opened(id).is_some());
+    let beside = selected.map(|id| {
+        let key = main
+            .issues
+            .opened(id)
+            .and_then(|opened| {
+                let detail = opened.detail.as_ref().map(|detail| &detail.entry);
+                detail.or(opened.seed.as_ref())
+            })
+            .map_or_else(String::new, |entry| entry.display_key.clone());
+        let close = tool(look, "issue-close", &icons::CLOSE, "Close issue")
+            .mb(4.0)
+            .ml(6.0)
+            .on_press(|app: &mut App| act(app, Main::close_issue));
+        col()
+            .w_frac(0.45)
+            .min_w(360.0)
+            .h_full()
+            .pl(8.0)
+            .child(
+                row()
+                    .h(44.0)
+                    .items_end()
+                    .window_drag()
+                    .child(tab(look, key, &icons::CIRCLE_DOT))
+                    .child(close),
+            )
+            .child(
+                col()
+                    .grow(1.0)
+                    .min_h(0.0)
+                    .corners([0.0, 12.0, 12.0, 12.0])
+                    .fill(look.panel)
+                    .clip_rounded(12.0)
+                    .child(issue(app, main, dark, id, false)),
+            )
+    });
+    let mut page = row()
+        .grow(1.0)
+        .min_w(0.0)
+        .h_full()
+        .pr(8.0)
+        .pb(8.0)
+        .child(list)
+        .children(beside);
+    match main.issues.menu() {
+        Some(Dropdown::Sort) => page = page.children(sorts(look, main)),
+        Some(Dropdown::Filters) => page = page.children(filters(look, main)),
+        Some(Dropdown::Tracker) => page = page.children(trackers(look, main)),
+        _ => {}
+    }
+    page
+}
+
+/// The hosts of the trackers, each once.
+fn hosts(main: &Main) -> Vec<(String, String)> {
+    let mut hosts: Vec<(String, String)> = Vec::new();
+    let listing = main.issues.listing();
+    for tracker in listing.into_iter().flat_map(|listing| &listing.trackers) {
+        if !hosts.iter().any(|(host, _)| *host == tracker.host) {
+            let words = format!(
+                "{} ({})",
+                issues::provider_name(&tracker.tracker),
+                tracker.host
+            );
+            hosts.push((tracker.host.clone(), words));
+        }
+    }
+    hosts
+}
+
+fn controls(look: &Look, main: &Main) -> El {
+    let state = &main.issues;
+    let filter = state.filter();
+    let search = TextInput::new(&state.search)
+        .label("Search issues")
+        .placeholder("Search issues")
+        .width(None)
+        .height(32.0)
+        .text_style(SMALL)
+        .leading_icon(&icons::SEARCH)
+        .leading_icon_size(14.0)
+        .on_edit(search_field)
+        .on_input_selection(|app: &mut App, tx: &mut Tx| {
+            let now = app.time();
+            if let Some(main) = app.main_mut()
+                && let Some(due) = main.issue_search_typed(now)
+            {
+                tx.wake_at_unix_key(TYPING, due);
+            }
+        })
+        .on_submit(|app: &mut App, _: &mut Tx| act(app, Main::send_issue_search))
+        .build(&look.kit)
+        .key(SEARCH)
+        .fill(look.raised)
+        .radius(8.0);
+    let open = state.menu();
+    let narrowed = [
+        filter.status != Status::Open,
+        filter.who != Who::Everyone,
+        !filter.hidden.is_empty(),
+    ];
+    let count = narrowed.into_iter().filter(|on| *on).count();
+    let filters = button(look, "issue-filters", &icons::FILTER, "Filters")
+        .children((count > 0).then(|| text(count.to_string()).font(TINY).color(look.muted)));
+    // "All" is a choice beside each host, so one host is enough for the menu. With a host chosen
+    // the button is only its sign.
+    let tracker = (!hosts(main).is_empty() || filter.host.is_some()).then(|| {
+        let words = filter.host.clone().unwrap_or_else(|| "All".to_owned());
+        let element = match filter.host {
+            Some(_) => tool(look, "issue-tracker", &icons::PLUG, "Filter by tracker"),
+            None => button(look, "issue-tracker", &icons::PLUG, &words).child(chevron(look)),
+        };
+        dropper(element, Dropdown::Tracker, open).label(format!("Filter by tracker: {words}"))
+    });
+    let refresh = tool(look, "issue-refresh", &icons::RESET, "Refresh issues")
+        .on_press(|app: &mut App| act(app, |main| main.load_issues(true)));
+    row()
+        .w_full()
+        .max_w(LIST)
+        .px(20.0)
+        .pt(16.0)
+        .pb(12.0)
+        .gap(8.0)
+        .items_center()
+        .child(col().grow(1.0).min_w(0.0).child(search))
+        .child(dropper(
+            button(look, "issue-sort", &icons::SORT, "Sort").child(chevron(look)),
+            Dropdown::Sort,
+            open,
+        ))
+        .child(dropper(filters, Dropdown::Filters, open))
+        .children(tracker)
+        .child(refresh)
+}
+
+fn sorts(look: &Look, main: &Main) -> [El; 2] {
+    let rows = Order::EVERY.into_iter().map(|order| {
+        let on = main.issues.filter().order == order;
+        entry(look, format!("sort:{order:?}"), order.words(), Some(on))
+            .on_press(move |app: &mut App| act(app, |main| main.set_issue_order(order)))
+    });
+    dropdown(look, "issue-sort", "Sort issues", rows.collect())
+}
+
+fn filters(look: &Look, main: &Main) -> [El; 2] {
+    let filter = main.issues.filter();
+    let mut rows = vec![head(look, "State")];
+    rows.extend(Status::EVERY.into_iter().map(|status| {
+        let on = filter.status == status;
+        entry(
+            look,
+            format!("state:{}", status.words()),
+            status.words(),
+            Some(on),
+        )
+        .on_press(move |app: &mut App| act(app, |main| main.set_issue_status(status)))
+    }));
+    rows.push(head(look, "Involvement"));
+    rows.extend(Who::EVERY.into_iter().map(|who| {
+        let on = filter.who == who;
+        entry(look, format!("who:{}", who.words()), who.words(), Some(on))
+            .on_press(move |app: &mut App| act(app, |main| main.set_issue_involvement(who)))
+    }));
+    let projects = &main.view.shell.projects;
+    if !projects.is_empty() {
+        rows.push(head(look, "Projects"));
+        rows.extend(projects.iter().map(|project| {
+            let on = !filter.hidden.contains(&project.id);
+            let id = project.id.clone();
+            entry(look, format!("project:{id}"), &project.title, Some(on))
+                .on_press(move |app: &mut App| act(app, |main| main.toggle_issue_project(&id)))
+        }));
+    }
+    dropdown(look, "issue-filters", "Filters", rows)
+}
+
+fn trackers(look: &Look, main: &Main) -> [El; 2] {
+    let chosen = main.issues.filter().host.as_deref();
+    let all = std::iter::once((None, "All".to_owned()));
+    let each = hosts(main)
+        .into_iter()
+        .map(|(host, words)| (Some(host), words));
+    let rows = all.chain(each).map(|(host, words)| {
+        let on = chosen == host.as_deref();
+        let key = format!("host:{}", host.as_deref().unwrap_or_default());
+        entry(look, key, &words, Some(on)).on_press(move |app: &mut App| {
+            let host = host.clone();
+            act(app, |main| main.set_issue_tracker(host));
+        })
+    });
+    dropdown(look, "issue-tracker", "Filter by tracker", rows.collect())
+}
+
+/// What stands where the rows would be: a title, more words and a button.
+fn notice(look: &Look, title: &str, words: Option<&str>, action: Option<El>) -> El {
+    col()
+        .key("issue-notice")
+        .py(48.0)
+        .gap(8.0)
+        .items_center()
+        .child(text(title.to_owned()).font(TITLE).color(look.text))
+        .children(words.map(|words| {
+            text(words.to_owned())
+                .font(SMALL)
+                .color(look.muted)
+                .wrap()
+                .max_w(460.0)
+        }))
+        .children(action)
+}
+
+fn secondary(look: &Look, key: &str, words: &str, press: impl Fn(&mut Main) + 'static) -> El {
+    Button::new(words)
+        .variant(ButtonVariant::Neutral)
+        .control_size(ControlSize::Small)
+        .on_press(move |app: &mut App| act(app, &press))
+        .build(&look.kit)
+        .key(key.to_owned())
+}
+
+fn listed(look: &Look, main: &Main, now: i64) -> Vec<El> {
+    let state = &main.issues;
+    let filter = state.filter();
+    let retry = || secondary(look, "issue-retry", "Retry", |main| main.load_issues(true));
+    let Some(listing) = state.listing() else {
+        return vec![match state.error() {
+            Some(error) => notice(look, "Could not load issues", Some(error), Some(retry())),
+            None => notice(look, "Loading issues…", None, None),
+        }];
+    };
+    let mut rows = Vec::new();
+    if let Some(error) = state.error() {
+        rows.push(
+            row()
+                .key("issue-stale")
+                .role("alert")
+                .mb(8.0)
+                .px(12.0)
+                .py(8.0)
+                .gap(12.0)
+                .items_center()
+                .radius(8.0)
+                .border(1.0, look.waiting.alpha(0.4))
+                .child(
+                    text(format!("{error} Showing the issues that loaded."))
+                        .font(TINY)
+                        .color(look.text)
+                        .wrap()
+                        .grow(1.0),
+                )
+                .child(retry()),
+        );
+    }
+    let groups = issues::groups(listing, filter);
+    if groups.is_empty() {
+        let shown = &main.view.shell.projects;
+        rows.push(
+            if !shown.is_empty() && shown.iter().all(|p| filter.hidden.contains(&p.id)) {
+                let show = secondary(look, "issue-show-all", "Show all projects", |main| {
+                    main.clear_issue_filters();
+                });
+                notice(look, "Every project is hidden", None, Some(show))
+            } else {
+                notice(
+                    look,
+                    "No trackers to read",
+                    Some("Add a project whose remote is on a supported tracker."),
+                    None,
+                )
+            },
+        );
+        return rows;
+    }
+    let several = groups.len() > 1;
+    for (index, group) in groups.iter().enumerate() {
+        rows.push(group_head(look, group, index > 0));
+        let note = |key: String, words: String, color: Color| {
+            row()
+                .key(key)
+                .pl(36.0)
+                .pr(12.0)
+                .py(6.0)
+                .child(text(words).font(SMALL).color(color).wrap())
+        };
+        let host = &group.tracker.host;
+        if let Some(problem) = group.tracker.problem() {
+            rows.push(note(
+                format!("unconfigured:{host}"),
+                problem.to_owned(),
+                look.muted,
+            ));
+        }
+        for error in &group.errors {
+            let words = format!("{}: {}", error.project_title, error.message);
+            let key = format!("project-error:{}", error.project_id);
+            rows.push(note(key, words, look.failed));
+        }
+        if group.tracker.configured && group.rows.is_empty() && group.errors.is_empty() {
+            rows.push(empty(look, filter));
+        }
+        let scopes = group
+            .rows
+            .windows(2)
+            .any(|pair| pair[0].scope != pair[1].scope);
+        for (at, one) in group.rows.iter().enumerate() {
+            let selected = state.selected() == Some(state::id(&Reference::of(one)).as_str());
+            if at > 0 {
+                rows.push(el().h(1.0).w_full().fill(look.line.alpha(0.5)));
+            }
+            rows.push(line(look, one, selected, scopes, several, now));
+        }
+        if group.more {
+            rows.push(more(look, main, host));
+        }
+    }
+    rows
+}
+
+fn empty(look: &Look, filter: &issues::Filter) -> El {
+    if !filter.query.is_empty() {
+        let clear = secondary(look, "issue-clear-search", "Clear search", |main| {
+            main.clear_issue_search();
+        });
+        return notice(look, "Nothing matches that.", None, Some(clear));
+    }
+    let narrowed = filter.status != Status::Open
+        || filter.who != Who::Everyone
+        || !filter.hidden.is_empty()
+        || filter.host.is_some();
+    let clear = narrowed.then(|| {
+        secondary(look, "issue-clear-filters", "Clear filters", |main| {
+            main.clear_issue_filters();
+        })
+    });
+    notice(look, "No issues under these filters.", None, clear)
+}
+
+fn group_head(look: &Look, group: &Group<'_>, gap: bool) -> El {
+    let tracker = group.tracker;
+    let name = issues::provider_name(&tracker.tracker);
+    let projects = match tracker.project_count {
+        1 => "1 project".to_owned(),
+        count => format!("{count} projects"),
+    };
+    let quiet = |words: String| text(words).font(TINY).color(look.muted);
+    row()
+        .key(format!("group:{} {}", tracker.tracker, tracker.host))
+        .role("heading")
+        .label(format!("{name}, {}, {projects}", tracker.host))
+        .pt(if gap { 12.0 } else { 0.0 })
+        .h(if gap { 40.0 } else { 28.0 })
+        .px(12.0)
+        .gap(8.0)
+        .items_center()
+        .child(text(name.to_owned()).font(TINY_MEDIUM).color(look.muted))
+        .children((name.to_lowercase() != tracker.host).then(|| quiet(tracker.host.clone())))
+        .child(quiet(projects))
+        .child(el().h(1.0).grow(1.0).fill(look.line))
+}
+
+fn line(look: &Look, one: &Entry, selected: bool, scope: bool, tracker: bool, now: i64) -> El {
+    let comments = (one.comment_count > 0).then(|| {
+        row()
+            .gap(3.0)
+            .items_center()
+            .label(format!("{} comments", one.comment_count))
+            .child(icon(&icons::COMMENT, 12.0).color(look.muted))
+            .child(
+                text(one.comment_count.to_string())
+                    .font(TINY)
+                    .color(look.muted),
+            )
+    });
+    let title = row()
+        .gap(8.0)
+        .items_center()
+        .child(
+            text(one.title.clone())
+                .font(SMALL_MEDIUM)
+                .color(look.title)
+                .truncate()
+                .min_w(0.0),
+        )
+        .child(text(one.display_key.clone()).font(TINY).color(look.faint));
+    let meta = row()
+        .gap(8.0)
+        .items_center()
+        .min_w(0.0)
+        .children(tracker.then(|| {
+            text(issues::provider_name(&one.tracker).to_owned())
+                .font(TINY)
+                .color(look.muted)
+        }))
+        .child(person(look, one.author.as_ref()))
+        .children(scope.then(|| text(one.scope.clone()).font(TINY).color(look.muted)))
+        .children(one.labels.iter().take(4).map(|label| chip(look, label)));
+    let right = col()
+        .gap(5.0)
+        .items_end()
+        .child(
+            row()
+                .gap(6.0)
+                .items_center()
+                .h(18.0)
+                .children(
+                    one.assignees
+                        .iter()
+                        .take(3)
+                        .map(|actor| avatar(look, actor)),
+                )
+                .children(comments),
+        )
+        .child(
+            text(issues::ago(&one.updated_at, now))
+                .font(TINY)
+                .color(look.faint),
+        );
+    let entry = one.clone();
+    let element = row()
+        .key(format!("issue:{}", state::id(&Reference::of(one))))
+        .role("button")
+        .focusable(true)
+        .label(format!("Issue {}: {}", one.display_key, one.title))
+        .a11y_selected(selected)
+        .w_full()
+        .px(12.0)
+        .py(8.0)
+        .gap(10.0)
+        .radius(8.0)
+        .on_press(move |app: &mut App| act(app, |main| main.select_issue(&entry)))
+        .child(el().pt(1.0).child(glyph(look, &one.state)))
+        .child(col().grow(1.0).min_w(0.0).gap(5.0).child(title).child(meta))
+        .child(right);
+    if selected {
+        element.fill(look.hover)
+    } else {
+        element.hover_fill(look.hover.alpha(0.03))
+    }
+}
+
+fn more(look: &Look, main: &Main, host: &str) -> El {
+    let reading = main.issues.continuing();
+    let failed = main.issues.more_failed(host);
+    let words = if reading == Some(host) {
+        "Loading…"
+    } else if failed.is_some() {
+        "Retry"
+    } else {
+        "Load more"
+    };
+    let host = host.to_owned();
+    let key = format!("issue-more:{host}");
+    let button = Button::new(words)
+        .variant(ButtonVariant::Neutral)
+        .control_size(ControlSize::Small)
+        .disabled(reading.is_some())
+        .on_press(move |app: &mut App| act(app, |main| main.more_issues(&host)))
+        .build(&look.kit)
+        .key(key);
+    col()
+        .py(12.0)
+        .gap(8.0)
+        .items_center()
+        .children(failed.map(|error| text(error.to_owned()).font(TINY).color(look.failed).wrap()))
+        .child(button)
+}
+
+/// The threads an issue can be linked to: those of the sidebar.
+fn picker(look: &Look, main: &Main, id: &str, opened: &Opened) -> [El; 2] {
+    let reference = &opened.reference;
+    let threads = main.view.shell.threads.iter().take(50).map(|thread| {
+        let linked = { thread.issues.iter() }.any(|link| link.reference().same_issue(reference));
+        let (id, to) = (id.to_owned(), thread.id.clone());
+        entry(look, format!("link:{to}"), &thread.title, Some(linked))
+            .on_press(move |app: &mut App| act(app, |main| main.link_issue(&id, &to, linked)))
+    });
+    let mut rows: Vec<El> = threads.collect();
+    if rows.is_empty() {
+        rows.push(head(look, "No threads to link to."));
+    }
+    dropdown(look, "issue-link", "Link issue to a thread", rows)
+}
+
+fn linked(look: &Look, opened: &Opened) -> [El; 2] {
+    let threads = opened.threads.iter().flatten().map(|thread| {
+        let id = thread.id.clone();
+        entry(look, format!("linked:{id}"), &thread.title, None).on_press(move |app: &mut App| {
+            act(app, |main| {
+                main.close_issue_menu();
+                main.open_thread(&id);
+            });
+        })
+    });
+    dropdown(look, "issue-linked", "Linked threads", threads.collect())
+}
+
+fn actions(look: &Look, id: &str, opened: &Opened) -> [El; 2] {
+    let of = id.to_owned();
+    let mut rows = vec![
+        entry(look, "issue-reload".to_owned(), "Refresh", None).on_press(move |app: &mut App| {
+            act(app, |main| {
+                main.close_issue_menu();
+                main.load_issue(&of, true);
+            });
+        }),
+    ];
+    if let Some(detail) = &opened.detail {
+        for next in detail.moves() {
+            let (of, name) = (id.to_owned(), next.name.clone());
+            rows.push(
+                entry(look, format!("move:{name}"), &next.name, None)
+                    .on_press(move |app: &mut App| act(app, |main| main.move_issue(&of, &name))),
+            );
+        }
+        let entry_words = format!(
+            "Open {} on {}",
+            detail.entry.display_key,
+            issues::provider_name(&detail.entry.tracker)
+        );
+        let url = detail.entry.url.clone();
+        rows.push(
+            entry(look, "issue-open-host".to_owned(), &entry_words, None).on_press(
+                move |app: &mut App, tx: &mut Tx| {
+                    let refused = tx.open_url(&url).is_err();
+                    act(app, |main| {
+                        main.close_issue_menu();
+                        if refused {
+                            main.notice = Some(format!("This link cannot be opened here: {url}"));
+                        }
+                    });
+                },
+            ),
+        );
+    }
+    dropdown(look, "issue-actions", "Actions", rows)
+}
+
+/// One issue: beside the list, or beside a thread (`beside`).
+pub fn issue(app: &App, main: &Main, dark: bool, id: &str, beside: bool) -> El {
+    let look = app.look(dark);
+    let Some(opened) = main.issues.opened(id) else {
+        return el();
+    };
+    let Some(detail) = &opened.detail else {
+        return unread(look, id, opened);
+    };
+    let menu = main.issues.menu();
+    let mut column = col()
+        .key("issue-detail")
+        .role("article")
+        .label(format!("Issue {}", detail.entry.display_key))
+        .grow(1.0)
+        .min_h(0.0)
+        .child(header(look, main, id, opened, detail, beside, app.now))
+        .child(
+            col()
+                .key("issue-body")
+                .grow(1.0)
+                .min_h(0.0)
+                .px(16.0)
+                .pb(16.0)
+                .gap(14.0)
+                .scroll(scrolls())
+                .children(alerts(look, opened))
+                .child(description(look, detail))
+                .children(pulls(look, detail))
+                .child(activity(look, id, opened, detail, app.now)),
+        )
+        .children(
+            detail
+                .capabilities
+                .comment
+                .then(|| composer(look, main, id, opened, detail)),
+        );
+    match menu {
+        Some(Dropdown::Actions) => column = column.children(actions(look, id, opened)),
+        Some(Dropdown::Link) => column = column.children(picker(look, main, id, opened)),
+        Some(Dropdown::Linked) => column = column.children(linked(look, opened)),
+        _ => {}
+    }
+    column
+}
+
+/// Before the issue is here, or when it could not be read.
+fn unread(look: &Look, id: &str, opened: &Opened) -> El {
+    let seed = opened.seed.as_ref().map(|seed| {
+        col()
+            .px(16.0)
+            .pt(16.0)
+            .gap(6.0)
+            .child(
+                text(seed.display_key.clone())
+                    .font(SMALL_MEDIUM)
+                    .color(look.muted),
+            )
+            .child(
+                text(seed.title.clone())
+                    .font(TITLE)
+                    .color(look.title)
+                    .wrap(),
+            )
+    });
+    let rest = match &opened.error {
+        Some(error) if !opened.loading => {
+            let of = id.to_owned();
+            let retry = secondary(look, "issue-reread", "Retry", move |main| {
+                main.load_issue(&of, true);
+            });
+            let url = opened.url.clone();
+            let open = (!url.is_empty()).then(|| {
+                let words = format!(
+                    "Open on {}",
+                    issues::provider_name(&opened.reference.tracker)
+                );
+                Button::new(words)
+                    .variant(ButtonVariant::Ghost)
+                    .control_size(ControlSize::Small)
+                    .on_press(move |_: &mut App, tx: &mut Tx| {
+                        // A refusal has nowhere to be said before the issue is here.
+                        let _ = tx.open_url(&url);
+                    })
+                    .build(&look.kit)
+                    .key("issue-open-host")
+            });
+            let buttons = row().gap(8.0).child(retry).children(open);
+            notice(
+                look,
+                "Could not load this issue",
+                Some(error),
+                Some(buttons),
+            )
+        }
+        _ => notice(look, "Loading…", None, None),
+    };
+    col()
+        .key("issue-unread")
+        .grow(1.0)
+        .min_h(0.0)
+        .children(seed)
+        .child(rest)
+}
+
+fn header(
+    look: &Look,
+    main: &Main,
+    id: &str,
+    opened: &Opened,
+    detail: &Detail,
+    beside: bool,
+    now: i64,
+) -> El {
+    let entry = &detail.entry;
+    let (sign, color) = state_sign(look, &entry.state);
+    let url = entry.url.clone();
+    let crumbs = row()
+        .gap(6.0)
+        .items_center()
+        .min_w(0.0)
+        .child(
+            text(entry.scope.clone())
+                .font(SMALL_MEDIUM)
+                .color(look.muted)
+                .truncate(),
+        )
+        .child(
+            row()
+                .key("issue-host")
+                .role("link")
+                .focusable(true)
+                .label(format!(
+                    "Open {} on {}",
+                    entry.display_key,
+                    issues::provider_name(&entry.tracker)
+                ))
+                .gap(4.0)
+                .items_center()
+                .radius(5.0)
+                .hover_fill(look.hover)
+                .on_press(move |_: &mut App, tx: &mut Tx| {
+                    // The menu "Actions" says it when this cannot be done.
+                    let _ = tx.open_url(&url);
+                })
+                .child(
+                    text(entry.display_key.clone())
+                        .font(SMALL_MEDIUM)
+                        .color(color),
+                )
+                .child(icon(&icons::EXTERNAL, 12.0).color(color)),
+        );
+    // Open reads without a badge; a tracker's own open states, such as "In Review", still say which.
+    let plain = entry.state.category == "open" && entry.state.name.eq_ignore_ascii_case("open");
+    let badge = (!plain).then(|| {
+        row()
+            .key("issue-state")
+            .h(20.0)
+            .px(6.0)
+            .gap(4.0)
+            .radius(6.0)
+            .items_center()
+            .fill(color.alpha(0.12))
+            .label(entry.state.name.clone())
+            .child(icon(sign, 12.0).color(color))
+            .child(
+                text(entry.state.name.clone())
+                    .font(TINY_MEDIUM)
+                    .color(color),
+            )
+    });
+    let count = opened.threads.as_ref().map_or(0, Vec::len);
+    let threads = (count > 0).then(|| {
+        let words = if count == 1 {
+            "Linked from 1 thread".to_owned()
+        } else {
+            format!("Linked from {count} threads")
+        };
+        let element = row()
+            .key("issue-linked")
+            .role("button")
+            .focusable(true)
+            .label(words)
+            .h(28.0)
+            .px(8.0)
+            .gap(5.0)
+            .radius(7.0)
+            .items_center()
+            .hover_fill(look.hover)
+            .child(icon(&icons::COMMENT, 14.0).color(look.muted))
+            .child(text(count.to_string()).font(TINY_MEDIUM).color(look.muted));
+        dropper(element, Dropdown::Linked, main.issues.menu())
+    });
+    let link = link_button(look, main, id, opened, beside);
+    let more = tool(look, "issue-actions", &icons::DOTS, "Actions");
+    let dates = row()
+        .gap(8.0)
+        .items_center()
+        .child(person(look, entry.author.as_ref()))
+        .child(
+            text(format!("opened {}", issues::ago(&entry.created_at, now)))
+                .font(TINY)
+                .color(look.muted),
+        )
+        .children(entry.closed_at.as_ref().map(|closed| {
+            text(format!("closed {}", issues::ago(closed, now)))
+                .font(TINY)
+                .color(look.muted)
+        }))
+        .children((!detail.writable).then(|| text("Read-only").font(TINY).color(look.muted)));
+    col()
+        .key("issue-head")
+        .px(16.0)
+        .pt(10.0)
+        .pb(10.0)
+        .gap(6.0)
+        .child(
+            row()
+                .gap(4.0)
+                .items_center()
+                .child(crumbs.grow(1.0))
+                .children(badge)
+                .children(threads)
+                .child(link)
+                .child(dropper(more, Dropdown::Actions, main.issues.menu())),
+        )
+        .child(
+            text(entry.title.clone())
+                .role("heading")
+                .font(TITLE)
+                .color(look.title)
+                .wrap(),
+        )
+        .child(dates)
+}
+
+fn link_button(look: &Look, main: &Main, id: &str, opened: &Opened, beside: bool) -> El {
+    let here = main
+        .linked_issues()
+        .iter()
+        .any(|link| beside && link.reference().same_issue(&opened.reference));
+    let words = if here {
+        "Unlink from thread"
+    } else {
+        "Link to thread"
+    };
+    let sign = if here { &icons::UNLINK } else { &icons::LINK };
+    let element = tool(look, "issue-link", sign, words);
+    let thread = main.thread_id().filter(|_| beside).map(str::to_owned);
+    match thread {
+        Some(thread) => {
+            let id = id.to_owned();
+            element
+                .aria_disabled(opened.linking)
+                .on_press(move |app: &mut App| {
+                    act(app, |main| main.link_issue(&id, &thread, here));
+                })
+        }
+        None => dropper(element, Dropdown::Link, main.issues.menu()),
+    }
+}
+
+fn alerts(look: &Look, opened: &Opened) -> Vec<El> {
+    let stale = opened
+        .error
+        .as_ref()
+        .filter(|_| !opened.loading)
+        .map(|error| format!("Could not refresh this issue. {error}"));
+    { stale.into_iter() }
+        .chain(opened.problem.clone())
+        .enumerate()
+        .map(|(index, words)| {
+            row()
+                .key(format!("issue-alert:{index}"))
+                .role("alert")
+                .px(10.0)
+                .py(8.0)
+                .radius(8.0)
+                .border(1.0, look.failed.alpha(0.4))
+                .child(text(words).font(TINY).color(look.failed).wrap())
+        })
+        .collect()
+}
+
+fn markdown(look: &Look, key: String, words: &str) -> El {
+    Markdown::new(words)
+        .key(key)
+        .style(look.markdown.clone())
+        .selectable(true)
+        .on_link_tx(|app: &mut App, url: &str, tx: &mut Tx| {
+            let web = url.starts_with("http://") || url.starts_with("https://");
+            if !web || tx.open_url(url).is_err() {
+                act(app, |main| {
+                    main.notice = Some(format!("This link cannot be opened here: {url}"));
+                });
+            }
+        })
+        .wrap_code(true)
+        .build(&look.kit)
+}
+
+fn section(look: &Look, words: &str, count: Option<u64>) -> El {
+    row()
+        .h(24.0)
+        .gap(8.0)
+        .items_center()
+        .role("heading")
+        .label(words.to_owned())
+        .child(text(words.to_owned()).font(TITLE).color(look.title))
+        .children(count.map(|count| text(count.to_string()).font(SMALL).color(look.muted)))
+}
+
+fn description(look: &Look, detail: &Detail) -> El {
+    let body = if detail.body.trim().is_empty() {
+        "_No description provided._"
+    } else {
+        &detail.body
+    };
+    let entry = &detail.entry;
+    let labels = (!entry.labels.is_empty() || detail.capabilities.labels).then(|| {
+        let none = entry
+            .labels
+            .is_empty()
+            .then(|| text("No labels").font(TINY).color(look.muted));
+        row()
+            .gap(6.0)
+            .items_center()
+            .flex_wrap()
+            .child(text("Labels").font(TINY).color(look.muted))
+            .children(entry.labels.iter().map(|label| chip(look, label)))
+            .children(none)
+    });
+    let people = (!entry.assignees.is_empty() || detail.capabilities.assignees).then(|| {
+        let none = entry
+            .assignees
+            .is_empty()
+            .then(|| text("No one assigned").font(TINY).color(look.muted));
+        row()
+            .gap(6.0)
+            .items_center()
+            .flex_wrap()
+            .child(text("Assignees").font(TINY).color(look.muted))
+            .children(
+                entry
+                    .assignees
+                    .iter()
+                    .map(|actor| person(look, Some(actor))),
+            )
+            .children(none)
+    });
+    col()
+        .gap(6.0)
+        .child(section(look, "Description", None))
+        .child(markdown(look, format!("body:{}", entry.url), body))
+        .child(
+            row()
+                .gap(16.0)
+                .flex_wrap()
+                .children(labels)
+                .children(people),
+        )
+}
+
+fn pulls(look: &Look, detail: &Detail) -> Option<El> {
+    if detail.linked_pull_requests.is_empty() {
+        return None;
+    }
+    let scope = &detail.entry.scope;
+    let rows = detail.linked_pull_requests.iter().map(|pull| {
+        let number = if pull.repository.eq_ignore_ascii_case(scope) {
+            format!("#{}", pull.number)
+        } else {
+            format!("{}#{}", pull.repository, pull.number)
+        };
+        let color = match pull.state.as_str() {
+            "merged" => look.project(13),
+            "open" if !pull.is_draft => look.done,
+            _ => look.muted,
+        };
+        let url = pull.url.clone();
+        row()
+            .key(format!("pull:{number}"))
+            .role("link")
+            .focusable(true)
+            .label(format!("Pull request {number}: {}", pull.title))
+            .h(32.0)
+            .px(4.0)
+            .gap(10.0)
+            .radius(7.0)
+            .items_center()
+            .hover_fill(look.hover)
+            .on_press(move |_: &mut App, tx: &mut Tx| {
+                let _ = tx.open_url(&url);
+            })
+            .child(icon(&icons::BRANCH, 14.0).color(color))
+            .child(
+                text(pull.title.clone())
+                    .font(SMALL)
+                    .color(look.text)
+                    .truncate()
+                    .min_w(0.0)
+                    .grow(1.0),
+            )
+            .children(
+                pull.closes_issue
+                    .then(|| text("Closes this issue").font(TINY).color(look.muted)),
+            )
+            .child(text(number).font(TINY).color(look.muted))
+    });
+    let count = detail.linked_pull_requests.len() as u64;
+    Some(
+        col()
+            .child(section(look, "Linked pull requests", Some(count)))
+            .children(rows),
+    )
+}
+
+/// The comments and what happened between them, oldest first.
+fn activity(look: &Look, id: &str, opened: &Opened, detail: &Detail, now: i64) -> El {
+    let mut items: Vec<(&str, El)> = opened
+        .comments()
+        .map(|comment| {
+            let internal = comment
+                .internal
+                .then(|| text("Internal note").font(TINY_MEDIUM).color(look.waiting));
+            let card = col()
+                .key(format!("comment:{}", comment.id))
+                .padding(12.0)
+                .gap(6.0)
+                .radius(10.0)
+                .fill(look.raised)
+                .box_shadow(look.raised_shadow)
+                .child(
+                    row()
+                        .gap(8.0)
+                        .items_center()
+                        .child(person(look, comment.author.as_ref()))
+                        .child(
+                            text(issues::ago(&comment.created_at, now))
+                                .font(TINY)
+                                .color(look.muted),
+                        )
+                        .child(el().grow(1.0))
+                        .children(internal),
+                )
+                .child(markdown(
+                    look,
+                    format!("said:{}", comment.id),
+                    &comment.body,
+                ));
+            (comment.created_at.as_str(), card)
+        })
+        .collect();
+    items.extend(detail.events.iter().map(|event| {
+        let line = row()
+            .key(format!("event:{}", event.id))
+            .px(12.0)
+            .gap(6.0)
+            .items_center()
+            .child(person(look, event.actor.as_ref()))
+            .child(icon(&icons::CIRCLE_DOT, 12.0).color(look.faint))
+            .child(
+                text(event.sentence())
+                    .font(TINY)
+                    .color(look.muted)
+                    .truncate()
+                    .min_w(0.0)
+                    .grow(1.0),
+            )
+            .child(
+                text(issues::ago(&event.created_at, now))
+                    .font(TINY)
+                    .color(look.faint),
+            );
+        (event.created_at.as_str(), line)
+    }));
+    // The server writes every time the same way, so their texts sort as they do.
+    items.sort_by(|a, b| a.0.cmp(b.0));
+    let older = opened.older_cursor().is_some().then(|| {
+        let of = id.to_owned();
+        let words = if opened.loading_older {
+            "Loading…"
+        } else {
+            "Load older comments"
+        };
+        row().child(
+            Button::new(words)
+                .variant(ButtonVariant::Ghost)
+                .control_size(ControlSize::Small)
+                .disabled(opened.loading_older)
+                .on_press(move |app: &mut App| act(app, |main| main.older_issue_comments(&of)))
+                .build(&look.kit)
+                .key("issue-older"),
+        )
+    });
+    let nothing = if detail.comments_unavailable {
+        Some("Comments could not be loaded.")
+    } else {
+        items.is_empty().then_some("Nothing has happened here yet.")
+    };
+    col()
+        .gap(8.0)
+        .child(section(
+            look,
+            "Activity",
+            (detail.entry.comment_count > 0).then_some(detail.entry.comment_count),
+        ))
+        .children(older)
+        .children(nothing.map(|words| text(words).font(TINY).color(look.muted)))
+        .children(items.into_iter().map(|(_, element)| element))
+}
+
+fn composer(look: &Look, main: &Main, id: &str, opened: &Opened, detail: &Detail) -> El {
+    if !main.issues.writing(id) {
+        let of = id.to_owned();
+        let open = el()
+            .key("issue-comment")
+            .role("button")
+            .focusable(true)
+            .label("Add a comment")
+            .help("Add a comment")
+            .size(32.0, 32.0)
+            .radius(16.0)
+            .center()
+            .fill(look.raised)
+            .box_shadow(look.raised_shadow)
+            .hover_fill(look.hover)
+            .child(icon(&icons::COMMENT, 14.0).color(look.muted))
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                act(app, |main| main.write_comment(&of));
+                tx.focus_when_shown(COMMENT, false);
+            });
+        return row()
+            .key("issue-compose")
+            .justify_end()
+            .px(16.0)
+            .py(10.0)
+            .child(open);
+    }
+    let blocked = detail.comment_blocked();
+    let locked = blocked.is_some() || opened.posting;
+    let empty = main.issues.comment.text.trim().is_empty();
+    let field = TextArea::new(&main.issues.comment)
+        .label("Add a comment")
+        .placeholder(blocked.unwrap_or("Leave a comment"))
+        .width(None)
+        .auto_grow(3, 10)
+        .disabled(locked)
+        .on_edit(comment_field)
+        .on_submit(|app: &mut App, _: &mut Tx| act(app, Main::post_comment))
+        .build(&look.kit)
+        .key(COMMENT);
+    let audience = detail.comment_audiences.then(|| {
+        let public = main.issues.goes_public(id);
+        let of = id.to_owned();
+        let words = if public {
+            "Reply to customer"
+        } else {
+            "Internal note"
+        };
+        row()
+            .key("issue-audience")
+            .role("switch")
+            .focusable(true)
+            .label(words)
+            .checked(public)
+            .h(28.0)
+            .px(8.0)
+            .radius(7.0)
+            .items_center()
+            .hover_fill(look.hover)
+            .on_press(move |app: &mut App| {
+                act(app, |main| main.set_comment_public(&of, !public));
+            })
+            .child(text(words).font(TINY_MEDIUM).color(look.muted))
+    });
+    let send = Button::new("Comment")
+        .variant(ButtonVariant::Contrast)
+        .control_size(ControlSize::Small)
+        .disabled(locked || empty)
+        .on_press(|app: &mut App| act(app, Main::post_comment))
+        .build(&look.kit)
+        .key("issue-send");
+    col()
+        .key("issue-composer")
+        .role("form")
+        .label("Add a comment")
+        .padding(12.0)
+        .gap(8.0)
+        .fill(look.raised)
+        .border(1.0, look.line)
+        .on_key(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
+            if event.key != Key::Escape {
+                return false;
+            }
+            act(app, Main::stop_writing);
+            true
+        })
+        .child(
+            row()
+                .items_center()
+                .child(
+                    text("Add a comment")
+                        .font(SMALL_MEDIUM)
+                        .color(look.title)
+                        .grow(1.0),
+                )
+                .child(
+                    tool(look, "issue-comment-close", &icons::CLOSE, "Close")
+                        .on_press(|app: &mut App| act(app, Main::stop_writing)),
+                ),
+        )
+        .child(field)
+        .child(
+            row()
+                .gap(8.0)
+                .items_center()
+                .children(audience)
+                .child(el().grow(1.0))
+                .child(send),
+        )
+}
+
+/// The rows of the details card: the issues the open thread is linked to.
+pub fn card(look: &Look, main: &Main) -> Vec<El> {
+    let links = main.linked_issues();
+    links
+        .iter()
+        .map(|link| {
+            let id = state::id(&link.reference());
+            let detail = main.issues.opened(&id).and_then(|one| one.detail.as_ref());
+            let title = detail.map_or(&link.title, |detail| &detail.entry.title);
+            let (sign, color) = detail.map_or((&icons::CIRCLE_DOT, look.muted), |detail| {
+                state_sign(look, &detail.entry.state)
+            });
+            let comments = detail
+                .map(|detail| detail.entry.comment_count)
+                .filter(|count| *count > 0);
+            let pressed = link.clone();
+            row()
+                .key(format!("card-issue:{id}"))
+                .role("link")
+                .focusable(true)
+                .label(format!("Issue {}: {title}", link.display_key))
+                .min_h(36.0)
+                .pl(10.0)
+                .pr(6.0)
+                .py(3.0)
+                .gap(10.0)
+                .radius(7.0)
+                .items_center()
+                .hover_fill(look.hover)
+                .on_press(move |app: &mut App| {
+                    act(app, |main| main.open_linked_issue(&pressed));
+                })
+                .child(icon(sign, 16.0).color(color))
+                .child(
+                    col()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .child(
+                            text(title.clone())
+                                .font(SMALL_MEDIUM)
+                                .color(look.title)
+                                .truncate(),
+                        )
+                        .child(
+                            row()
+                                .gap(6.0)
+                                .items_center()
+                                .child(text(link.display_key.clone()).font(TINY).color(look.muted))
+                                .children(comments.map(|count| {
+                                    row()
+                                        .gap(3.0)
+                                        .items_center()
+                                        .child(icon(&icons::COMMENT, 11.0).color(look.muted))
+                                        .child(text(count.to_string()).font(TINY).color(look.muted))
+                                })),
+                        ),
+                )
+        })
+        .collect()
+}

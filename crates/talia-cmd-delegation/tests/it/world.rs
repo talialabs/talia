@@ -21,7 +21,7 @@ use talia_kernel::{ProviderSnapshots, SettingsReader};
 use talia_log::LogFeature;
 use talia_model::*;
 use talia_prims::{ManualClock, UuidSource};
-use talia_provider::AdapterCatalog;
+use talia_provider::{AdapterCatalog, BackgroundCompactions};
 use talia_reads::ReadsFeature;
 use talia_recovery::CarryOn;
 use talia_shell::ShellFeature;
@@ -98,6 +98,7 @@ struct Rest {
     settings: Arc<Settings>,
     catalog: Arc<Catalog>,
     shared: Arc<Shared>,
+    compactions: Arc<BackgroundCompactions>,
     /// The environments this one is linked to, if a case has any.
     linked: Option<Arc<Linked>>,
     services: Mutex<Option<Services>>,
@@ -120,6 +121,7 @@ impl Feature for Rest {
         app.provides::<dyn ProviderSnapshots>(self.catalog.clone());
         app.provides::<dyn SessionCheck>(Arc::new(NoClients));
         app.provides::<dyn ImportedWork>(self.shared.clone());
+        app.provides(self.compactions.clone());
         if let Some(linked) = &self.linked {
             app.provides::<dyn LinkedEnvironments>(linked.clone());
             app.provides::<dyn RemoteTasks>(linked.clone());
@@ -140,6 +142,7 @@ impl Feature for Rest {
             linked: app.wants(),
             remote_tasks: app.wants(),
             projects: app.wants(),
+            compactions: app.wants(),
         };
         *self.services.lock().unwrap() = Some(Services {
             dispatcher: app.needs(),
@@ -163,6 +166,7 @@ pub struct World {
     pub services: Services,
     pub clock: ManualClock,
     pub shared: Arc<Shared>,
+    pub compactions: Arc<BackgroundCompactions>,
     store: Arc<Store>,
     app: App,
     _home: TempDir,
@@ -188,6 +192,7 @@ impl World {
             settings: Arc::new(Settings::of(answer)),
             catalog: Arc::new(Catalog::of(answer)),
             shared: Arc::default(),
+            compactions: Arc::default(),
             linked,
             services: Mutex::default(),
         };
@@ -208,6 +213,7 @@ impl World {
             services: rest.services.lock().unwrap().take().unwrap(),
             clock,
             shared: rest.shared.clone(),
+            compactions: rest.compactions.clone(),
             store,
             app,
             _home: home,

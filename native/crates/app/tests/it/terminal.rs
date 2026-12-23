@@ -9,6 +9,7 @@ use talia_native::app::right::Surface;
 use talia_native::app::{App, Server};
 use talia_native::{SIZE, host_with, terminal_scenes};
 use talia_native_client::Store;
+use talia_native_client::connection::State as Connection;
 use talia_native_client::terminal::Color;
 use talia_native_client::{Action, Call, Event, NOT_REACHED, News, Refusal};
 use talia_native_testing::{Home, PATIENCE, Server as Talia};
@@ -271,6 +272,38 @@ fn the_question_is_about_the_terminal_it_will_close() {
     let closed = calls(&runtime, "terminal.close");
     assert_eq!(closed.len(), 1);
     assert_eq!(closed[0]["threadId"], thread.as_str());
+}
+
+#[test]
+fn a_terminal_stays_while_the_server_cannot_be_told_to_end_it() {
+    let mut runtime = scene("terminal");
+    answer(&mut runtime);
+    let gone = |runtime: &mut Runtime<App>, state: Connection| {
+        runtime.update(|app, _| app.main_mut().expect("main").view.connection = state);
+        settle(runtime);
+    };
+    let away = Connection::Connecting { failures: 1 };
+
+    gone(&mut runtime, away.clone());
+    runtime.click("tab:terminal:term-1/close");
+    settle(&mut runtime);
+    assert!(runtime.find("close-confirm").is_none());
+    assert!(runtime.find(SCREEN).is_some());
+    let main = runtime.state.main().expect("main");
+    assert_eq!(
+        main.notice.as_deref(),
+        Some("Not connected: the terminal stays open until its shell can be ended.")
+    );
+
+    // Nor when the connection is lost while the question is open.
+    gone(&mut runtime, Connection::Connected { failures: 0 });
+    runtime.click("tab:terminal:term-1/close");
+    settle(&mut runtime);
+    gone(&mut runtime, away);
+    runtime.click("close-confirm");
+    settle(&mut runtime);
+    assert!(runtime.find(SCREEN).is_some());
+    assert!(calls(&runtime, "terminal.close").is_empty());
 }
 
 /// The middle of a cell of the grid, a quarter from its left or right edge.

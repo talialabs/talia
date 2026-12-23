@@ -33,8 +33,8 @@ talia-kernel = { path = "../talia-kernel" }
 talia-model = { path = "../talia-model" }
 talia-prims = { path = "../talia-prims" }
 talia-provider = { path = "../talia-provider" }
-talia-timeline = { path = "../talia-timeline" }
 talia-rules = { path = "../talia-rules" }
+talia-timeline = { path = "../talia-timeline" }
 thiserror.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true
