@@ -298,12 +298,20 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   server has no `scratchWorkspaceRoot`.
 - "Previous worktree" under "Work in"; the branch list with search, pages, switch
   and create; the base branch of a new worktree with "Start from remote".
+- From a pull request, in the list of refs: a typed number, address or checkout
+  command, and the project's open requests. The dialog resolves it
+  (`git.resolvePullRequest`) and checks it out in the folder or a worktree
+  (`git.preparePullRequestThread`); the first send links the thread to it.
+  `client/src/starts/pull.rs` (checked against the web app's code by
+  `tests/upstream/pull_start.mjs`), `app/src/app/starts/pull.rs`,
+  `starts_view/pull.rs`. Unlike the web app, the dialog's buttons and the list are
+  not switched off for a session without the right to write: the server's refusal
+  is shown. A worktree made this way runs the project's setup script, and the
+  server only logs a script that did not start.
 - Not built, each with its web file under `apps/web/src/`: a new project
   (`hooks/useNewProject.ts`, `projects.createNew`); a GitHub or GitLab repository
   found by search and cloned (`CommandPalette.tsx`, `sourceControl.lookupRepository`,
-  `sourceControl.cloneRepository`; the clone's banner exists); from a pull request
-  (`PullRequestThreadDialog.tsx`, `git.resolvePullRequest`,
-  `git.preparePullRequestThread`; the thread from an issue has the picker); the
+  `sourceControl.cloneRepository`; the clone's banner exists); the
   repositories of a project of several (`hooks/useWorktreeRepositoryChoices.ts`,
   `workspace.listFolders`); the keyboard command `chat.newWithoutProject`.
 - Not built and needing a reviewer of its own, because it decides which commands
@@ -520,6 +528,21 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
   editing), `#heading` links, pictures from the web and `data:` addresses,
   HTML such as `<img>`.
 - Not built yet: editing, CSV and TSV as a table, PDF, HTML as a page.
+
+## Settings, and names in the tree
+
+- Row 25 so far (`app/src/app/settings.rs`, `settings_page.rs`, `client/src/settings.rs`): the page and the way back,
+  the theme, defaults for new threads, providers with their state, on/off and signing in again (`app/sign_in.rs`,
+  `sign_in_view.rs`), scheduled tasks. Pages are one table (`Page`, `NOT_BUILT`).
+- Open from row 25: adding, renaming and removing a provider's account. `app/providers.rs` and `providers_view.rs` are
+  empty places for it; ask the lead whose they are. Code there that deletes an account or stores a key is reviewed first.
+- Rune names an element without a key by its place among its siblings. Give a key to whatever holds a button or a field
+  and comes after a part that is only sometimes there, or a press or a key arriving with that part is lost.
+- `app/tests/it/still.rs` fails when a control is at another place than before. It sees only the states a test draws and
+  then waits for, and cannot tell apart two controls of one name under the same keys. The one-frame case (a release
+  handled in the frame that brings the news) stays possible for anything without a key.
+- A new key changes the path a test clicks (`"code-0/copy"`): two shapes of one thing (a diagram and its source) are
+  built alike instead.
 
 ## What is missing
 

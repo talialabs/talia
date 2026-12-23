@@ -643,8 +643,7 @@ fn sign_in_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Vec<El> {
         .children(main.sign_in_problem().map(|problem| alert(look, problem)))
         .child(
             row()
-                // By key: a problem said above it must not move its buttons.
-                .key("sign-in-buttons")
+                .key("sign-in-foot")
                 .gap(8.0)
                 .items_center()
                 .children(leading)

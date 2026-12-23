@@ -286,8 +286,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let details = offered && !main.details_hidden;
     let right = open.then(|| right_panel::width(main, width));
     let thread = page.unwrap_or_else(|| match new {
-        Some(draft) => new_thread::view(app, main, draft, dark),
-        None => thread::view(app, main, dark, details || open),
+        // Keyed, as the columns beside it are: they come and go.
+        Some(draft) => new_thread::view(app, main, draft, dark).key("main-column"),
+        None => thread::view(app, main, dark, details || open).key("main-column"),
     });
     let mut menus = Vec::new();
     row_menu::view(app, main, dark, &mut menus);
@@ -301,6 +302,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     delete_dialog::view(app, main, dark, &mut questions);
     actions::question(app, main, dark, &mut questions);
     snooze_dialog::view(app, main, dark, &mut questions);
+    starts_view::dialog(app, main, dark, &mut questions);
     row()
         .on_window_focus(|app: &mut App, focused, _: &mut Tx| {
             let now = app.time();
@@ -325,8 +327,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             thread
         })
         .children(open.then(|| right_panel::handle(main, width)))
-        .children(right.map(|wide| right_panel::column(app, main, dark, wide)))
-        .children(details.then(|| panel::column(app, main, dark)))
+        .children(right.map(|wide| right_panel::column(app, main, dark, wide).key("side-column")))
+        .children(details.then(|| panel::column(app, main, dark).key("details-column")))
         .children(offered.then(|| panel::toggle(look, width, details)))
         .children(plan::overlays(app, main, dark))
         .children(quotes_view::toolbar(look, main, cx))

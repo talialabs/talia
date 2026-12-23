@@ -58,6 +58,7 @@ mod settings;
 mod shortcuts;
 mod sign_in;
 mod starts;
+mod still;
 mod subagent;
 mod tabs;
 mod terminal;
@@ -102,6 +103,7 @@ fn settle(runtime: &mut Runtime<App>) {
     runtime.update(|_, _| ());
     for _ in 0..600 {
         if !runtime.frame(FRAME) {
+            still::watch(runtime);
             return;
         }
     }
