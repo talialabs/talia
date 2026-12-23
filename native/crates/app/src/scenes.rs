@@ -595,6 +595,10 @@ const FIRST: &[(&str, Scene)] = &[
     ("palette-dark", |app| palette_scenes::open(app, true, "")),
     ("pasted-keys", |app| pasted_scenes::keys(app, false)),
     ("pasted-keys-dark", |app| pasted_scenes::keys(app, true)),
+    ("pasted-keys-side", |app| pasted_scenes::side(app, false)),
+    ("pasted-keys-side-dark", |app| {
+        pasted_scenes::side(app, true)
+    }),
     ("add-secret", |app| pasted_scenes::add(app, false)),
     ("add-secret-dark", |app| pasted_scenes::add(app, true)),
     ("palette-actions", |app| {

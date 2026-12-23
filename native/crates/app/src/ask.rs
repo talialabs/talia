@@ -277,6 +277,23 @@ fn footer(
             .build(&look.kit)
             .key("previous")
     });
+    // A pasted key that waits in the field holds the answer, and the button says why.
+    let blocked = main.keys_block();
+    let send = Button::new(primary)
+        .variant(ButtonVariant::Contrast)
+        .control_size(ControlSize::Small)
+        .disabled(!ready || blocked.is_some())
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.advance();
+            }
+        })
+        .build(&look.kit)
+        .key("answer");
+    let send = match blocked {
+        Some(why) => send.help(why),
+        None => send,
+    };
     row()
         .gap(8.0)
         .items_center()
@@ -289,19 +306,7 @@ fn footer(
         )
         .children(skip)
         .children(previous)
-        .child(
-            Button::new(primary)
-                .variant(ButtonVariant::Contrast)
-                .control_size(ControlSize::Small)
-                .disabled(!ready || main.keys_block().is_some())
-                .on_press(|app: &mut App| {
-                    if let Some(main) = app.main_mut() {
-                        main.advance();
-                    }
-                })
-                .build(&look.kit)
-                .key("answer"),
-        )
+        .child(send)
 }
 
 /// The question in the thread: that it waits, or what was answered.
