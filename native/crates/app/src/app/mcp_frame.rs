@@ -159,6 +159,7 @@ pub(crate) fn page(app: &Shown, height: u32) -> html::Page {
 /// `McpAppHostContext`.
 fn context(view: &View, tool: Option<&Value>, full: Option<(u32, u32)>) -> Value {
     let size = view.size;
+    let (time_zone, locale) = talia_native_client::time::system_place();
     let mut context = json!({
         "theme": if size.is_some_and(|size| !size.dark) { "light" } else { "dark" },
         "styles": { "variables": view.variables },
@@ -172,6 +173,8 @@ fn context(view: &View, tool: Option<&Value>, full: Option<(u32, u32)>) -> Value
             |(width, height)| json!({ "width": width, "height": height }),
         ),
         "platform": "desktop",
+        "locale": locale,
+        "timeZone": time_zone,
         "userAgent": format!("t3-code/{}", env!("CARGO_PKG_VERSION")),
         "deviceCapabilities": { "touch": false, "hover": true },
         "safeAreaInsets": { "top": 0, "right": 0, "bottom": 0, "left": 0 },

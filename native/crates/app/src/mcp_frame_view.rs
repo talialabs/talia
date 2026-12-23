@@ -212,7 +212,7 @@ pub fn row_of(
                 }
             }
         });
-    if shown.app.border != Some(false) {
+    if shown.app.border == Some(true) {
         frame = frame.border(1.0, look.line).radius(8.0);
     }
     let running = live.get(spot, &attachment);
