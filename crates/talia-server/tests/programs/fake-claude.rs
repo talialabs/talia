@@ -530,7 +530,11 @@ fn main() {
             .append(true)
             .open(config.join("sessions.jsonl"));
         if let Ok(mut file) = options {
-            let line = json!({"args": args, "account": std::env::var("ACCOUNT").ok()});
+            let line = json!({
+                "args": args,
+                "account": std::env::var("ACCOUNT").ok(),
+                "ghToken": std::env::var("GH_TOKEN").ok(),
+            });
             let _ = writeln!(file, "{}", talia_json::stringify(&line));
         }
     }
