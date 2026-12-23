@@ -54,6 +54,8 @@ pub mod diff_scenes;
 mod diff_stat;
 mod diff_tree;
 pub mod environments;
+mod events_scenes;
+mod events_view;
 pub mod failed;
 pub mod field;
 mod file_icons;

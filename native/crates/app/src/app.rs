@@ -102,6 +102,7 @@ use talia_native_client::time::{Millis, age_changes_in, working_changes_in};
 use talia_native_client::timeline::Row;
 use talia_native_client::{Action, Client, Event, Locked, Opened, Session, Store, View};
 
+use crate::events_view;
 use crate::field::Field;
 use crate::look::Look;
 use crate::printed::WHOLE;
@@ -365,6 +366,8 @@ pub struct Aside {
     pub agent: Option<subagent::Told>,
     /// Under an answer that can be forked from: whether its fork is under way.
     pub fork: Option<bool>,
+    /// Of a message, a made thread or what woke the agent.
+    pub events: events_view::Told,
 }
 
 impl PartialEq for Aside {
@@ -380,6 +383,7 @@ impl PartialEq for Aside {
             && self.rewind == other.rewind
             && self.agent == other.agent
             && self.fork == other.fork
+            && self.events == other.events
             && self.details.len() == other.details.len()
             && { self.details.iter().zip(&other.details) }.all(|(one, other)| same(one, other))
     }
@@ -1228,7 +1232,8 @@ fn same(old: &Row, new: &Row) -> bool {
     match (old, new) {
         (Row::Item(old), Row::Item(new))
         | (Row::Answer(old), Row::Answer(new))
-        | (Row::Member(old), Row::Member(new)) => Arc::ptr_eq(old, new),
+        | (Row::Member(old), Row::Member(new))
+        | (Row::Card { item: old, .. }, Row::Card { item: new, .. }) => Arc::ptr_eq(old, new),
         (old, new) => old == new,
     }
 }

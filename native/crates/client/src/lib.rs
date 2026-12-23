@@ -27,6 +27,7 @@ pub mod connection;
 pub mod details_card;
 pub mod devices;
 pub mod dictation;
+pub mod events;
 pub mod file_icons;
 pub mod file_link;
 pub mod file_look;
