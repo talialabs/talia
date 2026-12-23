@@ -78,6 +78,21 @@ fn press(app: &mut App, url: &str, tx: &mut Tx) {
     }
 }
 
+/// A press on a web address outside an answer: as one in an answer, else the system's browser.
+/// Says whether something took it.
+pub(crate) fn open_web(app: &mut App, url: &str, tx: &mut Tx) -> bool {
+    let held = tx.mods();
+    let browser = held.cmd || held.ctrl || held.shift || held.alt;
+    let Some(main) = app.main_mut() else {
+        return tx.open_url(url).is_ok();
+    };
+    match main.follow_link(url, browser) {
+        Followed::Done => true,
+        Followed::Browser(url) => tx.open_url(&url).is_ok(),
+        Followed::Nothing => false,
+    }
+}
+
 fn secondary(app: &mut App, url: &str, at: PointerPress, _: &mut Tx) {
     if let Some(main) = app.main_mut() {
         main.open_link_menu(url, at);

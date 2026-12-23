@@ -489,7 +489,10 @@ pub fn body(app: &App, main: &Main, dark: bool, terminal: &str) -> El {
                         main.terminal_drag(&pointer, at, past);
                     }
                     Phase::Up => {
+                        let held = tx.mods();
                         if let Some(url) = main.terminal_release(&pointer, at)
+                            // With ⌘ or Ctrl it is the system's browser whatever is set.
+                            && (held.cmd || held.ctrl || !main.take_into_browser(&url))
                             && tx.open_url(&url).is_err()
                         {
                             main.notify(Notice::error("Unable to open link").text(url));

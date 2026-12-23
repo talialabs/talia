@@ -592,7 +592,7 @@ fn rendered(
         .images(move |src| pictures.get(src).cloned())
         .on_link_tx(move |app: &mut App, url: &str, tx: &mut Tx| {
             let web = url.starts_with("http://") || url.starts_with("https://");
-            let opened = web && tx.open_url(url).is_ok();
+            let opened = web && crate::links_view::open_web(app, url, tx);
             if let (false, Some(main)) = (opened, app.main_mut())
                 && (web || !main.open_file_link(url, &from))
             {

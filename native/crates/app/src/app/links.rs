@@ -10,6 +10,7 @@ use rune::WakeKey;
 use talia_native_client::issues::{self, Detail, Reference};
 use talia_native_client::link_subject::{self, Subject};
 use talia_native_client::links::{self, Preview, Project, Pull, ThreadLink};
+use talia_native_client::preferences;
 use talia_native_client::quotes::{self, Part, Selector};
 use talia_native_client::thread::Kind;
 use talia_native_client::thread_pulls::identity::Identity;
@@ -178,6 +179,28 @@ impl Main {
         });
     }
 
+    /// The setting "Open pull requests in talia".
+    #[must_use]
+    pub fn opens_pulls_here(&self) -> bool {
+        self.chosen("pull-request-links-open-in-app") == true
+    }
+
+    /// Takes a web page into the thread's browser, where "Open links in" says so and there is one.
+    pub fn take_into_browser(&mut self, url: &str) -> bool {
+        let here = self.chosen("browser-link-target") == "app"
+            && web(url)
+            && self.thread_id().is_some()
+            && self.browser_supported();
+        if here {
+            self.new_browser_tab(Some(url.to_owned()));
+        }
+        here
+    }
+
+    fn chosen(&self, id: &str) -> serde_json::Value {
+        preferences::setting(id).map_or(serde_json::Value::Null, |one| self.setting_value(one))
+    }
+
     /// The id of the thread a link names, if there is one: of the list, or as the server said.
     fn linked_thread(&self, link: &ThreadLink) -> Option<(String, String, Option<String>)> {
         let own = self.environment_id();
@@ -324,7 +347,8 @@ impl Main {
         }
         let current = self.current_project().map(str::to_owned);
         let projects = self.projects();
-        let pull = links::pull_target(url, &projects, current.as_deref(), true);
+        let pull = links::pull_target(url, &projects, current.as_deref(), true)
+            .filter(|_| self.opens_pulls_here());
         let issue = pull
             .is_none()
             .then(|| self.issue_named(url, &projects, current.as_deref()))
@@ -344,6 +368,9 @@ impl Main {
         } else if let Some(reference) = issue {
             self.close_link_card();
             self.open_issue_address(reference, url);
+            Followed::Done
+        } else if self.take_into_browser(url) {
+            self.close_link_card();
             Followed::Done
         } else {
             Followed::Browser(url.to_owned())

@@ -36,6 +36,10 @@ pub(crate) fn diffs(look: &Look, _app: &App, main: &Main, layer: &mut Vec<El>) -
     page(look, main, layer, "diffs")
 }
 
+pub(crate) fn browser(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
+    page(look, main, layer, "browser")
+}
+
 pub(crate) fn appearance(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     page(look, main, layer, "appearance")
 }
