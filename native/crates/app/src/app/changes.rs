@@ -7,7 +7,8 @@ use rune::{TextEdit, Tx};
 use rune_kit::diff::{DiffMode, DiffState, FileDiff, FileStatus};
 use talia_native_client::Call;
 use talia_native_client::changes::{self, Against, Changed, Preview, Turn};
-use talia_native_client::changes::{base, commits, tree};
+use talia_native_client::changes::{base, commits, tool, tree};
+use talia_native_client::thread::{RunStatus, Status};
 use talia_native_client::time::Millis;
 
 use super::Main;
@@ -28,6 +29,8 @@ pub enum Scope {
     Turn(Option<u32>),
     /// One commit of the branch.
     Commit,
+    /// One file change of an agent, opened from its row.
+    Call,
 }
 
 /// The list that is open over the tab.
@@ -43,6 +46,15 @@ pub enum Menu {
     Base,
 }
 
+/// The call of the agent whose changes a thread's Diff tab shows.
+struct Chosen {
+    /// The thread the call is one of.
+    thread: String,
+    item: String,
+    /// Its turn, while the shown thread knows it.
+    run: Option<String>,
+}
+
 /// What a diff was asked with. Another of these is another diff.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Of {
@@ -53,6 +65,8 @@ struct Of {
     base: Option<String>,
     /// The commit that is shown.
     commit: Option<String>,
+    /// Of one call of the agent: the thread it is one of, and the item.
+    call: Option<(String, String)>,
     spaces: bool,
     /// Of the checkout's status when it was asked.
     revision: String,
@@ -63,6 +77,7 @@ enum What {
     Checkout(Against),
     /// None while the thread has no finished turn.
     Turn(Option<Snapshot>),
+    Call,
 }
 
 impl What {
@@ -185,6 +200,8 @@ pub struct State {
     /// The commit chosen for a thread.
     chosen_commits: HashMap<String, String>,
     commit_list: Option<CommitList>,
+    /// The turn item chosen for a thread.
+    chosen_calls: HashMap<String, Chosen>,
     /// What the list showed when it was opened; it keeps that while it is open.
     opened_commits: Option<commits::Commits>,
 }
@@ -247,7 +264,7 @@ impl Main {
             return;
         };
         // One older turn of one thread is nothing to open other threads at.
-        if !matches!(scope, Scope::Turn(Some(_)) | Scope::Commit) {
+        if !matches!(scope, Scope::Turn(Some(_)) | Scope::Commit | Scope::Call) {
             self.changes.opens_at = scope;
         }
         self.changes.scopes.insert(thread, scope);
@@ -271,6 +288,33 @@ impl Main {
             self.changes.refs = None;
             self.search_bases();
         }
+    }
+
+    /// Opens the Diff tab at what one call of the agent changed ("Open diff" on its row). `of` is
+    /// the thread the call is one of: the shown one, a side chat, or where a fork has it from.
+    pub fn open_call_diff(&mut self, of: &str, item: &str) {
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        let items = self.thread().map(|thread| thread.items.iter());
+        let run = items.and_then(|mut items| items.find(|one| one.id == item)?.run.clone());
+        let chosen = Chosen {
+            thread: of.to_owned(),
+            item: item.to_owned(),
+            run,
+        };
+        self.changes.chosen_calls.insert(thread.clone(), chosen);
+        self.changes.scopes.insert(thread, Scope::Call);
+        self.open_surface(Surface::Diff);
+    }
+
+    /// The call of the agent whose changes are shown: the thread it is one of, and the item.
+    pub(crate) fn diff_call(&self) -> Option<(&str, &str)> {
+        if self.diff_scope() != Scope::Call {
+            return None;
+        }
+        let chosen = self.changes.chosen_calls.get(self.thread_id()?)?;
+        Some((&chosen.thread, &chosen.item))
     }
 
     /// The commit that is shown, while one is.
@@ -610,13 +654,30 @@ impl Main {
             Scope::Branch => What::Checkout(Against::Base),
             Scope::Uncommitted => What::Checkout(Against::Head),
             Scope::Commit => What::Checkout(Against::Commit),
+            Scope::Call => What::Call,
         };
+        let chosen = (what == What::Call)
+            .then(|| self.changes.chosen_calls.get(&thread))
+            .flatten();
         let revision = match what {
+            // A call that still runs has more to show once it ends.
+            What::Call => {
+                let items = self.thread().map(|thread| thread.items.iter());
+                let item = items.and_then(|mut items| {
+                    let chosen = chosen?;
+                    items.find(|one| one.id == chosen.item)
+                });
+                match item {
+                    Some(item) if item.status == Status::Running => "live".to_owned(),
+                    _ => String::new(),
+                }
+            }
             // A commit stays as it is, and a turn's checkpoint is in `what`.
             What::Turn(_) | What::Checkout(Against::Commit) => String::new(),
             What::Checkout(_) => self.own_changes()?.revision.clone(),
         };
         let commit = self.diff_commit().map(str::to_owned);
+        let call = chosen.map(|chosen| (chosen.thread.clone(), chosen.item.clone()));
         let base = (what == What::Checkout(Against::Base))
             .then(|| self.chosen_diff_base().map(str::to_owned))
             .flatten();
@@ -626,6 +687,7 @@ impl Main {
             what,
             base,
             commit,
+            call,
             spaces: self.changes.spaces,
             revision,
         })
@@ -638,6 +700,7 @@ impl Main {
             self.changes.menu = None;
             return;
         }
+        self.leave_undone_call();
         let Some(of) = self.wanted() else {
             self.changes.shown = None;
             return;
@@ -647,14 +710,36 @@ impl Main {
         }
     }
 
+    /// A call whose turn was rolled back changed nothing: the branch's changes are shown instead.
+    fn leave_undone_call(&mut self) {
+        if self.diff_scope() != Scope::Call {
+            return;
+        }
+        let Some(view) = self.thread() else { return };
+        let thread = view.id.clone();
+        let run = self.changes.chosen_calls.get(&thread);
+        let Some(run) = run.and_then(|chosen| chosen.run.as_deref()) else {
+            return;
+        };
+        let mut runs = view.runs.iter();
+        if runs.any(|one| one.id == run && one.status == RunStatus::RolledBack) {
+            self.changes.scopes.insert(thread, Scope::Branch);
+        }
+    }
+
     fn ask_diff(&mut self, of: Of) {
         self.changes.numbers += 1;
         let number = self.changes.numbers;
         // Of the same changes read again, what is there stays until the answer.
         let before = self.changes.shown.take().filter(|shown| {
             let shown = &shown.of;
-            (&shown.thread, &shown.cwd, &shown.base, &shown.commit)
-                == (&of.thread, &of.cwd, &of.base, &of.commit)
+            (
+                &shown.thread,
+                &shown.cwd,
+                &shown.base,
+                &shown.commit,
+                &shown.call,
+            ) == (&of.thread, &of.cwd, &of.base, &of.commit, &of.call)
                 && shown.spaces == of.spaces
                 && shown.what.same_changes(of.what)
         });
@@ -672,6 +757,7 @@ impl Main {
         }
         let ignore = !of.spaces;
         let call = match of.what {
+            What::Call => None,
             What::Turn(None) => {
                 phase = Phase::Ready;
                 None
@@ -691,7 +777,15 @@ impl Main {
                 Some(Call::read("review.getDiffPreview", payload))
             }
         };
+        let call = call.or_else(|| {
+            let (thread, item) = of.call.as_ref()?;
+            Some(Call::read(
+                "orchestration.getTurnItem",
+                tool::payload(thread, item),
+            ))
+        });
         let what = of.what;
+        let cwd = of.cwd.clone();
         self.changes.shown = Some(Shown {
             of,
             number,
@@ -718,6 +812,7 @@ impl Main {
                         preview.truncated = cut;
                         (preview, files)
                     }),
+                    What::Call => tool::read(&answer).map(|change| of_call(change, &cwd)),
                     What::Checkout(against) => {
                         changes::read_preview(&answer, against).map(|preview| {
                             let files = listed(&preview, &shown.files);
@@ -877,8 +972,41 @@ fn listed(preview: &Preview, before: &[File]) -> Vec<File> {
     preview.files.iter().map(of).collect()
 }
 
+/// What one call changed, its files open and named from the thread's folder.
+fn of_call(change: tool::ToolDiff, cwd: &str) -> (Preview, Vec<File>) {
+    let parsed = match &change.texts {
+        Some((path, before, after)) => vec![FileDiff::from_texts(path.clone(), before, after)],
+        None => rune_kit::diff::parse(&change.patch),
+    };
+    let inside = format!("{}/", cwd.trim_end_matches('/'));
+    let named = |mut parsed: FileDiff| {
+        // Claude records whole paths.
+        for path in [&mut parsed.old_path, &mut parsed.new_path] {
+            if let Some(path) = path
+                && let Some(rest) = path.strip_prefix(&inside)
+            {
+                *path = rest.to_owned();
+            }
+        }
+        parsed
+    };
+    let mut files = of_files(parsed.into_iter().map(named).collect());
+    for file in &mut files {
+        file.open = true;
+    }
+    let preview = Preview {
+        truncated: change.cut,
+        ..Preview::default()
+    };
+    (preview, files)
+}
+
 /// The files of one patch of several.
 fn of_patch(patch: &str) -> (Preview, Vec<File>) {
+    (Preview::default(), of_files(rune_kit::diff::parse(patch)))
+}
+
+fn of_files(parsed: Vec<FileDiff>) -> Vec<File> {
     let file = |parsed: FileDiff| {
         let change_type = match parsed.status {
             FileStatus::Added => "new",
@@ -898,7 +1026,7 @@ fn of_patch(patch: &str) -> (Preview, Vec<File>) {
             ..File::new(entry)
         }
     };
-    let mut files: Vec<File> = rune_kit::diff::parse(patch).into_iter().map(file).collect();
+    let mut files: Vec<File> = parsed.into_iter().map(file).collect();
     files.sort_by(|a, b| changes::by_path(&a.entry.path, &b.entry.path));
-    (Preview::default(), files)
+    files
 }

@@ -5,6 +5,7 @@
 //! work for it as for every other thread.
 
 pub mod delete;
+pub mod drafts;
 pub mod menu;
 pub(super) mod setup;
 pub mod snooze_form;
@@ -45,6 +46,8 @@ pub struct State {
     asking: Option<delete::Asking>,
     /// The threads whose deletion is under way.
     deleting: HashSet<String>,
+    /// The drafts of the list, and what was thrown away of them.
+    listed: drafts::State,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -84,9 +87,13 @@ pub struct Draft {
     prepares: bool,
     /// The address and the branch of the pull request that was checked out for it.
     pub(super) checkout: Option<(String, String)>,
+    /// The models its message goes to, while there are several: each gets a thread of its own.
+    pub(super) several: Option<Vec<ModelSelection>>,
     /// The project tracks a repository in one of its folders, so a new worktree can be asked
     /// for where its own folder is none.
     pub(super) tracks: bool,
+    /// Of the new threads, the later one has the greater number.
+    begun: u64,
 }
 
 #[derive(Clone)]
@@ -113,6 +120,10 @@ pub enum Stage {
 impl Draft {
     #[must_use]
     pub fn mode(&self) -> Mode {
+        // Each of several threads gets a worktree of its own.
+        if self.several.is_some() && self.refs.as_ref().is_none_or(|refs| refs.is_repo) {
+            return Mode::Worktree;
+        }
         // A folder without git can only work in itself, and so can a thread that took a worktree.
         let plain = self.refs.as_ref().is_some_and(|refs| !refs.is_repo);
         if self.worktree.is_some() || (plain && !self.tracks) {
@@ -175,6 +186,11 @@ impl State {
     fn prepares(&self, id: &str) -> bool {
         self.find(id)
             .is_some_and(|draft| draft.prepares && draft.stage != Stage::Writing)
+    }
+
+    /// The models of a new thread whose message goes to several.
+    pub(super) fn several(&self, id: &str) -> Option<&[ModelSelection]> {
+        self.find(id)?.several.as_deref()
     }
 
     pub(super) fn draft_mut(&mut self, id: &str) -> Option<&mut Draft> {
@@ -250,6 +266,7 @@ impl Main {
 
     /// The drafts the list now has as threads are done with.
     pub(super) fn forget_started(&mut self) {
+        self.titles_answered();
         let shell = &self.view.shell;
         { &mut self.threads.drafts }.retain(|draft| {
             matches!(draft.stage, Stage::Sending(_) | Stage::Asked(_))
@@ -288,18 +305,33 @@ impl Main {
         }
     }
 
+    /// A new thread of the project that nothing is in yet, the open one before the others: "New
+    /// thread" takes it, and one that something is written in stays in the list
+    /// (`useHandleNewThread`).
+    fn empty_draft(&self, project: &str) -> Option<String> {
+        let empty = |draft: &&Draft| {
+            draft.row.project_id == project
+                && draft.stage == Stage::Writing
+                && !self.holds_content(draft)
+        };
+        let open = self.thread_id().and_then(|id| self.threads.find(id));
+        let found = open
+            .filter(empty)
+            .or_else(|| self.threads.drafts.iter().find(empty));
+        found.map(|draft| draft.row.id.clone())
+    }
+
+    fn next_begun(&self) -> u64 {
+        let begun = self.threads.drafts.iter().map(|draft| draft.begun);
+        begun.max().unwrap_or_default() + 1
+    }
+
     /// Opens the new thread of a project: the one being written, or another.
     pub fn new_thread_in(&mut self, project: &str) {
         let Some(project) = self.project(project) else {
             return;
         };
-        let written = { self.threads.drafts.iter() }
-            .find(|draft| {
-                let free = matches!(draft.stage, Stage::Writing | Stage::Asked(_));
-                draft.row.project_id == project.id && free
-            })
-            .map(|draft| draft.row.id.clone());
-        let id = written.unwrap_or_else(|| {
+        let id = self.empty_draft(&project.id).unwrap_or_else(|| {
             let carried = self.thread_row().map(|row| row.selection.clone());
             let id = self.new_id("thread");
             let mut draft = Draft {
@@ -316,7 +348,9 @@ impl Main {
                 unconfirmed: None,
                 prepares: false,
                 checkout: None,
+                several: None,
                 tracks: false,
+                begun: self.next_begun(),
             };
             draft.aim(
                 &project,
@@ -340,9 +374,11 @@ impl Main {
             return;
         }
         let id = draft.row.id.clone();
+        // What is written goes along (`moveDraftToProject`); an empty one gives way to the empty
+        // one that the project has.
+        let holds = self.holds_content(draft);
         self.drop_picks();
-        let taken = { self.threads.drafts.iter() }
-            .any(|draft| draft.row.project_id == project && draft.stage == Stage::Writing);
+        let taken = !holds && self.empty_draft(project).is_some();
         let Some(project) = self.project(project) else {
             return;
         };
@@ -414,7 +450,7 @@ impl Main {
             }
             match answer {
                 Ok(answer) => draft.refs = Some(Refs::read(&answer)),
-                Err(refusal) => main.notice = Some(refusal.text),
+                Err(refusal) => main.say(None, refusal.text),
             }
         });
     }
@@ -452,6 +488,10 @@ impl Main {
         let Some(draft) = self.new_draft().filter(|one| one.stage == Stage::Writing) else {
             return;
         };
+        if draft.several.is_some() {
+            self.launch_several();
+            return;
+        }
         let worktree = draft.mode() == Mode::Worktree;
         let chosen = { draft.base.as_ref() }.or_else(|| draft.base().filter(|_| worktree));
         let workspace = talia_native_client::starts::strategy(
@@ -492,7 +532,7 @@ impl Main {
             self.notice = Some("Choose a model first.".into());
             return;
         };
-        let text = self.draft_words().trim().to_owned();
+        let text = self.message_to_send();
         let context = self.message_context(&id, &text);
         let launch = Launch {
             context,
@@ -632,7 +672,10 @@ impl Main {
         }
         let draft = id.to_owned();
         let notice = Notice::error("Could not start thread").text(why);
-        self.notify(notice.action("Open draft", move |main| main.open_thread(&draft)));
+        self.notify(notice.action("Open draft", move |main| {
+            main.close_settings();
+            main.open_draft(&draft);
+        }));
     }
 
     /// The server may have the thread. The words go back, to be sent by a person if at all; the
@@ -753,6 +796,7 @@ impl Main {
                 from_origin: draft.from_origin,
                 checkout: draft.checkout.clone(),
                 carried: draft.carried.as_ref().map(catalog::selection),
+                begun: draft.begun,
             });
             let message = draft.launching.as_ref().map(|launching| Message {
                 text: launching.text.clone(),
@@ -823,7 +867,9 @@ impl Main {
             unconfirmed: None,
             prepares: false,
             checkout: new.checkout.clone(),
+            several: None,
             tracks: false,
+            begun: new.begun,
         };
         draft.aim(
             &project,

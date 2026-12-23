@@ -61,7 +61,8 @@ jobs:
     # Empty after a push.
     if: ${{ inputs.mac != 'false' }}
     runs-on: macos-15
-    timeout-minutes: 60
+    # The server inside the app alone took 43 minutes here as it is released.
+    timeout-minutes: 100
     env:
       MACOSX_DEPLOYMENT_TARGET: "13.0"
     steps:
@@ -76,8 +77,10 @@ jobs:
       # The app starts it on a computer that has no server.
       - name: The server inside the app
         run: cargo build --release --locked -p talia-server --bin talia
-        env:
+        env: # quicker to build than what release.yml makes; this one is only tried
           CARGO_INCREMENTAL: "0"
+          CARGO_PROFILE_RELEASE_LTO: "off"
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
       - name: talia.app
         run: native/scripts/mac-app native/target/release/talia-native out target/release/talia
       - uses: actions/upload-artifact@v4

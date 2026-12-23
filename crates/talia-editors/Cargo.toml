@@ -12,6 +12,7 @@ futures-util.workspace = true
 regex.workspace = true
 rustix = { workspace = true, features = ["fs"] }
 serde_json.workspace = true
+talia-agent-scope = { path = "../talia-agent-scope" }
 talia-app = { path = "../talia-app" }
 talia-contracts = { path = "../talia-contracts" }
 talia-contracts-rpc = { path = "../talia-contracts-rpc" }

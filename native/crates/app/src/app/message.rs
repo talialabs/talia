@@ -13,7 +13,7 @@ impl Main {
     pub(super) fn say_of(&mut self, thread: &str, said: String) {
         let (thread, said) = self.heard_where(thread, said);
         if let Some(pane) = self.pane_of(&thread) {
-            self.in_pane(pane, |main| main.notice = Some(said));
+            self.in_pane(pane, |main| main.say_here(said));
         } else {
             self.doubts.insert(thread, said);
         }
@@ -114,7 +114,7 @@ impl Main {
         if self.rewinding() {
             return true;
         }
-        let text = self.draft_words().trim().to_owned();
+        let text = self.message_to_send();
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return false;
         };
