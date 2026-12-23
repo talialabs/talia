@@ -56,12 +56,17 @@ and what it stands on. What is special about one agent is a `Flavor`:
   shown as the calls that name them, and those it runs behind its turns are listed on
   the thread. Parity: `85-acp-v2-work`, with `parity/fake-acp2`.
 - Such an agent's subagents that are sessions of their own (`subagent_update` and
-  `session_message`, `session/children.rs`): a card with a thread, which works on when the
-  turn completes and is taken over by a later turn that gives it more. Claude over ACP is
+  `session_message`, `session/children.rs`): a card with a thread. Its turn is kept for
+  the card (and nothing else of it), over or not, however the turn ended. A turn that
+  completed hands it on only when a later one gives the child more; one that was cut
+  short (a message that takes its place, a failure) holds what the child says for the
+  next turn. Only Stop, the agent's exit or the child's own word ends it. Claude over ACP is
   asked for version 2 (`CLAUDE_AGENT_ACP_EXPERIMENTAL_V2`) and its `Agent`/`Task` calls
   are subagents (`talia-acp-registry/src/claude.rs`, compared with upstream's
-  `claudeAcp.ts`; parity `86-acp-claude`). Not as upstream: a turn that fails ends the
-  subagents it started, where upstream lets those of such sessions go on.
+  `claudeAcp.ts`; parity `86-acp-claude`). Not as upstream: subagents that are told of by
+  calls end with a turn that did not complete, where upstream ends them only after Stop;
+  and calls of a session below a child keep the child's ids (upstream prefixes
+  `session:<id>:`), so two with one id are shown as one.
 - A command that a reply leaves running is listed on its thread
   (`pendingBackgroundTasks`, `session/roster.rs`) until the turn its end asks for has
   started, or that turn never runs, or it has said nothing for 30 min. It keeps the
