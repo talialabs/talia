@@ -186,7 +186,7 @@ fn mark_of(look: &Look, mark: Mark) -> (&'static str, Color, &'static str) {
 }
 
 struct Rows {
-    lines: Vec<Line>,
+    lines: Rc<[Line]>,
     marks: HashMap<String, Mark>,
     /// The file that is open.
     shown: Option<String>,
@@ -358,7 +358,7 @@ fn tree(app: &App, main: &Main, dark: bool) -> El {
         .child(body)
 }
 
-fn list(main: &Main, dark: bool, lines: Vec<Line>, project: &str) -> El {
+fn list(main: &Main, dark: bool, lines: Rc<[Line]>, project: &str) -> El {
     let shown = match main.surface() {
         Some(Surface::File(path)) => Some(path.clone()),
         _ => None,
