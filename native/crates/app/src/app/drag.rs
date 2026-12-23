@@ -2,6 +2,10 @@
 //! among the pinned ones, and from one block to the other, which pins or unpins it. A line shows
 //! where it goes. The list is shown that way at once, and goes back with a message if a server
 //! refuses. What is written, and to which server, is worked out in `shell::order`.
+//!
+//! In a list with group headings a row also goes into and out of a group, and a heading takes
+//! its group along within its block. There the web app's rule is kept as it is: what it is let
+//! go over, and from which side it came, says where it lands (`thread_groups::drag`).
 
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -12,6 +16,7 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::shell::across::Placed;
 use talia_native_client::shell::order::{Held, Spot, Step, drop_at};
 use talia_native_client::shell::{Section, ThreadRow};
+use talia_native_client::thread_groups::{self, Part, drag as groups};
 
 use super::notices::Notice;
 use super::one_list::Listed;
@@ -23,16 +28,25 @@ use crate::sidebar::{PITCH, ThreadDrag};
 pub(crate) struct Over<'a> {
     pub server: &'a str,
     pub thread: &'a str,
+    /// A group's heading instead of a row.
+    pub heading: Option<(Part, &'a str)>,
     pub y: f32,
 }
 
 /// How far the pointer goes before a press is a drag (`SIDEBAR_DRAG_DISTANCE`).
 pub(crate) const DISTANCE: f32 = 6.0;
 
-/// Where the dragged row would go, as the list draws it: a line at one edge of a row.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// An entry of the list.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum At {
+    Row(usize),
+    Heading(Part, String),
+}
+
+/// Where the dragged row would go, as the list draws it: a line at one edge of an entry.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Line {
-    pub row: usize,
+    pub at: At,
     pub after: bool,
     /// What the drop does besides moving it.
     pub verb: Option<&'static str>,
@@ -42,12 +56,18 @@ pub(crate) struct Line {
 /// is made until they have.
 pub(crate) struct State {
     moving: Option<Moving>,
-    held: Option<(u64, Held)>,
+    held: Option<(u64, Ahead)>,
     /// What the servers are being told. It goes on also once the list needs holding no longer.
     telling: Option<Telling>,
     drops: u64,
     /// A step's answer reaches only its own server's screen, and the next step may be another's.
     answers: (Sender<Answered>, Receiver<Answered>),
+}
+
+/// A drop the list is shown by until the servers have it.
+enum Ahead {
+    List(Box<Held>),
+    Headings(groups::Pending),
 }
 
 /// The drop a step was of, and whether the server took it.
@@ -68,9 +88,14 @@ impl Default for State {
 impl State {
     /// Puts the pinned and active rows, which head the list, as the held drop leaves them.
     pub(super) fn arrange(&self, listed: &mut [(Arc<str>, Arc<ThreadRow>)]) {
-        if let Some((_, held)) = &self.held {
-            let active = listed.partition_point(|(_, row)| row.section == Section::Active);
-            held.apply(&mut listed[..active]);
+        match &self.held {
+            Some((_, Ahead::List(held))) => {
+                let active = listed.partition_point(|(_, row)| row.section == Section::Active);
+                held.apply(&mut listed[..active]);
+            }
+            // The list with headings is put in order after this.
+            Some((_, Ahead::Headings(pending))) => pending.apply(listed),
+            None => {}
         }
     }
 }
@@ -85,12 +110,14 @@ struct Telling {
 struct Moving {
     server: Arc<str>,
     thread: String,
+    /// A group's heading is dragged instead of a row.
+    heading: Option<(Part, String)>,
     line: Option<Line>,
 }
 
 struct Aim {
     line: Line,
-    held: Held,
+    held: Ahead,
     steps: Vec<Step>,
 }
 
@@ -113,8 +140,21 @@ impl App {
         let Some(moving) = &self.dragging.moving else {
             return (false, None);
         };
-        let lifted = *moving.server == *server && moving.thread == thread;
-        (lifted, moving.line.filter(|line| line.row == row))
+        let lifted =
+            moving.heading.is_none() && *moving.server == *server && moving.thread == thread;
+        let line = moving.line.as_ref().filter(|line| line.at == At::Row(row));
+        (lifted, line.cloned())
+    }
+
+    /// The same for a group's heading.
+    pub(crate) fn dragged_heading(&self, part: Part, group: &str) -> (bool, Option<Line>) {
+        let Some(moving) = &self.dragging.moving else {
+            return (false, None);
+        };
+        let lifted = (moving.heading.as_ref()).is_some_and(|it| it.0 == part && it.1 == group);
+        let here = At::Heading(part, group.to_owned());
+        let line = moving.line.as_ref().filter(|line| line.at == here);
+        (lifted, line.cloned())
     }
 
     /// Whether the row of this thread can be taken to another place now.
@@ -128,10 +168,15 @@ impl App {
     /// A row is being dragged. One that can be arranged is fainter in the list meanwhile; any
     /// row can be let go over a message field.
     pub(crate) fn lift_row(&mut self, row: &ThreadDrag) {
-        if self.may_move(&row.server, &row.thread) {
+        let may = match &row.heading {
+            Some(_) => self.can_drag(),
+            None => self.may_move(&row.server, &row.thread),
+        };
+        if may {
             self.dragging.moving = Some(Moving {
                 server: Arc::clone(&row.server),
                 thread: row.thread.clone(),
+                heading: row.heading.clone(),
                 line: None,
             });
         }
@@ -142,7 +187,7 @@ impl App {
         let Some(moving) = &self.dragging.moving else {
             return;
         };
-        let aim = over.and_then(|over| self.aim(&moving.server, &moving.thread, over));
+        let aim = over.and_then(|over| self.aim(moving, over));
         let line = aim.map(|aim| aim.line);
         if let Some(moving) = &mut self.dragging.moving {
             moving.line = line;
@@ -157,7 +202,7 @@ impl App {
         if !self.can_drag() {
             return;
         }
-        if let Some(aim) = self.aim(&moving.server, &moving.thread, over) {
+        if let Some(aim) = self.aim(&moving, over) {
             self.dragging.drops += 1;
             self.dragging.held = Some((self.dragging.drops, aim.held));
             self.tell(self.dragging.drops, aim.steps.into());
@@ -171,6 +216,9 @@ impl App {
 
     /// A row was let go over a message field, `into` being the thread of that pane.
     pub(crate) fn drop_on_message(&mut self, row: &ThreadDrag, into: Option<&str>) {
+        if row.heading.is_some() {
+            return;
+        }
         let elsewhere = *row.server != *self.shown_server();
         let Some(main) = self.main_mut() else {
             return;
@@ -184,13 +232,20 @@ impl App {
     }
 
     /// What letting go here would do. None outside the list, and where it would change nothing.
-    fn aim(&self, server: &str, thread: &str, over: Over<'_>) -> Option<Aim> {
+    fn aim(&self, moving: &Moving, over: Over<'_>) -> Option<Aim> {
         let Screen::Main(main) = &self.screen else {
             return None;
         };
         let rows: Vec<Listed> = { self.one_list(main).into_iter() }
             .filter(|it| it.row.section == Section::Active)
             .collect();
+        if moving.heading.is_some() || rows.iter().any(|it| it.group.is_some()) {
+            return self.aim_among_headings(main, &rows, moving, over);
+        }
+        let (server, thread) = (&*moving.server, moving.thread.as_str());
+        if over.heading.is_some() {
+            return None;
+        }
         let at = rows
             .iter()
             .position(|it| *it.server == *server && it.row.id == thread)?;
@@ -234,7 +289,85 @@ impl App {
         )?;
         let held = Held::new(&placed, &every, placed[at], spot, &steps);
         let verb = (rows[at].row.pinned != pinned).then_some(if pinned { "Pin" } else { "Unpin" });
-        let line = Line { row, after, verb };
+        let line = Line {
+            at: At::Row(row),
+            after,
+            verb,
+        };
+        let held = Ahead::List(Box::new(held));
+        Some(Aim { line, held, steps })
+    }
+
+    /// [`Self::aim`] in a list with group headings.
+    fn aim_among_headings(
+        &self,
+        main: &Main,
+        rows: &[Listed],
+        moving: &Moving,
+        over: Over<'_>,
+    ) -> Option<Aim> {
+        let shown: Vec<groups::Shown<'_>> = { rows.iter() }
+            .map(|it| groups::Shown {
+                placed: Placed {
+                    server: &it.server,
+                    row: &it.row,
+                },
+                group: it.group.as_deref(),
+                pinned: it.pinned,
+            })
+            .collect();
+        let every: Vec<(&str, &[Arc<ThreadRow>])> = { self.every_screen(main) }
+            .map(|(server, screen)| (server, &screen.view.shell.threads[..]))
+            .collect();
+        let current = self.shown_server();
+        let toggled = self.toggled_groups();
+        let world = groups::world(
+            &shown,
+            &every,
+            |section, group| {
+                let part = if section == groups::Section::Pinned {
+                    Part::Pinned
+                } else {
+                    Part::Active
+                };
+                thread_groups::closed(part, group, toggled)
+            },
+            |it| *it.server == *current && main.thread_id() == Some(it.row.id.as_str()),
+            |server| {
+                self.server_screen(server)
+                    .is_some_and(|screen| thread_groups::enabled(screen.server_config().value()))
+            },
+            |server| self.server_screen(server).is_some_and(Main::can_arrange),
+        );
+        let name = |server: &str, thread: &str, heading: Option<(Part, &str)>| match heading {
+            Some((part, group)) => groups::heading_name(part == Part::Pinned, group),
+            None => groups::row_name(server, thread),
+        };
+        let of = moving.heading.as_ref();
+        let of = of.map(|(part, group)| (*part, group.as_str()));
+        let dragged = name(&moving.server, &moving.thread, of);
+        let target = name(over.server, over.thread, over.heading);
+        let drop = groups::drop(&world, &dragged, &target, self.now)?;
+        let steps = groups::steps(&drop, &every);
+        if steps.is_empty() {
+            return None;
+        }
+        let place = |id: &str| world.items.iter().position(|item| item.id() == id);
+        let after = place(&target)? > place(&dragged)?;
+        let at = match over.heading {
+            Some((part, group)) => At::Heading(part, group.to_owned()),
+            None => At::Row(
+                rows.iter()
+                    .position(|it| *it.server == *over.server && it.row.id == over.thread)?,
+            ),
+        };
+        let verb = match (drop.source, drop.section) {
+            (groups::Section::Active, groups::Section::Pinned) => Some("Pin"),
+            (groups::Section::Pinned, groups::Section::Active) => Some("Unpin"),
+            _ => None,
+        };
+        let line = Line { at, after, verb };
+        let held = Ahead::Headings(groups::Pending::new(&steps, &every, self.now));
         Some(Aim { line, held, steps })
     }
 
@@ -290,7 +423,11 @@ impl App {
             let every: Vec<(&str, &[Arc<ThreadRow>])> = { self.every_screen(main) }
                 .map(|(server, screen)| (server, &screen.view.shell.threads[..]))
                 .collect();
-            if held.over(&every) {
+            let landed = match held {
+                Ahead::List(held) => held.over(&every),
+                Ahead::Headings(pending) => pending.over(&every),
+            };
+            if landed {
                 self.dragging.held = None;
                 changed = true;
             }
