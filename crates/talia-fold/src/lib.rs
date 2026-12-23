@@ -30,7 +30,7 @@ pub use memory::{MemoryOverlay, apply_to_records};
 pub use position::{Allocation, Placement, allocate, place};
 pub use pull_request::{
     ChangeRequestForge, PullRequestKey, azure_key, change_request_forge, change_request_key,
-    legacy_pull_request_key, pull_request_key, pull_request_links,
+    legacy_pull_request_key, pull_request_key, pull_request_links, relinked,
 };
 
 /// Provides the in-memory fold to the crates that decide.

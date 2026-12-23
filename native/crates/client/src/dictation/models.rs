@@ -82,14 +82,7 @@ fn missed(missed: Missed) -> String {
     }
 }
 
-async fn request(
-    wires: &Wires,
-    method: Method,
-    path: &str,
-    body: Vec<u8>,
-    patience: Duration,
-) -> Result<Value, String> {
-    let answer = wires.request(method, path, body, patience).await;
+fn answered(answer: Result<(bool, Value), Missed>) -> Result<Value, String> {
     let (worked, answer) = answer.map_err(missed)?;
     if worked {
         Ok(answer)
@@ -132,8 +125,8 @@ pub(super) async fn watch(wires: Wires, number: u64) {
 }
 
 async fn post(wires: &Wires, path: &str, id: &str, patience: Duration) -> Result<Value, String> {
-    let body = talia_json::stringify(&json!({ "modelId": id })).into_bytes();
-    request(wires, Method::POST, path, body, patience).await
+    let body = json!({ "modelId": id });
+    answered(wires.post_json(Method::POST, path, &body, patience).await)
 }
 
 async fn carry_out(wires: &Wires, change: Change, id: &str) -> Result<(), String> {

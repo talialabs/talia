@@ -14,10 +14,10 @@ use talia_contracts_rpc::{
     IssueCommentAudience, IssueInvolvement, IssueListSort, IssueReactionContent,
 };
 use talia_prims::js::{to_upper_case, trim};
+use talia_pull_requests::Api;
 use url::{Url, form_urlencoded};
 
 use super::Forge;
-use super::api::Api;
 use crate::tracker::{
     At, Capabilities, Changes, IssueDetail, IssueTracker, ListQuery, NewIssue, Page, Reason, Scope,
     TrackerError,

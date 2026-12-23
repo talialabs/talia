@@ -18,6 +18,9 @@ impl State {
             compactions: known.compactions + 1,
             ..Told::default()
         };
+        if let Some(turn) = self.turn.as_mut().filter(|turn| turn.session == session) {
+            turn.offered.clear();
+        }
     }
 
     /// Keeps what an answered prompt told the session.

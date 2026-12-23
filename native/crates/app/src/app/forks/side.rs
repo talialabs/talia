@@ -502,7 +502,7 @@ impl Main {
         self.in_message_of(&parent, |main| main.add_side_link(&link));
     }
 
-    fn add_side_link(&mut self, link: &str) {
+    pub(crate) fn add_side_link(&mut self, link: &str) {
         let words = self.own_draft_words();
         // One chip for a thread, however often it is added.
         if words.contains(link) {
@@ -534,7 +534,14 @@ impl Main {
             context["records"].as_array_mut(),
             threads["records"].as_array(),
         ) {
-            records.extend(more.iter().cloned());
+            // A thread that moved has a record of the machine it is on now: one for a chip.
+            let held = |one: &Value| {
+                records
+                    .iter()
+                    .any(|held| held["contextId"] == one["contextId"])
+            };
+            let more: Vec<Value> = more.iter().filter(|one| !held(one)).cloned().collect();
+            records.extend(more);
         }
         Some(context)
     }
@@ -666,6 +673,11 @@ impl Main {
         });
     }
 
+    /// What is in the side chats that were read.
+    pub(crate) fn side_views(&self) -> impl Iterator<Item = &ThreadView> {
+        (self.forks.side.chats.values()).filter_map(|chat| chat.view.as_ref())
+    }
+
     /// The rows of a side chat, with what is open in its pane.
     fn side_rows(&mut self, thread: &str) {
         self.settle_side_ask(thread);
@@ -742,6 +754,7 @@ impl Main {
         }
         self.refold_side();
         self.reask_written();
+        self.load_pictures();
         // What waits in the side chat ends a full screen.
         self.sync_full();
     }
