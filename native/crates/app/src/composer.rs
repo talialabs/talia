@@ -79,6 +79,13 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .on_edit(move |app: &mut App| app.text_in(pane, |pane| Some(&mut pane.draft)))
         .on_key_preview(key)
         .on_input_selection(typed)
+        // Also a press that moves no caret is the person's.
+        .on_input_press(|app: &mut App, _, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.touched_field();
+            }
+            false
+        })
         .on_input_paste(crate::writing_view::pasted)
         // A quoted answer, and another link to what goes with the words, is a chip in the field.
         .pill_icon(pill_sign)
@@ -134,6 +141,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         )
         .children(ask::panel(look, main))
         .children(notice)
+        .children(crate::outside_view::linked(look, main))
         .children(dictation_view::preview(look, main))
         .children(crate::read_aloud_view::bar(look, main))
         .children(crate::ways_view::held(look, main))
@@ -211,6 +219,8 @@ fn typed(app: &mut App, _: &mut Tx) {
         .collect();
     if let Some(main) = app.main_mut() {
         main.places.mentions.paired = paired;
+        // Only the person's own keys and pointer come here: what the app writes does not.
+        main.touched_field();
         main.chips_for_links();
         main.typed(now);
     }
@@ -269,7 +279,12 @@ fn enter(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if !command && main.return_in_code() {
         return true;
     }
-    match main.return_does(command, shift) {
+    let does = main.return_does(command, shift);
+    // A link's words are not sent by a key until the person has touched them.
+    if matches!(does, Return::Send { .. }) && main.holds_linked() {
+        return true;
+    }
+    match does {
         // Lists and quotes go on; elsewhere the field breaks the line itself.
         Return::Line if shift => main.new_list_line(),
         Return::Line => {

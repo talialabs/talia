@@ -12,7 +12,7 @@ use talia_native_client::{Call, Refusal};
 use super::Main;
 
 /// Wakes the window when a search is to be sent.
-pub(crate) const WAKE: WakeKey = WakeKey::new(97);
+pub(crate) const WAKE: WakeKey = WakeKey::new(170);
 const SEARCH_AFTER: Millis = 300;
 /// Preparing an agent may download it.
 const PREPARE_WITHIN: Duration = Duration::from_secs(600);

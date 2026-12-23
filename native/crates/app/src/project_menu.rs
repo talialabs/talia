@@ -1,23 +1,31 @@
-//! The dialog of a project: its name and its removal (the web app's `ProjectSettingsPanel`). The
-//! menu it is opened from is the sidebar's project filter (`find_view`).
+//! The question before a project is removed. It is asked from the project's settings page, which
+//! the sidebar's project filter opens (`find_view`).
 
 use rune::{Color, El, Key, KeyEvent, Tx, col, row, text};
-use rune_kit::{Button, ButtonVariant, TextInput};
+use rune_kit::{Button, ButtonVariant};
 
-use crate::app::{App, Main, Screen};
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
-use crate::sidebar::badge;
+use crate::app::{App, Main};
+use crate::look::{Look, SMALL, SMALL_MEDIUM};
+use crate::project_setup_view::icon;
 
-pub fn dialog(look: &Look, main: &Main) -> Option<El> {
+pub fn dialog(look: &Look, app: &App, main: &Main) -> Option<El> {
     let (editing, project) = main.edited()?;
-    let body = match &editing.removing {
-        Some(removal) => question(look, &removal.question, editing.busy),
-        None => settings(look, main)?,
-    };
+    let mut lines = editing.removing.question.clone();
+    // Two servers may have a project of the same name at the same path: after the path, which.
+    if app.several_servers() {
+        let named = main.server_config().value()["environment"]["label"].as_str();
+        let label = if main.environment.is_empty() {
+            named.unwrap_or("Server")
+        } else {
+            &main.environment
+        };
+        lines.insert(2, format!("Environment: {label}"));
+    }
+    let body = question(look, &lines, editing.busy);
     let panel = col()
         .key("project-dialog")
         .role("dialog")
-        .label("Project settings")
+        .label("Remove project")
         .w(520.0)
         .max_w_full()
         .px(20.0)
@@ -27,9 +35,10 @@ pub fn dialog(look: &Look, main: &Main) -> Option<El> {
         .fill(look.raised)
         .border(1.0, look.line)
         .box_shadow(look.raised_shadow)
-        .modal(true, |app: &mut App| {
+        // A press beside it does not answer it: the second press of a double click lands there.
+        .modal(false, |app: &mut App| {
             if let Some(main) = app.main_mut() {
-                main.close_project();
+                main.keep_project();
             }
         })
         .on_key(key)
@@ -37,7 +46,7 @@ pub fn dialog(look: &Look, main: &Main) -> Option<El> {
             row()
                 .gap(8.0)
                 .items_center()
-                .child(badge(look, &project.title))
+                .child(icon::of(look, main, &project.id, 16.0))
                 .child(
                     text(project.title.as_str())
                         .font(SMALL_MEDIUM)
@@ -45,13 +54,7 @@ pub fn dialog(look: &Look, main: &Main) -> Option<El> {
                         .truncate(),
                 ),
         )
-        .child(body)
-        .children(editing.error.as_ref().map(|error| {
-            row()
-                .key("project-error")
-                .role("alert")
-                .child(text(error.as_str()).font(TINY).color(look.failed).wrap())
-        }));
+        .child(body);
     Some(
         col()
             .key("project-backdrop")
@@ -72,87 +75,9 @@ fn key(app: &mut App, event: &KeyEvent, _: &mut Tx) -> bool {
         return false;
     }
     if let Some(main) = app.main_mut() {
-        main.escape_project();
+        main.keep_project();
     }
     true
-}
-
-/// The name, where it is, and the way to remove it.
-fn settings(look: &Look, main: &Main) -> Option<El> {
-    let (editing, project) = main.edited()?;
-    let field = TextInput::new(&editing.name)
-        .label("Project name")
-        .width(None)
-        .height(30.0)
-        .text_style(SMALL)
-        .on_edit(|app: &mut App| match &mut app.screen {
-            Screen::Main(main) => match &mut main.places.editing {
-                Some(editing) => &mut editing.name,
-                None => &mut app.nowhere,
-            },
-            Screen::Pairing(_) => &mut app.nowhere,
-        })
-        .on_key_preview(key)
-        .on_submit(|app: &mut App, _: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.save_project_name();
-            }
-        })
-        .build(&look.kit)
-        .key("project-name")
-        .autofocus();
-    let name = col()
-        .gap(6.0)
-        .child(text("Name").font(SMALL_MEDIUM).color(look.text))
-        .child(field)
-        .child(
-            text(project.workspace_root.as_str())
-                .font(TINY.mono())
-                .color(look.muted)
-                .truncate(),
-        );
-    let remove = Button::new("Remove project")
-        .variant(ButtonVariant::Danger)
-        .on_press(|app: &mut App| {
-            let now = app.time();
-            if let Some(main) = app.main_mut() {
-                main.ask_removal(now);
-            }
-        })
-        .build(&look.kit)
-        .key("remove-project");
-    // Where it can go is found at the press, which says when there is nowhere.
-    let elsewhere = project.repository_identity.is_some().then(|| {
-        let id = project.id.clone();
-        row().key("project-add-row").child(
-            Button::new("Add to another machine…")
-                .variant(ButtonVariant::Neutral)
-                .on_press(move |app: &mut App| app.ask_add_project(&id, None, None))
-                .build(&look.kit)
-                .key("project-add-elsewhere"),
-        )
-    });
-    let danger = row()
-        .pt(14.0)
-        .gap(12.0)
-        .items_center()
-        .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
-        .child(
-            col().grow(1.0).min_w(0.0).child(
-                text("Removes the project and deletes its threads. Files on disk stay.")
-                    .font(TINY)
-                    .color(look.muted)
-                    .wrap(),
-            ),
-        )
-        .child(remove);
-    Some(
-        col()
-            .gap(16.0)
-            .child(name)
-            .children(elsewhere)
-            .child(danger),
-    )
 }
 
 /// What the user is asked before a project goes.

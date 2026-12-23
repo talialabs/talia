@@ -152,6 +152,10 @@ impl Main {
         if text.is_empty() && !attached {
             return false;
         }
+        // What a link has just put there is not sent by a press that was on its way.
+        if self.just_moved() && self.holds_linked() {
+            return false;
+        }
         // A thread that moved away, or is moving, takes no messages here.
         if self.handoff_closes_composer() {
             return true;
@@ -171,6 +175,7 @@ impl Main {
             return true;
         }
         self.cancel_held(&thread);
+        self.linked_sent(&thread);
         let step = self.step_after(then);
         self.keep_shown_tab();
         if self.new_draft().is_some() {

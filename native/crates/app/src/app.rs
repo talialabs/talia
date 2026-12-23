@@ -248,6 +248,8 @@ pub enum Screen {
 pub struct Pairing {
     pub link: TextEdit,
     pub phase: Phase,
+    /// The link that was opened from outside into the field, and when.
+    pub filled: Option<(String, Millis)>,
     answer: Latest<Result<Session, String>>,
 }
 
@@ -644,6 +646,7 @@ impl App {
             if !refused {
                 app.connect_others();
             }
+            app.outside_resumed();
         });
         // One that cannot be moved now is tried again at the next start.
         self.keep(None, Store::settle, |app, left, _| {
@@ -767,6 +770,9 @@ impl App {
     }
 
     pub fn pair(&mut self) {
+        if self.just_filled() {
+            return;
+        }
         let waker = self.waker.clone();
         let Screen::Pairing(pairing) = &mut self.screen else {
             return;
@@ -1426,6 +1432,7 @@ impl Main {
         self.sync_scheduled();
         self.open_added_project();
         self.open_scratch();
+        self.sync_project_setup();
         self.each_pane(Self::load_linked_issues);
         self.open_fork();
         self.each_pane(|main| {

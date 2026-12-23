@@ -655,8 +655,7 @@ fn removing_the_last_project_closes_the_microphone() {
     assert_eq!(mic.open.get(), 1);
 
     let main = runtime.state.main_mut().expect("the main screen");
-    main.edit_project(&project);
-    main.ask_removal(scenes::NOW);
+    main.ask_removal(&project, scenes::NOW);
     main.remove_project(scenes::NOW + 1_000);
     settle(&mut runtime);
     let number = actions(&runtime)

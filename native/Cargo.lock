@@ -2790,6 +2790,7 @@ dependencies = [
  "regress",
  "ring",
  "rune-markdown",
+ "rustix",
  "rustls",
  "rustls-platform-verifier",
  "rusty_h264-common",
