@@ -6,6 +6,7 @@ use serde_json::Value;
 use crate::wire::ContextUsage;
 
 pub mod forward;
+pub mod items;
 
 /// The permission to open pages in the server's browser.
 pub const PREVIEW: &str = "preview:operate";
