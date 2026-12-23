@@ -7,6 +7,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use talia_native_client::browser_record::{Clock, Decode, Finishing, Tap};
 use talia_native_client::time::Millis;
@@ -17,6 +18,9 @@ use super::{Action, App, Main};
 
 /// How often the time beside the button moves on, and a file being finished is asked after.
 const TICK: Millis = 500;
+/// How often, ten milliseconds apart, a movie is asked after before the screen or the program
+/// goes: two seconds in all.
+const LAST_WAIT: u32 = 200;
 /// The largest side of a picture that is recorded.
 const LARGEST: u32 = 4096;
 
@@ -84,7 +88,42 @@ fn file_in(folder: &Path, of: &str, now: Millis) -> PathBuf {
     path
 }
 
+/// A movie that was ended because its server's screen went.
+pub struct Ended {
+    path: PathBuf,
+    failed: Option<String>,
+}
+
 impl App {
+    /// Ends every recording of the shown server, before its screen or the program goes, and waits
+    /// a little for the files. What was saved is said by [`App::say_recordings`].
+    pub(crate) fn end_recordings(&mut self) {
+        if let Some(main) = self.main_mut() {
+            let ended = main.end_all_recordings();
+            self.recorded.extend(ended);
+        }
+    }
+
+    /// Says where those movies are, on whatever server is shown now.
+    pub(crate) fn say_recordings(&mut self) -> bool {
+        if self.recorded.is_empty() || self.main().is_none() {
+            return false;
+        }
+        let ended = std::mem::take(&mut self.recorded);
+        let Some(main) = self.main_mut() else {
+            return false;
+        };
+        for Ended { path, failed } in ended {
+            match failed {
+                Some(why) => {
+                    main.notify(Notice::error("Unable to stop recording").text(why));
+                }
+                None => main.say_recorded(None, path),
+            }
+        }
+        true
+    }
+
     /// Starts recording the device screen of the open thread's tab, or ends it.
     pub fn toggle_device_recording(&mut self) {
         let (clock, folder) = (self.clock, self.downloads.clone());
@@ -223,6 +262,35 @@ impl Main {
         format!("{}:{:02}", seconds / 60, seconds % 60)
     }
 
+    fn end_all_recordings(&mut self) -> Vec<Ended> {
+        let pages: Vec<Page> = self.browser.records.running.iter().cloned().collect();
+        for (thread, tab) in pages {
+            self.stop_page_recording(&thread, &tab);
+        }
+        let screens: Vec<u64> = self.browser.records.screens.keys().copied().collect();
+        for number in screens {
+            self.end_screen(number);
+        }
+        let ending = std::mem::take(&mut self.browser.records.ending);
+        self.browser.records.due = None;
+        let mut tries = LAST_WAIT;
+        (ending.into_iter())
+            .map(|(_, finishing)| {
+                while !finishing.done() && tries > 0 {
+                    tries -= 1;
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                let path = finishing.path.clone();
+                let failed = if finishing.done() {
+                    finishing.take().err()
+                } else {
+                    Some(format!("{} was not finished.", path.display()))
+                };
+                Ended { path, failed }
+            })
+            .collect()
+    }
+
     pub fn stop_page_recording(&mut self, thread: &str, tab: &str) {
         let page = (thread.to_owned(), tab.to_owned());
         let records = &mut self.browser.records;
@@ -282,7 +350,7 @@ impl Main {
         records.due = busy.then_some(now + TICK);
         for (thread, finishing) in done {
             match finishing.take() {
-                Ok((path, _)) => self.say_recorded(&thread, path),
+                Ok((path, _)) => self.say_recorded(Some(&thread), path),
                 Err(why) => {
                     let notice = Notice::error("Unable to stop recording").text(why);
                     self.notify(notice.in_thread(thread));
@@ -292,19 +360,27 @@ impl Main {
         true
     }
 
-    fn say_recorded(&mut self, thread: &str, path: PathBuf) {
+    /// `thread`: whose message the movie can go into.
+    fn say_recorded(&mut self, thread: Option<&str>, path: PathBuf) {
         let shown = path.display().to_string();
         let copied = shown.clone();
-        let of = thread.to_owned();
-        let notice = Notice::success("Recording saved")
+        let mut notice = Notice::success("Recording saved")
             .text(shown)
-            .other("Copy path", move |main| {
-                main.browser.copied = Some(copied);
-            })
-            .action("Add to chat", move |main| main.attach_path(&of, &path))
-            .in_thread(thread)
             .no_copy()
             .stays();
+        if let Some(thread) = thread {
+            let of = thread.to_owned();
+            notice = notice
+                .other("Copy path", move |main| {
+                    main.browser.copied = Some(copied);
+                })
+                .action("Add to chat", move |main| main.attach_path(&of, &path))
+                .in_thread(thread);
+        } else {
+            notice = notice.action("Copy path", move |main| {
+                main.browser.copied = Some(copied);
+            });
+        }
         self.notify(notice);
     }
 }

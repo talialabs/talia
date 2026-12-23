@@ -176,3 +176,24 @@ fn a_recording_goes_on_while_its_page_is_off_the_screen() {
     assert_eq!(watched(&runtime), 1);
     assert!(shows(&runtime, "Stop recording"));
 }
+
+#[test]
+fn going_to_pair_another_server_ends_the_movie_and_says_where_it_is() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = scene("browser");
+    runtime.state.downloads = Some(folder.path().to_owned());
+    runtime.update(|_, _| ());
+    settle(&mut runtime);
+    picture(&runtime, 90);
+    runtime.click("browser-record");
+    settle(&mut runtime);
+    runtime.update(|app, _| app.add_machine());
+    settle(&mut runtime);
+    let files = saved(folder.path());
+    let [file] = files.as_slice() else {
+        panic!("one file: {files:?}");
+    };
+    // The index is at the end: the file can be played.
+    let written = std::fs::read(file).expect("the movie");
+    assert!(written.windows(4).any(|four| four == b"moov"));
+}

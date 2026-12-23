@@ -246,6 +246,7 @@ impl App {
         let Some(id) = self.machines.current.take() else {
             return;
         };
+        self.end_recordings();
         if let Some(main) = self.main_mut() {
             // A server put aside is not polled: its microphone would stay open, unseen.
             main.dictation_parks();
@@ -673,6 +674,9 @@ impl App {
         self.ssh_drop(environment_id);
         sweep_copies(&self.store);
         let shown = self.machines.current.as_deref() == Some(environment_id);
+        if shown {
+            self.end_recordings();
+        }
         // Said while there is still a connection to say it on.
         if shown && let Some(main) = self.main_mut() {
             main.leave_file_pages();
