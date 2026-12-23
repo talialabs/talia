@@ -251,6 +251,9 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
             .children(tools_view::dialogs(look, main, window))
             .children(secrets_page_view::dialogs(look, main, window))
             .children(device_settings_view::dialogs(look, main, window))
+            .children(crate::device_settings_clouds_view::dialogs(
+                look, main, window,
+            ))
             .children(scheduled_view::dialogs(look, main, window))
             .children(schedule_form_view::dialog(look, main, window, app.now))
             .children(project_setup_view::dialogs(look, main, window))

@@ -130,7 +130,8 @@ pub struct State {
     /// A change of the list of hosts waits for its answer.
     pub writing: bool,
     pub editor: Option<Editor>,
-    opened: u64,
+    pub(super) cloud: Option<super::device_settings_clouds::CloudEditor>,
+    pub(super) opened: u64,
 }
 
 /// What was refused, or that nobody knows.
@@ -179,6 +180,7 @@ impl Main {
     pub(super) fn sync_device_settings(&mut self) {
         if self.settings_page() != Some(Page::Devices) {
             self.device_settings.editor = None;
+            self.drop_cloud_editor();
             return;
         }
         if self.device_settings.may_change.is_some() || self.device_settings.checking {
@@ -203,7 +205,7 @@ impl Main {
         self.device_settings.may_change = may;
     }
 
-    fn say_refused(&mut self, title: impl Into<String>, words: impl Into<String>) {
+    pub(super) fn say_refused(&mut self, title: impl Into<String>, words: impl Into<String>) {
         self.notify(Notice::error(title).text(words));
     }
 
@@ -303,7 +305,7 @@ impl Main {
 
     /// Opens the dialog for a new host, or for the one with this id.
     pub fn edit_device_host(&mut self, id: Option<&str>) {
-        if !self.may_edit_hosts() {
+        if !self.may_edit_hosts() || self.cloud_editor().is_some() {
             return;
         }
         let edited = id.and_then(|id| self.device_hosts().into_iter().find(|one| one.id == id));

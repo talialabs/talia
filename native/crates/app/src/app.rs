@@ -32,6 +32,7 @@ pub mod conversation;
 pub mod details_card;
 mod device;
 pub mod device_settings;
+pub mod device_settings_clouds;
 pub mod devices;
 pub mod devices_tools;
 pub mod dictation;

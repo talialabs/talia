@@ -77,9 +77,12 @@ pub(crate) fn page(look: &Look, main: &Main) -> El {
 }
 
 fn editable(main: &Main) -> bool {
-    main.changes_devices()
-        && main.device_lock(hosts::HOSTS).is_none()
-        && !main.device_settings.writing
+    editable_of(main, hosts::HOSTS)
+}
+
+/// Whether the list this setting holds can be changed now.
+pub(crate) fn editable_of(main: &Main, key: &str) -> bool {
+    main.changes_devices() && main.device_lock(key).is_none() && !main.device_settings.writing
 }
 
 /// Why the page offers no change.
@@ -380,7 +383,7 @@ struct Source<'a> {
     standing: Option<Standing>,
 }
 
-fn source(look: &Look, one: &Source<'_>, controls: Vec<El>) -> El {
+pub(crate) fn source(look: &Look, one: &Source<'_>, controls: Vec<El>) -> El {
     let badge = one.kind.map(|kind| {
         row()
             .px(6.0)
@@ -429,7 +432,7 @@ fn source(look: &Look, one: &Source<'_>, controls: Vec<El>) -> El {
 }
 
 /// How a source stands and what it offers, while devices are on.
-fn seen<'a>(main: &'a Main, id: &str) -> (Option<Standing>, Option<&'a [Availability]>) {
+pub(crate) fn seen<'a>(main: &'a Main, id: &str) -> (Option<Standing>, Option<&'a [Availability]>) {
     if !main.device_hub_on() {
         return (None, None);
     }

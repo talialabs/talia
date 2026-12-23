@@ -36,6 +36,7 @@ pub mod details;
 pub mod details_card;
 mod device;
 pub mod device_settings;
+pub mod device_settings_clouds;
 pub mod devices;
 pub mod dictation;
 pub mod emoji;
