@@ -512,11 +512,12 @@ fn open_waiting(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
         wake(tx, None);
         return changed;
     };
-    // No time counts while there is no server.
-    let Some((ready, busy, current)) = shown else {
+    // No time counts while there is no server, but for the command, which waits to hear.
+    if shown.is_none() && !matches!(pending.what, What::Command { .. }) {
         pending.until = None;
         return changed;
-    };
+    }
+    let (ready, busy, current) = shown.unwrap_or_default();
     let patience = match pending.what {
         What::Command { .. } => COMMAND_PATIENCE,
         _ => PATIENCE,
