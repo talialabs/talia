@@ -331,23 +331,25 @@ impl State {
         (read, stopped)
     }
 
-    /// Nothing more is heard of what ran beside the turns.
-    pub(super) fn lose_background(&mut self, out: &mut Out) {
+    /// Nothing more is heard of what runs beside the turns of `native`: `why`.
+    pub(super) fn lose_background(&mut self, out: &mut Out, native: &str, why: &str) {
         for key in self.running_calls() {
-            self.settle_call(out, &key, "failed", None);
+            if self.is_under(&key.0, native) {
+                self.settle_call(out, &key, "failed", None);
+            }
         }
-        let sessions: Vec<String> = self.threads.keys().cloned().collect();
-        self.shells.clear();
-        for thread in self.threads.values_mut() {
-            thread.scripts.clear();
-            thread.unread_scripts = None;
-            thread.images.clear();
-            thread.wakes.clear();
-            thread.reports.clear();
+        let Some(thread) = self.threads.get_mut(native) else {
+            return;
+        };
+        thread.scripts.clear();
+        thread.unread_scripts = None;
+        thread.wakes.clear();
+        thread.reports.clear();
+        let mut images = std::mem::take(&mut thread.images);
+        for image in images.values_mut().filter(|it| it.runs()) {
+            image.lose(out, why);
         }
-        for native in sessions {
-            self.sync_roster(out, &native);
-        }
+        self.sync_roster(out, native);
     }
 }
 
@@ -400,7 +402,8 @@ impl Shared {
             encoded(native)
         );
         for _ in 0..2 {
-            let read = self.api().list(&path, None);
+            let api = self.api();
+            let read = api.list(&path, None);
             match timeout(&*self.instance.host.env.clock, INVENTORY, read).await {
                 Some(Ok(jobs)) => {
                     let mine = jobs.iter().filter(|it| it["sessionID"] == native);

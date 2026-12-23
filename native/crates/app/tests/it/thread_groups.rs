@@ -694,3 +694,50 @@ fn a_real_server_keeps_a_groups_icon_and_takes_a_dragged_thread() {
     });
     tokio.block_on(server.kill());
 }
+
+#[test]
+fn without_the_working_section_rows_and_groups_are_dragged_too() {
+    let without = || {
+        let (mut runtime, folder) = apart("thread-groups");
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.keep_preference("sidebarWorkingShelfEnabled", json!(false));
+        });
+        settle(&mut runtime);
+        (runtime, folder)
+    };
+    // The one that runs is in the list, and in its group.
+    let (mut runtime, _folder) = without();
+    let before = headings(&runtime);
+    assert!(before[0].starts_with("Lamps, 2"), "{before:?}");
+    assert!(drawn(&runtime, "t2").is_some());
+    drag(&mut runtime, "t4/card", "t2/card");
+    assert!(headings(&runtime)[0].starts_with("Lamps, 3"));
+    for _ in 0..4 {
+        if asked(&runtime, "orchestration.dispatchCommand").is_some() {
+            answer(&mut runtime, Ok(json!({})));
+        }
+    }
+    let all = told(&runtime);
+    let joined = |it: &(String, String, Value)| {
+        it.0 == "thread.group.set" && it.1 == "t4" && it.2 == "g-lamps"
+    };
+    assert!(all.iter().any(joined), "{all:?}");
+
+    let (mut runtime, _folder) = without();
+    drag(
+        &mut runtime,
+        "group-active-g-lamps",
+        "group-active-g-harbour",
+    );
+    let names = headings(&runtime);
+    assert!(names[0].starts_with("Harbour,"), "{names:?}");
+
+    let (mut runtime, _folder) = without();
+    drag(&mut runtime, "t4/card", "Settled");
+    assert_eq!(kinds(&runtime, "t4"), ["thread.settle"]);
+
+    let (mut runtime, _folder) = without();
+    drag(&mut runtime, "t4/card", "Drop to pin");
+    assert_eq!(kinds(&runtime, "t4"), ["thread.pin"]);
+}

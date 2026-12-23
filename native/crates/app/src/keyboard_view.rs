@@ -14,6 +14,9 @@ pub fn capture(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     {
         return false;
     }
+    if let Some(held) = crate::mcp_frame_view::full_key(app, event, tx) {
+        return held;
+    }
     shortcuts::press(app, event, tx, true) || ask::capture(app, event, tx)
 }
 
