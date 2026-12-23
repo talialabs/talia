@@ -169,3 +169,28 @@ fn a_code_that_is_not_made_links_nothing() {
     assert_eq!(sent(&runtime, LINK).len(), 0);
     assert_eq!(sent(&runtime, START).len(), 0);
 }
+
+#[test]
+fn a_move_that_arrives_is_taken_over_where_it_landed() {
+    let mut runtime = two_servers();
+    choose_far(&mut runtime);
+    press(&mut runtime, "Link and move");
+    make_code(&mut runtime, code());
+    heard(&mut runtime, LINK, Ok(Value::Null));
+    let departed = json!({"state": "departed", "environmentId": "env-far",
+        "threadId": "thread:import:t1"});
+    heard(&mut runtime, START, Ok(departed));
+    let far = runtime.state.scripted_aside("env-far").expect("Far");
+    let Server::Scripted(actions) = &far.server else {
+        panic!("a scripted server");
+    };
+    let taken: Vec<&Value> = (actions.iter())
+        .filter_map(|action| match action {
+            Action::Call { call, .. } if call.method == "threadHandoff.adopt" => {
+                Some(&call.payload)
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(taken, [&json!({"threadId": "thread:import:t1"})]);
+}

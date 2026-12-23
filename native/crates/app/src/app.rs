@@ -1036,6 +1036,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     }
     // After the servers, shown or not, were heard.
     changed |= app.relay_handoff_links();
+    changed |= app.relay_adoptions();
     changed |= app.tend_welcome();
     app.follow_menu_keys();
     app.note_visit();

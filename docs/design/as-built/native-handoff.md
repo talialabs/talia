@@ -28,15 +28,17 @@ What exists (web: `ThreadHandoffDialog`, `ThreadHandoffBanner`, `LinkedEnvironme
   name of the project the agent chose, the message that is sent there first, and a notice when the
   answer is refused or lost while the card is out of sight.
 - "Make it a normal thread" over a thread that came over a limited link (`threadHandoff.adopt`).
+  A move asked here that arrives is taken over by itself when the app is connected to that machine.
+- "Link and move" on the card links a machine the app is connected to, with a code made there, and
+  then moves (`app/handoff_link.rs`).
 - A link with no answer is a warning that stays, as for Forget. Pairing the same server again says
   of every move, link, forget and taking over still under way that no answer
   will come, and keeps the staying warnings.
 
-Missing: "Add project and move", "Link and move" (getting the pairing code from a machine the app
-is paired with, so the card lists only linked machines), linking back, linking several at once,
-linking through another link, picking a project where the server offers none, taking unsent drafts
-along, reading a moved thread over the link without being paired, following a moved thread by
-itself ("Open on …" is pressed), file names in the question, adding over SSH, load balancing.
+Missing: "Add project and move", linking back, linking several at once, linking through another
+link, picking a project where the server offers none, taking unsent drafts along, reading a moved
+thread over the link without being paired, following a moved thread by itself ("Open on …" is
+pressed), file names in the question, adding over SSH, load balancing.
 
 Surprised: settings is an overlay, so a dialog of a settings page has to be drawn inside it, or it
 lies under the page and takes no keys.
