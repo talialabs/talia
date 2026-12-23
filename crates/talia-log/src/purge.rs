@@ -16,7 +16,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::Log;
 use crate::error::Failure;
-use crate::maintain::Pace;
+use crate::maintain::{Pace, Report};
 
 /// Titles default to the first message, so a tombstone cannot keep the real one.
 const DELETED_TITLE: &str = "Deleted thread";
@@ -181,12 +181,18 @@ impl Log {
         pace: &mut Pace,
     ) -> Result<u64, Failure> {
         let store = self.store();
+        let sweep = only.is_none();
         let threads = store
             .read(move |conn| purgeable(conn, only.as_deref()))
             .await?;
         let now = self.0.now().to_string();
         let mut purged = 0;
-        for thread in threads {
+        // A thread that was just deleted is not news; what a sweep finds is.
+        let mut report = Report::new(self.0.env.get(), "deleted threads");
+        if sweep && !threads.is_empty() {
+            report.begin(threads.len() as u64);
+        }
+        for (done, thread) in threads.into_iter().enumerate() {
             let thread: Arc<str> = thread.into();
             let run = |sql: String| {
                 let thread = Arc::clone(&thread);
@@ -225,8 +231,9 @@ impl Log {
                       AND {STILL_DELETED}"
                 );
                 loop {
-                    let removed = run(batch.clone()).await?;
+                    let removed = pace.write(|| run(batch.clone())).await?;
                     purged += removed as u64;
+                    report.so_far(done as u64, purged);
                     pace.rest().await;
                     if removed < BATCH {
                         break;
@@ -251,8 +258,9 @@ impl Log {
                   AND {STILL_DELETED}"
             );
             loop {
-                let removed = run(events.clone()).await?;
+                let removed = pace.write(|| run(events.clone())).await?;
                 purged += removed as u64;
+                report.so_far(done as u64, purged);
                 pace.rest().await;
                 if removed < BATCH {
                     break;
@@ -302,6 +310,7 @@ impl Log {
             ))
             .await?;
         }
+        report.end(purged);
         Ok(purged)
     }
 }

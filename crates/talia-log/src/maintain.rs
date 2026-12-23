@@ -1,6 +1,7 @@
 //! When the log deletes what nothing reads any more (`DatabaseStorage.ts:159-214`,
 //! `EffectOutbox.ts:1040-1052`). What it deletes is in `prune.rs` and `purge.rs`.
 
+use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -17,40 +18,128 @@ const EFFECTS: Duration = Duration::from_secs(60 * 60);
 /// nothing reads the whole log, so a restart does not begin another.
 const LAST_PASS: &str = "compacted-at-v2";
 
+/// A long job rests once its writes have taken this long since it last did.
 const SLICE: Duration = Duration::from_millis(25);
-/// How long it rests for the time it worked: a tenth of the time is work.
-const RESTS: u32 = 9;
+/// How long it rests for the time they took. Upstream rests nine times as long,
+/// after reading too, and a first pass over a large home takes hours that way.
+/// A read holds nobody up, and a write of another waits for one of these at
+/// most, however long the rest.
+const RESTS: u32 = 1;
+/// How often a long job says how far it is.
+const SAYS: Duration = Duration::from_secs(5 * 60);
 
 /// Leaves the database to others between the steps of a long job.
 pub(crate) struct Pace {
     /// Without one it never rests.
     env: Option<Env>,
-    since: Duration,
+    /// What the writes since the last rest took.
+    wrote: Duration,
 }
 
 impl Pace {
     pub fn none() -> Self {
         Self {
             env: None,
-            since: Duration::ZERO,
+            wrote: Duration::ZERO,
         }
     }
 
     fn slow(env: &Env) -> Self {
         Self {
-            since: env.clock.monotonic(),
             env: Some(env.clone()),
+            wrote: Duration::ZERO,
         }
+    }
+
+    /// Submits a write and notes how long it took, the wait for the writer
+    /// with it: the busier that is, the longer the rest.
+    pub async fn write<F: Future>(&mut self, submit: impl FnOnce() -> F) -> F::Output {
+        let Some(env) = &self.env else {
+            return submit().await;
+        };
+        let began = env.clock.monotonic();
+        let answer = submit().await;
+        self.wrote += env.clock.monotonic().saturating_sub(began);
+        answer
     }
 
     pub async fn rest(&mut self) {
         let Some(env) = &self.env else { return };
-        let worked = env.clock.monotonic().saturating_sub(self.since);
-        if worked < SLICE {
+        if self.wrote < SLICE {
             return;
         }
-        env.clock.sleep(worked * RESTS).await;
-        self.since = env.clock.monotonic();
+        env.clock.sleep(self.wrote * RESTS).await;
+        self.wrote = Duration::ZERO;
+    }
+}
+
+/// What a long job says at info level: that it begins, every few minutes how
+/// far it is, and what it did. Nothing while it has nothing to do.
+pub(crate) struct Report {
+    env: Env,
+    what: &'static str,
+    /// When it began, and when it last said something.
+    began: Option<(Duration, Duration)>,
+    /// How many there are to look at.
+    of: u64,
+}
+
+impl Report {
+    pub fn new(env: &Env, what: &'static str) -> Self {
+        Self {
+            env: env.clone(),
+            what,
+            began: None,
+            of: 0,
+        }
+    }
+
+    pub fn begun(&self) -> bool {
+        self.began.is_some()
+    }
+
+    /// Before the first row goes.
+    pub fn begin(&mut self, of: u64) {
+        let now = self.env.clock.monotonic();
+        self.began = Some((now, now));
+        self.of = of;
+        tracing::info!(
+            what = self.what,
+            to_look_at = of,
+            "deleting what the log no longer needs"
+        );
+    }
+
+    /// After a step.
+    pub fn so_far(&mut self, looked_at: u64, deleted: u64) {
+        let Some((_, said)) = &mut self.began else {
+            return;
+        };
+        let now = self.env.clock.monotonic();
+        if now.saturating_sub(*said) < SAYS {
+            return;
+        }
+        *said = now;
+        tracing::info!(
+            what = self.what,
+            looked_at,
+            to_look_at = self.of,
+            deleted,
+            "still deleting what the log no longer needs"
+        );
+    }
+
+    pub fn end(&self, deleted: u64) {
+        let Some((began, _)) = self.began else {
+            return;
+        };
+        let seconds = self.env.clock.monotonic().saturating_sub(began).as_secs();
+        tracing::info!(
+            what = self.what,
+            rows = deleted,
+            seconds,
+            "deleted what the log no longer needs"
+        );
     }
 }
 
@@ -79,15 +168,12 @@ impl Log {
 
     async fn pass(&self) -> Result<(), Failure> {
         let mut pace = Pace::slow(self.0.env.get());
-        let pruned = self.prune_with(&mut pace).await?;
+        self.prune_with(&mut pace).await?;
         if let Some(file) = self.last_pass_file().await? {
             let at = self.0.now().epoch_millis().to_string();
             if let Err(error) = tokio::fs::write(file, at).await {
                 tracing::debug!(%error, "could not note when the log was last made smaller");
             }
-        }
-        if pruned.purged > 0 {
-            tracing::info!(rows = pruned.purged, "purged deleted threads");
         }
         Ok(())
     }

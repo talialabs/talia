@@ -6,9 +6,10 @@
 //!   its JSON or its date cannot be read, where upstream's pass fails.
 //! - Every statement that deletes says itself which rows it may take, also when
 //!   what chose the rows was wrong.
-//! - Rows are counted before the first one goes, and the log has both numbers.
-//! - Each step commits on its own. A pass that a crash cut short is done again
-//!   from its start by the next one, since the mark moves only at the end.
+//! - Each step commits on its own. A pass that a restart or a crash cut short is
+//!   done again from its start by the next one, since the mark moves only at
+//!   the end. What was deleted is not there to be walked again; what a pass
+//!   kept is, since it may go by now.
 
 use std::collections::HashSet;
 
@@ -18,7 +19,7 @@ use talia_store::rusqlite::{Connection, OptionalExtension, params};
 
 use crate::Log;
 use crate::error::Failure;
-use crate::maintain::Pace;
+use crate::maintain::{Pace, Report};
 
 const DAY: i64 = 24 * 60 * 60 * 1000;
 /// Clients that come back and repeated commands read this much of the log.
@@ -135,6 +136,13 @@ const STREAM_HEADS: &str = "WITH RECURSIVE heads(aggregate_kind, stream_id, sequ
     )
     WHERE heads.n < ?3
   )";
+
+/// How many rows a walk up to `?1` looks at.
+const EVENTS_UP_TO: &str = "SELECT COUNT(*) FROM orchestration_events WHERE sequence <= ?1";
+const OLD_EVENTS_UP_TO: &str = "SELECT COUNT(*) FROM orchestration_events
+    WHERE application_event_version = 1 AND sequence <= ?1";
+const OLD_RECEIPTS_UP_TO: &str = "SELECT COUNT(*) FROM orchestration_command_receipts
+    WHERE command_type = 'legacy' AND aggregate_kind = 'thread' AND rowid <= ?1";
 
 /// What a pass deleted, or would.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -284,6 +292,7 @@ fn announce(what: &'static str, rows: u64) {
     }
 }
 
+/// The effects are few enough to be counted first.
 fn conclude(what: &'static str, counted: u64, deleted: u64) {
     if counted == deleted {
         tracing::info!(what, rows = deleted, "deleted what the log no longer needs");
@@ -318,12 +327,15 @@ impl Log {
         let mut pruned = Pruned::default();
         if let Some(through) = bounds.through(self.0.now()) {
             let borrowed = self.borrowed(through, bounds.head, pace).await?;
-            let walk = self.prune_events(Act::Count, through, bounds.head, borrowed, pace);
-            pruned.events = walk.await?.0;
+            let report = &mut self.report("old events");
+            let walk = self.prune_events(Act::Count, through, bounds.head, borrowed, pace, report);
+            pruned.events = walk.await?;
         }
-        let imported = self.prune_imported_events(Act::Count, bounds.head, pace);
+        let report = &mut self.report("events of imported threads");
+        let imported = self.prune_imported_events(Act::Count, bounds.head, pace, report);
         pruned.events += imported.await?;
-        let receipts = self.prune_imported_receipts(Act::Count, bounds.receipts(), pace);
+        let report = &mut self.report("receipts of imported threads");
+        let receipts = self.prune_imported_receipts(Act::Count, bounds.receipts(), pace, report);
         (pruned.receipts, _) = receipts.await?;
         Ok(pruned)
     }
@@ -340,14 +352,11 @@ impl Log {
                 self.keep_number(PRUNED_THROUGH, through, now).await?;
             }
             let borrowed = self.borrowed(through, bounds.head, pace).await?;
-            let walk = self.prune_events(Act::Count, through, bounds.head, borrowed, pace);
-            let (counted, borrowed) = walk.await?;
-            announce("old events", counted);
-            if counted > 0 {
-                let walk = self.prune_events(Act::Delete, through, bounds.head, borrowed, pace);
-                (pruned.events, _) = walk.await?;
-                conclude("old events", counted, pruned.events);
-            }
+            let report = &mut self.report("old events");
+            let walk =
+                self.prune_events(Act::Delete, through, bounds.head, borrowed, pace, report);
+            pruned.events = walk.await?;
+            report.end(pruned.events);
         }
         if bounds.mark.is_none() || due.is_some() {
             self.keep_number(MARK, bounds.head, now).await?;
@@ -355,30 +364,41 @@ impl Log {
         // Before the old threads, since it marks deleted ones as imported.
         pruned.purged = self.purge(None, pace).await?;
 
-        let what = "events of imported threads";
-        let walk = self.prune_imported_events(Act::Count, bounds.head, pace);
-        let counted = walk.await?;
-        announce(what, counted);
-        if counted > 0 {
-            let walk = self.prune_imported_events(Act::Delete, bounds.head, pace);
-            let deleted = walk.await?;
-            conclude(what, counted, deleted);
-            pruned.events += deleted;
-        }
+        let report = &mut self.report("events of imported threads");
+        let walk = self.prune_imported_events(Act::Delete, bounds.head, pace, report);
+        let deleted = walk.await?;
+        report.end(deleted);
+        pruned.events += deleted;
 
-        let what = "receipts of imported threads";
-        let walk = self.prune_imported_receipts(Act::Count, bounds.receipts(), pace);
-        let (counted, mut left) = walk.await?;
-        announce(what, counted);
-        if counted > 0 {
-            let walk = self.prune_imported_receipts(Act::Delete, bounds.receipts(), pace);
-            (pruned.receipts, left) = walk.await?;
-            conclude(what, counted, pruned.receipts);
-        }
+        let report = &mut self.report("receipts of imported threads");
+        let walk = self.prune_imported_receipts(Act::Delete, bounds.receipts(), pace, report);
+        let left;
+        (pruned.receipts, left) = walk.await?;
+        report.end(pruned.receipts);
         if bounds.receipts_through != Some(left) {
             self.keep_number(RECEIPTS_THROUGH, left, now).await?;
         }
         Ok(pruned)
+    }
+
+    fn report(&self, what: &'static str) -> Report {
+        Report::new(self.0.env.get(), what)
+    }
+
+    /// Says that a walk up to `up_to` begins to delete, once.
+    async fn begin(
+        &self,
+        report: &mut Report,
+        count: &'static str,
+        up_to: i64,
+    ) -> Result<(), Failure> {
+        if !report.begun() {
+            let read = self.store().read(move |conn| -> Result<i64, Failure> {
+                Ok(conn.query_row(count, [up_to], |row| row.get(0))?)
+            });
+            report.begin(u64::try_from(read.await?).unwrap_or(0));
+        }
+        Ok(())
     }
 
     async fn keep_number(
@@ -402,7 +422,7 @@ impl Log {
     }
 
     /// The events up to `through` that only repeat what the read tables have.
-    /// Returns how many, and what is known to be borrowed.
+    /// Returns how many.
     async fn prune_events(
         &self,
         act: Act,
@@ -410,9 +430,10 @@ impl Log {
         head: i64,
         mut borrowed: Borrowed,
         pace: &mut Pace,
-    ) -> Result<(u64, Borrowed), Failure> {
+        report: &mut Report,
+    ) -> Result<u64, Failure> {
         let mut seen = head;
-        let mut found = 0;
+        let (mut found, mut looked_at) = (0, 0);
         // Newest first: a row that borrows its prompt goes before the one that
         // has it.
         let mut cursor = through + 1;
@@ -434,6 +455,7 @@ impl Log {
             let page: Vec<((i64, String), bool, Option<String>)> = page.await?;
             let next = page.last().map(|((sequence, _), ..)| *sequence);
             let full = page.len() == PAGE;
+            looked_at += page.len() as u64;
             // It stays, and what it borrows is older.
             borrowed
                 .unclear
@@ -445,28 +467,33 @@ impl Log {
             if act == Act::Count {
                 found += old.len() as u64;
             } else if !old.is_empty() {
-                let delete = self.store().write(move |tx| -> Result<_, Failure> {
-                    // What was written since may borrow a prompt from these.
-                    let last = borrowed_since(tx, &mut borrowed, seen)?;
-                    old.retain(|(sequence, stream)| !borrowed.needs(*sequence, stream));
-                    let old: Vec<i64> = old.into_iter().map(|(sequence, _)| sequence).collect();
-                    Ok((delete_events(tx, &old, through)?, borrowed, last))
+                self.begin(report, EVENTS_UP_TO, through).await?;
+                let delete = pace.write(|| {
+                    self.store().write(move |tx| -> Result<_, Failure> {
+                        // What was written since may borrow a prompt from these.
+                        let last = borrowed_since(tx, &mut borrowed, seen)?;
+                        old.retain(|(sequence, stream)| !borrowed.needs(*sequence, stream));
+                        let old: Vec<i64> = old.into_iter().map(|(sequence, _)| sequence).collect();
+                        Ok((delete_events(tx, &old, through)?, borrowed, last))
+                    })
                 });
                 let gone;
                 (gone, borrowed, seen) = delete.await?;
                 found += gone as u64;
             }
+            report.so_far(looked_at, found);
             pace.rest().await;
             match next {
                 Some(sequence) if full => cursor = sequence,
                 _ => break,
             }
         }
-        Ok((found, borrowed))
+        Ok(found)
     }
 
     /// What the events after `after` borrow, and the last ones of each stream,
-    /// which stay although they are old.
+    /// which stay although they are old. Also the streams up to `after` with an
+    /// event that cannot be read, so that all of such a stream is left alone.
     async fn borrowed(
         &self,
         after: i64,
@@ -474,6 +501,22 @@ impl Log {
         pace: &mut Pace,
     ) -> Result<Borrowed, Failure> {
         let mut borrowed = Borrowed::default();
+        let mut cursor = 0;
+        while cursor < after {
+            let end = after.min(cursor + WINDOW);
+            let page = self.store().read(move |conn| -> Result<_, Failure> {
+                let sql = format!(
+                    "SELECT event.stream_id FROM orchestration_events AS event
+                    WHERE event.sequence > ?1 AND event.sequence <= ?2
+                      AND ({UNCLEAR}) IS NOT NULL"
+                );
+                let mut statement = conn.prepare_cached(&sql)?;
+                let rows = statement.query_map([cursor, end], |row| row.get::<_, String>(0))?;
+                Ok(rows.collect::<Result<Vec<_>, _>>()?)
+            });
+            borrowed.unclear.extend(page.await?);
+            cursor = end;
+        }
         let mut cursor = after;
         while cursor < through {
             let end = through.min(cursor + WINDOW);
@@ -531,8 +574,9 @@ impl Log {
         act: Act,
         through: i64,
         pace: &mut Pace,
+        report: &mut Report,
     ) -> Result<u64, Failure> {
-        let mut found = 0;
+        let (mut found, mut looked_at) = (0, 0);
         let mut cursor = 0;
         loop {
             let page = self.store().read(move |conn| -> Result<_, Failure> {
@@ -556,11 +600,15 @@ impl Log {
             if act == Act::Count {
                 found += old.len() as u64;
             } else if !old.is_empty() {
-                let delete = self
-                    .store()
-                    .write(move |tx| delete_imported_events(tx, &old));
+                self.begin(report, OLD_EVENTS_UP_TO, through).await?;
+                let delete = pace.write(|| {
+                    self.store()
+                        .write(move |tx| delete_imported_events(tx, &old))
+                });
                 found += delete.await? as u64;
             }
+            looked_at += page.len() as u64;
+            report.so_far(looked_at, found);
             pace.rest().await;
             match page.last() {
                 Some(&(sequence, _)) if page.len() == PAGE => cursor = sequence,
@@ -576,8 +624,10 @@ impl Log {
         act: Act,
         through: i64,
         pace: &mut Pace,
+        report: &mut Report,
     ) -> Result<(u64, i64), Failure> {
         let (mut found, mut left) = (0, 0);
+        let mut looked_at = 0;
         let mut cursor = 0;
         loop {
             let page = self.store().read(move |conn| -> Result<_, Failure> {
@@ -605,11 +655,15 @@ impl Log {
             if act == Act::Count {
                 found += old.len() as u64;
             } else if !old.is_empty() {
-                let delete = self
-                    .store()
-                    .write(move |tx| delete_imported_receipts(tx, &old));
+                self.begin(report, OLD_RECEIPTS_UP_TO, through).await?;
+                let delete = pace.write(|| {
+                    self.store()
+                        .write(move |tx| delete_imported_receipts(tx, &old))
+                });
                 found += delete.await? as u64;
             }
+            looked_at += page.len() as u64;
+            report.so_far(looked_at, found);
             pace.rest().await;
             match page.last() {
                 Some(&(rowid, _)) if page.len() == PAGE => cursor = rowid,
@@ -646,13 +700,15 @@ impl Log {
         let mut deleted = 0;
         loop {
             let before = before.clone();
-            let delete = self.store().write(move |tx| -> Result<usize, Failure> {
-                let sql = format!(
-                    "DELETE FROM orchestration_v2_effect_outbox WHERE rowid IN (
-                      SELECT rowid FROM orchestration_v2_effect_outbox
-                      WHERE {SETTLED} LIMIT {EFFECTS})"
-                );
-                Ok(tx.execute(&sql, [before])?)
+            let delete = pace.write(|| {
+                self.store().write(move |tx| -> Result<usize, Failure> {
+                    let sql = format!(
+                        "DELETE FROM orchestration_v2_effect_outbox WHERE rowid IN (
+                          SELECT rowid FROM orchestration_v2_effect_outbox
+                          WHERE {SETTLED} LIMIT {EFFECTS})"
+                    );
+                    Ok(tx.execute(&sql, [before])?)
+                })
             });
             let gone = delete.await?;
             deleted += gone as u64;
