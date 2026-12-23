@@ -378,7 +378,12 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         Screen::Pairing(form) => {
             let page = pairing::view(app, form, dark).grow(1.0);
             let quit = window_frame_view::quit_hint(app, dark);
-            return (col().w_full().h_full().child(page))
+            // Only the outermost element is told when the window loses the keyboard.
+            return col()
+                .on_window_focus(|app: &mut App, focused, _: &mut Tx| app.window_focus(focused))
+                .w_full()
+                .h_full()
+                .child(page)
                 .children(file_tools_view::quit_dialog(app, dark))
                 .children(workflows_view::parting(app, look, cx.window_size()))
                 .children(quit);
