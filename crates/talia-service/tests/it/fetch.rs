@@ -22,17 +22,17 @@ use crate::update::{app, count, database, installed, package, package_with, stat
 
 const API: &str = "/api.github.com/repos/talialabs/talia/releases";
 const FILES: &str = "/release-assets.githubusercontent.com";
-const NAME: &str = "talia-linux-x64.tar.gz";
+pub const NAME: &str = "talia-linux-x64.tar.gz";
 const SECRET: &str = "ghp_secret";
 
 /// One request: its path with the host before it, and its headers.
 #[derive(Clone, Debug)]
-struct Asked {
-    path: String,
-    headers: HashMap<String, String>,
+pub struct Asked {
+    pub path: String,
+    pub headers: HashMap<String, String>,
 }
 
-struct Reply {
+pub struct Reply {
     status: u16,
     headers: Vec<(String, String)>,
     body: Vec<u8>,
@@ -62,10 +62,10 @@ impl Reply {
 
 /// What the stand-in has.
 #[derive(Clone, Default)]
-struct Hub {
+pub struct Hub {
     /// The answer to each question for the list, the last one for all after.
-    pages: Vec<Value>,
-    files: HashMap<u64, Vec<u8>>,
+    pub pages: Vec<Value>,
+    pub files: HashMap<u64, Vec<u8>>,
     /// Asks for [`SECRET`], as for a private repository.
     private: bool,
     /// Where a file is, by its number, in the place of the usual one.
@@ -75,7 +75,7 @@ struct Hub {
     hangs: Option<Arc<Notify>>,
     /// In the place of everything.
     always: Option<fn() -> Reply>,
-    asked: Arc<Mutex<Vec<Asked>>>,
+    pub asked: Arc<Mutex<Vec<Asked>>>,
 }
 
 impl Hub {
@@ -138,7 +138,7 @@ impl Hub {
     }
 
     /// Answers until the test is over, and says where.
-    fn serve(self, machine: &mut Machine) {
+    pub fn serve(self, machine: &mut Machine) {
         let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
         machine.around.stand_in = Some(format!("http://{}", listener.local_addr().unwrap()));
         let mut hub = self;
@@ -192,7 +192,7 @@ fn digest(bytes: &[u8]) -> String {
 }
 
 /// As `scripts/release/assemble` adds to a package.
-fn of_release(folder: &Path, version: &str) {
+pub fn of_release(folder: &Path, version: &str) {
     let file = folder.join("VERSION");
     let text = std::fs::read_to_string(&file).unwrap();
     std::fs::write(file, format!("{text}release {version}\n")).unwrap();
@@ -206,7 +206,7 @@ fn of_release(folder: &Path, version: &str) {
     }
 }
 
-fn packed(folder: &Path, top: &str) -> Vec<u8> {
+pub fn packed(folder: &Path, top: &str) -> Vec<u8> {
     let mut tar = tar::Builder::new(GzEncoder::new(Vec::new(), Compression::fast()));
     tar.follow_symlinks(false);
     tar.append_dir_all(top, folder).unwrap();
@@ -214,7 +214,7 @@ fn packed(folder: &Path, top: &str) -> Vec<u8> {
 }
 
 /// A release with these two files, as GitHub lists it.
-fn listed(version: &str, archive: &[u8], sums: &str) -> Value {
+pub fn listed(version: &str, archive: &[u8], sums: &str) -> Value {
     let file = |id: u64, name: &str, bytes: &[u8]| {
         json!({
             "id": id, "name": name, "size": bytes.len(), "state": "uploaded",
@@ -233,7 +233,7 @@ fn listed(version: &str, archive: &[u8], sums: &str) -> Value {
     }])
 }
 
-fn sums_of(archive: &[u8]) -> String {
+pub fn sums_of(archive: &[u8]) -> String {
     format!(
         "{}  talia-linux-arm64.tar.gz\n{}  {NAME}\n",
         digest(b"other"),
@@ -242,7 +242,7 @@ fn sums_of(archive: &[u8]) -> String {
 }
 
 /// GitHub with one release, which holds `archive`.
-fn hub_with(version: &str, archive: Vec<u8>) -> Hub {
+pub fn hub_with(version: &str, archive: Vec<u8>) -> Hub {
     let sums = sums_of(&archive);
     Hub {
         pages: vec![listed(version, &archive, &sums)],
@@ -252,15 +252,19 @@ fn hub_with(version: &str, archive: Vec<u8>) -> Hub {
 }
 
 /// GitHub with one release of talia, of commit 2222222.
-fn hub(version: &str) -> Hub {
+pub fn hub(version: &str) -> Hub {
     let folder = tempfile::tempdir().unwrap();
     of_release(&package(folder.path(), "2222222"), version);
     hub_with(version, packed(folder.path(), "talia-linux-x64"))
 }
 
 /// A machine with version 0.1.0 installed, of commit 1111111.
-fn machine_without_service() -> Machine {
-    let mut machine = Machine::new();
+pub fn machine_without_service() -> Machine {
+    with_release(Machine::new())
+}
+
+/// The same on this machine.
+pub fn with_release(mut machine: Machine) -> Machine {
     std::fs::remove_dir_all(app(&machine)).unwrap();
     let old = machine.home().join(".local/share/talia-apps/1111111");
     of_release(&package(&old, "1111111"), "0.1.0");
@@ -270,7 +274,7 @@ fn machine_without_service() -> Machine {
 }
 
 /// The same, as a service.
-async fn machine() -> Machine {
+pub async fn machine() -> Machine {
     let machine = machine_without_service();
     machine.run(machine.install()).await.unwrap();
     std::fs::remove_file(machine.bin().join("calls")).unwrap();
@@ -278,7 +282,7 @@ async fn machine() -> Machine {
     machine
 }
 
-fn asked_for() -> Fetch {
+pub fn asked_for() -> Fetch {
     Fetch {
         channel: None,
         allow_downgrade: false,
@@ -288,17 +292,17 @@ fn asked_for() -> Fetch {
     }
 }
 
-async fn update(machine: &Machine, fetch: Fetch) -> Result<String, String> {
+pub async fn update(machine: &Machine, fetch: Fetch) -> Result<String, String> {
     let done = machine.run(Command::Fetch(fetch)).await;
     done.map_err(|refused| refused.to_string())
 }
 
-fn apps(machine: &Machine) -> PathBuf {
+pub fn apps(machine: &Machine) -> PathBuf {
     machine.home().join(".local/share/talia-apps")
 }
 
 /// Nothing was installed or restarted, and nothing is left.
-fn is_untouched(machine: &Machine) -> bool {
+pub fn is_untouched(machine: &Machine) -> bool {
     let mut there: Vec<_> = std::fs::read_dir(apps(machine))
         .unwrap()
         .map(|entry| entry.unwrap().file_name().into_string().unwrap())

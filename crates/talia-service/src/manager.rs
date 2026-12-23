@@ -233,6 +233,28 @@ impl<'a> Manager<'a> {
         ask!(self, it => it.restart().await)
     }
 
+    /// Runs `program` once outside the service, where a stop of the service
+    /// does not end it. `folder` is where a file for that can be.
+    pub async fn hand_over(
+        &self,
+        program: &Path,
+        words: &[&str],
+        folder: &Path,
+    ) -> Result<(), Refused> {
+        let program = program
+            .to_str()
+            .ok_or_else(|| Refused(format!("{} has a name that is no text.", program.display())))?;
+        match self {
+            Self::Systemd(systemd) => systemd.hand_over(program, words).await,
+            Self::Launchd(launchd) => launchd.hand_over(program, words, folder).await,
+        }
+    }
+
+    /// Whether that program runs, or is about to be started again.
+    pub async fn has_handed_over(&self) -> Result<bool, Refused> {
+        ask!(self, it => it.has_handed_over().await)
+    }
+
     pub async fn stop(&self) -> Result<(), Refused> {
         ask!(self, it => it.stop().await)
     }

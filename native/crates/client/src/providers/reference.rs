@@ -21,7 +21,9 @@ pub struct Reference {
 }
 
 impl Reference {
-    pub(crate) fn value(&self) -> Value {
+    /// The setting that reads from here.
+    #[must_use]
+    pub fn value(&self) -> Value {
         json!({ "provider": self.provider, "reference": self.reference })
     }
 
