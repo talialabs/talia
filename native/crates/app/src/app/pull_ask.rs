@@ -23,8 +23,10 @@ impl Main {
         Some((project, shown.number))
     }
 
-    /// Writes `prompt` and the chips of `records` into the message of the thread on the screen.
-    fn write_for_thread(&mut self, thread: &str, prompt: &str, records: Vec<Record>) {
+    /// Writes `prompt` and the chips of `records` into the message of the thread on the screen,
+    /// and says `added`.
+    fn write_for_thread(&mut self, thread: &str, prompt: &str, records: Vec<Record>, added: &str) {
+        let added = added.to_owned();
         self.in_message_of(thread, |main| {
             let mut words = main.own_draft_words();
             words = pullwork::handed(&words, prompt, None);
@@ -32,6 +34,12 @@ impl Main {
                 words = pullwork::handed(&words, "", Some(record));
             }
             main.in_own_draft(|draft| crate::app::quotes::put(draft, &words));
+            // The field may hold something else just now: then that is what is said.
+            if main.words_aside().is_some() {
+                main.say_kept_aside();
+            } else {
+                main.notify(Notice::success("Added to the composer").text(added));
+            }
         });
         for record in records {
             self.keep_line_comment(thread, record);
@@ -73,8 +81,7 @@ impl Main {
         } else {
             "The question is in the composer. Read it over, then send."
         };
-        self.write_for_thread(&thread, &prompt, vec![record]);
-        self.notify(Notice::success("Added to the composer").text(what));
+        self.write_for_thread(&thread, &prompt, vec![record], what);
     }
 
     /// A new thread on the pull request: the checkout dialog, with its address, asks where.
@@ -112,8 +119,7 @@ impl Main {
         if !there.contains(&format!("]({})", reference.href())) {
             records.insert(0, reference);
         }
-        self.write_for_thread(&thread, "", records);
-        self.notify(Notice::success("Added to the composer"));
+        self.write_for_thread(&thread, "", records, "Read it over, then send.");
     }
 
     fn own_draft_words_of(&mut self, thread: &str) -> String {
