@@ -3763,6 +3763,8 @@ Words in a `row()` keep one line and run out of the window; a `col()` wraps them
 carries words is a column; where a button or an icon stands beside them, the words take
 `.wrap().grow(1.0).min_w(0.0)`. `tests/it/dialog_errors.rs` checks it on the checkout dialog.
 
+The pull request list's tools (218) are laid out as the web app's list column does it: the search on a line of its own under 512 points of list, else at least 224 beside the buttons; the buttons (Sort, Filters, Views, provider, refresh, the web's order) go under it and break among themselves. The issues list still has its own, older rule (150 points).
+
 ## A usage limit is said once
 
 While a thread stands at a usage limit the strip over the field is the one place that says so, as in

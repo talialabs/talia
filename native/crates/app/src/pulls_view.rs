@@ -23,6 +23,10 @@ use crate::saved_views_view;
 /// The key of the search field.
 pub const SEARCH: &str = "pull-search";
 const LIST: f32 = 1000.0;
+/// Under this width of the list the search has a line of its own, and beside the buttons it is
+/// never narrower than the second (`@lg/pr-list` and `min-w-56` of the web app).
+const ONE_LINE: f32 = 512.0;
+const SEARCH_MIN: f32 = 224.0;
 
 pub(crate) fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
     if let Some(main) = app.main_mut() {
@@ -47,7 +51,13 @@ fn pick_field(app: &mut App) -> &mut TextEdit {
 /// The page in its pane, which is `wide` points across.
 pub fn view(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     let look = app.look(dark);
-    let list = [Some(controls(look, main)), page_notice(look, main)];
+    // What an open pull request takes beside the list is not the list's.
+    let taken = pages_view::beside_width(wide);
+    let column = match main.pulls.chosen() {
+        Some(_) if taken < wide => wide - taken,
+        _ => wide,
+    };
+    let list = [Some(controls(look, main, column)), page_notice(look, main)];
     let list = list.into_iter().flatten().chain([col()
         .key("pull-list")
         .w_full()
@@ -120,7 +130,7 @@ fn closes(app: &mut App, event: &KeyEvent) -> bool {
     escape
 }
 
-fn controls(look: &Look, main: &Main) -> El {
+fn controls(look: &Look, main: &Main, column: f32) -> El {
     let state = &main.pulls;
     let search = TextInput::new(&state.search)
         .label("Search pull requests")
@@ -168,16 +178,21 @@ fn controls(look: &Look, main: &Main) -> El {
         "Refresh pull requests",
     )
     .on_press(|app: &mut App| act(app, Main::refresh_pulls));
-    row()
-        .w_full()
-        .max_w(LIST)
-        .px(20.0)
-        .pt(16.0)
-        .pb(12.0)
+    let search = col().key("pull-find").child(search);
+    let search = if column < ONE_LINE {
+        search.w_full()
+    } else {
+        search.grow(1.0).min_w(SEARCH_MIN)
+    };
+    // In the web app's order. They go to a line of their own when the search has no room beside
+    // them, and break among themselves when they have none either.
+    let tools = row()
+        .key("pull-tools")
+        .min_w(0.0)
+        .max_w_full()
         .gap(8.0)
         .items_center()
-        .child(col().grow(1.0).min_w(0.0).child(search))
-        .child(crate::pull_review_view::host_button(look, main))
+        .flex_wrap()
         .child(dropper(
             button(look, "pull-sort", &icons::SORT, "Sort").child(chevron(look)),
             Dropdown::Sort,
@@ -186,7 +201,19 @@ fn controls(look: &Look, main: &Main) -> El {
         ))
         .child(dropper(filters, Dropdown::Filters, "pull-filters", main))
         .child(saved_views_view::button::<PullViews>(look, main))
-        .child(refresh)
+        .child(crate::pull_review_view::host_button(look, main))
+        .child(refresh);
+    row()
+        .w_full()
+        .max_w(LIST)
+        .px(20.0)
+        .pt(16.0)
+        .pb(12.0)
+        .gap(8.0)
+        .items_center()
+        .flex_wrap()
+        .child(search)
+        .child(tools)
 }
 
 /// The button of this key, under which the list opens.
