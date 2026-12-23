@@ -4001,6 +4001,7 @@ dependencies = [
  "async-trait",
  "futures-util",
  "rustix",
+ "serde",
  "serde_json",
  "sha2",
  "talia-acp-registry",

@@ -12,6 +12,18 @@ neither, as upstream.
   program's own installer, npm, pnpm, Bun, Yarn or Homebrew, with upstream's
   command for each. `tests/upstream/make-installs.mjs` records upstream's
   answers for made-up installations.
+- `managers.rs`: what mise, Volta and Vite+ installed. `mise upgrade <tool>` only
+  where `mise which` names the program that runs, the install is active at
+  `latest` and it is started through a shim or the `latest` link (the newest
+  release is then `mise latest`); `volta install` only where Volta holds the
+  package and the command is its shim or its script; `vp i -g` for a command in
+  Vite+'s folder, its newest release from the npm beside Vite+'s own Node. A
+  mise install that no upgrade would move is told who updates it. Vite+'s shim
+  set to `system_first` and Omarchy's account dispatcher are looked past.
+  `tests/upstream/make-managers.mjs` records upstream's answers, with scripted
+  managers. As for every installation, managers are asked and run from the home
+  folder, so mise reads the person's own configuration; upstream runs them in the
+  folder its server was started in.
 - Antigravity: an `agy` on PATH from Google's installer runs `agy update`, any
   other one is for its owner. A `binaryPath` in the settings gets no note, as
   upstream.
@@ -73,10 +85,10 @@ neither, as upstream.
   another server on the machine installs that program. Within one server
   sessions, titles and commit messages wait.
 - Only an installation talia knows how to update is asked for a newer release,
-  except fx's, Antigravity's and Pi's: upstream also says of the other
+  except fx's, Antigravity's, Pi's and mise's: upstream also says of the other
   providers' that a newer one is out.
-- mise, Vite+, Volta, MacPorts and Windows installations are not recognised
-  (MacPorts is for fx and Pi, mise for fx).
+- MacPorts (known for fx and Pi only) and Windows' package managers are not
+  recognised.
 - Installing a chosen version (`targetVersion`): talia has no list of
   compatible versions. `canInstallVersion` is false.
 - An update asked from the settings does not look at other servers' leases, as

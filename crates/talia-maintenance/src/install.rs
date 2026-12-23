@@ -1,14 +1,16 @@
 //! How the program an instance runs was installed, and so which command brings
 //! it up to date (`maintenanceResolver.ts`).
 //!
-//! What upstream knows that is not ported (mise, Vite+, Volta, MacPorts,
-//! Windows) is taken for an installation talia does not update.
+//! What upstream knows that is not ported (Windows' own package managers) is
+//! taken for an installation talia does not update.
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use talia_claude_cli::executable::find_on_path;
 use talia_claude_cli::options::Env;
+
+use crate::managers::{self, Mise};
 
 pub const CLAUDE: &str = "claudeAgent";
 pub(crate) const CODEX: &str = "codex";
@@ -78,6 +80,13 @@ pub enum Source {
     Muse {
         url: String,
     },
+    /// `mise latest`, which its settings can hold behind the registry.
+    Mise {
+        mise: PathBuf,
+        tool: &'static str,
+    },
+    /// What the npm of Vite+'s own Node would install.
+    VitePlus,
     /// Nobody: the newest release is not looked up.
     Unasked,
 }
@@ -147,7 +156,7 @@ pub struct Program {
 /// For matching, with offsets that also cut the path itself: the case of
 /// ASCII only, as every other letter's length may change with it. A lock's key
 /// lowers all of them, as upstream's does.
-fn lower(path: &str) -> String {
+pub(crate) fn lower(path: &str) -> String {
     path.to_ascii_lowercase()
 }
 
@@ -305,7 +314,7 @@ async fn brew_of(prefix: &str, env: &Env, probe: Probe<'_>) -> Option<PathBuf> {
 
 /// Whether a lowercased path lies where the variables say mise keeps its tools
 /// (`isMiseCommandPath`). npm globals under mise's own Node are npm's.
-fn under_mise(path: &str, env: &Env) -> bool {
+pub(crate) fn under_mise(path: &str, env: &Env) -> bool {
     let folder = |variable: &str, below: &str| {
         let root = env.get(OsStr::new(variable))?.to_str()?;
         (!root.is_empty()).then(|| format!("{}{below}/", lower(root).trim_end_matches('/')))
@@ -355,14 +364,14 @@ fn located(program: &Program) -> Option<(String, String)> {
 }
 
 /// What a file short enough to be a wrapper says (`readWrapperScript`).
-fn wrapper_script(path: &str) -> String {
+pub(crate) fn wrapper_script(path: &str) -> String {
     let short = std::fs::metadata(path).is_ok_and(|file| file.len() <= WRAPPER_BYTES);
     let text = short.then(|| std::fs::read_to_string(path).ok()).flatten();
     text.unwrap_or_default()
 }
 
 /// Whether the file is a script that runs mise (`isMiseWrapperScript`).
-fn mise_wrapper(path: &str) -> bool {
+pub(crate) fn mise_wrapper(path: &str) -> bool {
     let text = wrapper_script(path);
     let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
     text.starts_with("#!")
@@ -726,40 +735,52 @@ pub(crate) async fn resolve(program: &Program, probe: Probe<'_>) -> Option<Insta
     let package = package(&program.driver, program.version.as_deref())?;
     let env = &program.env;
     let (resolved, real) = located(program)?;
+    let (resolved, real) = managers::followed(resolved, real, env);
     let paths = [lower(&resolved), lower(&real)];
     let any = |test: &dyn Fn(&str) -> bool| paths.iter().any(|path| test(path));
     let pi = program.driver == PI;
-    // What upstream has Pi's owner update, and only says so.
-    let manual = |command: Option<String>| {
+    // Where upstream only says who updates it.
+    let left = |path: &str, command: Option<String>| {
         Some(Install {
             package: Some(package),
             action: Action::Manual {
-                path: Some(real.clone()),
+                path: Some(path.to_owned()),
                 command,
             },
             source: Source::Registry,
             env: env.clone(),
         })
     };
-    // A script that runs mise is mise's (`isMiseWrapperScript`), which upstream
-    // has its owner update: Pi's own updater would put another release into the
-    // folder mise keeps for one.
-    if mise_wrapper(&real) {
-        return if pi { manual(None) } else { None };
-    }
-    // Owned by a manager that is not ported.
-    if any(&|path| {
-        path.contains("/mise/") && !path.contains("/mise/installs/node/")
-            || under_mise(path, env)
-            // A shim or wrapper is a link to mise itself.
-            || path == "mise"
-            || path.ends_with("/mise")
-            || path.contains("/.vite-plus/bin/")
-            || path.contains("/.local/share/vite-plus/bin/")
-            // Volta's Pi would take `pi update --self` for its own.
-            || pi && (path.contains("/.volta/") || path.ends_with("/volta-shim"))
-    }) {
-        return None;
+    let manual = |command: Option<String>| left(&real, command);
+    let tool = match program.driver.as_str() {
+        CLAUDE => "claude",
+        CODEX => "codex",
+        OPENCODE => "opencode",
+        _ => "pi",
+    };
+    let asked = managers::Asked {
+        tool,
+        // mise's `opencode` follows releases into 2.x, which would take a 1.x
+        // across that line.
+        upgrades: package != "opencode-ai",
+        resolved: &resolved,
+        real: &real,
+        env,
+    };
+    match managers::mise(asked, probe).await {
+        Some(Mise::Manual(path)) => return left(&path, None),
+        Some(Mise::Upgrade { mise, configured }) => {
+            let args = ["upgrade", &configured];
+            let mut update = update(mise.to_str()?, &args, "mise", env.clone());
+            update.command = format!("mise {}", args.join(" "));
+            return Some(Install {
+                package: Some(package),
+                action: Action::Run(update),
+                source: Source::Mise { mise, tool },
+                env: env.clone(),
+            });
+        }
+        None => {}
     }
     // Read-only, or MacPorts'.
     if any(&|path| path.starts_with("/nix/store/")) {
@@ -802,6 +823,13 @@ pub(crate) async fn resolve(program: &Program, probe: Probe<'_>) -> Option<Insta
         return found(update(&resolved, args, &lock, env), source);
     }
     let latest = format!("{package}@latest");
+    if any(&managers::in_vite_plus) {
+        let args = ["i", "-g", package];
+        return found(
+            update("vp", &args, "vite-plus-global", env.clone()),
+            Source::VitePlus,
+        );
+    }
     let bun = [&resolved, &real].into_iter().find(|path| {
         lower(path)
             .rsplit_once("/.bun/bin/")
@@ -854,6 +882,13 @@ pub(crate) async fn resolve(program: &Program, probe: Probe<'_>) -> Option<Insta
         let args = ["global", "add", &latest];
         return found(
             update("yarn", &args, "yarn-global", env.clone()),
+            Source::Registry,
+        );
+    }
+    if managers::of_volta(&resolved, &real, package) {
+        let args = ["install", &latest];
+        return found(
+            update("volta", &args, "volta", env.clone()),
             Source::Registry,
         );
     }

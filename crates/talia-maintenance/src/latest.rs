@@ -254,6 +254,15 @@ fn installer_key(install: &Install) -> String {
         | Source::Fx { url }
         | Source::Muse { url } => url.clone(),
         Source::Antigravity => "antigravity-cli-manifest".to_owned(),
+        // Their answers depend on the configuration the environment names.
+        Source::Mise { mise, tool } => {
+            format!("mise\0{}\0{tool}\0{:?}", mise.display(), install.env)
+        }
+        Source::VitePlus => format!(
+            "vite-plus-global\0{}\0{:?}",
+            install.package.unwrap_or_default(),
+            install.env
+        ),
         _ => {
             let update = install.update();
             let mut key = vec![];
@@ -322,6 +331,14 @@ impl Latest {
         let (env, package) = (&install.env, install.package.unwrap_or_default());
         match &install.source {
             Source::Registry | Source::Unasked => None,
+            Source::Mise { mise, tool } => {
+                let args = words(&["latest", tool]);
+                let said = simple(mise.clone(), args, env.clone()).await?;
+                let said = said.trim();
+                let plain = !said.is_empty() && !said.contains(char::is_whitespace);
+                plain.then(|| said.to_owned())
+            }
+            Source::VitePlus => crate::managers::vite_plus_latest(package, env, &simple).await,
             Source::Antigravity => match self.downloads.get() {
                 Some(downloads) => downloads.channel_release(ANTIGRAVITY).await,
                 None => None,
@@ -414,7 +431,7 @@ impl Latest {
     pub(crate) async fn of(&self, install: &Install, fresh: bool) -> Option<String> {
         let falls_back = matches!(
             install.source,
-            Source::Registry | Source::Pnpm { .. } | Source::Bun { .. }
+            Source::Registry | Source::Pnpm { .. } | Source::Bun { .. } | Source::VitePlus
         );
         let installer = installer_key(install);
         if !matches!(install.source, Source::Registry) {
