@@ -9,12 +9,14 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
+use talia_claude::provider_catalog;
 use talia_codex_client::{Client, Error, Handler, RequestError};
 use talia_kernel::{FolderCatalog, ProviderStatus, RunningProgram};
 use talia_model::ProviderInstanceId;
 use talia_prims::clock::timeout;
 use talia_prims::js;
 
+use crate::adapter::DRIVER;
 use crate::host::Host;
 use crate::session::initialize_params;
 use crate::settings::{Instance, NOT_YET};
@@ -256,8 +258,9 @@ impl Status {
         let own = (!settings.managed).then_some(&settings.custom_models[..]);
         let models = with_custom(found.models, own.unwrap_or_default());
         let mut models = with_defaults(models, found.config.as_ref(), found.without_cyber);
-        catalog::classify(&mut models);
-        let missing = catalog::needing_update(found.version.as_deref(), &models);
+        let known = self.host.manifest.provider_catalog(DRIVER);
+        provider_catalog::classify(&mut models, known.as_ref(), |slug| family(slug).to_owned());
+        let missing = catalog::needing_update(found.version.as_deref(), known.as_ref(), &models);
         let mut out = json!({
             "displayName": "Codex",
             "continuation": { "groupKey": self.instance.continuation_key() },
@@ -294,9 +297,6 @@ impl Status {
         }
         if !missing.is_empty() {
             out["updateRequiredModels"] = missing.into();
-        }
-        if settings.enabled && found.installed {
-            out["compatibilityAdvisory"] = catalog::compatibility(out["version"].as_str());
         }
         if let Some(usage) = found.usage {
             out["usageLimits"] = usage;
@@ -679,7 +679,7 @@ fn auth(account: &Value, usage: Option<&Value>) -> Value {
 }
 
 /// `codexPlanLabel`.
-fn plan_label(plan: &str) -> Option<&'static str> {
+pub fn plan_label(plan: &str) -> Option<&'static str> {
     Some(match plan {
         "free" => "ChatGPT Free Subscription",
         "go" => "ChatGPT Go Subscription",

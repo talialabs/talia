@@ -33,7 +33,7 @@ pub struct State {
     pub menu: Option<Menu>,
     visits: Visits,
     /// The window is not the one the user is at.
-    away: bool,
+    pub(super) away: bool,
     setup: Option<setup::Watch>,
     row_menu: Option<(String, PointerPress)>,
     rename: Option<menu::Rename>,
@@ -150,15 +150,21 @@ impl State {
 }
 
 impl Main {
+    #[must_use]
+    pub fn viewing(&self) -> bool {
+        !self.threads.away
+    }
+
     /// Whether the window has the user's eyes: nothing counts as seen while it has not.
     pub fn set_viewing(&mut self, viewing: bool) {
         self.threads.away = !viewing;
+        self.sync_devices();
     }
 
     /// Tells the server that the open thread has been seen. Returns when to be asked again.
     pub fn visit(&mut self, now: Millis) -> Option<Millis> {
         let connected = matches!(self.view.connection, Connection::Connected { .. });
-        if self.threads.away || !connected {
+        if self.threads.away || !connected || self.page().is_some() {
             return None;
         }
         let row = self.thread_id().and_then(|id| self.view.shell.thread(id));
@@ -216,7 +222,13 @@ impl Main {
     /// A new thread in the project of the open one, else of the newest, else the first there is.
     pub fn new_thread(&mut self) {
         let shell = &self.view.shell;
-        let project = { self.thread_row().map(|row| row.project_id.clone()) }
+        // A filter on one project starts the thread there (`resolveScopedNewThreadProjectRef`).
+        let only = match self.scoped_projects()[..] {
+            [one] => Some(one.id.clone()),
+            _ => None,
+        };
+        let project = only
+            .or_else(|| self.thread_row().map(|row| row.project_id.clone()))
             .or_else(|| shell.threads.first().map(|row| row.project_id.clone()))
             .filter(|id| shell.projects.iter().any(|project| project.id == *id))
             .or_else(|| shell.projects.first().map(|project| project.id.clone()));
@@ -393,7 +405,7 @@ impl Main {
             thread: id.clone(),
             message: self.new_id("message"),
             project,
-            text: self.draft.text.trim().to_owned(),
+            text: self.draft_words().trim().to_owned(),
             model,
             access: access.to_owned(),
             workspace,

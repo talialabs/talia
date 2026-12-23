@@ -48,6 +48,16 @@ Upstream's `apps/server/src/cli/`. `talia-server` gives it the clock, the data f
   so `unsafe` or a helper): a browser it starts survives Ctrl+C and a closed terminal, but not
   what ends the whole session.
 - `pair`: a new pairing code for the running server, as QR code, address and app link.
+  `--tailscale` first publishes the server with Tailscale Serve (`src/pair/tailscale.rs`, what
+  it gives is in its head); no code is made when that fails. The data is opened before, so no
+  route is left for a code that cannot be made. Unlike upstream: the route and the command that
+  removes it are named on standard error as soon as it is there; no code is made when something
+  else answers at the address afterwards, or when the server has stopped and the address says
+  nothing; a server with a test session is not published; a route that is on Funnel is said to
+  be public. Not proved: that the server that answers is the one of this data folder
+  (`userdata/environment-id` is not read). Its `origin` answering twice with the same id is
+  what counts, as upstream. No managed policy is read, which upstream asks first. Tried only
+  against a scripted `tailscale`.
   The link, the app link, the QR code and the durations of `--ttl` are compared with
   upstream's own code (`tests/upstream/record.sh`).
 - `auth pairing create, list, revoke` and `auth session issue, list, revoke`. A code or token is
@@ -69,7 +79,7 @@ process lives. It then writes itself a session into that database with the serve
   a word, and may leave a session there; it can be revoked in that machine's settings.
 - `project`'s other subcommands, and the other
   command groups. `--completions` and `--wizard`. WSL's browser.
-- `pair --tailscale` is refused; `auth connect-device` needs T3 Connect, which talia has not.
+- `auth connect-device` needs T3 Connect, which talia has not.
 - Where upstream prints a thrown error with its stack, talia prints the message.
 - A server that stops between the check and the request: talia says it refused the connection
   and changes nothing, where upstream takes the lock and makes the change itself.

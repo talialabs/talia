@@ -21,7 +21,7 @@ use crate::{signals, store};
 
 /// The token of one asking, which upstream's engine makes of the workflow, the
 /// run and the name it waits under (`DurableDeferred.token`).
-fn token(engine_tag: &str, run_id: &str, waited: &str) -> String {
+pub(crate) fn token(engine_tag: &str, run_id: &str, waited: &str) -> String {
     let parts: Value = vec![engine_tag, run_id, waited].into();
     URL_SAFE_NO_PAD.encode(talia_json::stringify(&parts))
 }
