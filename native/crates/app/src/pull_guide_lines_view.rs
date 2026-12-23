@@ -175,12 +175,6 @@ pub(crate) fn excerpt(
 fn missing(look: &Look, main: &Main, excerpt: &Excerpt, button: String) -> El {
     let code = main.pull_code();
     if let Some(code) = code {
-        if code.error().is_some() {
-            return said(
-                "The diff could not be loaded, so excerpts are missing.",
-                look.muted,
-            );
-        }
         if !code.loading() && !code.asking() {
             let words = format!(
                 "{} lines {}-{} are not in the loaded diff.",
