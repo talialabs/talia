@@ -5,6 +5,7 @@ use std::any::Any;
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use futures_util::future::join_all;
 use serde_json::{Value, json};
 use talia_app::{RpcError, RpcRequest, Unary, Want};
 use talia_claude::settings::{Variable, agent_env};
@@ -169,7 +170,16 @@ impl Instances for Shown {
 
     async fn check(&self, instance: &str) -> Option<Value> {
         // Never a check that ran already: it saw the program before the update.
-        self.providers.account_changed(instance).await;
+        let list = self.providers.current();
+        let of = |id: &str| list.iter().find(|it| it["instanceId"] == id);
+        let driver = of(instance).map(|it| &it["driver"]);
+        // Other instances can run the same program, or use the same server.
+        let checked = { list.iter() }
+            .filter(|it| Some(&it["driver"]) == driver && it["enabled"] == true)
+            .filter_map(|it| it["instanceId"].as_str())
+            .filter(|id| *id != instance)
+            .chain([instance]);
+        join_all(checked.map(|id| self.providers.account_changed(id))).await;
         let list = self.providers.current();
         list.into_iter()
             .find(|snapshot| snapshot["instanceId"] == instance)

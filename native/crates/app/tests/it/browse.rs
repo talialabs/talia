@@ -662,3 +662,16 @@ fn a_comment_on_a_files_lines_goes_into_the_message_and_stays_with_its_lines() {
     assert!(draft(&runtime).contains("[lamp.rs L1]"));
     assert!(runtime.find("file-comments").is_none());
 }
+
+#[test]
+fn a_file_follows_the_setting_word_wrap() {
+    let mut runtime = reading_of(false);
+    assert!(shows(&runtime, "Disable word wrap"));
+    runtime.update(|app, _| {
+        app.main_mut()
+            .expect("the main screen")
+            .apply_word_wrap(false);
+    });
+    settle(&mut runtime);
+    assert!(shows(&runtime, "Enable word wrap"));
+}

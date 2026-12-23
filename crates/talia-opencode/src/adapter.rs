@@ -60,9 +60,8 @@ pub(crate) struct Instance {
     pub held: Mutex<Weak<Held>>,
     /// The version the last check found.
     pub probed: Arc<Mutex<Option<String>>>,
-    /// Held while the registered service is replaced, which the end of the
-    /// server waits for.
-    pub replacing: Arc<tokio::sync::Mutex<()>>,
+    /// The factory's.
+    pub replacing: Replacing,
     /// The version of an OpenCode 2 found to have no route for a workspace's
     /// budgets, which is not asked again.
     pub budgetless: Mutex<Option<String>>,
@@ -107,11 +106,16 @@ impl Drop for Held {
 /// The instances built so far, by id, each with the settings it was built from.
 type Built = HashMap<ProviderInstanceId, (Value, Arc<Instance>)>;
 
+/// Held while a registered service is replaced, which the end of the server
+/// waits for. True once the server ends: then none is replaced any more.
+type Replacing = Arc<tokio::sync::Mutex<bool>>;
+
 pub struct OpenCodeFactory {
     host: Host,
     http: Http,
     ledger: Arc<Ledger>,
     built: Mutex<Built>,
+    replacing: Replacing,
 }
 
 impl OpenCodeFactory {
@@ -122,6 +126,7 @@ impl OpenCodeFactory {
             http: Http::default(),
             ledger,
             built: Mutex::default(),
+            replacing: Arc::default(),
         }
     }
 
@@ -190,7 +195,7 @@ impl OpenCodeFactory {
             watch: Default::default(),
             held: Mutex::default(),
             probed,
-            replacing: Arc::default(),
+            replacing: Arc::clone(&self.replacing),
         });
         let followed = Arc::downgrade(&instance);
         instance.v2.on_verified(move |api, external| {
@@ -235,13 +240,13 @@ impl OpenCodeFactory {
 
     /// Ends the servers that checks and titles started.
     pub async fn shut_down(&self) {
+        *self.replacing.lock().await = true;
         let instances: Vec<Arc<Instance>> = {
             let built = self.built.lock().unwrap_or_else(PoisonError::into_inner);
             built.values().map(|(_, it)| Arc::clone(it)).collect()
         };
         for instance in instances {
             instance.watch.close();
-            drop(instance.replacing.lock().await);
             instance.owner.shut_down().await;
             instance.v2.shut_down().await;
         }

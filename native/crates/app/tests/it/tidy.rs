@@ -166,6 +166,19 @@ fn undo_key(runtime: &mut Runtime<App>) {
 }
 
 #[test]
+fn a_paste_gives_the_fields_mod_z_back() {
+    let mut runtime = scene("several");
+    right_click(&mut runtime, "t4");
+    choose(&mut runtime, "Settle");
+    answer_for(&mut runtime, "t4", None);
+    runtime.click("message");
+    crate::pasted::paste(&mut runtime, "words");
+    let before = commands(&runtime).len();
+    undo_key(&mut runtime);
+    assert_eq!(commands(&runtime).len(), before);
+}
+
+#[test]
 fn a_part_that_is_refused_is_named() {
     let mut runtime = scene("several");
     pick(&mut runtime, "t3");

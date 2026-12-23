@@ -7,6 +7,7 @@ use rune::{Color, El, PayloadHover, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Menu, MenuEntry, MenuItem, TextInput};
 use talia_native_client::glance::{self, Link, Mark};
 use talia_native_client::shell::ThreadRow;
+use talia_native_client::thread_groups::drag::Marker;
 use talia_native_client::thread_groups::{self, Group, Part};
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::wake_label;
@@ -18,7 +19,7 @@ use crate::app::thread_groups::Beside;
 use crate::app::thread_groups::{Asks, Head};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
-use crate::sidebar::{ThreadDrag, draggable, drop_line};
+use crate::sidebar::{ThreadDrag, draggable, drop_line, takes_place};
 use crate::{composer, glance_view, group_icon_view, icons};
 
 /// The height of a group's heading in the list.
@@ -183,8 +184,11 @@ pub(crate) fn heading(app: &App, head: &Arc<Head>, threads: &[Listed], dark: boo
         .child(toggle)
         .child(menu(app, look, head.part, &head.group).build_trigger(&look.kit))
         .children(dropped.map(|dropped| drop_line(look, &dropped, HEADING)));
+    let shelved = (app.main()).is_some_and(|main| main.device().on("sidebarWorkingShelfEnabled"));
     if arranged {
         takes_group_row(line, head)
+    } else if shelved && head.part == Part::Settled {
+        takes_place(line, Marker::SettledHeader)
     } else {
         line
     }
@@ -207,6 +211,7 @@ fn takes_group_row(line: El, head: &Head) -> El {
             server: "",
             thread: "",
             heading: Some((part, &hovered)),
+            marker: None,
             y: point.y,
         });
         app.aim_row(over);
@@ -216,6 +221,7 @@ fn takes_group_row(line: El, head: &Head) -> El {
             server: "",
             thread: "",
             heading: Some((part, &dropped)),
+            marker: None,
             y: point.y,
         });
     })
@@ -287,16 +293,13 @@ fn for_all(app: &App, mut menu: Menu, part: Part, group: &Group) -> Menu {
             })
         })
         .collect();
-    let one_server = { threads.windows(2) }.all(|two| two[0].0 == two[1].0);
-    if one_server {
-        let id = group.id.clone();
-        if !times.is_empty() {
-            times.push(MenuEntry::Separator);
-        }
-        times.push(MenuEntry::item(MenuItem::new("Custom…").on_select(
-            move |app: &mut App| app.snooze_group_custom(part, &id),
-        )));
+    let id = group.id.clone();
+    if !times.is_empty() {
+        times.push(MenuEntry::Separator);
     }
+    times.push(MenuEntry::item(MenuItem::new("Custom…").on_select(
+        move |app: &mut App| app.snooze_group_custom(part, &id),
+    )));
     let all = threads.iter().all(|(_, row)| row.can_snooze(app.now));
     let snooze = MenuItem::new("Snooze group")
         .key("group-snooze")

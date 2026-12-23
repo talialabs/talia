@@ -372,6 +372,11 @@ fn each(app: &mut App, picks: &[Pick], one: impl Fn(&mut Main, &str)) {
     if let Some(main) = app.main_mut() {
         main.clear_picks();
     }
+    together(app, picks, one);
+}
+
+/// Does to each of `picks` what `one` does, and tells what fails of them together.
+fn together(app: &mut App, picks: &[Pick], one: impl Fn(&mut Main, &str)) {
     let told = tally(app);
     for (server, ids) in tidy::by_server(picks) {
         if let Some(main) = app.server_mut(&server) {
@@ -385,7 +390,7 @@ pub fn snooze(app: &mut App, preset: &Preset, now: Millis) {
     snooze_picks(app, &picks, preset, now);
 }
 
-fn snooze_picks(app: &mut App, picks: &[Pick], preset: &Preset, now: Millis) {
+pub(in crate::app) fn snooze_picks(app: &mut App, picks: &[Pick], preset: &Preset, now: Millis) {
     let Some(main) = app.main_mut() else { return };
     main.close_row_menu();
     if preset.until(now).is_none() {
@@ -399,6 +404,11 @@ fn snooze_picks(app: &mut App, picks: &[Pick], preset: &Preset, now: Millis) {
 /// "Custom…" of the menu of several: the dialog of one thread, for all of them.
 pub fn snooze_custom(app: &mut App, now: Millis) {
     let picks = targets(app, Several::Snooze);
+    snooze_custom_of(app, picks, now);
+}
+
+/// The same dialog for these.
+pub(in crate::app) fn snooze_custom_of(app: &mut App, picks: Vec<Pick>, now: Millis) {
     let Some(first) = picks.first().cloned() else {
         return;
     };

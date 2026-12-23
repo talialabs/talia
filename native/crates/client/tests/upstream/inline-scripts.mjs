@@ -21,7 +21,10 @@ const work = mkdtempSync(join(tmpdir(), "inline-scripts-"));
 for (const name of ["embeddedScripts.ts", "commandLabel.ts", "syntaxTokens.ts"]) {
   const code = source(name)
     .replace(/from "unbash"/g, `from "${pathToFileURL(need.resolve("unbash"))}"`)
-    .replace(/^import \{ getFiletypeFromFileName \}.*$/m, 'const getFiletypeFromFileName = () => "text";')
+    .replace(
+      /from "@pierre\/diffs\/utils\/getFiletypeFromFileName"/,
+      `from "${pathToFileURL(`${process.env.TALIA_UPSTREAM}/packages/client-runtime/node_modules/@pierre/diffs/dist/utils/getFiletypeFromFileName.js`)}"`,
+    )
     .replace(/^import .* from "\.\/(?!commandLabel|syntaxTokens).*$/gm, "");
   writeFileSync(join(work, name), code);
 }
@@ -61,11 +64,27 @@ const same = [
   "bash -c ls",
   "bash -c 'open",
   "echo é && bash -c 'echo ü'",
+  "bash <<'EOF'\nls\nEOF",
+  "python3 <<EOF\nprint(1)\nEOF\necho done",
+  "node - <<'X'\na()\nX",
+  "bash -s -- arg <<'EOF'\nls\nEOF",
+  "sh -e <<-EOF\n\tls\n\tEOF",
+  "cat <<'SQL' | psql\nselect 1\nSQL",
+  "wc -l <<JSON\n{}\nJSON",
+  "cat > tool.py <<EOF\nx = 1\nEOF",
+  "cat <<'EOF' >> a/b.sh\nls\nEOF",
+  "tee -a notes.md <<EOF\n# x\nEOF",
+  "cat > plain <<EOF\nx\nEOF",
+  "python3 tool.py <<EOF\ndata\nEOF",
+  "python3 -c 'x' <<py\ny = 1\npy",
+  "cat <<A <<B\none\nA\ntwo\nB",
+  "python3 3<<EOF\nx\nEOF",
+  "bash <<'EOF'\npython3 <<'PY'\nx\nPY\nEOF",
+  "bash <<EOF\nEOF",
 ];
 const plain = [
   "bash -c \"echo \\\"hi\\\"\"",
   "bash -c 'a'\"b\"",
-  "bash <<'EOF'\nls\nEOF",
   "echo $(date) && bash -c 'ls'",
   "python3 -c$'print(1)'",
 ];
