@@ -37,6 +37,21 @@ pub fn continued_run(run: &Run) -> Option<&RunId> {
     run.restart_continuation_of_run_id.as_ref()?.as_ref()
 }
 
+/// The run that goes on with `run`, after every restart that cut it
+/// (`latestRestartContinuation`).
+#[must_use]
+pub fn latest_restart_continuation<'a>(runs: &'a [Run], run: &'a Run) -> &'a Run {
+    let mut current = run;
+    for _ in 0..runs.len() {
+        let next = runs
+            .iter()
+            .find(|other| continued_run(other) == Some(&current.id));
+        let Some(next) = next else { break };
+        current = next;
+    }
+    current
+}
+
 /// Whether the end of the work would have woken the agent (`isAwaitedWork`). Most
 /// shells and monitors are dev servers, so those only count when the agent said
 /// that it waits.

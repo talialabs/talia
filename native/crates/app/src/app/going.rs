@@ -1,6 +1,27 @@
-//! From one thread to another, back and forward.
+//! From one thread or page to another, back and forward.
 
+use talia_native_client::tabs::Content;
+
+use super::pages::Page;
 use super::*;
+
+/// Where the user has been.
+#[derive(Clone, Debug)]
+pub(super) enum Place {
+    Thread(String),
+    /// With what was chosen on it.
+    Page(Page, Content),
+}
+
+impl Place {
+    fn is(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Thread(one), Self::Thread(other)) => one == other,
+            (Self::Page(one, _), Self::Page(other, _)) => one == other,
+            _ => false,
+        }
+    }
+}
 
 impl Main {
     pub fn open_thread(&mut self, id: &str) {
@@ -23,20 +44,16 @@ impl Main {
         }
         self.close_page();
         if self.selected.as_deref() == Some(id) {
-            self.show_tab_of(id);
+            self.leading(|main| main.show_tab_of(id));
             return;
         }
         self.actions_open = false;
         self.action_form = None;
-        if self.go_to_other_pane(id) {
-            return;
-        }
-        // A tab beside a conversation is on its thread too, and the way back leads there.
-        if let Some(left) = self.thread_id().filter(|left| *left != id) {
-            self.past.push(left.to_owned());
-            self.ahead.clear();
-        }
-        self.switch(id);
+        self.leading(|main| {
+            if !main.go_to_other_pane(id) {
+                main.switch(id);
+            }
+        });
     }
 
     /// In a terminal's pane: that of its thread's conversation, where another thread is opened.
@@ -44,16 +61,53 @@ impl Main {
         self.pane_of(&self.held()?.thread)
     }
 
-    /// Whether there is a thread to go back to, or forward again.
+    /// Runs what takes the user somewhere else: the way back leads to where they were.
+    pub(super) fn leading(&mut self, run: impl FnOnce(&mut Self)) {
+        if std::mem::replace(&mut self.pages.moving, true) {
+            run(self);
+            return;
+        }
+        let left = self.front_place();
+        run(self);
+        self.pages.moving = false;
+        if let Some(left) = left
+            && !self.front_place().is_some_and(|now| now.is(&left))
+        {
+            self.past.push(left);
+            self.ahead.clear();
+        }
+    }
+
+    /// What the pane with the keyboard shows. A tab beside a conversation is on its thread too.
+    fn front_place(&self) -> Option<Place> {
+        self.with_pane(self.keyboard_pane(), Self::pane_place)?
+    }
+
+    fn pane_place(&self) -> Option<Place> {
+        if let Some(page) = self.tab_page() {
+            return Some(Place::Page(page, self.page_tab(page)?.1));
+        }
+        Some(Place::Thread(self.thread_id()?.to_owned()))
+    }
+
+    /// It is there to go to, and is not where the user is.
+    fn leads(&self, to: &Place) -> bool {
+        !self.pane_place().is_some_and(|here| here.is(to))
+            && match to {
+                // Threads can have been removed since.
+                Place::Thread(id) => self.has_thread(id),
+                Place::Page(page, _) => *page != Page::Workflows || self.workflows_on(),
+            }
+    }
+
+    /// Whether there is something to go back to, or forward again.
     #[must_use]
     pub fn can_go(&self, back: bool) -> bool {
         let there = if back { &self.past } else { &self.ahead };
-        there
-            .iter()
-            .any(|id| Some(id.as_str()) != self.thread_id() && self.has_thread(id))
+        there.iter().any(|place| self.leads(place))
     }
 
-    /// To the thread that was open before, or the one gone back from.
+    /// To the thread or the page that was open before, or the one gone back from.
     pub fn go(&mut self, back: bool) {
         if let Some(pane) = self.other_talk() {
             self.in_pane(pane, |main| main.go(back));
@@ -65,12 +119,11 @@ impl Main {
             } else {
                 &mut self.ahead
             };
-            let Some(id) = from.pop() else { return };
-            // Threads can have been removed since.
-            if Some(id.as_str()) == self.thread_id() || !self.has_thread(&id) {
+            let Some(place) = from.pop() else { return };
+            if !self.leads(&place) {
                 continue;
             }
-            if let Some(left) = self.thread_id().map(str::to_owned) {
+            if let Some(left) = self.pane_place() {
                 let to = if back {
                     &mut self.ahead
                 } else {
@@ -79,15 +132,22 @@ impl Main {
                 to.push(left);
             }
             self.close_page();
-            if !self.go_to_other_pane(&id) {
-                self.switch(&id);
+            let before = std::mem::replace(&mut self.pages.moving, true);
+            match place {
+                Place::Thread(id) => {
+                    if !self.go_to_other_pane(&id) {
+                        self.switch(&id);
+                    }
+                }
+                Place::Page(page, chosen) => self.show_page_tab(page, Some(chosen)),
             }
+            self.pages.moving = before;
             return;
         }
     }
 
     /// Listed, or being written.
-    fn has_thread(&self, id: &str) -> bool {
+    pub(super) fn has_thread(&self, id: &str) -> bool {
         self.view.shell.thread(id).is_some() || self.threads.row(id).is_some()
     }
 

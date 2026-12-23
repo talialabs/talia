@@ -173,6 +173,7 @@ pub mod updater;
 pub mod updates;
 pub mod upkeep;
 pub mod usage;
+pub mod usage_sources;
 pub mod vcs;
 pub mod video_writer;
 pub mod ways;

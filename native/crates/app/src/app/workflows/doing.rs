@@ -405,7 +405,7 @@ impl Main {
 
     /// The run is the one in front of the user.
     fn run_in_view(&self, run_id: &str) -> bool {
-        self.page() == Some(Page::Workflows)
+        self.shows_page(Page::Workflows)
             && !self.definitions_shown()
             && self.shown_workflow_run().as_deref() == Some(run_id)
     }
