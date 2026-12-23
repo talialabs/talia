@@ -185,8 +185,13 @@ fn head(look: &Look, main: &Main, instance: &str, driver: &str) -> Option<El> {
             })
             .build(&look.kit)
             .key("models-filter");
-        col().key("models-filter-box").w(220.0).child(filter)
+        col()
+            .key("models-filter-box")
+            .grow(1.0)
+            .min_w(0.0)
+            .child(filter)
     });
+    let filtered = filter.is_some();
     let all = rules::all_at_once(&models, &chosen).map(|(label, _)| {
         button(
             look,
@@ -214,9 +219,10 @@ fn head(look: &Look, main: &Main, instance: &str, driver: &str) -> Option<El> {
             .py(10.0)
             .gap(8.0)
             .items_center()
-            .children(filter)
+            // The filter takes what the buttons leave; without one they stand at the two ends.
+            .child(filter.unwrap_or_else(|| el().key("models-filter-none").w(0.0)))
             .children(all)
-            .child(el().grow(1.0))
+            .child(el().grow(if filtered { 0.0 } else { 1.0 }))
             .children(add),
     )
 }

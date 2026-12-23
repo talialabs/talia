@@ -402,8 +402,11 @@ fn task(
             .color(color)
             .wrap()
     });
-    let options: Vec<SelectOption> = main
-        .task_offers(&held)
+    let offers = main.task_offers(&held);
+    // A model that no list has any more is still named, by its id.
+    let unlisted =
+        { offers.iter() }.all(|one| one.instance != held.instance || one.slug != held.model);
+    let options: Vec<SelectOption> = offers
         .into_iter()
         .map(|one| {
             SelectOption::new(format!("{}:{}", one.instance, one.slug), one.name).group(one.group)
@@ -413,6 +416,7 @@ fn task(
     let picker = Select::options(format!("generator-task-{key}"), options)
         .label(label)
         .current(Some(current.as_str()))
+        .current_label((unlisted && !held.model.is_empty()).then(|| held.model.clone()))
         .open(main.generators.open_select == Some(key))
         .on_toggle(move |app: &mut App| press(app, |main| main.toggle_task_picker(key)))
         .on_close(move |app: &mut App| {
