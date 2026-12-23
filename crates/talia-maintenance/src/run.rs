@@ -424,7 +424,7 @@ impl Runner {
             && snapshot["installed"] == true
             && snapshot["status"] != "error"
             && installed_version(snapshot)
-                .is_some_and(|version| semver::compare(version, latest).is_ge())
+                .is_some_and(|version| install.compare(version, latest).is_ge())
         {
             let message = if server_is_older(run, snapshot) {
                 RESTART
@@ -597,9 +597,13 @@ impl Runner {
         });
         let outdated = behind_its_download
             || snapshot.as_ref().is_some_and(|snapshot| {
+                let order = |version: &str, latest: &str| match &after {
+                    Some((_, install)) => install.compare(version, latest),
+                    None => semver::compare(version, latest),
+                };
                 installed_version(snapshot)
                     .zip(latest.as_deref())
-                    .is_some_and(|(version, latest)| semver::compare(version, latest).is_lt())
+                    .is_some_and(|(version, latest)| order(version, latest).is_lt())
             });
         let cannot_start = snapshot
             .as_ref()

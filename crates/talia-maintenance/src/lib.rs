@@ -6,6 +6,7 @@ mod auto;
 mod install;
 mod latest;
 mod machine_lock;
+mod muse;
 mod run;
 pub mod semver;
 
@@ -118,9 +119,10 @@ pub fn advisory(
         None => latest,
     };
     let versions = download.is_none_or(|(_, _, versions)| versions);
-    let behind = current
-        .zip(latest)
-        .map(|(current, latest)| install::behind(current, latest, versions));
+    let behind = current.zip(latest).map(|(current, latest)| match install {
+        Some(install) if download.is_none() => install.compare(current, latest).is_lt(),
+        _ => install::behind(current, latest, versions),
+    });
     let status = match behind {
         Some(true) => "behind_latest",
         Some(false) => "current",

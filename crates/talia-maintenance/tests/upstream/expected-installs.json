@@ -389,5 +389,102 @@
       "@openai/codex@latest"
     ],
     "lockKey": "npm-global:ROOT/home/ßa/.nvm/versions/node/v22.0.0"
+  },
+  "muse's launcher": {
+    "asked": [
+      "https://api.meta.ai/muse-code/channels/muse-stable"
+    ],
+    "advisory": {
+      "status": "behind_latest",
+      "currentVersion": "1.4.4-R2",
+      "latestVersion": "1.4.4-R10",
+      "updateCommand": "MUSE_NO_AUTO_UPDATE=0 MUSE_SYNC_UPDATE=1 MUSE_UPDATE_INTERVAL_SECONDS=0 ROOT/home/.local/bin/muse --version",
+      "canUpdate": true,
+      "canInstallVersion": false,
+      "checkedAt": "1970-01-01T00:00:00.000Z",
+      "message": "Install the update now or review provider settings."
+    },
+    "update": {
+      "executable": "ROOT/home/.local/bin/muse",
+      "args": [
+        "--version"
+      ],
+      "lockKey": "muse:ROOT/home/.local/bin/muse",
+      "variables": {
+        "MUSE_NO_AUTO_UPDATE": "0",
+        "MUSE_SYNC_UPDATE": "1",
+        "MUSE_UPDATE_INTERVAL_SECONDS": "0"
+      }
+    }
+  },
+  "muse's launcher behind a link, on another channel": {
+    "asked": [
+      "https://api.meta.ai/muse-code/channels/muse-canary"
+    ],
+    "advisory": {
+      "status": "behind_latest",
+      "currentVersion": "1.4.4-R2",
+      "latestVersion": "1.4.4-R10",
+      "updateCommand": "MUSE_CHANNEL=muse-canary MUSE_NO_AUTO_UPDATE=0 MUSE_SYNC_UPDATE=1 MUSE_UPDATE_INTERVAL_SECONDS=0 ROOT/home/.local/bin/muse --version",
+      "canUpdate": true,
+      "canInstallVersion": false,
+      "checkedAt": "1970-01-01T00:00:00.000Z",
+      "message": "Install the update now or review provider settings."
+    },
+    "update": {
+      "executable": "ROOT/home/.local/bin/muse",
+      "args": [
+        "--version"
+      ],
+      "lockKey": "muse:ROOT/home/my tools/muse's launcher",
+      "variables": {
+        "MUSE_CHANNEL": "muse-canary",
+        "MUSE_NO_AUTO_UPDATE": "0",
+        "MUSE_SYNC_UPDATE": "1",
+        "MUSE_UPDATE_INTERVAL_SECONDS": "0"
+      }
+    }
+  },
+  "muse's launcher on a channel that is not Muse's": {
+    "asked": [],
+    "advisory": {
+      "status": "unknown",
+      "currentVersion": "1.4.4-R2",
+      "latestVersion": null,
+      "updateCommand": "MUSE_CHANNEL='a nightly'\\''s' MUSE_NO_AUTO_UPDATE=0 MUSE_SYNC_UPDATE=1 MUSE_UPDATE_INTERVAL_SECONDS=0 'ROOT/home/my tools/muse' --version",
+      "canUpdate": true,
+      "canInstallVersion": false,
+      "checkedAt": "1970-01-01T00:00:00.000Z",
+      "message": null
+    },
+    "update": {
+      "executable": "ROOT/home/my tools/muse",
+      "args": [
+        "--version"
+      ],
+      "lockKey": "muse:ROOT/home/my tools/muse",
+      "variables": {
+        "MUSE_CHANNEL": "a nightly's",
+        "MUSE_NO_AUTO_UPDATE": "0",
+        "MUSE_SYNC_UPDATE": "1",
+        "MUSE_UPDATE_INTERVAL_SECONDS": "0"
+      }
+    }
+  },
+  "muse's own binary": {
+    "asked": [
+      "https://api.meta.ai/muse-code/channels/muse-stable"
+    ],
+    "advisory": {
+      "status": "behind_latest",
+      "currentVersion": "1.4.4-R2",
+      "latestVersion": "1.4.4-R10",
+      "updateCommand": null,
+      "canUpdate": false,
+      "canInstallVersion": false,
+      "checkedAt": "1970-01-01T00:00:00.000Z",
+      "message": "Version 1.4.4-R10 is out. Update it with the app or tool that installed it."
+    },
+    "update": null
   }
 }

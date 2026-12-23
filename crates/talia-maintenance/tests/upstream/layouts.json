@@ -356,5 +356,32 @@
     },
     "links": { "home/ẞa/.nvm/versions/node/v22.0.0/bin/codex": "home/ẞa/.nvm/versions/node/v22.0.0/lib/node_modules/@openai/codex/bin/codex.js" },
     "path": ["home/ẞa/.nvm/versions/node/v22.0.0/bin"]
+  },
+  {
+    "name": "muse's launcher",
+    "driver": "muse",
+    "files": { "home/.local/bin/muse": "#!/bin/sh\n# muse-code/launcher-2\nexport MUSE_SYNC_UPDATE\n" },
+    "path": ["home/.local/bin"]
+  },
+  {
+    "name": "muse's launcher behind a link, on another channel",
+    "driver": "muse",
+    "files": { "home/my tools/muse's launcher": "#!/bin/sh\n# muse-code/launcher-2\nexport MUSE_SYNC_UPDATE\n" },
+    "links": { "home/.local/bin/muse": "home/my tools/muse's launcher" },
+    "path": ["home/.local/bin"],
+    "env": { "MUSE_CHANNEL": "muse-canary" }
+  },
+  {
+    "name": "muse's launcher on a channel that is not Muse's",
+    "driver": "muse",
+    "files": { "home/my tools/muse": "#!/bin/sh\n# muse-code/launcher-2\nexport MUSE_SYNC_UPDATE\n" },
+    "path": ["home/my tools"],
+    "env": { "MUSE_CHANNEL": "a nightly's" }
+  },
+  {
+    "name": "muse's own binary",
+    "driver": "muse",
+    "files": { "home/.local/bin/muse": "#!/bin/sh\n# muse-code/launcher-2\n" },
+    "path": ["home/.local/bin"]
   }
 ]

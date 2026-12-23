@@ -73,6 +73,14 @@ async fn each_installation_is_updated_as_upstream_updates_it() {
     let expected: Value =
         serde_json::from_str(include_str!("../upstream/expected-installs.json")).unwrap();
     let fetch = Arc::new(Answers(&[
+        (
+            "https://api.meta.ai/muse-code/channels/muse-stable",
+            r#"{"version":"1.4.4-R10"}"#,
+        ),
+        (
+            "https://api.meta.ai/muse-code/channels/muse-canary",
+            r#"{"version":"1.4.4-R10"}"#,
+        ),
         ("https://releases.fx.sh/latest.txt", "v2.0.0\n"),
         (
             "https://registry.npmjs.org/%40earendil-works%2Fpi-coding-agent/latest",
@@ -136,6 +144,32 @@ async fn each_installation_is_updated_as_upstream_updates_it() {
             let said = relative(&said).replace(&root_text.to_lowercase(), "ROOT");
             let said: Value = serde_json::from_str(&said).unwrap();
             assert_eq!(said, expected[name], "{name}");
+            continue;
+        }
+        if driver == "muse" {
+            let installed = Program {
+                version: Some("1.4.4-R2".to_owned()),
+                ..program
+            };
+            let at = "1970-01-01T00:00:00.000Z";
+            let note = maintenance.advise(&installed, true, at).await.to_string();
+            let note: Value = serde_json::from_str(&relative(&note)).unwrap();
+            assert_eq!(note, expected[name]["advisory"], "{name}");
+            let found = maintenance.resolve(&installed).await.unwrap();
+            let update = found.update().map_or(Value::Null, |update| {
+                let variables = update.env.iter().filter_map(|(variable, value)| {
+                    let (variable, value) = (variable.to_str()?, value.to_str()?);
+                    let ours = variable.starts_with("MUSE_");
+                    ours.then(|| (variable.to_owned(), Value::from(value)))
+                });
+                json!({
+                    "executable": relative(&update.executable),
+                    "args": update.args,
+                    "lockKey": relative(&update.lock_key),
+                    "variables": variables.collect::<serde_json::Map<_, _>>(),
+                })
+            });
+            assert_eq!(update, expected[name]["update"], "{name}");
             continue;
         }
         if driver == "fx" || driver == "pi" {
