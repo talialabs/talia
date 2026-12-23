@@ -16,7 +16,11 @@ mod pull_sharing;
 mod returns;
 #[cfg(unix)]
 mod snapshot;
+#[cfg(unix)]
+mod snapshot_linux;
 mod snapshot_linux_desktops;
+#[cfg(all(unix, not(target_os = "macos")))]
+mod snapshot_linux_system;
 mod spread;
 mod ssh;
 mod thread_groups;

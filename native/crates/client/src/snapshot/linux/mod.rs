@@ -9,7 +9,7 @@
 
 pub mod config;
 pub mod edit;
-mod kdl;
+pub mod kdl;
 pub mod keys;
 mod picture;
 pub mod setup;

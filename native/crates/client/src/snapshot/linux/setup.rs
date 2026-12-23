@@ -374,11 +374,7 @@ impl State {
         };
         if matches!(self.backend, Some(Backend::Kde | Backend::Hyprland)) {
             let hyprland = self.backend == Some(Backend::Hyprland);
-            let helper = if hyprland {
-                &self.hyprland
-            } else {
-                &self.kde
-            };
+            let helper = if hyprland { &self.hyprland } else { &self.kde };
             let desktop = if hyprland { "Hyprland" } else { "KDE" };
             let message = helper.as_ref().map(|helper| helper.message.as_str());
             return match helper.as_ref().map(|helper| helper.status) {
