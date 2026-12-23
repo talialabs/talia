@@ -3598,6 +3598,22 @@ worktrees name no base and the server decides, as in the web app (`planComposerT
 
 Tried with the scripted server only.
 
+## Calls of the server's own tools (213)
+
+A call of `mcp__t3-code__…`, in any spelling the web app knows, is one sentence in the thread, by
+how far it got ("Scheduled a task", "Failed to link PR #12"), with a sign of its own; several in a
+row are told as the web app tells them. Where it says "T3", talia says "talia"; names on the wire
+stay. `client/src/tool_sentences.rs` picks; the sentences are `client/src/tool_sentences.json`,
+which `client/tests/upstream/tool_sentences.mjs` asks of the web app's own code, beside its answers
+on 1,469 single calls and 436 groups.
+
+The row of `delegate_task` is left out, and not counted, once the card of the child it made stands
+in the same turn (`timeline.rs`).
+
+A tool of another server is said by the title the talia server sends for it ("Schedule task"), and
+several in a row by whose they are ("Used Harbour integration"): `client/src/other_tools.rs`. Not
+done: the web app shows such a server's own picture where it sends one; here it is the wrench.
+
 ## The subagents in the card's "Lineage"
 
 As `ThreadRelationshipsControl.tsx`: those at work with their Stop, then "n previous agents", five at

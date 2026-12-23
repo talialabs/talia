@@ -159,6 +159,7 @@ mod thread_menu;
 mod thread_pulls;
 mod threads;
 mod tidy;
+mod tool_calls;
 mod tools;
 mod trackers;
 mod turns;
