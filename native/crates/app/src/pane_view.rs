@@ -28,6 +28,7 @@ use rune::{
 };
 
 use crate::app::pages::Page;
+use crate::app::right::Surface;
 use crate::app::{App, Main, PaneId};
 
 /// Runs a handler in its pane, and not at all when that is gone.
@@ -236,13 +237,41 @@ fn front(app: &App) -> Option<PaneId> {
 }
 
 /// Before a key: the pane with the caret has the keyboard, and so has its server, however another
-/// one got it, such as from a notification while somebody was typing.
+/// one got it, such as from a notification while somebody was typing. Not where the front
+/// one only shows more of that pane's thread ([`shows_more_of`]).
 pub(crate) fn follow_caret(app: &mut App, tx: &mut Tx) {
     if let Some(pane) = app.caret_pane(tx)
         && Some(pane) != front(app)
+        && !app.main().is_some_and(|main| shows_more_of(main, pane))
     {
         app.keyboard_in(pane, tx);
     }
+}
+
+/// Whether the front pane shows something to look at of the thread in `caret`'s pane, such as its
+/// files or its changes, opened from there. Nothing in it waits for words, so the keys cannot be
+/// for another message than the letters, and what is in front stays in front: the palette offers
+/// what is seen there.
+fn shows_more_of(main: &Main, caret: PaneId) -> bool {
+    let thread = |main: &Main| main.thread_id().map(str::to_owned);
+    let looks = |main: &Main| {
+        let looked_at = matches!(
+            main.surface(),
+            Some(
+                Surface::Files
+                    | Surface::Diff
+                    | Surface::File(_)
+                    | Surface::Attachment { .. }
+                    | Surface::PullRequest { .. }
+                    | Surface::Issue { .. }
+                    | Surface::PullRequests
+                    | Surface::Subagents
+            )
+        );
+        looked_at.then(|| thread(main))
+    };
+    let front = main.with_pane(main.keyboard_pane(), looks).flatten();
+    front.is_some_and(|front| main.with_pane(caret, thread) == Some(front))
 }
 
 /// Whether there are panes beside each other, or were until this frame.
