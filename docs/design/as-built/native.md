@@ -194,13 +194,14 @@ progress, recorded from the web's own code by `tests/upstream/commits.mjs`),
 `app/src/app/commits.rs` and `app/src/git_actions.rs` (the card's buttons, menu,
 commit dialog, default-branch question, list of editors), `…/pulls.rs` and
 `git_actions/pull.rs` (the card's pull request row and its page in the panel:
-reading only).
+reading and merging). The method that was chosen last is kept only while the
+app runs.
 
 - The web hides the card's git actions until they are switched on; the native
   app has no such switch and shows them.
 - Not built: publishing a repository, cancelling a push, keeping the preferred
-  editor across starts; merging, commenting and reviewing on a pull request,
-  its diff.
+  editor across starts, commenting and reviewing on a pull request, its diff,
+  auto-merge and stack merges.
 - Of several open links the web names the top of a stack; here the newest wins.
 
 ## What is not sent
