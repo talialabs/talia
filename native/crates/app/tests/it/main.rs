@@ -148,6 +148,7 @@ mod real_rows_e;
 mod releases;
 mod requests;
 mod restoring;
+mod resume_thread;
 mod rewind;
 mod scheduled;
 mod secrets;

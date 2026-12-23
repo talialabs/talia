@@ -192,6 +192,8 @@ pub fn renamed(view: &ThreadView, prefix: &str, kept: &mut Renamed) -> ThreadVie
         items: items.into(),
         runs: runs.collect(),
         turns: turns.collect(),
+        // Nothing is sent from here.
+        continuation: None,
         ..view.clone()
     }
 }

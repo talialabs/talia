@@ -505,6 +505,8 @@ impl Main {
             || !self.automations().is_empty()
             // The list to add a repository from is offered by what the session may read.
             || (self.card_shows("repositories") && self.reaches_tracked())
+            // "Resume thread" is off for a session that may not.
+            || self.thread().is_some_and(|thread| thread.continuation.is_some())
         {
             self.ask_what_is_allowed();
         }

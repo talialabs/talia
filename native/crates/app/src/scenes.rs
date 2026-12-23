@@ -624,6 +624,16 @@ const FIRST: &[(&str, Scene)] = &[
     ("queue-edit", turns_scenes::queue_edit),
     ("banners", |app| turns_scenes::banners(app, false)),
     ("banners-dark", |app| turns_scenes::banners(app, true)),
+    ("resume", |app| turns_scenes::resumable(app, false, false)),
+    ("resume-dark", |app| {
+        turns_scenes::resumable(app, true, false)
+    }),
+    ("resume-held", |app| {
+        turns_scenes::resumable(app, false, true)
+    }),
+    ("resume-held-dark", |app| {
+        turns_scenes::resumable(app, true, true)
+    }),
     ("limited", |app| turns_scenes::limited(app, false)),
     ("limited-dark", |app| turns_scenes::limited(app, true)),
     ("compact", |app| turns_scenes::compact(app, false)),
@@ -1420,6 +1430,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
         work: Arc::default(),
         origins: Arc::default(),
         stop: None,
+        continuation: None,
         tasks: None,
         task_line: None,
         resume: Default::default(),
