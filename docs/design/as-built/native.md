@@ -105,6 +105,8 @@ draft is kept as the words (`Main::draft_words`).
 - A `t3-context://` link in the words is a chip too, whatever its kind.
   `quotes::context_links` reads them; what a kind's record is belongs to whoever
   writes it.
+- A press on a chip is the input's (`on_pill_press` on the builder, not on the
+  built element, where it never arrived).
 - Missing: the pencil on a quote's chip (a press on the chip opens the comment;
   "✎" is not in the font, and a pill has no second icon), and dictating a
   comment.
@@ -441,8 +443,10 @@ checked against upstream's answers from `tests/upstream/review.mjs`),
   it). A thread's draft file holds those its words link to, so they outlive a
   quit with the words.
 - The new-thread screen has no diff, so a comment needs a thread that exists.
-- Not built: pressing a comment's chip (the web shows the comment and its
-  lines), the lines' excerpt on a sent message's card.
+- A sent message's card names the file, the lines and the section and quotes the
+  lines (`Record::quoted`); a pull request's summary is its chip alone. A press
+  on a comment's chip in the field opens the same card. As the web app, it does
+  not go to the line in the diff.
 
 ## The pull requests page and its page of one (rows 62, 63)
 
@@ -1147,13 +1151,16 @@ it worked); `app/src/app/rewind.rs` acts, `app/src/rewind_view.rs` asks.
 - The server takes a rewind while a message is on its way, so the app does not
   offer one until the thread shows the message (by the server's sequence).
 - A turn that a notification woke counts when the target is chosen.
-- Missing: "Revert repositories too" for a task folder with repositories, a
-  target after a failed run on another provider, a button on the first loaded
-  message while older history is not loaded. A message with terminal, review or
-  element context, or a reply to a response, is refused here; the web app
-  restores it. A reference to a
-  thread or a machine comes back as its name only; the web app restores the
-  reference.
+- Comments on lines and excerpts of a terminal go back into their stores
+  (`restore_line_comments`, `keep_records`) and their links stay chips.
+- Where the thread's own snapshot is missing, `workspace.taskFolder` is asked,
+  and "Revert repositories too" is offered when a repository can go back
+  (`rewind::file_restore`).
+- Missing: a target after a failed run on another provider, a button on the
+  first loaded message while older history is not loaded. A message with element
+  or preview context, a comment on a pull request or a reply to a response is
+  refused here. A reference to a thread or a machine comes back as its name
+  only; the web app restores the reference.
 - The message is only in memory until the thread shows the rewind: quitting in
   between loses it.
 
