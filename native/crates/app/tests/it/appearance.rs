@@ -850,6 +850,15 @@ fn a_press_on_the_app_opens_the_colour_it_is_painted_with() {
         .expect("a sidebar");
     let [left, top, width, height] = sidebar.visible;
     let (x, y) = (left + width / 2.0, top + height - 30.0);
+    for one in runtime.elements() {
+        let [l, t, w, h] = one.visible;
+        if x >= l && x < l + w && y >= t && y < t + h {
+            eprintln!(
+                "DBG {} fill={:?} eff={:?} border={:?}",
+                one.path, one.fill, one.effective_fill, one.border_color
+            );
+        }
+    }
     runtime.pointer_down(x, y);
     runtime.pointer_up(x, y);
     settle(&mut runtime);

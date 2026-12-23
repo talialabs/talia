@@ -192,6 +192,16 @@ pub(crate) fn pick(app: &mut App, tx: &mut Tx, screen: Mode) {
                     };
                     marks.iter().find(|one| same(&one.1)).map(|one| one.0)
                 });
+            eprintln!("DBG point {x} {y} found {found:?}");
+            for (role, mark) in marks.iter().filter(|one| one.0.starts_with("sidebar")) {
+                eprintln!("DBG mark {role} {mark:?}");
+            }
+            for one in after.iter() {
+                let [l, t, w, h] = one.visible;
+                if x >= l && x < l + w && y >= t && y < t + h {
+                    eprintln!("DBG after {} eff={:?}", one.path, one.effective_fill);
+                }
+            }
             let advanced = app.theme_editor.as_ref().is_some_and(|one| one.advanced);
             let found = found.and_then(|role| field(&colors[at], mode, role, advanced));
             match found {
