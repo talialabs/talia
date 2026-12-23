@@ -62,7 +62,7 @@ fn the_linked_threads_are_counted_and_one_is_opened_from_the_list() {
         .find(|row| row.listed)
         .map(|row| row.id.clone())
         .expect("a thread");
-    press(&mut runtime, &format!("pull-thread:{first}"));
+    press(&mut runtime, &format!("pull-linked:{first}"));
     assert_eq!(main_of(&runtime).thread_id(), Some(first.as_str()));
     assert_ne!(main_of(&runtime).page(), Some(Page::Pulls));
 }
