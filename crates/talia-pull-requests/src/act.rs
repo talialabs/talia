@@ -459,9 +459,7 @@ impl Listing {
             let detail = match action {
                 "merge" | "enable-auto-merge" if pins => None,
                 "disable-auto-merge" => None,
-                "update-branch" if pins && input["updateMethod"] == "rebase" => {
-                    Some("Rebasing a stack is not built on this server yet. Nothing was changed.")
-                }
+                "update-branch" if pins && input["updateMethod"] == "rebase" => None,
                 _ => Some("This stack action is not supported or has no expected head revision."),
             };
             if let Some(detail) = detail {
@@ -469,7 +467,10 @@ impl Listing {
             }
         }
         let update = input["updateMethod"].as_str();
-        let may = if action == "update-branch" {
+        let may = if stack && action == "update-branch" {
+            // Rebasing a stack takes write access, whatever its top layer can.
+            self.access(target).await?.writes
+        } else if action == "update-branch" {
             let found = self.current(target).await?;
             let pr = &found["pullRequest"];
             pr["state"] == "OPEN"

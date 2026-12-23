@@ -1,6 +1,6 @@
 //! A native stack as a whole: putting a pull request into one
-//! (`githubStackLink.ts`) and merging it with all that is below it
-//! (`githubStackActions.ts`). Rebasing a stack is not built.
+//! (`githubStackLink.ts`), merging it with all that is below it and rebasing
+//! it (`githubStackActions.ts`).
 
 use std::collections::HashSet;
 use std::time::Duration;
@@ -9,8 +9,10 @@ use serde_json::{Value, json};
 
 use crate::act::{Refused, Target, is_head_sha, moved, refused};
 use crate::around::{failure, stack_of};
+use crate::detail::can_write;
 use crate::github::{Context, GitHubError, GraphQlRequest, Method, RestRequest};
 use crate::list::{Listing, Repository};
+use crate::rebase::{Cascade, Layer};
 use crate::remote::encode_component;
 
 /// Well past any stack a person reviews; it only stops a base-branch cycle.
@@ -19,6 +21,7 @@ const MERGE_WAIT_MS: i64 = 5 * 60_000;
 const UNREADABLE: &str = "GitHub returned an unreadable stack operation response.";
 const CHANGED: &str = "The stack changed. Refresh it before trying again.";
 const UNSUPPORTED: &str = "This operation is not supported for this stack.";
+const NOT_EVERY_BRANCH: &str = "You cannot update every branch in this stack. Check write access and fork maintainer permissions before retrying.";
 const RUNNING: &str = "The merge is still running on GitHub. Check its status there before submitting another request.";
 /// For a merge that was sent and whose end talia cannot tell: asked again, it
 /// would go by the heads of then.
@@ -60,6 +63,17 @@ fn unreadable_link() -> Unlinked {
 struct Pinned<'a> {
     method: &'static str,
     head: &'a str,
+}
+
+/// The stack as the caller named it: what an action on it would touch, each at
+/// the head the caller read.
+struct Held {
+    base: String,
+    /// The open ones of those layers, the lowest first.
+    open: Vec<Value>,
+    /// The head of the layer directly below the lowest open one, which is a
+    /// merged one.
+    below: Option<String>,
 }
 
 /// One pull request as linking reads it.
@@ -247,8 +261,8 @@ impl Listing {
         response.json().ok_or_else(unreadable_link)
     }
 
-    /// `runAction` on a whole stack: `merge`, `enable-auto-merge` or
-    /// `disable-auto-merge`.
+    /// `runAction` on a whole stack: `merge`, `enable-auto-merge`,
+    /// `disable-auto-merge` or `update-branch`, which rebases it.
     pub(crate) async fn run_stack(
         &self,
         target: &Target<'_>,
@@ -266,18 +280,22 @@ impl Listing {
                     .map(drop)
             }
             "enable-auto-merge" => self.arm_stack(target, input).await,
+            "update-branch" => self.rebase_stack(target, input).await,
             _ => self.merge_stack(target, input).await,
         }
     }
 
     /// Checks the stack is as the caller named it, to the head of every layer
-    /// that would land. What a caller saw is the caller's: the agents' tool
-    /// names its own read of the lower layers (`stack_scope`).
-    async fn pin_stack<'a>(
+    /// the action would touch: those that would land, or, for a `rebase`,
+    /// which is asked of the top one, all of them. What a caller saw is the
+    /// caller's: the agents' tool names its own read of the lower layers
+    /// (`stack_scope`).
+    async fn held_stack(
         &self,
         target: &Target<'_>,
-        input: &'a Value,
-    ) -> Result<Pinned<'a>, Refused> {
+        input: &Value,
+        rebase: bool,
+    ) -> Result<Held, Refused> {
         let refuse = |detail: &str| Refused::say("runAction", detail);
         let number = target.number;
         let path = format!(
@@ -294,11 +312,15 @@ impl Listing {
         let layers = stack["layers"].as_array().map_or(&[][..], Vec::as_slice);
         let at = layers.iter().position(|layer| layer["number"] == number);
         let at = at.ok_or_else(|| refuse(CHANGED))?;
-        let open: Vec<&Value> = layers[..=at]
+        if rebase && at + 1 != layers.len() {
+            return Err(refuse(CHANGED));
+        }
+        let affected = &layers[..=at];
+        let open: Vec<&Value> = affected
             .iter()
             .filter(|layer| layer["state"] != "merged")
             .collect();
-        if layers[at]["state"] != "open" {
+        if !rebase && layers[at]["state"] != "open" {
             return Err(refuse(UNSUPPORTED));
         }
         let expected = input["expectedStackHeads"].as_array();
@@ -319,21 +341,122 @@ impl Listing {
         {
             return Err(refuse(CHANGED));
         }
-        if open.is_empty()
-            || open
-                .iter()
-                .any(|layer| layer["state"] != "open" || layer["isDraft"] == true)
-        {
+        if open.is_empty() || open.iter().any(|layer| layer["state"] != "open") {
             return Err(refuse(UNSUPPORTED));
         }
-        let head = expected
-            .iter()
-            .find(|layer| layer["number"] == number)
-            .and_then(|layer| layer["headSha"].as_str())
-            .ok_or_else(|| refuse(CHANGED))?;
-        let base = stack["base"].as_str().unwrap_or_default();
-        let method = self.stack_method(target, base, input).await?;
+        let lowest = affected.iter().position(|layer| layer["state"] != "merged");
+        let below = lowest
+            .and_then(|lowest| affected.get(lowest.checked_sub(1)?))
+            .and_then(|layer| layer["headSha"].as_str());
+        Ok(Held {
+            base: stack["base"].as_str().unwrap_or_default().to_owned(),
+            open: open.into_iter().cloned().collect(),
+            below: below.map(str::to_owned),
+        })
+    }
+
+    /// [`Self::held_stack`] for a merge, with what it is merged with.
+    async fn pin_stack<'a>(
+        &self,
+        target: &Target<'_>,
+        input: &'a Value,
+    ) -> Result<Pinned<'a>, Refused> {
+        let held = self.held_stack(target, input, false).await?;
+        if held.open.iter().any(|layer| layer["isDraft"] == true) {
+            return Err(Refused::say("runAction", UNSUPPORTED));
+        }
+        let head = input["expectedStackHeads"]
+            .as_array()
+            .and_then(|expected| {
+                let own = expected
+                    .iter()
+                    .find(|layer| layer["number"] == target.number);
+                own?["headSha"].as_str()
+            })
+            .ok_or_else(|| Refused::say("runAction", CHANGED))?;
+        let method = self.stack_method(target, &held.base, input).await?;
         Ok(Pinned { method, head })
+    }
+
+    /// Rebases every open layer onto the one below it and pushes each, only
+    /// while its branch is still at the head the caller read.
+    async fn rebase_stack(&self, target: &Target<'_>, input: &Value) -> Result<(), Refused> {
+        let held = self.held_stack(target, input, true).await?;
+        self.may_push_every_layer(target, &held.open).await?;
+        let layer = |layer: &Value| {
+            Some(Layer {
+                number: layer["number"].as_u64()?,
+                branch: layer["headBranch"].as_str()?.to_owned(),
+                head: layer["headSha"].as_str()?.to_owned(),
+            })
+        };
+        let layers: Option<Vec<Layer>> = held.open.iter().map(layer).collect();
+        let layers = layers.ok_or_else(|| Refused::say("runAction", UNREADABLE))?;
+        let repository = &target.repository;
+        // A push takes one credential up front, so it is one that reaches the
+        // repository.
+        let credential = self
+            .github
+            .credential(&repository.host, Some(&repository.name))
+            .await
+            .map_err(refused("runAction"))?;
+        let cascade = Cascade {
+            git: &self.git,
+            remote: format!(
+                "https://{}/{}.git",
+                repository.host.trim().to_lowercase(),
+                repository.name
+            ),
+            token: credential.token(),
+            base: &held.base,
+            layers: &layers,
+            merged_head: held.below.as_deref(),
+        };
+        cascade.run().await.map_err(|stopped| {
+            if let Some(cause) = stopped.cause() {
+                tracing::warn!(cause, "a stack rebase stopped");
+            }
+            Refused::say("runAction", stopped.detail())
+        })
+    }
+
+    /// Asked of each branch: GitHub says of a layer that is up to date that it
+    /// cannot be updated, though rebasing those below would leave it behind.
+    async fn may_push_every_layer(
+        &self,
+        target: &Target<'_>,
+        open: &[Value],
+    ) -> Result<(), Refused> {
+        let mut asked = String::new();
+        for (index, layer) in open.iter().enumerate() {
+            let number = layer["number"]
+                .as_u64()
+                .ok_or_else(|| Refused::say("runAction", UNREADABLE))?;
+            asked.push_str(&format!(
+                " layer{index}: repository(owner: $owner, name: $name) {{ pullRequest(number: {number}) {{ headRepository {{ nameWithOwner viewerPermission }} maintainerCanModify }} }}"
+            ));
+        }
+        let query =
+            format!("query PullRequestBranchAccess($owner: String!, $name: String!) {{{asked} }}");
+        let variables = json!({ "owner": target.owner, "name": target.name });
+        let found = self
+            .send_document(target, "PullRequestBranchAccess", query, variables)
+            .await?;
+        let may = |index: usize| {
+            let pr = &found[format!("layer{index}")]["pullRequest"];
+            let head = &pr["headRepository"];
+            // The branches are fetched from and pushed to the repository of
+            // the stack. One of a fork has the same name there at most by
+            // chance, and that branch is not this layer's.
+            let here = head["nameWithOwner"]
+                .as_str()
+                .is_some_and(|name| name.eq_ignore_ascii_case(&target.repository.name));
+            here && (pr["maintainerCanModify"] == true || can_write(&head["viewerPermission"], &[]))
+        };
+        match (0..open.len()).all(may) {
+            true => Ok(()),
+            false => Err(Refused::say("runAction", NOT_EVERY_BRANCH)),
+        }
     }
 
     /// The method the branch under the whole stack is merged with.

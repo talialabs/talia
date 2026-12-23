@@ -105,7 +105,7 @@ struct Page {
 
 pub struct Listing {
     pub(crate) github: GitHub,
-    git: GitDriver,
+    pub(crate) git: GitDriver,
     projects: Want<dyn ProjectShells>,
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) cache: Mutex<HashMap<String, (i64, Value)>>,
