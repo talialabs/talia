@@ -128,6 +128,7 @@ impl Machine {
             Arc::new(move || Arc::clone(&settings.lock().unwrap())),
             Arc::new(talia_kernel::DriverList::default),
             move || Arc::clone(&clock) as Arc<dyn talia_prims::Clock>,
+            talia_app::Want::absent(),
         )
     }
 
