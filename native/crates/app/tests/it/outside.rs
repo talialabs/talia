@@ -21,6 +21,7 @@ use talia_native_testing::{Home, PROJECT, Server};
 use crate::server::{now, until};
 use crate::{FRAME, enter, settle};
 
+mod real;
 mod review;
 
 fn open(runtime: &mut Runtime<App>, target: &str) {
