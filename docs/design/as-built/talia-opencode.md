@@ -138,6 +138,8 @@ Missing: showing what a session is woken to say by a report of work in the
 background, and the rows of that work after its turn,
 a goal holding its turn open, the
 event stream's reconnect (a lost stream fails the session); the watch on `model.updated` and `skill.updated` that republishes a list by itself;
+`unloadThread`, which forgets one idle thread of a session and takes back its MCP
+servers (here they stay registered until the session closes);
 after an update, upstream stops and restarts the user's registered background
 service (`OpenCode2Service.ts`), which talia does not do.
 

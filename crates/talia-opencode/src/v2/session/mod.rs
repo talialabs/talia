@@ -2004,9 +2004,9 @@ impl Shared {
                 let _ = timeout(&*self.instance.host.env.clock, Duration::from_secs(1), stop).await;
             }
         }
-        for (name, directory) in added {
-            self.remove_mcp(&name, &directory).await;
-        }
+        // Together, as each may take its five seconds.
+        let gone = added.iter().map(|(name, at)| self.remove_mcp(name, at));
+        futures_util::future::join_all(gone).await;
         self.ended.cancel();
         self.lock().out = None;
     }
