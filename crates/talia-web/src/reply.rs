@@ -2,6 +2,7 @@
 //! (`http.ts:600-640`, `httpCors.ts`) and compression.
 
 use std::path::PathBuf;
+use std::sync::LazyLock;
 
 use axum::body::{Body as AxumBody, Bytes, HttpBody as _};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, header};
@@ -17,7 +18,7 @@ const MAX_COMPRESSED_FILE: u64 = 16 * 1024 * 1024;
 
 const ALLOW_HEADERS: &str = "authorization,b3,traceparent,content-type,content-encoding,dpop,\
 if-none-match,if-modified-since,range,x-t3-orchestration-protocol";
-const EXPOSE_HEADERS: &str = "etag,content-range,content-encoding";
+pub(crate) const EXPOSE_HEADERS: &str = "etag,content-range,content-encoding";
 
 pub(crate) enum Body {
     Empty,
@@ -36,6 +37,16 @@ pub(crate) enum Body {
     /// Passed through as it arrives. Its length, if the answer names one, is
     /// already among the headers.
     Stream(BoxStream<'static, std::io::Result<Vec<u8>>>),
+}
+
+impl Body {
+    pub(crate) fn len(&self) -> u64 {
+        match self {
+            Self::Empty | Self::Stream(_) => 0,
+            Self::Bytes(bytes) => bytes.len() as u64,
+            Self::File { len, .. } | Self::Open { len, .. } => *len,
+        }
+    }
 }
 
 pub(crate) struct Reply {
@@ -75,14 +86,6 @@ impl Reply {
         self
     }
 
-    fn len(&self) -> u64 {
-        match &self.body {
-            Body::Empty | Body::Stream(_) => 0,
-            Body::Bytes(bytes) => bytes.len() as u64,
-            Body::File { len, .. } | Body::Open { len, .. } => *len,
-        }
-    }
-
     /// Which algorithm applies, adding `Vary` where a different request
     /// header could have had another answer.
     fn negotiate(&mut self, accept_encoding: Option<&str>) -> Option<Algorithm> {
@@ -98,7 +101,7 @@ impl Reply {
         }
         self.set(header::VARY, "Accept-Encoding");
         let algorithm = compress::negotiate(accept_encoding?)?;
-        let size = self.len();
+        let size = self.body.len();
         let too_large = matches!(self.body, Body::File { .. } | Body::Open { .. })
             && size > MAX_COMPRESSED_FILE;
         (size >= compress::MIN_SIZE && !too_large).then_some(algorithm)
@@ -131,7 +134,7 @@ impl Reply {
         }
         let length = match self.body {
             Body::Empty | Body::Stream(_) => None,
-            _ => Some(self.len()),
+            _ => Some(self.body.len()),
         };
         if head {
             return self.finish(AxumBody::empty(), length);
@@ -188,6 +191,9 @@ pub(crate) fn is_json(headers: &HeaderMap) -> bool {
         .is_some_and(|kind| kind.starts_with("application/json"))
 }
 
+/// What compressing the answers of all routes may cost together.
+pub(crate) static ROUTES: LazyLock<Packer> = LazyLock::new(Packer::default);
+
 /// [`Reply::send`] for an answer already made. One of unknown length goes out
 /// without a length.
 pub(crate) async fn around(response: Response, method: &Method, request: &HeaderMap) -> Response {
@@ -202,7 +208,7 @@ pub(crate) async fn around(response: Response, method: &Method, request: &Header
             reply = Reply::empty(StatusCode::INTERNAL_SERVER_ERROR);
         }
     }
-    let mut response = reply.send(method, request, &Packer::default()).await;
+    let mut response = reply.send(method, request, &ROUTES).await;
     // A new response: what the route said beside the wire stays with it.
     response.extensions_mut().extend(parts.extensions);
     if !streamed {

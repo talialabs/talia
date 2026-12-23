@@ -11,6 +11,7 @@ mod assets;
 pub mod claims;
 mod cleanup;
 mod compress;
+mod dev;
 mod environment;
 pub mod guests;
 mod host_media;
@@ -46,8 +47,8 @@ use axum::middleware::Next;
 use axum::response::Response;
 use serde_json::{Value, json};
 use talia_app::{
-    BodyDeadline, Environment, EnvironmentCapabilities, Feature, Need, Phase, Registry, RpcRequest,
-    ServerOptions, Want, route_of,
+    BodyDeadline, DevWeb, Environment, EnvironmentCapabilities, Feature, Need, Phase, Registry,
+    RpcRequest, ServerOptions, Want, route_of,
 };
 use talia_auth::SessionCheck;
 use talia_documents::DocumentText;
@@ -59,6 +60,7 @@ use talia_prims::{Random, SystemRandom};
 use tokio::sync::OnceCell;
 
 pub use assets::content_disposition;
+pub use dev::dev_cors;
 pub use environment::{HostFacts, SERVER_VERSION, environment_beside};
 pub use intake::IntakeFeature;
 pub use room::FreeDisk;
@@ -147,6 +149,7 @@ struct Web {
     reads: Want<dyn Reads>,
     host_media: Want<dyn HostMedia>,
     auth: Want<dyn SessionCheck>,
+    dev: Want<DevWeb>,
     documents: std::sync::OnceLock<DocumentText>,
     /// What large uploads in progress hold of the disk.
     room: room::Room,
@@ -194,7 +197,7 @@ impl Web {
     }
 
     async fn describe(&self) -> Reply {
-        let json = match self.descriptor.read().await {
+        let json = match self.descriptor.told().await {
             Ok(descriptor) => talia_json::to_vec(&descriptor).map_err(Into::into),
             Err(error) => Err(error),
         };
@@ -220,10 +223,24 @@ impl Web {
         if parts.method == Method::POST && parts.uri.path() == traces::PATH {
             return traces::receive(self.auth.get(), &parts, body).await;
         }
-        let reply = self.route(&parts, body).await;
-        reply
+        let mut reply = self.route(&parts, body).await;
+        if let reply::Body::Bytes(bytes) = &mut reply.body {
+            match self.packer.hold(std::mem::take(bytes)) {
+                Some(held) => *bytes = held,
+                None => reply = Reply::empty(StatusCode::SERVICE_UNAVAILABLE),
+            }
+        }
+        let response = reply
             .send(&parts.method, &parts.headers, &self.packer)
-            .await
+            .await;
+        // A video that is paused is not read on. The address says nothing about
+        // who has it, and what is held in memory for the answer does not wait.
+        let streamed = response.body().size_hint().exact().is_none();
+        if streamed && response.status().is_success() && parts.uri.path().starts_with(assets::ROUTE)
+        {
+            BodyDeadline::allow_pauses_for(&parts.extensions);
+        }
+        response
     }
 
     async fn route(&self, parts: &axum::http::request::Parts, body: Body) -> Reply {
@@ -249,13 +266,7 @@ impl Web {
         if read && raw.starts_with(assets::ROUTE) {
             let suffix = pathname.get(assets::ROUTE.len()..).unwrap_or_default();
             let escape = url.query_pairs().any(|(name, _)| name == "t3-fullscreen");
-            let reply = serve::serve(self, suffix, escape, &parts.method, &parts.headers).await;
-            // A video that is paused is not read on. The address says nothing
-            // about who has it.
-            if reply.status.is_success() {
-                BodyDeadline::allow_pauses_for(&parts.extensions);
-            }
-            return reply;
+            return serve::serve(self, suffix, escape, &parts.method, &parts.headers).await;
         }
         if parts.method == Method::POST && raw.starts_with(upload::ROUTE) {
             let token = pathname.get(upload::ROUTE.len()..).unwrap_or_default();
@@ -269,6 +280,23 @@ impl Web {
         if !read {
             return Reply::empty(StatusCode::NOT_FOUND);
         }
+        if let Some(address) = self.dev.get().and_then(|dev| dev.url.as_deref()) {
+            if dev::proxied(pathname) {
+                return Reply::not_found();
+            }
+            // Other machines get the files: the development server is not
+            // theirs to reach.
+            if dev::on_this_machine(parts)
+                && let Some(to) = dev::redirect(address, &url)
+            {
+                let mut reply = Reply::empty(StatusCode::FOUND);
+                reply.set(header::LOCATION, &to);
+                return reply;
+            }
+            if self.options.get().static_dir.is_none() {
+                return waiting_for_a_build();
+            }
+        }
         match &self.options.get().static_dir {
             None => Reply::text(
                 StatusCode::SERVICE_UNAVAILABLE,
@@ -279,6 +307,19 @@ impl Web {
             }
         }
     }
+}
+
+/// Upstream's page for a development server whose first build of the web app
+/// is not there yet.
+fn waiting_for_a_build() -> Reply {
+    let mut reply = Reply::text(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "<!doctype html><meta http-equiv=\"refresh\" content=\"2\"><p>Waiting for the first web \
+         build. This page reloads by itself.</p>",
+    );
+    reply.set(header::CONTENT_TYPE, "text/html");
+    reply.set(header::RETRY_AFTER, "2");
+    reply
 }
 
 /// CORS and compression for the routes of other features, as upstream has them
@@ -332,6 +373,7 @@ impl Feature for WebFeature {
         let options = app.needs::<ServerOptions>();
         let env = app.needs::<Env>();
         let settings = app.wants::<dyn SettingsReader>();
+        let dev = app.wants::<DevWeb>();
 
         let built = &mut app.slot::<EnvironmentCapabilities>().0;
         built.insert("attachmentUploads".to_owned(), Value::Bool(true));
@@ -364,6 +406,7 @@ impl Feature for WebFeature {
             reads: app.wants::<dyn Reads>(),
             host_media: app.wants::<dyn HostMedia>(),
             auth: app.wants::<dyn SessionCheck>(),
+            dev,
             documents: std::sync::OnceLock::new(),
             room: room::Room::new(self.free_disk.clone()),
             uploads: upload::Uploads::default(),

@@ -1,5 +1,6 @@
 //! The pages of the pull requests open in the panel: what was read, and merging.
 
+use crate::app::notices::Notice;
 use std::collections::HashMap;
 use std::time::Duration;
 
@@ -270,6 +271,11 @@ impl Main {
         self.commits.pulls.now = now;
     }
 
+    /// The time last noted.
+    pub(crate) fn time_noted(&self) -> Millis {
+        self.commits.pulls.now
+    }
+
     /// Reads the shown pull request, unless it is read or being read.
     pub fn load_shown_pull(&mut self) {
         let Some(shown) = self.shown_pull() else {
@@ -351,7 +357,7 @@ impl Main {
 
     /// A confirmed merge that is not sent.
     fn drop_merge(&mut self, shown: &Shown, why: String) {
-        self.notice = Some(why);
+        self.notify(Notice::error(why));
         let Some(page) = self.commits.pulls.pages.get_mut(&shown.key) else {
             return;
         };
@@ -422,10 +428,10 @@ impl Main {
                 page.fresh = false;
                 page.error = Some(words.clone());
                 if std::mem::take(&mut page.report) {
-                    self.notice = Some(format!(
+                    self.notify(Notice::warning(format!(
                         "Pull request #{} may not be merged yet; it could not be read to check.",
                         shown.number
-                    ));
+                    )));
                 }
                 if matches!(then, Then::Merge(_)) {
                     let why = not_merged(shown.number, &words);
@@ -450,13 +456,13 @@ impl Main {
         page.fresh = true;
         if report && open {
             let number = shown.number;
-            self.notice = Some(if queued {
+            self.notify(Notice::warning(if queued {
                 format!("Not merged yet: pull request #{number} is queued.")
             } else if armed {
                 format!("Not merged yet: auto-merge is on for pull request #{number}.")
             } else {
                 format!("Not merged yet: pull request #{number} is still open.")
-            });
+            }));
         }
         let merge = match then {
             Then::Merge(asked) if holds => Some(asked),
@@ -608,7 +614,7 @@ impl Main {
             // Of the server's words for a host that did not answer in time: the merge may have
             // arrived there all the same.
             let unanswered = words.starts_with("Could not reach GitHub");
-            main.notice = Some(if refusal.never_sent() {
+            main.notify(Notice::error(if refusal.never_sent() {
                 not_merged(number, &words)
             } else if refusal.tag == NOT_REACHED {
                 format!("No answer came; pull request #{number} may have been merged")
@@ -617,7 +623,7 @@ impl Main {
             } else {
                 let words = if words.is_empty() { REFUSED } else { &words };
                 not_merged(number, words)
-            });
+            }));
             // Merged or not, the host may have something new to say.
             if main.shown_pull().is_some_and(|one| one.key == shown.key) {
                 main.refresh_pull();

@@ -32,6 +32,7 @@ talia-thread-stream = { path = "../talia-thread-stream" }
 talia-timeline = { path = "../talia-timeline" }
 talia-web = { path = "../talia-web" }
 tokio.workspace = true
+tokio-util.workspace = true
 tracing.workspace = true
 url.workspace = true
 

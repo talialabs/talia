@@ -1,6 +1,7 @@
 //! The menu of a thread's row and what its entries do (`useThreadActionMenu`,
 //! `useThreadActions`). Deleting is apart.
 
+use crate::app::notices::Notice;
 use std::sync::Arc;
 
 use rune::{PointerPress, TextEdit};
@@ -48,13 +49,14 @@ pub struct Rename {
 }
 
 impl Main {
-    pub(super) fn listed(&self, id: &str) -> Option<&Arc<ThreadRow>> {
+    pub(in crate::app) fn listed(&self, id: &str) -> Option<&Arc<ThreadRow>> {
         self.view.shell.threads.iter().find(|row| row.id == id)
     }
 
     pub fn open_row_menu(&mut self, thread: &str, at: PointerPress, now: Millis) {
         self.threads.menu = None;
         self.close_menu();
+        self.close_tab_menu();
         self.threads.row_menu = Some(RowMenu {
             thread: thread.to_owned(),
             at,
@@ -88,7 +90,7 @@ impl Main {
         let capabilities = &self.server_config().value()["environment"]["capabilities"];
         Offers {
             titles: capabilities["threadTitleRegeneration"].as_bool() == Some(true),
-            links: self.address.is_some(),
+            links: !self.origin.is_empty(),
         }
     }
 
@@ -97,24 +99,25 @@ impl Main {
         self.threads.row_menu = None;
         let row = self.listed(thread)?;
         let text = match what {
-            Copied::Link => {
-                let (origin, environment) = self.address.as_ref()?;
-                Some(actions::thread_link(origin, environment, thread))
-            }
+            Copied::Link => Some(actions::thread_link(
+                &self.origin,
+                &self.quotes.environment,
+                thread,
+            )),
             Copied::ThreadId => Some(thread.to_owned()),
             Copied::Branch => row.branch.clone(),
             Copied::Path => Some(row.cwd.clone()).filter(|path| !path.is_empty()),
         };
         if text.is_none() && what == Copied::Path {
-            self.notice = Some(
-                "Path unavailable. This thread does not have a workspace path to copy.".into(),
-            );
+            let notice = Notice::error("Path unavailable");
+            self.notify(notice.text("This thread does not have a workspace path to copy."));
         }
         text
     }
 
     pub fn close_row_menu(&mut self) {
         self.threads.row_menu = None;
+        self.close_tab_menu();
     }
 
     /// The row whose menu is open, where, and the menu.
@@ -152,9 +155,8 @@ impl Main {
             return;
         };
         let Some(until) = preset.until(now) else {
-            self.notice = Some(
-                "Could not snooze thread. That snooze time has passed. Choose another time.".into(),
-            );
+            let notice = Notice::error("Could not snooze thread");
+            self.notify(notice.text("That snooze time has passed. Choose another time."));
             return;
         };
         let command = self.new_id("command");
@@ -172,17 +174,22 @@ impl Main {
         let (id, project) = (row.id.clone(), row.project_id.clone());
         self.call(Call::command(payload), move |main, answer| {
             if let Err(refusal) = answer {
-                main.notice = Some(format!("{}. {}", action.failed(), refusal.text));
+                main.notify(Notice::error(action.failed()).text(refusal.text));
+                return;
+            }
+            if !matches!(
+                action,
+                RowAction::Settle | RowAction::Snooze | RowAction::Archive
+            ) {
                 return;
             }
             // Unless the user has gone elsewhere since.
-            if !leaves || main.thread_id() != Some(&id) {
-                return;
-            }
-            match next.as_deref().filter(|_| action != RowAction::Archive) {
-                Some(next) => main.open_thread(next),
+            let next = next.filter(|_| action != RowAction::Archive);
+            main.close_thread_tab(&id, |main| match next {
+                _ if !leaves => {}
+                Some(next) => main.open_thread(&next),
                 None => main.new_thread_in(&project),
-            }
+            });
         });
     }
 
@@ -243,7 +250,7 @@ impl Main {
         };
         let title = rename.text.text.trim().to_owned();
         if title.is_empty() {
-            self.notice = Some("Thread title cannot be empty".into());
+            self.notify(Notice::warning("Thread title cannot be empty"));
             return;
         }
         if title == rename.original {
@@ -253,7 +260,7 @@ impl Main {
         let payload = actions::rename(&command, &rename.thread, &title);
         self.call(Call::command(payload), |main, answer| {
             if let Err(refusal) = answer {
-                main.notice = Some(format!("{}. {}", RowAction::Rename.failed(), refusal.text));
+                main.notify(Notice::error(RowAction::Rename.failed()).text(refusal.text));
             }
         });
     }

@@ -7,6 +7,7 @@ use std::fmt::Write as _;
 use futures_util::future::{join, join_all, join3};
 use serde_json::{Map, Value, json};
 
+use crate::answers::About;
 use crate::detail::ref_key;
 use crate::diff::quoted;
 use crate::gitlab::{Glab, GlabError, encoded};
@@ -130,11 +131,20 @@ fn rebase_required(raw: &Value) -> Option<bool> {
     }
 }
 
+/// How many files a merge request changes; GitLab stops counting at a limit
+/// and marks that with a plus.
+fn changed_files(raw: &Value) -> u64 {
+    trimmed(&raw["changes_count"])
+        .map(|count| count.trim_end_matches('+'))
+        .and_then(|count| count.parse().ok())
+        .unwrap_or(0)
+}
+
 /// `toListState`: what the reviewers and the pipeline of a listed one say.
 fn standing(
     node: &Value,
     enterprise: Option<bool>,
-) -> (Option<&'static str>, Option<&'static str>) {
+) -> (Option<&'static str>, Option<Option<&'static str>>) {
     let status = trimmed(&node["headPipeline"]["status"]).map(str::to_lowercase);
     let checks = match status.as_deref() {
         Some("success") => Some("passing"),
@@ -150,19 +160,22 @@ fn standing(
         .flatten()
         .any(|reviewer| reviewer["mergeRequestInteraction"]["reviewState"] == "REQUESTED_CHANGES");
     if asked_for_changes {
-        return (checks, Some("changes-requested"));
+        return (checks, Some(Some("changes-requested")));
     }
     let approved = node["approved"].as_bool();
     let approvals = node["approvedBy"]["nodes"].as_array().map(Vec::len);
     let (Some(approved), Some(approvals)) = (approved, approvals) else {
         return (checks, None);
     };
+    if !approved && approvals == 0 && enterprise.is_none() {
+        return (checks, None);
+    }
     let decision = if !approved && (enterprise == Some(true) || approvals > 0) {
         Some("review-required")
     } else {
         (approvals > 0).then_some("approved")
     };
-    (checks, decision)
+    (checks, Some(decision))
 }
 
 fn unavailable(error: GlabError, operation: &'static str) -> Value {
@@ -420,30 +433,12 @@ impl Listing {
         if rows.is_empty() {
             return Ok((rows, more));
         }
-        let numbers: Vec<String> = rows.iter().map(|row| row["number"].to_string()).collect();
-        let variables = json!({ "fullPath": repository.name, "iids": numbers });
-        let states = glab
-            .graphql(&repository.root, &repository.host, STATES_QUERY, variables)
+        let numbers: Vec<u64> = rows
+            .iter()
+            .filter_map(|row| row["number"].as_u64())
+            .collect();
+        self.add_standing(glab, repository, &numbers, &mut rows, false)
             .await;
-        // The rows are shown without their checks when this read fails.
-        if let Ok(states) = states {
-            let enterprise = states["data"]["metadata"]["enterprise"].as_bool();
-            let nodes = states["data"]["project"]["mergeRequests"]["nodes"].as_array();
-            for node in nodes.into_iter().flatten() {
-                let number = node["iid"].as_str().and_then(|iid| iid.parse::<u64>().ok());
-                let row = rows.iter_mut().find(|row| row["number"].as_u64() == number);
-                let Some(row) = row.and_then(Value::as_object_mut) else {
-                    continue;
-                };
-                let (checks, decision) = standing(node, enterprise);
-                if let Some(checks) = checks {
-                    row.insert("checksState".to_owned(), json!(checks));
-                }
-                if let Some(decision) = decision {
-                    row.insert("reviewDecision".to_owned(), json!(decision));
-                }
-            }
-        }
         let filters = &input["filters"];
         rows.retain(|row| labelled(row, &filters["labels"]));
         if let Some(review @ ("changes-requested" | "review-required")) = filters["review"].as_str()
@@ -451,6 +446,103 @@ impl Listing {
             rows.retain(|row| row["reviewDecision"] == review);
         }
         Ok((rows, more))
+    }
+
+    /// Adds what the reviewers and the pipelines say to rows with these
+    /// numbers, which are shown without it when that read fails. With `nulls`
+    /// they also say that there is nothing.
+    async fn add_standing(
+        &self,
+        glab: &Glab,
+        repository: &Repository,
+        numbers: &[u64],
+        rows: &mut [Value],
+        nulls: bool,
+    ) {
+        let numbers: Vec<String> = numbers.iter().map(u64::to_string).collect();
+        let variables = json!({ "fullPath": repository.name, "iids": numbers });
+        let states = glab
+            .graphql(&repository.root, &repository.host, STATES_QUERY, variables)
+            .await;
+        let Ok(states) = states else {
+            return;
+        };
+        let enterprise = states["data"]["metadata"]["enterprise"].as_bool();
+        let nodes = states["data"]["project"]["mergeRequests"]["nodes"].as_array();
+        for node in nodes.into_iter().flatten() {
+            let number = node["iid"].as_str().and_then(|iid| iid.parse::<u64>().ok());
+            let row = rows.iter_mut().find(|row| row["number"].as_u64() == number);
+            let Some(row) = row.and_then(Value::as_object_mut) else {
+                continue;
+            };
+            let (checks, decision) = standing(node, enterprise);
+            if checks.is_some() || nulls {
+                row.insert("checksState".to_owned(), json!(checks));
+            }
+            if let Some(decision) = decision.filter(|it| it.is_some() || nulls) {
+                row.insert("reviewDecision".to_owned(), json!(decision));
+            }
+        }
+    }
+
+    /// A merge request as the sync of linked ones reads it
+    /// (`getChangeRequestSummary`), never an earlier answer.
+    pub(crate) async fn gitlab_summary(
+        &self,
+        glab: &Glab,
+        repository: &Repository,
+        number: u64,
+    ) -> Result<Value, ReadFailure> {
+        let (root, host) = (repository.root.as_str(), repository.host.as_str());
+        let path = format!(
+            "projects/{}/merge_requests/{number}?include_diverged_commits_count=true",
+            encoded(&repository.name)
+        );
+        let one = json!({ "fullPath": repository.name, "iids": [number.to_string()] });
+        let (raw, stats) = join(
+            glab.api(root, host, &path),
+            glab.graphql(root, host, STATS_QUERY, one),
+        )
+        .await;
+        let failed = |error: GlabError| ReadFailure {
+            reason: match error {
+                GlabError::Missing => Reason::MissingTool,
+                GlabError::SignedOut => Reason::Unauthenticated,
+                GlabError::NotFound => Reason::NotFound,
+                _ => Reason::Failed,
+            },
+            detail: error.to_string(),
+            operation: "summary",
+        };
+        let raw = raw.map_err(failed)?;
+        let observed = self.clock.now_millis();
+        let mut row =
+            entry(repository, &raw, "", observed).ok_or_else(|| failed(GlabError::Unreadable))?;
+        let stats = stats.unwrap_or_default();
+        let iid = number.to_string();
+        let nodes = stats["data"]["project"]["mergeRequests"]["nodes"].as_array();
+        let counted = nodes
+            .into_iter()
+            .flatten()
+            .find(|node| node["iid"].as_str() == Some(iid.as_str()))
+            .map_or(&Value::Null, |node| &node["diffStatsSummary"]);
+        for name in ["additions", "deletions"] {
+            if let Some(count) = counted[name].as_u64() {
+                row[name] = json!(count);
+            }
+        }
+        row["changedFiles"] = json!(changed_files(&raw));
+        row["mergedAt"] = json!(trimmed(&raw["merged_at"]));
+        row["closedAt"] = json!(trimmed(&raw["closed_at"]));
+        self.add_standing(
+            glab,
+            repository,
+            &[number],
+            std::slice::from_mut(&mut row),
+            true,
+        )
+        .await;
+        Ok(row)
     }
 
     /// The GitLab projects' part of `pullRequests.list`. A list is not carried
@@ -559,10 +651,7 @@ impl Listing {
             .collect();
         let stats = stats.unwrap_or_default();
         let counted = &stats["data"]["project"]["mergeRequests"]["nodes"][0]["diffStatsSummary"];
-        let changed = trimmed(&raw["changes_count"])
-            .map(|count| count.trim_end_matches('+'))
-            .and_then(|count| count.parse::<u64>().ok())
-            .unwrap_or(0);
+        let changed = changed_files(&raw);
         let reviewers = raw["reviewers"].as_array().into_iter().flatten();
         let reviewers: Vec<Value> = reviewers.filter_map(actor).collect();
 
@@ -663,7 +752,7 @@ impl Listing {
             }
         }
         let detail = Value::Object(fields);
-        self.hold(key, detail.clone());
+        self.hold_about(key, About::of(repository, number), detail.clone());
         Ok(detail)
     }
 

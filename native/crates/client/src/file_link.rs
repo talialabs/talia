@@ -68,6 +68,18 @@ fn has_scheme(href: &str) -> bool {
     word && !rest.starts_with(|c: char| c.is_ascii_digit())
 }
 
+/// Whether it starts with a scheme's name, whatever follows.
+pub(crate) fn has_scheme_word(href: &str) -> bool {
+    let Some((scheme, _)) = href.split_once(':') else {
+        return false;
+    };
+    scheme.len() > 1
+        && scheme.starts_with(|c: char| c.is_ascii_alphabetic())
+        && scheme
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c))
+}
+
 /// Splits `:line` or `:line:column` off the end.
 fn position(path: &str) -> (&str, Option<u32>) {
     let number = |path: &'_ str| -> Option<(usize, u32)> {
@@ -84,7 +96,7 @@ fn position(path: &str) -> (&str, Option<u32>) {
     }
 }
 
-fn decode(text: &str) -> String {
+pub(crate) fn decode(text: &str) -> String {
     let mut out = Vec::with_capacity(text.len());
     let mut bytes = text.bytes();
     while let Some(byte) = bytes.next() {

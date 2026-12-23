@@ -1,0 +1,74 @@
+{
+ "threads": [
+  [
+   "archived",
+   true,
+   false
+  ],
+  [
+   "quiet",
+   true,
+   false
+  ],
+  [
+   "live",
+   false,
+   false
+  ],
+  [
+   "deleted",
+   true,
+   true
+  ]
+ ],
+ "messages": [
+  [
+   "archived",
+   "user",
+   0
+  ],
+  [
+   "archived",
+   "assistant",
+   0
+  ],
+  [
+   "archived",
+   "assistant",
+   1
+  ],
+  [
+   "archived",
+   "system",
+   0
+  ],
+  [
+   "archived",
+   "user",
+   0
+  ],
+  [
+   "quiet",
+   "system",
+   0
+  ],
+  [
+   "live",
+   "user",
+   0
+  ],
+  [
+   "deleted",
+   "user",
+   0
+  ],
+  [
+   "gone",
+   "user",
+   0
+  ]
+ ],
+ "counts": {
+  "archived": 3
+ }
+}

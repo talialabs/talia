@@ -2,8 +2,9 @@
 //! (`PullRequestService.ts`): one pull request as the thread header and the
 //! sync of linked ones read it.
 
+use std::collections::HashMap;
 use std::path::Path;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use indexmap::IndexMap;
@@ -13,8 +14,12 @@ use talia_contracts_rpc::PullRequestRef;
 use talia_git::{GitDriver, Invoke};
 use talia_kernel::ProjectFolders;
 use talia_prims::{Clock, DateTimeUtc};
+use tokio::sync::OnceCell;
 
+use crate::answers::About;
 use crate::github::{CredentialError, GitHub, GitHubError};
+use crate::kept::Kept;
+use crate::list::lock;
 use crate::remote;
 use crate::repository::{self, Locator};
 
@@ -145,6 +150,9 @@ struct Key {
 struct Held {
     value: Value,
     at: i64,
+    /// Where it was read and with which login: another one does not see it.
+    repository: Locator,
+    login: String,
 }
 
 type Slot = Arc<tokio::sync::Mutex<Option<Held>>>;
@@ -156,7 +164,13 @@ pub struct Summaries {
     projects: Want<dyn ProjectFolders>,
     clock: Arc<dyn Clock>,
     held: Mutex<IndexMap<Key, Slot>>,
+    /// The repository of each checkout, for the reads of one sweep.
+    checkouts: Mutex<HashMap<String, Checkout>>,
+    /// What outlives a restart.
+    kept: Option<Arc<Kept>>,
 }
+
+type Checkout = Arc<OnceCell<Option<Locator>>>;
 
 impl Summaries {
     pub fn new(
@@ -171,7 +185,21 @@ impl Summaries {
             projects,
             clock,
             held: Mutex::default(),
+            checkouts: Mutex::default(),
+            kept: None,
         }
+    }
+
+    /// Keeps summaries across a restart.
+    #[must_use]
+    pub fn with_kept(mut self, kept: Arc<Kept>) -> Self {
+        self.kept = Some(kept);
+        self
+    }
+
+    /// A sweep of linked pull requests starts: it looks at each checkout once.
+    pub(crate) fn sweeping(&self) {
+        lock(&self.checkouts).clear();
     }
 
     /// The pull request. An answer once given is repeated until the sync or a
@@ -181,9 +209,29 @@ impl Summaries {
         reference: &PullRequestRef,
         recover: bool,
     ) -> Result<Value, ReadFailure> {
+        self.answer(reference, recover, false).await
+    }
+
+    /// The pull request for the sync of linked ones, whose reads share their
+    /// requests.
+    pub(crate) async fn linked(&self, reference: &PullRequestRef) -> Result<Value, ReadFailure> {
+        self.answer(reference, false, true).await
+    }
+
+    async fn answer(
+        &self,
+        reference: &PullRequestRef,
+        recover: bool,
+        sweep: bool,
+    ) -> Result<Value, ReadFailure> {
         let slot = self.slot(reference);
         let mut held = slot.lock().await;
-        if let Some(held) = held.as_ref() {
+        // An answer of another login is as if there were none.
+        let mine = match held.as_ref() {
+            Some(held) if held.login == self.read_as(&held.repository).await => Some(held),
+            _ => None,
+        };
+        if let Some(held) = mine {
             let allow_stale = value(&reference.allow_stale) != Some(&false);
             let merged = held.value["state"] == "merged";
             let fresh = self.clock.now_millis().saturating_sub(held.at) < FRESH_FOR;
@@ -191,59 +239,107 @@ impl Summaries {
                 return Ok(held.value.clone());
             }
         }
-        let read = self.read(reference).await?;
-        if supersedes(held.as_ref().map(|held| &held.value), &read) {
+        let previous = mine.map(|held| held.value.clone());
+        let repository = self.locate(reference, sweep).await?;
+        let login = self.read_as(&repository).await;
+        let stored = stored_key(reference, &repository, &login);
+        let kept = self.kept.as_ref().and_then(|kept| kept.get(&stored));
+        let (read, at) = match kept {
+            // Read by an earlier run of the server, within the minute.
+            Some((value, until)) => (value, until - FRESH_FOR),
+            None => {
+                let started = self.clock.now_millis();
+                let mark = self.kept.as_ref().map(|kept| kept.mark());
+                let read = self.read(reference, &repository, sweep).await?;
+                if let (Some(kept), Some(mark)) = (&self.kept, mark) {
+                    let about = About::new(
+                        reference.project_id.as_str(),
+                        &repository.host,
+                        &repository.name_with_owner(),
+                        reference.number,
+                    );
+                    kept.put(&stored, about, &read, started, mark);
+                }
+                (read, self.clock.now_millis())
+            }
+        };
+        if supersedes(previous.as_ref(), &read) {
             *held = Some(Held {
                 value: read.clone(),
-                at: self.clock.now_millis(),
+                at,
+                repository,
+                login,
             });
         }
         Ok(read)
     }
 
+    async fn read_as(&self, repository: &Locator) -> String {
+        let name = repository.name_with_owner();
+        self.github.credential_scope(&repository.host, &name).await
+    }
+
     /// The next read of this pull request, or of every one, asks the host.
     pub fn invalidate(&self, reference: Option<&PullRequestRef>) {
-        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
-        match reference {
-            None => held.clear(),
-            Some(reference) => {
-                let wanted = key(reference);
-                held.retain(|key, _| {
-                    key.project != wanted.project
-                        || key.repository != wanted.repository
-                        || key.number != wanted.number
-                });
+        let Some(reference) = reference else {
+            lock(&self.held).clear();
+            if let Some(kept) = &self.kept {
+                kept.forget(|_| true);
             }
+            return;
+        };
+        // The pull request, for whichever project it was read.
+        let wanted = key(reference);
+        lock(&self.held)
+            .retain(|key, _| key.repository != wanted.repository || key.number != wanted.number);
+        if let Some(kept) = &self.kept {
+            kept.forget(|about| {
+                about.repository == wanted.repository && about.number == wanted.number
+            });
         }
     }
 
     /// The next read of every pull request of these projects asks the host.
     pub fn invalidate_projects(&self, projects: &[String]) {
-        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
-        held.retain(|key, _| !projects.contains(&key.project));
+        lock(&self.held).retain(|key, _| !projects.contains(&key.project));
+        if let Some(kept) = &self.kept {
+            kept.forget(|about| projects.contains(&about.project));
+        }
     }
 
     fn slot(&self, reference: &PullRequestRef) -> Slot {
-        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut held = lock(&self.held);
         if held.len() >= HELD {
             held.shift_remove_index(0);
         }
         Arc::clone(held.entry(key(reference)).or_default())
     }
 
-    async fn read(&self, reference: &PullRequestRef) -> Result<Value, ReadFailure> {
-        let repository = self.locate(reference).await?;
-        let found = self
-            .github
-            .pull_request_summary(&repository, reference.number, false)
-            .await?;
+    async fn read(
+        &self,
+        reference: &PullRequestRef,
+        repository: &Locator,
+        sweep: bool,
+    ) -> Result<Value, ReadFailure> {
+        let (github, number) = (&self.github, reference.number);
+        let found = match sweep {
+            true => github.batched_summary(repository, number).await?,
+            false => {
+                let read = github.pull_request_summary(repository, number, false);
+                read.await?
+            }
+        };
         let observed = self.clock.now_millis();
         Ok(wire_summary(reference, &found, observed))
     }
 
     /// The repository to ask, for a reference made from a project
     /// (`requireProject`).
-    async fn locate(&self, reference: &PullRequestRef) -> Result<Locator, ReadFailure> {
+    pub(crate) async fn locate(
+        &self,
+        reference: &PullRequestRef,
+        sweep: bool,
+    ) -> Result<Locator, ReadFailure> {
         let Some(projects) = self.projects.get() else {
             return Err(ReadFailure::unsupported());
         };
@@ -252,6 +348,14 @@ impl Summaries {
             .await
             .map_err(|error| ReadFailure::new(Reason::Failed, error.to_string()))?;
         let own = match &root {
+            Some(root) if sweep => {
+                let checkout = lock(&self.checkouts)
+                    .entry(root.clone())
+                    .or_default()
+                    .clone();
+                let read = || self.repository_of(Path::new(root));
+                checkout.get_or_init(read).await.clone()
+            }
             Some(root) => self.repository_of(Path::new(root)).await,
             None => None,
         };
@@ -317,6 +421,17 @@ fn key(reference: &PullRequestRef) -> Key {
     }
 }
 
+/// What a summary is kept under: the reference as it was named, and the login.
+fn stored_key(reference: &PullRequestRef, repository: &Locator, login: &str) -> String {
+    format!(
+        "summary {} {} {} {} {login}",
+        reference.project_id,
+        repository.host,
+        talia_prims::js::trim(&reference.repository),
+        reference.number,
+    )
+}
+
 /// Upstream's `PullRequestSummary` (`toSummary`).
 fn wire_summary(reference: &PullRequestRef, found: &Value, observed: i64) -> Value {
     let mut summary = json!({
@@ -356,7 +471,7 @@ fn wire_summary(reference: &PullRequestRef, found: &Value, observed: i64) -> Val
 }
 
 /// Whether a reading is at least as new as the held one (`supersedesReading`).
-fn supersedes(current: Option<&Value>, next: &Value) -> bool {
+pub(crate) fn supersedes(current: Option<&Value>, next: &Value) -> bool {
     let Some(current) = current else {
         return true;
     };

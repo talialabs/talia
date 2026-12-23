@@ -6,7 +6,7 @@ use std::sync::Arc;
 use rune::{Env, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
-use talia_native::app::alerts::{Order, clicked};
+use talia_native::app::alerts::{Order, Told, clicked};
 use talia_native::scenes::{ALL, NOW};
 use talia_native::{SIZE, host_with};
 use talia_native_client::Store;
@@ -14,6 +14,7 @@ use talia_native_client::alerts::{Facts, Mode, Preferences};
 use talia_native_client::wire::Thread;
 use talia_native_testing::{Home, Server};
 
+use crate::machines::copy;
 use crate::server::{now, until};
 use crate::window::main_of;
 use crate::{FRAME, enter, settle};
@@ -75,8 +76,19 @@ fn away(runtime: &mut Runtime<App>, away: bool) {
 
 /// What the system was told since last asked.
 fn orders(runtime: &mut Runtime<App>) -> Vec<Order> {
-    let main = runtime.state.main_mut().expect("the main screen");
-    std::mem::take(&mut main.alerts.orders)
+    std::mem::take(&mut runtime.state.notices.orders)
+}
+
+/// A thread of the shown server, which in a scene has no name.
+fn told(thread: &str) -> Told {
+    of("", thread)
+}
+
+fn of(server: &str, thread: &str) -> Told {
+    Told {
+        server: server.to_owned(),
+        thread: thread.to_owned(),
+    }
 }
 
 fn title_of(runtime: &Runtime<App>, id: &str) -> String {
@@ -86,7 +98,7 @@ fn title_of(runtime: &Runtime<App>, id: &str) -> String {
 
 fn posted(body: String, title: &'static str, id: &str, sound: bool) -> Order {
     Order::Post {
-        thread: id.to_owned(),
+        of: told(id),
         title,
         body,
         sound,
@@ -125,9 +137,7 @@ fn a_turn_that_ends_behind_the_users_back_is_posted_and_counted_until_they_look(
     away(&mut runtime, false);
     let mut taken = orders(&mut runtime);
     taken.sort_by_key(|order| format!("{order:?}"));
-    let remove = |id: &str| Order::Remove {
-        thread: id.to_owned(),
-    };
+    let remove = |id: &str| Order::Remove { of: told(id) };
     assert_eq!(taken, [Order::Badge(0), remove("t2"), remove("t4")]);
 }
 
@@ -151,9 +161,7 @@ fn one_read_on_another_device_is_taken_back() {
     let mut read = completed();
     read["lastVisitedAt"] = "2026-12-20T10:00:05Z".into();
     says(&mut runtime, "t4", read);
-    let remove = Order::Remove {
-        thread: "t4".to_owned(),
-    };
+    let remove = Order::Remove { of: told("t4") };
     assert_eq!(orders(&mut runtime), [remove, Order::Badge(0)]);
 }
 
@@ -162,12 +170,12 @@ fn a_click_opens_the_thread_from_wherever_the_app_is() {
     let (_folder, mut runtime) = device(Mode::Notifications);
     runtime.click("open-settings");
     settle(&mut runtime);
-    runtime.update(|app, tx| clicked(app, "t4", tx));
+    runtime.update(|app, tx| clicked(app, &told("t4"), tx));
     settle(&mut runtime);
     assert_eq!(main_of(&runtime).thread_id(), Some("t4"));
     assert!(runtime.find("close-settings").is_none());
     // One that has gone leaves the window as it is.
-    runtime.update(|app, tx| clicked(app, "gone", tx));
+    runtime.update(|app, tx| clicked(app, &told("gone"), tx));
     settle(&mut runtime);
     assert_eq!(main_of(&runtime).thread_id(), Some("t4"));
 }
@@ -197,6 +205,16 @@ fn the_settings_start_off_and_keep_what_is_chosen() {
     assert_eq!(orders(&mut runtime), []);
 }
 
+/// The system was told to post this of a thread.
+fn posts(of: Told, title: &'static str) -> impl Fn(&Runtime<App>) -> bool {
+    move |runtime| {
+        runtime.state.notices.orders.iter().any(|order| {
+            matches!(order, Order::Post { of: thread, title: said, body, .. }
+                if *thread == of && *said == title && !body.is_empty())
+        })
+    }
+}
+
 #[test]
 fn a_real_servers_turns_and_approvals_are_posted() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
@@ -215,7 +233,7 @@ fn a_real_servers_turns_and_approvals_are_posted() {
         only_when_needed: false,
     };
     store.keep_alerts(chosen).expect("kept");
-    let host = host_with(store, now);
+    let host = host_with(store.clone(), now);
     let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
     runtime.frame(FRAME);
     runtime.click("link");
@@ -226,16 +244,8 @@ fn a_real_servers_turns_and_approvals_are_posted() {
             .main()
             .is_some_and(|main| main.thread().is_some())
     });
-    let told = |title: &'static str| {
-        move |runtime: &Runtime<App>| {
-            runtime.state.main().is_some_and(|main| {
-                main.alerts.orders.iter().any(|order| {
-                    matches!(order, Order::Post { title: said, thread, body, .. }
-                        if *said == title && thread == "one" && !body.is_empty())
-                })
-            })
-        }
-    };
+    let id = store.load().expect("a session").environment_id;
+    let told = |title: &'static str| posts(of(&id, "one"), title);
     runtime.click("message");
     enter(&mut runtime, "Is the lamp on?");
     away(&mut runtime, true);
@@ -249,6 +259,249 @@ fn a_real_servers_turns_and_approvals_are_posted() {
     enter(&mut runtime, "need a permission");
     away(&mut runtime, true);
     until(&mut runtime, "the approval", told("Approval needed"));
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+/// Two servers, each with a thread of the same name. The second one's answer waits to be let go.
+#[test]
+fn a_server_that_is_not_shown_is_told_of_and_counted_too() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new().streaming(), Home::new());
+    let serve = |home: &Home, title: &'static str| {
+        tokio.block_on(async {
+            let server = Server::start(home, 0).await;
+            let session = server.pair().await;
+            server.create_project(home, &session).await;
+            server.create_thread(&session, "one", title).await;
+            let link = server.new_pairing_url(&session).await;
+            (server, link)
+        })
+    };
+    let (a, link_a) = serve(&first, "First thread");
+    let (b, link_b) = serve(&second, "Second thread");
+    let store = Store::in_home(&own.path().join("home"));
+    let chosen = Preferences {
+        mode: Mode::Notifications,
+        only_when_needed: false,
+    };
+    store.keep_alerts(chosen).expect("kept");
+    let host = host_with(store.clone(), now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    let shows = |title: &'static str| {
+        move |runtime: &Runtime<App>| {
+            let thread = runtime.state.main().and_then(|main| main.thread());
+            thread.is_some() && title_of(runtime, "one") == title
+        }
+    };
+    runtime.click("link");
+    enter(&mut runtime, &link_a);
+    until(&mut runtime, "the first server", shows("First thread"));
+    let id_a = store.load().expect("a session").environment_id;
+    runtime.click("environments");
+    runtime.click("add-environment");
+    runtime.click("link");
+    enter(&mut runtime, &link_b);
+    until(&mut runtime, "the second server", shows("Second thread"));
+    let id_b = store.load().expect("a session").environment_id;
+
+    // The second one works while the first is shown, and then the window is left.
+    runtime.click("message");
+    enter(&mut runtime, "stream Done | .");
+    until(&mut runtime, "the answer under way", |runtime| {
+        let row = main_of(runtime).view.shell.thread("one");
+        row.is_some_and(|row| row.facts.run().1 == Some("running"))
+    });
+    runtime.click("environments");
+    runtime.click(&format!("environment:{id_a}"));
+    until(
+        &mut runtime,
+        "the first server again",
+        shows("First thread"),
+    );
+    runtime.window_focus(false);
+    settle(&mut runtime);
+    orders(&mut runtime);
+    for number in 1..=3 {
+        second.release(number);
+    }
+    until(
+        &mut runtime,
+        "the end of the turn of the server that is not shown",
+        posts(of(&id_b, "one"), "Thread completed"),
+    );
+    assert_eq!(orders(&mut runtime).last(), Some(&Order::Badge(1)));
+
+    // One on the shown server is counted with it.
+    runtime.click("message");
+    enter(&mut runtime, "Is the lamp on?");
+    until(
+        &mut runtime,
+        "the end of the turn of the shown server",
+        posts(of(&id_a, "one"), "Thread completed"),
+    );
+    assert_eq!(orders(&mut runtime).last(), Some(&Order::Badge(2)));
+
+    // A click goes to the server it is of. The window has not come forward by itself here, so
+    // both stay counted.
+    runtime.update(|app, tx| clicked(app, &of(&id_b, "one"), tx));
+    until(&mut runtime, "the second server", shows("Second thread"));
+    assert_eq!(orders(&mut runtime), []);
+
+    // A server that is removed takes its notification with it.
+    runtime.click("environments");
+    runtime.click(&format!("environment:{id_a}"));
+    runtime.click("environments");
+    runtime.click(&format!("remove-environment:{id_b}"));
+    runtime.click("remove-confirm");
+    settle(&mut runtime);
+    assert_eq!(
+        orders(&mut runtime),
+        [
+            Order::Remove {
+                of: of(&id_b, "one")
+            },
+            Order::Badge(1)
+        ]
+    );
+    // What is clicked of it afterwards leads nowhere.
+    runtime.update(|app, tx| clicked(app, &of(&id_b, "one"), tx));
+    settle(&mut runtime);
+    assert!(shows("First thread")(&runtime));
+
+    // Back at the window nothing is left to look at.
+    runtime.window_focus(true);
+    settle(&mut runtime);
+    assert_eq!(
+        orders(&mut runtime),
+        [
+            Order::Remove {
+                of: of(&id_a, "one")
+            },
+            Order::Badge(0)
+        ]
+    );
+    drop(runtime);
+    tokio.block_on(a.kill());
+    tokio.block_on(b.kill());
+}
+
+/// The window can be left from the pairing screen too, where a server is added.
+#[test]
+fn a_window_left_on_the_pairing_screen_is_told_of_the_others() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (home, own) = (Home::new().streaming(), Home::new());
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&own.path().join("home"));
+    let chosen = Preferences {
+        mode: Mode::Notifications,
+        only_when_needed: false,
+    };
+    store.keep_alerts(chosen).expect("kept");
+    let host = host_with(store.clone(), now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the thread", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some())
+    });
+    let id = store.load().expect("a session").environment_id;
+    runtime.click("message");
+    enter(&mut runtime, "stream Done | .");
+    until(&mut runtime, "the answer under way", |runtime| {
+        let row = main_of(runtime).view.shell.thread("one");
+        row.is_some_and(|row| row.facts.run().1 == Some("running"))
+    });
+    runtime.click("environments");
+    runtime.click("add-environment");
+    runtime.window_focus(false);
+    settle(&mut runtime);
+    for number in 1..=3 {
+        home.release(number);
+    }
+    until(
+        &mut runtime,
+        "the end of the turn",
+        posts(of(&id, "one"), "Thread completed"),
+    );
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+/// What the computer kept of a list says nothing of what happens now: a turn that ended while the
+/// app was closed is not news, as in the web app.
+#[test]
+fn what_ended_while_the_app_was_closed_is_not_posted() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (home, own) = (Home::new().streaming(), Home::new());
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let start = |folder: &std::path::Path| {
+        let store = Store::in_home(folder);
+        let chosen = Preferences {
+            mode: Mode::Notifications,
+            only_when_needed: false,
+        };
+        store.keep_alerts(chosen).expect("kept");
+        let host = host_with(store, now);
+        let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+        runtime.frame(FRAME);
+        runtime
+    };
+    let status = |status: &'static str| {
+        move |runtime: &Runtime<App>| {
+            let main = runtime.state.main().filter(|main| !main.view.shell.copied);
+            let row = main.and_then(|main| main.view.shell.thread("one"));
+            row.is_some_and(|row| row.facts.run().1 == Some(status))
+        }
+    };
+    let folder = own.path().join("home");
+    let mut runtime = start(&folder);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the thread", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some())
+    });
+    runtime.click("message");
+    enter(&mut runtime, "stream Done | .");
+    until(&mut runtime, "the answer under way", status("running"));
+    runtime.request_quit(rune::QuitReason::User);
+    // The computer as it was left, while the turn was under way.
+    let kept = own.path().join("kept");
+    copy(&folder, &kept);
+    for number in 1..=3 {
+        home.release(number);
+    }
+    until(&mut runtime, "the end of the turn", status("completed"));
+    drop(runtime);
+
+    server.freeze();
+    let mut runtime = start(&kept);
+    runtime.window_focus(false);
+    until(&mut runtime, "the kept list", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.view.shell.copied)
+    });
+    server.go_on();
+    until(&mut runtime, "the server's list", status("completed"));
+    assert_eq!(orders(&mut runtime), []);
     drop(runtime);
     tokio.block_on(server.kill());
 }

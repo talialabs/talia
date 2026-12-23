@@ -1,7 +1,8 @@
 //! What compressing files may cost. Anybody may ask for the web app's files, so
 //! many at once must not mean as many copies in memory: only [`SLOTS`] bodies
 //! are read and compressed at a time, and a file of the web app once for each
-//! algorithm, after which its compressed bytes are kept.
+//! algorithm, after which its compressed bytes are kept. What else is held whole
+//! in memory while it is sent counts against [`HELD`], for as long as that takes.
 
 use std::collections::HashMap;
 use std::io::{Read as _, Seek as _};
@@ -10,7 +11,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use axum::body::Bytes;
 use futures_util::FutureExt as _;
 use futures_util::future::{BoxFuture, Shared};
-use tokio::sync::Semaphore;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use crate::compress::Algorithm;
 use crate::reply::Body;
@@ -25,12 +26,25 @@ const WAITING: usize = 64;
 /// Bytes that are in memory anyway and take no time worth a slot.
 const SMALL: usize = 64 * 1024;
 
-/// Which file, by device and inode, whatever name it was asked for by, and its
-/// entity tag, which tells one version of it from the next.
+/// All bodies that are held whole for one answer each, together. A reader may
+/// take hours over one.
+const HELD: usize = 128 * 1024 * 1024;
+
+/// Bytes with their part of [`HELD`], which they give back when they are sent.
+struct Held(Bytes, #[allow(dead_code)] OwnedSemaphorePermit);
+
+impl AsRef<[u8]> for Held {
+    fn as_ref(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+/// Which file, by device and inode, whatever name it was asked for by, and what
+/// tells one version of it from the next.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Version {
     pub file: (u64, u64),
-    pub etag: String,
+    pub stamp: String,
 }
 
 /// Shared by everybody who waits for the same compression.
@@ -43,6 +57,7 @@ type Kept = HashMap<((u64, u64), Algorithm), (String, Packing)>;
 pub(crate) struct Packer {
     slots: Arc<Semaphore>,
     waiting: Arc<Semaphore>,
+    held: Arc<Semaphore>,
     kept: Arc<Mutex<Kept>>,
 }
 
@@ -51,12 +66,27 @@ impl Default for Packer {
         Self {
             slots: Arc::new(Semaphore::new(SLOTS)),
             waiting: Arc::new(Semaphore::new(WAITING)),
+            held: Arc::new(Semaphore::new(HELD)),
             kept: Arc::default(),
         }
     }
 }
 
 impl Packer {
+    /// Room for a body of `size` bytes, if there is any left. Small ones are free.
+    fn room(&self, size: u64) -> Option<OwnedSemaphorePermit> {
+        let size = usize::try_from(size).unwrap_or(HELD).min(HELD);
+        let counted = if size > SMALL { size } else { 0 };
+        let counted = u32::try_from(counted).ok()?;
+        Arc::clone(&self.held).try_acquire_many_owned(counted).ok()
+    }
+
+    /// `bytes`, counted until they are sent, or `None` when too many are held.
+    pub(crate) fn hold(&self, bytes: Bytes) -> Option<Bytes> {
+        let room = self.room(bytes.len() as u64)?;
+        Some(Bytes::from_owner(Held(bytes, room)))
+    }
+
     /// `body` compressed, or `None` when too much is being compressed already:
     /// it is then left as it is, to be sent like that.
     pub(crate) async fn pack(
@@ -78,13 +108,17 @@ impl Packer {
                 Err(_) => return Ok(None),
             },
         };
+        let Some(room) = self.room(body.len()) else {
+            return Ok(None);
+        };
         let body = std::mem::replace(body, Body::Empty);
         // It outlives a client that leaves, and so has to hold the slot itself.
         let job = tokio::task::spawn_blocking(move || {
             let _slot = slot;
             compress(body, algorithm)
         });
-        outcome(job.await).map(Some)
+        let bytes = outcome(job.await)?.into();
+        Ok(Some(Bytes::from_owner(Held(bytes, room))))
     }
 
     /// The one compression of a file: what it gave, what is under way, or a new
@@ -95,8 +129,8 @@ impl Packer {
         };
         let key = (version.file, algorithm);
         let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some((etag, packing)) = kept.get(&key)
-            && *etag == version.etag
+        if let Some((stamp, packing)) = kept.get(&key)
+            && *stamp == version.stamp
         {
             return Some(packing.clone());
         }
@@ -106,7 +140,7 @@ impl Packer {
             offset: *offset,
             len: *len,
         };
-        let (packer, etag) = (self.clone(), version.etag.clone());
+        let (packer, stamp) = (self.clone(), version.stamp.clone());
         // A task of its own: whoever asked first may leave.
         let task = tokio::spawn(async move {
             let _waiting = waiting;
@@ -120,26 +154,30 @@ impl Packer {
             if packed.is_err() {
                 let mut kept = packer.kept.lock().unwrap_or_else(PoisonError::into_inner);
                 // The next request tries again.
-                if kept.get(&key).is_some_and(|(of, _)| *of == etag) {
+                if kept.get(&key).is_some_and(|(of, _)| *of == stamp) {
                     kept.remove(&key);
                 }
             }
-            packed
+            packed.map(|mut bytes| {
+                bytes.shrink_to_fit();
+                Bytes::from(bytes)
+            })
         });
         let packing = async move {
             task.await
                 .unwrap_or_else(|failed| Err(Arc::new(std::io::Error::other(failed))))
         };
         let packing = packing.boxed().shared();
-        kept.insert(key, (version.etag.clone(), packing.clone()));
+        kept.insert(key, (version.stamp.clone(), packing.clone()));
         Some(packing)
     }
 }
 
-fn outcome(job: Result<std::io::Result<Vec<u8>>, tokio::task::JoinError>) -> Outcome {
+fn outcome(
+    job: Result<std::io::Result<Vec<u8>>, tokio::task::JoinError>,
+) -> Result<Vec<u8>, Arc<std::io::Error>> {
     job.map_err(std::io::Error::other)
         .flatten()
-        .map(Bytes::from)
         .map_err(Arc::new)
 }
 
@@ -155,10 +193,15 @@ fn compress(body: Body, algorithm: Algorithm) -> std::io::Result<Vec<u8>> {
     }
 }
 
+/// Fails when the file is shorter than it was: it is being written, and must not
+/// be kept like that.
 fn read(mut file: std::fs::File, offset: u64, len: u64) -> std::io::Result<Vec<u8>> {
     file.seek(std::io::SeekFrom::Start(offset))?;
     let mut data = Vec::new();
     file.take(len).read_to_end(&mut data)?;
+    if (data.len() as u64) < len {
+        return Err(std::io::ErrorKind::UnexpectedEof.into());
+    }
     Ok(data)
 }
 
@@ -167,6 +210,30 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use super::*;
+
+    /// The answers of all routes share what compressing may cost.
+    #[tokio::test]
+    async fn an_answer_goes_out_as_it_is_while_others_are_compressed() {
+        use axum::http::{HeaderMap, Method, header};
+
+        let ask = async || {
+            let answer = (
+                [(header::CONTENT_TYPE, "text/plain")],
+                "x".repeat(SMALL * 2),
+            );
+            let answer = axum::response::IntoResponse::into_response(answer);
+            let accept = [(header::ACCEPT_ENCODING, "gzip".parse().unwrap())];
+            let accept = HeaderMap::from_iter(accept);
+            let answer = crate::reply::around(answer, &Method::GET, &accept).await;
+            answer.headers().contains_key(header::CONTENT_ENCODING)
+        };
+        assert!(ask().await);
+        let slots = Arc::clone(&crate::reply::ROUTES.slots);
+        let all = slots.acquire_many_owned(SLOTS as u32).await.unwrap();
+        assert!(!ask().await);
+        drop(all);
+        assert!(ask().await);
+    }
 
     const TEXT: &str = "Something that is worth compressing. ";
 
@@ -180,14 +247,14 @@ mod tests {
         Body::File {
             path: path.to_owned(),
             offset: 0,
-            len: 1024 * 1024,
+            len: std::fs::metadata(path).map_or(0, |file| file.len()),
         }
     }
 
-    fn version(number: u64, etag: &str) -> Version {
+    fn version(number: u64, stamp: &str) -> Version {
         Version {
             file: (1, number),
-            etag: etag.to_owned(),
+            stamp: stamp.to_owned(),
         }
     }
 
@@ -264,6 +331,29 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn what_is_held_has_a_limit_until_it_is_sent() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = written(folder.path(), "a.json");
+        let packer = Packer::default();
+        let mut body = file(&path);
+        let packed = packer.pack(&mut body, None, Algorithm::Gzip).await.unwrap();
+        // Part of it on its way is all of it held.
+        let part = packed.unwrap().slice(..1);
+        assert!(packer.room(HELD as u64).is_none());
+        drop(part);
+        let all = packer.room(HELD as u64 * 2).unwrap();
+        assert!(packer.room(SMALL as u64).is_some());
+        let mut body = file(&path);
+        let packed = packer.pack(&mut body, None, Algorithm::Gzip).await.unwrap();
+        assert!(packed.is_none());
+        assert!(matches!(body, Body::File { .. }));
+        let page = Bytes::from(vec![1; SMALL + 1]);
+        assert!(packer.hold(page.clone()).is_none());
+        drop(all);
+        assert_eq!(packer.hold(page.clone()).unwrap(), page);
+    }
+
+    #[tokio::test]
     async fn a_failure_is_not_kept() {
         let folder = tempfile::tempdir().unwrap();
         let packer = Packer::default();
@@ -273,6 +363,15 @@ mod tests {
         let packed = packer.pack(&mut body, Some(&late), Algorithm::Brotli);
         packed.await.unwrap_err();
         written(folder.path(), "late.js");
+        // Shorter than it was when it was looked at.
+        let mut body_of_more = Body::File {
+            path: path.clone(),
+            offset: 0,
+            len: 1024 * 1024,
+        };
+        let packed = packer.pack(&mut body_of_more, Some(&late), Algorithm::Brotli);
+        packed.await.unwrap_err();
+        let mut body = file(&path);
         let packed = packer.pack(&mut body, Some(&late), Algorithm::Brotli);
         assert!(packed.await.unwrap().is_some());
     }

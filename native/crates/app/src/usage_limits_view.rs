@@ -1,6 +1,7 @@
 //! The Limits tab of the usage page (`UsageLimitsPooled`): for each provider a card per window,
 //! with what is left of it over all logins and a bar per login.
 
+use crate::app::notices::Notice;
 use rune::tok::TextStyle;
 use rune::{Color, El, Icon, Tx, col, el, hex, icon, row, text};
 use talia_native_client::limits::{self, Pace};
@@ -315,7 +316,7 @@ fn manage(look: &Look, key: String, url: &str) -> El {
             if !(page && tx.open_url(&url).is_ok())
                 && let Some(main) = app.main_mut()
             {
-                main.notice = Some(format!("This link cannot be opened here: {url}"));
+                main.notify(Notice::error("Unable to open link").text(url.to_string()));
             }
         })
 }

@@ -333,7 +333,9 @@ async fn the_descriptor_names_this_server() {
                 r#""serverVersion":"0.1.17","orchestrationProtocolVersion":2,"#,
                 r#""databaseMigration":{},"#,
                 r#""capabilities":{{"repositoryIdentity":true,"attachmentUploads":true,"#,
-                r#""fileAttachments":{{"maxUploadBytes":52428800}},"wsAckWindow":4}}}}"#
+                r#""fileAttachments":{{"maxUploadBytes":52428800}},"wsAckWindow":4,"#,
+                // talia's own: upstream reads a kind it does not know as absent.
+                r#""serverInstallation":{{"kind":"talia"}}}}}}"#
             ),
             id.trim(),
             talia_store::HEAD
@@ -507,5 +509,22 @@ async fn a_stranger_too_many_gets_no_file() {
         assert_eq!(ask(path, &asked).await, 503, "{path}");
         asked.vouch();
         assert_eq!(ask(path, &asked).await, 200, "{path}");
+    }
+
+    // A page that is held in memory with its script has to be read.
+    let input = json!({ "type": "file", "name": "a.html", "mimeType": "text/html",
+        "sizeBytes": 6 });
+    let issued = call(&server, "attachments.createUploadUrl", input).await;
+    let upload = issued["value"]["relativeUrl"].as_str().expect("a URL");
+    let sent = server.send("POST", upload, &[], b"a page".to_vec(), false);
+    assert_eq!(sent.await.status, 204);
+    let resource = json!({ "resource": { "_tag": "attachment", "disposition": "inline",
+        "attachmentId": issued["value"]["attachmentId"] } });
+    let issued = call(&server, "assets.createUrl", resource).await;
+    let page = issued["value"]["relativeUrl"].as_str().expect("a URL");
+    for (query, pauses) in [("", true), ("?t3-fullscreen", false)] {
+        let asked = BodyDeadline::default();
+        assert_eq!(ask(&format!("{page}{query}"), &asked).await, 200);
+        assert_eq!(asked.pauses_allowed(), pauses, "{query}");
     }
 }

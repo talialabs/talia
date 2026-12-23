@@ -14,8 +14,8 @@ pub fn view(look: &Look, added: u64, removed: u64) -> El {
     };
     let squares = squares(added, removed).into_iter().map(|square| {
         let fill = match square {
-            Square::Added => look.done,
-            Square::Removed => look.failed,
+            Square::Added => look.added,
+            Square::Removed => look.removed,
             Square::Empty => look.line,
         };
         el().size(7.0, 7.0).radius(2.0).fill(fill)
@@ -27,8 +27,8 @@ pub fn view(look: &Look, added: u64, removed: u64) -> El {
         .child(
             row()
                 .gap(4.0)
-                .child(count(format!("+{}", grouped(added)), look.done))
-                .child(count(format!("−{}", grouped(removed)), look.failed)),
+                .child(count(format!("+{}", grouped(added)), look.added))
+                .child(count(format!("−{}", grouped(removed)), look.removed)),
         )
         .child(row().gap(2.0).children(squares))
 }

@@ -65,6 +65,7 @@ nix = { version = "0.32.0", default-features = false, features = ["net", "user"]
 # fff-search builds against: 0.11.0 does not compile with a later one.
 notify = "=9.0.0-rc.4"
 p256 = { version = "0.14.0", default-features = false, features = ["ecdsa"] }
+percent-encoding = "2.3.2"
 portable-pty = "0.9.0"
 process-wrap = { version = "11.1.0", default-features = false, features = ["tokio1", "process-session"] }
 psl = "2.1.276"
@@ -78,6 +79,9 @@ regress = "0.12.0"
 ring = "0.17.14"
 rusty_mp3 = "1.7.1"
 rustls = { version = "0.23.48", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-native-certs = "0.8.5"
+# The version rustls is built with (talia-tls).
+rustls-webpki = { version = "0.103.17", default-features = false, features = ["std"] }
 rusqlite = { version = "0.43.0", features = ["backup", "bundled"] }
 # `Number.prototype.toString` as ECMAScript specifies it.
 ryu-js = "1.0.2"
@@ -111,6 +115,7 @@ unicode-normalization = "0.1.26"
 unicode-segmentation = "=1.13.3"
 url = "2.5.9"
 uuid = { version = "1.29.3", features = ["v4"] }
+x509-parser = { version = "0.18.1", features = ["verify"] }
 # The YAML front matter of Claude skills, which upstream reads with `yaml`.
 yaml-rust2 = "0.13.2"
 zstd = "0.13.3"

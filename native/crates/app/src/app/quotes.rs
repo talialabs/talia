@@ -5,6 +5,7 @@
 //! as a chip. So the field's text has a chip where the written words have the link: what is kept,
 //! put back and sent is [`written`], what is shown is [`put`].
 
+use crate::app::notices::Notice;
 use rune::{Mark, MarkRange, TextEdit, Tx};
 use talia_native_client::quotes::{self, Part, Quote};
 use talia_native_client::thread::{Item, Kind};
@@ -55,7 +56,8 @@ impl Editor {
     }
 }
 
-fn chip(label: &str) -> String {
+/// What a chip says: the start of a long label.
+pub(super) fn chip(label: &str) -> String {
     match label.char_indices().nth(CHIP) {
         Some((end, _)) => format!("{}…", label[..end].trim_end()),
         None => label.to_owned(),
@@ -215,11 +217,10 @@ impl Main {
             return;
         };
         if !self.takes_quote() {
-            self.notice = Some(
-                "The composer is not ready. Try citing the selection after the connection or \
-                 pending input is resolved."
-                    .to_owned(),
-            );
+            let notice = Notice::warning("The composer is not ready");
+            self.notify(notice.text(
+                "Try citing the selection after the connection or pending input is resolved.",
+            ));
             return;
         }
         self.quotes.cited = None;
@@ -381,7 +382,7 @@ impl Main {
         let after = self.draft.text.len() - caret;
         let words = self.draft_words();
         self.set_draft_words(&words);
-        self.draft
-            .set_caret(self.draft.text.len().saturating_sub(after));
+        let caret = self.draft.text.len().saturating_sub(after);
+        self.draft.set_caret(caret);
     }
 }

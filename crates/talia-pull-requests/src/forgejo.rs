@@ -4,18 +4,18 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsString;
-use std::process::Stdio;
 use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::Value;
 use talia_prims::Clock;
-use tokio::io::AsyncWriteExt as _;
-use tokio::process::Command;
 use url::Url;
 
 use crate::forgejo_fj::{self, Keys};
 use crate::github::Transport;
+use crate::tool::{Tool, Unrun};
+
+mod repository;
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_BYTES: usize = 16 * 1024 * 1024;
@@ -213,44 +213,29 @@ impl ForgejoCli {
         args: &[&str],
         stdin: Option<&str>,
     ) -> Result<Ran, ForgejoError> {
-        let mut command = Command::new(program);
-        command
-            .args(args)
-            .current_dir(cwd)
-            .env_clear()
-            .envs(&self.env)
-            .stdin(match stdin {
-                Some(_) => Stdio::piped(),
-                None => Stdio::null(),
-            })
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .kill_on_drop(true);
-        // `PATH` of the server's environment is where `gt` is looked for.
-        if let Some(path) = self.env.get("PATH") {
-            command.env("PATH", OsString::from(path));
-        }
         let failed = || ForgejoError::failed("Forgejo CLI command failed.");
-        let mut child = command.spawn().map_err(|error| match error.kind() {
-            std::io::ErrorKind::NotFound => ForgejoError::Missing,
-            _ => failed(),
-        })?;
-        let input = child.stdin.take();
-        let written = async {
-            if let (Some(mut input), Some(text)) = (input, stdin) {
-                // A command that failed early need not read it all.
-                let _ = input.write_all(text.as_bytes()).await;
-            }
+        let tool = Tool {
+            program,
+            args: args.iter().map(OsString::from).collect(),
+            env: &self.env,
+            set: &[],
+            cwd,
+            stdin,
+            timeout: TIMEOUT,
+            max_bytes: MAX_BYTES,
         };
-        let exchange = async { tokio::join!(written, child.wait_with_output()).1 };
-        let output = talia_prims::timeout(self.clock.as_ref(), TIMEOUT, exchange)
-            .await
-            .ok_or_else(failed)?
-            .map_err(|_| failed())?;
+        let output = tool.run(self.clock.as_ref()).await;
+        let output = output.map_err(|error| match error {
+            Unrun::Missing => ForgejoError::Missing,
+            Unrun::TooMuch => {
+                ForgejoError::failed("Forgejo API response exceeded the output size limit.")
+            }
+            Unrun::Failed => failed(),
+        })?;
         Ok(Ran {
-            status: output.status.code(),
-            stdout: output.stdout,
-            stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+            status: output.code,
+            stdout: output.stdout.into_bytes(),
+            stderr: output.stderr,
         })
     }
 
@@ -552,11 +537,6 @@ impl ForgejoCli {
                     "Forgejo API request failed (HTTP {status}): {body}"
                 )),
             });
-        }
-        if ran.stdout.len() > MAX_BYTES {
-            return Err(ForgejoError::failed(
-                "Forgejo API response exceeded the output size limit.",
-            ));
         }
         let header = |wanted: &str| {
             ran.stderr.lines().find_map(|line| {

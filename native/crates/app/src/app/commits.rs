@@ -4,6 +4,7 @@
 
 pub mod pulls;
 
+use crate::app::notices::Notice;
 use std::collections::HashSet;
 use std::time::Duration;
 
@@ -27,8 +28,6 @@ const PULL_WITHIN: Duration = Duration::from_secs(300);
 
 #[derive(Default)]
 pub struct State {
-    /// The status of the open thread's folder.
-    checkout: Option<Checkout>,
     /// The actions that run, by folder.
     runs: Vec<Running>,
     success: Option<Success>,
@@ -49,7 +48,7 @@ pub struct State {
     last_editor: Option<String>,
 }
 
-struct Checkout {
+pub(super) struct Checkout {
     cwd: String,
     number: u64,
     status: Option<Status>,
@@ -124,30 +123,33 @@ impl Start {
 impl Main {
     /// The folder whose status is followed.
     pub(super) fn status_folder(&self) -> Option<&str> {
-        self.commits.checkout.as_ref().map(|one| one.cwd.as_str())
+        self.checkout.as_ref().map(|one| one.cwd.as_str())
     }
 
     /// Follows the status of the open thread's folder. Called whenever the view changes.
     pub(super) fn follow_checkout(&mut self) {
         let cwd = self.thread_row().map(|row| row.cwd.as_str());
         let cwd = cwd.filter(|cwd| !cwd.is_empty());
-        if self.commits.checkout.as_ref().map(|one| one.cwd.as_str()) == cwd {
+        if self.checkout.as_ref().map(|one| one.cwd.as_str()) == cwd {
             return;
         }
         let cwd = cwd.map(str::to_owned);
-        if let Some(old) = self.commits.checkout.take() {
+        if let Some(old) = self.checkout.take() {
             self.unfollow(old.number);
         }
-        self.commits.menu = false;
-        self.commits.editors_open = false;
-        self.commits.dialog = None;
-        self.commits.question = None;
-        self.commits.excluded.clear();
+        // Those are of the pane with the keyboard.
+        if self.is_front() {
+            self.commits.menu = false;
+            self.commits.editors_open = false;
+            self.commits.dialog = None;
+            self.commits.question = None;
+            self.commits.excluded.clear();
+        }
         let Some(cwd) = cwd else { return };
         let follow = Follow::always(STATUS, json!({ "cwd": cwd }));
         let folder = cwd.clone();
         let number = self.follow(follow, move |main, news| main.status_news(&folder, news));
-        self.commits.checkout = Some(Checkout {
+        self.checkout = Some(Checkout {
             cwd,
             number,
             status: None,
@@ -156,7 +158,7 @@ impl Main {
     }
 
     fn status_news(&mut self, cwd: &str, news: News) {
-        let Some(checkout) = self.commits.checkout.as_mut() else {
+        let Some(checkout) = self.checkout.as_mut() else {
             return;
         };
         if checkout.cwd != cwd {
@@ -176,7 +178,8 @@ impl Main {
             .status
             .as_ref()
             .and_then(|one| one.ref_name.clone());
-        if let Some(dialog) = self.commits.dialog.as_mut()
+        if self.is_front()
+            && let Some(dialog) = self.commits.dialog.as_mut()
             && dialog.branch != branch
         {
             dialog.branch = branch;
@@ -194,16 +197,16 @@ impl Main {
     /// The status of the open thread's folder, once the server has said it.
     #[must_use]
     pub fn git(&self) -> Option<&Status> {
-        self.commits.checkout.as_ref()?.status.as_ref()
+        self.checkout.as_ref()?.status.as_ref()
     }
 
     #[must_use]
     pub fn git_error(&self) -> Option<&str> {
-        self.commits.checkout.as_ref()?.error.as_deref()
+        self.checkout.as_ref()?.error.as_deref()
     }
 
     fn git_cwd(&self) -> Option<&str> {
-        Some(self.commits.checkout.as_ref()?.cwd.as_str())
+        Some(self.checkout.as_ref()?.cwd.as_str())
     }
 
     fn running_here(&self) -> Option<&Running> {
@@ -417,7 +420,11 @@ impl Main {
                 let Some(done) = run.progress.done else {
                     let why = failure_words(&run.progress, refusal.as_ref());
                     let title = run.action.title(run.term);
-                    self.notice = Some(format!("{title} failed. {why}"));
+                    let notice = Notice::error(format!("{title} failed")).text(why);
+                    self.notify(match &run.thread {
+                        Some(thread) => notice.in_thread(thread.clone()),
+                        None => notice,
+                    });
                     if let Some(message) = run.message {
                         self.commits.retained = message;
                     }
@@ -431,7 +438,7 @@ impl Main {
                     let payload = commands::branch(&command, &thread, &branch);
                     self.call(Call::command(payload), |main, answer| {
                         if let Err(refusal) = answer {
-                            main.notice = Some(refusal_words(&refusal));
+                            main.notify(Notice::error(refusal_words(&refusal)));
                         }
                     });
                 }
@@ -515,7 +522,7 @@ impl Main {
                     });
                 }
                 Err(refusal) => {
-                    main.notice = Some(format!("{failed}. {}", refusal_words(&refusal)));
+                    main.notify(Notice::error(failed).text(refusal_words(&refusal)));
                 }
             }
         });
@@ -545,7 +552,7 @@ impl Main {
     /// Opens a changed file of the checkout.
     pub fn open_changed_file(&mut self, path: &str) {
         let Some(root) = self.git().and_then(|status| status.root.as_deref()) else {
-            self.notice = Some("Editor opening is unavailable.".to_owned());
+            self.notify(Notice::error("Editor opening is unavailable."));
             return;
         };
         let path = editors::join(root, path);
@@ -560,7 +567,7 @@ impl Main {
         let call = Call::change(editors::OPEN, open_payload(path, editor));
         self.call(call, move |main, answer| {
             if let Err(refusal) = answer {
-                main.notice = Some(format!("{failed}. {}", refusal_words(&refusal)));
+                main.notify(Notice::error(failed).text(refusal_words(&refusal)));
             }
         });
     }

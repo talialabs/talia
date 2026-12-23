@@ -14,11 +14,24 @@ impl Worker {
             Some(Message::Chunk(id, values)) if id == link.shell => {
                 let mut changed = false;
                 let mut anew = false;
+                let mut back = Vec::new();
                 for value in values {
                     // An item this client cannot read must not hide the others.
                     match serde_json::from_str::<ShellItem>(value.get()) {
-                        Ok(item) => changed |= self.shell.apply(item),
-                        Err(_) => anew |= self.shell.unread(),
+                        Ok(item) => {
+                            changed |= self.shell.apply(item);
+                            if let Some(kept) = &mut self.kept {
+                                back.extend(kept.list_item(&value));
+                            }
+                        }
+                        Err(_) => {
+                            // What came from the copy goes, and is no longer drawn.
+                            changed |= self.shell.is_copied();
+                            anew |= self.shell.unread();
+                            if let Some(kept) = &mut self.kept {
+                                kept.list_unread();
+                            }
+                        }
                     }
                 }
                 if changed {
@@ -31,10 +44,17 @@ impl Worker {
                     }
                     self.subscribe_shell(link).await?;
                 }
+                for thread in back {
+                    if let Some(opened) = self.opened(Some(&thread)) {
+                        opened.fold.forget_place();
+                        opened.asked = false;
+                    }
+                }
+                self.subscribe_threads(link).await?;
                 self.subscribe_vcs(link).await
             }
             Some(Message::Chunk(id, values))
-                if { link.vcs.as_ref() }.is_some_and(|it| it.request == Some(id)) =>
+                if { self.checkouts.iter() }.any(|one| one.request == Some(id)) =>
             {
                 for value in values {
                     let Ok(VcsEvent { local: Some(local) }) = serde_json::from_str(value.get())
@@ -42,19 +62,20 @@ impl Worker {
                         continue;
                     };
                     let revision = vcs::revision(&local);
-                    let Some(checkout) = &mut link.vcs else {
+                    let checkout =
+                        { self.checkouts.iter_mut() }.find(|one| one.request == Some(id));
+                    let Some(checkout) = checkout else {
                         break;
                     };
                     let changed = local.is_repo && checkout.revision != revision;
                     checkout.revision = revision;
                     checkout.status = vcs::changes(local);
-                    let changes = checkout.changes();
                     let cwd = checkout.cwd.clone();
-                    self.publish(|view| view.changes = changes);
+                    self.publish_threads();
                     if changed {
                         let payload = vcs::preview_request(&cwd);
                         let origin = Origin::Diff { cwd };
-                        self.call(link, "review.getDiffPreview", payload, origin)
+                        self.call_again(link, "review.getDiffPreview", payload, origin)
                             .await?;
                     }
                 }
@@ -69,37 +90,52 @@ impl Worker {
                 self.publish_run();
                 Ok(())
             }
-            Some(Message::Chunk(id, values)) if Some(id) == link.thread => {
-                let Some(thread) = &mut self.thread else {
+            Some(Message::Chunk(id, values))
+                if { self.threads.iter() }.any(|one| one.request == Some(id)) =>
+            {
+                let opened = { self.threads.iter_mut() }.find(|one| one.request == Some(id));
+                let Some(opened) = opened else {
                     return Ok(());
                 };
+                let thread = &mut opened.fold;
                 let mut changed = false;
                 for value in values {
                     let applied = serde_json::from_str::<ThreadItem>(value.get())
                         .map_err(|error| Gap(error.to_string()))
                         .and_then(|item| thread.apply(item));
                     match applied {
-                        Ok(change) => changed |= change,
+                        Ok(change) => {
+                            changed |= change;
+                            if change && let Some(kept) = &mut self.kept {
+                                kept.thread_item(thread.id(), &value);
+                            }
+                        }
                         Err(Gap(reason)) if thread.sequence().is_none() => {
+                            thread.drop_copy();
                             thread.set_problem(format!("This thread cannot be read: {reason}"));
                             changed = true;
                         }
                         Err(Gap(_)) => {
                             thread.forget_place();
-                            return self.subscribe_thread(link).await;
+                            opened.asked = false;
+                            return self.subscribe_threads(link).await;
                         }
                     }
                 }
                 if changed {
-                    self.publish_thread();
+                    if let Some(kept) = &mut self.kept {
+                        kept.thread_changed(thread.id(), thread.is_settled());
+                    }
+                    let id = thread.id().to_owned();
+                    self.publish_thread(&id);
                     // An item that ended is asked about once more.
                     self.ask_details(link).await?;
                 }
                 Ok(())
             }
             Some(Message::Chunk(id, values)) => {
-                if self.details.has(id) {
-                    self.details.frames(id, &values);
+                if let Some(details) = self.details_of(id) {
+                    details.frames(id, &values);
                     self.publish_details();
                 } else {
                     self.follow_values(id, &values);
@@ -113,8 +149,8 @@ impl Worker {
                         .map_or_else(String::new, |refusal| refusal.text);
                     return Err(Ended::Lost(format!("The list of threads ended. {why}")));
                 }
-                if let Some(checkout) = &mut link.vcs
-                    && checkout.request == Some(id)
+                if let Some(checkout) =
+                    { self.checkouts.iter_mut() }.find(|one| one.request == Some(id))
                 {
                     checkout.request = None;
                     return Ok(());
@@ -130,16 +166,19 @@ impl Worker {
                     }
                     return Ok(());
                 }
-                if Some(id) == link.thread {
-                    link.thread = None;
-                    if let (Some(thread), Err(refusal)) = (&mut self.thread, result) {
-                        thread.set_problem(refusal.text);
-                        self.publish_thread();
+                let opened = { self.threads.iter_mut() }.find(|one| one.request == Some(id));
+                if let Some(opened) = opened {
+                    opened.request = None;
+                    if let Err(refusal) = result {
+                        opened.fold.drop_copy();
+                        opened.fold.set_problem(refusal.text);
+                        let thread = opened.fold.id().to_owned();
+                        self.publish_thread(&thread);
                     }
                     return Ok(());
                 }
-                if self.details.has(id) {
-                    self.details.ended(id, result);
+                if let Some(details) = self.details_of(id) {
+                    details.ended(id, result);
                     self.publish_details();
                     // The item may have ended while it was asked about.
                     return self.ask_details(link).await;
@@ -149,11 +188,10 @@ impl Worker {
                 }
                 match self.answered(id, result) {
                     Some(Followup::Diff { cwd, preview }) => {
-                        let checkout = { link.vcs.as_mut() }.filter(|it| it.cwd == cwd);
+                        let checkout = { self.checkouts.iter_mut() }.find(|one| one.cwd == cwd);
                         if let Some(checkout) = checkout {
                             checkout.preview = preview;
-                            let changes = checkout.changes();
-                            self.publish(|view| view.changes = changes);
+                            self.publish_threads();
                         }
                         Ok(())
                     }
@@ -165,8 +203,8 @@ impl Worker {
                         run.opened = true;
                         run.attach(link).await?;
                         let input = run.input();
-                        self.call(link, "terminal.write", input, Origin::Other)
-                            .await
+                        let origin = Origin::Typed { terminal };
+                        self.call(link, "terminal.write", input, origin).await
                     }
                     Some(Followup::Message(sending)) => self.step(link, sending).await,
                     Some(Followup::Branch(thread, branch)) => {
@@ -178,6 +216,12 @@ impl Worker {
                 }
             }
         }
+    }
+
+    /// What a request of an open row was for.
+    fn details_of(&mut self, request: RequestId) -> Option<&mut Details> {
+        let mut all = self.threads.iter_mut().map(|one| &mut one.details);
+        all.find_map(|details| details.has(request).then_some(details))
     }
 
     /// Returns what there is left to do.
@@ -200,10 +244,28 @@ impl Worker {
         };
         match command.origin {
             Origin::Message(mut sending) => {
-                sending.goes_on(value).then_some(Followup::Message(sending))
+                let sequence = value.as_ref().and_then(|value| value["sequence"].as_i64());
+                if sending.goes_on(value) {
+                    return Some(Followup::Message(sending));
+                }
+                let (thread, message) = (sending.thread, sending.message);
+                self.tell(Event::Sent {
+                    thread,
+                    message,
+                    sequence: sequence.unwrap_or_default(),
+                });
+                None
             }
             Origin::Switch { thread, branch } => Some(Followup::Branch(thread, branch)),
             Origin::Terminal { terminal } => Some(Followup::Opened { terminal }),
+            Origin::Typed { terminal } => {
+                let run = self.run.as_mut().filter(|run| run.terminal == terminal);
+                if let Some(run) = run {
+                    run.typed();
+                    self.publish_run();
+                }
+                None
+            }
             Origin::Diff { cwd } => Some(Followup::Diff {
                 cwd,
                 preview: value.as_ref().and_then(vcs::preview),
@@ -223,14 +285,20 @@ impl Worker {
     }
 
     pub(super) fn unsent(&self, origin: Origin, refusal: Refusal) {
+        // What the server did not refuse itself it may have, unless nothing was sent.
+        let lost = refusal.tag == NOT_REACHED && !refusal.never_sent();
         let reason = refusal.text.as_str();
         match origin {
             Origin::Called { number } => self.tell(Event::Answered {
                 number,
                 answer: Err(refusal),
             }),
-            Origin::Message(sending) => self.not_sent(sending.thread, sending.message, reason),
-            Origin::Terminal { .. } => self.fail(reason),
+            Origin::Message(sending) => {
+                // Before the last step nothing of the message itself has gone.
+                let maybe_arrived = lost && sending.at_message();
+                self.not_sent(sending.thread, sending.message, reason, maybe_arrived);
+            }
+            Origin::Terminal { .. } | Origin::Typed { .. } => self.fail(reason),
             Origin::Request {
                 thread,
                 request,
@@ -240,6 +308,7 @@ impl Worker {
                 request,
                 feedback,
                 reason: reason.to_owned(),
+                maybe_arrived: lost,
             }),
             Origin::Other | Origin::Switch { .. } => self.fail(reason),
             // The counts of the status stay.

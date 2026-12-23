@@ -186,7 +186,7 @@ impl Feature for PeersFeature {
             environment: app.needs::<dyn Environment>(),
             secrets: Box::new(move || SecretFiles::new(&files.get().state_dir)),
             random: Arc::clone(&self.random),
-            transport: Transport::new(|name| std::env::var(name).ok()),
+            transport: Transport::new(talia_net::installed()),
         });
         app.provides(Arc::new(links.clone()));
         methods(app, &links);

@@ -46,6 +46,9 @@ Google's Antigravity (`agy acp`) on top of `talia-acp` (T49). Upstream:
 - `transcript.rs`: what a subagent thought, did and answered, from the transcript `agy` keeps of
   it, and which transcript belongs to which call. `talia-acp` follows it while the subagent
   works and reads it once more, a few times if the closing reply is late, when it is over.
+- `child_work.rs`, `native_work.rs`: what the helpers of a subagent did, for the view of its
+  thread (`orchestration.getNativeChildWork`, which every provider's thread asks and only
+  Antigravity has records for).
 - `text.rs`: titles and other short texts, asked in a session of their own in an empty folder
   that may use no tool and is removed afterwards. Not for a profile with global hooks or MCP
   servers.
@@ -58,6 +61,12 @@ Google's Antigravity (`agy acp`) on top of `talia-acp` (T49). Upstream:
 - `storage.rs`: an `agy` that left with status 2 and logged a full disk or database says so.
 - `status.rs`: its place in the provider list. `catalog.rs`: models, modes and commands
   learnt from sessions, kept in `<profile>/talia-catalog.json`.
+
+`agy` cuts the inline result of an MCP tool at about 10 KB. Upstream meets that in two
+places, and talia in both: `tool_search` keeps its schemas under 8000 bytes (`talia-mcp`,
+`exposure.rs`), and what a thread shows of a call of the server's own tools comes from the
+MCP endpoint where `agy` reports nothing or a summary (`talia-acp`, `session/recovery.rs`,
+also through `tool_call`). The model itself reads the cut result, as upstream.
 
 ## What differs from upstream
 
@@ -74,14 +83,18 @@ Google's Antigravity (`agy acp`) on top of `talia-acp` (T49). Upstream:
 - A pre-release such as `1.5.22-rc.1` counts as 1.5.22; upstream refuses it, here `agy` answers
   for itself.
 - `agy usage` runs without `DISPLAY`, so that no browser can open on the server's machine.
+- A turn of an earlier run that is still open when the thread's next run starts is stopped
+  first (`end_orphan`, `talia-acp`, so every ACP agent): a Stop can end a run before the
+  server has read that its turn began. Upstream refuses the new turn with
+  `previous_turn_active`; a turn the agent goes on with by itself is still refused so.
 - The follower of a subagent's record is one for all its runs; a reply that a parked worker
   wrote between turns is read when it is seen to have ended.
 
 ## What is missing
 
 (The history of the Usage page is `talia-usage`'s.)
-An imported thread and undo have not been tried. The parent's inbox is read into memory whole;
-upstream reads it as a stream.
+The parent's inbox is read into memory whole; upstream reads it as a stream. Importing
+`agy`'s own conversations and their usage is `talia-import`'s.
 
 As upstream, a record that cannot be read counts in different ways: a cut-off stop notice,
 transcript or roster keeps a child at work, but a cut-off subagent record or child's inbox
@@ -106,5 +119,6 @@ the shapes of the rest come from upstream's code and tests, and `parity/fake-agy
 
 `tests/it` against upstream's own functions (`tests/oracle/regenerate.sh`; the watch itself by
 `tests/it/watch.rs`, after upstream's adapter cases), `parity/run`
-19 to 23, 33 to 36 and 59 (23 compares a worker's transcript, 59 a title), and the step "a thread on Antigravity" of `crates/talia-server/tests/web/walk`.
+19 to 23, 33 to 36, 59, 69 and 70 (23 compares a worker's transcript and its helpers, 59 a title,
+69 undo and a fork, 70 an imported thread), and the step "a thread on Antigravity" of `crates/talia-server/tests/web/walk`.
 A test with real processes checks that nothing survives the agent.

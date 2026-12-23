@@ -1,6 +1,7 @@
 //! The card's "Lineage": the thread's relatives, merging a fork back, and disconnecting the agent's
 //! session (`ThreadRelationshipsControl`).
 
+use crate::app::notices::Notice;
 use std::collections::HashMap;
 
 use serde_json::{Value, json};
@@ -245,7 +246,9 @@ impl Main {
             main.forks.lineage.busy = None;
             match answer {
                 Ok(_) => main.open_thread(&target),
-                Err(_) => main.notice = Some("Could not merge back".to_owned()),
+                Err(_) => {
+                    main.notify(Notice::error("Could not merge back"));
+                }
             }
         });
     }
@@ -279,7 +282,7 @@ impl Main {
             Ok(_) => main.detach_sessions(command, thread, sessions),
             Err(_) => {
                 main.forks.lineage.busy = None;
-                main.notice = Some("Could not disconnect agent session".to_owned());
+                main.notify(Notice::error("Could not disconnect agent session"));
             }
         });
     }

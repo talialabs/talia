@@ -11,7 +11,7 @@ use axum::http::HeaderMap;
 use futures_util::StreamExt as _;
 use futures_util::stream::{self, BoxStream};
 use serde_json::{Value, json};
-use talia_app::{Need, PublicHost, RpcError, RpcSink, ServerOptions, SinkClosed, Want};
+use talia_app::{GuestPass, Need, PublicHost, RpcError, RpcSink, ServerOptions, SinkClosed, Want};
 use talia_contracts::{
     BlankStringError, ChatAttachment, GuestMessageId, GuestShareId, ThreadGuestMessageStatus,
     ThreadGuestShare, TrimmedNonEmptyString,
@@ -36,10 +36,11 @@ use talia_thread_stream::shared::{
 };
 use talia_web::{claims, guests};
 use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
 
 use crate::credentials::Credentials;
 use crate::images::{SentReplies, host_image_type, matches_signature};
-use crate::limits::{Kind, Limits, Place};
+use crate::limits::{Kind, Limits, Place, Turn};
 use crate::refusal::Refusal;
 use crate::uploads::{Draft, Redeem, Submission, Upload, classify, declared_files};
 
@@ -49,7 +50,10 @@ const SHARE_ID_BYTES: usize = 16;
 /// How soon an open stream notices that its link stopped working in a way that
 /// is no event of the thread, such as a tunnel that is gone. Closing or
 /// replacing the link ends it at once.
-const RECHECK: Duration = Duration::from_secs(30);
+pub(crate) const RECHECK: Duration = Duration::from_secs(30);
+/// How long after the end of a share its connections are cut: whoever reads has
+/// been told by then why it ended.
+pub(crate) const GRACE: Duration = Duration::from_secs(5);
 
 /// Why there is no link (`GuestShareCreateError`).
 fn not_created(reason: &str) -> RpcError {
@@ -83,6 +87,13 @@ pub(crate) struct Shares {
 struct Admitted {
     thread: Thread,
     share: ThreadGuestShare,
+}
+
+/// A share that worked, and since when its end is listened for.
+struct Working {
+    thread_id: ThreadId,
+    share: ThreadGuestShare,
+    sequence: i64,
 }
 
 enum Holder {
@@ -187,13 +198,18 @@ where
 }
 
 /// The frames of a command on their way to a guest.
-struct Frames(mpsc::Sender<Value>);
+struct Frames {
+    out: mpsc::Sender<Value>,
+    /// For what is read before the first of them.
+    turn: Option<Turn>,
+}
 
 #[async_trait::async_trait]
 impl RpcSink for Frames {
     async fn send(&mut self, items: Vec<Value>) -> Result<(), SinkClosed> {
+        self.turn = None;
         for item in items {
-            self.0.send(item).await.map_err(|_| SinkClosed)?;
+            self.out.send(item).await.map_err(|_| SinkClosed)?;
         }
         Ok(())
     }
@@ -331,6 +347,70 @@ impl Shares {
         Ok(Admitted { thread, share })
     }
 
+    /// The share a session is for, by its signature alone.
+    pub(crate) async fn share_of(&self, session: &str) -> Option<GuestShareId> {
+        let (_, share_id) = self.credentials.open_session(session).await?;
+        Some(share_id)
+    }
+
+    /// The same for an invite.
+    pub(crate) async fn invited(&self, credential: &str) -> Option<GuestShareId> {
+        self.credentials.open_invite(credential).await
+    }
+
+    /// Makes an answer when it is the share's turn. What it reads goes on when
+    /// nobody waits for it any more, so its place and its turn are given back
+    /// only once it has ended, whoever hangs up. Who hangs up before their turn
+    /// has cost nothing.
+    pub(crate) async fn in_turn<T: Send + 'static>(
+        &self,
+        share_id: &GuestShareId,
+        answer: impl Future<Output = Result<T, Refusal>> + Send + 'static,
+    ) -> Result<(T, Place), Refusal> {
+        let place = self.limits.take(share_id, Kind::Answer);
+        let place = place.ok_or(Refusal::TooMuchOpen)?;
+        let turn = place.turn().await;
+        let made = tokio::spawn(async move {
+            let _turn = turn;
+            Ok((answer.await?, place))
+        });
+        made.await.map_err(|_| Refusal::Rejected)?
+    }
+
+    /// What lets the guest of an [answer](Self::in_turn) in: their connection is
+    /// theirs as long as the share works.
+    pub(crate) fn pass(self: &Arc<Self>, session: String, place: Place) -> GuestPass {
+        let (ended, is_first) = place.ended();
+        if is_first {
+            tokio::spawn(Arc::clone(self).watch(session, ended.clone()));
+        }
+        let place = Box::new(place);
+        GuestPass { place, ended }
+    }
+
+    /// Cuts what the share has open once it works no more: `ended` only reaches
+    /// a guest who reads.
+    async fn watch(self: Arc<Self>, session: String, nothing_open: CancellationToken) {
+        let clock = &self.env.get().clock;
+        let ends = async {
+            // Most answers are over by then, and cost no look.
+            clock.sleep(GRACE).await;
+            if let Ok(working) = self.listen(&session).await {
+                self.until_over(&session, &working).await;
+            }
+            clock.sleep(GRACE).await;
+            self.share_of(&session).await
+        };
+        tokio::select! {
+            share_id = ends => {
+                if let Some(share_id) = share_id {
+                    self.limits.cut(&share_id);
+                }
+            }
+            () = nothing_open.cancelled() => {}
+        }
+    }
+
     /// Whether the session can still open its share.
     pub(crate) async fn check(&self, session: &str) -> Result<(), Refusal> {
         self.authorize(session, Holder::Session).await.map(|_| ())
@@ -359,12 +439,15 @@ impl Shares {
         Ok((share.id, session))
     }
 
-    async fn remove_stored(&self, attachments: &[ChatAttachment]) {
+    fn stored(&self, attachments: &[ChatAttachment]) -> Vec<PathBuf> {
         let directory = self.attachments();
-        let paths: Vec<_> = { attachments.iter() }
+        { attachments.iter() }
             .filter_map(|file| claims::path_of(&directory, &serde_json::to_value(file).ok()?))
-            .collect();
-        claims::release(&paths).await;
+            .collect()
+    }
+
+    async fn remove_stored(&self, attachments: &[ChatAttachment]) {
+        claims::release(&self.stored(attachments)).await;
     }
 
     /// Stores the files as the thread's attachments, so a message can wait
@@ -467,8 +550,20 @@ impl Shares {
             self.remove_stored(&attachments).await;
         } else if !attachments.is_empty() {
             self.texts.get().prepare(&attachments).await;
+            self.remove_late_texts(&attachments).await;
         }
         submitted
+    }
+
+    /// The message can be dismissed, or the share closed, while the text is
+    /// taken out: the clean-up then came too early for it. It removes the file
+    /// first, so a file that is still here takes its text along later.
+    async fn remove_late_texts(&self, attachments: &[ChatAttachment]) {
+        for path in self.stored(attachments) {
+            if matches!(tokio::fs::try_exists(&path).await, Ok(false)) {
+                claims::release(&[path]).await;
+            }
+        }
     }
 
     /// Ends once the link is served no more, as far as the thread cannot say.
@@ -489,7 +584,7 @@ impl Shares {
 
     fn stream_place(&self, share: &ThreadGuestShare) -> Result<Place, Refusal> {
         let place = self.limits.take(&share.id, Kind::Stream);
-        place.ok_or(Refusal::TooManyStreams)
+        place.ok_or(Refusal::TooMuchOpen)
     }
 
     async fn until_expired(&self, share: &ThreadGuestShare) {
@@ -685,7 +780,7 @@ impl Shares {
         page.await.map_err(|_| Refusal::Unavailable)
     }
 
-    /// Ends with the share, however it ends.
+    /// Ends when a look at the share finds that it works no more.
     async fn until_revoked(&self, session: &str) {
         let mut changes = self.settings.get().changes();
         while self.check(session).await.is_ok() {
@@ -710,31 +805,54 @@ impl Shares {
         }
     }
 
+    /// Starts to listen for the end of the share. One that ended before that is
+    /// refused here.
+    async fn listen(&self, session: &str) -> Result<Working, Refusal> {
+        let claims = self.credentials.open_session(session).await;
+        let (thread_id, _) = claims.ok_or(Refusal::Invalid)?;
+        let sequence = self.sink.get().latest_sequence(Some(&thread_id)).await;
+        let sequence = sequence.map_err(|_| Refusal::Unavailable)?;
+        let Admitted { share, .. } = self.authorize(session, Holder::Session).await?;
+        Ok(Working {
+            thread_id,
+            share,
+            sequence,
+        })
+    }
+
+    /// Ends with the share, however it ends.
+    async fn until_over(&self, session: &str, working: &Working) {
+        let Working {
+            thread_id,
+            share,
+            sequence,
+        } = working;
+        tokio::select! {
+            () = self.until_ended(thread_id, &share.id, *sequence) => {}
+            () = self.until_expired(share) => {}
+            () = self.until_revoked(session) => {}
+        }
+    }
+
     /// What a command prints, until it settles or the link ends.
     pub(crate) async fn command_output(
         self: Arc<Self>,
         session: String,
         item_id: &str,
     ) -> Result<Events, Refusal> {
-        let (Admitted { thread, share }, item) = self.thread_item(&session, item_id).await?;
+        let (Admitted { share, .. }, item) = self.thread_item(&session, item_id).await?;
         let TurnItem::CommandExecution(command) = item else {
             return Err(Refusal::Unavailable);
         };
         let place = self.stream_place(&share)?;
-        let sequence = self.sink.get().latest_sequence(Some(&thread.id)).await;
-        let sequence = sequence.map_err(|_| Refusal::Unavailable)?;
-        // A share that ended before that is refused here, one that ends after
-        // it ends the output.
-        self.check(&session).await?;
+        let working = self.listen(&session).await?;
         Ok(when_read(move |out| async move {
-            let _place = place;
-            let mut frames = Frames(out);
+            let turn = place.turn().await;
+            let mut frames = Frames { out, turn };
             let threads = self.threads.get();
             tokio::select! {
                 _ = threads.command_output(&command.thread_id, &command.id, &mut frames) => {}
-                () = self.until_ended(&thread.id, &share.id, sequence) => {}
-                () = self.until_expired(&share) => {}
-                () = self.until_revoked(&session) => {}
+                () = self.until_over(&session, &working) => {}
             }
         }))
     }

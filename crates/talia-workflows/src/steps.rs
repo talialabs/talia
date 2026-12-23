@@ -12,6 +12,7 @@ use talia_store::WriteTx;
 
 use crate::engine::{Engine, RunError, Start};
 use crate::host::Answer;
+use crate::references;
 use crate::runs::tell;
 use crate::signals::{self, Address, Delivery, Sender, Signal, Touched};
 use crate::{store, view};
@@ -22,6 +23,17 @@ fn text(value: &Value) -> String {
 
 fn told(error: impl std::fmt::Display) -> String {
     error.to_string()
+}
+
+/// A value from outside is checked against its wait inside the write, so one
+/// larger than a webhook may send is turned down before it.
+fn no_larger_than_a_body(value: &Value) -> Result<(), RunError> {
+    if talia_json::stringify(value).len() > crate::hooks::MAX_BODY_BYTES {
+        return Err(RunError::Input(
+            "The value is larger than 1 MiB.".to_owned(),
+        ));
+    }
+    Ok(())
 }
 
 impl Engine {
@@ -61,6 +73,7 @@ impl Engine {
             "store.get" => self.store_get(fields).await,
             "store.list" => self.store_list(fields).await,
             "store.write" => self.store_write(fields).await,
+            "forge" => self.forge_call(run_id, fields).await,
             _ => return None,
         })
     }
@@ -138,7 +151,10 @@ impl Engine {
             encoded: true,
             key: text(&take("key")),
             parent,
-            subject: take("subject").as_str().map(str::to_owned),
+            subject: match take("subject") {
+                Value::Null => None,
+                about => Some(references::subject("start's subject", &about)?),
+            },
         };
         let run_id = self.start_run(start).await.map_err(told)?;
         Ok(json!({ "runId": run_id }))
@@ -162,6 +178,13 @@ impl Engine {
             kind: given("kind"),
             tag: given("tag"),
             subject: given("subject"),
+            named: match &filter["subject"] {
+                Value::Object(_) => {
+                    let about = references::subject("runs' subject", &filter["subject"])?;
+                    Some(talia_json::stringify(&json!([about.kind, about.key])))
+                }
+                _ => None,
+            },
             before: given("before"),
             limit: filter["limit"].as_u64().unwrap_or(500),
         };
@@ -269,6 +292,7 @@ impl Engine {
             question: None,
             grant: false,
         };
+        no_larger_than_a_body(&signal.value)?;
         self.signalled(move |tx, now, touched| signals::send(tx, now, &signal, touched))
             .await?
             .map_err(RunError::Input)
@@ -312,6 +336,7 @@ impl Engine {
         if wait.request_json.is_none() || wait.woke_json.is_some() {
             return Ok(());
         }
+        no_larger_than_a_body(&value)?;
         // Named by this asking of the question, so every answer to it is one
         // signal.
         let signal = Signal {

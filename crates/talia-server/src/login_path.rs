@@ -3,7 +3,8 @@
 //! seen what the profile puts there, and would not find a `claude` or a `codex`.
 //! The environment of a running program cannot be changed without `unsafe`, so
 //! the program runs again in its place with the new one, before anything has
-//! read it.
+//! read it. What a shell names later is taken up by [`crate::path_reread`],
+//! for which the new `PATH` also gets names that lead nowhere yet.
 
 use std::collections::HashMap;
 use std::io;
@@ -14,6 +15,8 @@ use std::time::Duration;
 
 use talia_mcp::{account_shell, read_variables_within};
 use talia_prims::SystemClock;
+
+use crate::path_reread;
 
 /// What is read of the login shell. `__MISE_DIFF` is mise's record of the
 /// folders it put on `PATH` and travels with it; a JDK that only the profile
@@ -26,7 +29,7 @@ const NAMES: [&str; 5] = [
     "JAVA_HOME",
     "T3CODE_FEATURE_FLAGS",
 ];
-const LIMIT: Duration = Duration::from_secs(5);
+pub(crate) const LIMIT: Duration = Duration::from_secs(5);
 /// A profile can be slow only while the machine boots: waited for once.
 const SLOW_LIMIT: Duration = Duration::from_secs(20);
 /// Names the process that has read the shell. A program run in its place keeps
@@ -34,8 +37,12 @@ const SLOW_LIMIT: Duration = Duration::from_secs(20);
 const READ_BY: &str = "TALIA_LOGIN_PATH_READ";
 
 /// Runs the program again with what the login shell adds, and returns only
-/// when there is nothing to add or that failed.
-pub fn take_up() -> io::Result<()> {
+/// when there is nothing to add or that failed. `carry` gives the next run what
+/// this one can learn only once.
+pub fn take_up(
+    state_dir: &Path,
+    carry: impl FnOnce(&mut Command) -> io::Result<()>,
+) -> io::Result<()> {
     let own = std::process::id().to_string();
     if std::env::var(READ_BY).is_ok_and(|by| by == own) {
         return Ok(());
@@ -43,9 +50,19 @@ pub fn take_up() -> io::Result<()> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
-    let set = |name: &str| std::env::var(name).ok().filter(|value| !value.is_empty());
+    let set = |name: &str| {
+        let value = std::env::var(name).ok();
+        let value = match name {
+            "PATH" => value.map(|path| path_reread::without_links(&path)),
+            _ => value,
+        };
+        value.filter(|value| !value.is_empty())
+    };
     let account = account_shell();
-    let read = runtime.block_on(read_shell(set("SHELL"), account.clone()));
+    let mut read = runtime.block_on(read_shell(set("SHELL"), account.clone()));
+    if let Some(path) = read.get_mut("PATH") {
+        *path = path_reread::without_links(path);
+    }
     let launchd = match cfg!(target_os = "macos") && !read.contains_key("PATH") {
         true => runtime.block_on(launchd_path()),
         false => None,
@@ -55,7 +72,13 @@ pub fn take_up() -> io::Result<()> {
         Some(home.to_str()?.to_owned()).filter(|home| !home.is_empty())
     });
     let folders = cli_folders(home.as_deref());
+    let found = read.get("PATH").cloned().or_else(|| launchd.clone());
     let mut changes = changes(&set, &read, launchd, &folders);
+    if let Some(folder) = path_reread::folder_for(state_dir) {
+        add_names(&mut changes, set("PATH"), found.as_deref(), &folder);
+    }
+    // After the parent's links have been read.
+    path_reread::clear(state_dir);
     if set("HOME").is_none()
         && let Some(home) = home
     {
@@ -77,12 +100,28 @@ pub fn take_up() -> io::Result<()> {
         again.arg0(name);
     }
     again.args(arguments).envs(changes).env(READ_BY, own);
+    carry(&mut again)?;
     Err(again.exec())
 }
 
-/// What the first of the user's shells that names a `PATH` has: `SHELL`, the
-/// account's, then the system's own.
-async fn read_shell(set: Option<String>, account: Option<String>) -> HashMap<String, String> {
+/// Puts the names of `folder` into the `PATH` to be set, or the one inherited.
+pub(crate) fn add_names(
+    changes: &mut Vec<(&'static str, String)>,
+    inherited: Option<String>,
+    found: Option<&str>,
+    folder: &Path,
+) {
+    let changed = changes.iter().find(|(name, _)| *name == "PATH");
+    let path = changed.map(|(_, path)| path.clone()).or(inherited);
+    let path = path.and_then(|path| path_reread::start_path(&path, found, folder));
+    if let Some(path) = path {
+        changes.retain(|(name, _)| *name != "PATH");
+        changes.insert(0, ("PATH", path));
+    }
+}
+
+/// `listLoginShellCandidates`: `SHELL`, the account's, then the system's own.
+pub(crate) fn candidates(set: Option<String>, account: Option<String>) -> Vec<String> {
     let system = match cfg!(target_os = "macos") {
         true => "/bin/zsh",
         false => "/bin/bash",
@@ -97,6 +136,15 @@ async fn read_shell(set: Option<String>, account: Option<String>) -> HashMap<Str
             candidates.push(shell);
         }
     }
+    candidates
+}
+
+/// What the first of the user's shells that names a `PATH` has.
+pub(crate) async fn read_shell(
+    set: Option<String>,
+    account: Option<String>,
+) -> HashMap<String, String> {
+    let candidates = candidates(set, account);
     let names = NAMES.map(str::to_owned);
     let clock = SystemClock::new();
     let mut waited = false;
@@ -159,7 +207,7 @@ fn merge(first: &str, then: &str) -> String {
 
 /// `applyLoginShellEnvironment` and its fallbacks: the variables to set, given
 /// what is set, what the shell printed and what else can be tried.
-fn changes(
+pub(crate) fn changes(
     set: &dyn Fn(&str) -> Option<String>,
     read: &HashMap<String, String>,
     launchd: Option<String>,
