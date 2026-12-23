@@ -115,6 +115,11 @@ pub(crate) fn place(
     });
 }
 
+/// Makes the item stand for the folded work that it is the first row of.
+pub(crate) fn set_deferred_work(item: &mut TurnItem, work: crate::fold::DeferredWork) {
+    each_item!(item, v => v.deferred_work = Some(work));
+}
+
 /// The message a user or assistant item shows.
 pub fn message_id(item: &TurnItem) -> Option<&MessageId> {
     match item {
