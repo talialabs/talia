@@ -294,7 +294,7 @@ pub fn file_section(path: &str) -> Section {
 }
 
 /// The language a file's quoted lines are fenced with (`inferReviewCommentFenceLanguage`).
-fn fence_language(path: &str) -> String {
+pub(crate) fn fence_language(path: &str) -> String {
     let path = path.replace('\\', "/");
     let name = path.rsplit('/').next().unwrap_or_default().to_lowercase();
     let raw = match name.rfind('.') {

@@ -935,8 +935,11 @@ From a pull request into a thread (`pull-ask`): `client/src/pull_ask.rs`,
 - "Add to chat" under a remark of the conversation, a review of the Timeline and
   a conversation of the Code tab, while a thread is beside: the pull request's
   chip once, then the remark's. A forge's words are used ("MR").
-- Not built: the web's "Add to agent" of lines chosen in the diff; in a GitHub
-  review's chip, its link and the line comments it posted.
+- A GitHub review's chip takes its link and the line comments it posted, and
+  says when more may exist. A remark goes without its HTML comments; those in
+  indented code blocks are taken for comments too, and a long review is cut
+  between letters, not graphemes.
+- Not built: the web's "Add to agent" of lines chosen in the diff.
 
 The Code and Timeline tabs (`pull-code`): `client/src/pull_code*`,
 `client/src/pull_timeline.rs` (order of files, test files, folds, rows of the
