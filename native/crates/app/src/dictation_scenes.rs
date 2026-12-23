@@ -14,7 +14,7 @@ use crate::app::dictation::Microphone;
 use crate::app::settings::Page;
 use crate::app::{App, Main, Server};
 use crate::microphone::{Opened, Recording};
-use crate::settings_scenes;
+use crate::{read_aloud_scenes, settings_scenes, usage_scenes};
 
 /// A second of a made-up voice, loud and soft by turns.
 #[must_use]
@@ -146,6 +146,19 @@ pub(crate) fn devices(app: &mut App, dark: bool) {
     main.open_settings(Page::Voice);
 }
 
+/// The same page with a test recording made, to be heard.
+pub(crate) fn mic_test(app: &mut App, dark: bool) {
+    devices(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    let told = Rc::new(read_aloud_scenes::Told::default());
+    main.dictation
+        .set_speaker(Some(read_aloud_scenes::speaker(&told)));
+    main.record_mic_test();
+    main.stop_mic_test();
+}
+
 /// The dialog that saves a first key.
 pub(crate) fn key(app: &mut App, dark: bool) {
     ready(app, dark);
@@ -153,6 +166,7 @@ pub(crate) fn key(app: &mut App, dark: bool) {
         return;
     };
     main.open_settings(Page::Voice);
+    usage_scenes::session(main);
     offered(main, false, vec![Provider::Openai]);
     main.open_key_form(Provider::Xai, false);
 }

@@ -176,6 +176,60 @@ fn a_connection_lost_while_the_server_restarts_is_not_a_failure() {
     assert!(main_of(&runtime).updates.run().is_none());
 }
 
+/// talia says another version than its own, which the app asked for, and which of its updates it
+/// is before the answer that is lost here.
+#[test]
+fn an_update_of_talia_whose_answer_was_lost_ends_with_the_word_on_that_update() {
+    let lifecycle = "subscribeServerLifecycle";
+    let told = |at: &str, id: &str, status: &str| {
+        let mut ready = ready("0.1.17", at);
+        ready["payload"]["updateOutcome"] = json!({"id": id, "fromVersion": "0.1.17",
+            "targetVersion": "0.1.17", "status": status, "reason": "It did not start."});
+        ready
+    };
+    for status in ["committed", "rolled-back"] {
+        let mut runtime = scene("update-server");
+        runtime.update(|app, _| {
+            let mut config = config("boot-service");
+            config["environment"]["serverVersion"] = json!("talia 0.4.0 (0.5.0 is ready)");
+            app.main_mut().expect("main").set_config(&config);
+        });
+        settle(&mut runtime);
+        press(&mut runtime, "update-server");
+        // With the end of an update from before.
+        says_to(&mut runtime, lifecycle, told("a", "older", "committed"));
+        for stage in ["downloading", "installing"] {
+            let progress = json!({"type": "progress", "stage": stage,
+                "updateId": "this", "targetVersion": "0.1.17"});
+            says_to(&mut runtime, UPDATE_SERVER_PROGRESS, progress);
+        }
+        let (number, _) = followed(&runtime, UPDATE_SERVER_PROGRESS).expect("the update");
+        let broke = Refusal {
+            tag: talia_native_client::NOT_REACHED.to_owned(),
+            text: "The connection broke before the server answered.".to_owned(),
+        };
+        let news = News::Ended(Some(broke));
+        hear(&mut runtime, Event::Streamed { number, news });
+        // Neither that nor another process ends the wait.
+        for at in ["a", "b"] {
+            says_to(&mut runtime, lifecycle, told(at, "older", "committed"));
+            says_to(&mut runtime, lifecycle, ready("0.1.17", at));
+            assert_eq!(
+                label(&runtime, "update-stage").as_deref(),
+                Some("Restarting…")
+            );
+        }
+        says_to(&mut runtime, lifecycle, told("c", "this", status));
+        if status == "committed" {
+            assert!(main_of(&runtime).updates.run().is_none());
+            let title = toasted(&runtime).map(|(title, _)| title);
+            assert_eq!(title.as_deref(), Some("This machine server updated"));
+        } else {
+            assert!(says(&runtime, "It did not start."));
+        }
+    }
+}
+
 thread_local! {
     static PASSED: Cell<i64> = const { Cell::new(0) };
 }

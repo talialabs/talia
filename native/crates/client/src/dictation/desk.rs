@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use futures_util::{SinkExt as _, StreamExt as _};
 use hyper::body::Bytes;
-use hyper::{Method, Request, header};
+use hyper::{Method, Request, StatusCode, header};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tokio::time::Instant;
@@ -92,6 +92,7 @@ impl Wires {
     ) -> Result<(bool, Value), Missed> {
         self.send(method, path, "application/octet-stream", body, patience)
             .await
+            .map(|(status, answer)| (status.is_success(), answer))
     }
 
     /// As [`Self::request`], with a body of JSON.
@@ -105,16 +106,18 @@ impl Wires {
         let body = talia_json::stringify(body).into_bytes();
         self.send(method, path, "application/json", body, patience)
             .await
+            .map(|(status, answer)| (status.is_success(), answer))
     }
 
-    async fn send(
+    /// The request itself, with the status, for one that tells its refusals apart.
+    pub(super) async fn send(
         &self,
         method: Method,
         path: &str,
         kind: &str,
         body: Vec<u8>,
         patience: Duration,
-    ) -> Result<(bool, Value), Missed> {
+    ) -> Result<(StatusCode, Value), Missed> {
         let mut request = Request::builder()
             .method(method)
             .uri(path)
@@ -132,7 +135,7 @@ impl Wires {
             _ => Missed::Lost,
         })?;
         let answer = serde_json::from_slice(&answer).unwrap_or(Value::Null);
-        Ok((status.is_success(), answer))
+        Ok((status, answer))
     }
 
     /// The answer of a `GET` that worked, or `None` for the server's "no".

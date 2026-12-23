@@ -1,7 +1,7 @@
 //! The provider keys on Settings → Voice: which are saved on the server, and the dialog that saves
 //! or removes one (the web app's `CloudVoiceConfiguration`).
 
-use rune::{El, Tx, col, el, row, text};
+use rune::{El, Tx, col, row, text};
 use rune_kit::{Button, ButtonVariant, Dialog, TextInput};
 use talia_native_client::dictation::{OPENROUTER_MODEL, Provider};
 
@@ -34,7 +34,13 @@ fn act(app: &mut App, what: impl FnOnce(&mut Main)) {
     }
 }
 
-fn provider_row(look: &Look, main: &Main, provider: Provider, saved: bool) -> El {
+fn provider_row(
+    look: &Look,
+    main: &Main,
+    provider: Provider,
+    saved: bool,
+    off: Option<&str>,
+) -> El {
     let id = provider.id();
     let name = provider.label();
     let state = match (saved, main.voice_key_is_referred(provider)) {
@@ -43,8 +49,9 @@ fn provider_row(look: &Look, main: &Main, provider: Provider, saved: bool) -> El
         (false, _) => "No key saved",
     };
     let button = |key: String, words: &str, label: String, remove: bool| {
-        Button::new(words.to_owned())
+        let button = Button::new(words.to_owned())
             .variant(ButtonVariant::Outline)
+            .disabled(off.is_some())
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 act(app, |main| main.open_key_form(provider, remove));
                 if !remove {
@@ -53,7 +60,11 @@ fn provider_row(look: &Look, main: &Main, provider: Provider, saved: bool) -> El
             })
             .build(&look.kit)
             .key(key)
-            .label(label)
+            .label(label);
+        match off {
+            Some(why) => button.help(why.to_owned()),
+            None => button,
+        }
     };
     let change = if saved {
         button(
@@ -98,18 +109,23 @@ fn provider_row(look: &Look, main: &Main, provider: Provider, saved: bool) -> El
         .children(remove)
 }
 
-fn dialog(look: &Look, main: &Main, form: &KeyForm, saved: bool, layers: &mut Vec<El>) {
+fn dialog(look: &Look, main: &Main, form: &KeyForm, layers: &mut Vec<El>) {
     let provider = form.provider;
     let environment = main.environment.as_str();
     let (name, company) = (provider.label(), provider.name());
     let busy = form.saving.is_some();
     let (title, about, yes) = if form.remove {
-        (
-            format!("Remove the {company} key?"),
-            format!("Everyone using {name} for dictation on {environment} will lose access."),
-            "Remove key",
-        )
-    } else if saved {
+        let mut about = format!(
+            "Everyone using {name} for dictation or read aloud on {environment} will lose access."
+        );
+        if main.voice_key_is_referred(provider) {
+            about.push_str(
+                " It is a reference to a secret vault: the reference is removed, the secret stays \
+                 in the vault.",
+            );
+        }
+        (format!("Remove the {company} key?"), about, "Remove key")
+    } else if !form.enable {
         (
             format!("Manage {company} key"),
             format!("Anyone with dictation access to {environment} can use this API key."),
@@ -200,12 +216,14 @@ pub fn section(look: &Look, main: &Main, layers: &mut Vec<El>) -> Option<El> {
     }
     let keys = &main.voice_offer()?.keys;
     if let Some(form) = main.key_form() {
-        dialog(look, main, form, keys.contains(&form.provider), layers);
+        dialog(look, main, form, layers);
     }
     let environment = main.environment.as_str();
-    let rows = Provider::ALL
-        .into_iter()
-        .map(|provider| provider_row(look, main, provider, keys.contains(&provider)));
+    let off = main.voice_keys_off();
+    let rows = Provider::ALL.into_iter().map(|provider| {
+        let saved = keys.contains(&provider);
+        provider_row(look, main, provider, saved, off.as_deref())
+    });
     Some(
         col()
             .key("voice-keys")
@@ -226,6 +244,12 @@ pub fn section(look: &Look, main: &Main, layers: &mut Vec<El>) -> Option<El> {
                     .border(1.0, look.line)
                     .children(rows),
             )
-            .child(el()),
+            .children(off.as_ref().map(|why| {
+                text(why.clone())
+                    .key("voice-keys-off")
+                    .font(TINY)
+                    .color(look.muted)
+                    .wrap()
+            })),
     )
 }

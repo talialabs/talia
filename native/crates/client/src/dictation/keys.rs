@@ -3,11 +3,11 @@
 
 use std::fmt;
 
-use hyper::Method;
+use hyper::{Method, StatusCode};
 use serde_json::json;
 
 use super::desk::{Missed, PATIENCE, Wires};
-use super::{Heard, NO_ANSWER, Provider};
+use super::{Heard, Provider};
 
 /// A provider's key as it was typed. It is not printed, whatever prints what holds it.
 #[derive(Clone, PartialEq, Eq)]
@@ -44,19 +44,33 @@ impl fmt::Debug for ApiKey {
     }
 }
 
-const NOT_SAVED: &str = "Couldn’t save this change. Check your connection and try again.";
+/// Why a key was not saved or removed, or is not known to have been. The server's own words are
+/// not carried: they are not shown to anyone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeyFailure {
+    /// It never left: nothing was changed.
+    NotSent,
+    /// This session may not change it.
+    NotAllowed,
+    Refused,
+    /// It left, and no answer came: it may have been done.
+    Lost,
+}
 
 /// Saves the key, or with none removes it. Sent once: it is not sent again by itself.
 pub(super) async fn set(wires: Wires, number: u64, provider: Provider, key: Option<ApiKey>) {
     let body = json!({ "key": key.map(|key| key.0) });
     let path = format!("/api/voice/cloud/{}/key", provider.id());
-    let answer = wires.post_json(Method::POST, &path, &body, PATIENCE).await;
+    let body = talia_json::stringify(&body).into_bytes();
+    let answer = wires
+        .send(Method::POST, &path, "application/json", body, PATIENCE)
+        .await;
     let done = match answer {
-        // It never left: nothing was changed.
-        Err(Missed::NotSent(why)) => Err(why),
-        Err(Missed::Lost) => Err(NO_ANSWER.to_owned()),
-        Ok((false, _)) => Err(NOT_SAVED.to_owned()),
-        Ok((true, _)) => Ok(()),
+        Err(Missed::NotSent(_)) => Err(KeyFailure::NotSent),
+        Err(Missed::Lost) => Err(KeyFailure::Lost),
+        Ok((status, _)) if status.is_success() => Ok(()),
+        Ok((StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN, _)) => Err(KeyFailure::NotAllowed),
+        Ok(_) => Err(KeyFailure::Refused),
     };
     wires.tell(number, Heard::Keyed(done));
 }

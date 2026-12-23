@@ -328,19 +328,26 @@ task).
   a provider's own subagent or workflow was not tried against a real agent.
 - The panel's "Subagents" (its "+" list, letter A) has every subagent the
   thread started, the working ones first, those a subagent started under it:
-  state and time, one line of what came of it, stop, "Open in main view", and a
-  footer of counts. A row opens the subagent's tab, which leads back ("Back to
-  subagents"). Its rows are `thread/panel.rs` in the client, held against the
-  web app's own functions on 400 made-up threads
-  (`tests/upstream/subagents_panel.mjs`). The second line of a row has the model
-  (also of one without a thread), the thread's branch where it is not the one
-  above (cut at the end, where the web app cuts the middle), and the preview;
-  a record that says nothing gives way to the thread's last message, and a
-  later run of its thread to that run's times. Under the pointer: the web app's
-  card, as lines. A side chat's tab has no way back, as in the web app.
-  Missing: a workflow's phases and agents under its row, subagents on a linked
-  machine, and the relative time of the last change. talia's server sends no
-  `latestVisibleMessage`, so that preview shows only with other servers.
+  state at the provider's sign and in words where the time does not say it,
+  time, one line of what came of it, stop, "Open in main view", how long ago one
+  that is not at work changed, and a footer of counts. A row opens the
+  subagent's tab, which leads back ("Back to subagents"). Its rows are
+  `thread/panel.rs` in the client, held against the web app's own functions on
+  400 made-up threads and 200 with workflows (`tests/upstream/subagents_panel.mjs`).
+  The second line of a row has the model (also of one without a thread), the
+  thread's branch where it is not the one above (cut at the end, where the web
+  app cuts the middle), and the preview; a record that says nothing gives way to
+  the thread's last message, and a later run of its thread to that run's times.
+  Under the pointer: the web app's card, as lines. A side chat's tab has no way
+  back, as in the web app.
+- A workflow's row there folds: phases with how many agents are done and how
+  long, the agents with time, "Cached" or state, what each was told or came to,
+  and under an agent the subagents it started. It starts open if the workflow is
+  at work when first seen, and stays as it is. The card's "Workflows of this
+  thread" has the same phases and agents, and its agents open beside.
+  Missing: subagents on a linked machine (their rows are those of one without a
+  thread). talia's server sends no `latestVisibleMessage`, so that preview
+  shows only with other servers.
 - A workspace's usage limit offers "Copy request for admin" under the
   conversation (`banners_view.rs`).
 
@@ -547,7 +554,10 @@ The rest of the details card (audit row 65; `app/details_card.rs`, `details_card
   ("18.0 / 64.0 GB") where both have one unit; the web app picks by the room there is.
 - Not verified: a forward between two real machines (tests forward to the test's own server without the question
   whose machine it is); the owner check of macOS; Windows has no owner check, as upstream.
-- Not built yet: adding and removing a repository by hand, and the worktrees of a task folder. The settings page has
+- "Other repositories..." under the list adds a tracked repository by hand, where the thread changes tracked folders
+  in place and the session may read folders. Pins are the app's own, per thread, gone when it quits (the web app: when
+  the page is reloaded). "Remove from this thread" drops the pin: no call, no file touched.
+- Not built yet: the worktrees of a task folder. The settings page has
   no row for the card's parts, the web app's has one. In the palette, a typed port is offered for the shown server only.
 
 ## The archive
@@ -1222,12 +1232,18 @@ samples, where the transcript goes, the microphone), `app/src/app/dictation.rs`,
 - A provider's key is saved and removed from the same page
   (`dictation/keys.rs`, `app/dictation/key_form.rs`, `voice_keys_view.rs`). The
   server keeps it and never gives it out; the app holds what is typed only while
-  the dialog is open, does not print it, and sends it once; a save with no
-  answer is not called failed. A first key also
-  chooses its provider, as the web's "Save and enable"; a removal asks first. A
-  server that refuses says so only in general words. Not built: keys named in a
-  secret vault (a saved one is replaced, and the dialog says so), OpenRouter's
-  sign-in and model picker. Tried against talia's server with made-up keys.
+  the dialog is open, does not print it, empties the field as it sends and
+  sends it once. Add, Change and Remove are off, with the reason, without
+  `settings:write` (as the session check says; not asked yet counts as off) and
+  where a policy locks `cloudSpeechCredentials`; both are checked again on send.
+  "No connection", "not allowed" (401, 403), "refused" and "no answer" (it may
+  have been done) are said apart, never with the server's body. The outcome of a
+  save is told also after the page or the server was left. A first key also
+  chooses its provider, as the web's "Save and enable", unless another was
+  chosen or a dictation started meanwhile; a removal asks first. Not built: keys
+  named in a secret vault (a saved one is replaced, and the dialog says so),
+  OpenRouter's sign-in and model picker. Tried against talia's server with
+  made-up keys; the refusals and the policy only with stand-ins.
 - Not built: the rest of the web's voice settings (dictionary, cleanup,
   translation to English), linking a model file, searching and sorting
   the models, their benchmarks, the web's setup window, the level line over the
@@ -2193,6 +2209,21 @@ style sheet and code colours; the themes a server publishes (`t3 theme set`);
 editing a theme's name into another installed one does not merge them; black
 chrome; the search of Open VSX and VS Code theme import.
 
+## Small pictures and signs (row 42, `favicons`)
+
+- A project's icon file (row 73's `project_setup/pictures.rs`) is kept on this device
+  (`client/src/favicons.rs`, `project-icons.json`: files up to 24 KiB, larger rasters as a
+  thumbnail, at most 128 and 1 MiB), so it is there at the next start. It is asked for again after
+  30 minutes, on a new connection and when a clone moves on; the answer's file name carries the
+  version, so an unchanged file is not got again.
+- Other sites (links in the conversation, the browser's tabs): the public service the web app asks
+  (`faviconUrlForOrigin`), only for hosts `isPublicFaviconHost` lets out, and only in the app a
+  person runs (a scene or a test names its own address or asks nothing). Source-control hosts keep
+  their marks. SVG is drawn by Rune, which fetches nothing a file names.
+- `:emoji:`: only where the web app turns them, in the words of a GitHub pull request (description,
+  comments, timeline) and in the excerpt of a comment's link card (`client/src/emoji.rs`).
+- Not built: the pill of a thread link has the project's letters also where it has an icon.
+
 ## What is missing
 
 See "Against the web app" in [`../native.md`](../native.md).
@@ -2372,8 +2403,6 @@ A thread chip with a known project has the sidebar's two letters on the project'
 
 Missing:
 
-- Other sites' own icons (the globe stands for them), and `:emoji:` names in a comment's excerpt.
-- A project's favicon file: the app loads none anywhere, so the chip, like the sidebar, has the letters.
   A name whose letters are not A to Z or digits keeps the chat sign on a chip.
 
 ## Workflows page: what stands beside a run
@@ -2416,13 +2445,12 @@ only, in the web too, so there is nothing to store for them.
 
 What is left, with the web files (`apps/web/src/components/settings/`, commit `6deba9acf3`):
 
+Also built: how commits and pull requests are written (style, own instructions, templates,
+writer model), review guides with their model and instructions, agent credits and the default
+merge method (`trackers_writing_view.rs`, rows of `client/src/preferences.rs`).
+
 - GitHub's account selection rules: `SourceControlAccountSettings.tsx` and its `.logic.ts`.
 - Signing in with the GitHub app: `SourceControlAppSignInSettings.tsx`.
-- Writing style for commits and pull requests (`sourceControlWritingStyle`: mode, custom
-  instructions, follow templates) and the writer model: `SourceControlWritingSettings.tsx`.
-- Review guides (`reviewGuidesEnabled`, instructions, model): the same file.
-- Merge method (`pullRequestMergeMethod`, null is "last used"; the app already obeys it):
-  `ProjectDefaultsSettings.tsx`.
 - Projects bound to a tracker's scopes (`issueTrackers.bindProject`; the list's `bindings`
   and `accountBindings`): `ProjectBindings` in `IssueTrackerSettings.tsx`, logic in
   `packages/client-runtime/src/state/issueTrackers.ts`. The app only counts them.

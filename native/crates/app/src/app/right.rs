@@ -295,6 +295,7 @@ impl Main {
         self.follow_pull_code();
         self.load_shown_tree();
         self.refold_side();
+        self.see_workflow_rows();
     }
 
     /// A tab has gone.

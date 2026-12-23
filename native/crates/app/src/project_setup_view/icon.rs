@@ -120,13 +120,13 @@ pub(crate) fn of_thread(look: &Look, main: &Main, thread: &str, size: f32) -> El
 }
 
 /// What changes when the icon of a project does: for a row that is kept.
-pub(crate) fn version(main: &Main, project: &str) -> (Option<String>, String, bool) {
+pub(crate) fn version(main: &Main, project: &str) -> (Option<String>, String, Option<(u64, u64)>) {
     let mut projects = main.view.shell.projects.iter();
     projects.find(|one| one.id == project).map_or_else(
-        || (None, String::new(), false),
+        || (None, String::new(), None),
         |project| {
             let chosen = project.project_icon.as_ref().map(ToString::to_string);
-            let pictured = main.project_picture(project).is_some();
+            let pictured = main.project_picture(project).map(rune::Pixels::signature);
             (chosen, project.title.clone(), pictured)
         },
     )

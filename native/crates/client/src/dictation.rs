@@ -23,7 +23,7 @@ pub use device::{
     AUTO, CLOUD_LANGUAGES, ChosenMicrophone, VoiceDevice, effective_language, language_name,
 };
 pub use insert::{Change, Draft, change, commit};
-pub use keys::ApiKey;
+pub use keys::{ApiKey, KeyFailure};
 pub use models::{Change as ModelChange, Model, Models, NO_ANSWER};
 pub use pcm::{Capture, Heard as Captured, RATE, Resampler};
 use serde::{Deserialize, Serialize};
@@ -199,7 +199,7 @@ pub enum Heard {
     Offer(Result<Offer, String>),
     Models(Result<Models, String>),
     Changed(Result<(), String>),
-    Keyed(Result<(), String>),
+    Keyed(Result<(), KeyFailure>),
     /// What a live transcription has so far.
     Partial {
         committed: String,

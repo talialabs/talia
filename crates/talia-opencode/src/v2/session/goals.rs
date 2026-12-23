@@ -40,6 +40,17 @@ fn read(goal: &Value) -> Option<Value> {
     Some(shown)
 }
 
+impl Goal {
+    /// What was learnt before the events were lost may be old, and no answer
+    /// that is still to come is newer.
+    pub fn forget(&mut self) {
+        *self = Self {
+            revision: self.revision + 1,
+            ..Self::default()
+        };
+    }
+}
+
 impl State {
     /// `goalHoldsTurn`: OpenCode goes on by itself as long as its goal is
     /// active, and that is the same turn.
