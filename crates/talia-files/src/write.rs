@@ -6,6 +6,7 @@ use std::borrow::Cow;
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read as _, Seek, Write};
 use std::os::unix::fs::OpenOptionsExt as _;
+use std::path::{Path, PathBuf};
 
 use rustix::fs::{FlockOperation, OFlags, flock};
 use rustix::io::Errno;
@@ -289,6 +290,15 @@ fn write_over(
         None => Some(io::ErrorKind::PermissionDenied.into()),
     };
     Err(WriteFailed { cause, lost })
+}
+
+/// The folder that [`write`] would put the file in.
+pub(crate) fn folder(request: &Request, process_cwd: &str) -> Result<PathBuf, FileError> {
+    let Target { real, .. } = target(request, process_cwd)?;
+    Ok(Path::new(&real)
+        .parent()
+        .map(Path::to_owned)
+        .unwrap_or_default())
 }
 
 /// Writes the file. Blocks.

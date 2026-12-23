@@ -31,7 +31,9 @@ use serde_json::{Value, json};
 use talia_app::{
     EnvironmentCapabilities, Feature, Need, Registry, RpcError, RpcRequest, ServerOptions, Want,
 };
-use talia_kernel::{Env, FileAssets, FileIndex, MediaSizes, ProjectFavicons, SettingsReader};
+use talia_kernel::{
+    Env, FileAssets, FileIndex, MediaSizes, ProjectFavicons, SettingsReader, WorktreeRestore,
+};
 use talia_store::Store;
 use tokio::sync::Semaphore;
 
@@ -60,6 +62,8 @@ pub struct Files {
     preview_process: OnceLock<String>,
     /// Where each project's icon was found.
     icons: favicon::Kept,
+    /// Says where nothing may be written ([`Self::heed`]).
+    worktrees: OnceLock<Want<dyn WorktreeRestore>>,
 }
 
 impl Files {
@@ -76,6 +80,7 @@ impl Files {
             git: Git::new(env.clone(), options.clone()),
             indexes: Indexes::default(),
             icons: favicon::Kept::default(),
+            worktrees: OnceLock::new(),
             store,
             settings,
             previews: Arc::default(),
@@ -87,6 +92,12 @@ impl Files {
             reads: Arc::new(Semaphore::new(read::LANES)),
             links: Arc::new(Semaphore::new(browse::PENDING_LINKS)),
         })
+    }
+
+    /// Has `writeFile` refuse what `worktrees` calls unfinished. Without it
+    /// nothing is refused.
+    pub fn heed(&self, worktrees: Want<dyn WorktreeRestore>) {
+        let _ = self.worktrees.set(worktrees);
     }
 
     /// Files of the machine for signed URLs, which `talia-web` signs and
@@ -134,6 +145,15 @@ impl Files {
             })
     }
 
+    /// Why the file may not be written: git did not finish the worktree that it
+    /// is in. What else is wrong with the request is `write`'s to say.
+    async fn unfinished(&self, request: &Arc<write::Request>) -> Option<String> {
+        let worktrees = self.worktrees.get()?.get()?;
+        let (request, process_cwd) = (Arc::clone(request), self.process_cwd.clone());
+        let folder = search::blocking(move || write::folder(&request, &process_cwd));
+        worktrees.unfinished(&folder.await.ok()?).await
+    }
+
     /// `projects.writeFile`. talia takes one more field, `expected`: the SHA-256,
     /// in hex, of the contents as the client last read them. If the file has others
     /// by now nothing is written, and the error is a `ProjectFileChangedError`.
@@ -162,6 +182,10 @@ impl Files {
         });
         if let Some(refusal) = known.refusal(&cwd).await {
             return Err(refused(FileError::UnknownWorkspace(refusal)));
+        }
+        let request = Arc::new(request);
+        if let Some(why) = self.unfinished(&request).await {
+            return Err(refused(FileError::Unfinished(why)));
         }
         let process_cwd = self.process_cwd.clone();
         let written = search::blocking(move || write::write(&request, &process_cwd))
@@ -335,6 +359,7 @@ impl Feature for FilesFeature {
                 .map(|dir| lossy(&dir))
                 .unwrap_or_else(|_| "/".to_owned()),
         );
+        files.heed(app.wants());
         app.provides::<dyn ProjectFavicons>(files.favicons());
         app.provides::<dyn FileIndex>(Arc::clone(&files) as _);
         app.provides::<dyn FileAssets>(files.assets());

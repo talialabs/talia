@@ -3508,6 +3508,7 @@ dependencies = [
  "talia-contracts",
  "talia-git",
  "talia-kernel",
+ "talia-model",
  "talia-prims",
  "talia-rules",
  "talia-store",
