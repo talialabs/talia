@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use talia_app::Phase;
 use talia_kernel::{DispatchError, EffectHandler, MissedEnd, PendingEffect, Reactor};
 use talia_model::*;
+use talia_provider::{CompactionSource, CompactionStart};
 
 use crate::world::{World, answer};
 
@@ -203,12 +204,51 @@ pub async fn command_matches(name: &str) -> World {
     world
 }
 
+/// A background compaction that is being made of the child's session.
+fn hold_a_copy(world: &World, answer: &Value) {
+    let of_a_child = |table: &str| {
+        let rows = rows(&answer["before"]["tables"][table]).iter();
+        let found = rows
+            .into_iter()
+            .find(|row| row["thread_id"] != "thread:parent");
+        found.expect("a child").clone()
+    };
+    let session = of_a_child("orchestration_v2_projection_provider_sessions");
+    let thread = payload(&of_a_child("orchestration_v2_projection_threads"));
+    let text = |value: &Value| value.as_str().expect("a text").to_owned();
+    let start = CompactionStart {
+        app_thread_id: ThreadId::new(text(&thread["id"])).expect("a thread"),
+        provider_thread_id: ProviderThreadId::new(text(&thread["activeProviderThreadId"]))
+            .expect("a provider thread"),
+    };
+    let attempt = world
+        .compactions
+        .reserve(start.clone())
+        .expect("nothing held");
+    let source = CompactionSource {
+        app_thread_id: start.app_thread_id,
+        provider_thread_id: start.provider_thread_id,
+        provider_session_id: ProviderSessionId::new(text(&session["provider_session_id"]))
+            .expect("a session"),
+        provider_instance_id: serde_json::from_value(session["provider_instance_id"].clone())
+            .expect("an instance"),
+        source_native_thread_id: "native".to_owned(),
+        model_selection: serde_json::from_value(thread["modelSelection"].clone()).expect("a model"),
+        requires_unpinned_head: true,
+        used_tokens_at_cut: 0,
+    };
+    assert!(world.compactions.begin(attempt, source));
+}
+
 /// Stores what the agent of a watched case reported, the first `reported` writes,
 /// tells the crate of the runs that ended, and checks that all that follows is
 /// what followed in upstream.
 pub async fn reaction_matches(name: &str, reported: usize) -> World {
     let answer = answer(name);
     let world = World::of(&answer).await;
+    if name.ends_with("-with-a-copy") {
+        hold_a_copy(&world, &answer);
+    }
     world.send_wakes().await;
     let mut ended = Vec::new();
     let mut settled = Vec::new();

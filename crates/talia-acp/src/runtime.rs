@@ -2,6 +2,7 @@
 //! `AcpSessionRuntime.ts` that an agent speaking the first version needs.
 
 use std::collections::{BTreeSet, HashMap};
+use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -13,6 +14,8 @@ use tokio::sync::{oneshot, watch};
 
 use crate::error::{AUTH_REQUIRED, AcpError, INTERNAL_ERROR, INVALID_PARAMS};
 use crate::js::{Object, object, text, trimmed};
+use crate::opening::Opening;
+pub use crate::opening::Startup;
 use crate::update::mode_of_config;
 use crate::v2;
 use crate::wire::{self, Later, Peer, Wire};
@@ -41,6 +44,10 @@ pub trait Listener: Send + Sync {
     /// agent may no longer offer it. `initialized` is its answer to the greeting.
     fn sign_in_method(&self, configured: &str, _initialized: &Value) -> String {
         configured.to_owned()
+    }
+    /// Why the release that greeted is not to be used, where it is not.
+    fn refusal(&self, _initialized: &Value, _command: &Command) -> Option<String> {
+        None
     }
 }
 
@@ -97,6 +104,8 @@ pub struct Runtime {
     /// Version 2: the number of the prompt whose turn the agent works on, and
     /// who waits for the turn to go idle.
     ending: Mutex<Option<(i64, oneshot::Sender<Value>)>>,
+    /// Set for an agent whose first prompt is held ([`Startup`]).
+    opening: std::sync::OnceLock<Arc<Opening>>,
 }
 
 struct Ears {
@@ -125,6 +134,9 @@ impl Peer for Ears {
             v2::update(&mut params);
         }
         runtime.observe(&params);
+        if let Some(opening) = runtime.opening.get() {
+            opening.heard(&params);
+        }
         let ended = v2.then(|| runtime.idle(&params)).flatten();
         let later = self.listener.update(&runtime, params);
         // Only now: what came before the end is part of the turn.
@@ -255,6 +267,7 @@ impl Runtime {
             clock,
             prompts: watch::Sender::new(0),
             ending: Mutex::default(),
+            opening: std::sync::OnceLock::new(),
         });
         let _ = ears.runtime.set(Arc::downgrade(&runtime));
         let greeted = runtime.within_startup("initialize", runtime.greet()).await;
@@ -293,13 +306,17 @@ impl Runtime {
             "clientInfo": client_info,
         });
         let answer = self.wire.request("initialize", params).await?;
-        {
+        let initialized = {
             let mut settings = self.settings();
             settings.v2 = v2::greeted(&answer);
             settings.initialized = match settings.v2 {
                 true => v2::initialized(&answer),
                 false => answer,
             };
+            settings.initialized.clone()
+        };
+        if let Some(why) = self.listener.refusal(&initialized, &self.launch.command) {
+            return Err(AcpError::request(INTERNAL_ERROR, why));
         }
         if self.launch.authenticate_eagerly {
             self.authenticate().await?;
@@ -719,6 +736,11 @@ impl Runtime {
         Ok(())
     }
 
+    /// Holds the first prompt as `startup` says. Called once, before any.
+    pub(crate) fn hold_first_prompt(&self, startup: Arc<dyn Startup>) {
+        let _ = self.opening.set(Opening::new(startup));
+    }
+
     /// Sends a prompt; the answer comes when the agent is done with it. The
     /// number is for [`Runtime::waits_for`].
     ///
@@ -762,10 +784,16 @@ impl Runtime {
             }
             false => (false, None),
         };
+        let opening = self.opening.get().filter(|opening| !opening.is_done());
         let (id, answer) = match busy {
             true => (0, None),
             false => {
-                let (id, answer) = self.wire.numbered("session/prompt", params);
+                let (id, unsent) = self.wire.reserve("session/prompt", params);
+                let answer: Pin<Box<dyn Future<Output = Result<Value, AcpError>> + Send>> =
+                    match opening {
+                        Some(opening) => Box::pin(opening.send(Arc::clone(&self.clock), unsent)),
+                        None => Box::pin(unsent.send()),
+                    };
                 (id, Some(answer))
             }
         };
@@ -844,6 +872,10 @@ impl Runtime {
     /// Asks the agent to stop its prompt and waits until it did. An agent that
     /// does not is stopped itself.
     pub async fn cancel(&self) -> Result<(), AcpError> {
+        // What waits for its turn to be written is dropped as well.
+        if let Some(opening) = self.opening.get() {
+            opening.stop();
+        }
         let session = self.session();
         self.wire
             .notify("session/cancel", json!({"sessionId": session}));

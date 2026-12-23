@@ -48,6 +48,8 @@ pub struct Catalog {
     logins: AtomicU64,
     /// Held while a check has a session open.
     looking: tokio::sync::Mutex<()>,
+    /// Held by each `agy` that writes a text, beside any other.
+    writing: tokio::sync::RwLock<()>,
 }
 
 /// See [`Catalog::setting_up`].
@@ -127,6 +129,7 @@ impl Catalog {
             setups: watch::Sender::new(0),
             logins: AtomicU64::new(0),
             looking: tokio::sync::Mutex::default(),
+            writing: tokio::sync::RwLock::default(),
         }
     }
 
@@ -300,7 +303,21 @@ impl Catalog {
         self.setups.send_modify(|setups| *setups += 1);
         let setup = Setup(Arc::clone(self));
         drop(self.looking.lock().await);
+        drop(self.writing.write().await);
         setup
+    }
+
+    /// Runs `work`, which has an `agy` of its own beside any other, unless
+    /// somebody signs in or out, and drops it when somebody begins to
+    /// (`withProcess`).
+    pub async fn beside<T>(&self, work: impl Future<Output = T>) -> Option<T> {
+        let mut setups = self.setups.subscribe();
+        let _writing = self.writing.read().await;
+        tokio::select! {
+            biased;
+            _ = setups.wait_for(|setups| *setups > 0) => None,
+            done = work => Some(done),
+        }
     }
 
     /// Runs `look`, which opens a session, unless somebody signs in or out. It

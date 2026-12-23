@@ -22,7 +22,7 @@ use crate::error::AcpError;
 use crate::js::Object;
 use crate::model::ToolCall;
 use crate::policy::{Disposition, Policy};
-use crate::runtime::{Runtime, model_option, offers};
+use crate::runtime::{Runtime, Startup, model_option, offers};
 
 /// What a tool call says about a subagent the agent started
 /// (`AcpAdapterSubagentUpdate`).
@@ -107,7 +107,9 @@ pub trait SteerBoundary: Send {
     /// `answered`: the last reply says something and is not final yet.
     fn queued(&mut self, prompt_settled: bool, pending_steers: bool, answered: bool) -> Queued;
     fn update(&mut self, params: &Object, state: BoundaryState) -> Boundary;
-    fn permission(&mut self, _state: BoundaryState) -> Boundary {
+    /// The agent asks for something: `request` is its permission request, and
+    /// none a question of its own.
+    fn permission(&mut self, _request: Option<&Object>, _state: BoundaryState) -> Boundary {
         Boundary::Ignore
     }
     /// The agent goes on with a reply that looked over (`onReplyResumed`).
@@ -407,6 +409,14 @@ pub trait Flavor: Send + Sync {
 
     /// A session is open, and says what the account offers.
     fn opened(&self, _runtime: &Runtime) {}
+    /// What the first prompt of the process started by `command` goes through.
+    fn startup(&self, _command: &Command) -> Option<Arc<dyn Startup>> {
+        None
+    }
+    /// Why the release that greeted is not to be used, where it is not.
+    fn refusal(&self, _initialized: &Value, _command: &Command) -> Option<String> {
+        None
+    }
     /// The agent changed what its session offers: a config option, its mode or
     /// its commands. `update` is the `update` of its notification.
     fn reconfigured(&self, _runtime: &Runtime, _update: &Value) {}

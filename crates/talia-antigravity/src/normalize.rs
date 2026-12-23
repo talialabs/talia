@@ -53,7 +53,7 @@ fn first<'a>(record: Option<&'a Value>, keys: &[&str]) -> Option<&'a str> {
 }
 
 /// Subagents' tool calls arrive on the root session as `<conversation>:<call>`.
-fn is_child_call(call: &str, session: &str) -> bool {
+pub(crate) fn is_child_call(call: &str, session: &str) -> bool {
     call.split_once(':').is_some_and(|(prefix, rest)| {
         filled(rest).is_some()
             && UUID.is_match(prefix)

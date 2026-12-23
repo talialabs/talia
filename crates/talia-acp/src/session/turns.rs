@@ -671,6 +671,7 @@ impl Shared {
             let mut turn = Turn::new(input.clone(), id.clone(), native.clone(), now, boundary);
             turn.subagents_outlive = self.adapter.flavor.subagents_outlive_turns();
             turn.cancel_check = self.adapter.flavor.cancel_check();
+            turn.pages = Some(Arc::clone(&self.adapter.host.mcp));
             turn.outgoing = prompt
                 .as_ref()
                 .map(|prompt| Value::Array(prompt.blocks.clone()));
@@ -829,7 +830,7 @@ impl Shared {
                         .answered(&runtime, &turn, sequence, prompt.told, &answer)
                         .await
                 }
-                Err(error) => shared.failed(&turn, sequence, &error),
+                Err(error) => shared.failed(&turn, sequence, &error).await,
             }
         });
     }
@@ -851,15 +852,27 @@ impl Shared {
     ) {
         let reason = answer["stopReason"].as_str().unwrap_or("end_turn");
         let works = self.adapter.flavor.works_after_prompt();
+        // Before anything is waited for: the watchdog is done with this prompt.
+        let ends_badly = {
+            let mut state = self.lock();
+            let turn = state.turn.as_mut().filter(|turn| &turn.id == id);
+            turn.is_some_and(|turn| {
+                turn.held.watched.answered(sequence);
+                let failed = reason == "error" || unfinished(reason).is_some();
+                turn.prompts == sequence && (turn.interrupted || failed)
+            })
+        };
         self.note_model(id).await;
         let fault = self.outcome(id, sequence, reason).await;
+        if ends_badly {
+            self.close_transcripts(id).await;
+        }
         let next = self.update(|state, out, now| {
             let running = state.is_running(id);
             let kept = !matches!(reason, "cancelled" | "refusal" | "error");
             let live = state.runtime.as_ref().is_some_and(|live| !live.is_closed());
             let turn = state.turn.as_mut().filter(|_| running)?;
             turn.add_usage(answer.get("usage"));
-            turn.held.watched.answered(sequence);
             let session = turn.session.clone();
             let current = turn.prompts == sequence;
             let interrupted = turn.interrupted;
@@ -945,8 +958,11 @@ impl Shared {
             .await
             .is_some();
         if gone {
-            self.failed(id, sequence, &AcpError::Ended);
+            self.failed(id, sequence, &AcpError::Ended).await;
             return;
+        }
+        if self.is_current(id, sequence) {
+            self.close_transcripts(id).await;
         }
         self.update(|state, out, now| {
             let running = state.turn.as_ref().filter(|turn| &turn.id == id);
@@ -978,6 +994,9 @@ impl Shared {
             Some(session) => flavor.has_pending_reply(&session).await,
             None => false,
         };
+        if self.runtime().is_none_or(|it| it.is_closed()) {
+            self.close_transcripts(id).await;
+        }
         self.update(|state, out, now| {
             let holds = state.holds(flavor);
             let turn = state.turn.as_ref().filter(|turn| &turn.id == id)?;
@@ -1011,7 +1030,8 @@ impl Shared {
         let Some(session) = session else {
             return;
         };
-        let Some(model) = self.adapter.flavor.executed_model(&session).await else {
+        let read = self.adapter.flavor.executed_model(&session);
+        let Some(model) = self.within(read).await else {
             return;
         };
         let mut state = self.lock();
@@ -1020,13 +1040,24 @@ impl Shared {
         }
     }
 
-    fn failed(&self, id: &ProviderTurnId, sequence: usize, error: &AcpError) {
+    async fn failed(&self, id: &ProviderTurnId, sequence: usize, error: &AcpError) {
+        let current = {
+            let mut state = self.lock();
+            let turn = state.turn.as_mut().filter(|turn| &turn.id == id);
+            turn.is_some_and(|turn| {
+                turn.held.watched.answered(sequence);
+                turn.prompts == sequence
+            })
+        };
+        if !current {
+            return;
+        }
+        self.close_transcripts(id).await;
         self.update(|state, out, now| {
             let running = state.turn.as_mut().filter(|turn| &turn.id == id);
             let Some(turn) = running.filter(|turn| turn.prompts == sequence) else {
                 return;
             };
-            turn.held.watched.answered(sequence);
             if !turn.interrupted {
                 tracing::warn!(%error, "an ACP prompt failed");
                 // An agent that answered may still finish what it started.
@@ -1042,8 +1073,14 @@ impl Shared {
         });
     }
 
-    /// `steerWithPrompt`
-    pub(super) async fn steer(self: &Arc<Self>, input: SteerTurn) -> Result<(), AdapterError> {
+    /// `steerWithPrompt`. `tracked` for a message of a person: it waits for no
+    /// open question, and the thread shows when the agent comes to it. What
+    /// the adapter sends by itself (`hidden_failure`) is neither.
+    pub(super) async fn steer(
+        self: &Arc<Self>,
+        input: SteerTurn,
+        tracked: bool,
+    ) -> Result<(), AdapterError> {
         let (driver, thread) = (&self.adapter.driver, &input.provider_thread.id);
         let id = &input.provider_turn_id;
         let runtime = self.runtime();
@@ -1094,7 +1131,7 @@ impl Shared {
             {
                 return Err(inactive());
             }
-            if !state.requests.is_empty() {
+            if tracked && !state.requests.is_empty() {
                 // A question is open: the message would wait behind it.
                 return Err(AdapterError::SteerDeclined {
                     driver: driver.clone(),
@@ -1114,7 +1151,8 @@ impl Shared {
             state.with_turn(out, now, |_, turn, emit| {
                 let pending = !turn.steers.is_empty();
                 let reply = turn.last_reply().filter(|_| !turn.last_reply_is_final());
-                let queued = turn.boundary.as_mut().map_or(Queued::Nothing, |boundary| {
+                let boundary = turn.boundary.as_mut().filter(|_| tracked);
+                let queued = boundary.map_or(Queued::Nothing, |boundary| {
                     boundary.queued(settled, pending, reply.is_some())
                 });
                 match (queued, reply) {
@@ -1167,6 +1205,7 @@ impl Shared {
         let prompting = runtime.as_ref().is_some_and(|it| it.is_prompting());
         if !prompting {
             // A turn whose prompt is answered ends before the agent is told.
+            self.close_transcripts(id).await;
             self.update(|state, out, now| {
                 if state.is_running(id) {
                     state.finish(self, Ending::Interrupted, None, out, now);
@@ -1190,6 +1229,9 @@ impl Shared {
             }
             _ => true,
         };
+        if stopped {
+            self.close_transcripts(id).await;
+        }
         self.update(|state, out, now| {
             if stopped && state.is_running(id) {
                 state.finish(self, Ending::Interrupted, None, out, now);
@@ -1500,6 +1542,10 @@ impl Shared {
     }
 
     async fn end(&self) {
+        let running = self.lock().turn.as_ref().map(|turn| turn.id.clone());
+        if let Some(turn) = running {
+            self.close_transcripts(&turn).await;
+        }
         self.update(|state, out, now| {
             // Under the lock: what is on its way to the agent sees it.
             self.ended.cancel();
@@ -1639,7 +1685,7 @@ impl SessionRuntime for AcpSession {
     }
 
     async fn steer_turn(&self, input: SteerTurn) -> Result<(), AdapterError> {
-        self.shared.steer(input).await
+        self.shared.steer(input, true).await
     }
 
     async fn interrupt_turn(&self, input: InterruptTurn) -> Result<(), AdapterError> {
