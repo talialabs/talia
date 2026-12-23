@@ -658,15 +658,20 @@ components), `app/src/app/updates/install.rs`, `app/src/updates_view/install.rs`
 
 **What exists**: on a provider's page, the "Runtime" card: install, update or reinstall by a press, the download's bytes and steps,
 cancel, what the server says of a failure, a refused call's reason, "Retry setup status", and "Remove downloaded runtime" after a
-question whose "Remove" waits 500 ms. An installation that runs is followed after its page is left, and holds back the server's
-update. A ChatGPT-mode Codex has its own "Install Codex" and "Update Codex" (the web app installs from the connect button).
+question whose "Remove" waits 500 ms. The question names the program and the providers that run it: the server has one downloaded
+runtime for all of a kind. While a question about an update or a removal stands, the app's shortcuts do nothing (Rune gives the
+window's key handler every key, also beneath a modal). An installation that runs is followed after its page is left, also over a
+new connection, and holds back the server's update; nothing is installed while the server updates. A Claude or Codex installer's
+command and the path of the program that is there are written on the card. A ChatGPT-mode Codex has its own "Install Codex" and "Update Codex" (the web app installs from the connect button).
 
 **Outside the settings**: `updates_view::install(look, main, instance)` draws the card (or nothing);
 `main.watch_installs(instances)` says which providers that page shows, and an empty list when it closes. The question before a
 removal is drawn by `updates_view::dialog`, which only the main window's page calls.
 
 **Missing**: the welcome's button (with the welcome). An installation started before this app opened, of a provider whose page is
-not shown, does not hold back the server's update.
+not shown, does not hold back the server's update. The removal question does not count the threads that run on the program, two
+servers of the same name are not told apart in it, and the server's update button does not look for installations of providers
+whose pages were never open.
 
 ## Dictation
 
