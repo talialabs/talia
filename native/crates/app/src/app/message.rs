@@ -161,7 +161,7 @@ impl Main {
         let row = self.view.shell.thread(&thread).cloned();
         let (model, access) = self.take_changes(row.as_deref());
         // The comments of the diff and the side chats that the words point at.
-        let context = self.with_thread_context(self.review_context(&thread, &text), &text);
+        let context = self.with_thread_context(self.message_context(&thread, &text), &text);
         let message = Outgoing {
             context,
             leave_plan: row.as_ref().is_some_and(|row| row.plan_mode),

@@ -12,6 +12,7 @@ pub mod background;
 pub mod banners;
 pub mod browse;
 pub mod browser;
+pub mod browser_extras;
 mod calls;
 pub mod changes;
 pub mod code_blocks;
@@ -41,6 +42,7 @@ pub mod offline;
 pub mod outside;
 pub mod pages;
 pub mod palette;
+mod palette_rest;
 mod pane;
 pub mod places;
 pub mod preferences;
@@ -69,6 +71,7 @@ pub mod thread_pulls;
 pub mod threads;
 pub mod tidy;
 pub mod tools;
+pub mod trackers;
 mod trial;
 pub mod turns;
 pub mod unsent;
@@ -261,6 +264,7 @@ pub struct Main {
     pub thread_pulls: thread_pulls::State,
     pub handoff: handoff::State,
     pub browser: browser::State,
+    pub browser_extras: browser_extras::Kept,
     pub devices: devices::State,
     pub dictation: dictation::State,
     pub changes: changes::State,
@@ -297,6 +301,7 @@ pub struct Main {
     pub forges: forges::State,
     pub access: access::State,
     pub tools: tools::State,
+    pub trackers: trackers::State,
     pub upkeep: upkeep::State,
 }
 
@@ -838,6 +843,11 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     {
         tx.wake_at_unix_key(palette::WAKE, due);
     }
+    if let Some(main) = app.main_mut()
+        && let Some(due) = main.preview_tick(now)
+    {
+        tx.wake_at_unix_key(pullwork::WAKE, due);
+    }
     if let Some(due) = visit {
         tx.wake_at_unix_key(VISIT, due);
     }
@@ -958,6 +968,7 @@ impl Main {
             thread_pulls: thread_pulls::State::default(),
             handoff: handoff::State::default(),
             browser: browser::State::default(),
+            browser_extras: browser_extras::Kept::default(),
             devices: devices::State::default(),
             dictation: dictation::State::default(),
             changes: changes::State::default(),
@@ -994,6 +1005,7 @@ impl Main {
             forges: forges::State::default(),
             access: access::State::default(),
             tools: tools::State::default(),
+            trackers: trackers::State::default(),
             upkeep: upkeep::State::default(),
         }
     }
@@ -1094,11 +1106,14 @@ impl Main {
         if view.catalog.providers.is_empty() {
             view.catalog = Arc::clone(&self.view.catalog);
         }
+        let was = matches!(self.view.connection, Connection::Connected { .. });
         let before = std::mem::replace(&mut self.view, view).shell;
         self.settle_unanswered();
         self.field.settle(&self.view.shell);
         if !matches!(self.view.connection, Connection::Connected { .. }) {
             self.forget_runs();
+        } else if !was {
+            self.trackers_reconnected();
         }
         self.forget_started();
         self.bring_back_waiting();

@@ -43,7 +43,6 @@ const NOT_BUILT: &[Page] = &[
     Page::Keybindings,
     Page::Tools,
     Page::Projects,
-    Page::SourceControl,
     Page::Worktrees,
     Page::Access,
     Page::Secrets,
@@ -220,6 +219,7 @@ impl Main {
         }
         self.sync_providers();
         self.sync_archive();
+        self.sync_trackers();
     }
 
     pub fn close_settings(&mut self) {
@@ -231,6 +231,7 @@ impl Main {
         self.sync_scheduled();
         self.sync_providers();
         self.sync_archive();
+        self.sync_trackers();
     }
 
     #[must_use]
@@ -345,6 +346,7 @@ impl Main {
                 self.check_move_session();
             }
             self.follow_action_form();
+            self.sync_forget();
         }
     }
 

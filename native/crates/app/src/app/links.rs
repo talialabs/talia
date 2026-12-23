@@ -4,10 +4,12 @@
 
 use std::borrow::Cow;
 use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
 
 use rune::WakeKey;
 use talia_native_client::issues::{self, Detail, Reference};
 use talia_native_client::links::{self, Preview, Project, Pull, ThreadLink};
+use talia_native_client::quotes::{self, Part, Selector};
 use talia_native_client::thread::Kind;
 use talia_native_client::thread_pulls::identity::Identity;
 use talia_native_client::time::Millis;
@@ -61,10 +63,18 @@ pub struct State {
     issues: HashMap<String, Read<Detail>>,
     /// Threads the list does not hold, by id.
     threads: HashMap<String, Read<Metadata>>,
-    /// The rows that were looked through for such threads, by key and version.
-    scanned: HashMap<String, u64>,
-    /// Grows when a thread's title arrives, so that its chips are drawn again.
-    pub version: u64,
+    /// The thread links of each row, by key, as of its version.
+    named: HashMap<String, (u64, Vec<ThreadLink>)>,
+    /// What the chips of each row with thread links say, hashed.
+    stamps: HashMap<String, u64>,
+}
+
+impl State {
+    /// Changes when a chip of the row says something else, so that this row alone is drawn again.
+    #[must_use]
+    pub fn stamp(&self, row: &str) -> Option<u64> {
+        self.stamps.get(row).copied()
+    }
 }
 
 /// What a press on a link does, besides what it did itself.
@@ -195,6 +205,34 @@ impl Main {
         })
     }
 
+    /// The selector of `parts`, texts as they are on the screen, in the words as written: a chip
+    /// says a thread's title where the answer has other words, or an address.
+    pub(super) fn selector(&self, words: &str, parts: &[Part]) -> Option<Selector> {
+        let chips = links::chip_words(words, &self.origins(), |link, written| {
+            self.thread_chip(link, written).0
+        });
+        let texts: Vec<String> = { parts.iter() }
+            .map(|part| {
+                chips
+                    .iter()
+                    .fold(part.text.to_owned(), |text, (shown, written)| {
+                        text.replace(shown, written)
+                    })
+            })
+            .collect();
+        let written: Vec<Part> = { parts.iter().zip(&texts) }
+            .map(|(part, text)| Part {
+                text,
+                len: (part.len + text.len()).saturating_sub(part.text.len()),
+                ..*part
+            })
+            .collect();
+        quotes::selected(words, &written)
+            .or_else(|| quotes::selected(words, parts))
+            // Half a chip was selected: what is seen is all there is to quote.
+            .or_else(|| quotes::selected(&self.relabelled(words), parts))
+    }
+
     /// What a link's card is of. `None` for a link that has none.
     #[must_use]
     pub fn link_names(&self, url: &str) -> Option<Named> {
@@ -273,14 +311,15 @@ impl Main {
 
     /// For scenes, which set the server's address after the thread is shown.
     pub(crate) fn follow_links_now(&mut self) {
-        self.links.scanned.clear();
+        self.links.named.clear();
         self.follow_links();
     }
 
-    /// Looks through the answers that are new or have changed for threads the list does not hold,
-    /// and asks the server for them, once.
+    /// Looks through the answers that are new or have changed for links to threads: asks the
+    /// server, once, for those the list does not hold, and notes what each row's chips say.
     pub(super) fn follow_links(&mut self) {
         let mut wanted = Vec::new();
+        let mut named = std::mem::take(&mut self.links.named);
         let rows = std::mem::take(&mut self.rows);
         for entry in &rows {
             let (Row::Item(item) | Row::Answer(item)) = &entry.row else {
@@ -289,19 +328,20 @@ impl Main {
             let Kind::Assistant { text: words, .. } = &item.kind else {
                 continue;
             };
-            if !words.contains("t3-thread:")
-                && !words.contains("/threads/")
-                && !self.origins().iter().any(|origin| words.contains(origin))
-            {
-                continue;
-            }
             let key = entry.row.key();
-            if self.links.scanned.get(key) == Some(&entry.version) {
-                continue;
+            if named
+                .get(key)
+                .is_none_or(|(version, _)| *version != entry.version)
+            {
+                let found = links::thread_links(words, &self.origins());
+                named.insert(key.to_owned(), (entry.version, found));
             }
-            self.links.scanned.insert(key.to_owned(), entry.version);
-            for link in links::thread_links(words, &self.origins()) {
-                let own = self.environment_id();
+            let Some((_, found)) = named.get(key).filter(|(_, found)| !found.is_empty()) else {
+                continue;
+            };
+            let own = self.environment_id();
+            let mut stamp = DefaultHasher::new();
+            for link in found {
                 for (environment, id) in link.candidates(own) {
                     let listed = self.view.shell.thread(&id).is_some()
                         || self.threads.row(&id).is_some()
@@ -310,8 +350,11 @@ impl Main {
                         wanted.push(id);
                     }
                 }
+                self.thread_chip(link, None).hash(&mut stamp);
             }
+            self.links.stamps.insert(key.to_owned(), stamp.finish());
         }
+        self.links.named = named;
         self.rows = rows;
         if wanted.is_empty() {
             return;
@@ -336,14 +379,16 @@ impl Main {
                     }
                     Err(refusal) if refusal.tag == NOT_REACHED => {
                         main.links.threads.remove(&id);
-                        main.links.scanned.clear();
                     }
                     Err(_) => {
                         main.links.threads.insert(id, Read::Failed);
                     }
                 }
             }
-            main.links.version += 1;
+            // Not after a call that never left: that would only call again.
+            if !matches!(&answer, Err(refusal) if refusal.tag == NOT_REACHED) {
+                main.each_pane(Self::follow_links);
+            }
         });
     }
 

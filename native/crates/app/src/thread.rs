@@ -156,7 +156,7 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
     let drawn = (
         main.pictures_arrived(),
         main.code_blocks.version(),
-        main.links.version,
+        main.links.stamp(entry.row.key()),
     );
     let deps = (entry.version, dark, now, tight, drawn);
     let card = (first_sent == Some(index))
