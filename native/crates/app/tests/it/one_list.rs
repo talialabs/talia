@@ -443,3 +443,35 @@ fn a_row_has_the_icon_of_its_servers_machine() {
     tokio.block_on(a.kill());
     tokio.block_on(b.kill());
 }
+
+#[test]
+fn a_mark_on_a_row_of_another_server_opens_it_there() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    let (a, link_a) = serve(&tokio, &first, "one", "First thread");
+    let (b, link_b) = serve(&tokio, &second, "two", "Second thread");
+    tokio.block_on(async {
+        let session = a.pair().await;
+        let link = serde_json::json!({
+            "type": "thread.pull-request.link", "commandId": "command-link", "threadId": "one",
+            "host": "github.com", "repository": "example/lighthouse", "number": 7,
+            "url": "https://github.com/example/lighthouse/pull/7", "source": "manual",
+        });
+        talia_native_testing::call(&session, "orchestration.dispatchCommand", &link).await;
+    });
+    let store = Store::in_home(&own.path().join("home"));
+    let (id_a, _) = pair_both(&store, &link_a, &link_b);
+
+    let mut runtime = started(&store);
+    until(&mut runtime, "the mark on the other row", |runtime| {
+        open(runtime) == Some("two") && runtime.find("one/card/row-pull").is_some()
+    });
+    runtime.click("one/card/row-pull");
+    until(&mut runtime, "its thread on its server", |runtime| {
+        open(runtime) == Some("one")
+    });
+    assert_eq!(runtime.state.machines.current.as_ref(), Some(&id_a));
+    drop(runtime);
+    tokio.block_on(a.kill());
+    tokio.block_on(b.kill());
+}

@@ -5,7 +5,6 @@
 use std::sync::Arc;
 
 use rune::{
-    Icon,
     Drag, El, GrowthSpec, Icon, Key, KeyEvent, PointerPress, ScrollSpec, TextEdit, Tx, col, el,
     icon, memo, row, text,
 };
@@ -752,7 +751,7 @@ fn card(
                 )
                 .children(glance_view::marks(
                     look,
-                    &thread.id,
+                    (server, &thread.id),
                     marks,
                     thread.glance.subagents,
                 ))
@@ -897,7 +896,7 @@ fn slim(look: &Look, it: Row, when: &str, marks: &Marks, field: Option<El>) -> E
                 .grow(1.0)
                 .truncate(),
         })
-        .children(glance_view::marks(look, &thread.id, marks, 0))
+        .children(glance_view::marks(look, (server, &thread.id), marks, 0))
         .child(
             match slim_action(look, server, thread).filter(|_| when != DELETING) {
                 Some(button) => el()

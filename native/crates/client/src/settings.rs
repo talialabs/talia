@@ -501,7 +501,10 @@ mod tests {
         assert_eq!(of(json!({}), json!({})), Machine::Server);
         assert_eq!(of(json!({}), json!({"machine": "cloud"})), Machine::Cloud);
         assert_eq!(
-            of(json!({"environmentIcon": "mac-mini"}), json!({"machine": "cloud"})),
+            of(
+                json!({"environmentIcon": "mac-mini"}),
+                json!({"machine": "cloud"})
+            ),
             Machine::MacMini
         );
         for one in Machine::ALL {
