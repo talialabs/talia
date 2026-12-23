@@ -207,7 +207,7 @@ impl Main {
     #[must_use]
     pub fn branch(&self) -> Option<&str> {
         let thread = self.thread_row()?;
-        let checkout = self.view.changes.as_ref();
+        let checkout = self.own_changes();
         let found = { thread.branch.as_deref() }.or_else(|| checkout?.branch.as_deref());
         found.or_else(|| checkout.map(|_| "Branch"))
     }

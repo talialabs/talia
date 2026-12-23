@@ -1,14 +1,15 @@
 //! One device's screen and input, beside the RPC socket, over the server's device hub proxy with the
 //! same session. The input socket is one of [`crate::browser::stream`].
 //!
-//! The pictures are the hub's MJPEG stream where it has one (iOS simulators), which sends a part only
-//! when the screen changes. Elsewhere the hub only has video that this app cannot decode, so the
-//! screenshot call is repeated while the screen is shown. Either way a picture like the one before
-//! is not painted again.
+//! The pictures of an iOS simulator are the hub's MJPEG stream, which sends a part only when the
+//! screen changes. An Android emulator's are its H.264 video, which arrives on the input socket and
+//! is decoded in [`super::video`]. Where there is neither (a pool), and while the video does not
+//! play, the screenshot call is repeated while the screen is shown: one picture a second. Either way
+//! a picture like the one before is not painted again.
 
 use std::fmt;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use http_body_util::{BodyExt as _, Empty, Limited};
@@ -21,6 +22,7 @@ use tokio::task::JoinHandle;
 use tokio::time::{Instant, sleep, timeout};
 
 use super::input::{self, Protocol, Screen as Config};
+use super::video::{self, Decoding, Told};
 use super::{HostKind, Platform, Target, component};
 use crate::browser::stream::{self, Framing, LEASE_ENDED, REFUSED, Seen, Watch};
 use crate::store::Session;
@@ -51,6 +53,12 @@ const INPUT_ADMITTED: u64 = 0x83;
 /// and returns its size as shown.
 pub type Paint = Arc<dyn Fn(&[u8], u16) -> Option<(u32, u32)> + Send + Sync>;
 
+/// Draws a picture of so many by so many pixels, in RGBA, where the window shows it.
+pub type Draw = Arc<dyn Fn(u32, u32, Vec<u8>) + Send + Sync>;
+
+/// Asks the hub for a key frame.
+const KEY_FRAME: &str = r#"{"type":"reset-video","ack":false}"#;
+
 /// What is to be watched: paths with their queries.
 #[derive(Clone)]
 pub struct Screen {
@@ -61,12 +69,20 @@ pub struct Screen {
     pub shot: String,
     pub input: String,
     pub paint: Paint,
+    /// Draws a picture of the video.
+    pub draw: Draw,
 }
 
 impl Screen {
     /// The paths of a device below the server's device hub proxy, as the web app asks for them.
     #[must_use]
-    pub fn of(target: &Target, platform: Platform, kind: HostKind, paint: Paint) -> Self {
+    pub fn of(
+        target: &Target,
+        platform: Platform,
+        kind: HostKind,
+        paint: Paint,
+        draw: Draw,
+    ) -> Self {
         let pool = kind == HostKind::Simlock;
         let protocol = if platform == Platform::Ios || pool {
             Protocol::Sim
@@ -86,7 +102,7 @@ impl Screen {
             Protocol::Sim => {
                 format!("/api/device-hub/vendor/serve-sim/helper/ws?device={device}&hostId={host}")
             }
-            Protocol::Emu => format!("{vendor}/ws?device={device}&video=0&hostId={host}"),
+            Protocol::Emu => format!("{vendor}/ws?device={device}&frame-meta=1&hostId={host}"),
         };
         Self {
             platform,
@@ -95,6 +111,7 @@ impl Screen {
             shot: format!("{vendor}/api/screenshot?device={device}&hostId={host}"),
             input,
             paint,
+            draw,
         }
     }
 }
@@ -169,6 +186,17 @@ impl Link {
     }
 }
 
+/// When screenshots are taken.
+#[derive(Clone, Copy)]
+struct Gate {
+    /// The window is in front.
+    front: bool,
+    /// The video plays, so none are needed.
+    playing: bool,
+}
+
+type Gates = Arc<watch::Sender<Gate>>;
+
 /// A task that ends with its owner.
 struct Owned(JoinHandle<()>);
 
@@ -189,18 +217,23 @@ pub(crate) async fn run(
     let link = Arc::new(Link { session, trust });
     let (frames, frame) = watch::channel(Bytes::new());
     let (turns, turned) = watch::channel(0);
-    let (front, in_front) = watch::channel(true);
+    let gate = Arc::new(watch::Sender::new(Gate {
+        front: true,
+        playing: false,
+    }));
+    let (videos, video) = watch::channel(None);
     let poke = Arc::new(Notify::new());
     let _painting = Owned(tokio::spawn(paint(
         Arc::clone(&screen.paint),
         frame.clone(),
         turned,
+        (Arc::clone(&screen.draw), video),
         Arc::clone(&tell),
     )));
     let _pictures = Owned(tokio::spawn(pictures(
         Arc::clone(&link),
         screen.clone(),
-        (frames, in_front),
+        (frames.clone(), gate.subscribe()),
         Arc::clone(&poke),
         Arc::clone(&tell),
     )));
@@ -209,7 +242,9 @@ pub(crate) async fn run(
         screen,
         inbox,
         turns,
-        front,
+        videos,
+        frames,
+        gate,
         poke,
         tell,
         saving: Vec::new(),
@@ -222,24 +257,38 @@ async fn paint(
     paint: Paint,
     mut frame: watch::Receiver<Bytes>,
     mut turned: watch::Receiver<u16>,
+    (draw, mut video): (Draw, watch::Receiver<Option<Arc<video::Picture>>>),
     tell: Tell,
 ) {
     let mut size = None;
     loop {
+        // Whether it is the video that has a picture.
         let changed = tokio::select! {
-            changed = frame.changed() => changed,
-            changed = turned.changed() => changed,
+            changed = frame.changed() => changed.map(|()| false),
+            changed = turned.changed() => changed.map(|()| false),
+            changed = video.changed() => changed.map(|()| true),
         };
-        if changed.is_err() {
-            return;
-        }
-        let picture = frame.borrow_and_update().clone();
-        let turn = *turned.borrow_and_update();
-        if picture.is_empty() {
-            continue;
-        }
-        let paint = Arc::clone(&paint);
-        let painted = tokio::task::spawn_blocking(move || paint(&picture, turn)).await;
+        let Ok(of_video) = changed else { return };
+        let painted = if of_video {
+            let Some(picture) = video.borrow_and_update().clone() else {
+                continue;
+            };
+            let draw = Arc::clone(&draw);
+            tokio::task::spawn_blocking(move || {
+                let (width, height, rgba) = video::rgba(&picture);
+                draw(width, height, rgba);
+                Some((width, height))
+            })
+            .await
+        } else {
+            let picture = frame.borrow_and_update().clone();
+            let turn = *turned.borrow_and_update();
+            if picture.is_empty() {
+                continue;
+            }
+            let paint = Arc::clone(&paint);
+            tokio::task::spawn_blocking(move || paint(&picture, turn)).await
+        };
         if let Ok(Some(painted)) = painted
             && size.replace(painted) != Some(painted)
         {
@@ -267,7 +316,7 @@ fn said(tell: &Tell, value: Value) {
 async fn pictures(
     link: Arc<Link>,
     screen: Screen,
-    (frames, front): (watch::Sender<Bytes>, watch::Receiver<bool>),
+    (frames, gate): (watch::Sender<Bytes>, watch::Receiver<Gate>),
     poke: Arc<Notify>,
     tell: Tell,
 ) {
@@ -276,7 +325,7 @@ async fn pictures(
         None => false,
     };
     let refused =
-        refused || shots(&link, &screen.shot, &frames, front, &poke).await == Failed::Refused;
+        refused || shots(&link, &screen.shot, &frames, gate, &poke).await == Failed::Refused;
     if refused {
         tell(Seen::Over {
             code: REFUSED,
@@ -365,29 +414,31 @@ async fn mjpeg(link: &Link, path: &str, frames: &watch::Sender<Bytes>) -> Failed
     }
 }
 
-/// Screenshots while the window is in front: more rarely while the screen stands still, and at once
-/// after input.
+/// Screenshots while the window is in front and no video plays: more rarely while the screen stands
+/// still, and at once after input.
 async fn shots(
     link: &Link,
     path: &str,
     frames: &watch::Sender<Bytes>,
-    mut front: watch::Receiver<bool>,
+    mut gate: watch::Receiver<Gate>,
     poke: &Notify,
 ) -> Failed {
     let mut wait = SOON;
     let mut failing: Option<Instant> = None;
     loop {
-        if !*front.borrow() {
+        let wanted = |gate: &Gate| gate.front && !gate.playing;
+        if !wanted(&gate.borrow()) {
             failing = None;
             wait = SOON;
-            if front.wait_for(|front| *front).await.is_err() {
+            if gate.wait_for(wanted).await.is_err() {
                 return Failed::Other("closed".to_owned());
             }
         }
         match link.shot(path).await {
             Ok(picture) => {
                 failing = None;
-                wait = if keep(frames, picture) {
+                // The video may have begun meanwhile.
+                wait = if !gate.borrow().playing && keep(frames, picture) {
                     SOON
                 } else {
                     (wait * 2).min(RARELY)
@@ -411,7 +462,7 @@ async fn shots(
     }
 }
 
-/// What the input socket has said.
+/// What the input socket has said, and an emulator's video, which comes on it.
 struct Heard {
     platform: Platform,
     framing: Framing,
@@ -421,6 +472,16 @@ struct Heard {
     deaf: AtomicBool,
     turns: watch::Sender<u16>,
     tell: Tell,
+    /// The decoder of this connection's video, and the number of the connection.
+    decoding: Mutex<Option<Decoding>>,
+    connection: AtomicU64,
+    videos: watch::Sender<Option<Arc<video::Picture>>>,
+    /// The screenshots, to forget the last one when they take over again.
+    frames: watch::Sender<Bytes>,
+    gate: Gates,
+    poke: Arc<Notify>,
+    /// To the socket. Weak, as the socket ends when its sender goes.
+    socket: mpsc::WeakUnboundedSender<String>,
 }
 
 impl Heard {
@@ -441,14 +502,103 @@ impl Heard {
         self.say(Some(detail));
     }
 
-    fn hear(&self, seen: Seen) {
+    fn decoding(&self) -> std::sync::MutexGuard<'_, Option<Decoding>> {
+        self.decoding.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn ask_key_frame(&self) {
+        if let Some(socket) = self.socket.upgrade() {
+            // A socket that is over takes nothing.
+            let _ = socket.send(KEY_FRAME.to_owned());
+        }
+    }
+
+    /// A new connection, and with it a new video. Screenshots go on until its first picture.
+    fn open_video(self: &Arc<Self>) {
+        let number = self.connection.fetch_add(1, Ordering::Relaxed) + 1;
+        let weak = Arc::downgrade(self);
+        let decoding = Decoding::start(move |told| {
+            if let Some(heard) = weak.upgrade() {
+                heard.decoded(number, told);
+            }
+        });
+        let Ok(decoding) = decoding else {
+            return self.slow("no thread for the video");
+        };
+        *self.decoding() = Some(decoding);
+        self.ask_key_frame();
+        let weak = Arc::downgrade(self);
+        tokio::spawn(async move {
+            sleep(FIRST_PICTURE).await;
+            if let Some(heard) = weak.upgrade()
+                && heard.connection.load(Ordering::Relaxed) == number
+                && !heard.gate.borrow().playing
+            {
+                heard.slow("no video arrives");
+            }
+        });
+    }
+
+    fn feed(&self, message: &[u8]) {
+        let kept_up = self
+            .decoding()
+            .as_ref()
+            .is_none_or(|decoding| decoding.feed(message));
+        if !kept_up {
+            self.ask_key_frame();
+        }
+    }
+
+    /// From the decoding thread of the connection of this number.
+    fn decoded(&self, number: u64, told: Told) {
+        if self.connection.load(Ordering::Relaxed) != number {
+            return;
+        }
+        match told {
+            Told::Picture(picture) => {
+                let began = self
+                    .gate
+                    .send_if_modified(|gate| !std::mem::replace(&mut gate.playing, true));
+                self.videos.send_replace(Some(picture));
+                if began {
+                    said(&self.tell, json!({"type": "video", "slow": null}));
+                }
+            }
+            Told::KeyWanted => self.ask_key_frame(),
+            Told::Failed(why) => {
+                self.decoding().take();
+                self.slow(why);
+            }
+        }
+    }
+
+    /// Back to screenshots, and says why.
+    fn slow(&self, why: &str) {
+        // Forgotten first: the next screenshot is drawn even if it is like the last one.
+        self.frames.send_replace(Bytes::new());
+        self.gate.send_modify(|gate| gate.playing = false);
+        self.poke.notify_one();
+        said(&self.tell, json!({"type": "video", "slow": why}));
+    }
+
+    /// The connection ended, and its video with it.
+    fn cut_off(&self) {
+        if self.framing == Framing::Video {
+            self.connection.fetch_add(1, Ordering::Relaxed);
+            self.decoding().take();
+            self.slow("the video was cut off");
+        }
+    }
+
+    fn hear(self: &Arc<Self>, seen: Seen) {
         match seen {
             Seen::Open => {
                 self.deaf.store(false, Ordering::Relaxed);
                 // serve-sim says when it takes input; serve-emu takes it at once.
-                if self.framing == Framing::Text {
+                if self.framing == Framing::Video {
                     self.admitted.store(true, Ordering::Relaxed);
                     self.say(None);
+                    self.open_video();
                 }
             }
             Seen::Said(message) if self.framing == Framing::Tagged => {
@@ -472,7 +622,12 @@ impl Heard {
                 let deaf = self.deaf.load(Ordering::Relaxed);
                 self.say(deaf.then_some("Simulator input is unavailable"));
             }
-            Seen::Lost => self.gone("connection lost"),
+            // The encoder starts again, at a new size after a turn.
+            Seen::Said(message) if message["type"] == "video-session" => self.ask_key_frame(),
+            Seen::Lost => {
+                self.gone("connection lost");
+                self.cut_off();
+            }
             Seen::Over { code, reason } => {
                 let why = if reason.is_empty() { "ended" } else { &reason };
                 if code == LEASE_ENDED {
@@ -480,6 +635,7 @@ impl Heard {
                 } else {
                     self.gone(why);
                 }
+                self.cut_off();
             }
             Seen::Said(_) | Seen::Size(..) => {}
         }
@@ -491,7 +647,9 @@ struct Input {
     screen: Screen,
     inbox: mpsc::UnboundedReceiver<String>,
     turns: watch::Sender<u16>,
-    front: watch::Sender<bool>,
+    videos: watch::Sender<Option<Arc<video::Picture>>>,
+    frames: watch::Sender<Bytes>,
+    gate: Gates,
     poke: Arc<Notify>,
     tell: Tell,
     /// Screenshots that are being saved.
@@ -502,7 +660,7 @@ impl Input {
     async fn run(mut self, mut frame: watch::Receiver<Bytes>) {
         let framing = match self.screen.protocol {
             Protocol::Sim => Framing::Tagged,
-            Protocol::Emu => Framing::Text,
+            Protocol::Emu => Framing::Video,
         };
         // serve-sim's helper only speaks once the screen is captured, which the pictures start.
         if framing == Framing::Tagged {
@@ -522,6 +680,8 @@ impl Input {
                 }
             }
         }
+        // Closes the socket and ends when the sender goes.
+        let (socket, outbox) = mpsc::unbounded_channel();
         let heard = Arc::new(Heard {
             platform: self.screen.platform,
             framing,
@@ -529,12 +689,21 @@ impl Input {
             deaf: AtomicBool::new(false),
             turns: self.turns.clone(),
             tell: Arc::clone(&self.tell),
+            decoding: Mutex::new(None),
+            connection: AtomicU64::new(0),
+            videos: self.videos.clone(),
+            frames: self.frames.clone(),
+            gate: Arc::clone(&self.gate),
+            poke: Arc::clone(&self.poke),
+            socket: socket.downgrade(),
         });
-        // Closes the socket and ends when the sender goes.
-        let (socket, outbox) = mpsc::unbounded_channel();
+        let video = Arc::clone(&heard);
         let watched = Watch {
             path: self.screen.input.clone(),
-            paint: Arc::new(|_| None),
+            paint: Arc::new(move |message| {
+                video.feed(message);
+                None
+            }),
         };
         let hearing = Arc::clone(&heard);
         let (session, trust) = (self.link.session.clone(), self.link.trust.clone());
@@ -558,7 +727,8 @@ impl Input {
         if let Some(file) = message.strip_prefix(SAVE) {
             self.save(file.to_owned());
         } else if message == AWAY || message == BACK {
-            let _ = self.front.send(message == BACK);
+            let back = message == BACK;
+            self.gate.send_modify(|gate| gate.front = back);
         } else {
             return false;
         }
