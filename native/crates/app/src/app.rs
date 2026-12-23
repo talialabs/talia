@@ -1313,6 +1313,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.each_on_window(|app| updates::tick(app, now, tx));
     changed |= outside::tick(app, now, tx);
     changed |= window_frame::tick(app, now, tx);
+    changed |= snapshot_settings::tick(app, now, tx);
     app.each_on_window(|app| {
         activity::tick(app, now, tx);
         false
