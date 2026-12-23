@@ -23,6 +23,9 @@ rusty_h264-decoder = { version = "=0.19.0", default-features = false, features =
 alacritty_terminal = { version = "0.26", default-features = false }
 arboard = "3.6"
 png = "0.18"
+# Draws the pages of a PDF, in a process of its own (MIT or Apache-2.0; pure Rust, no system
+# library).
+hayro = "0.10"
 # The character classes of the spaces around a dictated text, as the web app's patterns name them.
 regex = { version = "1.12", default-features = false, features = ["perf", "std", "unicode-gencat", "unicode-perl", "unicode-script"] }
 # The QR code of a pairing link (MIT, no dependencies); the server and the CLI make theirs with it.
@@ -39,6 +42,8 @@ rustls = { version = "0.23.48", default-features = false, features = ["ring", "s
 rustls-platform-verifier = "0.7"
 # The Keychain of a Mac. Already compiled there for the certificates.
 security-framework = "3"
+# The limits the PDF worker puts on itself (MIT or Apache-2.0). Already compiled for the terminal.
+rustix = { version = "1.1.7", default-features = false, features = ["std", "process"] }
 rune-markdown = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c" }
 base64 = "0.22.1"
 futures-util = { version = "0.3.34", default-features = false, features = ["std", "sink"] }
