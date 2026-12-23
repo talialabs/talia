@@ -2,22 +2,13 @@
 //! stands in the words and the record that goes with them (`composerContextReferences.ts`). The
 //! server gives the agent what the record names.
 
-use std::borrow::Cow;
-use std::ops::Range;
-
 use serde_json::{Value, json};
+
+use crate::quotes::context_links;
 
 const HREF: &str = "](t3-context://v1/thread/";
 /// `COMPOSER_CONTEXT_LABEL_MAX_CHARS`, in UTF-16 units.
 const LONGEST: usize = 200;
-
-/// A thread's link in some words, at these bytes.
-#[derive(Debug, PartialEq, Eq)]
-pub struct Link<'a> {
-    pub range: Range<usize>,
-    pub label: &'a str,
-    pub id: &'a str,
-}
 
 /// `toKindScopedComposerContextId("thread", ..)`.
 #[must_use]
@@ -78,51 +69,6 @@ pub fn link(title: &str, thread: &str) -> String {
     format!("[{}{HREF}{})", label(title), context_id(thread))
 }
 
-/// The thread links in `words`.
-#[must_use]
-pub fn links(words: &str) -> Vec<Link<'_>> {
-    let mut found = Vec::new();
-    for (middle, _) in words.match_indices(HREF) {
-        let before = &words[..middle];
-        let Some(open) = before.rfind(['[', ']', '\n']) else {
-            continue;
-        };
-        let after = &words[middle + HREF.len()..];
-        let id = after.find(|letter: char| {
-            !(letter.is_ascii_alphanumeric() || letter == '_' || letter == '-')
-        });
-        let Some(end) = id.filter(|end| *end > 0 && after[*end..].starts_with(')')) else {
-            continue;
-        };
-        if words.as_bytes()[open] == b'[' {
-            found.push(Link {
-                range: open..middle + HREF.len() + end + 1,
-                label: &words[open + 1..middle],
-                id: &after[..end],
-            });
-        }
-    }
-    found
-}
-
-/// `words` with each thread's link as its title, for where they are read.
-#[must_use]
-pub fn shown(words: &str) -> Cow<'_, str> {
-    let found = links(words);
-    if found.is_empty() {
-        return Cow::Borrowed(words);
-    }
-    let mut out = String::with_capacity(words.len());
-    let mut at = 0;
-    for one in found {
-        out.push_str(&words[at..one.range.start]);
-        out.push_str(one.label);
-        at = one.range.end;
-    }
-    out.push_str(&words[at..]);
-    Cow::Owned(out)
-}
-
 /// The `context` of a message whose words link to threads that `known` names by their ids.
 #[must_use]
 pub fn context<'a>(
@@ -131,7 +77,10 @@ pub fn context<'a>(
     known: impl Iterator<Item = &'a str> + Clone,
 ) -> Option<Value> {
     let mut records: Vec<Value> = Vec::new();
-    for one in links(words) {
+    for one in context_links(words) {
+        if one.kind != "thread" {
+            continue;
+        }
         if records.iter().any(|record| record["contextId"] == one.id) {
             continue;
         }
@@ -165,7 +114,6 @@ mod tests {
             let words = format!("See {} now", said("link"));
             let found = context(&words, "environment-1", std::iter::once(thread));
             assert_eq!(found.expect("a record")["records"][0], case["record"]);
-            assert_eq!(shown(&words), format!("See {} now", said("label")));
         }
         assert!(cases.len() > 5, "{}", cases.len());
     }
@@ -178,7 +126,8 @@ mod tests {
             "[x](t3-context://v1/thread/)",
             "[x](t3-context://v1/thread/a b)",
         ] {
-            assert!(links(words).is_empty(), "{words}");
+            let known = ["abc"].into_iter();
+            assert_eq!(context(words, "e", known), None, "{words}");
         }
         assert_eq!(
             context("[x](t3-context://v1/thread/gone)", "e", [].into_iter()),

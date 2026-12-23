@@ -312,3 +312,278 @@ fn the_context_is_compacted_from_its_button_once_there_is_something_to_compact()
     drop(runtime);
     tokio.block_on(server.kill());
 }
+
+#[test]
+fn queued_messages_are_moved_rewritten_and_sent_after_stop() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new().streaming();
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the thread", |runtime| {
+        runtime
+            .state
+            .main()
+            .is_some_and(|main| main.thread().is_some())
+    });
+    let waiting = |runtime: &Runtime<App>| -> Vec<(String, String)> {
+        let thread = runtime.state.main().and_then(Main::thread);
+        let queued = thread.into_iter().flat_map(|thread| thread.queued.iter());
+        queued
+            .map(|one| (one.run.clone(), one.text.clone()))
+            .collect()
+    };
+    let texts = |runtime: &Runtime<App>| -> Vec<String> {
+        waiting(runtime).into_iter().map(|one| one.1).collect()
+    };
+    let draft = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("paired");
+        main.draft.text.to_string()
+    };
+    let typed = |runtime: &mut Runtime<App>, words: &str| {
+        for letter in words.chars() {
+            runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+        }
+    };
+    runtime.click("message");
+    enter(&mut runtime, "stream Half| and the rest.");
+    until(&mut runtime, "a running turn", |runtime| {
+        runtime.state.main().is_some_and(Main::is_running)
+    });
+    for words in ["first", "second"] {
+        runtime.click("message");
+        typed(&mut runtime, words);
+        let mut queue = KeyEvent::from(Key::Enter);
+        queue.mods = Mods {
+            cmd: true,
+            ..Mods::NONE
+        };
+        runtime.key(queue);
+    }
+    until(&mut runtime, "both queued", |runtime| {
+        texts(runtime) == ["first", "second"]
+    });
+
+    let second = waiting(&runtime)[1].0.clone();
+    runtime.click(&format!("{second}/moves/move-up"));
+    until(&mut runtime, "the other order", |runtime| {
+        texts(runtime) == ["second", "first"]
+    });
+
+    // What the thread has not sent yet stays beside the edit, and comes back.
+    runtime.click("message");
+    typed(&mut runtime, "unsent");
+    runtime.click(&format!("{second}/edit-queued"));
+    runtime.frame(FRAME);
+    assert_eq!(draft(&runtime), "second");
+    runtime.click("message");
+    runtime.key(KeyEvent::from(Key::Escape));
+    runtime.frame(FRAME);
+    assert_eq!(draft(&runtime), "unsent");
+    assert_eq!(texts(&runtime), ["second", "first"]);
+
+    runtime.click(&format!("{second}/edit-queued"));
+    runtime.frame(FRAME);
+    runtime.click("message");
+    typed(&mut runtime, " and more");
+    runtime.key(KeyEvent::from(Key::Enter));
+    until(&mut runtime, "the new words", |runtime| {
+        texts(runtime) == ["second and more", "first"] && draft(runtime) == "unsent"
+    });
+
+    // Stop holds what waits; "Send now" starts it.
+    if let Some(main) = runtime.state.main_mut() {
+        main.draft.replace_text("");
+    }
+    runtime.frame(FRAME);
+    runtime.click("stop");
+    until(&mut runtime, "a stopped turn", |runtime| {
+        !runtime.state.main().is_some_and(Main::is_running) && texts(runtime).len() == 2
+    });
+    runtime.click(&format!("{second}/send-queued"));
+    until(&mut runtime, "its answer", |runtime| {
+        let thread = runtime.state.main().and_then(Main::thread);
+        let mut items = thread.into_iter().flat_map(|thread| thread.items.iter());
+        items.any(|item| {
+            matches!(&item.kind, Kind::Assistant { text, .. }
+                if text == "You said: second and more")
+        })
+    });
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+#[test]
+fn a_queued_quote_is_still_a_link_once_its_message_is_rewritten() {
+    const LINK: &str = "[Assistant quote](t3-citation://v1/environment/t1/message-source\
+        ?text=Reading&start=0&end=7&prefix=&suffix=)";
+    let mut runtime = scene("queue");
+    let main = runtime.state.main_mut().expect("the main screen");
+    let thread = Arc::make_mut(main.view.thread.as_mut().expect("a thread"));
+    let mut queued = thread.queued.to_vec();
+    let run = queued[1].run.clone();
+    queued[1].text = format!("{LINK} Run the tests.");
+    thread.queued = queued.into();
+    main.edit_queued(&run);
+    settle(&mut runtime);
+    // The field has a chip, not the words of the link.
+    let main = main_of(&runtime);
+    assert!(
+        !main.draft.text.contains("t3-citation"),
+        "{}",
+        main.draft.text
+    );
+
+    runtime.click("message");
+    runtime.key(KeyEvent::from(Key::End));
+    for letter in " now".chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    let Some(Action::Call { call, .. }) = actions(&runtime).last() else {
+        panic!("{:?}", actions(&runtime));
+    };
+    assert_eq!(call.payload["type"], "queued-run.edit");
+    assert_eq!(call.payload["text"], format!("{LINK} Run the tests. now"));
+}
+
+/// The type and payload of every command a scene's window has asked for.
+fn commands(runtime: &Runtime<App>) -> Vec<(String, serde_json::Value)> {
+    { actions(runtime).iter() }
+        .filter_map(|action| match action {
+            Action::Call { call, .. } => {
+                let kind = call.payload["type"].as_str().unwrap_or(call.method);
+                Some((kind.to_owned(), call.payload.clone()))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn the_lines_over_the_field_do_what_they_offer() {
+    let mut runtime = scene("banners");
+    let last = |runtime: &Runtime<App>| commands(runtime).pop().expect("a command");
+
+    runtime.click("force-stop");
+    settle(&mut runtime);
+    let (kind, payload) = last(&runtime);
+    assert_eq!(kind, "orchestration.forceStopThread");
+    assert_eq!(payload, json!({"threadId": "t1", "runId": "r1"}));
+    // Not twice while it is on its way.
+    let sent = commands(&runtime).len();
+    runtime.click("force-stop");
+    settle(&mut runtime);
+    assert_eq!(commands(&runtime).len(), sent);
+
+    // Claude's goals are cleared, not resumed.
+    assert!(runtime.find("goal-resume").is_none());
+    runtime.click("goal-clear");
+    settle(&mut runtime);
+    let (kind, payload) = last(&runtime);
+    assert_eq!(kind, "message.dispatch");
+    assert_eq!(payload["text"], "/goal clear");
+    assert_eq!(payload["deliveryIntent"], "steer");
+    let typed = "Run the tests for a clear night too.";
+    assert_eq!(main_of(&runtime).draft.text, typed, "what is typed stays");
+
+    // Something is not committed, so it asks before it switches.
+    let sent = commands(&runtime).len();
+    runtime.click("restore-branch");
+    settle(&mut runtime);
+    assert_eq!(commands(&runtime).len(), sent);
+    runtime.click("cancel-switch");
+    settle(&mut runtime);
+    runtime.click("restore-branch");
+    settle(&mut runtime);
+    runtime.click("confirm-switch");
+    settle(&mut runtime);
+    let switched = actions(&runtime).last();
+    assert!(
+        matches!(switched, Some(Action::Switch { branch, .. }) if branch == "fix/fog-horn"),
+        "{switched:?}"
+    );
+    runtime.click("dismiss-branch");
+    settle(&mut runtime);
+    assert!(runtime.find("branch-line").is_none());
+}
+
+#[test]
+fn a_usage_limit_offers_to_resume_and_can_be_put_away() {
+    let mut runtime = scene("limited");
+    runtime.click("limit-resume");
+    settle(&mut runtime);
+    let (kind, payload) = commands(&runtime).pop().expect("a command");
+    assert_eq!(kind, "thread.metadata.update");
+    let recovery =
+        json!({"runId": "r1", "resetAt": "2026-12-21T14:05:00.000Z", "autoResume": true});
+    assert_eq!(payload["limitRecovery"], recovery);
+    runtime.click("dismiss-limit");
+    settle(&mut runtime);
+    assert!(runtime.find("limit-line").is_none());
+}
+
+/// A real server with the stand-in `claude`.
+fn paired(tokio: &tokio::runtime::Runtime, home: &Home) -> (Server, Runtime<App>) {
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(home, 0).await;
+        let session = server.pair().await;
+        server.create_project(home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the thread", |runtime| {
+        runtime
+            .state
+            .main()
+            .is_some_and(|main| main.thread().is_some())
+    });
+    (server, runtime)
+}
+
+#[test]
+fn the_server_takes_resuming_at_a_usage_limits_reset() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new().streaming();
+    let (server, mut runtime) = paired(&tokio, &home);
+    runtime.click("message");
+    enter(&mut runtime, "meet the limit");
+    let title = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("paired");
+        main.limit_line(now()).map(|line| line.title)
+    };
+    until(&mut runtime, "the notice of the limit", |runtime| {
+        title(runtime).as_deref() == Some("Usage limit reached")
+    });
+    runtime.click("limit-resume");
+    until(&mut runtime, "the time it resumes", |runtime| {
+        title(runtime).is_some_and(|title| title.starts_with("Resumes "))
+    });
+    runtime.click("limit-resume");
+    until(&mut runtime, "the notice as it was", |runtime| {
+        title(runtime).as_deref() == Some("Usage limit reached")
+    });
+    let notice = runtime.state.main().and_then(|main| main.notice.clone());
+    assert_eq!(notice, None);
+    drop(runtime);
+    tokio.block_on(server.kill());
+}

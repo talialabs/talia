@@ -21,6 +21,12 @@ Upstream's `apps/server/src/cli/`. `talia-server` gives it the clock, the data f
   no server logged it. Data that something else holds: exit 78. A signal while the data is being
   migrated takes effect once that is done.
 - `trace summary`: from the server's trace files, with or without a server.
+- `--completions <shell>`: upstream's four generators (`completions/`), compared with their
+  output for a tree of commands (`tests/oracle/completions.mjs`). The server's own options are
+  listed for them in `commands.rs`; a test of `talia-server` holds the two together.
+- `--wizard`: upstream's questions, in upstream's order, but a line each: no menus drawn on the
+  terminal, and a choice is answered by its number or word. The command it builds runs in the
+  program started again.
 - `theme set, clear, show`: the settings file and the themes folder, with or without a server,
   which picks a saved file up. A theme file is published whole or not at all; upstream's lock file
   against a publish of the server at the same moment is not taken, as talia's server takes none.
@@ -34,6 +40,9 @@ Upstream's `apps/server/src/cli/`. `talia-server` gives it the clock, the data f
   check cannot be made. talia installs
   no service, so doctor stops none. talia prunes no old events yet (`talia-log.md`), so the repair
   only rewrites the file. In a terminal it asks about each repair; upstream shows one list to pick from.
+- `feedback` and `feedback list`: the server's `t3_feedback` and the database. Nothing is sent and
+  agents are offered no such tool (`talia-feedback.md`), so unlike upstream's both work whatever the
+  Agent feedback setting says, and `--help` says where a report goes.
 - `environment name`, `link`, `list`, `unlink` (`links.rs`): the links are `talia-peers`', run on
   the database itself as upstream's commands do: beside a running server, else holding the data's
   owner lock. The id and name they sign in with are `talia_web::environment_beside`'s. Unlike
@@ -75,7 +84,10 @@ process lives. It then writes itself a session into that database with the serve
 - Ctrl+C while `environment link` or `unlink` waits for the other machine ends the command without
   a word, and may leave a session there; it can be revoked in that machine's settings.
 - `project`'s other subcommands, and the other
-  command groups. `--completions` and `--wizard`. WSL's browser.
+  command groups. WSL's browser.
+- Every command looks for a server in `<base>/userdata`, so one run with `--dev-url` and no
+  `--base-dir` (data in `<base>/dev`) is not found. `pair` gives a found one's development
+  address, and does not publish it with `--tailscale`.
 - `auth connect-device` needs T3 Connect, which talia has not.
 - Where upstream prints a thrown error with its stack, talia prints the message.
 - A server that stops between the check and the request: talia says it refused the connection

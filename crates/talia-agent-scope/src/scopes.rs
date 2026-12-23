@@ -124,6 +124,11 @@ impl AgentScopes {
         })))
     }
 
+    /// What a feature that wants scopes gets: turned off if nobody has them.
+    pub fn of(wanted: &talia_app::Want<Self>) -> Self {
+        wanted.get().map(|it| (**it).clone()).unwrap_or_default()
+    }
+
     fn scopes(&self) -> Option<&Arc<Scopes>> {
         let on = self.0.as_ref()?;
         Some(on.host.get_or_init(|| Arc::new(Scopes::new((on.make)()))))

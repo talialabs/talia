@@ -7,7 +7,7 @@ use std::sync::Arc;
 use crate::changes;
 use crate::requests::Reply;
 use crate::thread::agent::{Agent, State};
-use crate::thread::{Item, Kind, Older, RunStatus, RunTimes, ThreadView, Tool};
+use crate::thread::{Item, Kind, Older, RunStatus, RunTimes, Status, ThreadView, Tool};
 use crate::time::{Millis, duration};
 use crate::turns::compact;
 use crate::work::{self, Sign};
@@ -461,6 +461,7 @@ fn segment_rows(
         let waits = match &segment[index].kind {
             Kind::Approval(approval) => approval.waiting.pending,
             Kind::Question(asked) => asked.waiting.pending,
+            Kind::Unshown => segment[index].status == Status::Running,
             _ => false,
         };
         // What started the turn is its first line, folded or not.
@@ -574,6 +575,7 @@ mod tests {
             turns: Arc::default(),
             work: Arc::default(),
             origins: Arc::default(),
+            stop: None,
             id: "t".into(),
             items: items.into(),
             runs: runs
@@ -589,6 +591,7 @@ mod tests {
             loaded: true,
             problem: None,
             queued: std::sync::Arc::default(),
+            rewind: Default::default(),
         }
     }
 
@@ -810,6 +813,23 @@ mod tests {
         assert_eq!(
             shown(&over, &[]),
             ["ask", "Worked for 1.6s", "new", "answer"]
+        );
+    }
+
+    #[test]
+    fn what_is_waited_for_and_cannot_be_shown_is_not_folded_away() {
+        let mut waits = Item::clone(&item("waits", "a", Kind::Unshown));
+        waits.status = Status::Running;
+        let items = vec![
+            user("ask", "a"),
+            item("over", "a", Kind::Unshown),
+            Arc::new(waits),
+            answer("answer", "a"),
+        ];
+        let over = thread(items, &[("a", RunStatus::Completed)]);
+        assert_eq!(
+            shown(&over, &[]),
+            ["ask", "Worked for 1.6s", "waits", "answer"]
         );
     }
 

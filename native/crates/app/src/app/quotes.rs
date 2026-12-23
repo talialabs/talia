@@ -5,8 +5,8 @@
 //! as a chip. So the field's text has a chip where the written words have the link: what is kept,
 //! put back and sent is [`written`], what is shown is [`put`].
 
+use crate::app::notices::Notice;
 use rune::{Mark, MarkRange, TextEdit, Tx};
-use talia_native_client::forks::aside;
 use talia_native_client::quotes::{self, Part, Quote};
 use talia_native_client::thread::{Item, Kind};
 
@@ -56,14 +56,11 @@ impl Editor {
     }
 }
 
-fn chip(quote: &Quote) -> String {
-    short(quote.label())
-}
-
-fn short(label: String) -> String {
+/// What a chip says: the start of a long label.
+pub(super) fn chip(label: &str) -> String {
     match label.char_indices().nth(CHIP) {
         Some((end, _)) => format!("{}…", label[..end].trim_end()),
-        None => label,
+        None => label.to_owned(),
     }
 }
 
@@ -134,22 +131,14 @@ pub fn put(edit: &mut TextEdit, words: &str) {
     let mut text = String::with_capacity(words.len());
     let mut chips = Vec::new();
     let mut at = 0;
-    // Quotes, and threads such as a side chat.
-    let mut found: Vec<_> = { quotes::collect(words).into_iter() }
-        .map(|one| (one.range, chip(&one.quote)))
-        .chain(
-            { aside::links(words).into_iter() }.map(|one| (one.range, short(one.label.to_owned()))),
-        )
-        .collect();
-    found.sort_by_key(|(range, _)| range.start);
-    for (range, label) in found {
-        if range.start < at {
-            continue;
-        }
+    for (range, label) in quotes::chips(words) {
         text.push_str(&words[at..range.start]);
         let from = text.len();
-        text.push_str(&label);
         let link = words[range.clone()].to_owned();
+        match quotes::collect(&link).first() {
+            Some(found) => text.push_str(&chip(&found.quote.label())),
+            None => text.push_str(&chip(&label)),
+        }
         chips.push(MarkRange::new(from..text.len(), Mark::Pill(link)));
         at = range.end;
     }
@@ -228,11 +217,10 @@ impl Main {
             return;
         };
         if !self.takes_quote() {
-            self.notice = Some(
-                "The composer is not ready. Try citing the selection after the connection or \
-                 pending input is resolved."
-                    .to_owned(),
-            );
+            let notice = Notice::warning("The composer is not ready");
+            self.notify(notice.text(
+                "Try citing the selection after the connection or pending input is resolved.",
+            ));
             return;
         }
         self.quotes.cited = None;
@@ -247,7 +235,7 @@ impl Main {
         if !lead.is_empty() {
             self.draft.insert(lead);
         }
-        self.draft.insert_pill(link.clone(), &chip(&quote));
+        self.draft.insert_pill(link.clone(), &chip(&quote.label()));
         self.draft.insert(" ");
         self.quotes.editor = Some(Editor {
             link,
@@ -269,12 +257,12 @@ impl Main {
         !ask.responding && question.is_none_or(|one| one.allow_custom_answer != Some(false))
     }
 
-    /// A press on a chip opens its comment.
-    pub fn open_comment(&mut self, link: &str, at: [f32; 2]) {
-        self.close_comment();
+    /// A press on a quote's chip opens its comment. False for a chip of something else.
+    pub fn open_comment(&mut self, link: &str, at: [f32; 2]) -> bool {
         let Some(found) = quotes::collect(link).into_iter().next() else {
-            return;
+            return false;
         };
+        self.close_comment();
         let said = found.quote.comment.clone().unwrap_or_default();
         let mut comment = TextEdit::new(said.as_str());
         comment.set_caret(said.len());
@@ -286,6 +274,7 @@ impl Main {
             confirming: false,
             at,
         });
+        true
     }
 
     /// "Save": the chip takes the comment, and the caret stands after it. False while the comment
@@ -305,7 +294,7 @@ impl Main {
         {
             if editor.changed() {
                 self.draft
-                    .replace_with_pill(range.clone(), next.link(), &chip(&next));
+                    .replace_with_pill(range.clone(), next.link(), &chip(&next.label()));
             }
             let end = self.draft.pills().find(|(one, _)| one.start == range.start);
             let end = end.map_or(range.end, |(one, _)| one.end);
@@ -390,9 +379,9 @@ impl Main {
 
 /// The links in a field that are not chips yet become chips; the caret stays where it was.
 pub(crate) fn links_to_chips(edit: &mut TextEdit) {
-    let text = &edit.text;
-    let quoted = text.contains("](t3-citation:") && !quotes::collect(text).is_empty();
-    if !quoted && aside::links(text).is_empty() {
+    let marks = ["](t3-citation:", "](t3-context:"];
+    let raw = marks.iter().any(|mark| edit.text.contains(mark));
+    if !raw || quotes::chips(&edit.text).is_empty() {
         return;
     }
     let (caret, _) = edit.range();

@@ -14,17 +14,16 @@ workspace = true
 rusqlite.workspace = true
 async-trait.workspace = true
 axum.workspace = true
+base64.workspace = true
 futures-util.workspace = true
 http-body-util.workspace = true
 hyper.workspace = true
-hyper-rustls.workspace = true
 hyper-util = { workspace = true, features = ["client-legacy", "http1"] }
 icu_normalizer.workspace = true
 icu_properties.workspace = true
 indexmap.workspace = true
 regex.workspace = true
 rustix = { workspace = true, features = ["process"] }
-rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
@@ -37,12 +36,14 @@ talia-model = { path = "../talia-model" }
 talia-git = { path = "../talia-git" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
+talia-net = { path = "../talia-net" }
 talia-prims = { path = "../talia-prims" }
 talia-provider = { path = "../talia-provider" }
 talia-rules = { path = "../talia-rules" }
 talia-settlement = { path = "../talia-settlement" }
 talia-shell = { path = "../talia-shell" }
 talia-store = { path = "../talia-store" }
+talia-tls = { path = "../talia-tls" }
 talia-vcs = { path = "../talia-vcs" }
 tempfile.workspace = true
 thiserror.workspace = true

@@ -45,6 +45,10 @@ pub const EXPECTATION_FAILED: i32 = 70;
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Script {
     pub steps: Vec<Step>,
+    /// Requests answered whenever they come, by subtype: a script cannot say
+    /// when.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub answers: Vec<(String, Value)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -98,6 +102,14 @@ impl Script {
             pattern,
             save: None,
         })
+    }
+
+    /// Answers every control request of this subtype with `response`, whenever
+    /// it comes.
+    #[must_use]
+    pub fn answering(mut self, subtype: &str, response: Value) -> Self {
+        self.answers.push((subtype.to_owned(), response));
+        self
     }
 
     /// Expects a control request of this subtype and saves it under `name`.
@@ -219,16 +231,77 @@ struct Player<R, W> {
     stdout: W,
     unmatched: VecDeque<Value>,
     saved: HashMap<String, String>,
+    answers: Vec<(String, Value)>,
 }
 
 impl<R: AsyncRead + Unpin + Send, W: AsyncWrite + Unpin + Send> Player<R, W> {
+    async fn line(&mut self, host: &mut dyn Host) -> Option<String> {
+        let line = self.lines.next_line().await.ok().flatten()?;
+        host.received(&line);
+        Some(line)
+    }
+
     async fn read(&mut self, host: &mut dyn Host) -> Option<Value> {
         loop {
-            let line = self.lines.next_line().await.ok().flatten()?;
-            host.received(&line);
-            if let Ok(value) = talia_json::parse(&line) {
+            let line = self.line(host).await?;
+            if let Some(value) = self.unanswered(&line).await {
                 return Some(value);
             }
+        }
+    }
+
+    /// What `line` says, unless it is a question [`Script::answering`] answers,
+    /// which is answered here, or no JSON.
+    async fn unanswered(&mut self, line: &str) -> Option<Value> {
+        let value = talia_json::parse(line).ok()?;
+        self.unless_answered(value).await
+    }
+
+    async fn unless_answered(&mut self, value: Value) -> Option<Value> {
+        let asked = value["type"] == "control_request";
+        let answer = asked
+            .then(|| {
+                let subtype = value["request"]["subtype"].as_str()?;
+                let mut answers = self.answers.iter();
+                answers.find(|(known, _)| known == subtype)
+            })
+            .flatten();
+        let Some((_, response)) = answer else {
+            return Some(value);
+        };
+        let id = value["request_id"].as_str().unwrap_or("");
+        let reply = success(id, Some(response.clone()));
+        self.write(&talia_json::stringify(&reply)).await;
+        None
+    }
+
+    /// Waits for a gate. As the CLI does, it still answers what
+    /// [`Script::answering`] names; the rest is kept for the next step.
+    async fn wait(&mut self, gate: &str, host: &mut dyn Host) {
+        if self.answers.is_empty() {
+            return host.wait(gate).await;
+        }
+        let mut read = Vec::new();
+        {
+            let mut opened = host.wait(gate);
+            loop {
+                tokio::select! {
+                    () = &mut opened => break,
+                    line = self.lines.next_line() => {
+                        let Some(line) = line.ok().flatten() else {
+                            opened.await;
+                            break;
+                        };
+                        if let Some(value) = self.unanswered(&line).await {
+                            self.unmatched.push_back(value);
+                        }
+                        read.push(line);
+                    }
+                }
+            }
+        }
+        for line in read {
+            host.received(&line);
         }
     }
 
@@ -237,11 +310,17 @@ impl<R: AsyncRead + Unpin + Send, W: AsyncWrite + Unpin + Send> Player<R, W> {
             return self.unmatched.remove(at);
         }
         loop {
-            let value = self.read(host).await?;
+            let line = self.line(host).await?;
+            let Ok(value) = talia_json::parse(&line) else {
+                continue;
+            };
+            // A question the step expects is the script's to answer.
             if matches(pattern, &value) {
                 return Some(value);
             }
-            self.unmatched.push_back(value);
+            if let Some(value) = self.unless_answered(value).await {
+                self.unmatched.push_back(value);
+            }
         }
     }
 
@@ -287,6 +366,7 @@ where
         stdout,
         unmatched: VecDeque::new(),
         saved: HashMap::new(),
+        answers: script.answers.clone(),
     };
     for step in &script.steps {
         match step {
@@ -316,7 +396,7 @@ where
             Step::Send(value) => player.send(value).await,
             Step::SendRaw(text) => player.write(text).await,
             Step::Stderr(text) => host.stderr(text).await,
-            Step::Wait(gate) => host.wait(gate).await,
+            Step::Wait(gate) => player.wait(gate, host).await,
             Step::SleepMs(ms) => tokio::time::sleep(std::time::Duration::from_millis(*ms)).await,
             Step::SpawnSleeper(pid_file) => host.spawn_sleeper(pid_file).await,
             Step::Exit(code) => return Outcome::Exit(*code),
@@ -341,6 +421,7 @@ where
         stdout,
         unmatched: VecDeque::new(),
         saved: HashMap::new(),
+        answers: Vec::new(),
     };
     let mut turn = 0;
     while let Some(line) = player.read(host).await {
@@ -529,6 +610,13 @@ impl ProcessControl for MemoryProcess {
             .ok()
             .and_then(|status| *status)
             .unwrap_or_else(|| Outcome::Signal(9).status())
+    }
+
+    fn gone(&self) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send>> {
+        let mut exit = self.exit.clone();
+        Box::pin(async move {
+            let _ = exit.wait_for(Option::is_some).await;
+        })
     }
 
     async fn stderr_tail(&self) -> String {

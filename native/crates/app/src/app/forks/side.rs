@@ -307,7 +307,7 @@ impl Main {
         let (model, access) = self.take_changes(row.as_deref());
         let message = Outgoing {
             leave_plan: row.as_ref().is_some_and(|row| row.plan_mode),
-            context: self.thread_context(&text),
+            context: self.with_thread_context(None, &text),
             text,
             model,
             access,
@@ -351,10 +351,20 @@ impl Main {
         self.set_draft_words(&format!("{words}{space}{link} "));
     }
 
-    /// The records of the thread chips in `words`.
-    pub(crate) fn thread_context(&self, words: &str) -> Option<Value> {
+    /// `context` with the records of the thread chips in `words` after those it has.
+    pub(crate) fn with_thread_context(&self, context: Option<Value>, words: &str) -> Option<Value> {
         let known = self.view.shell.threads.iter().map(|row| row.id.as_str());
-        aside::context(words, &self.quotes.environment, known)
+        let threads = aside::context(words, &self.quotes.environment, known);
+        let (Some(mut context), Some(threads)) = (context.clone(), threads.clone()) else {
+            return context.or(threads);
+        };
+        if let (Some(records), Some(more)) = (
+            context["records"].as_array_mut(),
+            threads["records"].as_array(),
+        ) {
+            records.extend(more.iter().cloned());
+        }
+        Some(context)
     }
 
     pub fn stop_side(&mut self, thread: &str) {

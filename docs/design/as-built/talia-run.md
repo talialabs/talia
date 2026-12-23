@@ -14,7 +14,11 @@ end of a failed run cannot be stored, it is tried again, one second later and th
 thirty, for as long as the server lives; an attempt that would repeat with the same data (a panic, a
 unique violation) leaves out the turn's snapshot, then everything else the agent sent.
 One caller that goes away does matter: when its run was stopped before the agent began the turn, the
-start is given up, so the agent never gets the prompt (`withdrawn` in `executor.rs`).
+start is given up, so the agent never gets the prompt (`withdrawn` in `executor.rs`). It can have
+begun the turn at that very moment, with its first event still on the way. So once the agent has been
+asked, the run goes on listening for that event (`Turn::begins_late`), without keeping the session,
+and then stores and stops the turn as upstream's detached consumer does. Before, nobody knew of such
+a turn and it refused every later message of the thread.
 `tests/it/ends.rs` makes every call into the rest of the server panic, fail or hang, at every place
 where it is made.
 

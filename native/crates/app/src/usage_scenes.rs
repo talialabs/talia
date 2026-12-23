@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 use talia_native_client::attached::{File, Source};
-use talia_native_client::usage::{SUMMARY, iso};
+use talia_native_client::usage::{Provider, SUMMARY, iso};
 use talia_native_client::{Action, Event};
 
 use crate::app::usage::{Breakdown, Metric};
@@ -106,6 +106,14 @@ pub fn session(main: &mut Main) {
             decoded: None,
         });
         main.heard(Event::Fetched { number, file });
+    }
+}
+
+/// The details of one model, open.
+pub fn model(app: &mut App, dark: bool) {
+    page(app, dark, Metric::Cost, Breakdown::Model);
+    if let Some(main) = app.main_mut() {
+        main.pick_usage_model(Provider::Claude, "claude-opus-5-5");
     }
 }
 

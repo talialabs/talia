@@ -1,5 +1,6 @@
 //! The projects there are: the sidebar's menu of them, a project's name, and removing it.
 
+use crate::app::notices::Notice;
 use rune::TextEdit;
 use talia_native_client::places::clones::{self, Phase, ProjectClone};
 use talia_native_client::places::projects;
@@ -72,7 +73,7 @@ impl Main {
         let title = editing.name.text.trim().to_owned();
         if title.is_empty() {
             editing.name.replace_text(editing.saved.clone());
-            self.notice = Some("Project title cannot be empty".to_owned());
+            self.notify(Notice::warning("Project title cannot be empty"));
             return;
         }
         if title == editing.saved {
@@ -84,7 +85,7 @@ impl Main {
         let call = projects::rename(&command, &project, &title);
         self.call(call, |main, answer| {
             if let Err(refusal) = answer {
-                main.notice = Some(format!("Failed to rename project: {}", refusal.text));
+                main.notify(Notice::error("Failed to rename project").text(refusal.text));
             }
         });
     }
@@ -156,7 +157,7 @@ impl Main {
         };
         self.call(call(&project), move |main, answer| {
             if let Err(refusal) = answer {
-                main.notice = Some(format!("{failed}: {}", refusal.text));
+                main.notify(Notice::error(failed).text(refusal.text));
             }
         });
     }
@@ -222,7 +223,9 @@ impl Main {
                         editing.removing = None;
                         editing.error = Some(why);
                     }
-                    _ => main.notice = Some(why),
+                    _ => {
+                        main.notify(Notice::error(why));
+                    }
                 }
             }
         });
@@ -253,6 +256,7 @@ impl Main {
             (Some(thread), _) => self.open_thread(&thread),
             (None, Some(project)) => self.new_thread_in(&project),
             (None, None) => {
+                self.forget_runs();
                 self.selected = None;
                 self.draft.replace_text(String::new());
                 self.refold();

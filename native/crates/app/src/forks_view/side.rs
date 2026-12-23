@@ -324,7 +324,7 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
         .width(None)
         .auto_grow(1, 8)
         // A quoted answer is a chip in the field, as in the thread's.
-        .pill_icon(|_| Some(&icons::QUOTE))
+        .pill_icon(crate::composer::pill_sign)
         .pill_colors(look.link.alpha(0.0), Some(look.link))
         .on_edit(move |app: &mut App| match &mut app.screen {
             Screen::Main(main) => match main.side_field(&edited) {

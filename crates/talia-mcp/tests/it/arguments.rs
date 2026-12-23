@@ -109,6 +109,38 @@ fn a_models_options_are_a_list_of_choices() {
     assert!(send(serde_json::json!([{ "id": "effort" }])).is_err());
 }
 
+/// Where any JSON may stand, a null is a value: an imported thread's instance
+/// given as null is not one left out, and reading the selection refuses it.
+#[test]
+fn a_null_stays_where_any_json_may_stand() {
+    let import = DEFINITIONS
+        .iter()
+        .find(|it| it.name == "t3_thread_import")
+        .unwrap();
+    let arguments = serde_json::json!({
+        "source": { "environmentId": "here", "threadId": "thread-1", "handoffId": "h" },
+        "title": "Moved", "messages": [],
+        "modelSelection": { "instanceId": null, "model": "m" },
+    });
+    let kept = import
+        .check(arguments.as_object().cloned().unwrap())
+        .unwrap();
+    assert_eq!(
+        kept["modelSelection"].get("instanceId"),
+        Some(&serde_json::Value::Null)
+    );
+
+    let workflow = DEFINITIONS
+        .iter()
+        .find(|it| it.name == "t3_workflow")
+        .unwrap();
+    for (action, field) in [("start", "input"), ("store_set", "value")] {
+        let arguments = serde_json::json!({ "action": action, field: null });
+        let kept = workflow.check(arguments.as_object().cloned().unwrap());
+        assert_eq!(kept.unwrap().get(field), Some(&serde_json::Value::Null));
+    }
+}
+
 /// The app shows no thread that holds an attachment beyond these limits.
 #[test]
 fn an_attachment_keeps_to_the_limits_of_its_kind() {

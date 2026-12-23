@@ -532,6 +532,7 @@ mod tests {
         let asked = |kind: &str, at: &str| json!({"pendingRuntimeRequest": {"kind": kind, "createdAt": at}});
         assert!(held(json!({})));
         assert!(held(json!({"status": "running"})));
+        assert!(held(json!({"snoozedUntil": INDEFINITE})));
         assert!(!held(asked("command", "2026-12-22T09:00:00.000Z")));
         assert!(
             held(asked("user_input", "2026-12-22T09:00:00.000Z")),
