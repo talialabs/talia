@@ -1,0 +1,332 @@
+[
+ {
+  "words": "",
+  "attachments": 0,
+  "terminal": null,
+  "preview": "0 attachments"
+ },
+ {
+  "words": "   \n\t ",
+  "attachments": 0,
+  "terminal": null,
+  "preview": "0 attachments"
+ },
+ {
+  "words": "Please check the signal timing",
+  "attachments": 0,
+  "terminal": null,
+  "preview": "Please check the signal timing"
+ },
+ {
+  "words": "  first line  \nsecond line",
+  "attachments": 0,
+  "terminal": null,
+  "preview": "first line  "
+ },
+ {
+  "words": "\n\n  after blank lines\nmore",
+  "attachments": 0,
+  "terminal": null,
+  "preview": "after blank lines"
+ },
+ {
+  "words": "nur ein　Leer﻿zeichen　",
+  "attachments": 0,
+  "terminal": null,
+  "preview": "nur ein　Leer﻿zeichen"
+ },
+ {
+  "words": "see [app.ts](src/app.ts) now",
+  "attachments": 0,
+  "terminal": null,
+  "preview": "see app.ts now"
+ },
+ {
+  "words": "see [app.ts](src/app.ts)",
+  "attachments": 0,
+  "terminal": null,
+  "preview": "see app.ts"
+ },
+ {
+  "words": "**[app.ts](src/app.ts)** and ([b.rs](./b.rs)). Thanks",
+  "attachments": 0,
+  "terminal": null,
+  "preview": "**app.ts** and (b.rs). Thanks"
+ },
+ {
+  "words": "«[a.md](a.md)» „[a.md](a.md)“ ‹[a.md](a.md)›",
+  "attachments": 0,
+  "terminal": null,
+  "preview": "«a.md» „a.md“ ‹a.md›"
+ },
+ {
+  "words": "（[a.md](a.md)）。谢谢",
+  "attachments": 0,
+  "terminal": null,
+  "preview": "（a.md）。谢谢"
+ },
+ {
+  "words": "see[a.md](a.md) not a link",
+  "attachments": 0,
+  "terminal": null,
+  "preview": "see[a.md](a.md) not a link"
+ },
+ {
+  "words": "see [a.md](a.md)x not a link",
+  "attachments": 0,
+  "terminal": null,
+  "preview": "see [a.md](a.md)x not a link"
+ },
+ {
+  "words": "see [other](src/app.ts) keeps its words",
+  "attachments": 0,
+  "terminal": null,
+  "preview": "see [other](src/app.ts) keeps its words"
+ },
+ {
+  "words": "[site.com](https://site.com) and [c](C:/x/c) and [d](mailto:d) and [e](//host/e)",
+  "attachments": 0,
+  "terminal": null,
+  "preview": "[site.com](https://site.com) and c and [d](mailto:d) and [e](//host/e)"
+ },
+ {
+  "words": "[my file.ts](dir/my%20file.ts) [bad%.ts](dir/bad%.ts) [50%25.ts](50%2525.ts)",
+  "attachments": 0,
+  "terminal": null,
+  "preview": "my file.ts bad%.ts 50%25.ts"
+ },
+ {
+  "words": "[a\\[1\\].ts](x/a%5B1%5D.ts) [b&#91;2&#93;.ts](b%5B2%5D.ts) [R&D.md](R&D.md)",
+  "attachments": 0,
+  "terminal": null,
+  "preview": "a[1].ts b[2].ts R&D.md"
+ },
+ {
+  "words": "[](dir/) [ ](x) [x.ts](x\\y\\x.ts)",
+  "attachments": 0,
+  "terminal": null,
+  "preview": "dir [ ](x) x.ts"
+ },
+ {
+  "words": "open [ [a.ts](a.ts) and [[b.ts](b.ts)]",
+  "attachments": 0,
+  "terminal": null,
+  "preview": "open [ a.ts and [[b.ts](b.ts)]"
+ },
+ {
+  "words": "@src/app.ts stays as it is, and $skill too",
+  "attachments": 0,
+  "terminal": null,
+  "preview": "@src/app.ts stays as it is, and $skill too"
+ },
+ {
+  "words": "。[a.md](。[a.md](。[a.md](a.md) end",
+  "attachments": 0,
+  "terminal": null,
+  "preview": "。[a.md](。[a.md](。[a.md](a.md) end"
+ },
+ {
+  "words": "[x]([x]([x](y) [x](x)",
+  "attachments": 0,
+  "terminal": null,
+  "preview": "[x]([x]([x](y) x"
+ },
+ {
+  "words": "[nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn](nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn) [mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm](mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm)",
+  "attachments": 0,
+  "terminal": null,
+  "preview": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn [mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm](mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm)"
+ },
+ {
+  "words": "[😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀](😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀) end",
+  "attachments": 0,
+  "terminal": null,
+  "preview": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 end"
+ },
+ {
+  "words": "look at [app.ts L3-9](t3-context://v1/file/a_1) please",
+  "attachments": 0,
+  "terminal": null,
+  "preview": "look at app.ts L3-9 please"
+ },
+ {
+  "words": "![shot.png](t3-context://v1/image/x-1)",
+  "attachments": 0,
+  "terminal": null,
+  "preview": "shot.png"
+ },
+ {
+  "words": "[  spaced   label ](t3-context://v1/file/a_1) and [](t3-context://v1/file/f)",
+  "attachments": 0,
+  "terminal": null,
+  "preview": "spaced label and file"
+ },
+ {
+  "words": "```\n[in code](t3-context://v1/file/a_1)\n```",
+  "attachments": 0,
+  "terminal": null,
+  "preview": "```"
+ },
+ {
+  "words": "[two readings](t3-citation://v1?environment=env-1&thread=thread-1&message=msg_01&text=two+readings&comment=Why+two%3F) is what I mean",
+  "attachments": 0,
+  "terminal": null,
+  "preview": "[two readings](t3-citation://v1?environment=env-1&thread=thread-1&message=msg_01&text=two+readings&comment=Why+two%3F) is what I mean"
+ },
+ {
+  "words": "[a.ts](a.ts)\n[b.ts](b.ts)",
+  "attachments": 0,
+  "terminal": null,
+  "preview": "a.ts"
+ },
+ {
+  "words": "😀 [é.ts](%C3%A9.ts) [😀 pic](t3-context://v1/image/p)",
+  "attachments": 0,
+  "terminal": null,
+  "preview": "😀 é.ts 😀 pic"
+ },
+ {
+  "words": "",
+  "attachments": 0,
+  "terminal": null,
+  "preview": "0 attachments"
+ },
+ {
+  "words": "  \n ",
+  "attachments": 0,
+  "terminal": null,
+  "preview": "0 attachments"
+ },
+ {
+  "words": "words",
+  "attachments": 0,
+  "terminal": null,
+  "preview": "words"
+ },
+ {
+  "words": "",
+  "attachments": 0,
+  "terminal": "zsh",
+  "preview": "zsh"
+ },
+ {
+  "words": "  \n ",
+  "attachments": 0,
+  "terminal": "zsh",
+  "preview": "zsh"
+ },
+ {
+  "words": "words",
+  "attachments": 0,
+  "terminal": "zsh",
+  "preview": "words"
+ },
+ {
+  "words": "",
+  "attachments": 1,
+  "terminal": null,
+  "preview": "1 attachment"
+ },
+ {
+  "words": "  \n ",
+  "attachments": 1,
+  "terminal": null,
+  "preview": "1 attachment"
+ },
+ {
+  "words": "words",
+  "attachments": 1,
+  "terminal": null,
+  "preview": "words"
+ },
+ {
+  "words": "",
+  "attachments": 1,
+  "terminal": "zsh",
+  "preview": "1 attachment"
+ },
+ {
+  "words": "  \n ",
+  "attachments": 1,
+  "terminal": "zsh",
+  "preview": "1 attachment"
+ },
+ {
+  "words": "words",
+  "attachments": 1,
+  "terminal": "zsh",
+  "preview": "words"
+ },
+ {
+  "words": "",
+  "attachments": 2,
+  "terminal": null,
+  "preview": "2 attachments"
+ },
+ {
+  "words": "  \n ",
+  "attachments": 2,
+  "terminal": null,
+  "preview": "2 attachments"
+ },
+ {
+  "words": "words",
+  "attachments": 2,
+  "terminal": null,
+  "preview": "words"
+ },
+ {
+  "words": "",
+  "attachments": 2,
+  "terminal": "zsh",
+  "preview": "2 attachments"
+ },
+ {
+  "words": "  \n ",
+  "attachments": 2,
+  "terminal": "zsh",
+  "preview": "2 attachments"
+ },
+ {
+  "words": "words",
+  "attachments": 2,
+  "terminal": "zsh",
+  "preview": "words"
+ },
+ {
+  "words": "",
+  "attachments": 11,
+  "terminal": null,
+  "preview": "11 attachments"
+ },
+ {
+  "words": "  \n ",
+  "attachments": 11,
+  "terminal": null,
+  "preview": "11 attachments"
+ },
+ {
+  "words": "words",
+  "attachments": 11,
+  "terminal": null,
+  "preview": "words"
+ },
+ {
+  "words": "",
+  "attachments": 11,
+  "terminal": "zsh",
+  "preview": "11 attachments"
+ },
+ {
+  "words": "  \n ",
+  "attachments": 11,
+  "terminal": "zsh",
+  "preview": "11 attachments"
+ },
+ {
+  "words": "words",
+  "attachments": 11,
+  "terminal": "zsh",
+  "preview": "words"
+ }
+]

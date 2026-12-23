@@ -710,7 +710,7 @@ fn a_new_worktree_takes_the_chosen_repositories_of_a_project_of_several() {
 }
 
 /// The answer about what this session may do, to the newest request for it.
-fn session(runtime: &mut Runtime<App>, scope: &str) {
+pub(crate) fn session(runtime: &mut Runtime<App>, scope: &str) {
     let number = actions(runtime)
         .iter()
         .rev()

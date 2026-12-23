@@ -53,9 +53,15 @@ async fn an_endpoint_is_checked_as_upstream_checks_it() -> Result<()> {
             "otlpMetricsUrl": saved("metrics"),
             "otlpLogsUrl": saved("logs"),
         });
-        let server = Arc::new(Server::with_settings(
+        let running = &case["running"];
+        let running = match running.is_null() {
+            true => Value::Null,
+            false => serde_json::from_str(&fill(&running.to_string()))?,
+        };
+        let server = Arc::new(Server::exporting(
             Machine::current(),
             json!({ "observability": observability }),
+            running,
         )?);
         let url = fill(case["url"].as_str().context("no url")?);
         let input = json!({ "signal": case["signal"], "url": url });

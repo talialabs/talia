@@ -77,9 +77,14 @@ More on the import:
   Other damage is found only where it stops a thread at work from being ended: damage in the finished
   part of that thread, or in a thread that was not at work, is copied as it is and not named.
 - It needs one and a half times the size of `~/.t3/userdata/statev2.sqlite` plus that of
-  `~/.t3/userdata/attachments` and of Antigravity's conversations, and says so if there is less. From a T3 Code so old that it only
-  has `state.sqlite`, it needs three and a half times that file, and takes longer. A database of 5 GB took 15 to
-  18 seconds here with little else going on, one of 1 GB up to 70 seconds on a busy disk.
+  `~/.t3/userdata/attachments` and of Antigravity's conversations; a little over twice the database for one
+  of an old T3 Code that keeps its free space (one with only `state.sqlite` is such), which takes longer; and
+  half the database in the temporary folder for an upgrade. If there is less, it says on which disk and how much
+  before it copies anything (two Btrfs subvolumes of one disk are counted as two disks, so leave room there).
+  A database of 5 GB took 15 to 18 seconds here with little else going on, one of
+  1 GB up to 70 seconds on a busy disk.
+- A thread that T3 Code was moving to another machine stays here and the move ends. The import names it:
+  T3 Code may finish the move, so look on that machine before you go on with the thread.
 - Ctrl+C stops it, and nothing of T3 Code is changed. The half copy stays until the next
   `talia import`, which removes it; without one, `rm -r ~/.talia/userdata.importing-*` does.
 - Without an import talia starts empty, and "Add project" is the first click: `serve <folder>`
@@ -129,6 +134,23 @@ leaves its other options as they are. `up --lan` and `up --no-lan` do it without
 version was installed since, the restart takes that too: `up` says so first, and with `--yes` it does not
 restart for a version alone. Then `pair` gives the code for the device. `status` shows who can reach talia,
 also one that you started by hand, with `--json` for scripts.
+
+**Only `talia`:** `~/.local/share/talia-app/talia install` makes the command `talia` in `~/.local/bin`, and says
+what to type when that folder is not on your `PATH`. After that `talia service status` is enough.
+
+**When agents fill the machine's memory** (Linux), `service protect` is to keep talia's server running: the
+kernel takes memory from the agents first and ends them before it. It needs `TALIA_AGENT_SCOPES=1` in
+`~/.talia/service.env` and a `service restart` first, and refuses without, because what agents, terminals and the
+preview's browser start would be protected with the server. It shows every file it writes, asks, and uses `sudo`
+for those of the machine. After one more `service restart` it is complete: `service status` then says
+"Memory protection: on" and "OOM score: -900". What runs beside the server and is no agent, terminal or preview, such
+as the hooks of a repository when you commit from the app or a workflow's steps, is ended before the server too, but
+uses up the memory that is kept for it (1.5 GB). `service protect --undo` removes the files. Tried on a rented
+machine with Ubuntu 24.04 (systemd 255), also over a new start of the user's systemd, not over a reboot.
+
+**To remove talia:** `~/.local/share/talia-app/talia uninstall` stops and removes the service, the command and
+every installed version, after it has shown them and asked. Your data in `~/.talia` stays, and so does a folder
+among the versions that has something of yours in it. It refuses while another talia runs from one of them.
 
 **Back to tmux:** `service uninstall`, then the command that it prints, in tmux as in step 2 of the
 first start.
@@ -375,10 +397,20 @@ in what both work with:
   started in.
 - `talia methods` lists which of the web app's calls are built, answered by a placeholder or
   missing (`--missing`, `--placeholder`).
-- On Linux with systemd, `TALIA_AGENT_SCOPES=1` in the server's environment gives the agents a limit on
-  their memory (all but 4 GB, on a small machine three quarters) and ends all they started with them. It is off by
-  default because it is untried on a real systemd: `docs/design/agent-scopes-trial.md` says how to try and undo it.
+- On Linux with systemd, `TALIA_AGENT_SCOPES=1` in the server's environment gives the agents, the
+  terminals and the preview's browser together a limit on their memory (all but 4 GB, on a small machine three
+  quarters) and ends all that an agent started with it. It is off by
+  default. It was tried on one machine, Ubuntu 24.04 with systemd 255: `docs/design/agent-scopes-trial.md` says what
+  was seen, and how to try and undo it yourself. A Chrome that an agent or you start from a terminal moves itself out
+  of all this (it asks systemd for a group of its own), so the limit does not hold for it.
   A container of an agent that reaches a memory limit of its own then ends that whole agent.
+  In terminals you notice this: a program that is killed because memory ran out takes its whole terminal
+  with it, the shell and everything else in it (other terminals go on). Terminals, agents and the browser
+  give way to your other programs when the processor or the disk is busy (weight 10 instead of 100) and
+  share a limit of 25 % of the machine's tasks (processes and threads). On a machine with swap they are slowed
+  down once together they have used all memory but 6 GB, on one with less than 12 GB half of it.
+  Exported bash functions, and other variables whose names a shell does not allow, do not reach them where
+  `/bin/sh` is `dash`, as on Debian and Ubuntu.
 - `talia --help` lists the other options.
 - From a terminal or a script: `talia thread list|start|send|show|configure`, while talia runs
   (`talia thread start . "fix the test" --wait`), and `talia project add|remove|rename`, also
@@ -513,7 +545,9 @@ installs of the development tools.)
 - **MCP servers that want a sign-in** can be signed in to from the settings or from a thread;
   turn on Settings → Labs → MCP gateway so that agents get them.
 - **Dictation and reading aloud** work with your own key (dictation: OpenAI, xAI, OpenRouter or
-  ElevenLabs; reading: the last three). OpenRouter can be signed in to instead. No local models.
+  ElevenLabs; reading: the last three). OpenRouter can be signed in to instead.
+- **Dictation and reading aloud on talia's machine** need no key: install Node.js 22 or newer there
+  (or set `TALIA_NODE` to it) and download a model in the voice settings.
 - **Webhooks** of scheduled tasks and workflows have the address you opened talia on, so a
   sender elsewhere has to be able to reach it.
 - **Devices:** the panel lists, starts and shows phones and simulators, and agents have tools to

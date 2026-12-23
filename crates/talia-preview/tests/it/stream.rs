@@ -291,3 +291,37 @@ async fn what_a_copy_key_copies_goes_to_the_viewer() -> anyhow::Result<()> {
     }
     server.stop().await
 }
+
+#[tokio::test]
+async fn pictures_are_small_while_the_page_moves() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        eprintln!("skipped: no headless browser in Playwright's cache");
+        return Ok(());
+    };
+    let site = site().await?;
+    let server = Server::start(Some(&browser)).await?;
+    let tab = server.open_tab(&format!("{site}moving")).await?;
+    server.until(|tab| title(tab) == "moving").await?;
+    let mut viewer = server.watch(&tab, "operator").await?;
+    viewer
+        .until_said(|said| controller(said) == Some("you"))
+        .await?;
+    // The viewer asks for at most 640 across.
+    viewer.until_width(320).await?;
+    click(&mut viewer, 100, 140).await?;
+    viewer.until_width(640).await?;
+    server.stop().await
+}
+
+#[tokio::test]
+async fn a_service_worker_may_set_a_badge() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        eprintln!("skipped: no headless browser in Playwright's cache");
+        return Ok(());
+    };
+    let site = site().await?;
+    let server = Server::start(Some(&browser)).await?;
+    server.open_tab(&format!("{site}badge")).await?;
+    server.until(|tab| title(tab) == "badged").await?;
+    server.stop().await
+}

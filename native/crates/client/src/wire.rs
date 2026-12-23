@@ -40,7 +40,10 @@ pub enum ShellItem {
     #[serde(rename = "cursor")]
     Cursor { sequence: i64 },
     #[serde(rename = "project.updated")]
-    ProjectUpdated { sequence: i64, project: Project },
+    ProjectUpdated {
+        sequence: i64,
+        project: Box<Project>,
+    },
     #[serde(rename = "project.removed", rename_all = "camelCase")]
     ProjectRemoved { sequence: i64, project_id: String },
     #[serde(rename = "thread.updated")]
@@ -77,6 +80,11 @@ pub struct ShellSnapshot {
 pub struct Project {
     pub id: String,
     pub title: String,
+    /// The user named it, so it keeps that name among the copies of one repository.
+    #[serde(default)]
+    pub has_custom_title: bool,
+    #[serde(default)]
+    pub updated_at: String,
     #[serde(default)]
     pub workspace_root: String,
     /// Its actions, as the server has them: what is not read here goes back unchanged.
@@ -89,12 +97,20 @@ pub struct Project {
     /// `workspace.listFolders`.
     #[serde(default, rename = "trackedFolders", deserialize_with = "any")]
     pub tracks_folders: bool,
+    /// The user pinned it (the server says when); it is offered first.
+    #[serde(default, rename = "pinnedAt", deserialize_with = "is_said")]
+    pub pinned: bool,
 }
 
 /// Whether a list that may be left out has anything in it.
 fn any<'de, D: serde::Deserializer<'de>>(list: D) -> Result<bool, D::Error> {
     let list = Option::<Vec<serde::de::IgnoredAny>>::deserialize(list)?;
     Ok(list.is_some_and(|list| !list.is_empty()))
+}
+
+/// Whether a member that is a value or null is a value.
+fn is_said<'de, D: serde::Deserializer<'de>>(from: D) -> Result<bool, D::Error> {
+    Ok(Option::<serde::de::IgnoredAny>::deserialize(from)?.is_some())
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -157,6 +173,8 @@ pub struct Thread {
     pub pinned_at: Option<String>,
     /// Set while the server is writing a new title.
     pub title_regeneration: Option<serde_json::Value>,
+    pub last_title_regeneration: Option<serde_json::Value>,
+    pub auto_settle_disabled_at: Option<String>,
     pub pull_requests: Vec<crate::thread_pulls::Link>,
     pub linked_pull_request: Option<crate::commits::pulls::Linked>,
     pub handoff: Option<crate::handoff::Handoff>,
@@ -508,6 +526,8 @@ pub struct Run {
     pub queue_held: Option<bool>,
     /// Its place among the runs that wait, once one was moved.
     pub queue_position: Option<i64>,
+    /// How its worktree or branch is made before the agent starts, of a run that needs that.
+    pub workspace_preparation: serde_json::Value,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -568,6 +588,8 @@ pub struct TurnItem {
     // Which item of the provider this is, to find the files an approval is about.
     pub provider_turn_id: Option<String>,
     pub provider_thread_id: Option<String>,
+    /// The thread the item is of.
+    pub thread_id: Option<String>,
     pub native_item_ref: Option<NativeRef>,
     pub changes: Option<Vec<FileOperation>>,
 
@@ -576,6 +598,8 @@ pub struct TurnItem {
     pub input: Value,
     pub description: Option<String>,
     pub output: Value,
+    /// The picture file a tool looked at.
+    pub viewed_image_path: Option<String>,
     /// The output, or a subagent's result, is not sent until it is asked for.
     pub output_omitted: Option<bool>,
     pub result_omitted: Option<bool>,
@@ -615,6 +639,22 @@ pub struct TurnItem {
 
     // Notices.
     pub message: Option<String>,
+    /// `info`, `warning` or `error`.
+    pub level: Option<String>,
+    pub mcp_sign_in: Value,
+    /// How often the provider has tried again, on an `error` item.
+    pub retry: Value,
+
+    // Who sent a message, when it was not the user.
+    pub created_by: Option<String>,
+    pub creation_source: Option<String>,
+    pub scheduled_task_id: Option<String>,
+    pub sender_thread_id: Option<String>,
+    pub linked_sender: Value,
+    /// The message started the agent anew.
+    pub fresh_context: Option<bool>,
+    /// The message is the script of a workflow, or is said not to be.
+    pub workflow_script: Option<bool>,
     /// An object on an `error` item, words on a card that failed.
     pub failure: Value,
     pub steps: Option<Vec<Step>>,
@@ -630,6 +670,8 @@ pub struct ForkSource {
     /// What a `notification` tells of, which its `source` names: a command, a monitor and so on.
     #[serde(rename = "kind")]
     pub work: String,
+    /// The subagent's thread a `notification` is about.
+    pub child_thread_id: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -644,6 +686,13 @@ pub struct NativeRef {
 pub struct FileOperation {
     pub path: String,
     pub operation: Option<String>,
+    /// Where a moved file was.
+    #[serde(rename = "oldPath")]
+    pub old_path: Option<String>,
+    #[serde(rename = "fileType")]
+    pub file_type: Option<String>,
+    #[serde(rename = "mimeType")]
+    pub mime_type: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]

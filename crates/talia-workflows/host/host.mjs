@@ -11,7 +11,6 @@ import * as NodeFS from "node:fs";
 import * as NodeModule from "node:module";
 import * as NodeNet from "node:net";
 import * as NodePath from "node:path";
-import * as NodeReadline from "node:readline";
 import * as NodeURL from "node:url";
 
 import * as V from "./vendor.mjs";
@@ -1797,30 +1796,83 @@ const operations = {
   },
 };
 
+// ---- the requests: one JSON text a line, on descriptor 3
+
 // Files load one at a time: the globals are the whole process's.
 let queue = Promise.resolve();
-NodeReadline.createInterface({
-  input: new NodeNet.Socket({ fd: 3, readable: true, writable: false }),
-  crlfDelay: Infinity,
-})
-  .on("line", (line) => {
-    const request = JSON.parse(line);
-    if (request.reply !== undefined) {
-      const answer = calls.get(request.reply);
-      calls.delete(request.reply);
-      answer?.(request);
-      return;
+/** The requests not answered yet, with what each asks. */
+const asking = new Map();
+let lost = false;
+
+const receive = (line) => {
+  if (lost) return;
+  let request;
+  try {
+    request = JSON.parse(line);
+  } catch (error) {
+    unreadable(line, `The workflow host could not read a message from the server: ${text(error)}`);
+    return;
+  }
+  if (request.reply !== undefined) {
+    const answer = calls.get(request.reply);
+    calls.delete(request.reply);
+    answer?.(request);
+    return;
+  }
+  asking.set(request.id, request.op);
+  const answer = async (operation) => {
+    let reply;
+    try {
+      reply = { id: request.id, ok: await operation(request) };
+    } catch (error) {
+      reply = { id: request.id, error: text(error) };
     }
-    const answer = async (operation) => {
-      try {
-        send({ id: request.id, ok: await operation(request) });
-      } catch (error) {
-        send({ id: request.id, error: text(error) });
-      }
-    };
-    // Bodies run beside each other and beside a load, which may wait for seconds.
-    if (Object.hasOwn(runOperations, request.op)) void answer(runOperations[request.op]);
-    else queue = queue.then(() => answer(operations[request.op]));
+    asking.delete(request.id);
+    send(reply);
+  };
+  // Bodies run beside each other and beside a load, which may wait for seconds.
+  if (Object.hasOwn(runOperations, request.op)) void answer(runOperations[request.op]);
+  else queue = queue.then(() => answer(operations[request.op]));
+};
+
+/** A pass breaks with the reason, which pauses its run; anything else is refused with it. */
+const refuse = (id, op, why) =>
+  send(op === "run" || op === "end" ? { id, ok: { broke: why } } : { id, error: why });
+
+/** A line that does not parse must not leave anyone waiting for what it said. */
+const unreadable = (line, why) => {
+  console.error(why);
+  const reply = /^\{"reply":(\d+),/.exec(line);
+  if (reply !== null) {
+    const call = Number(reply[1]);
+    calls.get(call)?.({ error: why });
+    calls.delete(call);
+    return;
+  }
+  const request = /"id":(\d+),"op":"(\w+)"\}$/.exec(line);
+  if (request !== null) return refuse(Number(request[1]), request[2], why);
+  // Whose it was is unknown: all that wait are told, and the end of this process tells whoever
+  // asked what was never read.
+  lost = true;
+  for (const [id, op] of asking) refuse(id, op, why);
+  stdoutWrite("", () => process.exit(1));
+};
+
+// A line ends at a newline byte and nowhere else: `node:readline` also ends one at U+2028 and
+// U+2029, which JSON text may hold. A chunk may end inside a character, so bytes are put together
+// before they are read as text.
+let pieces = [];
+new NodeNet.Socket({ fd: 3, readable: true, writable: false })
+  .on("data", (chunk) => {
+    let start = 0;
+    for (let end = chunk.indexOf(10); end !== -1; end = chunk.indexOf(10, start)) {
+      pieces.push(chunk.subarray(start, end));
+      const line = Buffer.concat(pieces).toString("utf8");
+      pieces = [];
+      start = end + 1;
+      receive(line);
+    }
+    if (start < chunk.length) pieces.push(chunk.subarray(start));
   })
   // The server is gone: nothing may run on without it.
   .on("close", () => process.exit(0));

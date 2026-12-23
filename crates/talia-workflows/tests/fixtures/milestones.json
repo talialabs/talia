@@ -1,0 +1,283 @@
+[
+ {
+  "id": "workflow.run_started:r1",
+  "occurredAt": "2026-01-01T00:00:01.000Z",
+  "projectId": null,
+  "threadId": null,
+  "parentThreadId": null,
+  "actor": {
+   "type": "system"
+  },
+  "isSubagentChild": false,
+  "workflowRunId": "r1",
+  "workflow": "review",
+  "runTitle": "review 7",
+  "parentWorkflowRunId": null,
+  "type": "workflow.run_started"
+ },
+ {
+  "id": "workflow.needs_input:r1:approve:2026-01-01T00:00:03.000Z",
+  "occurredAt": "2026-01-01T00:00:03.000Z",
+  "projectId": null,
+  "threadId": null,
+  "parentThreadId": null,
+  "actor": {
+   "type": "system"
+  },
+  "isSubagentChild": false,
+  "workflowRunId": "r1",
+  "workflow": "review",
+  "runTitle": "review #7",
+  "parentWorkflowRunId": null,
+  "type": "workflow.needs_input",
+  "step": "approve",
+  "question": "Ship it?"
+ },
+ {
+  "id": "workflow.input_resolved:r1:approve:2026-01-01T00:00:03.000Z",
+  "occurredAt": "2026-01-01T00:00:04.000Z",
+  "projectId": null,
+  "threadId": null,
+  "parentThreadId": null,
+  "actor": {
+   "type": "system"
+  },
+  "isSubagentChild": false,
+  "workflowRunId": "r1",
+  "workflow": "review",
+  "runTitle": "review #7",
+  "parentWorkflowRunId": null,
+  "type": "workflow.input_resolved",
+  "step": "approve",
+  "resolution": "answered"
+ },
+ {
+  "id": "workflow.needs_input:r1:check:2026-01-01T00:00:05.000Z",
+  "occurredAt": "2026-01-01T00:00:05.000Z",
+  "projectId": null,
+  "threadId": null,
+  "parentThreadId": null,
+  "actor": {
+   "type": "system"
+  },
+  "isSubagentChild": false,
+  "workflowRunId": "r1",
+  "workflow": "review",
+  "runTitle": "review #7",
+  "parentWorkflowRunId": null,
+  "type": "workflow.needs_input",
+  "step": "check",
+  "question": "check"
+ },
+ {
+  "id": "workflow.input_resolved:r1:check:2026-01-01T00:00:05.000Z",
+  "occurredAt": "2026-01-01T00:00:06.000Z",
+  "projectId": null,
+  "threadId": null,
+  "parentThreadId": null,
+  "actor": {
+   "type": "system"
+  },
+  "isSubagentChild": false,
+  "workflowRunId": "r1",
+  "workflow": "review",
+  "runTitle": "review #7",
+  "parentWorkflowRunId": null,
+  "type": "workflow.input_resolved",
+  "step": "check",
+  "resolution": "expired"
+ },
+ {
+  "id": "workflow.needs_input:r1:drop:2026-01-01T00:00:09.000Z",
+  "occurredAt": "2026-01-01T00:00:09.000Z",
+  "projectId": null,
+  "threadId": null,
+  "parentThreadId": null,
+  "actor": {
+   "type": "system"
+  },
+  "isSubagentChild": false,
+  "workflowRunId": "r1",
+  "workflow": "review",
+  "runTitle": "review #7",
+  "parentWorkflowRunId": null,
+  "type": "workflow.needs_input",
+  "step": "drop",
+  "question": "drop"
+ },
+ {
+  "id": "workflow.input_resolved:r1:drop:2026-01-01T00:00:09.000Z",
+  "occurredAt": "2026-01-01T00:00:10.000Z",
+  "projectId": null,
+  "threadId": null,
+  "parentThreadId": null,
+  "actor": {
+   "type": "system"
+  },
+  "isSubagentChild": false,
+  "workflowRunId": "r1",
+  "workflow": "review",
+  "runTitle": "review #7",
+  "parentWorkflowRunId": null,
+  "type": "workflow.input_resolved",
+  "step": "drop",
+  "resolution": "withdrawn"
+ },
+ {
+  "id": "workflow.run_started:r2",
+  "occurredAt": "2026-01-01T00:00:11.000Z",
+  "projectId": null,
+  "threadId": null,
+  "parentThreadId": null,
+  "actor": {
+   "type": "system"
+  },
+  "isSubagentChild": true,
+  "workflowRunId": "r2",
+  "workflow": "review",
+  "runTitle": "review child",
+  "parentWorkflowRunId": "r1",
+  "type": "workflow.run_started"
+ },
+ {
+  "id": "workflow.run_paused:r1:2026-01-01T00:00:12.000Z",
+  "occurredAt": "2026-01-01T00:00:12.000Z",
+  "projectId": null,
+  "threadId": null,
+  "parentThreadId": null,
+  "actor": {
+   "type": "system"
+  },
+  "isSubagentChild": false,
+  "workflowRunId": "r1",
+  "workflow": "review",
+  "runTitle": "review #7",
+  "parentWorkflowRunId": null,
+  "type": "workflow.run_paused",
+  "reason": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+ },
+ {
+  "id": "workflow.run_resumed:r1:2026-01-01T00:00:14.000Z",
+  "occurredAt": "2026-01-01T00:00:14.000Z",
+  "projectId": null,
+  "threadId": null,
+  "parentThreadId": null,
+  "actor": {
+   "type": "system"
+  },
+  "isSubagentChild": false,
+  "workflowRunId": "r1",
+  "workflow": "review",
+  "runTitle": "review #7",
+  "parentWorkflowRunId": null,
+  "type": "workflow.run_resumed"
+ },
+ {
+  "id": "workflow.needs_input:r1:b:2026-01-01T00:00:16.000Z",
+  "occurredAt": "2026-01-01T00:00:16.000Z",
+  "projectId": null,
+  "threadId": null,
+  "parentThreadId": null,
+  "actor": {
+   "type": "system"
+  },
+  "isSubagentChild": false,
+  "workflowRunId": "r1",
+  "workflow": "review",
+  "runTitle": "review #7",
+  "parentWorkflowRunId": null,
+  "type": "workflow.needs_input",
+  "step": "b",
+  "question": "B?"
+ },
+ {
+  "id": "workflow.needs_input:r1:a:2026-01-01T00:00:17.000Z",
+  "occurredAt": "2026-01-01T00:00:17.000Z",
+  "projectId": null,
+  "threadId": null,
+  "parentThreadId": null,
+  "actor": {
+   "type": "system"
+  },
+  "isSubagentChild": false,
+  "workflowRunId": "r1",
+  "workflow": "review",
+  "runTitle": "review #7",
+  "parentWorkflowRunId": null,
+  "type": "workflow.needs_input",
+  "step": "a",
+  "question": "A?"
+ },
+ {
+  "id": "workflow.run_ended:r2",
+  "occurredAt": "2026-01-01T00:00:18.000Z",
+  "projectId": null,
+  "threadId": null,
+  "parentThreadId": null,
+  "actor": {
+   "type": "system"
+  },
+  "isSubagentChild": true,
+  "workflowRunId": "r2",
+  "workflow": "review",
+  "runTitle": "review child",
+  "parentWorkflowRunId": "r1",
+  "type": "workflow.run_ended",
+  "outcome": "stopped",
+  "detail": "enough"
+ },
+ {
+  "id": "workflow.input_resolved:r1:b:2026-01-01T00:00:16.000Z",
+  "occurredAt": "2026-01-01T00:00:19.000Z",
+  "projectId": null,
+  "threadId": null,
+  "parentThreadId": null,
+  "actor": {
+   "type": "system"
+  },
+  "isSubagentChild": false,
+  "workflowRunId": "r1",
+  "workflow": "review",
+  "runTitle": "review #7",
+  "parentWorkflowRunId": null,
+  "type": "workflow.input_resolved",
+  "step": "b",
+  "resolution": "cancelled"
+ },
+ {
+  "id": "workflow.input_resolved:r1:a:2026-01-01T00:00:17.000Z",
+  "occurredAt": "2026-01-01T00:00:19.000Z",
+  "projectId": null,
+  "threadId": null,
+  "parentThreadId": null,
+  "actor": {
+   "type": "system"
+  },
+  "isSubagentChild": false,
+  "workflowRunId": "r1",
+  "workflow": "review",
+  "runTitle": "review #7",
+  "parentWorkflowRunId": null,
+  "type": "workflow.input_resolved",
+  "step": "a",
+  "resolution": "cancelled"
+ },
+ {
+  "id": "workflow.run_ended:r1",
+  "occurredAt": "2026-01-01T00:00:19.000Z",
+  "projectId": null,
+  "threadId": null,
+  "parentThreadId": null,
+  "actor": {
+   "type": "system"
+  },
+  "isSubagentChild": false,
+  "workflowRunId": "r1",
+  "workflow": "review",
+  "runTitle": "review #7",
+  "parentWorkflowRunId": null,
+  "type": "workflow.run_ended",
+  "outcome": "completed",
+  "detail": null
+ }
+]

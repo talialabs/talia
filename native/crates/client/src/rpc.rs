@@ -22,11 +22,17 @@ const PART: char = '\u{1e}';
 pub type RequestId = u64;
 
 /// `/ws` with what this client can do. The session goes into a header.
+///
+/// `settingsSecretReferences`: settings name the secret provider a credential is read from,
+/// where an older client is told only that there is one.
 #[must_use]
 pub fn socket_url(origin: &str) -> String {
     let origin = origin.replacen("http", "ws", 1);
     let protocol = crate::http::PROTOCOL;
-    format!("{origin}/ws?orchestrationProtocol={protocol}&frameParts=1&ackWindow={LARGEST_WINDOW}")
+    format!(
+        "{origin}/ws?orchestrationProtocol={protocol}&frameParts=1&ackWindow={LARGEST_WINDOW}\
+         &clientCapabilities=settingsSecretReferences"
+    )
 }
 
 pub enum Message {
@@ -184,6 +190,9 @@ fn said(value: &Value) -> String {
     text.map_or_else(|| talia_json::stringify(value), str::to_owned)
 }
 
+/// What a refusal says whose request the server only interrupted: it is stopping.
+pub const INTERRUPTED: &str = "The server interrupted the request.";
+
 fn answer(exit: Exit) -> Result<Option<Box<RawValue>>, Refusal> {
     if exit.tag == "Success" {
         return Ok(exit.value);
@@ -201,7 +210,7 @@ fn answer(exit: Exit) -> Result<Option<Box<RawValue>>, Refusal> {
         },
         (None, None) => Refusal {
             tag: String::new(),
-            text: "The server interrupted the request.".to_owned(),
+            text: INTERRUPTED.to_owned(),
         },
     })
 }
