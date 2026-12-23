@@ -4,6 +4,7 @@
 mod host;
 mod notices;
 mod reactor;
+mod shell;
 mod snapshot;
 mod source;
 

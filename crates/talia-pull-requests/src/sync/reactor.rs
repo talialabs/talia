@@ -129,8 +129,8 @@ struct Pass<'a> {
 /// Keeps linked pull requests as their host has them.
 pub struct Syncer {
     host: Arc<dyn SyncHost>,
-    threads: Arc<dyn LinkedThreads>,
-    dispatcher: Arc<dyn Dispatcher>,
+    pub(super) threads: Arc<dyn LinkedThreads>,
+    pub(super) dispatcher: Arc<dyn Dispatcher>,
     env: Env,
     memory: Mutex<Memory>,
     /// Threads that ran a command which closes a pull request in this run, and
@@ -145,7 +145,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn text_of(key: &PullRequestKey) -> String {
+pub(super) fn text_of(key: &PullRequestKey) -> String {
     format!("{}/{}#{}", key.host, key.repository, key.number)
 }
 
@@ -666,7 +666,7 @@ impl Syncer {
         self.dispatch(command).await
     }
 
-    async fn dispatch(&self, command: Value) -> Result<(), String> {
+    pub(super) async fn dispatch(&self, command: Value) -> Result<(), String> {
         let command: ClientCommand =
             serde_json::from_value(command).map_err(|error| error.to_string())?;
         self.dispatcher

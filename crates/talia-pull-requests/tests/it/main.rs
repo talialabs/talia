@@ -9,6 +9,7 @@ mod around;
 mod branch;
 mod claim;
 mod clone;
+mod commands;
 mod detail;
 mod diff;
 mod discovery;

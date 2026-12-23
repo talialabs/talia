@@ -29,8 +29,8 @@ pub use error::{Cause, FoldError};
 pub use memory::{MemoryOverlay, apply_to_records};
 pub use position::{Allocation, Placement, allocate, place};
 pub use pull_request::{
-    PullRequestKey, change_request_key, legacy_pull_request_key, pull_request_key,
-    pull_request_links,
+    ChangeRequestForge, PullRequestKey, change_request_forge, change_request_key,
+    legacy_pull_request_key, pull_request_key, pull_request_links,
 };
 
 /// Provides the in-memory fold to the crates that decide.
