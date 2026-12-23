@@ -418,6 +418,19 @@ fn test_files_are_hidden_counted_and_brought_back() {
     assert_eq!(paths(&runtime), ["tests/fog.rs"]);
 }
 
+/// The server answers no source at all for a folder that is gone, as for a repository that was
+/// chosen and then removed. The web app shows an empty panel, not a failure.
+#[test]
+fn a_folder_that_is_gone_shows_an_empty_panel() {
+    let mut runtime = scene("diff");
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").refresh_diff();
+    });
+    answer(&mut runtime, PREVIEW, json!({"sources": []}));
+    assert!(reads(&runtime, "No patch available"));
+    assert!(!reads(&runtime, "Couldn't load this diff"));
+}
+
 /// The web app keeps the switch in the browser's storage: it is as it was left after a restart.
 #[test]
 fn the_switch_for_test_files_is_kept_after_a_restart() {

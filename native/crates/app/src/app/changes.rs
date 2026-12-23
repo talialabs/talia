@@ -682,6 +682,13 @@ impl Main {
         self.diff().files()
     }
 
+    /// Whether the server has nothing to read in the folder ([`Preview::absent`]).
+    #[must_use]
+    pub fn diff_absent(&self) -> bool {
+        let shown = self.diff().shown.as_ref();
+        shown.is_some_and(|shown| shown.preview.absent)
+    }
+
     #[must_use]
     pub fn diff_truncated(&self) -> bool {
         let shown = self.diff().shown.as_ref();
