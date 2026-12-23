@@ -11,6 +11,8 @@ use serde_json::{Value, json};
 use crate::Call;
 use crate::find::fold;
 use crate::pull_query::{Filters, Parsed, bounded, combine, holds_words};
+use crate::saved_views::ViewFilter;
+use crate::store::Store;
 use crate::time::{Millis, millis};
 
 pub const LIST: &str = "pullRequests.list";
@@ -130,7 +132,11 @@ impl Filter {
             review: self.review.clone(),
             checks: self.checks.clone(),
             author: self.author.clone(),
-            labels: self.labels.iter().map(|label| vec![label.clone()]).collect(),
+            labels: self
+                .labels
+                .iter()
+                .map(|label| vec![label.clone()])
+                .collect(),
             excluded_labels: Vec::new(),
         }
     }
@@ -173,6 +179,32 @@ impl Filter {
             payload["cursors"] = json!(cursors);
         }
         payload
+    }
+}
+
+impl ViewFilter for Filter {
+    fn same_view(&self, other: &Self) -> bool {
+        self.alike(other)
+    }
+}
+
+/// Where the page's filter of the last time is.
+const FILTER_FILE: &str = "pull-filter.json";
+
+impl Store {
+    #[must_use]
+    pub fn pull_filter(&self) -> Filter {
+        let kept = std::fs::read_to_string(self.folder().join(FILTER_FILE));
+        let read = kept
+            .ok()
+            .and_then(|kept| serde_json::from_str::<Filter>(&kept).ok());
+        read.unwrap_or_default().normalized()
+    }
+
+    /// # Errors
+    /// When the file cannot be written.
+    pub fn keep_pull_filter(&self, filter: &Filter) -> std::io::Result<()> {
+        self.keep_json(FILTER_FILE, &filter.normalized())
     }
 }
 
@@ -510,10 +542,10 @@ pub fn groups(filter: &Filter, typed: &Parsed, answers: &Answers<'_>) -> Vec<Gro
 }
 
 fn by_involvement(entries: Vec<Entry>, viewers: &BTreeMap<String, String>) -> Vec<Group> {
-    let (authored, rest): (Vec<Entry>, Vec<Entry>) = { entries.into_iter() }
-        .partition(|entry| entry.authored_by(viewers));
-    let (reviewing, others): (Vec<Entry>, Vec<Entry>) = { rest.into_iter() }
-        .partition(|entry| entry.viewer_review_requested);
+    let (authored, rest): (Vec<Entry>, Vec<Entry>) =
+        { entries.into_iter() }.partition(|entry| entry.authored_by(viewers));
+    let (reviewing, others): (Vec<Entry>, Vec<Entry>) =
+        { rest.into_iter() }.partition(|entry| entry.viewer_review_requested);
     filled([
         (GroupKey::Authored, authored),
         (GroupKey::ReviewRequested, reviewing),
@@ -739,10 +771,9 @@ mod tests {
             let filter: Filter = read(&one["filter"]);
             let typed = parse(one["typed"].as_str().unwrap());
             let known = numbered(&one["known"]);
-            let partitions: Option<(Vec<Entry>, Vec<Entry>)> =
-                one["partitions"].as_object().map(|both| {
-                    (read(&both["authored"]), read(&both["reviewing"]))
-                });
+            let partitions: Option<(Vec<Entry>, Vec<Entry>)> = one["partitions"]
+                .as_object()
+                .map(|both| (read(&both["authored"]), read(&both["reviewing"])));
             let baseline: &[Entry] = if typed.filters.checks.is_none() {
                 &web.rows
             } else {

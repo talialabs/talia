@@ -12,9 +12,11 @@ use talia_native_client::pull_list::{
     MAX_PAGE, PAGE, Sort, Stats,
 };
 use talia_native_client::pull_query::{Filters, apply_change, parse, shown_in_menu};
+use talia_native_client::store::Store;
 use talia_native_client::time::Millis;
 
 use super::Main;
+use super::saved_views::{SavedViews, ViewsPage, Words};
 
 /// The wake of the search's wait.
 pub(crate) const WAKE: WakeKey = WakeKey::new(36);
@@ -26,6 +28,7 @@ const SEARCH_AFTER: Millis = 250;
 pub enum Dropdown {
     Sort,
     Filters,
+    Views,
 }
 
 /// A list beside one line of the menu "Filters".
@@ -87,6 +90,9 @@ pub struct State {
     asked: u64,
     /// How many rows of a repository are asked for.
     grown: u64,
+    /// Where the next page goes on, once one was asked for, and the rows before it.
+    cursors: Option<Cursors>,
+    before: Vec<Entry>,
     /// The sizes of rows that came without them, by [`Entry::key`].
     sizes: HashMap<String, (u64, u64)>,
     sizing: HashSet<String>,
@@ -94,6 +100,9 @@ pub struct State {
     sub: Option<Sub>,
     /// The search field of the authors or the labels.
     pub pick_search: TextEdit,
+    pub views: SavedViews<Filter>,
+    /// Where the filter of the last time is kept.
+    store: Option<Store>,
 }
 
 impl State {
@@ -185,9 +194,7 @@ impl State {
             baseline: &baseline,
             providers: &data.providers,
             viewers: &data.viewers,
-            partitions: both
-                .as_ref()
-                .map(|(own, asked)| (&own[..], &asked[..])),
+            partitions: both.as_ref().map(|(own, asked)| (&own[..], &asked[..])),
             searched: self.search.text.trim() == self.sent
                 && active.answered == active.request
                 && !active.loading,
@@ -214,11 +221,25 @@ impl State {
         error.or(self.read(Which::Baseline).error.as_deref())
     }
 
-    /// Whether the server has more rows than were asked for.
+    /// Whether there are more rows than were read: from where an answer says to go on, or by
+    /// asking for a longer page.
     #[must_use]
     pub fn has_more(&self) -> bool {
-        let data = self.active().data.as_ref();
-        data.is_some_and(|data| data.truncated) && self.grown.max(PAGE) < MAX_PAGE
+        let active = self.active();
+        let Some(data) = &active.data else {
+            return false;
+        };
+        // A place to go on from belongs to the question its answer was for.
+        active.answered == active.request
+            && (!data.next_cursors.is_empty()
+                || (data.truncated && self.grown.max(PAGE) < MAX_PAGE))
+    }
+
+    /// The pages read are no longer of this list.
+    fn first_page(&mut self) {
+        self.grown = PAGE;
+        self.cursors = None;
+        self.before.clear();
     }
 
     /// Authors and labels of the rows that were read, for the menu to offer.
@@ -226,20 +247,27 @@ impl State {
     pub fn offered(&self) -> (Vec<String>, Vec<String>) {
         let mut authors: Vec<String> = Vec::new();
         let mut labels: Vec<String> = Vec::new();
-        let held = EVERY.iter().filter_map(|&which| self.read(which).data.as_ref());
+        let held = EVERY
+            .iter()
+            .filter_map(|&which| self.read(which).data.as_ref());
         for entry in held.flat_map(|data| &data.entries) {
-            let listed = self.filter.state == ListState::All
-                || entry.state == state_word(self.filter.state);
+            let listed =
+                self.filter.state == ListState::All || entry.state == state_word(self.filter.state);
             if !listed {
                 continue;
             }
             if let Some(author) = &entry.author
-                && !authors.iter().any(|held| held.eq_ignore_ascii_case(&author.login))
+                && !authors
+                    .iter()
+                    .any(|held| held.eq_ignore_ascii_case(&author.login))
             {
                 authors.push(author.login.clone());
             }
             for label in &entry.labels {
-                if !labels.iter().any(|held| held.eq_ignore_ascii_case(&label.name)) {
+                if !labels
+                    .iter()
+                    .any(|held| held.eq_ignore_ascii_case(&label.name))
+                {
                     labels.push(label.name.clone());
                 }
             }
@@ -256,11 +284,11 @@ impl State {
             Which::Baseline => filter.request(None, PAGE, None),
             Which::Searched => {
                 let limit = self.grown.max(PAGE);
-                if self.sent.is_empty() && limit == PAGE {
+                if self.sent.is_empty() && limit == PAGE && self.cursors.is_none() {
                     Value::Null
                 } else {
                     let sent = (!self.sent.is_empty()).then(|| parse(&self.sent));
-                    filter.request(sent.as_ref(), limit, None)
+                    filter.request(sent.as_ref(), limit, self.cursors.as_ref())
                 }
             }
             Which::Authored | Which::Reviewing => {
@@ -295,6 +323,16 @@ impl State {
     }
 }
 
+/// The rows held and, after them, those of the next page that are new.
+fn continued(before: &[Entry], arrived: Vec<Entry>) -> Vec<Entry> {
+    let held: HashSet<String> = before.iter().map(Entry::key).collect();
+    let mut new: Vec<Entry> = { arrived.into_iter() }
+        .filter(|entry| !held.contains(&entry.key()))
+        .collect();
+    list::by_recency(&mut new);
+    before.iter().cloned().chain(new).collect()
+}
+
 fn state_word(state: ListState) -> &'static str {
     match state {
         ListState::All => "all",
@@ -304,7 +342,83 @@ fn state_word(state: ListState) -> &'static str {
     }
 }
 
+/// The saved views of the pull requests page.
+pub struct PullViews;
+
+impl ViewsPage for PullViews {
+    type Filter = Filter;
+    const WORDS: Words = Words {
+        saved: "Saved pull request views",
+        save: "Save pull request view",
+        rename: "Rename pull request view",
+        failed: "Could not save pull request views",
+        placeholder: "PRs Requesting My Review",
+    };
+    const FILE: &'static str = "pull-views.json";
+
+    fn saved(main: &Main) -> &SavedViews<Filter> {
+        &main.pulls.views
+    }
+
+    fn saved_mut(main: &mut Main) -> &mut SavedViews<Filter> {
+        &mut main.pulls.views
+    }
+
+    fn current(main: &Main) -> &Filter {
+        &main.pulls.filter
+    }
+
+    fn apply(main: &mut Main, filter: Filter) {
+        let words = filter.q.clone().unwrap_or_default();
+        main.pulls.sent = words.trim().to_owned();
+        main.pulls.search.replace_text(words);
+        main.pulls.search_due = None;
+        main.filter_pulls(|current| *current = filter);
+        main.sync_pulls();
+    }
+
+    fn suggested_name(main: &Main) -> &'static str {
+        if main.pulls.filter.involvement == Involvement::Reviewing {
+            Self::WORDS.placeholder
+        } else {
+            ""
+        }
+    }
+
+    fn menu_open(main: &Main) -> bool {
+        main.pulls.menu == Some(Dropdown::Views)
+    }
+
+    fn toggle_menu(main: &mut Main) {
+        main.toggle_pull_menu(Dropdown::Views);
+    }
+
+    fn close_menu(main: &mut Main) {
+        main.close_pull_menu();
+    }
+}
+
 impl Main {
+    /// Takes up the saved views and the filter of the last time.
+    pub fn load_pull_views(&mut self, store: Store) {
+        self.pulls.filter = store.pull_filter();
+        let words = self.pulls.filter.q.clone().unwrap_or_default();
+        self.pulls.sent = words.trim().to_owned();
+        self.pulls.search = TextEdit::new(&words);
+        self.pulls.store = Some(store.clone());
+        let filter = &self.pulls.filter;
+        self.pulls.views.load(store, PullViews::FILE, filter);
+    }
+
+    /// The filter or the search changed: it is kept, and a view that says it is chosen.
+    fn keep_pulls(&mut self) {
+        self.pulls.views.follow(&self.pulls.filter);
+        if let Some(store) = &self.pulls.store {
+            // Losing it costs the last filter at the next start.
+            let _ = store.keep_pull_filter(&self.pulls.filter);
+        }
+    }
+
     pub(super) fn pulls_opened(&mut self) {
         self.pulls.menu = None;
         self.pulls.sub = None;
@@ -319,6 +433,14 @@ impl Main {
     pub fn refresh_pulls(&mut self) {
         let call = Call::change(pulls::INVALIDATE, json!({}));
         self.call(call, |main, _| {
+            // Pages gone on to are read again as one longer page, so none is left as it was.
+            if main.pulls.cursors.is_some() {
+                let read = main.pulls.active().data.as_ref();
+                let rows = read.map_or(0, |data| data.entries.len() as u64);
+                let grown = rows.div_ceil(PAGE).max(1) * PAGE;
+                main.pulls.first_page();
+                main.pulls.grown = grown.min(MAX_PAGE);
+            }
             main.pulls.sizes.clear();
             main.pulls.sizing.clear();
             for read in &mut main.pulls.reads {
@@ -363,7 +485,11 @@ impl Main {
                         serde_json::from_value::<Listing>(value).map_err(|error| error.to_string())
                     });
                 match listing {
-                    Ok(listing) => {
+                    Ok(mut listing) => {
+                        if !wanted["cursors"].is_null() {
+                            listing.entries = continued(&main.pulls.before, listing.entries);
+                        }
+                        let read = &mut main.pulls.reads[which as usize];
                         read.data = Some(listing);
                         read.answered = wanted;
                         read.error = None;
@@ -378,7 +504,11 @@ impl Main {
 
     /// Asks for the sizes of the rows that came without them.
     fn size_pulls(&mut self) {
-        let held = self.pulls.reads.iter().filter_map(|read| read.data.as_ref());
+        let held = self
+            .pulls
+            .reads
+            .iter()
+            .filter_map(|read| read.data.as_ref());
         let mut asked = HashSet::new();
         let rows: Vec<&Entry> = held
             .flat_map(|data| &data.entries)
@@ -394,9 +524,9 @@ impl Main {
         for call in calls {
             let rows = rows.clone();
             self.call(call, move |main, answer| {
-                let stats = answer.ok().and_then(|value| {
-                    serde_json::from_value::<Stats>(value).ok()
-                });
+                let stats = answer
+                    .ok()
+                    .and_then(|value| serde_json::from_value::<Stats>(value).ok());
                 for stat in stats.unwrap_or_default().stats {
                     if let Some(row) = rows.iter().find(|row| stat.of(row)) {
                         let size = (stat.additions, stat.deletions);
@@ -419,9 +549,10 @@ impl Main {
             ..filter.clone()
         } == self.pulls.filter;
         if !ordered_only {
-            self.pulls.grown = PAGE;
+            self.pulls.first_page();
         }
         self.pulls.filter = filter;
+        self.keep_pulls();
         self.sync_pulls();
     }
 
@@ -436,6 +567,20 @@ impl Main {
     pub fn set_pull_sort(&mut self, sort: Sort) {
         self.pulls.menu = None;
         self.filter_pulls(|filter| filter.sort = sort);
+    }
+
+    /// Picks a label of the menu, or takes it out.
+    pub fn toggle_pull_label(&mut self, label: &str) {
+        self.filter_pulls(|filter| {
+            let before = filter.labels.len();
+            filter
+                .labels
+                .retain(|held| !held.eq_ignore_ascii_case(label));
+            if filter.labels.len() == before {
+                filter.labels.push(label.to_owned());
+                *filter = filter.normalized();
+            }
+        });
     }
 
     pub fn set_pull_project(&mut self, project: Option<String>) {
@@ -461,7 +606,9 @@ impl Main {
             filter.checks = filters.checks;
             filter.author = filters.author;
             let labels = filters.labels.into_iter();
-            filter.labels = labels.filter_map(|group| group.into_iter().next()).collect();
+            filter.labels = labels
+                .filter_map(|group| group.into_iter().next())
+                .collect();
         });
         self.sync_pulls();
     }
@@ -475,6 +622,7 @@ impl Main {
         } else {
             self.pulls.search_due = Some(now + SEARCH_AFTER);
         }
+        self.keep_pulls();
         // With words in the field the rows of one's own are not read apart.
         self.sync_pulls();
         self.pulls.search_due
@@ -485,7 +633,7 @@ impl Main {
         let text = self.pulls.search.text.trim().to_owned();
         if text != self.pulls.sent {
             self.pulls.sent = text;
-            self.pulls.grown = PAGE;
+            self.pulls.first_page();
             self.sync_pulls();
         }
     }
@@ -493,6 +641,7 @@ impl Main {
     pub fn clear_pull_search(&mut self) {
         self.pulls.search.replace_text(String::new());
         self.pulls.filter.q = None;
+        self.keep_pulls();
         self.send_pull_search();
         self.sync_pulls();
     }
@@ -506,7 +655,22 @@ impl Main {
     }
 
     pub fn more_pulls(&mut self) {
-        self.pulls.grown = (self.pulls.grown.max(PAGE) + PAGE).min(MAX_PAGE);
+        let active = self.pulls.active();
+        let next = active.data.as_ref().map(|data| data.next_cursors.clone());
+        let next = next.filter(|next| !next.is_empty());
+        if let Some(next) = next {
+            self.pulls.before = active
+                .data
+                .as_ref()
+                .map_or_else(Vec::new, |d| d.entries.clone());
+            self.pulls.cursors = Some(next);
+            // Asked again even when it goes on from the same place.
+            self.pulls.reads[Which::Searched as usize].request = Value::Null;
+        } else {
+            let grown = (self.pulls.grown.max(PAGE) + PAGE).min(MAX_PAGE);
+            self.pulls.first_page();
+            self.pulls.grown = grown;
+        }
         self.sync_pulls();
     }
 

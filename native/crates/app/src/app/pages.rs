@@ -10,6 +10,7 @@ use super::*;
 pub enum Page {
     Usage,
     Issues,
+    Pulls,
 }
 
 #[derive(Default)]
@@ -33,6 +34,7 @@ impl Main {
             // `open_usage` asks for its numbers itself: it is told what time it is.
             Page::Usage => {}
             Page::Issues => self.issues_opened(),
+            Page::Pulls => self.pulls_opened(),
         }
     }
 
