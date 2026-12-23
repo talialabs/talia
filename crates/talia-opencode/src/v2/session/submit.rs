@@ -14,7 +14,7 @@ use talia_rules::{GoalCommand, parse_goal_command};
 use tokio::sync::oneshot;
 
 use super::history::COMMAND_CURSOR;
-use super::turn::End;
+use super::turn::{End, Since};
 use super::{ACTIVE_CHECK, INVENTORY, Shared, command_of, encoded, prompt_id};
 use crate::v2::api::Failure;
 use crate::version;
@@ -101,7 +101,8 @@ impl Shared {
             return Ok(());
         }
         if bare && let Some((name, rest)) = command_of(&text) {
-            let listed = self.api().list("/api/command", Some(directory));
+            let api = self.api();
+            let listed = api.list("/api/command", Some(directory));
             let listed = timeout(&*self.instance.host.env.clock, INVENTORY, listed).await;
             let listed = listed.and_then(Result::ok).unwrap_or_default();
             if listed.iter().any(|command| command["name"] == name) {
@@ -176,6 +177,10 @@ impl Shared {
         if !self.sending(native, turn) {
             return Ok(());
         }
+        if let Some(running) = self.lock().turn_mut(native, turn) {
+            let after = before.clone().map(Since::After);
+            running.began = Some(after.unwrap_or(Since::Start));
+        }
         // OpenCode gives a command's prompt no id of ours: the turn records
         // where the history was.
         let previous = newest["cursor"]["previous"].as_str();
@@ -199,7 +204,7 @@ impl Shared {
             thread.command_start = Some(starts);
         }
         let (replies, reply) = oneshot::channel();
-        let api = self.api().clone();
+        let api = self.api();
         tokio::spawn(async move {
             let sent = api.send(Method::POST, &path, Some(&body)).await;
             if let Err(Err(error)) = replies.send(sent) {
@@ -225,7 +230,8 @@ impl Shared {
         }
         let clock = &*self.instance.host.env.clock;
         let checked = async {
-            let running = timeout(clock, ACTIVE_CHECK, self.api().get("/api/session/active"));
+            let api = self.api();
+            let running = timeout(clock, ACTIVE_CHECK, api.get("/api/session/active"));
             let running = running.await.ok_or(Failure::Slow)??;
             if running["data"].get(native).is_some() {
                 return Ok::<_, Failure>(true);
@@ -275,7 +281,7 @@ impl Shared {
         let text = message.text.clone();
         let attachments = message.attachments.clone();
         // A server somebody else runs may not share the attachments' folder.
-        let external = self.connection.external;
+        let external = self.external;
         let read = tokio::task::spawn_blocking(move || {
             let text = text_with_attachments(&text, &attachments, &dir);
             let text = trim_message_text(&text).to_owned();

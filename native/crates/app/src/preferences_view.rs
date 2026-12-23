@@ -3,7 +3,7 @@
 use rune::{El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::{Select, SelectOption, TextArea, TextInput};
 use serde_json::Value;
-use talia_native_client::preferences::{self, Control, Held, Item, SCOPED, Setting, TABLE};
+use talia_native_client::preferences::{self, Control, Held, Item, Setting, TABLE};
 
 use crate::alerts_view;
 use crate::app::preferences::{SCOPED_PAGES, page_with};
@@ -143,7 +143,7 @@ pub(crate) fn scope_picker(
 pub(crate) fn source(look: &Look, main: &Main, key: &str) -> Option<El> {
     let settings = main.held_settings();
     let words = match main.settings_scope() {
-        Some(project) if SCOPED.contains(&key) => {
+        Some(project) if preferences::scoped(key) => {
             if preferences::overridden(&settings, project, key) {
                 "Set for this project".to_owned()
             } else {
@@ -162,7 +162,7 @@ pub(crate) fn source(look: &Look, main: &Main, key: &str) -> Option<El> {
 
 /// In a project, a setting that only all projects share: said instead of its control.
 pub(crate) fn shared(look: &Look, main: &Main, key: &str) -> Option<El> {
-    (main.settings_scope().is_some() && !SCOPED.contains(&key)).then(|| {
+    (main.settings_scope().is_some() && !preferences::scoped(key)).then(|| {
         text("Set for all projects")
             .key(format!("shared-{key}"))
             .font(SMALL)
@@ -182,8 +182,10 @@ pub(crate) fn way_back(
 ) -> Option<El> {
     let settings = main.held_settings();
     match main.settings_scope() {
-        Some(project) if SCOPED.contains(&key) => preferences::overridden(&settings, project, key)
-            .then(|| arrow(look, id, label, move |main| main.inherit(key))),
+        Some(project) if preferences::scoped(key) => {
+            preferences::overridden(&settings, project, key)
+                .then(|| arrow(look, id, label, move |main| main.inherit(key)))
+        }
         Some(_) => None,
         None => changed.then(|| arrow(look, id, label, reset)),
     }
@@ -212,7 +214,7 @@ pub(crate) fn entry(look: &Look, main: &Main, layer: &mut Vec<El>, one: &'static
     let changed = !preferences::is_default(one, &value) && one.with != Some(one.key);
     let settings = main.held_settings();
     let back = match main.settings_scope() {
-        Some(project) if server && SCOPED.contains(&one.key) => {
+        Some(project) if server && preferences::scoped(one.key) => {
             preferences::overridden(&settings, project, one.key)
         }
         Some(_) if server => false,
@@ -231,7 +233,7 @@ pub(crate) fn entry(look: &Look, main: &Main, layer: &mut Vec<El>, one: &'static
     let (control, under) = if long
         && main
             .settings_scope()
-            .is_none_or(|_| SCOPED.contains(&one.key))
+            .is_none_or(|_| preferences::scoped(one.key))
     {
         (None, control)
     } else {
@@ -254,7 +256,7 @@ pub(crate) fn entry(look: &Look, main: &Main, layer: &mut Vec<El>, one: &'static
     marked(look, main, one.id, row)
 }
 
-fn control(
+pub(crate) fn control(
     look: &Look,
     main: &Main,
     layer: &mut Vec<El>,
@@ -375,8 +377,9 @@ fn control(
             })
             .build(&look.kit)
             .key(key)
-            .on_focus_change(move |app: &mut App, focused, _: &mut Tx| {
-                if !focused {
+            // The editor inside takes the focus, not the field's box.
+            .on_focus_within_change(move |app: &mut App, within, _: &mut Tx| {
+                if !within {
                     commit(app, one);
                 }
             }),

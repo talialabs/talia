@@ -228,32 +228,32 @@ const DONE: &[(&str, Reach, Run)] = &[
     }),
     // Done in [`press`]: the editor is the whole app's.
     ("themeEditor.toggle", Reach::Everywhere, |_, _| false),
-    ("layout.moveLeft", Reach::List, |main, _| {
-        main.lay_out("layout.moveLeft")
+    ("layout.moveLeft", Reach::List, |main, tx| {
+        laid_out(main, tx, "layout.moveLeft")
     }),
-    ("layout.moveRight", Reach::List, |main, _| {
-        main.lay_out("layout.moveRight")
+    ("layout.moveRight", Reach::List, |main, tx| {
+        laid_out(main, tx, "layout.moveRight")
     }),
-    ("layout.moveUp", Reach::List, |main, _| {
-        main.lay_out("layout.moveUp")
+    ("layout.moveUp", Reach::List, |main, tx| {
+        laid_out(main, tx, "layout.moveUp")
     }),
-    ("layout.moveDown", Reach::List, |main, _| {
-        main.lay_out("layout.moveDown")
+    ("layout.moveDown", Reach::List, |main, tx| {
+        laid_out(main, tx, "layout.moveDown")
     }),
-    ("layout.focusFirstColumn", Reach::List, |main, _| {
-        main.lay_out("layout.focusFirstColumn")
+    ("layout.focusFirstColumn", Reach::List, |main, tx| {
+        laid_out(main, tx, "layout.focusFirstColumn")
     }),
-    ("layout.focusLastColumn", Reach::List, |main, _| {
-        main.lay_out("layout.focusLastColumn")
+    ("layout.focusLastColumn", Reach::List, |main, tx| {
+        laid_out(main, tx, "layout.focusLastColumn")
     }),
-    ("layout.cycleColumnWidth", Reach::List, |main, _| {
-        main.lay_out("layout.cycleColumnWidth")
+    ("layout.cycleColumnWidth", Reach::List, |main, tx| {
+        laid_out(main, tx, "layout.cycleColumnWidth")
     }),
-    ("layout.pullLeft", Reach::List, |main, _| {
-        main.lay_out("layout.pullLeft")
+    ("layout.pullLeft", Reach::List, |main, tx| {
+        laid_out(main, tx, "layout.pullLeft")
     }),
-    ("layout.pullRight", Reach::List, |main, _| {
-        main.lay_out("layout.pullRight")
+    ("layout.pullRight", Reach::List, |main, tx| {
+        laid_out(main, tx, "layout.pullRight")
     }),
     ("workspace.focusNext", Reach::List, |main, tx| {
         main.focus_area(false, tx)
@@ -548,6 +548,15 @@ pub const WAITING: &[&str] = &[
     "layout.moveWorkspaceUp",
     "layout.overview",
 ];
+
+/// Runs a layout command, and the keyboard goes where the pane went.
+fn laid_out(main: &mut Main, tx: &mut Tx, command: &str) -> bool {
+    let done = main.lay_out(command);
+    if done {
+        tabs_view::focus(main, tx);
+    }
+    done
+}
 
 /// A key came up: what a command does while its keys are held ends.
 pub(crate) fn release(app: &mut App, event: &KeyEvent, _: &mut Tx) -> bool {

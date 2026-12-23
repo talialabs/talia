@@ -438,6 +438,20 @@ pub fn without_shelf<Row: AsRef<ThreadRow>>(mut rows: Vec<Row>) -> Vec<Row> {
     rows
 }
 
+/// The row as that list has it, for what works out a place among the Active threads (`order`): one
+/// that runs is one of them, at the place [`without_shelf`] gives it.
+#[must_use]
+pub fn unshelved(row: &Arc<ThreadRow>) -> Arc<ThreadRow> {
+    let listed = matches!(row.section, Section::Active | Section::Working);
+    if !listed || row.section == Section::Active && row.active_sort == row.made_sort {
+        return Arc::clone(row);
+    }
+    let mut row = ThreadRow::clone(row);
+    row.section = Section::Active;
+    row.active_sort.clone_from(&row.made_sort);
+    Arc::new(row)
+}
+
 /// Sections in their order; the pinned first, except among the snoozed, which wake in turn.
 fn sort(threads: &mut [Arc<ThreadRow>]) {
     threads.sort_unstable_by(|a, b| before(a, b));
@@ -1377,6 +1391,17 @@ mod tests {
         placed.made_sort = "0a".to_owned();
         let listed = without_shelf(vec![row("working", 3, false), Arc::new(placed)]);
         assert_eq!(listed[0].id, "placed");
+
+        // What runs is placed among the others, by the key it has in that list.
+        let mut runs = ThreadRow::clone(&row("runs", 5, false));
+        (runs.section, runs.active_sort) = (Section::Working, "0b".to_owned());
+        let shown = unshelved(&Arc::new(runs));
+        assert_eq!(shown.section, Section::Active);
+        assert_eq!(shown.active_sort, order::implied(5));
+        let mut settled = ThreadRow::clone(&row("settled", 5, false));
+        settled.section = Section::Settled;
+        let settled = Arc::new(settled);
+        assert!(Arc::ptr_eq(&unshelved(&settled), &settled));
     }
 
     #[test]

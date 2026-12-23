@@ -3,7 +3,8 @@
 use talia_native_client::keyboard;
 use talia_native_client::shell::{self, Section};
 
-use super::{Main, folders, tidy};
+use super::tidy::working_shelf;
+use super::{Main, folders};
 
 #[derive(Default)]
 pub struct State {
@@ -31,7 +32,7 @@ impl Main {
         // The drafts stand above them, and are not listed while a search is.
         let drafts = self.thread_query().is_empty().then(|| self.listed_drafts());
         let drafts = drafts.into_iter().flatten().map(|draft| draft.id);
-        let shelved = tidy::working_shelf(self);
+        let shelved = working_shelf(self);
         let listed = threads.iter().filter(|row| self.in_scope(&row.project_id));
         // Without its Working section the list holds what runs, in an order of its own.
         let (mixed, rest): (Vec<_>, Vec<_>) = listed

@@ -22,7 +22,7 @@ use talia_native_client::threads::snooze::{self, Preset};
 use super::folders;
 use super::group_icon::IconEdit;
 use super::one_list::Listed;
-use super::tidy;
+use super::tidy::working_shelf;
 use super::{App, Main};
 use crate::app::notices::Notice;
 
@@ -348,19 +348,30 @@ impl App {
         shown: impl Fn(&str, &ThreadRow) -> bool,
         dragged: impl FnOnce(&mut Vec<(Arc<str>, Arc<ThreadRow>)>),
     ) -> Vec<Grouped> {
+        // Without a Working section what runs is in the list, wherever groups are on: what is
+        // in none gets its order in `without_shelf`.
+        let mixed = !working_shelf(main)
+            && self.every_screen(main).any(|(server, screen)| {
+                !main.hides(server) && thread_groups::enabled(screen.server_config().value())
+            });
         let mut grouping = HashSet::new();
         // A server that the filter by machine leaves out has no thread in the list.
         let lists: Vec<(&str, Cow<'_, [Arc<ThreadRow>]>)> = { self.every_screen(main) }
             .filter(|(server, _)| !main.hides(server))
             .map(|(server, screen)| {
                 let rows = &screen.view.shell.threads[..];
-                if thread_groups::enabled(screen.server_config().value()) {
+                let groups = thread_groups::enabled(screen.server_config().value());
+                if groups {
                     grouping.insert(server);
-                    let rows = rows.iter().map(thread_groups::in_place).collect();
-                    (server, Cow::Owned(rows))
-                } else {
-                    (server, Cow::Borrowed(rows))
                 }
+                let rows = if mixed {
+                    Cow::Owned(rows.iter().map(shell::unshelved).collect())
+                } else if groups {
+                    Cow::Owned(rows.iter().map(thread_groups::in_place).collect())
+                } else {
+                    Cow::Borrowed(rows)
+                };
+                (server, rows)
             })
             .collect();
         let placed = merged(
@@ -371,14 +382,11 @@ impl App {
             .map(|it| (Arc::from(it.server), Arc::clone(it.row)))
             .collect();
         dragged(&mut listed);
-        if !tidy::working_shelf(main) && !grouping.is_empty() {
-            listed = without_working(listed);
-        }
         let placed: Vec<Placed<'_>> = { listed.iter() }
             .map(|(server, row)| Placed { server, row })
             .collect();
         let group_of = in_group(&grouping);
-        let (arranged, pinned) = thread_groups::arrange(placed, &group_of);
+        let (arranged, pinned) = thread_groups::arrange(placed, &group_of, !mixed);
         { arranged.iter().enumerate() }
             .map(|(at, it)| {
                 let group = group_of(it).map(Arc::from);
@@ -527,30 +535,6 @@ impl App {
             self.groups.sub = None;
         }
     }
-}
-
-struct Stands((Arc<str>, Arc<ThreadRow>));
-
-impl AsRef<ThreadRow> for Stands {
-    fn as_ref(&self) -> &ThreadRow {
-        &self.0.1
-    }
-}
-
-/// The list without its Working section, in that order before the groups gather their threads:
-/// what runs is in it and counts as of it.
-fn without_working(listed: Vec<(Arc<str>, Arc<ThreadRow>)>) -> Vec<(Arc<str>, Arc<ThreadRow>)> {
-    let (mixed, rest): (Vec<Stands>, Vec<Stands>) = { listed.into_iter().map(Stands) }
-        .partition(|it| matches!(it.0.1.section, Section::Active | Section::Working));
-    let mixed = shell::without_shelf(mixed)
-        .into_iter()
-        .map(|Stands(mut it)| {
-            if it.1.section == Section::Working {
-                Arc::make_mut(&mut it.1).section = Section::Active;
-            }
-            it
-        });
-    mixed.chain(rest.into_iter().map(|it| it.0)).collect()
 }
 
 /// The group each thread stands in, on the servers that have groups on.

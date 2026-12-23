@@ -1,0 +1,125 @@
+//! The machine's rows of Sharing & access, of the web app's "This machine" section: its icon and
+//! the preview tunnel. The rows of the hosted account service (approval of devices, webhooks while
+//! offline, agent activity) have nothing behind them here and are not drawn.
+
+use rune::{El, col, text};
+use rune_kit::SelectOption;
+use talia_native_client::settings::Machine;
+
+use crate::app::settings::Choice;
+use crate::app::{App, Main};
+use crate::look::{Look, SMALL, TINY};
+use crate::settings_page::{Pick, card, heading, pick, setting, switch};
+
+const ABOUT_TUNNEL: &str = "Lets other devices open this machine's local servers: browser tabs \
+    loaded on the device, Open on this device, and port forwarding. Off: browser tabs stream from \
+    this machine.";
+
+fn label(kind: Machine) -> &'static str {
+    match kind {
+        Machine::Server => "Server",
+        Machine::Cloud => "Cloud VM",
+        Machine::Linux => "Linux/WSL",
+        Machine::Desktop => "Desktop",
+        Machine::Laptop => "Laptop",
+        Machine::MacMini => "Mini PC",
+        Machine::MacStudio => "Workstation",
+    }
+}
+
+fn icon_row(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
+    let shown = main.server_config().machine();
+    let detected = main.detected_machine();
+    let marked = |kind: Machine| match detected {
+        Some(found) if found == kind => format!("{} (detected)", label(kind)),
+        None if kind == Machine::default() => format!("{} (default)", label(kind)),
+        _ => label(kind).to_owned(),
+    };
+    let lock = (main.may("settings:write") != Some(true))
+        .then_some("Your session on this environment cannot change its settings.");
+    let control = match lock {
+        Some(_) => vec![text(marked(shown)).font(SMALL).color(look.muted)],
+        None => vec![pick(
+            look,
+            main,
+            layer,
+            Pick {
+                choice: Choice::MachineIcon,
+                key: "machine-icon",
+                name: "Icon of this machine",
+                options: (Machine::ALL.into_iter())
+                    .map(|kind| SelectOption::new(kind.wire(), marked(kind)))
+                    .collect(),
+                current: Some(shown.wire().to_owned()),
+                words: None,
+                sign: None,
+            },
+            Main::choose_machine_icon,
+        )],
+    };
+    setting(
+        look,
+        "Icon",
+        lock.unwrap_or("The sign other apps show for this machine."),
+        None,
+        control,
+    )
+    .key("machine-icon-row")
+}
+
+fn tunnel_row(look: &Look, main: &Main) -> El {
+    let open = main.tunnel_open();
+    let may = main.may(talia_native_client::access::WRITE) == Some(true);
+    let pending = main.tunnel_pending();
+    let words = match (pending, main.tunnel_unsure()) {
+        (Some(true), _) => "Opening. Other devices may already reach local servers.",
+        (Some(false), _) => "Closing. Until the server answers, the tunnel may still be open.",
+        (None, _) if main.tunnel_stale() => {
+            "No connection to the server: what it has now is not known, the tunnel may be open."
+        }
+        (None, true) => {
+            "The last change was not confirmed: the tunnel may be open. Turn it off to close it."
+        }
+        (None, false) => ABOUT_TUNNEL,
+    };
+    let mut control = switch(look, open)
+        .key("preview-tunnel")
+        .label("Allow the preview tunnel");
+    if may && pending.is_none() {
+        control = control
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    // What may be open is closed by the next press, never opened again.
+                    main.set_tunnel(!open);
+                }
+            })
+            .press_on_return();
+    } else {
+        control = control.disabled(true);
+    }
+    let row = setting(look, "Preview tunnel", words, None, vec![control]).key("preview-tunnel-row");
+    match may {
+        true => row,
+        false => col().child(row).child(
+            text("Your session on this environment cannot change its access.")
+                .font(TINY)
+                .color(look.muted)
+                .wrap(),
+        ),
+    }
+}
+
+/// The card, for a server that has said what it is.
+pub(crate) fn section(look: &Look, main: &Main, layer: &mut Vec<El>) -> Option<El> {
+    main.server_config().loaded().then(|| {
+        let mut rows = vec![icon_row(look, main, layer)];
+        if main.tunnel_offered() {
+            rows.push(tunnel_row(look, main));
+        }
+        col()
+            .key("this-machine")
+            .gap(10.0)
+            .child(heading(look, "This machine"))
+            .child(card(look, rows))
+    })
+}

@@ -9,6 +9,7 @@ mod group_drag;
 mod group_icon;
 mod groups;
 mod keys;
+mod mcp_frame;
 mod merged;
 mod order;
 mod returns;
