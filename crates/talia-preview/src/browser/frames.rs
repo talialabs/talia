@@ -10,6 +10,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use futures_util::future::join_all;
 use serde_json::{Value, json};
 use talia_prims::timeout;
 
@@ -27,6 +28,34 @@ pub(crate) struct Apart {
     pub session: Arc<str>,
     /// The session of the frame above it that is kept apart, or the tab's.
     pub parent: Arc<str>,
+}
+
+/// A frame of the page, and the document it has.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Framed {
+    pub id: String,
+    /// The frame it is in; none for the main one.
+    pub parent: Option<String>,
+    pub loader: String,
+    pub session: Arc<str>,
+}
+
+/// Adds the frames of a `Page.getFrameTree` of `session` that are not there.
+fn add_frames(frames: &mut Vec<Framed>, tree: &Value, session: &Arc<str>) {
+    for node in frames_in(tree) {
+        let Some(id) = node["id"].as_str() else {
+            continue;
+        };
+        if frames.iter().any(|known| known.id == id) {
+            continue;
+        }
+        frames.push(Framed {
+            id: id.to_owned(),
+            parent: node["parentId"].as_str().map(str::to_owned),
+            loader: node["loaderId"].as_str().unwrap_or_default().to_owned(),
+            session: Arc::clone(session),
+        });
+    }
 }
 
 /// The frames of a `Page.getFrameTree`, each before the frames in it.
@@ -110,6 +139,29 @@ impl Tab {
         Ok(own)
     }
 
+    /// Every frame of the page, the main one first, then those of the frames
+    /// kept apart that answer in time. A frame on its way to another process
+    /// is where its old document is.
+    pub(crate) async fn page_frames(&self) -> Result<Vec<Framed>, CdpError> {
+        // A frame that has come is read of the events first.
+        self.heard().await;
+        let tree = self.call("Page.getFrameTree", json!({})).await?;
+        let mut frames = Vec::new();
+        add_frames(&mut frames, &tree, &self.session.as_str().into());
+        let apart = self.frames_apart();
+        let trees = join_all(apart.iter().map(|apart| {
+            let tree = self.call_in(&apart.session, "Page.getFrameTree", json!({}));
+            timeout(&*self.clock, FRAME_ANSWER, tree)
+        }))
+        .await;
+        for (apart, tree) in apart.iter().zip(trees) {
+            if let Some(Ok(tree)) = tree {
+                add_frames(&mut frames, &tree, &apart.session);
+            }
+        }
+        Ok(frames)
+    }
+
     /// An event of a frame kept apart, or of one coming or going.
     pub(super) fn heard_apart(self: &Arc<Self>, event: &Event) {
         let params = &event.params;
@@ -143,9 +195,7 @@ impl Tab {
     /// Sets a new session up, and lets the frame load.
     fn frame_came(&self, apart: Apart) {
         let session = Arc::clone(&apart.session);
-        self.browser
-            .connection
-            .join_events(&session, &self.session);
+        self.browser.connection.join_events(&session, &self.session);
         {
             let mut frames = self.frames();
             frames.forget(&apart.frame);

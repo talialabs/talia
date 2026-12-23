@@ -3,16 +3,18 @@
 //! picture, and what it logged.
 
 use std::collections::HashMap;
-use std::sync::{LazyLock, Mutex, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::Duration;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
+use futures_util::future::join_all;
 use regex::Regex;
 use serde_json::{Map, Value, json};
 use talia_prims::{DateTimeUtc, timeout};
 
 use super::engine::Engine;
+use super::frames::{FRAME_ANSWER, Framed};
 use super::masking::{Hidden, without_tree_data_payloads};
 use super::tab::Tab;
 use super::text;
@@ -92,6 +94,8 @@ impl Stage {
 enum Failed {
     /// The page was not the same from the start to the end.
     Changed,
+    /// A frame whose content is in the tree did not say what it hides.
+    Unanswered,
     Host(HostError),
 }
 
@@ -105,14 +109,25 @@ const CHANGED: &str = "The page changed while capturing its snapshot. Take anoth
 const NO_FRAMES: &str = "The browser is not producing screenshot frames. For a desktop tab, show \
                          or restore the T3 Code window and try again.";
 
-/// The frames of a `Page.getFrameTree`, the main one first.
-fn frames_of(tree: &Value, frames: &mut Vec<String>) {
-    if let Some(id) = tree["frame"]["id"].as_str() {
-        frames.push(id.to_owned());
-    }
-    for child in tree["childFrames"].as_array().into_iter().flatten() {
-        frames_of(child, frames);
-    }
+/// A frame as a capture reads it. All of it is read in one world, so that the
+/// tree shows the document whose hidden values were read, or nothing.
+struct Read {
+    frame: Framed,
+    /// None for a frame kept apart that does not answer.
+    engine: Option<Engine>,
+    /// The values it shows as dots; none when it did not say.
+    hidden: Option<Vec<String>>,
+}
+
+fn unanswered() -> HostError {
+    let mut error = HostError::timed_out(
+        "A frame on the page didn't answer within 1000ms, so its content couldn't be checked \
+         for hidden values. Try the snapshot again."
+            .to_owned(),
+        1_000,
+    );
+    error.detail = Some(json!({ "timeoutMs": 1_000, "pendingStages": ["frames"] }));
+    error
 }
 
 /// The width and height a PNG's header says.
@@ -170,38 +185,62 @@ impl Tab {
             .flatten()
     }
 
+    /// What `work` of a frame kept apart comes to in time; of one of the
+    /// tab's own session, as long as the capture has.
+    async fn of_frame<T>(&self, frame: &Framed, work: impl Future<Output = T>) -> Option<T> {
+        if *frame.session == *self.session {
+            return Some(work.await);
+        }
+        timeout(&*self.clock, FRAME_ANSWER, work).await
+    }
+
     /// The tree of a frame and of the frames in it, with each tree's own refs.
-    async fn tree(&self, frame: &str, frames: &[String]) -> Result<Vec<(String, Tree)>, CdpError> {
-        let engine = self.engine(frame).await?;
-        let mut answer = self.ask(&engine, TREE, &[]).await?;
+    async fn tree(&self, at: &Read, reads: &[Read]) -> Result<Vec<(String, Tree)>, Failed> {
+        let Some(engine) = &at.engine else {
+            return Ok(Vec::new());
+        };
+        let Some(answer) = self.of_frame(&at.frame, self.ask(engine, TREE, &[])).await else {
+            return Ok(Vec::new());
+        };
+        let mut answer = answer?;
         let text = match answer["text"].take() {
             Value::String(text) => text,
             _ => String::new(),
         };
+        // Its passwords were not read: nothing of it may be shown.
+        if at.hidden.is_none() && !text.trim().is_empty() {
+            return Err(Failed::Unanswered);
+        }
         let refs = REF
             .iter()
             .flat_map(|regex| regex.captures_iter(&text))
             .filter_map(|found| Some(found.get(1)?.as_str().to_owned()))
             .collect();
-        let mut trees = vec![(frame.to_owned(), Tree { text, refs })];
+        let mut trees = vec![(at.frame.id.clone(), Tree { text, refs })];
         let iframes = answer["iframes"].as_array().cloned().unwrap_or_default();
         for of in iframes.iter().filter_map(Value::as_str) {
-            let Some(object) = self.hold(&engine, FRAME_ELEMENT, &[of.into()]).await? else {
+            let Some(object) = self.hold(engine, FRAME_ELEMENT, &[of.into()]).await? else {
                 continue;
             };
             let node = self
-                .call("DOM.describeNode", json!({ "objectId": object }))
+                .call_in(
+                    &engine.session,
+                    "DOM.describeNode",
+                    json!({ "objectId": object }),
+                )
                 .await?;
-            // A frame of another site runs in a process of its own, and
-            // stays empty.
-            let Some(child) = node["node"]["frameId"]
+            // A frame that was not there when the capture began stays empty.
+            let child = node["node"]["frameId"]
                 .as_str()
-                .filter(|child| frames.iter().any(|known| known == child))
-            else {
+                .and_then(|child| reads.iter().find(|read| read.frame.id == child));
+            let Some(child) = child else {
                 continue;
             };
-            let Ok(mut inner) = Box::pin(self.tree(child, frames)).await else {
-                continue;
+            let mut inner = match Box::pin(self.tree(child, reads)).await {
+                Ok(inner) => inner,
+                Err(Failed::Unanswered) => return Err(Failed::Unanswered),
+                // It has gone: it is left empty.
+                Err(_) => continue,
             };
             if let (Some((_, outer)), Some((_, first))) = (trees.first_mut(), inner.first()) {
                 splice(&mut outer.text, of, &first.text);
@@ -215,16 +254,73 @@ impl Tab {
         Ok(trees)
     }
 
-    /// The values the page shows as dots, in every frame.
-    async fn hidden(&self, frames: &[String]) -> Result<Vec<String>, CdpError> {
-        let mut values = Vec::new();
-        for frame in frames {
-            let engine = self.engine(frame).await?;
-            let found = self.read_in(engine.context, MASKED_TEXT).await?;
-            let found = found.as_array().into_iter().flatten();
-            values.extend(found.filter_map(Value::as_str).map(str::to_owned));
+    /// The values a frame shows as dots.
+    async fn hidden_in(&self, engine: &Engine) -> Result<Vec<String>, CdpError> {
+        let found = self
+            .read_at(&engine.session, engine.context, MASKED_TEXT)
+            .await?;
+        let Some(found) = found.as_array() else {
+            return Err(CdpError::Refused {
+                method: "Runtime.evaluate".to_owned(),
+                message: "The page did not say what it hides.".to_owned(),
+            });
+        };
+        let found = found.iter().filter_map(Value::as_str);
+        Ok(found.map(str::to_owned).collect())
+    }
+
+    /// Begins to read a frame: its world and what it hides. A frame of the
+    /// tab's own session that cannot be read fails the capture.
+    async fn open_frame(&self, frame: Framed) -> Result<Read, CdpError> {
+        let session = Arc::clone(&frame.session);
+        if *session == *self.session {
+            let engine = self.engine_in(&frame.id, session).await?;
+            let hidden = self.hidden_in(&engine).await?;
+            return Ok(Read {
+                frame,
+                engine: Some(engine),
+                hidden: Some(hidden),
+            });
         }
-        Ok(values)
+        let engine = self.engine_in(&frame.id, session);
+        let engine = timeout(&*self.clock, FRAME_ANSWER, engine)
+            .await
+            .and_then(Result::ok);
+        let hidden = match &engine {
+            Some(engine) => timeout(&*self.clock, FRAME_ANSWER, self.hidden_in(engine))
+                .await
+                .and_then(Result::ok),
+            None => None,
+        };
+        Ok(Read {
+            frame,
+            engine,
+            hidden,
+        })
+    }
+
+    /// Fails unless every frame whose content is in the tree hides what it did
+    /// before the tree was read.
+    async fn reread(&self, reads: &[Read], shown: &[(String, Tree)]) -> Result<(), Failed> {
+        for read in reads {
+            let (Some(engine), Some(before)) = (&read.engine, &read.hidden) else {
+                continue;
+            };
+            let after = self.of_frame(&read.frame, self.hidden_in(engine)).await;
+            match after {
+                Some(Ok(after)) if after == *before => {}
+                Some(Ok(_)) => return Err(Failed::Changed),
+                Some(Err(error)) if *read.frame.session == *self.session => {
+                    return Err(error.into());
+                }
+                _ => {
+                    if shown.iter().any(|(frame, _)| *frame == read.frame.id) {
+                        return Err(Failed::Unanswered);
+                    }
+                }
+            }
+        }
+        Ok(())
     }
 
     /// The viewport as PNG, or as a small JPEG whose pixels nobody reads.
@@ -302,19 +398,23 @@ impl Tab {
 
     async fn capture(&self, full: bool, pixels: bool, stage: &Stage) -> Result<Value, Failed> {
         stage.at("frames");
-        let tree = self.call("Page.getFrameTree", json!({})).await?;
-        let mut frames = Vec::new();
-        frames_of(&tree["frameTree"], &mut frames);
-        let Some(main) = frames.first().cloned() else {
+        let frames = self.page_frames().await?;
+        if frames.is_empty() {
             return Err(Failed::Changed);
-        };
+        }
         let (ended, control) = {
             let mut refs = self.refs();
             refs.end();
             (refs.ended, self.control.generation())
         };
-        let before = self.hidden(&frames).await?;
-        let engine = self.engine(&main).await?;
+        let reads = join_all(frames.iter().map(|frame| self.open_frame(frame.clone()))).await;
+        let reads = reads.into_iter().collect::<Result<Vec<_>, _>>()?;
+        let Some((main, engine)) = reads
+            .first()
+            .and_then(|main| Some((main, main.engine.clone()?)))
+        else {
+            return Err(Failed::Changed);
+        };
         stage.at("page state");
         let mut page = self
             .call(
@@ -326,13 +426,19 @@ impl Tab {
         stage.at("screenshot");
         let (screenshot, whole) = self.picture(&engine, full, pixels).await?;
         stage.at("accessibility tree");
-        let trees = self.tree(&main, &frames).await?;
+        let trees = self.tree(main, &reads).await?;
         stage.at("frames");
-        let after = self.hidden(&frames).await?;
-        if after != before || self.refs().ended != ended {
+        if self.page_frames().await? != frames || self.refs().ended != ended {
             return Err(Failed::Changed);
         }
-        let hidden = Hidden::new(&after);
+        self.reread(&reads, &trees).await?;
+        let hidden: Vec<String> = reads
+            .iter()
+            .filter_map(|read| read.hidden.as_ref())
+            .flatten()
+            .cloned()
+            .collect();
+        let hidden = Hidden::new(&hidden);
         let outer = trees.first().map_or("", |(_, tree)| tree.text.as_str());
         let outer = hidden.mask_tree(&without_tree_data_payloads(outer));
         let outer = text::cut(outer.trim_end_matches('\n'), MAX_TEXT);
@@ -447,6 +553,7 @@ impl Tab {
         match timeout(&*self.clock, TIMEOUT, captured).await {
             Some(Ok(snapshot)) => Ok(snapshot),
             Some(Err(Failed::Changed)) => Err(HostError::execution(CHANGED)),
+            Some(Err(Failed::Unanswered)) => Err(unanswered()),
             Some(Err(Failed::Host(error))) => Err(error),
             None => Err(stage.timed_out()),
         }

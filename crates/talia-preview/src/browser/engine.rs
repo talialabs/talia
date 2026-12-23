@@ -59,8 +59,7 @@ impl Frames {
 
     /// The session is gone, with every world in it.
     pub(super) fn drop_session(&mut self, session: &str) {
-        self.engines
-            .retain(|_, engine| &*engine.session != session);
+        self.engines.retain(|_, engine| &*engine.session != session);
     }
 }
 
@@ -200,8 +199,7 @@ impl Tab {
             .await;
         // An engine cached for a document that has gone would fail every call.
         if answer.as_ref().is_err_and(gone) {
-            self.frames()
-                .drop_engine(&engine.session, engine.context);
+            self.frames().drop_engine(&engine.session, engine.context);
         }
         let answer = answer?;
         thrown("Runtime.callFunctionOn", &answer)?;
