@@ -225,7 +225,8 @@ fn the_screen_and_the_buttons_speak_to_the_device() {
     settle(&mut runtime);
     let before = told(&runtime).len();
     let mut left = KeyEvent::from(Key::Left);
-    (left.mods.ctrl, left.mods.cmd) = (true, true);
+    // Off macOS Rune reports Control as `cmd` too. On a Mac `cmd` is ⌘, which stays with the app.
+    (left.mods.ctrl, left.mods.cmd) = (true, !cfg!(target_os = "macos"));
     runtime.key(left);
     runtime.key(KeyEvent::from(Key::Text("a".into())));
     settle(&mut runtime);
