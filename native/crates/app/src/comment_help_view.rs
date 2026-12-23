@@ -12,6 +12,9 @@ use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::{dictation_view, icons};
 
+/// What a field's Send button does.
+type Send = Rc<dyn Fn(&mut App)>;
+
 /// The microphone of a field, and what is happening beside it; none where this app cannot record
 /// or has nowhere to send the sound, or the field takes no dictation.
 pub fn microphone(look: &Look, main: &Main, field: Field, key: &'static str) -> Option<El> {
@@ -134,7 +137,7 @@ fn helped(
     field: Field,
     key: &'static str,
     area: TextArea,
-    send: Option<Rc<dyn Fn(&mut App)>>,
+    send: Option<Send>,
 ) -> El {
     let area = area
         .read_only(main.field_is_held(field))
