@@ -488,6 +488,18 @@ const FIRST: &[(&str, Scene)] = &[
     ("source-control-remove", |app| {
         trackers_scenes::removal(app, false)
     }),
+    ("source-control-sign-in", |app| {
+        trackers_scenes::sign_in(app, false)
+    }),
+    ("source-control-sign-in-waiting", |app| {
+        trackers_scenes::sign_in_waiting(app, false)
+    }),
+    ("source-control-signed-in", |app| {
+        trackers_scenes::signed_in(app, false)
+    }),
+    ("source-control-sign-in-failed", |app| {
+        trackers_scenes::sign_in_failed(app, true)
+    }),
     ("limits-low", |app| settings_scenes::limits(app, false, 86)),
     ("limits-low-dark", |app| {
         settings_scenes::limits(app, true, 86)

@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use talia_native_client::thread_pulls::identity::Identity;
-use talia_native_client::{Action, Event, Refusal, trackers};
+use talia_native_client::{Action, Event, Refusal, app_sign_in, trackers};
 
 use crate::app::settings::Page;
 use crate::app::trackers::{Removal, Target};
@@ -204,5 +204,70 @@ pub fn removal(app: &mut App, dark: bool) {
         if let Some(removal) = first.map(Removal::of) {
             main.ask_forget(removal);
         }
+    }
+}
+
+/// What a server with the GitHub App finds.
+#[must_use]
+pub fn with_app() -> Value {
+    let mut found = found();
+    found["sourceControlProviders"][0]["appSignIn"] = json!(true);
+    found
+}
+
+/// The code a made-up sign-in asks for.
+#[must_use]
+pub fn prompt() -> Value {
+    json!({"userCode": "WDJB-MJHT", "verificationUri": "https://github.com/login/device",
+           "expiresAt": 1_798_045_200_000_u64})
+}
+
+/// Puts these GitHub settings in place.
+fn github_settings(main: &mut Main, github: Value) {
+    let mut config = main.server_config().value().clone();
+    config["settings"]["sourceControlHosts"] = json!({ "github": github });
+    main.set_config(&config);
+}
+
+/// GitHub's form open, on a server with the app and no token saved.
+pub fn sign_in(app: &mut App, dark: bool) {
+    page(app, dark);
+    if let Some(main) = app.main_mut() {
+        github_settings(main, json!({}));
+        main.scan_tools();
+        answer(main, trackers::DISCOVER, Ok(with_app()));
+        main.toggle_tracker_form(Target::Host("github"));
+    }
+}
+
+/// The code is there to be typed on GitHub.
+pub fn sign_in_waiting(app: &mut App, dark: bool) {
+    sign_in(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.start_app_sign_in();
+        answer(main, app_sign_in::START, Ok(prompt()));
+    }
+}
+
+/// GitHub took the code.
+pub fn signed_in(app: &mut App, dark: bool) {
+    sign_in(app, dark);
+    if let Some(main) = app.main_mut() {
+        github_settings(main, json!({"signIns": {"github.com": "••••••"}}));
+    }
+}
+
+/// The code ran out.
+pub fn sign_in_failed(app: &mut App, dark: bool) {
+    sign_in_waiting(app, dark);
+    if let Some(main) = app.main_mut() {
+        let text = json!({"_tag": "SourceControlSignInError", "provider": "github",
+            "host": "github.com", "reason": "expired",
+            "detail": "The sign-in code expired. Start again."});
+        let refused = Refusal {
+            tag: "SourceControlSignInError".to_owned(),
+            text: text.to_string(),
+        };
+        answer(main, app_sign_in::WAIT, Err(refused));
     }
 }
