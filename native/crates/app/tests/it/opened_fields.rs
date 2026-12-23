@@ -4,7 +4,7 @@
 use rune::{Key, KeyEvent, Runtime};
 use talia_native::app::{App, Screen};
 use talia_native::pull_review_scenes::{edit_detail, talk_activity};
-use talia_native::{issues_scenes, scenes};
+use talia_native::{issues_scenes, pdf_scenes, scenes};
 
 use crate::window::actions;
 use crate::{scene_timed, settle};
@@ -73,6 +73,14 @@ fn talk() -> Runtime<App> {
     ] {
         issues_scenes::answer(main, method, Ok(answer));
     }
+    settle(&mut runtime);
+    runtime
+}
+
+/// A file view whose PDF wants its password.
+fn locked_pdf() -> Runtime<App> {
+    let mut runtime = shown("pdf");
+    runtime.update(|app, _| pdf_scenes::locked(app));
     settle(&mut runtime);
     runtime
 }
@@ -155,7 +163,7 @@ fn every_field_a_press_opens_takes_what_is_typed() {
         ),
         (
             "PDF password, after Unlock",
-            || shown("pdf-locked"),
+            locked_pdf,
             &["pdf-unlock"],
             "pdf-password",
         ),
