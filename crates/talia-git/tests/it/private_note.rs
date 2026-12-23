@@ -172,3 +172,41 @@ async fn a_branch_whose_note_cannot_be_written_is_not_made() {
     let branches = git(&driver, &repo, &["for-each-ref", format, "refs/heads"]).await;
     assert_eq!(branches, "main\nsecret");
 }
+
+/// Names that are taken, while no setting can be written.
+#[tokio::test]
+async fn t165d_a_branch_that_was_there_is_never_removed_for_a_note() {
+    let dir = tempfile::tempdir().unwrap();
+    let (driver, repo) = noted(dir.path()).await;
+    for args in [
+        &["switch", "-q", "-c", "mine", "main"] as &[&str],
+        &["commit", "-q", "--allow-empty", "-m", "only here"],
+        &["switch", "-q", "secret"],
+    ] {
+        git(&driver, &repo, args).await;
+    }
+    let list = ["for-each-ref", "refs/heads"];
+    let before = git(&driver, &repo, &list).await;
+    fs::write(repo.join(".git/config.lock"), "").unwrap();
+    let start = "refs/heads/secret";
+    assert!(driver.branch_at(&repo, "mine", start).await.is_err());
+    assert!(driver.create_branch(&repo, "mine", "secret").await.is_err());
+    let input = serde_json::from_value(json!({ "cwd": repo, "refName": "mine" }));
+    assert!(driver.create_ref(&input.unwrap()).await.is_err());
+    // A free name whose note fails: the worktree's folder goes too.
+    let path = dir.path().join("tree");
+    for name in ["mine", "free"] {
+        let request = NewWorktree {
+            cwd: repo.clone(),
+            ref_name: "secret".to_owned(),
+            new_ref_name: Some(name.to_owned()),
+            base_ref_name: None,
+            path: Some(path.to_string_lossy().into_owned()),
+        };
+        let settings = WorktreeSettings::default();
+        let made = driver.create_worktree(&request, &settings, None).await;
+        assert!(made.is_err(), "{name}");
+        assert!(!path.exists(), "{name}");
+    }
+    assert_eq!(git(&driver, &repo, &list).await, before);
+}
