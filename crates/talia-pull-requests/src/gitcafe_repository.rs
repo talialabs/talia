@@ -19,8 +19,7 @@ use crate::gitcafe::{GitCafe, repository_path, segment, unreadable};
 use crate::hosted::{Api, ApiError, Forge};
 
 pub(crate) const HOST: &str = "git.cafe";
-pub(crate) const NAMED: &str =
-    "A GitCafe repository is named owner/name or by its git.cafe URL.";
+pub(crate) const NAMED: &str = "A GitCafe repository is named owner/name or by its git.cafe URL.";
 
 /// How long `GitCafe` is waited for to finish making a repository, and how
 /// often it is asked meanwhile.
@@ -102,9 +101,8 @@ pub(crate) fn of_remote(url: &str) -> Option<Target> {
 /// What a pull request's page names (`parsePullRequestUrl`): `None` for what is
 /// no such page of `GitCafe`'s, and no repository where its path names none.
 pub(crate) fn of_pull_url(reference: &str) -> Option<(Option<Target>, u64)> {
-    static ROUTE: LazyLock<Option<Regex>> = LazyLock::new(|| {
-        Regex::new(r"^/([^/]+/[^/]+)/pulls?/([0-9]+)(?:/|$)").ok()
-    });
+    static ROUTE: LazyLock<Option<Regex>> =
+        LazyLock::new(|| Regex::new(r"^/([^/]+/[^/]+)/pulls?/([0-9]+)(?:/|$)").ok());
     let url = Url::parse(trim(reference)).ok()?;
     if !matches!(url.scheme(), "http" | "https") {
         return None;
