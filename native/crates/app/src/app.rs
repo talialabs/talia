@@ -67,6 +67,7 @@ pub mod palette;
 mod palette_rest;
 mod pane;
 pub mod pasted;
+pub mod pdf;
 pub mod places;
 pub mod preferences;
 pub mod project;
@@ -392,6 +393,7 @@ pub struct Main {
     pub starts: starts::State,
     pub browse: browse::State,
     pub file_tools: file_tools::State,
+    pub pdf: pdf::State,
     pub details_card: details_card::State,
     pub publish: publish::State,
     pub pullwork: pullwork::State,
@@ -716,6 +718,7 @@ impl App {
         main.load_tabs(self.store.clone(), environment_id.clone());
         main.load_file_views(self.store.clone());
         main.set_file_waker(self.waker.clone());
+        main.set_pdf_waker(self.waker.clone());
         main.load_preferences(self.store.clone());
         main.apply_word_wrap(self.store.word_wrap());
         main.load_issue_views(self.store.clone());
@@ -1115,6 +1118,21 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed |= main.code_blocks.expire(now);
         changed |= main.browse.file.expire(now);
         changed |= main.file_pictures_arrived();
+        changed |= main.hear_pdf();
+        let mut search_due = None;
+        main.every_pane(|main| {
+            let (searched, due) = main.pdf_tick(now);
+            changed |= searched;
+            search_due = search_due.into_iter().chain(due).min();
+            // A search that found its first page goes there, whenever the page's text came.
+            if let Some(top) = main.pdf_jump() {
+                tx.scroll_to_y(crate::pdf_view::pages_key(main), top);
+                changed = true;
+            }
+        });
+        if let Some(due) = search_due {
+            tx.wake_at_unix_key(pdf::WAKE, due);
+        }
         main.each_pane(|main| changed |= main.answer_pictures_arrived());
         changed |= main.issues_tick(now);
         changed |= main.registry_tick(now);
@@ -1262,6 +1280,7 @@ impl Main {
             starts: starts::State::default(),
             browse: browse::State::default(),
             file_tools: file_tools::State::default(),
+            pdf: pdf::State::default(),
             details_card: details_card::State::default(),
             publish: publish::State::default(),
             pullwork: pullwork::State::default(),

@@ -218,8 +218,15 @@ impl Main {
             }
         }
         let Some(key) = key else {
+            self.follow_pdf(None);
             return false;
         };
+        // A PDF is not read as text either: a process of its own gets its bytes.
+        if talia_native_client::pdf::is_pdf(&key.1) {
+            self.follow_pdf(Some(&key));
+            return true;
+        }
+        self.follow_pdf(None);
         if file_tools::form(&key.1) != Form::Picture {
             self.load_markdown_pictures();
             return false;
