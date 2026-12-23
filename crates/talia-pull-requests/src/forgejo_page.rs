@@ -589,9 +589,9 @@ impl Listing {
             let forge = Forge::new(gt, repository).await?;
             slice(&forge, viewer, asked, delivered).await
         };
+        let observed = self.clock.now_millis();
         match read.await {
             Ok(page) => {
-                let observed = self.clock.now_millis();
                 let items: Vec<&ListRow> =
                     page.rows.iter().filter(|row| unsent(row, cursor)).collect();
                 // What the list does not say passes a filter on it.
@@ -827,6 +827,7 @@ impl Listing {
     ) -> Result<Value, ReadFailure> {
         let read = async {
             let forge = Forge::new(gt, repository).await?;
+            let observed_at = self.clock.now_millis();
             let pull = forge.get(&forge.pull(number)).await?;
             let mut fields = fields(&pull).ok_or_else(invalid)?;
             for (name, from) in [
@@ -838,6 +839,7 @@ impl Listing {
             }
             fields.insert("provider".to_owned(), json!("forgejo"));
             fields.insert("number".to_owned(), json!(number));
+            fields.insert("observedAt".to_owned(), json!(observed_at));
             Ok(Value::Object(fields))
         };
         read.await.map_err(|error: ForgejoError| ReadFailure {
@@ -860,6 +862,7 @@ impl Listing {
     ) -> Result<Value, ForgejoError> {
         let forge = Forge::new(gt, repository).await?;
         let path = forge.pull(number);
+        let observed_at = self.clock.now_millis();
         let (pull, repo, viewer) =
             join3(forge.get(&path), forge.get(forge.repo()), forge.get("user")).await;
         let (pull, repo, viewer) = (pull?, repo?, viewer?);
@@ -916,7 +919,7 @@ impl Listing {
             put("mergedBy", merged_by);
         }
         put("updatedAt", iso(&pull["updated_at"]));
-        put("observedAt", json!(self.clock.now_millis()));
+        put("observedAt", json!(observed_at));
         put("mergedAt", iso(&pull["merged_at"]));
         put("closedAt", iso(&pull["closed_at"]));
         let reviewers = pull["requested_reviewers"].as_array().into_iter().flatten();

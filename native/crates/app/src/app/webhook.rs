@@ -242,10 +242,11 @@ impl Main {
 
     /// The new address comes with the list.
     pub fn answer_rotate_webhook(&mut self, yes: bool) {
+        let may = self.may_operate();
         let Some(editor) = self.task_editor_mut() else {
             return;
         };
-        if !std::mem::take(&mut editor.hook.asked) || !yes {
+        if !std::mem::take(&mut editor.hook.asked) || !yes || !may {
             return;
         }
         let Some(id) = editor.form.editing().map(str::to_owned) else {

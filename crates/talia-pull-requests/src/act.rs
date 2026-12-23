@@ -278,9 +278,7 @@ impl Listing {
     /// `labelCandidates` or `reviewerCandidates`, which only read.
     pub async fn choices(&self, method: &str, input: &Value) -> Result<Value, Value> {
         if let Some((api, repository)) = self.on_gitcafe(input).await {
-            // Nothing is chosen here yet: both are refused.
-            let refused = self.gitcafe_act(method, api, &repository, input).await;
-            return refused.map(|()| Value::Null);
+            return self.gitcafe_choices(method, api, &repository, input).await;
         }
         if let Some((gt, repository)) = self.on_forgejo(input).await {
             return if method == "labelCandidates" {

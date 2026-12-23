@@ -103,6 +103,9 @@ impl Listing {
     /// `pullRequests.stack` with `bypassCache`: what is about to be merged is
     /// not decided on an answer held from before.
     pub async fn fresh_stack(&self, input: &Value) -> Result<Value, Value> {
+        if let Some((api, repository)) = self.on_gitcafe(input).await {
+            return self.gitcafe_stack(api, &repository, input).await;
+        }
         if let Some((api, repository)) = self.on_tanstack(input).await {
             let number = input["number"].as_u64().unwrap_or_default();
             return self.tanstack_stack(api, &repository, number).await;
@@ -119,6 +122,10 @@ impl Listing {
     /// nothing is below it, or the host has no stacks. With `expectedHeadSha`,
     /// a pull request whose head is another is not stacked.
     pub async fn link_stack(&self, input: &Value) -> Result<Value, Value> {
+        // GitCafe's stacks are made where the branches are pushed.
+        if self.on_gitcafe(input).await.is_some() {
+            return Ok(Value::Null);
+        }
         let repository = match self.addressed(input).await {
             Ok(repository) => repository,
             Err(error) if no_stacks(&error) => return Ok(Value::Null),

@@ -106,6 +106,9 @@ pub struct VoiceDevice {
     pub silence_filtering: bool,
     #[serde(default = "on", rename = "speechRemoveFillerWords")]
     pub remove_fillers: bool,
+    /// Words are written while they are said, where the model can.
+    #[serde(default = "on", rename = "speechStreaming")]
+    pub streaming: bool,
     #[serde(rename = "voiceShortcutMode", default)]
     pub shortcut: Shortcut,
     /// The person's word that transcripts and the draft near them may go to the cleanup model.
@@ -123,6 +126,10 @@ pub struct VoiceDevice {
     /// The word said to mark a correction (`speechCorrectionWord`).
     #[serde(default)]
     pub cue: String,
+    /// "Raw audio": a recording is attached instead of written down, where the model hears it.
+    /// None until the person was told of it or chose (`voice-raw-audio`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raw_audio: Option<bool>,
 }
 
 fn on() -> bool {
@@ -178,12 +185,14 @@ impl Default for VoiceDevice {
             translate: false,
             silence_filtering: true,
             remove_fillers: true,
+            streaming: true,
             shortcut: Shortcut::Auto,
             cleanup: false,
             cleanup_grant: 0,
             own_instructions: false,
             instructions: String::new(),
             cue: String::new(),
+            raw_audio: None,
         }
     }
 }
@@ -231,20 +240,22 @@ mod tests {
             translate,
             silence_filtering,
             remove_fillers,
+            streaming,
             shortcut,
             cleanup,
             cleanup_grant,
             own_instructions,
             instructions,
             cue,
+            raw_audio,
         } = serde_json::from_str(first).expect("the first form");
         assert_eq!(language, "de");
         assert_eq!(microphone.map(|one| one.name).as_deref(), Some("Desk"));
         assert!(microphones.is_empty() && words.is_empty());
-        assert!(!translate && silence_filtering && remove_fillers);
+        assert!(!translate && silence_filtering && remove_fillers && streaming);
         assert_eq!(shortcut, Shortcut::Auto);
         assert!(!cleanup && !own_instructions && cleanup_grant == 0);
-        assert!(instructions.is_empty() && cue.is_empty());
+        assert!(instructions.is_empty() && cue.is_empty() && raw_audio.is_none());
 
         let before = r#"{"language":"fr",
             "microphones":[{"kind":"device","deviceId":"b","label":"Lamp"},{"kind":"default"}],
