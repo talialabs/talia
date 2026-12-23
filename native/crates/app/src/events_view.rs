@@ -295,18 +295,19 @@ fn own(
                     }),
             )
         });
-        col()
-            // Files that are folded or not come before it, and it stays the same bubble.
-            .key("bubble")
-            .role("article")
-            .label(name)
-            .max_w_frac(0.8)
-            .px(14.0)
-            .py(10.0)
-            .radius(14.0)
-            .fill(look.bubble)
-            .child(body)
-            .children(more)
+        look.bubble_face(
+            col()
+                // Files that are folded or not come before it, and it stays the same bubble.
+                .key("bubble")
+                .role("article")
+                .label(name)
+                .max_w_frac(0.8)
+                .px(14.0)
+                .py(10.0)
+                .radius(14.0),
+        )
+        .child(body)
+        .children(more)
     });
     let (plain, _) = events::chips(words, context, attached);
     col()
@@ -709,15 +710,17 @@ fn folded(item: &Item, shown: &Shown, words: &str, context: &Value, author: &Aut
     // A scheduled task's long prompt has them once it is open.
     let actions = (shown.open || !matches!(author, Author::Automation(_)))
         .then(|| rows::sent_actions(item, &copied, shown, origin));
-    let bubble = col()
-        // Files that are folded or not come before it, and it stays the same bubble.
-        .key("bubble")
-        .role("article")
-        .label(name)
-        // A truncated line has no width of its own: the bubble takes what it may.
-        .w_frac(0.8)
-        .radius(14.0)
-        .fill(look.bubble)
+    let bubble = look
+        .bubble_face(
+            col()
+                // Files that are folded or not come before it, and it stays the same bubble.
+                .key("bubble")
+                .role("article")
+                .label(name)
+                // A truncated line has no width of its own: the bubble takes what it may.
+                .w_frac(0.8)
+                .radius(14.0),
+        )
         .child(head)
         .children(inside);
     col()

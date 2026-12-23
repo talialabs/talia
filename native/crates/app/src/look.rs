@@ -10,6 +10,7 @@ use talia_native_client::appearance::{self, Style, Typography};
 use talia_native_client::preferences::Device;
 use talia_native_client::themes::{self, Colors, Mode, color as theme_color};
 
+use crate::app::theme_previews;
 use crate::forge_signs;
 use crate::surface_style::{self, Finishes, Ground};
 
@@ -359,6 +360,10 @@ impl Look {
             }
             look.math = device.value("mathRenderingEnabled") == true;
             crate::code_colours::wear(&mut look, syntax);
+            let mode = if dark { Mode::Dark } else { Mode::Light };
+            look.ground.classic = colors.is_some()
+                && themes::chosen(device, mode)
+                    .is_some_and(|theme| theme.id == theme_previews::CLASSIC);
             look.wear(appearance::style(device));
             look
         })
@@ -372,6 +377,7 @@ impl Look {
         surface_style::dress(&mut self.kit, &finishes);
         self.raised = finishes.card.middle();
         self.strip = finishes.tray;
+        self.bubble = finishes.bubble.middle();
         self.raised_shadow = finishes.popover.edge();
         self.finishes = Some(finishes);
     }
@@ -390,6 +396,22 @@ impl Look {
         match &self.finishes {
             Some(finishes) => finishes.settings.cover(element),
             None => element.fill(self.raised),
+        }
+    }
+
+    /// The sidebar's open row.
+    pub(crate) fn open_face(&self, row: El) -> El {
+        match &self.finishes {
+            Some(finishes) => finishes.open.cover(row),
+            None => row.fill(self.card).box_shadow(self.raised_shadow),
+        }
+    }
+
+    /// What a person said.
+    pub(crate) fn bubble_face(&self, element: El) -> El {
+        match &self.finishes {
+            Some(finishes) => finishes.bubble.cover(element),
+            None => element.fill(self.bubble),
         }
     }
 
@@ -540,6 +562,7 @@ impl Look {
                 color("#8aa4ff")
             },
             themed,
+            classic: false,
         };
         let mut field = kit.clone();
         let mut written = lined(typography.prompt, 13.0, 13.0 * 1.35);

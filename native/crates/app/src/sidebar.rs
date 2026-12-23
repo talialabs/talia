@@ -905,7 +905,10 @@ pub(crate) fn surface(look: &Look, row: El, it: Row) -> El {
         ..
     } = it;
     let (fill, hover) = if chosen {
-        (look.card, look.card)
+        // The open row's face is laid over below; under the pointer it stays as it is.
+        let face = look.finishes.as_ref().map(|all| all.open.middle());
+        let face = face.unwrap_or(look.card);
+        (face, face)
     } else if draft {
         // Something of it is written and not sent.
         (look.waiting.alpha(0.04), look.hover)
@@ -927,11 +930,7 @@ pub(crate) fn surface(look: &Look, row: El, it: Row) -> El {
         .hover_fill(hover);
     let row = presses(look, row, server, &thread.id);
     let row = glance_card_view::pointed(row, server, &thread.id, CardPart::Row);
-    if chosen {
-        row.box_shadow(look.raised_shadow)
-    } else {
-        row
-    }
+    if chosen { look.open_face(row) } else { row }
 }
 
 /// What a row that is dragged carries: the thread it stands for, and its server.

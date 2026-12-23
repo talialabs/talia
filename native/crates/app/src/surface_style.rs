@@ -209,6 +209,10 @@ pub(crate) struct Finishes {
     pub tray: Color,
     /// Menus and dialogs.
     pub popover: Finish,
+    /// The sidebar's open row.
+    pub open: Finish,
+    /// What a person said.
+    pub bubble: Finish,
 }
 
 /// The colours a style is made from.
@@ -221,6 +225,8 @@ pub(crate) struct Ground {
     /// The accent the blue gloss follows, and whether it is a theme's own.
     pub ring: Color,
     pub themed: bool,
+    /// The theme "T3 Code Classic", whose button that does the thing is lit its own way.
+    pub classic: bool,
 }
 
 /// `None` for "Standard", which changes nothing.
@@ -256,6 +262,8 @@ fn flat(g: Ground) -> Finishes {
         pill: Finish::flat(pill),
         tray: middle,
         popover: raised.rim(line),
+        open: Finish::flat(g.words.alpha(0.12)),
+        bubble: raised,
     }
 }
 
@@ -280,6 +288,11 @@ fn soft(g: Ground) -> Finishes {
         )
     };
     let raised = raised.shadow(2.0, shadow);
+    let lit = if g.classic {
+        Finish::soft(p, darkened(p, 0.9))
+    } else {
+        lit
+    };
     Finishes {
         lit: lit.shadow(2.0, shadow),
         raised,
@@ -289,6 +302,8 @@ fn soft(g: Ground) -> Finishes {
         pill: pill.shadow(2.0, shadow),
         tray,
         popover: Finish::flat(raised.middle()).shadow(2.0, shadow),
+        open: raised,
+        bubble: Finish::of(raised.stops),
     }
 }
 
@@ -358,6 +373,14 @@ fn gloss(g: Ground) -> Finishes {
         (shift(b, 0.03), b)
     };
     let card = Finish::soft(top, bottom).shadow(2.0, shadow);
+    let lit = if g.classic {
+        Finish::of([p, darkened(p, 0.92), darkened(p, 0.84), darkened(p, 0.95)])
+    } else {
+        lit
+    };
+    // A row of two lines takes the split's smooth twin, which would otherwise run between them.
+    let [first, .., last] = raised.stops;
+    let open = Finish::soft(first, last).shadow(2.0, shadow);
     Finishes {
         lit: lit.shadow(2.0, shadow),
         raised,
@@ -367,6 +390,8 @@ fn gloss(g: Ground) -> Finishes {
         pill: pill.shadow(3.0, pill_shadow),
         tray,
         popover: Finish::flat(card.middle()).shadow(2.0, shadow),
+        open,
+        bubble: Finish::of(card.stops),
     }
 }
 
@@ -436,6 +461,8 @@ fn outline(g: Ground) -> Finishes {
         pill: Finish::flat(pill).rim(line(pill_line)),
         tray,
         popover: Finish::flat(fill).rim(line(control)),
+        open: Finish::flat(g.words.alpha(0.12)),
+        bubble: Finish::flat(fill),
     }
 }
 
@@ -486,6 +513,14 @@ fn lch(color: Color, by: f32, chroma: f32, turn: f32) -> Color {
 
 fn shift(color: Color, by: f32) -> Color {
     lch(color, by, 1.0, 0.0)
+}
+
+/// `color` with `share` of itself left in a mix with black.
+fn darkened(color: Color, share: f32) -> Color {
+    // CSS mixes in sRGB: in OKLab that is about this much of every part.
+    let left = share.powf(0.73);
+    let [l, ..] = color.to_oklab();
+    lch(color, l * (left - 1.0), left, 0.0)
 }
 
 /// `color`, no darker than the OKLCH lightness `least`.
