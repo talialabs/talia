@@ -123,3 +123,49 @@ fn the_button_of_a_table_copies_it_in_each_of_the_web_apps_forms() {
         *text
     );
 }
+
+#[test]
+fn a_mermaid_block_is_drawn_and_shows_its_code_on_request() {
+    let mut runtime = scene("diagram");
+    let board = clipboard::memory();
+    runtime.use_clipboard(&board);
+    assert!(heads(&runtime).is_empty());
+    runtime.click("code-0/view");
+    settle(&mut runtime);
+    assert_eq!(heads(&runtime), ["mermaid"]);
+    let source = keyed(&runtime, "source").text.unwrap_or_default();
+    assert!(
+        source.starts_with("flowchart LR\n  A[Sounding]"),
+        "{source}"
+    );
+    runtime.click("code-0/copy");
+    settle(&mut runtime);
+    let copied = board.text().expect("something was copied");
+    assert!(copied.ends_with("B -->|no| D[Wait]"), "{:?}", *copied);
+    assert_eq!(
+        element(&runtime, "code-0", "view").label.as_deref(),
+        Some("Show diagram")
+    );
+    runtime.click("code-0/view");
+    settle(&mut runtime);
+    assert!(heads(&runtime).is_empty());
+}
+
+#[test]
+fn a_diagram_that_cannot_be_drawn_is_a_code_block() {
+    let mut runtime = scene("diagram-wrong");
+    assert_eq!(heads(&runtime), ["mermaid"]);
+    let source = keyed(&runtime, "source").text.unwrap_or_default();
+    assert_eq!(source, "not a diagram");
+    let buttons: Vec<String> = { runtime.elements().into_iter() }
+        .filter(|element| element.role == "button" && element.path.contains("code-0"))
+        .filter_map(|element| element.label)
+        .collect();
+    assert_eq!(buttons, ["Disable line wrap", "Copy code"]);
+    let board = clipboard::memory();
+    runtime.use_clipboard(&board);
+    runtime.click("code-0/copy");
+    settle(&mut runtime);
+    let copied = board.text().expect("something was copied");
+    assert_eq!(*copied, "not a diagram");
+}

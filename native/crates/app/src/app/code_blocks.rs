@@ -15,6 +15,8 @@ pub struct State {
     /// text and their place in it. Every other block wraps, as the web app's setting has it at
     /// the start, and like there a choice is not kept past this run.
     unwrapped: HashSet<(String, usize)>,
+    /// The diagrams that show their source instead, by the same.
+    sources: HashSet<(String, usize)>,
     /// The table whose copy menu is open: the key of its button, and its source.
     menu: Option<(String, String)>,
     /// The table that was copied a moment ago, and until when its button says so.
@@ -27,12 +29,13 @@ impl State {
     /// The blocks of the text `doc` that do not wrap, in order.
     #[must_use]
     pub fn unwrapped(&self, doc: &str) -> Vec<usize> {
-        let mut blocks: Vec<usize> = { self.unwrapped.iter() }
-            .filter(|(of, _)| of == doc)
-            .map(|(_, block)| *block)
-            .collect();
-        blocks.sort_unstable();
-        blocks
+        blocks_of(&self.unwrapped, doc)
+    }
+
+    /// The diagrams of the text `doc` that show their source, in order.
+    #[must_use]
+    pub fn sources(&self, doc: &str) -> Vec<usize> {
+        blocks_of(&self.sources, doc)
     }
 
     /// The open menu: the key of the table's button and the table's source.
@@ -64,12 +67,30 @@ impl State {
     }
 }
 
+fn blocks_of(set: &HashSet<(String, usize)>, doc: &str) -> Vec<usize> {
+    let mut blocks: Vec<usize> = { set.iter() }
+        .filter(|(of, _)| of == doc)
+        .map(|(_, block)| *block)
+        .collect();
+    blocks.sort_unstable();
+    blocks
+}
+
 impl Main {
     /// Wraps the lines of a code block, or lets them run on.
     pub fn toggle_code_wrap(&mut self, doc: &str, block: usize) {
         let entry = (doc.to_owned(), block);
         if !self.code_blocks.unwrapped.remove(&entry) {
             self.code_blocks.unwrapped.insert(entry);
+        }
+        self.code_blocks.version += 1;
+    }
+
+    /// Shows the source of a diagram, or the diagram again.
+    pub fn toggle_diagram_source(&mut self, doc: &str, block: usize) {
+        let entry = (doc.to_owned(), block);
+        if !self.code_blocks.sources.remove(&entry) {
+            self.code_blocks.sources.insert(entry);
         }
         self.code_blocks.version += 1;
     }
