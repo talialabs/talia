@@ -19,6 +19,9 @@ Codex as a provider: `CodexDriver.ts` and `CodexAdapter.ts` on top of
   session to close.
 - Approvals of commands, file changes and permissions, questions, the four
   runtime modes, plan mode.
+- Of a request for permissions only what upstream's decoder knows is asked for and granted
+  (`approvals::known_permissions`); a kind that a newer Codex adds is left out, and a request
+  that cannot be read is refused without asking.
 - The same thread after a restart of the server (`thread/resume`).
 - The provider list: account, models and their options.
 - An account with a home of its own (`shadowHomePath`): `home.rs`, after
