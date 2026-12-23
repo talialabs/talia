@@ -256,7 +256,7 @@ fn server(look: &Look, main: &Main) -> Option<El> {
                     .color(look.text),
             )
             .child(line(from_to, look.muted))
-            .children(restart)
+            .children(restart.map(|restart| restart.key("server-update-restarts")))
             .child(action(look, main, &offer, "", &words)),
     )
 }
@@ -383,15 +383,23 @@ pub(crate) fn provider(look: &Look, main: &Main, instance: &str) -> Option<El> {
     let mut block = col().px(16.0).py(14.0).gap(8.0);
     if let Some(shown) = &shown {
         block = block
-            .child(text(shown.title.clone()).font(TITLE).color(look.text))
-            .child(line(
-                shown.detail.clone(),
-                if shown.strong {
-                    look.waiting
-                } else {
-                    look.muted
-                },
-            ));
+            .child(
+                text(shown.title.clone())
+                    .font(TITLE)
+                    .color(look.text)
+                    .key("provider-update-title"),
+            )
+            .child(
+                line(
+                    shown.detail.clone(),
+                    if shown.strong {
+                        look.waiting
+                    } else {
+                        look.muted
+                    },
+                )
+                .key("provider-update-detail"),
+            );
     }
     let updating = main.updates.asked(instance) || update::active(said);
     let offered = update::offered(said).filter(|_| main.updates.may_manage());
@@ -413,13 +421,16 @@ pub(crate) fn provider(look: &Look, main: &Main, instance: &str) -> Option<El> {
             1 => "1 thread is running on it.".to_owned(),
             count => format!("{count} threads are running on it."),
         };
-        block = block.child(line(
-            format!("Installs the {name} program; new sessions use it. {there}"),
-            look.muted,
-        ));
+        block = block.child(
+            line(
+                format!("Installs the {name} program; new sessions use it. {there}"),
+                look.muted,
+            )
+            .key("provider-update-there"),
+        );
         let of = instance.to_owned();
         block = block.child(
-            row().child(
+            row().key("provider-update-buttons").child(
                 Button::new(words.as_str())
                     .variant(ButtonVariant::Neutral)
                     .control_size(ControlSize::Regular)
@@ -467,9 +478,10 @@ pub(crate) fn provider(look: &Look, main: &Main, instance: &str) -> Option<El> {
         let title = format!("{name} update command copied");
         let after = "Run it in a terminal when you are ready to update.".to_owned();
         block = block
-            .child(line("or, update manually using", look.faint))
+            .child(line("or, update manually using", look.faint).key("provider-update-or"))
             .child(
                 row()
+                    .key("provider-update-command")
                     .gap(8.0)
                     .items_center()
                     .child(
@@ -490,7 +502,7 @@ pub(crate) fn provider(look: &Look, main: &Main, instance: &str) -> Option<El> {
             );
     }
     if let Some(restart) = restart.filter(|_| !updating) {
-        block = block.child(line(restart, look.waiting));
+        block = block.child(line(restart, look.waiting).key("provider-update-restart"));
     }
     rows.push(block);
     Some(card(look, rows).key("provider-program"))
