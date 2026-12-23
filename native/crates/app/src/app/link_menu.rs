@@ -214,7 +214,7 @@ impl Main {
 
     fn take_web(&mut self, entry: Entry, address: &str, tx: &mut Tx) {
         match entry {
-            Entry::Link => self.link_address(address),
+            Entry::Link => self.link_pull_at(address),
             Entry::Unlink => {
                 if let Some(which) = self.linked_as(address) {
                     self.unlink_pull(&which);
