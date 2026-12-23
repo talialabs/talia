@@ -46,7 +46,10 @@ async fn an_account_is_named_and_verified_as_upstream_does_it() -> anyhow::Resul
     ];
     routed(include_str!("../upstream/expected/routing.json"), projects).await?;
     let without = include_str!("../upstream/expected/routing_elsewhere.json");
-    routed(without, vec![elsewhere]).await
+    // One whose folder names no repository.
+    let mut bare = serde_json::to_value(project("bare", "Acme/Bare")?)?;
+    bare["repositoryIdentity"] = Value::Null;
+    routed(without, vec![elsewhere, serde_json::from_value(bare)?]).await
 }
 
 fn project_of(

@@ -1891,7 +1891,10 @@ draws this instead of the conversation: `Main::held()` and `surface()` say which
   What the user has hidden stays so when the thread is come back to (`PutAway::folded`).
 - When another thread takes the conversation's place, all of it goes away with it and comes
   back with it (`State::follow`, the web's `followLayoutCompanions`), also after a restart
-  (`PutAway` in `client/src/tabs/kept.rs`; `names` keeps what an id does not say).
+  (`PutAway` in `client/src/tabs/kept.rs`; `names` keeps what an id does not say). So too where
+  a page or a new tab was in front of the conversation (`Layout::arrivals`): the web app only
+  looks from conversation to conversation and leaves the first one's panel beside the second.
+  While the page is in front, what stands beside it is still its own thread's.
 - A terminal opens below its conversation, the next ones beside it. ⌘J puts them behind the
   conversation as tabs, and back below it. Only closing its tab asks, and ends the shell.
 - Closing the thread's tab leaves the others where they are, as in the web app. Settling,
@@ -3360,6 +3363,11 @@ is `app/src/links_view.rs`, its state and requests `app/src/app/links.rs`.
 - A right press on a web link or a file link has the web app's entries in its
   order (`app/src/app/link_menu.rs`). "Open diff" takes the newest turn that
   changed the file (held against `findLatestTurnChangingFile`).
+- On a page a pull request link opens the Pull requests page and an issue link the
+  Issues page, whose filters stay; so does a pull request linked to an issue. Any
+  other link goes to the system's browser. The web app opens a pull request named
+  on its Issues page beside that list. A right press there offers the system's
+  browser and "Copy Link": no thread is there to link to.
 
 Differences from the web app in these two:
 
@@ -3833,6 +3841,8 @@ row has a tooltip and no hover card, and "Close right panel" closes the "Subagen
 Words in a `row()` keep one line and run out of the window; a `col()` wraps them. A line that only
 carries words is a column; where a button or an icon stands beside them, the words take
 `.wrap().grow(1.0).min_w(0.0)`. `tests/it/dialog_errors.rs` checks it on the checkout dialog.
+
+The pull request list's tools (218) are laid out as the web app's list column does it: the search on a line of its own under 512 points of list, else at least 224 beside the buttons; the buttons (Sort, Filters, Views, provider, refresh, the web's order) go under it and break among themselves. The issues list still has its own, older rule (150 points).
 
 ## A usage limit is said once
 
