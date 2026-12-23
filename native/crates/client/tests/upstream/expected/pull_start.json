@@ -1,0 +1,1093 @@
+{
+ "references": [
+  {
+   "typed": "",
+   "reference": null
+  },
+  {
+   "typed": "  ",
+   "reference": null
+  },
+  {
+   "typed": "42",
+   "reference": "42"
+  },
+  {
+   "typed": " #42 ",
+   "reference": "42"
+  },
+  {
+   "typed": "#0",
+   "reference": null
+  },
+  {
+   "typed": "0",
+   "reference": null
+  },
+  {
+   "typed": "-1",
+   "reference": null
+  },
+  {
+   "typed": "4.2",
+   "reference": null
+  },
+  {
+   "typed": "#",
+   "reference": null
+  },
+  {
+   "typed": "abc",
+   "reference": null
+  },
+  {
+   "typed": "owner/repo#4",
+   "reference": null
+  },
+  {
+   "typed": "99999999999999999999",
+   "reference": null
+  },
+  {
+   "typed": "gh pr checkout 42",
+   "reference": "42"
+  },
+  {
+   "typed": "gh pr co 42",
+   "reference": "42"
+  },
+  {
+   "typed": "gh co 42",
+   "reference": "42"
+  },
+  {
+   "typed": "GH PR CHECKOUT  #42",
+   "reference": "42"
+  },
+  {
+   "typed": "gh pr checkout",
+   "reference": null
+  },
+  {
+   "typed": "gh pr view 42",
+   "reference": null
+  },
+  {
+   "typed": "origin pr checkout 3",
+   "reference": "3"
+  },
+  {
+   "typed": "glab mr checkout 5",
+   "reference": "5"
+  },
+  {
+   "typed": "cafe pr checkout #42",
+   "reference": "42"
+  },
+  {
+   "typed": "cafe pr checkout https://git.cafe/acme/api/pulls/7",
+   "reference": "https://git.cafe/acme/api/pulls/7"
+  },
+  {
+   "typed": "src pr checkout 6",
+   "reference": "6"
+  },
+  {
+   "typed": "fj pr checkout 42",
+   "reference": "42"
+  },
+  {
+   "typed": "gt pr co 1",
+   "reference": "1"
+  },
+  {
+   "typed": "tea pr checkout 2",
+   "reference": "2"
+  },
+  {
+   "typed": "tea pulls co 2",
+   "reference": "2"
+  },
+  {
+   "typed": "tea pull checkout 2",
+   "reference": "2"
+  },
+  {
+   "typed": "az repos pr checkout --id 42",
+   "reference": "42"
+  },
+  {
+   "typed": "az repos pr checkout -i 42",
+   "reference": "42"
+  },
+  {
+   "typed": "az repos pr checkout --id=42",
+   "reference": "42"
+  },
+  {
+   "typed": "az repos pr checkout 42",
+   "reference": "42"
+  },
+  {
+   "typed": "git checkout 42",
+   "reference": null
+  },
+  {
+   "typed": "gh pr checkout https://github.com/acme/lamp/pull/42",
+   "reference": "https://github.com/acme/lamp/pull/42"
+  },
+  {
+   "typed": "gh pr checkout 42 --force",
+   "reference": null
+  },
+  {
+   "typed": "  https://github.com/Acme/Lamp/pull/42  ",
+   "reference": "https://github.com/Acme/Lamp/pull/42"
+  },
+  {
+   "typed": "github.com/acme/lamp/pull/42",
+   "reference": null
+  },
+  {
+   "typed": "ftp://github.com/a/b/pull/1",
+   "reference": null
+  },
+  {
+   "typed": "https://github.com/Acme/Lamp/pull/42",
+   "reference": "https://github.com/Acme/Lamp/pull/42"
+  },
+  {
+   "typed": "http://github.com/acme/lamp/pull/7/files",
+   "reference": "http://github.com/acme/lamp/pull/7/files"
+  },
+  {
+   "typed": "https://ghe.acme.test/a/b/pull/3?x=1#y",
+   "reference": "https://ghe.acme.test/a/b/pull/3?x=1#y"
+  },
+  {
+   "typed": "https://github.com/acme/lamp/pull/0",
+   "reference": null
+  },
+  {
+   "typed": "https://github.com/acme/lamp/pulls",
+   "reference": null
+  },
+  {
+   "typed": "https://github.com/acme/lamp/issues/4",
+   "reference": null
+  },
+  {
+   "typed": "https://github.com/acme/pull/4",
+   "reference": null
+  },
+  {
+   "typed": "https://github.com:8443/acme/lamp/pull/4",
+   "reference": "https://github.com:8443/acme/lamp/pull/4"
+  },
+  {
+   "typed": "https://gitlab.com/group/sub/proj/-/merge_requests/9",
+   "reference": "https://gitlab.com/group/sub/proj/-/merge_requests/9"
+  },
+  {
+   "typed": "https://git.acme.test/g/p/-/merge_requests/9/diffs",
+   "reference": "https://git.acme.test/g/p/-/merge_requests/9/diffs"
+  },
+  {
+   "typed": "https://gitlab.com/groups/g/-/merge_requests/9",
+   "reference": null
+  },
+  {
+   "typed": "https://gitlab.com/proj/-/merge_requests/9",
+   "reference": null
+  },
+  {
+   "typed": "https://codeberg.org/o/r/pulls/5",
+   "reference": "https://codeberg.org/o/r/pulls/5"
+  },
+  {
+   "typed": "https://forge.acme.test:3000/sub/o/r/pulls/5",
+   "reference": "https://forge.acme.test:3000/sub/o/r/pulls/5"
+  },
+  {
+   "typed": "https://bitbucket.org/o/r/pull-requests/6",
+   "reference": "https://bitbucket.org/o/r/pull-requests/6"
+  },
+  {
+   "typed": "https://example.test/o/r/pull-requests/6",
+   "reference": null
+  },
+  {
+   "typed": "https://dev.azure.com/org/project/_git/repo/pullrequest/11",
+   "reference": "https://dev.azure.com/org/project/_git/repo/pullrequest/11"
+  },
+  {
+   "typed": "https://org.visualstudio.com/project/_git/repo/pullrequest/11",
+   "reference": "https://org.visualstudio.com/project/_git/repo/pullrequest/11"
+  },
+  {
+   "typed": "https://git.cafe/o/r/pulls/8",
+   "reference": "https://git.cafe/o/r/pulls/8"
+  },
+  {
+   "typed": "https://git.cafe/o/r/pull/8",
+   "reference": "https://git.cafe/o/r/pull/8"
+  },
+  {
+   "typed": "https://source.tanstack.com/@Acme/router/pull/12",
+   "reference": "https://source.tanstack.com/@Acme/router/pull/12"
+  },
+  {
+   "typed": "https://cursor.com/codebase/o/r/pull/13",
+   "reference": "https://cursor.com/codebase/o/r/pull/13"
+  },
+  {
+   "typed": "https://github.com/a%20b/r/pull/2",
+   "reference": "https://github.com/a%20b/r/pull/2"
+  }
+ ],
+ "links": [
+  {
+   "url": "https://github.com/Acme/Lamp/pull/42",
+   "input": {
+    "threadId": "t",
+    "host": "github.com",
+    "repository": "acme/lamp",
+    "number": 42,
+    "url": "https://github.com/Acme/Lamp/pull/42",
+    "source": "manual"
+   }
+  },
+  {
+   "url": "http://github.com/acme/lamp/pull/7/files",
+   "input": {
+    "threadId": "t",
+    "host": "github.com",
+    "repository": "acme/lamp",
+    "number": 7,
+    "url": "http://github.com/acme/lamp/pull/7/files",
+    "source": "manual"
+   }
+  },
+  {
+   "url": "https://ghe.acme.test/a/b/pull/3?x=1#y",
+   "input": {
+    "threadId": "t",
+    "host": "ghe.acme.test",
+    "repository": "a/b",
+    "number": 3,
+    "url": "https://ghe.acme.test/a/b/pull/3?x=1#y",
+    "source": "manual"
+   }
+  },
+  {
+   "url": "https://github.com/acme/lamp/pull/0",
+   "input": null
+  },
+  {
+   "url": "https://github.com/acme/lamp/pulls",
+   "input": null
+  },
+  {
+   "url": "https://github.com/acme/lamp/issues/4",
+   "input": null
+  },
+  {
+   "url": "https://github.com/acme/pull/4",
+   "input": null
+  },
+  {
+   "url": "https://github.com:8443/acme/lamp/pull/4",
+   "input": {
+    "threadId": "t",
+    "host": "github.com",
+    "repository": "acme/lamp",
+    "number": 4,
+    "url": "https://github.com:8443/acme/lamp/pull/4",
+    "source": "manual"
+   }
+  },
+  {
+   "url": "https://gitlab.com/group/sub/proj/-/merge_requests/9",
+   "input": {
+    "threadId": "t",
+    "host": "gitlab.com",
+    "repository": "group/sub/proj",
+    "number": 9,
+    "url": "https://gitlab.com/group/sub/proj/-/merge_requests/9",
+    "source": "manual"
+   }
+  },
+  {
+   "url": "https://git.acme.test/g/p/-/merge_requests/9/diffs",
+   "input": {
+    "threadId": "t",
+    "host": "git.acme.test",
+    "repository": "g/p",
+    "number": 9,
+    "url": "https://git.acme.test/g/p/-/merge_requests/9/diffs",
+    "source": "manual"
+   }
+  },
+  {
+   "url": "https://gitlab.com/groups/g/-/merge_requests/9",
+   "input": null
+  },
+  {
+   "url": "https://gitlab.com/proj/-/merge_requests/9",
+   "input": null
+  },
+  {
+   "url": "https://codeberg.org/o/r/pulls/5",
+   "input": {
+    "threadId": "t",
+    "host": "codeberg.org",
+    "repository": "o/r",
+    "number": 5,
+    "url": "https://codeberg.org/o/r/pulls/5",
+    "source": "manual"
+   }
+  },
+  {
+   "url": "https://forge.acme.test:3000/sub/o/r/pulls/5",
+   "input": {
+    "threadId": "t",
+    "host": "forge.acme.test:3000",
+    "repository": "sub/o/r",
+    "number": 5,
+    "url": "https://forge.acme.test:3000/sub/o/r/pulls/5",
+    "source": "manual"
+   }
+  },
+  {
+   "url": "https://bitbucket.org/o/r/pull-requests/6",
+   "input": {
+    "threadId": "t",
+    "host": "bitbucket.org",
+    "repository": "o/r",
+    "number": 6,
+    "url": "https://bitbucket.org/o/r/pull-requests/6",
+    "source": "manual"
+   }
+  },
+  {
+   "url": "https://example.test/o/r/pull-requests/6",
+   "input": null
+  },
+  {
+   "url": "https://dev.azure.com/org/project/_git/repo/pullrequest/11",
+   "input": {
+    "threadId": "t",
+    "host": "dev.azure.com",
+    "repository": "org/project/_git/repo",
+    "number": 11,
+    "url": "https://dev.azure.com/org/project/_git/repo/pullrequest/11",
+    "source": "manual"
+   }
+  },
+  {
+   "url": "https://org.visualstudio.com/project/_git/repo/pullrequest/11",
+   "input": {
+    "threadId": "t",
+    "host": "dev.azure.com",
+    "repository": "org/project/_git/repo",
+    "number": 11,
+    "url": "https://org.visualstudio.com/project/_git/repo/pullrequest/11",
+    "source": "manual"
+   }
+  },
+  {
+   "url": "https://git.cafe/o/r/pulls/8",
+   "input": {
+    "threadId": "t",
+    "host": "git.cafe",
+    "repository": "o/r",
+    "number": 8,
+    "url": "https://git.cafe/o/r/pulls/8",
+    "source": "manual"
+   }
+  },
+  {
+   "url": "https://git.cafe/o/r/pull/8",
+   "input": {
+    "threadId": "t",
+    "host": "git.cafe",
+    "repository": "o/r",
+    "number": 8,
+    "url": "https://git.cafe/o/r/pull/8",
+    "source": "manual"
+   }
+  },
+  {
+   "url": "https://source.tanstack.com/@Acme/router/pull/12",
+   "input": {
+    "threadId": "t",
+    "host": "source.tanstack.com",
+    "repository": "acme/router",
+    "number": 12,
+    "url": "https://source.tanstack.com/@Acme/router/pull/12",
+    "source": "manual"
+   }
+  },
+  {
+   "url": "https://cursor.com/codebase/o/r/pull/13",
+   "input": {
+    "threadId": "t",
+    "host": "origin.cursor.com",
+    "repository": "o/r",
+    "number": 13,
+    "url": "https://cursor.com/codebase/o/r/pull/13",
+    "source": "manual"
+   }
+  },
+  {
+   "url": "https://github.com/a%20b/r/pull/2",
+   "input": {
+    "threadId": "t",
+    "host": "github.com",
+    "repository": "a%20b/r",
+    "number": 2,
+    "url": "https://github.com/a%20b/r/pull/2",
+    "source": "manual"
+   }
+  }
+ ],
+ "words": [
+  {
+   "kind": null,
+   "name": "",
+   "typed": "",
+   "provider": "GitHub",
+   "term": "pull request"
+  },
+  {
+   "kind": null,
+   "name": "",
+   "typed": "42",
+   "provider": "GitHub",
+   "term": "pull request"
+  },
+  {
+   "kind": null,
+   "name": "",
+   "typed": "https://github.com/a/b/pull/1",
+   "provider": "GitHub",
+   "term": "pull request"
+  },
+  {
+   "kind": null,
+   "name": "",
+   "typed": "https://gitlab.com/g/p/-/merge_requests/1",
+   "provider": "GitLab",
+   "term": "merge request"
+  },
+  {
+   "kind": null,
+   "name": "",
+   "typed": "https://ghe.acme.test/a/b/pull/1",
+   "provider": "GitHub",
+   "term": "pull request"
+  },
+  {
+   "kind": null,
+   "name": "",
+   "typed": "https://codeberg.org/o/r/pulls/5",
+   "provider": "Forgejo",
+   "term": "pull request"
+  },
+  {
+   "kind": null,
+   "name": "",
+   "typed": "https://bitbucket.org/o/r/pull-requests/6",
+   "provider": "Bitbucket",
+   "term": "pull request"
+  },
+  {
+   "kind": "github",
+   "name": "",
+   "typed": "",
+   "provider": "GitHub",
+   "term": "pull request"
+  },
+  {
+   "kind": "github",
+   "name": "Our Forge",
+   "typed": "",
+   "provider": "Our Forge",
+   "term": "pull request"
+  },
+  {
+   "kind": "github",
+   "name": "",
+   "typed": "42",
+   "provider": "GitHub",
+   "term": "pull request"
+  },
+  {
+   "kind": "github",
+   "name": "Our Forge",
+   "typed": "42",
+   "provider": "Our Forge",
+   "term": "pull request"
+  },
+  {
+   "kind": "github",
+   "name": "",
+   "typed": "https://github.com/a/b/pull/1",
+   "provider": "GitHub",
+   "term": "pull request"
+  },
+  {
+   "kind": "github",
+   "name": "Our Forge",
+   "typed": "https://github.com/a/b/pull/1",
+   "provider": "Our Forge",
+   "term": "pull request"
+  },
+  {
+   "kind": "github",
+   "name": "",
+   "typed": "https://gitlab.com/g/p/-/merge_requests/1",
+   "provider": "GitLab",
+   "term": "merge request"
+  },
+  {
+   "kind": "github",
+   "name": "Our Forge",
+   "typed": "https://gitlab.com/g/p/-/merge_requests/1",
+   "provider": "GitLab",
+   "term": "merge request"
+  },
+  {
+   "kind": "github",
+   "name": "",
+   "typed": "https://ghe.acme.test/a/b/pull/1",
+   "provider": "GitHub",
+   "term": "pull request"
+  },
+  {
+   "kind": "github",
+   "name": "Our Forge",
+   "typed": "https://ghe.acme.test/a/b/pull/1",
+   "provider": "Our Forge",
+   "term": "pull request"
+  },
+  {
+   "kind": "github",
+   "name": "",
+   "typed": "https://codeberg.org/o/r/pulls/5",
+   "provider": "Forgejo",
+   "term": "pull request"
+  },
+  {
+   "kind": "github",
+   "name": "Our Forge",
+   "typed": "https://codeberg.org/o/r/pulls/5",
+   "provider": "Forgejo",
+   "term": "pull request"
+  },
+  {
+   "kind": "github",
+   "name": "",
+   "typed": "https://bitbucket.org/o/r/pull-requests/6",
+   "provider": "Bitbucket",
+   "term": "pull request"
+  },
+  {
+   "kind": "github",
+   "name": "Our Forge",
+   "typed": "https://bitbucket.org/o/r/pull-requests/6",
+   "provider": "Bitbucket",
+   "term": "pull request"
+  },
+  {
+   "kind": "gitlab",
+   "name": "",
+   "typed": "",
+   "provider": "GitLab",
+   "term": "merge request"
+  },
+  {
+   "kind": "gitlab",
+   "name": "Our Forge",
+   "typed": "",
+   "provider": "Our Forge",
+   "term": "merge request"
+  },
+  {
+   "kind": "gitlab",
+   "name": "",
+   "typed": "42",
+   "provider": "GitLab",
+   "term": "merge request"
+  },
+  {
+   "kind": "gitlab",
+   "name": "Our Forge",
+   "typed": "42",
+   "provider": "Our Forge",
+   "term": "merge request"
+  },
+  {
+   "kind": "gitlab",
+   "name": "",
+   "typed": "https://github.com/a/b/pull/1",
+   "provider": "GitHub",
+   "term": "pull request"
+  },
+  {
+   "kind": "gitlab",
+   "name": "Our Forge",
+   "typed": "https://github.com/a/b/pull/1",
+   "provider": "GitHub",
+   "term": "pull request"
+  },
+  {
+   "kind": "gitlab",
+   "name": "",
+   "typed": "https://gitlab.com/g/p/-/merge_requests/1",
+   "provider": "GitLab",
+   "term": "merge request"
+  },
+  {
+   "kind": "gitlab",
+   "name": "Our Forge",
+   "typed": "https://gitlab.com/g/p/-/merge_requests/1",
+   "provider": "Our Forge",
+   "term": "merge request"
+  },
+  {
+   "kind": "gitlab",
+   "name": "",
+   "typed": "https://ghe.acme.test/a/b/pull/1",
+   "provider": "GitLab",
+   "term": "merge request"
+  },
+  {
+   "kind": "gitlab",
+   "name": "Our Forge",
+   "typed": "https://ghe.acme.test/a/b/pull/1",
+   "provider": "Our Forge",
+   "term": "merge request"
+  },
+  {
+   "kind": "gitlab",
+   "name": "",
+   "typed": "https://codeberg.org/o/r/pulls/5",
+   "provider": "Forgejo",
+   "term": "pull request"
+  },
+  {
+   "kind": "gitlab",
+   "name": "Our Forge",
+   "typed": "https://codeberg.org/o/r/pulls/5",
+   "provider": "Forgejo",
+   "term": "pull request"
+  },
+  {
+   "kind": "gitlab",
+   "name": "",
+   "typed": "https://bitbucket.org/o/r/pull-requests/6",
+   "provider": "Bitbucket",
+   "term": "pull request"
+  },
+  {
+   "kind": "gitlab",
+   "name": "Our Forge",
+   "typed": "https://bitbucket.org/o/r/pull-requests/6",
+   "provider": "Bitbucket",
+   "term": "pull request"
+  },
+  {
+   "kind": "forgejo",
+   "name": "",
+   "typed": "",
+   "provider": "Forgejo",
+   "term": "pull request"
+  },
+  {
+   "kind": "forgejo",
+   "name": "Our Forge",
+   "typed": "",
+   "provider": "Our Forge",
+   "term": "pull request"
+  },
+  {
+   "kind": "forgejo",
+   "name": "",
+   "typed": "42",
+   "provider": "Forgejo",
+   "term": "pull request"
+  },
+  {
+   "kind": "forgejo",
+   "name": "Our Forge",
+   "typed": "42",
+   "provider": "Our Forge",
+   "term": "pull request"
+  },
+  {
+   "kind": "forgejo",
+   "name": "",
+   "typed": "https://github.com/a/b/pull/1",
+   "provider": "GitHub",
+   "term": "pull request"
+  },
+  {
+   "kind": "forgejo",
+   "name": "Our Forge",
+   "typed": "https://github.com/a/b/pull/1",
+   "provider": "GitHub",
+   "term": "pull request"
+  },
+  {
+   "kind": "forgejo",
+   "name": "",
+   "typed": "https://gitlab.com/g/p/-/merge_requests/1",
+   "provider": "GitLab",
+   "term": "merge request"
+  },
+  {
+   "kind": "forgejo",
+   "name": "Our Forge",
+   "typed": "https://gitlab.com/g/p/-/merge_requests/1",
+   "provider": "GitLab",
+   "term": "merge request"
+  },
+  {
+   "kind": "forgejo",
+   "name": "",
+   "typed": "https://ghe.acme.test/a/b/pull/1",
+   "provider": "Forgejo",
+   "term": "pull request"
+  },
+  {
+   "kind": "forgejo",
+   "name": "Our Forge",
+   "typed": "https://ghe.acme.test/a/b/pull/1",
+   "provider": "Our Forge",
+   "term": "pull request"
+  },
+  {
+   "kind": "forgejo",
+   "name": "",
+   "typed": "https://codeberg.org/o/r/pulls/5",
+   "provider": "Forgejo",
+   "term": "pull request"
+  },
+  {
+   "kind": "forgejo",
+   "name": "Our Forge",
+   "typed": "https://codeberg.org/o/r/pulls/5",
+   "provider": "Our Forge",
+   "term": "pull request"
+  },
+  {
+   "kind": "forgejo",
+   "name": "",
+   "typed": "https://bitbucket.org/o/r/pull-requests/6",
+   "provider": "Bitbucket",
+   "term": "pull request"
+  },
+  {
+   "kind": "forgejo",
+   "name": "Our Forge",
+   "typed": "https://bitbucket.org/o/r/pull-requests/6",
+   "provider": "Bitbucket",
+   "term": "pull request"
+  },
+  {
+   "kind": "azure-devops",
+   "name": "",
+   "typed": "",
+   "provider": "Azure DevOps",
+   "term": "pull request"
+  },
+  {
+   "kind": "azure-devops",
+   "name": "Our Forge",
+   "typed": "",
+   "provider": "Our Forge",
+   "term": "pull request"
+  },
+  {
+   "kind": "azure-devops",
+   "name": "",
+   "typed": "42",
+   "provider": "Azure DevOps",
+   "term": "pull request"
+  },
+  {
+   "kind": "azure-devops",
+   "name": "Our Forge",
+   "typed": "42",
+   "provider": "Our Forge",
+   "term": "pull request"
+  },
+  {
+   "kind": "azure-devops",
+   "name": "",
+   "typed": "https://github.com/a/b/pull/1",
+   "provider": "GitHub",
+   "term": "pull request"
+  },
+  {
+   "kind": "azure-devops",
+   "name": "Our Forge",
+   "typed": "https://github.com/a/b/pull/1",
+   "provider": "GitHub",
+   "term": "pull request"
+  },
+  {
+   "kind": "azure-devops",
+   "name": "",
+   "typed": "https://gitlab.com/g/p/-/merge_requests/1",
+   "provider": "GitLab",
+   "term": "merge request"
+  },
+  {
+   "kind": "azure-devops",
+   "name": "Our Forge",
+   "typed": "https://gitlab.com/g/p/-/merge_requests/1",
+   "provider": "GitLab",
+   "term": "merge request"
+  },
+  {
+   "kind": "azure-devops",
+   "name": "",
+   "typed": "https://ghe.acme.test/a/b/pull/1",
+   "provider": "Azure DevOps",
+   "term": "pull request"
+  },
+  {
+   "kind": "azure-devops",
+   "name": "Our Forge",
+   "typed": "https://ghe.acme.test/a/b/pull/1",
+   "provider": "Our Forge",
+   "term": "pull request"
+  },
+  {
+   "kind": "azure-devops",
+   "name": "",
+   "typed": "https://codeberg.org/o/r/pulls/5",
+   "provider": "Forgejo",
+   "term": "pull request"
+  },
+  {
+   "kind": "azure-devops",
+   "name": "Our Forge",
+   "typed": "https://codeberg.org/o/r/pulls/5",
+   "provider": "Forgejo",
+   "term": "pull request"
+  },
+  {
+   "kind": "azure-devops",
+   "name": "",
+   "typed": "https://bitbucket.org/o/r/pull-requests/6",
+   "provider": "Bitbucket",
+   "term": "pull request"
+  },
+  {
+   "kind": "azure-devops",
+   "name": "Our Forge",
+   "typed": "https://bitbucket.org/o/r/pull-requests/6",
+   "provider": "Bitbucket",
+   "term": "pull request"
+  },
+  {
+   "kind": "bitbucket",
+   "name": "",
+   "typed": "",
+   "provider": "Bitbucket",
+   "term": "pull request"
+  },
+  {
+   "kind": "bitbucket",
+   "name": "Our Forge",
+   "typed": "",
+   "provider": "Our Forge",
+   "term": "pull request"
+  },
+  {
+   "kind": "bitbucket",
+   "name": "",
+   "typed": "42",
+   "provider": "Bitbucket",
+   "term": "pull request"
+  },
+  {
+   "kind": "bitbucket",
+   "name": "Our Forge",
+   "typed": "42",
+   "provider": "Our Forge",
+   "term": "pull request"
+  },
+  {
+   "kind": "bitbucket",
+   "name": "",
+   "typed": "https://github.com/a/b/pull/1",
+   "provider": "GitHub",
+   "term": "pull request"
+  },
+  {
+   "kind": "bitbucket",
+   "name": "Our Forge",
+   "typed": "https://github.com/a/b/pull/1",
+   "provider": "GitHub",
+   "term": "pull request"
+  },
+  {
+   "kind": "bitbucket",
+   "name": "",
+   "typed": "https://gitlab.com/g/p/-/merge_requests/1",
+   "provider": "GitLab",
+   "term": "merge request"
+  },
+  {
+   "kind": "bitbucket",
+   "name": "Our Forge",
+   "typed": "https://gitlab.com/g/p/-/merge_requests/1",
+   "provider": "GitLab",
+   "term": "merge request"
+  },
+  {
+   "kind": "bitbucket",
+   "name": "",
+   "typed": "https://ghe.acme.test/a/b/pull/1",
+   "provider": "Bitbucket",
+   "term": "pull request"
+  },
+  {
+   "kind": "bitbucket",
+   "name": "Our Forge",
+   "typed": "https://ghe.acme.test/a/b/pull/1",
+   "provider": "Our Forge",
+   "term": "pull request"
+  },
+  {
+   "kind": "bitbucket",
+   "name": "",
+   "typed": "https://codeberg.org/o/r/pulls/5",
+   "provider": "Forgejo",
+   "term": "pull request"
+  },
+  {
+   "kind": "bitbucket",
+   "name": "Our Forge",
+   "typed": "https://codeberg.org/o/r/pulls/5",
+   "provider": "Forgejo",
+   "term": "pull request"
+  },
+  {
+   "kind": "bitbucket",
+   "name": "",
+   "typed": "https://bitbucket.org/o/r/pull-requests/6",
+   "provider": "Bitbucket",
+   "term": "pull request"
+  },
+  {
+   "kind": "bitbucket",
+   "name": "Our Forge",
+   "typed": "https://bitbucket.org/o/r/pull-requests/6",
+   "provider": "Our Forge",
+   "term": "pull request"
+  },
+  {
+   "kind": "unknown",
+   "name": "",
+   "typed": "",
+   "provider": "source control",
+   "term": "change request"
+  },
+  {
+   "kind": "unknown",
+   "name": "Our Forge",
+   "typed": "",
+   "provider": "Our Forge",
+   "term": "change request"
+  },
+  {
+   "kind": "unknown",
+   "name": "",
+   "typed": "42",
+   "provider": "source control",
+   "term": "change request"
+  },
+  {
+   "kind": "unknown",
+   "name": "Our Forge",
+   "typed": "42",
+   "provider": "Our Forge",
+   "term": "change request"
+  },
+  {
+   "kind": "unknown",
+   "name": "",
+   "typed": "https://github.com/a/b/pull/1",
+   "provider": "GitHub",
+   "term": "pull request"
+  },
+  {
+   "kind": "unknown",
+   "name": "Our Forge",
+   "typed": "https://github.com/a/b/pull/1",
+   "provider": "GitHub",
+   "term": "pull request"
+  },
+  {
+   "kind": "unknown",
+   "name": "",
+   "typed": "https://gitlab.com/g/p/-/merge_requests/1",
+   "provider": "GitLab",
+   "term": "merge request"
+  },
+  {
+   "kind": "unknown",
+   "name": "Our Forge",
+   "typed": "https://gitlab.com/g/p/-/merge_requests/1",
+   "provider": "GitLab",
+   "term": "merge request"
+  },
+  {
+   "kind": "unknown",
+   "name": "",
+   "typed": "https://ghe.acme.test/a/b/pull/1",
+   "provider": "source control",
+   "term": "change request"
+  },
+  {
+   "kind": "unknown",
+   "name": "Our Forge",
+   "typed": "https://ghe.acme.test/a/b/pull/1",
+   "provider": "Our Forge",
+   "term": "change request"
+  },
+  {
+   "kind": "unknown",
+   "name": "",
+   "typed": "https://codeberg.org/o/r/pulls/5",
+   "provider": "Forgejo",
+   "term": "pull request"
+  },
+  {
+   "kind": "unknown",
+   "name": "Our Forge",
+   "typed": "https://codeberg.org/o/r/pulls/5",
+   "provider": "Forgejo",
+   "term": "pull request"
+  },
+  {
+   "kind": "unknown",
+   "name": "",
+   "typed": "https://bitbucket.org/o/r/pull-requests/6",
+   "provider": "Bitbucket",
+   "term": "pull request"
+  },
+  {
+   "kind": "unknown",
+   "name": "Our Forge",
+   "typed": "https://bitbucket.org/o/r/pull-requests/6",
+   "provider": "Bitbucket",
+   "term": "pull request"
+  }
+ ]
+}
