@@ -207,6 +207,14 @@ impl State {
     }
 }
 
+/// Where a new thread works, which goes with it to another machine's screen.
+pub(super) struct Placed {
+    pub(super) route: Route,
+    pub(super) mode: Option<Mode>,
+    pub(super) base: Option<Ref>,
+    pub(super) from_origin: Option<bool>,
+}
+
 impl Main {
     #[must_use]
     pub fn viewing(&self) -> bool {
@@ -311,28 +319,22 @@ impl Main {
 
     /// Takes a new thread that is being written off this screen, to be put on another: its
     /// machine, where it works, its base branch and whether that starts from the remote.
-    pub(super) fn remove_draft(
-        &mut self,
-        id: &str,
-    ) -> Option<(Route, Option<Mode>, Option<Ref>, Option<bool>)> {
+    pub(super) fn remove_draft(&mut self, id: &str) -> Option<Placed> {
         let at = { self.threads.drafts.iter() }
             .position(|draft| draft.row.id == id && draft.stage == Stage::Writing)?;
         let draft = self.threads.drafts.remove(at);
         self.threads.menu = None;
-        Some((draft.route, draft.mode, draft.base, draft.from_origin))
+        Some(Placed {
+            route: draft.route,
+            mode: draft.mode,
+            base: draft.base,
+            from_origin: draft.from_origin,
+        })
     }
 
     /// Opens the new thread that came from another screen, in this project. False where the
     /// project is gone.
-    pub(super) fn adopt_draft(
-        &mut self,
-        project: &str,
-        id: &str,
-        route: Route,
-        mode: Option<Mode>,
-        base: Option<Ref>,
-        from_origin: Option<bool>,
-    ) -> bool {
+    pub(super) fn adopt_draft(&mut self, project: &str, id: &str, placed: Placed) -> bool {
         if self.project(project).is_none() {
             return false;
         }
@@ -340,8 +342,8 @@ impl Main {
         let Some(draft) = self.threads.find_mut(id) else {
             return false;
         };
-        (draft.route, draft.mode, draft.base) = (route, mode, base);
-        draft.from_origin = from_origin;
+        (draft.route, draft.mode, draft.base) = (placed.route, placed.mode, placed.base);
+        draft.from_origin = placed.from_origin;
         true
     }
 

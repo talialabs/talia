@@ -15,7 +15,7 @@ use talia_native_client::spread::{self, Balancing, Candidate, Resources};
 use talia_native_client::time::Millis;
 
 use super::notices::Notice;
-use super::threads::{Menu, Stage};
+use super::threads::{Menu, Placed, Stage};
 use super::ways::Then;
 use super::{App, Main, Screen, Server};
 use crate::composer;
@@ -677,10 +677,7 @@ impl Main {
 pub(super) struct Carried {
     pub(super) id: String,
     pub(super) words: rune::TextEdit,
-    pub(super) route: Route,
-    pub(super) mode: Option<talia_native_client::threads::Mode>,
-    pub(super) base: Option<talia_native_client::threads::Ref>,
-    pub(super) from_origin: Option<bool>,
+    pub(super) placed: Placed,
     pub(super) model: Option<talia_native_client::wire::ModelSelection>,
     pub(super) access: Option<&'static str>,
     pub(super) pictures: Vec<talia_native_client::send::Picture>,
@@ -697,7 +694,7 @@ impl Main {
         let pictures = self.field.take(id);
         let files = self.take_files(id);
         let chosen = self.field.chosen.remove(id);
-        let (route, mode, base, from_origin) = self.remove_draft(id)?;
+        let placed = self.remove_draft(id)?;
         self.drafts.remove(id);
         self.forget_unsent(id);
         self.selected = None;
@@ -705,10 +702,7 @@ impl Main {
         Some(Carried {
             id: id.to_owned(),
             words,
-            route,
-            mode,
-            base,
-            from_origin,
+            placed,
             // A machine chosen by hand starts from its own default model.
             model: model.filter(|_| !by_hand),
             access,
@@ -722,17 +716,14 @@ impl Main {
         let Carried {
             id,
             words,
-            mut route,
-            mode,
-            base,
-            from_origin,
+            mut placed,
             model,
             access,
             pictures,
             mut files,
         } = carried;
-        route.carried_base = base.as_ref().map(|base| base.name.clone());
-        if !self.adopt_draft(project, &id, route, mode, base, from_origin) {
+        placed.route.carried_base = placed.base.as_ref().map(|base| base.name.clone());
+        if !self.adopt_draft(project, &id, placed) {
             return;
         }
         self.draft = words;

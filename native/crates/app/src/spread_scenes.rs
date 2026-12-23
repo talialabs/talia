@@ -10,9 +10,10 @@ use talia_native_client::thread_pulls::identity::Identity;
 
 use crate::app::settings::Page;
 use crate::app::{App, Main, Server};
-use crate::{scenes, settings_scenes};
+use crate::scenes::{self, Scene};
+use crate::settings_scenes;
 
-pub(crate) const ALL: &[(&str, fn(&mut App))] = &[
+pub(crate) const ALL: &[(&str, Scene)] = &[
     ("spread", |app| spread(app, false)),
     ("spread-dark", |app| spread(app, true)),
     ("spread-menu", |app| menu(app, false)),
