@@ -1,13 +1,12 @@
 //! The usage page: the state, and what changes it.
 
-use crate::app::notices::Notice;
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::time::Duration;
 
 use serde_json::{Value, json};
 use talia_native_client::attached::Source;
 use talia_native_client::time::Millis;
-use talia_native_client::usage::{self, Ask, Usage, Window};
+use talia_native_client::usage::{self, Ask, Provider, Usage, Window};
 use talia_native_client::{Call, settings};
 
 use super::Main;
@@ -18,6 +17,9 @@ const SCAN: Duration = Duration::from_secs(10 * 60);
 
 /// How soon after a read of the limits the page asks for another by itself.
 const LIMITS_AGAIN: Millis = 5 * 60_000;
+
+/// As the web app says of a setting the server dropped.
+const UNSUPPORTED: &str = "This environment does not support this setting. Update talia on it.";
 
 /// What the page shows: the subscription limits, or what the sessions count.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -36,6 +38,30 @@ pub enum Breakdown {
     Time,
 }
 
+/// Where an answer about usage access was given.
+#[derive(Debug)]
+enum Saving {
+    /// The page's question: the figures are read again once all is saved.
+    Question(Millis),
+    /// The switch on a login's card in the settings.
+    Card(String),
+}
+
+/// Which of the two charts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChartOf {
+    Page,
+    Model,
+}
+
+/// The model whose details are open, and what counts of it alone.
+#[derive(Debug)]
+pub struct Picked {
+    pub provider: Provider,
+    pub name: String,
+    pub usage: Usage,
+}
+
 /// An answer and the window it is about.
 #[derive(Debug)]
 pub struct Shown {
@@ -51,6 +77,13 @@ pub struct State {
     days: u16,
     /// The column of the chart under the pointer.
     pub hovered: Option<usize>,
+    /// And of the chart of one model.
+    pub model_hovered: Option<usize>,
+    picked: Option<Picked>,
+    /// The providers left out of the page, in their fixed order.
+    hidden: Vec<Provider>,
+    /// The list of providers is open.
+    filtering: bool,
     /// Kept while another period is read.
     shown: Option<Shown>,
     /// Counts the reads, so that an old answer is dropped.
@@ -60,8 +93,20 @@ pub struct State {
     /// Agents whose switch is off in the access question.
     declined: HashSet<String>,
     saving: usize,
-    /// This session may say what the agents may read.
-    may_answer: bool,
+    /// Why the last answer was not all saved.
+    save_problem: Option<String>,
+    /// And of the last switch on a card: of which login, and why.
+    card_problem: Option<(String, bool, String)>,
+    /// What the question's failed writes asked for.
+    unsaved: Vec<(String, bool)>,
+    /// The window of the read that is left out after a failed save, until the question is gone.
+    read_owed: Option<Millis>,
+    /// The login whose address is shown.
+    email_shown: Option<String>,
+    /// This session may say what the agents may read; unknown until the server has said.
+    may_answer: Option<bool>,
+    /// The server is asked about this session.
+    checking: bool,
     /// The time the limits are counted from: that of the last look, not a running clock.
     limits_now: Millis,
     limits_refreshing: bool,
@@ -76,13 +121,23 @@ impl Default for State {
             breakdown: Breakdown::default(),
             days: 30,
             hovered: None,
+            model_hovered: None,
+            picked: None,
+            hidden: Vec::new(),
+            filtering: false,
             shown: None,
             asked: 0,
             loading: false,
             problem: None,
             declined: HashSet::new(),
             saving: 0,
-            may_answer: false,
+            save_problem: None,
+            card_problem: None,
+            unsaved: Vec::new(),
+            read_owed: None,
+            email_shown: None,
+            may_answer: None,
+            checking: false,
             limits_now: 0,
             limits_refreshing: false,
             limits_rest: 0,
@@ -99,6 +154,21 @@ impl State {
     #[must_use]
     pub fn shown(&self) -> Option<&Shown> {
         self.shown.as_ref()
+    }
+
+    #[must_use]
+    pub fn picked(&self) -> Option<&Picked> {
+        self.picked.as_ref()
+    }
+
+    #[must_use]
+    pub fn hidden(&self) -> &[Provider] {
+        &self.hidden
+    }
+
+    #[must_use]
+    pub fn filtering(&self) -> bool {
+        self.filtering
     }
 
     /// A read is under way.
@@ -133,24 +203,56 @@ impl State {
     pub fn saving(&self) -> bool {
         self.saving > 0
     }
+
+    #[must_use]
+    pub fn save_problem(&self) -> Option<&str> {
+        self.save_problem.as_deref()
+    }
+
+    /// Why the switch on this login's card did not take.
+    #[must_use]
+    pub fn card_problem(&self, instance: &str) -> Option<&str> {
+        let (of, _, words) = self.card_problem.as_ref()?;
+        (of == instance).then_some(words.as_str())
+    }
+
+    #[must_use]
+    pub fn email_shown(&self, instance: &str) -> bool {
+        self.email_shown.as_deref() == Some(instance)
+    }
 }
 
 impl Main {
     pub fn open_usage(&mut self, now: Millis) {
         self.open_page(Page::Usage);
         self.usage.hovered = None;
+        self.usage.save_problem = None;
+        self.usage.may_answer = None;
+        self.usage.picked = None;
+        self.usage.filtering = false;
         self.load_usage(now);
         if self.usage.metric == Metric::Limits {
             self.look_at_limits(now);
         }
+        self.check_session();
+    }
+
+    /// Asks what this session may do, unless that is known or being asked.
+    fn check_session(&mut self) {
+        if self.usage.may_answer.is_some() || self.usage.checking {
+            return;
+        }
+        self.usage.checking = true;
         self.get_file(
             Source::Own(usage::SESSION.to_owned()),
             |_| None,
             |main, file| {
-                let session = file
+                main.usage.checking = false;
+                // A check that failed says nothing: the next read of the figures asks again.
+                main.usage.may_answer = file
                     .ok()
-                    .and_then(|file| serde_json::from_slice(&file.bytes).ok());
-                main.usage.may_answer = session.is_some_and(|one| usage::may_answer(&one));
+                    .and_then(|file| serde_json::from_slice(&file.bytes).ok())
+                    .map(|session| usage::may_answer(&session));
             },
         );
     }
@@ -162,6 +264,38 @@ impl Main {
         self.usage.metric = metric;
     }
 
+    /// Opens the details of one model of the figures that are shown.
+    pub fn pick_usage_model(&mut self, provider: Provider, name: &str) {
+        let Some(shown) = &self.usage.shown else {
+            return;
+        };
+        self.usage.model_hovered = None;
+        self.usage.picked = Some(Picked {
+            provider,
+            name: name.to_owned(),
+            usage: usage::read_model(&shown.summary, provider, name),
+        });
+    }
+
+    pub fn close_usage_model(&mut self) {
+        self.usage.picked = None;
+    }
+
+    pub fn filter_usage(&mut self, open: bool) {
+        self.usage.filtering = open;
+    }
+
+    /// Leaves these providers out of the figures and the limits.
+    pub fn hide_usage_providers(&mut self, mut hidden: Vec<Provider>) {
+        hidden.sort_unstable();
+        hidden.dedup();
+        self.usage.hovered = None;
+        self.usage.hidden = hidden;
+        if let Some(shown) = &mut self.usage.shown {
+            shown.usage = usage::read(&shown.summary, &self.usage.hidden);
+        }
+    }
+
     fn look_at_limits(&mut self, now: Millis) {
         self.usage.limits_now = now;
         if now >= self.usage.limits_rest {
@@ -171,6 +305,9 @@ impl Main {
 
     /// Has the server read the limits again: `fresh` when the user asked.
     pub fn refresh_limits(&mut self, now: Millis, automatic: bool) {
+        // The look at the session that failed: the Limits tab reads nothing else that would
+        // make it again.
+        self.check_session();
         if self.usage.limits_refreshing {
             return;
         }
@@ -193,6 +330,7 @@ impl Main {
 
     /// The window that ends now, read again.
     pub fn load_usage(&mut self, now: Millis) {
+        self.usage.read_owed = None;
         let window = Window::local(self.usage.days, now);
         let filter = self.server_config().settings().get("usageModelFilter");
         let call = Call::read(usage::SUMMARY, window.payload(filter)).within(SCAN);
@@ -205,9 +343,13 @@ impl Main {
                 return;
             }
             main.usage.loading = false;
+            main.check_session();
             match answer {
                 Ok(summary) => {
-                    let usage = usage::read(&summary, &[]);
+                    let usage = usage::read(&summary, &main.usage.hidden);
+                    if let Some(picked) = &mut main.usage.picked {
+                        picked.usage = usage::read_model(&summary, picked.provider, &picked.name);
+                    }
                     main.usage.shown = Some(Shown {
                         window,
                         usage,
@@ -239,7 +381,7 @@ impl Main {
     #[must_use]
     pub fn usage_asks(&self) -> Vec<Ask> {
         match &self.usage.shown {
-            Some(shown) if self.usage.may_answer => {
+            Some(shown) if self.usage.may_answer == Some(true) => {
                 usage::asks(&shown.summary, self.server_config().value())
             }
             _ => Vec::new(),
@@ -252,35 +394,134 @@ impl Main {
         }
     }
 
-    /// "Allow" saves every switch as it stands, "Don't allow" refuses all. `now`: the figures are
+    /// "Allow" saves every switch as it stands, "Don't allow" refuses all, of the agents in `drawn`:
+    /// those the pressed button stood under, and of them those still open. `now`: the figures are
     /// read again once all is saved.
-    pub fn answer_usage_asks(&mut self, allow: bool, now: Millis) {
+    pub fn answer_usage_asks(&mut self, allow: bool, drawn: &[String], now: Millis) {
         if self.usage.saving > 0 {
             return;
         }
-        let asks = self.usage_asks();
-        self.usage.saving = asks.len();
-        for ask in asks {
-            let allowed = allow && !self.usage.declined.contains(&ask.instance);
-            let payload = usage::answer(self.server_config().value(), &ask, allowed);
-            let call = Call::change(settings::UPDATE, payload);
-            self.call(call, move |main, answer| {
-                main.usage.saving = main.usage.saving.saturating_sub(1);
-                match answer {
-                    Ok(settings) => {
-                        // As the configuration's stream will say it; the question is gone at once.
-                        main.configured(&json!({"type": "settingsUpdated",
-                            "payload": {"settings": settings}}));
-                    }
-                    Err(refusal) => {
-                        let notice = Notice::error("Could not save usage access");
-                        main.notify(notice.text(refusal.text));
-                    }
-                }
-                if main.usage.saving == 0 {
-                    main.load_usage(now);
-                }
-            });
+        let answers: VecDeque<(Ask, bool)> = { self.usage_asks().into_iter() }
+            .filter(|ask| drawn.contains(&ask.instance))
+            .map(|ask| {
+                let allowed = allow && !self.usage.declined.contains(&ask.instance);
+                (ask, allowed)
+            })
+            .collect();
+        if answers.is_empty() {
+            return;
         }
+        self.usage.save_problem = None;
+        self.usage.unsaved.clear();
+        self.usage.read_owed = None;
+        self.usage.saving = answers.len();
+        self.save_usage_access(answers, Saving::Question(now));
+    }
+
+    /// The switch "Usage access" on a login's card in the settings.
+    pub fn set_usage_access(&mut self, instance: &str, driver: &str, allowed: bool) {
+        // A login that has gone meanwhile is not written anew.
+        if self.usage.saving > 0 || !usage::has_login(self.server_config().value(), instance) {
+            return;
+        }
+        let ask = Ask {
+            instance: instance.to_owned(),
+            driver: driver.to_owned(),
+            name: String::new(),
+        };
+        self.usage.card_problem = None;
+        self.usage.saving = 1;
+        let of = Saving::Card(instance.to_owned());
+        self.save_usage_access(VecDeque::from([(ask, allowed)]), of);
+    }
+
+    /// One after another, as the web app's writes of the settings go. Each entry is made from the
+    /// settings as they are when it is sent, so that it does not undo what another window wrote
+    /// meanwhile, and a question answered there is left alone. The replies are not taken for the
+    /// settings: the configuration's stream says those, in their order.
+    fn save_usage_access(&mut self, mut waiting: VecDeque<(Ask, bool)>, of: Saving) {
+        let payload = loop {
+            let Some((ask, allowed)) = waiting.pop_front() else {
+                // After a failure the question stays, with the words: a read that fails too
+                // would take both away.
+                if let Saving::Question(now) = of {
+                    if self.usage.save_problem.is_none() {
+                        self.load_usage(now);
+                    } else {
+                        self.usage.read_owed = Some(now);
+                        self.usage_settings_arrived();
+                    }
+                }
+                return;
+            };
+            let config = self.server_config().value();
+            if matches!(of, Saving::Question(_)) && !usage::still_asked(config, &ask.instance) {
+                self.usage.saving = self.usage.saving.saturating_sub(1);
+                continue;
+            }
+            let payload = usage::answer(config, &ask, allowed);
+            break (ask.instance, allowed, payload);
+        };
+        let (instance, allowed, payload) = payload;
+        let call = Call::change(settings::UPDATE, payload);
+        self.call(call, move |main, answer| {
+            main.usage.saving = main.usage.saving.saturating_sub(1);
+            let failed = match answer {
+                Err(refusal) => Some(refusal.text),
+                Ok(saved) => {
+                    usage::access_dropped(&saved, &instance).then(|| UNSUPPORTED.to_owned())
+                }
+            };
+            if let Some(why) = failed {
+                let words = format!("Could not save usage access: {why}");
+                match &of {
+                    Saving::Question(_) => {
+                        main.usage.save_problem.get_or_insert(words);
+                        main.usage.unsaved.push((instance, allowed));
+                    }
+                    Saving::Card(of) => {
+                        main.usage.card_problem = Some((of.clone(), allowed, words));
+                    }
+                }
+            }
+            main.save_usage_access(waiting, of);
+        });
+    }
+
+    /// The settings were read anew: a save said to have failed may have taken after all, and a
+    /// question that waits for no one any more gives way to the figures.
+    pub(crate) fn usage_settings_arrived(&mut self) {
+        let config = self.server_config().value();
+        let took = (self.usage.card_problem.as_ref())
+            .is_some_and(|(instance, allowed, _)| usage::access_is(config, instance, *allowed));
+        let unsaved: Vec<(String, bool)> = { self.usage.unsaved.iter() }
+            .filter(|(instance, allowed)| !usage::access_is(config, instance, *allowed))
+            .cloned()
+            .collect();
+        if took {
+            self.usage.card_problem = None;
+        }
+        self.usage.unsaved = unsaved;
+        if self.usage.unsaved.is_empty() {
+            self.usage.save_problem = None;
+        }
+        if let Some(now) = self.usage.read_owed
+            && self.usage.saving == 0
+            && self.usage_asks().is_empty()
+        {
+            self.usage.save_problem = None;
+            self.load_usage(now);
+        }
+    }
+
+    /// What was said on a card belongs to that visit of the settings.
+    pub(crate) fn usage_settings_opened(&mut self) {
+        self.usage.card_problem = None;
+        self.usage.email_shown = None;
+    }
+
+    pub fn toggle_login_email(&mut self, instance: &str) {
+        let shown = self.usage.email_shown(instance);
+        self.usage.email_shown = (!shown).then(|| instance.to_owned());
     }
 }

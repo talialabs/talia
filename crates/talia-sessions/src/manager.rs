@@ -1161,6 +1161,10 @@ impl Sessions for SessionManager {
         }
     }
 
+    async fn release_reconfigured(&self) {
+        SessionManager::release_reconfigured(self).await;
+    }
+
     async fn at_work(&self, instances: &[ProviderInstanceId]) -> bool {
         let busy = || {
             self.0.state().sessions.values().any(|entry| {

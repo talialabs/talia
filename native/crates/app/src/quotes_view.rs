@@ -10,7 +10,7 @@ use talia_native_client::quotes::{self, Part, Quote};
 
 use crate::app::{App, Main, Screen};
 use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY};
-use crate::{composer, icons, thread};
+use crate::{composer, find_view, icons};
 
 /// The key of the comment's field.
 pub const COMMENT: &str = "citation-comment";
@@ -62,7 +62,9 @@ pub fn toolbar(look: &Look, main: &Main, cx: &mut Cx<App>) -> Option<El> {
         [last[0] + last[2], last[1] + last[3] / 2.0]
     };
     let (wide, high) = cx.window_size();
-    let (width, height) = (if long { 160.0 } else { 68.0 }, 28.0);
+    let side = main.side_chats_offered() && main.side_chat_unavailable().is_none();
+    let beside = if side { 148.0 } else { 0.0 };
+    let (width, height) = (beside + if long { 160.0 } else { 68.0 }, 28.0);
     let at = |point: f32, size: f32, most: f32| point.min(most - size - 8.0).max(8.0);
     let (left, top) = (at(x - 16.0, width, wide), at(y - 14.0, height, high));
     main.quotes.at.set([x, y]);
@@ -97,7 +99,46 @@ pub fn toolbar(look: &Look, main: &Main, cx: &mut Cx<App>) -> Option<El> {
             }
         })
     };
-    Some(row().key("cite-toolbar").absolute(left, top).child(button))
+    let side = side.then(|| ask_in_side_chat(look, long, height));
+    Some(
+        row()
+            .key("cite-toolbar")
+            .absolute(left, top)
+            .gap(4.0)
+            .child(button)
+            .children(side),
+    )
+}
+
+fn ask_in_side_chat(look: &Look, long: bool, height: f32) -> El {
+    let button = row()
+        .key("ask-side")
+        .role("button")
+        .focusable(true)
+        .label("Ask in side chat")
+        .aria_disabled(long)
+        .h(height)
+        .px(10.0)
+        .gap(6.0)
+        .radius(8.0)
+        .items_center()
+        .fill(look.raised)
+        .border(1.0, look.edge)
+        .box_shadow(look.raised_shadow)
+        .child(icon(&icons::MESSAGES, 13.0).color(look.muted))
+        .child(text("Ask in side chat").font(SMALL_MEDIUM).color(look.text))
+        .keeps_text_selection();
+    if long {
+        return button;
+    }
+    button.on_press(|app: &mut App, tx: &mut Tx| {
+        if let Some(main) = app.main_mut()
+            && let Some(made) = main.ask_in_side_chat()
+        {
+            tx.clear_text_selection();
+            tx.focus_when_shown(format!("side-field-{made}"), false);
+        }
+    })
 }
 
 /// Puts what is selected into the message and asks for its comment.
@@ -177,6 +218,7 @@ pub fn popover(look: &Look, main: &Main) -> Vec<El> {
     let long = editor.too_long();
     let limit = long.then(|| {
         text("Comments can contain up to 8,000 characters.")
+            .key("citation-limit")
             .role("alert")
             .font(TINY)
             .color(look.failed)
@@ -250,7 +292,8 @@ pub fn popover(look: &Look, main: &Main) -> Vec<El> {
         .on_escape(|app: &mut App, tx: &mut Tx| act(app, tx, |main, _| main.cancel_comment()))
         .child(field)
         .children(limit)
-        .child(footer);
+        // What comes after a part that is only sometimes there has a key of its own.
+        .child(footer.key("citation-footer"));
     vec![scrim, panel]
 }
 
@@ -345,24 +388,14 @@ fn card(look: &Look, at: usize, quote: Quote) -> El {
         .children(comment)
 }
 
-/// To the answer a quote is from.
+/// To the answer a quote is from, in this thread or in another, as a search's result goes to its
+/// message.
 fn go(main: &mut Main, thread: &str, message: &str, tx: &mut Tx) {
-    if main.thread_id() != Some(thread) {
-        if main.view.shell.thread(thread).is_some() {
-            main.open_thread(thread);
-        }
+    if main.thread_id() != Some(thread) && main.view.shell.thread(thread).is_none() {
         return;
     }
-    let item = main.thread().and_then(|thread| {
-        let found = |item: &&_| {
-            let item: &std::sync::Arc<talia_native_client::thread::Item> = item;
-            item.message.as_deref() == Some(message)
-        };
-        thread.items.iter().find(found).map(|item| item.id.clone())
-    });
-    if let Some(item) = item {
-        tx.scroll_into_view_in(thread::SCROLL, item);
-    }
+    main.open_at(thread, Some(message.to_owned()));
+    find_view::show(main, tx);
 }
 
 /// The words of a sent message that quotes: its text, with a card where each link stands. `None`

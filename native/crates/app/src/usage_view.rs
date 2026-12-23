@@ -3,14 +3,15 @@
 
 use rune::tok::TextStyle;
 use rune::{Color, El, Icon, ScrollSpec, col, el, hex, icon, row, text};
+use rune_kit::{Menu, MenuItem};
 use talia_native_client::usage::{self, Model, PERIODS, Period, Provider, Segment, Usage};
 
-use crate::app::usage::{Breakdown, Metric, Shown};
+use crate::app::usage::{Breakdown, ChartOf, Metric, Shown};
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::usage_chart::{chart, color, written};
-use crate::usage_limits_view;
+use crate::{settings_page, usage_limits_view, usage_model_view};
 
 const FIGURE: TextStyle = TextStyle::new(36.0, 600.0);
 const BIG: TextStyle = TextStyle::new(16.0, 500.0);
@@ -31,6 +32,12 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> El {
         (80.0, 40.0)
     };
     let wide = window.0 - 2.0 * x >= WIDE;
+    let mut layer = Vec::new();
+    let header = header(look, main, &mut layer);
+    let details = (main.usage.metric != Metric::Limits)
+        .then(|| main.usage.shown())
+        .flatten()
+        .and_then(|shown| usage_model_view::dialog(look, main, shown));
     let sheet = col()
         .key("usage")
         .role("dialog")
@@ -46,7 +53,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> El {
                 main.close_page();
             }
         })
-        .child(header(look, main))
+        .child(header)
         .child(
             col()
                 .key("usage-content")
@@ -66,7 +73,9 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> El {
                         .gap(20.0)
                         .children(body(look, main, wide)),
                 ),
-        );
+        )
+        .children(layer)
+        .children(details);
     col()
         .key("usage-layer")
         .absolute(0.0, 0.0)
@@ -159,7 +168,93 @@ fn segment(look: &Look, key: String, words: &str, on: bool) -> El {
     }
 }
 
-fn header(look: &Look, main: &Main) -> El {
+/// "All providers", and the list that says which of them the page counts.
+fn filter(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
+    let hidden = main.usage.hidden().to_vec();
+    let visible: Vec<Provider> = Provider::ALL
+        .into_iter()
+        .filter(|one| !hidden.contains(one))
+        .collect();
+    let words = match visible.as_slice() {
+        _ if hidden.is_empty() => "All providers".to_owned(),
+        [] => "No providers".to_owned(),
+        [one] => one.label().to_owned(),
+        several => format!("{} providers", several.len()),
+    };
+    let trigger = row()
+        .key("usage-providers-trigger")
+        .h(28.0)
+        .px(8.0)
+        .gap(4.0)
+        .items_center()
+        .radius(7.0)
+        .role("button")
+        .focusable(true)
+        .label(words.as_str())
+        .hover_fill(look.hover)
+        .child(
+            text(words.as_str())
+                .font(SMALL)
+                .color(look.muted)
+                .truncate(),
+        )
+        .child(icon(&icons::CHEVRON_DOWN, 14.0).color(look.faint));
+    let pick = |hidden: Vec<Provider>| {
+        move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.hide_usage_providers(hidden.clone());
+            }
+        }
+    };
+    let every = if hidden.is_empty() {
+        Provider::ALL.to_vec()
+    } else {
+        Vec::new()
+    };
+    let mut menu = Menu::new("usage-providers")
+        .label("Providers")
+        .trigger(trigger)
+        .open(main.usage.filtering())
+        .item(
+            MenuItem::new("All providers")
+                .key("usage-providers-all")
+                .checked(hidden.is_empty())
+                .close_on_select(false)
+                .on_select(pick(every)),
+        )
+        .separator();
+    for provider in Provider::ALL {
+        let on = !hidden.contains(&provider);
+        let mut next = hidden.clone();
+        if on {
+            next.push(provider);
+        } else {
+            next.retain(|&one| one != provider);
+        }
+        menu = menu.item(
+            MenuItem::new(provider.label())
+                .key(format!("usage-providers-{}", provider.key()))
+                .checked(on)
+                .close_on_select(false)
+                .lead(mark(look, provider, 14.0))
+                .on_select(pick(next)),
+        );
+    }
+    menu.on_toggle(|app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            let open = !main.usage.filtering();
+            main.filter_usage(open);
+        }
+    })
+    .on_close(|app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            main.filter_usage(false);
+        }
+    })
+    .build(&look.kit, layer)
+}
+
+fn header(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     let periods = PERIODS
         .iter()
         .map(|&(days, words)| {
@@ -241,6 +336,8 @@ fn header(look: &Look, main: &Main) -> El {
                 .color(look.muted)
                 .truncate(),
         )
+        .child(text("/").font(SMALL).color(look.faint))
+        .child(filter(look, main, layer))
         .child(el().grow(1.0))
         .child(
             row()
@@ -417,18 +514,28 @@ fn access(look: &Look, main: &Main, asks: &[usage::Ask]) -> El {
             .child(switch)
     });
     let none = asks.iter().all(|ask| main.usage.declined(&ask.instance));
+    // A press answers for what stands on the screen, not for what has come since.
+    let drawn: Vec<String> = asks.iter().map(|ask| ask.instance.clone()).collect();
     let answer = |one: El, allow: bool, off: bool| {
         if off {
             one.aria_disabled(true).opacity(0.5)
         } else {
+            let drawn = drawn.clone();
             one.on_press(move |app: &mut App| {
                 let now = app.time();
                 if let Some(main) = app.main_mut() {
-                    main.answer_usage_asks(allow, now);
+                    main.answer_usage_asks(allow, &drawn, now);
                 }
             })
         }
     };
+    let problem = main.usage.save_problem().map(|words| {
+        row()
+            .key("usage-access-problem")
+            .role("alert")
+            .label(words)
+            .child(text(words).font(SMALL).color(look.failed).wrap())
+    });
     col()
         .key("usage-question")
         .w_full()
@@ -463,8 +570,11 @@ fn access(look: &Look, main: &Main, asks: &[usage::Ask]) -> El {
                         .fill(look.raised)
                         .children(rows),
                 )
+                .children(problem)
                 .child(
                     row()
+                        // A button held while the list changes is not the one released.
+                        .key(format!("usage-answers-{}", drawn.join("+")))
                         .gap(8.0)
                         .justify_end()
                         .child(answer(
@@ -481,6 +591,81 @@ fn access(look: &Look, main: &Main, asks: &[usage::Ask]) -> El {
         )
 }
 
+/// "Usage access" on a login's card in the settings (`ProviderInstanceCard`): the way to change
+/// what was answered to the question. None for an agent whose usage is not read.
+pub(crate) fn access_setting(
+    look: &Look,
+    main: &Main,
+    instance: &str,
+    driver: &str,
+    name: &str,
+) -> Option<El> {
+    let reads = usage::access_reads(driver)?;
+    let on = usage::access_allowed(main.server_config().value(), instance);
+    let switch = settings_page::switch(look, on)
+        // The login in the key: what is held for one is never released on another.
+        .key(format!("provider-usage-access-{instance}"))
+        .label(format!("Usage access for {name}"));
+    let switch = if main.usage.saving() || !main.server_config().loaded() {
+        switch.aria_disabled(true).opacity(0.5)
+    } else {
+        let (instance, driver) = (instance.to_owned(), driver.to_owned());
+        switch.on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.set_usage_access(&instance, &driver, !on);
+            }
+        })
+    };
+    let email = usage::login_email(main.server_config().value(), instance).map(|email| {
+        let shown = main.usage.email_shown(instance);
+        let (said, label) = if shown {
+            (
+                format!("Authenticated as {email}"),
+                "Hide the account email",
+            )
+        } else {
+            (
+                "Authenticated as ••••••".to_owned(),
+                "Show the account email",
+            )
+        };
+        let instance = instance.to_owned();
+        row()
+            .key(format!("provider-usage-email-{instance}"))
+            .role("button")
+            .focusable(true)
+            .label(label)
+            .child(text(said).font(SMALL).color(look.muted))
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.toggle_login_email(&instance);
+                }
+            })
+    });
+    let words = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(6.0)
+        .child(text("Usage access").font(TITLE).color(look.text))
+        .child(text(reads).font(SMALL.lh(18.0)).color(look.muted).wrap());
+    let problem = main.usage.card_problem(instance).map(|words| {
+        row()
+            .key("provider-usage-access-problem")
+            .role("alert")
+            .label(words)
+            .child(text(words).font(SMALL).color(look.failed).wrap())
+    });
+    Some(
+        col()
+            .px(16.0)
+            .py(14.0)
+            .gap(6.0)
+            .children(email)
+            .child(row().gap(14.0).items_center().child(words).child(switch))
+            .children(problem),
+    )
+}
+
 /// The providers with something to show, in their fixed order.
 fn active(usage: &Usage) -> Vec<Provider> {
     Provider::ALL
@@ -494,7 +679,7 @@ fn active(usage: &Usage) -> Vec<Provider> {
         .collect()
 }
 
-fn mark(look: &Look, provider: Provider, size: f32) -> El {
+pub(crate) fn mark(look: &Look, provider: Provider, size: f32) -> El {
     if provider == Provider::Claude {
         icon(&icons::CLAUDE, size).color(hex("#d97757").unwrap_or(look.claude))
     } else {
@@ -611,7 +796,15 @@ fn overview(look: &Look, main: &Main, shown: &Shown, wide: bool) -> Vec<El> {
                 .child(text(heading).role("heading").font(TITLE).color(look.text))
                 .child(text(shown.window.label(true)).font(TITLE).color(look.text)),
         )
-        .child(chart(look, shown, &providers, metric, main.usage.hovered));
+        .child(chart(
+            look,
+            ChartOf::Page,
+            &shown.window,
+            data,
+            &providers,
+            metric,
+            main.usage.hovered,
+        ));
     let top = if wide {
         row()
             .gap(24.0)
@@ -681,7 +874,7 @@ fn totals(look: &Look, data: &Usage, wide: bool) -> El {
 
 /// A bar cut into parts, and what each part is (`UsageShareBar`).
 #[expect(clippy::cast_possible_truncation, reason = "a share of a width")]
-fn share_bar(
+pub(crate) fn share_bar(
     look: &Look,
     name: &str,
     parts: &[Segment],
@@ -802,9 +995,19 @@ fn model_row(look: &Look, model: &Model, metric: Metric, peak: f64) -> El {
             .radius(1.0)
             .fill(color(look, model.provider))
     });
+    let (provider, name) = (model.provider, model.name.clone());
+    // The whole row opens the model's details.
     row()
-        .role("row")
+        .key(format!("usage-model-row-{}-{}", provider.key(), model.name))
+        .role("button")
+        .focusable(true)
         .label(format!("{}: {cost}, {share}, {tokens} tokens", model.name))
+        .hover_fill(look.hover)
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.pick_usage_model(provider, &name);
+            }
+        })
         .min_h(34.0)
         .items_center()
         .border_sides([0.0, 0.0, 1.0, 0.0], look.line.alpha(0.6))

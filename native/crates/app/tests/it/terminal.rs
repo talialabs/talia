@@ -113,14 +113,16 @@ fn keys_go_to_the_shell_also_those_the_app_uses() {
         Some(&Surface::Terminal("term-1".to_owned()))
     );
 
-    // With ⌘ it is the app's: ⌘W asks to close the tab.
+    // With ⌘ it is the app's: on a Mac ⌘W asks to close the tab (`terminal.close`). Elsewhere ⌘ is
+    // the Super key, which nothing is bound to.
     let command = Mods {
         cmd: true,
         logo: true,
         ..Mods::default()
     };
     key(&mut runtime, Key::Command('w'), command);
-    assert!(runtime.find("close-confirm").is_some());
+    let asked = runtime.find("close-confirm").is_some();
+    assert_eq!(asked, cfg!(target_os = "macos"));
 }
 
 #[test]

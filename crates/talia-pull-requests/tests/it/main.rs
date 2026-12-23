@@ -5,6 +5,7 @@
 
 mod act;
 mod activity;
+mod agent_env;
 mod around;
 mod branch;
 mod claim;
@@ -16,6 +17,7 @@ mod fake;
 mod forgejo;
 mod github;
 mod gitlab;
+mod link_subjects;
 mod linked;
 mod links;
 mod list;

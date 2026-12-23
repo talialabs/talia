@@ -10,6 +10,7 @@ repository.workspace = true
 [dependencies]
 # NFC, as `String.prototype.normalize` does for the CJK search pairs.
 icu_normalizer.workspace = true
+regex.workspace = true
 rusqlite.workspace = true
 rustix = { workspace = true, features = ["fs"] }
 serde.workspace = true
