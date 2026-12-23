@@ -273,7 +273,7 @@ fn fallback_row(
     )
 }
 
-fn mode_about(mode: &str) -> &'static str {
+pub(crate) fn mode_about(mode: &str) -> &'static str {
     match mode {
         "approval-required" => "Ask before commands and file changes.",
         "auto-accept-edits" => "Auto-approve edits, ask before other actions.",

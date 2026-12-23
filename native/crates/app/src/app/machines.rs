@@ -57,6 +57,12 @@ struct Unkept {
 }
 
 impl State {
+    /// A scene's other server, which was never connected.
+    pub(crate) fn hold_screen(&mut self, environment_id: &str, mut main: Box<Main>) {
+        main.aside = true;
+        self.parked.push((environment_id.to_owned(), main));
+    }
+
     /// A server waits to be saved again.
     #[must_use]
     pub fn unsaved(&self) -> bool {
@@ -244,7 +250,9 @@ impl App {
             main.keep_pull_talk();
             main.drop_link_forms();
             main.write_all_files();
+            main.drop_opens();
             main.close_row_menu();
+            main.leave_file_pages();
         }
         match std::mem::replace(&mut self.screen, Screen::Pairing(Box::default())) {
             Screen::Main(mut main) => {
@@ -260,6 +268,7 @@ impl App {
                 main.aside = true;
                 main.drop_tracker_form();
                 self.machines.parked.push((id, main));
+                self.sync_forwards();
             }
             screen @ Screen::Pairing(_) => self.screen = screen,
         }
@@ -284,6 +293,8 @@ impl App {
         main.each_pane(|main| main.refold());
         // The window may have been left or come back to while it was put aside.
         main.window_is(!self.away, self.time());
+        // Another running app may have changed what holds on this device.
+        main.take_up_choices();
         // One that waits to try again does so now.
         main.act(Action::RetryNow);
         // One never shown has yet to open what was open the last time.
@@ -298,6 +309,7 @@ impl App {
         self.screen = Screen::Main(main);
         self.tell_menu_bar();
         self.machines.current = Some(environment_id.to_owned());
+        self.sync_forwards();
         // What came in meanwhile is at the end.
         if let Some(tx) = tx
             && let Some(main) = self.main()
@@ -478,6 +490,7 @@ impl App {
             match std::mem::replace(&mut self.screen, screen) {
                 Screen::Main(mut main) => {
                     main.take_over(*old);
+                    main.aside = true;
                     self.machines.parked.push((id, main));
                 }
                 Screen::Pairing(_) => {
@@ -635,13 +648,22 @@ impl App {
         {
             self.let_go_unkept();
         }
-        drop(self.machines.take(environment_id));
+        let why = "Its server was removed.";
+        let parked = self.machines.take(environment_id);
+        let mut lost = parked.map_or_else(Vec::new, |mut main| main.tidy_let_go(why));
         sweep_copies(&self.store);
         let shown = self.machines.current.as_deref() == Some(environment_id);
+        // Said while there is still a connection to say it on.
+        if shown && let Some(main) = self.main_mut() {
+            main.leave_file_pages();
+        }
         let asked_about = matches!(&self.screen, Screen::Pairing(pairing)
             if matches!(&pairing.phase, Phase::Unopened { environment_id: id, .. } if id == environment_id));
         let let_go = shown || asked_about;
         if let_go {
+            if shown && let Screen::Main(main) = &mut self.screen {
+                lost.extend(main.tidy_let_go(why));
+            }
             self.machines.current = None;
             self.screen = Screen::Pairing(Box::default());
         }
@@ -660,6 +682,18 @@ impl App {
         self.read_machines();
         self.removed_here(environment_id);
         self.start_here();
+        self.sync_forwards();
+        for notice in lost {
+            match &mut self.screen {
+                Screen::Main(main) => {
+                    main.notify(notice);
+                }
+                Screen::Pairing(_) => {
+                    let text = notice.text.unwrap_or_default();
+                    self.machines.said = Some(format!("{}: {text}", notice.title));
+                }
+            }
+        }
     }
 
     /// Where something went wrong: a message over the server's screen, or words on the pairing
@@ -701,7 +735,13 @@ impl Main {
         old.hear_while_away();
         old.hear_closing();
         old.hear_behind();
-        let open = old.selected.clone();
+        let untold = old.tidy_let_go("The connection was replaced.");
+        // The tabs of the last time bring back what was shown. Without them a file's thread is
+        // where its text can be found again.
+        let open = old.selected.clone().or_else(|| {
+            let of = old.thread_id().filter(|_| !self.has_tabs());
+            of.map(str::to_owned)
+        });
         old.stop_writing();
         old.each_pane(|old| {
             // An answer in the field stays with its question; the message comes back.
@@ -716,6 +756,8 @@ impl Main {
                 old.drafts.insert(open, words);
             }
         });
+        let side = old.side_leftovers();
+        let unanswered = old.handoffs_unanswered();
         // A pane that shows something else has its edits beside it.
         for pane in old.panes() {
             old.in_pane(pane, Self::put_queued_edits_aside);
@@ -741,6 +783,7 @@ impl Main {
         self.take_over_updates(old.updates);
         self.rewind.take_over(old.rewind);
         let talk_on_its_way = self.pull_talk.take_over(old.pull_talk);
+        self.pull_edit.take_over(old.pull_edit);
         self.workflows.take_over(old.workflows);
         self.browser_extras.take_over(old.browser_extras);
         self.usage.take_over(old.usage);
@@ -759,10 +802,14 @@ impl Main {
                 ),
             );
         }
+        for notice in untold.into_iter().chain(unanswered) {
+            self.notify(notice);
+        }
         self.trackers_taken_over(&old.trackers);
         self.return_launches();
         self.publish_lost(old.publish.lost());
         self.return_rounds();
+        self.side_take_over(side);
         self.asks = old.asks;
         for ask in self.asks.values_mut() {
             ask.responding = false;
@@ -997,5 +1044,40 @@ mod tests {
         app.browser_did_not_open(&asked_from, "no browser");
         let said = app.main().and_then(Main::sign_in_problem);
         assert_eq!(said, Some("no browser"));
+    }
+
+    #[test]
+    fn the_page_of_a_file_does_not_run_on_at_a_server_that_is_put_aside() {
+        use talia_native_client::Action;
+        let folder = std::env::temp_dir().join("talia-native-page-aside");
+        let mut app = App::new(Store::new(folder), || 0);
+        let mut scenes = crate::file_tools_scenes::ALL.iter();
+        let (_, draw) = scenes
+            .find(|(name, _)| *name == "file-page")
+            .expect("the scene");
+        draw(&mut app);
+        let asked = |main: &Main, method: &str| {
+            let Server::Scripted(actions) = &main.server else {
+                unreachable!("a script")
+            };
+            { actions.iter() }
+                .filter(
+                    |action| matches!(action, Action::Call { call, .. } if call.method == method),
+                )
+                .count()
+        };
+        app.machines.current = Some("one".into());
+        app.park();
+        let main = app.machines.parked_mut().map(|(_, main)| main).next();
+        let main = main.expect("put aside");
+        assert_eq!(asked(main, "preview.close"), 1);
+        // Also when something there is looked at again.
+        let drawn = asked(main, "assets.createUrl");
+        main.sync_browser();
+        assert_eq!(asked(main, "assets.createUrl"), drawn);
+        assert!(app.show_parked("one", None));
+        let main = app.main_mut().expect("the main screen");
+        main.sync_browser();
+        assert_eq!(asked(main, "assets.createUrl"), drawn + 1);
     }
 }

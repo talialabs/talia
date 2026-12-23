@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use serde_json::json;
-use talia_native_client::requests::{Approval, Reply, Waiting};
+use talia_native_client::requests::{Approval, Asked, Reply, Waiting};
 use talia_native_client::thread::{Item, Kind, Older, RunStatus, Status, ThreadView};
 
 use crate::app::App;
@@ -15,6 +15,7 @@ pub const ALL: &[(&str, scenes::Scene)] = &[
     ("turns-older", |app| long(app, false, Older::More)),
     ("turns-away", |app| away(app, false)),
     ("turns-away-dark", |app| away(app, true)),
+    ("thread-find-folded", folded),
     ("thread-find", |app| found(app, false)),
     ("thread-find-dark", |app| found(app, true)),
 ];
@@ -50,6 +51,32 @@ fn thread(older: Older) -> ThreadView {
     let mut view = scenes::thread_of(items, &runs);
     view.older = older;
     view
+}
+
+/// What find has to open before its hit is seen: a long message, and an answered question among
+/// the work of a turn that is over.
+fn folded(app: &mut App) {
+    let long = format!(
+        "{}The lantern is at the end.",
+        "Look at the stairs first.\n".repeat(30)
+    );
+    let asked = Asked {
+        request: "which".into(),
+        questions: Vec::new(),
+        message: false,
+        given: vec![("Which lantern?".to_owned(), "The brass lantern".to_owned())],
+        waiting: Waiting::default(),
+    };
+    let items = vec![
+        message(scenes::user("ask", "r0", &long)),
+        scenes::item("asked", "r0", Status::Done, Kind::Question(asked)),
+        message(scenes::answer("said", "r0", ANSWERS[0])),
+    ];
+    let runs = [("r0", RunStatus::Completed)];
+    scenes::show(app, false, scenes::thread_of(items, &runs));
+    if let Some(main) = app.main_mut() {
+        main.set_config(&json!({"threadFind": true, "settings": {}}));
+    }
 }
 
 /// With the id of the message it is, as the server names messages.

@@ -7,12 +7,10 @@ use rune_kit::{Menu, MenuEntry, MenuItem};
 use crate::app::threads::drafts::DraftRow;
 use crate::app::{App, Main};
 use crate::look::{BODY, Look, TINY};
-use crate::{composer, icons, sidebar};
+use crate::sidebar::{CARD, PITCH};
+use crate::{composer, glance_view, icons, sidebar};
 
 pub const KEY: &str = "draft-menu";
-const CARD: f32 = 60.0;
-/// A card and the space around it.
-const PITCH: f32 = 65.0;
 
 /// The rows, and a line under them; none without drafts.
 pub fn rows(
@@ -42,6 +40,7 @@ fn one(look: &Look, main: &Main, draft: &DraftRow, hint: Option<String>) -> El {
     let project = { main.view.shell.projects.iter() }
         .find(|one| one.id == draft.project)
         .map_or("", |one| one.title.as_str());
+    let sign = crate::project_setup_view::icon::of(look, main, &draft.project, 16.0);
     let (fill, hover) = if draft.open {
         (look.card, look.card)
     } else {
@@ -52,8 +51,7 @@ fn one(look: &Look, main: &Main, draft: &DraftRow, hint: Option<String>) -> El {
         .w_full()
         .gap(6.0)
         .items_center()
-        .child(icon(&icons::PENCIL, 12.0).color(look.waiting))
-        .child(sidebar::badge(look, project))
+        .child(sign)
         .child(
             text(project)
                 .font(TINY)
@@ -61,6 +59,14 @@ fn one(look: &Look, main: &Main, draft: &DraftRow, hint: Option<String>) -> El {
                 .grow(1.0)
                 .truncate(),
         );
+    // In the corner, where a thread's card says how it is doing; "Discard draft" takes its place
+    // under the pointer.
+    let mark = row()
+        .gap(4.0)
+        .items_center()
+        .child(icon(&icons::PENCIL, 12.0).color(look.waiting))
+        .child(text("Draft").font(TINY).color(look.muted));
+    let head = head.child(mark.group_opacity(1.0, 0.0));
     let id = draft.id.clone();
     let discard = sidebar::small(look, "draft-discard", "Discard draft")
         .w(20.0)
@@ -117,6 +123,21 @@ fn one(look: &Look, main: &Main, draft: &DraftRow, hint: Option<String>) -> El {
                     .grow(1.0)
                     .truncate(),
             ),
+        )
+        .child(
+            row()
+                .mt(2.0)
+                .h(16.0)
+                .gap(6.0)
+                .items_center()
+                .child(glance_view::machine(look, main.server_config().machine()))
+                .child(
+                    text(main.environment.as_str())
+                        .font(TINY)
+                        .color(look.muted)
+                        .grow(1.0)
+                        .truncate(),
+                ),
         );
     let card = if draft.open {
         card.box_shadow(look.raised_shadow)
@@ -179,7 +200,7 @@ pub fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             .on_select(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.close_draft_row_menu();
-                    main.edit_project(&project);
+                    main.set_up_project(&project);
                 }
             });
         menu = menu.item(item);

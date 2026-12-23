@@ -5,14 +5,18 @@
 use rune::TextEdit;
 use talia_native_client::providers::{self, Reference};
 
-use super::{Editor, Main, env_of, secret};
+use super::{Main, Scope, Text, env_of, secret};
 
-/// Which variable a source is picked for.
+/// Which field a source is picked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SourceAt {
     /// One the driver asks for by name, by its place.
     Env(usize),
     Row(u64),
+    /// A secret field of a driver's configuration.
+    Config(Scope, &'static str),
+    /// The token of a host on the source control page.
+    Forge,
 }
 
 /// Whether a committed reference resolves, as the server was asked.
@@ -37,7 +41,7 @@ fn path_of(committed: Option<&Reference>) -> &str {
 }
 
 impl SourceDraft {
-    pub(super) fn new(committed: Option<&Reference>) -> Self {
+    pub(crate) fn new(committed: Option<&Reference>) -> Self {
         Self {
             picked: None,
             reference: TextEdit::new(path_of(committed)),
@@ -53,7 +57,7 @@ impl SourceDraft {
     }
 
     /// Takes a reference that changed, unless somebody is typing one.
-    pub(super) fn reseed(&mut self, before: Option<&Reference>, now: Option<&Reference>) {
+    pub(crate) fn reseed(&mut self, before: Option<&Reference>, now: Option<&Reference>) {
         let typing = self.picked.is_some() || self.reference.text != path_of(before);
         if !typing && self.reference.text != path_of(now) {
             self.reference = TextEdit::new(path_of(now));
@@ -61,7 +65,7 @@ impl SourceDraft {
     }
 
     /// Picks `provider`; none is a value typed here.
-    fn pick(&mut self, provider: Option<String>, committed: Option<&Reference>) {
+    pub(crate) fn pick(&mut self, provider: Option<String>, committed: Option<&Reference>) {
         self.invalid = false;
         let own = committed.map(|one| &one.provider) == provider.as_ref();
         let path = if own { path_of(committed) } else { "" };
@@ -71,7 +75,11 @@ impl SourceDraft {
 
     /// Takes what is in the field: the new reference of the variable, none inside to take it away.
     /// None when nothing changes.
-    fn take(&mut self, known: bool, committed: Option<&Reference>) -> Option<Option<Reference>> {
+    pub(crate) fn take(
+        &mut self,
+        known: bool,
+        committed: Option<&Reference>,
+    ) -> Option<Option<Reference>> {
         let provider = self.provider(committed)?.to_owned();
         if self.reference.text.trim().is_empty() {
             self.invalid = false;
@@ -83,28 +91,6 @@ impl SourceDraft {
         self.picked = None;
         self.reference = TextEdit::new(read.reference.clone());
         (committed != Some(&read)).then_some(Some(read))
-    }
-}
-
-impl Editor {
-    /// The draft and the committed reference of one variable.
-    fn source_mut(
-        &mut self,
-        at: SourceAt,
-        entry: &super::Entry,
-    ) -> Option<(&mut SourceDraft, Option<Reference>)> {
-        match at {
-            SourceAt::Env(at) => {
-                let field = env_of(&self.driver).get(at)?;
-                let committed = providers::variable(entry, field.name).and_then(|one| one.from);
-                Some((self.env_sources.get_mut(at)?, committed))
-            }
-            SourceAt::Row(id) => {
-                let row = self.rows.iter_mut().find(|one| one.id == id)?;
-                let committed = row.from.clone();
-                Some((&mut row.source, committed))
-            }
-        }
     }
 }
 
@@ -127,51 +113,88 @@ impl Main {
         state.open_source = (state.open_source != Some(at)).then_some(at);
     }
 
-    /// The select beside a variable. "Value" takes a reference away at once.
+    /// The draft of one field and the reference it has committed.
+    fn source_at(&mut self, at: SourceAt) -> Option<(&mut SourceDraft, Option<Reference>)> {
+        if at == SourceAt::Forge {
+            return self.forge_source();
+        }
+        if let SourceAt::Config(Scope::Add, key) = at {
+            let adding = self.providers.adding.as_mut()?;
+            return adding.draft_mut()?.source_mut(key);
+        }
+        let editor = self.providers.editor.as_ref()?;
+        let entry = self.composing(&editor.instance, &editor.driver);
+        let editor = self.providers.editor.as_mut()?;
+        match at {
+            SourceAt::Env(at) => {
+                let field = env_of(&editor.driver).get(at)?;
+                let committed = providers::variable(&entry, field.name).and_then(|one| one.from);
+                Some((editor.env_sources.get_mut(at)?, committed))
+            }
+            SourceAt::Row(id) => {
+                let row = editor.rows.iter_mut().find(|one| one.id == id)?;
+                let committed = row.from.clone();
+                Some((&mut row.source, committed))
+            }
+            SourceAt::Config(_, key) => {
+                let committed = providers::config_reference(&entry, key);
+                let one = editor
+                    .config_sources
+                    .iter_mut()
+                    .find(|(one, _)| *one == key);
+                Some((&mut one?.1, committed))
+            }
+            SourceAt::Forge => None,
+        }
+    }
+
+    /// The select beside a field. "Value" takes a reference away at once.
     pub fn choose_variable_source(&mut self, at: SourceAt, provider: Option<String>) {
         self.providers.open_source = None;
-        let Some(editor) = &self.providers.editor else {
-            return;
-        };
-        let entry = self.composing(&editor.instance, &editor.driver);
-        let Some(editor) = &mut self.providers.editor else {
-            return;
-        };
-        let Some((source, committed)) = editor.source_mut(at, &entry) else {
+        let Some((source, committed)) = self.source_at(at) else {
             return;
         };
         let value = provider.is_none();
         source.pick(provider, committed.as_ref());
         // What was typed as a secret and not saved is not kept behind another field.
+        self.clear_typed(at);
+        if value && committed.is_some() {
+            self.set_reference(at, None);
+        }
+    }
+
+    fn clear_typed(&mut self, at: SourceAt) {
         match at {
             SourceAt::Env(at) => {
-                if let Some(edit) = editor.env.get_mut(at) {
+                let editor = self.providers.editor.as_mut();
+                if let Some(edit) = editor.and_then(|one| one.env.get_mut(at)) {
                     *edit = secret();
                 }
             }
             SourceAt::Row(id) => {
-                let row = editor.rows.iter_mut().find(|one| one.id == id);
+                let editor = self.providers.editor.as_mut();
+                let row = editor.and_then(|one| one.rows.iter_mut().find(|one| one.id == id));
                 if let Some(row) = row.filter(|row| row.sensitive) {
                     row.value = secret();
                 }
             }
-        }
-        if value && committed.is_some() {
-            self.set_reference(at, None);
+            SourceAt::Config(scope, key) => {
+                if let Some(edit) = self.provider_text_mut(scope, Text::Config(key)) {
+                    *edit = secret();
+                }
+            }
+            SourceAt::Forge => {
+                if let Some(edit) = self.tracker_token_mut() {
+                    *edit = secret();
+                }
+            }
         }
     }
 
     /// Return in the field of a path, or leaving it.
     pub fn commit_reference(&mut self, at: SourceAt) {
         let sources = providers::sources(self.server_config().value());
-        let Some(editor) = &self.providers.editor else {
-            return;
-        };
-        let entry = self.composing(&editor.instance, &editor.driver);
-        let Some(editor) = &mut self.providers.editor else {
-            return;
-        };
-        let Some((source, committed)) = editor.source_mut(at, &entry) else {
+        let Some((source, committed)) = self.source_at(at) else {
             return;
         };
         let provider = source.provider(committed.as_ref());
@@ -198,6 +221,16 @@ impl Main {
                     self.save_variables();
                 }
             }
+            SourceAt::Config(Scope::Detail, key) => self.edit_shown(|entry, _| {
+                providers::set_config_reference(entry, key, reference.as_ref());
+            }),
+            SourceAt::Config(Scope::Add, key) => {
+                let adding = self.providers.adding.as_mut();
+                if let Some(draft) = adding.and_then(|one| one.draft_mut()) {
+                    draft.set_reference(key, reference);
+                }
+            }
+            SourceAt::Forge => self.set_forge_source(reference),
         }
     }
 

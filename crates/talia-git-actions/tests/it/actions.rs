@@ -816,3 +816,32 @@ async fn a_folder_of_both_servers_is_switched_only_when_all_is_committed() -> Re
     ensure!(server.sh("git -C linked branch --show-current")? == "topic\n");
     Ok(())
 }
+
+/// A `gt` signed in to a Forgejo of our own, with one pull request.
+const FORGEJO: &str = r#"git init -q app && git -C app commit -q --allow-empty -m a
+git -C app remote add origin https://forgejo.example.test/acme/app.git
+cat > "${PATH%%:*}/gt" <<'END'
+#!/bin/sh
+if [ "$1" = auth ]; then
+  echo '[{"host":"https://forgejo.example.test","user":"octo","active":true}]'
+  exit 0
+fi
+echo "HTTP/1.1 200" >&2
+echo '{"number":3,"title":"More","html_url":"https://forgejo.example.test/acme/app/pulls/3","state":"open","merged":false,"head":{"ref":"topic","label":"topic","sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","repo":{"full_name":"acme/app"}},"base":{"ref":"main","label":"main","sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","repo":{"full_name":"acme/app"}}}'
+END
+chmod +x "${PATH%%:*}/gt""#;
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_thread_can_be_started_from_a_forgejo_pull_request() -> Result<()> {
+    let server = Server::new().await?;
+    server.sh(FORGEJO)?;
+    let cwd = format!("{}/app", server.root);
+    let found = server
+        .call(
+            "git.resolvePullRequest",
+            json!({ "cwd": cwd, "reference": "3" }),
+        )
+        .await;
+    ensure!(found["value"]["pullRequest"]["title"] == "More", "{found}");
+    Ok(())
+}

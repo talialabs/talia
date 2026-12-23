@@ -24,7 +24,7 @@ pub struct Ask {
     pub responding: bool,
     pub error: Option<String>,
     /// The message that was being written.
-    kept: String,
+    pub(super) kept: String,
     /// When a picked choice goes on by itself.
     advance_at: Option<Millis>,
 }
@@ -109,16 +109,20 @@ impl Main {
         if self.has_side_keys(thread) {
             return false;
         }
-        self.side_chat(thread).is_none_or(|chat| {
-            written(&chat.field).trim().is_empty() && chat.ask.as_ref().is_none_or(Ask::untyped)
-        })
+        let attached = !self.pictures_for(thread).is_empty() || !self.files_for(thread).is_empty();
+        !attached
+            && self.side_chat(thread).is_none_or(|chat| {
+                written(&chat.field).trim().is_empty() && chat.ask.as_ref().is_none_or(Ask::untyped)
+            })
     }
 
     /// The side chat that is shown and has the keyboard: in its field or on its question.
     #[must_use]
     pub fn side_has_keyboard(&self) -> Option<&str> {
         let thread = self.forks.side.keyboard.as_deref()?;
-        let shown = matches!(self.surface(), Some(Surface::Side(shown)) if shown == thread);
+        let is_it =
+            |main: &Self| matches!(main.surface(), Some(Surface::Side(one)) if one == thread);
+        let shown = self.of_all_panes(is_it).contains(&true);
         shown.then_some(thread)
     }
 

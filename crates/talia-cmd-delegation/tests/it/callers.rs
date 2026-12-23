@@ -58,15 +58,19 @@ impl SettingsReader for Settings {
 pub struct Catalog {
     now: Mutex<Vec<ProviderSnapshot>>,
     scanned: Option<Vec<ProviderSnapshot>>,
+    /// What a check of one instance finds.
+    checked: Vec<ProviderSnapshot>,
 }
 
 impl Catalog {
     pub fn of(answer: &Value) -> Self {
         let catalog = answer.get("catalog").cloned().unwrap_or(json!([]));
         let scanned = answer.get("onScan").cloned();
+        let checked = answer.get("onRefresh").cloned().unwrap_or(json!([]));
         Self {
             now: Mutex::new(serde_json::from_value(catalog).unwrap()),
             scanned: scanned.map(|scanned| serde_json::from_value(scanned).unwrap()),
+            checked: serde_json::from_value(checked).unwrap(),
         }
     }
 }
@@ -76,7 +80,14 @@ impl ProviderSnapshots for Catalog {
     fn current(&self) -> Vec<ProviderSnapshot> {
         self.now.lock().unwrap().clone()
     }
-    async fn refresh(&self, _instance: &ProviderInstanceId) -> Vec<ProviderSnapshot> {
+    async fn refresh(&self, instance: &ProviderInstanceId) -> Vec<ProviderSnapshot> {
+        let is_it = |found: &&ProviderSnapshot| found.instance_id == *instance;
+        if let Some(checked) = self.checked.iter().find(is_it) {
+            let mut now = self.now.lock().unwrap();
+            for entry in now.iter_mut().filter(|it| it.instance_id == *instance) {
+                entry.clone_from(checked);
+            }
+        }
         self.current()
     }
     async fn refresh_folder(

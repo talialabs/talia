@@ -1,15 +1,27 @@
-//! Opening from outside: a folder, a web page and links to threads, on the real server. The
-//! hand-over of a second start is tried in the client crate (`outside/socket.rs`).
+//! Opening from outside: a folder, a web page and links to threads, on the real server, what a
+//! link from the system may do without being asked, and `talia app`. The hand-over of a second start
+//! is tried in the client crate (`outside/socket.rs`), the command's socket there too
+//! (`outside/control.rs`).
+
+use std::cell::Cell;
+use std::io::{Read as _, Write as _};
+use std::os::unix::net::UnixStream;
+use std::sync::mpsc;
 
 use rune::{Env, Runtime};
-use talia_native::app::App;
+use serde_json::Value;
 use talia_native::app::right::Surface;
+use talia_native::app::{App, Phase, Screen};
 use talia_native::{SIZE, host_with};
 use talia_native_client::Store;
+use talia_native_client::outside::control::{self, Address};
+use talia_native_client::time::Millis;
 use talia_native_testing::{Home, PROJECT, Server};
 
 use crate::server::{now, until};
 use crate::{FRAME, enter, settle};
+
+mod review;
 
 fn open(runtime: &mut Runtime<App>, target: &str) {
     let target = target.to_owned();
@@ -114,8 +126,8 @@ fn a_folder_a_link_and_a_page_from_outside_on_the_real_server() {
 
     for (target, title, words) in [
         ("t3-thread://v1/nothing", "link", "not in the list"),
-        ("t3code://app/settings", "link", "not a link to a thread"),
-        ("talia:x/../..", "link", "not a link to a thread"),
+        ("t3code://app/settings", "link", "not a link the app opens"),
+        ("talia:x/../..", "link", "not a link the app opens"),
         ("/nowhere/at-all", "folder", "no such file"),
     ] {
         open(&mut runtime, target);
@@ -143,12 +155,357 @@ fn a_folder_a_link_and_a_page_from_outside_on_the_real_server() {
                     return false;
                 };
                 main.new_draft().is_some()
-                    && main.browser_title(tab) == "Lamp room"
+                    && main.browser_title(main.thread_id().unwrap_or_default(), tab) == "Lamp room"
                     && runtime.find("browser-address").is_some()
             },
         );
     } else {
         eprintln!("no chrome-headless-shell here: the page is not tried");
     }
+    drop(server);
+}
+
+thread_local! {
+    static LATER: Cell<Millis> = const { Cell::new(0) };
+}
+
+/// A clock that only the test moves, so that a press straight after a link is one.
+fn standing() -> Millis {
+    1_800_000_000_000 + LATER.get()
+}
+
+fn follow(runtime: &mut Runtime<App>, link: &str) -> bool {
+    let link = link.to_owned();
+    let mut taken = false;
+    runtime.update(|app, tx| taken = app.open_link(link, tx).is_ok());
+    until(runtime, "the link taken up", |runtime| {
+        runtime.state.outside_waiting() == 0
+    });
+    settle(runtime);
+    taken
+}
+
+/// The query value that says `text`.
+fn query(text: &str) -> String {
+    let bytes = text.bytes().map(|byte| match byte {
+        b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' => char::from(byte).to_string(),
+        _ => format!("%{byte:02X}"),
+    });
+    bytes.collect()
+}
+
+fn says(runtime: &Runtime<App>, words: &str) -> bool {
+    let all = runtime.elements();
+    let mut texts = { all.iter() }.filter(|one| !one.exiting);
+    texts.any(|one| one.text.as_deref().is_some_and(|text| text.contains(words)))
+}
+
+/// The person takes a moment to read: a clock that stands goes past the half second in which
+/// nothing a link brought takes a press or a key.
+fn rest(runtime: &mut Runtime<App>) {
+    LATER.set(LATER.get() + 600);
+    runtime.update(|_, _| ());
+    settle(runtime);
+}
+
+/// Reads the question and presses the button of the message that has one.
+fn answer(runtime: &mut Runtime<App>) {
+    rest(runtime);
+    press(runtime);
+}
+
+/// Presses it at once.
+fn press(runtime: &mut Runtime<App>) {
+    let all = runtime.elements();
+    let button = { all.iter() }
+        .find(|one| !one.exiting && one.path.ends_with("/content/words/actions/action"))
+        .map(|one| one.path.clone())
+        .unwrap_or_else(|| {
+            let notices = { all.iter() }.filter(|one| one.path.contains("notice"));
+            let shown: Vec<_> = notices.map(|one| (&one.path, &one.text)).collect();
+            panic!("no question: {shown:?}")
+        });
+    drop(all);
+    runtime.click(&button);
+    settle(runtime);
+}
+
+fn draft_words(runtime: &Runtime<App>) -> String {
+    let main = runtime.state.main().expect("a server");
+    main.draft_words()
+}
+
+#[test]
+fn a_link_from_the_system_shows_and_asks() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (home, other) = (Home::new(), Home::new());
+    let browser = home.browser();
+    let serve = |home: &Home, thread: &'static str| {
+        tokio.block_on(async {
+            let server = Server::start(home, 0).await;
+            let session = server.pair().await;
+            server.create_project(home, &session).await;
+            server.create_thread(&session, thread, "The lamp").await;
+            let link = server.new_pairing_url(&session).await;
+            (server, session, link)
+        })
+    };
+    let (first, a, link_a) = serve(&home, "thread-a");
+    let (second, _, link_b) = serve(&other, "thread-b");
+    let host = host_with(Store::in_home(&home.path().join("home")), standing);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+
+    // A pairing link fills the screen and nothing else.
+    let pairing = format!("talia://pair?pairingUrl={}", query(&link_a));
+    assert!(follow(&mut runtime, &pairing));
+    let form = |runtime: &Runtime<App>| match &runtime.state.screen {
+        Screen::Pairing(form) => (form.link.text.to_string(), form.phase == Phase::Editing),
+        Screen::Main(_) => panic!("paired unasked"),
+    };
+    assert_eq!(form(&runtime), (link_a.clone(), true));
+    assert!(says(&runtime, "A link filled this in"));
+    // A press that was under way is not one on what the link wrote.
+    runtime.click("connect");
+    settle(&mut runtime);
+    assert_eq!(form(&runtime), (link_a.clone(), true));
+    // Another link does not take its place.
+    let elsewhere = format!("talia://pair?pairingUrl={}", query(&link_b));
+    assert!(!follow(&mut runtime, &elsewhere));
+    assert_eq!(form(&runtime), (link_a.clone(), true));
+    LATER.set(600);
+    runtime.click("connect");
+    until(&mut runtime, "the first server", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.view.shell.loaded && main.thread_id() == Some("thread-a"))
+    });
+
+    // No link opens a file or a folder.
+    let projects = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("a server");
+        main.view.shell.projects.len()
+    };
+    let before = projects(&runtime);
+    let folder = home.path().join("tower");
+    std::fs::create_dir_all(&folder).expect("a folder");
+    for link in [
+        folder.display().to_string(),
+        format!("file://{}", folder.display()),
+    ] {
+        follow(&mut runtime, &link);
+        assert!(says(&runtime, "Could not open the link"), "{link}");
+    }
+    assert_eq!(projects(&runtime), before);
+
+    // A prompt without a repository: a folder for it is asked about, and nothing is sent.
+    assert!(follow(&mut runtime, "talia://new?prompt=Trim%20the%20wick"));
+    assert!(says(&runtime, "Start a thread for a linked prompt?"));
+    assert_eq!(projects(&runtime), before);
+    // A second question does not take the first one's place.
+    follow(&mut runtime, "talia://new?prompt=Another");
+    assert!(says(&runtime, "Another link arrived"));
+    answer(&mut runtime);
+    until(&mut runtime, "the new thread with the prompt", |runtime| {
+        let main = runtime.state.main().expect("a server");
+        main.new_draft().is_some() && draft_words(runtime) == "Trim the wick"
+    });
+    assert!(says(&runtime, "Read it before you send."));
+
+    // A new thread that has words keeps them: the next prompt gets another, as "New thread" does.
+    let written = runtime.state.main().and_then(|main| main.thread_id());
+    let written = written.map(str::to_owned).expect("the new thread");
+    assert!(follow(&mut runtime, "talia://new?prompt=Fill%20the%20lamp"));
+    until(&mut runtime, "another new thread", |runtime| {
+        let main = runtime.state.main().expect("a server");
+        main.thread_id() != Some(written.as_str()) && draft_words(runtime) == "Fill the lamp"
+    });
+    runtime.update(|app, _| app.main_mut().expect("a server").open_thread(&written));
+    settle(&mut runtime);
+    assert_eq!(draft_words(&runtime), "Trim the wick");
+
+    // A prompt for a thread fills an empty field, and replaces words only on the person's word.
+    let linked = format!("talia://threads/{}/thread-a", a.environment_id);
+    assert!(follow(&mut runtime, &format!("{linked}?prompt=one")));
+    until(&mut runtime, "the linked thread", |runtime| {
+        draft_words(runtime) == "one"
+    });
+    assert!(follow(&mut runtime, &format!("{linked}?prompt=two")));
+    assert!(says(&runtime, "already has a draft."));
+    assert_eq!(draft_words(&runtime), "one");
+    answer(&mut runtime);
+    assert_eq!(draft_words(&runtime), "two");
+    let main = runtime.state.main().expect("a server");
+    assert_eq!(main.thread_id(), Some("thread-a"));
+    let thread = main.thread().expect("the thread");
+    assert!(thread.items.is_empty(), "nothing was sent");
+
+    // A web address is loaded only on the person's word.
+    follow(&mut runtime, "http://127.0.0.1:9/lamp");
+    let main = runtime.state.main().expect("a server");
+    assert!(!matches!(main.surface(), Some(Surface::Browser(_))));
+    if browser {
+        assert!(says(&runtime, "Open a page of 127.0.0.1?"));
+        answer(&mut runtime);
+        until(&mut runtime, "the page", |runtime| {
+            let main = runtime.state.main().expect("a server");
+            matches!(main.surface(), Some(Surface::Browser(_)))
+        });
+    }
+
+    // Another server is shown only on the person's word.
+    runtime.click("environments");
+    runtime.click("add-environment");
+    runtime.click("link");
+    enter(&mut runtime, &link_b);
+    until(&mut runtime, "the second server", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread_id() == Some("thread-b"))
+    });
+    assert!(follow(&mut runtime, &linked));
+    until(&mut runtime, "the question", |runtime| {
+        says(runtime, "Switch servers?")
+    });
+    let main = runtime.state.main().expect("a server");
+    assert_eq!(main.thread_id(), Some("thread-b"));
+    answer(&mut runtime);
+    until(&mut runtime, "the first server's thread", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread_id() == Some("thread-a"))
+    });
+    assert_eq!(runtime.state.outside_waiting(), 0);
+    drop((first, second));
+}
+
+/// What the command sends for a folder.
+fn command(root: &str, platform: &str, id: &str) -> String {
+    let request = serde_json::json!({
+        "version": 1,
+        "requestId": id,
+        "type": "open-workspace",
+        "workspaceRoot": root,
+        "platform": platform,
+    });
+    format!("{request}\n")
+}
+
+#[test]
+fn the_command_opens_a_folder_and_is_told_the_ids() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let folder = home.path().join("tower");
+    std::fs::create_dir_all(&folder).expect("a folder");
+    let host = host_with(Store::in_home(&home.path().join("home")), now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the server", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.view.shell.loaded)
+    });
+
+    let temp = tempfile::tempdir_in("/tmp").expect("a folder");
+    let directory = temp.path().join("d");
+    let address = Address {
+        socket: directory.join("a.sock"),
+        directory,
+    };
+    let control = control::listen(address.clone()).expect("a socket");
+    let (passed, asked) = mpsc::channel();
+    std::thread::spawn(move || {
+        control.serve(move |request, answer| drop(passed.send((request, answer))));
+    });
+    let send = |line: String| {
+        let mut stream = UnixStream::connect(&address.socket).expect("a socket");
+        stream.write_all(line.as_bytes()).expect("sent");
+        stream
+    };
+    let system = if cfg!(target_os = "macos") {
+        "darwin"
+    } else {
+        "linux"
+    };
+    // One command: what the app is told, and what the command reads.
+    let run = |runtime: &mut Runtime<App>, line: String| -> Value {
+        let mut stream = send(line);
+        let (request, answer) = asked.recv().expect("taken");
+        runtime.update(|app, tx| app.open_workspace(request, answer, tx));
+        let reply = std::thread::spawn(move || {
+            let mut reply = String::new();
+            stream.read_to_string(&mut reply).expect("a reply");
+            serde_json::from_str(&reply).expect("JSON")
+        });
+        until(runtime, "the command's answer", |_| reply.is_finished());
+        reply.join().expect("read")
+    };
+    let projects = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("a server");
+        main.view.shell.projects.len()
+    };
+    let shown = |runtime: &Runtime<App>| {
+        let draft = runtime.state.main().and_then(|main| main.new_draft());
+        let draft = draft.expect("a new thread");
+        (draft.row.project_id.clone(), draft.row.id.clone())
+    };
+    let ids = |reply: &Value| {
+        assert_eq!(reply["ok"], true, "{reply}");
+        let text = |key: &str| reply[key].as_str().expect("an id").to_owned();
+        (text("projectId"), text("threadId"))
+    };
+
+    let path = folder.display().to_string();
+    let added = run(&mut runtime, command(&path, system, "one"));
+    assert_eq!(added["requestId"], "one");
+    assert_eq!(ids(&added), shown(&runtime));
+    assert_eq!(projects(&runtime), 2);
+
+    // The folder of a project there is: its new thread, and no second project.
+    let known = home.path().join("project").display().to_string();
+    let known = run(&mut runtime, command(&known, system, "two"));
+    assert_eq!(ids(&known).0, PROJECT);
+    assert_eq!(ids(&known), shown(&runtime));
+    assert_eq!(projects(&runtime), 2);
+    let again = run(&mut runtime, command(&path, system, "three"));
+    assert_eq!(ids(&again), ids(&added), "the thread not sent yet");
+
+    let refused = |reply: &Value, code: &str| {
+        assert_eq!(reply["ok"], false, "{reply}");
+        assert_eq!(reply["code"], code, "{reply}");
+    };
+    let nowhere = home.path().join("nowhere").display().to_string();
+    let gone = run(&mut runtime, command(&nowhere, system, "four"));
+    refused(&gone, "project-create-failed");
+    assert!(!home.path().join("nowhere").exists());
+    let relative = run(&mut runtime, command("tower", system, "five"));
+    refused(&relative, "project-create-failed");
+    let other = if system == "linux" { "darwin" } else { "linux" };
+    let foreign = run(&mut runtime, command(&path, other, "six"));
+    refused(&foreign, "platform-mismatch");
+    assert_eq!(projects(&runtime), 2);
+    assert_eq!(shown(&runtime), ids(&added));
+
+    // A command that went away is given nothing, also when the window only then comes to it.
+    let late = home.path().join("late");
+    std::fs::create_dir_all(&late).expect("a folder");
+    let stream = send(command(&late.display().to_string(), system, "seven"));
+    let (request, answer) = asked.recv().expect("taken");
+    drop(stream);
+    while !answer.gone() {
+        std::thread::yield_now();
+    }
+    runtime.update(|app, tx| app.open_workspace(request, answer, tx));
+    settle(&mut runtime);
+    assert_eq!(runtime.state.outside_waiting(), 0);
+    // What is asked next is done, so what went before it is not on the way.
+    let last = run(&mut runtime, command(&path, system, "eight"));
+    ids(&last);
+    assert_eq!(projects(&runtime), 2);
     drop(server);
 }

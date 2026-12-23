@@ -84,12 +84,10 @@ impl Main {
             return;
         };
         self.in_pane(pane, |main| {
-            if let Some(kept) = main.kept_while_editing() {
-                // The field holds a queued message's words: it goes back with the thread's own.
+            if let Some(kept) = main.words_aside_mut() {
+                // The field holds an answer or a queued message's words: it goes back with the
+                // thread's own.
                 *kept = before(kept);
-            } else if let Some(asking) = &mut main.asking {
-                // The field holds an answer: the message waits with what was written before.
-                asking.kept = before(&asking.kept);
             } else {
                 let both = before(&main.draft_words());
                 main.set_draft_words(&both);
@@ -111,6 +109,11 @@ impl Main {
         // Nothing goes while a pasted key waits.
         if let Some(why) = self.keys_block() {
             self.notify(Notice::error(why));
+            return;
+        }
+        // `/side` beats an open question, which would send the words to the thread.
+        let free = !self.rewinding() && self.editing_queued().is_none();
+        if free && self.side_command() {
             return;
         }
         if self.asking.is_some() {
@@ -149,6 +152,10 @@ impl Main {
         if text.is_empty() && !attached {
             return false;
         }
+        // What a link has just put there is not sent by a press that was on its way.
+        if self.just_moved() && self.holds_linked() {
+            return false;
+        }
         // A thread that moved away, or is moving, takes no messages here.
         if self.handoff_closes_composer() {
             return true;
@@ -168,10 +175,18 @@ impl Main {
             return true;
         }
         self.cancel_held(&thread);
+        self.linked_sent(&thread);
         let step = self.step_after(then);
         self.keep_shown_tab();
         if self.new_draft().is_some() {
-            self.launch(tx);
+            // Where new threads are spread, the machine is looked at before the first message.
+            // One whose project's commands were just approved has been looked at: another look
+            // would forget the approval and ask again, for ever.
+            if !self.commands_cleared(&thread) && !self.machine_settled(queue, then) {
+                tx.wake_at_unix_key(super::spread::WAKE, 0);
+                return true;
+            }
+            self.launch(tx, then);
             // It said why, if it was not started.
             let writing = |draft: &Draft| draft.stage == Stage::Writing;
             if self.new_draft().is_none_or(writing) {
@@ -247,17 +262,12 @@ impl Main {
         if typed.trim().is_empty() {
             return;
         }
-        let under = |draft: &str| match draft.trim_end() {
+        // Not into the answer of the question that waits now, nor into a queued message's words.
+        let words = match self.own_draft_words().trim_end() {
             "" => typed.to_owned(),
             draft => format!("{draft}\n\n{typed}"),
         };
-        if let Some(own) = self.kept_while_editing() {
-            // The field holds a queued message's words.
-            *own = under(own);
-        } else {
-            let words = under(&self.draft_words());
-            self.set_draft_words(&words);
-        }
+        self.in_own_draft(|draft| super::quotes::put(draft, &words));
     }
 
     /// Whether a Stop of the open thread's turn is still under way: its button waits, and no second

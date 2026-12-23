@@ -8,14 +8,16 @@ use std::sync::Arc;
 use rune::{Color, El, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant};
 use talia_native_client::threads::delete;
+use talia_native_client::tidy;
 
 use crate::app::threads::delete::{Asking, Step};
+use crate::app::tidy as tidy_state;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TITLE};
 
 struct Question {
     key: &'static str,
-    title: &'static str,
+    title: String,
     said: String,
     /// What says no. Of the worktree, not "Cancel": the thread is to go all the same.
     keep: &'static str,
@@ -23,6 +25,9 @@ struct Question {
     /// What that button and Escape do.
     no: fn(&mut Main),
     confirm: fn(&mut Main),
+    variant: ButtonVariant,
+    /// Where it is about several threads, whose servers' screens are reached from the app.
+    several: Option<fn(&mut App, &str)>,
 }
 
 fn question(asking: &Asking) -> Question {
@@ -46,7 +51,7 @@ fn question(asking: &Asking) -> Question {
             };
             Question {
                 key: "delete-thread",
-                title: "Delete thread?",
+                title: "Delete thread?".to_owned(),
                 said: format!(
                     "This deletes \"{}\" and its chat history{more}. You can't undo this.",
                     asking.row.title
@@ -55,6 +60,8 @@ fn question(asking: &Asking) -> Question {
                 yes: "Delete thread",
                 no: Main::keep_thread,
                 confirm: Main::delete_confirmed,
+                variant: ButtonVariant::Danger,
+                several: None,
             }
         }
         Step::Worktree { along } => {
@@ -65,7 +72,7 @@ fn question(asking: &Asking) -> Question {
             };
             Question {
                 key: "delete-worktree",
-                title: "Delete the worktree too?",
+                title: "Delete the worktree too?".to_owned(),
                 said: format!(
                     "{who}\n{}\nThe thread is deleted either way.",
                     delete::worktree_name(&asking.row.cwd)
@@ -74,6 +81,40 @@ fn question(asking: &Asking) -> Question {
                 yes: "Delete worktree",
                 no: |main| main.answer_worktree(false),
                 confirm: |main| main.answer_worktree(true),
+                variant: ButtonVariant::Danger,
+                several: None,
+            }
+        }
+        Step::Several { count, whose } => {
+            let (title, said, yes) = tidy::delete_question(*count);
+            let said = match whose {
+                Some(whose) => format!("{said}\n{whose}"),
+                None => said.to_owned(),
+            };
+            Question {
+                key: "delete-threads",
+                title,
+                said,
+                keep: "Cancel",
+                yes,
+                no: Main::keep_thread,
+                confirm: |_| {},
+                variant: ButtonVariant::Danger,
+                several: Some(tidy_state::delete_confirmed),
+            }
+        }
+        Step::Unpin { count } => {
+            let (title, said) = tidy::unpin_question(&asking.row.title, *count);
+            Question {
+                key: "unpin-thread",
+                title,
+                said: said.to_owned(),
+                keep: "Cancel",
+                yes: "Confirm",
+                no: Main::keep_thread,
+                confirm: Main::unpin_confirmed,
+                variant: ButtonVariant::Contrast,
+                several: count.map(|_| tidy_state::unpin_confirmed as fn(&mut App, &str)),
             }
         }
     }
@@ -85,17 +126,16 @@ fn button(
     key: &str,
     label: &str,
     variant: ButtonVariant,
-    press: fn(&mut Main),
+    press: impl Fn(&mut App) + 'static,
 ) -> El {
     let server = Arc::clone(server);
     Button::new(label)
         .variant(variant)
         .on_press(move |app: &mut App, tx: &mut Tx| {
-            let Some(main) = app.server_mut(&server) else {
-                return;
-            };
-            if main.takes_an_answer(tx.clock(), tx.double_click_interval()) {
-                press(main);
+            let (clock, double) = (tx.clock(), tx.double_click_interval());
+            let answers = |main: &mut Main| main.takes_an_answer(clock, double);
+            if app.server_mut(&server).is_some_and(answers) {
+                press(app);
             }
         })
         .build(&look.kit)
@@ -122,11 +162,12 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     let (mounted, left) = (Arc::clone(&server), Arc::clone(&server));
     let look = &app.look(dark);
     let question = question(asking);
-    let no = question.no;
+    let (no, confirm, several) = (question.no, question.confirm, question.several);
+    let variant = question.variant;
     let card = col()
         .key(question.key)
         .role("alertdialog")
-        .label(question.title)
+        .label(question.title.as_str())
         .w(420.0)
         .padding(20.0)
         .gap(6.0)
@@ -164,7 +205,14 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                         "delete-cancel",
                         question.keep,
                         ButtonVariant::Neutral,
-                        no,
+                        {
+                            let server = Arc::clone(&server);
+                            move |app| {
+                                if let Some(main) = app.server_mut(&server) {
+                                    no(main);
+                                }
+                            }
+                        },
                     )
                     .autofocus(),
                 )
@@ -173,8 +221,17 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                     &server,
                     "delete-confirm",
                     question.yes,
-                    ButtonVariant::Danger,
-                    question.confirm,
+                    variant,
+                    {
+                        let server = Arc::clone(&server);
+                        move |app| {
+                            if let Some(several) = several {
+                                several(app, &server);
+                            } else if let Some(main) = app.server_mut(&server) {
+                                confirm(main);
+                            }
+                        }
+                    },
                 )),
         );
     layer.push(

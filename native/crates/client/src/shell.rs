@@ -180,6 +180,8 @@ pub struct ThreadRow {
     pub moved_to: Option<(String, String)>,
     /// Its move to another machine.
     pub handoff: Option<Arc<crate::handoff::Handoff>>,
+    /// The machine it was moved from, while it is not yet a normal thread here.
+    pub adopt_from: Option<String>,
     /// The name of its server, where a list is of more than one; the palette searches it.
     pub server_name: Option<String>,
     /// What the thread's row says still runs. None while a run is live, when the row leaves it
@@ -212,7 +214,7 @@ pub struct ThreadRow {
     /// Where the user put it among the active ones, as the server has it.
     pub(crate) active_key: Option<String>,
     /// When the server last wrote that place.
-    active_at: Option<Millis>,
+    pub(crate) active_at: Option<Millis>,
     /// What the Active list sorts it by (`order.rs`), smallest first.
     pub(crate) active_sort: String,
     /// The same without a Working section (`activeThreadSortKey`): where the user put it, and
@@ -262,6 +264,7 @@ impl ThreadRow {
             pulls: Arc::default(),
             handoff: None,
             group: None,
+            adopt_from: None,
             server_name: None,
             pinned: false,
             unsettled_at: None,
@@ -664,6 +667,8 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         pull,
         pulls: Arc::new(thread.pull_requests.clone()),
         handoff: thread.handoff.clone().map(Arc::new),
+        adopt_from: crate::handoff::awaits_adoption(&thread.id, thread.link_origin.as_ref())
+            .map(str::to_owned),
         server_name: None,
         id: thread.id.clone(),
         title: thread.title.clone(),
@@ -705,7 +710,9 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         marks: Watermarks {
             updated: thread.updated_at.clone(),
             visited: thread.last_visited_at.clone(),
-            completed: thread.latest_run_completed_at.clone(),
+            // A scheduled check that said nothing has no result (`hasUnseenCompletion`).
+            completed: { thread.latest_run_completed_at.clone() }
+                .filter(|_| !thread.latest_run_quiet),
         },
         used: used(thread),
         facts,

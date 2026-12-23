@@ -111,17 +111,17 @@ fn failure_row(look: &Look, main: &Main, failure: &Failure) -> El {
     }
     if tools::held(main.server_config().settings(), failure).is_some() {
         let removed = failure.clone();
-        actions = actions.child(
-            button(
-                look,
-                "failed-remove",
-                "Remove",
-                ButtonVariant::Neutral,
-                false,
-                move |main| main.ask_remove_failed(&removed),
-            )
-            .label(format!("Remove {shown} from talia")),
-        );
+        let remove = button(
+            look,
+            "failed-remove",
+            "Remove",
+            ButtonVariant::Neutral,
+            false,
+            move |main| main.ask_remove_failed(&removed),
+        )
+        .label(format!("Remove {shown} from talia"));
+        let why = main.mcp_managed(&failure.setting());
+        actions = actions.child(super::managed(remove, why.as_deref()));
     }
     row()
         .key(key)

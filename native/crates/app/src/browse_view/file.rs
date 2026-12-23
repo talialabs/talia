@@ -23,18 +23,15 @@ use crate::pane_view;
 /// The key of the find field.
 pub const FIELD: &str = "file-find";
 
-const LINE: f32 = 18.0;
 /// The width of a character of the code's face, about.
 const CHARACTER: f32 = 7.9;
 
-fn edit(app: &mut App) -> &mut TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => match main.file_find_mut() {
-            Some(edit) => edit,
-            None => &mut app.nowhere,
-        },
-        Screen::Pairing(_) => &mut app.nowhere,
-    }
+fn edit<'a>(app: &'a mut App, file: &(String, String)) -> &'a mut TextEdit {
+    let field = match &mut app.screen {
+        Screen::Main(main) => main.file_find_of(file),
+        Screen::Pairing(_) => None,
+    };
+    field.unwrap_or(&mut app.nowhere)
 }
 
 /// Brings the line of the current match into sight.
@@ -48,7 +45,7 @@ fn show(app: &mut App, tx: &mut Tx, line: Option<u32>) {
     if main.show_match_in_editor() {
         main.scroll_editor(tx);
     } else {
-        tx.scroll_center(line_key(line));
+        tx.scroll_center_in(main.pane_key(), line_key(line));
     }
 }
 
@@ -89,16 +86,14 @@ pub(crate) fn open(main: &mut Main, tx: &mut Tx) -> bool {
     if !main.open_file_find() {
         return false;
     }
-    if let Some(edit) = main.file_find_mut() {
-        edit.set_selection(0, edit.text.len());
-    }
-    tx.focus_when_shown(FIELD, false);
+    pane_view::focus(main, tx, FIELD);
     true
 }
 
 /// The row under the file's head, while the file is searched.
 pub(crate) fn find_bar(look: &Look, main: &Main, path: &str) -> Option<El> {
     let find = main.file_find(path)?;
+    let of = (main.project_folder()?, path.to_owned());
     let field = TextInput::new(&find.input)
         .label("Search")
         .placeholder("Search")
@@ -106,7 +101,7 @@ pub(crate) fn find_bar(look: &Look, main: &Main, path: &str) -> Option<El> {
         .height(26.0)
         .text_style(SMALL)
         .on_change(typed)
-        .on_edit(edit)
+        .on_edit(move |app: &mut App| edit(app, &of))
         .build(&look.kit)
         .key(FIELD)
         .radius(7.0)
@@ -133,7 +128,9 @@ pub(crate) fn find_bar(look: &Look, main: &Main, path: &str) -> Option<El> {
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 let line = app.main_mut().and_then(|main| main.file_find_changed(flip));
                 show(app, tx, line);
-                tx.focus(FIELD, false);
+                if let Some(main) = app.main() {
+                    pane_view::focus(main, tx, FIELD);
+                }
             });
         if on { one.fill(look.hover) } else { one }
     };
@@ -204,22 +201,28 @@ struct Painted {
     widest: usize,
 }
 
-/// What [`painted`] made last, and of what.
-type Kept = Option<(Arc<[String]>, String, bool, Rc<Painted>)>;
+/// What [`painted`] made, and of what.
+struct Kept {
+    of: Arc<[String]>,
+    path: String,
+    dark: bool,
+    painted: Rc<Painted>,
+}
+
+/// How many files are on the screen at once, at most: one more is coloured anew each time.
+const KEPT: usize = 6;
 
 thread_local! {
-    /// The last file that was coloured: it is drawn far more often than it changes.
-    static PAINTED: RefCell<Kept> = const { RefCell::new(None) };
+    /// The files that were coloured last: they are drawn far more often than they change.
+    static PAINTED: RefCell<Vec<Kept>> = const { RefCell::new(Vec::new()) };
 }
 
 fn painted(path: &str, lines: &Arc<[String]>, look: &Look, dark: bool) -> Rc<Painted> {
     PAINTED.with_borrow_mut(|kept| {
-        if let Some((of, at, night, painted)) = kept
-            && Arc::ptr_eq(of, lines)
-            && at == path
-            && *night == dark
-        {
-            return Rc::clone(painted);
+        let same =
+            |one: &&Kept| Arc::ptr_eq(&one.of, lines) && one.path == path && one.dark == dark;
+        if let Some(one) = kept.iter().find(same) {
+            return Rc::clone(&one.painted);
         }
         let whole = lines.join("\n");
         // Of a large file only the beginning is coloured.
@@ -237,12 +240,16 @@ fn painted(path: &str, lines: &Arc<[String]>, look: &Look, dark: bool) -> Rc<Pai
                 .max()
                 .unwrap_or(0),
         });
-        *kept = Some((
-            Arc::clone(lines),
-            path.to_owned(),
-            dark,
-            Rc::clone(&painted),
-        ));
+        kept.truncate(KEPT - 1);
+        kept.insert(
+            0,
+            Kept {
+                of: Arc::clone(lines),
+                path: path.to_owned(),
+                dark,
+                painted: Rc::clone(&painted),
+            },
+        );
         painted
     })
 }
@@ -289,9 +296,11 @@ pub(crate) fn listing(
     let pane = main.pane();
     let count = lines.len();
     let digits = u8::try_from(count.to_string().len()).unwrap_or(9);
-    let gutter = f32::from(digits) * 8.0 + 12.0;
+    let font = look.code_font;
+    let (high, wider) = (font.line_height, font.size / 13.0);
+    let gutter = f32::from(digits) * 8.0 * wider + 12.0;
     #[expect(clippy::cast_precision_loss, reason = "a line's length")]
-    let long = painted.widest as f32 * CHARACTER + gutter + 34.0;
+    let long = painted.widest as f32 * CHARACTER * wider + gutter + 34.0;
     let rows = col()
         .key("lines")
         .role("list")
@@ -301,7 +310,7 @@ pub(crate) fn listing(
         .growth(GrowthSpec::default())
         .virtual_rows(
             count,
-            LINE,
+            high,
             |_: &App, index| line_key(number(index)).into(),
             move |app: &App, index| {
                 let Some(words) = lines.get(index) else {
@@ -319,22 +328,21 @@ pub(crate) fn listing(
                             .find_highlight(one.range.clone(), current == Some(n))
                     });
                 let code = rich_shared(words.as_str(), spans.unwrap_or_else(|| Rc::from([])))
-                    .font(SMALL.mono().lh(LINE))
+                    .font(look.code_font)
                     .color(look.text)
                     .grow(1.0)
                     .min_w(0.0)
                     .selectable(true);
                 let code = lit.fold(code, El::text_highlight);
                 let line = row()
-                    .min_h(LINE)
+                    .min_h(high)
                     .px(8.0)
                     .gap(10.0)
                     .child(
-                        row().w(gutter).justify_end().child(
-                            text(at.to_string())
-                                .font(SMALL.mono().lh(LINE))
-                                .color(look.muted),
-                        ),
+                        row()
+                            .w(gutter)
+                            .justify_end()
+                            .child(text(at.to_string()).font(look.code_font).color(look.muted)),
                     )
                     .child(if wrapped { code.wrap_anywhere() } else { code });
                 let line = if marked == Some(at) {

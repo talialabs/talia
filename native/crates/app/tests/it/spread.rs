@@ -1,0 +1,260 @@
+//! New threads spread by load: two made-up machines with the same projects.
+
+use rune::Runtime;
+use serde_json::{Value, json};
+use talia_native::app::{App, Server};
+use talia_native_client::Action;
+use talia_native_client::client::Event;
+use talia_native_client::send::Picture;
+
+use crate::{scene, settle};
+
+const RESOURCES: &str = "server.getHostResources";
+
+fn main_of<'a>(app: &'a mut App, machine: &str) -> &'a mut talia_native::app::Main {
+    app.screen_of_mut(machine).expect("the machine")
+}
+
+/// Which machine is on the screen.
+fn shown(runtime: &Runtime<App>) -> &str {
+    let main = runtime.state.main().expect("the main screen");
+    &main.environment
+}
+
+fn poll(runtime: &mut Runtime<App>) {
+    runtime.update(|app, tx| {
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    settle(runtime);
+}
+
+/// How many questions of this kind the machine's screen has sent.
+fn asked(runtime: &mut Runtime<App>, machine: &str, method: &str) -> Vec<(u64, Value)> {
+    let main = main_of(&mut runtime.state, machine);
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scene has no server");
+    };
+    let sent = actions.iter().filter_map(|action| match action {
+        Action::Call { number, call } if call.method == method => {
+            Some((*number, call.payload.clone()))
+        }
+        _ => None,
+    });
+    sent.collect()
+}
+
+fn answer(runtime: &mut Runtime<App>, machine: &str, method: &str, value: Value) {
+    let (number, _) = asked(runtime, machine, method).pop().expect(method);
+    let machine = machine.to_owned();
+    runtime.update(move |app, _| {
+        main_of(app, &machine).heard(Event::Answered {
+            number,
+            answer: Ok(value),
+        });
+    });
+}
+
+/// A machine of eight cores with this share of them busy.
+fn load(busy: f64) -> Value {
+    json!({"sampledAt": 1, "cpuUtilization": busy, "cpuCount": 8,
+        "availableMemoryBytes": 600, "totalMemoryBytes": 1000})
+}
+
+fn loads(runtime: &mut Runtime<App>, desk: f64, tower: f64) {
+    answer(runtime, "env-desk", RESOURCES, load(desk));
+    answer(runtime, "env-tower", RESOURCES, load(tower));
+    poll(runtime);
+}
+
+fn refs(runtime: &mut Runtime<App>, machine: &str) {
+    let refs = json!({"isRepo": true, "refs": [{"name": "main", "isDefault": true,
+        "current": true}]});
+    answer(runtime, machine, "vcs.listRefs", refs);
+    poll(runtime);
+}
+
+/// The project's own worktree commands are read before a start; it has none.
+fn no_commands(runtime: &mut Runtime<App>, machine: &str) {
+    let none = json!({"commands": []});
+    answer(runtime, machine, "workspace.layoutCommands", none);
+    poll(runtime);
+}
+
+fn type_words(runtime: &mut Runtime<App>, words: &str) {
+    let words = words.to_owned();
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.draft.replace_text(&words);
+    });
+}
+
+fn words(runtime: &Runtime<App>) -> String {
+    runtime.state.main().expect("main").draft.text.clone()
+}
+
+fn said(runtime: &Runtime<App>) -> Vec<String> {
+    let main = runtime.state.main().expect("the main screen");
+    let said = main.notices_said().into_iter();
+    said.map(|(_, title, text)| format!("{title}: {}", text.unwrap_or_default()))
+        .collect()
+}
+
+fn send(runtime: &mut Runtime<App>) {
+    runtime.update(|app, tx| app.main_mut().expect("main").send(tx));
+    settle(runtime);
+    poll(runtime);
+}
+
+fn label(runtime: &Runtime<App>) -> String {
+    let facts = runtime.state.spread_facts().expect("a new thread");
+    facts.label()
+}
+
+#[test]
+fn a_new_thread_goes_to_the_machine_with_more_to_spare_with_what_was_written() {
+    let mut runtime = scene("spread");
+    type_words(&mut runtime, "sound the horn");
+    poll(&mut runtime);
+    assert_eq!(label(&runtime), "Checking machines…");
+    loads(&mut runtime, 0.9, 0.1);
+    assert_eq!(shown(&runtime), "Tower");
+    assert_eq!(words(&runtime), "sound the horn");
+    assert_eq!(label(&runtime), "Auto balance");
+    // It stays there, and no load is asked again for it.
+    let count = asked(&mut runtime, "env-tower", RESOURCES).len();
+    poll(&mut runtime);
+    assert_eq!(shown(&runtime), "Tower");
+    assert_eq!(asked(&mut runtime, "env-tower", RESOURCES).len(), count);
+}
+
+#[test]
+fn what_only_this_machine_has_keeps_the_thread_here() {
+    let mut runtime = scene("spread");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        let png = vec![0x89, b'P', b'N', b'G', 13, 10, 26, 10];
+        main.attach(Picture::new("buoy.png", png).expect("a picture"));
+    });
+    // The loads were asked before there was a picture. Their answers move nothing now.
+    loads(&mut runtime, 0.9, 0.1);
+    assert_eq!(shown(&runtime), "Desk");
+    assert_eq!(label(&runtime), "Desk");
+    let count = asked(&mut runtime, "env-desk", RESOURCES).len();
+    poll(&mut runtime);
+    assert_eq!(asked(&mut runtime, "env-desk", RESOURCES).len(), count);
+    runtime.update(|app, tx| app.choose_auto_machine(tx));
+    assert!(
+        said(&runtime)
+            .iter()
+            .any(|one| one.starts_with("Keep attachments on this machine")),
+        "{:?}",
+        said(&runtime)
+    );
+}
+
+#[test]
+fn a_machine_chosen_by_hand_keeps_the_thread_and_takes_its_attachments() {
+    let mut runtime = scene("spread-menu");
+    type_words(&mut runtime, "paint the rail");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        let png = vec![0x89, b'P', b'N', b'G', 13, 10, 26, 10];
+        main.attach(Picture::new("rail.png", png).expect("a picture"));
+    });
+    settle(&mut runtime);
+    runtime.click("run-on:env-tower");
+    settle(&mut runtime);
+    assert_eq!(shown(&runtime), "Tower");
+    assert_eq!(words(&runtime), "paint the rail");
+    assert_eq!(runtime.state.main().expect("main").pictures().len(), 1);
+    assert_eq!(label(&runtime), "Tower");
+    // Nothing moves it again, and its send does not wait.
+    refs(&mut runtime, "env-tower");
+    send(&mut runtime);
+    no_commands(&mut runtime, "env-tower");
+    assert_eq!(shown(&runtime), "Tower");
+    assert_eq!(
+        asked(&mut runtime, "env-tower", "orchestration.launchThread").len()
+            + asked(&mut runtime, "env-tower", "assets.persistChatAttachments").len(),
+        1
+    );
+}
+
+#[test]
+fn a_send_asks_the_loads_again_and_starts_where_there_is_room() {
+    let mut runtime = scene("spread");
+    poll(&mut runtime);
+    loads(&mut runtime, 0.1, 0.9);
+    assert_eq!(shown(&runtime), "Desk");
+    type_words(&mut runtime, "light the lamp");
+    let before = asked(&mut runtime, "env-tower", RESOURCES).len();
+    send(&mut runtime);
+    assert_eq!(
+        asked(&mut runtime, "env-tower", RESOURCES).len(),
+        before + 1
+    );
+    assert!(asked(&mut runtime, "env-desk", "orchestration.launchThread").is_empty());
+    // By now Desk is the busy one.
+    loads(&mut runtime, 0.9, 0.1);
+    assert_eq!(shown(&runtime), "Tower");
+    assert_eq!(words(&runtime), "light the lamp");
+    refs(&mut runtime, "env-tower");
+    no_commands(&mut runtime, "env-tower");
+    let started = asked(&mut runtime, "env-tower", "orchestration.launchThread");
+    assert_eq!(started.len(), 1, "{:?}", said(&runtime));
+    assert!(
+        started[0].1["projectId"]
+            .as_str()
+            .expect("a project")
+            .starts_with("tower-")
+    );
+    assert!(asked(&mut runtime, "env-desk", "orchestration.launchThread").is_empty());
+}
+
+#[test]
+fn a_send_with_no_room_anywhere_says_so_and_keeps_the_words() {
+    let mut runtime = scene("spread");
+    poll(&mut runtime);
+    loads(&mut runtime, 0.1, 0.9);
+    type_words(&mut runtime, "ring the bell");
+    send(&mut runtime);
+    loads(&mut runtime, 0.99, 0.99);
+    assert!(
+        said(&runtime)
+            .iter()
+            .any(|one| one.starts_with("Choose a machine to continue")),
+        "{:?}",
+        said(&runtime)
+    );
+    assert_eq!(words(&runtime), "ring the bell");
+    assert!(asked(&mut runtime, "env-desk", "orchestration.launchThread").is_empty());
+}
+
+#[test]
+fn words_changed_while_a_send_waits_are_not_sent() {
+    let mut runtime = scene("spread");
+    poll(&mut runtime);
+    loads(&mut runtime, 0.1, 0.9);
+    refs(&mut runtime, "env-desk");
+    type_words(&mut runtime, "one");
+    send(&mut runtime);
+    type_words(&mut runtime, "one and two");
+    loads(&mut runtime, 0.1, 0.9);
+    assert!(
+        said(&runtime)
+            .iter()
+            .any(|one| one.starts_with("Your message changed")),
+        "{:?}",
+        said(&runtime)
+    );
+    assert!(asked(&mut runtime, "env-desk", "orchestration.launchThread").is_empty());
+}
+
+#[test]
+fn the_settings_keep_what_each_machine_is_preferred_by() {
+    let mut runtime = scene("spread-settings");
+    assert!(runtime.find("balancing-preference:env-tower").is_some());
+    runtime.update(|app, _| app.set_load_preference("env-tower", 0));
+    settle(&mut runtime);
+    assert_eq!(runtime.state.balancing().preference("env-tower"), 0);
+}

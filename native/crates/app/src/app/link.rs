@@ -7,11 +7,9 @@
 use std::collections::HashMap;
 
 use rune::TextEdit;
-use serde_json::Value;
-use talia_native_client::attached::Source;
 use talia_native_client::link_request::{self as link, Asked};
 use talia_native_client::thread::Kind;
-use talia_native_client::{Call, Refusal, commits, usage};
+use talia_native_client::{Call, Refusal, commits};
 
 use crate::app::{Main, Pane};
 
@@ -180,23 +178,15 @@ impl Main {
     }
 
     fn read_link_permission(&mut self) {
-        let session = Source::Own(usage::SESSION.to_owned());
-        self.get_file(
-            session,
-            |_| None,
-            |main, file| {
-                let session: Option<Value> = file
-                    .ok()
-                    .and_then(|file| serde_json::from_slice(&file.bytes).ok());
-                if let Some(session) = session {
-                    main.link_cards.refused = !link::may_answer(&session);
-                    let cards: Vec<String> = main.link_cards.cards.keys().cloned().collect();
-                    for item in cards {
-                        main.change_link(&item, |_| {});
-                    }
+        self.with_session(|main, session| {
+            if let Some(session) = session {
+                main.link_cards.refused = !link::may_answer(&session);
+                let cards: Vec<String> = main.link_cards.cards.keys().cloned().collect();
+                for item in cards {
+                    main.change_link(&item, |_| {});
                 }
-            },
-        );
+            }
+        });
     }
 
     /// Changes a card and has its row drawn again.

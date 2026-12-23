@@ -93,6 +93,12 @@ pub struct Project {
     /// The repository it is a checkout of; the server may say so only later.
     #[serde(default)]
     pub repository_identity: Option<crate::thread_pulls::identity::Identity>,
+    /// The picture chosen as its icon, a file of the project or of the machine.
+    #[serde(default)]
+    pub favicon_path: Option<String>,
+    /// The icon chosen for it (`ProjectIconOverride`).
+    #[serde(default)]
+    pub project_icon: Option<serde_json::Value>,
     /// It is a project of several: folders in it are tracked, each asked for by
     /// `workspace.listFolders`.
     #[serde(default, rename = "trackedFolders", deserialize_with = "any")]
@@ -180,6 +186,8 @@ pub struct Thread {
     pub pull_requests: Vec<crate::thread_pulls::Link>,
     pub linked_pull_request: Option<crate::commits::pulls::Linked>,
     pub handoff: Option<crate::handoff::Handoff>,
+    /// Set where an agent of a linked machine started it.
+    pub link_origin: Option<crate::handoff::LinkOrigin>,
     pub branch_pull_request: Option<crate::commits::pulls::Linked>,
     /// Where the user put it among the pinned ones.
     pub pin_order_key: Option<String>,
@@ -357,6 +365,8 @@ pub struct Projection {
     pub checkpoints: Vec<crate::changes::Checkpoint>,
     #[serde(default)]
     pub runtime_requests: Vec<RuntimeRequest>,
+    #[serde(default)]
+    pub plans: Vec<crate::details_card::tasks::Plan>,
 }
 
 /// A message of the conversation, as far as the queue needs it.
@@ -435,6 +445,17 @@ pub struct ContextUsage {
     pub used_tokens: u64,
     #[serde(default)]
     pub max_tokens: Option<u64>,
+    /// The parts of it, for an agent that says them.
+    #[serde(default)]
+    pub input_tokens: Option<u64>,
+    #[serde(default)]
+    pub cached_input_tokens: Option<u64>,
+    #[serde(default)]
+    pub output_tokens: Option<u64>,
+    #[serde(default)]
+    pub reasoning_output_tokens: Option<u64>,
+    #[serde(default)]
+    pub breakdown: crate::details_card::Breakdown,
 }
 
 /// Something the agent waits for: an approval or an answer.

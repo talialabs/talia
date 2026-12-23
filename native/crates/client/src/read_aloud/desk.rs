@@ -13,7 +13,7 @@ use super::{Ask, Catalog, Heard, Provider, Recording, Settings, Speed};
 use super::{audio_path, catalog_path, refusal, start};
 use crate::client::Event;
 use crate::dictation::Wires;
-use crate::http;
+use crate::http::HttpError;
 
 const PATIENCE: Duration = Duration::from_secs(30);
 /// A provider takes long to speak a long text.
@@ -83,18 +83,18 @@ async fn ask(
     let mut request = Request::builder()
         .method(method)
         .uri(path)
-        .header(
-            header::AUTHORIZATION,
-            format!("Bearer {}", wires.session.token),
-        )
         .header(header::CONTENT_LENGTH, body.len());
     if !body.is_empty() {
         request = request.header(header::CONTENT_TYPE, "application/json");
     }
-    let origin = &wires.session.origin;
-    let answered = http::transfer(patience, origin, &wires.trust, request, body.into()).await;
-    let (status, answer) =
-        answered.map_err(|error| format!("The server was not reached: {error}"))?;
+    let answered = wires
+        .keys
+        .transfer(patience, request, body.into(), true)
+        .await;
+    let (status, answer) = answered.map_err(|error| match error {
+        HttpError::NotSent(why) => why,
+        error => format!("The server was not reached: {error}"),
+    })?;
     if status.is_success() {
         return Ok(answer);
     }

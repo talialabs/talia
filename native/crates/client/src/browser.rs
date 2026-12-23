@@ -290,6 +290,16 @@ pub fn open(thread: &str, url: Option<&str>) -> Call {
     Call::change("preview.open", payload)
 }
 
+/// What draws an HTML file inside its own tab: a tab that is not shown in the panel by itself,
+/// in a profile of its own that is kept nowhere, so that the page has nobody's cookies or storage.
+#[must_use]
+pub fn open_page_of_file(thread: &str, url: &str) -> Call {
+    let mut call = open(thread, Some(url));
+    call.payload["reveal"] = false.into();
+    call.payload["profileId"] = "incognito".into();
+    call
+}
+
 #[must_use]
 pub fn close(thread: &str, tab: &str) -> Call {
     Call::change("preview.close", json!({"threadId": thread, "tabId": tab}))

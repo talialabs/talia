@@ -11,6 +11,7 @@
 
 mod diagnosis;
 mod disk;
+pub(crate) use disk::digest;
 mod list;
 mod record;
 

@@ -19,7 +19,7 @@ use crate::app::viewer::Origin;
 use crate::app::{App, Main};
 use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::rows::{self, Shown};
-use crate::{diff_comments, icons, media, quotes_view};
+use crate::{diff_comments, icons, media, navigate_view, quotes_view};
 
 /// What these rows draw that is not in their item.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -180,7 +180,8 @@ pub fn user(item: &Item, shown: &Shown) -> El {
     });
     // The script of a workflow's own thread is shown as its plan, whoever sent it.
     if let Some(opening) = &shown.aside.opening {
-        return crate::workflows_view::opening::block(shown, &item.id, words, opening);
+        let block = crate::workflows_view::opening::block(shown, &item.id, words, opening);
+        return navigate_view::found(shown.look, block, &item.id, shown);
     }
     let message = match author {
         Author::Moved(from) => moved(shown, from.as_deref()),
@@ -235,7 +236,7 @@ fn own(
 ) -> El {
     let look = shown.look;
     let (above, name) = match author {
-        Author::T3Code => (Some("Sent by T3 Code".to_owned()), "T3 Code".to_owned()),
+        Author::T3Code => (Some("Sent by talia".to_owned()), "talia".to_owned()),
         Author::Guest(name) => (Some(name.clone()), format!("{name} (guest)")),
         _ => (None, "You".to_owned()),
     };
@@ -246,6 +247,7 @@ fn own(
     let cards = !matches!(author, Author::Guest(_)) && events::only_files(words, context, attached);
     let bubble = (!words.trim().is_empty() && !cards).then(|| {
         let body = body(look, item, words, context, shown.pictures);
+        let body = navigate_view::found(look, body, &item.id, shown);
         let body = if long && !shown.open {
             col()
                 .max_h(FOLDED_LINES as f32 * 22.0)
@@ -531,10 +533,11 @@ fn folded(item: &Item, shown: &Shown, words: &str, context: &Value, author: &Aut
             .color(look.muted),
         );
     let inside = shown.open.then(|| {
+        let body = body(look, item, words, context, shown.pictures);
         col()
             .px(14.0)
             .pb(12.0)
-            .child(body(look, item, words, context, shown.pictures))
+            .child(navigate_view::found(look, body, &item.id, shown))
     });
     // What opens where the message came from stands with the buttons under it.
     let origin = match author {

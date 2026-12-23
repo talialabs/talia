@@ -1,17 +1,559 @@
 //! The first start: a server on this computer, then agents and projects: the state, and what
 //! changes it.
 
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::mpsc;
 
-use talia_native_client::Action;
-use talia_native_client::Session;
+use serde_json::json;
 use talia_native_client::connection::State as Connection;
+use talia_native_client::first_run::welcome::{self, Agent, Candidate, Outcome, Scan, Selection};
 use talia_native_client::first_run::{self, Local, Marker, Status, Supervisor};
+use talia_native_client::time::Millis;
+use talia_native_client::{Action, Call, NOT_REACHED, Session, usage};
 
-use super::{App, Phase, Screen};
+use super::notices::Notice;
+use super::{App, Main, Phase, Screen};
 
 #[derive(Default)]
-pub struct State {}
+pub struct State {
+    /// It was seen whether this server's first start needs the welcome.
+    decided: bool,
+    /// The server is not looked after, and no import of it was found cut short.
+    none_cut_short: bool,
+    pub welcome: Option<Welcome>,
+    /// The project to open once the list has it.
+    land: Option<String>,
+    /// The agents whose installations the welcome shows.
+    watched: Vec<String>,
+}
+
+/// The welcome, while it is shown: agents, then projects and their threads.
+pub struct Welcome {
+    /// The other agents are shown.
+    pub more: bool,
+    /// "Also show my usage stats from these agents".
+    pub usage_too: bool,
+    pub scan: Scanned,
+    /// The whole list of folders is shown.
+    pub all: bool,
+    /// What the user picked; None: the recent ones.
+    picks: Option<Selection>,
+    pub importing: bool,
+    /// The import is through: for the app to finish.
+    ended: Option<Run>,
+    /// "Start" was pressed, now or before the app was closed, and not all of it came.
+    started: bool,
+    /// Opened from the settings to import projects: the list is there without a ready agent,
+    /// and it can be left.
+    pub review: bool,
+    /// A search is under way, and another is due after it.
+    pub searching: bool,
+    again: bool,
+    /// "Set up all": the agents still to go through, and the one whose sign-in was opened.
+    pub setup: VecDeque<String>,
+    setup_open: Option<String>,
+    /// Those of them whose installation was asked for, and whether the agents were looked at
+    /// again once it was over.
+    setup_installs: HashMap<String, bool>,
+}
+
+#[derive(Default)]
+pub enum Scanned {
+    #[default]
+    Not,
+    Looking,
+    Found(Scan),
+    Failed(String),
+}
+
+/// An import that goes through the folders one after another.
+#[derive(Default)]
+struct Run {
+    queue: VecDeque<Candidate>,
+    outcome: Outcome,
+    /// Folders whose history the server answered for.
+    answered: usize,
+    /// The first project that got history, else the first that is complete.
+    with_history: Option<String>,
+    complete: Option<String>,
+}
+
+impl Default for Welcome {
+    fn default() -> Self {
+        Self {
+            more: false,
+            usage_too: true,
+            scan: Scanned::Not,
+            all: false,
+            picks: None,
+            importing: false,
+            ended: None,
+            started: false,
+            review: false,
+            searching: false,
+            again: false,
+            setup: VecDeque::new(),
+            setup_open: None,
+            setup_installs: HashMap::new(),
+        }
+    }
+}
+
+impl Welcome {
+    /// The paths that are picked.
+    #[must_use]
+    pub fn selected(&self, projects: &[(&str, &str)], now: Millis) -> HashSet<String> {
+        match &self.scan {
+            Scanned::Found(scan) => welcome::selected(self.picks.as_ref(), scan, projects, now),
+            _ => HashSet::new(),
+        }
+    }
+
+    /// The welcome, with what was kept of an earlier one.
+    fn with(kept: Option<welcome::Kept>) -> Self {
+        let mut one = Self::default();
+        if let Some(kept) = kept {
+            (one.picks, one.started) = (kept.selection, kept.started);
+        }
+        one
+    }
+}
+
+impl Main {
+    /// The projects as `(id, folder)`.
+    #[must_use]
+    pub fn folders(&self) -> Vec<(&str, &str)> {
+        { self.view.shell.projects.iter() }
+            .map(|project| (project.id.as_str(), project.workspace_root.as_str()))
+            .collect()
+    }
+
+    fn welcome_mut(&mut self) -> Option<&mut Welcome> {
+        self.first_run.welcome.as_mut()
+    }
+
+    pub fn welcome_more(&mut self) {
+        if let Some(welcome) = self.welcome_mut() {
+            welcome.more = !welcome.more;
+        }
+    }
+
+    pub fn welcome_usage(&mut self) {
+        if let Some(welcome) = self.welcome_mut() {
+            welcome.usage_too = !welcome.usage_too;
+        }
+    }
+
+    pub fn welcome_all(&mut self) {
+        if let Some(welcome) = self.welcome_mut() {
+            welcome.all = !welcome.all;
+        }
+    }
+
+    /// Whether the welcome is what the window shows.
+    #[must_use]
+    pub fn welcome_shown(&self) -> bool {
+        self.first_run.welcome.is_some() && self.settings_page().is_none()
+    }
+
+    /// Whether the welcome has its projects: once an agent is ready, or when it was opened for
+    /// them. What is not on the screen is not imported.
+    #[must_use]
+    pub fn projects_open(&self) -> bool {
+        let Some(welcome) = &self.first_run.welcome else {
+            return false;
+        };
+        let (first, others) = welcome::agents(self.server_config().value());
+        let mut all = first.iter().chain(&others);
+        welcome.review || all.any(|one| one.state == welcome::State::Ready)
+    }
+
+    /// Turns an agent on and looks at it, and searches its history if the others' was searched.
+    pub fn welcome_turn_on(&mut self, agent: &Agent) {
+        let call = welcome::turn_on(self.server_config(), &agent.instance, &agent.driver);
+        let instance = agent.instance.clone();
+        let has_history = matches!(agent.driver.as_str(), "claudeAgent" | "codex" | "pi");
+        self.settings_trying();
+        self.call(call, move |main, answer| match answer {
+            Ok(settings) => {
+                main.settings_saved(settings);
+                main.refresh_provider(&instance);
+                if has_history {
+                    main.search_again();
+                }
+            }
+            Err(refusal) => {
+                if let Some(welcome) = main.welcome_mut() {
+                    welcome.setup.retain(|one| *one != instance);
+                }
+                main.settings_failed(refusal.text);
+            }
+        });
+    }
+
+    /// "Set up all": turns on what is off, installs what is missing, and opens one sign-in after
+    /// another.
+    pub fn welcome_set_up_all(&mut self) {
+        let all = welcome::to_set_up(self.server_config().value());
+        let Some(welcome) = self.welcome_mut() else {
+            return;
+        };
+        let new: Vec<Agent> = { all.into_iter() }
+            .filter(|one| !welcome.setup.contains(&one.instance))
+            .collect();
+        for agent in &new {
+            welcome.setup_installs.remove(&agent.instance);
+            welcome.setup.push_back(agent.instance.clone());
+        }
+        for agent in new {
+            if agent.state == welcome::State::Off {
+                self.welcome_turn_on(&agent);
+            }
+        }
+        self.welcome_next_setup();
+    }
+
+    /// "Set up all" installs at once all that is missing, each as soon as it can be asked for.
+    fn welcome_start_installs(&mut self) {
+        let Some(welcome) = &self.first_run.welcome else {
+            return;
+        };
+        let waiting: Vec<String> = { welcome.setup.iter() }
+            .filter(|one| !welcome.setup_installs.contains_key(*one))
+            .cloned()
+            .collect();
+        if waiting.is_empty() {
+            return;
+        }
+        let (first, others) = welcome::agents(self.server_config().value());
+        for instance in waiting {
+            let mut all = first.iter().chain(&others);
+            let missing = all.any(|one| {
+                one.instance == instance && one.state == welcome::State::Install && one.installs
+            });
+            if !missing {
+                continue;
+            }
+            // Nothing is asked while that cannot be done; one that runs already is waited for.
+            self.start_install(&instance);
+            if self.updates.installs.busy(&instance)
+                && let Some(welcome) = self.welcome_mut()
+            {
+                welcome.setup_installs.insert(instance, false);
+            }
+        }
+    }
+
+    /// Whether "Set up all" still has to wait for this agent's installation. Not where it did
+    /// not work, or cannot be asked for: what there is to do then is on the agent's own part.
+    fn welcome_waits_for_install(&mut self, instance: &str) -> bool {
+        let welcome = self.first_run.welcome.as_ref();
+        let asked = welcome.and_then(|one| one.setup_installs.get(instance).copied());
+        let Some(looked) = asked else {
+            // The session, or the sign-in that holds it, may still be on the way.
+            return self.install_part(instance).is_some_and(|part| {
+                !part.read_only && part.lost.is_none() && part.shown.install.is_some()
+            });
+        };
+        if self.updates.installs.busy(instance) {
+            return true;
+        }
+        if !self.updates.installs.succeeded(instance) {
+            return false;
+        }
+        if !looked {
+            if let Some(welcome) = self.welcome_mut() {
+                welcome.setup_installs.insert(instance.to_owned(), true);
+            }
+            self.refresh_provider(instance);
+        }
+        true
+    }
+
+    /// The installations that the welcome shows are followed while it is there.
+    fn welcome_watch_installs(&mut self) {
+        let wanted: Vec<String> = if self.welcome_shown() {
+            let (first, others) = welcome::agents(self.server_config().value());
+            { first.into_iter().chain(others) }
+                .filter(|one| one.state == welcome::State::Install && one.installs)
+                .map(|one| one.instance)
+                .collect()
+        } else {
+            Vec::new()
+        };
+        if wanted != self.first_run.watched {
+            self.first_run.watched.clone_from(&wanted);
+            self.watch_installs(wanted);
+        }
+    }
+
+    /// The next sign-in of "Set up all", when none is open. One that was closed is left.
+    pub(crate) fn welcome_next_setup(&mut self) {
+        self.welcome_start_installs();
+        loop {
+            let waiting = self.first_run.welcome.as_ref();
+            if waiting.is_none_or(|one| one.setup.is_empty()) || self.sign_in_dialog().is_some() {
+                return;
+            }
+            let (first, others) = welcome::agents(self.server_config().value());
+            let Some(welcome) = self.welcome_mut() else {
+                return;
+            };
+            let Some(next) = welcome.setup.front().cloned() else {
+                return;
+            };
+            let mut all = first.iter().chain(&others);
+            let agent = all.find(|one| one.instance == next);
+            match agent.map(|one| (one.state, one.signs_in, one.installs)) {
+                // Its state is still to come.
+                Some((welcome::State::Off | welcome::State::Checking, ..)) => return,
+                Some((welcome::State::SignIn, true, _))
+                    if welcome.setup_open.as_ref() != Some(&next) =>
+                {
+                    welcome.setup_open = Some(next.clone());
+                    self.open_sign_in(&next, false);
+                    return;
+                }
+                Some((welcome::State::Install, _, true))
+                    if self.welcome_waits_for_install(&next) =>
+                {
+                    return;
+                }
+                _ => {}
+            }
+            if let Some(welcome) = self.welcome_mut() {
+                welcome.setup.pop_front();
+                welcome.setup_open = None;
+            }
+        }
+    }
+
+    /// "Find my projects", and "Retry".
+    pub fn find_projects(&mut self) {
+        let Some(welcome) = self.welcome_mut() else {
+            return;
+        };
+        if welcome.searching || welcome.importing {
+            return;
+        }
+        let usage_too = std::mem::replace(&mut welcome.usage_too, false);
+        welcome.searching = true;
+        // A list that is there stays until the new one comes.
+        if !matches!(welcome.scan, Scanned::Found(_)) {
+            welcome.scan = Scanned::Looking;
+        }
+        if usage_too {
+            self.allow_usage();
+        }
+        self.call(welcome::scan_call(), |main, answer| {
+            let Some(welcome) = main.welcome_mut() else {
+                return;
+            };
+            welcome.searching = false;
+            match answer {
+                Ok(answer) => welcome.scan = Scanned::Found(welcome::scan(&answer)),
+                Err(refusal) if !matches!(welcome.scan, Scanned::Found(_)) => {
+                    welcome.scan = Scanned::Failed(refusal.text);
+                }
+                Err(_) => {}
+            }
+            if std::mem::take(&mut welcome.again) {
+                main.find_projects();
+            }
+        });
+    }
+
+    /// The agents whose history is read have changed.
+    fn search_again(&mut self) {
+        let Some(welcome) = self.welcome_mut() else {
+            return;
+        };
+        if welcome.searching {
+            welcome.again = true;
+        } else if !matches!(welcome.scan, Scanned::Not) {
+            self.find_projects();
+        }
+    }
+
+    /// What a welcome asks for as it opens: the agents as they are now, and the folders where
+    /// they are what it is opened for, or were picked from before.
+    fn welcome_opened(&mut self) {
+        let refresh = Call::read("server.refreshProviders", json!({}));
+        // A state that stays old is put right by "Check again".
+        self.call(refresh, |_, _| ());
+        if let Some(welcome) = self.welcome_mut()
+            && (welcome.review || welcome.started || welcome.picks.is_some())
+        {
+            welcome.usage_too = false;
+            self.find_projects();
+        }
+    }
+
+    /// Lets the server read what the agents whose history is read may still use, where the
+    /// user was never asked.
+    fn allow_usage(&mut self) {
+        let config = self.server_config().value();
+        let (first, others) = welcome::agents(config);
+        let asks: Vec<usage::Ask> = first
+            .into_iter()
+            .chain(others)
+            .filter(|agent| {
+                let entry = &config["settings"]["providerInstances"][&agent.instance];
+                agent.state != welcome::State::Off
+                    && matches!(agent.driver.as_str(), "claudeAgent" | "codex" | "pi")
+                    && entry["usageAccess"].is_null()
+            })
+            .map(|agent| usage::Ask {
+                instance: agent.instance,
+                driver: agent.driver,
+                name: agent.name,
+            })
+            .collect();
+        for ask in asks {
+            let payload = usage::answer(self.server_config().value(), &ask, true);
+            self.change_settings(payload);
+        }
+    }
+
+    fn pick_these(&mut self, picked: &HashSet<String>, opted_out: bool) {
+        if let Some(welcome) = self.welcome_mut()
+            && let Scanned::Found(scan) = &welcome.scan
+        {
+            welcome.picks = Some(Selection::of(scan, picked, opted_out));
+        }
+    }
+
+    /// The box of one folder.
+    pub fn welcome_pick(&mut self, path: &str, now: Millis) {
+        let folders = self.folders();
+        let Some(welcome) = &self.first_run.welcome else {
+            return;
+        };
+        let mut picked = welcome.selected(&folders, now);
+        if !picked.remove(path) {
+            picked.insert(path.to_owned());
+        }
+        self.pick_these(&picked, false);
+    }
+
+    /// The box over the list, "Select all" and "Select none".
+    pub fn welcome_pick_all(&mut self, which: Pick, now: Millis) {
+        let folders = self.folders();
+        let Some(Welcome {
+            scan: Scanned::Found(scan),
+            ..
+        }) = &self.first_run.welcome
+        else {
+            return;
+        };
+        let picked = match which {
+            Pick::Usual => welcome::checked(scan, &folders, now),
+            Pick::All => { scan.candidates.iter() }
+                .map(|one| one.path.clone())
+                .collect(),
+            Pick::None => HashSet::new(),
+        };
+        self.pick_these(&picked, matches!(which, Pick::None));
+    }
+
+    /// Makes the picked folders projects and imports their threads.
+    fn import_picked(&mut self, now: Millis) -> bool {
+        if !self.projects_open() {
+            return false;
+        }
+        let folders = self.folders();
+        let Some(welcome) = &self.first_run.welcome else {
+            return false;
+        };
+        let Scanned::Found(scan) = &welcome.scan else {
+            return false;
+        };
+        let picked = welcome.selected(&folders, now);
+        let queue: VecDeque<Candidate> = { scan.candidates.iter() }
+            .filter(|one| picked.contains(&one.path))
+            .cloned()
+            .collect();
+        if queue.is_empty() {
+            return false;
+        }
+        let mut run = Run {
+            queue,
+            ..Run::default()
+        };
+        run.outcome.asked = run.queue.len();
+        // As they are picked now: after a restart mid-import they stay so, also once they exist.
+        let opted_out = welcome.picks.as_ref().is_some_and(|one| one.opted_out);
+        self.pick_these(&picked, opted_out);
+        if let Some(welcome) = self.welcome_mut() {
+            welcome.importing = true;
+            welcome.started = true;
+        }
+        self.import_next(run);
+        true
+    }
+
+    fn import_next(&mut self, mut run: Run) {
+        let Some(candidate) = run.queue.pop_front() else {
+            if let Some(welcome) = self.welcome_mut() {
+                welcome.ended = Some(run);
+            }
+            return;
+        };
+        let known = welcome::project_of(&candidate, &self.folders()).map(str::to_owned);
+        if let Some(project) = known {
+            self.import_into(run, candidate.path, project);
+            return;
+        }
+        let project = self.new_id("project");
+        let command = self.new_id("command");
+        let call = welcome::create(&command, &project, &candidate);
+        self.call(call, move |main, answer| match answer {
+            Ok(_) => main.import_into(run, candidate.path, project),
+            Err(refusal) => {
+                run.stop_if_away(&refusal.tag);
+                main.import_next(run);
+            }
+        });
+    }
+
+    fn import_into(&mut self, mut run: Run, path: String, project: String) {
+        let call = welcome::import(&project, &path);
+        self.call(call, move |main, answer| {
+            match answer {
+                Ok(answer) => {
+                    run.answered += 1;
+                    run.outcome.add(&answer);
+                    if answer["importedCount"].as_u64() > Some(0) {
+                        run.with_history.get_or_insert_with(|| project.clone());
+                    }
+                    if answer["skippedCount"] == 0 {
+                        run.complete.get_or_insert(project);
+                    }
+                }
+                Err(refusal) => run.stop_if_away(&refusal.tag),
+            }
+            main.import_next(run);
+        });
+    }
+}
+
+impl Run {
+    /// Without a server the rest is not asked for: it is kept for later.
+    fn stop_if_away(&mut self, tag: &str) {
+        if tag == NOT_REACHED {
+            self.queue.clear();
+        }
+    }
+}
+
+/// What the box over the list and the two words beside it pick.
+#[derive(Clone, Copy, Debug)]
+pub enum Pick {
+    /// The recent ones, else the new ones, else all.
+    Usual,
+    All,
+    None,
+}
 
 /// The server on this computer, while the app looks after one.
 #[derive(Default)]
@@ -53,6 +595,243 @@ impl Here {
 }
 
 impl App {
+    /// "Start" at the end of the welcome, and "Start without an agent".
+    pub fn start_welcome(&mut self) {
+        let now = self.time();
+        let Some(main) = self.main_mut() else {
+            return;
+        };
+        match &main.first_run.welcome {
+            Some(welcome) if !welcome.importing => {}
+            _ => return,
+        }
+        if main.import_picked(now) {
+            self.keep_import();
+        } else {
+            self.finish_welcome(Run::default());
+        }
+    }
+
+    /// The box of one folder of the welcome.
+    pub fn welcome_pick(&mut self, path: &str, now: Millis) {
+        if let Some(main) = self.main_mut() {
+            main.welcome_pick(path, now);
+        }
+        self.keep_import();
+    }
+
+    /// The box over the welcome's list, "Select all" and "Select none".
+    pub fn welcome_pick_all(&mut self, which: Pick, now: Millis) {
+        if let Some(main) = self.main_mut() {
+            main.welcome_pick_all(which, now);
+        }
+        self.keep_import();
+    }
+
+    /// Settings, Projects, "Import projects and their threads": the welcome at its projects.
+    pub fn import_projects(&mut self) {
+        let kept = self.kept_import();
+        let Some(main) = self.main_mut() else {
+            return;
+        };
+        main.close_settings();
+        // One that is still there, behind the settings, is come back to.
+        if main.first_run.welcome.is_none() {
+            main.first_run.decided = true;
+            main.first_run.welcome = Some(Welcome {
+                review: true,
+                all: true,
+                ..Welcome::with(kept)
+            });
+            main.welcome_opened();
+        }
+        self.tell_menu_bar();
+    }
+
+    /// "Back" and Escape of a welcome that was opened from the settings. True when it was left.
+    pub(crate) fn leave_welcome(&mut self) -> bool {
+        let Some(main) = self.main_mut() else {
+            return false;
+        };
+        let welcome = main.first_run.welcome.as_ref();
+        if !welcome.is_some_and(|one| one.review && !one.importing) {
+            return false;
+        }
+        main.first_run.welcome = None;
+        self.tell_menu_bar();
+        true
+    }
+
+    /// The shown server, if it can be this computer's: what an import leaves is kept for it alone.
+    fn this_server(&self) -> Option<String> {
+        let shown = self.machines.current.clone()?;
+        let elsewhere = (self.machines.known.iter())
+            .any(|one| one.environment_id == shown && !first_run::loopback(&one.origin));
+        (!elsewhere).then_some(shown)
+    }
+
+    fn kept_import(&self) -> Option<welcome::Kept> {
+        let server = self.this_server()?;
+        welcome::kept(&self.store).filter(|kept| kept.server == server)
+    }
+
+    /// Writes down what is picked, and whether it is on its way.
+    fn keep_import(&mut self) {
+        let Some(server) = self.this_server() else {
+            return;
+        };
+        let welcome = self.main().and_then(|main| main.first_run.welcome.as_ref());
+        let Some(welcome) = welcome else {
+            return;
+        };
+        let kept = welcome::Kept {
+            server,
+            selection: welcome.picks.clone(),
+            started: welcome.started,
+        };
+        if let Err(error) = welcome::keep(&self.store, &kept)
+            && let Some(main) = self.main_mut()
+        {
+            let words = "What you picked was not kept";
+            main.notify(Notice::error(words).text(error.to_string()));
+        }
+    }
+
+    /// After what the server said: shows the welcome where it is due, ends it where its import
+    /// is through, and opens the project it ends in.
+    pub(crate) fn tend_welcome(&mut self) -> bool {
+        let mut changed = self.decide_welcome();
+        let Some(main) = self.main_mut() else {
+            return changed;
+        };
+        main.welcome_watch_installs();
+        main.welcome_next_setup();
+        if let Some(run) = main
+            .first_run
+            .welcome
+            .as_mut()
+            .and_then(|one| one.ended.take())
+        {
+            self.finish_welcome(run);
+            changed = true;
+        }
+        if let Some(main) = self.main_mut()
+            && let Some(land) = &main.first_run.land
+            && { main.view.shell.projects.iter() }.any(|project| project.id == *land)
+            && let Some(land) = main.first_run.land.take()
+        {
+            main.new_thread_in(&land);
+            changed = true;
+        }
+        changed
+    }
+
+    /// Once for the server on this computer: a server that has nothing yet gets the welcome, and
+    /// so does one whose import did not get through.
+    fn decide_welcome(&mut self) -> bool {
+        let ours = self.here.looked_after() && self.shows_this_computer();
+        let Some(main) = self.main() else {
+            return false;
+        };
+        let shell = &main.view.shell;
+        let known = matches!(main.view.connection, Connection::Connected { .. })
+            && shell.loaded
+            && !shell.copied
+            && !main.server_config().value()["providers"].is_null();
+        if main.first_run.decided || !known || !ours && main.first_run.none_cut_short {
+            return false;
+        }
+        let gone_through = welcome::welcomed(&self.store);
+        let kept = self.kept_import();
+        // What was on its way is offered again, also by an app that does not start this server.
+        let cut_short = !gone_through && kept.as_ref().is_some_and(|one| one.started);
+        if !ours && !cut_short {
+            if let Some(main) = self.main_mut() {
+                main.first_run.none_cut_short = true;
+            }
+            return false;
+        }
+        let Some(main) = self.main() else {
+            return false;
+        };
+        let shell = &main.view.shell;
+        let fresh = shell.projects.is_empty() && shell.threads.is_empty();
+        let show = fresh && !gone_through || cut_short;
+        if let Some(main) = self.main_mut() {
+            main.first_run.decided = true;
+            main.first_run.welcome = show.then(|| Welcome::with(kept));
+            if show {
+                main.welcome_opened();
+            }
+        }
+        if !fresh && !gone_through && !cut_short {
+            self.keep_welcomed();
+        }
+        if show {
+            self.tell_menu_bar();
+        }
+        show
+    }
+
+    fn keep_welcomed(&mut self) {
+        if let Err(error) = welcome::set_welcomed(&self.store)
+            && let Some(main) = self.main_mut()
+        {
+            let words = "The welcome will be shown again";
+            main.notify(Notice::error(words).text(error.to_string()));
+        }
+    }
+
+    /// Leaves the welcome: for good, unless something picked did not come.
+    fn finish_welcome(&mut self, run: Run) {
+        let Some(main) = self.main() else {
+            return;
+        };
+        let Some(welcome) = &main.first_run.welcome else {
+            return;
+        };
+        let failed = run.answered < run.outcome.asked;
+        // "Start" before the search was back: what was to be imported is not even listed.
+        let unseen = welcome.started && !matches!(welcome.scan, Scanned::Found(_));
+        // The picks of a list that was hidden are for when it is opened again.
+        let put_by = !main.projects_open() && welcome.picks.is_some();
+        let here = self.this_server().is_some();
+        if here && (failed || unseen) {
+            self.keep_import();
+        } else if here {
+            self.keep_welcomed();
+            if put_by {
+                if let Some(welcome) = self
+                    .main_mut()
+                    .and_then(|main| main.first_run.welcome.as_mut())
+                {
+                    welcome.started = false;
+                }
+                self.keep_import();
+            } else {
+                welcome::forget_kept(&self.store);
+            }
+        }
+        let Some(main) = self.main_mut() else {
+            return;
+        };
+        main.first_run.welcome = None;
+        main.first_run.land = run.with_history.or(run.complete);
+        if let Some(warning) = run.outcome.warning() {
+            let notice = Notice::error(warning);
+            main.notify(if failed {
+                notice.text("Settings, Projects has \"Import projects and their threads\".")
+            } else {
+                notice
+            });
+        } else if run.outcome.imported > 0 {
+            let count = run.outcome.imported;
+            let threads = if count == 1 { "thread" } else { "threads" };
+            main.notify(Notice::success(format!("Imported {count} {threads}")));
+        }
+        self.tell_menu_bar();
+    }
+
     /// Looks after the server on this computer from now on, if it is the app's to do.
     pub fn look_after(&mut self, local: Local) {
         self.here.config = Some(local);
@@ -260,6 +1039,10 @@ impl App {
 #[cfg(test)]
 mod review {
     //! Review of c3e50d297.
+    use talia_native_client::{Event, NOT_CONNECTED, Refusal};
+
+    use crate::app::Server;
+
     use rune::TextEdit;
     use talia_native_client::Store;
 
@@ -364,10 +1147,203 @@ mod review {
             }
             app.signed_in_here(session(1));
             let token = |id: &str| app.store.open(id).expect("kept").expect("a token").token;
-            assert_eq!(token("elsewhere"), "of the one elsewhere");
-            assert_eq!(token("here"), "made up");
+            assert_eq!(token("elsewhere"), "of the one elsewhere".into());
+            assert_eq!(token("here"), "made up".into());
             let current = app.store.load().expect("one is current").environment_id;
             assert_eq!(current, "elsewhere", "pairing screen: {paired_screen}");
         }
+    }
+
+    // ---- Review of 27c763351 ----
+
+    /// The welcome with two folders, both picked, after "Start".
+    fn importing(store: Store) -> App {
+        let mut app = App::new(store, || 0);
+        app.take_session(session(1));
+        let main = app.main_mut().expect("a server is shown");
+        let folder = |path: &str| serde_json::json!({"path": path, "title": "a", "threadCount": 1});
+        main.first_run.decided = true;
+        // "Start" imports once an agent is ready.
+        main.set_config(&serde_json::json!({"settings": {}, "providers": [{
+            "instanceId": "claudeAgent", "driver": "claudeAgent", "enabled": true,
+            "installed": true, "status": "ready", "auth": {"status": "authenticated"},
+        }]}));
+        main.first_run.welcome = Some(Welcome {
+            scan: Scanned::Found(welcome::scan(
+                &serde_json::json!({"candidates": [folder("/a"), folder("/b")]}),
+            )),
+            ..Welcome::default()
+        });
+        main.welcome_pick_all(Pick::All, 0);
+        app.start_welcome();
+        let welcome = app.main().and_then(|main| main.first_run.welcome.as_ref());
+        assert!(welcome.is_some_and(|one| one.importing));
+        app
+    }
+
+    /// What the server has after the first of the two folders was imported.
+    fn half_done(app: &mut App, home: &std::path::Path) {
+        let program = Local {
+            program: None,
+            base_dir: home.join("base"),
+            home: home.to_owned(),
+            config_home: None,
+            env: Some(Vec::new()),
+            first_port: Some(0),
+            first_delay: std::time::Duration::from_millis(1),
+        };
+        app.look_after(program);
+        app.here.environment_id = Some("here".into());
+        let main = app.main_mut().expect("a server is shown");
+        main.set_config(&serde_json::json!({"providers": [], "settings": {}}));
+        main.view.connection = Connection::Connected { failures: 0 };
+        let shell = std::sync::Arc::make_mut(&mut main.view.shell);
+        shell.loaded = true;
+        shell.projects = vec![std::sync::Arc::new(
+            serde_json::from_value(
+                serde_json::json!({ "id": "p1", "title": "one", "workspaceRoot": "/home/u/one" }),
+            )
+            .unwrap(),
+        )];
+    }
+
+    /// The app is closed while it imports: the second folder is still to be had afterwards.
+    #[test]
+    fn review_an_import_cut_short_by_a_quit_is_not_forgotten() {
+        let home = tempfile::tempdir().unwrap();
+        drop(importing(Store::in_home(home.path())));
+        let mut app = App::new(Store::in_home(home.path()), || 0);
+        app.take_session(session(1));
+        half_done(&mut app, home.path());
+        app.tend_welcome();
+        let welcome = app.main().and_then(|main| main.first_run.welcome.as_ref());
+        assert!(
+            welcome.is_some(),
+            "/b was picked, and nothing says that it did not come"
+        );
+    }
+
+    /// The server came back at another port while it imports.
+    #[test]
+    fn review_an_import_cut_short_by_a_new_port_is_not_forgotten() {
+        let home = tempfile::tempdir().unwrap();
+        let mut app = importing(Store::in_home(home.path()));
+        app.signed_in_here(session(2));
+        half_done(&mut app, home.path());
+        app.tend_welcome();
+        let main = app.main().expect("a server is shown");
+        let said = !main.notices_said().is_empty();
+        assert!(
+            main.first_run.welcome.is_some() || said,
+            "it is gone without a word"
+        );
+    }
+
+    /// The connection breaks for a moment: whatever is left is not given up for good.
+    #[test]
+    fn review_a_broken_connection_does_not_end_the_welcome_for_good() {
+        let home = tempfile::tempdir().unwrap();
+        let mut app = importing(Store::in_home(home.path()));
+        let run = Run {
+            outcome: Outcome {
+                asked: 2,
+                ..Outcome::default()
+            },
+            ..Run::default()
+        };
+        // As `import_next` leaves it when every call is refused with `NOT_CONNECTED`.
+        app.main_mut()
+            .unwrap()
+            .first_run
+            .welcome
+            .as_mut()
+            .unwrap()
+            .ended = Some(run);
+        app.tend_welcome();
+        assert!(
+            !welcome::welcomed(&app.store),
+            "nothing came, and it is never offered again"
+        );
+    }
+
+    /// What "Start" took by the usual rule is still picked after a restart, projects by then.
+    #[test]
+    fn what_was_picked_by_itself_is_kept_at_start() {
+        let home = tempfile::tempdir().unwrap();
+        let mut app = App::new(Store::in_home(home.path()), || 0);
+        crate::settings_scenes::limits(&mut app, true, 46);
+        app.machines.current = Some("here".into());
+        let main = app.main_mut().expect("a server is shown");
+        main.set_config(&serde_json::json!({"settings": {}, "providers": [{
+            "instanceId": "claudeAgent", "driver": "claudeAgent", "enabled": true,
+            "installed": true, "status": "ready", "auth": {"status": "authenticated"},
+        }]}));
+        let folder = serde_json::json!({"path": "/a", "title": "a", "threadCount": 5,
+            "lastActiveAt": "1970-01-01T00:00:00Z"});
+        main.first_run.decided = true;
+        main.first_run.welcome = Some(Welcome {
+            scan: Scanned::Found(welcome::scan(&serde_json::json!({"candidates": [folder]}))),
+            ..Welcome::default()
+        });
+        app.start_welcome();
+        let kept = welcome::kept(&app.store).expect("it is on its way");
+        assert!(kept.started);
+        assert_eq!(kept.selection.expect("what it took").picked, ["/a"]);
+    }
+
+    /// The connection goes while it imports: the rest is not asked for, and it is not done.
+    #[test]
+    fn a_lost_connection_empties_the_imports_queue() {
+        let home = tempfile::tempdir().unwrap();
+        let mut app = App::new(Store::in_home(home.path()), || 0);
+        crate::settings_scenes::limits(&mut app, true, 46);
+        app.machines.current = Some("here".into());
+        let main = app.main_mut().expect("a server is shown");
+        main.set_config(&serde_json::json!({"settings": {}, "providers": [{
+            "instanceId": "claudeAgent", "driver": "claudeAgent", "enabled": true,
+            "installed": true, "status": "ready", "auth": {"status": "authenticated"},
+        }]}));
+        let folder = |path: &str| serde_json::json!({"path": path, "title": "a", "threadCount": 1});
+        main.first_run.decided = true;
+        main.first_run.welcome = Some(Welcome {
+            scan: Scanned::Found(welcome::scan(
+                &serde_json::json!({"candidates": [folder("/a"), folder("/b")]}),
+            )),
+            ..Welcome::default()
+        });
+        app.welcome_pick_all(Pick::All, 0);
+        app.start_welcome();
+        let asked = |app: &App| -> Vec<u64> {
+            let main = app.main().expect("a server is shown");
+            let Server::Scripted(actions) = &main.server else {
+                panic!("a scene has no server");
+            };
+            (actions.iter())
+                .filter_map(|action| match action {
+                    Action::Call { number, call } if call.method == "projects.mutate" => {
+                        Some(*number)
+                    }
+                    _ => None,
+                })
+                .collect()
+        };
+        let [create] = asked(&app)[..] else {
+            panic!("one folder at a time");
+        };
+        let main = app.main_mut().expect("a server is shown");
+        main.heard(Event::Answered {
+            number: create,
+            answer: Err(Refusal {
+                tag: NOT_REACHED.into(),
+                text: NOT_CONNECTED.into(),
+            }),
+        });
+        app.tend_welcome();
+        assert_eq!(asked(&app), [create], "the second folder is not asked for");
+        assert!(!welcome::welcomed(&app.store));
+        assert!(welcome::kept(&app.store).is_some_and(|kept| kept.started));
+        let main = app.main().expect("a server is shown");
+        let said = format!("{:?}", main.notices_said());
+        assert!(said.contains("Settings, Projects"), "{said}");
     }
 }

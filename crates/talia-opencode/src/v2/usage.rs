@@ -2,8 +2,9 @@
 //! server knows, and which of its reading and the Go key's is shown
 //! (`checkUsageLimits`, `driver.ts`).
 
+use std::collections::VecDeque;
 use std::future::Future;
-use std::sync::{Arc, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use serde::{Deserialize, Deserializer, de};
@@ -385,6 +386,38 @@ fn windows(go: Option<Go>, budgets: &[Budget], providers: &[String]) -> Vec<Valu
     windows.into_iter().map(|(_, _, window)| window).collect()
 }
 
+/// How many readings are remembered: a check that is not published must not
+/// take the place of the one that is.
+const KEPT: usize = 4;
+
+/// The Console's readings that came beside limits of a Go key, by the time of
+/// those (`workspaceUsage`).
+#[derive(Default)]
+pub(crate) struct Workspaces(Mutex<VecDeque<(String, Value)>>);
+
+impl Workspaces {
+    fn keep(&self, go: &Value, console: &Value) {
+        let Some(at) = go["checkedAt"].as_str() else {
+            return;
+        };
+        let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        kept.push_front((at.to_owned(), console.clone()));
+        kept.truncate(KEPT);
+    }
+
+    /// The Console's reading beside `whole`, when those are a Go key's.
+    pub fn beside(&self, whole: &Value) -> Option<Value> {
+        let credential = whole["credentialFingerprint"].as_str();
+        if credential.is_some_and(|credential| credential.starts_with("workspace:")) {
+            return None;
+        }
+        let at = whole["checkedAt"].as_str()?;
+        let kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let found = kept.iter().find(|(checked, _)| checked == at);
+        found.map(|(_, console)| console.clone())
+    }
+}
+
 /// Whether the server of this version has no route for budgets.
 pub(crate) fn is_unknown(instance: &Instance) -> bool {
     let version = instance.probed_version();
@@ -431,11 +464,18 @@ pub(crate) async fn limits_of(
     let fingerprint = found
         .as_ref()
         .and_then(|found| found.get("credentialFingerprint"));
-    if let Some(fingerprint) = fingerprint
-        && legacy["needsUsageAccess"] == true
-    {
-        legacy["credentialFingerprint"] = fingerprint.clone();
-        return legacy;
+    if let Some(fingerprint) = fingerprint {
+        if legacy["needsUsageAccess"] == true {
+            legacy["credentialFingerprint"] = fingerprint.clone();
+            return legacy;
+        }
+        // The page shows the Go windows; every other pool is judged by these.
+        let shown = legacy["windows"].as_array();
+        if let Some(found) = &found
+            && shown.is_some_and(|windows| !windows.is_empty())
+        {
+            instance.workspaces.keep(&legacy, found);
+        }
     }
     match found {
         Some(found) if legacy["unavailable"]["reason"] == "unsupported" => found,
@@ -543,5 +583,21 @@ mod tests {
                 .collect();
             assert_eq!(asked, expected, "{name}");
         }
+    }
+
+    #[test]
+    fn the_consoles_reading_goes_with_the_go_keys_of_the_same_check() {
+        let workspaces = Workspaces::default();
+        let at = |time: u32| json!({"checkedAt": time.to_string()});
+        let console = |of: u32| json!({"credentialFingerprint": "workspace:1", "of": of});
+        for time in 0..6 {
+            workspaces.keep(&at(time), &console(time));
+        }
+        assert_eq!(workspaces.beside(&at(5)), Some(console(5)));
+        assert_eq!(workspaces.beside(&at(2)), Some(console(2)));
+        // Older ones are dropped, and the Console's own limits have none beside.
+        assert_eq!(workspaces.beside(&at(1)), None);
+        let own = json!({"checkedAt": "5", "credentialFingerprint": "workspace:1"});
+        assert_eq!(workspaces.beside(&own), None);
     }
 }

@@ -1,9 +1,9 @@
-//! Side chats: the card's list of those the open thread has, and one of them in the right panel
+//! Side chats: the card's list of those the open thread has, and one of them in a tab
 //! with its own field (`SideThreadPane`), which also shows a subagent.
 
 use rune::{
-    ClipboardContent, Color, El, GrowthSpec, Icon, ScrollSpec, Shadow, Tx, col, el, icon, memo,
-    row, text,
+    ClipboardContent, Color, El, FileDialogOptions, GrowthSpec, Icon, KeyEvent, ScrollSpec, Shadow,
+    Tx, col, el, icon, memo, row, text,
 };
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
@@ -15,7 +15,7 @@ use crate::app::pasted::Place;
 use crate::app::{App, Main, Screen};
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::rows::{self, Shown};
-use crate::{icons, pane_view, pasted_view, thread};
+use crate::{attachments, composer, icons, pane_view, pasted_view, thread};
 
 mod agent;
 mod ask;
@@ -155,7 +155,7 @@ const THREAD: Words = Words {
     above: Above::Nothing,
 };
 
-/// The panel's tab of the side chat or subagent `thread`.
+/// The tab of the side chat or subagent `thread`.
 pub fn pane(app: &App, main: &Main, dark: bool, thread: &str) -> El {
     let words = if main.side_is_agent(thread) {
         &SUBAGENT
@@ -217,6 +217,7 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words) -> El {
         .child(read)
         .children((chat.problem().is_some() && chat.loaded()).then(|| thread::not_synced(look)))
         .children(ask::card(look, main, thread))
+        .children(attachments::view(look, main, thread).map(|strip| strip.mx(INSET)))
         // Keys that were pasted into the field wait above it.
         .children(pasted_view::view(look, main, &Place::side(thread)).map(|keys| keys.px(INSET)))
         .children(under)
@@ -269,7 +270,7 @@ fn question(look: &Look, main: &Main, thread: &str) -> Option<El> {
     Some(line.child(asked).child(keep).child(delete))
 }
 
-/// What can be done with the side chat as a whole, at the end of the panel's row of tabs.
+/// What can be done with the side chat as a whole, at the end of its pane's row of tabs.
 pub fn actions(look: &Look, main: &Main, thread: &str) -> El {
     let going = main.side_deleting(thread);
     let can = !going && main.side_written(thread);
@@ -447,7 +448,9 @@ fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str, label: &str)
 
 fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
     let (edited, sent) = (thread.to_owned(), thread.to_owned());
-    let (typed, pasted) = (thread.to_owned(), thread.to_owned());
+    let typed = thread.to_owned();
+    let (pasted, dropped) = (thread.to_owned(), thread.to_owned());
+    let secret = thread.to_owned();
     let label = match main.side_is_agent(thread) {
         true => "Subagent message",
         false => "Side chat message",
@@ -468,6 +471,9 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
             },
             Screen::Pairing(_) => &mut app.nowhere,
         })
+        .on_key_preview(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
+            composer::paste(app, event, &pasted)
+        })
         .on_input_selection(move |app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.side_typed(&typed);
@@ -477,7 +483,7 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
         .on_input_paste(
             move |app: &mut App, content: &ClipboardContent, _: &mut Tx| {
                 let main = app.main_mut();
-                main.is_some_and(|main| main.paste_side_keys(&pasted, content.text()))
+                main.is_some_and(|main| main.paste_side_keys(&secret, content.text()))
             },
         )
         .on_submit(move |app: &mut App, _: &mut Tx| {
@@ -485,7 +491,7 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
                 main.send_side(&sent);
             }
         })
-        .build(&look.kit)
+        .build(&look.field)
         .key(format!("side-field-{thread}"));
     let button = action(look, main, chat, thread);
     row()
@@ -501,15 +507,52 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
         .radius(18.0)
         .fill(look.raised)
         .box_shadow(look.raised_shadow)
+        .on_drop_files(move |app: &mut App, paths, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.attach_files_to(&dropped, paths);
+            }
+        })
         .child(col().grow(1.0).min_w(0.0).child(input))
+        .child(attach(look, thread))
         .child(button)
+}
+
+fn attach(look: &Look, thread: &str) -> El {
+    let thread = thread.to_owned();
+    el().key("side-attach")
+        .role("button")
+        .focusable(true)
+        .label("Attach files")
+        .size(32.0, 32.0)
+        .radius(10.0)
+        .center()
+        .child(icon(&icons::ATTACH, 16.0).color(look.muted))
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            let asked_from = app.place();
+            let pane = app.main().map(Main::pane);
+            let thread = thread.clone();
+            let options = FileDialogOptions::default();
+            tx.open_files(options, move |app: &mut App, chosen, _: &mut Tx| {
+                let Some(entered) = pane.and_then(|pane| app.enter_pane(pane)) else {
+                    return;
+                };
+                // The files were chosen for the side chat the button was pressed on.
+                if app.place() == asked_from
+                    && let (Some(main), Ok(Some(paths))) = (app.main_mut(), chosen)
+                {
+                    main.attach_files_to(&thread, &paths);
+                }
+                app.leave_pane(entered);
+            });
+        })
 }
 
 /// Send, or stop while something runs and nothing is written.
 fn action(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
-    let written = !chat.field.text.trim().is_empty();
+    let attached = !main.pictures_for(thread).is_empty() || !main.files_for(thread).is_empty();
+    let written = !chat.field.text.trim().is_empty() || attached;
     let stops = !written && main.side_running(thread);
-    let open = !main.side_deleting(thread);
+    let open = !main.side_deleting(thread) && main.files_ready_of(thread);
     let blocked = main.keys_block_at(&Place::side(thread));
     let connected = matches!(main.view.connection, Connection::Connected { .. });
     let can = stops || open && written && connected && blocked.is_none();

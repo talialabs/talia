@@ -7,8 +7,6 @@
 use std::collections::HashMap;
 
 use rune::TextEdit;
-use serde_json::Value;
-use talia_native_client::attached::Source;
 use talia_native_client::mcp_sign_in::{self, Asked, Gateway};
 use talia_native_client::thread::{Item, Kind};
 use talia_native_client::time::Millis;
@@ -128,7 +126,7 @@ impl Main {
         let latest = notices.map(|asked| asked.at).max();
         let gone = (self.mcp.dialog.as_ref())
             .is_some_and(|open| !items.iter().any(|item| item.id == open.item));
-        let read_for = latest.zip(self.selected.clone());
+        let read_for = latest.zip(self.thread_id().map(str::to_owned));
         if gone {
             self.mcp.close();
         }
@@ -151,20 +149,12 @@ impl Main {
     }
 
     fn read_mcp_permission(&mut self) {
-        let session = Source::Own(usage::SESSION.to_owned());
-        self.get_file(
-            session,
-            |_| None,
-            |main, file| {
-                let session: Option<Value> = file
-                    .ok()
-                    .and_then(|file| serde_json::from_slice(&file.bytes).ok());
-                if let Some(session) = session {
-                    main.mcp.refused = !usage::may_answer(&session);
-                    main.refold();
-                }
-            },
-        );
+        self.with_session(|main, session| {
+            if let Some(session) = session {
+                main.mcp.refused = !usage::may_answer(&session);
+                main.refold();
+            }
+        });
     }
 
     /// "Sign in" of a card.

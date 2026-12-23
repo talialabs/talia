@@ -496,6 +496,7 @@ impl Main {
                 Ok(answer) => {
                     page.talk = Some(pull_talk::read(&answer));
                     main.pull_talk.read_back(&key);
+                    main.hear_pull_activity(&key, &answer);
                 }
                 Err(refusal) => page.said_error = Some(refusal_words(&refusal)),
             }

@@ -46,7 +46,7 @@ pub(crate) struct Underway {
 }
 
 /// How many bytes the files in `folder` have.
-fn bytes_in(folder: &Path) -> u64 {
+pub(crate) fn bytes_in(folder: &Path) -> u64 {
     let entries = std::fs::read_dir(folder).into_iter().flatten().flatten();
     entries
         .map(|entry| match entry.metadata() {
