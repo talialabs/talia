@@ -240,7 +240,7 @@ impl Main {
     /// (`addTerminalContextFromChat`). False when it could not.
     pub fn terminal_add_to_chat(&mut self, terminal: &str) -> bool {
         let Some(thread) = self.held().map(|held| held.thread.clone()) else {
-            return self.add_to_chat(terminal);
+            return self.put_selection(terminal);
         };
         if self.pane_of(&thread).is_none() {
             if self.tab_of(&thread).is_some() {
@@ -250,11 +250,11 @@ impl Main {
             }
         }
         let pane = self.pane_of(&thread);
-        let added = pane.and_then(|pane| self.in_pane(pane, |main| main.add_to_chat(terminal)));
+        let added = pane.and_then(|pane| self.in_pane(pane, |main| main.put_selection(terminal)));
         added == Some(true)
     }
 
-    fn add_to_chat(&mut self, terminal: &str) -> bool {
+    fn put_selection(&mut self, terminal: &str) -> bool {
         let Some(id) = self.term_id(terminal) else {
             return false;
         };
