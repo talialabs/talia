@@ -25,7 +25,7 @@ use talia_contracts::ServerSettings;
 use talia_kernel::{EffectTable, Env, PageRenderer, SettingsReader};
 use talia_preview::PreviewFeature;
 use talia_preview::chrome::install::{Archives, Download};
-use talia_prims::{SeededRandom, SystemClock, Uuids};
+use talia_prims::{Clock, SeededRandom, SystemClock, Uuids};
 use talia_store::{StateDir, Store};
 use tokio::net::TcpStream;
 use tokio_tungstenite::tungstenite::Message;
@@ -154,6 +154,7 @@ struct Around {
     open: Arc<Mutex<Vec<CancellationToken>>>,
     store: Store,
     settings: Arc<Settings>,
+    clock: Arc<dyn Clock>,
 }
 
 impl Feature for Around {
@@ -162,7 +163,7 @@ impl Feature for Around {
     }
 
     fn register(&self, app: &mut Registry) {
-        let clock = Arc::new(SystemClock::new());
+        let clock = Arc::clone(&self.clock);
         let random = Arc::new(SeededRandom::from_text("preview"));
         app.provides(Arc::new(Env {
             clock: clock.clone(),
@@ -279,6 +280,15 @@ impl Server {
         home: tempfile::TempDir,
         browser: Option<&PathBuf>,
     ) -> anyhow::Result<Self> {
+        Self::start_on(Arc::new(SystemClock::new()), home, browser).await
+    }
+
+    /// With `clock` for the server's time.
+    pub async fn start_on(
+        clock: Arc<dyn Clock>,
+        home: tempfile::TempDir,
+        browser: Option<&PathBuf>,
+    ) -> anyhow::Result<Self> {
         if let Some(browser) = browser {
             install(home.path(), browser)?;
         }
@@ -299,6 +309,7 @@ impl Server {
             },
             open: Arc::clone(&open),
             settings: Arc::clone(&settings),
+            clock,
             store: Store::open(talia_store::Options::new(StateDir::new(
                 home.path().join("userdata"),
             )))

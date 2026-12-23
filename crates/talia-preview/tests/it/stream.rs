@@ -1,9 +1,12 @@
 //! The panel's socket: who may watch and drive a tab, what a viewer gets, and
 //! what its input does on the page.
 
+use std::sync::Arc;
 use std::time::Duration;
 
+use futures_util::future::BoxFuture;
 use serde_json::{Value, json};
+use talia_prims::{Clock, SystemClock};
 
 use crate::support::{Server, installed_browser, processes_under, site};
 
@@ -117,6 +120,58 @@ async fn a_small_viewer_does_not_shrink_the_page() -> anyhow::Result<()> {
     server
         .until(|tab| title(tab) == "1280x800 low read")
         .await?;
+    server.stop().await
+}
+
+/// The machine's clock, on which the half second for shrinking a still is over
+/// as soon as it starts.
+struct Hasty(SystemClock);
+
+impl Clock for Hasty {
+    fn now_millis(&self) -> i64 {
+        self.0.now_millis()
+    }
+
+    fn monotonic(&self) -> Duration {
+        self.0.monotonic()
+    }
+
+    fn sleep(&self, duration: Duration) -> BoxFuture<'static, ()> {
+        let shrinking = duration == Duration::from_millis(500);
+        self.0
+            .sleep(if shrinking { Duration::ZERO } else { duration })
+    }
+}
+
+/// Moves for a while once somebody has had time to look, and then rests.
+const MOVES: &str = "<!doctype html><p>words</p><script>\
+    setTimeout(() => {\
+      let turns = 0;\
+      const turning = setInterval(() => {\
+        document.body.style.background = turns % 2 ? 'red' : 'blue';\
+        if (++turns === 40) clearInterval(turning);\
+      }, 25);\
+    }, 1000);</script>";
+
+/// The sharp picture of a page that came to rest goes out whole when shrinking
+/// it takes too long, as upstream's. The pictures the screencast sends as it
+/// starts afresh are newer than the first try, which is taken again.
+#[tokio::test]
+async fn a_still_that_cannot_be_shrunk_in_time_is_sent_whole() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        eprintln!("skipped: no headless browser in Playwright's cache");
+        return Ok(());
+    };
+    let site = crate::frames::serve(&[("/", MOVES)]).await?;
+    let clock = Arc::new(Hasty(SystemClock::new()));
+    let server = Server::start_on(clock, tempfile::tempdir()?, Some(&browser)).await?;
+    let tab = server.open_tab(&site).await?;
+    server
+        .until(|tab| tab["navStatus"]["_tag"] == "Success")
+        .await?;
+    let mut viewer = server.watch(&tab, "reader").await?;
+    // The page at twice its size, as it is captured.
+    viewer.until_width(2560).await?;
     server.stop().await
 }
 

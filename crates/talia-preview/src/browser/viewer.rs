@@ -9,6 +9,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
 use super::motion::Motion;
@@ -295,8 +296,12 @@ impl Viewer {
         tokio::spawn(async move {
             // When the page counts as resting: this long after its last picture.
             let mut settle: Option<Duration> = None;
+            // The rest of it, taken beside the pictures, which go on meanwhile.
+            let mut resting: Option<JoinHandle<bool>> = None;
             loop {
-                let wait = settle.map(|at| at.saturating_sub(page.clock.monotonic()));
+                let wait = settle
+                    .filter(|_| resting.is_none())
+                    .map(|at| at.saturating_sub(page.clock.monotonic()));
                 tokio::select! {
                     event = events.recv() => {
                         let Some(event) = event else { return };
@@ -307,7 +312,15 @@ impl Viewer {
                     () = frames.closed.cancelled() => return,
                     () = page.clock.sleep(wait.unwrap_or_default()), if wait.is_some() => {
                         settle = None;
-                        frames.rest(&page).await;
+                        let (viewer, tab) = (Arc::clone(&frames), Arc::clone(&page));
+                        resting = Some(tokio::spawn(async move { viewer.rest(&tab).await }));
+                    }
+                    outdated = ended(&mut resting), if resting.is_some() => {
+                        resting = None;
+                        // The picture that was newer has stopped since, maybe.
+                        if outdated {
+                            settle.get_or_insert(page.clock.monotonic() + SETTLE);
+                        }
                     }
                 }
             }
@@ -360,23 +373,28 @@ impl Viewer {
     }
 
     /// The page stopped moving: full size again, and a sharp picture of what
-    /// Chromium may have left out.
-    async fn rest(&self, tab: &Tab) {
+    /// Chromium may have left out. `true` when that picture was too old by the
+    /// time it was taken, so there is still one to take.
+    async fn rest(&self, tab: &Tab) -> bool {
         let was_moving = {
             let mut state = self.lock();
             let moving = state.motion.active();
             if !moving && !state.may_have_dropped {
-                return;
+                return false;
             }
             state.may_have_dropped = false;
             state.motion.stop();
             moving
         };
-        if was_moving {
-            self.cast(tab).await;
+        let outdated = if was_moving {
+            self.cast(tab).await
         } else {
-            self.still(tab).await;
+            self.still(tab).await
+        };
+        if outdated {
+            self.lock().may_have_dropped = true;
         }
+        outdated
     }
 
     fn ack_now(&self, tab: &Tab, ack: Option<i64>) {
@@ -416,12 +434,14 @@ impl Viewer {
     }
 
     /// Starts the screencast afresh and sends a picture of the page as it is.
-    async fn cast(&self, tab: &Tab) {
-        let _turn = self.casting.lock().await;
-        if self.screencast(tab).await {
-            // An idle page does not paint again for a new screencast.
-            self.still(tab).await;
-        }
+    async fn cast(&self, tab: &Tab) -> bool {
+        let started = {
+            let _turn = self.casting.lock().await;
+            self.screencast(tab).await
+        };
+        // An idle page does not paint again for a new screencast. The still
+        // waits its turn without holding up the next screencast.
+        started && self.still(tab).await
     }
 
     /// Starts the screencast afresh at the viewer's size, or half of it during
@@ -457,12 +477,14 @@ impl Viewer {
     /// One picture of the page as it is now (`captureViewport` of
     /// `preview/ServerBrowserPage.ts`). Never with a clip scale: Chromium then
     /// lays the page out at the picture's size, for good when two such
-    /// pictures are taken at once. The picture is shrunk afterwards.
-    async fn still(&self, tab: &Tab) {
+    /// pictures are taken at once. The picture is shrunk afterwards. `true`
+    /// when it was not sent because a newer one came meanwhile.
+    async fn still(&self, tab: &Tab) -> bool {
+        let _turn = tab.capture.lock().await;
         let live = {
             let state = self.lock();
-            if state.paused {
-                return;
+            if state.paused || self.closed.is_cancelled() {
+                return false;
             }
             state.live
         };
@@ -471,10 +493,10 @@ impl Viewer {
         let shot = self.call(tab, "Page.captureScreenshot", params);
         let Some(Ok(mut shot)) = talia_prims::timeout(&*tab.clock, STILL_TIMEOUT, shot).await
         else {
-            return;
+            return false;
         };
         let Value::String(mut data) = shot["data"].take() else {
-            return;
+            return false;
         };
         // A dialog holds up the page, which does the shrinking.
         if tab.dialog().is_none() {
@@ -487,17 +509,22 @@ impl Viewer {
             }
         }
         let Ok(data) = STANDARD.decode(data) else {
-            return;
+            return false;
         };
         {
             let mut state = self.lock();
-            // A live picture that came meanwhile is newer than this one.
-            if state.paused || state.live != live || state.last == data {
-                return;
+            // A live picture that came meanwhile is newer than this one, and
+            // one from before a pause is of no use after it.
+            if state.paused || state.live != live {
+                return !state.paused;
+            }
+            if state.last == data {
+                return false;
             }
             state.last.clone_from(&data);
         }
         self.push(Output::Frame { data, ack: None });
+        false
     }
 
     /// The JPEG `data` made to fit what this viewer takes, in a world of the
@@ -538,7 +565,8 @@ impl Viewer {
         });
         let mut answer = self.call(tab, "Runtime.callFunctionOn", shrink).await?;
         Ok(match answer["result"]["value"].take() {
-            Value::String(small) => Some(small),
+            // A canvas that cannot be read gives an empty one.
+            Value::String(small) if !small.is_empty() => Some(small),
             _ => None,
         })
     }
@@ -550,6 +578,8 @@ impl Viewer {
                 return;
             }
             state.paused = paused;
+            // A still begun before is of no use after.
+            state.live += 1;
             // A picture resumed to must be sent even if it is the one before.
             state.last.clear();
             state.motion.stop();
@@ -1055,6 +1085,14 @@ pub(crate) const REACT_GRAB: &str = include_str!("../../data/react_grab.js");
 pub(crate) const GUARD_SELECT: &str = include_str!("../../data/guard_select.js");
 pub(crate) const OFFER_SELECT_MENU: &str = include_str!("../../data/offer_select_menu.js");
 pub(crate) const CHOOSE_SELECT_OPTION: &str = include_str!("../../data/choose_select_option.js");
+
+/// What the rest being taken came to; never, when none is.
+async fn ended(resting: &mut Option<JoinHandle<bool>>) -> bool {
+    match resting {
+        Some(task) => task.await.unwrap_or(false),
+        None => std::future::pending().await,
+    }
+}
 
 /// The width and height a JPEG's frame header says.
 fn jpeg_size(jpeg: &[u8]) -> Option<(u32, u32)> {

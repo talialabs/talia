@@ -578,6 +578,7 @@ impl Tab {
     /// What the page holds now; `full` keeps the picture at its full size too,
     /// and without `pixels` there is only its size.
     pub(crate) async fn snapshot(&self, full: bool, pixels: bool) -> Result<Value, HostError> {
+        let _turn = self.capture.lock().await;
         let stage = Stage(Mutex::new("frames"));
         let captured = async {
             match self.capture(full, pixels, &stage).await {

@@ -198,6 +198,10 @@ pub struct Tab {
     refs: Mutex<Refs>,
     actions: Mutex<Actions>,
     recording: Mutex<Option<Recording>>,
+    /// Held over a capture and what goes with it, so that a viewer's still, a
+    /// snapshot and a recording's pictures are taken one at a time, as
+    /// upstream's capture lock does.
+    pub(crate) capture: tokio::sync::Mutex<()>,
     pub(crate) copying: Copying,
     /// What the page downloaded.
     pub(crate) kept: Kept,
@@ -402,6 +406,7 @@ impl Tab {
             refs: Mutex::default(),
             actions: Mutex::default(),
             recording: Mutex::default(),
+            capture: tokio::sync::Mutex::default(),
             copying: Copying::default(),
             kept: Kept::default(),
             choosers: Choosers::default(),

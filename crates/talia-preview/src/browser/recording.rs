@@ -124,6 +124,7 @@ impl Tab {
     /// A picture of the page as it is, as the encoder takes it.
     async fn frame_jpeg(&self, limit: Duration) -> Option<String> {
         let params = json!({ "format": "jpeg", "quality": QUALITY });
+        let _turn = self.capture.lock().await;
         let capture = self.call("Page.captureScreenshot", params);
         let mut answer = timeout(&*self.clock, limit, capture).await?.ok()?;
         match answer["data"].take() {

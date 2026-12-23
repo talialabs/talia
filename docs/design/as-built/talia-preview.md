@@ -221,7 +221,12 @@ While a page moves (four pictures in 300 ms) a viewer's screencast is half the s
 quality 50, and 200 ms after the last picture it is full size again with a sharp still
 (`motion.rs`, its counting held against the timings of upstream's two tests). A still is taken
 whole and shrunk in the page to what the viewer takes: with a clip scale Chromium laid the page
-out at the picture's size, for good when two were taken at once. A service worker is
+out at the picture's size, for good when two were taken at once. The sharp still of a page at
+rest is taken beside the live pictures, and taken again after the next rest when a newer one beat
+it. A still, a snapshot and a recording's two single pictures of a tab are taken one at a time, as
+upstream's capture lock has them; upstream also pauses the screencasts for a snapshot and holds the
+lock over the whole start and stop of a recording, talia does neither. With a dialog open the
+headless shell answers no capture, so a viewer that joins then gets no still. A service worker is
 given a `setAppBadge` that does nothing before it starts, as the headless shell would end it for
 asking (upstream's `stubWorkerBadges`).
 To be that early the browser holds what is new until it is resumed, and it holds a window a script
