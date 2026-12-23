@@ -791,7 +791,9 @@ fn source_of(runtime: &Runtime<App>) -> Value {
 fn named_under(runtime: &Runtime<App>, key: &str) -> String {
     let all = runtime.elements().into_iter();
     let under = all.filter(|one| one.path.contains(key));
-    let words: Vec<String> = under.filter_map(|one| one.accessible_name).collect();
+    let words: Vec<String> = under
+        .filter_map(|one| one.accessible_name.or(one.text))
+        .collect();
     words.join(" ")
 }
 
@@ -876,6 +878,8 @@ fn switching_the_text_on_asks_for_accessibility() {
     });
     page(&mut runtime);
     let said = |runtime: &Runtime<App>| named_under(runtime, "snap-shot-text-status");
+    // What other tests' presses left.
+    privacy::take_open_settings_requests();
     assert!(said(&runtime).contains("Allow Accessibility"));
     assert!(privacy::take_open_settings_requests().is_empty());
     press(&mut runtime, "snap-shot-text");
@@ -951,7 +955,7 @@ fn tried(runtime: &mut Runtime<App>) -> Option<u32> {
             _ => None,
         });
     answered(runtime);
-    runtime.update(|_, _| ());
+    settle(runtime);
     asked.expect("a capture was asked for")
 }
 
