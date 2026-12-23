@@ -5,7 +5,9 @@ use talia_native::app::App;
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::Store;
 
+mod about;
 mod access;
+mod access_extras;
 mod acp_registry;
 mod actions;
 mod activity;
@@ -98,6 +100,7 @@ mod secrets;
 mod secrets_page;
 mod server;
 mod settings;
+mod settings_chat;
 mod shortcuts;
 mod sign_in;
 mod split;

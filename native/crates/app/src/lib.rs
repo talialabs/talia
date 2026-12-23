@@ -15,6 +15,8 @@ use talia_native_client::first_run::{self, Local};
 use talia_native_client::time::Millis;
 use talia_native_client::{Store, Wake};
 
+mod about_view;
+mod access_extras_view;
 mod access_scenes;
 mod access_view;
 mod acp_registry_view;
@@ -356,6 +358,14 @@ fn host_in(
         app.microphone = notify.then(|| Rc::new(microphone::open) as app::dictation::Microphone);
         app.microphones = notify.then(|| Rc::new(microphone::list) as app::dictation::Microphones);
         app.speaker = notify.then(speaker::machine);
+        // Only the app itself installs the command; a test says its own computer.
+        app.about.computer = here.as_ref().filter(|_| notify).and_then(|here| {
+            Some(app::about::Computer {
+                home: here.home.clone(),
+                program: here.program.clone()?,
+                path: std::env::var("PATH").ok(),
+            })
+        });
         app.here.config = here;
         app
     })
