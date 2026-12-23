@@ -2936,7 +2936,7 @@ has no surface style and animates no panel, so neither setting is shown, and no
 Missing against the web app: the icons of search results (a palette sign
 instead); `color()` of culori's own `--hsv`, `--lab-d65` and `--lch-d65`; a
 theme's style sheet; editing a theme's name into another installed one does not
-merge them; code colours and black chrome (built beside this).
+merge them; code colours (built beside this).
 
 ### The themes of a server
 
