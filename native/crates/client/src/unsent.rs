@@ -289,7 +289,7 @@ impl Shelf {
             let file = self.folder.join(&name);
             // What stands there and was never read, as a half-written file or one of a later
             // version, is set aside for the person and not written over.
-            if !self.written.contains_key(&name) && file.try_exists()? {
+            if !self.written.contains_key(&name) && file.is_file() {
                 std::fs::rename(&file, self.folder.join(format!("{name}.bad")))?;
             }
             write_private(&self.folder, &name, text.as_bytes())?;
