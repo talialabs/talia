@@ -21,6 +21,8 @@
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
+# macOS has no `realpath -m`.
+resolved() { python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$1"; }
 usage() { echo "usage: scripts/package.sh [--web <directory>] [folder]" >&2; exit 2; }
 web=
 out=
@@ -33,10 +35,10 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-out=$(realpath -m "${out:-${CARGO_TARGET_DIR:-$root/target}/package}")
+out=$(resolved "${out:-${CARGO_TARGET_DIR:-$root/target}/package}")
 # What is installed never changes: a server may run from it.
-installed=$(realpath -m "$HOME/.local/share/talia-app")
-versions=$(realpath -m "$HOME/.local/share/talia-apps")
+installed=$(resolved "$HOME/.local/share/talia-app")
+versions=$(resolved "$HOME/.local/share/talia-apps")
 if [ "$out" = "$installed" ] || [[ "$out/" == "$versions"/* ]]; then
   echo "$out is installed: pack into another folder, then scripts/install it" >&2
   exit 1

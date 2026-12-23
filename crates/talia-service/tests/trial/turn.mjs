@@ -1,7 +1,8 @@
 // Makes a thread and sends a message whose turn waits for ever. The first
 // thread, `t1`, also makes the project:
 // node turn.mjs <port> <the test session's secret> <project folder> <thread>
-const [port, secret, folder, thread] = process.argv.slice(2);
+// With one more argument it types that into a terminal of the thread instead.
+const [port, secret, folder, thread, typed] = process.argv.slice(2);
 const socket = new WebSocket(`ws://127.0.0.1:${port}/ws?orchestrationProtocol=2&wsTicket=${encodeURIComponent(secret)}`);
 const fail = (why) => {
   console.error(why);
@@ -11,7 +12,11 @@ setTimeout(() => fail("no answer in 30 seconds"), 30_000);
 socket.onerror = () => fail("no socket");
 
 const by = { createdBy: "user", creationSource: "web" };
-const calls = [
+const terminal = { threadId: thread, terminalId: "default" };
+const calls = typed ? [
+  ["terminal.open", { ...terminal, cwd: folder }],
+  ["terminal.write", { ...terminal, data: `${typed}\r` }],
+] : [
   thread === "t1" && ["projects.mutate", { type: "project.create", commandId: "c1", projectId: "p", title: "A project", workspaceRoot: folder }],
   ["orchestration.dispatchCommand", {
     type: "thread.create", ...by, commandId: `${thread}-c2`, threadId: thread, projectId: "p", title: "A thread",

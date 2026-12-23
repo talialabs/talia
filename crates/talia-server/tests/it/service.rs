@@ -168,3 +168,37 @@ async fn the_command_that_an_install_names_gives_a_way_in() {
     let output = std::fs::read_to_string(bin.join("output")).expect("its output");
     assert_eq!(output, "", "the journal is for others too");
 }
+
+/// launchd reads no such file, so on a Mac the server does it. Here because only
+/// Linux shows the environment of a process.
+#[tokio::test]
+#[cfg(target_os = "linux")]
+async fn a_server_that_launchd_started_reads_its_variables() {
+    let home = Home::new();
+    std::fs::create_dir_all(home.base_dir()).expect("a folder");
+    let file = home.base_dir().join("service.env");
+    std::fs::write(file, "MY_TOKEN='a b' \nPATH=/of/the/file\n").expect("a file");
+    let mut command = command(&home);
+    command
+        .arg("--service")
+        .env("XPC_SERVICE_NAME", talia_service::LABEL);
+    let mut child = command.spawn().expect("it starts");
+    let pid = child.id().expect("it runs");
+    let ready = home.state_dir().join("server-runtime.json");
+    let is_ready = async {
+        while !ready.exists() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    tokio::time::timeout(PATIENCE, is_ready)
+        .await
+        .expect("it is ready");
+    let environ = std::fs::read(format!("/proc/{pid}/environ")).expect("it still runs");
+    let environ = String::from_utf8_lossy(&environ);
+    let has = |start: &str| environ.split('\0').any(|entry| entry.starts_with(start));
+    child.start_kill().expect("it ends");
+    child.wait().await.expect("it ended");
+    assert!(has("MY_TOKEN=a b"), "{environ}");
+    // The login shell's folders come to it.
+    assert!(environ.contains("/of/the/file"), "{environ}");
+}

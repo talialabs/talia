@@ -1,0 +1,11 @@
+#!/bin/sh
+# What systemd makes of service.env beside this: run on a machine whose user
+# has a systemd to spare, and write the output to expected.json.
+#   crates/talia-server/tests/service_env/record > expected.json
+here=$(cd "$(dirname "$0")" && pwd)
+exec systemd-run --user --quiet --wait --pipe --property=EnvironmentFile="$here/service.env" \
+  python3 -c '
+import json, os, re
+names = set(re.findall(r"([A-Za-z0-9_-]+) *=", open(os.sys.argv[1], encoding="utf-8", newline="").read()))
+print(json.dumps({n: v for n, v in sorted(os.environ.items()) if n in names}, indent=2, ensure_ascii=False))
+' "$here/service.env"
