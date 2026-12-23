@@ -1,5 +1,6 @@
-// Writes expected/inline-scripts.json: where the web app's `embeddedScripts` finds the scripts of
-// made-up commands. `plain` commands are ones talia leaves in the shell's colours.
+// Writes expected/inline-scripts.json: the scripts the web app's `embeddedScripts` finds in made-up
+// commands (language, text, and where each character stands), and ../../src/inline_scripts/endings.txt,
+// the web app's table of file endings. `plain` commands are ones talia leaves in the shell's colours.
 // Needs `. scripts/upstream-env.sh`, then `node inline-scripts.mjs`.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -16,6 +17,8 @@ const source = (name) =>
   });
 const need = createRequire(`${process.env.TALIA_UPSTREAM}/packages/client-runtime/package.json`);
 
+const filetypes = `${process.env.TALIA_UPSTREAM}/packages/client-runtime/node_modules/@pierre/diffs/dist/utils/getFiletypeFromFileName.js`;
+
 // The module and the two it takes from, in a folder of their own.
 const work = mkdtempSync(join(tmpdir(), "inline-scripts-"));
 for (const name of ["embeddedScripts.ts", "commandLabel.ts", "syntaxTokens.ts"]) {
@@ -23,12 +26,13 @@ for (const name of ["embeddedScripts.ts", "commandLabel.ts", "syntaxTokens.ts"])
     .replace(/from "unbash"/g, `from "${pathToFileURL(need.resolve("unbash"))}"`)
     .replace(
       /from "@pierre\/diffs\/utils\/getFiletypeFromFileName"/,
-      `from "${pathToFileURL(`${process.env.TALIA_UPSTREAM}/packages/client-runtime/node_modules/@pierre/diffs/dist/utils/getFiletypeFromFileName.js`)}"`,
+      `from "${pathToFileURL(filetypes)}"`,
     )
     .replace(/^import .* from "\.\/(?!commandLabel|syntaxTokens).*$/gm, "");
   writeFileSync(join(work, name), code);
 }
 const { embeddedScripts } = await import(pathToFileURL(join(work, "embeddedScripts.ts")));
+const { EXTENSION_TO_FILE_FORMAT } = await import(pathToFileURL(filetypes));
 rmSync(work, { recursive: true });
 
 const same = [
@@ -81,24 +85,169 @@ const same = [
   "python3 3<<EOF\nx\nEOF",
   "bash <<'EOF'\npython3 <<'PY'\nx\nPY\nEOF",
   "bash <<EOF\nEOF",
+  // Double quotes with a `\`, and words put together of parts.
+  "bash -c \"echo \\\"hi\\\"\"",
+  "bash -c \"echo \\$HOME \\` \\\\ \\n\"",
+  "python3 -c \"print(\\\"é\\\")\"",
+  "bash -c \"a \\\n b\"",
+  "bash -c 'a'\"b\"",
+  "bash -c 'say '\\''hi'\\'''",
+  "bash -c echo\\ one",
+  "bash -c $'ls'",
+  "bash -c $\"ls $HOME\"",
+  "python3 -c$'print(1)'",
+  "bash -c $'a\\nb'",
+  "echo $'a\\tb'; bash -c 'ls'",
+  "bash -c \"python3 -c \\\"print('x')\\\"\"",
+  "bash -c \"bash -c \\\"echo \\\\\\\"deep\\\\\\\"\\\"\"",
+  // Here-strings.
+  "python3 <<< 'print(1)'",
+  "bash <<<\"echo \\\"a\\\"\"",
+  "psql -d db <<< \"select 1\"",
+  "cat <<< 'x'",
+  "python3 3<<< 'x'",
+  "python3 tool.py <<< 'data'",
+  "ruby <<< 'puts 1' | cat",
+  // Lines ending in \r\n.
+  "bash <<'EOF'\r\nls\r\nwc\r\nEOF\r\n",
+  "python3 -c 'a\r\nb'\r\necho done",
+  "bash -c \"a\r\nbash -c 'x'\"",
+  // Ruby and Perl.
+  "ruby -e 'puts 1'",
+  "ruby -ne 'print if /a/' file",
+  "ruby -lane 'p $F' -e 'p 2'",
+  "ruby -rjson -e 'p JSON'",
+  "ruby -W0 -e 'x'",
+  "ruby -00 -e 'x'",
+  "ruby -W -Ke -e 'x'",
+  "ruby -I lib -e 'x'",
+  "ruby -eputs file",
+  "ruby -ie 'not one'",
+  "ruby tool.rb -e 'not one'",
+  "ruby <<'EOF'\nputs 1\nEOF",
+  "perl -pe 's/a/b/' file",
+  "perl -0777ne 'print' x",
+  "perl -l0e 'print'",
+  "perl -E 'say 1' -e '2'",
+  "perl -pie 'not one' x",
+  "perl -Me -e 'x'",
+  "perl -I lib -e 'x'",
+  "perl -e'print 1'",
+  "perl script.pl -e 'not one'",
+  // SQL shells.
+  "psql -c 'select 1'",
+  "psql -Atc 'select 1' -c 'select 2' db",
+  "psql -h host -U me -d db --command='select 3'",
+  "psql -dc 'not one'",
+  "psql -f a.sql -c 'select 4'",
+  "psql -f - <<EOF\nselect 5\nEOF",
+  "psql -f a.sql <<EOF\nselect 6\nEOF",
+  "psql db <<EOF\nselect 7\nEOF",
+  "psql --file=a.sql <<< 'select 8'",
+  "mysql -e 'select 1'",
+  "mysql -sNe 'select 1' db",
+  "mysql -De 'not one'",
+  "mariadb --execute='select 2'",
+  "mysql db <<< 'select 3'",
+  "sqlite3 a.db 'select 1' 'select 2'",
+  "sqlite3 -cmd '.mode csv' a.db 'select 1'",
+  "sqlite3 -separator ',' a.db 'select 1'",
+  "sqlite3 a.db <<EOF\nselect 1;\nEOF",
+  "duckdb -c 'select 1'",
+  "duckdb -s 'select 1' a.db",
+  "duckdb -f a.sql a.db 'select 2'",
+  // Other shells, JavaScript runtimes, AppleScript, PowerShell.
+  "fish -c 'echo 1'",
+  "fish -lc 'echo 1' --command 'echo 2'",
+  "fish -Cc 'not one'",
+  "fish --command='echo 3'",
+  "fish <<EOF\necho\nEOF",
+  "bun -e 'console.log(1)'",
+  "bun --print '1+1'",
+  "bun --eval=x",
+  "bun --inspect -e 'x'",
+  "bun run x.ts -e 'not one'",
+  "bun <<EOF\nnot piped\nEOF",
+  "deno eval 'x()'",
+  "deno eval --ext ts 'x()'",
+  "deno run a.ts 'not one'",
+  "deno --config c eval 'x' 'y'",
+  "node --eval='a()'",
+  "node -p -e 'x'",
+  "node --print",
+  "node -e",
+  "osascript -e 'tell app \"X\"' -e 'end tell'",
+  "osascript -l JavaScript -e 'a()'",
+  "osascript -lJavaScript <<EOF\na()\nEOF",
+  "osascript -l javascript -e 'x'",
+  "osascript a.scpt -e 'not one'",
+  "pwsh -NoProfile -Command 'Get-ChildItem'",
+  "powershell.exe -nop -c 'ls'",
+  "pwsh -ExecutionPolicy Bypass -c 'ls'",
+  "pwsh -File a.ps1 -c 'not one'",
+  "pwsh -enc abc -c 'not one'",
+  "pwsh a.ps1 -c 'not one'",
+  "C:\\Python312\\python.exe -c 'x'",
+  "\"C:\\Program Files\\Git\\bin\\bash.exe\" -c 'ls'",
+  "/usr/bin/env -iu HOME bash -c 'ls'",
+  "sudo -nu someone bash -c 'ls'",
+  "timeout -vk 5 10 bash -c 'ls'",
+  "pypy3 -c 'x'; py -c 'y'; python3x -c 'no'",
+  "bash --rcfile x -c 'ls'",
+  "bash -c 'ls' --login",
+  "bash -s --login",
+  "zsh --emulate sh -c 'ls'",
+  "zsh -bc 'ls'",
+  "ksh -oc 'no'",
+  "python3 -Bc 'x'",
+  "python3 -cprint",
+  "python3 -W -c 'no'",
+  // A file written through cat or tee is in the language of its name.
+  "cat > a.pl <<EOF\nx\nEOF",
+  "cat > a.pm <<EOF\nx\nEOF",
+  "cat > a.ps1 <<EOF\nx\nEOF",
+  "cat > a.fish <<EOF\nx\nEOF",
+  "cat > a.scpt <<EOF\nx\nEOF",
+  "cat > src/main.rs <<EOF\nfn main() {}\nEOF",
+  "cat > views/a.blade.php <<EOF\nx\nEOF",
+  "cat > x.component.ts <<EOF\nx\nEOF",
+  "cat > Makefile <<EOF\nx\nEOF",
+  "cat > app/Dockerfile <<EOF\nFROM x\nEOF",
+  "cat > .env <<EOF\nA=1\nEOF",
+  "cat > a.d/plain <<EOF\nx\nEOF",
+  "cat &> a.kt <<EOF\nx\nEOF",
+  "cat 2> a.py <<EOF\nx\nEOF",
+  "tee out.swift >/dev/null <<EOF\nx\nEOF",
+  "cat > x.unknown <<EOF\nx\nEOF",
 ];
 const plain = [
-  "bash -c \"echo \\\"hi\\\"\"",
-  "bash -c 'a'\"b\"",
   "echo $(date) && bash -c 'ls'",
-  "python3 -c$'print(1)'",
+  "bash -c \"echo `date`\"",
+  "python3 -c \"print($(wc -l < a))\"",
+  "bash -c \"echo $((1+1))\"",
 ];
 
 // Byte ranges, as the Rust has them.
 const bytes = (text, at) => Buffer.byteLength(text.slice(0, at));
 const found = (command) =>
-  embeddedScripts(command).map((script) => [
-    bytes(command, script.starts[0]),
-    bytes(command, script.ends.at(-1)),
-    script.language,
-  ]);
-const expected = {
-  same: same.map((command) => ({ command, scripts: found(command) })),
-  plain,
-};
-writeFileSync(new URL("expected/inline-scripts.json", import.meta.url), `${JSON.stringify(expected, null, 1)}\n`);
+  embeddedScripts(command).map((script) => {
+    const at = [];
+    let index = 0;
+    for (const character of script.text) {
+      const last = index + character.length - 1;
+      at.push([bytes(command, script.starts[index]), bytes(command, script.ends[last])]);
+      index += character.length;
+    }
+    return [script.language, script.text, at];
+  });
+const cases = same.map((command) => JSON.stringify({ command, scripts: found(command) }));
+writeFileSync(
+  new URL("expected/inline-scripts.json", import.meta.url),
+  `{"same": [\n${cases.join(",\n")}\n],\n"plain": ${JSON.stringify(plain)}}\n`,
+);
+writeFileSync(
+  new URL("../../src/inline_scripts/endings.txt", import.meta.url),
+  Object.entries(EXTENSION_TO_FILE_FORMAT)
+    .map(([ending, language]) => `${ending} ${language}\n`)
+    .join(""),
+);

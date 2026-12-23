@@ -513,6 +513,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "filetime"
+version = "0.2.30"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e1255e7a9f1902190d4c10a75f2f7f495d3d3ce13e9ba26e6c48683a0f4dbed7"
+dependencies = [
+ "cfg-if",
+ "libc",
+]
+
+[[package]]
 name = "find-msvc-tools"
 version = "0.1.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2826,6 +2836,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "rusty_h264-encoder"
+version = "0.19.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eed4c6be4864f2810fb46cd2e05c562742d0a489fc63596c4b88dc395da5ef81"
+dependencies = [
+ "rusty_h264-common",
+]
+
+[[package]]
 name = "ryu-js"
 version = "1.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3191,6 +3210,7 @@ dependencies = [
  "rustls-platform-verifier",
  "rusty_h264-common",
  "rusty_h264-decoder",
+ "rusty_h264-encoder",
  "security-framework",
  "serde",
  "serde_json",
@@ -3202,6 +3222,7 @@ dependencies = [
  "talia-native-client",
  "talia-native-testing",
  "talia-prims",
+ "tar",
  "tempfile",
  "thiserror",
  "tokio",
@@ -3237,6 +3258,16 @@ dependencies = [
  "talia-json",
  "thiserror",
  "tokio",
+]
+
+[[package]]
+name = "tar"
+version = "0.4.47"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "371538b942cd836601a670383ddda29bd103594ebfeec5b0aa66e3de8365287c"
+dependencies = [
+ "filetime",
+ "libc",
 ]
 
 [[package]]
