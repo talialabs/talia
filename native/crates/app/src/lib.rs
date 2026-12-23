@@ -40,6 +40,7 @@ mod diff_panel;
 pub mod diff_scenes;
 mod diff_stat;
 mod diff_tree;
+pub mod environments;
 pub mod failed;
 pub mod field;
 mod file_view;
@@ -73,6 +74,7 @@ pub mod quotes_view;
 pub mod right_panel;
 mod row_menu;
 pub mod rows;
+mod saved_views_view;
 pub mod scenes;
 mod schedule_form_view;
 pub mod scheduled_scenes;
@@ -259,6 +261,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(add_project::overlay(look, main))
         .children(find_view::scope_menu(app, main, dark))
         .children(project_menu::dialog(look, main))
+        .children(saved_views_view::dialog::<app::issues::IssueViews>(
+            look, main,
+        ))
         .children(issue_links_view::picker(app, main, dark))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
         .children(pages_view::overlay(app, main, dark, cx.window_size()))

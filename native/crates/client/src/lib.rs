@@ -41,6 +41,7 @@ pub mod requests;
 pub mod retry;
 pub mod rewind;
 pub mod rpc;
+pub mod saved_views;
 pub mod schedule_form;
 pub mod scheduled;
 pub mod send;
@@ -69,5 +70,5 @@ pub use client::{
 };
 pub use pairing::Pairing;
 pub use rpc::Refusal;
-pub use store::{Session, Store};
+pub use store::{Machine, Session, Store};
 pub use transport::Trust;
