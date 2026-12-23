@@ -3,7 +3,9 @@
 
 use std::sync::atomic::Ordering;
 
+use serde_json::{Value, json};
 use talia_kernel::EffectHandler;
+use talia_model::{Event, RecordField};
 
 use crate::compare::{continuation_matches, pending};
 use crate::world::{World, answer};
@@ -46,6 +48,63 @@ async fn imported(case: &str, native_session: bool) -> Vec<String> {
     let events = world.events_after(from).await;
     let kind = |event: &serde_json::Value| event["event_type"].as_str().unwrap().to_owned();
     events.iter().map(kind).collect()
+}
+
+/// A child's agent dies while a continuation loads, with work in its roster:
+/// the task does not fail while the next try is being decided, also though the
+/// emptied roster arrives with the end of the run.
+#[tokio::test]
+async fn a_child_that_tries_again_is_not_reported_as_failed() {
+    let answer = answer("continue-child");
+    let world = World::of(&answer).await;
+    let effect = pending(&answer, "provider-runtime.continue");
+    let child = effect.thread_id.clone();
+    let carry_on = &world.services.carry_on;
+    let done = carry_on.execute(&effect, false, Default::default()).await;
+    done.unwrap();
+    world.start_engine().await;
+
+    let reads = world.services.own.reads.get();
+    let fields = [RecordField::Runs, RecordField::ProviderThreads];
+    let records = reads.thread_records(&child, &fields, Default::default());
+    let records = records.await.unwrap();
+    let run = records.runs.last().unwrap();
+    assert!(run.restart_continuation_of_run_id.is_some());
+    let mut run = serde_json::to_value(run).unwrap();
+    let mut agent = serde_json::to_value(&records.provider_threads[0]).unwrap();
+    let event = |id: &str, kind: &str, payload: &Value| -> Event {
+        let event = json!({
+            "id": id, "type": kind, "threadId": child, "payload": payload,
+            "occurredAt": answer["now"],
+        });
+        serde_json::from_value(event).unwrap()
+    };
+    // The agent keeps work going for the turn.
+    agent["pendingBackgroundTasks"] = json!([{ "kind": "subagent", "taskId": "work" }]);
+    let held = event("event:held", "provider-thread.updated", &agent);
+    world.store(vec![held]).await;
+    world.quiet().await;
+
+    // It dies. The next try waits for the lock of the child.
+    let dispatcher = world.services.dispatcher.get();
+    let lock = dispatcher.lock_thread(&child).await;
+    run["status"] = json!("failed");
+    run["completedAt"] = answer["now"].clone();
+    agent["pendingBackgroundTasks"] = json!([]);
+    let ended = event("event:failed", "run.updated", &run);
+    let emptied = event("event:emptied", "provider-thread.updated", &agent);
+    world.store(vec![ended, emptied]).await;
+    world.quiet().await;
+    let task = "SELECT payload_json FROM orchestration_v2_projection_subagents";
+    let status = async || {
+        let row = world.rows(task).await.remove(0);
+        let task: Value = serde_json::from_str(row["payload_json"].as_str().unwrap()).unwrap();
+        task["status"].as_str().unwrap().to_owned()
+    };
+    assert_eq!(status().await, "running");
+    drop(lock);
+    world.quiet().await;
+    assert_eq!(status().await, "running");
 }
 
 /// The other server may still run the turn.
