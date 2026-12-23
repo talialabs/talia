@@ -7,7 +7,10 @@ use talia_native_client::timeline::Row;
 use crate::app::{App, Main};
 use crate::look::{COLUMN_PAD, Look, SMALL};
 use crate::rows::{self, Shown};
-use crate::{composer, find_view, navigate_view, pane_view, setup_card, subagent, tabs_view};
+use crate::{
+    browser_float_view, composer, find_view, navigate_view, pane_view, setup_card, subagent,
+    tabs_view,
+};
 
 /// The key of the scrolled rows.
 pub const SCROLL: &str = "timeline";
@@ -47,7 +50,15 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
                         .filter(|asking| !asking.approval)
                         .map(|asking| subagent::asks(app.look(dark), asking)),
                 )
-                .child(under(app, main, dark, details, narrow)),
+                .child(browser_float_view::under(under(
+                    app, main, dark, details, narrow,
+                )))
+                .child(browser_float_view::chat(look.column))
+                .children(browser_float_view::view(
+                    look,
+                    main,
+                    app.downloads.is_some(),
+                )),
         )
 }
 
@@ -180,6 +191,7 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         links: main,
         beside: None,
         html: &main.html,
+        apps: &main.mcp_frame,
         dark,
         place: crate::app::html::Place::Conversation,
     };
@@ -263,6 +275,8 @@ pub(crate) fn estimate(row: &Row) -> f32 {
             }
             Kind::Assistant { text, .. } | Kind::Plan { text, .. } => lines(text, 95) * 26.0 + 12.0,
             Kind::Page(page) => f32::from(u16::try_from(page.height).unwrap_or(u16::MAX)) + 12.0,
+            // As tall as an app stands before it says.
+            Kind::App(_) => 360.0,
             _ => 32.0,
         },
         Row::Answer(item) => match &item.kind {
