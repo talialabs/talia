@@ -105,23 +105,29 @@ pub const CUT_LINES: usize = 12;
 const LINE: usize = 90;
 
 /// The start of a body that is too long to show whole, else none. The source is cut, not the
-/// drawing: a picture counts as the lines it takes.
+/// drawing: a picture counts as the lines it takes, and a body with a picture past the cut is
+/// shown whole.
 #[must_use]
 pub fn cut(body: &str, most: usize) -> Option<String> {
+    let pictured = |line: &str| line.contains("![") || line.contains("<img");
     let mut used = 0;
     let mut kept = String::new();
     let mut lines = body.trim().lines();
     while let Some(line) = lines.next() {
-        let picture = line.contains("![") || line.contains("<img");
+        let picture = pictured(line);
         let takes = if picture {
             8
         } else {
             line.chars().count().div_ceil(LINE).max(1)
         };
         if used + takes > most {
+            // A picture is never folded away: what is not drawn is never got.
+            if picture || lines.clone().any(pictured) {
+                return None;
+            }
             // One endless paragraph still shows its start.
             let room = most.saturating_sub(used) * LINE;
-            if !picture && room > 0 {
+            if room > 0 {
                 kept.extend(line.chars().take(room));
             }
             // A line or two more are not worth a button.
@@ -214,6 +220,10 @@ mod tests {
 
     #[test]
     fn only_a_long_body_is_cut() {
+        let text = "line\n".repeat(40);
+        assert_eq!(cut(&format!("{text}![a](a.png)"), CUT_LINES), None);
+        let after = cut(&format!("![a](a.png)\n{text}"), CUT_LINES).unwrap();
+        assert!(after.starts_with("![a](a.png)"), "{after}");
         assert_eq!(cut("one\ntwo", CUT_LINES), None);
         assert_eq!(cut(&"line\n".repeat(14), CUT_LINES), None);
         let long = cut(&"line\n".repeat(40), CUT_LINES).unwrap();

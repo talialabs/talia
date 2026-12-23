@@ -13,7 +13,7 @@ stacks are other builders'.
 | "No description provided." | `pull_description_view.rs` | same |
 | Edit, save, cancel; a change on the host is shown first | `pull_edit_view.rs:164` | same |
 | Reactions under it | `git_actions/pull.rs:253` | same |
-| A long one is cut short, "Read more" / "Show less" | `pull_description_view.rs`: at 12 lines, not at the room left | differs |
+| A long one is cut short, "Read more" / "Show less" | `pull_description_view.rs`: at 12 lines of the source, not at the room left; whole where a picture would be folded away | differs |
 | Task boxes can be ticked | `app/pull_description.rs` (below) | differs |
 | The section folds under its heading | `pull_description_view.rs` | same |
 | "Attachments": its pictures and videos in a row, with captions | pictures only, clipped to the box, three a line | differs |
@@ -46,7 +46,7 @@ The section itself does not fold under its heading.
 | Review badge: approved, changes requested, dismissed, other states | `pull_comment_view.rs` | same |
 | A review or bot entry is one line with a preview until opened | reviews; not bot comments | differs |
 | File, line, "Outdated" | `pull_comment_view.rs` | same |
-| A long comment is cut short, "Show full comment" | cut at 12 lines of the source, `pull_comment_view.rs` | same |
+| A long comment is cut short, "Show full comment" | cut at 12 lines of the source, not at 240 points; whole where a picture would be folded away | differs |
 | Edit one's own, kept when the host's changed | `pull_talk_view.rs:62` | same |
 | Reactions | `pull_talk_view.rs:175` | same |
 | "Add to chat" | `pull_ask_view.rs:74` | same |
@@ -79,7 +79,7 @@ The section itself does not fold under its heading.
 
 ## Counts
 
-44 parts: 32 same, 11 differ, 1 missing.
+44 parts: 31 same, 12 differ, 1 missing.
 
 ## Ticking a task box
 
