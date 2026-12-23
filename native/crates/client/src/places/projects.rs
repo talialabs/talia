@@ -234,6 +234,16 @@ pub fn clone(project: &str, now: Millis, url: &str, destination: &str) -> Call {
     Call::change("projectClone.start", payload)
 }
 
+/// Pins or unpins a project, puts it away or brings it back; `what` is `pinned` or `archived`.
+#[must_use]
+pub fn organize(command: &str, project: &str, what: &str, on: bool) -> Call {
+    let mut payload = json!({
+        "type": "project.update", "commandId": command, "projectId": project,
+    });
+    payload[what] = Value::Bool(on);
+    Call::change("projects.mutate", payload)
+}
+
 /// Gives a project another name.
 #[must_use]
 pub fn rename(command: &str, project: &str, title: &str) -> Call {

@@ -8,11 +8,15 @@
 //! Only `protect` uses `sudo` and adds settings to units of others, after
 //! it has shown them.
 
+mod ahead;
 mod command;
+mod feature;
 mod fetch;
 mod github;
+mod journal;
 mod launchd;
 mod manager;
+mod press;
 mod progress;
 mod protect;
 mod release;
@@ -22,6 +26,7 @@ mod systemd;
 mod unit;
 mod up;
 mod update;
+mod waiting;
 
 use std::ffi::OsString;
 use std::io::Write as _;
@@ -33,7 +38,9 @@ use std::time::Duration;
 
 use talia_prims::{Clock, DateTimeUtc};
 
+pub use crate::ahead::SPEAKS;
 pub use crate::command::misplaced;
+pub use crate::feature::SelfUpdateFeature;
 pub use crate::fetch::Fetch;
 pub use crate::github::Token;
 use crate::manager::{Manager, State};
@@ -45,6 +52,7 @@ pub use crate::systemd::is_inside;
 use crate::unit::EVERYWHERE;
 pub use crate::unit::{ENVIRONMENT_FILE, LABEL, UNIT, output_file};
 pub use crate::up::Up;
+pub use crate::update::PATIENCE as NEW_VERSION_PATIENCE;
 
 /// Where `scripts/install` puts the version in use, below the home. It is a
 /// link, and the service runs through it: a restart takes what it points to.
@@ -119,6 +127,9 @@ pub enum Command {
     Update(PathBuf),
     /// `talia update`: to the newest release.
     Fetch(Fetch),
+    /// The end of the update with this id that somebody pressed for: only a
+    /// server asks for it (`press.rs`).
+    Finish(String),
     /// Keep the server's memory when agents fill the machine's.
     Protect(Protect),
     /// `talia install`: the command `talia`.
@@ -147,6 +158,7 @@ pub enum Answer {
 }
 
 /// What the commands see of the machine.
+#[derive(Clone)]
 pub struct Around {
     /// The services are launchd's: a Mac.
     pub launchd: bool,
@@ -189,6 +201,9 @@ pub struct Around {
     pub progress: fn(&str),
     /// Asks a question, with the answer of an empty line.
     pub ask: fn(&str, bool) -> Answer,
+    /// How often a new version is looked at before it counts as one that does
+    /// not get ready: [`NEW_VERSION_PATIENCE`], but in tests.
+    pub patience: u32,
     /// The system and the processor, by Rust's names.
     pub machine: (&'static str, &'static str),
     /// What the package of this program says it is, and the program's file.
@@ -238,6 +253,7 @@ pub async fn run(command: Command, around: &Around) -> Result<String, Refused> {
         Command::AddCommand => return command::put(around),
         Command::RemoveAll { yes } => return command::uninstall(around, yes).await,
         Command::Fetch(fetch) => return fetch::run(&fetch, around).await,
+        Command::Finish(id) => return press::finish(&id, around).await,
         _ => {}
     }
     let mut reached = Manager::reach(around).await;
@@ -275,7 +291,10 @@ pub async fn run(command: Command, around: &Around) -> Result<String, Refused> {
         Command::Update(package) => service.update(&package).await,
         Command::Protect(protect) => service.protect(protect).await,
         // Above: they do not need a manager.
-        Command::AddCommand | Command::RemoveAll { .. } | Command::Fetch(_) => Ok(String::new()),
+        Command::AddCommand
+        | Command::RemoveAll { .. }
+        | Command::Fetch(_)
+        | Command::Finish(_) => Ok(String::new()),
     }
 }
 
@@ -453,6 +472,23 @@ impl Service<'_> {
             "talia is not installed as a service. `{}` does that.",
             self.command("service install")
         ))
+    }
+
+    /// Refuses while the update that somebody pressed for is at work, which
+    /// would take a stop for a new version that does not start.
+    pub(crate) async fn check_update(&self, options: &Install) -> Result<(), Refused> {
+        let record = journal::read(&journal::path(&options.base_dir));
+        let Some(record) = record.filter(|record| record.status.is_open()) else {
+            return Ok(());
+        };
+        if !self.manager.has_handed_over().await? {
+            return Ok(());
+        }
+        Err(Refused(format!(
+            "talia {} is being installed, because somebody pressed for it in a client. Try \
+             again when that is done, in half an hour at most.",
+            record.release
+        )))
     }
 
     /// The server with this record is the service's.
@@ -678,6 +714,7 @@ impl Service<'_> {
         {
             return Err(self.other_folder(before, options, "service install"));
         }
+        self.check_update(options).await?;
         let state = self.manager.state().await?;
         let ours = before.as_ref().filter(|_| state.is_up());
         self.check_free(options, &state, ours)?;
@@ -894,6 +931,16 @@ impl Service<'_> {
             "Starting talia ..."
         });
         self.manager.restart().await?;
+        self.look_after(options, Some(asked), patience).await
+    }
+
+    /// Waits until a server that was started, at `asked`, is ready.
+    async fn look_after(
+        &self,
+        options: &Install,
+        asked: Option<i64>,
+        patience: u32,
+    ) -> Result<Started, Refused> {
         let mut first = None;
         let mut silent = 0;
         for look in 0..patience {
@@ -918,7 +965,7 @@ impl Service<'_> {
                 || state.sub == "auto-restart"
                 || first.is_some_and(|first| state.pid.is_some_and(|pid| pid != first));
             if failed {
-                return Ok(Started::Failed(self.why(options, Some(asked)).await));
+                return Ok(Started::Failed(self.why(options, asked).await));
             }
             first = first.or(state.pid);
             if let Some(running) = server::record(&options.base_dir)
@@ -950,6 +997,7 @@ impl Service<'_> {
 
     async fn restart(&self) -> Result<String, Refused> {
         let options = self.installed()?.ok_or_else(|| self.not_installed())?;
+        self.check_update(&options).await?;
         // Before anything stops: a server that runs is better than none.
         self.check_files(&options)?;
         let state = self.manager.state().await?;
@@ -977,7 +1025,7 @@ impl Service<'_> {
     }
 
     async fn stop(&self) -> Result<String, Refused> {
-        if self.installed()?.is_none() {
+        let Some(options) = self.installed()? else {
             if self.manager.is_without_file().await {
                 self.manager.stop().await?;
                 return Ok(
@@ -987,7 +1035,8 @@ impl Service<'_> {
                 );
             }
             return Err(self.not_installed());
-        }
+        };
+        self.check_update(&options).await?;
         let was = self.manager.state().await?.is_up();
         if was {
             (self.around.progress)("Stopping talia ...");
@@ -1044,6 +1093,7 @@ impl Service<'_> {
             }
             return Ok("talia is not installed as a service. Nothing was changed.\n".to_owned());
         };
+        self.check_update(&options).await?;
         self.take_out(&options).await?;
         let protected = match self.is_protected() {
             true => format!(

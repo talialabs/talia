@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use talia_native_client::shell::across::{Placed, merged};
-use talia_native_client::shell::{Section, ThreadRow};
+use talia_native_client::shell::{Section, ThreadRow, unshelved};
 use talia_native_client::thread_groups::{Line, Part, arrange, in_place, listed, name, outline};
 
 use crate::merged::{named, view};
@@ -51,13 +51,23 @@ fn groups_stand_and_fold_where_the_web_app_has_them() {
     let rows = lists.iter().flat_map(|(_, rows)| rows).map(|row| &**row);
     assert_eq!(json!(listed(rows)), answers["listed"]);
 
+    in_parts(&lists, &answers, true);
+    // Without a Working section what runs is in the list, and a run moves nothing in it.
+    let mixed: Vec<(&str, Vec<Arc<ThreadRow>>)> = { lists.iter() }
+        .map(|(server, rows)| (*server, rows.iter().map(unshelved).collect()))
+        .collect();
+    in_parts(&mixed, &answers["unshelved"], false);
+}
+
+/// Where the rows stand and which headings each part has, against `answers`.
+fn in_parts(lists: &[(&str, Vec<Arc<ThreadRow>>)], answers: &Value, shelved: bool) {
     let placed = merged(
         lists
             .iter()
             .map(|(server, rows)| (*server, rows.as_slice())),
         |_, _| true,
     );
-    let (placed, pinned) = arrange(placed, group);
+    let (placed, pinned) = arrange(placed, group, shelved);
     let parts = [
         ("pinned", Some(Part::Pinned)),
         ("active", Some(Part::Active)),

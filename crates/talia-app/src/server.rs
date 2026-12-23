@@ -179,6 +179,24 @@ impl EnvironmentCapabilities {
     }
 }
 
+/// How this server updates itself, for the descriptor and the lifecycle
+/// `ready` event. Always `wants`: without it nothing is offered.
+/// `talia-service`.
+pub trait ServerUpdates: Send + Sync {
+    /// While a checked newer version of talia waits.
+    fn offer(&self) -> Option<UpdateOffer>;
+    /// `ServerSelfUpdateOutcome` of the last update, once it is over.
+    fn outcome(&self) -> Option<Value>;
+}
+
+/// What the descriptor says while a newer version waits.
+#[derive(Clone, Debug, PartialEq)]
+pub struct UpdateOffer {
+    /// In the place of `serverVersion`.
+    pub server_version: String,
+    pub capabilities: Map<String, Value>,
+}
+
 /// What the lifecycle `welcome` event says besides the folder:
 /// `bootstrapProjectId` and the like (`serverRuntimeStartup.ts:302-386`).
 /// Provided by whoever makes the first project.

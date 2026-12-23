@@ -11,7 +11,7 @@ use talia_native_client::threads::snooze::Preset;
 
 use crate::app::threads::menu::{Copied, Submenu};
 use crate::app::{App, Main};
-use crate::{composer, sidebar, tidy_view};
+use crate::{composer, drag_view, sidebar, tidy_view};
 
 pub const KEY: &str = "thread-menu";
 
@@ -46,6 +46,9 @@ pub fn view(app: &App, shown: &Main, dark: bool, layer: &mut Vec<El>) {
                 main.close_row_menu();
             }
         });
+    if !open.only_times && std::ptr::eq(main, shown) && main.has_side_for(&row.id) {
+        menu = menu.item(drag_view::to_the_side(&row.id)).separator();
+    }
     // Into the message being written, which is on this server's screen.
     let adds = std::ptr::eq(main, shown)
         && main.thread_id().is_some_and(|open| open != row.id)

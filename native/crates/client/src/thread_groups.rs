@@ -185,6 +185,8 @@ pub fn in_place(row: &Arc<ThreadRow>) -> Arc<ThreadRow> {
 /// keeps its whole group among the pinned; in the Active, Working and Snoozed lists groups come
 /// before the threads without one; Pinned and Settled keep their order, each group where its
 /// first thread is. `group` is a row's group id, none where its server has the switch off.
+/// `shelved` is whether the list has a Working section: without one the rows are those of
+/// [`crate::shell::unshelved`], and a run moves nothing.
 ///
 /// With the rows, how many of the first of them are listed as Pinned: the pinned ones and the
 /// others of their groups.
@@ -192,6 +194,7 @@ pub fn in_place(row: &Arc<ThreadRow>) -> Arc<ThreadRow> {
 pub fn arrange<'a>(
     placed: Vec<Placed<'a>>,
     group: impl Fn(&Placed<'a>) -> Option<&'a str>,
+    shelved: bool,
 ) -> (Vec<Placed<'a>>, usize) {
     if placed.iter().all(|it| group(it).is_none()) {
         let pinned = { placed.iter() }
@@ -222,7 +225,7 @@ pub fn arrange<'a>(
         .flatten()
         .copied()
         .collect();
-    sort_active(&mut active, &context, &group);
+    sort_active(&mut active, &context, &group, shelved);
     sort_pinned(&mut pinned, &group);
     let mut all = together(pinned, &group, false);
     let among_pinned = all.len();
@@ -307,11 +310,13 @@ fn member_keys<'a>(
 }
 
 /// What each of the Active threads is sorted by, in their order (`activeSortKeys`): a member of
-/// a group by the key of [`member_keys`], any other by its own.
+/// a group by the key of [`member_keys`], any other by its own. Without a Working section the
+/// place a user gave a thread holds whatever it does since.
 pub(crate) fn active_keys<'a>(
     active: &[Placed<'a>],
     context: &[Placed<'a>],
     group: &impl Fn(&Placed<'a>) -> Option<&'a str>,
+    shelved: bool,
 ) -> Vec<String> {
     let mut keys = member_keys(active, context, group, |it, member, oldest| {
         // The oldest thread's last return before the group formed (`inboxOriginAt`).
@@ -319,8 +324,13 @@ pub(crate) fn active_keys<'a>(
             Some(formed) if member.run > formed => formed,
             _ => member.run,
         });
-        let placed = member.anchor.max(origin);
-        let key = order::arranged(it.row.active_key.as_deref(), member.stamped, placed);
+        let (placed, key) = if shelved {
+            let placed = member.anchor.max(origin);
+            let key = order::arranged(it.row.active_key.as_deref(), member.stamped, placed);
+            (placed, key)
+        } else {
+            (member.anchor, it.row.active_key.clone())
+        };
         Own {
             created: member.created,
             at: member.stamped.unwrap_or(Millis::MIN),
@@ -341,8 +351,9 @@ fn sort_active<'a>(
     active: &mut [Placed<'a>],
     context: &[Placed<'a>],
     group: &impl Fn(&Placed<'a>) -> Option<&'a str>,
+    shelved: bool,
 ) {
-    let keys = active_keys(active, context, group);
+    let keys = active_keys(active, context, group, shelved);
     let mut keyed: Vec<(String, Placed<'a>)> =
         keys.into_iter().zip(active.iter().copied()).collect();
     keyed.sort_by(|(a, x), (b, y)| {
