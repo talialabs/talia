@@ -136,17 +136,10 @@ fn another_thread_is_added_from_the_at_list_the_rows_menu_and_by_a_drag() {
     let chip = "After [Lamp schedule for the winter](t3-context://v1/thread/thread_t4) ";
     assert_eq!(words, chip);
 
-    for one in runtime
-        .elements()
-        .iter()
-        .filter(|one| one.key.as_deref() == Some("card"))
-    {
-        eprintln!("CARD {} {:?}", one.path, one.rect);
-    }
-    right_click(&mut runtime, "t2");
+    right_click(&mut runtime, "t3");
     choose(&mut runtime, "Add to message");
     let words = main_of(&runtime).draft_words();
-    assert!(words.contains("/thread/thread_t2)"), "{words}");
+    assert!(words.contains("/thread/thread_t3)"), "{words}");
 
     let [x, y, w, h] = row_of(&runtime, "t5");
     let into = runtime.elements();
@@ -179,7 +172,7 @@ fn another_thread_is_added_from_the_at_list_the_rows_menu_and_by_a_drag() {
     let threads: Vec<&str> = (records.as_array().expect("records").iter())
         .filter_map(|record| record["threadId"].as_str())
         .collect();
-    assert_eq!(threads, ["t4", "t2", "t5"]);
+    assert_eq!(threads, ["t4", "t3", "t5"]);
 }
 
 #[test]
