@@ -667,10 +667,19 @@ impl Main {
                 self.act(Action::Open(self.streamed_thread(&thread)));
             }
         }
+        // A page has no thread behind it.
+        if self.tab_page().is_some() {
+            if self.selected.is_some() {
+                self.leave_thread();
+            } else if front == left && self.is_front() && was.is_some() {
+                self.act(Action::Open(None));
+            }
+        }
         self.follow_tabs_behind();
         self.forget_unseen_runs();
         self.tell_followed();
         self.follow_turned();
+        self.sync_pages();
     }
 
     /// The panes that show something else than before ask for what that needs, and let go of what
@@ -810,8 +819,11 @@ impl Main {
     /// The view's own parts are those of the pane with the keyboard, also of a thread that is only
     /// begun; those of the others are beside it.
     fn is_in_view(&self) -> bool {
-        let shown = self.view.thread.as_ref().map(|thread| &*thread.id);
-        shown.map_or(self.is_front(), |id| Some(id) == self.thread_id())
+        let own = self.thread_id();
+        match &self.view.thread {
+            Some(shown) => Some(&*shown.id) == own,
+            None => self.is_front() && own.is_none_or(|id| !self.view.beside.contains_key(id)),
+        }
     }
 
     /// The changes in its folder.
@@ -821,6 +833,15 @@ impl Main {
         }
         let beside = self.view.beside.get(self.thread_id()?)?;
         beside.changes.as_ref()
+    }
+
+    /// Whether the server has said that its folder is in no repository.
+    pub(crate) fn has_no_repository(&self) -> bool {
+        if self.is_in_view() {
+            return self.view.no_repository;
+        }
+        let beside = self.thread_id().and_then(|id| self.view.beside.get(id));
+        beside.is_some_and(|beside| beside.no_repository)
     }
 
     /// What an open row of it has asked for.

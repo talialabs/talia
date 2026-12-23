@@ -135,6 +135,7 @@ fn entry(
 fn list(look: &Look, anchor: &'static str, label: &str, entries: Vec<El>) -> [El; 2] {
     let scrim = el()
         .key("voice-pick-scrim")
+        .a11y_hidden()
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()

@@ -8,13 +8,35 @@
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 
+use serde_json::{Value, json};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::time::Millis;
 use talia_native_client::usage::{self, Answer, Ask, Usage, Window};
 
 use super::pages::Page;
 use super::usage::Metric;
+use super::usage_rest::{Outcome, Place};
 use super::{App, Main};
+use talia_native_client::usage::prices::Target;
+
+/// The pinned machines, as the web app keeps them among its connections (`pinnedEnvironmentIds`).
+pub(super) const PINNED: &str = "pinnedEnvironmentIds";
+
+/// `ids` as they are kept, with `id` among them or not.
+pub(super) fn pinned_with(kept: &Value, id: &str, pinned: bool) -> Value {
+    let mut ids: Vec<&str> = (kept.as_array().into_iter().flatten())
+        .filter_map(Value::as_str)
+        .filter(|one| *one != id)
+        .collect();
+    if pinned {
+        ids.push(id);
+    }
+    if ids.is_empty() {
+        Value::Null
+    } else {
+        json!(ids)
+    }
+}
 
 /// What the page keeps about the machines.
 #[derive(Debug, Default)]
@@ -23,6 +45,9 @@ pub struct State {
     left_out: BTreeSet<String>,
     /// The list of machines is open.
     open: bool,
+    /// The order of its rows, held while it is open so that a pin does not move a row
+    /// (`useOrderWhileOpen`).
+    order: Vec<String>,
     /// Of a screen that is not shown: the read it followed, as the shown screen and its number.
     followed: Option<(String, u64)>,
     /// And the read of the limits.
@@ -103,7 +128,9 @@ pub struct Totals {
 
 /// The chosen machines, and what the page can say of them.
 pub struct Together {
-    pub machines: Vec<(String, String, bool, Status)>,
+    /// Each with its id, its name, whether it is counted, where it stands and whether it is
+    /// pinned. In the list's order: pinned ones first.
+    pub machines: Vec<(String, String, bool, Status, bool)>,
     pub totals: Option<Totals>,
     /// Why some chosen machine is not in the sums, one line each.
     pub missing: Vec<String>,
@@ -193,6 +220,12 @@ impl App {
     /// Asks the machines that are not shown for what the page shows. True when something was asked.
     pub(crate) fn usage_tick(&mut self, now: Millis) -> bool {
         self.credit_tick();
+        let priced = self.prices_tick(now);
+        self.follow_tick(now) || priced
+    }
+
+    /// Asks the other chosen machines for what the shown page reads.
+    fn follow_tick(&mut self, now: Millis) -> bool {
         let round = self.usage_round();
         let Some(main) = self.main() else {
             return false;
@@ -267,7 +300,15 @@ impl App {
     }
 
     pub fn open_usage_machines(&mut self, open: bool) {
+        let order = if open {
+            (self.usage_together().machines.into_iter())
+                .map(|row| row.0)
+                .collect()
+        } else {
+            Vec::new()
+        };
         if let Some(main) = self.main_mut() {
+            main.usage.many.order = order;
             main.usage.many.open = open;
         }
     }
@@ -294,6 +335,13 @@ impl App {
                 left_out.insert(id.to_owned());
             }
             main.usage.hovered = None;
+        }
+    }
+
+    /// Pins a machine, or unpins it.
+    pub fn pin_usage_machine(&mut self, id: &str, pinned: bool) {
+        if let Some(main) = self.main_mut() {
+            main.change_preference(PINNED, |kept| pinned_with(&kept, id, pinned));
         }
     }
 
@@ -339,7 +387,14 @@ impl App {
             } else {
                 Status::Connecting
             };
-            listed.push((one.id.clone(), one.label.clone(), one.chosen, status));
+            let pinned = main.usage_machine_pinned(&one.id);
+            listed.push((
+                one.id.clone(),
+                one.label.clone(),
+                one.chosen,
+                status,
+                pinned,
+            ));
             if !one.chosen {
                 continue;
             }
@@ -414,6 +469,17 @@ impl App {
                 partial,
             }
         });
+        // Pinned first (`orderPinnedEnvironmentsFirst`), or as the open list has them.
+        listed.sort_by_key(|row| !row.4);
+        if main.usage.many.open {
+            let order = &main.usage.many.order;
+            listed.sort_by_key(|row| {
+                order
+                    .iter()
+                    .position(|id| *id == row.0)
+                    .unwrap_or(order.len())
+            });
+        }
         Together {
             machines: listed,
             totals,
@@ -523,6 +589,15 @@ impl App {
     }
 }
 
+impl Main {
+    #[must_use]
+    pub fn usage_machine_pinned(&self, id: &str) -> bool {
+        let kept = self.device().value(PINNED);
+        kept.as_array()
+            .is_some_and(|ids| ids.iter().any(|one| one == id))
+    }
+}
+
 /// `formatUsageContractMismatch`.
 fn mismatch(label: &str, direction: &str) -> String {
     if direction == "serverBehind" {
@@ -531,5 +606,182 @@ fn mismatch(label: &str, direction: &str) -> String {
         format!(
             "This client is older than the server on {label}; its usage is excluded from totals."
         )
+    }
+}
+
+impl App {
+    /// The machines "Apply to" offers, as they are now, kept in the shown screen's dialog. A screen
+    /// that waits for a save hears what came of it.
+    pub(super) fn prices_tick(&mut self, now: Millis) -> bool {
+        let settled = self.collect_price_writes(now);
+        let Some(main) = self.main() else {
+            return settled;
+        };
+        let Some(editor) = main.prices_editor() else {
+            return settled;
+        };
+        let machines = self.usage_machines();
+        let places: Vec<Place> = { machines.iter() }
+            .map(|one| Place {
+                id: one.id.clone(),
+                shown: one.shown,
+                target: one.main.map_or_else(
+                    || Target {
+                        label: one.label.clone(),
+                        unavailable: Some("Offline".to_owned()),
+                        ..Target::default()
+                    },
+                    Main::own_price_target,
+                ),
+            })
+            .collect();
+        if editor.places() == places {
+            return settled;
+        }
+        let first = editor.places().is_empty();
+        // The dialog begins with the page's choice.
+        let left_out = first.then(|| main.usage.many.left_out.clone());
+        if first {
+            let others: Vec<String> = { places.iter() }
+                .filter(|one| !one.shown)
+                .map(|one| one.id.clone())
+                .collect();
+            for id in others {
+                if let Some(main) = self.parked_screen(&id) {
+                    main.check_session();
+                }
+            }
+        }
+        if let Some(main) = self.main_mut() {
+            main.price_places(places, left_out);
+        }
+        true
+    }
+
+    /// The screen of a machine that is not shown.
+    fn parked_screen(&mut self, id: &str) -> Option<&mut Main> {
+        let mut parked = self.machines.parked_mut();
+        parked.find(|(one, _)| *one == id).map(|(_, main)| main)
+    }
+
+    /// "Apply to": all machines, or none.
+    pub fn apply_prices_to_all(&mut self, all: bool) {
+        let Some(main) = self.main_mut() else {
+            return;
+        };
+        let left_out = match main.prices_editor() {
+            Some(editor) if !all => editor.places().iter().map(|one| one.id.clone()).collect(),
+            _ => BTreeSet::new(),
+        };
+        main.leave_out_of_prices(left_out);
+    }
+
+    /// "Apply to": one machine in or out.
+    pub fn toggle_price_place(&mut self, id: &str) {
+        let Some(main) = self.main_mut() else {
+            return;
+        };
+        let Some(editor) = main.prices_editor() else {
+            return;
+        };
+        let mut left_out: BTreeSet<String> = { editor.places().iter() }
+            .filter(|one| !editor.chosen(&one.id))
+            .map(|one| one.id.clone())
+            .collect();
+        if !left_out.remove(id) {
+            left_out.insert(id.to_owned());
+        }
+        main.leave_out_of_prices(left_out);
+    }
+
+    /// "Save changes", or "Retry failed saves": each machine is written over its own connection and
+    /// answers for itself.
+    pub fn save_prices(&mut self) {
+        let origin = self.usage_round().0;
+        let Some(main) = self.main_mut() else {
+            return;
+        };
+        let Some((number, drafts, ids)) = main.begin_price_save(&origin) else {
+            return;
+        };
+        for id in ids {
+            let shown = id == origin;
+            let screen = if shown {
+                self.main_mut()
+            } else {
+                self.parked_screen(&id)
+            };
+            if let Some(screen) = screen {
+                screen.write_prices(&origin, number, &drafts);
+            }
+        }
+    }
+
+    /// Takes what the machines answered to the saves that wait, on every screen.
+    fn collect_price_writes(&mut self, now: Millis) -> bool {
+        let machines = self.usage_machines();
+        let ids: Vec<(String, bool)> = { machines.iter() }
+            .map(|one| (one.id.clone(), one.shown))
+            .collect();
+        drop(machines);
+        let mut changed = false;
+        for (origin, shown) in &ids {
+            let screen = if *shown {
+                self.main()
+            } else {
+                self.machines.parked(origin)
+            };
+            let Some(editor) = screen.and_then(|one| one.usage.prices.as_ref()) else {
+                continue;
+            };
+            let Some(attempt) = &editor.attempt else {
+                continue;
+            };
+            let number = attempt.number;
+            let mut news = Vec::new();
+            for one in &attempt.destinations {
+                if one.outcome != Outcome::Saving {
+                    continue;
+                }
+                let there = ids.iter().find(|(id, _)| *id == one.id);
+                let there = there.and_then(|(id, shown)| {
+                    if *shown {
+                        self.main()
+                    } else {
+                        self.machines.parked(id)
+                    }
+                });
+                let outcome = match there {
+                    // Listed and never reached, or gone from the list.
+                    None => Outcome::Failed(format!(
+                        "Not saved: {}",
+                        if ids.iter().any(|(id, _)| *id == one.id) {
+                            "Offline"
+                        } else {
+                            "Environment removed"
+                        }
+                    )),
+                    Some(there) => { there.usage.price_writes.get(origin) }
+                        .filter(|write| write.0 == number)
+                        .map_or(Outcome::Unknown, |write| write.1.clone()),
+                };
+                if outcome != Outcome::Saving {
+                    news.push((one.id.clone(), outcome));
+                }
+            }
+            if news.is_empty() {
+                continue;
+            }
+            let screen = if *shown {
+                self.main_mut()
+            } else {
+                self.parked_screen(origin)
+            };
+            if let Some(screen) = screen {
+                screen.heard_price_writes(&news, now);
+                changed = true;
+            }
+        }
+        changed
     }
 }

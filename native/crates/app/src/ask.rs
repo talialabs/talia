@@ -10,6 +10,7 @@ use crate::app::{App, Ask, Main};
 use crate::composer::FIELD;
 use crate::icons;
 use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::pane_view;
 
 /// Nothing while no question waits.
 pub fn panel(look: &Look, main: &Main) -> Option<El> {
@@ -180,7 +181,11 @@ fn choices(
             off,
         )
         .key("own");
-        row.on_press(|_: &mut App, tx: &mut Tx| tx.focus(FIELD, true))
+        row.on_press(|app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.main() {
+                pane_view::focus_now(main, tx, FIELD, true);
+            }
+        })
     });
     col()
         .role("group")
@@ -443,7 +448,7 @@ fn choose(app: &mut App, digit: usize, tx: &mut Tx) -> bool {
             // A held key picks once.
             Some(Some(_)) if held => {}
             Some(Some(value)) => main.side_pick(&thread, &value, now),
-            Some(None) => tx.focus(format!("side-field-{thread}"), true),
+            Some(None) => pane_view::focus_now(main, tx, &format!("side-field-{thread}"), true),
             None => return false,
         }
         return true;
@@ -457,7 +462,7 @@ fn choose(app: &mut App, digit: usize, tx: &mut Tx) -> bool {
     match choice {
         Some(Some(_)) if held => {}
         Some(Some(value)) => main.pick(&value, now),
-        Some(None) => tx.focus(FIELD, true),
+        Some(None) => pane_view::focus_now(main, tx, FIELD, true),
         None => return false,
     }
     true

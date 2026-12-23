@@ -567,7 +567,7 @@ fn github_says(name: &str, asked: &[(String, Value)]) -> Option<Value> {
     Some(answer)
 }
 
-fn script(path: &Path, words: &str) {
+pub(crate) fn script(path: &Path, words: &str) {
     std::fs::write(path, words).expect("a script");
     let run = std::fs::Permissions::from_mode(0o755);
     std::fs::set_permissions(path, run).expect("a program");

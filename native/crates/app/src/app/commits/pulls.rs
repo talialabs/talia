@@ -76,6 +76,8 @@ pub struct Page {
     pub stack: Stack,
     /// Of the stack it is in, as the host numbers it.
     pub stack_number: Option<u64>,
+    /// The open pull request above it in its stack, whose base is its branch.
+    pub above: Option<u64>,
     /// The number of the last read: an answer to an earlier one is dropped.
     number: u64,
 }
@@ -453,6 +455,7 @@ impl Main {
         if self.pull_page().is_some_and(|page| !page.merging) {
             self.read_pull(shown, true, Then::Show);
         }
+        self.load_pull_guide();
     }
 
     /// `from_host`: past what the server keeps.
@@ -475,6 +478,7 @@ impl Main {
         // Asked again for every read: what it was may be so no longer.
         page.stack = Stack::Unknown;
         page.stack_number = None;
+        page.above = None;
         if !from_host {
             self.ask_pull(shown, number, then);
             return;
@@ -717,6 +721,15 @@ impl Main {
                 return;
             };
             page.stack_number = answer.as_ref().ok().and_then(|one| one["number"].as_u64());
+            let layers = answer
+                .as_ref()
+                .ok()
+                .and_then(|one| one["layers"].as_array());
+            page.above = layers.and_then(|layers| {
+                let mine = |layer: &Value| layer["number"].as_u64() == Some(shown.number);
+                let mut above = layers.iter().skip_while(|layer| !mine(layer)).skip(1);
+                above.find(|layer| layer["state"] == "open")?["number"].as_u64()
+            });
             page.stack = match &answer {
                 Ok(Value::Null) => Stack::Alone,
                 Ok(_) => Stack::Stacked,
@@ -866,7 +879,7 @@ impl Main {
                 page.fresh = false;
             }
             // The list beside it is of before the merge.
-            if main.page() == Some(Open::Pulls) {
+            if main.shows_page(Open::Pulls) {
                 main.refresh_pulls();
             }
             let refusal = match answer {

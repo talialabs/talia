@@ -125,6 +125,10 @@ pub struct State {
     /// The dialog of own prices; kept while something in it is not saved.
     pub(super) prices: Option<Box<super::usage_rest::Editor>>,
     pub(super) prices_open: bool,
+    /// Writes of prices here, by the screen that asked: its number and what came of it.
+    pub(super) price_writes: std::collections::BTreeMap<String, (u64, super::usage_rest::Outcome)>,
+    /// How many saves this screen has asked for.
+    pub(super) price_tries: u64,
     /// The server is asked about this session.
     checking: bool,
     /// The time the limits are counted from: that of the last look, not a running clock.
@@ -163,6 +167,8 @@ impl Default for State {
             may_answer: None,
             may_write: None,
             prices: None,
+            price_writes: std::collections::BTreeMap::new(),
+            price_tries: 0,
             prices_open: false,
             checking: false,
             limits_now: 0,
@@ -318,6 +324,25 @@ impl Main {
         }
     }
 
+    /// What the server said this session may do with the providers. Scenes give their own.
+    pub fn may_manage(&mut self, may: Option<bool>) {
+        self.usage.may_answer = may;
+        self.session_answered();
+    }
+
+    /// For tests, as [`Main::may_manage`]: whether the session has `settings:write`.
+    #[doc(hidden)]
+    pub fn may_write(&mut self, may: Option<bool>) {
+        self.usage.may_write = may;
+    }
+
+    /// The server has said that the session does not have `providers:manage`: the providers are
+    /// then only shown.
+    #[must_use]
+    pub fn providers_read_only(&self) -> bool {
+        self.usage.may_answer == Some(false)
+    }
+
     /// The session has `settings:write`, as far as the server has said.
     #[must_use]
     pub fn may_write_settings(&self) -> bool {
@@ -341,7 +366,37 @@ impl Main {
             // A check that failed says nothing: the next read of the figures asks again.
             main.usage.may_answer = session.as_ref().map(usage::may_answer);
             main.usage.may_write = session.as_ref().map(usage::may_write_settings);
+            main.session_answered();
         });
+    }
+
+    /// Asks again where there is an answer already, which holds until the new one is there.
+    pub(super) fn recheck_session(&mut self) {
+        if self.usage.may_answer.is_none() || self.usage.checking {
+            return;
+        }
+        self.usage.checking = true;
+        self.with_session(|main, session| {
+            main.usage.checking = false;
+            if let Some(session) = &session {
+                main.usage.may_answer = Some(usage::may_answer(session));
+                main.usage.may_write = Some(usage::may_write_settings(session));
+                main.session_answered();
+            }
+        });
+    }
+
+    /// Lets go of what was open on the providers page before the session was told "no".
+    fn session_answered(&mut self) {
+        if !self.providers_read_only() {
+            return;
+        }
+        self.leave_usage_sources();
+        self.leave_generators();
+        self.close_add_provider();
+        self.keep_provider();
+        self.cancel_adding_model();
+        self.close_model_editor();
     }
 
     pub fn show_usage_metric(&mut self, metric: Metric, now: Millis) {

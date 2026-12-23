@@ -1,12 +1,13 @@
 //! The usage of several machines side by side.
 
 use rune::Runtime;
-use serde_json::Value;
+use rune::{Key, KeyEvent};
+use serde_json::{Value, json};
 use talia_native::app::App;
-use talia_native::usage_many_scenes::tower_summary;
-use talia_native::usage_scenes;
-use talia_native_client::Action;
+use talia_native::usage_many_scenes::{tower_settings, tower_summary};
+use talia_native::{usage_rest_scenes, usage_scenes};
 use talia_native_client::usage::SUMMARY;
+use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 
 use crate::{scene, settle};
 
@@ -117,4 +118,170 @@ fn a_new_price_offers_the_model_names_of_every_machine() {
     let main = runtime.state.main().expect("the main screen");
     let editor = main.prices_editor().expect("the dialog");
     assert!(editor.rows().iter().any(|row| row.model() == "gpt-6-terra"));
+}
+
+#[test]
+fn a_machine_is_pinned_above_the_others_once_the_list_is_opened_again() {
+    let mut runtime = scene("usage-many");
+    let order = |runtime: &Runtime<App>| {
+        (runtime.state.usage_together().machines.into_iter())
+            .map(|row| (row.1, row.4))
+            .collect::<Vec<_>>()
+    };
+    let before = order(&runtime);
+    assert!(before.iter().all(|one| !one.1), "{before:?}");
+    runtime.click("usage-machines-trigger");
+    settle(&mut runtime);
+    let chosen = sessions(&runtime);
+    runtime.click("usage-pin-env-cellar");
+    settle(&mut runtime);
+    // The row stays where it is while the list is open, and stays chosen.
+    let held = order(&runtime);
+    let names = |rows: &[(String, bool)]| rows.iter().map(|one| one.0.clone()).collect::<Vec<_>>();
+    assert_eq!(names(&held), names(&before));
+    assert!(held.iter().any(|one| one.0 == "Cellar" && one.1));
+    assert_eq!(sessions(&runtime), chosen);
+    runtime.click("usage-machines-trigger");
+    settle(&mut runtime);
+    runtime.click("usage-machines-trigger");
+    settle(&mut runtime);
+    assert_eq!(order(&runtime)[0], ("Cellar".to_owned(), true));
+    runtime.click("usage-pin-env-cellar");
+    settle(&mut runtime);
+    assert!(order(&runtime).iter().all(|one| !one.1));
+}
+
+/// The writes of the settings a machine was asked for, by number.
+fn price_writes(runtime: &mut Runtime<App>, tower: bool) -> Vec<(u64, Value)> {
+    let main = if tower {
+        runtime.state.scripted_aside("env-tower")
+    } else {
+        runtime.state.main_mut()
+    };
+    let talia_native::app::Server::Scripted(actions) = &main.expect("a screen").server else {
+        panic!("a scripted server");
+    };
+    actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::Call { number, call } if call.method == "server.updateSettings" => {
+                Some((*number, call.payload["patch"].clone()))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+fn answer_write(
+    runtime: &mut Runtime<App>,
+    tower: bool,
+    number: u64,
+    answer: Result<Value, Refusal>,
+) {
+    let main = if tower {
+        runtime.state.scripted_aside("env-tower")
+    } else {
+        runtime.state.main_mut()
+    };
+    main.expect("a screen")
+        .heard(Event::Answered { number, answer });
+    settle(runtime);
+}
+
+fn named(runtime: &Runtime<App>, key: &str) -> Option<String> {
+    let elements = runtime.elements().into_iter();
+    let mut found = elements.filter(|one| one.key.as_deref().is_some_and(|one| one.ends_with(key)));
+    found.find_map(|one| one.accessible_name)
+}
+
+fn type_into(runtime: &mut Runtime<App>, key: &str, words: &str) {
+    runtime.click(key);
+    settle(runtime);
+    for letter in words.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(runtime);
+}
+
+#[test]
+fn one_price_goes_to_each_machine_and_only_the_failed_one_again() {
+    let mut runtime = scene("usage-many-prices");
+    let targets = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("a screen");
+        main.price_table().expect("the table").targets.len()
+    };
+    // All three of the page, also the one that is not connected: it says so when written to.
+    assert_eq!(targets(&runtime), 3);
+    // They differ in this rate: it says so, and each keeps its own until one is typed.
+    type_into(&mut runtime, "price-model:gpt-6-sol-Rate(0)", "3");
+    runtime.click("prices-save");
+    settle(&mut runtime);
+    let desk = price_writes(&mut runtime, false);
+    let tower = price_writes(&mut runtime, true);
+    assert_eq!((desk.len(), tower.len()), (1, 1));
+    for write in [&desk[0].1, &tower[0].1] {
+        assert_eq!(
+            write["usagePriceOverrides"]["gpt-6-sol"]["inputCostPerMillionTokens"],
+            json!(3)
+        );
+    }
+    // Nothing is pressed or changed again while it runs.
+    runtime.click("prices-save");
+    settle(&mut runtime);
+    assert_eq!(price_writes(&mut runtime, false).len(), 1);
+
+    let mut saved = usage_rest_scenes::settings();
+    saved["usagePriceOverrides"]["gpt-6-sol"]["inputCostPerMillionTokens"] = json!(3);
+    answer_write(&mut runtime, false, desk[0].0, Ok(saved));
+    let lost = Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: "The connection was lost.".to_owned(),
+    };
+    answer_write(&mut runtime, true, tower[0].0, Err(lost));
+    assert_eq!(
+        named(&runtime, "prices-result:env-desk").as_deref(),
+        Some("Desk: Saved")
+    );
+    assert_eq!(
+        named(&runtime, "prices-result:env-tower").as_deref(),
+        Some("Tower: No answer came; it may have been done.")
+    );
+    assert_eq!(
+        named(&runtime, "prices-result:env-cellar").as_deref(),
+        Some("Cellar: Not saved: Offline")
+    );
+    assert_eq!(
+        named(&runtime, "prices-save").as_deref(),
+        Some("Retry failed saves")
+    );
+
+    runtime.click("prices-save");
+    settle(&mut runtime);
+    assert_eq!(price_writes(&mut runtime, false).len(), 1);
+    let again = price_writes(&mut runtime, true);
+    assert_eq!(again.len(), 2);
+    assert_eq!(again[1].1, tower[0].1);
+    let mut saved = tower_settings();
+    saved["usagePriceOverrides"]["gpt-6-sol"]["inputCostPerMillionTokens"] = json!(3);
+    answer_write(&mut runtime, true, again[1].0, Ok(saved));
+    assert_eq!(
+        named(&runtime, "prices-result:env-tower").as_deref(),
+        Some("Tower: Saved")
+    );
+}
+
+#[test]
+fn a_machine_taken_out_of_apply_to_is_not_written() {
+    let mut runtime = scene("usage-many-prices");
+    runtime.click("prices-apply-trigger");
+    settle(&mut runtime);
+    runtime.click("prices-apply-env-tower");
+    settle(&mut runtime);
+    runtime.click("prices-apply-trigger");
+    settle(&mut runtime);
+    type_into(&mut runtime, "price-model:gpt-6-sol-Rate(0)", "3");
+    runtime.click("prices-save");
+    settle(&mut runtime);
+    assert_eq!(price_writes(&mut runtime, false).len(), 1);
+    assert!(price_writes(&mut runtime, true).is_empty());
 }

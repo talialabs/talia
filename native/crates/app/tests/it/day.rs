@@ -785,6 +785,51 @@ fn a_turns_changes_are_read_committed_and_pushed() {
     day.end();
 }
 
+/// The Diff tab that is open when the app is closed is read again after the start, beside its
+/// conversation and without it.
+#[test]
+fn an_open_diff_comes_back_after_a_start() {
+    let home = Home::new();
+    repository(&home);
+    let mut day = Day::start(home, &[("one", "First thread", "full-access")]);
+    day.pair();
+    day.say("write lamp.txt");
+    day.sees("You said: write lamp.txt");
+    day.rests();
+    day.press("button", "Changes");
+    let file = "Expand lamp.txt";
+    day.until("the file", |day| day.shows("button", file));
+
+    day.reopen();
+    day.until("the file again", |day| day.shows("button", file));
+    assert!(day.shows("textbox", "Message"));
+
+    day.press("button", "Close First thread");
+    day.until("the diff alone", |day| !day.shows("textbox", "Message"));
+    day.reopen();
+    day.until("the file without its conversation", |day| {
+        day.shows("button", file)
+    });
+    assert!(!day.shows("textbox", "Message"));
+    day.end();
+}
+
+/// That a folder is in no repository is said once the server has said it, also after a start.
+#[test]
+fn a_diff_of_a_folder_without_git_says_so() {
+    let mut day = Day::start(Home::new(), &THREADS[..1]);
+    day.pair();
+    day.open("First thread");
+    let mut key = KeyEvent::from(Key::Text("d".to_owned()));
+    key.mods.cmd = true;
+    day.runtime.key(key);
+    day.sees("Not a git repository");
+    day.reopen();
+    day.until("the Diff tab", |day| day.shows("button", "Close Diff"));
+    day.sees("Not a git repository");
+    day.end();
+}
+
 /// A thread started in a worktree of its own is deleted, and its worktree with it.
 #[test]
 fn a_thread_in_its_own_worktree_is_deleted_with_it() {
@@ -820,6 +865,9 @@ fn a_thread_in_its_own_worktree_is_deleted_with_it() {
     // second of the app's time, which a slow computer does not reach in half a second of its own.
     wait_out_a_double_click(&mut day.runtime);
     day.press("button", "Delete thread");
+    // The second question comes when the server has answered, and its half second starts then: a
+    // press before that is over is dropped, and the question stays.
+    day.sees("Delete the worktree too?");
     wait_out_a_double_click(&mut day.runtime);
     day.press("button", "Delete worktree");
     day.until("the worktree gone", |day| trees(day) == 1);

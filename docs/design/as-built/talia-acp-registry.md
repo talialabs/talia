@@ -151,6 +151,9 @@ of one agent.
   (`models`, `session/set_model`), not in `configOptions`.
 - Upstream shows three snapshots before an instance is ready, and the probe waits
   5 s for commands that may never come, so "ready" takes at least that long.
+- A stack array in an `async fn` is part of the future, and so of every caller's
+  future. Two 8 KiB read buffers made the chain of an install need 1.4 MB of
+  stack in a debug build, and a server aborted on it. They are on the heap now.
 
 ## Checked by
 
@@ -166,6 +169,7 @@ the test session against a scripted agent with a manual clock. `parity/run`
 31-acp-replay-turn runs upstream's replay agent against both servers. The walk
 step "agents of the ACP Registry" searches a registry on this computer, adds an
 agent with a scripted `npm` and has it answer in a thread. `tests/it/install.rs`
-installs with scripted `npm` and `uv`; `tests/it/binaries.rs` installs and removes
+installs with scripted `npm` and `uv`, one of them on a 512 KiB thread;
+`tests/it/binaries.rs` installs and removes
 archives made by the system's `tar` and served by a stand-in fetch. No binary
 download from the real registry has been tried, and no `.zip`.

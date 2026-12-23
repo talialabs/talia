@@ -9,7 +9,8 @@ use talia_git::GitDriver;
 
 use crate::feature::Services;
 use crate::restore::{RestoreError, exists_or, forget, holds_only_leftovers, submodules_mark};
-use crate::tasks::{Chosen, Commands, Folder, link_folder, remove_links, store};
+use crate::tasks::{Chosen, Commands, Folder, is_unfinished, link_folder, remove_links, store};
+use crate::undo::quoted;
 
 /// Who needs the checkouts that are gone.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -25,15 +26,20 @@ async fn in_the_way(worktree: &Path) -> Option<String> {
     match tokio::fs::symlink_metadata(worktree).await {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         Err(error) => Some(error.to_string()),
-        Ok(found) => {
-            let is_empty = found.is_dir()
-                && match tokio::fs::read_dir(worktree).await {
-                    Ok(mut entries) => matches!(entries.next_entry().await, Ok(None)),
-                    Err(_) => false,
-                };
-            (!is_empty).then(|| "something else is in its place".to_owned())
+        Ok(_) => {
+            (!is_empty_folder(worktree).await).then(|| "something else is in its place".to_owned())
         }
     }
+}
+
+/// A folder with nothing in it. Not a link to one, and not when in doubt.
+pub(crate) async fn is_empty_folder(folder: &Path) -> bool {
+    let found = tokio::fs::symlink_metadata(folder).await;
+    found.is_ok_and(|it| it.is_dir())
+        && match tokio::fs::read_dir(folder).await {
+            Ok(mut entries) => matches!(entries.next_entry().await, Ok(None)),
+            Err(_) => false,
+        }
 }
 
 async fn is_removed(worktree: &str) -> bool {
@@ -54,6 +60,18 @@ fn checkouts(folder: &Folder) -> Vec<(&str, &str)> {
         all.insert(0, (&folder.project_root, &folder.project_path));
     }
     all
+}
+
+/// Whether git did not finish this worktree, see [`is_unfinished`].
+async fn is_half_checked_out(worktree: &Path) -> bool {
+    let worktree = worktree.to_owned();
+    let looked = tokio::task::spawn_blocking(move || {
+        let file = std::fs::read_to_string(worktree.join(".git")).ok()?;
+        let target = file.strip_prefix("gitdir: ")?;
+        let record = worktree.join(target.trim_end_matches(['\r', '\n']));
+        Some(is_unfinished(&record))
+    });
+    looked.await.ok().flatten().unwrap_or(false)
 }
 
 /// Whether the checkout is the worktree that `repository` has at this path: git
@@ -184,7 +202,12 @@ impl Services {
         if !is_all_there {
             let laid_out = self.lay_out_again(folder, branch, commands, git.cancel());
             let laid_out = laid_out.await;
-            laid_out.map_err(|error| failed(&folder.root, error.to_string()))?;
+            // Says why: only the person can settle what was not taken back.
+            laid_out.map_err(|error| RestoreError::NotSaved {
+                branch: branch.to_owned(),
+                path: folder.root.clone(),
+                source: talia_kernel::cause(error),
+            })?;
             // Stopped while the command waited or ran: nothing else is made.
             if git.cancel().is_cancelled() {
                 return Err(failed(&folder.root, "stopped".to_owned()));
@@ -227,7 +250,18 @@ impl Services {
                 // Another checkout in its place is not the thread's: resuming
                 // there would work on it.
                 if is_worktree_of(repository, worktree).await {
-                    continue;
+                    if !is_half_checked_out(at).await {
+                        continue;
+                    }
+                    let (from, half) = (quoted(Path::new(repository)), quoted(at));
+                    let why = format!(
+                        "git did not finish checking it out. Move what is yours out of it, then `git -C {from} worktree remove -f -f {half}` removes it, and the next message makes it again. If git is still at work there, wait for it."
+                    );
+                    return Err(RestoreError::NotSaved {
+                        branch: branch.to_owned(),
+                        path: worktree.to_owned(),
+                        source: talia_kernel::cause(why),
+                    });
                 }
                 let inside = at.strip_prefix(project).ok();
                 let inside = inside.map_or(worktree.to_owned(), |it| it.display().to_string());

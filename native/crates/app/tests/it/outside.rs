@@ -24,6 +24,7 @@ use crate::server::{now, until};
 use crate::{FRAME, enter, settle};
 
 mod checkout;
+mod real;
 mod review;
 
 fn open(runtime: &mut Runtime<App>, target: &str) {
