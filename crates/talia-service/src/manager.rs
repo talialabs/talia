@@ -31,11 +31,25 @@ pub async fn run(
     arguments: &[&str],
     limit: Duration,
 ) -> Result<Option<Ran>, Refused> {
+    run_with(around, program, arguments, limit, Stdio::null()).await
+}
+
+/// The same, with this as the standard input.
+pub async fn run_with(
+    around: &Around,
+    program: &str,
+    arguments: &[&str],
+    limit: Duration,
+    input: Stdio,
+) -> Result<Option<Ran>, Refused> {
     let mut command = Command::new(program);
     command
         .args(arguments)
         .env("LC_ALL", "C")
-        .stdin(Stdio::null())
+        // SECURITY: what `talia update` may have taken from here is for GitHub.
+        .env_remove("GH_TOKEN")
+        .env_remove("GITHUB_TOKEN")
+        .stdin(input)
         .kill_on_drop(true);
     if let Some(path) = &around.path {
         command.env("PATH", path);

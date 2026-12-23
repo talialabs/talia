@@ -10,9 +10,10 @@ use serde_json::{Map, Value, json};
 use talia_prims::DateTimeUtc;
 
 use crate::answers::About;
-use crate::bitbucket::{Bitbucket, BitbucketError};
+use crate::bitbucket::{Bitbucket, BitbucketError, unwaited};
 use crate::bitbucket_write;
 use crate::detail::ref_key;
+use crate::github::retry_hint;
 use crate::github::rows::ListRow;
 use crate::gitlab_page::Listed;
 use crate::list::{
@@ -251,12 +252,16 @@ fn check(status: &Value) -> Option<((String, String), Value)> {
         Some("INPROGRESS") => "pending",
         _ => "neutral",
     };
-    let check = json!({
+    let mut check = json!({
         "name": name,
         "status": state,
         "description": trimmed(&status["description"]),
         "url": trimmed(&status["url"]),
     });
+    // The commit the status is on, for the log readers.
+    if let Some(commit) = trimmed(&status["commit"]["hash"]).filter(|hash| is_commit_sha(hash)) {
+        check["nativeId"] = json!(commit);
+    }
     Some(((key.unwrap_or_default().to_owned(), name.to_owned()), check))
 }
 
@@ -288,6 +293,21 @@ fn page_of_checks(statuses: &[Value]) -> Vec<Value> {
 }
 
 async fn checks_of(
+    api: &Bitbucket,
+    repository: &str,
+    number: u64,
+) -> Result<Vec<Value>, BitbucketError> {
+    let mut checks = statuses_of(api, repository, number).await?;
+    for check in &mut checks {
+        if let Some(check) = check.as_object_mut() {
+            check.shift_remove("nativeId");
+        }
+    }
+    Ok(checks)
+}
+
+/// The checks with the commit each is on (`nativeId`), which no page is shown.
+pub(crate) async fn statuses_of(
     api: &Bitbucket,
     repository: &str,
     number: u64,
@@ -377,15 +397,24 @@ pub(crate) fn unavailable(error: &BitbucketError, operation: &str) -> Value {
     wire
 }
 
-fn unread(repository: &Repository, error: Option<&BitbucketError>) -> Value {
+/// `told` for an error of the repository's own read, whose kind is said; not
+/// for one that stopped the whole host.
+fn unread(repository: &Repository, error: &BitbucketError, told: bool) -> Value {
+    let name = &repository.name;
+    let message = match error {
+        BitbucketError::Limited(at) | BitbucketError::Paused(at) => format!(
+            "Reads of {name} are paused due to a rate limit. {}",
+            retry_hint(*at)
+        ),
+        _ => format!("{name} could not be read."),
+    };
     let mut said = json!({
         "projectId": repository.project_id,
         "projectTitle": repository.title,
-        "message": format!("{} could not be read.", repository.name),
+        "message": message,
     });
-    if let Some(reason) = error.map(BitbucketError::reason)
-        && reason != "failed"
-    {
+    let reason = error.reason();
+    if told && reason != "failed" {
         said["reason"] = json!(reason);
     }
     said
@@ -499,7 +528,7 @@ struct Part {
 }
 
 impl Listing {
-    async fn bitbucket_viewer(
+    pub(crate) async fn bitbucket_viewer(
         &self,
         api: &Bitbucket,
         host: &str,
@@ -564,7 +593,7 @@ impl Listing {
             }
             Err(error) => Part {
                 entries: Vec::new(),
-                errors: vec![unread(repository, Some(&error))],
+                errors: vec![unread(repository, &error, true)],
                 // The same slice is tried again with the next load.
                 truncated: cursor.is_some(),
                 next: cursor.and(given).map(str::to_owned),
@@ -656,7 +685,7 @@ impl Listing {
                     Ok(login) => readable.push((repository, login)),
                     Err(error) => {
                         found.failure.get_or_insert_with(|| error.clone());
-                        listed.errors.push(unread(repository, None));
+                        listed.errors.push(unread(repository, error, false));
                         if let Some(given) = input["cursors"].get(repository.key()) {
                             listed.next.insert(repository.key(), given.clone());
                         }
@@ -784,13 +813,19 @@ impl Listing {
             self.bitbucket_size(api, repository, &pull),
             checks_of(api, &repository.name, number),
             bitbucket_write::can_write(api, &repository.name),
-            self.bitbucket_viewer(api, &repository.host),
+            // Who reads is not what a person waits for: a pause leaves it out.
+            unwaited(self.bitbucket_viewer(api, &repository.host)),
         )
         .await;
-        let (size, checks, viewer) = (size?, recovered(checks)?, viewer?);
+        let (size, checks) = (size?, recovered(checks)?);
+        let viewer = match viewer {
+            Ok(viewer) => Some(viewer),
+            Err(BitbucketError::Paused(_) | BitbucketError::Refused { status: 429, .. }) => None,
+            Err(error) => return Err(error),
+        };
         // Unknown is taken for yes: Bitbucket refuses what may not be done.
         let writes = recovered(writes)?.unwrap_or(true);
-        Ok(json!({
+        let mut detail = json!({
             "provider": "bitbucket",
             "capabilities": bitbucket_write::capabilities(),
             "projectId": repository.project_id,
@@ -822,8 +857,11 @@ impl Listing {
             "checks": checks.unwrap_or_default(),
             "mergeCapabilities": { "merge": true, "squash": true, "rebase": true },
             "viewerPermissions": bitbucket_write::viewer_permissions(writes),
-            "viewer": viewer,
-        }))
+        });
+        if let Some(viewer) = viewer {
+            detail["viewer"] = json!(viewer);
+        }
+        Ok(detail)
     }
 
     /// A pull request as the sync of linked ones reads it, never an earlier
