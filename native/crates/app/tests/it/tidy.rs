@@ -357,6 +357,47 @@ fn a_deletion_whose_answer_was_lost_is_not_called_failed() {
     );
 }
 
+#[test]
+fn several_are_deleted_without_a_question_where_that_is_switched_off() {
+    let mut runtime = scene("several");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.keep_preference("confirmThreadDelete", false.into());
+    pick(&mut runtime, "t3");
+    right_click(&mut runtime, "t3");
+    choose(&mut runtime, "Delete (2)");
+    assert!(runtime.find("delete-threads").is_none());
+    assert_eq!(commands(&runtime), [command("thread.delete", "t2")]);
+
+    // Those on their way are not counted again.
+    pick(&mut runtime, "t4");
+    right_click(&mut runtime, "t4");
+    assert!(entries(&runtime).iter().any(|one| one == "Delete (1)"));
+}
+
+#[test]
+fn a_thread_that_left_the_list_after_the_question_is_said_to_be_kept() {
+    let mut runtime = scene("several");
+    runtime.click("Settled");
+    settle(&mut runtime);
+    pick(&mut runtime, "t6");
+    right_click(&mut runtime, "t6");
+    choose(&mut runtime, "Delete (2)");
+    wait_out_a_double_click(&mut runtime);
+    runtime.click("delete-confirm");
+    settle(&mut runtime);
+    runtime.click("Settled");
+    settle(&mut runtime);
+    answer_for(&mut runtime, "t2", None);
+    assert_eq!(commands(&runtime), [command("thread.delete", "t2")]);
+    assert_eq!(
+        toasts(&runtime),
+        [(
+            "Not deleted".to_owned(),
+            "\"Old tide tables\": it is no longer in the list".to_owned()
+        )]
+    );
+}
+
 /// The settled thread is selected, then its shelf closed: it is no part of what is done.
 #[test]
 fn a_selected_thread_that_is_not_drawn_is_not_counted_or_deleted() {
@@ -427,7 +468,7 @@ fn several_of_two_servers_are_deleted_each_on_its_own() {
     let (a, link_a) = serve(&tokio, &first, "one", "First thread");
     let (b, link_b) = serve(&tokio, &second, "two", "Second thread");
     let store = Store::in_home(&own.path().join("home"));
-    let (_, id_b) = pair_both(&store, &link_a, &link_b);
+    let (id_a, id_b) = pair_both(&store, &link_a, &link_b);
     let mut runtime = started(&store);
     let there =
         |runtime: &Runtime<App>, thread: &str| runtime.find(&format!("{thread}/card")).is_some();
@@ -436,6 +477,30 @@ fn several_of_two_servers_are_deleted_each_on_its_own() {
     });
     // The open one is what the selection starts from: one of each server.
     pick(&mut runtime, "one");
+    right_click(&mut runtime, "one");
+    choose(&mut runtime, "Settle (2)");
+    until(
+        &mut runtime,
+        "both are settled and offered back",
+        |runtime| {
+            let shown = runtime.state.main().and_then(|main| main.undo_offer());
+            let beside = runtime.state.machines.parked(&id_a);
+            !there(runtime, "one")
+                && !there(runtime, "two")
+                && shown.is_some()
+                && beside.and_then(|main| main.undo_offer()).is_some()
+        },
+    );
+    // One press, both servers.
+    undo_key(&mut runtime);
+    until(&mut runtime, "both are back", |runtime| {
+        there(runtime, "one") && there(runtime, "two")
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("undo-last").is_none());
+
+    pick(&mut runtime, "one");
+    pick(&mut runtime, "two");
     right_click(&mut runtime, "one");
     choose(&mut runtime, "Delete (2)");
     let asked = |runtime: &Runtime<App>| {

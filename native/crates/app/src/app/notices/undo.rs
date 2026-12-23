@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 use rune::{LiveRegion, Tx};
 use talia_native_client::Call;
@@ -17,7 +17,16 @@ use crate::app::threads::Draft;
 use crate::app::threads::drafts::Discarded;
 use crate::app::{App, Main};
 
+/// Numbers the entries of the whole window in the order in which they were offered: each server
+/// keeps its own, and the newest of all of them is the one to undo.
+static ORDER: AtomicU64 = AtomicU64::new(0);
+
+fn next_order() -> u64 {
+    ORDER.fetch_add(1, Ordering::Relaxed) + 1
+}
+
 struct Entry {
+    order: u64,
     done: Done,
     thread: String,
     steps: Vec<Step>,
@@ -46,14 +55,6 @@ pub(super) struct Undos {
 impl Undos {
     pub(super) fn due(&self) -> Option<Millis> {
         self.until
-    }
-
-    /// Until when it stands: of two servers' offers the one that ends last is the newest.
-    fn stands(&self) -> Millis {
-        if self.fresh {
-            return Millis::MAX;
-        }
-        self.until.unwrap_or_default()
     }
 
     /// Tells a screen reader of a new offer, and of what was undone.
@@ -99,23 +100,58 @@ struct Undoing {
     group: Arc<Group>,
 }
 
+impl Group {
+    fn of(count: usize) -> Arc<Self> {
+        Arc::new(Self {
+            left: AtomicUsize::new(count),
+            undone: AtomicUsize::new(0),
+        })
+    }
+}
+
 impl App {
-    /// The newest offer in the window, and its server, which need not be the one shown: `main` is.
-    pub(crate) fn newest_undo(&self, main: &Main) -> Option<(Arc<str>, Done, usize)> {
-        let offers = { self.every_screen(main) }
-            .filter_map(|(server, screen)| Some((server, screen, screen.undo_offer()?)));
-        let (server, _, (done, count)) =
-            offers.max_by_key(|(_, screen, _)| screen.notices.undos.stands())?;
-        Some((Arc::from(server), done, count))
+    /// The newest action of the window, and how many of its entries each server has. The web app
+    /// has one list for all servers, so one "Undo" brings back all that was done at once.
+    fn newest_group(&self, main: &Main) -> Option<(Done, Vec<(Arc<str>, usize)>)> {
+        let screens: Vec<(&str, &[Entry])> = { self.every_screen(main) }
+            .map(|(server, screen)| (server, screen.notices.undos.list.as_slice()))
+            .collect();
+        let lists = screens.iter().filter_map(|(_, list)| list.last());
+        let done = lists.max_by_key(|entry| entry.order)?.done;
+        // What is older than the newest entry of another action is not of this one.
+        let other = { screens.iter() }
+            .filter_map(|(_, list)| list.iter().rev().find(|entry| entry.done != done))
+            .map(|entry| entry.order)
+            .max()
+            .unwrap_or(0);
+        let shares = screens.iter().filter_map(|(server, list)| {
+            let count = { list.iter().rev() }
+                .take_while(|entry| entry.done == done && entry.order > other)
+                .count();
+            (count > 0).then(|| (Arc::from(*server), count))
+        });
+        Some((done, shares.collect()))
+    }
+
+    /// What "Undo" would undo now, on whichever servers it was done. `main`: the shown screen.
+    pub(crate) fn newest_undo(&self, main: &Main) -> Option<(Done, usize)> {
+        let (done, shares) = self.newest_group(main)?;
+        Some((done, shares.iter().map(|(_, count)| count).sum()))
     }
 
     /// Undoes the newest thread action of the window (`thread.undo`). False when there is none.
     pub(crate) fn undo_newest(&mut self) -> bool {
-        let newest = self.main().and_then(|main| self.newest_undo(main));
-        let Some((server, ..)) = newest else {
+        let newest = self.main().and_then(|main| self.newest_group(main));
+        let Some((_, shares)) = newest else {
             return false;
         };
-        { self.server_mut(&server) }.is_some_and(Main::undo_last_thread_action)
+        let group = Group::of(shares.iter().map(|(_, count)| count).sum());
+        for (server, count) in shares {
+            if let Some(main) = self.server_mut(&server) {
+                main.undo_entries(count, &group);
+            }
+        }
+        true
     }
 }
 
@@ -128,6 +164,7 @@ impl Main {
         let token = undos.last;
         undos.claims.insert((done.claim(), row.id.clone()), token);
         let entry = Entry {
+            order: 0,
             done,
             thread: row.id.clone(),
             steps: plan(done, row),
@@ -145,7 +182,9 @@ impl Main {
             return;
         }
         undos.claims.remove(&claim);
-        undos.list.push(undoable.entry);
+        let mut entry = undoable.entry;
+        entry.order = next_order();
+        undos.list.push(entry);
         undos.fresh = true;
     }
 
@@ -153,6 +192,7 @@ impl Main {
     pub(crate) fn offer_draft_back(&mut self, thread: &str, kept: Discarded) {
         self.forget_undo(thread, &[Claim::Discard]);
         let entry = Entry {
+            order: next_order(),
             done: Done::Discarded,
             thread: thread.to_owned(),
             steps: Vec::new(),
@@ -188,6 +228,18 @@ impl Main {
         self.notices.undos = std::mem::take(&mut old.notices.undos);
     }
 
+    /// Something was just offered here.
+    pub(super) fn undo_is_fresh(&self) -> bool {
+        self.notices.undos.fresh
+    }
+
+    /// The web app has one time for its one list: an offer on another server starts it again
+    /// for what stands here.
+    pub(super) fn restart_undos(&mut self) {
+        let undos = &mut self.notices.undos;
+        undos.fresh |= !undos.list.is_empty();
+    }
+
     pub(super) fn expire_undos(&mut self, now: Millis) -> bool {
         let undos = &mut self.notices.undos;
         if std::mem::take(&mut undos.fresh) {
@@ -214,21 +266,22 @@ impl Main {
         let Some((_, count)) = self.undo_offer() else {
             return false;
         };
+        self.undo_entries(count, &Group::of(count));
+        true
+    }
+
+    /// Undoes this server's newest `count` entries, which are part of `group`.
+    fn undo_entries(&mut self, count: usize, group: &Arc<Group>) {
         let list = &mut self.notices.undos.list;
-        let group = list.split_off(list.len() - count);
-        let shared = Arc::new(Group {
-            left: AtomicUsize::new(count),
-            undone: AtomicUsize::new(0),
-        });
+        let entries = list.split_off(list.len().saturating_sub(count));
         let from = self.thread_id().map(str::to_owned);
-        for entry in group {
+        for entry in entries {
             self.undo_step(Undoing {
                 entry,
                 from: from.clone(),
-                group: Arc::clone(&shared),
+                group: Arc::clone(group),
             });
         }
-        true
     }
 
     fn undo_step(&mut self, mut undoing: Undoing) {

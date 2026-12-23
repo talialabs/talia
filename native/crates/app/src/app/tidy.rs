@@ -813,3 +813,35 @@ impl Main {
         locked(&self.tidy.window).snoozed = Some(preset);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::Server;
+
+    #[test]
+    fn a_screen_that_goes_tells_what_it_did_not_hear() {
+        let mut main = Main::new(Server::Scripted(Vec::new()));
+        let told = Told::default();
+        for _ in 0..2 {
+            locked(&told).sent();
+        }
+        main.tidy.deletion = Some(Deletion {
+            rest: VecDeque::from([("b".to_owned(), Arc::clone(&told))]),
+            current: Some(("a".to_owned(), "Lamps".to_owned(), told)),
+            narrowed: false,
+        });
+        let said = main.tidy_let_go("The connection was replaced.");
+        let said: Vec<(&str, Option<&str>)> = { said.iter() }
+            .map(|notice| (notice.title.as_str(), notice.text.as_deref()))
+            .collect();
+        assert_eq!(
+            said,
+            [(
+                "Failed to delete threads",
+                Some("\"Lamps\", \"b\": The connection was replaced.")
+            )]
+        );
+        assert!(main.tidy.deletion.is_none());
+    }
+}

@@ -448,6 +448,15 @@ impl Main {
 pub(super) fn poll(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
     spoken::poll(app, now, tx);
     app.bring_notices();
+    let fresh =
+        app.main().is_some_and(Main::undo_is_fresh) || { app.machines.every_parked_by_id() }
+            .any(|(_, there)| there.undo_is_fresh());
+    if fresh {
+        if let Some(main) = app.main_mut() {
+            main.restart_undos();
+        }
+        app.machines.every_parked().for_each(Main::restart_undos);
+    }
     let Some(main) = app.main_mut() else {
         return false;
     };
