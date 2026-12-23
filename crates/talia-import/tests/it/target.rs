@@ -124,25 +124,12 @@ async fn a_target_with_something_in_it_is_kept() {
 async fn a_failed_import_leaves_the_target_as_it_was() {
     let home = Home::at(HEAD).await;
     home.write("to/userdata/settings.json", "mine");
-    // Recovery cannot read this thread, nor could a server.
-    home.database()
-        .execute_batch(
-            "INSERT INTO orchestration_v2_projection_threads
-               (thread_id, project_id, title, default_provider, runtime_mode, interaction_mode,
-                created_at, updated_at, payload_json)
-             VALUES ('thread:broken', 'project:1', 'Broken', 'claudeAgent', 'full-access',
-                     'default', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z', '{}');
-             INSERT INTO orchestration_v2_projection_runs
-               (run_id, thread_id, ordinal, provider, status, requested_at, payload_json)
-             VALUES ('run:broken', 'thread:broken', 1, 'claudeAgent', 'running',
-                     '2026-12-01T00:00:00.000Z', '{}');",
-        )
-        .unwrap();
+    // Not a file: the import fails when the database is done already.
+    home.write("from/userdata/settings.json/file", "");
     let before = contents(&home.to());
     let error = home.import_with(true).await.unwrap_err();
-    assert!(matches!(error, Error::Park(_)), "{error}");
+    assert!(matches!(error, Error::File { .. }), "{error}");
     assert!(contents(&home.to()) == before, "the target changed");
-    assert!(error.to_string().contains("thread:broken"), "{error}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

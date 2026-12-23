@@ -29,9 +29,14 @@ use talia_rules as rules;
 use talia_store::rusqlite::{Connection, OptionalExtension as _, params};
 use talia_store::{Store, WriteTx};
 
-use crate::error::{Error, Result, in_full, park};
+use crate::error::{Error, Result, park};
+use crate::unreadable::{self, Aside, Unreadable};
 
-const STOPPED: &str = "Stopped by the import: the server it was imported from goes on with it.";
+pub(crate) const STOPPED: &str =
+    "Stopped by the import: the server it was imported from goes on with it.";
+
+pub(crate) const ROLLBACK_STOPPED: &str =
+    "Stopped by the import. Go back again if you still want to.";
 
 /// What was ended, for the report.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -218,7 +223,7 @@ fn stop_rows(tx: &mut WriteTx<'_>, now: &str) -> Result<Rows, talia_store::Error
 
 /// Threads that still hold work after recovery. A deleted thread is started by
 /// nothing.
-const HOLDING_WORK: &str = "
+pub(crate) const HOLDING_WORK: &str = "
     SELECT thread_id FROM (
       SELECT thread_id FROM orchestration_v2_projection_threads
       WHERE json_valid(payload_json) AND (
@@ -273,6 +278,8 @@ pub(crate) struct Parked {
     pub stopped: Stopped,
     pub switched_off: SwitchedOff,
     pub projects: Vec<Project>,
+    /// Threads that could not be ended like the others.
+    pub unreadable: Vec<Unreadable>,
 }
 
 /// Ends everything. Afterwards a server that starts on the database has nothing
@@ -298,24 +305,44 @@ pub(crate) async fn stop_all(store: &Store, env: &Env) -> Result<Parked> {
         log.clone(),
         Arc::new(nothing_continues()?),
     );
-    stopped.runs = match recovery.recover().await {
-        Ok(summary) => summary.terminalized_runs,
-        Err(error) => return Err(unreadable(store, &*reads, park(error)).await),
-    };
+    let mut aside = Aside::new(store, reads.clone(), env, rollbacks.clone());
+    loop {
+        let before = store.read(unreadable::running).await?;
+        let error = match recovery.recover().await {
+            Ok(summary) => {
+                stopped.runs += summary.terminalized_runs;
+                break;
+            }
+            Err(error) => error,
+        };
+        // It stops at the first thread it cannot read. What it ended until then
+        // it does not say, and does not find again.
+        let after = store.read(unreadable::running).await?;
+        stopped.runs += before.saturating_sub(after);
+        let Some(id) = error.thread_id.clone() else {
+            return Err(park(error));
+        };
+        aside.put(&id, park(error), &mut stopped).await?;
+    }
 
     let mut threads: BTreeSet<ThreadId> = rollbacks.clone();
-    let holding = store.read(|conn| -> Result<Vec<String>, talia_store::Error> {
-        let mut statement = conn.prepare(HOLDING_WORK)?;
-        let ids = statement.query_map([], |row| row.get(0))?;
-        Ok(ids.collect::<Result<_, _>>()?)
-    });
+    let holding = store.read(|conn| unreadable::ids(conn, HOLDING_WORK));
     for id in holding.await? {
         threads.insert(ThreadId::new(id).map_err(park)?);
     }
     threads.extend(reads.threads_with_unread_steers().await.map_err(park)?);
     for id in threads {
+        if aside.has(&id) {
+            continue;
+        }
         let was_rolling_back = rollbacks.contains(&id);
-        let events = stop_thread(&*reads, env, &id, was_rolling_back, &mut stopped).await?;
+        let events = match stop_thread(&*reads, env, &id, was_rolling_back, &mut stopped).await {
+            Ok(events) => events,
+            Err(error) => {
+                aside.put(&id, error, &mut stopped).await?;
+                continue;
+            }
+        };
         if events.is_empty() {
             continue;
         }
@@ -329,56 +356,9 @@ pub(crate) async fn stop_all(store: &Store, env: &Env) -> Result<Parked> {
         stopped,
         switched_off: rows.off,
         projects: rows.projects,
+        unreadable: aside.finish().await?,
     })
 }
-
-/// Some threads cannot be read, by a server neither.
-#[derive(Debug, thiserror::Error)]
-#[error("these threads have records that cannot be read: {0}")]
-struct Unreadable(String);
-
-/// Says which threads `error` is about, if it is about threads.
-async fn unreadable(store: &Store, reads: &dyn Reads, error: Error) -> Error {
-    let ids = store.read(|conn| -> Result<Vec<String>, talia_store::Error> {
-        let sql = "SELECT thread_id FROM orchestration_v2_projection_threads ORDER BY thread_id";
-        let mut statement = conn.prepare(sql)?;
-        let ids = statement.query_map([], |row| row.get(0))?;
-        Ok(ids.collect::<Result<_, _>>()?)
-    });
-    let mut found = Vec::new();
-    for id in ids.await.unwrap_or_default() {
-        let Ok(thread_id) = ThreadId::new(id.as_str()) else {
-            found.push(id);
-            continue;
-        };
-        let read = reads.thread_records(&thread_id, EVERYTHING, RecordFilter::default());
-        if let Err(error) = read.await {
-            found.push(format!("{id} ({})", in_full(&error)));
-        }
-    }
-    if found.is_empty() {
-        return error;
-    }
-    park(Unreadable(found.join(", ")))
-}
-
-const EVERYTHING: &[RecordField] = &[
-    RecordField::Runs,
-    RecordField::Attempts,
-    RecordField::Nodes,
-    RecordField::Subagents,
-    RecordField::ProviderSessions,
-    RecordField::ProviderThreads,
-    RecordField::ProviderTurns,
-    RecordField::RuntimeRequests,
-    RecordField::Messages,
-    RecordField::Plans,
-    RecordField::TurnItems,
-    RecordField::CheckpointScopes,
-    RecordField::Checkpoints,
-    RecordField::ContextHandoffs,
-    RecordField::ContextTransfers,
-];
 
 struct Events<'a> {
     env: &'a Env,
@@ -605,7 +585,7 @@ fn stop_offers(
     }
     if was_rolling_back
         && let Some(Some(request_id)) = &updated.rollback_request_id
-        && let Ok(message) = "Stopped by the import. Go back again if you still want to.".parse()
+        && let Ok(message) = ROLLBACK_STOPPED.parse()
     {
         updated.rollback_failure = Some(Some(RollbackFailure {
             request_id: request_id.clone(),

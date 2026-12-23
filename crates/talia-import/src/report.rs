@@ -3,6 +3,7 @@ use std::path::PathBuf;
 
 use crate::antigravity::Antigravity;
 use crate::park::{Stopped, SwitchedOff};
+use crate::unreadable::Unreadable;
 
 /// What was imported, for whoever asked for it.
 #[derive(Debug)]
@@ -14,13 +15,20 @@ pub struct Report {
     /// The database migrations of the source and of the copy.
     pub migrations: (u32, u32),
     pub projects: usize,
+    /// All of them, `old_threads` too.
     pub threads: i64,
+    /// Threads in the format before, which talia converts when it starts.
+    pub old_threads: i64,
+    /// Threads at work that have a record that cannot be read.
+    pub unreadable: Vec<Unreadable>,
     pub attachments: usize,
     pub stopped: Stopped,
     pub switched_off: SwitchedOff,
     pub antigravity: Antigravity,
     /// Files that were not copied with the others, and why.
     pub not_copied: Vec<(PathBuf, String)>,
+    /// Accounts of Codex whose login the other app keeps.
+    pub codex_accounts: Vec<String>,
     /// Settings whose secret has to be entered again.
     pub secrets: Vec<String>,
     /// Settings with their default again, and why.
@@ -115,6 +123,31 @@ impl Antigravity {
     }
 }
 
+impl Report {
+    fn tell_unreadable(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut tell = |left_out: bool, what: &str| {
+            let threads = { self.unreadable.iter() }.filter(|thread| thread.left_out == left_out);
+            for (nth, thread) in threads.enumerate() {
+                if nth == 0 {
+                    writeln!(f, "\n{what}")?;
+                }
+                let (title, id) = (plain(&thread.title), plain(&thread.id));
+                writeln!(f, "  {title} ({id}): {} cannot be read", thread.records)?;
+            }
+            Ok(())
+        };
+        tell(
+            false,
+            "These threads were at work, and not all of them can be read. They are copied as they \
+             are, with their work stopped, but may not open here or take a message:",
+        )?;
+        tell(
+            true,
+            "Not copied: these threads were at work and cannot be read. The other app still has them:",
+        )
+    }
+}
+
 impl fmt::Display for Report {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let (from, to) = self.migrations;
@@ -127,6 +160,14 @@ impl fmt::Display for Report {
             self.threads,
             self.attachments,
         )?;
+        if self.old_threads > 0 {
+            writeln!(
+                f,
+                "{} of the threads are in the old format. They appear once talia has started and \
+                 converted them.",
+                self.old_threads
+            )?;
+        }
         if from != to {
             writeln!(f, "The copy went from database migration {from} to {to}.")?;
         }
@@ -152,8 +193,19 @@ impl fmt::Display for Report {
                 writeln!(f, "  {count} {what}")?;
             }
         }
+        self.tell_unreadable(f)?;
         self.switched_off.tell(f)?;
         self.antigravity.tell(f)?;
+        if !self.codex_accounts.is_empty() {
+            writeln!(
+                f,
+                "\nThe other app keeps the logins of these Codex accounts itself, and they are not \
+                 copied. Sign in again in Settings > Providers:"
+            )?;
+            for name in &self.codex_accounts {
+                writeln!(f, "  {}", plain(name))?;
+            }
+        }
         if !self.not_copied.is_empty() {
             writeln!(f, "\nNot copied:")?;
             tell_files(f, &self.not_copied)?;

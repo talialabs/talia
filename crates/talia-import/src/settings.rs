@@ -115,6 +115,31 @@ pub(crate) struct Changes {
     pub reset: Vec<(String, &'static str)>,
 }
 
+/// What a person called an account, else its id. The first account of a driver
+/// has the driver's id and may be called `first`.
+pub(crate) fn name_of(id: &str, instance: &Value, driver: &str, first: &str) -> String {
+    let name = instance.get("displayName").and_then(Value::as_str);
+    let name = name.map(str::trim).filter(|name| !name.is_empty());
+    name.unwrap_or(if id == driver { first } else { id })
+        .to_owned()
+}
+
+/// The accounts of Codex whose login the app keeps itself ("add account"), not
+/// `codex` in its own folder.
+pub(crate) fn codex_accounts(settings: &Value) -> Vec<String> {
+    let instances = settings.get("providerInstances").and_then(Value::as_object);
+    { instances.into_iter().flatten() }
+        .filter(|(_, instance)| {
+            instance.get("driver").and_then(Value::as_str) == Some("codex")
+                && instance
+                    .pointer("/config/setupMode")
+                    .and_then(Value::as_str)
+                    == Some("managed")
+        })
+        .map(|(id, instance)| name_of(id, instance, "codex", "Codex"))
+        .collect()
+}
+
 /// Changes the settings of the source into those of the copy.
 pub(crate) fn separate(settings: &mut Value) -> Changes {
     let mut changes = Changes::default();

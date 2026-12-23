@@ -14,6 +14,7 @@ mod report;
 mod settings;
 mod shared;
 mod source;
+mod unreadable;
 
 use std::ffi::OsString;
 use std::fs;
@@ -31,6 +32,7 @@ pub use park::{Stopped, SwitchedOff};
 pub use report::Report;
 pub use shared::ImportFeature;
 pub use source::OLDEST;
+pub use unreadable::Unreadable;
 
 use error::file;
 use park::Parked;
@@ -206,7 +208,11 @@ impl Plan {
             "Copying the database ({})",
             megabytes(self.source.database_bytes())
         ));
-        let from = tokio::task::block_in_place(|| self.source.copy(&state.database(), progress))?;
+        let (attachments, from) = tokio::task::block_in_place(|| {
+            let attachments = files::attachments(self.source.state());
+            let from = self.source.copy(&state.database(), progress);
+            from.map(|from| (attachments, from))
+        })?;
 
         let mut options = talia_store::Options::new(state.clone());
         options.progress = Box::new(|step| {
@@ -224,19 +230,21 @@ impl Plan {
         progress("Ending in the copy what was still running");
         let parked = self.park(&store, env, now).await;
         store.close().await;
-        let (shared, parked, threads) = parked?;
+        let (shared, parked, (threads, old_threads)) = parked?;
         shared.write(&self.staging)?;
         self.remove_lock()?;
 
         progress("Copying attachments, conversations and settings");
         let copied = tokio::task::block_in_place(|| {
             let source = &self.source;
-            files::copy(source.home(), source.state(), &self.staging, &self.state)
+            let (home, state) = (source.home(), source.state());
+            files::copy(home, state, &self.staging, &self.state, &attachments)
         })?;
         let Parked {
             stopped,
             mut switched_off,
             projects,
+            unreadable,
         } = parked;
         let pull = &copied.settings.pull;
         switched_off.pulls_by_default = pull.by_default;
@@ -250,12 +258,15 @@ impl Plan {
             backup: self.backup.clone(),
             migrations: (from, HEAD),
             projects: projects.len(),
-            threads,
+            threads: threads + old_threads,
+            old_threads,
+            unreadable,
             attachments: copied.attachments,
             stopped,
             switched_off,
             antigravity: copied.antigravity,
             not_copied: copied.not_copied,
+            codex_accounts: copied.codex_accounts,
             secrets: copied.settings.secrets,
             reset_settings: copied.settings.reset,
             unreadable_settings: copied.unreadable_settings,
@@ -263,13 +274,21 @@ impl Plan {
         })
     }
 
-    async fn park(&self, store: &Store, env: &Env, now: String) -> Result<(Shared, Parked, i64)> {
+    /// Also counts the threads: those a server shows, and those in the old format
+    /// that it converts first.
+    async fn park(
+        &self,
+        store: &Store,
+        env: &Env,
+        now: String,
+    ) -> Result<(Shared, Parked, (i64, i64))> {
         let shared = Shared::read_from(store, self.source.home().to_owned(), now).await?;
         let parked = park::stop_all(store, env).await?;
-        let threads = store.read(|conn| -> Result<i64, talia_store::Error> {
+        let threads = store.read(|conn| -> Result<(i64, i64), talia_store::Error> {
             let sql = "SELECT COUNT(*) FROM orchestration_v2_projection_threads
                  WHERE deleted_at IS NULL";
-            Ok(conn.query_row(sql, [], |row| row.get(0))?)
+            let threads = conn.query_row(sql, [], |row| row.get(0))?;
+            Ok((threads, legacy::unconverted(conn)?))
         });
         Ok((shared, parked, threads.await?))
     }

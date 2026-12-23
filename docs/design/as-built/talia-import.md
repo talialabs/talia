@@ -10,6 +10,7 @@ goes on that the other server still does. For users: `docs/running.md`.
 | `files.rs`, `settings.rs` | attachments, themes, keybindings, settings; what is left out |
 | `antigravity.rs` | the conversations of `agy`, without its login |
 | `park.rs` | stops all work in the copy |
+| `unreadable.rs` | threads at work with a record that cannot be read |
 | `shared.rs` | `imported.json` and `ImportedWork`: what both servers still use |
 | `report.rs` | what the command prints |
 | `legacy/` | threads in T3 Code's old format, converted by the server (not by the command) |
@@ -45,6 +46,14 @@ goes on that the other server still does. For users: `docs/running.md`.
   switched off, and so is "Automatically pull" of each project (in the settings; in the project's row until T3 Code has
   moved it there). The report names both, and the webhooks, which lose address and secret; outbox effects, wakes, workflow runs and settle scripts that wait are deleted. Queued messages are
   cancelled, not held: a held queue goes on with the next message.
+- **A record that cannot be read** in a thread at work: recovery stops at the first such thread and names it.
+  The import then ends that thread by its rows (every status, in the column and in the JSON) and starts
+  recovery again. Left out (deleted in the copy) is one that still counts as at work afterwards, or that the thread list
+  (`talia-shell`) cannot show: a row it cannot read empties the whole list. The report names each with the kind
+  of record, not with the error, which may quote it. If all of the thread can be read, the failure is another one and
+  refuses the import. A broken record in a thread at rest is not looked for: it is copied as it is.
+- **Counted**: threads in the old format too, said as such. **Named**: attachments that were there before the
+  database was copied and are gone afterwards, and Codex accounts whose login the app keeps itself (`setupMode: "managed"`).
 
 ## What both servers use
 

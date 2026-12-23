@@ -28,6 +28,7 @@ talia-reads = { path = "../talia-reads" }
 talia-recovery = { path = "../talia-recovery" }
 talia-rules = { path = "../talia-rules" }
 talia-schema = { path = "../talia-schema" }
+talia-shell = { path = "../talia-shell" }
 talia-store = { path = "../talia-store" }
 thiserror.workspace = true
 tokio.workspace = true

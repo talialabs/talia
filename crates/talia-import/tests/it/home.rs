@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use talia_import::{Import, Report, Result};
+use talia_import::{Import, Progress, Report, Result};
 use talia_kernel::Env;
 use talia_kernel::testing::CountingUuids;
 use talia_prims::ManualClock;
@@ -86,12 +86,20 @@ impl Home {
     }
 
     pub async fn import_with(&self, replace: bool) -> Result<Report> {
+        self.run(replace, Box::new(|_| {})).await
+    }
+
+    pub async fn import_hearing(&self, progress: Progress) -> Result<Report> {
+        self.run(false, progress).await
+    }
+
+    async fn run(&self, replace: bool, progress: Progress) -> Result<Report> {
         let import = Import {
             from: self.from(),
             to: self.to(),
             replace,
         };
-        talia_import::import(import, &env(), Box::new(|_| {})).await
+        talia_import::import(import, &env(), progress).await
     }
 
     /// The next import copies what this one made.

@@ -26,6 +26,7 @@ use talia_store::rusqlite::ErrorCode;
 
 use crate::error::{Error, Result, file, in_full};
 use crate::files::{self, Skipped};
+use crate::settings::name_of;
 use crate::source;
 
 const PROFILES: &str = "providers/antigravity";
@@ -335,23 +336,12 @@ fn account(key: &str, settings: Option<&Value>) -> Option<String> {
         // The first account needs no entry.
         return (key_of(DRIVER) == key).then(|| "Antigravity".to_owned());
     };
-    let text = |value: Option<&Value>| {
-        let text = value.and_then(Value::as_str).unwrap_or("").trim();
-        (!text.is_empty()).then(|| text.to_owned())
-    };
-    let method = instance.get("config").and_then(|it| it.get("authMethod"));
+    let method = instance.pointer("/config/authMethod");
     let has_key = matches!(
-        text(method).as_deref(),
+        method.and_then(Value::as_str).map(str::trim),
         Some("gemini-api-key" | "agent-platform")
     );
-    let name = text(instance.get("displayName")).unwrap_or_else(|| {
-        if id == DRIVER {
-            "Antigravity".to_owned()
-        } else {
-            id.clone()
-        }
-    });
-    (!has_key).then_some(name)
+    (!has_key).then(|| name_of(id, instance, DRIVER, "Antigravity"))
 }
 
 /// [`USAGE`] for the copy: what it says of a conversation is kept under its

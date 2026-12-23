@@ -31,9 +31,10 @@ minutes or more.
    With a large database this can take a minute or two while agents are busy: let it run. Do
    not update T3 Code before it, because the database of a newer one may be refused.
 
-   Read what it prints: what was stopped or switched off in the copy, which secrets have to be
-   entered again, what was left out. What it ends, it ends in the copy: T3 Code and its agents go on. "Nothing
-   was imported" is followed by the reason.
+   Read what it prints: which threads could not be copied as they are, what was stopped or
+   switched off in the copy, which secrets have to be entered again, what was left out. What it
+   ends, it ends in the copy: T3 Code and its agents go on. "Nothing was imported" is followed by
+   the reason.
 
 4. **Start it:**
 
@@ -368,10 +369,10 @@ installs of the development tools.)
 
 ## What does not work yet
 
-- **Codex accounts added with "add account"**, in T3 Code or here: talia keeps no login for
-  Codex that it could run with yet. The form for a new account says so, and so does a thread
-  that is set to one. Accounts that `codex` itself holds work, also several with homes of their
-  own.
+- **Codex accounts added with "add account"** run on a Codex that talia installs, or on yours if it
+  is new enough. That has not been tried with a real account yet. The import does not copy their
+  login and names them: sign in again in Settings → Providers. Accounts that `codex` itself holds
+  need nothing.
 - **Cursor, Pi, Grok and other built-in agents** not named at the top do not run. OpenCode 2 is
   refused, OpenCode's subagents are not shown, and neither OpenCode nor Kiro can go back to an
   earlier turn.

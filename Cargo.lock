@@ -3386,6 +3386,7 @@ dependencies = [
  "talia-recovery",
  "talia-rules",
  "talia-schema",
+ "talia-shell",
  "talia-store",
  "tempfile",
  "thiserror 2.0.21",

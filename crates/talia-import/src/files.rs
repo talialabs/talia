@@ -50,6 +50,8 @@ pub(crate) struct Copied {
     /// Files of threads and themes that could not be copied, and why.
     pub not_copied: Vec<(PathBuf, String)>,
     pub antigravity: Antigravity,
+    /// Accounts of Codex whose login stays behind.
+    pub codex_accounts: Vec<String>,
 }
 
 pub(crate) const GONE: &str = "deleted while the import ran";
@@ -76,6 +78,29 @@ impl Skipped {
             .chain(of(self.special, "a link or no plain file"))
     }
 }
+
+/// The files in the folder of attachments, below it. The rows that name them
+/// are copied first, so one that is deleted meanwhile is missing in the copy.
+pub(crate) fn attachments(state: &Path) -> Vec<PathBuf> {
+    let root = state.join(ATTACHMENTS);
+    let (mut found, mut folders) = (Vec::new(), vec![root.clone()]);
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(&folder).into_iter().flatten().flatten() {
+            match entry.file_type() {
+                Ok(kind) if kind.is_dir() => folders.push(entry.path()),
+                Ok(kind) if kind.is_file() => {
+                    let path = entry.path();
+                    found.extend(path.strip_prefix(&root).map(Path::to_owned));
+                }
+                _ => {}
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+const ATTACHMENTS: &str = "attachments";
 
 /// The size of a folder's files.
 pub(crate) fn bytes_in(folder: &Path) -> u64 {
@@ -138,17 +163,27 @@ pub(crate) fn copy_file(from: &Path, to: &Path, skipped: &mut Skipped) -> Result
 }
 
 /// Copies what a thread, the settings and the look of the app need from the
-/// state folder `from` to `to`, which will be at `place`.
-pub(crate) fn copy(home: &Path, from: &Path, to: &Path, place: &Path) -> Result<Copied> {
+/// state folder `from` to `to`, which will be at `place`. `listed` are the
+/// attachments there were before the database was copied.
+pub(crate) fn copy(
+    home: &Path,
+    from: &Path,
+    to: &Path,
+    place: &Path,
+    listed: &[PathBuf],
+) -> Result<Copied> {
     let mut skipped = Skipped::default();
     let mut copied = Copied {
-        attachments: copy_folder(
-            &from.join("attachments"),
-            &to.join("attachments"),
-            &mut skipped,
-        )?,
+        attachments: copy_folder(&from.join(ATTACHMENTS), &to.join(ATTACHMENTS), &mut skipped)?,
         ..Copied::default()
     };
+    let (source, target) = (from.join(ATTACHMENTS), to.join(ATTACHMENTS));
+    for name in listed {
+        let path = source.join(name);
+        if !path.exists() && !target.join(name).exists() && !skipped.gone.contains(&path) {
+            skipped.gone.push(path);
+        }
+    }
     copy_folder(&from.join("themes"), &to.join("themes"), &mut skipped)?;
     // None of these has to be there.
     let mut may_be_missing = Skipped::default();
@@ -168,6 +203,7 @@ pub(crate) fn copy(home: &Path, from: &Path, to: &Path, place: &Path) -> Result<
                 let target = to.join("settings.json");
                 let text = format!("{}\n", talia_json::stringify_pretty(&read));
                 fs::write(&target, text).map_err(file("write", &target))?;
+                copied.codex_accounts = settings::codex_accounts(&read);
                 settings = Some(read);
             }
             Err(_) => copied.unreadable_settings = true,

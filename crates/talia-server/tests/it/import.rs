@@ -6,11 +6,12 @@ use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
 
 use serde_json::json;
-use talia_contracts_rpc::ServerGetUsageSummaryRpc;
+use talia_contracts_rpc::{OrchestrationSubscribeShellRpc, ServerGetUsageSummaryRpc};
 use talia_prims::{Clock as _, DateTimeUtc, SystemClock};
 use talia_store::rusqlite::Connection;
 use talia_store::{Options, StateDir, Store};
 
+use crate::busy;
 use crate::client::Client;
 use crate::server::{Home, Server, path};
 
@@ -94,18 +95,17 @@ async fn import(home: &Home, source: &Path) -> Output {
         .expect("the import runs")
 }
 
-/// Every file below `folder` with its hash. Not read here: a process that closes
+/// Every file below `folder` with its checksum. Not read here: a process that closes
 /// a file gives up the locks its SQLite has on it.
-async fn hashes(folder: &Path) -> String {
+async fn checksums(folder: &Path) -> String {
     let done = tokio::process::Command::new("find")
         .arg(folder)
-        .args(["-type", "f", "-exec", "sha256sum", "{}", ";"])
+        .args(["-type", "f", "-exec", "cksum", "{}", ";"])
         .output()
         .await
-        .expect("the hashes");
-    let mut lines: Vec<String> = { String::from_utf8_lossy(&done.stdout).lines() }
-        .map(str::to_owned)
-        .collect();
+        .expect("the checksums");
+    let told = String::from_utf8_lossy(&done.stdout);
+    let mut lines: Vec<&str> = told.lines().collect();
     assert!(!lines.is_empty(), "{}", folder.display());
     lines.sort();
     lines.join("\n")
@@ -136,12 +136,12 @@ async fn antigravity_comes_along_with_its_usage_and_without_its_login() {
     let words = "PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0;
          CREATE TABLE said (words TEXT); INSERT INTO said VALUES ('still open');";
     at_work.execute_batch(words).expect("a conversation");
-    let before = hashes(&source).await;
+    let before = checksums(&source).await;
     let done = import(&home, &source).await;
     let said = String::from_utf8_lossy(&done.stdout).into_owned();
     let progress = String::from_utf8_lossy(&done.stderr).into_owned();
     assert!(done.status.success(), "{progress}");
-    assert_eq!(hashes(&source).await, before, "the source changed");
+    assert_eq!(checksums(&source).await, before, "the source changed");
     drop(at_work);
 
     assert!(!said.contains(LOGIN) && !progress.contains(LOGIN), "{said}");
@@ -153,12 +153,11 @@ async fn antigravity_comes_along_with_its_usage_and_without_its_login() {
         assert!(said.contains(sentence), "{said}");
     }
     let copy = home.state_dir().join(PROFILE);
-    assert!(
-        { files(&home.base_dir()).values() }.all(|bytes| !bytes
-            .windows(LOGIN.len())
-            .any(|part| part == LOGIN.as_bytes())),
-        "the login came along"
-    );
+    for (path, bytes) in files(&home.base_dir()) {
+        let mut parts = bytes.windows(LOGIN.len());
+        let has_login = parts.any(|part| part == LOGIN.as_bytes());
+        assert!(!has_login, "{} has the login", path.display());
+    }
     let conversation = format!("conversations/{CONVERSATION}.db");
     assert_eq!(
         std::fs::read(copy.join(&conversation)).expect("the copy"),
@@ -194,4 +193,47 @@ async fn antigravity_comes_along_with_its_usage_and_without_its_login() {
     }
     drop(client);
     server.stop().await;
+}
+
+/// One record that cannot be read refuses neither the import nor the start of
+/// the server on it, and the thread it belongs to does not go on.
+#[tokio::test]
+async fn a_thread_that_cannot_be_read_whole_is_there_and_at_rest() {
+    let home = Home::new();
+    let source = home.path().join("source");
+    let state = StateDir::new(source.join("userdata"));
+    let store = Store::open(Options::new(state.clone())).await;
+    store.expect("a database").close().await;
+    {
+        let database = Connection::open(state.database()).expect("the database");
+        busy::load(&database);
+        let broken = "UPDATE orchestration_v2_projection_runs SET payload_json = '{}'
+             WHERE thread_id = 'parity-asking' AND status = 'running'";
+        assert_eq!(database.execute(broken, []).expect("a broken record"), 1);
+    }
+    let before = checksums(&source).await;
+    let done = import(&home, &source).await;
+    let said = String::from_utf8_lossy(&done.stdout).into_owned();
+    let progress = String::from_utf8_lossy(&done.stderr).into_owned();
+    assert!(done.status.success(), "{progress}");
+    assert_eq!(checksums(&source).await, before, "the source changed");
+    let named = "  Parity thread (parity-asking): one of its turns cannot be read\n";
+    assert!(said.contains(named), "{said}");
+
+    let server = Server::start(&home).await;
+    let mut client = Client::connect(&server).await;
+    let listed = client
+        .open::<OrchestrationSubscribeShellRpc>(json!({"requestCompletionMarker": true}))
+        .await;
+    let listed = serde_json::to_string(&listed.expect("the thread list").1).expect("JSON");
+    for thread in ["parity-asking", "parity-talk", "parity-tree"] {
+        assert!(listed.contains(thread), "{thread}: {listed}");
+    }
+    drop(client);
+    server.stop().await;
+    let database = Connection::open(home.state_dir().join("statev2.sqlite")).expect("the copy");
+    let at_work = "SELECT COUNT(*) FROM orchestration_v2_projection_runs WHERE status IN
+         ('queued', 'preparing', 'starting', 'running', 'waiting')";
+    let at_work: i64 = { database.query_row(at_work, [], |row| row.get(0)) }.expect("a number");
+    assert_eq!(at_work, 0);
 }
