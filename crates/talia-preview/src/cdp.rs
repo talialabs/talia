@@ -27,6 +27,8 @@ pub enum CdpError {
 /// Something the browser told a session.
 #[derive(Clone, Debug)]
 pub struct Event {
+    /// The session that was told, which a listener of several reads.
+    pub session: String,
     pub method: String,
     pub params: Value,
 }
@@ -97,8 +99,11 @@ impl Frames {
 struct State {
     frames: Frames,
     next_id: u64,
-    pending: HashMap<u64, (String, oneshot::Sender<Reply>)>,
+    /// The calls on their way: method, session and who waits.
+    pending: HashMap<u64, (String, String, oneshot::Sender<Reply>)>,
     listeners: HashMap<String, mpsc::UnboundedSender<Event>>,
+    /// The calls whose answer is read only up to a length.
+    capped: HashMap<u64, usize>,
     closed: bool,
 }
 
@@ -121,19 +126,51 @@ impl Shared {
             state.listeners.clear();
             std::mem::take(&mut state.pending)
         };
-        for (_, (_, reply)) in pending {
+        for (_, (_, _, reply)) in pending {
             let _ = reply.send(Err(CdpError::Closed));
         }
         self.closed.cancel();
     }
 
+    /// Fails the call of an answer that is longer than the call allows, before it is read.
+    fn too_long(&self, message: &[u8]) -> bool {
+        let Some(id) = answered(message) else {
+            return false;
+        };
+        let waiting = {
+            let mut state = self.lock();
+            match state.capped.remove(&id) {
+                Some(most) if message.len() > most => state.pending.remove(&id),
+                _ => return false,
+            }
+        };
+        if let Some((method, _, reply)) = waiting {
+            let _ = reply.send(Err(CdpError::Refused {
+                method,
+                message: "an answer that is too long".to_owned(),
+            }));
+        }
+        true
+    }
+
     fn receive(&self, message: &[u8]) {
+        if self.too_long(message) {
+            return;
+        }
         let Ok(mut message) = serde_json::from_slice::<Value>(message) else {
             tracing::warn!("the browser sent a message that is no JSON");
+            // Half a character in a page's text is one: who waits for the answer must hear.
+            let waiting = answered(message).and_then(|id| self.lock().pending.remove(&id));
+            if let Some((method, _, reply)) = waiting {
+                let _ = reply.send(Err(CdpError::Refused {
+                    method,
+                    message: "an answer that cannot be read".to_owned(),
+                }));
+            }
             return;
         };
         if let Some(id) = message["id"].as_u64() {
-            let Some((method, reply)) = self.lock().pending.remove(&id) else {
+            let Some((method, _, reply)) = self.lock().pending.remove(&id) else {
                 return;
             };
             let outcome = match message.get("error") {
@@ -159,9 +196,20 @@ impl Shared {
             state.frames.see(frame, session);
         }
         if let Some(listener) = state.listeners.get(session) {
-            let _ = listener.send(Event { method, params });
+            let _ = listener.send(Event {
+                session: session.to_owned(),
+                method,
+                params,
+            });
         }
     }
+}
+
+/// The call a message answers, read from its start, where Chrome writes it.
+fn answered(message: &[u8]) -> Option<u64> {
+    let digits = message.strip_prefix(b"{\"id\":")?;
+    let end = digits.iter().position(|byte| !byte.is_ascii_digit())?;
+    std::str::from_utf8(&digits[..end]).ok()?.parse().ok()
 }
 
 /// One browser. Cloning shares it.
@@ -260,7 +308,23 @@ impl Connection {
         method: &str,
         params: Value,
     ) -> impl Future<Output = Reply> + Send + use<> {
-        reply(self.queue(method, |id| {
+        reply(self.queue(session, method, |id| {
+            let mut bytes = envelope(id, session, method, params).into_bytes();
+            bytes.push(0);
+            Outgoing::Whole(bytes)
+        }))
+    }
+
+    /// [`Connection::send`], for an answer whose length a page decides: one longer than `most`
+    /// bytes is not read, and the call fails.
+    pub fn send_capped(
+        &self,
+        session: &str,
+        method: &str,
+        params: Value,
+        most: usize,
+    ) -> impl Future<Output = Reply> + Send + use<> {
+        reply(self.queue_capped(session, method, Some(most), |id| {
             let mut bytes = envelope(id, session, method, params).into_bytes();
             bytes.push(0);
             Outgoing::Whole(bytes)
@@ -277,7 +341,7 @@ impl Connection {
         key: &str,
         body: &Encoded,
     ) -> impl Future<Output = Reply> + Send + use<> {
-        reply(self.queue(method, |id| {
+        reply(self.queue(session, method, |id| {
             // The message with `params` as its last member, open again.
             let mut head = envelope(id, session, method, params);
             head.truncate(head.len() - 2);
@@ -297,7 +361,18 @@ impl Connection {
     /// Puts a call on its way. `None` when the browser is gone.
     fn queue(
         &self,
+        session: &str,
         method: &str,
+        message: impl FnOnce(u64) -> Outgoing,
+    ) -> Option<oneshot::Receiver<Reply>> {
+        self.queue_capped(session, method, None, message)
+    }
+
+    fn queue_capped(
+        &self,
+        session: &str,
+        method: &str,
+        most: Option<usize>,
         message: impl FnOnce(u64) -> Outgoing,
     ) -> Option<oneshot::Receiver<Reply>> {
         let (reply, answer) = oneshot::channel();
@@ -307,7 +382,9 @@ impl Connection {
         }
         state.next_id += 1;
         let id = state.next_id;
-        state.pending.insert(id, (method.to_owned(), reply));
+        let call = (method.to_owned(), session.to_owned(), reply);
+        state.pending.insert(id, call);
+        state.capped.extend(most.map(|most| (id, most)));
         // Under the lock, so messages leave in the order of their ids.
         self.0.outbox.send(message(id)).ok()?;
         Some(answer)
@@ -323,6 +400,41 @@ impl Connection {
             state.listeners.insert(session.to_owned(), sender);
         }
         receiver
+    }
+
+    /// From now on the events of `session` come where those of `into` do.
+    pub(crate) fn join_events(&self, session: &str, into: &str) {
+        let mut state = self.0.lock();
+        if let Some(listener) = state.listeners.get(into).cloned() {
+            state.listeners.insert(session.to_owned(), listener);
+        }
+    }
+
+    /// Forgets a session that the browser has ended, failing the calls to it
+    /// that it will not answer.
+    pub(crate) fn end_session(&self, session: &str) {
+        self.forget(session);
+        let pending: Vec<_> = {
+            let mut state = self.0.lock();
+            let ids: Vec<u64> = state
+                .pending
+                .iter()
+                .filter(|(_, (_, of, _))| of == session)
+                .map(|(id, _)| *id)
+                .collect();
+            for id in &ids {
+                state.capped.remove(id);
+            }
+            ids.iter()
+                .filter_map(|id| state.pending.remove(id))
+                .collect()
+        };
+        for (method, _, reply) in pending {
+            let _ = reply.send(Err(CdpError::Refused {
+                method,
+                message: "Session with given id not found.".to_owned(),
+            }));
+        }
     }
 
     /// Ends the events of a session.
@@ -406,6 +518,23 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn an_answer_longer_than_its_call_allows_is_not_read() -> std::io::Result<()> {
+        let (ours, mut theirs) = tokio::io::duplex(4096);
+        let (reader, writer) = tokio::io::split(ours);
+        let connection = Connection::start(reader, writer);
+        let capped = connection.send_capped("s", "M", json!({}), 64);
+        let free = connection.send("s", "M", json!({}));
+        let long = "x".repeat(100);
+        for id in [1, 2] {
+            let answer = format!("{{\"id\":{id},\"result\":\"{long}\"}}\0");
+            tokio::io::AsyncWriteExt::write_all(&mut theirs, answer.as_bytes()).await?;
+        }
+        assert!(matches!(capped.await, Err(CdpError::Refused { .. })));
+        assert!(free.await.is_ok_and(|result| result == long.as_str()));
+        Ok(())
+    }
+
+    #[tokio::test]
     async fn a_message_over_the_limit_ends_the_connection() -> std::io::Result<()> {
         let (ours, mut theirs) = tokio::io::duplex(4096);
         let (reader, writer) = tokio::io::split(ours);
@@ -423,5 +552,19 @@ mod tests {
         connection.closed().cancelled().await;
         assert!(events.recv().await.is_none());
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod unreadable_tests {
+    use super::answered;
+
+    #[test]
+    fn an_answer_that_is_no_json_still_names_its_call() {
+        assert_eq!(
+            answered(br#"{"id":42,"result":{"value":"\ud800"}}"#),
+            Some(42)
+        );
+        assert_eq!(answered(br#"{"method":"Page.frameAttached"}"#), None);
     }
 }
