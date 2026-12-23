@@ -1,7 +1,9 @@
 //! What an approval card shows, against the web app's own code (`upstream/approval-text.mjs`).
 
 use serde_json::Value;
-use talia_native_client::approval_text::{Limit, Part, line, named, parts, parts_within, source};
+use talia_native_client::approval_text::{
+    Limit, Part, control_pictures, kept, line, named, parts, parts_within, source,
+};
 
 fn expected() -> Value {
     serde_json::from_str(include_str!("../upstream/expected/approval-text.json")).expect("json")
@@ -135,6 +137,22 @@ fn a_selection_of_names_gives_the_characters_themselves() {
     assert_eq!(source(text, &shown.parts, at..at + 2), "\r\n");
     assert_eq!(source(text, &shown.parts, 0..2), "rm");
     assert_eq!(source(text, &shown.parts, 3..3), "");
+}
+
+#[test]
+fn a_long_text_is_read_once_for_all_the_draws_of_its_card() {
+    let text = "x\u{200B}".repeat(500_000);
+    let first = kept(&text);
+    assert!(std::rc::Rc::ptr_eq(&first, &kept(&text)));
+    assert_eq!(first.text.parts, parts(&text).parts);
+    assert!(!std::rc::Rc::ptr_eq(&first, &kept("another")));
+}
+
+#[test]
+fn a_rows_command_shows_control_characters_as_the_web_app_does() {
+    let controls = expected()["controls"].clone();
+    let text = controls[0].as_str().expect("text");
+    assert_eq!(control_pictures(text), controls[1].as_str().expect("shown"));
 }
 
 #[test]

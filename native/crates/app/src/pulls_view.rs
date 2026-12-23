@@ -19,6 +19,7 @@ use crate::pages_view::{self, Beside};
 use crate::pane_view;
 use crate::pulls_stack_view;
 use crate::saved_views_view;
+use crate::small_menu_view::pull_number;
 
 /// The key of the search field.
 pub const SEARCH: &str = "pull-search";
@@ -818,6 +819,15 @@ pub(crate) fn sized(look: &Look, additions: u64, deletions: u64) -> Vec<El> {
     ]
 }
 
+/// A row's number.
+fn number(look: &Look, one: &Entry) -> El {
+    let words = text(format!("#{}", one.number))
+        .key(format!("pull-number:{}", one.key()))
+        .font(TINY)
+        .color(look.muted);
+    pull_number(words, one.number, &one.url, &one.provider)
+}
+
 /// What the two lines of a row say.
 pub(crate) struct Lines<'a> {
     /// Whose title, author and branch.
@@ -904,10 +914,7 @@ fn line(look: &Look, main: &Main, one: &Entry, now: i64, rail: Option<El>) -> El
         look,
         Lines {
             of: one,
-            number: text(format!("#{}", one.number))
-                .font(TINY)
-                .color(look.muted)
-                .nowrap(),
+            number: number(look, one),
             marks,
             labels: one.labels.iter().collect(),
             state: pulls_stack_view::standing(look, main, one, "", ""),
