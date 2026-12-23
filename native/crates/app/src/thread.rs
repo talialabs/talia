@@ -142,6 +142,7 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         tight,
         pictures: main.sent_pictures(),
         code: &main.code_blocks,
+        machines: &app.machines.known,
         links: main,
         html: &main.html,
         dark,

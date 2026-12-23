@@ -31,12 +31,21 @@ pub fn focus(main: &Main, tx: &mut Tx) {
     tx.focus_when_shown_in(main.keyboard_key(), field, false);
 }
 
+/// The same after something was done to a thread of any server: the shown one's field has it.
+pub fn focus_shown(app: &App, tx: &mut Tx) {
+    if let Some(main) = app.main() {
+        focus(main, tx);
+    }
+}
+
 /// The sign on a chip of a message field, for the links that have one.
 pub(crate) fn pill_sign(link: &str) -> Option<&'static Icon> {
     if link.starts_with("[Assistant quote](") {
         Some(&icons::QUOTE)
     } else if link.contains("](t3-context://v1/thread/") {
         Some(&icons::MESSAGES)
+    } else if link.contains("](t3-context://v1/terminal/") {
+        Some(&icons::TERMINAL)
     } else {
         None
     }
@@ -60,6 +69,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .on_edit(move |app: &mut App| app.text_in(pane, |pane| Some(&mut pane.draft)))
         .on_key_preview(key)
         .on_input_selection(typed)
+        .on_input_paste(crate::writing_view::pasted)
         // A quoted answer, and another link to what goes with the words, is a chip in the field.
         .pill_icon(pill_sign)
         .pill_colors(look.link.alpha(0.0), Some(look.link))
@@ -104,6 +114,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool, narrow: bool) -> 
         .children(dictation_view::preview(look, main))
         .children(crate::ways_view::held(look, main))
         .children(crate::ways_view::menu(look, main, app.now))
+        .children(crate::writing_view::code(look, main))
         .child(
             row()
                 // The banner over it comes and goes.
@@ -177,6 +188,9 @@ fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     {
         return true;
     }
+    if crate::writing_view::key(app, event, tx) {
+        return true;
+    }
     if dictation_view::key(app, event, tx) {
         return true;
     }
@@ -213,10 +227,17 @@ fn enter(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     };
     let (command, shift) = (event.mods.cmd, event.mods.shift);
+    // In a code block Return is a line of code, whatever sends the message.
+    if !command && main.return_in_code() {
+        return true;
+    }
     match main.return_does(command, shift) {
-        Return::Line if shift => false,
+        // Lists and quotes go on; elsewhere the field breaks the line itself.
+        Return::Line if shift => main.new_list_line(),
         Return::Line => {
-            main.draft.insert("\n");
+            if !main.new_list_line() {
+                main.draft.insert("\n");
+            }
             true
         }
         Return::Send { .. } if !command && !shift => false,

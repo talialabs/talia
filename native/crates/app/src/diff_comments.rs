@@ -1,14 +1,11 @@
 //! The cards of comments under the lines of the diff and beneath a file, and the diff's tray
 //! (`DiffCommentAnnotation`, `DiffReviewTray`).
 
-use std::borrow::Cow;
-
 use rune::{El, Key, KeyEvent, ScrollSpec, Tx, col, icon, row, text};
 use rune_kit::diff::Annotation;
 use rune_kit::{Button, ButtonVariant, ControlSize, TextArea};
 use serde_json::Value;
-use talia_native_client::review::Record;
-use talia_native_client::{quotes, review};
+use talia_native_client::review::{self, Record};
 
 use crate::app::review::{WRITING, Writing};
 use crate::app::{App, Main, Screen};
@@ -197,24 +194,6 @@ fn field(look: &Look, writing: &Writing) -> El {
         .child(head(look, range))
         .child(area)
         .child(foot)
-}
-
-/// The words of a sent message with each link to its context as the chip said it.
-#[must_use]
-pub fn labelled(words: &str) -> Cow<'_, str> {
-    let links = quotes::context_links(words);
-    if links.is_empty() {
-        return words.into();
-    }
-    let mut out = String::with_capacity(words.len());
-    let mut at = 0;
-    for link in links {
-        out.push_str(&words[at..link.range.start]);
-        out.push_str(&link.name());
-        at = link.range.end;
-    }
-    out.push_str(&words[at..]);
-    out.into()
 }
 
 /// The comments a sent message took along, each in a card of its own.

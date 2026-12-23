@@ -1,6 +1,7 @@
 //! One thread: upstream's `state/orchestrationV2Projection.ts`, reduced to what is drawn.
 
 pub mod agent;
+pub mod agent_model;
 
 use std::cell::OnceCell;
 use std::collections::HashMap;
@@ -12,6 +13,7 @@ use serde_json::Value;
 use self::agent::Agent;
 use crate::background::{self, Piece, RunState, Wake, Work};
 use crate::changes::{self, Checkpoint};
+use crate::events::{self, Author, Failure};
 use crate::forks;
 use crate::forks::lineage;
 use crate::output::arguments;
@@ -21,8 +23,8 @@ use crate::time::{Millis, optional};
 use crate::turns::banners::{self, Interrupt, RunStop};
 use crate::turns::compact;
 use crate::wire::{
-    Attempt, ContextUsage, DeltaTarget, HistoryPage, ProviderThread, ProviderTurn, Run,
-    RuntimeRequest, Sent, TextDelta, ThreadItem, ThreadSnapshot, TurnItem, VisibleItem,
+    Attempt, ContextUsage, DeltaTarget, FileOperation, HistoryPage, ProviderThread, ProviderTurn,
+    Run, RuntimeRequest, Sent, TextDelta, ThreadItem, ThreadSnapshot, TurnItem, VisibleItem,
 };
 use crate::workflows::tool::Workflow;
 
@@ -123,6 +125,9 @@ pub enum Kind {
         context: Value,
         /// It is a failed run's message sent again, which the conversation does not show twice.
         retried: bool,
+        author: Author,
+        /// The agent started anew with it.
+        fresh: bool,
     },
     /// Markdown.
     Assistant {
@@ -146,8 +151,19 @@ pub enum Kind {
     Todo(Vec<(String, Status)>),
     /// The user stopped the turn.
     Stopped(String),
-    Error(String),
-    Notice(String),
+    Error(Failure),
+    Notice {
+        words: String,
+        /// It only tells; it warns of nothing.
+        info: bool,
+        /// How often the turn said it.
+        count: u32,
+    },
+    /// A thread the agent made.
+    Created {
+        thread: String,
+        title: Option<String>,
+    },
     /// Something this client has no screen for: a card, or a kind it does not know. The agent may
     /// wait for it while the item runs.
     Unshown,
@@ -189,6 +205,8 @@ pub struct Tool {
     pub description: String,
     /// The user refused the call.
     pub declined: bool,
+    /// Of a file change that says more than the one file: see [`crate::work::changed`].
+    pub changes: Vec<FileOperation>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -287,15 +305,21 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
             omitted,
             description: description.clone(),
             declined,
+            changes: Vec::new(),
         }))
     };
     match item.kind.as_str() {
-        "user_message" => Some(Kind::User {
-            text: text(&mut item.text),
-            attachments: item.attachments.take().unwrap_or_default(),
-            context: item.context.take(),
-            retried: item.retry_of_run_id.is_some(),
-        }),
+        "user_message" => {
+            let (author, shown) = events::author(item);
+            Some(Kind::User {
+                text: shown.unwrap_or_else(|| text(&mut item.text)),
+                attachments: item.attachments.take().unwrap_or_default(),
+                context: item.context.take(),
+                retried: item.retry_of_run_id.is_some(),
+                author,
+                fresh: item.fresh_context == Some(true),
+            })
+        }
         "assistant_message" => Some(Kind::Assistant {
             text: text(&mut item.text),
             streaming,
@@ -316,17 +340,26 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
             None,
             item.exit_code,
         ),
-        "file_change" => tool(
-            ToolKind::Edit,
-            "Edited",
-            text(&mut item.file_name),
-            cut(text(&mut item.diff_str)),
-            Some((
-                item.additions.unwrap_or_default(),
-                item.deletions.unwrap_or_default(),
-            )),
-            None,
-        ),
+        "file_change" => {
+            let changes = item.changes.take().unwrap_or_default();
+            let mut edit = tool(
+                ToolKind::Edit,
+                "Edited",
+                text(&mut item.file_name),
+                cut(text(&mut item.diff_str)),
+                (item.additions.is_some() || item.deletions.is_some()).then(|| {
+                    (
+                        item.additions.unwrap_or_default(),
+                        item.deletions.unwrap_or_default(),
+                    )
+                }),
+                None,
+            );
+            if let Some(Kind::Tool(tool)) = &mut edit {
+                tool.changes = changes;
+            }
+            edit
+        }
         "file_search" => tool(
             ToolKind::Search,
             "Searched files",
@@ -357,8 +390,10 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
             instance: text(&mut item.provider_instance_id),
             driver: text(&mut item.driver),
             model: String::new(),
+            selection: None,
             turn: item.provider_turn_id.clone(),
             state: agent::State::read(&item.status),
+            interrupted: item.status == "interrupted",
         }))),
         "dynamic_tool" => {
             let name = item.tool_name.take().or_else(|| item.title.take());
@@ -381,6 +416,7 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
                 omitted: omitted || item.input.get("truncated").is_some(),
                 description: String::new(),
                 declined,
+                changes: Vec::new(),
             }))
         }
         "todo_list" => {
@@ -396,11 +432,24 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
             ))
         }
         "run_interrupt_result" => Some(Kind::Stopped(text(&mut item.message))),
-        "error" => {
-            let said = item.failure.get("message").and_then(Value::as_str);
-            Some(Kind::Error(said.unwrap_or_default().to_owned()))
-        }
-        "system_notice" => Some(Kind::Notice(text(&mut item.message))),
+        "error" => Some(Kind::Error(Failure::of(
+            item.title.as_deref(),
+            &item.status,
+            &item.failure,
+            &item.retry,
+        ))),
+        "system_notice" => Some(Kind::Notice {
+            words: events::notice_words(
+                &text(&mut item.message),
+                item.mcp_sign_in["server"].as_str(),
+            ),
+            info: item.level.as_deref() == Some("info"),
+            count: 1,
+        }),
+        "thread_created" => Some(Kind::Created {
+            thread: item.target_thread_id.take()?,
+            title: item.title.take().filter(|title| !title.is_empty()),
+        }),
         // Upstream's `V2LifecycleRow`: a turn of another thread began this one, or else this is
         // the thread a fork of the agent's conversation went to.
         "fork" => {
@@ -429,12 +478,17 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
                 running: compact::is_active(&item.status),
             })
         }
-        "notification" => Some(Kind::Wake(Wake::of(
-            item.source.as_ref().map_or("", |source| &source.work),
-            item.outcome.as_str().unwrap_or_default(),
-            item.summary.as_deref().unwrap_or_default(),
-            item.detail.as_str(),
-        ))),
+        "notification" => {
+            let source = item.source.as_ref();
+            let mut wake = Wake::of(
+                source.map_or("", |source| &source.work),
+                item.outcome.as_str().unwrap_or_default(),
+                item.summary.as_deref().unwrap_or_default(),
+                item.detail.as_str(),
+            );
+            wake.child = source.and_then(|source| source.child_thread_id.clone());
+            Some(Kind::Wake(wake))
+        }
         "approval_request" => Some(Kind::Approval(Approval {
             request: text(&mut item.request_id),
             what: text(&mut item.request_kind),
@@ -455,7 +509,7 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
                 waiting: Waiting::default(),
             }))
         }
-        "checkpoint" | "run_interrupt_request" | "handoff" | "thread_created" => None,
+        "checkpoint" | "run_interrupt_request" | "handoff" => None,
         // A card it has no screen for yet, or a kind that is newer than it.
         _ => Some(Kind::Unshown),
     }
@@ -1273,7 +1327,9 @@ impl ThreadFold {
             ..forks::Origins::default()
         };
         for entry in &self.entries {
-            if entry.wire.kind != "assistant_message" {
+            // An answer is forked from, and a file change's diff is asked for.
+            let answer = entry.wire.kind == "assistant_message";
+            if !answer && entry.wire.kind != "file_change" {
                 continue;
             }
             if !entry.local {
@@ -1282,6 +1338,9 @@ impl ThreadFold {
                         .inherited
                         .insert(entry.wire.id.clone(), source.clone());
                 }
+                continue;
+            }
+            if !answer {
                 continue;
             }
             let session = entry.wire.agent.as_ref().and_then(|agent| {
@@ -1298,10 +1357,12 @@ impl ThreadFold {
     }
 
     fn hear(&mut self, message: Sent) {
-        // `wakeMessageBody`: only a command's message is shown, and only with its output.
+        // `wakeMessageBody`, `wakePullRequestDetail`: of a command the message with its output is
+        // shown, of a watch what it lists.
         if let (Some(run), Some(summary)) =
             (&message.run_id, message.notification["summary"].as_str())
-            && message.text.contains("\nOutput tail:\n")
+            && (message.text.contains("\nOutput tail:\n")
+                || message.notification["source"]["kind"] == "monitor")
         {
             let body = message.text.trim().to_owned();
             self.tails.insert((run.clone(), summary.to_owned()), body);
@@ -1327,7 +1388,7 @@ impl ThreadFold {
         });
         ThreadView {
             id: self.id.clone(),
-            items: items.collect(),
+            items: once(items).into(),
             runs: self.runs.iter().map(run_times).collect(),
             queued: self.queued(starting),
             older: self.older,
@@ -1384,17 +1445,22 @@ impl ThreadFold {
         facts
     }
 
-    /// An ended command's row opens to the output it was told with.
+    /// An ended command's row opens to the output it was told with, a watched pull request's to
+    /// its list of checks and comments.
     fn with_tail(&self, item: &Arc<Item>) -> Arc<Item> {
         if let (Kind::Wake(wake), Some(run)) = (&item.kind, &item.run)
-            && wake.source == "command"
-            && let Some(body) = self.tails.get(&(run.clone(), wake.summary.clone()))
+            && (wake.source == "command" || !wake.pulls.is_empty())
+            && let Some(told) = self.tails.get(&(run.clone(), wake.summary.clone()))
         {
+            let mut wake = wake.clone();
+            if wake.pulls.is_empty() {
+                wake.body.clone_from(told);
+            }
+            for pull in &mut wake.pulls {
+                pull.detail = background::pull_detail(told, pull.number);
+            }
             let mut item = Item::clone(item);
-            item.kind = Kind::Wake(Wake {
-                body: body.clone(),
-                ..wake.clone()
-            });
+            item.kind = Kind::Wake(wake);
             return Arc::new(item);
         }
         Arc::clone(item)
@@ -1450,6 +1516,35 @@ impl ThreadFold {
                     .and_then(|agent| agent.context_usage)
             })
     }
+}
+
+/// A notice that a turn repeats is one row that counts (`deduplicateSystemNotices`).
+fn once(items: impl Iterator<Item = Arc<Item>>) -> Vec<Arc<Item>> {
+    let mut out: Vec<Arc<Item>> = Vec::new();
+    let mut said: HashMap<(Option<String>, bool, String), usize> = HashMap::new();
+    for item in items {
+        let Kind::Notice { words, info, .. } = &item.kind else {
+            out.push(item);
+            continue;
+        };
+        let key = (item.run.clone(), *info, words.trim().to_owned());
+        // Outside a turn only what follows right after is the same notice.
+        let first = said.get(&key).copied();
+        let first = first.filter(|&at| item.run.is_some() || at + 1 == out.len());
+        match first {
+            Some(at) => {
+                let first = Arc::make_mut(&mut out[at]);
+                if let Kind::Notice { count, .. } = &mut first.kind {
+                    *count += 1;
+                }
+            }
+            None => {
+                said.insert(key, out.len());
+                out.push(item);
+            }
+        }
+    }
+    out
 }
 
 fn visible(row: VisibleItem) -> Entry {

@@ -35,7 +35,8 @@ use crate::app::ways::Then;
 use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::{
-    browse_view, composer, palette_view, quotes_view, right_panel, tabs_view, terminal_view,
+    browse_view, composer, model_picker_view, palette_view, quotes_view, right_panel, tabs_view,
+    terminal_view,
 };
 
 #[derive(Default)]
@@ -178,6 +179,25 @@ const DONE: &[(&str, Reach, Run)] = &[
         }
         there
     }),
+    // A number's own line: [`Main::run_command`] takes it.
+    ("modelPicker.jump", Reach::Thread, |_, _| false),
+    ("modelPicker.nextProvider", Reach::Thread, |main, _| {
+        step_models(main, true)
+    }),
+    ("modelPicker.previousProvider", Reach::Thread, |main, _| {
+        step_models(main, false)
+    }),
+    ("modelPicker.toggle", Reach::Thread, |main, tx| {
+        if !commands::model_menu(main) {
+            return false;
+        }
+        if main.menu() == Some(Menu::Model) {
+            tx.focus_when_shown(model_picker_view::SEARCH, false);
+        } else {
+            composer::focus(main, tx);
+        }
+        true
+    }),
     ("navigation.back", Reach::Everywhere, |main, _| {
         if main.settings_page().is_some() {
             main.close_settings();
@@ -199,10 +219,6 @@ const DONE: &[(&str, Reach, Run)] = &[
     ("filePicker.toggle", Reach::Thread, |main, tx| {
         browse_view::toggle_picker(main, tx);
         true
-    }),
-    ("modelPicker.jump", Reach::Thread, |_, _| false),
-    ("modelPicker.toggle", Reach::Thread, |main, _| {
-        commands::model_menu(main)
     }),
     ("preview.toggle", Reach::Thread, |main, _| {
         commands::toggle_preview(main)
@@ -375,9 +391,6 @@ pub const WAITING: &[&str] = &[
     "layout.moveWorkspaceUp",
     "layout.overview",
     "layout.shortcutSheet",
-    // The model list has no rail of providers to step along.
-    "modelPicker.nextProvider",
-    "modelPicker.previousProvider",
     // The right panel cannot be maximized, and a terminal cannot be split.
     "rightPanel.toggleMaximized",
     "terminal.split",
@@ -425,6 +438,14 @@ fn step(main: &mut Main, tx: &mut Tx, back: bool) -> bool {
     went
 }
 
+fn step_models(main: &mut Main, next: bool) -> bool {
+    let open = main.menu() == Some(Menu::Model);
+    if open {
+        main.step_model_tab(next);
+    }
+    open
+}
+
 /// Sends the message and goes where `then` says.
 fn send_on(main: &mut Main, tx: &mut Tx, then: Then) -> bool {
     let queue = main.follow_up_queues(false);
@@ -451,6 +472,14 @@ fn numbered(command: &str) -> (&str, Option<usize>) {
 /// app's listeners are; without, it is what that has left. True when a command took it.
 pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -> bool {
     let now = app.time();
+    // Under a question about a thread of a server that is not shown, as under one of its own.
+    if app
+        .machines
+        .parked_screens()
+        .any(|main| main.asking_delete().is_some() || main.snooze_form().is_some())
+    {
+        return false;
+    }
     let Some(main) = app.main_mut() else {
         return false;
     };
@@ -587,7 +616,14 @@ impl Main {
                 }
                 went
             }
-            Some(number) if name == "modelPicker.jump" => commands::jump_model(self, number),
+            Some(number) if name == "modelPicker.jump" => {
+                let open = self.menu() == Some(Menu::Model);
+                if open {
+                    self.jump_model(number);
+                    composer::focus(self, tx);
+                }
+                open
+            }
             // In a terminal's pane they are for its thread's conversation, but for its own.
             _ if matches!(reach, Reach::Thread) && !name.starts_with("terminal.") => {
                 let pane = self.panel_pane();

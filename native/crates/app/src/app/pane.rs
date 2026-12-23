@@ -39,6 +39,9 @@ pub struct Pane {
     pub open: HashSet<String>,
     pub draft: TextEdit,
     pub notice: Option<String>,
+    /// The list that is open under the message field, and where the list of models is.
+    pub(crate) menu: Option<crate::field::Menu>,
+    pub(crate) models: model_picker::State,
     /// What was done on the card of an approval that waits, by request.
     pub(super) cards: HashMap<String, Card>,
     /// The request whose question the message field answers now.
@@ -54,8 +57,11 @@ pub struct Pane {
     /// Items whose output is asked for because open details show it.
     pub(super) followed: HashSet<String>,
     pub conversation: conversation::State,
+    /// The next prompt that is heard for its thread.
+    pub(super) suggestion: Option<ways::Suggestion>,
     pub quotes: quotes::State,
     pub turns: turns::State,
+    pub writing: writing::State,
     /// The browser tab its panel shows, and the device.
     pub page: browser::Shown,
     /// What that tab asks of the person, and the menus of its panel.
@@ -96,6 +102,8 @@ impl Pane {
             open: HashSet::new(),
             draft: TextEdit::new(""),
             notice: None,
+            menu: None,
+            models: model_picker::State::default(),
             cards: HashMap::new(),
             asking: None,
             advance_at: None,
@@ -104,8 +112,10 @@ impl Pane {
             visits: Visits::default(),
             followed: HashSet::new(),
             conversation: conversation::State::default(),
+            suggestion: None,
             quotes: quotes::State::default(),
             turns: turns::State::default(),
+            writing: writing::State::default(),
             page: browser::Shown::default(),
             extras: browser_extras::State::default(),
             device: devices::Shown::default(),
@@ -612,6 +622,7 @@ impl Main {
 
     /// What waits for a second press here waits no longer.
     fn lose_keyboard(&mut self) {
+        self.menu = None;
         self.commits.question = None;
         self.rewind.confirm = None;
         self.commits.menu = false;
@@ -628,6 +639,7 @@ impl Main {
         self.watch_setup();
         self.watch_shown_tab();
         self.watch_device(None);
+        self.follow_suggestion();
     }
 
     /// What the server has sent of the pane's thread.
