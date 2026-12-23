@@ -213,3 +213,39 @@ fn newer_words_found_on_the_host_are_shown_again_after_a_quit() {
     refresh(&mut runtime, theirs);
     assert_eq!(main_of(&runtime).pull_rewrite_changed(), Some("Theirs."));
 }
+
+fn kept(store: &Store, runtime: &mut Runtime<App>) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.load_pull_drafts(store.clone(), "env".to_owned());
+    settle(runtime);
+}
+
+#[test]
+fn a_host_whose_places_go_round_is_not_asked_for_ever() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let store = Store::new(folder.path().to_owned());
+    let mut runtime = scene("pull-talk");
+    kept(&store, &mut runtime);
+    refresh(&mut runtime, long(2));
+    reach(&mut runtime, "pull-more:t1");
+    answered(&mut runtime, MORE, rest());
+    reach(&mut runtime, "pull-edit:n1b");
+    typed(&mut runtime, "pull-comment-edit", " Mine.");
+    drop(runtime);
+
+    let mut runtime = scene("pull-talk");
+    kept(&store, &mut runtime);
+    let before = asked(&runtime, MORE).len();
+    refresh(&mut runtime, long(2));
+    let mut answers = 0;
+    while answers < 150 && asked(&runtime, MORE).len() > before + answers {
+        let next = if answers % 2 == 0 { "c-2" } else { "c-1" };
+        answered(
+            &mut runtime,
+            MORE,
+            json!({"comments": [], "nextCursor": next}),
+        );
+        answers += 1;
+    }
+    assert_eq!(answers, 100);
+}

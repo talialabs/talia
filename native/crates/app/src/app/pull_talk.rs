@@ -65,6 +65,8 @@ struct Rewrite {
     changed: Option<(String, Millis)>,
     /// The thread the comment is in, which says where it is read.
     thread: Option<String>,
+    /// The pages asked for to find it again since it was opened.
+    reached: u32,
 }
 
 /// By page; what is typed stays while the app runs.
@@ -202,6 +204,7 @@ impl Main {
                     from: edit.from.clone(),
                     changed: edit.changed.clone().map(|theirs| (theirs, 0)),
                     thread: edit.thread.clone(),
+                    reached: 0,
                 };
                 let at = (page.clone(), id.clone());
                 self.pull_talk.rewrites.insert(at, rewrite);
@@ -588,7 +591,9 @@ impl Main {
                 from: body.to_owned(),
                 changed: None,
                 thread,
-            });
+                reached: 0,
+            })
+            .reached = 0;
         self.pull_field_appears(Field::Rewrite);
     }
 
@@ -613,7 +618,12 @@ impl Main {
                 _ => None,
             })
         });
-        if let Some((thread, cursor)) = next {
+        // A host whose places go round is not asked for ever.
+        if let Some((thread, cursor)) = next
+            && let Some(one) = self.pull_talk.rewrites.get_mut(&at)
+            && one.reached < PAGES
+        {
+            one.reached += 1;
             self.load_more_pull_comments(page, &thread, &cursor);
         }
     }
