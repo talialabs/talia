@@ -1728,9 +1728,13 @@ picked, groups, the words), `app/src/first_run_view.rs` draws.
 - Agents: the three first ones always, the others once they are on this computer (else behind "Add
   more agents"). Sign in (the app's dialog, else the command for a terminal, with the settings' own
   program), Turn on, Check again, "Update" (the providers' page) for a version that is known not to
-  work, "Set up all" (turns on what is off, then one sign-in after another). They are refreshed as
-  the welcome opens. An agent that is not there gets words and its vendor's command; `install` in
-  the view is the one place for the button of row 72.
+  work. They are refreshed as the welcome opens. An agent that is not there has the providers'
+  page's part about its program (`updates_view::install`) where the server can install it, else
+  words and its vendor's command.
+- "Set up all" turns on what is off, installs all that is missing at once, and opens one sign-in
+  after another, each once its installation is over (as the web app after the pin, `6deba9acf3`).
+  An installation that fails or is cancelled is left to the agent's card, and the next one follows.
+  Nothing closes an agent out of the run but that: the web app's per-agent "Cancel" is not here.
 - Projects, once an agent is ready: "Find my projects" (`agentSessions.scan`, with usage access as
   asked by the box; again when another agent is turned on), the list with each folder's agents,
   threads and age, then a project and `agentSessions.import` for each picked folder, one after
@@ -1746,8 +1750,9 @@ picked, groups, the words), `app/src/first_run_view.rs` draws.
 - While the welcome is in front, keys and menu entries for what is behind it do nothing (zoom, full
   screen and quit work).
 - Left out: the web app's phone section (T3 Connect) and telemetry notice (talia sends nothing).
-- Missing: install from the welcome (row 72); the ACP registry's "Browse"; the row that puts
-  `talia` on the command line's PATH.
+- Missing: the ACP registry's "Browse" (Add provider has no registry yet); the row that puts
+  `talia` on the command line's PATH (the web app asks its desktop shell, and talia's server has no
+  call for it).
 
 ## Going back to a message
 

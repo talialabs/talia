@@ -9,7 +9,7 @@ use talia_native_client::sign_in::Phase as SignIn;
 use talia_native_client::time::Millis;
 use talia_native_client::updates::{
     self as update,
-    install::{self, Install, Kind, Shown, Subject},
+    install::{self, Install, Kind, Phase, Shown, Subject},
 };
 use talia_native_client::{Call, Follow, News};
 
@@ -61,6 +61,17 @@ impl State {
     #[must_use]
     pub fn busy(&self, instance: &str) -> bool {
         self.of(instance).is_some_and(Followed::busy)
+    }
+
+    /// Its last installation is over and the program is there.
+    #[must_use]
+    pub fn succeeded(&self, instance: &str) -> bool {
+        self.of(instance).is_some_and(|one| {
+            let phase = one.install.as_ref().map(|state| state.phase);
+            !one.busy()
+                && one.error.is_none()
+                && matches!(phase, Some(Phase::Succeeded | Phase::Idle))
+        })
     }
 
     /// The instance that the question before a removal is about.

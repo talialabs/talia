@@ -11,7 +11,7 @@ use crate::app::first_run::{Pick, Scanned, Welcome};
 use crate::app::settings::Page;
 use crate::app::{App, Main};
 use crate::look::{HEADING, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
-use crate::{notices_view, offline_view, rows, settings_page, sign_in_view};
+use crate::{notices_view, offline_view, rows, settings_page, sign_in_view, updates_view};
 
 /// The width of the welcome's column, as the web app's (`max-w-3xl`).
 const WIDTH: f32 = 768.0;
@@ -94,6 +94,8 @@ pub(crate) fn welcome(
         )
     });
     let shown = (first.iter()).chain((others.iter()).filter(|one| welcome.more || found(one)));
+    let mut questions = Vec::new();
+    updates_view::dialog(app, main, dark, &mut questions);
     let page = col()
         .key("welcome-page")
         .w_full()
@@ -114,7 +116,7 @@ pub(crate) fn welcome(
                 .key("agents")
                 .gap(8.0)
                 .child(agents_head(look, welcome, config))
-                .children(shown.map(|one| agent(look, one, config)))
+                .children(shown.map(|one| agent(look, main, one, config)))
                 .children(more),
         )
         .children(
@@ -147,6 +149,8 @@ pub(crate) fn welcome(
                 .child(page),
         )
         .children(sign_in_view::dialogs(look, main, window))
+        // The question before a downloaded program is removed.
+        .children(questions)
         .children(notices_view::view(app, main, dark, window.0))
 }
 
@@ -186,7 +190,7 @@ fn agents_head(look: &Look, welcome: &Welcome, config: &Value) -> El {
         .children(set_up)
 }
 
-fn agent(look: &Look, one: &Agent, config: &Value) -> El {
+fn agent(look: &Look, main: &Main, one: &Agent, config: &Value) -> El {
     let state = match one.state {
         State::Off => "Off",
         State::Checking => "Checking…",
@@ -235,7 +239,7 @@ fn agent(look: &Look, one: &Agent, config: &Value) -> El {
         .filter(|_| one.state == State::Attention)
         .map(|words| muted(look, words));
     let how = match one.state {
-        State::Install => Some(install(look, one, config)),
+        State::Install => Some(install(look, main, one, config)),
         State::SignIn if !one.signs_in && !one.broken => {
             let words = format!("Sign {} in from a terminal, then check again.", one.name);
             Some(in_a_terminal(look, one, config, words))
@@ -259,10 +263,16 @@ fn agent(look: &Look, one: &Agent, config: &Value) -> El {
         .children(how)
 }
 
-/// How an agent that is not there is put on this computer. The one place for it.
-fn install(look: &Look, one: &Agent, config: &Value) -> El {
-    let words = format!("Install {} on this computer, then check again.", one.name);
-    in_a_terminal(look, one, config, words)
+/// How an agent that is not there is put on this computer: by the server where it can, else from
+/// a terminal. The one place for it.
+fn install(look: &Look, main: &Main, one: &Agent, config: &Value) -> El {
+    let by_server = one
+        .installs
+        .then(|| updates_view::install(look, main, &one.instance));
+    by_server.flatten().unwrap_or_else(|| {
+        let words = format!("Install {} on this computer, then check again.", one.name);
+        in_a_terminal(look, one, config, words)
+    })
 }
 
 /// What to do, and the command for it where there is a known one.
