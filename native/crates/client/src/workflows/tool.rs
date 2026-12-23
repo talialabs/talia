@@ -5,7 +5,9 @@ use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
 
+use crate::thread::agent;
 use crate::time::{self, Millis};
+use crate::wire::{ModelSelection, OptionValue};
 
 pub const STOP: &str = "orchestration.stopWorkflow";
 
@@ -79,6 +81,20 @@ impl State {
         matches!(self, Self::Completed | Self::Failed | Self::Cancelled)
     }
 
+    /// As a row of the thread's subagents says it.
+    #[must_use]
+    pub fn shown(self) -> agent::State {
+        match self {
+            Self::Pending => agent::State::Queued,
+            Self::Running => agent::State::Running,
+            Self::Waiting => agent::State::Waiting,
+            Self::Idle => agent::State::Idle,
+            Self::Completed => agent::State::Completed,
+            Self::Failed => agent::State::Failed,
+            Self::Cancelled => agent::State::Stopped,
+        }
+    }
+
     #[must_use]
     pub fn word(self) -> &'static str {
         match self {
@@ -101,6 +117,13 @@ pub struct Member {
     pub child_thread: Option<String>,
     /// What it came to, or what it is at.
     pub detail: Option<String>,
+    /// What it was asked, and what it came to.
+    pub prompt: Option<String>,
+    pub result: Option<String>,
+    /// What it works with, where the program says.
+    pub model: Option<String>,
+    pub effort: Option<String>,
+    pub speed: Option<String>,
     pub started: Option<Millis>,
     pub ended: Option<Millis>,
     /// A resumed run reused its recorded answer; it did not run again.
@@ -109,11 +132,41 @@ pub struct Member {
 }
 
 impl Member {
-    /// How long it has run, or ran.
+    /// How long it has run, or ran (`deriveSubagentElapsedMs`). An idle one says no time.
     #[must_use]
     pub fn elapsed(&self, now: Millis) -> Option<Millis> {
         let started = self.started?;
-        Some((self.ended.unwrap_or(now) - started).max(0))
+        let end = if self.state.shown().is_live() {
+            now
+        } else {
+            self.ended?
+        };
+        Some((end - started).max(0))
+    }
+
+    /// The choice its hover card words the effort of (`workflowMemberModelSelection`).
+    #[must_use]
+    pub fn selection(&self, instance: &str) -> Option<ModelSelection> {
+        let option = |id: &str, value: Value| OptionValue {
+            id: id.to_owned(),
+            value,
+        };
+        let effort = self.effort.as_deref();
+        let effort = effort.map(|effort| option("effort", effort.into()));
+        let speed = self.speed.as_deref();
+        let speed = speed.map(|speed| option("fastMode", (speed == "fast").into()));
+        Some(ModelSelection {
+            instance_id: instance.to_owned(),
+            model: self.model.clone()?,
+            options: effort.into_iter().chain(speed).collect(),
+        })
+    }
+
+    /// The line under its row (`subagentCardDetail`).
+    #[must_use]
+    pub fn card(&self) -> Option<String> {
+        let result = self.result.as_deref().filter(|_| self.state.is_over());
+        agent::card_detail(result.or(self.prompt.as_deref())?)
     }
 }
 
@@ -136,6 +189,18 @@ impl Phase {
     #[must_use]
     pub fn running(&self) -> bool {
         self.members.iter().any(|member| !member.state.is_over())
+    }
+
+    /// From its first agent's start to now, or to its last one's end (`phaseElapsed`).
+    #[must_use]
+    pub fn elapsed(&self, now: Millis) -> Option<Millis> {
+        let started = self.members.iter().filter_map(|one| one.started).min()?;
+        let end = if self.running() {
+            now
+        } else {
+            self.members.iter().filter_map(|one| one.ended).max()?
+        };
+        Some((end - started).max(0))
     }
 
     /// `running`, `failed`, `stopped` or `done`.
@@ -185,7 +250,8 @@ impl Workflow {
         let mut titles = BTreeMap::new();
         for agent in plan["agents"].as_array().into_iter().flatten() {
             if let Some(index) = agent["phaseIndex"].as_u64() {
-                let title = text(&agent["phaseTitle"]);
+                // One that names no title keeps the one an earlier agent gave.
+                let title = text(&agent["phaseTitle"]).or_else(|| titles.remove(&index));
                 let title = title.unwrap_or_else(|| format!("Phase {}", index + 1));
                 titles.insert(index, title);
             }
@@ -305,6 +371,11 @@ fn member(agent: &Value, run: State, run_ended: Option<Millis>) -> Option<Member
         started,
         ended,
         cached: agent["cached"] == true,
+        prompt: text(&agent["prompt"]),
+        result: text(&agent["result"]),
+        model: text(&agent["model"]),
+        effort: text(&agent["effort"]),
+        speed: text(&agent["speed"]),
         phase: agent["phaseIndex"].as_u64(),
     })
 }

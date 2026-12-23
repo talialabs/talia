@@ -35,6 +35,7 @@ mod devices_tools;
 mod dictation;
 mod diff_comments;
 mod events;
+mod favicons;
 mod field;
 mod file_page;
 mod file_tools;
