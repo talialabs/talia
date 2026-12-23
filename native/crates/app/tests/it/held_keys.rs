@@ -213,8 +213,8 @@ fn a_second_key_does_not_remove_a_machine() {
     assert!(runtime.find(&opener).is_some());
 }
 
-/// "Remove" answers Return since every plain button of the sidebar does: a key that is held, from
-/// the row or on "Remove" itself, still presses nothing.
+/// The sign that asks to remove a machine and "Remove" at the question answer Return: a key that is
+/// held, from that sign into the question or on "Remove" itself, still presses nothing.
 #[test]
 fn a_held_key_does_not_remove_a_machine() {
     let mut runtime = scene("environments");
