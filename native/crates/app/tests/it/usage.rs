@@ -84,6 +84,38 @@ fn figures_periods_and_tables_follow_the_choices() {
 }
 
 #[test]
+fn new_prices_refused_to_a_read_only_login_are_said() {
+    let mut runtime = scene("usage");
+    runtime.click("usage-refresh");
+    settle(&mut runtime);
+    let number = actions(&runtime).iter().find_map(|action| match action {
+        Action::Call { number, call } if call.method == RATES => Some(*number),
+        _ => None,
+    });
+    let reads = asked(&runtime, SUMMARY);
+    heard(
+        &mut runtime,
+        Event::Answered {
+            number: number.expect("new prices are asked for"),
+            answer: Err(Refusal {
+                tag: "EnvironmentAuthorizationError".to_owned(),
+                text: "The authenticated token is missing required scope: diagnostics:read."
+                    .to_owned(),
+            }),
+        },
+    );
+    settle(&mut runtime);
+    let said = runtime
+        .elements()
+        .into_iter()
+        .filter_map(|one| one.accessible_name)
+        .find(|name| name.starts_with("Could not refresh prices"));
+    assert!(said.is_some_and(|one| one.contains("diagnostics:read")));
+    // The period is read all the same.
+    assert_eq!(asked(&runtime, SUMMARY), reads + 1);
+}
+
+#[test]
 fn a_models_row_opens_its_details_until_escape() {
     let mut runtime = scene("usage");
     runtime.click("usage-model-row-claude-claude-opus-5-5");
