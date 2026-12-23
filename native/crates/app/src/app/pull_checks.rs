@@ -3,6 +3,9 @@
 
 use std::collections::{HashMap, HashSet};
 
+use talia_native_client::commits::pulls::Check;
+use talia_native_client::pull_checks;
+use talia_native_client::pullwork::{self, Subject};
 use talia_native_client::time::millis;
 
 use super::Main;
@@ -13,6 +16,23 @@ pub enum Part {
     Checks,
     Reviews,
     Conflicts,
+}
+
+/// A run of the checks, as a press names it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Run {
+    name: String,
+    url: Option<String>,
+}
+
+impl Run {
+    #[must_use]
+    pub fn of(check: &Check) -> Self {
+        Self {
+            name: check.name.clone(),
+            url: check.url.clone(),
+        }
+    }
 }
 
 #[derive(Default)]
@@ -51,6 +71,36 @@ impl Main {
     pub(crate) fn pull_checks_read(&mut self, key: &str) {
         let stamp = self.pull_checks.stamp();
         self.pull_checks.read.insert(key.to_owned(), stamp);
+    }
+
+    /// "Fix" on a failing run: the task goes into the message of the thread beside the page,
+    /// else of a new one in the project, to be read over and sent. `run` names the line that
+    /// was pressed, so that a newer read cannot put another under the press.
+    pub fn fix_pull_check(&mut self, page: &str, run: &Run) {
+        let Some(shown) = self.shown_pull().filter(|shown| shown.key == page) else {
+            return;
+        };
+        let Some(detail) = self.pull_page().and_then(|page| page.detail.as_ref()) else {
+            return;
+        };
+        let Some(check) = detail
+            .checks
+            .iter()
+            .find(|check| Run::of(check) == *run && pull_checks::failed(check))
+        else {
+            return;
+        };
+        let prompt = pull_checks::fix_prompt(&detail.url, check);
+        let record = pullwork::context_record(&Subject::of(detail, shown.number));
+        let thread = if self.hands_off() {
+            self.thread_id().map(str::to_owned)
+        } else {
+            let project = shown.payload["projectId"].as_str().map(str::to_owned);
+            project.and_then(|project| self.asked_thread(&project))
+        };
+        let Some(thread) = thread else { return };
+        let added = "The task is in the composer. Read it over, then send.";
+        self.write_for_thread(&thread, &prompt, vec![record], added);
     }
 
     /// What a read of the list newer than the page's own says of the shown pull request's

@@ -75,11 +75,27 @@ const panel = read(`${at}/PullRequestDetailPanel.tsx`);
 const stateBlock = between(panel, "  const detailChecksState", "  const reviewOutcomes =");
 const passedBlock = between(card, "  const passed = detail.checks", "  const checksPresentation");
 
+const from = (path) => pathToFileURL(join(upstream, path)).href;
+// The modules that are run where they lie have to have the web app's text.
+execFileSync("git", ["-C", upstream, "diff", "--quiet", "HEAD", WEB, "--",
+  "packages/client-runtime/src/sourceControlClients.ts", "packages/shared/src/String.ts",
+  "packages/source-control-definitions", "packages/source-control-*/src/shared"]);
+const value = (name) =>
+  found(logic, new RegExp(`^(?:export )?const ${name}\\b[^\\n]*;\\n`, "m"), name);
+
 const dir = mkdtempSync(join(tmpdir(), "pull-checks-"));
 try {
   writeFileSync(
     join(dir, "web.ts"),
     `${stubs}
+import { sourceControlClients } from "${from("packages/client-runtime/src/sourceControlClients.ts")}";
+import { graphemeCutIndex, trimCutPrefix } from "${from("packages/shared/src/String.ts")}";
+const readableBody = () => null;
+const reviewThreadContext = () => null;
+const pullRequestContextComment = () => null;
+${value("FINDING_BODY_MAX_LENGTH")}
+${["bounded", "boundedField", "terminologyForUrl", "checkoutInstruction", "handoffPreamble",
+  "buildFixFindingHandoff"].map((name) => fn(logic, name)).join("\n")}
 ${statuses}
 ${states}
 ${["pullRequestReviewOutcome", "instant", "newestPullRequestCommitAt", "isPullRequestVerdictStale",
@@ -201,12 +217,31 @@ export function runWords(check) {
     };
   });
 
+  const urls = [
+    "https://github.com/harbour/lighthouse/pull/12",
+    "https://gitlab.com/harbour/lighthouse/-/merge_requests/12",
+  ];
+  const fixed = [
+    { name: "build", status: "failure", url: null },
+    { name: "  e2e \n shard  ", status: "cancelled", url: null, description: "Stopped  by\n someone" },
+    { name: "x".repeat(1200), status: "failure", url: null, description: "" },
+  ];
+  const fixes = urls.flatMap((url) =>
+    fixed.map((check) => ({
+      url,
+      check,
+      prompt: web.buildFixFindingHandoff({
+        url, inThisThread: true, finding: { kind: "check", check },
+      }).prompt,
+    })),
+  );
+
   mkdirSync(join(import.meta.dirname, "expected"), { recursive: true });
   writeFileSync(
     join(import.meta.dirname, "expected/pull_checks.json"),
-    `${JSON.stringify({ reviews, runs, rows })}\n`,
+    `${JSON.stringify({ reviews, runs, fixes, rows })}\n`,
   );
-  console.log(reviews.length, runs.length, rows.length);
+  console.log(reviews.length, runs.length, fixes.length, rows.length);
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

@@ -7,11 +7,11 @@ use rune_kit::{Button, ButtonVariant, Spinner};
 use talia_native_client::commits::pulls::{Check, Detail};
 use talia_native_client::pull_checks::{self, Reviewed, Reviewer};
 use talia_native_client::pull_timeline::Outcome;
-use talia_native_client::{pull_branch, pull_review};
+use talia_native_client::pull_branch;
 
 use crate::app::commits::pulls::Page;
 use crate::app::notices::Notice;
-use crate::app::pull_checks::Part;
+use crate::app::pull_checks::{Part, Run};
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY};
@@ -118,6 +118,30 @@ fn run_sign(look: &Look, status: &str) -> El {
     }
 }
 
+/// "Fix in this thread" beside a failing run.
+fn fix(look: &Look, main: &Main, page: &str, index: usize, check: &Check) -> Option<El> {
+    if !pull_checks::failed(check) {
+        return None;
+    }
+    let words = if main.hands_off() {
+        "Fix in this thread"
+    } else {
+        "Fix"
+    };
+    let (page, run) = (page.to_owned(), Run::of(check));
+    let button = Button::new(words)
+        .variant(ButtonVariant::Ghost)
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.fix_pull_check(&page, &run);
+            }
+        })
+        .build(&look.kit)
+        .key(format!("pull-fix:{index}"))
+        .label(format!("{words}: {}", check.name));
+    Some(button)
+}
+
 fn run(look: &Look, index: usize, check: &Check) -> El {
     let words = pull_checks::run_words(check);
     let state = pull_checks::status_words(check);
@@ -201,7 +225,15 @@ fn checks(look: &Look, main: &Main, page: &str, checks: &[Check]) -> El {
             return col().child(line(look, "No checks reported."));
         }
         let runs = checks.iter().enumerate();
-        col().children(runs.map(|(index, check)| run(look, index, check)))
+        col().children(runs.map(|(index, check)| {
+            // The button beside the line, not in it: the line is a press of its own.
+            row()
+                .key(format!("check-line:{index}"))
+                .gap(6.0)
+                .items_center()
+                .child(run(look, index, check).grow(1.0).min_w(0.0))
+                .children(fix(look, main, page, index, check))
+        }))
     })
 }
 
