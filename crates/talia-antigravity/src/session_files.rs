@@ -128,7 +128,7 @@ fn ownership(blob: &[u8]) -> Option<(Option<String>, Vec<String>)> {
 
 /// The fields of a protobuf message that hold bytes (`protoFields`). `None`
 /// when it is not one.
-fn proto_fields(bytes: &[u8]) -> Option<Vec<(u64, &[u8])>> {
+pub(crate) fn proto_fields(bytes: &[u8]) -> Option<Vec<(u64, &[u8])>> {
     let mut offset = 0_usize;
     let varint = |offset: &mut usize| {
         let mut value = 0_u64;

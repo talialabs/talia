@@ -26,7 +26,8 @@ use talia_app::{
 use talia_contracts::ServerSettings;
 use talia_kernel::testing::CountingUuids;
 use talia_kernel::{
-    AgentServers, CommandStops, Env, RunningShell, SettingsReader, TerminalActivity,
+    AgentServers, Cause, CommandStops, Env, RunningShell, SettingsReader, TerminalActivity,
+    WorktreeRestore,
 };
 use talia_prims::ManualClock;
 use talia_telemetry::{ClaudePlaces, Machine, TelemetryFeature};
@@ -66,6 +67,32 @@ impl SettingsReader for Settings {
     }
 }
 
+/// The worktrees of threads: `removed-worktree` is gone, and `project` is where
+/// its thread's project is.
+struct Worktrees(PathBuf);
+
+#[async_trait::async_trait]
+impl WorktreeRestore for Worktrees {
+    async fn removed(&self, _: &talia_model::Thread) -> Option<String> {
+        None
+    }
+
+    async fn restore(&self, _: &talia_model::Thread) -> Result<(), Cause> {
+        Ok(())
+    }
+
+    async fn set_up(&self, _: &talia_model::Thread) -> Result<bool, Cause> {
+        Ok(false)
+    }
+
+    async fn scan_directory(&self, cwd: &str) -> String {
+        if std::path::Path::new(cwd) == self.0.join("removed-worktree") {
+            return self.0.join("project").to_string_lossy().into_owned();
+        }
+        cwd.to_owned()
+    }
+}
+
 /// What an agent is told about its commands.
 #[derive(Default)]
 struct Told(Mutex<Vec<String>>);
@@ -99,6 +126,7 @@ impl CommandStops for Told {
 
 /// What the rest of the server provides.
 struct Around {
+    worktrees: PathBuf,
     clock: ManualClock,
     settings: Arc<ServerSettings>,
     shells: Arc<Shells>,
@@ -119,6 +147,7 @@ impl Feature for Around {
         }));
         app.provides::<dyn SettingsReader>(Arc::new(Settings(Arc::clone(&self.settings))));
         app.provides::<dyn TerminalActivity>(Arc::clone(&self.shells) as _);
+        app.provides::<dyn WorktreeRestore>(Arc::new(Worktrees(self.worktrees.clone())));
         app.provides::<dyn CommandStops>(Arc::clone(&self.told) as _);
         let _ = self.agents.set(app.wants::<dyn AgentServers>());
     }
@@ -163,6 +192,7 @@ impl Server {
         let shells = Arc::new(Shells::default());
         let told = Arc::new(Told::default());
         let around = Around {
+            worktrees: root.clone(),
             told: Arc::clone(&told),
             clock: clock.clone(),
             settings: Arc::new(settings),

@@ -64,6 +64,10 @@ pub trait Outbox: Send + Sync {
         delay_ms: u64,
     ) -> Result<bool, SinkError>;
     async fn fail(&self, effect_id: &str, worker: &str, error: &str) -> Result<bool, SinkError>;
+    /// Forgets the cancellation token of a claimed effect that ends without one
+    /// of the three endings, or whose ending found it gone: it was cancelled.
+    /// (`clearCancellation`)
+    fn clear_cancellation(&self, _effect_id: &str) {}
     /// Resolves once the effect is no longer pending or running; true when it
     /// ended as failed. At once for an effect that is not stored.
     async fn wait_settled(&self, _effect_id: &str) -> Result<bool, SinkError> {

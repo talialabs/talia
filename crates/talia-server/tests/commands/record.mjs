@@ -418,6 +418,14 @@ if (!only || only === "usage") {
 if (!only || only === "doctor") {
   await record(read("doctor.json"), "doctor.expected.json", false);
 }
+if (!only || only === "feedback") {
+  const automatic = { settings: { agentFeedback: { mode: "auto" } } };
+  await record(read("feedback.json"), "feedback.expected.json", true, automatic);
+  const asks = { settings: { agentFeedback: { mode: "on-request" } } };
+  await record(read("feedback-asks.json"), "feedback-asks.expected.json", true, asks);
+  const off = { settings: { agentFeedback: { mode: "off" } } };
+  await record(read("feedback-off.json"), "feedback-off.expected.json", true, off);
+}
 if (!only || only === "theme") await record(read("theme.json"), "theme.expected.json", false);
 if (!only || only === "environment") {
   await record(read("environment.json"), "environment.expected.json", false);

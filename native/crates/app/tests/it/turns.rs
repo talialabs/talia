@@ -236,3 +236,225 @@ fn a_message_sent_while_nothing_runs_is_never_listed_as_queued() {
     drop(runtime);
     tokio.block_on(server.kill());
 }
+
+#[test]
+fn the_context_is_compacted_from_its_button_once_there_is_something_to_compact() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new().compacting();
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    let unavailable = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("paired");
+        main.compact_unavailable()
+    };
+    until(&mut runtime, "the commands of the agent", |runtime| {
+        let loaded = runtime.state.main().and_then(Main::thread).is_some();
+        loaded && unavailable(runtime) == Some("Nothing to compact yet")
+    });
+    runtime.click("message");
+    enter(&mut runtime, "Is the lamp on?");
+    until(&mut runtime, "the button", |runtime| {
+        runtime.state.main().is_some() && unavailable(runtime).is_none()
+    });
+    runtime.click("message");
+    for letter in "Kept".chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    runtime.click("compact");
+    until(
+        &mut runtime,
+        "the working line of a compaction",
+        |runtime| {
+            let mut shown = runtime.elements().into_iter();
+            shown.any(|one| {
+                one.text
+                    .is_some_and(|words| words.starts_with("Compacting for"))
+            })
+        },
+    );
+    assert_eq!(
+        unavailable(&runtime),
+        Some("Compact when the agent finishes")
+    );
+    home.release(1);
+    let compacted = |runtime: &Runtime<App>| {
+        let thread = runtime.state.main().and_then(Main::thread);
+        let mut items = thread.into_iter().flat_map(|thread| thread.items.iter());
+        items.find_map(|item| match &item.kind {
+            Kind::Compaction { words, .. } => Some(words.clone()),
+            _ => None,
+        })
+    };
+    until(&mut runtime, "the line of the compaction", |runtime| {
+        compacted(runtime).is_some() && !runtime.state.main().is_some_and(Main::is_running)
+    });
+    let line = "Context compacted 37.3K \u{2192} 4.84K tokens";
+    assert_eq!(compacted(&runtime).as_deref(), Some(line));
+    let shown = runtime.elements();
+    assert!(
+        shown.iter().any(|one| one.label.as_deref() == Some(line)),
+        "the line is drawn"
+    );
+    let draft = runtime.state.main().map(|main| main.draft.text.clone());
+    assert_eq!(draft.as_deref(), Some("Kept"), "what is typed stays");
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+#[test]
+fn queued_messages_are_moved_rewritten_and_sent_after_stop() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new().streaming();
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the thread", |runtime| {
+        runtime
+            .state
+            .main()
+            .is_some_and(|main| main.thread().is_some())
+    });
+    let waiting = |runtime: &Runtime<App>| -> Vec<(String, String)> {
+        let thread = runtime.state.main().and_then(Main::thread);
+        let queued = thread.into_iter().flat_map(|thread| thread.queued.iter());
+        queued
+            .map(|one| (one.run.clone(), one.text.clone()))
+            .collect()
+    };
+    let texts = |runtime: &Runtime<App>| -> Vec<String> {
+        waiting(runtime).into_iter().map(|one| one.1).collect()
+    };
+    let draft = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("paired");
+        main.draft.text.to_string()
+    };
+    let typed = |runtime: &mut Runtime<App>, words: &str| {
+        for letter in words.chars() {
+            runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+        }
+    };
+    runtime.click("message");
+    enter(&mut runtime, "stream Half| and the rest.");
+    until(&mut runtime, "a running turn", |runtime| {
+        runtime.state.main().is_some_and(Main::is_running)
+    });
+    for words in ["first", "second"] {
+        runtime.click("message");
+        typed(&mut runtime, words);
+        let mut queue = KeyEvent::from(Key::Enter);
+        queue.mods = Mods {
+            cmd: true,
+            ..Mods::NONE
+        };
+        runtime.key(queue);
+    }
+    until(&mut runtime, "both queued", |runtime| {
+        texts(runtime) == ["first", "second"]
+    });
+
+    let second = waiting(&runtime)[1].0.clone();
+    runtime.click(&format!("{second}/moves/move-up"));
+    until(&mut runtime, "the other order", |runtime| {
+        texts(runtime) == ["second", "first"]
+    });
+
+    // What the thread has not sent yet stays beside the edit, and comes back.
+    runtime.click("message");
+    typed(&mut runtime, "unsent");
+    runtime.click(&format!("{second}/edit-queued"));
+    runtime.frame(FRAME);
+    assert_eq!(draft(&runtime), "second");
+    runtime.click("message");
+    runtime.key(KeyEvent::from(Key::Escape));
+    runtime.frame(FRAME);
+    assert_eq!(draft(&runtime), "unsent");
+    assert_eq!(texts(&runtime), ["second", "first"]);
+
+    runtime.click(&format!("{second}/edit-queued"));
+    runtime.frame(FRAME);
+    runtime.click("message");
+    typed(&mut runtime, " and more");
+    runtime.key(KeyEvent::from(Key::Enter));
+    until(&mut runtime, "the new words", |runtime| {
+        texts(runtime) == ["second and more", "first"] && draft(runtime) == "unsent"
+    });
+
+    // Stop holds what waits; "Send now" starts it.
+    if let Some(main) = runtime.state.main_mut() {
+        main.draft.replace_text("");
+    }
+    runtime.frame(FRAME);
+    runtime.click("stop");
+    until(&mut runtime, "a stopped turn", |runtime| {
+        !runtime.state.main().is_some_and(Main::is_running) && texts(runtime).len() == 2
+    });
+    runtime.click(&format!("{second}/send-queued"));
+    until(&mut runtime, "its answer", |runtime| {
+        let thread = runtime.state.main().and_then(Main::thread);
+        let mut items = thread.into_iter().flat_map(|thread| thread.items.iter());
+        items.any(|item| {
+            matches!(&item.kind, Kind::Assistant { text, .. }
+                if text == "You said: second and more")
+        })
+    });
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+#[test]
+fn a_queued_quote_is_still_a_link_once_its_message_is_rewritten() {
+    const LINK: &str = "[Assistant quote](t3-citation://v1/environment/t1/message-source\
+        ?text=Reading&start=0&end=7&prefix=&suffix=)";
+    let mut runtime = scene("queue");
+    let main = runtime.state.main_mut().expect("the main screen");
+    let thread = Arc::make_mut(main.view.thread.as_mut().expect("a thread"));
+    let mut queued = thread.queued.to_vec();
+    let run = queued[1].run.clone();
+    queued[1].text = format!("{LINK} Run the tests.");
+    thread.queued = queued.into();
+    main.edit_queued(&run);
+    settle(&mut runtime);
+    // The field has a chip, not the words of the link.
+    let main = main_of(&runtime);
+    assert!(
+        !main.draft.text.contains("t3-citation"),
+        "{}",
+        main.draft.text
+    );
+
+    runtime.click("message");
+    runtime.key(KeyEvent::from(Key::End));
+    for letter in " now".chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    let Some(Action::Call { call, .. }) = actions(&runtime).last() else {
+        panic!("{:?}", actions(&runtime));
+    };
+    assert_eq!(call.payload["type"], "queued-run.edit");
+    assert_eq!(call.payload["text"], format!("{LINK} Run the tests. now"));
+}

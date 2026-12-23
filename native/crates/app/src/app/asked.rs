@@ -22,7 +22,8 @@ impl Main {
         decision: Decision,
         feedback: Option<String>,
     ) {
-        let Some(thread) = self.thread_id().map(str::to_owned) else {
+        let thread = { self.side_asking(request) }.or_else(|| self.thread_id().map(str::to_owned));
+        let Some(thread) = thread else {
             return;
         };
         let card = self.cards.entry(request.to_owned()).or_default();
@@ -88,7 +89,7 @@ impl Main {
         let (asked, ask) = (self.question()?, self.ask()?);
         let question = asked.questions.get(ask.index)?;
         let mut answer = ask.answers.get(&question.id).cloned().unwrap_or_default();
-        self.draft.text.clone_into(&mut answer.custom);
+        answer.custom = self.draft_words();
         Some(answer)
     }
 
@@ -116,7 +117,7 @@ impl Main {
     pub(super) fn load_field(&mut self) {
         let id = self.current_question();
         let typed = id.and_then(|id| self.ask()?.answers.get(&id).map(|one| one.custom.clone()));
-        self.draft.replace_text(typed.unwrap_or_default());
+        self.set_draft_words(&typed.unwrap_or_default());
     }
 
     /// A click on a choice. One of one choice goes on by itself, at `now` and a little.
@@ -223,7 +224,7 @@ impl Main {
     pub(super) fn park(&mut self) {
         self.store_field();
         if let Some(asking) = self.asking.take() {
-            self.draft.replace_text(asking.kept);
+            self.set_draft_words(&asking.kept);
         }
     }
 
@@ -249,7 +250,7 @@ impl Main {
                     ..Ask::default()
                 });
                 ask.collapsed = false;
-                let kept = self.draft.text.to_string();
+                let kept = self.draft_words();
                 self.asking = Some(Asking { request, kept });
                 self.load_field();
             }
@@ -276,8 +277,8 @@ impl Main {
         let Some(asking) = self.asking.take() else {
             return;
         };
-        let typed = self.draft.text.to_string();
-        self.draft.replace_text(asking.kept);
+        let typed = self.draft_words();
+        self.set_draft_words(&asking.kept);
         // What was typed for an answer that was not sent from here is not lost.
         if self
             .asks

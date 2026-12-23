@@ -12,9 +12,10 @@ use talia_contracts::OrchestrationV2TurnItemStatus as ItemStatus;
 use talia_model::*;
 use talia_provider::failure::{FailureInput, UserFacing, provider_failure};
 use talia_provider::{
-    AdapterError, AdapterEvent, AppContext, Disposition, EnsureThread, ForkThread, InterruptTurn,
-    RequestResponse, ResumeThread, RollbackThread, RuntimePolicy, SessionFeatures, SessionRuntime,
-    StartTurn, SteerTurn, TerminalStatus, ThreadSnapshot, TurnFailure, TurnMessage,
+    AdapterError, AdapterEvent, AppContext, AwaitTasks, Disposition, EnsureThread, ForkThread,
+    InterruptTurn, RequestResponse, ResumeThread, RollbackThread, RuntimePolicy, SessionFeatures,
+    SessionRuntime, StartTurn, SteerTurn, TerminalStatus, ThreadSnapshot, TurnFailure, TurnMessage,
+    UnmatchedTasks,
 };
 use tokio_util::sync::CancellationToken;
 
@@ -23,6 +24,7 @@ use super::emit::{Emit, record};
 use super::open::policy_of;
 use super::turn::{Ending, PendingSteer, Retry, Turn, native_turn};
 use super::updates::amended;
+use super::watch::Sent;
 use super::{Configured, Shared, State, Told, Undo, native_id};
 use crate::error::{AcpError, INTERNAL_ERROR};
 use crate::flavor::Queued;
@@ -76,6 +78,8 @@ struct Posted<A> {
 
 /// What a prompt's answer leaves to be done.
 enum Next {
+    /// The record says the turn failed.
+    Hidden,
     MayHold,
     /// The agent is waited for, in case it is shutting down.
     Grace,
@@ -174,6 +178,11 @@ impl State {
             }
             Ending::Failed => {}
         }
+        shared
+            .adapter
+            .host
+            .mcp
+            .clear_tool_results(&turn.input.thread_id);
         turn.settle_steers(&mut emit, ending == Ending::Completed);
         turn.close_texts(&mut emit);
         // Of an agent that told nothing of it itself.
@@ -217,6 +226,9 @@ impl State {
         }
         changes["status"] = json!("active");
         changes["lastRunOrdinal"] = json!(run);
+        if let Some(list) = self.list_at_end(&turn, ending == Ending::Completed) {
+            changes["pendingBackgroundTasks"] = list;
+        }
         if thread.first_run_ordinal.is_none() {
             changes["firstRunOrdinal"] = json!(run);
         }
@@ -250,7 +262,11 @@ impl State {
             turn: turn.id.clone(),
             run_ordinal: run,
             status,
-            disposition: Disposition::Reusable,
+            disposition: if turn.broken {
+                Disposition::Broken
+            } else {
+                Disposition::Reusable
+            },
             prompt_dropped: false,
             retained_requests: None,
         });
@@ -306,10 +322,15 @@ impl State {
         runtime: &Arc<Runtime>,
         turn: &ProviderTurnId,
         prompt: &Prompt,
+        sent: Sent,
+        now: i64,
+        steered: bool,
     ) -> Option<Posted<impl Future<Output = Result<Value, AcpError>> + Send + use<>>> {
         let running = self.turn.as_mut().filter(|running| &running.id == turn)?;
         running.prompts += 1;
         running.held.unsettle();
+        let sequence = running.prompts;
+        running.held.watched.sent(sequence, sent, now, steered);
         let handled = CancellationToken::new();
         let (id, answer) = runtime.prompt_with(prompt.blocks.clone(), prompt.meta.clone());
         let earlier = running.newest.replace((id, handled.clone()));
@@ -326,6 +347,7 @@ impl Shared {
     fn failure(&self, error: &AcpError) -> ProviderFailure {
         let class = Some(FailureClass::ProviderError);
         let text = self.adapter.flavor.failure(error).map(UserFacing);
+        let code = self.adapter.flavor.failure_code(error);
         let cause: &(dyn std::error::Error + 'static) = match &text {
             Some(text) => text,
             None => error,
@@ -333,6 +355,8 @@ impl Shared {
         provider_failure(FailureInput {
             cause: Some(cause),
             class,
+            code: code.map(|(code, _)| code),
+            retryable: code.map(|(_, retryable)| retryable),
             ..FailureInput::default()
         })
     }
@@ -634,6 +658,10 @@ impl Shared {
         if !wake {
             self.rewritten(|rewrite| rewrite.prompted());
         }
+        let sent = match &prompt {
+            Some(_) => self.before_prompt(&native, false).await,
+            None => Sent::default(),
+        };
         let started = self.update(|state, out, now| {
             if self.ended.is_cancelled() {
                 return None;
@@ -648,10 +676,17 @@ impl Shared {
             let names = state.names.clone();
             let id = names.turn(&native_turn(&native, input.provider_turn_ordinal));
             let boundary = self.adapter.flavor.steer_boundary();
-            let mut turn = Turn::new(input.clone(), id.clone(), native.clone(), now, boundary);
+            let mcp = Arc::clone(&self.adapter.host.mcp);
+            let mut turn = Turn::new(
+                input.clone(),
+                id.clone(),
+                native.clone(),
+                now,
+                boundary,
+                mcp,
+            );
             turn.subagents_outlive = self.adapter.flavor.subagents_outlive_turns();
             turn.cancel_check = self.adapter.flavor.cancel_check();
-            turn.pages = Some(Arc::clone(&self.adapter.host.mcp));
             turn.outgoing = prompt
                 .as_ref()
                 .map(|prompt| Value::Array(prompt.blocks.clone()));
@@ -664,6 +699,9 @@ impl Shared {
             let mut changes = state.thread_state(&native, &input.provider_thread);
             changes["status"] = json!("active");
             changes["updatedAt"] = json!(now);
+            if let Some(list) = state.list_at_start(&native, &input.provider_thread) {
+                changes["pendingBackgroundTasks"] = list;
+            }
             let thread = amended(&names.driver, &input.provider_thread, changes);
             let metadata = serde_json::to_value(&thread.native_metadata).unwrap_or_default();
             if let Value::Object(metadata) = metadata {
@@ -687,7 +725,8 @@ impl Shared {
                     if !apps_own {
                         state.drop_wake();
                     }
-                    Started::Prompted(state.post(&runtime, &id, prompt))
+                    let at = now.epoch_millis();
+                    Started::Prompted(state.post(&runtime, &id, prompt, sent, at, false))
                 }
                 None => self.replay(state, &native, out, now),
             };
@@ -809,7 +848,7 @@ impl Shared {
                         .answered(&runtime, &turn, sequence, prompt.told, &answer)
                         .await
                 }
-                Err(error) => shared.failed(&turn, sequence, &error),
+                Err(error) => shared.failed(&turn, sequence, &error).await,
             }
         });
     }
@@ -831,6 +870,21 @@ impl Shared {
     ) {
         let reason = answer["stopReason"].as_str().unwrap_or("end_turn");
         let works = self.adapter.flavor.works_after_prompt();
+        // Before anything is waited for: the watchdog is done with this prompt.
+        let ends_badly = {
+            let mut state = self.lock();
+            let turn = state.turn.as_mut().filter(|turn| &turn.id == id);
+            turn.is_some_and(|turn| {
+                turn.held.watched.answered(sequence);
+                let failed = reason == "error" || unfinished(reason).is_some();
+                turn.prompts == sequence && (turn.interrupted || failed)
+            })
+        };
+        self.note_model(id).await;
+        let fault = self.outcome(id, sequence, reason).await;
+        if ends_badly {
+            self.close_transcripts(id).await;
+        }
         let next = self.update(|state, out, now| {
             let running = state.is_running(id);
             let kept = !matches!(reason, "cancelled" | "refusal" | "error");
@@ -849,6 +903,9 @@ impl Shared {
             }
             if !current {
                 return None;
+            }
+            if fault.is_some() && !interrupted {
+                return Some(Next::Hidden);
             }
             let ending = if reason == "cancelled" {
                 Ending::Cancelled
@@ -898,6 +955,16 @@ impl Shared {
         });
         let next = match next {
             Some(Next::MayHold) => self.hold_or_finish(id, sequence).await,
+            Some(Next::Hidden) => {
+                if let Some(fault) = fault {
+                    let steers = self
+                        .adapter
+                        .flavor
+                        .steers_with_prompt(&runtime.initialized());
+                    self.hidden_failure(id, sequence, *fault, steers).await;
+                }
+                None
+            }
             next => next,
         };
         if next.is_none() {
@@ -909,8 +976,11 @@ impl Shared {
             .await
             .is_some();
         if gone {
-            self.failed(id, sequence, &AcpError::Ended);
+            self.failed(id, sequence, &AcpError::Ended).await;
             return;
+        }
+        if self.is_current(id, sequence) {
+            self.close_transcripts(id).await;
         }
         self.update(|state, out, now| {
             let running = state.turn.as_ref().filter(|turn| &turn.id == id);
@@ -942,6 +1012,9 @@ impl Shared {
             Some(session) => flavor.has_pending_reply(&session).await,
             None => false,
         };
+        if self.runtime().is_none_or(|it| it.is_closed()) {
+            self.close_transcripts(id).await;
+        }
         self.update(|state, out, now| {
             let holds = state.holds(flavor);
             let turn = state.turn.as_ref().filter(|turn| &turn.id == id)?;
@@ -965,9 +1038,41 @@ impl Shared {
         })
     }
 
-    fn failed(&self, id: &ProviderTurnId, sequence: usize, error: &AcpError) {
+    /// Keeps what the agent's record says did the turn's work.
+    pub(super) async fn note_model(&self, id: &ProviderTurnId) {
+        let session = {
+            let state = self.lock();
+            let turn = state.turn.as_ref().filter(|turn| &turn.id == id);
+            turn.map(|turn| turn.session.clone())
+        };
+        let Some(session) = session else {
+            return;
+        };
+        let read = self.adapter.flavor.executed_model(&session);
+        let Some(model) = self.within(read).await else {
+            return;
+        };
+        let mut state = self.lock();
+        if let Some(turn) = state.turn.as_mut().filter(|turn| &turn.id == id) {
+            turn.executed_model = Some(model);
+        }
+    }
+
+    async fn failed(&self, id: &ProviderTurnId, sequence: usize, error: &AcpError) {
+        let current = {
+            let mut state = self.lock();
+            let turn = state.turn.as_mut().filter(|turn| &turn.id == id);
+            turn.is_some_and(|turn| {
+                turn.held.watched.answered(sequence);
+                turn.prompts == sequence
+            })
+        };
+        if !current {
+            return;
+        }
+        self.close_transcripts(id).await;
         self.update(|state, out, now| {
-            let running = state.turn.as_ref().filter(|turn| &turn.id == id);
+            let running = state.turn.as_mut().filter(|turn| &turn.id == id);
             let Some(turn) = running.filter(|turn| turn.prompts == sequence) else {
                 return;
             };
@@ -986,8 +1091,14 @@ impl Shared {
         });
     }
 
-    /// `steerWithPrompt`
-    async fn steer(self: &Arc<Self>, input: SteerTurn) -> Result<(), AdapterError> {
+    /// `steerWithPrompt`. `tracked` for a message of a person: it waits for no
+    /// open question, and the thread shows when the agent comes to it. What
+    /// the adapter sends by itself (`hidden_failure`) is neither.
+    pub(super) async fn steer(
+        self: &Arc<Self>,
+        input: SteerTurn,
+        tracked: bool,
+    ) -> Result<(), AdapterError> {
         let (driver, thread) = (&self.adapter.driver, &input.provider_thread.id);
         let id = &input.provider_turn_id;
         let runtime = self.runtime();
@@ -1038,7 +1149,7 @@ impl Shared {
             {
                 return Err(inactive());
             }
-            if !state.requests.is_empty() {
+            if tracked && !state.requests.is_empty() {
                 // A question is open: the message would wait behind it.
                 return Err(AdapterError::SteerDeclined {
                     driver: driver.clone(),
@@ -1051,13 +1162,15 @@ impl Shared {
         // The rewrite hears only of a message that is going out, and is told
         // outside the state's lock: so it is asked first, and again below.
         takes(&self.lock())?;
+        let sent = self.before_prompt(&native, true).await;
         self.rewritten(|rewrite| rewrite.prompted());
         let posted = self.update(|state, out, now| {
             takes(state)?;
             state.with_turn(out, now, |_, turn, emit| {
                 let pending = !turn.steers.is_empty();
                 let reply = turn.last_reply().filter(|_| !turn.last_reply_is_final());
-                let queued = turn.boundary.as_mut().map_or(Queued::Nothing, |boundary| {
+                let boundary = turn.boundary.as_mut().filter(|_| tracked);
+                let queued = boundary.map_or(Queued::Nothing, |boundary| {
                     boundary.queued(settled, pending, reply.is_some())
                 });
                 match (queued, reply) {
@@ -1075,7 +1188,9 @@ impl Shared {
                     _ => {}
                 }
             });
-            state.post(runtime, id, &prompt).ok_or_else(inactive)
+            let at = now.epoch_millis();
+            let posted = state.post(runtime, id, &prompt, sent, at, true);
+            posted.ok_or_else(inactive)
         })?;
         self.follow(runtime, id.clone(), prompt, posted);
         Ok(())
@@ -1104,9 +1219,11 @@ impl Shared {
             return Ok(());
         };
         self.update(|state, out, now| state.cancel_requests(out, now));
+        self.note_model(id).await;
         let prompting = runtime.as_ref().is_some_and(|it| it.is_prompting());
         if !prompting {
             // A turn whose prompt is answered ends before the agent is told.
+            self.close_transcripts(id).await;
             self.update(|state, out, now| {
                 if state.is_running(id) {
                     state.finish(self, Ending::Interrupted, None, out, now);
@@ -1130,6 +1247,9 @@ impl Shared {
             }
             _ => true,
         };
+        if stopped {
+            self.close_transcripts(id).await;
+        }
         self.update(|state, out, now| {
             if stopped && state.is_running(id) {
                 state.finish(self, Ending::Interrupted, None, out, now);
@@ -1440,6 +1560,10 @@ impl Shared {
     }
 
     async fn end(&self) {
+        let running = self.lock().turn.as_ref().map(|turn| turn.id.clone());
+        if let Some(turn) = running {
+            self.close_transcripts(&turn).await;
+        }
         self.update(|state, out, now| {
             // Under the lock: what is on its way to the agent sees it.
             self.ended.cancel();
@@ -1521,6 +1645,8 @@ impl SessionRuntime for AcpSession {
     fn features(&self) -> SessionFeatures {
         SessionFeatures {
             compact: self.shared.adapter.flavor.compacts(),
+            await_background_tasks: self.shared.adapter.flavor.awaits_background_tasks(),
+            holds_turn_for_background_wait: self.shared.adapter.flavor.awaits_background_tasks(),
             background_tasks_end_with_process: self
                 .shared
                 .adapter
@@ -1536,6 +1662,13 @@ impl SessionRuntime for AcpSession {
 
     fn idle_timeout_ms(&self) -> Option<u64> {
         self.shared.adapter.flavor.idle_timeout_ms()
+    }
+
+    async fn await_background_tasks(
+        &self,
+        input: AwaitTasks,
+    ) -> Result<Result<Vec<String>, UnmatchedTasks>, AdapterError> {
+        Ok(Ok(self.shared.await_commands(&input)))
     }
 
     async fn ensure_thread(&self, input: EnsureThread) -> Result<ProviderThread, AdapterError> {
@@ -1570,7 +1703,7 @@ impl SessionRuntime for AcpSession {
     }
 
     async fn steer_turn(&self, input: SteerTurn) -> Result<(), AdapterError> {
-        self.shared.steer(input).await
+        self.shared.steer(input, true).await
     }
 
     async fn interrupt_turn(&self, input: InterruptTurn) -> Result<(), AdapterError> {
