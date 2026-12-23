@@ -263,24 +263,17 @@ async fn models(
         instance.watch.state().latest = None;
         return;
     };
-    // A new server lists its startup snapshot first.
-    reread(instance, number, Which::Machine, Read::Settled).await;
-    let ended = CancellationToken::new();
     let heard = async {
         while let Some(Ok(event)) = events.next_unless_silent(clock, SILENCE).await {
             if event["type"] == "model.updated" {
                 let _ = again.try_send(());
             }
         }
-        ended.cancel();
     };
     let reading = async {
-        loop {
-            tokio::select! {
-                biased;
-                request = asked.recv() => if request.is_none() { break },
-                () = ended.cancelled() => break,
-            }
+        // A new server lists its startup snapshot first.
+        reread(instance, number, Which::Machine, Read::Settled).await;
+        while asked.recv().await.is_some() {
             while timeout(clock, DEBOUNCE, asked.recv())
                 .await
                 .flatten()
@@ -289,7 +282,12 @@ async fn models(
             reread_all(instance, number).await;
         }
     };
-    tokio::join!(heard, reading);
+    // The end of the stream ends the reading at once (`haltStrategy: "left"`):
+    // the next use of the server then listens anew.
+    tokio::select! {
+        () = heard => {}
+        () = reading => {}
+    }
 }
 
 #[derive(Clone)]

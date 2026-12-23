@@ -30,6 +30,8 @@ struct Server {
     model_reads: Arc<AtomicUsize>,
     subscriptions: Arc<AtomicUsize>,
     down: Arc<AtomicBool>,
+    /// A read of the models is never answered.
+    stuck: Arc<AtomicBool>,
 }
 
 impl Server {
@@ -89,6 +91,9 @@ async fn answer(State(server): State<Server>, uri: Uri) -> Response {
         "/api/info" => json(json!({ "version": "2.3.4", "pid": 1 })),
         "/api/model" => {
             server.model_reads.fetch_add(1, Ordering::Relaxed);
+            if server.stuck.load(Ordering::Relaxed) {
+                std::future::pending::<()>().await;
+            }
             let models = server.models.lock().unwrap_or_else(PoisonError::into_inner);
             let models: Vec<Value> = models.iter().map(|id| model(id)).collect();
             json(json!({ "data": models }))
@@ -178,6 +183,7 @@ impl Watched {
             model_reads: Arc::default(),
             subscriptions: Arc::default(),
             down: Arc::default(),
+            stuck: Arc::default(),
         };
         server.list(models);
         let app = Router::new().fallback(answer).with_state(server.clone());
@@ -326,6 +332,35 @@ async fn the_list_stays_once_its_server_has_stopped() {
         })
         .await;
     assert_eq!(watched.listed(&again), ["parity/after-restart"]);
+}
+
+/// The stream halts the watch, whatever is being read (`haltStrategy: "left"`).
+#[tokio::test]
+async fn a_stream_that_ends_while_a_list_is_read_is_listened_to_anew() {
+    let watched = Watched::new(&["live-only"]).await;
+    watched.check().await;
+    watched
+        .until("the watch's first list", || watched.told.restated() == 1)
+        .await;
+    watched.pass(1).await;
+    // That of the models, and that of the folders' scans.
+    let listeners = watched.server.listeners();
+    assert_eq!(listeners, 2);
+
+    watched.server.stuck.store(true, Ordering::Relaxed);
+    let reads = watched.server.reads();
+    watched.server.push("model.updated", None);
+    watched
+        .until("the read that hangs", || watched.server.reads() > reads)
+        .await;
+    watched.server.push("end-stream", None);
+    watched.pass(1).await;
+    assert_eq!(watched.server.listeners(), 0);
+
+    watched.server.stuck.store(false, Ordering::Relaxed);
+    watched.check().await;
+    watched.pass(1).await;
+    assert_eq!(watched.server.listeners(), listeners);
 }
 
 #[tokio::test]
