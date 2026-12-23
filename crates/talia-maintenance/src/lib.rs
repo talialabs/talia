@@ -57,6 +57,33 @@ fn update_to(update: &Update, package: Option<&str>, latest: Option<&str>) -> Up
     update
 }
 
+/// The command that installs just `version` over an installation, where its
+/// package manager takes one (`makeTargetedProviderUpdateAction`).
+#[must_use]
+pub fn targeted(update: &Update, package: Option<&str>, version: &str) -> Option<Update> {
+    let number = |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
+    let takes_one = update.lock_key.starts_with("npm-global:")
+        || matches!(
+            &*update.lock_key,
+            "bun-global" | "pnpm-global" | "vite-plus-global" | "yarn-global" | "volta"
+        );
+    if !takes_one || version.split('.').count() != 3 || !version.split('.').all(number) {
+        return None;
+    }
+    let package = package?;
+    let latest = format!("{package}@latest");
+    let mut update = update.clone();
+    let chosen = format!("{package}@{version}");
+    let arg = (update.args.iter_mut()).find(|arg| **arg == latest || *arg == package)?;
+    let previous = std::mem::replace(arg, chosen.clone());
+    if let Some(at) = update.command.rfind(&previous) {
+        update
+            .command
+            .replace_range(at..at + previous.len(), &chosen);
+    }
+    Some(update)
+}
+
 /// Whether an installation of `package` is taken to that release. OpenCode
 /// stays within the generation that is installed: `opencode-ai` is 1.x, which
 /// is not taken to 2, whose first start converts the shared database for good,
@@ -108,6 +135,11 @@ pub fn advisory(
         .zip(latest)
         .is_some_and(|(package, latest)| !runs(package, latest));
     let latest = latest.filter(|_| !unusable);
+    // A chosen version can be installed also where the newest cannot.
+    let takes_a_version = install.is_some_and(|install| {
+        matches!(&install.action, Action::Run(update)
+            if targeted(update, install.package, "0.0.0").is_some())
+    });
     let install = install.filter(|_| !unusable);
     // The server's download is compared with the one release it can move to.
     let download = match install.map(|install| &install.action) {
@@ -156,8 +188,7 @@ pub fn advisory(
         "updateCommand": command,
         "canUpdate": install
             .is_some_and(|install| !matches!(install.action, Action::Manual { .. })),
-        // talia has no list of compatible versions to install one from.
-        "canInstallVersion": false,
+        "canInstallVersion": takes_a_version,
         "checkedAt": checked_at,
         "message": message,
     })

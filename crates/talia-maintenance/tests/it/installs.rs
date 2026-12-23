@@ -175,10 +175,7 @@ async fn what_a_manager_installed_is_updated_as_upstream_updates_it() {
             let asked: Vec<String> = asked.lines().map(relative).collect();
             assert_eq!(json!(asked), expected["asked"], "{name}");
             let note: Value = serde_json::from_str(&relative(&note)).unwrap();
-            let mut upstream = expected["advisory"].clone();
-            // talia installs no chosen version.
-            upstream["canInstallVersion"] = false.into();
-            assert_eq!(note, upstream, "{name}");
+            assert_eq!(note, expected["advisory"], "{name}");
         }
     }
 }
@@ -253,17 +250,27 @@ async fn each_installation_is_updated_as_upstream_updates_it() {
             let at = "1970-01-01T00:00:00.000Z";
             let said = maintenance.advise(&program, true, at).await.to_string();
             let said: Value = serde_json::from_str(&relative(&said)).unwrap();
-            let mut upstream = expected[name].clone();
-            // talia installs no chosen version, which upstream offers of a
-            // package manager's installation.
-            upstream["canInstallVersion"] = false.into();
-            assert_eq!(said, upstream, "{name}");
+            assert_eq!(said, expected[name], "{name}");
             continue;
         }
         let found = maintenance.resolve(&program).await;
-        let update = found.and_then(|install| install.update().cloned());
-        let said = update.map_or(Value::Null, |update| {
+        let advice = maintenance.advise(&program, true, "now").await;
+        assert_eq!(
+            advice["canInstallVersion"],
+            !expected[name]["chosen"].is_null(),
+            "{name}"
+        );
+        let update = found.and_then(|install| Some((install.package, install.update()?.clone())));
+        let said = update.map_or(Value::Null, |(package, update)| {
+            let chosen = talia_maintenance::targeted(&update, package, "1.5.0");
+            let chosen = chosen.map(|chosen| {
+                json!({
+                    "command": relative(&chosen.command),
+                    "args": chosen.args.iter().map(|arg| relative(arg)).collect::<Vec<_>>(),
+                })
+            });
             json!({
+                "chosen": chosen,
                 "command": relative(&update.command),
                 "executable": relative(&update.executable),
                 "args": update.args.iter().map(|arg| relative(arg)).collect::<Vec<_>>(),

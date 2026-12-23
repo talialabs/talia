@@ -83,7 +83,7 @@ impl Main {
             if let Some((layout, closed, beside)) = store.tabs(&environment, ids) {
                 main.tabs.layout = Some(layout);
                 main.tabs.closed = closed;
-                main.tabs.companions = companions::State(beside);
+                main.tabs.companions.0 = beside;
                 main.tabs.kept = true;
             }
         });
@@ -118,6 +118,7 @@ impl Main {
         change: impl FnOnce(&mut companions::State, &mut Layout, Ids),
     ) {
         let mut companions = self.tabs.companions.clone();
+        companions.1 = self.layout_prefs();
         let before = self.tabs.layout.take();
         let (here, keeps) = (self.place.clone(), self.keeps_keyboard());
         let room = self.columns_room();
@@ -395,6 +396,15 @@ impl Main {
     /// What is open. None before the server has said what there is.
     pub(super) fn layout(&self) -> Option<&Layout> {
         self.tabs.layout.as_ref().filter(|_| !self.tabs.kept)
+    }
+
+    /// Another layout or placement was chosen: what was measured under the old one is forgotten
+    /// (`forgetCompanionShares`).
+    pub(super) fn forget_companion_shares(&mut self) {
+        let beside = &mut self.tabs.companions.0;
+        if beside.share.take().is_some() | beside.panel_share.take().is_some() {
+            self.keep_tabs();
+        }
     }
 
     pub(super) fn companions(&self) -> &companions::State {
@@ -880,9 +890,10 @@ impl Main {
 
     fn open_new_tab(&mut self, place: Open) {
         let context = self.thread_id().map(|id| self.target(id));
+        let at = self.layout_prefs().new_tab_at();
         self.rearrange(|layout, ids| {
             let launcher = Content::launcher(context, ids);
-            layout.open(launcher, place, NewTabAt::AfterCurrent, ids);
+            layout.open(launcher, place, at, ids);
         });
     }
 
@@ -971,8 +982,9 @@ impl Main {
         };
         if let Some(tab) = surface.strip_prefix("browser:") {
             let url = self.browser_url(thread, tab);
+            let profile = self.browser_profile_of(thread, tab);
             let names = &mut self.tabs.companions.0.names;
-            names.insert(surface.to_owned(), json!({ "url": url }));
+            names.insert(surface.to_owned(), json!({"url": url, "profile": profile}));
         }
         self.tabs.closed.remember(closed);
     }
@@ -1031,9 +1043,10 @@ impl Main {
         // What stands beside a conversation opens where that is now.
         if let Some(Held { thread, surface }) = self.tabs.companions.held_in(&content) {
             if let Surface::Browser(_) = surface {
-                let url = self.tabs.companions.0.names.remove(&surface.id());
-                let url = url.and_then(|kept| Some(kept["url"].as_str()?.to_owned()));
-                self.reopen_browser_tab(thread, url.filter(|url| !url.is_empty()));
+                let kept = self.tabs.companions.0.names.remove(&surface.id());
+                let of = |name: &str| Some(kept.as_ref()?[name].as_str()?.to_owned());
+                let url = of("url").filter(|url| !url.is_empty());
+                self.reopen_browser_tab(thread, url, of("profile").as_deref());
             } else {
                 self.open_surface_of(&thread, &surface, None);
             }

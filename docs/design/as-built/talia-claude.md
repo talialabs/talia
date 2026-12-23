@@ -70,6 +70,10 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
   files), `launch` (the user's arguments), `catalog` (models), `policy`
   (permission mode), `instructions` (system prompt), `prompt` (attachments, app
   context, commands), `query_options` (all of it together).
+- What a captured window says of itself (an image's `source`: the app, the
+  title, its accessibility tree made small) is put after the attachment lines for
+  every agent (`captured.rs`; `prompt::text_with_attachments` is what the other
+  crates call). `tests/oracle/captured.mjs` records upstream's text.
 - **Compared with upstream** (`tests/it/turns.rs`): `tests/oracle/turns.mjs` runs
   upstream's adapter with its real query runner and the real SDK against a fake
   `claude`, and records the arguments, the environment, every line written to

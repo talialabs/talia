@@ -23,8 +23,9 @@ use crate::clone_url::{self, Protocol};
 use crate::github::HostSettings;
 use crate::github::{Context, GitHub, GitHubError, RestRequest};
 use crate::gitlab::Glab;
-use crate::hosted::{Hosted, Urls};
+use crate::hosted::{Api, Hosted, Urls};
 use crate::repository::{self, Locator};
+use crate::tanstack_repository;
 
 const CLONE_TIMEOUT: Duration = Duration::from_secs(120);
 const LFS_POLL: Duration = Duration::from_secs(2);
@@ -43,6 +44,7 @@ pub struct Repositories {
     pub(crate) glab: Option<Glab>,
     /// What looks repositories up on the other forges.
     pub(crate) hosted: Option<Hosted>,
+    pub(crate) api: Option<Arc<Api>>,
     /// Waits between looks at what Git LFS has downloaded.
     clock: Arc<dyn Clock>,
 }
@@ -246,6 +248,7 @@ impl Repositories {
             default_host,
             glab: None,
             hosted: None,
+            api: None,
             clock: Arc::new(SystemClock::new()),
         }
     }
@@ -268,6 +271,13 @@ impl Repositories {
     ) -> Self {
         let clock = Arc::clone(&self.clock);
         self.hosted = Some(Hosted::new(env, self.git.clone(), clock, settings));
+        self
+    }
+
+    /// Publishes to and looks up on TanStack Source, over `api`.
+    #[must_use]
+    pub fn with_hosted(mut self, api: Arc<Api>) -> Self {
+        self.api = Some(api);
         self
     }
 
@@ -317,6 +327,17 @@ impl Repositories {
     ) -> Result<Value, Option<String>> {
         let found = match provider {
             "github" => self.github_urls(asked, cwd).await?,
+            "tanstack-source" => {
+                let api = self.api.as_deref().ok_or(None)?;
+                let found = tanstack_repository::looked_up(api, asked)
+                    .await
+                    .ok_or(None)?;
+                Urls {
+                    name_with_owner: found.name,
+                    url: found.url.clone(),
+                    ssh_url: found.url,
+                }
+            }
             _ => {
                 let hosted = self.hosted.as_ref().ok_or(None)?;
                 let cwd = cwd.to_string_lossy();

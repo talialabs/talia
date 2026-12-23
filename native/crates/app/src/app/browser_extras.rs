@@ -15,6 +15,7 @@ use talia_native_client::browser_extras::{
     upload_path, zoom_step,
 };
 use talia_native_client::browser_files::Job;
+use talia_native_client::browser_settings;
 use talia_native_client::client::NOT_REACHED;
 use talia_native_client::time::Millis;
 
@@ -580,16 +581,20 @@ impl Main {
             self.close_browser_devices(tab);
             return;
         }
-        let zoom = self.browser_tab(tab).map_or(1.0, |tab| tab.shown.zoom());
-        let next = self
-            .page
-            .area
-            .map_or(Viewport::Freeform(1024, 768), |area| {
-                browser_extras::fitted(
-                    f64::from(area.width) / zoom,
-                    f64::from(area.height - TOOLBAR) / zoom,
-                )
-            });
+        // The size chosen for new tabs, else the room the page has.
+        let mut next = browser_settings::viewport(self.device());
+        if next == Viewport::Fill {
+            let zoom = self.browser_tab(tab).map_or(1.0, |tab| tab.shown.zoom());
+            next = self
+                .page
+                .area
+                .map_or(Viewport::Freeform(1024, 768), |area| {
+                    browser_extras::fitted(
+                        f64::from(area.width) / zoom,
+                        f64::from(area.height - TOOLBAR) / zoom,
+                    )
+                });
+        }
         self.resize_browser_page(tab, &next, None);
     }
 

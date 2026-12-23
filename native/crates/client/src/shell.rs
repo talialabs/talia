@@ -124,6 +124,8 @@ pub struct ThreadRow {
     pub model: String,
     /// `claudeAgent`, `codex`, … or the name of another account.
     pub provider: String,
+    /// The accounts it ran on before the one it is on now: what it was handed off from.
+    pub handed_off_from: Arc<[String]>,
     pub access: Access,
     /// The thread is in plan mode.
     pub plan_mode: bool,
@@ -249,6 +251,7 @@ impl ThreadRow {
             project: project.to_owned(),
             model: "Opus 5.5".to_owned(),
             provider: "claudeAgent".to_owned(),
+            handed_off_from: Arc::default(),
             access: Access::Full,
             plan_mode: false,
             selection: ModelSelection {
@@ -694,6 +697,16 @@ fn sent(thread: &Thread) -> Millis {
         .unwrap_or_default()
 }
 
+/// The accounts of its history that are not the one it is on: the one of its latest work, where it
+/// has had any, else the one chosen.
+fn handed_off_from(thread: &Thread) -> Arc<[String]> {
+    let ran = thread.latest_run_id.is_some() || matches!(thread.activity_run_status, Some(Some(_)));
+    let current = thread.provider_instance_id.as_ref().filter(|_| ran);
+    let current = current.unwrap_or(&thread.model_selection.instance_id);
+    let history = thread.provider_instance_history.iter();
+    history.filter(|one| *one != current).cloned().collect()
+}
+
 /// The facts of a thread a waiting change was asked against (`seenState`): when one of them has
 /// changed by the time it could be sent, the server's state wins.
 fn seen(thread: &Thread) -> Arc<str> {
@@ -821,6 +834,7 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         project: project.map_or_else(String::new, |project| project.title.clone()),
         model: model_name(&thread.model_selection.model),
         provider: thread.model_selection.instance_id.clone(),
+        handed_off_from: handed_off_from(thread),
         access: match thread.runtime_mode.as_str() {
             "full-access" => Access::Full,
             "auto" => Access::Auto,
