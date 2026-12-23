@@ -351,12 +351,14 @@ fn nav(look: &Look, main: &Main, page: Page) -> El {
         .child(preferences_view::search_field(look, main))
         .children(match preferences_view::results(look, main) {
             Some(found) => vec![found],
-            None => failing(look, main).into_iter().chain(groups).collect(),
+            None => { failing(look, main, page).into_iter() }
+                .chain(groups)
+                .collect(),
         })
 }
 
 /// Above the pages, when agents could not start an MCP server: to where that is seen to.
-fn failing(look: &Look, main: &Main) -> Option<El> {
+fn failing(look: &Look, main: &Main, page: Page) -> Option<El> {
     let said = match main.mcp_failing() {
         0 => return None,
         1 => "1 MCP server needs attention".to_owned(),
@@ -367,6 +369,8 @@ fn failing(look: &Look, main: &Main) -> Option<El> {
         .role("button")
         .focusable(true)
         .label(said.clone())
+        // At Tools a press leads nowhere else.
+        .checked(page == Page::Tools)
         .px(10.0)
         .py(7.0)
         .gap(9.0)
