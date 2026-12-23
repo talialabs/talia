@@ -122,14 +122,20 @@ fn several_elements_go_into_one_chip_with_what_is_said_of_them() {
     assert_eq!(sent.last().map(|one| one["op"] == "submit"), Some(true));
     let attempt = sent.last().map(|one| one["try"].clone());
     // An answer to another try is not taken.
-    say(&mut runtime, json!({"type": "picked", "try": 99, "elements": [], "view": [500, 600]}));
+    say(
+        &mut runtime,
+        json!({"type": "picked", "try": 99, "elements": [], "view": [500, 600]}),
+    );
     assert!(picking(&runtime));
     let answer = json!({"type": "picked", "try": attempt, "view": [500, 600],
         "elements": [element("e0", "button", 10), element("e1", "a", 120)],
         "styleChanges": []});
     say(&mut runtime, answer);
     assert!(!picking(&runtime));
-    assert_eq!(asked(&runtime).last(), Some(&json!({"type": "pick", "on": false})));
+    assert_eq!(
+        asked(&runtime).last(),
+        Some(&json!({"type": "pick", "on": false}))
+    );
     let words = words(&runtime);
     assert!(
         words.starts_with("[Bigger](t3-context://v1/preview-annotation/"),
@@ -147,7 +153,9 @@ fn enter_comment(runtime: &mut Runtime<App>, words: &str) {
 
 /// Drags over the page from one point of its room to another, as parts of the room.
 fn drag(runtime: &mut Runtime<App>, from: (f32, f32), to: (f32, f32)) {
-    let [x, y, width, height] = runtime.find("browser-page").expect("the page").rect;
+    let mut elements = runtime.elements().into_iter();
+    let page = elements.find(|one| one.path.ends_with("browser-page"));
+    let [x, y, width, height] = page.expect("the page").rect;
     runtime.pointer_down(x + width * from.0, y + height * from.1);
     settle(runtime);
     runtime.pointer_move(x + width * to.0, y + height * to.1);
@@ -194,9 +202,7 @@ fn boxes_and_lines_stand_with_the_elements_and_the_eraser_takes_them() {
     drag(&mut runtime, (0.5, 0.55), (0.5, 0.55));
     let erase = last(&runtime);
     assert_eq!(erase["op"], "erase");
-    let erased = |element: bool| {
-        json!({"type": "erased", "element": element, "x": erase["x"], "y": erase["y"]})
-    };
+    let erased = |element: bool| json!({"type": "erased", "element": element, "x": erase["x"], "y": erase["y"]});
     say(&mut runtime, erased(true));
     assert_eq!(marked(&runtime), 2);
     say(&mut runtime, erased(false));
@@ -265,7 +271,10 @@ fn escape_ends_picking_and_the_page_does_not_hear_it() {
     assert!(!picking(&runtime));
     assert_eq!(
         asked(&runtime),
-        [json!({"type": "pick", "on": true}), json!({"type": "pick", "on": false})]
+        [
+            json!({"type": "pick", "on": true}),
+            json!({"type": "pick", "on": false})
+        ]
     );
 }
 
@@ -291,7 +300,10 @@ fn a_server_that_says_nothing_is_said_to_be_too_old_to_pick() {
     assert_eq!(asked(&runtime).len(), 1);
     CLOCK.fetch_add(2_000, Ordering::SeqCst);
     tick(&mut runtime);
-    assert_eq!(asked(&runtime).last(), Some(&json!({"type": "pick", "on": false})));
+    assert_eq!(
+        asked(&runtime).last(),
+        Some(&json!({"type": "pick", "on": false}))
+    );
     assert!(!picking(&runtime));
     assert!(shows(&runtime, "cannot pick elements"));
 }

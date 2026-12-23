@@ -49,8 +49,10 @@
       if (!value || !longhandsOf(property).some((longhand) => edited.has(longhand))) continue;
       style.setProperty(property, value, baseline.getPropertyPriority(property));
     }
-    // An element that had no style attribute gets none.
-    if (target.hadNoStyle && !style.cssText) target.element.removeAttribute("style");
+    // Where nothing else changed the looks, the attribute gets its own words back, or none.
+    if (style.cssText !== target.baselineCssText) return;
+    if (target.attribute === null) target.element.removeAttribute("style");
+    else target.element.setAttribute("style", target.attribute);
   };
 
   const stop = () => {
@@ -196,7 +198,7 @@
       outline: createBox(),
       label: createLabel(),
       baselineCssText: null,
-      hadNoStyle: false,
+      attribute: null,
       editedProperties: new Set(),
       rect: rectOf(element),
     };
@@ -319,7 +321,7 @@
         if (!style) continue;
         if (target.baselineCssText === null) {
           target.baselineCssText = style.cssText;
-          target.hadNoStyle = !target.element.hasAttribute("style");
+          target.attribute = target.element.getAttribute("style");
         }
         target.editedProperties.add(property);
         const key = `${target.id}:${property}`;

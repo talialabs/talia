@@ -302,13 +302,19 @@ async fn elements_are_selected_restyled_and_put_back() -> anyhow::Result<()> {
     viewer
         .until_said(|said| controller(said) == Some("you"))
         .await?;
-    let selection = |said: &Value| said["type"] == "selection";
+    // `until_said` looks at all that was said so far, so each wait names what is new.
+    let selection = |count: usize, changes: u64| {
+        move |said: &Value| {
+            said["type"] == "selection"
+                && said["elements"].as_array().map(Vec::len) == Some(count)
+                && said["changes"] == changes
+        }
+    };
 
     viewer.send(json!({ "type": "pick", "on": true })).await?;
     viewer.until_said(|said| said["many"] == true).await?;
     click(&mut viewer, 100, 20).await?;
-    let said = viewer.until_said(selection).await?;
-    assert_eq!(said["elements"].as_array().map(Vec::len), Some(1));
+    viewer.until_said(selection(1, 0)).await?;
     // Shift adds, as upstream's picker has it.
     for action in ["down", "up"] {
         viewer
@@ -319,16 +325,14 @@ async fn elements_are_selected_restyled_and_put_back() -> anyhow::Result<()> {
             }))
             .await?;
     }
-    let said = viewer.until_said(selection).await?;
-    assert_eq!(said["elements"].as_array().map(Vec::len), Some(2));
+    viewer.until_said(selection(2, 0)).await?;
 
     viewer
         .send(
             json!({ "type": "pick", "op": "style", "property": "color", "value": "rgb(1, 2, 3)" }),
         )
         .await?;
-    let said = viewer.until_said(selection).await?;
-    assert_eq!(said["changes"], 2);
+    let said = viewer.until_said(selection(2, 2)).await?;
     assert_eq!(said["styles"]["color"], "rgb(1, 2, 3)");
 
     viewer
@@ -342,9 +346,7 @@ async fn elements_are_selected_restyled_and_put_back() -> anyhow::Result<()> {
 
     // A second press takes one away, and its looks come back.
     click(&mut viewer, 100, 20).await?;
-    let said = viewer.until_said(selection).await?;
-    assert_eq!(said["elements"].as_array().map(Vec::len), Some(1));
-    assert_eq!(said["changes"], 1);
+    viewer.until_said(selection(1, 1)).await?;
 
     // A dragged box selects what stands in it.
     viewer
@@ -365,8 +367,9 @@ async fn elements_are_selected_restyled_and_put_back() -> anyhow::Result<()> {
     viewer.send(json!({ "type": "pick", "on": true })).await?;
     viewer.until_said(|said| said["many"] == true).await?;
     click(&mut viewer, 100, 140).await?;
-    let said = viewer.until_said(selection).await?;
-    assert_eq!(said["styles"]["color"], "rgb(0, 0, 255)");
+    viewer
+        .until_said(|said| said["styles"]["color"] == "rgb(0, 0, 255)")
+        .await?;
     server.stop().await
 }
 

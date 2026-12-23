@@ -40,7 +40,8 @@ fn shapes(main: &Main) -> Vec<El> {
     };
     let scale = (one.0 - origin.0).max(0.000_1);
     #[expect(clippy::cast_possible_truncation, reason = "points of a window")]
-    let place = move |(x, y): (f64, f64)| [origin.0 + x as f32 * scale, origin.1 + y as f32 * scale];
+    let place =
+        move |(x, y): (f64, f64)| [origin.0 + x as f32 * scale, origin.1 + y as f32 * scale];
     #[expect(clippy::cast_possible_truncation, reason = "points of a window")]
     let (stroke, edge) = (STROKE as f32 * scale, EDGE as f32 * scale);
     let mut over: Vec<El> = (marks.regions.iter().enumerate())
@@ -98,7 +99,11 @@ fn tools(look: &Look, on: MarkTool) -> El {
             .px(10.0)
             .center()
             .radius(7.0)
-            .fill(if chosen { look.hover } else { Color::TRANSPARENT })
+            .fill(if chosen {
+                look.hover
+            } else {
+                Color::TRANSPARENT
+            })
             .hover_fill(look.hover)
             .child(
                 text(words)
@@ -182,7 +187,8 @@ fn said(look: &Look, main: &Main, thread: &str, tab: &str) -> Option<El> {
         // Return adds; Shift+Return begins a line; with ⌘ or Ctrl it sends.
         .on_submit(|app: &mut App, _: &mut Tx| submit(app, false))
         .on_key_preview(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
-            let sends = event.key == Key::Enter && (event.mods.cmd || event.mods.ctrl || event.mods.logo);
+            let sends =
+                event.key == Key::Enter && (event.mods.cmd || event.mods.ctrl || event.mods.logo);
             let ends = event.key == Key::Escape;
             if sends {
                 submit(app, true);

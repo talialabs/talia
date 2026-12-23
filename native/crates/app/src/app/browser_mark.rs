@@ -7,8 +7,8 @@ use std::collections::HashMap;
 
 use rune::{Key, KeyEvent, TextEdit, Tx};
 use serde_json::{Value, json};
-use talia_native_client::browser::{Act, Button, Control, Input};
 use talia_native_client::Action;
+use talia_native_client::browser::{Act, Button, Control, Input};
 use talia_native_client::browser_draw::{self, Annotation, Mark, picked};
 use talia_native_client::time::Millis;
 
@@ -246,9 +246,7 @@ impl Main {
         let marks = &mut on.marks;
         if let Some(found) = marks.regions.iter().position(|one| holds(*one, at)) {
             marks.regions.remove(found);
-        } else if let Some(found) =
-            (marks.strokes.iter()).position(|one| holds(bounds(one), at))
-        {
+        } else if let Some(found) = (marks.strokes.iter()).position(|one| holds(bounds(one), at)) {
             marks.strokes.remove(found);
         }
     }
@@ -415,8 +413,7 @@ impl Main {
 
     /// "Add to message" and "Send": the server is asked for all of the selection.
     pub fn submit_marking(&mut self, send: bool, now: Millis) {
-        let ready =
-            self.marked() > 0 && self.marking().is_some_and(|on| on.submit.is_none());
+        let ready = self.marked() > 0 && self.marking().is_some_and(|on| on.submit.is_none());
         if !ready || !self.takes_drawing() || !self.room_for_one() {
             return;
         }
@@ -486,9 +483,16 @@ impl Main {
             },
             |view| view.0,
         );
-        let marks = (self.marking()).map(|on| on.marks.clone()).unwrap_or_default();
+        let marks = (self.marking())
+            .map(|on| on.marks.clone())
+            .unwrap_or_default();
         let mut rgba = rgba.clone();
-        paint(&mut rgba, (width, height), &marks, f64::from(width) / view.max(1.0));
+        paint(
+            &mut rgba,
+            (width, height),
+            &marks,
+            f64::from(width) / view.max(1.0),
+        );
         let mut places = sent.places.clone();
         places.extend(&marks.regions);
         places.extend(marks.strokes.iter().map(|one| bounds(one)));
@@ -596,9 +600,9 @@ fn paint(rgba: &mut [u8], size: (u32, u32), marks: &Marks, scale: f64) {
     let mut drawn: Vec<Mark> = (marks.regions.iter())
         .map(|&(x, y, w, h)| Mark::Region(held((x, y)), held((x + w, y + h))))
         .collect();
-    drawn.extend((marks.strokes.iter()).map(|one| {
-        Mark::Stroke(one.iter().map(|at| held(*at)).collect())
-    }));
+    drawn.extend(
+        (marks.strokes.iter()).map(|one| Mark::Stroke(one.iter().map(|at| held(*at)).collect())),
+    );
     #[expect(clippy::cast_possible_truncation, reason = "pixels of a picture")]
     let width = (STROKE * scale) as f32;
     browser_draw::paint(rgba, size, &drawn, width);
