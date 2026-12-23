@@ -56,6 +56,8 @@ mod browser_record_scenes;
 pub mod browser_scenes;
 mod browser_settings_scenes;
 mod browser_settings_view;
+mod browser_style_scenes;
+mod browser_style_view;
 mod browser_view;
 mod callouts;
 pub mod choose;
@@ -842,6 +844,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         main.with_pane(pane, |main| {
             browser_extras_more::menus(app, main, dark, &mut browser);
             pull_head_view::menus(app, main, dark, &mut browser);
+            browser_style_view::menus(app, main, dark, &mut browser);
         });
         menus.extend(browser.into_iter().map(|menu| pane_view::own(pane, menu)));
     }

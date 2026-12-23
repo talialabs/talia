@@ -234,6 +234,18 @@ fn a_provider_that_is_not_ready_says_why_and_offers_nothing() {
 }
 
 #[test]
+fn a_provider_that_the_server_can_set_up_leads_to_its_card() {
+    let mut runtime = scene("model-setup");
+    assert!(runtime.find("no-models").is_none());
+    let said = label(&runtime, "model-setup:cursor").expect("why");
+    assert_eq!(said, "Sign in to Cursor to use its models.");
+    press(&mut runtime, "model-setup-open:cursor");
+    assert!(!open(&runtime));
+    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Providers));
+    assert_eq!(main_of(&runtime).shown_provider(), Some("cursor"));
+}
+
+#[test]
 fn a_backend_that_cannot_be_used_says_why() {
     let runtime = scene("model-backends");
     assert!(runtime.find("model:opencode:openrouter/kimi-k3").is_some());

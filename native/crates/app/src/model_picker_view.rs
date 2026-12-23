@@ -438,7 +438,7 @@ fn lines(look: &Look, main: &Main) -> El {
             el.hover_fill(look.hover)
         });
     }
-    if rows.is_empty() {
+    if rows.is_empty() && setups(main).is_empty() {
         let tab = main.model_tab().filter(|_| !searching);
         let entry = tab.and_then(|tab| main.catalog().list.provider(tab));
         let words = match entry {
@@ -460,6 +460,71 @@ fn lines(look: &Look, main: &Main) -> El {
         .py(4.0)
         .gap(1.0)
         .children(rows)
+}
+
+/// The providers whose setup is offered under the list: the shown one, or all of them where no
+/// model is listed.
+fn setups(main: &Main) -> Vec<&Entry> {
+    if !main.model_query().trim().is_empty() {
+        return Vec::new();
+    }
+    let tab = main.model_tab();
+    if tab.is_none() && !main.model_lines().is_empty() {
+        return Vec::new();
+    }
+    let all = main.catalog().list.providers();
+    all.filter(|one| one.setup.is_some() && tab.is_none_or(|tab| tab == one.instance))
+        .collect()
+}
+
+fn setup(look: &Look, main: &Main) -> Option<El> {
+    let offered = setups(main);
+    let several = offered.len() > 1;
+    let blocks: Vec<El> = offered
+        .into_iter()
+        .map(|entry| {
+            let words = entry.setup.clone().unwrap_or_default();
+            let press = if several {
+                format!("Set up {}", entry.name)
+            } else {
+                "Open provider setup".to_owned()
+            };
+            let instance = entry.instance.clone();
+            let button = row()
+                .key(format!("model-setup-open:{instance}"))
+                .role("button")
+                .focusable(true)
+                .label(press.clone())
+                .child(text(press).font(TINY_MEDIUM).color(look.text))
+                .on_press(move |app: &mut App| {
+                    if let Some(main) = app.main_mut() {
+                        main.open_settings(Page::Providers);
+                        main.show_provider(&instance);
+                    }
+                });
+            col()
+                .key(format!("model-setup:{}", entry.instance))
+                .role("status")
+                .label(words.clone())
+                .py(6.0)
+                .gap(2.0)
+                .items_start()
+                .child(text(words).font(TINY).color(look.muted).wrap_anywhere())
+                .child(button)
+        })
+        .collect();
+    (!blocks.is_empty()).then(|| {
+        col()
+            .key("model-setups")
+            .max_h(176.0)
+            .scroll(ScrollSpec {
+                stick_bottom: false,
+            })
+            .px(12.0)
+            .py(2.0)
+            .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
+            .children(blocks)
+    })
 }
 
 /// What the list says under itself of models that need an update.
@@ -515,5 +580,6 @@ pub fn view(look: &Look, main: &Main) -> El {
                 .children((!searching).then(|| rail(look, main)))
                 .child(lines(look, main)),
         )
+        .children(setup(look, main))
         .children(notices(look, main))
 }
