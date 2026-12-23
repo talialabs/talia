@@ -27,7 +27,7 @@ use super::world::parse;
 use crate::imported::All;
 use crate::restore::git_that;
 
-const FAILED: &str = "The provider could not roll back this conversation. Try again; if it keeps failing, check the provider and server logs.";
+pub const FAILED: &str = "The provider could not roll back this conversation. Try again; if it keeps failing, check the provider and server logs.";
 
 impl Accepted {
     /// The message of the one `checkpoint.rollback.fail` that was sent.
@@ -316,7 +316,7 @@ async fn an_undo_that_fails_later_says_what_an_earlier_attempt_left() {
     let expected = format!("{FAILED} An earlier attempt was interrupted");
     assert!(told.starts_with(&expected), "{told}");
     assert!(
-        told.contains(&format!(" under {before} and {before}-2, here")),
+        told.contains(&format!(" under {before} and {before}-2, there")),
         "{told}"
     );
 

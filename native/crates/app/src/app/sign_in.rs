@@ -8,7 +8,7 @@ use std::collections::HashSet;
 use rune::TextEdit;
 use serde_json::{Value, json};
 use talia_native_client::settings::Config;
-use talia_native_client::sign_in::{self, Account, Auth, Notice, Phase, Step, Subject};
+use talia_native_client::sign_in::{self, Account, Auth, Method, Notice, Phase, Step, Subject};
 use talia_native_client::{Call, Follow, News};
 
 use super::Main;
@@ -23,6 +23,14 @@ pub struct Dialog {
     saw_active: bool,
 }
 
+/// The list of saved ChatGPT accounts, open for one provider.
+#[derive(Debug)]
+pub struct Picker {
+    pub instance: String,
+    /// The way that was chosen in the list.
+    chosen: String,
+}
+
 #[derive(Default)]
 pub struct State {
     /// The provider whose sign-in is followed, and the stream's number.
@@ -31,6 +39,7 @@ pub struct State {
     /// The stream was refused.
     lost: Option<String>,
     dialog: Option<Dialog>,
+    picker: Option<Picker>,
     /// The question before signing out is open, for this provider.
     signing_out: Option<String>,
     /// A call is under way.
@@ -126,6 +135,10 @@ impl Main {
             let dialog = self.sign_in.dialog.as_ref();
             let dialog_gone = dialog.is_some_and(|dialog| gone(&dialog.instance));
             let question_gone = self.sign_in.signing_out.as_deref().is_some_and(gone);
+            let picker = self.sign_in.picker.as_ref();
+            if picker.is_some_and(|picker| gone(&picker.instance)) {
+                self.sign_in.picker = None;
+            }
             if dialog_gone {
                 self.sign_in.dialog = None;
                 self.sign_in.methods_open = false;
@@ -158,6 +171,7 @@ impl Main {
         self.sign_in.error = None;
         self.sign_in.method = None;
         self.sign_in.methods_open = false;
+        self.sign_in.picker = None;
         self.sign_in.answering.clear();
         self.sign_in.fields.clear();
         self.sign_in.masked = wanted
@@ -329,6 +343,7 @@ impl Main {
     pub fn close_sign_in(&mut self) {
         self.sign_in.to_open = None;
         self.sign_in.dialog = None;
+        self.sign_in.picker = None;
         self.sign_in.methods_open = false;
         self.sign_in.code = self.sign_in.empty_code();
         self.sign_in.fields.clear();
@@ -510,6 +525,84 @@ impl Main {
         if yes && self.follows(&id) {
             self.about_sign_in(sign_in::LOGOUT, sign_in::instance(&id), |_| {});
         }
+    }
+
+    /// Signs in one way that was chosen on the page, without asking again which.
+    pub fn sign_in_with(&mut self, id: &str, method: &str) {
+        self.open_sign_in(id, false);
+        self.choose_method(method);
+        self.start_sign_in();
+    }
+
+    #[must_use]
+    pub fn account_picker(&self) -> Option<&Picker> {
+        self.sign_in.picker.as_ref()
+    }
+
+    pub fn open_account_picker(&mut self, id: &str) {
+        self.sign_in.error = None;
+        self.sign_in.picker = Some(Picker {
+            instance: id.to_owned(),
+            chosen: String::new(),
+        });
+    }
+
+    pub fn close_account_picker(&mut self) {
+        self.sign_in.picker = None;
+    }
+
+    pub fn pick_account(&mut self, method: &str) {
+        if let Some(picker) = &mut self.sign_in.picker {
+            method.clone_into(&mut picker.chosen);
+        }
+    }
+
+    /// The way the list stands on: what was chosen while it is still there, else the first
+    /// saved account, else another one.
+    #[must_use]
+    pub fn picked_account(&self) -> Option<String> {
+        let picker = self.sign_in.picker.as_ref()?;
+        if picker.chosen == sign_in::OTHER_ACCOUNT {
+            return Some(picker.chosen.clone());
+        }
+        let auth = self.auth(&picker.instance)?;
+        let saved = auth.saved_accounts();
+        let ids: Vec<&str> = saved.map(|way| way.id.as_str()).collect();
+        let chosen = ids.iter().find(|id| **id == picker.chosen).or(ids.first());
+        Some((*chosen.unwrap_or(&sign_in::OTHER_ACCOUNT)).to_owned())
+    }
+
+    /// The saved account of this way, while the open list still has it.
+    fn saved_way(&self, way: &str) -> Option<&Method> {
+        let picker = self.sign_in.picker.as_ref()?;
+        let mut saved = self.auth(&picker.instance)?.saved_accounts();
+        saved.find(|one| one.id == way)
+    }
+
+    /// Connects the way that was drawn on the button: a press never goes to another account
+    /// that came to stand there.
+    pub fn connect_account(&mut self, way: &str) {
+        if way != sign_in::OTHER_ACCOUNT && self.saved_way(way).is_none() {
+            return;
+        }
+        if let Some(picker) = self.sign_in.picker.take() {
+            self.sign_in_with(&picker.instance, way);
+        }
+    }
+
+    /// Forgets the saved account that was drawn on the button, one that was never used.
+    pub fn remove_account(&mut self, way: &str) {
+        if self.sign_in.pending || !self.saved_way(way).is_some_and(|one| one.can_remove) {
+            return;
+        }
+        let Some(picker) = &mut self.sign_in.picker else {
+            return;
+        };
+        // The list does not move on to the next account: a second press would forget that too.
+        sign_in::OTHER_ACCOUNT.clone_into(&mut picker.chosen);
+        let id = picker.instance.clone();
+        let payload = sign_in::remove_method(&id, way);
+        self.about_sign_in(sign_in::REMOVE_METHOD, payload, |_| {});
     }
 
     /// The notice over the message field, unless it was put away.
