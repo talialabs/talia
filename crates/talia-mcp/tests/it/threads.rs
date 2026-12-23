@@ -714,7 +714,11 @@ async fn replay(name: &str, settings: Value) -> Replay {
                 call["label"]
             ));
         }
-        let expected = said(call);
+        let mut expected = said(call);
+        let client = recorded["client"].as_str();
+        if client.is_some_and(|client| client.starts_with("client-")) {
+            as_on_the_web(&mut expected);
+        }
         let (seen, expected) = (each_side_its_own(seen), each_side_its_own(expected));
         // A digest over the caller's part of the ids, which each side has its own.
         let (seen, expected) = (without_digest(seen), without_digest(expected));
@@ -953,6 +957,25 @@ async fn a_send_to_a_thread_whose_workspace_cannot_come_back_is_refused() {
 
 /// Leaves out what each side makes up: the ids of new groups and the times of
 /// what the calls made (the seeded ones are of the first hour of 2026).
+/// Upstream's own test makes a client outside without the address its server
+/// gives one (`hostedAppUrl`), so its recording has the links of an agent. The
+/// server gives such a client web links; `links.rs` compares their form.
+fn as_on_the_web(value: &mut Value) {
+    let Some(fields) = value.as_object_mut() else {
+        return;
+    };
+    for (key, value) in fields {
+        let inner = value.as_str().filter(|_| key == "link");
+        let path = inner.and_then(|link| link.split_once("](t3-thread://v2/")?.1.strip_suffix(')'));
+        if let Some((environment, thread)) = path.and_then(|path| path.split_once('/')) {
+            let thread = talia_prims::js::encode_uri_component(thread).unwrap();
+            *value = json!(format!("http://localhost/threads/{environment}/{thread}"));
+        } else {
+            as_on_the_web(value);
+        }
+    }
+}
+
 fn each_side_its_own(value: Value) -> Value {
     static GROUP: LazyLock<Regex> = LazyLock::new(|| {
         // A UUID, or what the test's source of random ids writes in its place.
