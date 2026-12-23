@@ -48,6 +48,7 @@ pub(crate) struct Reports {
     /// One answer at a time, from the look at the card to its end, so that no
     /// other answer settles it differently in between.
     pub answering: tokio::sync::Mutex<()>,
+    pub offered: bool,
 }
 
 /// An open card of this thread.
@@ -202,8 +203,9 @@ impl Reports {
         if input.answer == Answer::Decline {
             return self.settle(&open, Status::Declined, outline).await;
         }
-        // The mode can change while a card waits.
-        if self.settings.get().current().agent_feedback.mode == Mode::Off {
+        // The mode can change while a card waits. While feedback is not offered
+        // nobody can change it either, and what a card shows is kept.
+        if self.offered && self.settings.get().current().agent_feedback.mode == Mode::Off {
             self.settle(&open, Status::Cancelled, outline).await?;
             return Err(Refused(Reason::FeedbackOff));
         }

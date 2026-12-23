@@ -7,12 +7,14 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use serde_json::Value;
 use talia_agent_scope::AgentScopes;
 use talia_prims::{Clock, js, timeout};
 
 use crate::client::{Client, Http};
 use crate::ledger::Ledger;
 use crate::process::{self, Env, Serving};
+use crate::v2::api::Api;
 
 const START_TIMEOUT: Duration = Duration::from_secs(30);
 const HEALTH_TIMEOUT: Duration = Duration::from_secs(5);
@@ -56,6 +58,17 @@ pub(crate) async fn verify(
     Ok(version.to_owned())
 }
 
+/// Which OpenCode a server is started as.
+#[derive(Clone)]
+pub(crate) enum Generation {
+    First,
+    /// `precompute_off`: OpenCode 2.3.1 and later compacts ahead of time by
+    /// itself unless told not to, which the switch of the settings decides.
+    Second {
+        precompute_off: Arc<dyn Fn() -> bool + Send + Sync>,
+    },
+}
+
 /// Everything it takes to start a server for one instance.
 #[derive(Clone)]
 pub(crate) struct Launch {
@@ -67,6 +80,28 @@ pub(crate) struct Launch {
     pub clock: Arc<dyn Clock>,
     pub ledger: Arc<Ledger>,
     pub scopes: AgentScopes,
+    pub generation: Generation,
+}
+
+/// `serverEnvironment` of OpenCode 2: the configuration with its own
+/// compaction ahead of time turned off. Configuration that is not understood is
+/// left as it is.
+fn without_precompute(config: &str) -> Option<String> {
+    let mut config: Value = talia_json::parse_lenient(config).ok()?;
+    let fields = config.as_object_mut()?;
+    let compaction = fields
+        .entry("compaction")
+        .or_insert_with(|| Value::Object(Default::default()));
+    compaction
+        .as_object_mut()?
+        .insert("background".to_owned(), false.into());
+    Some(talia_json::stringify(&config))
+}
+
+fn random_password() -> Result<String, String> {
+    let mut bytes = [0_u8; 32];
+    getrandom::fill(&mut bytes).map_err(|error| error.to_string())?;
+    Ok(URL_SAFE_NO_PAD.encode(bytes))
 }
 
 /// A server talia started.
@@ -106,9 +141,7 @@ impl Launch {
         if let Some(inherited) = inherited {
             return Ok(inherited.to_owned());
         }
-        let mut bytes = [0_u8; 32];
-        getrandom::fill(&mut bytes).map_err(|error| error.to_string())?;
-        Ok(URL_SAFE_NO_PAD.encode(bytes))
+        random_password()
     }
 
     /// Starts `opencode serve` and waits until it answers. The error is
@@ -132,9 +165,30 @@ impl Launch {
             "--hostname=127.0.0.1".to_owned(),
             format!("--port={port}"),
         ];
-        let password = self.password().map_err(failed)?;
         let mut env = self.env.clone();
-        env.insert("OPENCODE_SERVER_PASSWORD".into(), password.clone().into());
+        let password = match &self.generation {
+            Generation::First => {
+                let password = self.password().map_err(failed)?;
+                env.insert("OPENCODE_SERVER_PASSWORD".into(), password.clone().into());
+                password
+            }
+            // OpenCode 2 reads another variable, which outranks the first
+            // generation's, and prints a password of its own when it has none.
+            Generation::Second { precompute_off } => {
+                let password = random_password().map_err(failed)?;
+                env.insert("OPENCODE_PASSWORD".into(), password.clone().into());
+                let unused = random_password().map_err(failed)?;
+                env.insert("OPENCODE_SERVER_PASSWORD".into(), unused.into());
+                let config = env.get(std::ffi::OsStr::new("OPENCODE_CONFIG_CONTENT"));
+                let config = config.map_or(Some("{}"), |value| value.to_str());
+                if precompute_off()
+                    && let Some(config) = config.and_then(without_precompute)
+                {
+                    env.insert("OPENCODE_CONFIG_CONTENT".into(), config.into());
+                }
+                password
+            }
+        };
         env.entry("OPENCODE_CONFIG_CONTENT".into())
             .or_insert_with(|| "{}".into());
         // One server serves the threads of a folder, so it goes on when one of
@@ -165,8 +219,18 @@ impl Launch {
                 return Err((error.detail, error.busy));
             }
         };
-        let client = Client::new(self.http.clone(), &serving.url, &password, folder);
-        let verified = verify(&client, &self.env, &*self.clock).await;
+        let verified = match &self.generation {
+            Generation::First => {
+                let client = Client::new(self.http.clone(), &serving.url, &password, folder);
+                verify(&client, &self.env, &*self.clock).await
+            }
+            Generation::Second { .. } => {
+                let clock = Arc::clone(&self.clock);
+                let api = Api::new(self.http.clone(), &serving.url, &password, clock);
+                let limit = probe_timeout(HEALTH_TIMEOUT, &self.env);
+                api.version(limit).await.map_err(|error| error.to_string())
+            }
+        };
         let mut owned = Owned {
             serving,
             password,
@@ -237,6 +301,7 @@ while :; do read -r _ <\"$PIPE\"; done
             clock: clock.clone(),
             ledger: Arc::new(Ledger::new(dir.path(), clock)),
             scopes: scopes.clone(),
+            generation: Generation::First,
         };
         let folder = dir.path().display().to_string();
         let server = launch.start(&folder).await.unwrap();

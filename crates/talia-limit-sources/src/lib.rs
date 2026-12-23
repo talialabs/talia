@@ -31,8 +31,9 @@ use talia_contracts::{
     ProviderDriverKind, ServerSettings, UsageLimitSourceConfig, UsageLimitSourceConfigKind,
     UsageLimitSourceConfigManagementKey,
 };
-use talia_kernel::{Env, HubResets, SecretReader, SettingsReader, read_secret};
+use talia_kernel::{BackgroundWork, Env, HubResets, SecretReader, SettingsReader, read_secret};
 use talia_prims::{DateTimeUtc, js};
+use talia_providers::health_interval;
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 use url::Url;
@@ -51,6 +52,7 @@ struct Sources {
     settings: Need<dyn SettingsReader>,
     /// Reads a key that a secret provider holds.
     secrets: Want<dyn SecretReader>,
+    policy: Want<dyn BackgroundWork>,
     http: fetch::Http,
     /// What the sources said when they were last read.
     latest: watch::Sender<Arc<Vec<Value>>>,
@@ -82,6 +84,7 @@ impl Feature for LimitSourcesFeature {
             env: app.needs::<Env>(),
             settings: app.needs::<dyn SettingsReader>(),
             secrets: app.wants::<dyn SecretReader>(),
+            policy: app.wants::<dyn BackgroundWork>(),
             http: fetch::Http::default(),
             latest: watch::Sender::default(),
             drivers: watch::Sender::default(),
@@ -157,17 +160,6 @@ fn watched(settings: &ServerSettings) -> Value {
         .values()
         .any(|config| config.enabled && literal_key(config).is_none());
     json!([sources, by_reference.then_some(&settings.secret_providers),])
-}
-
-fn interval(settings: &ServerSettings) -> Duration {
-    let millis = settings.provider_health_refresh_interval.get();
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "a duration in milliseconds"
-    )]
-    let millis = millis.max(0.0) as u64;
-    Duration::from_millis(millis)
 }
 
 /// A refused read of one account keeps its last good reading; one with none to
@@ -384,6 +376,11 @@ impl Sources {
         self.publish(next);
     }
 
+    /// Whether the timer's read is asked for.
+    fn wanted(&self) -> bool {
+        (self.policy.get()).is_none_or(|policy| policy.provider_work(None))
+    }
+
     /// Reads at start, then as the settings and the interval say, until the
     /// server stops.
     async fn run(self: Arc<Self>, stop: CancellationToken) {
@@ -391,7 +388,7 @@ impl Sources {
         let clock = Arc::clone(&self.env.get().clock);
         let mut changes = reader.changes();
         let mut known = watched(&reader.current());
-        let mut every = interval(&reader.current());
+        let mut every = health_interval(&reader.current());
         let wait = |every: Duration| clock.sleep(if every.is_zero() { IDLE_WAIT } else { every });
         let looks = async {
             self.refresh(false, self.turn().await).await;
@@ -400,8 +397,8 @@ impl Sources {
                 tokio::select! {
                     Some(()) = changes.next() => {
                         let settings = reader.current();
-                        if interval(&settings) != every {
-                            every = interval(&settings);
+                        if health_interval(&settings) != every {
+                            every = health_interval(&settings);
                             due = wait(every);
                         }
                         let now = watched(&settings);
@@ -411,9 +408,7 @@ impl Sources {
                         }
                     }
                     () = &mut due => {
-                        // Upstream asks its background policy; here somebody
-                        // has to be watching.
-                        if !every.is_zero() && self.latest.receiver_count() > 0 {
+                        if !every.is_zero() && self.wanted() {
                             self.refresh(true, self.turn().await).await;
                         }
                         due = wait(every);

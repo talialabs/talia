@@ -51,10 +51,6 @@ fn fork_source(value: &Value) -> Option<ForkSource> {
 fn the_prompt_is_upstreams() {
     for case in list(&recorded()["prompts"]) {
         let input = &case["input"];
-        // Looking up linked pull requests and issues is not built.
-        if input.get("linkedContext").is_some() {
-            continue;
-        }
         let source = fork_source(&input["forkSource"]);
         let built = prompt::build(&PromptInput {
             message: text(&input["message"]),
@@ -63,6 +59,7 @@ fn the_prompt_is_upstreams() {
             fork_source: source.as_ref(),
             attachments: list(&input["attachments"]),
             instructions: input["instructions"].as_str(),
+            linked_context: input["linkedContext"].as_str(),
         });
         assert_eq!(built, text(&case["prompt"]), "{input}");
     }
@@ -226,6 +223,7 @@ async fn claude_is_run_as_upstream_runs_it() {
                 fork_source: None,
                 attachments,
                 instructions: run["instructions"].as_str().map(str::to_owned),
+                linked_context: None,
             };
             titles.generate(request).await
         };
@@ -462,6 +460,7 @@ async fn a_title_is_asked_for_and_written_as_upstream_does() {
                 settings: Arc::new(Settings(Arc::new(parse(&case["settings"])))),
                 folders: Arc::new(Project),
                 shells: Some(Arc::new(Project)),
+                links: None,
             },
             generator: generator.clone(),
         };

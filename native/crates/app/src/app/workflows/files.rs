@@ -124,14 +124,14 @@ impl Main {
     }
 
     #[must_use]
-    pub fn open_file(&self) -> Option<&Open> {
+    pub fn definition_file(&self) -> Option<&Open> {
         self.workflows.files.open.as_ref()
     }
 
     #[must_use]
     pub fn delete_said(&self) -> Option<&Deleted> {
         let said = self.workflows.files.delete_said.as_ref()?;
-        let open = self.open_file().map(|open| &open.name);
+        let open = self.definition_file().map(|open| &open.name);
         (said.at.as_ref() == open).then_some(said)
     }
 
@@ -284,25 +284,27 @@ impl Main {
 
     #[must_use]
     pub fn definition_saving(&self) -> bool {
-        self.open_file().is_some_and(|open| open.saving.is_some())
+        self.definition_file()
+            .is_some_and(|open| open.saving.is_some())
     }
 
     #[must_use]
     pub fn definition_busy(&self) -> bool {
-        self.open_file()
+        self.definition_file()
             .is_some_and(|open| open.saving.is_some() || open.removing)
     }
 
     /// The file changed on disk under the draft.
     #[must_use]
     pub fn definition_stale(&self) -> bool {
-        self.open_file().is_some_and(|open| open.stale.is_some())
+        self.definition_file()
+            .is_some_and(|open| open.stale.is_some())
     }
 
     /// "Checking…", "Unsaved changes" or "Saved and running".
     #[must_use]
     pub fn definition_status(&self) -> Option<&'static str> {
-        let open = self.open_file()?;
+        let open = self.definition_file()?;
         if open.saving.is_some() {
             return Some("Checking…");
         }

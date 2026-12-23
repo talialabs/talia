@@ -34,7 +34,7 @@ pub(super) fn header(look: &Look, main: &Main) -> Vec<El> {
             })
     };
     let slash = || text("/").font(SMALL).color(look.faint);
-    let open = main.open_file();
+    let open = main.definition_file();
     let mut parts = vec![
         crumb("workflows-crumb", "Workflows", Some(Leave::Runs)),
         slash(),
@@ -96,7 +96,7 @@ pub(super) fn view(app: &App, main: &Main, dark: bool) -> El {
             None => empty(look, "Loading the workflow files…", "").role("status"),
         };
     };
-    match main.open_file() {
+    match main.definition_file() {
         Some(_) => editor(app, main, dark, files),
         None => list(look, main, files),
     }
@@ -302,7 +302,7 @@ fn naming(look: &Look, name: &TextEdit) -> El {
 
 fn editor(app: &App, main: &Main, dark: bool, files: &Files) -> El {
     let look = app.look(dark);
-    let (Some(open), Some(draft)) = (main.open_file(), main.definition_editor()) else {
+    let (Some(open), Some(draft)) = (main.definition_file(), main.definition_editor()) else {
         return el();
     };
     let mut above = strips(look, main, files);
