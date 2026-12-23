@@ -1,7 +1,8 @@
 //! What was read is kept over a restart (`usage/usageScanCache.ts`), so that
 //! what a deleted transcript used stays in the totals. The files are laid out
 //! as upstream's, without the places a reader stopped at: a changed transcript
-//! is read whole here.
+//! is read whole here. The files of upstream's older versions are read too, as
+//! upstream reads them, and go once this version's is saved.
 
 use std::collections::{BTreeMap, HashMap};
 use std::io;
@@ -13,13 +14,19 @@ use serde::ser::{SerializeSeq as _, Serializer};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::records::{Names, Provider, Record, Speed, Totals};
+use crate::records::{Names, Provider, Record, SYNTHETIC, Speed, Totals};
 use crate::scan::{Library, Saved, Transcript};
 
-const TRANSCRIPTS: &str = "usage-scan-cache-v21.json";
+pub(crate) const TRANSCRIPTS: &str = "usage-scan-cache-v21.json";
 const CONVERSATIONS: &str = "usage-antigravity-cache-v1.json";
 const DATABASES: &str = "usage-opencode-cache-v1.json";
 const VERSION: u64 = 21;
+/// The oldest version whose records upstream still takes.
+const OLDEST: u64 = 4;
+/// The one older file that upstream reads beside this version's: it saved
+/// what changed into a second file, and a server of that version may still
+/// write here.
+const BESIDE: &str = "usage-scan-cache-v20.json";
 const SPEEDS: [Speed; 3] = [Speed::Standard, Speed::Fast, Speed::Ultrafast];
 
 /// Where an account's folder really was, and on which volume: it is still
@@ -97,7 +104,8 @@ impl Serialize for Row<'_> {
 
 #[derive(Serialize)]
 struct File<'a> {
-    s: u64,
+    /// -1 for an entry that stands until its transcript is read again.
+    s: i64,
     m: i64,
     p: &'static str,
     r: Vec<Row<'a>>,
@@ -142,7 +150,7 @@ fn transcripts(library: &Library) -> serde_json::Result<String> {
             priced_as: record.priced_as.as_ref().map(|name| models.of(name)),
         });
         let file = File {
-            s: saved.size,
+            s: i64::try_from(saved.size).unwrap_or(-1),
             m: saved.modified,
             p: provider.name(),
             r: rows.collect(),
@@ -246,28 +254,93 @@ struct Read {
     sources: IndexMap<String, Value>,
     #[serde(default, rename = "coveredSince")]
     covered: BTreeMap<String, Value>,
+    #[serde(default, rename = "grokTurnFallback")]
+    grok_turn_fallback: Value,
+    #[serde(default, rename = "piCacheWrite1h")]
+    pi_cache_write_1h: Value,
 }
 
-fn entry(value: &Value, models: &[Arc<str>], sessions: &[Arc<str>]) -> Option<(Provider, Saved)> {
-    let provider = Provider::of_transcripts(value["p"].as_str()?)?;
-    let mut records = Vec::new();
-    // A damaged entry is left out whole: a part of it would pass for all.
-    for list in ["r", "t"] {
-        for held in value[list].as_array()? {
-            records.push(row(held, provider, models, sessions)?);
+impl Read {
+    /// Whether an older reader of `provider` got something wrong, so that a
+    /// transcript that is still there is read again. One that was deleted stays
+    /// counted as it was.
+    fn outdated(&self, provider: Provider, malformed: u64) -> bool {
+        let version = self.version;
+        match provider {
+            Provider::Claude => version < 19,
+            Provider::Grok => version < 21 || self.grok_turn_fallback != true,
+            Provider::Pi => self.pi_cache_write_1h != true || version < 6,
+            Provider::Codex => version < 14 || (version < 15 && malformed > 0),
+            _ => false,
         }
     }
-    let malformed = value["mt"].as_array().into_iter().flatten();
-    let read = Arc::new(Transcript {
-        records,
-        malformed: malformed.filter_map(instant).collect(),
-    });
-    let saved = Saved {
-        size: whole(&value["s"])?,
-        modified: instant(&value["m"])?,
-        read,
-    };
-    Some((provider, saved))
+
+    /// The entry of one transcript. `None` when it is damaged: a part of it
+    /// would pass for all.
+    fn entry(
+        &self,
+        value: &Value,
+        models: &[Arc<str>],
+        sessions: &[Arc<str>],
+    ) -> Option<(Provider, Saved)> {
+        let provider = Provider::of_transcripts(value["p"].as_str()?)?;
+        let mut records = Vec::new();
+        for list in ["r", "t"] {
+            for held in value[list].as_array()? {
+                let mut record = row(held, provider, models, sessions)?;
+                // Saved by versions that did not yet leave it out.
+                if provider == Provider::Claude && &*record.model == SYNTHETIC {
+                    continue;
+                }
+                if self.version < 7 {
+                    record.unresolved = None;
+                }
+                if provider == Provider::Grok && self.version < 17 {
+                    keyed_by_time(&mut record);
+                }
+                records.push(record);
+            }
+        }
+        let malformed = value["mr"].as_u64().unwrap_or(0);
+        let dates = value["mt"].as_array();
+        // A count saved without dates cannot be limited to a window.
+        let undated = dates.is_none() && malformed > 0;
+        let read = Arc::new(Transcript {
+            records,
+            malformed: dates.into_iter().flatten().filter_map(instant).collect(),
+        });
+        let size = if undated || self.outdated(provider, malformed) {
+            UNREAD
+        } else {
+            // Upstream writes -1 for one that it has yet to read again.
+            value["s"].as_u64().or_else(|| {
+                number(&value["s"]).map(|size| if size < 0.0 { UNREAD } else { size as u64 })
+            })?
+        };
+        let saved = Saved {
+            size,
+            modified: instant(&value["m"])?,
+            read,
+            position: None,
+        };
+        Some((provider, saved))
+    }
+}
+
+/// The size of an entry whose transcript, if it is still there, is read again:
+/// no file has it.
+const UNREAD: u64 = u64::MAX;
+
+/// Older Grok keys did not say when, and have to match those of a transcript
+/// that moved and was read again.
+fn keyed_by_time(record: &mut Record) {
+    let Some(key) = &record.key else { return };
+    let (model, at) = (format!(":{}", record.model), record.at);
+    if let Some(rest) = key.strip_suffix(&model)
+        && !key.ends_with(&format!(":{at}{model}"))
+    {
+        record.key = Some(format!("{rest}:{at}{model}").into());
+    }
 }
 
 fn parsed(text: &[u8]) -> Option<Read> {
@@ -275,23 +348,26 @@ fn parsed(text: &[u8]) -> Option<Read> {
     (read.version == VERSION).then_some(read)
 }
 
-/// Takes what a saved file holds. False when a damaged entry was left out.
-fn take(read: Read, library: &mut Library) -> bool {
-    let names = |list: &[String], names: &mut Names| -> Vec<Arc<str>> {
-        list.iter().map(|name| names.of(name)).collect()
-    };
-    let models = names(&read.models, &mut library.names);
-    let sessions = names(&read.sessions, &mut library.names);
-    let mut whole = true;
-    for (path, value) in read.files {
-        match entry(&value, &models, &sessions) {
-            Some((provider, saved)) => {
-                library.files.insert((provider, PathBuf::from(path)), saved);
-            }
-            None => whole = false,
+type Entries = Vec<((Provider, PathBuf), Saved)>;
+
+/// The transcripts of a saved file, and false when a damaged one was left out.
+fn entries(read: &Read, names: &mut Names) -> (Entries, bool) {
+    let mut known =
+        |list: &[String]| -> Vec<Arc<str>> { list.iter().map(|name| names.of(name)).collect() };
+    let models = known(&read.models);
+    let sessions = known(&read.sessions);
+    let mut taken = Vec::with_capacity(read.files.len());
+    for (path, value) in &read.files {
+        if let Some((provider, saved)) = read.entry(value, &models, &sessions) {
+            taken.push(((provider, PathBuf::from(path)), saved));
         }
     }
-    for (key, value) in read.sources {
+    let whole = taken.len() == read.files.len();
+    (taken, whole)
+}
+
+fn take_sources(sources: IndexMap<String, Value>, library: &mut Library) {
+    for (key, value) in sources {
         let held = key.split_once('\0').and_then(|(provider, dir)| {
             let known = serde_json::from_value(value).ok()?;
             Some(((Provider::of_transcripts(provider)?, dir.into()), known))
@@ -300,11 +376,94 @@ fn take(read: Read, library: &mut Library) -> bool {
             library.sources.insert(asked, known);
         }
     }
+}
+
+/// Takes what a saved file of this version holds. False when a damaged entry
+/// was left out.
+fn take(read: Read, library: &mut Library) -> bool {
+    let (files, whole) = entries(&read, &mut library.names);
+    library.files.extend(files);
+    take_sources(read.sources, library);
     let covered = read.covered.iter();
     library
         .covered
         .extend(covered.filter_map(|(key, since)| Some((key.clone(), instant(since)?))));
     whole
+}
+
+/// A file of an older version, or `None` when there is none that is JSON. One
+/// of a version that is not understood holds nothing.
+fn older(file: &Path) -> Option<Option<Read>> {
+    let text = std::fs::read(file).ok()?;
+    let value: Value = serde_json::from_slice(&text).ok()?;
+    let read = Read::deserialize(value).ok();
+    Some(read.filter(|read| (OLDEST..=VERSION).contains(&read.version)))
+}
+
+/// Takes what the file `name` of an older version holds, with what was saved
+/// since into its second file, and nothing that is there already. `false` when
+/// there is no such file. Coverage is not taken: it holds of this version's
+/// files only.
+fn take_older(state_dir: &Path, name: &str, library: &mut Library, current: bool) -> bool {
+    let Some(read) = older(&state_dir.join(name)) else {
+        return false;
+    };
+    library.changed = true;
+    let Some(mut read) = read else {
+        return true;
+    };
+    let mut snapshot = HashMap::new();
+    let (files, _) = entries(&read, &mut library.names);
+    for (key, saved) in files {
+        snapshot.insert(key.clone(), saved.modified);
+        library.files.entry(key).or_insert(saved);
+    }
+    let changes = state_dir.join(format!("{name}.changes"));
+    let changes = match older(&changes) {
+        Some(changes) => changes,
+        // It may hold usage that the file lacks: kept for a later start.
+        None if changes.exists() => {
+            library.unmerged = Some(name.to_owned());
+            None
+        }
+        None => None,
+    };
+    let changes = changes.filter(|changes| read.base.is_some() && changes.base == read.base);
+    if let Some(changes) = changes {
+        for (key, saved) in entries(&changes, &mut library.names).0 {
+            // One that was read since the snapshot is newer than the change.
+            let loaded = library.files.get(&key);
+            if loaded.is_none_or(|loaded| snapshot.get(&key) == Some(&loaded.modified)) {
+                library.files.insert(key, saved);
+            }
+        }
+        read.sources = changes.sources;
+    }
+    if !current {
+        take_sources(read.sources, library);
+    }
+    true
+}
+
+/// The names of upstream's older files, the newest first.
+fn older_names() -> impl Iterator<Item = String> {
+    let numbered = (5..VERSION)
+        .rev()
+        .map(|version| format!("usage-scan-cache-v{version}.json"));
+    numbered.chain(["usage-scan-cache.json".to_owned()])
+}
+
+/// Removes the older files, once this version's holds what they held.
+fn remove_older(state_dir: &Path, unmerged: Option<&str>) {
+    for name in older_names().filter(|name| unmerged != Some(name)) {
+        for name in [format!("{name}.changes"), name] {
+            if let Err(error) = std::fs::remove_file(state_dir.join(name))
+                && error.kind() != io::ErrorKind::NotFound
+            {
+                tracing::warn!(%error, "an older saved usage file is not removed");
+            }
+        }
+    }
 }
 
 /// A saved file that cannot be read whole is kept under another name, as the
@@ -347,9 +506,11 @@ fn load_file(file: &Path, take_it: impl FnOnce(&[u8]) -> Option<bool>) -> bool {
 /// Reads what an earlier run saved. Blocks.
 pub(crate) fn load(state_dir: &Path, library: &mut Library) {
     let mut base = None;
+    let mut current = false;
     let mut whole = load_file(&state_dir.join(TRANSCRIPTS), |text| {
         let read = parsed(text)?;
         base.clone_from(&read.base);
+        current = true;
         Some(take(read, library))
     });
     // What upstream saved since: talia writes all of it at once.
@@ -360,6 +521,11 @@ pub(crate) fn load(state_dir: &Path, library: &mut Library) {
             // Of another full write: stale, not damaged.
             Some(read.base.as_ref() != Some(&base) || take(read, library))
         });
+    }
+    if current {
+        take_older(state_dir, BESIDE, library, true);
+    } else {
+        older_names().any(|name| take_older(state_dir, &name, library, false));
     }
     // Which windows were read holds only with all that was read of them.
     if !whole || library.files.is_empty() {
@@ -385,14 +551,15 @@ pub(crate) fn replace(file: &Path, text: &str) -> io::Result<()> {
 pub(crate) fn save(state_dir: &Path, writing: &Mutex<()>, library: &Mutex<Library>) {
     let lock = || library.lock().unwrap_or_else(PoisonError::into_inner);
     let _one = writing.lock().unwrap_or_else(PoisonError::into_inner);
-    let (read, conversations, databases) = {
+    let (read, unmerged, conversations, databases) = {
         let mut library = lock();
         let read = std::mem::take(&mut library.changed).then(|| transcripts(&library));
+        let unmerged = library.unmerged.clone();
         let changed = std::mem::take(&mut library.conversations.changed);
         let conversations = changed.then(|| library.conversations.encode());
         let changed = std::mem::take(&mut library.databases.changed);
         let databases = changed.then(|| library.databases.encode());
-        (read, conversations, databases)
+        (read, unmerged, conversations, databases)
     };
     let write = |name: &str, text: serde_json::Result<String>| {
         let text = text.map_err(io::Error::other)?;
@@ -409,6 +576,7 @@ pub(crate) fn save(state_dir: &Path, writing: &Mutex<()>, library: &Mutex<Librar
                 {
                     tracing::warn!(%error, "upstream's saved changes are not removed");
                 }
+                remove_older(state_dir, unmerged.as_deref());
             }
             Err(error) => {
                 tracing::warn!(%error, "the read transcripts are not saved");

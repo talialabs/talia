@@ -153,6 +153,8 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         );
     layer.push(
         col()
+            // Without a name it is drawn anew when something comes or goes before it.
+            .key("delete-question")
             .absolute(0.0, 0.0)
             .w_full()
             .h_full()

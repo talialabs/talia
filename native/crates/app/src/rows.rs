@@ -1,6 +1,7 @@
 //! One row of a thread. A row is built from its [`Row`] alone, so that `memo` can keep it: what else
 //! it depends on belongs into the version in `thread.rs`.
 
+use crate::app::notices::Notice;
 use std::rc::Rc;
 
 use std::collections::HashMap;
@@ -20,8 +21,8 @@ use crate::app::{App, Aside};
 use crate::look::{BODY, Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::media;
 use crate::{
-    approval, ask, code_blocks_view, compaction, diff_stat, forks_view, icons, plan, printed,
-    quotes_view, subagent, tables,
+    approval, ask, code_blocks_view, compaction, diff_comments, diff_stat, forks_view, icons, plan,
+    printed, quotes_view, subagent, tables,
 };
 
 /// What a row needs besides itself.
@@ -189,11 +190,20 @@ fn item_row(item: &Item, shown: &Shown) -> El {
     let look = shown.look;
     match &item.kind {
         Kind::User {
-            text, attachments, ..
-        } => user(look, text, &attached::attached(attachments), shown.pictures),
-        Kind::Assistant { text, streaming } => {
-            said(look, &item.id, text, *streaming, shown.code).pb(10.0)
+            text,
+            attachments,
+            context,
+            ..
+        } => {
+            let words = diff_comments::labelled(text);
+            let attached = attached::attached(attachments);
+            user(look, &words, &attached, shown.pictures)
+                .children(diff_comments::sent(look, context))
         }
+        // As deep as under an answer with its copy button, which it becomes when the turn ends.
+        Kind::Assistant { text, streaming } => col()
+            .pb(10.0)
+            .child(said(look, &item.id, text, *streaming, shown.code)),
         Kind::Plan { text, streaming } => plan::card(item, text, *streaming, shown),
         Kind::Reasoning { text, .. } => {
             let words = work::line(item, shown.root);
@@ -233,6 +243,7 @@ fn item_row(item: &Item, shown: &Shown) -> El {
         Kind::Stopped(text) => notice(look, &icons::STOPPED, "Run interrupted", text, look.muted),
         Kind::Error(text) => failure(look, text),
         Kind::Notice(text) => notice(look, &icons::NOTICE, "", text, look.muted),
+        Kind::Unshown => unshown(look, item.status == Status::Running),
         Kind::Wake(wake) => {
             let line = Line {
                 icon: wake_icon(wake),
@@ -377,10 +388,10 @@ fn markdown(
             if let (false, Some(main)) = (opened, app.main_mut())
                 && (page || !main.open_link(url))
             {
-                main.notice = Some(format!("This link cannot be opened here: {url}"));
+                main.notify(Notice::error("Unable to open link").text(url.to_string()));
             }
         });
-    code_blocks_view::frames(markdown, look, &key, words, code)
+    code_blocks_view::frames(markdown, look, &key, words, streaming, code)
         .build(&look.kit)
         // It makes itself a group, and a selection would end with the message.
         .selection_group(false)
@@ -502,8 +513,8 @@ fn tool_row(item: &Item, tool: &Tool, shown: &Shown) -> El {
                 .gap(6.0)
                 .items_center()
                 .justify_end()
-                .child(text(format!("+{added}")).font(TINY).color(look.done))
-                .child(text(format!("−{removed}")).font(TINY).color(look.failed)),
+                .child(text(format!("+{added}")).font(TINY).color(look.added))
+                .child(text(format!("−{removed}")).font(TINY).color(look.removed)),
         );
     }
     row
@@ -565,6 +576,18 @@ fn failure(look: &Look, words: &str) -> El {
                     .selectable(true),
             ),
         )
+}
+
+/// What stands where the app has nothing to show, so that nobody waits for an agent that waits.
+fn unshown(look: &Look, waits: bool) -> El {
+    let (words, ink) = match waits {
+        true => (
+            "The agent asks for something this app cannot show yet. Answer it in the web app.",
+            look.waiting,
+        ),
+        false => ("Something this app cannot show yet.", look.muted),
+    };
+    notice(look, &icons::NOTICE, "", words, ink)
 }
 
 fn notice(look: &Look, sign: &'static Icon, title: &str, words: &str, ink: Color) -> El {

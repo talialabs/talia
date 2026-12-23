@@ -93,6 +93,16 @@ pub fn file_failure(path: &Path) -> Result<Option<FileFailure>, SettingsError> {
     Ok(read_file(path)?.failure)
 }
 
+/// The settings the file at `path` says, or the defaults without one. Reads
+/// only (`talia feedback list`).
+///
+/// # Errors
+///
+/// The file cannot be read.
+pub fn file_settings(path: &Path) -> Result<Value, SettingsError> {
+    Ok(read_file(path)?.settings)
+}
+
 /// Values written into the file beside their field move to the secret store.
 /// Environment variables stay as written.
 fn move_inline_secrets(settings: &mut Value, secrets: &SecretFiles) -> bool {
@@ -307,6 +317,9 @@ pub struct SettingsService {
     writes: tokio::sync::Mutex<()>,
     /// The settings after each change, as [`Snapshot::value`].
     changes: broadcast::Sender<Arc<Value>>,
+    /// Told after each write of its own, which the watcher reads again as it
+    /// does everybody's.
+    pub(crate) wrote: tokio::sync::Notify,
 }
 
 /// Changes a slow subscriber may be behind; each holds all the settings, so it
@@ -323,6 +336,7 @@ impl SettingsService {
             state: RwLock::new(None),
             writes: tokio::sync::Mutex::new(()),
             changes: broadcast::Sender::new(CHANGES_HELD),
+            wrote: tokio::sync::Notify::new(),
         }
     }
 
@@ -446,6 +460,7 @@ impl SettingsService {
             snapshot,
         });
         self.announce();
+        self.wrote.notify_one();
         Ok(value)
     }
 

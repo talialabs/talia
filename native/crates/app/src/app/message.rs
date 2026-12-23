@@ -4,6 +4,21 @@ use super::*;
 
 impl Main {
     /// What the button beside the field does: the next question, or the message.
+    /// Says why a message is in its field again, and does not call it unsent when the server may
+    /// have it.
+    pub(super) fn say_not_sent(&mut self, thread: &str, reason: &str, maybe_arrived: bool) {
+        if !maybe_arrived {
+            self.notice = Some(format!("Not sent. {reason}"));
+            return;
+        }
+        let said = format!(
+            "It is not known whether the message was sent. {reason} Look at the thread before you \
+             send it again."
+        );
+        self.doubts.insert(thread.to_owned(), said.clone());
+        self.notice = Some(said);
+    }
+
     /// Puts a message that did not arrive back into its thread's field.
     pub(super) fn put_back(&mut self, thread: &str, text: String) {
         if self.put_back_side(thread, &text) {
@@ -17,6 +32,9 @@ impl Main {
         if self.thread_id() != Some(thread) {
             let kept = self.drafts.entry(thread.to_owned()).or_default();
             *kept = before(kept);
+        } else if let Some(kept) = self.kept_while_editing() {
+            // The field holds a queued message's words: it goes back with the thread's own.
+            *kept = before(kept);
         } else {
             let both = before(&self.draft_words());
             self.set_draft_words(&both);
@@ -24,13 +42,18 @@ impl Main {
     }
 
     pub fn send(&mut self, tx: &mut Tx) {
-        self.send_as(tx, false);
+        let queue = self.follow_up_queues(false);
+        self.send_as(tx, queue);
     }
 
     /// `queue` has the message wait for the running turn to end.
     pub fn send_as(&mut self, tx: &mut Tx, queue: bool) {
         if self.asking.is_some() {
             self.advance();
+            return;
+        }
+        if self.editing_queued().is_some() {
+            self.save_queued_edit();
             return;
         }
         let text = self.draft_words().trim().to_owned();
@@ -50,17 +73,26 @@ impl Main {
             self.launch(tx);
             return;
         }
-        self.leave_quotes();
-        // Another `TextEdit` would lose the keyboard's focus.
-        self.draft.replace_text("");
-        self.notice = None;
-        tx.scroll_to_bottom(SCROLL);
         // A message while approvals wait declines them, as in the web app.
         let waiting: Vec<(String, Reply)> = self
             .approvals()
             .filter(|approval| approval.waiting.reply != Reply::Lost)
             .map(|approval| (approval.request.clone(), approval.waiting.reply))
             .collect();
+        // The words would be the reason of an answer that is already on its way: they stay.
+        if let Some((request, Reply::LiveFeedback)) = waiting.first()
+            && !attached
+            && self.cards.get(request).is_some_and(|card| card.responding)
+        {
+            self.notice = Some("The answer to the approval is still on its way.".into());
+            return;
+        }
+        self.leave_quotes();
+        // Another `TextEdit` would lose the keyboard's focus.
+        self.draft.replace_text("");
+        self.notice = None;
+        self.doubts.remove(&thread);
+        tx.scroll_to_bottom(SCROLL);
         if let Some((request, Reply::LiveFeedback)) = waiting.first()
             && !attached
         {
@@ -71,9 +103,12 @@ impl Main {
         for (request, _) in waiting {
             self.decide(&request, Decision::Decline);
         }
+        self.record_branch();
         let row = self.view.shell.thread(&thread).cloned();
         let (model, access) = self.take_changes(row.as_deref());
+        let context = self.review_context(&thread, &text);
         let message = Outgoing {
+            context,
             leave_plan: row.as_ref().is_some_and(|row| row.plan_mode),
             text,
             queue,
@@ -82,6 +117,7 @@ impl Main {
             model,
             access,
         };
+        self.sending(&thread, &message);
         self.act(Action::Send { thread, message });
     }
 

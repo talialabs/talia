@@ -10,7 +10,7 @@ use crate::app::{App, Main, Server};
 use crate::scenes::{self, NOW};
 
 /// The made-up threads name their project only by its title.
-fn file_by_project(main: &mut Main) {
+pub(crate) fn file_by_project(main: &mut Main) {
     let mut shell = (*main.view.shell).clone();
     for row in &mut shell.threads {
         let row = Arc::make_mut(row);
@@ -28,7 +28,7 @@ fn file_by_project(main: &mut Main) {
 }
 
 /// Answers the search that is under way, as the server would.
-fn answered(main: &mut Main, answer: Value) {
+pub(crate) fn answered(main: &mut Main, answer: Value) {
     let Server::Scripted(actions) = &main.server else {
         return;
     };
@@ -66,7 +66,7 @@ pub(crate) fn search(app: &mut App, dark: bool) {
     answered(main, lamp_matches());
 }
 
-fn lamp_matches() -> Value {
+pub(crate) fn lamp_matches() -> Value {
     let one = |thread: &str, source: &str, snippet: &str| {
         json!({"threadId": thread, "projectId": "p1", "source": source, "snippet": snippet,
             "messageCreatedAt": null, "quality": 1.25, "hits": 2, "messageId": "answer"})

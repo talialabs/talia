@@ -9,6 +9,7 @@
 use std::collections::HashMap;
 use std::pin::pin;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use async_trait::async_trait;
 use futures_util::FutureExt;
@@ -241,7 +242,8 @@ async fn drive(job: &Arc<Job>, mut run: RootRun, accepted: &mut Accepted) -> boo
         }
     };
     let cancel = CancellationToken::new();
-    let mut start = Box::pin(start(job, &prompt));
+    let handed_over = AtomicBool::new(false);
+    let mut start = Box::pin(start(job, &prompt, &handed_over));
     let mut started = None;
     let mut stopped = false;
     let followed = {
@@ -269,19 +271,30 @@ async fn drive(job: &Arc<Job>, mut run: RootRun, accepted: &mut Accepted) -> boo
     };
     if stopped {
         // Before it had the prompt the agent must not get it any more. After
-        // that its turn goes on until the stop reaches it.
+        // that its turn goes on until the stop reaches it. The agent can have
+        // begun it although no event of it was read yet: then nobody else
+        // knows of the turn, and it would refuse every later one.
         drop(start);
-        if turn.has_begun() && matches!(followed, Ok(Followed::Cancelled)) {
-            let ended = turn.follow(&mut events, &CancellationToken::new()).await;
-            return match ended {
-                Ok(followed) => !matches!(followed, Followed::Stopping),
-                Err(error) => {
-                    turn.end_after(error).await;
-                    true
-                }
-            };
+        if !matches!(followed, Ok(Followed::Cancelled)) {
+            return !matches!(followed, Ok(Followed::Stopping));
         }
-        return !matches!(followed, Ok(Followed::Stopping));
+        let begun = match turn.has_begun() {
+            true => Ok(true),
+            false if handed_over.load(Ordering::Relaxed) => turn.begins_late(&mut events).await,
+            false => Ok(false),
+        };
+        let ended = match begun {
+            Ok(true) => turn.follow(&mut events, &CancellationToken::new()).await,
+            Ok(false) => return !job.services.stopping.is_cancelled(),
+            Err(error) => Err(error),
+        };
+        return match ended {
+            Ok(followed) => !matches!(followed, Followed::Stopping),
+            Err(error) => {
+                turn.end_after(error).await;
+                true
+            }
+        };
     }
     match (started, followed) {
         (_, Ok(Followed::Stopping)) => return false,
@@ -355,7 +368,9 @@ async fn listen(
     Ok((turn, events))
 }
 
-async fn start(job: &Job, input: &StartTurn) -> Started {
+/// `handed_over` is set when the agent is asked: from then on it can begin the
+/// turn, also when nobody waits for the answer any more.
+async fn start(job: &Job, input: &StartTurn, handed_over: &AtomicBool) -> Started {
     let mut ours = false;
     let prompt = async {
         // Read before the check: a stop after it must not wait on this.
@@ -368,6 +383,7 @@ async fn start(job: &Job, input: &StartTurn) -> Started {
             return Ok(false);
         }
         ours = true;
+        handed_over.store(true, Ordering::Relaxed);
         prompt(job, &input).await?;
         Ok(true)
     };

@@ -7,28 +7,16 @@ use talia_kernel::ReadError;
 /// and say what to do.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("There is no data to import at {0}: it has no userdata/statev2.sqlite.")]
+    #[error("There is no data to import at {0}: it has no database in userdata.")]
     NoSource(PathBuf),
 
     #[error(
-        "The data at {home} is from an older version (database migration {found}; talia imports \
-         {oldest} to {newest}). Update the app it belongs to, start it once, then import again."
-    )]
-    TooOld {
-        home: PathBuf,
-        found: String,
-        oldest: u32,
-        newest: u32,
-    },
-
-    #[error(
         "The data at {home} is from a newer version than this talia knows (database migration \
-         {found}; talia imports {oldest} to {newest}). Update talia, then import again."
+         {found}; talia knows up to {newest}). Update talia, then import again."
     )]
     TooNew {
         home: PathBuf,
         found: u32,
-        oldest: u32,
         newest: u32,
     },
 

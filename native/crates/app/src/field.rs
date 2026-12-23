@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use talia_native_client::catalog::{self, Catalog};
 use talia_native_client::client::Action;
 use talia_native_client::send::Picture;
-use talia_native_client::shell::{Access, ThreadRow};
+use talia_native_client::shell::{Access, ShellView, ThreadRow};
 use talia_native_client::wire::ModelSelection;
 
 use crate::app::Main;
@@ -23,15 +23,15 @@ pub enum Menu {
 
 /// Goes with the next message; the thread then has it.
 #[derive(Clone, Default)]
-struct Chosen {
-    model: Option<ModelSelection>,
-    access: Option<&'static str>,
+pub(crate) struct Chosen {
+    pub(crate) model: Option<ModelSelection>,
+    pub(crate) access: Option<&'static str>,
 }
 
 #[derive(Default)]
 pub struct Field {
-    pictures: HashMap<String, Vec<Picture>>,
-    chosen: HashMap<String, Chosen>,
+    pub(crate) pictures: HashMap<String, Vec<Picture>>,
+    pub(crate) chosen: HashMap<String, Chosen>,
     menu: Option<Menu>,
 }
 
@@ -48,15 +48,56 @@ impl Field {
     /// The model to send along, when another one than the thread's was chosen.
     fn changes(&mut self, row: Option<&ThreadRow>) -> Option<serde_json::Value> {
         let row = row?;
-        let chosen = self.chosen.remove(&row.id).unwrap_or_default();
-        let model = chosen.model.filter(|model| *model != row.selection);
-        model.as_ref().map(catalog::selection)
+        let chosen = self.chosen.get(&row.id)?;
+        let model = chosen
+            .model
+            .as_ref()
+            .filter(|model| **model != row.selection);
+        model.map(catalog::selection)
+    }
+
+    /// Drops what the threads have by now. Until then a choice stays in the field and goes with
+    /// every message: one that did not arrive must not leave the next with more access than was
+    /// chosen.
+    pub(crate) fn settle(&mut self, shell: &ShellView) {
+        // A copy from disk can be older than what was chosen.
+        if shell.copied {
+            return;
+        }
+        self.chosen.retain(|thread, chosen| {
+            if let Some(row) = shell.thread(thread) {
+                chosen.access = chosen.access.filter(|one| *one != mode(row.access));
+                chosen.model = chosen.model.take().filter(|one| *one != row.selection);
+            }
+            chosen.access.is_some() || chosen.model.is_some()
+        });
     }
 
     /// What is chosen for `from`'s next message goes for `to`'s too, a side chat of it.
     pub(crate) fn carry_choice(&mut self, from: &str, to: &str) {
         if let Some(chosen) = self.chosen.get(from).cloned() {
             self.chosen.insert(to.to_owned(), chosen);
+        }
+    }
+
+    /// What was chosen before the app was closed, as it was written then.
+    pub(crate) fn restore(
+        &mut self,
+        thread: &str,
+        model: Option<serde_json::Value>,
+        access: Option<&str>,
+    ) {
+        let model = model.and_then(|model| serde_json::from_value(model).ok());
+        let all = [
+            Access::Full,
+            Access::Auto,
+            Access::Edits,
+            Access::Supervised,
+        ];
+        let access = all.map(mode).into_iter().find(|one| Some(*one) == access);
+        if model.is_some() || access.is_some() {
+            self.chosen
+                .insert(thread.to_owned(), Chosen { model, access });
         }
     }
 
@@ -206,7 +247,7 @@ impl Main {
     }
 
     /// What goes along with a message: the model and the mode, where they differ from what the
-    /// thread has. What was chosen is taken with it.
+    /// thread has.
     pub(crate) fn take_changes(
         &mut self,
         row: Option<&ThreadRow>,

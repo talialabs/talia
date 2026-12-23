@@ -5,6 +5,7 @@
 
 pub mod claude;
 pub mod context;
+pub mod links;
 pub mod prompt;
 pub mod writer;
 mod writers;
@@ -24,8 +25,8 @@ use talia_contracts::{
 };
 use talia_kernel::{
     Cause, DispatchError, DispatchOptions, Dispatcher, DriverList, EffectError, EffectHandler,
-    EffectRequest, Env, OrchestrationRegistry, PendingEffect, ProjectFolders, ReadError, Reads,
-    RecordFilter, SettingsReader, TextGenerator, TextQuestion, TitleKind, cause,
+    EffectRequest, Env, LinkSubjects, OrchestrationRegistry, PendingEffect, ProjectFolders,
+    ReadError, Reads, RecordFilter, SettingsReader, TextGenerator, TextQuestion, TitleKind, cause,
 };
 use talia_model::*;
 use talia_prims::js;
@@ -60,6 +61,9 @@ pub struct TitleRequest {
     /// The attachments as stored.
     pub attachments: Vec<Value>,
     pub instructions: Option<String>,
+    /// What the pull requests and issues linked in the message say
+    /// ([`links::resolve`]).
+    pub linked_context: Option<String>,
 }
 
 /// Upstream's `TextGenerationError.detail`.
@@ -91,6 +95,7 @@ impl<T: TextGenerator> TitleGenerator for T {
             fork_source: request.fork_source.as_ref(),
             attachments: &request.attachments,
             instructions: request.instructions.as_deref(),
+            linked_context: request.linked_context.as_deref(),
         });
         let question = TextQuestion {
             instance: request.instance,
@@ -127,6 +132,8 @@ pub struct TitleServices {
     pub folders: Arc<dyn ProjectFolders>,
     /// For the project's name, which titles leave out.
     pub shells: Option<Arc<dyn ProjectShells>>,
+    /// Reads the pull requests and issues a message links.
+    pub links: Option<Arc<dyn LinkSubjects>>,
 }
 
 pub struct Titles {
@@ -336,6 +343,10 @@ impl Titles {
         };
         let previous_title =
             matches!(kind, TitleKind::Regenerate).then(|| thread.title.as_str().to_owned());
+        let linked_context = match &self.services.links {
+            Some(subjects) => links::resolve(subjects.as_ref(), &cwd, &message).await,
+            None => None,
+        };
         let title = self
             .generator
             .generate(TitleRequest {
@@ -349,6 +360,7 @@ impl Titles {
                 fork_source,
                 attachments,
                 instructions,
+                linked_context,
             })
             .await?;
         let trimmed = js::trim(&title);
@@ -462,6 +474,7 @@ struct Handler {
     settings: Want<dyn SettingsReader>,
     folders: Want<dyn ProjectFolders>,
     shells: Want<dyn ProjectShells>,
+    links: Want<dyn LinkSubjects>,
     drivers: Need<DriverList>,
     health: Health,
     titles: OnceLock<Titles>,
@@ -478,6 +491,7 @@ impl Handler {
             settings: Arc::clone(self.settings.get()?),
             folders: Arc::clone(self.folders.get()?),
             shells: self.shells.get().map(Arc::clone),
+            links: self.links.get().map(Arc::clone),
         };
         let (options, env) = (self.options.get(), self.env.get());
         let generator = Writers::of_this_server(options, env, self.drivers.get(), &self.health);
@@ -526,6 +540,7 @@ pub(crate) fn register(app: &mut Registry) {
         settings: app.wants(),
         folders: app.wants(),
         shells: app.wants(),
+        links: app.wants(),
         drivers: app.needs(),
         health: Health::of(app),
         titles: OnceLock::new(),
