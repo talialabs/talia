@@ -263,6 +263,29 @@ fn a_chain_of_includes_is_as_long_as_one_theme_may_have() {
 }
 
 #[test]
+fn what_is_read_again_counts_again() {
+    let manifest = |times: usize| {
+        let one = serde_json::json!({"label": "T", "path": "./f.json"});
+        let manifest = serde_json::json!({
+            "publisher": "pub", "name": "good", "version": "1.2.0", "license": "MIT",
+            "contributes": {"themes": vec![one; times]},
+        });
+        ("package.json".to_owned(), manifest.to_string())
+    };
+    // A file of 200 KB that is not packed.
+    let theme = serde_json::json!({
+        "colors": {"editor.background": "#000000"}, "rest": "a".repeat(200 * 1024),
+    });
+    let theme = ("f.json".to_owned(), theme.to_string());
+    let read = |times| {
+        let package = package_of(&[manifest(times), theme.clone()]);
+        package::themes(&package, &pub_good()).map(|themes| themes.len())
+    };
+    assert_eq!(read(10).ok(), Some(10));
+    assert!(read(40).is_err());
+}
+
+#[test]
 fn of_a_rule_only_what_colours_code_is_kept() {
     let junk = serde_json::json!({
         "scope": ["comment", 1, [2]], "name": [0, 0],
