@@ -243,7 +243,13 @@ impl Main {
             && self.reaches_tracked()
             && !self.offers_repositories()
             && self.repositories().is_empty()
-            && self.git().is_some_and(|status| !status.is_repo)
+            // A task folder's plain project folder can lie in someone else's repository.
+            && self.git().is_some_and(|status| {
+                !status.is_repo
+                    || self
+                        .task_folder()
+                        .is_some_and(|task| !task.project_is_worktree)
+            })
     }
 
     /// The card has the thread's automations, so the tasks are followed.

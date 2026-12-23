@@ -1,5 +1,6 @@
 //! An agent a person added, as an ACP agent (`makeAcpRegistryAdapter`).
 
+use std::ffi::OsStr;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -11,7 +12,9 @@ use talia_acp::flavor::{Consent, Flavor, Form, Rewrite, SessionNotice, Start, Su
 use talia_acp::js::Object;
 use talia_acp::model::ToolCall;
 use talia_acp::runtime::{Runtime, model_option, offers};
+use talia_acp::terminals::Options;
 use talia_app::Want;
+use talia_claude_cli::Command;
 use talia_kernel::ProviderSnapshots;
 use talia_model::*;
 use talia_prims::Clock;
@@ -20,12 +23,14 @@ use talia_provider::{OpenSession, RuntimePolicy};
 use crate::agents::Shared;
 use crate::configuration;
 use crate::copilot;
+use crate::devin;
 use crate::failures;
 use crate::forms;
 use crate::launch::{self, client_capabilities, client_info};
 use crate::live;
 use crate::settings::Instance;
 use crate::snapshot::custom_slugs;
+use crate::spawner::RUN_TEMP;
 use crate::status::Cache;
 use crate::url_auth::Page;
 
@@ -52,6 +57,8 @@ pub struct Registry {
     /// The agent of the open session calls itself Hermes, which may run
     /// through a wrapper.
     pub hermes: AtomicBool,
+    /// What was started is Devin.
+    pub devin: AtomicBool,
 }
 
 /// What the user is told when the agent does not take a model
@@ -66,6 +73,19 @@ fn refused(model: &str) -> AcpError {
 impl Registry {
     fn cache(&self) -> std::sync::MutexGuard<'_, Cache> {
         self.cache.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Also behind a name of its own.
+    async fn starts_devin(&self, command: &Command) -> bool {
+        let program = command.program.clone();
+        let link = tokio::task::spawn_blocking(move || devin::is_link(Path::new(&program)));
+        devin::is_started(&self.instance)
+            || devin::is_command(&command.program, &command.args)
+            || link.await.unwrap_or(true)
+    }
+
+    fn is_devin(&self) -> bool {
+        self.devin.load(Ordering::Relaxed)
     }
 
     /// Has the list built again, with what was just heard.
@@ -168,6 +188,8 @@ impl Flavor for Registry {
             command: self.instance.command_path.clone(),
             detail,
         })?;
+        let is_devin = self.starts_devin(&command).await;
+        self.devin.store(is_devin, Ordering::Relaxed);
         let method = &self.instance.auth_method_id;
         Ok(Start {
             keep: None,
@@ -183,6 +205,34 @@ impl Flavor for Registry {
                 capabilities
             },
         })
+    }
+
+    /// Devin has no way to ask over ACP, so its commands are run for it.
+    async fn client_terminals(&self, command: &Command) -> Option<Options> {
+        let is_devin = self.starts_devin(command).await;
+        let mut environment = self.instance.env.clone();
+        environment.remove(OsStr::new(RUN_TEMP));
+        is_devin.then_some(Options {
+            shell_commands: true,
+            environment,
+        })
+    }
+
+    /// One that would run its commands itself works only where nothing asks.
+    fn policy_refusal(
+        &self,
+        policy: &RuntimePolicy,
+        initialized: &Value,
+        asks: bool,
+    ) -> Option<String> {
+        let is_devin = self.is_devin() || devin::greets(initialized);
+        (is_devin && !asks)
+            .then(|| devin::refusal(policy))
+            .flatten()
+    }
+
+    fn answers_with(&self, option: &Value) -> bool {
+        !devin::is_bypass(option)
     }
 
     fn opened(&self, runtime: &Runtime) {

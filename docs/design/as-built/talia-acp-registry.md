@@ -76,6 +76,26 @@ own (`source: "local"`). The protocol and the sessions are
   cannot switch, as upstream does, where `talia-acp` would start anew. A model the
   agent refuses fails the turn with upstream's words.
 
+## Devin's commands are run for it
+
+Devin has no way to ask over ACP before it runs a command itself, so talia runs them for
+it, behind the thread's approval (`talia-acp`'s notes have the rules). Only Devin is told of
+this.
+
+- Upstream knows Devin by its registry id alone. Here also a local command that names it
+  (program, link, or an argument of a runner or shell).
+- **Still only with full access**: a Devin known only by its greeting (the capability was
+  told before that) and one that speaks version 2 of the protocol. It is ended after its
+  greeting, before it has a session, with a sentence that says why. A wrapper that names
+  Devin nowhere and greets as another agent is not known and runs its commands unasked.
+- `plan_bypass`, an answer to a plan that ends the asking, is never offered, from any agent
+  of the registry.
+- Text generation offers Devin a terminal and refuses every command; upstream offers none,
+  so there its commands run unasked. The test session and the session list send no prompt.
+- A file Devin edits itself is asked about only if Devin asks, as upstream.
+- Checked against upstream by the scenario `84-devin-commands` with `parity/fake-devin`; no
+  real Devin was started.
+
 ## Signing in
 
 `talia-sign-ins` (`acp.rs`) runs `provider.auth.*` and `server.logoutAcpRegistry`
@@ -107,7 +127,7 @@ of one agent.
   Claude's subagents). Of Copilot only its subagents (`copilot.rs`) and the way
   its tool calls are named are read; see `talia-acp`'s notes for the rest.
 - Everything `talia-acp` lacks (see its notes), above all work after the end of a
-  turn and `terminal/*`.
+  turn.
 
 ## What surprised us
 

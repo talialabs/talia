@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use crate::Store;
 use crate::commits::pulls::Detail;
+use crate::pull_code::comments::Held;
 use crate::pull_review;
 use crate::reactions::Reaction;
 use crate::time::millis;
@@ -40,6 +41,7 @@ struct RawThread {
     id: String,
     path: Option<String>,
     line: Option<u64>,
+    side: Option<String>,
     is_resolved: bool,
     is_outdated: bool,
     can_resolve: Option<bool>,
@@ -80,6 +82,8 @@ pub struct Thread {
     pub id: String,
     pub path: Option<String>,
     pub line: Option<u64>,
+    /// `left` where the line is one of the old file.
+    pub side: Option<String>,
     pub resolved: bool,
     pub outdated: bool,
     /// The host's word on this one, where it has one.
@@ -157,6 +161,7 @@ pub fn read(activity: &Value) -> Talk {
             id: thread.id.clone(),
             path: thread.path.clone(),
             line: thread.line,
+            side: thread.side.clone(),
             resolved: thread.is_resolved,
             outdated: thread.is_outdated,
             can_resolve: thread.can_resolve,
@@ -209,6 +214,12 @@ pub struct Draft {
     /// The verdict chosen for it, so that it does not come back as another one.
     #[serde(default)]
     pub mode: Option<String>,
+    /// Comments on lines that wait for the review.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub comments: Vec<Held>,
+    /// The summary was in a review that a host may have taken in part.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub summary_unsure: bool,
 }
 
 /// One server's drafts, by page.
@@ -316,6 +327,16 @@ pub fn follow_up(detail: &Detail) -> Option<&'static str> {
 #[must_use]
 pub fn can_send(mode: &str, body: &str) -> bool {
     mode == "approve" || !body.trim().is_empty()
+}
+
+/// Whether the review can be sent, with `held` comments on lines waiting for it
+/// (`canSubmitReview`). Forgejo wants a summary with requested changes even so.
+#[must_use]
+pub fn can_send_review(mode: &str, body: &str, held: usize, provider: &str) -> bool {
+    if mode == "request-changes" && provider == "forgejo" {
+        return can_send(mode, body);
+    }
+    can_send(mode, body) || held > 0
 }
 
 #[must_use]

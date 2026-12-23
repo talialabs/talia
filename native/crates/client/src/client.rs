@@ -15,7 +15,7 @@ mod run;
 mod wake;
 
 use calls::Followed;
-pub use calls::{Call, Follow, NOT_CONNECTED, NOT_REACHED, News, STALLED};
+pub use calls::{Call, Follow, NOT_CONNECTED, NOT_REACHED, NOT_SENT_LATE, News, STALLED};
 pub use opened::Beside;
 use opened::Opened;
 use outbox::{Outbox, Wrote};
@@ -280,6 +280,8 @@ pub enum Event {
     },
     /// Something else the user asked for did not work.
     Failed { reason: String },
+    /// The same, where there are words for what it was.
+    FailedAt { title: &'static str, reason: String },
     /// An approval or a question did not take its answer, and can be answered again. `feedback` is a
     /// text that belongs back into the message field.
     NotAnswered {
@@ -524,6 +526,8 @@ enum Origin {
         thread: String,
         branch: String,
     },
+    /// The thread is told of the branch its folder was switched to.
+    Switched,
     /// The terminal of a project action, which is typed into once it is open.
     Terminal {
         terminal: String,

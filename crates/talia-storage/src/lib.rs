@@ -3,6 +3,7 @@
 //! on, and tells what it did and why the rest stayed.
 
 pub mod files;
+mod logs;
 pub mod rules;
 mod service;
 pub mod snapshots;

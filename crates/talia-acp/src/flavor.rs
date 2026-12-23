@@ -21,6 +21,7 @@ use talia_provider::{OpenSession, RuntimePolicy};
 use crate::error::AcpError;
 use crate::js::Object;
 use crate::model::ToolCall;
+use crate::native::{Compaction, PromptStart, Steering, TurnFork};
 use crate::policy::{Disposition, Policy};
 use crate::runtime::{Runtime, Startup, model_option, offers};
 
@@ -315,6 +316,11 @@ pub trait Flavor: Send + Sync {
 
     /// Finds the agent and says how to start it.
     async fn start(&self, session: &OpenSession, cwd: &str) -> Result<Start, AcpError>;
+    /// Whether the agent that `command` starts has its commands run for it, each
+    /// behind the thread's approval, and how (`clientTerminals`). It is told so.
+    async fn client_terminals(&self, _command: &Command) -> Option<crate::terminals::Options> {
+        None
+    }
     fn prefer_resume(&self) -> bool {
         false
     }
@@ -439,10 +445,37 @@ pub trait Flavor: Send + Sync {
     fn refusal(&self, _initialized: &Value, _command: &Command) -> Option<String> {
         None
     }
+    /// Why the agent must not work under this policy, in words for the user.
+    /// Asked once it has greeted and before every turn. `asks`: it was offered
+    /// to have its commands run for it, and speaks a version that has that.
+    fn policy_refusal(
+        &self,
+        _policy: &RuntimePolicy,
+        _initialized: &Value,
+        _asks: bool,
+    ) -> Option<String> {
+        None
+    }
     /// The agent changed what its session offers: a config option, its mode or
     /// its commands. `update` is the `update` of its notification.
     fn reconfigured(&self, _runtime: &Runtime, _update: &Value) {}
 
+    /// The agent's request that queues a message into the running turn.
+    fn steering(&self) -> Option<&dyn Steering> {
+        None
+    }
+    /// The agent's request that shortens its history.
+    fn compaction(&self) -> Option<&dyn Compaction> {
+        None
+    }
+    /// How the agent forks from an earlier turn.
+    fn turn_fork(&self) -> Option<&dyn TurnFork> {
+        None
+    }
+    /// Set where a cancel or a steer waits for the agent to start the prompt.
+    fn prompt_start(&self) -> Option<&dyn PromptStart> {
+        None
+    }
     /// Whether another message can be sent while a prompt runs.
     fn steers_with_prompt(&self, _initialized: &Value) -> bool {
         false
@@ -457,7 +490,7 @@ pub trait Flavor: Send + Sync {
     }
     /// Whether the agent shortens its history when it gets `/compact`.
     fn compacts(&self) -> bool {
-        self.compacts_by_command()
+        self.compacts_by_command() || self.compaction().is_some()
     }
     /// Whether `/compact` is a prompt that only a session which lists the
     /// command `compact` understands (`compactViaAdvertisedCommand`).
@@ -548,6 +581,11 @@ pub trait Flavor: Send + Sync {
     /// the agent announced it.
     fn card(&self, _request: &Object, _detail: Option<&str>, _tracked: Option<&ToolCall>) -> Card {
         Card::default()
+    }
+    /// Whether a permission request may be answered with this option of its,
+    /// by the user or without one (`answerablePermissionOptions`).
+    fn answers_with(&self, _option: &Value) -> bool {
+        true
     }
     /// The answers a card offers, when they are not the general ones.
     fn card_options(&self, _request: &Object) -> Option<Vec<Value>> {

@@ -61,7 +61,7 @@ const LOSSES: &[(&str, &str, &str, &str)] = &[
          git -c protocol.file.allow=always submodule --quiet add ../sub sub; \
          git -C sub commit -q --allow-empty -m only-here; git add sub; git commit -q -m sub",
         "sub/.git",
-        "a submodule that is checked out",
+        "a submodule that cannot go with it (`sub`: submodule has commits not on a remote-tracking ref)",
         "submodule has commits not on a remote-tracking ref",
     ),
     (
@@ -74,6 +74,28 @@ const LOSSES: &[(&str, &str, &str, &str)] = &[
     (
         "mkdir ignored; git clone -q . ignored/clone; echo work > ignored/clone/a",
         "ignored/clone/a",
+        "another repository or worktree inside it",
+        "contains a nested Git repository",
+    ),
+    // On a Mac's disk git opens these too. A file that names the repository: a
+    // folder of that name is told by what is in it as well.
+    (
+        "mkdir ignored; git clone -q --separate-git-dir=\"$PWD/../apart\" . ignored/clone; \
+         mv ignored/clone/.git ignored/clone/.GIT; echo work > ignored/clone/a",
+        "ignored/clone/a",
+        "another repository or worktree inside it",
+        "contains a nested Git repository",
+    ),
+    (
+        "mkdir ignored; git clone -q --separate-git-dir=\"$PWD/../apart\" . ignored/clone; \
+         mv ignored/clone/.git ignored/clone/.Git; echo work > ignored/clone/a",
+        "ignored/clone/a",
+        "another repository or worktree inside it",
+        "contains a nested Git repository",
+    ),
+    (
+        "mkdir -p ignored/bare/Objects ignored/bare/REFS; echo work > ignored/bare/head",
+        "ignored/bare/head",
         "another repository or worktree inside it",
         "contains a nested Git repository",
     ),
@@ -141,9 +163,18 @@ const LOSSES: &[(&str, &str, &str, &str)] = &[
     ),
 ];
 
+/// Those a Mac can hold: its disk takes no name that is not UTF-8.
+fn losses()
+-> impl Iterator<Item = &'static (&'static str, &'static str, &'static str, &'static str)> {
+    let of_bytes = |work: &str| work.contains("\\xe9");
+    LOSSES
+        .iter()
+        .filter(move |(work, ..)| !(cfg!(target_os = "macos") && of_bytes(work)))
+}
+
 #[tokio::test]
 async fn keep_a_worktree_from_the_user_and_from_the_cleanup() -> Result<()> {
-    for (work, file, told, reported) in LOSSES {
+    for (work, file, told, reported) in losses() {
         let server = server().await?;
         let path = own(&server, "wt");
         server.sh(&format!("cd {path}; {work}"))?;
@@ -217,7 +248,7 @@ async fn keep_a_task_folder_from_the_projects_command() -> Result<()> {
 /// Without `force` git's own check is all that is left for some of them.
 #[tokio::test]
 async fn also_when_nobody_forces_it() -> Result<()> {
-    for (work, file, ..) in LOSSES {
+    for (work, file, ..) in losses() {
         let server = server().await?;
         let path = own(&server, "wt");
         server.sh(&format!("cd {path}; {work}"))?;
