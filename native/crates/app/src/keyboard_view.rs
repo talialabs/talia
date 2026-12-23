@@ -4,7 +4,7 @@ use rune::{Key, KeyEvent, Tx};
 use talia_native_client::keyboard::{Context, Pressed, command, rules};
 
 use crate::app::{App, Main};
-use crate::{composer, field, find_view, terminal_view};
+use crate::{composer, field, find_view, keys, terminal_view};
 
 /// The key of the sidebar's search field.
 const SEARCH: &str = "search";
@@ -39,8 +39,7 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     match command.as_str() {
         "chat.new" => {
             if !repeat {
-                main.new_thread();
-                composer::focus(tx);
+                keys::new_thread(app, tx);
             }
         }
         // There is no command palette here; its key goes to what searches threads.

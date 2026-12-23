@@ -48,6 +48,7 @@ import * as ThreadAccess from "./src/mcp/threadAccess.ts";
 import { ClaudeProviderCapabilities } from "./src/orchestration-v2/Adapters/ClaudeAdapterSupport.ts";
 import { CodexProviderCapabilities } from "./src/orchestration-v2/Adapters/CodexAdapterSupport.ts";
 import { DispatchModeLimit } from "./src/orchestration-v2/DispatchModeLimit.ts";
+import * as BackgroundCompactionService from "./src/orchestration-v2/BackgroundCompactionService.ts";
 import * as CommandReceiptStore from "./src/orchestration-v2/CommandReceiptStore.ts";
 import * as EffectWorker from "./src/orchestration-v2/EffectWorker.ts";
 import * as EventSink from "./src/orchestration-v2/EventSink.ts";
@@ -534,6 +535,15 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
     `,
     /** For what no command or event reaches. */
     sql: (text) => sql.unsafe(text),
+    /** A background compaction of the thread's session is being made. */
+    holdCompaction: (threadId) =>
+      Effect.gen(function* () {
+        const compactions = Context.get(runtime, BackgroundCompactionService.BackgroundCompactions);
+        const { thread, providerSessions } = yield* orchestrator.getThreadProjection(threadId);
+        const start = { appThreadId: thread.id, providerThreadId: thread.activeProviderThreadId };
+        yield* compactions.reserve(start);
+        yield* compactions.begin(start, { ...start, providerSessionId: providerSessions.at(-1).id });
+      }),
   };
   const perform = Effect.fn("perform")(function* (step, index) {
     const kind = Object.keys(steps).find((name) => name in step);

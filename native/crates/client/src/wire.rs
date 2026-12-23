@@ -105,6 +105,8 @@ pub struct Thread {
     pub latest_run_requested_at: Option<String>,
     pub latest_run_started_at: Option<String>,
     pub latest_run_completed_at: Option<String>,
+    /// The issues it is linked to.
+    pub issues: Vec<crate::issues::Link>,
     pub unsettled_at: Option<String>,
     pub last_visited_at: Option<String>,
     pub created_at: String,
@@ -139,9 +141,21 @@ pub struct OptionValue {
 #[serde(rename_all = "camelCase", default)]
 pub struct Lineage {
     pub parent_thread_id: Option<String>,
+    /// `subagent`, `fork` and the like.
     pub relationship_to_parent: Option<String>,
     pub side_chat: Option<bool>,
     pub workflow_step: Option<bool>,
+}
+
+impl Lineage {
+    /// Whether thread lists show the thread. Subagents and side chats live inside their parent's
+    /// view, a workflow's steps inside the run's (`isListedThreadLineage`).
+    #[must_use]
+    pub fn is_listed(&self) -> bool {
+        self.relationship_to_parent.as_deref() != Some("subagent")
+            && self.side_chat != Some(true)
+            && self.workflow_step != Some(true)
+    }
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]

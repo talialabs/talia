@@ -9,6 +9,7 @@ use super::*;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
     Usage,
+    Issues,
 }
 
 #[derive(Default)]
@@ -27,6 +28,11 @@ impl Main {
         self.actions_open = false;
         self.threads.menu = None;
         self.pages.open = Some(page);
+        match page {
+            // `open_usage` asks for its numbers itself: it is told what time it is.
+            Page::Usage => {}
+            Page::Issues => self.issues_opened(),
+        }
     }
 
     /// Back to the thread.
