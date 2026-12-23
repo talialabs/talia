@@ -121,8 +121,8 @@ pub(crate) fn chosen(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
     { runtime.accessibility_tree().nodes.into_iter() }.any(|(_, node)| {
         node.label() == element.accessible_name.as_deref()
             && (format!("{:?}", node.toggled()) == "Some(True)"
-                // The tab that is shown already.
-                || element.role == "tab" && node.is_selected() == Some(true)
+                // The tab that is shown already, and so the row of a list that is shown.
+                || matches!(element.role, "tab" | "button") && node.is_selected() == Some(true)
                 // The entry whose list is open beside the menu already.
                 || element.role == "menuitem" && node.is_expanded() == Some(true))
     })
@@ -154,9 +154,25 @@ fn says_again(runtime: &Runtime<App>, parent: Option<&ElementInfo>, element: &El
         && runtime.elements().iter().any(|one| one.role == "alert")
 }
 
+/// Whether a notice lies over the place where a pointer would press it.
+fn under_a_notice(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
+    let [x, y, width, height] = element.rect;
+    let (x, y) = (x + width / 2.0, y + height / 2.0);
+    !element.path.starts_with("#0/notices/") && { runtime.elements().into_iter() }.any(|one| {
+        let [left, top, width, height] = one.rect;
+        one.path.starts_with("#0/notices/")
+            && !one.exiting
+            && (left..left + width).contains(&x)
+            && (top..top + height).contains(&y)
+    })
+}
+
 /// Presses it and says whether anything came of it; none when a pointer cannot reach it, as with a
-/// row that is scrolled away.
+/// row that is scrolled away or one that a notice lies over.
 fn press(runtime: &mut Runtime<App>, element: &ElementInfo) -> Option<bool> {
+    if under_a_notice(runtime, element) {
+        return None;
+    }
     drop(runtime.take_copy_request());
     drop(runtime.take_url_requests());
     let before = seen(runtime);
