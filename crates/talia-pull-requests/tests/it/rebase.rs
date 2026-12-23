@@ -2,23 +2,30 @@
 //! same repositories (`upstream/rebase.mjs`): the dates are fixed, so every
 //! commit has the same name in both.
 
+use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 use talia_app::Want;
 use talia_git::{GitDriver, GitSettings};
 use talia_prims::{SystemClock, SystemRandom, Uuids};
-use talia_pull_requests::Listing;
+use talia_pull_requests::github::{
+    AppConfig, GhProcess, GitHub, GitHubConfig, HostSettings, NoSettings,
+};
+use talia_pull_requests::{Listing, SignIn};
 use talia_shell::ProjectShells;
 
 use crate::fake::{Answer, Fake, Seen};
 use crate::list::{Projects, project};
+use crate::signin::Store;
 
 const CASES: &str = include_str!("../upstream/rebase-cases.json");
 const RECORDED: &str = include_str!("../upstream/expected/rebase.json");
@@ -29,7 +36,7 @@ const ANY_DATE: &str = "1767225600 +0000";
 /// The repositories of one case and a server that acts on its stack.
 struct Rebasing {
     /// The host, which answers for as long as this lives.
-    _fake: Fake,
+    fake: Fake,
     listing: Listing,
     /// What every open layer was at when it was read.
     layers: Vec<(u64, String, String)>,
@@ -47,6 +54,72 @@ struct Host {
     /// The viewer may not push this layer's branch.
     closed: Option<u64>,
     draft: bool,
+    /// The default branch, when it is not `main`.
+    default: Option<&'static str>,
+    login: Login,
+}
+
+/// Whom the server acts as.
+#[derive(Clone, Copy, Default, PartialEq)]
+enum Login {
+    #[default]
+    Variable,
+    /// Settings choose another of `gh`'s logins for the repository.
+    Chosen,
+    /// Signed in to the app, which was not let into the repository.
+    App,
+}
+
+struct Chosen;
+
+impl HostSettings for Chosen {
+    fn github(&self) -> (Value, Value) {
+        let host = json!({ "account": "octo", "repositories": { "acme/app": "worker" } });
+        (json!({ "hosts": { "github.com": host } }), Value::Null)
+    }
+}
+
+/// Every login has a token of its own.
+const GH: &str = r#"#!/bin/sh
+case "$*" in
+"auth token"*"--user worker"*) echo worker-token ;;
+"auth token"*) echo octo-token ;;
+"config get user"*) echo octo ;;
+*) exit 1 ;;
+esac
+"#;
+
+fn github_as(fake: &Fake, login: Login) -> GitHub {
+    let mut env = fake.env();
+    let settings: Arc<dyn HostSettings> = match login {
+        Login::Variable => {
+            env.push(("GH_TOKEN".into(), "token".into()));
+            Arc::new(NoSettings)
+        }
+        Login::Chosen => Arc::new(Chosen),
+        Login::App => Arc::new(Store::signed_in("app-token")),
+    };
+    let gh = fake.dir.path().join("gh");
+    script(&gh, GH);
+    let github = GitHub::new(GitHubConfig {
+        gh: GhProcess {
+            program: gh.into(),
+            env,
+            cwd: fake.dir.path().to_owned(),
+        },
+        clock: Arc::new(fake.clock.clone()),
+        settings,
+        endpoints: Arc::new(fake.endpoints()),
+    });
+    if login != Login::App {
+        return github;
+    }
+    let base = fake.base.clone();
+    github.with_app(AppConfig {
+        client_id: "Iv-made-up".to_owned(),
+        store: Arc::new(Store::default()),
+        web: Arc::new(move |_| base.clone()),
+    })
 }
 
 fn git(cwd: &Path, home: &Path, date: &str, args: &[&str]) -> String {
@@ -80,16 +153,17 @@ fn script(file: &Path, text: &str) {
     fs::set_permissions(file, fs::Permissions::from_mode(0o755)).unwrap();
 }
 
-/// The git of the server: its environment is the fixed date and a
-/// configuration that sends the host's address to the bare repository, signs
-/// every commit with a program that fails and has a push hook.
-fn server_git(dir: &Path, remote: &Path, date: &str) -> GitDriver {
+/// The git of the server: the bare repository stands for the host's address
+/// wherever a command goes to the remote. Its environment is the fixed date and
+/// a configuration that signs every commit with a program that fails, has a
+/// push hook and sends every address of the host to SSH.
+fn server_git(dir: &Path, date: &str) -> GitDriver {
     let at = dir.display();
     script(
         &dir.join("hooks/pre-push"),
         &format!("#!/bin/sh\necho ran >> '{at}/hook-ran'\n"),
     );
-    // Notes what a push is given, then is git. What the file `mode` says
+    // Notes what a command is given, then is git. What the file `mode` says
     // happens to the push of the middle one of three layers.
     script(
         &dir.join("git"),
@@ -98,6 +172,20 @@ fn server_git(dir: &Path, remote: &Path, date: &str) -> GitDriver {
 at='{at}'
 mode=$(cat "$at/mode" 2>/dev/null)
 hold() {{ echo "$$ $1" > "$at/holding"; mv "$at/holding" "$at/held"; exec sleep 600; }}
+env | grep -q eC1hY2Nlc3MtdG9rZW46 && echo "$*" >> "$at/with-token"
+case " $* " in
+*' push '* | *' fetch '* | *' ls-remote '*)
+  env | grep ^GIT_CONFIG_ >> "$at/given"
+  for word; do
+    shift
+    [ "$word" != origin ] || word="file://$at/remote.git"
+    set -- "$@" "$word"
+  done ;;
+*' --write-tree '* | *' --remerge-diff '*) [ "$mode" != old ] || exit 129 ;;
+*' checkout '*)
+  stat -c %a "$2" >> "$at/folders"
+  echo "$GIT_LFS_SKIP_SMUDGE $(git -C "$2" config core.fsmonitor)" >> "$at/checked-out" ;;
+esac
 case " $* " in
 *' push '*)
   echo "$GIT_CONFIG_KEY_0=$GIT_CONFIG_VALUE_0" >> "$at/pushes"
@@ -105,6 +193,7 @@ case " $* " in
   before*:refs/heads/feat/b) hold "$2" ;;
   after*:refs/heads/feat/b) git "$@"; hold "$2" ;;
   lost*:refs/heads/feat/b | silent*:refs/heads/feat/b) git "$@"; exit 1 ;;
+  late*:refs/heads/feat/b) echo 'error: RPC failed; curl 56 Recv failure' >&2; exit 1 ;;
   raced*:refs/heads/feat/b) git --git-dir="$at/remote.git" update-ref refs/heads/feat/b refs/heads/feat/c ;;
   esac ;;
 *' ls-remote '*) [ "$mode" != silent ] || exit 1 ;;
@@ -115,8 +204,7 @@ exec git "$@"
     );
     let config = dir.join("gitconfig");
     let written = format!(
-        "[url \"file://{}\"]\n\tinsteadOf = https://github.com/Acme/App.git\n[commit]\n\tgpgsign = true\n[gpg]\n\tprogram = false\n[core]\n\thooksPath = {at}/hooks\n",
-        remote.display()
+        "[url \"git@github.com:\"]\n\tinsteadOf = https://github.com/\n\tpushInsteadOf = https://github.com/\n[commit]\n\tgpgsign = true\n[gpg]\n\tprogram = false\n[core]\n\thooksPath = {at}/hooks\n"
     );
     fs::write(&config, written).unwrap();
     let env: [(&str, OsString); 5] = [
@@ -250,20 +338,21 @@ async fn rebasing(spec: &Value, case: &Value, host: Host) -> anyhow::Result<Reba
     let held = listed.clone();
     fake.server
         .handle(move |seen: &Seen| answers(seen, &held.lock().unwrap(), &asked, host));
-    let github =
-        fake.github_with_env([fake.env(), vec![("GH_TOKEN".into(), "token".into())]].concat());
+    let github = github_as(&fake, host.login);
     let mut shell = serde_json::to_value(project("app", "Acme/App")?)?;
     shell["workspaceRoot"] = json!(work);
     let shells: Arc<dyn ProjectShells> = Arc::new(Projects(vec![serde_json::from_value(shell)?]));
     let rebased = spec["rebasedDate"].as_str().unwrap();
+    let sign_in = Arc::new(SignIn::new(github.clone()));
     let listing = Listing::new(
         github,
-        server_git(home, &remote, rebased),
+        server_git(home, rebased),
         Want::ready(shells),
         Arc::new(fake.clock.clone()),
-    );
+    )
+    .with_sign_in(sign_in);
     Ok(Rebasing {
-        _fake: fake,
+        fake,
         listing,
         layers,
         listed,
@@ -273,6 +362,9 @@ async fn rebasing(spec: &Value, case: &Value, host: Host) -> anyhow::Result<Reba
 }
 
 fn answers(seen: &Seen, listed: &[Value], open: &[u64], host: Host) -> Option<Answer> {
+    if seen.path.starts_with("/user/installations") {
+        return Some(Answer::ok(&json!({ "installations": [] })));
+    }
     if seen.path.contains("/stacks?") {
         return Some(Answer::ok(&json!([{
             "number": 3,
@@ -292,7 +384,8 @@ fn answers(seen: &Seen, listed: &[Value], open: &[u64], host: Host) -> Option<An
                 true => "READ",
                 false => "WRITE",
             };
-            json!({ "pullRequest": {
+            let default = host.default.unwrap_or("main");
+            json!({ "defaultBranchRef": { "name": default }, "pullRequest": {
                 "maintainerCanModify": false,
                 "headRepository": { "nameWithOwner": name, "viewerPermission": permission },
             }})
@@ -363,6 +456,13 @@ impl Rebasing {
             listed["head"]["sha"] = json!(head);
         }
         now
+    }
+
+    /// Adds to the configuration of the person the server runs as.
+    fn configure(&self, text: &str) {
+        let file = self.dir.path().join("gitconfig");
+        let held = fs::read_to_string(&file).unwrap();
+        fs::write(file, format!("{held}{text}")).unwrap();
     }
 
     fn mode(&self, mode: &str) {
@@ -591,5 +691,268 @@ async fn a_push_that_comes_first_is_kept() -> anyhow::Result<()> {
         (&now["feat/b"], &now["feat/c"]),
         (&json!(theirs), &json!(theirs))
     );
+    Ok(())
+}
+
+/// The server's own folder for a stack holds the code of a repository that may
+/// be private.
+#[tokio::test]
+async fn nobody_else_can_read_the_folder_and_an_old_one_is_removed() -> anyhow::Result<()> {
+    let (spec, case, _) = case(THREE);
+    let at = rebasing(&spec, &case, Host::default()).await?;
+    // Of a server that was killed long before the test's clock began.
+    let left = tempfile::Builder::new()
+        .prefix("talia-stack-rebase-")
+        .tempdir()?;
+    let old = SystemTime::UNIX_EPOCH + Duration::from_secs(1_600_000_000);
+    fs::File::open(left.path())?.set_modified(old)?;
+    at.act().await.expect("it is rebased");
+    assert_eq!(at.noted("folders"), "700\n700\n700\n");
+    assert!(!left.path().exists());
+    Ok(())
+}
+
+/// What is checked is checked as the login that then pushes.
+#[tokio::test]
+async fn the_checks_and_the_push_are_one_login_s() -> anyhow::Result<()> {
+    let (spec, case, _) = case(THREE);
+    for (login, token) in [(Login::Chosen, "worker-token"), (Login::App, "octo-token")] {
+        let host = Host {
+            login,
+            ..Host::default()
+        };
+        let at = rebasing(&spec, &case, host).await?;
+        at.act().await.expect("it is rebased");
+        let seen = at.fake.server.take_seen();
+        let asked = seen
+            .iter()
+            .filter(|seen| !seen.path.starts_with("/user/installations"));
+        let asked: BTreeSet<_> = asked.map(|seen| seen.header("authorization")).collect();
+        let bearer = format!("Bearer {token}");
+        assert_eq!(asked, BTreeSet::from([Some(bearer.as_str())]));
+        let basic = STANDARD.encode(format!("x-access-token:{token}"));
+        let pushes = at.noted("pushes");
+        assert_eq!(pushes.lines().count(), 3);
+        assert!(pushes.lines().all(|line| line.ends_with(&basic)), "{token}");
+    }
+    Ok(())
+}
+
+/// A layer that needed no push lies below one whose push nobody can tell of.
+#[tokio::test]
+async fn nothing_is_said_of_a_push_that_may_have_arrived() -> anyhow::Result<()> {
+    let (spec, case, _) = case("a lower layer that got more commits");
+    // The answer and the look-up are lost, or the push is not there yet.
+    for mode in ["silent", "late"] {
+        let at = rebasing(&spec, &case, Host::default()).await?;
+        at.mode(mode);
+        let failed = at.act().await.expect_err("nobody can tell");
+        assert_eq!(
+            failed["detail"],
+            "Stack rebase stopped at PR #2 while pushing. 1 layers were rebased. Whether that push arrived is not known; look at its branch on GitHub.",
+            "{mode}"
+        );
+    }
+    Ok(())
+}
+
+/// A program the person's configuration names by a relative path is the
+/// branch's own file.
+#[tokio::test]
+async fn only_what_goes_to_the_remote_is_given_the_token() -> anyhow::Result<()> {
+    let driver = "#!/bin/sh\nenv >> \"$HOME/driver-ran\"\ngit merge-file \"$2\" \"$1\" \"$3\"\n";
+    let build = json!([
+        { "branch": "main", "file": "index.ts", "text": "1\n2\n3\n4\n5\n", "message": "Initial" },
+        { "branch": "main", "file": ".gitattributes", "text": "*.ts merge=ours\n", "message": "Merges" },
+        { "branch": "main", "file": "driver", "text": driver, "message": "Driver" },
+        { "branch": "feat/a", "from": "main", "file": "index.ts", "text": "1\n2\n3\n4\nfive\n", "message": "A" },
+        { "branch": "main", "file": "index.ts", "text": "one\n2\n3\n4\n5\n", "message": "One" },
+    ]);
+    let at = built(build, &["feat/a"]).await?;
+    at.configure("[merge \"ours\"]\n\tdriver = sh ./driver %O %A %B\n");
+    at.configure("[core]\n\tfsmonitor = ./driver\n");
+    at.act().await.expect("it is rebased");
+    let ran = at.noted("driver-ran");
+    assert!(ran.contains("GIT_CONFIG_COUNT"), "the driver ran");
+    let secret = STANDARD.encode("x-access-token:token");
+    assert!(!ran.contains(&secret));
+    let given = at.noted("with-token");
+    let sent: Vec<bool> = given
+        .lines()
+        .map(|line| line.contains(" fetch ") || line.contains(" push "))
+        .collect();
+    assert_eq!(sent, [true, true], "{given}");
+    assert_eq!(at.noted("checked-out"), "1 false\n");
+    Ok(())
+}
+
+/// The stack `layers` of a history made for one test.
+async fn built(build: Value, layers: &[&str]) -> anyhow::Result<Rebasing> {
+    let (spec, ..) = case(THREE);
+    let case = json!({ "build": build, "layers": layers });
+    rebasing(&spec, &case, Host::default()).await
+}
+
+fn would_lose(number: u64, rebased: u64) -> String {
+    format!(
+        "Rebasing PR #{number} would lose or undo changes it holds, so it was not pushed. {rebased} layers were rebased; rebase #{number} yourself and look at the result before you push."
+    )
+}
+
+/// Git leaves out a commit that brings again what one of the layer below
+/// brought and took back, once that layer was moved.
+#[tokio::test]
+async fn a_change_that_was_taken_back_and_made_again_is_not_lost() -> anyhow::Result<()> {
+    let commit = |branch: &str, file: &str, text: &str| {
+        json!({ "branch": branch, "file": file, "text": text, "message": format!("{file} {text}") })
+    };
+    let from = |from: &str, mut step: Value| {
+        step["from"] = json!(from);
+        step
+    };
+    // In the second history both layers change one line, so what they come to
+    // cannot be merged and compared.
+    for (one, two) in [("1\na\n", "1\na\nb\n"), ("2\n", "3\n")] {
+        let build = json!([
+            commit("main", "x.md", "old\n"),
+            commit("main", "line.md", "1\n"),
+            from("main", commit("feat/a", "x.md", "new\n")),
+            commit("feat/a", "x.md", "old\n"),
+            commit("feat/a", "line.md", one),
+            from("feat/a", commit("feat/b", "x.md", "new\n")),
+            commit("feat/b", "line.md", two),
+            commit("main", "README.md", "ahead\n"),
+        ]);
+        for mode in ["", "old"] {
+            let mut at = built(build.clone(), &["feat/a", "feat/b"]).await?;
+            at.mode("late");
+            at.act().await.expect_err("it stops at the upper layer");
+            let layers = at.listed_now();
+            assert_ne!(layers[0].2, at.layers[0].2, "the lower one moved");
+            at.layers = layers;
+            let before = at.heads(&json!({ "main": 0, "feat/a": 0, "feat/b": 0 }));
+
+            at.mode(mode);
+            let failed = at.act().await.expect_err("a commit would be left out");
+            assert_eq!(
+                failed["detail"],
+                format!("{} No branch was moved.", would_lose(2, 1)),
+                "{one} {mode}"
+            );
+            assert_eq!(at.heads(&before), before);
+        }
+    }
+    Ok(())
+}
+
+/// `git rebase` leaves merge commits out, and with them what was changed while
+/// merging.
+#[tokio::test]
+async fn a_change_made_in_a_merge_commit_is_not_lost() -> anyhow::Result<()> {
+    let history = |own: bool, taken: bool| {
+        let mut build = vec![
+            json!({ "branch": "main", "file": "a.md", "text": "1\n", "message": "Initial" }),
+            json!({ "branch": "feat/a", "from": "main", "file": "a.md", "text": "2\n", "message": "A" }),
+            json!({ "branch": "main", "file": "README.md", "text": "ahead\n", "message": "Docs" }),
+            json!({ "branch": "feat/a", "merge": "main", "message": "Merge main" }),
+        ];
+        if own {
+            build.push(json!({ "branch": "feat/a", "file": "own.md", "text": "own\n", "message": "Merge main", "amend": true }));
+        }
+        build.push(json!({ "branch": "feat/a", "file": "a.md", "text": "3\n", "message": "A2" }));
+        build.push(json!({ "branch": "main", "file": "later.md", "text": "later\n", "message": "Later" }));
+        if taken {
+            build.push(json!({ "branch": "main", "file": "a.md", "text": "2\n", "message": "A, taken" }));
+        }
+        json!(build)
+    };
+    // With A in the base as well the whole does not merge, though each commit
+    // applies.
+    for taken in [false, true] {
+        for mode in ["", "old"] {
+            let at = built(history(true, taken), &["feat/a"]).await?;
+            at.mode(mode);
+            let failed = at.act().await.expect_err("own.md would be lost");
+            assert_eq!(failed["detail"], would_lose(1, 0), "{taken} {mode}");
+            assert_eq!(at.noted("pushes"), "");
+
+            let at = built(history(false, taken), &["feat/a"]).await?;
+            at.mode(mode);
+            at.act().await.expect("nothing is lost");
+            let git = |args: &[&str]| git(&at.remote, at.dir.path(), ANY_DATE, args);
+            assert_eq!(git(&["show", "feat/a:a.md"]), "3");
+            let below = git(&["merge-base", "main", "feat/a"]);
+            assert_eq!(below, git(&["rev-parse", "main"]));
+        }
+    }
+    Ok(())
+}
+
+/// Every test here runs with a configuration that sends the host's addresses
+/// to SSH, which is switched off. These cannot be.
+#[tokio::test]
+async fn a_configuration_that_sends_the_push_elsewhere_is_refused() -> anyhow::Result<()> {
+    let (spec, case, _) = case(THREE);
+    let whole = "https://github.com/Acme/App.git";
+    let other = "https://example.com/other.git";
+    for elsewhere in [
+        format!("[remote \"origin\"]\n\tpushurl = {other}\n"),
+        format!("[remote \"origin\"]\n\turl = {other}\n"),
+        format!("[url \"git@github.com:Acme/App\"]\n\tinsteadOf = {whole}\n"),
+        format!("[url \"{other}\"]\n\tpushInsteadOf = {whole}\n"),
+    ] {
+        let at = rebasing(&spec, &case, Host::default()).await?;
+        at.configure(&elsewhere);
+        let failed = at.act().await.expect_err("refused");
+        assert_eq!(
+            failed["detail"],
+            "Git's configuration on talia's machine sends https://github.com/Acme/App.git to another address, so the stack was not rebased. Look for `insteadOf`, `pushInsteadOf` and `remote.origin` in `git config --global --list`.",
+            "{elsewhere}"
+        );
+        assert_eq!(at.noted("given"), "", "{elsewhere}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_default_branch_and_the_base_are_no_layers() -> anyhow::Result<()> {
+    let (spec, mut case, _) = case(THREE);
+    let refused = |number: u64, branch: &str| {
+        format!(
+            "PR #{number} is from `{branch}`, which other work is based on. Rebasing the stack would overwrite that branch, so nothing was changed."
+        )
+    };
+    let default = |default| Host {
+        default: Some(default),
+        ..Host::default()
+    };
+    let at = rebasing(&spec, &case, default("feat/b")).await?;
+    let failed = at.act().await.expect_err("refused");
+    assert_eq!(failed["detail"], refused(2, "feat/b"));
+    assert_eq!(at.noted("given"), "");
+
+    case["layers"] = json!(["main", "feat/a"]);
+    let at = rebasing(&spec, &case, default("trunk")).await?;
+    let failed = at.act().await.expect_err("refused");
+    assert_eq!(failed["detail"], refused(1, "main"));
+    assert_eq!(at.noted("given"), "");
+    Ok(())
+}
+
+/// Git 2.54 runs the hooks its configuration defines, and some of it may hold
+/// for this remote alone.
+#[tokio::test]
+async fn hooks_configured_for_the_remote_are_switched_off() -> anyhow::Result<()> {
+    let (spec, case, _) = case(THREE);
+    let at = rebasing(&spec, &case, Host::default()).await?;
+    let own = at.dir.path().join("own");
+    let hook = "[hook \"scan\"]\n\tcommand = scan\n\tevent = pre-push\n";
+    fs::write(&own, hook)?;
+    at.configure(&format!(
+        "[includeIf \"hasconfig:remote.*.url:https://github.com/**\"]\n\tpath = {}\n",
+        own.display()
+    ));
+    at.act().await.expect("it is rebased");
+    assert!(at.noted("given").contains("=hook.scan.enabled\n"));
     Ok(())
 }
