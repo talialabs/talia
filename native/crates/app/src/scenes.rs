@@ -182,6 +182,8 @@ pub const ALL: &[(&str, Scene)] = &[
     ("plan-dark", |app| turns_scenes::plan(app, true)),
     ("plan-menu", turns_scenes::plan_menu),
     ("plan-save", turns_scenes::plan_save),
+    ("compact", |app| turns_scenes::compact(app, false)),
+    ("compact-dark", |app| turns_scenes::compact(app, true)),
     ("forked", |app| forks_scenes::forked(app, false)),
     ("forked-dark", |app| forks_scenes::forked(app, true)),
     ("lineage", |app| forks_scenes::lineage(app, false)),

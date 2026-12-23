@@ -26,6 +26,7 @@ pub mod clipboard;
 mod clone_banner;
 mod code_blocks_scenes;
 mod code_blocks_view;
+pub mod compaction;
 pub mod composer;
 mod delete_dialog;
 mod diff_base;

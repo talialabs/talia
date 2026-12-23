@@ -15,6 +15,7 @@ use crate::forks::lineage;
 use crate::output::arguments;
 use crate::requests::{Approval, Asked, Decision, File, Reply, Waiting, given};
 use crate::time::{Millis, optional};
+use crate::turns::compact;
 use crate::wire::{
     Attempt, ContextUsage, DeltaTarget, HistoryPage, ProviderThread, ProviderTurn, Run,
     RuntimeRequest, Sent, TextDelta, ThreadItem, ThreadSnapshot, TurnItem, VisibleItem,
@@ -132,6 +133,15 @@ pub enum Kind {
     Stopped(String),
     Error(String),
     Notice(String),
+    /// The context was compacted, or could not be.
+    Compaction {
+        /// What stands on its line.
+        words: String,
+        /// The provider's reason, when it failed and gave one.
+        failure: Option<String>,
+        /// It is under way: the working line says so, and no line of its own shows yet.
+        running: bool,
+    },
     /// Where a fork was made: the other thread, and whether this one comes from it.
     Fork {
         thread: String,
@@ -379,7 +389,19 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
                 from,
             })
         }
-        "compaction" => Some(Kind::Notice("The context was compacted.".to_owned())),
+        "compaction" => {
+            let summary = item.summary.take().map(|words| words.trim().to_owned());
+            let failed = item.status == "failed";
+            Some(Kind::Compaction {
+                words: compact::words(
+                    &item.status,
+                    item.before_token_count,
+                    item.after_token_count,
+                ),
+                failure: summary.filter(|words| failed && !words.is_empty()),
+                running: compact::is_active(&item.status),
+            })
+        }
         "approval_request" => Some(Kind::Approval(Approval {
             request: text(&mut item.request_id),
             what: text(&mut item.request_kind),
