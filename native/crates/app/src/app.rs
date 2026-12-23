@@ -107,6 +107,7 @@ pub mod pull_edit;
 pub mod pull_guide;
 pub mod pull_guide_lines;
 pub mod pull_lines;
+pub mod pull_media;
 pub mod pull_review;
 pub(crate) mod pull_sharing;
 pub mod pull_talk;
@@ -432,6 +433,7 @@ pub struct Main {
     pub pulls: pulls::State,
     pub pull_code: pull_code::State,
     pub pull_timeline: pull_timeline::State,
+    pub pull_media: pull_media::State,
     pub pull_review: pull_review::State,
     pub pull_talk: pull_talk::State,
     pub pull_branch: pull_branch::State,
@@ -1329,6 +1331,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
             tx.wake_at_unix_key(pdf::WAKE, due);
         }
         main.each_pane(|main| changed |= main.answer_pictures_arrived());
+        main.each_pane(|main| changed |= main.pull_media_arrived());
         changed |= main.issues_tick(now);
         changed |= main.registry_tick(now);
         changed |= main.pulls_tick(now);
@@ -1455,6 +1458,7 @@ impl Main {
             pulls: pulls::State::default(),
             pull_code: pull_code::State::default(),
             pull_timeline: pull_timeline::State::default(),
+            pull_media: pull_media::State::default(),
             pull_review: pull_review::State::default(),
             pull_talk: pull_talk::State::default(),
             pull_branch: pull_branch::State::default(),
