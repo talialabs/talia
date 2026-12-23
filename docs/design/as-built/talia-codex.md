@@ -24,6 +24,18 @@ Codex as a provider: `CodexDriver.ts` and `CodexAdapter.ts` on top of
 - An account with a home of its own (`shadowHomePath`): `home.rs`, after
   `CodexHomeLayout.ts`. See below.
 
+## MCP apps
+
+As upstream's `CodexAdapter`: a finished `mcpToolCall` with a `ui://` document
+keeps its row running while the document is read (`mcpServer/resource/read`,
+20 seconds), also past the end of its turn; a turn that is stopped or fails
+leaves a plain row and no document (`events/apps.rs`, `session/apps.rs`). The
+app's requests are `mcpServerStatus/list`, `mcpServer/tool/call` and
+`mcpServer/resource/read` of the thread, which is resumed if Codex unloaded it.
+Codex has no permission rules to ask: `mcpServer/tool/call` runs what
+`talia-mcp` let through, as upstream. `parity/run 76-codex-mcp-apps` and
+`it::apps`; only against the scripted `codex`.
+
 ## An account with a home of its own
 
 Everything is shared by links; `auth.json`, `auth.lock`, the caches of models,
@@ -274,7 +286,7 @@ reads them. Proof: parity scenario `52-codex-suggestion`.
   false). Redeeming a reset credit. A `codex login` in a terminal is noticed
   at the next check only. A check stops Codex at once, even while it still
   fetches plugins.
-- Reading the config again after servers were removed. Giving the context back after a compaction by Codex before 0.171. MCP apps.
+- Reading the config again after servers were removed. Giving the context back after a compaction by Codex before 0.171.
   Audio as audio. Embeds of generated images are simplified.
 
 Where to begin, in `CodexAdapter.ts` of the pin:

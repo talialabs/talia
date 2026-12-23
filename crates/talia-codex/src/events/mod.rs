@@ -7,6 +7,7 @@
 
 mod again;
 mod agent;
+mod apps;
 mod compaction;
 mod failure;
 mod finish;
@@ -101,6 +102,16 @@ pub(crate) enum Action {
     },
     /// Ask what the person may write next.
     Suggest(Box<Suggestion>),
+    /// Read the app of an MCP call, then call [`Events::app_captured`].
+    CaptureApp {
+        turn: String,
+        item: String,
+        thread: ThreadId,
+        native_thread: Option<String>,
+        server: String,
+        tool: String,
+        uri: String,
+    },
     /// Ask what a subagent runs on, then call [`Events::model_read`].
     ReadModel { native_thread: String },
     /// An MCP server of a thread started, or did not.

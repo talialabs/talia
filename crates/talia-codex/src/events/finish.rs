@@ -281,6 +281,7 @@ impl Events {
         };
         if !completed {
             items::end_commands(turn, status, ended, |_| true, step);
+            items::end_captures(turn, ended, step);
         }
         // A completed turn does not say how what it left unfinished went.
         let unfinished = if completed { "cancelled" } else { status };
@@ -578,6 +579,7 @@ impl Events {
                 items::end_commands(turn, "interrupted", now, |_| true, &mut step);
                 turn.commands.clear();
                 items::end_tools(turn, "interrupted", now, true, &mut step);
+                items::end_captures(turn, now, &mut step);
                 items::cancel_images(turn, now, &mut step);
             }
         }

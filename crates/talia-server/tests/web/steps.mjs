@@ -5530,8 +5530,8 @@ async function secretProvider(walk) {
   await page.context().close();
 }
 
-/** A tool with an app: its card shows in the thread, gets the call's result and
- * asks the server again. */
+/** A tool with an app, in a thread of Claude and in one of Codex: its card shows
+ * in the thread, gets the call's result and asks the server again. */
 async function mcpApp(walk) {
   const { page, origin, settle, shoot } = walk;
   await page.goto(`${origin}/settings/tools`);
@@ -5553,6 +5553,27 @@ async function mcpApp(walk) {
   await app.getByText("mcp__app-walk__refresh answered the app.").waitFor({ timeout: 30_000 });
   await settle();
   await shoot("mcp-app");
+
+  // A thread of Codex shows the app of a server Codex has, and the app asks it.
+  const codexBin = join(walk.sandbox.bin, "codex");
+  const hadCodex = existsSync(codexBin);
+  addCodex(walk.sandbox);
+  await walk.restart();
+  await page.reload();
+  await settle();
+  await newThread(walk);
+  await pickCodex(walk);
+  await send(page, "PARITY APP");
+  await said(page, "Shown.").waitFor({ timeout: 30_000 });
+  await app.getByText("The card, as it was called.").waitFor({ timeout: 30_000 });
+  await app.getByText("refresh answered the app.", { exact: true }).waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("mcp-app-codex");
+  // The steps after this one have the providers they had.
+  if (!hadCodex) {
+    rmSync(codexBin);
+    await walk.restart();
+  }
 
   await page.goto(`${origin}/settings/tools`);
   await page.getByRole("button", { name: "Remove app-walk from T3 Code" }).click();
