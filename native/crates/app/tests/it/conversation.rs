@@ -88,7 +88,7 @@ fn a_picture_that_could_not_be_reached_is_asked_for_again_and_a_refused_one_is_n
 #[test]
 fn a_link_to_a_file_opens_it_in_the_panel_and_a_page_does_not() {
     let mut runtime = scene("file-open");
-    assert!(runtime.find("file").is_some());
+    assert!(runtime.find("file-view").is_some());
     let main = main_of(&runtime);
     assert!(matches!(
         main.opened_file("src/signal.rs"),
@@ -99,4 +99,54 @@ fn a_link_to_a_file_opens_it_in_the_panel_and_a_page_does_not() {
     assert!(!main.open_link("https://example.com/a.rs"));
     main.close_surface("file:src/signal.rs");
     assert!(main.opened_file("src/signal.rs").is_none());
+}
+
+#[test]
+fn a_run_is_sent_again_only_once_the_thread_has_the_access_that_was_chosen() {
+    let lost = || Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: "The connection broke.".into(),
+    };
+    for (to_access, to_message, notice) in [
+        (Err(lost()), None, "Not sent. The connection broke."),
+        (
+            Ok(json!({})),
+            Some(Err(lost())),
+            "It is not known whether the message was sent. The connection broke. Look at the \
+             thread before you send it again.",
+        ),
+    ] {
+        let mut runtime = scene("run-failed");
+        let main = runtime.state.main_mut().expect("the main screen");
+        main.choose_access("approval-required");
+        settle(&mut runtime);
+        let sent = actions(&runtime).len();
+        click(&mut runtime, "retry");
+        let answer_last = |runtime: &mut Runtime<App>, answer: Result<_, Refusal>| {
+            let Some(&Action::Call { number, .. }) = actions(runtime).last() else {
+                panic!("a call");
+            };
+            let main = runtime.state.main_mut().expect("the main screen");
+            main.heard(Event::Answered { number, answer });
+            settle(runtime);
+        };
+        let kinds = |runtime: &Runtime<App>| {
+            let all = actions(runtime)[sent..].iter().map(|action| match action {
+                Action::Call { call, .. } => call.payload["type"].as_str().map(str::to_owned),
+                _ => None,
+            });
+            all.collect::<Vec<_>>()
+        };
+        let access = Some("thread.runtime-mode.set".to_owned());
+        assert_eq!(kinds(&runtime), std::slice::from_ref(&access));
+        answer_last(&mut runtime, to_access);
+        if let Some(to_message) = to_message {
+            let message = Some("message.dispatch".to_owned());
+            assert_eq!(kinds(&runtime), [access, message]);
+            answer_last(&mut runtime, to_message);
+        } else {
+            assert_eq!(kinds(&runtime).len(), 1);
+        }
+        assert_eq!(main_of(&runtime).notice.as_deref(), Some(notice));
+    }
 }

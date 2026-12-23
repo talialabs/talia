@@ -12,10 +12,6 @@ use std::time::Duration;
 use http_body_util::Full;
 use hyper::body::Bytes;
 use hyper::header::{CONTENT_TYPE, HeaderName, HeaderValue, RETRY_AFTER, USER_AGENT};
-use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
-use hyper_util::client::legacy::Client;
-use hyper_util::client::legacy::connect::HttpConnector;
-use hyper_util::rt::TokioExecutor;
 use serde_json::Value;
 use talia_prims::{Clock, timeout};
 use tokio::sync::Notify;
@@ -34,16 +30,12 @@ const ATTEMPT: Duration = Duration::from_secs(30);
 /// For what is still queued when the server stops.
 const LAST: Duration = Duration::from_secs(3);
 
-type Pool = Client<HttpsConnector<HttpConnector>, Full<Bytes>>;
+type Pool = talia_net::Client<Full<Bytes>>;
 
 /// Follows no redirect. Nothing if this machine has no TLS roots.
 pub(super) fn client() -> Option<Pool> {
-    let connector = HttpsConnectorBuilder::new()
-        .with_tls_config(talia_tls::client_config().ok()?)
-        .https_or_http()
-        .enable_http1()
-        .build();
-    Some(Client::builder(TokioExecutor::new()).build(connector))
+    let connector = talia_net::connector(talia_tls::client_config().ok()?);
+    Some(talia_net::client(connector))
 }
 
 /// One request's body from a batch.

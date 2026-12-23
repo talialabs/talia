@@ -10,21 +10,20 @@ use http_body_util::{BodyExt as _, Full};
 use hyper::body::{Bytes, Incoming};
 use hyper::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderValue, USER_AGENT};
 use hyper::{Method, Request, Response, Uri};
-use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
-use hyper_util::client::legacy::Client;
-use hyper_util::rt::TokioExecutor;
 use rustls::{CertificateError, Error as TlsError};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use talia_prims::{Clock, timeout};
 
-use crate::proxy::{self, Matcher, Route};
+use hyper_util::client::legacy;
+use hyper_util::rt::TokioExecutor;
+use talia_net::Proxies;
 
 /// More than any answer but a thread needs.
 const MAX_BODY: usize = 64 * 1024 * 1024;
 
-type Pool = Client<HttpsConnector<Route>, Full<Bytes>>;
+type Pool = talia_net::Client<Full<Bytes>>;
 
 /// Why no answer came. The codes are Node's, which upstream shows.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -65,31 +64,25 @@ pub(crate) fn bearer(token: &str) -> Option<HeaderMap> {
 #[derive(Clone, Default)]
 pub(crate) struct Transport {
     pool: Arc<OnceLock<Option<Pool>>>,
-    proxy: Option<Arc<Matcher>>,
+    proxies: Arc<Proxies>,
 }
 
-fn connect(proxy: Option<Arc<Matcher>>) -> Option<Pool> {
-    let connector = HttpsConnectorBuilder::new()
-        .with_tls_config(
-            talia_tls::client_config()
-                .inspect_err(
-                    |error| tracing::error!(%error, "could not read the system's certificates"),
-                )
-                .ok()?,
-        )
-        // `address::origin` decides which plain addresses may be used.
-        .https_or_http()
-        .enable_http1()
-        .wrap_connector(Route::new(proxy));
-    Some(Client::builder(TokioExecutor::new()).build(connector))
+fn connect(proxies: &Arc<Proxies>) -> Option<Pool> {
+    let tls = talia_tls::client_config()
+        .inspect_err(|error| tracing::error!(%error, "could not read the system's certificates"))
+        .ok()?;
+    // `address::origin` decides which plain addresses may be used.
+    let connector = proxies.connector(tls, None);
+    let builder = legacy::Client::builder(TokioExecutor::new());
+    Some(proxies.client(&builder, connector))
 }
 
 impl Transport {
-    /// With the proxy of the environment, when Node would use it (`proxy.rs`).
-    pub(crate) fn new(variable: impl Fn(&str) -> Option<String>) -> Self {
+    /// With the proxies of the environment (`talia_net::installed`).
+    pub(crate) fn new(proxies: Arc<Proxies>) -> Self {
         Self {
             pool: Arc::default(),
-            proxy: proxy::of_environment(variable).map(Arc::new),
+            proxies,
         }
     }
 
@@ -132,7 +125,7 @@ impl Transport {
         *request.headers_mut() = headers;
         let pool = self
             .pool
-            .get_or_init(|| connect(self.proxy.clone()))
+            .get_or_init(|| connect(&self.proxies))
             .as_ref()
             .ok_or(());
         let response = pool.map_err(unsent)?.request(request).await;
@@ -271,3 +264,7 @@ fn system_code(error: &io::Error) -> Option<&'static str> {
         None
     }
 }
+
+#[cfg(test)]
+#[path = "proxy_tests.rs"]
+mod proxy_tests;
