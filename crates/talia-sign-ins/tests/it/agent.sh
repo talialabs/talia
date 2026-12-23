@@ -66,7 +66,8 @@ way() {
 }
 
 while IFS= read -r line; do
-  id=$(printf '%s\n' "$line" | sed -n 's/.*"id":\("[^"]*"\|[0-9]*\).*/\1/p')
+  # A string or a number. A Mac's `sed` has no `\|`.
+  id=$(printf '%s\n' "$line" | sed -n 's/.*"id":\("\{0,1\}[^",}]*"\{0,1\}\).*/\1/p')
   case "$line" in
     *'"method":"initialize"'*)
       ways="$(way word 'Log in'),$(way bytes 'Press keys'),$(way wait 'Wait'),$(way deaf 'Never read')"
