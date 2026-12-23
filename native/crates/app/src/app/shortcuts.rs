@@ -135,6 +135,9 @@ const DONE: &[(&str, Reach, Run)] = &[
         right_panel::toggle_diff(main);
         true
     }),
+    ("git.commitPush", Reach::Thread, |main, _| {
+        main.commit_push_by_key()
+    }),
     ("editor.openFavorite", Reach::Thread, |main, _| {
         let there = main.preferred_editor().is_some();
         if there {
@@ -622,10 +625,12 @@ mod tests {
 
     #[test]
     fn every_default_command_is_done_or_waits_and_none_both() {
-        let commands: BTreeSet<&str> = shortcuts::defaults()
+        let mut commands: BTreeSet<&str> = shortcuts::defaults()
             .iter()
             .map(|rule| numbered(&rule.command).0)
             .collect();
+        // It has no key until one is given to it.
+        commands.insert("git.commitPush");
         let done: BTreeSet<&str> = DONE.iter().map(|(name, ..)| *name).collect();
         let waiting: BTreeSet<&str> = WAITING.iter().copied().collect();
         assert_eq!(

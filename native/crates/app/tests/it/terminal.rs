@@ -415,7 +415,9 @@ fn a_selection_goes_into_the_message_with_its_record() {
     press(&mut runtime);
     runtime.click("terminal-menu-Add to chat");
     settle(&mut runtime);
+    // Into the conversation, which has the keyboard now.
     let main = runtime.state.main().expect("main");
+    assert_eq!(main.held_terminal(), None);
     let words = main.draft_words();
     assert!(words.starts_with("[Terminal 1 lines 1-"), "{words}");
     assert!(

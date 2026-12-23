@@ -371,7 +371,9 @@ fn a_recorded_key_does_nothing_else_and_is_saved_through_the_server() {
 #[test]
 fn escape_leaves_the_recording_and_a_refused_change_is_said() {
     let mut runtime = scene("keybindings-recording");
-    // The scene has no keyboard in the box yet.
+    // The scene has no keyboard in the box yet, and its line is far down.
+    runtime.update(|_, tx| tx.scroll_into_view("keybinding-capture"));
+    settle(&mut runtime);
     click(&mut runtime, "keybinding-capture");
     press(&mut runtime, KeyEvent::from(Key::Escape));
     assert!(main_of(&runtime).binding_edit().is_none());

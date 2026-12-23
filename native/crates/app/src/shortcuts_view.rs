@@ -534,7 +534,9 @@ fn new_line(look: &Look, main: &Main, edit: &Edit, rows: &[Row]) -> El {
         .build(&look.kit)
         .key("keybinding-cancel")
         .press_on_return();
+    // The list of commands comes and goes before it.
     let values = row()
+        .key("keybinding-values")
         .gap(12.0)
         .items_center()
         .child(col().w(KEYS_WIDTH).child(capture(look, edit, &command)))
