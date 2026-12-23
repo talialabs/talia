@@ -135,8 +135,12 @@ requests and pages that read and write; on Azure DevOps the reads, opening one a
 - The pull request pages of a Cursor Origin project (`origin.rs`, `origin_json.rs`,
   `origin_page.rs`): the list (carried on from page to page), a pull request with its checks and
   whether it merges, its conversation, reviews and commits, its changes and one commit's, the
-  hover preview, the linked ones. A person can comment, answer a thread and resolve it
-  (`origin_write.rs`), each one request. On an Origin remote (`branch/origin.rs`) a branch's status
+  hover preview, the linked ones. A person can comment, answer a thread and resolve it,
+  merge (merge commit or squash), close, reopen, return to a draft and mark ready, review with
+  comments on lines, and rewrite the title, the description and a comment (`origin_write.rs`),
+  each one request. A change that names a head, a merge, a reopening and "ready" read the pull
+  request afresh first. Origin merges the open ones below a pull request with it, so an open one
+  directly below is refused, as upstream (one further down behind a closed one is not looked for). On an Origin remote (`branch/origin.rs`) a branch's status
   names its pull request, the git menu opens one, and one is opened as a thread by number or
   address (`origin pr checkout`). Held against `record.sh origin`. Origin has no search,
   labels, reviewers, reactions, check logs, files ticked as viewed or lines around a hunk, for
@@ -359,10 +363,22 @@ approves, ticks a file and merges. All of it against a server of our own, never 
   not offered to choose from (as upstream). After an action the answer carries no summary; the
   client reads again. A watch on one of its pull requests is not tested, nor is a thread in its
   own worktree. Never run against Azure DevOps or the Azure CLI itself.
-- Cursor Origin: merge, close, reopen, draft and ready, reviews and comments on lines, and
-  rewriting a text are not built yet; the pages do not offer them. Upstream reads some answers
-  ahead of being asked, talia does not. A change that got no clear answer says that it may have been
-  made, and one whose answer cannot be read counts as made (upstream: failed). A repository is not
+- Cursor Origin, otherwise than upstream on purpose, from Origin's public API reference (read
+  2026-12-23, not tried):
+  - a merge always sends `expectedHeadSha`, the head just read, so a push in between merges nothing
+    (409), and one whose head is not known is refused;
+  - a merge without a chosen method sends none (upstream: `merge`), and Origin takes one that the
+    repository allows;
+  - a review of a named head sends that version's `versionNumber`, so verdict and lines stay on what
+    was read; while Origin's head and version differ it is refused, and without a version number in
+    the answer it goes out as upstream's;
+  - reopening a closed draft leaves it a draft (`draft: true`); upstream publishes it;
+  - reopening what is not closed and "ready" on a closed one are refused; Origin would publish the
+    draft or open the pull request;
+  - a comment on several lines keeps its first line; from one side to the other it is refused
+    (upstream comments on the last line alone).
+- Upstream reads some answers of Origin ahead of being asked, talia does not. A change that got no
+  clear answer says that it may have been made, and one whose answer cannot be read counts as made (upstream: failed). A repository is not
   looked up for "Add project". Never run against Origin or the program `origin`.
 - Publishing to GitLab pins every `glab` call to one host: the one the dialog named
   (`publishHost`, `Glab::publish_host`). New project, on the web and on mobile, names none; then
