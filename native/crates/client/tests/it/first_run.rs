@@ -13,7 +13,8 @@ use crate::ONE_AT_A_TIME;
 
 fn local(home: &Home) -> Local {
     let user = home.path().join("home");
-    let path = std::env::var_os("PATH").unwrap_or_default();
+    // Not the machine's: the server would start the agents installed on it.
+    let path = std::ffi::OsString::from("/usr/bin:/bin");
     Local {
         program: Some(server_program()),
         base_dir: home.path().join("base"),
@@ -212,4 +213,143 @@ async fn a_server_that_fails_at_once_is_not_started_for_ever() {
         assert_eq!(count(), 5 * round);
         supervisor.try_again();
     }
+}
+
+// ---- Review of 2c3041902 ----
+
+/// A program that is `first` at its first start and the real server after that.
+fn at_first(home: &Home, first: &str) -> std::path::PathBuf {
+    let script = home.path().join("talia");
+    let text = format!(
+        "#!/bin/sh\nif [ \"$1\" = serve ]; then echo start >> '{0}'; \
+         if [ $(wc -l < '{0}') -eq 1 ]; then {first}; fi; fi\nexec '{1}' \"$@\"\n",
+        home.path().join("starts").display(),
+        server_program().display()
+    );
+    std::fs::write(&script, text).expect("the script");
+    let run = std::fs::Permissions::from_mode(0o755);
+    std::fs::set_permissions(&script, run).expect("a program");
+    script
+}
+
+#[tokio::test]
+async fn review_a_computer_that_was_removed_stays_removed() {
+    let _turn = ONE_AT_A_TIME.lock().await;
+    let home = Home::new();
+    let server = Server::start(&home, 0).await;
+    let store = Store::in_home(&home.path().join("home"));
+    // Signed in at an earlier start of the app.
+    let session = server.pair().await;
+    store.save(&session).expect("it is kept");
+    let (_supervisor, mut told) = look_after(local(&home), &store);
+    let Status::Ready { session: None, .. } = settled(&mut told).await else {
+        panic!("it was signed in already");
+    };
+    store.remove(&session.environment_id).expect("removed");
+    let said = tokio::time::timeout(Duration::from_secs(8), told.recv()).await;
+    assert!(said.is_err(), "it signs in again by itself: {said:?}");
+    server.kill().await;
+}
+
+#[tokio::test]
+async fn review_a_folder_that_was_let_go_is_taken() {
+    let _turn = ONE_AT_A_TIME.lock().await;
+    let home = Home::new();
+    let store = Store::in_home(&home.path().join("home"));
+    // The server of an app that just quit is still ending: 78, and a moment later the folder is free.
+    let local = Local {
+        program: Some(at_first(&home, "exit 78")),
+        ..local(&home)
+    };
+    let (_supervisor, mut told) = look_after(local, &store);
+    signed_in(settled(&mut told).await);
+}
+
+#[tokio::test]
+async fn review_a_server_that_hung_and_was_killed_is_replaced() {
+    let _turn = ONE_AT_A_TIME.lock().await;
+    let home = Home::new();
+    let server = Server::start(&home, 0).await;
+    let store = Store::in_home(&home.path().join("home"));
+    server.freeze();
+    let (_supervisor, mut told) = look_after(local(&home), &store);
+    // One look takes 15 seconds, then the start that is refused.
+    tokio::time::sleep(Duration::from_secs(20)).await;
+    server.kill().await;
+    signed_in(settled(&mut told).await);
+}
+
+#[tokio::test]
+async fn review_the_second_app_goes_on_when_the_first_quits() {
+    let _turn = ONE_AT_A_TIME.lock().await;
+    let home = Home::new();
+    let base = home.path().join("base");
+    let stores = ["one", "two"].map(|name| Store::new(home.path().join(name)));
+    let (one, mut told_one) = look_after(local(&home), &stores[0]);
+    let (two, mut told_two) = look_after(local(&home), &stores[1]);
+    for (store, told) in stores.iter().zip([&mut told_one, &mut told_two]) {
+        let session = signed_in(settled(told).await);
+        store.save(&session).expect("kept");
+    }
+    let running = record(&base).expect("its record");
+    let first_owns = Marker::read(&stores[0]).pid == Some(running.pid);
+    let second_owns = Marker::read(&stores[1]).pid == Some(running.pid);
+    assert_ne!(first_owns, second_owns, "one of them started it");
+    let (quits, stays, mut told) = if first_owns {
+        (one, two, told_two)
+    } else {
+        (two, one, told_one)
+    };
+    let start = std::time::Instant::now();
+    drop(quits);
+    eprintln!("quit took {:?}", start.elapsed());
+    let again = settled(&mut told).await;
+    eprintln!("after {:?}: {again:?}", start.elapsed());
+    assert!(matches!(again, Status::Ready { .. }), "{again:?}");
+    drop(stays);
+}
+
+/// A record left by a crash whose process id and port are others' by now: another talia server
+/// with another data folder.
+#[tokio::test]
+async fn review_a_stale_record_does_not_keep_the_server_from_starting() {
+    let _turn = ONE_AT_A_TIME.lock().await;
+    let (home, other) = (Home::new(), Home::new());
+    let server = Server::start(&other, 0).await;
+    let file = "base/userdata/server-runtime.json";
+    std::fs::copy(other.path().join(file), home.path().join(file)).expect("the stale record");
+    let store = Store::in_home(&home.path().join("home"));
+    let (_supervisor, mut told) = look_after(local(&home), &store);
+    let status = settled(&mut told).await;
+    server.kill().await;
+    let session = signed_in(status);
+    assert_ne!(session.origin, server_origin(&other));
+}
+
+fn server_origin(home: &Home) -> String {
+    record(&home.path().join("base")).map_or_else(String::new, |record| record.origin)
+}
+
+/// Upstream waits on while its server migrates (`onReadinessFailure`) and never ends it.
+#[tokio::test]
+async fn review_a_long_first_start_is_not_killed() {
+    let home = Home::new();
+    let store = Store::in_home(&home.path().join("home"));
+    let script = home.path().join("talia");
+    let starts = home.path().join("starts");
+    let text = format!(
+        "#!/bin/sh\necho $$ >> '{}'\nexec sleep 600\n",
+        starts.display()
+    );
+    std::fs::write(&script, text).expect("the script");
+    let run = std::fs::Permissions::from_mode(0o755);
+    std::fs::set_permissions(&script, run).expect("a program");
+    let local = Local {
+        program: Some(script),
+        ..local(&home)
+    };
+    let (_supervisor, _told) = look_after(local, &store);
+    tokio::time::sleep(Duration::from_secs(200)).await;
+    let starts = std::fs::read_to_string(&starts).expect("it started");
+    assert_eq!(starts.lines().count(), 1, "it was killed and started again");
 }

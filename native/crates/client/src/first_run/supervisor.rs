@@ -13,7 +13,8 @@ use tokio::sync::mpsc;
 
 use super::keep::private;
 use super::{
-    Marker, Record, log_errors, pairing_url, record, restart_after, service_installed, shown_lines,
+    Marker, Record, log_errors, loopback, pairing_url, record, restart_after, service_installed,
+    shown_lines,
 };
 use crate::http;
 use crate::pairing::Pairing;
@@ -23,15 +24,18 @@ use crate::wire::Environment;
 /// Between two looks for a server that is awaited, and for one that is there.
 const LOOK: Duration = Duration::from_millis(200);
 const WATCH: Duration = Duration::from_secs(2);
-/// Upstream waits three minutes for its server to answer.
+/// Upstream says after three minutes that its server has not answered, and goes on waiting.
 const READY_LOOKS: u32 = 3 * 60 * 5;
 /// How long a service is awaited before the app says that it does not run.
 const SERVICE_LOOKS: u32 = 10 * 5;
 /// The server's exit when another has its data folder.
 const TAKEN: i32 = 78;
+/// After this many starts in a row that found the folder taken, the app says so. It goes on.
+const TAKEN_STARTS: u32 = 90;
 const PAIR_PATIENCE: Duration = Duration::from_secs(30);
-/// How long a server is given to end while the app quits.
-const END_PATIENCE: Duration = Duration::from_secs(1);
+/// How long a server is given to end while the app quits, as upstream gives its own; then it is
+/// killed.
+const END_PATIENCE: Duration = Duration::from_secs(5);
 /// What the server that was started prints, in the app's folder.
 const OUTPUT: &str = "local-server.log";
 
@@ -69,10 +73,10 @@ pub enum Status {
     Failed { reason: String, lines: Vec<String> },
 }
 
-#[derive(Clone, Copy)]
 enum Order {
     TryAgain,
     Pair,
+    Removed(String),
     Stop,
 }
 
@@ -107,7 +111,9 @@ impl Supervisor {
             paired: None,
             pair_again: false,
             refused: false,
-            taken: false,
+            taken: 0,
+            stale: None,
+            doubted: false,
             given_up: false,
             pause: Duration::ZERO,
         };
@@ -128,6 +134,11 @@ impl Supervisor {
     /// Signs in once more: its sign-in was removed or is not accepted.
     pub fn pair_again(&self) {
         let _ = self.orders.send(Order::Pair);
+    }
+
+    /// The person removed a server: if it is this computer's, it stays removed.
+    pub fn removed(&self, environment_id: &str) {
+        let _ = self.orders.send(Order::Removed(environment_id.to_owned()));
     }
 
     /// Ends the server this app started, and waits a moment for it.
@@ -169,6 +180,11 @@ fn run(mut watch: Watch, mut orders: mpsc::UnboundedReceiver<Order>) {
                     watch.begin_again();
                     watch.pair_again = true;
                 }
+                Some(Order::Removed(id)) => {
+                    if Marker::read(&watch.store).environment_id.as_deref() == Some(id.as_str()) {
+                        watch.had(&id);
+                    }
+                }
                 Some(Order::Stop) | None => return watch.end().await,
             }
         }
@@ -197,8 +213,12 @@ struct Watch {
     pair_again: bool,
     /// Signing in failed; not tried again until asked or until the server is another.
     refused: bool,
-    /// Another server has the data folder.
-    taken: bool,
+    /// Starts in a row that found another server with the data folder.
+    taken: u32,
+    /// A record that may be left over from a server that is gone.
+    stale: Option<Record>,
+    /// One was doubted already: the next failure to sign in is said.
+    doubted: bool,
     given_up: bool,
     pause: Duration,
 }
@@ -220,7 +240,9 @@ impl Watch {
         self.told = None;
         self.given_up = false;
         self.refused = false;
-        self.taken = false;
+        self.taken = 0;
+        self.stale = None;
+        self.doubted = false;
         self.failed = 0;
         self.looks = 0;
         self.pause = Duration::ZERO;
@@ -234,6 +256,7 @@ impl Watch {
         }
         // A record whose process is gone is stale: whatever has its port now is not the server.
         let record = record(&self.local.base_dir)
+            .filter(|record| self.stale.as_ref() != Some(record))
             .filter(|record| self.up.as_ref() == Some(record) || alive(record.pid));
         if let Some(record) = record
             && let Ok(environment) = http::environment(&record.origin).await
@@ -253,9 +276,19 @@ impl Watch {
         };
         self.child = None;
         self.looks = 0;
+        // The other one may still be ending: the folder is tried again, soon and then slower.
         if status.code() == Some(TAKEN) {
-            self.taken = true;
-            return false;
+            self.taken = self.taken.saturating_add(1);
+            // What was doubted is the server that has the folder after all.
+            self.stale = None;
+            self.pause = (LOOK * (1 << self.taken.min(4))).min(WATCH);
+            if self.taken == TAKEN_STARTS {
+                self.failure(
+                    "Another talia server has this computer's data folder but does not answer."
+                        .to_owned(),
+                );
+            }
+            return true;
         }
         if self.up.take().is_some() {
             self.say(Status::Starting);
@@ -292,14 +325,14 @@ impl Watch {
             return;
         }
         if self.child.is_some() {
-            self.looks += 1;
-            if self.looks >= READY_LOOKS {
-                // Dropped with `kill_on_drop` unset: it has to be told.
-                if let Some(mut child) = self.child.take() {
-                    let _ = child.start_kill();
-                }
-                self.looks = 0;
-                self.start_failed("talia's server did not answer within three minutes.".to_owned());
+            self.looks = self.looks.saturating_add(1);
+            // It is not ended: a long first start is preparing its data.
+            if self.looks == READY_LOOKS {
+                self.failure(
+                    "talia's server has not answered for three minutes. It may still be \
+                     preparing its data; the app goes on waiting."
+                        .to_owned(),
+                );
             }
             return;
         }
@@ -312,17 +345,6 @@ impl Watch {
                 self.failure(
                     "talia's service on this computer is not running. Start it with \
                      `talia service restart`."
-                        .to_owned(),
-                );
-            }
-            return;
-        }
-        if self.taken {
-            self.looks += 1;
-            if self.looks >= READY_LOOKS {
-                self.given_up = true;
-                self.failure(
-                    "Another talia server has this computer's data folder but does not answer."
                         .to_owned(),
                 );
             }
@@ -343,9 +365,16 @@ impl Watch {
             self.failure("The program of talia's server was not found beside the app.".to_owned());
             return;
         };
-        self.say(Status::Starting);
+        self.say_starting_unless_failed();
         match self.start_server(&program) {
             Ok(child) => {
+                // Noted at once: an app that is gone before it answers leaves a server that the
+                // next one still knows for its own.
+                let mut marker = Marker::read(&self.store);
+                marker.pid = child.id();
+                marker.started_at = None;
+                marker.by = Some(std::process::id());
+                let _ = marker.write(&self.store);
                 self.child = Some(child);
                 self.looks = 0;
             }
@@ -390,10 +419,11 @@ impl Watch {
     async fn present(&mut self, record: Record, environment: Environment) {
         self.failed = 0;
         self.looks = 0;
-        self.taken = false;
+        self.taken = 0;
         self.given_up = false;
         self.pause = WATCH;
         let id = environment.environment_id;
+        let before = Marker::read(&self.store);
         if self.up.as_ref() != Some(&record) {
             self.refused = false;
             self.remember(&record, &id);
@@ -402,12 +432,18 @@ impl Watch {
         if self.refused {
             return;
         }
-        let origin = record.origin;
+        let origin = record.origin.clone();
         let signed_in = (id.clone(), origin.clone());
-        let unsaved = { self.store.machines().into_iter() }
-            .find(|machine| machine.environment_id == id)
-            // The port changed. An address of another kind was paired with by hand.
-            .is_none_or(|machine| machine.origin != origin && loopback(&machine.origin));
+        let mut machines = self.store.machines().into_iter();
+        let unsaved = match machines.find(|machine| machine.environment_id == id) {
+            // The one that is gone was removed, and stays so.
+            None => Marker::read(&self.store).signed_in.as_ref() != Some(&id),
+            Some(machine) => {
+                self.had(&id);
+                // The port changed. An address of another kind was paired with by hand.
+                machine.origin != origin && loopback(&machine.origin)
+            }
+        };
         if !self.pair_again && (!unsaved || self.paired.as_ref() == Some(&signed_in)) {
             self.say(Status::Ready {
                 origin,
@@ -426,6 +462,15 @@ impl Watch {
                     session: Some(session),
                 });
             }
+            // Not the server this app knows, and it gives no sign-in: its record may be left
+            // over, with the process id and the port another's by now.
+            Err(_) if !self.doubted && before.environment_id.as_ref() != Some(&id) => {
+                self.doubted = true;
+                self.stale = Some(record);
+                self.up = None;
+                let _ = before.write(&self.store);
+                self.pause = LOOK;
+            }
             Err(lines) => {
                 self.pair_again = false;
                 self.refused = true;
@@ -443,7 +488,8 @@ impl Watch {
             return true;
         }
         marker.pid == Some(record.pid)
-            && marker.started_at.as_ref() == Some(&record.started_at)
+            // None: it was started and the app has not seen it answer.
+            && { marker.started_at.as_ref() }.is_none_or(|at| *at == record.started_at)
             && marker
                 .by
                 .is_none_or(|by| by == std::process::id() || !alive(by))
@@ -462,6 +508,15 @@ impl Watch {
         if next != marker {
             // Without it the next start uses another port and leaves this server running.
             let _ = next.write(&self.store);
+        }
+    }
+
+    /// Notes that the app has a sign-in for this server.
+    fn had(&self, environment_id: &str) {
+        let mut marker = Marker::read(&self.store);
+        if marker.signed_in.as_deref() != Some(environment_id) {
+            marker.signed_in = Some(environment_id.to_owned());
+            let _ = marker.write(&self.store);
         }
     }
 
@@ -491,7 +546,10 @@ impl Watch {
         let code = Pairing::parse(link)
             .map_err(|error| said(&error.to_string()))?
             .code;
-        // Over loopback, whatever address the link is for.
+        // The code goes to the server's own address, and only where that is this computer's.
+        if !this_computer(origin).await {
+            return Err(said("The server's address is not one of this computer."));
+        }
         let pairing = Pairing {
             origin: origin.to_owned(),
             code,
@@ -535,8 +593,12 @@ impl Watch {
         if let Some(pid) = ours {
             signal("-TERM", pid);
         }
-        if let Some(mut child) = self.child.take() {
-            let _ = tokio::time::timeout(END_PATIENCE, child.wait()).await;
+        if let Some(mut child) = self.child.take()
+            && tokio::time::timeout(END_PATIENCE, child.wait())
+                .await
+                .is_err()
+        {
+            let _ = child.kill().await;
         }
     }
 }
@@ -559,10 +621,19 @@ fn free(port: u16) -> bool {
     std::net::TcpListener::bind(("127.0.0.1", port)).is_ok()
 }
 
-fn loopback(origin: &str) -> bool {
-    ["http://127.0.0.1:", "http://localhost:", "http://[::1]:"]
-        .iter()
-        .any(|start| origin.starts_with(start))
+/// Whether an address can be listened on here, which no other computer's can.
+async fn this_computer(origin: &str) -> bool {
+    if loopback(origin) {
+        return true;
+    }
+    let Some(address) = origin.split_once("://").map(|(_, rest)| rest) else {
+        return false;
+    };
+    let Ok(found) = tokio::net::lookup_host(address).await else {
+        return false;
+    };
+    let mut found = found.peekable();
+    found.peek().is_some() && found.all(|one| std::net::TcpListener::bind((one.ip(), 0)).is_ok())
 }
 
 fn for_a_server(name: &OsStr) -> bool {

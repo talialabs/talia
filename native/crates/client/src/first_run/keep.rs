@@ -40,6 +40,9 @@ pub struct Marker {
     pub started_at: Option<String>,
     /// The app that started it. While that one runs, no other stops the server.
     pub by: Option<u32>,
+    /// The server the app has had a sign-in for. When that is gone, the person removed it: it
+    /// is not signed in to again unless asked.
+    pub signed_in: Option<String>,
 }
 
 impl Marker {
