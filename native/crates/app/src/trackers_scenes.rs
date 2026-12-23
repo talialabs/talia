@@ -121,7 +121,7 @@ pub fn fields(app: &mut App, dark: bool) {
 }
 
 /// Gives the projects the repository each is a checkout of.
-fn checkouts(main: &mut Main) {
+pub(crate) fn checkouts(main: &mut Main) {
     let shell = Arc::make_mut(&mut main.view.shell);
     for (at, project) in shell.projects.iter_mut().enumerate() {
         let name = if at == 0 { "tide-tables" } else { "buoys" };
