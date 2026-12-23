@@ -11,6 +11,7 @@ use talia_native_client::time::Millis;
 use talia_native_client::{Refusal, Store};
 
 use super::Main;
+use super::pages::Page;
 use super::right::Surface;
 use super::saved_views::{SavedViews, ViewsPage, Words};
 
@@ -198,6 +199,12 @@ pub fn id(issue: &Reference) -> String {
 }
 
 impl State {
+    /// The unsent comments of a screen this one takes the place of.
+    pub(super) fn take_over(&mut self, old: Self) {
+        self.drafts = old.drafts;
+        self.public = old.public;
+    }
+
     #[must_use]
     pub fn filter(&self) -> &Filter {
         &self.filter
@@ -690,7 +697,6 @@ impl Main {
                         Part::Assignees => "assignees",
                     };
                     let why = issues::why(&refusal);
-                    opened.problem = Some(format!("Could not change {what}: {why}"));
                     // A later write carries these picks with its own; else they are dropped,
                     // unless the picker was picked in again since.
                     let picks = opened.picks_mut(part);
@@ -700,6 +706,7 @@ impl Main {
                             picks.draft.clear();
                         }
                     }
+                    main.issue_refused(&of, format!("Could not change {what}: {why}"));
                 }
             }
         });
@@ -890,10 +897,8 @@ impl Main {
                     main.issue_changed(&of);
                 }
                 Err(refusal) => {
-                    opened.problem = Some(format!(
-                        "The comment could not be posted: {}",
-                        issues::why(&refusal)
-                    ));
+                    let why = issues::why(&refusal);
+                    main.issue_refused(&of, format!("The comment could not be posted: {why}"));
                 }
             }
         });
@@ -920,13 +925,34 @@ impl Main {
             match answer {
                 Ok(_) => main.issue_changed(&of),
                 Err(refusal) => {
-                    opened.problem = Some(format!(
-                        "The state could not be changed: {}",
-                        issues::why(&refusal)
-                    ));
+                    let why = issues::why(&refusal);
+                    main.issue_refused(&of, format!("The state could not be changed: {why}"));
                 }
             }
         });
+    }
+
+    /// Says why a write to an issue was refused: with its text, and where the person is when
+    /// that is not open.
+    fn issue_refused(&mut self, id: &str, words: String) {
+        let shown = match self.page() {
+            Some(Page::Issues) => self.issues.selected() == Some(id),
+            Some(_) => false,
+            None => {
+                matches!(self.surface(), Some(Surface::Issue { id: beside, .. }) if beside == id)
+            }
+        };
+        let Some(opened) = self.issues.opened.get_mut(id) else {
+            return;
+        };
+        if !shown {
+            let detail = opened.detail.as_ref().map(|detail| &detail.entry);
+            let key = detail
+                .or(opened.seed.as_ref())
+                .map_or(opened.reference.key.as_str(), |entry| &entry.display_key);
+            self.notice = Some(format!("{key}: {words}"));
+        }
+        opened.problem = Some(words);
     }
 
     /// Something was written to an issue: it and the list are read again.
@@ -963,10 +989,8 @@ impl Main {
                 Ok(_) => main.load_linked_threads(&of),
                 Err(refusal) => {
                     let what = if remove { "unlink" } else { "link" };
-                    opened.problem = Some(format!(
-                        "Could not {what} the issue: {}",
-                        issues::why(&refusal)
-                    ));
+                    let why = issues::why(&refusal);
+                    main.issue_refused(&of, format!("Could not {what} the issue: {why}"));
                 }
             }
         });

@@ -12,6 +12,7 @@ use std::time::Duration;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use talia_prims::Clock;
+use talia_provider::Secret;
 use tokio::io::AsyncReadExt;
 use tokio::process::Command;
 use tokio::sync::Semaphore;
@@ -127,6 +128,57 @@ pub fn environment_token(host: &str, env: &dyn Fn(&str) -> Option<String>) -> Op
         let value = talia_prims::js::trim(&value);
         (!value.is_empty()).then(|| value.to_owned())
     })
+}
+
+/// The GitHub entry of the settings as upstream's decoder reads it: hosts,
+/// owners and repositories are trimmed and lowercased, of keys that then
+/// collide the last stays, and names of logins are trimmed. An entry with an
+/// empty key or an empty login cannot be decoded, and upstream then reads it as
+/// `Null`: nothing saved for GitHub at all.
+#[must_use]
+pub fn decoded_settings(entry: &Value) -> Value {
+    decoded(entry).unwrap_or_default()
+}
+
+fn decoded(entry: &Value) -> Option<Value> {
+    let mut entry = entry.as_object()?.clone();
+    if let Some(hosts) = entry.get_mut("hosts") {
+        *hosts = keyed(hosts, |choice| {
+            let mut choice = choice.as_object()?.clone();
+            for (field, value) in &mut choice {
+                match field.as_str() {
+                    "account" => *value = login(value)?,
+                    "owners" | "repositories" => *value = keyed(value, login)?,
+                    _ => {}
+                }
+            }
+            Some(Value::Object(choice))
+        })?;
+    }
+    for field in ["tokens", "signIns"] {
+        if let Some(by_host) = entry.get_mut(field) {
+            *by_host = keyed(by_host, |value| Some(value.clone()))?;
+        }
+    }
+    Some(Value::Object(entry))
+}
+
+/// A table under its keys as they are compared, each value read by `read`.
+fn keyed(table: &Value, read: impl Fn(&Value) -> Option<Value>) -> Option<Value> {
+    let mut found = serde_json::Map::new();
+    for (key, value) in table.as_object()? {
+        let key = talia_prims::js::trim(key).to_lowercase();
+        if key.is_empty() {
+            return None;
+        }
+        found.insert(key, read(value)?);
+    }
+    Some(Value::Object(found))
+}
+
+fn login(value: &Value) -> Option<Value> {
+    let login = talia_prims::js::trim(value.as_str()?);
+    (!login.is_empty()).then(|| login.into())
 }
 
 /// `hostAccountsFor`: the logins Settings choose for a repository, the most
@@ -296,6 +348,52 @@ impl Credentials {
                 .as_ref()
                 .is_some_and(|account| host_accounts_for(&rules, repository).contains(account));
         Ok((credential, ruled))
+    }
+
+    /// The token an agent working on `repository` may be handed: that of the
+    /// `gh` login Settings chose for it, while `gh` still holds it. A choice
+    /// that cannot be kept is logged, or nobody can tell why the agent acts as
+    /// somebody else.
+    pub(crate) async fn for_agent(&self, host: &str, repository: &str) -> Option<Secret> {
+        let host = normalize_host(host);
+        let chosen = host_accounts_for(&self.choice(&host), Some(repository));
+        if chosen.is_empty() {
+            return None;
+        }
+        let refused = |reason: &str| {
+            tracing::warn!(
+                %host,
+                repository,
+                login = %chosen.join(", "),
+                reason,
+                "the agent was not given the GitHub login that Settings choose"
+            );
+        };
+        // An Enterprise Server keeps `gh`'s own login of the host.
+        if !is_github_dot_com(&host) {
+            refused("gh reads GH_TOKEN for github.com and GHE.com only");
+            return None;
+        }
+        let credential = match self.get(&host, Some(repository)).await {
+            Ok((credential, _)) => credential,
+            Err(error) => {
+                refused(&error.to_string());
+                return None;
+            }
+        };
+        if credential.source != Source::Gh {
+            refused("a saved token, one of the server's environment or the app's sign-in is used");
+            return None;
+        }
+        let theirs = credential
+            .account
+            .as_ref()
+            .is_some_and(|account| chosen.contains(account));
+        if !theirs {
+            refused("gh did not hand over a token of that login");
+            return None;
+        }
+        Some(Secret::new(credential.token()))
     }
 
     pub(crate) fn invalidate(&self, host: &str) {

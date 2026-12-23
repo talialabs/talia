@@ -115,6 +115,10 @@ pub fn editors(look: &Look, main: &Main) -> Option<El> {
 /// The web app's `editor.openFavorite`, `mod+o`.
 pub fn key(app: &mut App, event: &KeyEvent) -> bool {
     let mods = event.mods;
+    // Escape ends the question of a merge.
+    if event.key == Key::Escape {
+        return app.main_mut().is_some_and(Main::disarm_pulls);
+    }
     let typed = keys::letter(event) == Some('o');
     if !typed || !(mods.cmd || mods.ctrl) || mods.alt || mods.shift {
         return false;
