@@ -117,3 +117,25 @@ reading only).
 ## What is missing
 
 See "Against the web app" in [`../native.md`](../native.md).
+
+## Going back to a message
+
+"Edit from here" under a sent message (the row shows on hover) takes the thread
+back to before it and puts the message into the field again. The web app has no
+other way to edit a sent message. `client/src/rewind.rs` decides everything
+(which messages have the button, what the dialog offers, what is refused, when
+it worked); `app/src/app/rewind.rs` acts, `app/src/rewind_view.rs` asks.
+`rows::user_buttons` is the row: one line adds a button.
+
+- It deletes the later messages, and with "Revert files too" the later changes
+  in the thread's own worktree, a person's edits included.
+- Attachments are read before `checkpoint.rollback` is sent, so a file that
+  cannot be read stops it while nothing is gone.
+- An accepted command is not a done rewind. It is done when the thread shows
+  it, and after 120 s the app says it has not.
+- Missing: "Revert repositories too" for a task folder with repositories, a
+  target after a failed run on another provider, a button on the first loaded
+  message while older history is not loaded. A message with terminal, review or
+  element context is refused here; the web app restores it.
+- The message is only in memory until the thread shows the rewind: quitting in
+  between loses it.
