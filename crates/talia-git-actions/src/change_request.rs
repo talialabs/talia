@@ -491,6 +491,12 @@ mod tests {
                 "https://gitlab.com/a/b/c/-/merge_requests/3",
                 Some("gitlab"),
             ),
+            (
+                "https://www.cursor.com/codebase/acme/site/pull/7/changes",
+                Some("cursor-origin"),
+            ),
+            ("https://cursor.com/codebase/acme/site", None),
+            ("https://origin.cursor.com/acme/site/pull/7", None),
             ("https://github.com/acme/site/issues/7", None),
             ("https://github.com/acme/site/pull/0", None),
             ("https://git.example.com/acme/site/pull/7", None),
@@ -498,6 +504,8 @@ mod tests {
         ] {
             assert_eq!(kind(url).as_deref(), forge, "{url}");
         }
+        let origin = Forge::of_url("https://cursor.com/codebase/acme/site/pull/7");
+        assert_eq!(origin.unwrap().host, "origin.cursor.com");
     }
 
     #[test]

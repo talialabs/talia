@@ -902,3 +902,27 @@ impl Tool for PullRequestTool {
         Ok(output(name, &result))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::resolve;
+
+    #[test]
+    fn a_pull_request_on_origin_is_named_by_its_page() {
+        let named = |input: Value| {
+            let target = resolve(input.as_object().unwrap(), None).ok().unwrap();
+            (target.key.host, target.key.repository, target.url)
+        };
+        let page = "https://cursor.com/codebase/acme/web/pull/4";
+        let host = json!({ "host": "origin.cursor.com", "repository": "Acme/Web", "number": 4 });
+        let wanted = (
+            "origin.cursor.com".to_owned(),
+            "acme/web".to_owned(),
+            page.to_owned(),
+        );
+        assert_eq!(named(host), wanted);
+        assert_eq!(named(json!({ "url": page })), wanted);
+    }
+}

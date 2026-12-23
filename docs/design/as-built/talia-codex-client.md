@@ -41,8 +41,9 @@ number that was used again, a second talia, T3 Code's Codex, a person's Codex.
 - Upstream decodes every payload with the schemas generated from Codex and drops
   a notification that does not fit. Here whoever reads a payload has to cope.
 - The log of the raw protocol, and Windows.
-- Without `/proc` (macOS) nobody watches: an app-server ends there with its
-  stdin, and what it started may stay.
+- On a Mac the watcher asks `ps` (`macos.md`). Apple's own programs that left
+  the group show no mark there while System Integrity Protection is on, and are
+  left alone.
 - A command that Codex starts without its own environment (the user's
   `shell_environment_policy`) has no mark. It is ended only as far as Codex does
   so itself.

@@ -118,9 +118,18 @@ impl Listing {
         } else {
             TTL_MS
         };
+        let about = About::of(&repository, number);
+        // A push makes a new key once a detail or a summary has seen it, so
+        // the patch of the earlier head is not given for it. A commit's diff
+        // never changes.
+        let updated = if input["commit"].is_string() {
+            None
+        } else {
+            self.readings.updated_at(&about)
+        };
         Ok(Named {
-            key: format!("diff {} {input}", repository.login),
-            about: About::of(&repository, number),
+            key: format!("diff {} {} {input}", repository.login, json!(updated)),
+            about,
             repository,
             ttl,
         })

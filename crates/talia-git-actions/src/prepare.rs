@@ -969,6 +969,7 @@ mod tests {
             "https://forgejo.example.test/group/sub/app/pulls/4",
             "https://bitbucket.org/group/sub/app/pull-requests/4",
             "https://dev.azure.com/group/sub/app/pullrequest/4",
+            "https://cursor.com/codebase/group/sub/app/pull/4",
         ] {
             let repository = repository_url_of(url).expect("a repository");
             assert!(

@@ -344,6 +344,11 @@ const EXPECTED: &[(&str, &str)] = &[
         "its times stand beside it already in the scene of them, and a press leaves them open, as in \
          the web app",
     ),
+    (
+        "button \"Reset zoom\"",
+        "it shows the zoom, and a page that stands at 100 % already has nothing to reset, as in the \
+         web app",
+    ),
 ];
 
 #[test]

@@ -80,7 +80,8 @@ fn sh(server: &Server, line: &str) -> Result<()> {
         .sh(&format!(
             "cd {folder}; wt={folder}wt; aside=$wt.removing-0a1b2c; repo={root}/repo; \
              git=$repo/.git/worktrees/wt; \
-             moved() {{ mkdir $aside; find wt -mindepth 1 -maxdepth 1 -exec mv -t $aside {{}} +; rmdir wt; }}; \
+             moved() {{ mkdir $aside; find wt -mindepth 1 -maxdepth 1 -exec sh -c 'mv \"$@\" \"$0\"' $aside {{}} +; rmdir wt; }}; \
+             rel() {{ perl -MCwd=abs_path -MFile::Spec -e 'print File::Spec->abs2rel(abs_path($ARGV[0]), abs_path($ARGV[1])), qq(\\n)' \"$1\" \"$2\"; }}; \
              {line}"
         ))
         .with_context(|| line.to_owned())
@@ -214,7 +215,7 @@ async fn a_killed_removal_is_finished_or_taken_back() -> Result<()> {
         ),
         // The same in the folder itself, which was still there.
         (
-            "mkdir $aside; find wt -mindepth 1 -maxdepth 1 -exec mv -t $aside {} +; \
+            "mkdir $aside; find wt -mindepth 1 -maxdepth 1 -exec sh -c 'mv \"$@\" \"$0\"' $aside {} +; \
              git -C $repo worktree prune; git -C $repo worktree add -q $wt feature",
             Some((Finishing::Removed, FINISHED)),
             "test ! -e $aside; test -e wt/a; test -z \"$(git -C wt status -s)\"",
@@ -364,11 +365,9 @@ async fn metadata_that_somebody_may_need_stays() -> Result<()> {
         ended(&format!("{COPY}; rm $git/index")),
         ended(&format!("{COPY}; rm wt/.git; ln -s $git wt/.git")),
         ended(&format!(
-            "{COPY}; echo \"gitdir: $(realpath --relative-to=wt $git)\" > wt/.git"
+            "{COPY}; echo \"gitdir: $(rel $git wt)\" > wt/.git"
         )),
-        ended(&format!(
-            "{COPY}; realpath --relative-to=$git wt/.git > $git/gitdir"
-        )),
+        ended(&format!("{COPY}; rel wt/.git $git > $git/gitdir")),
         ended("rm -r wt; git -C $repo worktree prune; git -C $repo worktree add -q $wt feature"),
         ended(
             "rm -r wt $git; git -C $repo branch other; \
@@ -478,7 +477,7 @@ async fn files_aside_are_named_as_that() -> Result<()> {
          three.removing-0a1b2c/d repo/four.removing-it .replaced-five-1/folder/d; \
          echo x > three.removing-0a1b2c/d/x; printf thread > .replaced-five-1/thread; \
          echo 'gitdir: /elsewhere' > repo/two.removing-3d4e5f/.git; \
-         find . -type d -exec touch -d '2 days ago' {} +",
+         find . -type d -exec touch -t $(date -v-2d +%Y%m%d%H%M 2>/dev/null || date -d '2 days ago' +%Y%m%d%H%M) {} +",
     )?;
     let found = server.cleanup.unused().await;
     let found = found.map_err(|error| anyhow!("{error}"))?.into_iter();
@@ -592,7 +591,10 @@ async fn a_note_alone_deletes_nothing() -> Result<()> {
 async fn an_empty_record_stops_no_later_cleanup() -> Result<()> {
     let server = server().await?;
     killed(&server)?;
-    sh(&server, "moved; touch -d '2 days ago' $aside")?;
+    sh(
+        &server,
+        "moved; touch -t $(date -v-2d +%Y%m%d%H%M 2>/dev/null || date -d '2 days ago' +%Y%m%d%H%M) $aside",
+    )?;
     std::fs::write(file(&server), "")?;
     assert_eq!(finish(&server, false).await?, []);
     // Nothing is deleted for it, and the user is told of the files.
@@ -678,7 +680,7 @@ async fn what_the_server_moved_is_named_beside_every_worktree() -> Result<()> {
              echo x > {changed}/changed/node_modules/x; \
              mkdir deep/er/.replaced-by-hand-1 repo/.replaced-by-hand-1 \
              deep/er/one-two.removing-0a1b2c; \
-             find . -type d -exec touch -d '2 days ago' {{}} +"
+             find . -type d -exec touch -t $(date -v-2d +%Y%m%d%H%M 2>/dev/null || date -d '2 days ago' +%Y%m%d%H%M) {{}} +"
         ))?;
         let thread = format!("thread-{index}");
         server
@@ -696,7 +698,7 @@ async fn what_the_server_moved_is_named_beside_every_worktree() -> Result<()> {
     server.sh(&format!(
         "mkdir -p {other}/repo; cd {other}/repo; git -C {}/repo worktree add -q --detach $PWD/one-two; \
          mkdir -p .replaced-one-two-7/kept its/folder; printf thread > .replaced-one-two-7/thread; \
-         find .. -type d -exec touch -d '2 days ago' {{}} +",
+         find .. -type d -exec touch -t $(date -v-2d +%Y%m%d%H%M 2>/dev/null || date -d '2 days ago' +%Y%m%d%H%M) {{}} +",
         server.root
     ))?;
     let used = format!("{other}/repo/one-two");

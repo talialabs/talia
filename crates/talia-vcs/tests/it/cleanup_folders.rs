@@ -358,10 +358,8 @@ async fn a_folder_that_somebody_uses_is_said_to_be_so() -> Result<()> {
         let folder = format!("{}/{folder}", server.root);
         server.used.reason_to_keep(Path::new(&folder)).await
     };
-    // Its own repository is none inside it. Programs are only seen on Linux.
-    if cfg!(target_os = "linux") {
-        assert_eq!(asked("cache/free").await, None);
-    }
+    // Its own repository is none inside it.
+    assert_eq!(asked("cache/free").await, None);
     let project = Some("contains a project checkout".to_owned());
     for folder in ["cache/project", "link/project", "cache/tracked"] {
         assert_eq!(asked(folder).await, project, "{folder}");
@@ -371,19 +369,17 @@ async fn a_folder_that_somebody_uses_is_said_to_be_so() -> Result<()> {
     assert_eq!(asked("link/worktree").await, thread);
     assert!(asked("cache/gone").await.is_some());
 
-    if cfg!(target_os = "linux") {
-        assert_eq!(
-            asked("cache/nested").await.as_deref(),
-            Some("has a repository of its own inside")
-        );
-        let mut program = std::process::Command::new("sleep")
-            .arg("60")
-            .current_dir(format!("{}/cache/free/sub", server.root))
-            .spawn()?;
-        let said = asked("cache/free").await;
-        program.kill()?;
-        program.wait()?;
-        assert!(said.is_some_and(|it| it.contains("runs in it")));
-    }
+    assert_eq!(
+        asked("cache/nested").await.as_deref(),
+        Some("has a repository of its own inside")
+    );
+    let mut program = std::process::Command::new("sleep")
+        .arg("60")
+        .current_dir(format!("{}/cache/free/sub", server.root))
+        .spawn()?;
+    let said = asked("cache/free").await;
+    program.kill()?;
+    program.wait()?;
+    assert!(said.is_some_and(|it| it.contains("runs in it")));
     Ok(())
 }
