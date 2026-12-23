@@ -42,6 +42,9 @@ export default {
     "provider-session.updated": "written by the session that opens again while the run's start stores its own events",
     "context-handoff.updated": "written by the run's start, which notes that the agent has the history, while its turn is stored",
   },
+  // The lines a file change added and removed, which the redesign shows
+  // (talia-timeline, counts.rs). The pinned app has no such keys.
+  adds: { additions: "counted for the redesign", deletions: "counted for the redesign" },
   async run(t) {
     await t.connect();
     const { threadId, thread } = await openThread(t);
