@@ -10,6 +10,7 @@ use talia_native_client::appearance::{
     HTML_PREVIEW_WIDTH, PANEL_ANIMATION, PANEL_ANIMATION_RANGE, PANEL_ANIMATION_STEP, SEPARATE,
     Width,
 };
+use talia_native_client::layout_prefs::SHARED_WIDTH;
 use talia_native_client::preferences::Device;
 
 use crate::app::appearance::Open;
@@ -17,35 +18,35 @@ use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM, TINY};
 use crate::motion_preview;
-use crate::preferences_view::{appearance as table, marked};
+use crate::preferences_view::{marked, section};
 use crate::row_layout_view;
 use crate::settings_page::{card, heading, setting, switch};
 use crate::themes_view;
 
 /// Under the choice of light and dark.
 pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
-    let interface = col()
-        .key("appearance-interface")
-        .gap(10.0)
-        .child(heading(look, "Interface"))
-        .child(card(
+    let rows = vec![
+        marked(
             look,
-            vec![
-                marked(
-                    look,
-                    main,
-                    "setting-appearance-contrast",
-                    contrast(look, main),
-                ),
-                marked(look, main, "chat-width", width(look, main, layer)),
-                marked(
-                    look,
-                    main,
-                    "html-preview-width",
-                    preview_width(look, main, layer),
-                ),
-            ],
-        ));
+            main,
+            "setting-appearance-contrast",
+            contrast(look, main),
+        ),
+        marked(
+            look,
+            main,
+            "shared-panel-width",
+            shared_width(look, main.device()),
+        ),
+        marked(look, main, "chat-width", width(look, main, layer)),
+        marked(
+            look,
+            main,
+            "html-preview-width",
+            preview_width(look, main, layer),
+        ),
+    ];
+    let interface = section(look, main, layer, "appearance", "Interface", rows);
     let motion = col()
         .key("appearance-motion")
         .gap(10.0)
@@ -104,7 +105,6 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
         .child(motion)
         .child(typography)
         .child(row_layout_view::settings(look, app, main))
-        .child(table(look, main, layer))
 }
 
 /// The arrow that takes a choice back.
@@ -535,6 +535,30 @@ fn advanced(look: &Look, unfolded: bool) -> El {
                 main.unfold_typography();
             }
         })
+}
+
+fn shared_width(look: &Look, device: &Device) -> El {
+    let on = device.on(SHARED_WIDTH);
+    let reset = on.then(|| {
+        back(
+            look,
+            "shared-panel-width",
+            "Reset shared panel width to default",
+            |app| app.set_look(SHARED_WIDTH, Value::Null),
+        )
+    });
+    let switch = switch(look, on)
+        .key("set-shared-panel-width")
+        .focusable(true)
+        .label("Use the same right panel width in every thread")
+        .on_press(move |app: &mut App| app.set_look(SHARED_WIDTH, (!on).into()));
+    setting(
+        look,
+        "Shared panel width",
+        "Use one right panel width in every thread. When off, each thread keeps its own width.",
+        reset,
+        vec![switch],
+    )
 }
 
 fn font_smoothing(look: &Look, device: &Device) -> El {

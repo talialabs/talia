@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use rune::{TextEdit, Tx};
 use serde_json::{Map, Value};
 use talia_native_client::browser_settings;
+use talia_native_client::layout_prefs;
 use talia_native_client::preferences::{self, Control, Device, Held, Item, Return, Setting};
 use talia_native_client::settings::Config;
 use talia_native_client::shell::groups::{self, Mode, Rules};
@@ -469,6 +470,11 @@ impl Main {
     /// The same, made from what is kept under the key now: from the file's value, under its lock,
     /// so that what another running app kept there is not written over.
     pub fn change_preference(&mut self, key: &str, change: impl FnOnce(Value) -> Value) {
+        // The widths on the screen are remembered as the switch said until now.
+        let widths = key == layout_prefs::SHARED_WIDTH && self.layout().is_some();
+        if widths {
+            self.arrange_companions(|companions, layout, _| companions.measure_widths(layout));
+        }
         let mut change = Some(change);
         let mut made = None;
         let saved = self.preferences.store.as_ref().map(|store| {
@@ -493,6 +499,9 @@ impl Main {
             }
         }
         self.apply_preferences();
+        if widths {
+            self.arrange_companions(|companions, layout, _| companions.take_widths(layout));
+        }
     }
 
     pub(super) fn choices_store(&self) -> Option<Store> {
