@@ -124,20 +124,39 @@ and a reviewer candidate's `suggestion` and `requestedAt`. Their questions and a
 from the merged tree, not the pin (`record.sh`, `$TALIA_REDESIGN`). Not copied: the redesign's retry
 of a shared lookup whose first reader gave up.
 
+## Held answers
+
+- Every answer is held under the login that read it, named by the token's fingerprint as
+  upstream's `credentialScope` is: pages, listings, line counts, the viewer, summaries. A routed
+  read names the login it is kept to. A change of the source control accounts in Settings drops
+  everything and publishes an `invalidate` refresh. A token `gh` changes on its own is seen when
+  the five minutes its token is held are over, as upstream's is.
+- Without `allowStale: false` an earlier detail is given at once and a new one read behind it,
+  under the same login; its state is told to the sync of linked pull requests like any read's.
+  A patch of the last ten minutes is given the same way. The agents' tools, the watch and the
+  workflows are never given an earlier detail, and neither is the check of which files a diff
+  lists.
+- Summaries and stacks outlive a restart for a minute, a file each in `caches/pull-requests/`
+  of the state (0700, files 0600), named by a hash of what was asked, the login among it.
+  Upstream keeps the same there; there is no table.
+- A manual refresh of one pull request forgets that one's answers, for every project.
+
+`record.sh answers` records upstream's service through a switch of account, a change of the
+settings, old answers, a restart and a refresh of one; `answers.rs` replays it request for
+request. Its settings step is played on `Listing`: that the server notices the change is not
+tested.
+
 ## Missing, against `PullRequestService.ts`
 
 - Rebasing a stack (`update-branch` with `stackNumber`, upstream's `cascadeRebaseStack`) is
   refused.
 
-- A held detail is not answered at once while a new one is read behind it (`allowStale`): talia
-  waits for the read, and gives the last one seen only when it fails or meets a rate limit.
-  Diffs have no such fallback.
-- Nothing read is kept across a restart (summaries, stacks).
-- Answers are not kept per credential, and a change of the login Settings choose does not drop
-  them: after an account switch the old answers stand until their time is up.
-- A read routed to a second account can be answered from what was read under the first.
 - A push from the git menu sends no `turn-pushed` refresh (a turn's end does send one).
-- A manual refresh of one pull request forgets every held answer, not that one's alone.
+- The pull request of a branch (a thread's status) is held per checkout, not per login, and a
+  change of the accounts does not drop it; it lasts as long as before.
+- A summary is not answered from a detail read a moment before (upstream's `lastGoodSummary`
+  is fed by both), so it asks GitHub once more.
+- GitLab, Forgejo and Gitea have one login a host: their answers name none.
 - No Enterprise variant of the core query.
 - GitLab pages act on nothing (no comment, review, merge, label or reviewer), show no
   pipeline jobs, review threads or reactions, list one page of each project without line
