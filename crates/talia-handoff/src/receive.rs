@@ -114,6 +114,21 @@ struct Arguments {
     worktree_path: Option<String>,
 }
 
+/// What a person reads of private work whose repository was not named.
+const UNNAMED_PRIVATE_NOTICE: &str = "The handed-off work is of a private repository that the other machine did not name in a readable way. Its branches here are noted as private, so a push of them is refused until their `pushRemote` says where they may go.";
+
+/// What to tell the person about how the work arrived.
+fn arrival_notice(applied: &crate::git::Applied) -> Option<String> {
+    let private = applied
+        .unnamed_private
+        .then(|| UNNAMED_PRIVATE_NOTICE.to_owned());
+    let said: Vec<String> = private
+        .into_iter()
+        .chain(crate::git::notice(&applied.as_stored))
+        .collect();
+    Some(said.join("\n\n")).filter(|said| !said.is_empty())
+}
+
 /// How a workspace made for a thread that then was not written is taken back.
 enum Undo {
     Folder(PathBuf),
@@ -261,7 +276,7 @@ impl Moves {
             Ok(applied) => Ok(Workspace {
                 path: applied.worktree_path.clone(),
                 branch: applied.branch.clone(),
-                notice: crate::git::notice(&applied.as_stored),
+                notice: arrival_notice(&applied),
                 undo: Undo::Checkout(Box::new(applied)),
                 upload: bundle.attachment_id.clone(),
             }),

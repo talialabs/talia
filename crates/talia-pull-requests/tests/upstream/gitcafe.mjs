@@ -493,19 +493,23 @@ const FORGE = [
   { name: "a repository that is blocked", method: "createRepository", input: { repository: "acme/new", visibility: "public" }, change: (url, method) => (method === "POST" ? { status: 201, body: { ...created, state: "blocked" } } : undefined) },
   { name: "a name that is no repository", method: "createRepository", input: { repository: "just-a-name", visibility: "private" } },
   { name: "a checkout", method: "checkoutChangeRequest", input: { context, reference: "4" } },
+  { name: "a checkout of none", method: "checkoutChangeRequest", input: { context, reference: "99" } },
   { name: "a checkout of a fork", method: "checkoutChangeRequest", input: { context, reference: "3" } },
   { name: "a checkout again, forced", method: "checkoutChangeRequest", input: { context, reference: "4", force: true }, local: ["feature/4"] },
 ];
-const said = ({ error }) => ({ operation: error.operation, detail: error.detail });
+// `cause` is the message of the host's error, which `JSON.stringify` leaves out.
+const said = ({ error }, cause) => ({ operation: error.operation, detail: error.detail, ...(cause === undefined ? {} : { cause }) });
 const forge = [];
 for (const test of FORGE) {
   ran.length = 0;
   const layers = upstreamLayers({ change: test.change, git: git(test.local ?? []) });
   const runtime = ManagedRuntime.make(layers.api.pipe(Layer.provideMerge(NodeServices.layer), Layer.provideMerge(NodeCrypto.layerSecureRandom)));
+  let cause;
+  const caused = Effect.tapError((error) => Effect.sync(() => (cause = error.cause?.message)));
   const answered = await runtime.runPromise(
     Effect.gen(function* () {
       const provider = yield* Forge.make;
-      return yield* outcome(provider[test.method]({ cwd: "/work/app", ...test.input }));
+      return yield* outcome(provider[test.method]({ cwd: "/work/app", ...test.input }).pipe(caused));
     }),
   );
   await runtime.dispose();
@@ -514,7 +518,7 @@ for (const test of FORGE) {
   forge.push({
     ...rest,
     input,
-    answer: answered.error ? { error: said(answered) } : answered,
+    answer: answered.error ? { error: said(answered, cause) } : answered,
     ran: ran.slice(),
     asked: layers.taken(),
   });
