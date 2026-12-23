@@ -315,7 +315,7 @@ fn a_link_from_the_system_shows_and_asks() {
     let written = runtime.state.main().and_then(|main| main.thread_id());
     let written = written.map(str::to_owned).expect("the new thread");
     assert!(follow(&mut runtime, "talia://new?prompt=Fill%20the%20lamp"));
-    assert!(says(&runtime, "This thread already has a draft."));
+    assert!(says(&runtime, "already has a draft."));
     assert_eq!(draft_words(&runtime), "Trim the wick");
     let plain = format!("talia://threads/{}/thread-a", a.environment_id);
     assert!(follow(&mut runtime, &plain));
@@ -335,7 +335,7 @@ fn a_link_from_the_system_shows_and_asks() {
         draft_words(runtime) == "one"
     });
     assert!(follow(&mut runtime, &format!("{linked}?prompt=two")));
-    assert!(says(&runtime, "This thread already has a draft."));
+    assert!(says(&runtime, "already has a draft."));
     assert_eq!(draft_words(&runtime), "one");
     answer(&mut runtime);
     assert_eq!(draft_words(&runtime), "two");

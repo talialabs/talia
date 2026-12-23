@@ -905,8 +905,13 @@ impl Main {
             };
             self.notify(Notice::info(title).text(words));
         } else if self.own_words() != linked.prompt.text {
-            let words = "This thread already has a draft. Replace it with the linked prompt?";
-            let words = words.to_owned();
+            // The question stays when another thread is opened, so it says which one it means.
+            let title = (self.view.shell.thread(&thread).map(|one| &one.title))
+                .or_else(|| self.new_draft().map(|draft| &draft.row.title));
+            let whose = title
+                .filter(|title| !title.is_empty())
+                .map_or_else(|| "A new thread".to_owned(), |title| format!("“{title}”"));
+            let words = format!("{whose} already has a draft. Replace it with the linked prompt?");
             self.ask_first(
                 "Linked prompt ready",
                 words,
