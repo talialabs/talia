@@ -4,7 +4,7 @@ fn run(ordinal: u32, status: &str) -> Run {
     Run {
         id: format!("run-{ordinal}"),
         status: status.to_owned(),
-        ordinal,
+        ordinal: i64::from(ordinal),
         active_attempt_id: Some(format!("attempt-{ordinal}")),
         ..Run::default()
     }
@@ -315,7 +315,7 @@ fn a_rewind_needs_a_finished_turn_that_it_would_discard() {
 fn rewound(turn: u32) -> Facts {
     let mut facts = facts();
     for run in &mut facts.runs {
-        if run.ordinal > turn {
+        if run.ordinal > i64::from(turn) {
             "rolled_back".clone_into(&mut run.status);
         }
     }

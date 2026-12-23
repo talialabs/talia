@@ -222,8 +222,8 @@ fn available(facts: &Facts) -> Option<HashMap<&str, u32>> {
             turns.get(id).copied()
         })?;
         // A checkpoint of the files alone cannot restore the agent's conversation.
-        (turn.provider_thread_id.as_ref() == Some(&agent.id))
-            .then_some((run.id.as_str(), run.ordinal))
+        let ordinal = u32::try_from(run.ordinal).ok()?;
+        (turn.provider_thread_id.as_ref() == Some(&agent.id)).then_some((run.id.as_str(), ordinal))
     });
     Some(runs.collect())
 }
@@ -337,7 +337,7 @@ pub fn watch(facts: &Facts, request: &str, turn: u32) -> Option<Watch> {
     };
     let witness = { facts.runs.iter() }
         .filter(over)
-        .filter(|run| run.ordinal > turn)
+        .filter(|run| run.ordinal > i64::from(turn))
         .max_by_key(|run| run.ordinal)?;
     Some(Watch {
         request: request.to_owned(),

@@ -13,6 +13,9 @@ use talia_contracts_rpc::{
 
 /// An error as Effect's `Schema.Defect` writes it.
 pub(crate) fn defect(name: &str, message: impl std::fmt::Display) -> Value {
+    if name.is_empty() {
+        return Value::String(message.to_string());
+    }
     json!({ "name": name, "message": message.to_string() })
 }
 

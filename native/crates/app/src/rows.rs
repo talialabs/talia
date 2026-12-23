@@ -338,14 +338,10 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, code: &code_blo
         };
         let text = markdown(look, key, part.words, streaming && index + 1 == count, code);
         let copy = part.table.map(|table| {
+            let key = format!("table:{id}:{index}");
+            let button = code_blocks_view::table_button(look, &key, table, code);
             // The button stands a little past the table's edge.
-            row().mt(2.0).mr(-4.0).justify_end().child(copy_button(
-                look.muted,
-                look.hover,
-                "copy-table",
-                "Copy table",
-                table,
-            ))
+            row().mt(2.0).mr(-4.0).justify_end().child(button)
         });
         // The next words keep the distance a paragraph has.
         col()

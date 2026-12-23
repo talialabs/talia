@@ -25,7 +25,7 @@ fn facts() -> Facts {
     let run = |ordinal: u32| Run {
         id: format!("r{ordinal}"),
         status: "completed".into(),
-        ordinal,
+        ordinal: i64::from(ordinal),
         ..Run::default()
     };
     Facts {

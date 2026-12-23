@@ -128,6 +128,11 @@ impl ProviderSnapshots for Snapshots {
         (self.0)().restate(instance.as_str());
     }
 
+    fn rescan_workspace(&self, cwd: &str) {
+        let (providers, cwd) = ((self.0)(), cwd.to_owned());
+        tokio::spawn(async move { providers.rescan_workspace(&cwd).await });
+    }
+
     async fn refresh_folder(
         &self,
         instance: &ProviderInstanceId,

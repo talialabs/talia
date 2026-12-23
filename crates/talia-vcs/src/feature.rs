@@ -9,9 +9,9 @@ use talia_app::{EnvironmentCapabilities, Feature, Need, Phase, Registry, ServerO
 use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{
     BackgroundWork, BranchPullRequests, Cause, CheckedOut, Dispatcher, Env, FolderLeases,
-    ImportedWork, ManagedCeiling, Reads, ScriptTerminals, SettingsReader, SettleScripts,
-    ThreadFolders, ThreadRepositories, ThreadWorktrees, VcsStatusRefresh, WorkspaceHolds,
-    WorktreeCleanup, WorktreeLaunches, WorktreeRestore,
+    ImportedWork, ManagedCeiling, ProviderSnapshots, Reads, ScriptTerminals, SettingsReader,
+    SettleScripts, ThreadFolders, ThreadRepositories, ThreadWorktrees, VcsStatusRefresh,
+    WorkspaceHolds, WorktreeCleanup, WorktreeLaunches, WorktreeRestore,
 };
 use talia_store::Store;
 use tokio_util::sync::CancellationToken;
@@ -47,6 +47,8 @@ pub(crate) struct Services {
     pub ceiling: Want<dyn ManagedCeiling>,
     /// For what the server records by itself: a worktree's branch.
     pub dispatcher: Want<dyn Dispatcher>,
+    /// Told to read a worktree again when a setup script has written into it.
+    pub providers: Want<dyn ProviderSnapshots>,
     /// Where new worktrees go unless the settings say otherwise.
     pub worktrees: PathBuf,
     pub home: PathBuf,
@@ -111,6 +113,7 @@ struct Needs {
     imported: Want<dyn ImportedWork>,
     dispatcher: Want<dyn Dispatcher>,
     background: Want<dyn BackgroundWork>,
+    providers: Want<dyn ProviderSnapshots>,
     stopping: CancellationToken,
 }
 
@@ -160,6 +163,7 @@ impl Needs {
             reads: self.reads,
             ceiling: self.ceiling,
             dispatcher: self.dispatcher,
+            providers: self.providers,
             worktrees: base.join("worktrees"),
             home,
             imported: self.imported.get().cloned(),
@@ -259,6 +263,7 @@ impl Feature for VcsFeature {
             imported: app.wants::<dyn ImportedWork>(),
             dispatcher: app.wants::<dyn Dispatcher>(),
             background: app.wants::<dyn BackgroundWork>(),
+            providers: app.wants::<dyn ProviderSnapshots>(),
         };
         let services = Shared(Arc::new(LazyLock::new(Box::new(move || needs.build()))));
         app.provides::<dyn VcsStatusRefresh>(Arc::new(services.clone()));

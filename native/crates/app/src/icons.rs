@@ -17,6 +17,8 @@ macro_rules! icons {
 }
 
 icons! {
+    DOWNLOAD r#"<path d="M8 2.5v7.5M4.75 6.75L8 10l3.25-3.25M3 13.5h10"/>"#
+    CHART r#"<path d="M3 13.5V8.75M8 13.5V2.5M13 13.5V6"/>"#
     PIN r#"<path d="M6 2.5h4l-.5 4 2 2.25v1.25h-7V8.75L6.5 6.5zM8 10v3.5"/>"#
     FILE_ADDED r#"<path d="M9.5 2H4.75A1.25 1.25 0 0 0 3.5 3.25v9.5A1.25 1.25 0 0 0 4.75 14h6.5a1.25 1.25 0 0 0 1.25-1.25V5zM8 6.5v4M6 8.5h4"/>"#
     FILE_CHANGED r#"<path d="M9.5 2H4.75A1.25 1.25 0 0 0 3.5 3.25v9.5A1.25 1.25 0 0 0 4.75 14h6.5a1.25 1.25 0 0 0 1.25-1.25V5zM8 5.75v3.5M6.25 7.5h3.5M6.25 11.25h3.5"/>"#
@@ -34,9 +36,11 @@ icons! {
     PICTURE r#"<rect x="2.25" y="3" width="11.5" height="10" rx="1.75"/><circle cx="6" cy="6.5" r="1"/><path d="M3 12l3.5-3.25L9 11l2-1.75 2.5 2.25"/>"#
     STOP r#"<rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor"/>"#
     WRAP r#"<path d="M2 4h12M2 8h10a2 2 0 0 1 0 4H9.5M11 10.5L9.5 12l1.5 1.5M2 12h4.5"/>"#
+    WORKFLOW r#"<rect x="2" y="2" width="5" height="5" rx="1"/><path d="M4.5 7v3a1.5 1.5 0 0 0 1.5 1.5h3"/><rect x="9" y="9" width="5" height="5" rx="1"/>"#
     CHEVRON r#"<path d="M6.25 4.25L10 8l-3.75 3.75"/>"#
     CHEVRON_LEFT r#"<path d="M9.75 4.25L6 8l3.75 3.75"/>"#
     CHEVRON_DOWN r#"<path d="M4.25 6.25L8 10l3.75-3.75"/>"#
+    CHEVRON_UP r#"<path d="M4.25 9.75L8 6l3.75 3.75"/>"#
     TERMINAL r#"<rect x="2" y="3" width="12" height="10" rx="1.75"/><path d="M4.75 6.25L6.75 8l-2 1.75M8.5 10h2.5"/>"#
     PENCIL r#"<path d="M10.75 2.75l2.5 2.5-7.5 7.5-3.25.75.75-3.25zM9.25 4.25l2.5 2.5"/>"#
     SEARCH r#"<circle cx="7" cy="7" r="4.25"/><path d="M10.25 10.25L13.5 13.5"/>"#
@@ -94,6 +98,13 @@ icons! {
     SETTINGS r#"<circle cx="8" cy="8" r="2"/><path d="M6.9 1.9h2.2l.35 1.75 1.05.6 1.7-.57 1.1 1.9-1.35 1.18v1.2l1.35 1.18-1.1 1.9-1.7-.57-1.05.6-.35 1.75H6.9l-.35-1.75-1.05-.6-1.7.57-1.1-1.9L4.05 8.6V7.4L2.7 6.22l1.1-1.9 1.7.57 1.05-.6z"/>"#
     PALETTE r#"<path d="M8 2.25a5.75 5.75 0 1 0 0 11.5c.9 0 1.25-.55 1.25-1.1 0-.7-.6-.9-.6-1.55 0-.6.5-1.1 1.1-1.1H11a2.75 2.75 0 0 0 2.75-2.75C13.75 4.4 11.200 2.25 8 2.25z"/><path d="M5 8.25v.1M6.25 5.5v.1M9.5 5v.1"/>"#
     THREADS r#"<path d="M9.75 2.75h-6a1.25 1.25 0 0 0-1.25 1.25v5.75l1.75-1.5h5.5a1.25 1.25 0 0 0 1.25-1.25V4a1.25 1.25 0 0 0-1.25-1.25zM13.5 6.5v6.75l-1.75-1.5h-4.5a1.25 1.25 0 0 1-1.25-1.25"/>"#
+    USER r#"<circle cx="8" cy="5" r="2.5"/><path d="M4 13.5a4 4 0 0 1 8 0"/>"#
+    USERS r#"<circle cx="6" cy="5" r="2.5"/><path d="M2 13.5a4 4 0 0 1 8 0M10.5 2.75a2.5 2.5 0 0 1 0 4.5M11.5 9.75a4 4 0 0 1 2.5 3.75"/>"#
+    TAG r#"<path d="M2.5 7.5V3.25a.75.75 0 0 1 .75-.75H7.5l6 6-5 5z"/><circle cx="5.25" cy="5.25" r="1" fill="currentColor"/>"#
+    USER_PLUS r#"<circle cx="6" cy="5" r="2.5"/><path d="M2 13.5a4 4 0 0 1 8 0M12.5 5v4M10.5 7h4"/>"#
+    PARENT r#"<path d="M11.5 13.5V6.75a2 2 0 0 0-2-2H3.25M6 2L3.25 4.75 6 7.5"/>"#
+    MERGE r#"<circle cx="4.5" cy="4" r="1.5"/><circle cx="4.5" cy="12" r="1.5"/><circle cx="11.5" cy="10" r="1.5"/><path d="M4.5 5.5v5M4.5 5.5c0 3 2.5 4.5 5.5 4.5"/>"#
+    UNPLUG r#"<path d="M2 14l2.5-2.5M11.5 4.5L14 2M5 8.5l2.5 2.5-1 1a1.77 1.77 0 0 1-2.5-2.5zM11 7.5L8.5 5l1-1a1.77 1.77 0 0 1 2.5 2.5zM6 7.5l1.5-1.5M8.5 10l1.5-1.5"/>"#
     CIRCLE_DOT r#"<circle cx="8" cy="8" r="5.75"/><circle cx="8" cy="8" r="1" fill="currentColor"/>"#
     CIRCLE_CHECK r#"<circle cx="8" cy="8" r="5.75"/><path d="M5.5 8.25l1.75 1.75 3.25-3.75"/>"#
     CIRCLE_SLASH r#"<circle cx="8" cy="8" r="5.75"/><path d="M5.75 10.25l4.5-4.5"/>"#
