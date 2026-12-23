@@ -82,7 +82,14 @@ const INSTRUCTIONS_KEY: &str = "t3-code";
 const DECLINED: &str = "The user declined this request.";
 const BACKGROUND_WAIT: &str = "To wait for a background shell you started (tests, a build), call `t3_background_wait` with `taskIds: [\"<shellId>\"]` before you end your turn. If it ends only after the user acts, such as approving a sign-in link you sent, also pass `needsUserAction: true`. Do not mark work you leave running, or PRs.";
 
-type Sender = mpsc::UnboundedSender<Result<AdapterEvent, AdapterError>>;
+type Sender = mpsc::UnboundedSender<Sent>;
+
+/// On its way to whoever reads the session's events.
+enum Sent {
+    Event(Box<AdapterEvent>),
+    /// Told once everything before it can be read.
+    Reached(oneshot::Sender<()>),
+}
 
 #[derive(Debug, thiserror::Error)]
 #[error("{0}")]
@@ -299,9 +306,16 @@ pub(crate) async fn open(
     let (out, mut waiting) = mpsc::unbounded_channel();
     let (sender, receiver) = mpsc::channel(256);
     tokio::spawn(async move {
-        while let Some(event) = waiting.recv().await {
-            if sender.send(event).await.is_err() {
-                break;
+        while let Some(sent) = waiting.recv().await {
+            match sent {
+                Sent::Event(event) => {
+                    if sender.send(Ok(*event)).await.is_err() {
+                        break;
+                    }
+                }
+                Sent::Reached(tell) => {
+                    let _ = tell.send(());
+                }
             }
         }
     });
@@ -583,10 +597,22 @@ impl Shared {
         if let Some(sender) = &state.out {
             for event in events {
                 // Nobody listens any more: the session is being dropped.
-                let _ = sender.send(Ok(event));
+                let _ = sender.send(Sent::Event(Box::new(event)));
             }
         }
         result
+    }
+
+    /// Waits until everything said so far can be read.
+    async fn handed_on(&self) {
+        let (tell, told) = oneshot::channel();
+        let sent = match &self.lock().out {
+            Some(out) => out.send(Sent::Reached(tell)).is_ok(),
+            None => false,
+        };
+        if sent {
+            let _ = told.await;
+        }
     }
 
     fn gate(&self, native: &str) -> Arc<tokio::sync::Mutex<()>> {
@@ -1384,6 +1410,8 @@ impl Shared {
                 .await
                 .map_err(asked)?;
         }
+        // What was found running is said before the run that starts next.
+        self.handed_on().await;
         let loaded = self.lock().threads.get(&native).map(|it| it.record.clone());
         Ok(loaded.unwrap_or(record))
     }

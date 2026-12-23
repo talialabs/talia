@@ -43,6 +43,8 @@ struct World {
     cut_by_prompt: bool,
     /// The next commit is made, and its answer lost.
     loses_commit: bool,
+    /// The rules that were written last.
+    rules: Value,
     /// What waits to be read.
     inbox: Vec<Value>,
     /// What it says runs beside the turns.
@@ -131,7 +133,14 @@ impl Server {
                 if let Some(message) = &world.revert {
                     info["revert"] = json!({ "messageID": message });
                 }
+                if world.rules.is_array() {
+                    info["permissions"] = world.rules.clone();
+                }
                 done(info)
+            }
+            ("PATCH", "") if body["permissions"].is_array() => {
+                world.rules = body["permissions"].clone();
+                None
             }
             ("GET", rest) if rest.starts_with("message/") && world.committed => {
                 let gone = json!({"_tag": "MessageNotFoundError"});
@@ -237,6 +246,7 @@ async fn answer(State(server): State<Server>, method: Method, uri: Uri, body: By
         ("POST", "/api/session") => {
             let number = server.made.fetch_add(1, Ordering::Relaxed) + 1;
             let id = format!("ses_{number}");
+            server.world().rules = body["permissions"].clone();
             let session = json!({"id": id, "location": {"directory": "/work"}});
             json(StatusCode::OK, json!({"data": session}))
         }
