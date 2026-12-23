@@ -207,6 +207,8 @@ pub struct Main {
     /// What the sidebar looks for.
     pub search: TextEdit,
     pub sidebar_hidden: bool,
+    /// Its server is not the one shown: only its rows are on the screen.
+    pub(crate) aside: bool,
     /// The sidebar's shelves, as the user left them.
     pub working_open: Option<bool>,
     pub snoozed_open: Option<bool>,
@@ -826,9 +828,8 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
             visit = visit.into_iter().chain(main.visit(now)).min();
         });
     }
-    if let Some(main) = app.main_mut()
-        && let Some(due) = main.search_tick(now)
-    {
+    app.reveal_across();
+    if let Some(due) = app.follow_list(now) {
         tx.wake_at_unix_key(find::WAKE, due);
     }
     if let Some(main) = app.main_mut()
@@ -911,6 +912,7 @@ impl Main {
             },
             search: TextEdit::new(""),
             sidebar_hidden: false,
+            aside: false,
             working_open: None,
             snoozed_open: None,
             settled_open: None,

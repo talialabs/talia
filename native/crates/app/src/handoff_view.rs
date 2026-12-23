@@ -1,6 +1,8 @@
 //! Moving a thread to a linked machine (`ThreadHandoffDialog`, `ThreadHandoffBanner`) and the
 //! settings page of the linked machines (`LinkedEnvironmentsSettings`).
 
+use std::sync::Arc;
+
 use rune::{Color, El, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, MenuItem};
 use talia_native_client::handoff::{Handoff, Health, Link, Target};
@@ -21,12 +23,14 @@ fn act(app: &mut App, act: impl FnOnce(&mut Main)) {
 }
 
 /// The entry of a thread's menu, where the server links to other machines.
-pub fn menu_item(main: &Main, row: &ThreadRow) -> Option<MenuItem> {
+pub fn menu_item(main: &Main, server: &Arc<str>, row: &ThreadRow) -> Option<MenuItem> {
     let enabled = main.continue_elsewhere(row)?;
-    let id = row.id.clone();
+    let (server, id) = (Arc::clone(server), row.id.clone());
     let item = MenuItem::new("Continue on another machine…")
         .aria_disabled(!enabled)
-        .on_select(move |app: &mut App| act(app, |main| main.ask_move(&id)));
+        .on_select_tx(move |app: &mut App, tx: &mut Tx| {
+            app.open_there(&server, tx, |main| main.ask_move(&id));
+        });
     Some(item)
 }
 
