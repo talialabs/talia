@@ -310,7 +310,7 @@ pub(crate) fn heading(look: &Look, words: &str) -> El {
 }
 
 /// A framed list of rows, with a line between two.
-fn card(look: &Look, rows: Vec<El>) -> El {
+pub(crate) fn card(look: &Look, rows: Vec<El>) -> El {
     let rows = rows.into_iter().enumerate().map(|(index, one)| {
         if index == 0 {
             one

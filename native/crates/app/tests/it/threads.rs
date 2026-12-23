@@ -201,7 +201,7 @@ fn a_new_worktree_starts_from_the_default_branch() {
 }
 
 /// The app, signed in to a real server that has the home's project.
-fn on_a_real_server(
+pub(crate) fn on_a_real_server(
     tokio: &tokio::runtime::Runtime,
     home: &Home,
 ) -> (Runtime<App>, Server, Session) {
@@ -461,7 +461,7 @@ fn row_of(runtime: &Runtime<App>, thread: &str) -> [f32; 4] {
     found.expect("the thread's row").rect
 }
 
-fn right_click(runtime: &mut Runtime<App>, thread: &str) {
+pub(crate) fn right_click(runtime: &mut Runtime<App>, thread: &str) {
     let [x, y, w, h] = row_of(runtime, thread);
     runtime.secondary_down(x + w / 2.0, y + h / 2.0);
     runtime.secondary_up(x + w / 2.0, y + h / 2.0);
@@ -469,7 +469,7 @@ fn right_click(runtime: &mut Runtime<App>, thread: &str) {
 }
 
 /// Presses the entry of the open menu that says `words`.
-fn choose(runtime: &mut Runtime<App>, words: &str) {
+pub(crate) fn choose(runtime: &mut Runtime<App>, words: &str) {
     let found = runtime.elements().iter().find_map(|one| {
         let entry = one.role == "menuitem" && one.accessible_name.as_deref() == Some(words);
         entry.then(|| one.path.clone())
@@ -594,7 +594,7 @@ fn press_at(runtime: &mut Runtime<App>, x: f32, y: f32) {
 }
 
 /// Lets the time of a double click pass, after which a question takes an answer.
-fn wait_out_a_double_click(runtime: &mut Runtime<App>) {
+pub(crate) fn wait_out_a_double_click(runtime: &mut Runtime<App>) {
     for _ in 0..8 {
         runtime.frame(0.1);
     }

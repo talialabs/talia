@@ -552,6 +552,7 @@ fn shell(first: ThreadState) -> ShellView {
             ),
         ],
         loaded: true,
+        removals: 0,
         sequence: Some(40),
     }
 }

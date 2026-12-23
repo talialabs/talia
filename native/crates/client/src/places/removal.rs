@@ -98,6 +98,7 @@ mod tests {
             })],
             threads: rows.collect(),
             loaded: true,
+            removals: 0,
             sequence: Some(7),
         }
     }

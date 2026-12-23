@@ -18,6 +18,8 @@ pub struct ShellView {
     pub loaded: bool,
     /// How far into the server's events this is.
     pub sequence: Option<i64>,
+    /// How many threads have left the list, archived or deleted: the archive has changed then.
+    pub removals: u64,
 }
 
 impl ShellView {
@@ -274,7 +276,7 @@ fn state(thread: &Thread) -> ThreadState {
     }
 }
 
-fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
+pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
     let project = projects
         .iter()
         .find(|project| project.id == thread.project_id);
@@ -411,6 +413,7 @@ pub struct ShellFold {
     projects: Vec<Arc<Project>>,
     threads: HashMap<String, Thread>,
     rows: HashMap<String, Arc<ThreadRow>>,
+    removals: u64,
 }
 
 impl ShellFold {
@@ -467,13 +470,13 @@ impl ShellFold {
                 self.is_new(sequence)
                     && match location {
                         Location::Active => self.keep(*thread),
-                        Location::Archive => self.remove(&thread.id),
+                        Location::Archive => self.left(&thread.id),
                     }
             }
             ShellItem::ThreadRemoved {
                 sequence,
                 thread_id,
-            } => self.is_new(sequence) && self.remove(&thread_id),
+            } => self.is_new(sequence) && self.left(&thread_id),
         }
     }
 
@@ -539,6 +542,13 @@ impl ShellFold {
         changed
     }
 
+    /// The server says that a thread is archived or deleted, which may be one the list never had.
+    fn left(&mut self, id: &str) -> bool {
+        self.removals += 1;
+        self.remove(id);
+        true
+    }
+
     fn remove(&mut self, id: &str) -> bool {
         self.threads.remove(id);
         self.rows.remove(id).is_some()
@@ -560,6 +570,7 @@ impl ShellFold {
             loaded: self.sequence.is_some(),
             // As far as everything is known: the server then refuses to delete what was not.
             sequence: self.unread.or(self.sequence),
+            removals: self.removals,
         }
     }
 }

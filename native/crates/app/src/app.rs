@@ -688,6 +688,7 @@ impl Main {
         self.load_linked_issues();
         self.open_fork();
         self.follow_checkout();
+        self.sync_archive();
     }
 
     /// The chosen thread, once it is loaded or known to be unreadable.
