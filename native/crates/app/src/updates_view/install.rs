@@ -152,6 +152,33 @@ pub(crate) fn install(look: &Look, main: &Main, instance: &str) -> Option<El> {
                 .children(buttons(look, &part)),
         )
         .children(shown.progress.as_ref().map(|one| bar(look, one)));
+    // A Windows server runs other commands, which are not known here.
+    let windows = main.server_config().value()["environment"]["platform"]["os"] == "windows";
+    if let Some(command) = shown.runs.filter(|_| !windows) {
+        let said = format!("Runs the official installer on {}:", main.machine_name());
+        block = block.child(
+            col()
+                .key("install-runs")
+                .gap(2.0)
+                .child(words(look, said.clone()))
+                .child(
+                    text(command)
+                        .font(TINY.mono())
+                        .color(look.muted)
+                        .wrap_anywhere()
+                        .label(format!("{said} {command}"))
+                        .key("install-command"),
+                ),
+        );
+    }
+    if let Some(path) = &shown.path {
+        let line = text(path.clone())
+            .font(TINY.mono())
+            .color(look.muted)
+            .wrap_anywhere()
+            .label(path.clone());
+        block = block.child(line.key("install-path"));
+    }
     let grey = (shown.cancel.is_some() && part.off)
         || ((shown.install.is_some() || shown.remove) && (part.off || part.held));
     if let Some(why) = part.why.filter(|_| grey) {

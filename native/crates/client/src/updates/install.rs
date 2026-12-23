@@ -49,6 +49,8 @@ pub struct Install {
     pub local: bool,
     pub can_remove: bool,
     pub message: Option<String>,
+    /// Where the program lies, when the server says it.
+    pub path: Option<String>,
 }
 
 impl Install {
@@ -79,6 +81,7 @@ impl Install {
             local: state["source"] == "local",
             can_remove: state["canRemove"] == true,
             message: text("message"),
+            path: text("executablePath"),
         })
     }
 
@@ -99,6 +102,17 @@ pub enum Kind {
     Codex,
     /// The vendor's own install script.
     Script,
+}
+
+/// What talia's server runs on a Unix to install the program (`talia-install`'s `vendor.rs`;
+/// a test below keeps them the same). Antigravity's runtime it may also download itself.
+#[must_use]
+pub fn installer(driver: &str) -> Option<&'static str> {
+    match driver {
+        "claudeAgent" => Some("curl -fsSL https://claude.ai/install.sh | bash"),
+        "codex" => Some("curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 sh"),
+        _ => None,
+    }
 }
 
 /// A provider whose program the server can install, or could.
@@ -178,6 +192,9 @@ pub struct Shown {
     pub remove: bool,
     /// Nothing can be done until the provider is switched on.
     pub enable: bool,
+    /// The vendor's installer that a press on `install` runs.
+    pub runs: Option<&'static str>,
+    pub path: Option<String>,
 }
 
 #[allow(clippy::cast_precision_loss)]
@@ -238,6 +255,7 @@ pub fn shown(subject: &Subject, install: Option<&Install>, machine: &str) -> Sho
             one.message.clone().map(|message| (message, failed))
         }),
         enable: !subject.enabled && subject.kind != Kind::Codex,
+        path: { install.filter(|_| !active) }.and_then(|one| one.path.clone()),
         ..Shown::default()
     };
     if subject.kind == Kind::Codex {
@@ -301,6 +319,9 @@ pub fn shown(subject: &Subject, install: Option<&Install>, machine: &str) -> Sho
         } else {
             format!("Install {name}")
         });
+    }
+    if shown.install.is_some() && subject.kind == Kind::Script {
+        shown.runs = installer(&subject.driver);
     }
     shown
 }
@@ -507,6 +528,18 @@ mod tests {
         );
         let own = json!({"providerInstances": {"work": {"config": {"binaryPath": "/opt/agy"}}}});
         assert_eq!(users(&providers, &own, "antigravity"), ["Antigravity"]);
+    }
+
+    #[test]
+    fn the_installers_are_the_servers() {
+        let server = include_str!("../../../../../crates/talia-install/src/vendor.rs");
+        for driver in ["claudeAgent", "codex"] {
+            let command = installer(driver).expect("a command");
+            assert!(server.contains(command), "{command}");
+        }
+        let offered = of("claudeAgent", false, &state("idle"));
+        assert_eq!(offered.runs, installer("claudeAgent"));
+        assert_eq!(of("claudeAgent", true, &state("idle")).runs, None);
     }
 
     #[test]

@@ -695,6 +695,25 @@ fn a_slow_answer_is_not_called_a_lost_connection() {
     );
 }
 
+#[test]
+fn the_card_says_what_an_installer_runs_and_where_the_program_lies() {
+    let mut runtime = scene("update-providers");
+    let mut missing = config("respawn");
+    missing["providers"][0]["installed"] = json!(false);
+    missing["providers"][0]["setup"] = json!({"canAuthenticate": true, "canInstall": true});
+    runtime.update(|app, _| app.main_mut().expect("main").set_config(&missing));
+    settle(&mut runtime);
+    let command = label(&runtime, "install-command").expect("the command");
+    assert!(command.ends_with("curl -fsSL https://claude.ai/install.sh | bash"));
+    let mut there = installation("succeeded");
+    there["executablePath"] = json!("/home/keeper/.local/bin/claude");
+    says_to(&mut runtime, install::SUBSCRIBE, there);
+    assert_eq!(
+        label(&runtime, "install-path").as_deref(),
+        Some("/home/keeper/.local/bin/claude")
+    );
+}
+
 /// What talia's own server says: who may update it, and that it never replaces itself. No
 /// program is run: the provider that is asked for does not exist.
 #[test]
