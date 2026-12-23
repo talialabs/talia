@@ -2406,7 +2406,6 @@ chrome; the search of Open VSX and VS Code theme import.
   their marks. SVG is drawn by Rune, which fetches nothing a file names.
 - `:emoji:`: only where the web app turns them, in the words of a GitHub pull request (description,
   comments, timeline) and in the excerpt of a comment's link card (`client/src/emoji.rs`).
-- Not built: the pill of a thread link has the project's letters also where it has an icon.
 
 ## What is missing
 
@@ -2582,12 +2581,15 @@ The two link settings are there: "Open links in" (Settings, Browser) sends a web
 where the server has one, and "Open pull requests in talia" (Diff) off leaves a pull request to the same rule.
 A key held with the press still means the computer's browser.
 
-A thread chip with a known project has the sidebar's two letters on the project's colour as its picture
-(`project_mark.rs`; the letters are drawn from `assets/letters`, made by its `make.mjs`), else the chat sign.
+A thread chip with a known project has the project's icon as its picture, as the lists do
+(`project_setup_view/icon.rs`, `mark`): the chosen drawing in its colour, the chosen letters, the picture
+the server found, else the two letters of the name on its colour (`project_mark.rs`; the letters are
+drawn from `assets/letters`, made by its `make.mjs`). A pill takes only a picture, so a project whose
+icon is an emoji has its name's letters.
 
 Missing:
 
-  A name whose letters are not A to Z or digits keeps the chat sign on a chip.
+  Letters that are not A to Z or digits (of a name, or chosen) keep the chat sign on a chip.
 
 ## A page an agent showed, run
 
