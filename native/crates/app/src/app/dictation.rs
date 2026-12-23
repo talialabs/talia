@@ -139,6 +139,21 @@ struct Sending {
     aim: Aim,
 }
 
+fn cleanup_failed(detail: &str) -> String {
+    let added = "The original transcript was added.";
+    format!("Transcript cleanup failed. {detail} {added}").replace("  ", " ")
+}
+
+/// What cleanup was allowed to do when the recording began.
+struct Clean {
+    /// Of the person's word, which is another one once it is taken back and given again.
+    grant: u64,
+    words: Vec<Value>,
+    own: bool,
+    instructions: String,
+    cue: String,
+}
+
 /// One recording, from the press to its words in the field.
 struct Run {
     number: u64,
@@ -163,7 +178,7 @@ struct Run {
     /// The words are for the comment on a quote, not for the message field.
     note: Option<Note>,
     /// The dictionary to clean the words with; none when they are not to be cleaned.
-    clean: Option<Vec<Value>>,
+    clean: Option<Clean>,
     /// The words as they were heard, while they are being cleaned.
     raw: Option<String>,
 }
@@ -330,6 +345,7 @@ impl Main {
     /// Another window or app has chosen.
     pub(super) fn take_up_voice_device(&mut self, store: &Store) {
         self.dictation.device = store.voice_device();
+        self.show_cleanup();
     }
 
     /// Asks the machine which microphones are there, and puts those never seen into the order
@@ -744,7 +760,7 @@ impl Main {
             recording,
         });
         let (number, way) = (run.number, run.way);
-        let cleans = self.dictation.device.cleanup && run.note.is_none();
+        let cleans = self.dictation.device.cleanup;
         let config = self.settings.config().value();
         let row = self.thread_row();
         let project = row.map_or("", |row| row.project_id.as_str());
@@ -761,7 +777,13 @@ impl Main {
         let pcm16 = Capabilities::read(config).pcm16;
         let language = device.language.clone();
         if cleans && let Some(run) = &mut self.dictation.run {
-            run.clean = Some(words_sent.clone());
+            run.clean = Some(Clean {
+                grant: device.cleanup_grant,
+                words: words_sent.clone(),
+                own: device.own_instructions,
+                instructions: device.instructions.clone(),
+                cue: cue.clone(),
+            });
         }
         let (translate, remove_fillers) = (device.translate, device.remove_fillers);
         let silence_filtering = device.silence_filtering;
@@ -1009,6 +1031,9 @@ impl Main {
         }
         let Behind { mut run, client } = self.dictation.behind.remove(at);
         // One that was being cleaned when its connection was replaced.
+        if let (Heard::Cleaned(Err(detail)), true) = (heard, run.raw.is_some()) {
+            self.notify(Notice::error(cleanup_failed(detail)));
+        }
         let heard = match (heard, run.raw.take()) {
             (Heard::Cleaned(cleaned), Some(raw)) => {
                 &Heard::Transcript(cleaned.clone().unwrap_or(raw))
@@ -1121,29 +1146,25 @@ impl Main {
         }
     }
 
-    /// The words are heard: to be cleaned first where the person said so and the draft they were
-    /// said for is still the one looked at.
+    /// The words are heard: to be cleaned first where the person had said so when the recording
+    /// began and has not taken it back since. What goes with them is the draft of that moment,
+    /// never what the field holds now.
     fn transcribed(&mut self, transcript: String) {
-        let here = self.thread_id().map(str::to_owned);
-        let (start, end) = self.draft.range();
-        let text = self.draft.text.to_string();
         let device = &self.dictation.device;
-        let allowed = device.cleanup;
-        let own = (device.own_instructions, device.instructions.clone());
-        let cue = device.cue.trim().to_owned();
+        let grant = device.cleanup.then_some(device.cleanup_grant);
         if let Some(run) = &mut self.dictation.run
-            && allowed
-            && Some(&run.thread) == here.as_ref()
             && !transcript.trim().is_empty()
-            && let Some(words) = run.clean.take()
+            && let Some(clean) = run.clean.take()
+            && grant == Some(clean.grant)
         {
+            let draft = &run.captured_words;
             let body = cleanup_body(
                 &transcript,
-                &text,
-                (start, end),
-                &words,
-                (own.0, &own.1),
-                &cue,
+                &draft.text,
+                (draft.start, draft.end),
+                &clean.words,
+                (clean.own, &clean.instructions),
+                &clean.cue,
             );
             let number = run.number;
             run.open = None;
@@ -1163,9 +1184,7 @@ impl Main {
         match cleaned {
             Ok(text) => self.dictated(&text),
             Err(detail) => {
-                let added = "The original transcript was added.";
-                let said = format!("Transcript cleanup failed. {detail} {added}");
-                self.notify(Notice::error(said.replace("  ", " ")));
+                self.notify(Notice::error(cleanup_failed(&detail)));
                 self.dictated(&raw);
             }
         }
@@ -1173,8 +1192,13 @@ impl Main {
 
     /// "Skip cleanup": the words go in as they were heard.
     pub fn skip_cleanup(&mut self) {
-        let run = self.dictation.run.as_mut();
-        if let Some(raw) = run.and_then(|run| run.raw.take()) {
+        let Some(run) = self.dictation.run.as_mut() else {
+            return;
+        };
+        let number = run.number;
+        if let Some(raw) = run.raw.take() {
+            // The request is given up, not only its answer.
+            self.act(Action::Voice(Ask::Cancel { number }));
             self.dictated(&raw);
         }
     }

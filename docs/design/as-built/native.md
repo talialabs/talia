@@ -1441,7 +1441,8 @@ web app does. The dictation shortcut's mode (Auto, Hold, Toggle) is chosen there
 "Clean up transcripts" (off until switched on, on this device) sends the transcript, at most 3 x 1024
 characters of the draft around the cursor, the dictionaries, the instructions (built in, or one's
 own) and the correction cue to the server's `post-process` route; "Skip cleanup" adds the words as
-heard. Words of a comment on a quote are not cleaned. No control for the cleanup model (a server
+heard. The draft is the one of when the recording began, as are the consent, instructions and
+cue. A dictated comment on a quote is cleaned the same way. No control for the cleanup model (a server
 setting).
 Missing: the project's dictionary editor, raw audio,
 the model test and the engine rows.

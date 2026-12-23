@@ -3,7 +3,7 @@
 use rune::{El, Tx, col, row, text};
 use rune_kit::{Button, ButtonVariant, TextArea, TextInput};
 use talia_native_client::dictation::vocabulary::{ALIASES, Word, added};
-use talia_native_client::dictation::{Provider, Shortcut, Way};
+use talia_native_client::dictation::{Provider, Shortcut, VoiceDevice, Way};
 
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
@@ -200,7 +200,7 @@ fn cleanup(look: &Look, main: &Main) -> El {
         "Off by default. Sends the transcript and nearby draft text, never audio, to the cleanup \
          model.",
         main.voice_device().cleanup,
-        |app| app.choose_voice_device(|device| device.cleanup = !device.cleanup),
+        |app| app.choose_voice_device(VoiceDevice::switch_cleanup),
     );
     let mut rows = vec![row];
     if main.voice_device().cleanup {
@@ -243,7 +243,7 @@ fn instructions(look: &Look, main: &Main) -> El {
                 Screen::Main(main) => main.instructions_field(),
                 Screen::Pairing(_) => &mut app.nowhere,
             })
-            .on_change(|app: &mut App, _: &mut Tx| app.keep_cleanup_text())
+            .on_change(|app: &mut App, _: &mut Tx| app.keep_instructions())
             .build(&look.kit)
             .key("voice-instructions")
     });
@@ -259,7 +259,7 @@ fn cue(look: &Look, main: &Main) -> El {
             Screen::Main(main) => main.cue_field(),
             Screen::Pairing(_) => &mut app.nowhere,
         })
-        .on_change(|app: &mut App, _: &mut Tx| app.keep_cleanup_text())
+        .on_change(|app: &mut App, _: &mut Tx| app.keep_cue())
         .build(&look.kit)
         .key("voice-cue");
     setting(

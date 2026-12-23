@@ -101,9 +101,11 @@ pub fn comment_button(look: &Look, main: &Main) -> Option<El> {
         return None;
     }
     let phase = shown.as_ref().map(|shown| shown.phase);
+    let cleaning = shown.as_ref().is_some_and(|shown| shown.cleaning);
     let (name, said) = match phase {
         Some(Phase::Preparing) => ("Cancel voice input", "Waiting for microphone access"),
         Some(Phase::Recording) => ("Finish voice input", "Recording"),
+        Some(Phase::Transcribing) if cleaning => ("Skip cleanup", "Cleaning up…"),
         Some(Phase::Transcribing) => ("Transcribing", "Transcribing…"),
         Some(Phase::Failed { message, again }) => {
             let name = if *again {
@@ -127,7 +129,7 @@ pub fn comment_button(look: &Look, main: &Main) -> Option<El> {
         .center()
         .hover_fill(look.hover)
         .child(sign(look, shown.as_ref()));
-    let button = if matches!(phase, Some(Phase::Transcribing)) {
+    let button = if matches!(phase, Some(Phase::Transcribing)) && !cleaning {
         button.aria_disabled(true)
     } else {
         button.on_press(|app: &mut App, tx: &mut Tx| {

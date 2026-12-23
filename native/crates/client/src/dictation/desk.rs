@@ -213,9 +213,13 @@ impl Desk {
                 tokio::spawn(models::change(wires, number, watched, change, id));
             }
             Ask::Clean { number, body } => {
+                // Under the recording's number: `Cancel` ends the request.
+                let (sender, mut feed) = mpsc::unbounded_channel();
+                self.takes.insert(number, sender);
                 tokio::spawn(async move {
-                    let cleaned = clean(&wires, &body).await;
-                    wires.tell(number, Heard::Cleaned(cleaned));
+                    if let Some(cleaned) = unless_dropped(&mut feed, clean(&wires, &body)).await {
+                        wires.tell(number, Heard::Cleaned(cleaned));
+                    }
                 });
             }
             Ask::Audio { number, samples } => self.feed(number, Feed::Audio(samples)),

@@ -108,6 +108,9 @@ pub struct VoiceDevice {
     /// The person's word that transcripts and the draft near them may go to the cleanup model.
     #[serde(default)]
     pub cleanup: bool,
+    /// Counts the times that word was given: a recording is cleaned only under the one it began
+    /// with.
+    pub cleanup_grant: u64,
     /// Cleanup follows the person's own instructions (`speechPostProcessingPrompt`).
     #[serde(default)]
     pub own_instructions: bool,
@@ -134,6 +137,12 @@ pub enum Shortcut {
 }
 
 impl VoiceDevice {
+    /// "Clean up transcripts".
+    pub fn switch_cleanup(&mut self) {
+        self.cleanup = !self.cleanup;
+        self.cleanup_grant += u64::from(self.cleanup);
+    }
+
     /// The microphones, preferred first.
     #[must_use]
     pub fn order(&self) -> Vec<Entry> {
@@ -167,6 +176,7 @@ impl Default for VoiceDevice {
             remove_fillers: true,
             shortcut: Shortcut::Auto,
             cleanup: false,
+            cleanup_grant: 0,
             own_instructions: false,
             instructions: String::new(),
             cue: String::new(),

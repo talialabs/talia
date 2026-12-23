@@ -25,7 +25,7 @@ use talia_native_client::thread::{Item, Kind, ThreadView};
 use talia_native_client::{Action, Event, Session, Store};
 
 use crate::window::{actions, main_of, toasted};
-use crate::{scene, settle};
+use crate::{scene, scene_with, settle};
 
 /// How many recordings are open now, and how many there were.
 #[derive(Default, Clone)]
@@ -817,7 +817,10 @@ fn without_a_model_the_microphone_leads_to_the_settings() {
 
 /// The popover of a quote's comment, "Only on calm ones?" with the caret at its end.
 fn commenting() -> (Runtime<App>, Mic) {
-    let mut runtime = scene("cite-comment");
+    commenting_of(scene("cite-comment"))
+}
+
+fn commenting_of(mut runtime: Runtime<App>) -> (Runtime<App>, Mic) {
     let mic = Mic::default();
     let main = runtime.state.main_mut().expect("the main screen");
     dictation_scenes::able(main, mic.microphone());
@@ -1546,6 +1549,18 @@ fn words_are_cleaned_only_on_the_persons_word() {
     let kept = Store::new(folder.clone()).voice_device();
     assert!(kept.cleanup && kept.own_instructions);
     assert_eq!(kept.cue, "sorry");
+    click(&mut runtime, "voice-cue");
+    for _ in 0..60 {
+        runtime.key(KeyEvent::from(Key::Text("x".to_owned())));
+    }
+    settle(&mut runtime);
+    let typed = main_of(&runtime).typed_cue().text.to_string();
+    assert_eq!(typed.len(), 50, "{typed}");
+    for _ in 0..45 {
+        runtime.key(KeyEvent::from(Key::Backspace));
+    }
+    settle(&mut runtime);
+    assert_eq!(Store::new(folder.clone()).voice_device().cue, "sorry");
     assert!(!kept.instructions.is_empty());
     settings(&mut runtime, false);
     click(&mut runtime, "dictate");
@@ -1572,4 +1587,102 @@ fn words_are_cleaned_only_on_the_persons_word() {
     let draft = main_of(&runtime).draft.text.to_string();
     assert!(draft.ends_with("kept raw"), "{draft}");
     let _ = std::fs::remove_dir_all(folder);
+}
+
+/// A screen that has the person's word for cleanup, and a message field one can dictate into.
+fn cleaning(folder: &tempfile::TempDir) -> Runtime<App> {
+    let (mut runtime, _) = ready_in(Store::new(folder.path().to_owned()));
+    runtime.update(|app, _| app.choose_voice_device(VoiceDevice::switch_cleanup));
+    settle(&mut runtime);
+    runtime.click("message");
+    runtime
+}
+
+fn clean_bodies(runtime: &Runtime<App>) -> Vec<serde_json::Value> {
+    asked(main_of(runtime))
+        .iter()
+        .filter_map(|ask| match ask {
+            Ask::Clean { body, .. } => Some(body.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn cleanup_is_sent_the_draft_of_when_the_recording_began() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = cleaning(&folder);
+    let insert = |runtime: &mut Runtime<App>, words: &str| {
+        runtime
+            .state
+            .main_mut()
+            .expect("the main screen")
+            .draft
+            .insert(words);
+    };
+    insert(&mut runtime, "Before.");
+    click(&mut runtime, "dictate");
+    insert(&mut runtime, " a-key-typed-later");
+    click(&mut runtime, "dictate");
+    written(&mut runtime, "um so");
+    let bodies = clean_bodies(&runtime);
+    assert_eq!(bodies.len(), 1);
+    assert_eq!(bodies[0]["draft"]["text"], "Before.");
+
+    // A question arrives, and the field now holds a half-typed answer.
+    heard(&mut runtime, Heard::Cleaned(Ok("So.".to_owned())));
+    click(&mut runtime, "dictate");
+    arrives(&mut runtime, "question", "limit");
+    insert(&mut runtime, "an answer, half typed");
+    click(&mut runtime, "dictate");
+    written(&mut runtime, "and more");
+    let bodies = clean_bodies(&runtime);
+    assert!(
+        !bodies[1].to_string().contains("half typed"),
+        "{}",
+        bodies[1]
+    );
+}
+
+#[test]
+fn cleanup_taken_back_and_given_again_does_not_clean_a_running_recording() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = cleaning(&folder);
+    click(&mut runtime, "dictate");
+    for _ in 0..2 {
+        runtime.update(|app, _| app.choose_voice_device(VoiceDevice::switch_cleanup));
+    }
+    settle(&mut runtime);
+    click(&mut runtime, "dictate");
+    written(&mut runtime, "as heard");
+    assert!(clean_bodies(&runtime).is_empty());
+    assert_eq!(draft(&runtime), "as heard");
+}
+
+#[test]
+fn a_dictated_comment_is_cleaned_with_the_comment_as_its_draft() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let kept = folder.path().to_owned();
+    let scene = scene_with(kept, "cite-comment", SIZE, || scenes::NOW);
+    let (mut runtime, _) = commenting_of(scene);
+    runtime.update(|app, _| app.choose_voice_device(VoiceDevice::switch_cleanup));
+    settle(&mut runtime);
+    click(&mut runtime, "comment-dictate");
+    click(&mut runtime, "comment-dictate");
+    written(&mut runtime, "um on still ones");
+    let bodies = clean_bodies(&runtime);
+    assert_eq!(bodies[0]["draft"]["text"], "Only on calm ones?");
+    assert_eq!(
+        label(&runtime, "comment-dictate").as_deref(),
+        Some("Skip cleanup")
+    );
+    click(&mut runtime, "comment-dictate");
+    assert_eq!(
+        said_of(&runtime).as_deref(),
+        Some("Only on calm ones? um on still ones")
+    );
+    let cancelled = asked(main_of(&runtime))
+        .iter()
+        .any(|ask| matches!(ask, Ask::Cancel { .. }));
+    assert!(cancelled, "the request is given up");
 }

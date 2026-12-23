@@ -71,18 +71,44 @@ impl Main {
     }
 }
 
+/// A field takes no letter past `most` (UTF-16 units, as a browser counts): what went over is
+/// taken out again where it was typed.
+fn limit(edit: &mut TextEdit, most: usize) -> String {
+    let text = edit.text.to_string();
+    let mut over = text.encode_utf16().count().saturating_sub(most);
+    if over > 0 {
+        let (_, end) = edit.range();
+        let mut from = end;
+        for (at, letter) in text[..end].char_indices().rev() {
+            if over == 0 {
+                break;
+            }
+            over = over.saturating_sub(letter.len_utf16());
+            from = at;
+        }
+        edit.set_selection(from, end);
+        edit.insert("");
+    }
+    within(&edit.text.to_string(), most)
+}
+
 impl App {
-    /// Keeps what stands in the fields of cleanup, as far as the server takes it.
-    pub fn keep_cleanup_text(&mut self) {
+    /// Keeps the cue as typed, as far as the server takes one.
+    pub fn keep_cue(&mut self) {
         let Some(main) = self.main_mut() else {
             return;
         };
-        let cue = within(&main.dictation.cue.text.to_string(), CUE);
-        let instructions = within(&main.dictation.instructions.text.to_string(), INSTRUCTIONS);
-        self.choose_voice_device(|device| {
-            device.cue = cue;
-            device.instructions = instructions;
-        });
+        let cue = limit(&mut main.dictation.cue, CUE);
+        self.choose_voice_device(|device| device.cue = cue);
+    }
+
+    /// The same for one's own instructions.
+    pub fn keep_instructions(&mut self) {
+        let Some(main) = self.main_mut() else {
+            return;
+        };
+        let typed = limit(&mut main.dictation.instructions, INSTRUCTIONS);
+        self.choose_voice_device(|device| device.instructions = typed);
     }
 
     /// "Built-in" or "Custom"; custom ones start from the built-in text.
