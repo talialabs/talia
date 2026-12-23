@@ -239,23 +239,60 @@ impl<R: AsyncRead + Unpin + Send, W: AsyncWrite + Unpin + Send> Player<R, W> {
         loop {
             let line = self.lines.next_line().await.ok().flatten()?;
             host.received(&line);
-            let Ok(value) = talia_json::parse(&line) else {
-                continue;
-            };
-            let asked = value["type"] == "control_request";
-            let answer = asked
-                .then(|| {
-                    let subtype = value["request"]["subtype"].as_str()?;
-                    let mut answers = self.answers.iter();
-                    answers.find(|(known, _)| known == subtype)
-                })
-                .flatten();
-            let Some((_, response)) = answer else {
+            if let Some(value) = self.unanswered(&line).await {
                 return Some(value);
-            };
-            let id = value["request_id"].as_str().unwrap_or("");
-            let reply = success(id, Some(response.clone()));
-            self.write(&talia_json::stringify(&reply)).await;
+            }
+        }
+    }
+
+    /// What `line` says, unless it is a question [`Script::answering`] answers,
+    /// which is answered here, or no JSON.
+    async fn unanswered(&mut self, line: &str) -> Option<Value> {
+        let value = talia_json::parse(line).ok()?;
+        let asked = value["type"] == "control_request";
+        let answer = asked
+            .then(|| {
+                let subtype = value["request"]["subtype"].as_str()?;
+                let mut answers = self.answers.iter();
+                answers.find(|(known, _)| known == subtype)
+            })
+            .flatten();
+        let Some((_, response)) = answer else {
+            return Some(value);
+        };
+        let id = value["request_id"].as_str().unwrap_or("");
+        let reply = success(id, Some(response.clone()));
+        self.write(&talia_json::stringify(&reply)).await;
+        None
+    }
+
+    /// Waits for a gate. As the CLI does, it still answers what
+    /// [`Script::answering`] names; the rest is kept for the next step.
+    async fn wait(&mut self, gate: &str, host: &mut dyn Host) {
+        if self.answers.is_empty() {
+            return host.wait(gate).await;
+        }
+        let mut read = Vec::new();
+        {
+            let mut opened = host.wait(gate);
+            loop {
+                tokio::select! {
+                    () = &mut opened => break,
+                    line = self.lines.next_line() => {
+                        let Some(line) = line.ok().flatten() else {
+                            opened.await;
+                            break;
+                        };
+                        if let Some(value) = self.unanswered(&line).await {
+                            self.unmatched.push_back(value);
+                        }
+                        read.push(line);
+                    }
+                }
+            }
+        }
+        for line in read {
+            host.received(&line);
         }
     }
 
@@ -344,7 +381,7 @@ where
             Step::Send(value) => player.send(value).await,
             Step::SendRaw(text) => player.write(text).await,
             Step::Stderr(text) => host.stderr(text).await,
-            Step::Wait(gate) => host.wait(gate).await,
+            Step::Wait(gate) => player.wait(gate, host).await,
             Step::SleepMs(ms) => tokio::time::sleep(std::time::Duration::from_millis(*ms)).await,
             Step::SpawnSleeper(pid_file) => host.spawn_sleeper(pid_file).await,
             Step::Exit(code) => return Outcome::Exit(*code),
