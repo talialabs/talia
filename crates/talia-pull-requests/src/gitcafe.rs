@@ -69,7 +69,8 @@ pub(crate) struct GitCafe {
     tips: Mutex<IndexMap<String, Stats>>,
     /// The actors of GitHub authors seen in listings, by host and login.
     authors: Mutex<IndexMap<String, String>>,
-    ids: Arc<dyn UuidSource>,
+    /// None where nothing is written that the host is to know again.
+    ids: Option<Arc<dyn UuidSource>>,
 }
 
 fn remember<V>(cache: &Mutex<IndexMap<String, V>>, key: String, value: V, most: usize) {
@@ -140,10 +141,10 @@ fn is_pull(pull: &Value) -> bool {
 }
 
 impl GitCafe {
-    pub(crate) fn new(api: Arc<Api>, ids: Arc<dyn UuidSource>) -> Self {
+    pub(crate) fn new(api: Arc<Api>) -> Self {
         Self {
             api,
-            ids,
+            ids: None,
             totals: Mutex::default(),
             tips: Mutex::default(),
             authors: Mutex::default(),
@@ -172,6 +173,12 @@ impl GitCafe {
         })
     }
 
+    /// With the ids of the requests that acting on a pull request sends.
+    pub(crate) fn with_ids(mut self, ids: Arc<dyn UuidSource>) -> Self {
+        self.ids = Some(ids);
+        self
+    }
+
     /// A write whose answer is not read.
     pub(crate) async fn done(
         &self,
@@ -190,8 +197,8 @@ impl GitCafe {
     }
 
     /// The id by which the host knows a request it is sent twice.
-    pub(crate) fn request_id(&self) -> String {
-        self.ids.v4()
+    pub(crate) fn request_id(&self) -> Option<String> {
+        self.ids.as_ref().map(|ids| ids.v4())
     }
 
     pub(crate) async fn get(&self, host: &str, path: &str) -> Result<Value, ApiError> {

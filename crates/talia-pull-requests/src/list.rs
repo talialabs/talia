@@ -646,7 +646,7 @@ impl Listing {
 
     /// Also lists and shows the projects on GitCafe, over `api`.
     pub fn with_gitcafe(mut self, api: Arc<Api>, ids: Arc<dyn UuidSource>) -> Self {
-        self.gitcafe = Some(GitCafe::new(api, ids));
+        self.gitcafe = Some(GitCafe::new(api).with_ids(ids));
         self
     }
 

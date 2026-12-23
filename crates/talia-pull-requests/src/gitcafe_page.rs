@@ -745,10 +745,10 @@ impl Listing {
         let mut permissions = said::viewer_permissions(&pull);
         // No merge is offered that the host would not take, or a second one
         // while the first still runs.
-        if merge["permitted"] == false || merging {
-            if let Some(actions) = permissions["actions"].as_array_mut() {
-                actions.retain(|action| action != "merge");
-            }
+        if (merge["permitted"] == false || merging)
+            && let Some(actions) = permissions["actions"].as_array_mut()
+        {
+            actions.retain(|action| action != "merge");
         }
         detail["viewerPermissions"] = permissions;
         if let Some(viewer) = viewer {
