@@ -839,15 +839,76 @@ pub fn asks(summary: &Value, config: &Value) -> Vec<Ask> {
                 .iter()
                 .find(|one| one["instanceId"] == instance && one["enabled"] == true)?;
             let driver = text(&request["driver"]).to_owned();
-            let name = match text(&provider["displayName"]).trim() {
-                "" => crate::limits::driver_name(&driver).to_owned(),
-                name => name.to_owned(),
-            };
+            let name = login_name(instance, &driver, text(&provider["displayName"]));
             Some(Ask {
                 instance: instance.to_owned(),
                 driver,
                 name,
             })
+        })
+        .collect()
+}
+
+/// What a login is called (`resolveProviderInstanceDisplayName`): its own name or else, when it is
+/// not its driver's first, its id in words, so that two of one agent never read alike.
+#[must_use]
+pub fn login_name(instance: &str, driver: &str, name: &str) -> String {
+    let name = name.trim();
+    let known = crate::limits::driver_name(driver);
+    let kind = if known != driver || driver == "fx" {
+        known.to_owned()
+    } else {
+        words(driver)
+    };
+    if !name.is_empty() && name != kind {
+        return name.to_owned();
+    }
+    if instance != driver {
+        let words = words(instance);
+        if !words.is_empty() {
+            return words;
+        }
+    }
+    if name.is_empty() {
+        kind
+    } else {
+        name.to_owned()
+    }
+}
+
+/// `claude_workAccount` as `Claude Work Account` (`humanizeSlug`).
+fn words(slug: &str) -> String {
+    let separates = |one: char| matches!(one, '_' | '-');
+    let mut spaced = String::new();
+    let mut last: Option<char> = None;
+    for letter in slug.chars() {
+        if separates(letter) {
+            // A run of them is one space.
+            if !last.is_some_and(separates) {
+                spaced.push(' ');
+            }
+        } else {
+            let hump =
+                letter.is_ascii_uppercase() && last.is_some_and(|one| one.is_ascii_lowercase());
+            if hump {
+                spaced.push(' ');
+            }
+            spaced.push(letter);
+        }
+        last = Some(letter);
+    }
+    let mut within = false;
+    spaced
+        .trim()
+        .chars()
+        .map(|letter| {
+            let first = !within;
+            within = letter.is_ascii_alphanumeric() || letter == '_';
+            if first {
+                letter.to_ascii_uppercase()
+            } else {
+                letter
+            }
         })
         .collect()
 }
@@ -880,6 +941,36 @@ mod tests {
     fn close(mine: f64, theirs: &Value, what: &str) {
         let theirs = theirs.as_f64().expect("a number");
         assert!((mine - theirs).abs() < 1e-9, "{what}: {mine} {theirs}");
+    }
+
+    #[test]
+    fn a_login_is_called_as_the_web_app_calls_it() {
+        let cases = said()["logins"].as_array().expect("cases").clone();
+        assert!(!cases.is_empty());
+        for case in cases {
+            let (instance, driver) = (text(&case[0]), text(&case[1]));
+            let mine = login_name(instance, driver, text(&case[2]));
+            assert_eq!(mine, text(&case[3]), "{case}");
+        }
+    }
+
+    #[test]
+    fn two_logins_without_a_name_of_their_own_do_not_read_alike() {
+        let summary = json!({"accessRequests": [
+            {"instanceId": "claudeAgent", "driver": "claudeAgent"},
+            {"instanceId": "claude_spare", "driver": "claudeAgent"},
+        ]});
+        let provider = |instance: &str| {
+            json!({"instanceId": instance, "driver": "claudeAgent", "enabled": true,
+                "displayName": "Claude"})
+        };
+        let config = json!({"settings": {"providerInstances": {}},
+            "providers": [provider("claudeAgent"), provider("claude_spare")]});
+        let names: Vec<_> = asks(&summary, &config)
+            .into_iter()
+            .map(|one| one.name)
+            .collect();
+        assert_eq!(names, ["Claude", "Claude Spare"]);
     }
 
     #[test]

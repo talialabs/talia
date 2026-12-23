@@ -5,9 +5,10 @@ use std::path::{Path, PathBuf};
 
 use async_trait::async_trait;
 use talia_app::Want;
-use talia_git::{GitDriver, Invoke, LocalStatusOptions, PushedStatus, StatusDetails};
+use talia_git::{GitDriver, Invoke, LocalStatusOptions, PushedStatus, Refusal, StatusDetails};
 use talia_kernel::{
-    AgentPullRequest, AgentPullRequests, OpenedForAgent, PullRequestCreation, PushHooks,
+    AgentPullRequest, AgentPullRequestError, AgentPullRequests, OpenedForAgent,
+    PullRequestCreation, PushHooks, UnapprovedPushHooks,
 };
 use talia_vcs::GitActionHost;
 use tokio_util::sync::CancellationToken;
@@ -20,7 +21,7 @@ use crate::pull_request::{Given, Opening};
 use crate::stacked::needs_push;
 
 const OPERATION: &str = "createPullRequest";
-const HOOKS_NEED_APPROVAL: &str = "Nothing was pushed and no pull request was opened: the repository has push hooks, which run its owner's code, and running them needs a person's approval that this server cannot ask for yet. Push with your own command, which asks, then call pull_request_create again, or ask the user to give this thread full access.";
+const HOOKS_UNREADABLE: &str = "Could not read the repository's push hooks. Nothing was pushed.";
 
 pub(crate) struct Opener {
     pub services: Shared,
@@ -30,13 +31,16 @@ pub(crate) struct Opener {
 
 #[async_trait]
 impl AgentPullRequests for Opener {
-    async fn open_for_agent(&self, input: AgentPullRequest) -> Result<OpenedForAgent, String> {
+    async fn open_for_agent(
+        &self,
+        input: AgentPullRequest,
+    ) -> Result<OpenedForAgent, AgentPullRequestError> {
         let services = self.services.get();
         let git = services.git.clone();
         let cwd = match &input.head {
             Some(head) => worktree_of(&git, &input.cwd, head)
                 .await
-                .map_err(|failed| failed.message)?,
+                .map_err(|failed| AgentPullRequestError::Failed(failed.message))?,
             None => PathBuf::from(&input.cwd),
         };
         let host = self.host.get().cloned();
@@ -52,16 +56,28 @@ impl AgentPullRequests for Opener {
             None => None,
         };
         let creation = self.creation.get().cloned();
-        let run = input.hooks == PushHooks::Run;
+        let unread = |error: talia_git::Error| AgentPullRequestError::Failed(error.to_string());
+        let mut approval = None;
+        let hooked = input.hooks == PushHooks::Off && has_push_hooks(&git, &cwd).await;
+        let git = match &input.hooks {
+            PushHooks::Run => git,
+            PushHooks::Off => git.without_hooks_of(&cwd).await.map_err(unread)?,
+            PushHooks::Approved(digest) => {
+                let state = services.state_dir.clone();
+                let limited = git.pushing_approved(&cwd, digest.clone(), state).await;
+                let (limited, refused) = limited.map_err(unread)?;
+                approval = Some(Approved {
+                    digest: digest.clone(),
+                    repository: git,
+                    refused,
+                });
+                limited
+            }
+        };
         let checkout = Checkout {
-            hooked: !run && has_push_hooks(&git, &cwd).await,
-            needs_approval: input.hooks == PushHooks::NeedApproval,
-            git: if run {
-                git
-            } else {
-                let off = git.without_hooks_of(&cwd).await;
-                off.map_err(|error| error.to_string())?
-            },
+            hooked,
+            approval,
+            git,
             gh: services.has_program("gh"),
             cwd,
             creation,
@@ -74,16 +90,53 @@ impl AgentPullRequests for Opener {
         if let Some(host) = &host {
             host.refresh_status(&checkout.cwd.to_string_lossy()).await;
         }
-        opened.map_err(|failed| failed.message)
+        opened.map_err(|stopped| match stopped {
+            Stopped::Failed(failed) => AgentPullRequestError::Failed(failed.message),
+            Stopped::Unapproved(hooks) => AgentPullRequestError::Unapproved(hooks),
+        })
     }
+}
+
+/// A push that may only run what a person approved.
+struct Approved {
+    digest: Option<String>,
+    /// The driver with the repository's hooks as they are.
+    repository: GitDriver,
+    /// Where the push leaves the hooks that are not the approved ones.
+    refused: Refusal,
+}
+
+enum Stopped {
+    Failed(Failed),
+    Unapproved(Box<UnapprovedPushHooks>),
+}
+
+impl From<Failed> for Stopped {
+    fn from(failed: Failed) -> Self {
+        Self::Failed(failed)
+    }
+}
+
+impl From<talia_git::Error> for Stopped {
+    fn from(error: talia_git::Error) -> Self {
+        Self::Failed(error.into())
+    }
+}
+
+fn unapproved(branch: &str, hooks: talia_git::PushHooks) -> Stopped {
+    Stopped::Unapproved(Box::new(UnapprovedPushHooks {
+        branch: branch.to_owned(),
+        files: hooks.files,
+        commands: hooks.commands,
+        digest: hooks.digest,
+    }))
 }
 
 struct Checkout {
     git: GitDriver,
-    /// The repository has push hooks that this caller may not run.
+    /// The repository has push hooks that are left out.
     hooked: bool,
-    /// The caller's client can be asked to let them run.
-    needs_approval: bool,
+    approval: Option<Approved>,
     gh: bool,
     cwd: PathBuf,
     creation: Option<std::sync::Arc<dyn PullRequestCreation>>,
@@ -134,15 +187,34 @@ impl Checkout {
         self.git.default_change_request_base(&self.cwd).await.ok()
     }
 
-    async fn open(&self, input: &AgentPullRequest) -> Result<OpenedForAgent, Failed> {
+    /// Before a push's first side effect: a caller that needs approval learns
+    /// which hooks to ask about. The push reads them again as it starts, so
+    /// this is only the early answer (`requireApprovedPushHooks`).
+    async fn require_approved(&self, branch: &str) -> Result<(), Stopped> {
+        let Some(approval) = &self.approval else {
+            return Ok(());
+        };
+        let hooks = approval.repository.push_hooks(&self.cwd).await;
+        let hooks = hooks.map_err(|_| self.refused(HOOKS_UNREADABLE.to_owned()))?;
+        match hooks {
+            Some(hooks) if approval.digest.as_deref() != Some(&hooks.digest) => {
+                Err(unapproved(branch, hooks))
+            }
+            _ => Ok(()),
+        }
+    }
+
+    async fn open(&self, input: &AgentPullRequest) -> Result<OpenedForAgent, Stopped> {
         let forge = self.changes().forge().await?;
         if input.private {
-            return Err(self.refused(format!(
-                "{} has no private {}s. Nothing was pushed. Leave out private to open a public \
-                 one.",
-                forge.label(),
-                forge.terms().singular
-            )));
+            return Err(self
+                .refused(format!(
+                    "{} has no private {}s. Nothing was pushed. Leave out private to open a \
+                     public one.",
+                    forge.label(),
+                    forge.terms().singular
+                ))
+                .into());
         }
         let status = self.status().await?;
         self.still_on(input, &status)?;
@@ -152,12 +224,14 @@ impl Checkout {
                 self.changes()
                     .ensure_not_base(&forge, &status, branch)
                     .await?;
-                // Pushing past them without the question would take away the
-                // person's say.
-                if self.hooked && self.needs_approval {
-                    return Err(self.refused(HOOKS_NEED_APPROVAL.to_owned()));
+                self.require_approved(branch).await?;
+                let pushed = self.push(&forge, branch, input.head.as_deref()).await;
+                // The hooks changed between the look and the push.
+                let changed = self.approval.as_ref().and_then(|it| it.refused.take());
+                if let Some(hooks) = changed {
+                    return Err(unapproved(branch, hooks));
                 }
-                Some(self.push(&forge, branch, input.head.as_deref()).await?)
+                Some(pushed?)
             }
             None => None,
         };
@@ -168,10 +242,12 @@ impl Checkout {
         {
             let branch = status.branch.as_deref().unwrap_or_default();
             let remote = pushed.upstream_branch.as_deref().unwrap_or_default();
-            return Err(self.refused(format!(
-                "Pushed {branch} to {remote}, but could not record it as the branch's upstream. \
-                 Set the upstream, then try again."
-            )));
+            return Err(self
+                .refused(format!(
+                    "Pushed {branch} to {remote}, but could not record it as the branch's \
+                     upstream. Set the upstream, then try again."
+                ))
+                .into());
         }
         let pushed_to = pushed.as_ref().and_then(|pushed| {
             let remote = pushed.push_remote.as_deref()?;
@@ -192,15 +268,15 @@ impl Checkout {
                     Some(_) => format!("{branch} was already pushed"),
                     None => format!("{branch} needed no push"),
                 };
-                return Err(Failed {
+                return Err(Stopped::Failed(Failed {
                     message: format!(
                         "{done}, but could not open the pull request. {}",
                         failed.message
                     ),
                     error: failed.error,
-                });
+                }));
             }
-            Err(failed) => return Err(failed),
+            Err(failed) => return Err(failed.into()),
         };
         opened.hooks_skipped = self.hooked && needs;
         Ok(opened)
@@ -382,5 +458,7 @@ async fn has_push_hooks(git: &GitDriver, cwd: &Path) -> bool {
         }
     }
     let configured = git.configured_hooks(cwd).await;
-    configured.map_or(true, |hooks| hooks.iter().any(|hook| hook.runs_on_push))
+    configured.map_or(true, |hooks| {
+        hooks.iter().any(|hook| !hook.push_events.is_empty())
+    })
 }

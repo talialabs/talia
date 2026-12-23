@@ -363,6 +363,14 @@ impl Services {
         }
     }
 
+    /// A worktree of the last second still gets its index refreshed by this
+    /// server. That git is nobody who works in it, and it has the index locked.
+    async fn own_refresh_over(&self, real: &Path, named_so: &str) {
+        let git = &self.workflow.git;
+        git.index_refreshed(Path::new(named_so)).await;
+        git.index_refreshed(real).await;
+    }
+
     async fn remove_unneeded(&self, request: &UnneededWorktree) -> Result<WorktreeRemoval, Stop> {
         let real = match self.place_of(&request.path).await {
             WorktreePlace::Missing => return Ok(WorktreeRemoval::Missing),
@@ -382,6 +390,7 @@ impl Services {
         };
         self.users_of(&real, &request.path, &request.threads)
             .await?;
+        self.own_refresh_over(&real, &request.path).await;
         let head = self.clean_head(&real, request).await?;
         let shipped = match request.only_if {
             Some(rule) => Some(self.shipped_by(&real, request, &head, rule).await?),
