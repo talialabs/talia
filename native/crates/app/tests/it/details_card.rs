@@ -8,14 +8,15 @@ use std::process::{Child, Command, Stdio};
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::details_card::WATCHES;
-use talia_native::app::{App, Server};
+use talia_native::app::settings::Page;
+use talia_native::app::{App, Main, Server};
 use talia_native::scenes::NOW;
 use talia_native::{SIZE, host_with};
 use talia_native_client::browser::stream::Seen;
 use talia_native_client::connection::State;
 use talia_native_client::details_card::forward::Forward;
 use talia_native_client::{Action, Event, News, Refusal, Store};
-use talia_native_testing::{Home, PATIENCE, Server as Talia};
+use talia_native_testing::{Home, PATIENCE, PROJECT, Server as Talia, call};
 
 use crate::server::{now, until};
 use crate::{FRAME, enter, scene, settle};
@@ -777,5 +778,136 @@ fn a_real_servers_load_is_on_the_card_once_chosen() {
         ["CPU: ", "Memory: ", "Disk: "]
             .iter()
             .all(|wanted| names.iter().any(|one| one.starts_with(wanted)))
+    });
+}
+
+/// The names that begin with `start`.
+fn named(runtime: &Runtime<App>, start: &str) -> Vec<String> {
+    let mut names = names(runtime);
+    names.retain(|one| one.starts_with(start));
+    names
+}
+
+#[test]
+fn a_threads_automations_are_listed_run_and_paused_one_at_a_time() {
+    let mut runtime = scene("details-automations");
+    for wanted in [
+        "Automations, 5, next in 20m",
+        "Run Triage new issues now",
+        "Pause Triage new issues",
+        "Show 1 more",
+    ] {
+        assert!(has(&runtime, wanted), "{wanted}: {:?}", names(&runtime));
+    }
+    let edits = named(&runtime, "Edit ");
+    let listed: Vec<String> = { edits.iter() }
+        .filter_map(|one| Some(one.split_once(", ")?.0.to_owned()))
+        .collect();
+    let wanted = [
+        "Edit Review the open changes",
+        "Edit Triage new issues",
+        "Edit Weekly digest",
+        "Edit After a deploy",
+    ];
+    assert_eq!(listed, wanted);
+    assert!(named(&runtime, "Edit Review")[0].ends_with("last run: Succeeded"));
+    // A webhook is called, not run by hand.
+    assert!(!has(&runtime, "Run After a deploy now"));
+
+    press(&mut runtime, "automation:triage/automation-run");
+    let asked = calls(&runtime, "scheduledTasks.runNow");
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].1, json!({"id": "triage"}));
+    runtime.click("automation:review/automation-enabled");
+    settle(&mut runtime);
+    let switches = |runtime: &Runtime<App>| calls(runtime, "scheduledTasks.setEnabled");
+    assert!(switches(&runtime).is_empty(), "one change at a time");
+    let refusal = Refusal {
+        tag: "ScheduledTaskError".into(),
+        text: "The task is gone.".into(),
+    };
+    let number = asked[0].0;
+    let answer = Err(refusal);
+    hear(&mut runtime, Event::Answered { number, answer });
+    let said = runtime.state.main().expect("a screen").notices_said();
+    assert_eq!(said[0].1, "Could not run automation");
+
+    press(&mut runtime, "automation:review/automation-enabled");
+    let asked = switches(&runtime);
+    assert_eq!(asked[0].1, json!({"id": "review", "enabled": false}));
+
+    press(&mut runtime, "automations-more");
+    assert!(has(&runtime, "Resume Nightly test run"));
+    assert!(has(&runtime, "Show less"));
+
+    press(&mut runtime, "automation:review/automation-edit");
+    let main = runtime.state.main().expect("a screen");
+    assert_eq!(main.settings_page(), Some(Page::Scheduled));
+}
+
+#[test]
+fn the_automations_are_followed_only_while_the_card_has_them() {
+    const SUBSCRIBE: &str = "scheduledTasks.subscribe";
+    let mut runtime = scene("details-automations");
+    let followed = actions(&runtime).iter().find_map(|action| match action {
+        Action::Follow { number, follow } if follow.method == SUBSCRIBE => Some(*number),
+        _ => None,
+    });
+    let followed = followed.expect("the tasks followed");
+    press(&mut runtime, "automations-manage");
+    let main = runtime.state.main_mut().expect("a screen");
+    assert_eq!(main.settings_page(), Some(Page::Scheduled));
+    main.close_settings();
+    main.show_on_card("automations", false);
+    settle(&mut runtime);
+    let gone = actions(&runtime)
+        .iter()
+        .any(|action| matches!(action, Action::Unfollow { number } if *number == followed));
+    assert!(gone);
+    assert!(named(&runtime, "Automations").is_empty());
+}
+
+#[test]
+fn a_real_servers_automation_is_on_the_card_and_paused_from_it() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (_server, link) = tokio.block_on(async {
+        let server = Talia::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let task = json!({
+            "title": "Count the lamps", "prompt": "Count the lamps.", "enabled": true,
+            "schedule": {"type": "fixed_time", "timeOfDay": "09:00"}, "projectId": PROJECT,
+            "threadId": "one", "threadMode": "continue",
+            "workspaceStrategy": {"type": "root"},
+            "modelSelection": {"instanceId": "claudeAgent", "model": "claude-opus-5-5"},
+            "runtimeMode": "full-access", "interactionMode": "default",
+        });
+        call(&session, "scheduledTasks.upsert", &task).await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the automation", |runtime| {
+        has(runtime, "Pause Count the lamps")
+    });
+    // Its switch takes a press once the session has said what it may do.
+    until(&mut runtime, "the leave to change it", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(Main::may_operate)
+    });
+    runtime.frame(FRAME);
+    let id = runtime.state.main().expect("a screen").automations()[0]
+        .id
+        .clone();
+    press(&mut runtime, &format!("automation:{id}/automation-enabled"));
+    until(&mut runtime, "the pause", |runtime| {
+        has(runtime, "Resume Count the lamps")
     });
 }

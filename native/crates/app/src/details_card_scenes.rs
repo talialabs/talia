@@ -20,6 +20,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("details-servers-forwarded", |app| forwarded(app, false)),
     ("details-context", |app| context(app, false)),
     ("details-context-dark", |app| context(app, true)),
+    ("details-automations", |app| automations(app, false)),
+    ("details-automations-dark", |app| automations(app, true)),
     ("details-load", |app| load(app, false)),
     ("details-load-dark", |app| load(app, true)),
     ("details-tasks", |app| tasks(app, false)),
@@ -77,23 +79,7 @@ pub fn servers(app: &mut App, dark: bool) {
         let news = News::Values(vec![json!({ "servers": listed })]);
         main.heard(Event::Streamed { number, news });
     }
-    let asked = last(main, |action| match action {
-        Action::Fetch {
-            number,
-            source: Source::Own(path),
-            ..
-        } if path == talia_native_client::usage::SESSION => Some(*number),
-        _ => None,
-    });
-    if let Some(number) = asked {
-        let session = json!({"authenticated": true,
-            "permissions": ["preview:operate", "terminal:operate"]});
-        let file = Ok(File {
-            bytes: session.to_string().into_bytes().into(),
-            decoded: None,
-        });
-        main.heard(Event::Fetched { number, file });
-    }
+    allow(main, &["preview:operate", "terminal:operate"]);
     let probed = last(main, |action| match action {
         Action::Forward { number, .. } => Some(*number),
         _ => None,
@@ -133,6 +119,63 @@ pub fn context(app: &mut App, dark: bool) {
     }
     if !main.breakdown_shown() {
         main.toggle_breakdown();
+    }
+}
+
+/// Five scheduled tasks that run in the open thread, of which the card lists four.
+pub fn automations(app: &mut App, dark: bool) {
+    scenes::actions(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let task = |id: &str, title: &str, schedule: Value, next: Option<&str>| {
+        json!({"id": id, "title": title, "prompt": "p", "enabled": true, "schedule": schedule,
+            "projectId": "p1", "threadId": "t1", "nextRunAt": next, "lastRunStatus": "never"})
+    };
+    let every = |hours: i64| json!({"type": "interval", "everyMs": hours * 3_600_000});
+    let mut review = task(
+        "review",
+        "Review the open changes",
+        every(1),
+        Some("2026-12-21T12:20:00Z"),
+    );
+    review["lastRunStatus"] = "succeeded".into();
+    let mut triage = task(
+        "triage",
+        "Triage new issues",
+        every(4),
+        Some("2026-12-21T15:00:00Z"),
+    );
+    triage["lastRunStatus"] = "failed".into();
+    let mut nightly = task("nightly", "Nightly test run", every(24), None);
+    nightly["enabled"] = false.into();
+    let deploy = task("deploy", "After a deploy", json!({"type": "webhook"}), None);
+    let digest = task(
+        "digest",
+        "Weekly digest",
+        every(168),
+        Some("2026-12-25T16:00:00Z"),
+    );
+    main.set_scheduled(&json!({"timeZone": "Europe/Madrid",
+        "tasks": [nightly, digest, deploy, triage, review]}));
+    allow(main, &["orchestration:operate"]);
+}
+
+/// Answers what the session may do, if that was asked.
+fn allow(main: &mut Main, permissions: &[&str]) {
+    let asked = last(main, |action| match action {
+        Action::Fetch {
+            number,
+            source: Source::Own(path),
+            ..
+        } if path == talia_native_client::usage::SESSION => Some(*number),
+        _ => None,
+    });
+    if let Some(number) = asked {
+        let session = json!({"authenticated": true, "permissions": permissions});
+        let file = Ok(File {
+            bytes: session.to_string().into_bytes().into(),
+            decoded: None,
+        });
+        main.heard(Event::Fetched { number, file });
     }
 }
 

@@ -240,6 +240,9 @@ fn standing(look: &Look, main: &Main, now: Millis, block: &str) -> Vec<El> {
         "tasks" if main.card_shows("tasks") => {
             drawn.extend(crate::details_card_view::tasks(look, main));
         }
+        "automations" if main.card_shows("automations") => {
+            drawn.extend(crate::details_card_view::automations(look, main, now));
+        }
         "machineLoad" if main.card_shows("machineLoad") => {
             drawn.extend(crate::details_card_view::load(look, main));
         }
@@ -410,6 +413,7 @@ pub fn toggle(look: &Look, width: f32, shown: bool) -> El {
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.details_hidden = !main.details_hidden;
+                main.sync_card();
             }
         })
         .child(icon(&icons::FILTER, 14.0).color(look.muted))

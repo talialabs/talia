@@ -5,19 +5,23 @@ use rune::{
 };
 use rune_kit::{Menu, MenuItem, Spinner};
 use talia_native_client::browser::LocalServer;
+use talia_native_client::details_card::automations;
 use talia_native_client::details_card::load::{Gauge, Level};
 use talia_native_client::details_card::tasks::{Progress, Step};
 use talia_native_client::details_card::{items, segments, tokens};
-use talia_native_client::time::duration;
+use talia_native_client::scheduled::{Run, Task};
+use talia_native_client::time::{Millis, duration};
 use talia_native_client::wire::ContextUsage;
 
 use crate::app::details_card::{PAGE, SERVERS};
 use crate::app::notices::Notice;
+use crate::app::settings::Page;
 use crate::app::{App, Main};
 use crate::composer;
 use crate::diff_stat::grouped;
 use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::settings_page;
 
 /// A section of the card: its heading, which closes it, what stands beside the heading, and
 /// what it holds.
@@ -94,7 +98,13 @@ pub fn servers(look: &Look, main: &Main) -> Option<El> {
     }
     if listed.len() > PAGE {
         let hidden = listed.len().saturating_sub(shown);
-        rows.push(more(look, hidden.min(PAGE), hidden == 0));
+        rows.push(more(
+            look,
+            "servers-more",
+            hidden.min(PAGE),
+            hidden == 0,
+            Main::more_servers,
+        ));
     }
     let summary = format!("{} running", listed.len());
     Some(section(look, main, SERVERS, summary, None, rows))
@@ -365,14 +375,21 @@ fn check_again(look: &Look) -> El {
         })
 }
 
-fn more(look: &Look, remaining: usize, expanded: bool) -> El {
+/// "Show more" under a list that is cut short, and "Show less" under all of it.
+fn more(
+    look: &Look,
+    key: &'static str,
+    remaining: usize,
+    expanded: bool,
+    press: fn(&mut Main),
+) -> El {
     let (sign, words) = if expanded {
         (&icons::CHEVRON_UP, "Show less".to_owned())
     } else {
         (&icons::CHEVRON_DOWN, format!("Show {remaining} more"))
     };
     row()
-        .key("servers-more")
+        .key(key)
         .role("button")
         .focusable(true)
         .label(words.clone())
@@ -385,9 +402,9 @@ fn more(look: &Look, remaining: usize, expanded: bool) -> El {
         .hover_fill(look.hover)
         .child(icon(sign, 14.0).color(look.muted))
         .child(text(words).font(TINY).color(look.muted))
-        .on_press(|app: &mut App| {
+        .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
-                main.more_servers();
+                press(main);
             }
         })
 }
@@ -652,6 +669,184 @@ fn gauge_row(look: &Look, gauge: &Gauge) -> El {
 
 /// The width of what a gauge says, so the bars end on one edge.
 const VALUE: f32 = 104.0;
+
+/// The scheduled tasks whose runs go to this thread; none without one, unless the list cannot be
+/// had.
+pub fn automations(look: &Look, main: &Main, now: Millis) -> Option<El> {
+    let bound = main.automations();
+    let lost = main.scheduled_lost();
+    if bound.is_empty() && lost.is_none() {
+        return None;
+    }
+    let listed = main.automations_listed();
+    let shown = if listed {
+        bound.len()
+    } else {
+        bound.len().min(PAGE)
+    };
+    let zone = main.scheduled().and_then(|list| list.zone.as_deref());
+    let mut rows: Vec<El> = { bound.iter() }
+        .take(shown)
+        .map(|task| automation_row(look, main, task, zone, now))
+        .collect();
+    if bound.len() > PAGE {
+        let hidden = bound.len() - shown;
+        rows.push(more(
+            look,
+            "automations-more",
+            hidden,
+            listed,
+            Main::toggle_automations,
+        ));
+    }
+    if let Some(why) = lost {
+        let words = format!("Could not load automations: {why}");
+        rows.push(
+            row()
+                .px(10.0)
+                .py(4.0)
+                .child(text(words).font(TINY).color(look.failed).wrap()),
+        );
+    }
+    let manage = row()
+        .key("automations-manage")
+        .role("button")
+        .focusable(true)
+        .label("Manage scheduled tasks")
+        .help("Manage scheduled tasks")
+        .size(28.0, 28.0)
+        .center()
+        .radius(7.0)
+        .hover_fill(look.hover)
+        .child(icon(&icons::SLIDERS, 14.0).color(look.muted))
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.open_settings(Page::Scheduled);
+            }
+        });
+    let summary = automations::summary(&bound, now);
+    Some(section(
+        look,
+        main,
+        "Automations",
+        summary,
+        Some(manage),
+        rows,
+    ))
+}
+
+fn automation_row(look: &Look, main: &Main, task: &Task, zone: Option<&str>, now: Millis) -> El {
+    let title = task.title.clone();
+    let subtitle = automations::subtitle(task, zone, now);
+    let dot = task.enabled.then(|| {
+        let tone = match task.run {
+            Run::Never => look.muted,
+            Run::Queued => look.waiting,
+            Run::Running => look.link,
+            Run::Succeeded => look.done,
+            Run::Failed => look.failed,
+        };
+        el().absolute(11.0, -1.0)
+            .size(6.0, 6.0)
+            .radius(3.0)
+            .fill(tone)
+    });
+    let sign = el()
+        .size(16.0, 16.0)
+        .child(icon(&icons::CALENDAR_CLOCK, 16.0).color(look.muted))
+        .children(dot);
+    let words = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(2.0)
+        .child(
+            text(title.clone())
+                .font(SMALL_MEDIUM)
+                .color(look.title)
+                .truncate(),
+        )
+        .child(
+            text(subtitle.clone())
+                .font(TINY)
+                .color(look.muted)
+                .truncate(),
+        );
+    let id = task.id.clone();
+    let state = task.run.label().filter(|_| task.enabled);
+    let said = state.map_or_else(
+        || format!("Edit {title}, {subtitle}"),
+        |state| format!("Edit {title}, {subtitle}, last run: {state}"),
+    );
+    let edit = row()
+        .key("automation-edit")
+        .role("button")
+        .focusable(true)
+        .label(said)
+        .grow(1.0)
+        .min_w(0.0)
+        .px(10.0)
+        .py(3.0)
+        .gap(10.0)
+        .items_center()
+        .radius(7.0)
+        .hover_fill(look.hover)
+        .child(sign)
+        .child(words)
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.open_task(&id);
+            }
+        });
+    let free = main.may_operate() && !main.automations_busy();
+    let run = automations::runs_by_hand(task).then(|| {
+        let id = task.id.clone();
+        let button = row()
+            .key("automation-run")
+            .role("button")
+            .label(format!("Run {title} now"))
+            .help("Run now")
+            .size(28.0, 28.0)
+            .center()
+            .radius(7.0)
+            .child(icon(&icons::PLAY, 14.0).color(look.muted));
+        if free && !automations::under_way(task) {
+            button
+                .focusable(true)
+                .hover_fill(look.hover)
+                .on_press(move |app: &mut App| {
+                    if let Some(main) = app.main_mut() {
+                        main.run_automation(&id);
+                    }
+                })
+        } else {
+            button.disabled(true)
+        }
+    });
+    let words = if task.enabled { "Pause" } else { "Resume" };
+    let mut toggle = settings_page::switch(look, task.enabled)
+        .key("automation-enabled")
+        .label(format!("{words} {title}"));
+    if free {
+        let id = task.id.clone();
+        let enabled = task.enabled;
+        toggle = toggle.on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.switch_automation(&id, !enabled);
+            }
+        });
+    } else {
+        toggle = toggle.disabled(true);
+    }
+    row()
+        .key(format!("automation:{}", task.id))
+        .min_h(36.0)
+        .pr(6.0)
+        .gap(2.0)
+        .items_center()
+        .child(edit)
+        .children(run)
+        .child(toggle)
+}
 
 /// How long the bar of a full context is.
 const BAR: f32 = 76.0;

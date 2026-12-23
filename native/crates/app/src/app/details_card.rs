@@ -11,8 +11,11 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::details_card::forward::{self, Forward, Told, Why};
 use talia_native_client::details_card::load::{self, Gauge};
 use talia_native_client::details_card::tasks::Step;
-use talia_native_client::details_card::{self, PREVIEW, TERMINAL, forwarded_url, items};
+use talia_native_client::details_card::{
+    self, OPERATE, PREVIEW, TERMINAL, automations, forwarded_url, items,
+};
 use talia_native_client::places::actions::address;
+use talia_native_client::scheduled::{self, Task};
 use talia_native_client::time::Millis;
 use talia_native_client::{Action, Call, Refusal, usage};
 
@@ -29,7 +32,7 @@ pub const SERVERS: &str = "Servers";
 const BREAKDOWN: &str = "thread-details:collapsed:Context breakdown";
 
 /// The items the web app has and this card does not have yet: the menu does not offer them.
-const UNBUILT: [&str; 2] = ["repositories", "automations"];
+const UNBUILT: [&str; 1] = ["repositories"];
 /// How long the server has for the load of its machine.
 const LOAD_WITHIN: Duration = Duration::from_secs(5);
 /// Longer than this after it was due, the load was not being watched.
@@ -79,6 +82,8 @@ pub struct State {
     /// A block that is picked up, and the one it is over.
     carried: Option<(&'static str, &'static str)>,
     load: Load,
+    /// The thread whose automations are listed in full.
+    automations_open: Option<String>,
 }
 
 /// The load of the server's machine, while the card shows it.
@@ -119,8 +124,14 @@ impl Main {
         let next = items::set(&self.device().value(items::SHOWN), id, shown);
         let empty = next.as_object().is_some_and(serde_json::Map::is_empty);
         self.keep_preference(items::SHOWN, if empty { Value::Null } else { next });
-        // What is shown now may want the server's list.
+        // What is shown now may want something of the server.
+        self.sync_card();
+    }
+
+    /// Asks for what the card shows now, and lets go of what it does not.
+    pub(crate) fn sync_card(&mut self) {
         self.sync_browser();
+        self.sync_scheduled();
         self.sync_details_card();
     }
 
@@ -208,8 +219,7 @@ impl Main {
     pub fn reset_card(&mut self) {
         self.keep_preference(items::SHOWN, Value::Null);
         self.keep_preference(items::ORDER, Value::Null);
-        self.sync_browser();
-        self.sync_details_card();
+        self.sync_card();
     }
 
     /// Whether the menu of the card's items is open, and where the pointer asked for it.
@@ -224,6 +234,66 @@ impl Main {
 
     pub fn close_card_menu(&mut self) {
         self.details_card.menu = None;
+    }
+
+    /// The card has the thread's automations, so the tasks are followed.
+    #[must_use]
+    pub(super) fn wants_automations(&self) -> bool {
+        !self.details_hidden
+            && self.settings_page().is_none()
+            && self.card_shows("automations")
+            && self.thread_row().is_some()
+    }
+
+    /// The scheduled tasks whose runs go to the open thread, by what acts next.
+    #[must_use]
+    pub fn automations(&self) -> Vec<&Task> {
+        match (self.scheduled(), self.thread_id()) {
+            (Some(list), Some(thread)) => automations::bound(&list.tasks, thread),
+            _ => Vec::new(),
+        }
+    }
+
+    #[must_use]
+    pub fn automations_listed(&self) -> bool {
+        let open = self.details_card.automations_open.as_deref();
+        self.thread_id().is_some() && open == self.thread_id()
+    }
+
+    pub fn toggle_automations(&mut self) {
+        self.details_card.automations_open = if self.automations_listed() {
+            None
+        } else {
+            self.thread_id().map(str::to_owned)
+        };
+    }
+
+    /// The session may run and pause them.
+    #[must_use]
+    pub fn may_operate(&self) -> bool {
+        self.card_may(OPERATE)
+    }
+
+    /// One of them has a change under way: one at a time.
+    #[must_use]
+    pub fn automations_busy(&self) -> bool {
+        let mut bound = self.automations().into_iter();
+        bound.any(|task| self.task_is_busy(&task.id))
+    }
+
+    pub fn run_automation(&mut self, id: &str) {
+        if self.may_operate() && !self.automations_busy() {
+            let payload = scheduled::task(id);
+            self.change_task(id, scheduled::RUN_NOW, payload, "Could not run automation");
+        }
+    }
+
+    pub fn switch_automation(&mut self, id: &str, enabled: bool) {
+        if self.may_operate() && !self.automations_busy() {
+            let payload = scheduled::set_enabled(id, enabled);
+            let failed = "Could not update automation";
+            self.change_task(id, scheduled::SET_ENABLED, payload, failed);
+        }
     }
 
     /// The card has the load of the server's machine, so it is asked for.
@@ -340,7 +410,7 @@ impl Main {
             }
             return;
         }
-        if !self.thread_servers().is_empty() {
+        if !self.thread_servers().is_empty() || !self.automations().is_empty() {
             self.ask_what_is_allowed();
         }
         // Shown just now: nothing else would ask before the next time something happens.

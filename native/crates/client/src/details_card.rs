@@ -5,6 +5,7 @@ use serde_json::Value;
 
 use crate::wire::ContextUsage;
 
+pub mod automations;
 pub mod forward;
 pub mod items;
 pub mod load;
@@ -14,6 +15,9 @@ pub mod tasks;
 pub const PREVIEW: &str = "preview:operate";
 /// The permission that stopping a server and reaching one of its ports take.
 pub const TERMINAL: &str = "terminal:operate";
+
+/// The permission that running and pausing an automation take.
+pub const OPERATE: &str = "orchestration:operate";
 
 /// Whether what `/api/auth/session` answered grants `scope` (`sessionGrantsScope`).
 #[must_use]
