@@ -91,6 +91,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::starts_scenes::ALL,
     crate::browse_scenes::ALL,
     crate::file_tools_scenes::ALL,
+    crate::viewer_scenes::ALL,
     crate::details_card_scenes::ALL,
     crate::preferences_scenes::ALL,
     crate::providers_scenes::ALL,
@@ -997,7 +998,7 @@ pub(crate) fn answer(id: &str, run: &str, text: &str) -> Arc<Item> {
     item(id, run, Status::Done, kind)
 }
 
-fn tool(kind: ToolKind, title: &str, subject: &str) -> Tool {
+pub(crate) fn tool(kind: ToolKind, title: &str, subject: &str) -> Tool {
     Tool {
         kind,
         title: title.into(),
@@ -1009,6 +1010,8 @@ fn tool(kind: ToolKind, title: &str, subject: &str) -> Tool {
         exit_code: None,
         args: Vec::new(),
         omitted: false,
+        pictures: 0,
+        viewed: None,
         changes: Vec::new(),
     }
 }

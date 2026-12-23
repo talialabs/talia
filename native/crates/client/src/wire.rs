@@ -568,6 +568,8 @@ pub struct TurnItem {
     pub input: Value,
     pub description: Option<String>,
     pub output: Value,
+    /// The picture file a tool looked at.
+    pub viewed_image_path: Option<String>,
     /// The output, or a subagent's result, is not sent until it is asked for.
     pub output_omitted: Option<bool>,
     pub result_omitted: Option<bool>,

@@ -22,6 +22,7 @@ pub mod conversation;
 pub mod details_card;
 pub mod devices;
 pub mod dictation;
+pub mod drawing;
 pub mod file_tools;
 pub mod find;
 pub mod first_run;
@@ -84,6 +85,7 @@ pub mod unsent;
 pub mod updates;
 pub mod upkeep;
 pub mod usage;
+pub mod viewer;
 pub mod ways;
 pub mod window_frame;
 pub mod workflows;
@@ -271,6 +273,7 @@ pub struct Main {
     pub pages: pages::State,
     pub palette: palette::State,
     pub usage: usage::State,
+    viewer: viewer::State,
     pub workflows: workflows::State,
     pub issues: issues::State,
     pub pulls: pulls::State,
@@ -932,6 +935,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         changed |= main.code_blocks.expire(now);
         changed |= main.browse.file.expire(now);
         changed |= main.file_pictures_arrived();
+        main.each_pane(|main| changed |= main.answer_pictures_arrived());
         changed |= main.issues_tick(now);
         changed |= main.pulls_tick(now);
         changed |= main.tick_git(now);
@@ -1014,6 +1018,7 @@ impl Main {
             pages: pages::State::default(),
             palette: palette::State::default(),
             usage: usage::State::default(),
+            viewer: viewer::State::default(),
             workflows: workflows::State::default(),
             issues: issues::State::default(),
             pulls: pulls::State::default(),

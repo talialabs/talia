@@ -86,6 +86,7 @@ mod turns;
 mod updates;
 mod upkeep;
 mod usage;
+mod viewer;
 mod waits;
 mod walk;
 mod ways;

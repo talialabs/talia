@@ -280,7 +280,7 @@ fn own(
         .gap(8.0)
         .items_end()
         .children(above)
-        .children(media::above(look, attached, shown.pictures))
+        .children(media::above(look, attached, shown.pictures, shown.seen))
         .children(bubble)
         .children(held(shown, context))
         .children(diff_comments::sent(look, context))

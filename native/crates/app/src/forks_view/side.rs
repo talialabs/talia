@@ -356,6 +356,7 @@ fn conversation(main: &Main, dark: bool, chat: &Chat, thread: &str, label: &str)
                     root: main.view.shell.thread(&of_row).map(|row| &*row.root),
                     tight,
                     pictures: main.sent_pictures(),
+                    seen: main.seen(),
                     code: &main.code_blocks,
                     machines: &app.machines.known,
                     links: main,

@@ -140,6 +140,71 @@ pub async fn file(origin: &str, trust: &Trust, path: &str) -> Result<Vec<u8>, Ht
     Ok(ask(origin, trust, request, String::new()).await?.to_vec())
 }
 
+/// The largest picture taken from the web, and how many times it may say "over there".
+const LARGEST_FOREIGN: usize = 32 * 1024 * 1024;
+const MOST_HOPS: usize = 5;
+const FOREIGN_PATIENCE: Duration = Duration::from_secs(30);
+
+/// A picture on the web that an answer names. Nothing of a session or of this app's protocol goes
+/// with the request: it is what a browser's `<img>` asks, without cookies.
+///
+/// # Errors
+/// When it is not there, is too large or is not asked for in time.
+pub async fn foreign(address: &str, trust: &Trust) -> Result<Vec<u8>, HttpError> {
+    let asked = async {
+        let mut url = Url::parse(address)
+            .map_err(|error| HttpError::Unreachable(address.to_owned(), error.to_string()))?;
+        for _ in 0..=MOST_HOPS {
+            let origin = url.origin().ascii_serialization();
+            let failed = |error: &dyn std::fmt::Display| {
+                HttpError::Unreachable(origin.clone(), error.to_string())
+            };
+            let path = &url[url::Position::BeforePath..url::Position::AfterQuery];
+            let request = Request::builder()
+                .uri(path)
+                .header(header::HOST, url.authority())
+                .header(header::USER_AGENT, crate::rpc::AGENT)
+                .header(header::ACCEPT, "image/*,*/*;q=0.8")
+                .body(Full::new(Bytes::new()))
+                .map_err(|error| failed(&error))?;
+            // A name and password in the address are not sent.
+            let socket = transport::open(&url, trust)
+                .await
+                .map_err(|error| failed(&error))?;
+            let (mut sender, connection) =
+                hyper::client::conn::http1::handshake(TokioIo::new(socket))
+                    .await
+                    .map_err(|error| failed(&error))?;
+            tokio::spawn(connection);
+            let answer = sender
+                .send_request(request)
+                .await
+                .map_err(|error| failed(&error))?;
+            let status = answer.status();
+            if status.is_redirection() {
+                let to = answer.headers().get(header::LOCATION);
+                let to = to.and_then(|to| to.to_str().ok());
+                url = to
+                    .and_then(|to| url.join(to).ok())
+                    .ok_or(HttpError::Status(status))?;
+                continue;
+            }
+            if !status.is_success() {
+                return Err(HttpError::Status(status));
+            }
+            let body = Limited::new(answer.into_body(), LARGEST_FOREIGN)
+                .collect()
+                .await
+                .map_err(|error| HttpError::Unreadable(error.to_string()))?;
+            return Ok(body.to_bytes().to_vec());
+        }
+        Err(HttpError::Unreadable("Too many redirects.".to_owned()))
+    };
+    tokio::time::timeout(FOREIGN_PATIENCE, asked)
+        .await
+        .map_err(|_| HttpError::Silent)?
+}
+
 /// What the server answers to this session.
 ///
 /// # Errors

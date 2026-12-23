@@ -143,6 +143,7 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         root: main.thread_row().map(|row| &*row.root),
         tight,
         pictures: main.sent_pictures(),
+        seen: main.seen(),
         code: &main.code_blocks,
         machines: &app.machines.known,
         links: main,
@@ -153,6 +154,7 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
     let drawn = (
         main.pictures_arrived(),
         main.code_blocks.version(),
+        main.viewer_version(),
         main.links.stamp(entry.row.key()),
     );
     let deps = (entry.version, dark, now, tight, drawn);

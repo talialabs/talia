@@ -8,7 +8,7 @@ use talia_native_client::file_tools::{self, Form, markdown};
 
 use crate::app::browse::file::Find;
 use crate::app::conversation::Opened;
-use crate::app::file_tools::{Disk, Editing, MAX_ZOOM, MIN_ZOOM, Picture, Shown, Unsaved};
+use crate::app::file_tools::{Disk, Editing, MAX_ZOOM, MIN_ZOOM, Picture, Shown, Unsaved, Zoomed};
 use crate::app::notices::Notice;
 use crate::app::right::Surface;
 use crate::app::{App, Main};
@@ -302,15 +302,15 @@ fn picture(look: &Look, main: &Main, path: &str) -> El {
         Some(Picture::Ready(shown)) => col()
             .grow(1.0)
             .min_h(0.0)
-            .child(zoom_bar(look, path, shown))
-            .child(drawn(path, shown)),
+            .child(zoom_bar(look, &Zoomed::File(path.to_owned()), shown))
+            .child(drawn(Zoomed::File(path.to_owned()), path, shown)),
         Some(Picture::Failed) => said(look, "Unable to load image."),
         _ => said(look, "Loading image\u{2026}"),
     }
 }
 
 /// The picture's own size, and how large it is shown.
-fn zoom_bar(look: &Look, path: &str, shown: &Shown) -> El {
+pub(crate) fn zoom_bar(look: &Look, of: &Zoomed, shown: &Shown) -> El {
     let (width, height) = shown.natural;
     let scale = shown.scale();
     #[expect(
@@ -325,8 +325,8 @@ fn zoom_bar(look: &Look, path: &str, shown: &Shown) -> El {
                   sign: El,
                   on: bool,
                   disabled: bool,
-                  act: fn(&mut Main, &str)| {
-        let path = path.to_owned();
+                  act: fn(&mut Main, &Zoomed)| {
+        let of = of.clone();
         let one = el()
             .key(id)
             .role("button")
@@ -344,7 +344,7 @@ fn zoom_bar(look: &Look, path: &str, shown: &Shown) -> El {
             .hover_fill(look.hover)
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
-                    act(main, &path);
+                    act(main, &of);
                 }
             })
     };
@@ -363,7 +363,7 @@ fn zoom_bar(look: &Look, path: &str, shown: &Shown) -> El {
             sign(&icons::MINUS),
             false,
             scale <= MIN_ZOOM,
-            |main, path| main.zoom_picture(path, 1.0 / 1.25),
+            |main, of| main.zoom_picture(of, 1.0 / 1.25),
         ))
         .child(
             row()
@@ -377,7 +377,7 @@ fn zoom_bar(look: &Look, path: &str, shown: &Shown) -> El {
             sign(&icons::PLUS),
             false,
             scale >= MAX_ZOOM,
-            |main, path| main.zoom_picture(path, 1.25),
+            |main, of| main.zoom_picture(of, 1.25),
         ))
         .child(button(
             "zoom-fit",
@@ -385,7 +385,7 @@ fn zoom_bar(look: &Look, path: &str, shown: &Shown) -> El {
             sign(&icons::SCAN),
             shown.zoom.is_none(),
             false,
-            |main, path| main.set_picture_zoom(path, None),
+            |main, of| main.set_picture_zoom(of, None),
         ))
         .child(button(
             "zoom-actual",
@@ -393,19 +393,19 @@ fn zoom_bar(look: &Look, path: &str, shown: &Shown) -> El {
             actual,
             shown.zoom == Some(1.0),
             false,
-            |main, path| main.set_picture_zoom(path, Some(1.0)),
+            |main, of| main.set_picture_zoom(of, Some(1.0)),
         ))
 }
 
 /// The picture in the middle of a room that scrolls both ways when it is larger.
-fn drawn(path: &str, shown: &Shown) -> El {
+pub(crate) fn drawn(of: Zoomed, label: &str, shown: &Shown) -> El {
     let (width, height) = shown.natural;
     let scale = shown.scale();
-    let (measured, pinched) = (path.to_owned(), path.to_owned());
+    let (measured, pinched) = (of.clone(), of);
     let picture = el()
         .key("picture")
         .role("img")
-        .label(path)
+        .label(label)
         .size(width * scale, height * scale)
         .pixels_fit(&shown.pixels, SurfaceFit::Fill);
     col()

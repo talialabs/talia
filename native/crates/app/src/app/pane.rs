@@ -55,6 +55,7 @@ pub struct Pane {
     pub conversation: conversation::State,
     /// The next prompt that is heard for its thread.
     pub(super) suggestion: Option<ways::Suggestion>,
+    pub seen: viewer::Seen,
     pub quotes: quotes::State,
     /// The block of a workflow's own thread.
     pub(super) opening: workflows::opening::State,
@@ -105,6 +106,7 @@ impl Pane {
             followed: HashSet::new(),
             conversation: conversation::State::default(),
             suggestion: None,
+            seen: viewer::Seen::default(),
             quotes: quotes::State::default(),
             opening: workflows::opening::State::default(),
             turns: turns::State::default(),

@@ -18,9 +18,6 @@ use crate::app::Notice;
 
 /// Twice the points a picture takes in the conversation at most.
 const SMALL: (u32, u32) = (1200, 768);
-/// Of a picture opened over the window.
-const LARGE: u32 = 2400;
-
 /// A picture of a sent message.
 #[derive(Clone)]
 pub enum Loaded {
@@ -53,14 +50,6 @@ pub struct Picture {
     pub copyable: Option<Image>,
 }
 
-/// The picture that is open over the window.
-struct Preview {
-    id: String,
-    name: String,
-    /// The small one until the large one is made.
-    picture: Picture,
-}
-
 impl Picture {
     fn of(file: Arc<[u8]>, decoded: Decoded) -> Self {
         let (width, height) = decoded.natural;
@@ -78,10 +67,6 @@ impl Picture {
 
 fn small(file: &[u8]) -> Option<Decoded> {
     decode(file, SMALL.0, SMALL.1)
-}
-
-fn large(file: &[u8]) -> Option<Decoded> {
-    decode(file, LARGE, LARGE)
 }
 
 pub(crate) fn decode(file: &[u8], width: u32, height: u32) -> Option<Decoded> {
@@ -110,7 +95,6 @@ pub struct State {
     pictures: HashMap<String, Loaded>,
     /// Counts what came, so that rows are drawn again.
     arrived: u64,
-    preview: Option<Preview>,
     /// Makes what the clipboard takes.
     images: Option<ImageCache>,
     /// The thread whose pictures are kept.
@@ -260,7 +244,7 @@ impl Main {
         if self.conversation.pictures_of.as_ref() != Some(&thread.id) {
             self.conversation.pictures_of = Some(thread.id.clone());
             self.conversation.pictures.clear();
-            self.conversation.preview = None;
+            self.forget_viewed();
         }
         let wanted: Vec<String> = { thread.items.iter() }
             .filter_map(|item| match &item.kind {
@@ -351,55 +335,6 @@ impl Main {
                 Loaded::Ready(one) => one.copyable.as_ref(),
                 _ => None,
             })
-    }
-
-    pub fn preview_picture(&mut self, id: &str) {
-        let Some(Loaded::Ready(picture)) = self.conversation.pictures.get(id) else {
-            return;
-        };
-        let picture = picture.clone();
-        let file = Source::File(Arc::clone(&picture.file));
-        let name = self.thread().and_then(|thread| {
-            { thread.items.iter() }.find_map(|item| match &item.kind {
-                Kind::User { attachments, .. } => attached::attached(attachments)
-                    .into_iter()
-                    .find(|one| one.id == id)
-                    .map(|one| one.name),
-                _ => None,
-            })
-        });
-        let name = name.unwrap_or_default();
-        let id = id.to_owned();
-        self.conversation.preview = Some(Preview {
-            id: id.clone(),
-            name,
-            picture,
-        });
-        self.get_file(file, large, move |main, file| {
-            let preview = main.conversation.preview.as_mut();
-            if let Some(preview) = preview.filter(|preview| preview.id == id)
-                && let Ok(File {
-                    bytes,
-                    decoded: Some(decoded),
-                }) = file
-            {
-                let copyable = preview.picture.copyable.take();
-                preview.picture = Picture {
-                    copyable,
-                    ..Picture::of(bytes, decoded)
-                };
-            }
-        });
-    }
-
-    #[must_use]
-    pub fn previewed(&self) -> Option<(&str, &Picture)> {
-        let preview = self.conversation.preview.as_ref();
-        preview.map(|preview| (preview.name.as_str(), &preview.picture))
-    }
-
-    pub fn close_preview(&mut self) {
-        self.conversation.preview = None;
     }
 
     fn folder(&self) -> Option<String> {
