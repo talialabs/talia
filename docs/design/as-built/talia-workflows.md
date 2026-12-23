@@ -55,7 +55,7 @@ in one sentence, and it is looked for again every 15 seconds. For a review befor
 - `POST /api/hooks/wf-<workflow>.<name>/<token>`: upstream's ids, answers, delivery keys,
   60 runs a minute, 1 MiB. Every hook of the server (a task's too) also answers with a slash at
   the end. A request refused before its body came is answered at once and the body read away, up
-  to 32 MiB and 15 s, so that its sender gets the answer and no broken connection. Upstream's
+  to 32 MiB and 15 s (2 s with nothing arriving), so that its sender gets the answer and no broken connection. Upstream's
   router does that for a slash on every route, and also takes `//` and other letter cases for
   the same address; talia does not.
 - Between runs: `signal`, `signalAll`, `withdraw` (`src/signals.rs`: a signal nothing waits for

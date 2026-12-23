@@ -33,10 +33,11 @@ pub(crate) const ROUTE: &str = "/api/hooks/{hook_id}/{token}";
 /// Upstream's router takes a slash at the end of any address for none.
 pub(crate) const ROUTE_WITH_SLASH: &str = "/api/hooks/{hook_id}/{token}/";
 pub(crate) const MAX_BODY_BYTES: usize = 1024 * 1024;
-/// How much of a body is read away once its request is refused, and for how
-/// long: anybody can send one.
+/// How much of a body is read away once its request is refused, for how long in
+/// all, and for how long while nothing arrives: anybody can send one.
 const READ_AWAY_BYTES: usize = 32 * 1024 * 1024;
 const READ_AWAY: Duration = Duration::from_secs(15);
+const READ_AWAY_QUIET: Duration = Duration::from_secs(2);
 const OUTCOME: HeaderName = HeaderName::from_static("x-t3-hook-outcome");
 /// The relay's limit for one hook, kept here too: a hook's URL can be called
 /// without the relay.
@@ -323,13 +324,18 @@ fn told(answered: &HookAnswer) -> Response {
 /// (Node does, for the request timeout's 300 s); here it has an end.
 fn read_away(mut body: BodyDataStream, clock: &Arc<dyn Clock>) {
     let late = clock.sleep(READ_AWAY);
+    let clock = Arc::clone(clock);
     tokio::spawn(async move {
         let reading = async {
             let mut read = 0;
             while read <= READ_AWAY_BYTES {
-                match body.next().await {
-                    Some(Ok(piece)) => read += piece.len(),
-                    _ => break,
+                let quiet = clock.sleep(READ_AWAY_QUIET);
+                tokio::select! {
+                    piece = body.next() => match piece {
+                        Some(Ok(piece)) => read += piece.len(),
+                        _ => break,
+                    },
+                    () = quiet => break,
                 }
             }
         };

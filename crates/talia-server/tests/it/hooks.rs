@@ -1,6 +1,8 @@
 //! Webhooks over a real connection: what a sender is told at an address that
 //! ends with a slash, and when it sends too much.
 
+use std::time::Duration;
+
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::TcpStream;
@@ -13,6 +15,7 @@ use crate::server::{Home, PATIENCE, Server};
 const TOO_LARGE: usize = 8 * 1024 * 1024;
 const TIMES: usize = 20;
 const PIECE: usize = 64 * 1024;
+const ENDLESS: usize = 256 * 1024 * 1024;
 
 /// The path of the webhook of a task of this server.
 async fn a_hook(home: &Home, server: &Server) -> String {
@@ -154,12 +157,26 @@ async fn a_sender_of_too_much_is_told_so() {
     server.stop().await;
 }
 
+/// A sender that stops is let go well before the time all of it may take.
+#[tokio::test]
+async fn a_sender_that_stops_is_let_go() {
+    let home = Home::new();
+    let server = Server::start(&home).await;
+    let length = format!("Content-Length: {TOO_LARGE}");
+    let mut socket = connected(&server, "/api/hooks/none/wrong", &length, "keep-alive").await;
+    assert_eq!(answer(&mut socket).await.0, 413);
+    let mut rest = Vec::new();
+    let closed = socket.read_to_end(&mut rest);
+    let closed = tokio::time::timeout(Duration::from_secs(10), closed).await;
+    closed.expect("closed").expect("cleanly");
+    server.stop().await;
+}
+
 /// What is read away of a body that was refused has an end.
 #[tokio::test]
 async fn a_sender_without_end_is_cut_off() {
     let home = Home::new();
     let server = Server::start(&home).await;
-    const ENDLESS: usize = 256 * 1024 * 1024;
     let length = format!("Content-Length: {ENDLESS}");
     let mut socket = connected(&server, "/api/hooks/none/wrong", &length, "keep-alive").await;
     let written = write_body(&mut socket, Framing::Announced, ENDLESS);
