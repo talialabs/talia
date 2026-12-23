@@ -23,6 +23,7 @@ use tokio::sync::{Notify, broadcast};
 use super::fake::{open, policy, selection, start_turn};
 
 mod again;
+mod beside;
 
 const SESSION: &str = "ses_1";
 
@@ -38,6 +39,8 @@ struct World {
     loses_commit: bool,
     /// What waits to be read.
     inbox: Vec<Value>,
+    /// What it says runs beside the turns.
+    jobs: Vec<Value>,
 }
 
 #[derive(Clone)]
@@ -189,6 +192,12 @@ async fn answer(State(server): State<Server>, method: Method, uri: Uri, body: By
             let id = format!("ses_{number}");
             let session = json!({"id": id, "location": {"directory": "/work"}});
             json(StatusCode::OK, json!({"data": session}))
+        }
+        ("GET", "/api/experimental/job") => {
+            let asked = uri.query().unwrap_or_default();
+            let mut jobs = server.world().jobs.clone();
+            jobs.retain(|it| asked.contains(&format!("kind={}", it["kind"].as_str().unwrap())));
+            json(StatusCode::OK, json!({ "data": jobs }))
         }
         ("GET", "/api/session/active") => json(StatusCode::OK, json!({"data": {}})),
         ("GET", "/api/command") => json(StatusCode::OK, json!({"data": [{"name": "parity"}]})),

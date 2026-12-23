@@ -9,7 +9,7 @@ use super::*;
 impl Second {
     /// The event stream breaks, which ends this session, and another one takes
     /// the thread up.
-    async fn reopen(&mut self) {
+    pub(super) async fn reopen(&mut self) {
         self.push("end-stream", json!({}));
         let over = async { while self.events.recv().await.is_some() {} };
         let over = tokio::time::timeout(Duration::from_secs(20), over);
