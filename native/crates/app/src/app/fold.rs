@@ -1,6 +1,7 @@
 //! The rows of the open thread: from the view, with what the user has opened.
 
 use super::*;
+use talia_native_client::connection::State as Connection;
 use talia_native_client::thread::agent::Agent;
 use talia_native_client::thread::{Item, ThreadView};
 use talia_native_client::timeline::rows_with;
@@ -10,9 +11,17 @@ impl Main {
     pub(super) fn refold(&mut self) {
         let asks = { self.thread_row() }.is_some_and(|row| row.state == ThreadState::NeedsInput);
         let thread = self.thread();
-        let rows = thread.map_or_else(Vec::new, |thread| {
+        let mut rows = thread.map_or_else(Vec::new, |thread| {
             rows_with(thread, &self.open, asks, &self.asking_subagents(thread))
         });
+        // Without a connection nobody knows how long a turn has run, or whether it still does.
+        if !matches!(self.view.connection, Connection::Connected { .. }) {
+            for row in &mut rows {
+                if let Row::Working { since, paused, .. } = row {
+                    (*since, *paused) = (None, None);
+                }
+            }
+        }
         self.revision += 1;
         let revision = self.revision;
         let mut before = std::mem::take(&mut self.rows);

@@ -4,6 +4,7 @@ use super::*;
 
 impl Main {
     pub fn open_thread(&mut self, id: &str) {
+        self.chose_thread();
         self.close_page();
         if self.thread_id() == Some(id) {
             return;

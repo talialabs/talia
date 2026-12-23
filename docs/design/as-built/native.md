@@ -332,6 +332,27 @@ numbers (recorded from the web's own code by `tests/upstream/usage.mjs`);
 - `client/src/activity.rs` sends what the web app's activity reporter sends, so
   the server fetches the open folder while the window is looked at.
 
+## Without a server
+
+`client/src/offline.rs` and `offline/` (the copy and why there is no connection),
+`client/src/client/kept.rs`, `app/src/app/offline.rs`, `offline_view.rs`.
+
+- The list and the opened threads are kept under
+  `<the app's folder>/servers/<server>/copy-<sign-in>/`, as the server sent
+  them, 0600 in 0700 folders, at most 200 threads of 4 MiB each. It goes with
+  the server's removal; a copy of a revoked sign-in stays until then, as in the
+  web app.
+- It is only shown: no stream goes on from it, and if the server's list or a
+  thread cannot be read, what came from the copy is emptied.
+- Written as seldom as the web app writes (list 10 s, open thread 2 min and at
+  leaving it), and also at the end of a turn and when the app closes, which
+  waits half a second for it.
+- While not connected a running turn has no clock and no Stop. The banner over
+  the message field says why and when it tries again; it took the place of the
+  sidebar's connection line.
+- A thread that was opened from the copied list and not touched gives way to
+  the first one of the server's list.
+
 ## What is missing
 
 See "Against the web app" in [`../native.md`](../native.md).

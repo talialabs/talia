@@ -5,6 +5,7 @@
 use crate::app::notices::Notice;
 use rune::Tx;
 use talia_native_client::client::{Action, Event};
+use talia_native_client::offline::sweep_later as sweep_copies;
 use talia_native_client::time::Millis;
 use talia_native_client::{Machine, Session};
 
@@ -33,6 +34,11 @@ pub struct State {
 }
 
 impl State {
+    /// The servers that are not shown.
+    pub(super) fn every_parked(&mut self) -> impl Iterator<Item = &mut Main> {
+        self.parked.iter_mut().map(|(_, main)| &mut **main)
+    }
+
     /// The screen of a server that is not shown, for what the list says of it.
     #[must_use]
     pub fn parked(&self, environment_id: &str) -> Option<&Main> {
@@ -91,7 +97,7 @@ impl App {
         // One that waits to try again does so now.
         main.act(Action::RetryNow);
         if main.thread_id().is_none()
-            && let Some(first) = main.first_to_open()
+            && let Some(first) = main.thread_to_open()
         {
             main.open_thread(&first);
         }
@@ -211,6 +217,7 @@ impl App {
             return;
         }
         drop(self.machines.take(environment_id));
+        sweep_copies(&self.store);
         if self.machines.current.as_deref() == Some(environment_id) {
             self.machines.current = None;
             self.screen = Screen::Pairing(Box::default());

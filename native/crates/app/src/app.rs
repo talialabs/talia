@@ -75,6 +75,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use rune::{Latest, TextEdit, Tx, WakeKey, Waker};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::http::pair_blocking;
+use talia_native_client::offline::sweep_later as sweep_copies;
 use talia_native_client::output::Detail;
 use talia_native_client::preferences::Device;
 use talia_native_client::requests::{self, Answer, Approval, Asked, Decision, Reply};
@@ -424,6 +425,7 @@ impl App {
 
     /// After the first frame: goes on with the session of the last time.
     pub fn resume(&mut self) {
+        sweep_copies(&self.store);
         if let Some(session) = self.store.load() {
             self.enter(session);
         }
@@ -436,7 +438,7 @@ impl App {
         self.machines.current = Some(session.environment_id.clone());
         let origin = session.origin.clone();
         let environment_id = session.environment_id.clone();
-        let client = Client::start(session, move || {
+        let client = Client::start_keeping(session, self.store.clone(), move || {
             if let Some(waker) = &waker {
                 waker();
             }
@@ -516,6 +518,7 @@ impl App {
         { ages.into_iter().chain(second).chain(git).chain(tasks) }
             .chain(main.advance_at)
             .chain(background)
+            .chain(main.offline_changes_at(self.now))
             .chain(main.browser_due())
             .min()
     }
@@ -566,6 +569,9 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     {
         Arc::make_mut(&mut main.view.shell).wake(now);
         changed = true;
+    }
+    if let Some(main) = app.main_mut() {
+        main.offline_tick(now);
     }
     if let Some(main) = app.main_mut()
         && main.advance_at.is_some_and(|due| due <= now)
@@ -620,6 +626,7 @@ impl Main {
             origin: String::new(),
             closing: None,
             view: View {
+                retry_in: std::time::Duration::ZERO,
                 connection: Connection::START,
                 shell: Arc::default(),
                 thread: None,
@@ -754,9 +761,7 @@ impl Main {
             tx.settle();
             tx.scroll_to_bottom_instant(SCROLL);
         }
-        if self.selected.is_none()
-            && let Some(first) = self.first_to_open()
-        {
+        if let Some(first) = self.thread_to_open() {
             // Nobody left a thread: what was just said stays.
             let said = self.notice.take();
             self.switch(&first);
@@ -777,6 +782,7 @@ impl Main {
 
     /// [`Main::show`] before there is a window.
     pub fn show_at_once(&mut self, mut view: View) {
+        self.connection_changes(&view);
         // The catalog is the configuration's, not the client's.
         if view.catalog.providers.is_empty() {
             view.catalog = Arc::clone(&self.view.catalog);
