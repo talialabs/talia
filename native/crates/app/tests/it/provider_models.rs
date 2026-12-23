@@ -4,7 +4,9 @@ use rune::{Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 
-use crate::providers::{WHOLE, answer, as_it_is, asked, press, return_key, sized, type_in};
+use crate::providers::{
+    WHOLE, answer, as_it_is, asked, close_message, press, return_key, sized, type_in,
+};
 use crate::settle;
 use crate::window::{actions, main_of, toast, toasted};
 
@@ -59,7 +61,7 @@ fn a_switch_hides_a_model_at_once_and_a_refusal_shows_it_again() {
         toast("Model preferences not saved", refused)
     );
 
-    press(&mut runtime, "close");
+    close_message(&mut runtime);
     press(&mut runtime, &switch);
     let (number, _) = asked(&runtime);
     let saved = with(&runtime, |settings| {
@@ -108,7 +110,7 @@ fn a_star_takes_a_model_to_the_top_and_the_arrows_order_the_rest() {
     assert!(height(&runtime, SONNET) < height(&runtime, "claude-haiku-5-5"));
     answer(&mut runtime, number, Err("No."));
     assert_eq!(toasted(&runtime), toast("Favorites not saved", "No."));
-    press(&mut runtime, "close");
+    close_message(&mut runtime);
 
     press(&mut runtime, &format!("model-down-{SONNET}"));
     let (_, payload) = asked(&runtime);
@@ -148,7 +150,7 @@ fn an_own_model_is_added_once_the_server_has_it() {
 
     answer(&mut runtime, number, Err("No."));
     assert!(runtime.find("models-new").is_some());
-    press(&mut runtime, "close");
+    close_message(&mut runtime);
     press(&mut runtime, "models-new-add");
     let (number, payload) = asked(&runtime);
     let instance = payload["providerInstanceMutation"]["instance"].clone();

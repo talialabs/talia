@@ -145,12 +145,11 @@ pub struct Thread {
     pub archived_at: Option<String>,
     pub deleted_at: Option<String>,
     pub pinned_at: Option<String>,
-    /// Its move to another server.
-    pub handoff: Option<Handoff>,
     /// Set while the server is writing a new title.
     pub title_regeneration: Option<serde_json::Value>,
     pub pull_requests: Vec<crate::thread_pulls::Link>,
     pub linked_pull_request: Option<crate::commits::pulls::Linked>,
+    pub handoff: Option<crate::handoff::Handoff>,
     pub branch_pull_request: Option<crate::commits::pulls::Linked>,
     /// Where the user put it among the pinned ones.
     pub pin_order_key: Option<String>,
@@ -163,17 +162,6 @@ pub struct Thread {
     /// When the work that goes on began; absent from a server that does not say.
     #[serde(deserialize_with = "said")]
     pub activity_run_started_at: Option<Option<String>>,
-}
-
-/// `OrchestrationV2ThreadHandoff`, as far as a list reads it.
-#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase", default)]
-pub struct Handoff {
-    /// `pending`, `departing`, `departed` or `failed`.
-    pub state: String,
-    pub environment_id: String,
-    /// The thread that goes on there, once it has left.
-    pub thread_id: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -617,6 +605,20 @@ pub struct TurnItem {
 
     // Notices.
     pub message: Option<String>,
+    /// `info`, `warning` or `error`.
+    pub level: Option<String>,
+    pub mcp_sign_in: Value,
+    /// How often the provider has tried again, on an `error` item.
+    pub retry: Value,
+
+    // Who sent a message, when it was not the user.
+    pub created_by: Option<String>,
+    pub creation_source: Option<String>,
+    pub scheduled_task_id: Option<String>,
+    pub sender_thread_id: Option<String>,
+    pub linked_sender: Value,
+    /// The message started the agent anew.
+    pub fresh_context: Option<bool>,
     /// An object on an `error` item, words on a card that failed.
     pub failure: Value,
     pub steps: Option<Vec<Step>>,
@@ -632,6 +634,8 @@ pub struct ForkSource {
     /// What a `notification` tells of, which its `source` names: a command, a monitor and so on.
     #[serde(rename = "kind")]
     pub work: String,
+    /// The subagent's thread a `notification` is about.
+    pub child_thread_id: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]

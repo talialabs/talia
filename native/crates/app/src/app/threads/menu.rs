@@ -56,6 +56,7 @@ impl Main {
     pub fn open_row_menu(&mut self, thread: &str, at: PointerPress, now: Millis) {
         self.threads.menu = None;
         self.close_menu();
+        self.close_tab_menu();
         self.threads.row_menu = Some(RowMenu {
             thread: thread.to_owned(),
             at,
@@ -116,6 +117,7 @@ impl Main {
 
     pub fn close_row_menu(&mut self) {
         self.threads.row_menu = None;
+        self.close_tab_menu();
     }
 
     /// The row whose menu is open, where, and the menu.
@@ -163,11 +165,13 @@ impl Main {
     }
 
     fn send_row_action(&mut self, row: &Arc<ThreadRow>, action: RowAction, payload: Value) {
-        // Where the user goes if the open thread leaves the list (`settleAndAdvance`).
+        // Where the user goes if the open thread leaves the list (`settleAndAdvance`). One of a
+        // server that is not shown is not open in the window.
         let leaves = matches!(
             action,
             RowAction::Settle | RowAction::Snooze | RowAction::Archive
-        ) && self.thread_id() == Some(row.id.as_str());
+        ) && !self.aside
+            && self.thread_id() == Some(row.id.as_str());
         let next = leaves.then(|| self.after(&row.id)).flatten();
         let (id, project) = (row.id.clone(), row.project_id.clone());
         self.call(Call::command(payload), move |main, answer| {
@@ -175,14 +179,19 @@ impl Main {
                 main.notify(Notice::error(action.failed()).text(refusal.text));
                 return;
             }
-            // Unless the user has gone elsewhere since.
-            if !leaves || main.thread_id() != Some(&id) {
+            if !matches!(
+                action,
+                RowAction::Settle | RowAction::Snooze | RowAction::Archive
+            ) {
                 return;
             }
-            match next.as_deref().filter(|_| action != RowAction::Archive) {
-                Some(next) => main.open_thread(next),
+            // Unless the user has gone elsewhere since.
+            let next = next.filter(|_| action != RowAction::Archive);
+            main.close_thread_tab(&id, |main| match next {
+                _ if !leaves => {}
+                Some(next) => main.open_thread(&next),
                 None => main.new_thread_in(&project),
-            }
+            });
         });
     }
 

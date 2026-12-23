@@ -128,7 +128,7 @@ impl Main {
         }
     }
 
-    pub fn move_model(&mut self, slug: &str, down: bool) {
+    pub fn order_model(&mut self, slug: &str, down: bool) {
         if let Some((instance, _, _, rows)) = self.shown_models()
             && let Some(change) = rules::moved(&rows, slug, down)
         {

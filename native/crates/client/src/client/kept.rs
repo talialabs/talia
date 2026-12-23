@@ -17,22 +17,28 @@ impl Worker {
         };
         if let Some(list) = kept.read_list().await {
             self.shell = list;
-            let shell = Arc::new(self.shell.view());
-            self.publish(|view| view.shell = shell);
+            self.publish_shell();
         }
     }
 
-    /// The open thread, when nothing is known of it yet.
-    pub(super) async fn show_kept_thread(&mut self) {
-        let Some((kept, open)) = self.kept.as_ref().zip(self.thread.as_ref()) else {
+    /// The followed threads of which nothing is known yet.
+    pub(super) async fn show_kept_threads(&mut self) {
+        let Some(kept) = &self.kept else {
             return;
         };
-        if !open.is_untouched() {
-            return;
+        let mut read = Vec::new();
+        for one in self
+            .threads
+            .iter_mut()
+            .filter(|one| one.fold.is_untouched())
+        {
+            if let Some(thread) = kept.read_thread(one.fold.id()).await {
+                read.push(thread.id().to_owned());
+                one.fold = thread;
+            }
         }
-        if let Some(thread) = kept.read_thread(open.id()).await {
-            self.thread = Some(thread);
-            self.publish_thread();
+        for thread in read {
+            self.publish_thread(&thread);
         }
     }
 }

@@ -83,7 +83,7 @@ fn model_row(look: &Look, line: &Row, favourite: bool, filtering: bool) -> El {
         let slug = slug.clone();
         let (sign, hint, said) = if favourite {
             (
-                &icons::STAR_FULL,
+                &icons::STAR_ON,
                 "Remove from favorites",
                 format!("Remove {name} from favorites"),
             )
@@ -119,7 +119,7 @@ fn model_row(look: &Look, line: &Row, favourite: bool, filtering: bool) -> El {
             };
             let run = can.then(|| {
                 let slug = slug.clone();
-                let run: Run = Box::new(move |main| main.move_model(&slug, down));
+                let run: Run = Box::new(move |main| main.order_model(&slug, down));
                 run
             });
             let key = format!("model-{way}-{slug}");

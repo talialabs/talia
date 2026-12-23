@@ -137,6 +137,15 @@ impl Notice {
         self
     }
 
+    /// Says which server it is of, for one that is shown on another one's screen.
+    pub(super) fn said_of(mut self, server: &str) -> Self {
+        self.text = Some(match self.text {
+            Some(text) => format!("{server}: {text}"),
+            None => server.to_owned(),
+        });
+        self
+    }
+
     /// What the copy button puts on the clipboard.
     pub(crate) fn copied_words(&self) -> &str {
         self.text.as_deref().unwrap_or(&self.title)
@@ -180,6 +189,22 @@ impl Main {
                 let notice = &entry.item;
                 (notice.kind, notice.title.clone(), notice.text.clone())
             })
+            .collect()
+    }
+
+    /// Takes the messages that are only words, the oldest first: not one with a button, which
+    /// acts on this screen, nor one of a thread, nor one that is still to be replaced.
+    pub(super) fn take_plain_notices(&mut self) -> Vec<Notice> {
+        let plain: Vec<u64> = { self.notices.stack.entries().iter().rev() }
+            .filter(|entry| {
+                let notice = &entry.item;
+                let waits = notice.kind == Kind::Loading;
+                notice.button.is_none() && notice.thread.is_none() && !waits
+            })
+            .map(|entry| entry.id)
+            .collect();
+        { plain.into_iter() }
+            .filter_map(|id| self.notices.stack.remove(id))
             .collect()
     }
 
@@ -239,7 +264,7 @@ impl Main {
         notice.thread.as_deref().is_none_or(|thread| {
             self.settings_page().is_none()
                 && self.page().is_none()
-                && self.thread_id() == Some(thread)
+                && self.pane_of(thread).is_some()
         })
     }
 
@@ -249,10 +274,12 @@ impl Main {
             self.hold_notices(Hold::Pointer, false, now);
             self.hold_notices(Hold::Keyboard, false, now);
         }
-        let thread = self.thread_id().map(str::to_owned);
+        let shown: Vec<_> = self.of_panes(|main| main.thread_id().map(str::to_owned));
         let covered = self.settings_page().is_some() || self.page().is_some();
         let gone = self.notices.stack.tick(now, |notice| {
-            { notice.thread.as_deref() }.is_none_or(|of| !covered && thread.as_deref() == Some(of))
+            { notice.thread.as_deref() }.is_none_or(|of| {
+                !covered && shown.iter().any(|thread| thread.as_deref() == Some(of))
+            })
         });
         let said = match &mut self.notices.copied {
             Some((_, until @ None)) => {
@@ -281,6 +308,7 @@ impl Main {
 /// draw.
 pub(super) fn poll(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
     spoken::poll(app, now, tx);
+    app.bring_notices();
     let Some(main) = app.main_mut() else {
         return false;
     };

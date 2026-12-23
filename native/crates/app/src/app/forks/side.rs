@@ -92,6 +92,9 @@ impl Main {
     #[must_use]
     pub fn side_aside(&self, row: &Row) -> Aside {
         let mut aside = Aside::default();
+        if let Row::Item(item) | Row::Member(item) | Row::Card { item, .. } = row {
+            aside.events = self.told_events(item);
+        }
         if let Row::Item(item) | Row::Member(item) = row
             && let Kind::Approval(approval) = &item.kind
             && approval.waiting.pending
@@ -309,13 +312,16 @@ impl Main {
         let Some(thread) = shown else { return };
         let asks = { self.view.shell.thread(&thread) }
             .is_some_and(|row| row.state == talia_native_client::shell::ThreadState::NeedsInput);
-        let state = &mut self.forks.side;
-        let Some(chat) = state.chats.get_mut(&thread) else {
+        let Some(chat) = self.forks.side.chats.get(&thread) else {
             return;
         };
         let view = chat.view.as_ref();
-        chat.rows = view.map_or_else(Vec::new, |view| rows(view, &self.open, asks));
-        state.revision += 1;
+        let rows = view.map_or_else(Vec::new, |view| rows(view, &self.open, asks));
+        let state = &mut self.forks.side;
+        if let Some(chat) = state.chats.get_mut(&thread) {
+            chat.rows = rows;
+            state.revision += 1;
+        }
     }
 
     fn follow_side(&mut self, thread: String) {

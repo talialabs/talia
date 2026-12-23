@@ -19,6 +19,7 @@ mod continuation;
 mod create;
 mod delete;
 mod group;
+mod guest;
 mod helpers;
 mod limits;
 mod model;
@@ -98,6 +99,11 @@ impl ThreadCommands {
         "thread.delete",
         "thread.created.record",
         "thread.workspace.move",
+        "thread.guest-share.open",
+        "thread.guest-share.redeem",
+        "thread.guest-share.close",
+        "thread.guest-message.submit",
+        "thread.guest-message.dismiss",
     ];
 
     pub fn new(services: Services) -> Self {
@@ -118,6 +124,9 @@ impl ThreadCommands {
 #[async_trait]
 impl CommandHandler for ThreadCommands {
     async fn decide(&self, cx: &mut Decide<'_>, command: &Command) -> Result<(), DispatchError> {
+        if guest::is_guest_command(command) {
+            return guest::decide(cx, command).await;
+        }
         if let Command::Internal(internal) = command
             && let InternalCommand::ThreadWorkspaceMove { .. } = internal.as_ref()
         {

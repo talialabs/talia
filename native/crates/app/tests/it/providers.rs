@@ -43,6 +43,14 @@ pub(crate) fn press(runtime: &mut Runtime<App>, key: &str) {
     settle(runtime);
 }
 
+/// The cross of the message over the window; a tab has one of the same key.
+pub(crate) fn close_message(runtime: &mut Runtime<App>) {
+    let mut all = runtime.elements().into_iter();
+    let cross = all.find(|one| one.path.contains("notice-") && one.path.ends_with("/close"));
+    runtime.click(&cross.expect("a message").path);
+    settle(runtime);
+}
+
 pub(crate) fn type_in(runtime: &mut Runtime<App>, key: &str, words: &str) {
     press(runtime, key);
     let mut all = KeyEvent::from(Key::Text("a".to_owned()));
@@ -455,7 +463,7 @@ fn a_cross_or_a_lock_that_cannot_be_sent_is_put_back() {
     press(&mut runtime, &format!("provider-var-remove-{key}"));
     assert_eq!(row_id(&runtime, "ANTHROPIC_API_KEY"), key);
     assert_eq!(toasted(&runtime), blocked);
-    press(&mut runtime, "close");
+    close_message(&mut runtime);
 
     press(&mut runtime, &format!("provider-var-sensitive-{url}"));
     let rows = &main_of(&runtime).provider_editor().expect("a card").rows;
@@ -463,7 +471,7 @@ fn a_cross_or_a_lock_that_cannot_be_sent_is_put_back() {
     assert!(!row.sensitive);
     assert_eq!(row.value.text, "https://api.example.com");
     assert_eq!(toasted(&runtime), blocked);
-    press(&mut runtime, "close");
+    close_message(&mut runtime);
 
     type_in(&mut runtime, &format!("provider-var-value-{key}"), TYPED);
     return_key(&mut runtime);
@@ -633,7 +641,7 @@ fn a_second_claude_account_is_added_used_and_removed_on_a_real_server() {
     assert!(!read(&settings).contains(TYPED));
 
     // The message that it was added lies over the corner.
-    press(&mut runtime, "close");
+    close_message(&mut runtime);
 
     // The server takes an own model and each wish about the list.
     const OWN: &str = "claude-lantern-preview";
@@ -663,18 +671,40 @@ fn a_second_claude_account_is_added_used_and_removed_on_a_real_server() {
     until(&mut runtime, "the hidden model", |_| {
         work_of("hiddenModels").contains(SONNET)
     });
+
+    // The model picker follows at once: the added one is there, the hidden one is not.
+    let model = format!("model:claudeAgent_work:{SONNET}");
+    let added = format!("model:claudeAgent_work:{OWN}");
+    let open_picker = |runtime: &mut Runtime<App>| {
+        press(runtime, "close-settings");
+        assert!(runtime.find("settings").is_none());
+        press(runtime, "model");
+        until(runtime, "the new account's tab", |runtime| {
+            runtime.find("models-tab:claudeAgent_work").is_some()
+        });
+        press(runtime, "models-tab:claudeAgent_work");
+    };
+    open_picker(&mut runtime);
+    until(&mut runtime, "the added model", |runtime| {
+        runtime.find(&added).is_some()
+    });
+    assert!(runtime.find(&model).is_none());
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+
+    press(&mut runtime, "open-settings");
+    press(&mut runtime, "nav-providers");
     press(&mut runtime, &format!("model-shown-{SONNET}"));
     until(&mut runtime, "the model shown again", |_| {
         !work_of("hiddenModels").contains(SONNET)
     });
-    press(&mut runtime, "close-settings");
-    assert!(runtime.find("settings").is_none());
-    press(&mut runtime, "model");
-    let model = "model:claudeAgent_work:claude-sonnet-5-5";
-    let added = format!("model:claudeAgent_work:{OWN}");
-    until(&mut runtime, "the new account's models", |runtime| {
-        runtime.find(model).is_some() && runtime.find(&added).is_some()
-    });
+    open_picker(&mut runtime);
+    until(
+        &mut runtime,
+        "the model shown again in the picker",
+        |runtime| runtime.find(&model).is_some(),
+    );
+    let model = model.as_str();
     // The list is longer than the menu: down to the model.
     for _ in 0..40 {
         let (x, y) = runtime.find(model).expect("the model");

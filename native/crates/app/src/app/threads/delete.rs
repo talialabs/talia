@@ -52,13 +52,6 @@ impl Asking {
     }
 }
 
-/// The side chats and subagents that are deleted with the thread, if the server says which.
-/// Archived ones are not among them.
-fn family(answer: &Result<Value, Refusal>, thread: &str) -> Option<Vec<String>> {
-    let answer = answer.as_ref().ok();
-    answer.map(|answer| delete::goes_along(answer, thread))
-}
-
 /// A question whose answer goes on to remove something. It is asked once: asked again on a later
 /// connection, its answer would delete long after the button was pressed.
 fn asked_once(method: &'static str, payload: Value) -> Call {
@@ -81,7 +74,9 @@ impl Main {
         let thread = row.id.clone();
         let call = Call::read("orchestration.getThreadFamily", delete::family_of(&thread));
         self.call(call, move |main, answer| {
-            let count = family(&answer, &thread).map(|along| along.len());
+            let count = answer
+                .is_ok()
+                .then(|| main.goes_along(&answer, &thread).len());
             if let Some(asking) = &mut main.threads.asking
                 && asking.row.id == thread
                 && let Step::Thread { also } = &mut asking.step
@@ -130,6 +125,15 @@ impl Main {
         else {
             return;
         };
+        // The thread as it is now, not as it was at the first press: it may have moved to another
+        // folder, or been unarchived.
+        let listed = self.view.shell.thread(&row.id);
+        let now = listed.or_else(|| self.archive.entry(&row.id).map(|entry| &entry.row));
+        let Some(row) = now.map(Arc::clone) else {
+            // Nothing is known of it any more, so nothing of its folder is touched.
+            self.delete_thread(row, None, None);
+            return;
+        };
         if !row.worktree || !self.asks_about_worktree(&row) {
             self.delete_thread(row, None, None);
             return;
@@ -145,9 +149,17 @@ impl Main {
                 return;
             }
             // Not knowing them, those in the folder count as others and it stays.
-            let along = family(&answer, &row.id).unwrap_or_default();
+            let along = main.goes_along(&answer, &row.id);
             main.ask_about_worktree(row, along);
         });
+    }
+
+    /// The side chats and subagents that are deleted with the thread: those the server names,
+    /// if it answered, and the archived ones, which it does not.
+    fn goes_along(&self, answer: &Result<Value, Refusal>, thread: &str) -> Vec<String> {
+        let none = Value::Null;
+        let answer = answer.as_ref().unwrap_or(&none);
+        delete::goes_along(answer, thread, self.archived_hanging(thread))
     }
 
     fn ask_about_worktree(&mut self, row: Arc<ThreadRow>, along: Vec<String>) {
@@ -166,7 +178,9 @@ impl Main {
                 let note = kept(&row.cwd, &why);
                 main.delete_thread(row, None, Some(note));
             }
-            Ok(answer) if !main.orphans(&row, &along, &answer) => {
+            Ok(answer)
+                if !delete::names(&answer, &row.id) || !main.orphans(&row, &along, &answer) =>
+            {
                 main.delete_thread(row, None, None);
             }
             // Another question is on the screen.
@@ -180,6 +194,11 @@ impl Main {
 
     fn not_deleted(&mut self, thread: &str, why: &str) {
         self.threads.deleting.remove(thread);
+        // The line above the composer of a server that is not shown is not seen.
+        if self.aside {
+            self.notify(Notice::error("The thread was not deleted").text(why));
+            return;
+        }
         self.notice = Some(format!("The thread was not deleted. {why}"));
     }
 
@@ -245,17 +264,17 @@ impl Main {
             }
             // Unless the user has gone elsewhere since.
             let leaves = open && main.thread_id() == Some(&row.id);
-            let project = row.project_id.clone();
+            let (gone, project) = (row.id.clone(), row.project_id.clone());
             if let Some(along) = remove {
                 main.remove_worktree(row, along);
             }
             if !leaves {
                 return;
             }
-            match next {
+            main.close_thread_tab(&gone, |main| match next {
                 Some(next) => main.open_thread(&next),
                 None => main.new_thread_in(&project),
-            }
+            });
         });
     }
 
