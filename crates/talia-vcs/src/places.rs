@@ -50,7 +50,7 @@ impl Services {
         if let Some(checkpoints) = self.checkpoints.get() {
             checkpoints.leave_folder(folder).await;
         }
-        program_to_wait_for(self.env.clock.as_ref(), folder).await
+        program_to_wait_for(self.env.clock.as_ref(), &self.processes, folder).await
     }
 
     /// Refuses to remove a worktree that a project, a thread, a program or

@@ -62,7 +62,7 @@ fn notice(runtime: &Runtime<App>, pane: PaneId) -> Option<&str> {
 /// Asks the server something from a pane, whose refusal is said at its field.
 fn ask(runtime: &mut Runtime<App>, pane: PaneId) -> u64 {
     let asked = main_mut(runtime).in_pane(pane, |main| {
-        main.call(Call::read("any", json!({})), |main, answer| {
+        main.call(Call::read("server.getConfig", json!({})), |main, answer| {
             main.notice = answer.err().map(|refusal| refusal.text);
         });
     });

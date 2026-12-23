@@ -1,17 +1,17 @@
 //! The Guide tab of a pull request's page (`PullRequestGuideTab`, `GuideTour`, `GuideStop`,
 //! `GuideRail`).
 
-use rune::{El, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
-use rune_kit::diff::LineKind;
+use rune::{El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant};
 use talia_native_client::commits::pulls::Detail;
-use talia_native_client::pull_guide::{self, Answer, Excerpt, Guide, Stop};
+use talia_native_client::pull_guide::{self, Answer, Guide, Stop};
 
 use crate::app::pull_guide::Page;
 use crate::app::{App, Main};
-use crate::git_actions::pull::{card, heading, pulled, quiet};
+use crate::git_actions::pull::{card, heading, quiet};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::palette_view::keycap;
 
 const WHAT: &str = "A guide is a tour of the change: stops through the code in reading order, \
 with the calls only a maintainer can make.";
@@ -64,13 +64,74 @@ fn said(words: impl Into<String>, color: rune::Color) -> El {
     text(words.into()).font(SMALL).color(color).wrap()
 }
 
-pub(crate) fn tab(look: &Look, main: &Main, detail: &Detail) -> El {
+/// Goes to a stop, and to the top of what is read there.
+fn go(app: &mut App, tx: &mut Tx, to: usize) {
+    let Some(main) = app.main_mut() else { return };
+    main.choose_pull_stop(to);
+    if main.panes().len() == 1 {
+        tx.scroll_to_y(BODY, 0.0);
+    } else {
+        tx.scroll_into_view_in(main.pane_key(), TOP);
+    }
+}
+
+/// "Technical details" of a run that failed, folded until asked for (`FailureDetails`).
+fn details(look: &Look, main: &Main, page: &Page, why: &str) -> El {
+    let open = page.why_open;
+    let key = main.pull_key().unwrap_or_default();
+    let head = row()
+        .key("pull-guide-why-head")
+        .role("button")
+        .focusable(true)
+        .expanded(open)
+        .label("Technical details")
+        .gap(4.0)
+        .items_center()
+        .radius(6.0)
+        .hover_fill(look.hover)
+        .on_press(move |app: &mut App| act(app, |main| main.toggle_pull_guide_why(&key)))
+        .child(
+            icon(
+                if open {
+                    &icons::CHEVRON_DOWN
+                } else {
+                    &icons::CHEVRON
+                },
+                12.0,
+            )
+            .color(look.muted),
+        )
+        .child(text("Technical details").font(TINY).color(look.muted));
+    let shown = open.then(|| {
+        col()
+            .key("pull-guide-why-words")
+            .max_h(160.0)
+            .scroll(ScrollSpec::default())
+            .padding(10.0)
+            .radius(8.0)
+            .border(1.0, look.line)
+            .child(
+                text(why.to_owned())
+                    .font(look.code_font)
+                    .color(look.muted)
+                    .wrap(),
+            )
+    });
+    col()
+        .key("pull-guide-why")
+        .gap(6.0)
+        .child(row().child(head))
+        .children(shown)
+}
+
+pub(crate) fn tab(app: &App, main: &Main, dark: bool, detail: &Detail) -> El {
+    let look = app.look(dark);
     let Some(page) = main.pull_guide() else {
         return body().child(quiet(look, "Loading…".to_owned()));
     };
     let answer = page.answer.as_ref();
     match answer.and_then(|answer| answer.guide.as_ref().map(|guide| (answer, guide))) {
-        Some((answer, guide)) => tour(look, main, page, answer, guide, detail),
+        Some((answer, guide)) => tour(app, dark, main, page, (answer, guide), detail),
         None if answer.is_none() && page.reading() => {
             body().child(quiet(look, "Loading…".to_owned()))
         }
@@ -78,9 +139,13 @@ pub(crate) fn tab(look: &Look, main: &Main, detail: &Detail) -> El {
     }
 }
 
+/// The keys of what is scrolled, and of what stands at its top.
+const BODY: &str = "pull-guide";
+const TOP: &str = "pull-guide-top";
+
 fn body() -> El {
     col()
-        .key("pull-guide")
+        .key(BODY)
         .role("region")
         .label("Review guide")
         .grow(1.0)
@@ -123,7 +188,7 @@ fn none(look: &Look, main: &Main, page: &Page) -> El {
         .children(
             failure
                 .filter(|_| !running)
-                .map(|why| said(why, look.muted).key("pull-guide-why")),
+                .map(|why| details(look, main, page, why)),
         )
 }
 
@@ -142,7 +207,7 @@ fn banner(look: &Look, main: &Main, page: &Page, answer: &Answer) -> Option<El> 
     };
     let why = failure
         .filter(|_| !running)
-        .map(|why| said(why, look.muted).key("pull-guide-why"));
+        .map(|why| details(look, main, page, why));
     let again = (!running)
         .then(|| write(look, main, false, "Rewrite"))
         .flatten();
@@ -157,13 +222,14 @@ fn banner(look: &Look, main: &Main, page: &Page, answer: &Answer) -> Option<El> 
 }
 
 fn tour(
-    look: &Look,
+    app: &App,
+    dark: bool,
     main: &Main,
     page: &Page,
-    answer: &Answer,
-    guide: &Guide,
+    (answer, guide): (&Answer, &Guide),
     detail: &Detail,
 ) -> El {
+    let look = app.look(dark);
     let progress = main.pull_guide_progress();
     let count = guide.stops.len();
     let at = progress.position.min(count.saturating_sub(1));
@@ -173,10 +239,18 @@ fn tour(
     let rail = guide.stops.iter().enumerate().map(|(index, stop)| {
         let on = index == at;
         let seen = progress.seen.contains(&index);
-        let mut under = pull_guide::subline(stop);
-        if stop.attention.is_some() {
-            under = format!("Look closely · {under}");
-        }
+        let badge = stop.attention.is_some().then(|| {
+            row()
+                .px(5.0)
+                .radius(5.0)
+                .fill(look.waiting.alpha(0.16))
+                .child(text("Look closely").font(TINY_MEDIUM).color(look.waiting))
+        });
+        let under = row()
+            .gap(6.0)
+            .items_center()
+            .children(badge)
+            .child(text(pull_guide::subline(stop)).font(TINY).color(look.muted));
         let number = if seen {
             icon(&icons::CHECK, 12.0).color(look.done)
         } else {
@@ -193,7 +267,7 @@ fn tour(
                     .color(look.title)
                     .wrap(),
             )
-            .child(text(under).font(TINY).color(look.muted));
+            .child(under);
         let mut label = format!("Stop {}: {}", index + 1, stop.title);
         if seen {
             label.push_str(", read");
@@ -209,7 +283,7 @@ fn tour(
             .gap(8.0)
             .radius(7.0)
             .hover_fill(look.hover)
-            .on_press(move |app: &mut App| act(app, |main| main.choose_pull_stop(index)))
+            .on_press(move |app: &mut App, tx: &mut Tx| go(app, tx, index))
             .child(col().w(16.0).items_center().child(number))
             .child(words);
         if on { line.fill(look.hover) } else { line }
@@ -219,8 +293,9 @@ fn tour(
     // By key: the banner comes and goes above what is read.
     // "J" and "K" walk the tour, as in the web app.
     body()
+        .child(col().key(TOP))
         .focusable(true)
-        .on_key(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
+        .on_key(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
             let Key::Text(typed) = &event.key else {
                 return false;
             };
@@ -233,8 +308,7 @@ fn tour(
             if mods.cmd || mods.ctrl || mods.alt || mods.shift {
                 return false;
             }
-            let to = pull_guide::step(at, forward, count);
-            act(app, |main| main.choose_pull_stop(to));
+            go(app, tx, pull_guide::step(at, forward, count));
             true
         })
         .children(banner(look, main, page, answer))
@@ -243,9 +317,13 @@ fn tour(
                 .clone()
                 .map(|error| said(error, look.failed).key("pull-guide-error")),
         )
+        .children(main.pull_code().and_then(|code| code.error()).map(|why| {
+            let words = format!("The diff could not be loaded, so excerpts are missing: {why}");
+            said(words, look.muted).key("pull-guide-no-diff")
+        }))
         .child(col().key("pull-rail").gap(2.0).child(read).children(rail))
         .children(stop.map(|stop| {
-            one_stop(look, main, stop, at, guide, detail).key(format!("pull-guide-stop:{at}"))
+            one_stop(app, dark, main, stop, at, guide, detail).key(format!("pull-guide-stop:{at}"))
         }))
         .children(empty)
 }
@@ -299,103 +377,110 @@ fn asking(look: &Look, key: String, page: &str, stop: &Stop, at: usize, question
     row().child(line)
 }
 
-/// Lines of an excerpt drawn at most; the file has the rest.
-const MOST_LINES: usize = 200;
-
-/// The code of an excerpt, as the diff has it.
-fn quoted(look: &Look, main: &Main, stop: &Stop, excerpt: &Excerpt, at: usize) -> El {
-    let key = format!("pull-excerpt-code:{at}");
-    let Some(lines) = main.guide_excerpt(stop, excerpt) else {
-        let code = main.pull_code();
-        let words = match code {
-            Some(code) if code.error().is_some() => {
-                "The diff could not be loaded, so excerpts are missing.".to_owned()
-            }
-            Some(code) if !code.loading() && !code.asking() => {
-                "These lines are not in the loaded diff.".to_owned()
-            }
-            _ => format!("Loading {}...", excerpt.path),
-        };
-        return said(words, look.muted).key(key);
-    };
-    let more = lines.len().saturating_sub(MOST_LINES);
-    let number = |line: Option<u64>| {
-        let words = line.map(|line| line.to_string()).unwrap_or_default();
-        el().w(34.0)
-            .child(text(words).font(look.code_font).color(look.faint))
-    };
-    // The numbers and the letters stay where they are while a long line is read by scrolling
-    // sideways, as in the web app.
-    let letters = { lines.iter().take(MOST_LINES) }
-        .map(|line| line.markers.len())
-        .max()
-        .unwrap_or_default();
-    let (gutter, drawn): (Vec<El>, Vec<El>) = lines
-        .into_iter()
-        .take(MOST_LINES)
-        .map(|line| {
-            let (sign, ink) = match line.kind {
-                LineKind::Added => ("+", Some(look.added)),
-                LineKind::Removed => ("-", Some(look.removed)),
-                LineKind::Context => (" ", None),
-            };
-            let code = format!("{sign} {}", line.text);
-            let mut beside = row()
-                .pl(8.0)
-                .gap(6.0)
-                .child(number(line.old))
-                .child(number(line.new));
-            if letters > 0 {
-                let wide = 14.0 * f32::from(u8::try_from(letters).unwrap_or(u8::MAX));
-                let marks = text(line.markers.join(" "))
-                    .font(TINY_MEDIUM)
-                    .color(look.title);
-                beside = beside.child(el().w(wide).child(marks));
-            }
-            let drawn = row()
-                .px(6.0)
-                .label(code.clone())
-                .child(text(code).font(look.code_font).color(look.text));
-            match ink {
-                Some(ink) => (beside.fill(ink.alpha(0.12)), drawn.fill(ink.alpha(0.12))),
-                None => (beside, drawn),
-            }
-        })
-        .unzip();
-    // The fills are as wide as the longest line.
-    let scrolled = row()
-        .key("pull-excerpt-scroll")
-        .grow(1.0)
-        .min_w(0.0)
-        .scroll_x()
-        .child(col().grow(1.0).children(drawn));
+/// The circle a note of a stop is lettered with (`GuideNoteMarker`).
+pub(crate) fn letter(look: &Look, marker: &str) -> El {
     col()
-        .key(key)
-        .radius(8.0)
-        .border(1.0, look.line)
-        .py(4.0)
-        .clip_rounded(8.0)
-        .child(row().child(col().children(gutter)).child(scrolled))
-        .children((more > 0).then(|| {
-            let words = format!("{more} more lines: open the file to read them.");
-            row().px(8.0).child(said(words, look.muted))
-        }))
+        .size(18.0, 18.0)
+        .radius(9.0)
+        .center()
+        .fill(look.waiting.alpha(0.16))
+        .child(
+            text(marker.to_owned())
+                .font(TINY_MEDIUM)
+                .color(look.waiting),
+        )
+}
+
+/// "Notes on this stop", each under its letter (`GuideNotes`).
+fn notes(look: &Look, stop: &Stop, at: usize, words: &dyn Fn(String, &str) -> El) -> Option<El> {
+    let count = stop.notes.len();
+    if count == 0 {
+        return None;
+    }
+    let counted = if count == 1 {
+        "1 note".to_owned()
+    } else {
+        format!("{count} notes")
+    };
+    let head = row()
+        .key("pull-notes-head")
+        .gap(8.0)
+        .items_center()
+        .child(
+            text("Notes on this stop")
+                .font(TINY_MEDIUM)
+                .color(look.title)
+                .grow(1.0),
+        )
+        .child(text(counted).font(TINY).color(look.muted));
+    let all = stop.notes.iter().enumerate().map(|(index, note)| {
+        let name = note.path.rsplit('/').next().unwrap_or(&note.path);
+        let title = row()
+            .gap(8.0)
+            .flex_wrap()
+            .items_center()
+            .child(
+                text(note.title.clone())
+                    .font(SMALL_MEDIUM)
+                    .color(look.title)
+                    .wrap(),
+            )
+            .child(
+                text(format!("{name}:{}", note.line))
+                    .font(look.code_font)
+                    .color(look.muted)
+                    .truncate()
+                    .min_w(0.0),
+            );
+        let mut told = col().grow(1.0).min_w(0.0).gap(2.0).child(title);
+        if !note.body.trim().is_empty() {
+            told = told.child(words(format!("pull-note-body:{at}:{index}"), &note.body));
+        }
+        row()
+            .key(format!("pull-note:{index}"))
+            .gap(8.0)
+            .items_start()
+            .child(letter(look, &pull_guide::marker(index)))
+            .child(told)
+    });
+    Some(col().key("pull-notes").gap(10.0).child(head).children(all))
 }
 
 fn one_stop(
-    look: &Look,
+    app: &App,
+    dark: bool,
     main: &Main,
     stop: &Stop,
     at: usize,
     guide: &Guide,
     detail: &Detail,
 ) -> El {
+    let look = app.look(dark);
     let count = guide.stops.len();
     let step = |forward| pull_guide::step(at, forward, count);
     let (back, next) = (step(false), step(true));
+    let arrow = |key: &str, words: &str, sign: &'static Icon, off: bool, to: usize| {
+        let button = row()
+            .key(key.to_owned())
+            .role("button")
+            .label(words.to_owned())
+            .help(words.to_owned())
+            .size(24.0, 24.0)
+            .radius(6.0)
+            .center()
+            .disabled(off)
+            .child(icon(sign, 14.0).color(if off { look.faint } else { look.text }));
+        if off {
+            return button;
+        }
+        button
+            .focusable(true)
+            .hover_fill(look.hover)
+            .on_press(move |app: &mut App, tx: &mut Tx| go(app, tx, to))
+    };
     let top = row()
         .key("pull-stop-top")
-        .gap(8.0)
+        .gap(6.0)
         .items_center()
         .child(
             text(format!("Stop {} of {count}", at + 1))
@@ -403,23 +488,24 @@ fn one_stop(
                 .color(look.muted)
                 .grow(1.0),
         )
-        .child(button(
-            look,
+        .child(arrow(
             "pull-stop-back",
             "Previous stop",
-            ButtonVariant::Ghost,
+            &icons::CHEVRON_UP,
             at == 0,
-            move |main| main.choose_pull_stop(back),
+            back,
         ))
-        .child(button(
-            look,
+        .child(arrow(
             "pull-stop-next",
             "Next stop",
-            ButtonVariant::Ghost,
+            &icons::CHEVRON_DOWN,
             at + 1 >= count,
-            move |main| main.choose_pull_stop(next),
-        ));
-    let words = |key: String, words: &str| pulled(look, key, words, &detail.provider);
+            next,
+        ))
+        .child(keycap(look, "J"))
+        .child(keycap(look, "K"));
+    let words =
+        |key: String, words: &str| crate::pull_media_view::pulled(look, main, detail, key, words);
     let mut view = col()
         .gap(10.0)
         .child(top)
@@ -432,59 +518,43 @@ fn one_stop(
             card(look)
                 .key("pull-stop-attention")
                 .child(
-                    text(pull_guide::attention_words(&attention.kind))
-                        .font(SMALL_MEDIUM)
-                        .color(look.waiting),
+                    row()
+                        .gap(6.0)
+                        .items_center()
+                        .child(icon(&icons::EYE, 14.0).color(look.waiting))
+                        .child(
+                            text(pull_guide::attention_words(&attention.kind))
+                                .font(SMALL_MEDIUM)
+                                .color(look.waiting),
+                        ),
                 )
                 .child(words(format!("pull-stop-look:{at}"), &attention.note)),
         );
     }
     let diff = detail.capabilities.diff;
     for (index, excerpt) in stop.excerpts.iter().enumerate() {
-        let old = if excerpt.side == "old" {
-            ", before"
-        } else {
-            ""
-        };
-        let lines = format!(
-            "{} · lines {}–{}{old}",
-            excerpt.path, excerpt.start, excerpt.end
-        );
-        let key = format!("pull-excerpt:{index}");
-        let mut block = col().key(format!("pull-excerpt-block:{index}")).gap(2.0);
-        block = if diff {
-            block.child(path_button(look, key, lines, &excerpt.path))
-        } else {
-            block.child(said(lines, look.text))
-        };
+        let mut block = col().key(format!("pull-excerpt-block:{index}")).gap(4.0);
         if !excerpt.caption.trim().is_empty() {
             block = block.child(said(excerpt.caption.clone(), look.muted));
         }
         if diff {
-            block = block.child(quoted(look, main, stop, excerpt, index));
+            let code = crate::pull_guide_lines_view::excerpt;
+            block = block.child(code(app, main, dark, stop, excerpt, (at, index)));
+        } else {
+            let old = if excerpt.side == "old" {
+                ", before"
+            } else {
+                ""
+            };
+            let lines = format!(
+                "{} · lines {}–{}{old}",
+                excerpt.path, excerpt.start, excerpt.end
+            );
+            block = block.child(said(lines, look.text));
         }
         view = view.child(block);
     }
-    for (index, note) in stop.notes.iter().enumerate() {
-        view = view.child(
-            col()
-                .key(format!("pull-note:{index}"))
-                .gap(2.0)
-                .child(
-                    text(format!(
-                        "{} · {}:{} — {}",
-                        pull_guide::marker(index),
-                        note.path,
-                        note.line,
-                        note.title
-                    ))
-                    .font(SMALL_MEDIUM)
-                    .color(look.title)
-                    .wrap(),
-                )
-                .child(words(format!("pull-note-body:{at}:{index}"), &note.body)),
-        );
-    }
+    view = view.children(notes(look, stop, at, &words));
     let others: Vec<_> = pull_guide::other_files(stop).collect();
     if !others.is_empty() {
         let title = if stop.excerpts.is_empty() {

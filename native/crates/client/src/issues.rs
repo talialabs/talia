@@ -9,7 +9,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::Call;
+use crate::lenient;
 use crate::reactions::Reaction;
+use crate::refusals;
 use crate::rpc::Refusal;
 use crate::saved_views::ViewFilter;
 use crate::store::Store;
@@ -246,7 +248,9 @@ pub struct Entry {
     pub created_at: String,
     pub updated_at: String,
     pub closed_at: Option<String>,
+    #[serde(deserialize_with = "lenient::rows")]
     pub assignees: Vec<Actor>,
+    #[serde(deserialize_with = "lenient::rows")]
     pub labels: Vec<Label>,
     pub comment_count: u64,
 }
@@ -368,10 +372,14 @@ pub struct Scope {
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Listing {
+    #[serde(deserialize_with = "lenient::rows")]
     pub trackers: Vec<Tracker>,
+    #[serde(deserialize_with = "lenient::rows")]
     pub entries: Vec<Entry>,
+    #[serde(deserialize_with = "lenient::rows")]
     pub errors: Vec<ProjectError>,
     pub next_cursors: Cursors,
+    #[serde(deserialize_with = "lenient::rows")]
     pub scopes: Vec<Scope>,
 }
 
@@ -512,6 +520,7 @@ pub struct Comment {
     pub author: Option<Actor>,
     pub body: String,
     pub created_at: String,
+    #[serde(deserialize_with = "lenient::or_default")]
     pub internal: bool,
     /// Absent from a tracker with no reactions.
     pub reactions: Option<Vec<Reaction>>,
@@ -597,17 +606,22 @@ pub struct Detail {
     pub capabilities: Capabilities,
     pub viewer_permissions: Permissions,
     /// Every state it can be in, the current one included.
+    #[serde(deserialize_with = "lenient::rows")]
     pub states: Vec<IssueState>,
     pub body: String,
     /// Those on the text itself.
     pub reactions: Option<Vec<Reaction>>,
+    #[serde(deserialize_with = "lenient::rows")]
     pub comments: Vec<Comment>,
     /// A new comment is an internal note unless its audience is public.
+    #[serde(deserialize_with = "lenient::or_default")]
     pub comment_audiences: bool,
     /// Where older comments carry on.
     pub comments_cursor: Option<String>,
     pub comments_unavailable: bool,
+    #[serde(deserialize_with = "lenient::rows")]
     pub events: Vec<Happening>,
+    #[serde(deserialize_with = "lenient::rows")]
     pub linked_pull_requests: Vec<LinkedPullRequest>,
 }
 
@@ -702,6 +716,7 @@ pub fn comments(issue: &Reference, cursor: &str) -> Call {
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct CommentsPage {
+    #[serde(deserialize_with = "lenient::rows")]
     pub comments: Vec<Comment>,
     pub next_cursor: Option<String>,
 }
@@ -816,7 +831,7 @@ pub struct LinkedThread {
 
 #[must_use]
 pub fn read_linked_threads(answer: &Value) -> Vec<LinkedThread> {
-    let threads = Vec::<LinkedThread>::deserialize(&answer["threads"]).unwrap_or_default();
+    let threads = lenient::rows::<_, LinkedThread>(&answer["threads"]).unwrap_or_default();
     { threads.into_iter() }
         .filter(|thread| thread.archived_at.is_none())
         .collect()
@@ -843,21 +858,12 @@ pub fn provider_name(tracker: &str) -> &str {
 #[must_use]
 pub fn said(refusal: &Refusal) -> String {
     let error: Value = serde_json::from_str(&refusal.text).unwrap_or(Value::Null);
-    match refusal.tag.as_str() {
-        "IssueUnavailableError" => match error["reason"].as_str() {
-            Some("tool-missing") => {
-                "The tool this tracker is read through is not installed or set up."
-            }
-            Some("unauthenticated") => "This tracker has no working credentials.",
-            _ => "Issues cannot be browsed for this project yet.",
+    let field = |name: &str| error[name].as_str();
+    match (field("operation"), field("detail")) {
+        (Some(operation), Some(detail)) if refusal.tag == "IssueOperationError" => {
+            format!("Issue operation {operation} failed: {detail}")
         }
-        .to_owned(),
-        "IssueOperationError" => format!(
-            "Issue operation {} failed: {}",
-            error["operation"].as_str().unwrap_or_default(),
-            error["detail"].as_str().unwrap_or_default()
-        ),
-        _ => refusal.text.clone(),
+        _ => refusals::said(refusal),
     }
 }
 
@@ -914,9 +920,12 @@ pub struct Person {
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Candidates {
+    #[serde(deserialize_with = "lenient::rows")]
     pub labels: Vec<LabelChoice>,
+    #[serde(deserialize_with = "lenient::rows")]
     pub assignees: Vec<Person>,
     /// `assignees` is not all of them: the tracker searches the rest.
+    #[serde(deserialize_with = "lenient::or_default")]
     pub assignee_search: bool,
     pub truncated: bool,
 }

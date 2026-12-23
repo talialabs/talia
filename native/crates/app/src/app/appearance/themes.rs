@@ -9,6 +9,7 @@ use rune::TextEdit;
 use serde_json::{Value, json};
 use talia_native_client::themes::{self, Colors, Mode, Theme, color};
 
+use super::theme_search::Search;
 use crate::app::{App, Main, Notice, Screen};
 
 /// The two colours of a guided theme.
@@ -211,11 +212,15 @@ pub struct Adding {
     pub paste: TextEdit,
     /// The name of the file whose text is in the field.
     pub file: Option<String>,
+    /// What the field's text reads as, for the dialog to show how it looks.
+    pub read: Option<Theme>,
     /// Why the last attempt added nothing, or not everything.
     pub error: Option<String>,
     /// Themes whose ids are taken, until the person says which stays.
     pub conflicts: Vec<Theme>,
     conflicts_file: Option<String>,
+    /// "Search community themes" is shown in place of the file and the text.
+    pub search: Option<Search>,
 }
 
 #[derive(Default)]
@@ -252,12 +257,12 @@ fn read(path: &Path) -> Result<String, String> {
 
 impl Main {
     /// The installed themes as they are kept, also what of them this build does not read.
-    fn library(&self) -> Vec<Value> {
+    pub(super) fn library(&self) -> Vec<Value> {
         let held = self.device().value(themes::LIBRARY);
         held.as_array().cloned().unwrap_or_default()
     }
 
-    fn keep_library(&mut self, library: Vec<Value>) {
+    pub(super) fn keep_library(&mut self, library: Vec<Value>) {
         let value = if library.is_empty() {
             Value::Null
         } else {
@@ -291,7 +296,7 @@ impl Main {
     }
 
     /// Says which themes were added or updated.
-    fn say_themes(&mut self, labels: &[String], updated: bool) {
+    pub(super) fn say_themes(&mut self, labels: &[String], updated: bool) {
         let done = if updated { "updated" } else { "added" };
         let title = match labels {
             [] => return,
@@ -346,7 +351,7 @@ impl Main {
 
 impl App {
     /// Sets the looks anew, after a theme changed.
-    fn wear(&mut self) {
+    pub(super) fn wear(&mut self) {
         if let Some(device) = self.main().map(|main| main.device().clone()) {
             self.restyle(&device);
         }
@@ -397,6 +402,7 @@ impl App {
                 adding.paste.replace_text(String::new());
                 adding.file = None;
             }
+            adding.read = themes::parse_import(&adding.paste.text).ok();
         }
     }
 
@@ -413,6 +419,7 @@ impl App {
             [] => {}
             [path] => match read(path) {
                 Ok(text) => {
+                    adding.read = themes::parse_import(&text).ok();
                     adding.paste.replace_text(text);
                     adding.file = Some(file_name(path));
                     adding.error = None;
@@ -737,7 +744,7 @@ pub enum Answer {
 pub(crate) fn own_look() -> Theme {
     Theme {
         id: "t3-code".to_owned(),
-        label: "T3 Code".to_owned(),
+        label: "talia".to_owned(),
         appearance: Mode::Light,
         colors: themes::stock(Mode::Light),
         variant: Some(themes::stock(Mode::Dark)),
