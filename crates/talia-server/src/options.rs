@@ -4,12 +4,17 @@
 use std::ffi::OsString;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::path::{Path, PathBuf, absolute};
+use std::sync::Arc;
 
-use talia_app::ServerOptions;
+use talia_app::{Desktop, DevWeb, ServerOptions};
 use talia_import::Import;
 use talia_store::StateDir;
 use tracing::Level;
+use url::Url;
 
+use talia_prims::SystemClock;
+
+use crate::bootstrap;
 use crate::tracefile::Recorder;
 
 /// Not upstream's 3773: a talia beside an installed T3 Code would take the port
@@ -67,6 +72,17 @@ Usage: talia [start|serve] [options] [cwd]
   --tailscale-serve-port <port>
                      the https port of that address. Default: 443
                      (T3CODE_TAILSCALE_SERVE_PORT)
+  --log-websocket-events, --log-ws-events
+                     log a line for each request, the web app's socket among
+                     them (T3CODE_LOG_WS_EVENTS)
+  --dev-url <url>    the web app is on a development server: browsers on this
+                     machine are sent there, data goes to the folder dev unless
+                     --base-dir is named (VITE_DEV_SERVER_URL)
+  --mode <web|desktop>
+                     desktop: a desktop app runs this server, on this machine
+                     only and on a fixed port (T3CODE_MODE)
+  --bootstrap-fd <n> read that app's settings and secrets, one line of JSON,
+                     from this file descriptor (T3CODE_BOOTSTRAP_FD)
   --static-dir <dir> the built web app. Default: the folder `web` beside the
                      program; without either only the API is served
   --no-browser       do not open a browser (T3CODE_NO_BROWSER)
@@ -79,6 +95,9 @@ Usage: talia [start|serve] [options] [cwd]
                      the machine does not have yet
   -h, --help
   --version          the commit and web app this package was built from
+  --wizard           build a command by answering questions
+  --completions <bash|zsh|fish|powershell|sh|pwsh>
+                     print a script that completes these commands in a shell
 
   import copies the projects, threads and settings of an installed app to try
   talia with them. That app may go on running; nothing of it is changed.
@@ -135,6 +154,17 @@ pub struct Options {
     /// `--tailscale-serve`: the https port under which Tailscale Serve
     /// publishes this server.
     pub tailscale_serve: Option<u16>,
+    /// `--log-websocket-events`: a line for each request answered.
+    pub log_requests: bool,
+    /// `--dev-url` and `T3CODE_DEV_ALLOWED_ORIGINS`.
+    pub dev: Option<Arc<DevWeb>>,
+    /// `--mode desktop`.
+    pub desktop: Option<Arc<Desktop>>,
+    /// A desktop app started this server with `--bootstrap-fd`: it goes when
+    /// the app does.
+    pub watch_parent: bool,
+    /// The line of `--bootstrap-fd`, for the program's next run.
+    pub envelope: Option<bootstrap::Line>,
     pub log_level: Level,
     /// The secret of [`TEST_SESSION`].
     pub test_session: Option<String>,
@@ -167,20 +197,12 @@ pub struct Surroundings<'a> {
     pub program: Option<PathBuf>,
 }
 
-/// Options of upstream that would change what the server does and are not
-/// built. Ignoring one would be worse than refusing it.
-const UNBUILT: &[&str] = &["dev-url", "bootstrap-fd"];
-/// Upstream's switches for what is not built. Off, they ask for nothing.
-const UNBUILT_OPTION_SWITCHES: &[&str] = &["log-websocket-events", "log-ws-events"];
-
-/// Their variables, and upstream's others that ask for what is not built. A
-/// switch that is off asks for nothing, nor does a variable that is blank.
-const UNBUILT_SWITCHES: &[&str] = &["T3CODE_LOG_WS_EVENTS"];
+/// Variables of upstream that ask for what is not built. Ignoring one would be
+/// worse than refusing it. A variable that is blank asks for nothing.
+/// `T3CODE_DEV_AUTH_TOKEN` is a fixed credential that lets anyone who knows it
+/// in; talia's tests have [`TEST_SESSION`], which is for loopback only.
 const UNBUILT_VARIABLES: &[&str] = &[
-    "T3CODE_BOOTSTRAP_FD",
-    "VITE_DEV_SERVER_URL",
     "T3CODE_DEV_AUTH_TOKEN",
-    "T3CODE_DEV_ALLOWED_ORIGINS",
     "T3CODE_TRACE_FILE",
     "T3CODE_TRACE_MIN_LEVEL",
     "T3CODE_TRACE_TIMING_ENABLED",
@@ -209,6 +231,17 @@ fn unbuilt(what: &str) -> UsageError {
     UsageError(format!("{what} is not available on this server yet"))
 }
 
+/// The address of `--dev-url` and its origin. Only a web address: the origin
+/// of anything else is `null`, which any sandboxed page can claim.
+fn dev_url(name: &str, value: &str) -> Result<(String, String), UsageError> {
+    let url = Url::parse(value)
+        .ok()
+        .filter(|url| matches!(url.scheme(), "http" | "https"))
+        .ok_or_else(|| UsageError(format!("{name}: {value} is not a web address")))?;
+    let origin = url.origin().ascii_serialization();
+    Ok((url.into(), origin))
+}
+
 fn port(name: &str, value: &str) -> Result<Port, UsageError> {
     value
         .parse()
@@ -232,13 +265,6 @@ fn level(name: &str, value: &str) -> Result<Level, UsageError> {
 fn refuse_unbuilt(env: &dyn Fn(&str) -> Option<String>) -> Result<(), UsageError> {
     let set = |name: &str| env(name).filter(|value| !value.trim().is_empty());
     let refused = |what: &str| Err(unbuilt(what));
-    for name in UNBUILT_SWITCHES {
-        if let Some(value) = set(name)
-            && boolean(name, value.trim())?
-        {
-            return refused(name);
-        }
-    }
     for name in UNBUILT_VARIABLES {
         if set(name).is_some() {
             return refused(name);
@@ -287,6 +313,30 @@ pub(crate) fn is_wildcard(host: &str) -> bool {
         })
 }
 
+/// The options that take a value.
+const VALUES: &[&str] = &[
+    "base-dir",
+    "port",
+    "host",
+    "static-dir",
+    "log-level",
+    "mode",
+    "dev-url",
+    "bootstrap-fd",
+    "tailscale-serve-port",
+];
+const SWITCHES: &[&str] = &[
+    "no-browser",
+    "auto-bootstrap-project-from-cwd",
+    "lan",
+    "tailscale-serve",
+    "service",
+    // Off, or the program would have asked its questions instead.
+    "wizard",
+    "log-websocket-events",
+    "log-ws-events",
+];
+
 struct Flags {
     command: Option<String>,
     cwd: Option<String>,
@@ -297,22 +347,6 @@ struct Flags {
 
 impl Flags {
     fn read(arguments: impl IntoIterator<Item = OsString>) -> Result<Self, UsageError> {
-        const VALUES: &[&str] = &[
-            "base-dir",
-            "port",
-            "host",
-            "static-dir",
-            "log-level",
-            "mode",
-            "tailscale-serve-port",
-        ];
-        const SWITCHES: &[&str] = &[
-            "no-browser",
-            "auto-bootstrap-project-from-cwd",
-            "lan",
-            "tailscale-serve",
-            "service",
-        ];
         let mut flags = Self {
             command: None,
             cwd: None,
@@ -330,10 +364,7 @@ impl Flags {
             .peekable();
         // The switch a name stands for, and whether it is its negation.
         let switch = |name: &str| {
-            let known = |name: &str| {
-                let all = SWITCHES.iter().chain(UNBUILT_OPTION_SWITCHES);
-                all.copied().find(|known| *known == name)
-            };
+            let known = |name: &str| SWITCHES.iter().copied().find(|known| *known == name);
             known(name)
                 .map(|name| (name, false))
                 .or_else(|| Some((known(name.strip_prefix("no-")?)?, true)))
@@ -385,17 +416,17 @@ impl Flags {
                     Some(word) => word,
                     None => (!negated).to_string(),
                 };
-                if !UNBUILT_OPTION_SWITCHES.contains(&name) {
-                    flags.values.push((name, value));
-                } else if boolean(&format!("--{name}"), &value)? {
-                    return Err(unbuilt(&format!("--{name}")));
-                }
+                let name = if name == "log-ws-events" {
+                    "log-websocket-events"
+                } else {
+                    name
+                };
+                flags.values.push((name, value));
             } else {
                 match name {
                     "" => only_cwd = true,
                     "help" => flags.help = true,
                     "version" => flags.version = true,
-                    _ if UNBUILT.contains(&name) => return Err(unbuilt(&format!("--{name}"))),
                     _ => return Err(UsageError(format!("unknown option --{name}"))),
                 }
             }
@@ -456,7 +487,9 @@ impl Surroundings<'_> {
             ours == theirs || real(ours).is_some_and(|ours| Some(ours) == real(theirs))
         };
         if is_theirs(base_dir, &theirs)
-            || is_theirs(&base_dir.join("userdata"), &theirs.join("userdata"))
+            || ["userdata", "dev"]
+                .iter()
+                .any(|name| is_theirs(&base_dir.join(name), &theirs.join(name)))
         {
             return Err(UsageError(format!(
                 "{} is the data of T3 Code, and talia would change it. Run `talia import` to \
@@ -759,14 +792,42 @@ pub fn parse(
     };
     let path = |value: &str| around.path(value);
 
-    if let Some((name, mode)) = given("mode", "T3CODE_MODE")
-        && mode != "web"
-    {
-        return Err(UsageError(format!(
-            "{name}: {mode} is not available on this server yet"
-        )));
-    }
-    let base_dir = around.base_dir(flags.get("base-dir"))?;
+    let envelope = match given("bootstrap-fd", "T3CODE_BOOTSTRAP_FD") {
+        Some((name, value)) => {
+            let fd = value
+                .parse()
+                .map_err(|_| UsageError(format!("{name}: {value} is not a file descriptor")))?;
+            let fd = bootstrap::descriptor(fd, around.env);
+            bootstrap::read(fd, bootstrap::WAIT, &SystemClock::new()).map_err(UsageError)?
+        }
+        None => None,
+    };
+    let (envelope, line) = envelope.unzip();
+    let envelope = envelope.as_ref();
+    let desktop = match given("mode", "T3CODE_MODE") {
+        Some((name, mode)) => match mode.as_str() {
+            "web" => false,
+            "desktop" => true,
+            _ => return Err(UsageError(format!("{name}: {mode} is not web or desktop"))),
+        },
+        None => envelope.is_some(),
+    };
+    let dev_url = given("dev-url", "VITE_DEV_SERVER_URL")
+        .map(|(name, value)| dev_url(&name, &value))
+        .transpose()?;
+    // Upstream's order: the command line, the environment, the envelope.
+    let named = flags
+        .get("base-dir")
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    let from_app = envelope.and_then(|envelope| envelope.t3_home.as_deref());
+    let base_dir = around.base_dir(named.or(from_app))?;
+    // A development server's data is kept apart, unless the folder is chosen.
+    let state = if dev_url.is_some() && named.is_none() {
+        "dev"
+    } else {
+        "userdata"
+    };
     // Looked up once: a `talia-app` link that `scripts/install` switches later
     // must not change the files of a server that runs.
     let real = |folder: PathBuf| folder.canonicalize().unwrap_or(folder);
@@ -783,27 +844,41 @@ pub fn parse(
     let service = flags
         .get("service")
         .map_or(Ok(false), |value| boolean("--service", value))?;
-    let no_browser = switch("no-browser", "T3CODE_NO_BROWSER", false)? || headless;
+    let no_browser = switch(
+        "no-browser",
+        "T3CODE_NO_BROWSER",
+        envelope.map_or(desktop, |envelope| envelope.no_browser),
+    )? || headless;
     let auto_bootstrap_project_from_cwd = switch(
         "auto-bootstrap-project-from-cwd",
         "T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD",
-        true,
+        !desktop,
     )? && !headless;
 
-    let explicit = given("host", "T3CODE_HOST").map(|(_, value)| host(&value));
-    // As upstream: an address of one's own choosing is not filtered.
-    let private_network_only = switch("lan", "T3CODE_LAN", false)? && explicit.is_none();
-    let host = explicit.or_else(|| private_network_only.then(|| "0.0.0.0".to_owned()));
+    let explicit = given("host", "T3CODE_HOST")
+        .map(|(_, value)| value)
+        .or_else(|| Some(envelope?.host.clone()))
+        .map(|value| host(&value));
+    // As upstream: an address of one's own choosing is not filtered, and a
+    // desktop app's server is not opened to the network by `--lan`.
+    let lan = switch("lan", "T3CODE_LAN", false)?;
+    let private_network_only = lan && explicit.is_none() && !desktop;
+    let host = explicit
+        .or_else(|| private_network_only.then(|| "0.0.0.0".to_owned()))
+        .or_else(|| desktop.then(|| "127.0.0.1".to_owned()));
     // As upstream, the port is read and checked whether or not Serve is on.
     let serve_port = match given("tailscale-serve-port", "T3CODE_TAILSCALE_SERVE_PORT") {
         Some((name, value)) => match value.parse() {
             Ok(port) if port > 0 => port,
             _ => return Err(UsageError(format!("{name}: {value} is not a port"))),
         },
-        None => talia_tailscale::DEFAULT_SERVE_PORT,
+        None => envelope.map_or(talia_tailscale::DEFAULT_SERVE_PORT, |envelope| {
+            envelope.tailscale_serve_port.get()
+        }),
     };
+    let from_app = envelope.is_some_and(|envelope| envelope.tailscale_serve_enabled);
     let tailscale_serve =
-        switch("tailscale-serve", "T3CODE_TAILSCALE_SERVE", false)?.then_some(serve_port);
+        switch("tailscale-serve", "T3CODE_TAILSCALE_SERVE", from_app)?.then_some(serve_port);
 
     let test_session = (around.env)(TEST_SESSION).filter(|secret| !secret.is_empty());
     // Tailscale Serve makes a loopback server reachable from the tailnet.
@@ -814,11 +889,42 @@ pub fn parse(
         )));
     }
 
+    let log_requests = switch(
+        "log-websocket-events",
+        "T3CODE_LOG_WS_EVENTS",
+        dev_url.is_some(),
+    )?;
+    let allowed_origins: Vec<String> = (around.env)("T3CODE_DEV_ALLOWED_ORIGINS")
+        .unwrap_or_default()
+        .split(',')
+        .map(str::trim)
+        .filter(|origin| !origin.is_empty())
+        .map(str::to_owned)
+        .collect();
+    let dev = (dev_url.is_some() || !allowed_origins.is_empty()).then(|| {
+        let (url, origin) = dev_url.clone().unzip();
+        Arc::new(DevWeb {
+            url,
+            origin,
+            allowed_origins,
+        })
+    });
+    // Only in that mode does the app's word let anyone in.
+    let app = desktop.then(|| {
+        let held = |secret: Option<&String>| secret.filter(|held| !held.is_empty()).cloned();
+        Arc::new(Desktop {
+            token: held(envelope.map(|envelope| &envelope.desktop_bootstrap_token)),
+            secret: held(envelope.and_then(|it| it.desktop_bootstrap_secret.as_ref())),
+            readiness_secret: held(envelope.and_then(|it| it.desktop_readiness_secret.as_ref())),
+        })
+    });
+    let watch_parent = desktop && envelope.is_some();
+
     Ok(Command::Run(Box::new(Options {
         server: ServerOptions {
             host,
             port: 0,
-            state_dir: base_dir.join("userdata"),
+            state_dir: base_dir.join(state),
             base_dir,
             cwd: match &flags.cwd {
                 Some(cwd) => path(cwd)?,
@@ -833,12 +939,22 @@ pub fn parse(
         },
         port: match given("port", "T3CODE_PORT") {
             Some((name, value)) => port(&name, &value)?,
-            None => Port::Automatic,
+            None => match envelope {
+                Some(envelope) => Port::Fixed(envelope.port.get()),
+                // The app has to know where to look.
+                None if desktop => Port::Fixed(DEFAULT_PORT),
+                None => Port::Automatic,
+            },
         },
         headless,
         service,
         private_network_only,
         tailscale_serve,
+        log_requests,
+        dev,
+        desktop: app,
+        watch_parent,
+        envelope: line,
         recorder: Recorder::default(),
         log_level: match given("log-level", "T3CODE_LOG_LEVEL") {
             Some((name, value)) => level(&name, &value)?,
@@ -889,6 +1005,18 @@ mod tests {
             Ok(Command::Service(_)) => Err("service".to_owned()),
             Ok(Command::Tunnel(..)) => Err("tunnel".to_owned()),
             Err(error) => Err(error.to_string()),
+        }
+    }
+
+    /// The completions and the wizard have their own list of these.
+    #[test]
+    fn completions_know_every_option() {
+        let known: Vec<&str> = talia_cli::server_options().collect();
+        for name in VALUES.iter().chain(SWITCHES) {
+            // Of every command line, of `talia service` alone, or not built.
+            if !["log-level", "service", "wizard"].contains(name) {
+                assert!(known.contains(name), "{name}");
+            }
         }
     }
 
@@ -1162,16 +1290,19 @@ mod tests {
     }
 
     #[test]
-    fn switches_of_what_is_not_built_may_be_off() {
-        for name in UNBUILT_OPTION_SWITCHES {
-            for off in [format!("--no-{name}"), format!("--{name} false")] {
-                assert!(read(&format!("--base-dir t {off}"), &[]).is_ok(), "{off}");
-            }
-            assert_eq!(
-                read(&format!("--base-dir t --{name}"), &[]).unwrap_err(),
-                format!("--{name} is not available on this server yet")
-            );
-        }
+    fn requests_are_logged_when_asked_for_under_either_name() {
+        let logged = |arguments: &str, env: &[(&str, &str)]| {
+            let options = read(&format!("--base-dir t {arguments}"), env).unwrap();
+            options.log_requests
+        };
+        assert!(!logged("", &[]));
+        assert!(logged("--log-websocket-events", &[]));
+        assert!(logged("--log-ws-events true", &[]));
+        assert!(logged("", &[("T3CODE_LOG_WS_EVENTS", "1")]));
+        assert!(!logged(
+            "--no-log-ws-events",
+            &[("T3CODE_LOG_WS_EVENTS", "1")]
+        ));
     }
 
     #[test]
@@ -1246,16 +1377,12 @@ mod tests {
     #[test]
     fn variables_of_what_is_not_built_are_refused_by_name() {
         let read = |name: &str, value: &str| read("--base-dir t", &[(name, value)]);
-        for name in UNBUILT_SWITCHES.iter().chain(UNBUILT_VARIABLES) {
+        for name in UNBUILT_VARIABLES {
             assert_eq!(
                 read(name, "1").unwrap_err(),
                 format!("{name} is not available on this server yet")
             );
             assert!(read(name, " ").is_ok(), "{name}");
-        }
-        for name in UNBUILT_SWITCHES {
-            assert!(read(name, "false").is_ok(), "{name}");
-            assert!(read(name, "maybe").unwrap_err().contains("true or false"));
         }
         let flags = |value| read("T3CODE_FEATURE_FLAGS", value);
         assert!(flags("home_widgets=true").is_ok());
@@ -1269,13 +1396,103 @@ mod tests {
         assert_eq!(error("--base-dir t --port x"), "--port: x is not a port");
         assert_eq!(error("--nope"), "unknown option --nope");
         assert_eq!(
-            error("--base-dir t --dev-url=http://x"),
-            "--dev-url is not available on this server yet"
+            error("--base-dir t --dev-url=file:///x"),
+            "--dev-url: file:///x is not a web address"
+        );
+        assert_eq!(
+            error("--base-dir t --mode server"),
+            "--mode: server is not web or desktop"
+        );
+        assert_eq!(
+            error("--base-dir t --bootstrap-fd x"),
+            "--bootstrap-fd: x is not a file descriptor"
         );
         assert_eq!(error("a b"), "unexpected argument b");
         let test = [(TEST_SESSION, "secret")];
         assert!(read("--base-dir t --host 0.0.0.0", &test).is_err());
         assert!(read("--base-dir t", &test).unwrap().test_session.is_some());
+    }
+
+    #[test]
+    fn a_development_server_keeps_its_data_apart() {
+        let options = read("--dev-url http://localhost:5733", &[]).unwrap();
+        let dev = options.dev.unwrap();
+        assert_eq!(dev.url.as_deref(), Some("http://localhost:5733/"));
+        assert_eq!(dev.origin.as_deref(), Some("http://localhost:5733"));
+        assert_eq!(options.server.state_dir, Path::new("/home/u/.talia/dev"));
+        assert!(options.log_requests);
+        let env = [
+            ("VITE_DEV_SERVER_URL", "https://box.example/app?x=1"),
+            ("T3CODE_DEV_ALLOWED_ORIGINS", " http://a , ,http://b"),
+        ];
+        let options = read("--base-dir t --log-websocket-events=false", &env).unwrap();
+        assert_eq!(options.server.state_dir, Path::new("/work/t/userdata"));
+        assert!(!options.log_requests);
+        let dev = options.dev.unwrap();
+        assert_eq!(dev.origin.as_deref(), Some("https://box.example"));
+        assert_eq!(dev.allowed_origins, ["http://a", "http://b"]);
+        // The pages alone, without a development server.
+        let env = [("T3CODE_DEV_ALLOWED_ORIGINS", "http://a")];
+        let options = read("--base-dir t", &env).unwrap();
+        assert_eq!(options.dev.unwrap().url, None);
+        assert_eq!(options.server.state_dir, Path::new("/work/t/userdata"));
+        assert!(!options.log_requests);
+        assert_eq!(read("--base-dir t", &[]).unwrap().dev, None);
+    }
+
+    #[test]
+    fn desktop_mode_keeps_to_this_machine() {
+        let options = read("--base-dir t --mode desktop --lan", &[]).unwrap();
+        assert_eq!(options.server.host.as_deref(), Some("127.0.0.1"));
+        assert!(!options.private_network_only);
+        assert_eq!(options.port, Port::Fixed(DEFAULT_PORT));
+        assert!(options.server.no_browser);
+        assert!(!options.server.auto_bootstrap_project_from_cwd);
+        assert_eq!(options.desktop.as_deref(), Some(&Desktop::default()));
+        assert!(!options.watch_parent);
+        let env = [("T3CODE_MODE", "desktop")];
+        let options = read("--base-dir t --host 0.0.0.0 --no-browser=false", &env).unwrap();
+        assert_eq!(options.server.host.as_deref(), Some("0.0.0.0"));
+        assert!(!options.server.no_browser);
+        assert_eq!(read("--base-dir t --mode web", &env).unwrap().desktop, None);
+    }
+
+    #[test]
+    fn the_app_that_starts_the_server_says_how() {
+        use std::io::Write as _;
+        use std::os::fd::{IntoRawFd as _, OwnedFd};
+
+        let line = r#"{"mode":"desktop","noBrowser":false,"port":3999,"host":"localhost","t3Home":"/home/u/app","desktopBootstrapToken":"seed","desktopReadinessSecret":"ready","tailscaleServeEnabled":true,"tailscaleServePort":8443}"#;
+        let read_with = |arguments: &str| {
+            let (from, mut to) = std::io::pipe().unwrap();
+            writeln!(to, "{line}").unwrap();
+            drop(to);
+            // Given away: reading it closes it.
+            let fd = OwnedFd::from(from).into_raw_fd();
+            read(&format!("--bootstrap-fd {fd} {arguments}"), &[])
+        };
+        let options = read_with("").unwrap();
+        assert_eq!(options.server.base_dir, Path::new("/home/u/app"));
+        assert_eq!(options.server.host.as_deref(), Some("127.0.0.1"));
+        assert_eq!(options.port, Port::Fixed(3999));
+        assert_eq!(options.tailscale_serve, Some(8443));
+        assert!(!options.server.no_browser);
+        assert!(options.watch_parent);
+        let app = options.desktop.unwrap();
+        assert_eq!(app.token.as_deref(), Some("seed"));
+        assert_eq!(app.readiness_secret.as_deref(), Some("ready"));
+        assert!(!format!("{app:?}").contains("seed"));
+        // The command line goes first.
+        let said = "--base-dir t --port 5000 --tailscale-serve=false --no-browser";
+        let options = read_with(said).unwrap();
+        assert_eq!(options.server.base_dir, Path::new("/work/t"));
+        assert_eq!(options.port, Port::Fixed(5000));
+        assert_eq!(options.tailscale_serve, None);
+        assert!(options.server.no_browser);
+        // In web mode the app's word lets nobody in.
+        let options = read_with("--mode web").unwrap();
+        assert_eq!(options.desktop, None);
+        assert!(!options.watch_parent);
     }
 
     #[test]

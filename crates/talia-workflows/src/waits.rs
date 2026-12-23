@@ -17,6 +17,7 @@ use tokio::sync::{broadcast, watch};
 use crate::engine::Engine;
 use crate::host::Answer;
 use crate::runs::{self, Open};
+use crate::signals::TAKEN;
 use crate::{signals, store};
 
 /// The token of one asking, which upstream's engine makes of the workflow, the
@@ -114,6 +115,9 @@ impl Engine {
         let timeout = take("timeoutMs").as_f64();
         // A queue for a place in a pool; only the pool ends it.
         let pool = take("pool");
+        // What the engine itself looks at to end this wait.
+        let watch = take("watch");
+        let watch = (!watch.is_null()).then(|| talia_json::stringify(&watch));
         let pool = pool["name"].as_str().zip(pool["size"].as_i64());
         let pool = pool.map(|(name, size)| (name.to_owned(), size));
         let mut over = self.pass_of(run_id)?;
@@ -133,11 +137,15 @@ impl Engine {
         };
         let queued = pool.as_ref().map(|(name, _)| name.clone());
         self.write(run_id, move |run| {
-            if run.wait_opened(&open)? {
+            let opened = run.wait_opened(&open)?;
+            if let Some(watch) = &watch {
+                run.wait_watches(&open.name, watch)?;
+            }
+            if opened {
                 run.step_started(&open.name, &kind)?;
                 let Some(pool) = queued else {
                     run.status("waiting", &open.name)?;
-                    return run.deliver_early(&open.name);
+                    return run.deliver_early(&open.name, &[]);
                 };
                 run.step_detail(&open.name, &pool)?;
                 run.status("waiting", &format!("queue {pool}"))
@@ -214,12 +222,14 @@ impl Engine {
         let name = text(&take("name"));
         let problem = text(&take("problem"));
         let again = take("again").as_u64().unwrap_or_default();
+        let mut passed: Vec<String> = serde_json::from_value(take("passed")).unwrap_or_default();
         let tag = self.engine_tag(run_id).await?;
         let token = token(&tag, run_id, &format!("wait/{name}/again/{again}"));
         self.write(run_id, move |run| {
+            passed.extend(run.put_back(&name)?);
             run.wait_reopened(&name, &token)?;
             run.step_detail(&name, &problem)?;
-            run.deliver_early(&name)
+            run.deliver_early(&name, &passed)
         })
         .await
         .map_err(failed)?;
@@ -231,7 +241,10 @@ impl Engine {
         let mut take = |name: &str| fields.remove(name).unwrap_or(Value::Null);
         let name = text(&take("name"));
         let action = text(&take("action"));
-        let woke = take("woke");
+        let mut woke = take("woke");
+        if let Some(woke) = woke.as_object_mut() {
+            woke.remove(TAKEN);
+        }
         self.write(run_id, move |run| {
             if !run.unfinished()? {
                 return Ok(());

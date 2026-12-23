@@ -38,7 +38,7 @@ fn views(look: &Look, path: &str, rendered: bool, labels: [&'static str; 2]) -> 
             .role("button")
             .focusable(true)
             .label(label)
-            .a11y_selected(on)
+            .checked(on)
             .h(22.0)
             .px(8.0)
             .radius(6.0)
@@ -123,7 +123,7 @@ fn zoom_bar(look: &Look, path: &str, shown: &Shown) -> El {
             .key(id)
             .role("button")
             .label(label)
-            .a11y_selected(on)
+            .checked(on)
             .size(24.0, 24.0)
             .radius(6.0)
             .center()
@@ -248,8 +248,8 @@ fn rendered(look: &Look, main: &Main, path: &str, words: &str, truncated: bool) 
                 main.notify(Notice::error("This link cannot be opened here").text(url));
             }
         });
-    let page =
-        code_blocks_view::frames(page, look, &key, &words, &main.code_blocks).build(&look.kit);
+    let page = code_blocks_view::frames(page, look, &key, &words, false, &main.code_blocks)
+        .build(&look.kit);
     let note = truncated.then(|| {
         text("The file is large. Only its beginning is shown.")
             .font(TINY)

@@ -56,6 +56,9 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             action => action.words(),
         };
         let item = MenuItem::new(words)
+            // By its place, a press on "Delete…" would be one on the entry above it once the turn
+            // ends and "Mark unread" comes in.
+            .key(format!("{KEY}-{action:?}"))
             // Once is enough.
             .aria_disabled(
                 !entry.enabled || action == RowAction::Delete && main.is_deleting(&row.id),
