@@ -570,6 +570,7 @@ impl Main {
             self.switch(&open);
         }
         self.return_launches();
+        self.publish_lost(old.publish.lost());
         self.asks = old.asks;
         for ask in self.asks.values_mut() {
             ask.responding = false;

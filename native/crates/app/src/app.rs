@@ -45,6 +45,7 @@ pub mod preferences;
 pub mod project;
 pub mod project_setup;
 pub mod providers;
+pub mod publish;
 pub mod pull_review;
 pub mod pulls;
 pub mod pullwork;
@@ -297,6 +298,7 @@ pub struct Main {
     pub browse: browse::State,
     pub file_tools: file_tools::State,
     pub details_card: details_card::State,
+    pub publish: publish::State,
     pub pullwork: pullwork::State,
     pub preferences: preferences::State,
     pub providers: providers::State,
@@ -983,6 +985,7 @@ impl Main {
             browse: browse::State::default(),
             file_tools: file_tools::State::default(),
             details_card: details_card::State::default(),
+            publish: publish::State::default(),
             pullwork: pullwork::State::default(),
             preferences: preferences::State::default(),
             providers: providers::State::default(),

@@ -570,8 +570,17 @@ samples, where the transcript goes, the microphone), `app/src/app/dictation.rs`,
   typing has settled (only for the host of the thread's project). Rows say what
   a pull request's page has read since the row's last sync. The thread's linked
   issues stand above the pull requests (no hover card there).
-- Not there yet: publishing a repository; the sort is not remembered after a
-  restart, and it orders by what the rows say.
+- `client/src/publish.rs`, `app/src/app/publish.rs`, `publish_view.rs`: a
+  repository without a remote offers "Publish repository" (the push button and
+  the git menu's last row). Private is preselected, the place is said above the
+  button, one request per folder is on its way at a time (closing the dialog
+  does not forget it), and a lost answer says the repository may have been made.
+  Held against the web app's hosts and readiness (`tests/upstream/publish.mjs`).
+  A host that is not ready is not chosen; its reason is its tooltip (the web's
+  tile opens a settings page, which is empty here). Only tried with scripted
+  answers.
+- Not there yet: the sort is not remembered after a restart, and it orders by
+  what the rows say.
 
 ## Without a server
 

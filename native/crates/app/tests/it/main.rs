@@ -48,6 +48,7 @@ mod places;
 mod preferences;
 mod project_setup;
 mod providers;
+mod publish;
 mod pull_review;
 mod pulls;
 mod pullwork;
