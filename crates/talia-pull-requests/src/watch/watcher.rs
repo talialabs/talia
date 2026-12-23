@@ -1335,7 +1335,7 @@ impl Watcher {
             // Of talia's hosts these send no change events.
             pending_checks: (running
                 && matches!(&*detail.provider, "gitlab" | "forgejo" | "bitbucket"))
-                .then(|| checks_fingerprint(&detail.checks)),
+            .then(|| checks_fingerprint(&detail.checks)),
             status: fingerprint.as_ref().map(|f| f.status.clone()),
             remarks: fingerprint.map(|f| f.remarks),
         };
