@@ -38,12 +38,13 @@ pub fn name(app: &App, main: &Main, dark: bool) -> Option<El> {
             }
         })
         .child(icon(&icons::CLOSE, 12.0).color(look.muted));
-    let words = away.as_ref().map_or(name, |away| away.title.clone());
+    let words = { away.as_ref() }.map_or_else(|| name.clone(), |away| away.title.clone());
     Some(
         row()
             .key("server-name")
             .role("note")
             .label(format!("Server {words}"))
+            .help(words)
             .h(36.0)
             .pl(8.0)
             .pr(6.0)
@@ -51,10 +52,11 @@ pub fn name(app: &App, main: &Main, dark: bool) -> Option<El> {
             .items_center()
             .children(away.map(|_| icon(&icons::CLOUD, 14.0).color(look.waiting)))
             .child(
-                text(words)
+                // The message field says what is wrong; the tabs need the room.
+                text(name)
                     .font(TINY_MEDIUM)
                     .color(ink)
-                    .max_w(160.0)
+                    .max_w(120.0)
                     .truncate(),
             )
             .child(cross),

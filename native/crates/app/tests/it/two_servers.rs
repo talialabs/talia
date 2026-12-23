@@ -518,3 +518,19 @@ fn the_keyboard_goes_from_server_to_server_and_the_last_tab_takes_one_off() {
     assert!(two.runtime.find("server-name").is_none());
     two.end();
 }
+
+/// Three servers on the window leave little room over each.
+#[test]
+fn the_name_of_a_server_covers_no_tab() {
+    let runtime = crate::scene("two-servers-away");
+    let all = runtime.elements();
+    let of = |key: &str| -> Vec<[f32; 4]> {
+        let found = all.iter().filter(|one| one.path.ends_with(key));
+        found.map(|one| one.rect).collect()
+    };
+    let (adds, names) = (of("/new-tab"), of("/server-name"));
+    assert_eq!((adds.len(), names.len()), (2, 2));
+    for (add, name) in adds.iter().zip(&names) {
+        assert!(add[0] + add[2] <= name[0] + 0.5, "{add:?} under {name:?}");
+    }
+}

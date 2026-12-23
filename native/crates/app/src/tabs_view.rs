@@ -89,6 +89,7 @@ fn strip(app: &App, main: &Main, dark: bool) -> Option<El> {
         .key("tabs")
         .role("tablist")
         .label("Open tabs")
+        .shrink()
         .min_w(0.0)
         .h(36.0)
         .scroll_x()
