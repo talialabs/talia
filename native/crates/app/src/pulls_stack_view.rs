@@ -334,7 +334,7 @@ pub(crate) fn layers(look: &Look, main: &Main, now: i64) -> Option<[El; 2]> {
     };
     let error = read.and_then(|read| read.error.as_deref());
     let loading = read.is_some_and(|read| read.loading);
-    let notice = stack.and_then(|_| match (error, loading) {
+    let notice = stack.and(match (error, loading) {
         (Some(_), _) => Some((
             "May be stale",
             "Stack data may be stale. We couldn’t refresh it.",
