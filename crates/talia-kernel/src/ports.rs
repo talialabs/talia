@@ -1235,6 +1235,13 @@ pub trait WorktreeLaunches: Send + Sync {
         branch: &str,
         wanted: &str,
     ) -> Result<String, Cause>;
+
+    /// The other checkouts whose branch [`Self::rename_branch`] renames with
+    /// this worktree's: the repositories of the task folder it is the folder
+    /// of. Threads work in them too.
+    async fn checkouts_renamed_with(&self, _worktree_path: &str) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
