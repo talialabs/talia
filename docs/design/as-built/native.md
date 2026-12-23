@@ -3316,27 +3316,32 @@ against a real window list. A person has to try both, and the permission, on a M
 
 ## Marking a page
 
-A button in the page's bar starts it, as the web app's annotation in its desktop
-window. The server runs talia's own script (`talia-preview/data/pick_element.js`,
-after upstream's `PickPreload.ts`) in an isolated world of the page: a press
-selects an element, Shift adds, a second press takes one away, and each has an
-outline and a label. The app draws the rest over the page: the tools (Select,
-Region, Draw, Erase; V R D E), boxes and lines, and the panel with the comment.
-"Add to message" (Return) and "Send" (⌘Return) ask the page for the selection;
-the chip, the record (`client/src/browser_draw/picked.rs`) and a picture cut to
-what is marked go into the message. Escape ends it and the page is as before.
-Everything the page says is text of an untrusted page: cut to upstream's limits,
-file-opening tokens cut out of its addresses, and only quoted.
+One button in the page's bar, "Annotate preview", as the web app's annotation in
+its desktop window. The server runs talia's own script
+(`talia-preview/data/pick_element.js`, after upstream's `PickPreload.ts`) in an
+isolated world of the page: a press selects an element, Shift adds, a second
+press takes one away, and each has an outline and a label. The app draws the
+rest over the page: the tools (Select, Region, Draw, Erase; V R D E), boxes and
+lines, and the panel with the comment, which stands beside what is marked
+(`client/src/browser_draw/place.rs`, checked against upstream's own code) and
+takes the keyboard as the first thing is chosen. "Add to message" (Return) and
+"Send" (⌘Return) ask the page for the selection; the chip, the record
+(`client/src/browser_draw/picked.rs`) and a picture cut to what is marked go
+into the message. Escape ends it and the page is as before. Where the page is not
+the person's (the agent or another viewer holds it), or the server cannot pick,
+only boxes and lines are marked, and taking control adds "Select". Where the
+page, the control of it or the connection goes, the marking ends and says so; the
+comment stays with the tab. Everything the page says is text of an untrusted
+page: cut to upstream's limits, file-opening tokens cut out of its addresses, and
+only quoted.
 
 Messages (talia's own): `pick` with `on` or an `op` (submit, erase, rect, style,
 look, calm) one way; `picking`, `selection`, `boxed`, `erased`, `picked` back. A
 server that does not say `picking` with `many` is called too old.
 
-Differs from upstream: the panel stands at the bottom of the page and not beside
-the selection, and the comment does not take the keyboard by itself; a box's
-selection and the styles and selectors of an element are computed by the script
-and not by react-grab. The older "Draw on the page" button, which draws on a
-still picture, is still there. Missing: speaking the comment.
+Differs from upstream: a box's selection and the styles and selectors of an
+element are computed by the script and not by react-grab; the panel is not moved
+when only the page scrolls, and is not dragged. Missing: speaking the comment.
 
 ## The review guide of a pull request
 
