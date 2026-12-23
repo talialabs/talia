@@ -16,7 +16,7 @@ use serde_json::Value;
 use crate::records::{Names, Provider, Record, Speed, Totals};
 use crate::scan::{Library, Saved, Transcript};
 
-const TRANSCRIPTS: &str = "usage-scan-cache-v21.json";
+pub(crate) const TRANSCRIPTS: &str = "usage-scan-cache-v21.json";
 const CONVERSATIONS: &str = "usage-antigravity-cache-v1.json";
 const DATABASES: &str = "usage-opencode-cache-v1.json";
 const VERSION: u64 = 21;
@@ -266,6 +266,7 @@ fn entry(value: &Value, models: &[Arc<str>], sessions: &[Arc<str>]) -> Option<(P
         size: whole(&value["s"])?,
         modified: instant(&value["m"])?,
         read,
+        position: None,
     };
     Some((provider, saved))
 }

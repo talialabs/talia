@@ -131,6 +131,7 @@ impl Provider {
 }
 
 /// Reads one transcript, a line at a time.
+#[derive(Clone)]
 pub(crate) enum Format {
     Claude,
     Codex(Box<crate::codex::State>),
