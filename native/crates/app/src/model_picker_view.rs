@@ -137,6 +137,7 @@ fn tab(
         .key(key)
         .role("tab")
         .focusable(true)
+        .preserve_focus_on_press(true)
         .label(words.to_owned())
         .checked(on)
         .w(32.0)
@@ -234,6 +235,7 @@ fn star(look: &Look, entry: &Entry, model: &Listed, favourite: bool) -> El {
         .key(format!("star:{instance}:{slug}"))
         .role("button")
         .focusable(true)
+        .preserve_focus_on_press(true)
         .label(words)
         .checked(favourite)
         .w(22.0)
@@ -308,6 +310,7 @@ fn model(
             "menuitemradio"
         })
         .focusable(true)
+        .preserve_focus_on_press(true)
         .label(label)
         .checked(on)
         .min_h(28.0)
@@ -375,6 +378,7 @@ fn group(look: &Look, key: &str, words: &str, more: Option<&str>, open: Option<b
     let key = key.to_owned();
     line.role("button")
         .focusable(true)
+        .preserve_focus_on_press(true)
         .expanded(open)
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
@@ -513,6 +517,8 @@ pub fn view(look: &Look, main: &Main) -> El {
         .key("menu")
         .role("menu")
         .label("Model")
+        // A press on a row leaves the caret in the search field.
+        .preserve_focus_on_press(true)
         .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
         .child(search(look, main))
         .child(

@@ -96,6 +96,7 @@ pub(crate) fn choice(look: &Look, key: String, label: &str, sign: El, on: Option
             "menuitem"
         })
         .focusable(true)
+        .preserve_focus_on_press(true)
         .label(label.to_owned())
         .h(30.0)
         .px(8.0)
@@ -362,6 +363,8 @@ pub fn scope_menu(app: &App, main: &Main, dark: bool) -> Option<El> {
             .box_shadow(look.raised_shadow)
             .hit()
             .modal(true, close)
+            // A press on a row leaves the caret in the search field.
+            .preserve_focus_on_press(true)
             .child(field)
             .child(list)
             .children(tidy_view::machine_filter(app, look, main)),
