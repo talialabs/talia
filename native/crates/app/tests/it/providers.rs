@@ -1181,7 +1181,8 @@ fn a_secret_that_waits_for_one_before_it_is_still_sent_or_named() {
     let (mut runtime, first) = typed_second();
     press(&mut runtime, "close-settings");
     assert_eq!(toasted(&runtime), None);
-    answer(&mut runtime, first, Ok(json!({})));
+    let saved = as_it_is(&runtime);
+    answer(&mut runtime, first, Ok(saved));
     let (number, payload) = last_change(&runtime);
     assert_ne!(number, first);
     assert!(payload.to_string().contains("zq-second"));
