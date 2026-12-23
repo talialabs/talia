@@ -224,6 +224,11 @@ pub struct Limited {
 
 const CHATGPT: &str = "subscription_sharing_usage_limit_exceeded";
 const CHATGPT_WORKSPACE: &str = "subscription_sharing_workplace_individual_usage_limit_exceeded";
+/// What a member of a workspace sends its admin (`CHATGPT_WORKSPACE_ADMIN_REQUEST`), as the web
+/// app words it, with this app's name.
+const ADMIN_REQUEST: &str = "I've reached the limit for using my ChatGPT plan in talia. Could you \
+    increase our workspace's usage limits so I can continue?\n\nGo to admin.openai.com \u{2192} \
+    Workspace \u{2192} Usage limits. Thank you!";
 
 /// One thing the notice offers to change.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -244,6 +249,8 @@ pub struct LimitLine {
     pub snooze: Option<Choice>,
     /// Resume at the reset, resume now, or cancel that.
     pub resume: Option<Choice>,
+    /// The words to copy for the workspace's admin, where the workspace set the limit.
+    pub request: Option<&'static str>,
 }
 
 impl Limited {
@@ -343,6 +350,7 @@ impl Limited {
             reset_at: reset.map(str::to_owned),
             title,
             detail,
+            request: workspace.then_some(ADMIN_REQUEST),
             snooze,
             resume,
         }
@@ -362,7 +370,7 @@ fn countdown(left: Millis) -> String {
 }
 
 /// A time that is to come, as `formatUpcomingTimestamp` writes it with the clock of `en-US`.
-fn upcoming(then: Millis, now: Millis, zone: &TimeZone) -> String {
+pub(crate) fn upcoming(then: Millis, now: Millis, zone: &TimeZone) -> String {
     let at = |millis| -> Option<ZonedDateTime> {
         let time = Timestamp::from_millisecond(millis).ok()?;
         Some(time.to_zoned_datetime(zone.clone()))
@@ -541,6 +549,23 @@ mod tests {
         let later = limited.line_in(false, at("2026-12-23T13:00:00.000Z"), &zone);
         assert_eq!(later.detail, "Reset 12:05 PM");
         assert_eq!(later.resume.unwrap().label, "Resume now");
+    }
+
+    #[test]
+    fn a_workspace_limit_gives_the_words_for_the_admin() {
+        let now = millis("2026-12-23T10:00:00.000Z").unwrap();
+        let mut limited = Limited {
+            run: "r".into(),
+            code: Some(CHATGPT.to_owned()),
+            stopped: now - 60_000,
+            ..Limited::default()
+        };
+        assert_eq!(limited.line_in(false, now, &TimeZone::UTC).request, None);
+        limited.code = Some(CHATGPT_WORKSPACE.to_owned());
+        let request = limited.line_in(false, now, &TimeZone::UTC).request.unwrap();
+        assert!(
+            request.contains("so I can continue?\n\nGo to admin.openai.com \u{2192} Workspace")
+        );
     }
 
     #[test]

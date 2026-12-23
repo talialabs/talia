@@ -20,9 +20,9 @@ use talia_app::{
 use talia_contracts::ServerSettings;
 use talia_kernel::testing::CountingUuids;
 use talia_kernel::{
-    BranchHead, BranchPullRequest, BranchPullRequests, Env, FolderLeases, ImportedWork,
-    SettingsReader, ThreadFolders, ThreadRepositories, ThreadWorktrees, WorktreeCleanup,
-    WorktreeLaunches, WorktreeRestore,
+    BranchHead, BranchPullRequest, BranchPullRequests, Env, FolderInUse, FolderLeases,
+    ImportedWork, SettingsReader, ThreadFolders, ThreadRepositories, ThreadWorktrees,
+    WorktreeCleanup, WorktreeLaunches, WorktreeRestore,
 };
 use talia_model::ThreadId;
 use talia_prims::clock::Sleep;
@@ -163,6 +163,7 @@ struct Around {
     stepped: Mutex<Option<Stepped>>,
     restores: OnceLock<Want<dyn WorktreeRestore>>,
     cleanups: OnceLock<Want<dyn WorktreeCleanup>>,
+    used: OnceLock<Want<dyn FolderInUse>>,
     folders: OnceLock<Want<dyn ThreadFolders>>,
     repositories: OnceLock<Want<dyn ThreadRepositories>>,
     launches: OnceLock<Want<dyn WorktreeLaunches>>,
@@ -192,6 +193,7 @@ impl Feature for Around {
         app.provides::<dyn BranchPullRequests>(Arc::new(PullRequests));
         let _ = self.restores.set(app.wants());
         let _ = self.cleanups.set(app.wants());
+        let _ = self.used.set(app.wants());
         let _ = self.folders.set(app.wants());
         let _ = self.repositories.set(app.wants());
         let _ = self.launches.set(app.wants());
@@ -212,6 +214,7 @@ pub struct Server {
     pub store: Store,
     pub restores: Arc<dyn WorktreeRestore>,
     pub cleanup: Arc<dyn WorktreeCleanup>,
+    pub used: Arc<dyn FolderInUse>,
     pub folders: Arc<dyn ThreadFolders>,
     pub repositories: Arc<dyn ThreadRepositories>,
     pub launches: Arc<dyn WorktreeLaunches>,
@@ -313,6 +316,7 @@ impl Server {
             stepped: Mutex::new(stepped),
             restores: OnceLock::new(),
             cleanups: OnceLock::new(),
+            used: OnceLock::new(),
             folders: OnceLock::new(),
             repositories: OnceLock::new(),
             launches: OnceLock::new(),
@@ -325,6 +329,7 @@ impl Server {
         let app = assemble(&features)?;
         let restores = around.restores.get().and_then(|it| it.get().cloned());
         let cleanup = around.cleanups.get().and_then(|it| it.get().cloned());
+        let used = around.used.get().and_then(|it| it.get().cloned());
         let folders = around.folders.get().and_then(|it| it.get().cloned());
         let repositories = around.repositories.get().and_then(|it| it.get().cloned());
         let launches = around.launches.get().and_then(|it| it.get().cloned());
@@ -340,6 +345,7 @@ impl Server {
             store,
             restores: restores.context("nothing restores worktrees")?,
             cleanup: cleanup.context("nothing cleans worktrees up")?,
+            used: used.context("nothing says who uses a folder")?,
             folders: folders.context("nothing knows the threads' folders")?,
             repositories: repositories.context("nothing knows the threads' repositories")?,
             launches: launches.context("nothing makes a launch's worktree")?,

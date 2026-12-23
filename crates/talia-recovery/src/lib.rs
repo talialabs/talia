@@ -334,6 +334,7 @@ impl Feature for RecoveryFeature {
             dispatcher: app.needs::<dyn Dispatcher>(),
             delegation: app.wants::<dyn DelegationHooks>(),
             imported: app.wants::<dyn ImportedWork>(),
+            sessions: sessions.clone(),
         };
         app.effect("provider-runtime.continue", Arc::new(carry_on));
         let recovery = move || {

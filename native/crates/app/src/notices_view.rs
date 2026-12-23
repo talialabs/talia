@@ -203,26 +203,58 @@ fn words(look: &Look, id: u64, notice: &Notice) -> El {
             );
         }
     }
-    if let Some((label, _)) = &notice.button {
-        let button = row()
-            .key("action")
-            .role("button")
-            .focusable(true)
-            .label(label.clone())
-            .h(26.0)
-            .px(10.0)
-            .radius(7.0)
-            .items_center()
-            .fill(look.text)
-            .child(text(label.clone()).font(TINY_MEDIUM).color(look.raised))
-            .on_press(move |app: &mut App, tx: &mut Tx| {
+    let mut buttons = Vec::new();
+    for (at, (label, _)) in notice.kept.iter().enumerate() {
+        let kept = action(look, label, false)
+            .key(format!("action:{label}"))
+            .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
-                    main.press_notice(id, tx);
+                    main.press_kept(id, at);
                 }
             });
-        words = words.child(row().key("actions").pt(6.0).child(button));
+        buttons.push(kept);
+    }
+    if let Some((label, _)) = &notice.button {
+        let button =
+            action(look, label, true)
+                .key("action")
+                .on_press(move |app: &mut App, tx: &mut Tx| {
+                    if let Some(main) = app.main_mut() {
+                        main.press_notice(id, tx);
+                    }
+                });
+        buttons.push(button);
+    }
+    if !buttons.is_empty() {
+        words = words.child(
+            row()
+                .key("actions")
+                .pt(6.0)
+                .gap(8.0)
+                .wrap()
+                .children(buttons),
+        );
     }
     words
+}
+
+/// A button below what a message says; the one that closes it is the dark one.
+fn action(look: &Look, label: &str, main: bool) -> El {
+    let (fill, ink) = if main {
+        (look.text, look.raised)
+    } else {
+        (look.hover, look.text)
+    };
+    row()
+        .role("button")
+        .focusable(true)
+        .label(label.to_owned())
+        .h(26.0)
+        .px(10.0)
+        .radius(7.0)
+        .items_center()
+        .fill(fill)
+        .child(text(label.to_owned()).font(TINY_MEDIUM).color(ink))
 }
 
 fn small_button(look: &Look, key: &str, label: &str, sign: &'static Icon) -> El {

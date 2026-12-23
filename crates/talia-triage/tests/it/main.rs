@@ -2,6 +2,8 @@
 
 #![allow(clippy::unwrap_used)]
 
+mod prune;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
@@ -46,9 +48,10 @@ fn git(home: &Path, cwd: &Path, args: &[&str]) -> String {
 struct Machine {
     folder: TempDir,
     repository: PathBuf,
-    /// The commit the server says it was built from, the older of two.
+    /// The commit the server says it was built from, the middle of three.
     built: String,
     newest: String,
+    clock: Arc<ManualClock>,
 }
 
 impl Machine {
@@ -58,18 +61,27 @@ impl Machine {
         let repository = folder.path().join("repository");
         std::fs::create_dir(&repository).unwrap();
         git(&home, &repository, &["init", "--quiet", "-b", "main"]);
-        std::fs::write(repository.join("a"), "one").unwrap();
-        git(&home, &repository, &["add", "a"]);
-        git(&home, &repository, &["commit", "--quiet", "-m", "one"]);
+        let commit = |a: &str| {
+            std::fs::write(repository.join("a"), a).unwrap();
+            git(&home, &repository, &["add", "--all"]);
+            git(&home, &repository, &["commit", "--quiet", "-m", a]);
+        };
+        // A file that the newest commit moves and changes.
+        let lines: String = (0..20).map(|line| format!("line {line}\n")).collect();
+        commit("zero");
+        std::fs::write(repository.join("here"), &lines).unwrap();
+        commit("one");
         let built = git(&home, &repository, &["rev-parse", "--short", "HEAD"]);
-        std::fs::write(repository.join("a"), "two").unwrap();
-        git(&home, &repository, &["commit", "--quiet", "-am", "two"]);
+        std::fs::remove_file(repository.join("here")).unwrap();
+        std::fs::write(repository.join("there"), lines + "more\n").unwrap();
+        commit("two");
         let newest = git(&home, &repository, &["rev-parse", "HEAD"]);
         Self {
             folder,
             repository,
             built,
             newest,
+            clock: Arc::new(ManualClock::at(START)),
         }
     }
 
@@ -78,7 +90,7 @@ impl Machine {
     }
 
     fn server(&self, version: Option<String>, repository: &Path) -> Triage {
-        let clock = Arc::new(ManualClock::at(START));
+        let clock = Arc::clone(&self.clock);
         let env = Env {
             clock: clock.clone(),
             uuids: Arc::new(Uuids::new(Arc::new(SystemRandom), clock)),

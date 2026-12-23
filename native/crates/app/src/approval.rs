@@ -14,20 +14,44 @@ use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::rows::Shown;
 
 const LOST: &str = "Provider process is gone. Interrupt or restart the run to respond.";
+const LOST_CHILD: &str =
+    "Provider process is gone. Interrupt or restart the child thread to respond.";
 
 pub fn card(approval: &Approval, shown: &Shown) -> El {
     let look = shown.look;
+    let child = shown.aside.child.as_ref();
+    let (heading, label) = match child {
+        Some(child) => (
+            format!("Approval needed from {}", child.title),
+            format!("Approval from {}", child.title),
+        ),
+        None => (approval.title().to_owned(), approval.title().to_owned()),
+    };
+    let open = child.map(|child| {
+        let thread = child.thread.clone();
+        Button::new("Open subagent")
+            .variant(ButtonVariant::Ghost)
+            .control_size(ControlSize::Small)
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.open_related(&thread);
+                }
+            })
+            .build(&look.kit)
+            .key("open-child")
+    });
     let title = row()
         .gap(8.0)
         .items_center()
         .child(icon(&icons::GUARDED, 16.0).color(look.waiting))
-        .child(text(approval.title()).font(TITLE).color(look.text))
+        .child(text(heading).font(TITLE).color(look.text).truncate())
         .children((!approval.app.is_empty()).then(|| {
             text(approval.app.as_str())
                 .font(SMALL)
                 .color(look.muted)
                 .truncate()
-        }));
+        }))
+        .children(open.map(|open| row().grow(1.0).justify_end().child(open)));
     let reason = (!approval.reason.is_empty()).then(|| {
         text(approval.reason.as_str())
             .font(SMALL)
@@ -35,8 +59,10 @@ pub fn card(approval: &Approval, shown: &Shown) -> El {
             .wrap_anywhere()
             .selectable(true)
     });
-    let lost = (approval.waiting.reply == Reply::Lost)
-        .then(|| text(LOST).font(SMALL).color(look.waiting).wrap());
+    let lost = (approval.waiting.reply == Reply::Lost).then(|| {
+        let words = if child.is_some() { LOST_CHILD } else { LOST };
+        text(words).font(SMALL).color(look.waiting).wrap()
+    });
     let error = shown.aside.card.error.as_ref().map(|error| {
         row()
             .role("alert")
@@ -46,7 +72,7 @@ pub fn card(approval: &Approval, shown: &Shown) -> El {
         col()
             .key("approval")
             .role("group")
-            .label(approval.title())
+            .label(label)
             .padding(12.0)
             .gap(10.0)
             .radius(14.0)
