@@ -350,9 +350,19 @@ app's `BranchToolbar.logic.ts` by `tests/upstream/starts.mjs`),
   looked-up repository is not read, the Git URL step does not take a pasted page
   address or `owner/repo`, and after a publish nothing suggests giving the host's
   app access.
-- Not built, each with its web file under `apps/web/src/`: the repositories of a
-  project of several (`hooks/useWorktreeRepositoryChoices.ts`,
-  `workspace.listFolders`); the keyboard command `chat.newWithoutProject`.
+- A project of several (one with tracked folders): a new worktree is offered even
+  where the project folder is no repository, and a control beside "Work in" says
+  which repositories it takes (`workspace.listFolders`, read again when the list
+  opens): the checklist, a filter above 8, "Select all" and "Select none", and for
+  a plain folder the branch to start from. The choice and that branch are kept per
+  project on this device. `client/src/starts/repositories.rs` (checked against the
+  web app's code by `tests/upstream/repositories.mjs`),
+  `app/src/app/starts/repositories.rs`, `starts_view/repositories.rs`. Unlike the
+  web app, its tooltip of that control is not there.
+- `chat.newWithoutProject` opens a new thread without a project, or says why the
+  server has none.
+- A publish of a new project's repository that failed offers "Try again" on its
+  notice; nothing else in this app publishes a repository.
 - Not built and needing a reviewer of its own, because it decides which commands
   run on the machine: approving a project's worktree commands
   (`WorktreeLayoutApprovalDialogHost.tsx`, `worktreeLayoutApproval.ts`,

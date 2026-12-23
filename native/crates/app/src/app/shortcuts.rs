@@ -24,7 +24,6 @@ use crate::app::browser::{ADDRESS, PAGE};
 use talia_native_client::tabs::Direction;
 
 use crate::app::pages::Page;
-use crate::app::right::Surface;
 use crate::app::ways::Then;
 use crate::app::{App, Main};
 use crate::field::Menu;
@@ -77,6 +76,11 @@ const DONE: &[(&str, Reach, Run)] = &[
         send_on(main, tx, Then::New)
     }),
     ("composer.stash", Reach::Thread, |main, _| main.stash_key()),
+    ("chat.newWithoutProject", Reach::List, |main, tx| {
+        main.new_thread_without_project();
+        composer::focus(main, tx);
+        true
+    }),
     ("commandPalette.toggle", Reach::Everywhere, |_, _| false),
     ("diff.toggle", Reach::Thread, |main, _| {
         right_panel::toggle_diff(main);
@@ -185,7 +189,6 @@ const DONE: &[(&str, Reach, Run)] = &[
 pub const WAITING: &[&str] = &[
     "appearance.cycle",
     "chat.newLocal",
-    "chat.newWithoutProject",
     "composer.branch",
     "composer.decreaseEffort",
     "composer.dictation",
