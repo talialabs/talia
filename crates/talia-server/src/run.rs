@@ -469,7 +469,20 @@ impl Running {
             // that this version was in use (`talia service update`).
             let started_at = self.env.now().to_string();
             let owner = self.env.uuids.v4();
-            match Published::write(&self.server, self.private_network_only, started_at, owner) {
+            let serve_port = self
+                .publication
+                .as_ref()
+                .map(|publication| publication.serve_port);
+            let private = self.private_network_only;
+            let file = Published::write(
+                &self.server,
+                private,
+                serve_port,
+                is_test,
+                started_at,
+                owner,
+            );
+            match file {
                 Ok(file) => published = Some(file),
                 Err(error) if self.service => return Err(Error::Publish(error)),
                 Err(error) => tracing::warn!(%error, "could not publish the runtime state"),

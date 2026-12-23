@@ -32,6 +32,7 @@ talia-peers = { path = "../talia-peers" }
 talia-prims = { path = "../talia-prims" }
 talia-settings = { path = "../talia-settings" }
 talia-store = { path = "../talia-store" }
+talia-tailscale = { path = "../talia-tailscale" }
 talia-themes = { path = "../talia-themes" }
 talia-vcs = { path = "../talia-vcs" }
 talia-web = { path = "../talia-web" }

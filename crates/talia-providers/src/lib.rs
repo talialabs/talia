@@ -38,9 +38,9 @@ use talia_app::{
 use talia_claude::ClaudeModels;
 use talia_contracts::{DateTimeUtc, ProviderInstanceId, RuntimeMode, SecretReference};
 use talia_kernel::{
-    AgentDownloads, CheckpointScopes, DriverList, Env, InstanceModes, InstanceUsage,
-    ProviderSnapshot, ProviderSnapshots, RateLimitReports, SecretReader, Sessions, SettingsReader,
-    UsageReading, WorktreeRestore,
+    AgentDownloads, BrokenRuntimes, CheckpointScopes, DriverList, Env, InstanceModes,
+    InstanceUsage, ProviderSnapshot, ProviderSnapshots, RateLimitReports, SecretReader, Sessions,
+    SettingsReader, UsageReading, WorktreeRestore,
 };
 use talia_maintenance::Maintenance;
 use talia_provider::{AdapterCatalog, McpSessions, Secret};
@@ -171,6 +171,15 @@ impl RateLimitReports for Reports {
     }
 }
 
+struct Refusals(Source);
+
+#[async_trait]
+impl BrokenRuntimes for Refusals {
+    async fn refusal(&self, instance: &ProviderInstanceId) -> Option<String> {
+        (self.0)().refusal(instance.as_str()).await
+    }
+}
+
 /// Registers the adapter catalog, the `providers` config part and
 /// `server.refreshProviders`.
 pub struct ProvidersFeature;
@@ -280,6 +289,7 @@ fn serve(
     app.provides::<dyn ProviderSnapshots>(Arc::new(Snapshots(Arc::clone(&providers))));
     app.provides::<dyn InstanceModes>(Arc::new(Snapshots(Arc::clone(&providers))));
     app.provides::<dyn RateLimitReports>(Arc::new(Reports(Arc::clone(&providers))));
+    app.provides::<dyn BrokenRuntimes>(Arc::new(Refusals(Arc::clone(&providers))));
     let refresh = Refresh {
         providers: Arc::clone(&providers),
         checkpoints: app.wants::<dyn CheckpointScopes>(),

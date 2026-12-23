@@ -14,6 +14,7 @@ use talia_contracts_rpc::{
     AssetsPersistChatAttachmentsRpc, AttachmentsCreateUploadUrlRpc,
     OrchestrationDispatchCommandRpc, OrchestrationGetFullThreadDiffRpc,
     OrchestrationGetTurnDiffRpc, OrchestrationLaunchThreadRpc, ProjectsMutateRpc,
+    ServerRefreshProvidersRpc,
 };
 use talia_store::rusqlite::{Connection, OpenFlags};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
@@ -701,6 +702,55 @@ async fn a_thread_launched_with_its_first_message() {
         stored.run(&hello),
         ["preparing", "starting", "running", "completed"]
     );
+}
+
+/// What the server keeps of a downloaded manifest, here one that rates every
+/// Claude Code broken.
+fn keep_a_manifest_that_rates_claude_broken(home: &Home) {
+    let bundled = include_str!("../../../talia-claude/data/model-manifest.json");
+    let mut manifest: Value = serde_json::from_str(bundled).expect("JSON");
+    manifest["updatedAt"] = "2027-01-02T00:00:00Z".into();
+    manifest["compatibility"] = json!([{
+        "driver": "claudeAgent",
+        "t3CodeRange": ">=0.0.1",
+        "recommendedRange": ">=9",
+        "ranges": [{"range": ">=0.0.1", "status": "broken"}],
+    }]);
+    let kept = json!({"fetchedAtMs": 0, "manifest": manifest});
+    let path = home.state_dir().join("model-manifest.json");
+    std::fs::write(path, talia_json::stringify(&kept)).expect("the manifest");
+}
+
+#[tokio::test]
+async fn a_message_to_a_broken_claude_code_says_to_update_it() {
+    let home = Home::new();
+    use_fake_claude(&home);
+    keep_a_manifest_that_rates_claude_broken(&home);
+    let server = Server::start(&home).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    // The version is known once the program has been asked.
+    let checked = path
+        .client
+        .call::<ServerRefreshProvidersRpc>(json!({}))
+        .await;
+    assert!(checked.is_some(), "{}", path.client.report);
+    path.create_project_and_thread().await;
+    let mut watch = Watch::open(&home, &mut path.client).await;
+
+    let hello = path.send("hello", "Hello").await;
+    let end = watch.ended(&mut path.client, &hello).await;
+    assert_eq!(end, "failed", "{}", path.trouble());
+    let trouble = path.trouble();
+    assert!(
+        trouble.contains("does not work with this T3 Code release. Update Claude to >=9"),
+        "{trouble}"
+    );
+    drop(path);
+    server.stop().await;
 }
 
 /// A 1x1 PNG.

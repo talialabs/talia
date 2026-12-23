@@ -45,6 +45,23 @@ is kept there for the ids a cloud backend's turns are sent.
 five minutes old and checks everything again when it is another one;
 `refreshModels` downloads at once, and asks each instance that learns its models
 in a session of its own (Antigravity) for them again (`ProviderStatus::refresh_models`).
+A download that a check started publishes the list
+again, as upstream's `refreshCompatibility`.
+
+Every `compatibilityAdvisory` is written here (`applyProviderCompatibility`);
+the drivers write none. A session of an instance rated broken is not opened
+(`BrokenRuntimes`, asked by `talia-sessions`): the instance is checked again
+first.
+
+Open of the model manifest:
+
+- Upstream rates Codex at its handshake; here the last check does.
+- The versions that `talia-pi` and `talia-opencode` refuse themselves are the
+  bundled manifest's and do not follow a download.
+- `talia-install` asks the bundled manifest whether it may keep or install a
+  Codex (`talia_codex::managed::is_supported_version`), so a download that
+  withdraws one is not heeded there.
+- The warnings and the "new" badge were not seen in a browser.
 
 ## What surprised us
 
