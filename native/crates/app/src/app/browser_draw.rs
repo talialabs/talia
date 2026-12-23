@@ -9,12 +9,15 @@ use serde_json::Value;
 use talia_native_client::browser::{Control, Input};
 use talia_native_client::browser_draw::{self, Annotation, Mark, picked};
 use talia_native_client::send::{LARGEST_PICTURE, Picture};
+use talia_native_client::time::Millis;
 
 use crate::app::Main;
 use crate::app::notices::Notice;
 
 /// How wide a line is on the screen, as the web app draws it.
 pub const WIDTH: f32 = 4.0;
+/// How long a server has to say that it has begun picking.
+const PICK_ANSWER: Millis = 5_000;
 /// A box smaller than this on both sides is a slip of the hand.
 const SMALLEST: f32 = 4.0;
 
@@ -74,6 +77,8 @@ pub struct State {
     sheets: HashMap<(String, String), Sheet>,
     /// The socket, by its number, over which an element of the page is being picked.
     picking: Option<u64>,
+    /// The socket that was asked to pick and has not answered, and when that is given up.
+    asked: Option<(u64, Millis)>,
 }
 
 impl Main {
@@ -270,8 +275,8 @@ impl Main {
     }
 
     /// The button: picking starts, or ends.
-    pub fn toggle_element_pick(&mut self) {
-        if self.picking_element() {
+    pub fn toggle_element_pick(&mut self, now: Millis) {
+        if self.picking_element() || self.asked_to_pick() {
             self.end_element_pick();
             return;
         }
@@ -282,23 +287,60 @@ impl Main {
             self.notify(Notice::error("Take control of the page to pick an element"));
             return;
         }
-        self.browser_draw.picking = Some(live.number());
+        // On only once the server says so: an older one says nothing.
+        self.browser_draw.asked = Some((live.number(), now + PICK_ANSWER));
         self.tell_browser(&Input::Pick(true));
     }
 
+    /// Whether the server was asked to pick on the page that is shown and has not answered.
+    #[must_use]
+    pub(crate) fn asked_to_pick(&self) -> bool {
+        let live = self.page.live.as_ref();
+        live.zip(self.browser_draw.asked)
+            .is_some_and(|(live, (number, _))| live.number() == number)
+    }
+
     pub fn end_element_pick(&mut self) {
-        if self.picking_element() {
+        if self.picking_element() || self.asked_to_pick() {
             self.tell_browser(&Input::Pick(false));
         }
         self.browser_draw.picking = None;
+        self.browser_draw.asked = None;
+    }
+
+    /// The server has begun picking.
+    pub(super) fn element_picking(&mut self) {
+        if self.asked_to_pick() {
+            self.browser_draw.picking = self.browser_draw.asked.take().map(|(number, _)| number);
+        }
+    }
+
+    /// When an asking that got no answer is given up.
+    pub(super) fn pick_due(&self) -> Option<Millis> {
+        self.browser_draw.asked.map(|(_, at)| at)
+    }
+
+    pub(super) fn give_up_pick(&mut self, now: Millis) {
+        if self.pick_due().is_none_or(|at| at > now) {
+            return;
+        }
+        let shown = self.asked_to_pick();
+        self.end_element_pick();
+        self.browser_draw.asked = None;
+        if shown {
+            self.notify(Notice::error(
+                "This machine's server cannot pick elements. Update talia there.",
+            ));
+        }
     }
 
     /// The server says what was picked, or that nothing can be.
     pub(super) fn element_picked(&mut self, raw: Option<&Value>) {
-        if !self.picking_element() {
+        if !self.picking_element() && !self.asked_to_pick() {
             return;
         }
         self.browser_draw.picking = None;
+        self.browser_draw.asked = None;
         let Some(element) = raw.and_then(picked::element) else {
             self.notify(Notice::error("Could not pick an element on this page"));
             return;

@@ -66,10 +66,11 @@ pub fn pick_button(look: &Look, main: &Main, tab: &str) -> Option<El> {
         .hover_fill(look.hover)
         .child(icon(&icons::POINTER, 14.0).color(if on { look.text } else { look.muted }))
         .on_press(|app: &mut App, tx: &mut Tx| {
+            let now = app.time();
             if let Some(main) = app.main_mut() {
-                main.toggle_element_pick();
+                main.toggle_element_pick(now);
                 // The page has the keyboard, so that Escape ends it.
-                if main.picking_element() {
+                if main.asked_to_pick() {
                     tx.focus_in(main.pane_key(), crate::app::browser::PAGE, false);
                 }
             }

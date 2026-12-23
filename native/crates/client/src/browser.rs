@@ -408,6 +408,8 @@ pub enum Said {
     SelectClosed,
     /// The page asks for files, which this app cannot give it yet.
     Files(bool),
+    /// The server has begun picking, as asked.
+    Picking,
     /// An element was picked, as the page tells of it; none where picking cannot go on. talia's
     /// own, not upstream's.
     Picked(Option<Value>),
@@ -461,6 +463,7 @@ pub fn said(message: &Value) -> Option<Said> {
                 number("height")?,
             ],
         }),
+        "picking" => Said::Picking,
         "picked" => Said::Picked(Some(message["element"].clone()).filter(Value::is_object)),
         "selectMenuClosed" => Said::SelectClosed,
         "fileChooser" => Said::Files(true),

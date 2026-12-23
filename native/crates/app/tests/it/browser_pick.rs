@@ -1,15 +1,17 @@
 //! Picking an element of a page: the button, what goes to the page's socket, and the chip.
 
+use std::sync::atomic::{AtomicI64, Ordering};
+
 use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::{App, Server};
-use talia_native::{SIZE, host_with};
+use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::browser::stream::Seen;
 use talia_native_client::{Action, Event, Store};
 use talia_native_testing::{Home, Server as Talia};
 
 use crate::server::{now, until};
-use crate::{FRAME, beside, enter, scene, settle};
+use crate::{FRAME, beside, enter, scene, scene_timed, settle};
 
 fn picks(runtime: &Runtime<App>) -> Vec<bool> {
     let main = runtime.state.main().expect("the main screen");
@@ -58,6 +60,15 @@ fn picking(runtime: &Runtime<App>) -> bool {
         .is_some_and(talia_native::app::Main::picking_element)
 }
 
+fn shows(runtime: &Runtime<App>, words: &str) -> bool {
+    runtime.elements().into_iter().any(|element| {
+        [element.text.as_deref(), element.label.as_deref()]
+            .into_iter()
+            .flatten()
+            .any(|one| one.contains(words))
+    })
+}
+
 fn press_button(runtime: &mut Runtime<App>) {
     runtime.click("browser-pick");
     settle(runtime);
@@ -67,7 +78,10 @@ fn press_button(runtime: &mut Runtime<App>) {
 fn a_picked_element_goes_into_the_message_and_escape_ends_picking() {
     let mut runtime = scene("browser");
     settle(&mut runtime);
+    // The button is on only once the server has begun.
     press_button(&mut runtime);
+    assert!(!picking(&runtime));
+    say(&mut runtime, json!({"type": "picking"}));
     assert!(picking(&runtime));
     runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut runtime);
@@ -75,6 +89,7 @@ fn a_picked_element_goes_into_the_message_and_escape_ends_picking() {
     assert_eq!(picks(&runtime), [true, false]);
 
     press_button(&mut runtime);
+    say(&mut runtime, json!({"type": "picking"}));
     let element = json!({"pageUrl": "http://localhost:5173/", "pageTitle": "Harbour",
         "tagName": "button", "selector": "#go", "htmlPreview": "<button id=\"go\">Go</button>",
         "styles": "display: block;", "rect": {"x": 10, "y": 10, "width": 80, "height": 30},
@@ -86,6 +101,26 @@ fn a_picked_element_goes_into_the_message_and_escape_ends_picking() {
         words.starts_with("[Harbour](t3-context://v1/preview-annotation/"),
         "{words}"
     );
+}
+
+#[test]
+fn a_server_that_says_nothing_is_said_to_be_too_old_to_pick() {
+    static CLOCK: AtomicI64 = AtomicI64::new(0);
+    CLOCK.store(scenes::NOW, Ordering::SeqCst);
+    let mut runtime = scene_timed("browser", || CLOCK.load(Ordering::SeqCst));
+    settle(&mut runtime);
+    press_button(&mut runtime);
+    CLOCK.fetch_add(4_000, Ordering::SeqCst);
+    runtime.update(|_, _| ());
+    runtime.frame(0.5);
+    assert_eq!(picks(&runtime), [true]);
+    CLOCK.fetch_add(2_000, Ordering::SeqCst);
+    runtime.update(|_, _| ());
+    runtime.frame(0.5);
+    settle(&mut runtime);
+    assert_eq!(picks(&runtime), [true, false]);
+    assert!(!picking(&runtime));
+    assert!(shows(&runtime, "cannot pick elements"));
 }
 
 #[test]

@@ -876,10 +876,12 @@ impl Viewer {
             return;
         }
         let started = self.start_pick(tab).await;
-        if started.is_none() {
-            self.push(Output::Message(json!({ "type": "picked", "element": null })));
-        }
         self.lock().picking = started;
+        // Only the viewer that asked hears of it, so one that never asks (the web app) never does.
+        self.push(Output::Message(match started {
+            Some(_) => json!({ "type": "picking" }),
+            None => json!({ "type": "picked", "element": null }),
+        }));
     }
 
     async fn start_pick(&self, tab: &Tab) -> Option<i64> {
@@ -888,14 +890,18 @@ impl Viewer {
             "frameId": tree["frameTree"]["frame"]["id"],
             "worldName": PICK_WORLD,
         });
-        let world = self.call(tab, "Page.createIsolatedWorld", world).await.ok()?;
+        let world = self
+            .call(tab, "Page.createIsolatedWorld", world)
+            .await
+            .ok()?;
         let context = world["executionContextId"].as_i64()?;
         self.run_pick(tab, context, "start").await.map(|_| context)
     }
 
     async fn run_pick(&self, tab: &Tab, context: i64, op: &str) -> Option<Value> {
         let expression = format!("({PICK_ELEMENT})({})", Value::from(op));
-        let params = json!({ "contextId": context, "expression": expression, "returnByValue": true });
+        let params =
+            json!({ "contextId": context, "expression": expression, "returnByValue": true });
         let answer = self.call(tab, "Runtime.evaluate", params).await.ok()?;
         answer["exceptionDetails"]
             .is_null()
@@ -937,7 +943,9 @@ impl Viewer {
             if let Some(stale) = stale {
                 self.release_object(tab, &stale);
             }
-            if tab.dialog().is_none() {
+            // A press that picks an element opens no list, so a select needs no guard.
+            let picking = self.lock().picking.is_some();
+            if tab.dialog().is_none() && !picking {
                 guarded = self.guard_select(tab, x, y).await;
                 self.lock().select_press.clone_from(&guarded);
             }
