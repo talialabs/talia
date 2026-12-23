@@ -35,6 +35,7 @@ mod changes;
 mod code_blocks;
 mod codex_setup;
 mod comment_help;
+mod dictation_two_servers;
 mod commits;
 mod companions;
 mod conversation;
