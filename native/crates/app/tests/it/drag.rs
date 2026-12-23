@@ -668,7 +668,7 @@ fn arranged(runtime: &Runtime<App>) -> Vec<(String, String)> {
 #[test]
 fn without_the_working_section_what_runs_is_arranged_too() {
     let mut runtime = scene("settings-general");
-    runtime.click("set-working-shelf");
+    crate::appearance::click(&mut runtime, "set-working-shelf");
     runtime.update(|app, _| app.main_mut().unwrap().close_settings());
     settle(&mut runtime);
     let running = |runtime: &Runtime<App>| {
