@@ -19,6 +19,13 @@ impl Folders {
         self.0.iter().find(|folder| folder["cwd"] == cwd)
     }
 
+    /// What the last read of a folder found that it offers.
+    pub fn offers(&self, cwd: &str) -> Option<Value> {
+        let folder = self.find(cwd)?;
+        let of = |key: &str| folder[key].clone();
+        Some(json!([of("skills"), of("models"), of("slashCommands")]))
+    }
+
     /// Whether the folder was scanned to the end and not long ago. `fallback`
     /// is what is scanned in its place while it is gone.
     pub fn is_current(&self, cwd: &str, fallback: Option<&str>, now: i64) -> bool {

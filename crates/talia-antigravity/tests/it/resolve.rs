@@ -57,6 +57,17 @@ fn instance_of(root: &Path, path: &[&Path], runtimes: &Arc<Runtimes>) -> Instanc
         )
 }
 
+#[test]
+fn agents_do_not_get_the_switch_of_the_scopes() {
+    let folder = Path::new("/folder");
+    let names = [talia_agent_scope::SWITCH, "KEPT"];
+    let env = names.map(|name| (name.into(), "1".into())).into();
+    let instance = Instance::read("antigravity", &Value::Null, &env, folder, folder).unwrap();
+    let env = instance.version_command(folder).env;
+    let has = |name: &str| env.contains_key(std::ffi::OsStr::new(name));
+    assert_eq!(names.map(has), [false, true]);
+}
+
 #[tokio::test]
 async fn a_broken_agy_on_path_is_only_the_last_resort() {
     let temporary = tempfile::tempdir().unwrap();
