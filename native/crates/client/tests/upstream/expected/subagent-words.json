@@ -1,0 +1,122 @@
+[
+ {
+  "input": "Look at the lamp",
+  "title": "Look at the lamp",
+  "detail": "Look at the lamp"
+ },
+ {
+  "input": "Subagent: Trim the wick",
+  "title": "Trim the wick",
+  "detail": "Subagent: Trim the wick"
+ },
+ {
+  "input": "subagent:fill the oil",
+  "title": "fill the oil",
+  "detail": "subagent:fill the oil"
+ },
+ {
+  "input": "/root/check_the_lamp",
+  "title": "Check The Lamp",
+  "detail": "/root/check_the_lamp"
+ },
+ {
+  "input": "/root/keeper/night__watch/",
+  "title": "Night Watch",
+  "detail": "/root/keeper/night__watch/"
+ },
+ {
+  "input": "/home/keeper/lamp",
+  "title": "/home/keeper/lamp",
+  "detail": "/home/keeper/lamp"
+ },
+ {
+  "input": "Child task ended with status completed.",
+  "title": "Child task ended with status completed.",
+  "detail": null
+ },
+ {
+  "input": "child task ended with statuses",
+  "title": "child task ended with statuses",
+  "detail": "child task ended with statuses"
+ },
+ {
+  "input": "# Report\n\n- the lamp is **lit**\n- the wick is *short*\n  * the oil is ***low***",
+  "title": "# Report\n\n- the lamp is **lit**\n- the wick is *short*\n  * the oil is ***low***",
+  "detail": "Report the lamp is lit the wick is short the oil is low"
+ },
+ {
+  "input": "See [the log](./log.md) and ![the picture](a(1).png).",
+  "title": "See [the log](./log.md) and ![the picture](a(1).png).",
+  "detail": "See the log and the picture."
+ },
+ {
+  "input": "Run `cargo test -p lamp_oil` now, then `a*b*c`.",
+  "title": "Run `cargo test -p lamp_oil` now, then `a*b*c`.",
+  "detail": "Run cargo test -p lamp_oil now, then a*b*c."
+ },
+ {
+  "input": "A **glob** like src/**/*.rs and 2*3*4 stays; snake_case_name too.",
+  "title": "A **glob** like src/**/*.rs and 2*3*4 stays; snake_case_name too.",
+  "detail": "A glob like src/**/*.rs and 2*3*4 stays; snake_case_name too."
+ },
+ {
+  "input": "__init__ is called, _quietly_ and *loudly*.",
+  "title": "__init__ is called, _quietly_ and *loudly*.",
+  "detail": "__init__ is called, quietly and loudly."
+ },
+ {
+  "input": "  ### Heading\n#not a heading\n    ## too far in",
+  "title": "  ### Heading\n#not a heading\n    ## too far in",
+  "detail": "Heading #not a heading ## too far in"
+ },
+ {
+  "input": "an odd ` backtick and **unclosed",
+  "title": "an odd ` backtick and **unclosed",
+  "detail": "an odd backtick and **unclosed"
+ },
+ {
+  "input": "(*in brackets*) \"_quoted_\"",
+  "title": "(*in brackets*) \"_quoted_\"",
+  "detail": "(in brackets) \"quoted\""
+ },
+ {
+  "input": "trailing *space * and * space*",
+  "title": "trailing *space * and * space*",
+  "detail": "trailing *space * and * space*"
+ },
+ {
+  "input": "1. one - two\n-three",
+  "title": "1. one - two\n-three",
+  "detail": "1. one - two -three"
+ },
+ {
+  "input": "path\\*kept* and /*slash*/",
+  "title": "path\\*kept* and /*slash*/",
+  "detail": "path\\*kept* and /*slash*/"
+ },
+ {
+  "input": "**a** **b**, ** c **",
+  "title": "**a** **b**, ** c **",
+  "detail": "a b, ** c **"
+ },
+ {
+  "input": "[empty]() [](none) [a](b) [c](d(e(f)))",
+  "title": "[empty]() [](none) [a](b) [c](d(e(f)))",
+  "detail": "empty [](none) a [c](d(e(f)))"
+ },
+ {
+  "input": "*über* _élan_ *1*",
+  "title": "*über* _élan_ *1*",
+  "detail": "über élan 1"
+ },
+ {
+  "input": "x **a*b** y",
+  "title": "x **a*b** y",
+  "detail": "x a*b y"
+ },
+ {
+  "input": "   \n  ",
+  "title": "   \n  ",
+  "detail": null
+ }
+]

@@ -2,15 +2,20 @@
 //! thread to take one from (`resolveProjectSettings`,
 //! `resolveNewThreadModelSelection`).
 
+use crate::{exhausted_usage_window, resolve_project_provider_instance_enabled};
 use talia_contracts::{ServerProviderAuthStatus, ServerProviderAvailability};
 use talia_contracts::{ServerProvidersItem, ServerSettings};
 use talia_model::ModelSelection;
-use talia_rules::{exhausted_usage_window, resolve_project_provider_instance_enabled};
 
 /// Whether a project's own default still names a model a composer would offer:
 /// on a provider the project has on, and not hidden. Otherwise it counts as
 /// none and the server's default applies (`resolveProjectOverrides`).
-pub(super) fn offered(settings: &ServerSettings, project: &str, own: &ModelSelection) -> bool {
+#[must_use]
+pub fn project_model_offered(
+    settings: &ServerSettings,
+    project: &str,
+    own: &ModelSelection,
+) -> bool {
     let instance = own.instance_id.as_str();
     if !resolve_project_provider_instance_enabled(settings, Some(project), instance) {
         return false;
@@ -36,7 +41,8 @@ pub(super) fn offered(settings: &ServerSettings, project: &str, own: &ModelSelec
 
 /// The fallback model in place of `default` while the default's account is used
 /// up and the fallback's can take the thread.
-pub(super) fn with_room(
+#[must_use]
+pub fn model_with_room(
     settings: &ServerSettings,
     project: &str,
     providers: &[ServerProvidersItem],

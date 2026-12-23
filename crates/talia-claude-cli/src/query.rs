@@ -316,6 +316,11 @@ impl Query {
         self.core.control.wait().await
     }
 
+    /// [`ProcessControl::gone`](crate::transport::ProcessControl::gone).
+    pub fn gone(&self) -> impl Future<Output = ()> + Send + use<> {
+        self.core.control.gone()
+    }
+
     /// The process id of the CLI, when there is a process.
     pub fn pid(&self) -> Option<u32> {
         self.core.control.pid()

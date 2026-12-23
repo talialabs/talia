@@ -161,7 +161,7 @@ impl Main {
         if let Some(open) = &self.selected {
             let text = match &self.asking {
                 Some(asking) => asking.kept.clone(),
-                None => self.draft.text.to_string(),
+                None => self.draft_words(),
             };
             if !text.is_empty() {
                 of(&mut all, open).written.text = text;

@@ -8,6 +8,7 @@
 //! - [`requests`] are approvals and questions; [`output`] is what a command or a tool printed.
 //! - [`client`] runs all of that on a thread of its own and publishes the newest [`View`]s.
 
+pub mod activity;
 pub mod alerts;
 pub mod attached;
 pub mod background;
@@ -34,6 +35,7 @@ pub mod output;
 pub mod pages;
 pub mod pairing;
 pub mod places;
+pub mod quotes;
 pub mod read_aloud;
 pub mod requests;
 pub mod retry;
