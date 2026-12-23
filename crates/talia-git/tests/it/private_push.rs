@@ -1197,7 +1197,9 @@ async fn a_private_merge_was_undone() {
 /// and that commit is brought to an older release.
 #[tokio::test]
 async fn a_merged_request_is_backported() {
-    is_pushed(&[
+    let dir = tempfile::tempdir().unwrap();
+    let (driver, repo) = with_a_private_file(dir.path()).await;
+    let commands: &[&[&str]] = &[
         &["update-ref", "refs/remotes/origin/release", "origin/main"],
         &["switch", "-q", "--detach", "origin/main"],
         &["merge", "-q", "--squash", "acme/feature/8"],
@@ -1207,8 +1209,15 @@ async fn a_merged_request_is_backported() {
         // The release has a commit of its own.
         COMMIT,
         &["cherry-pick", "origin/main"],
-    ])
-    .await;
+    ];
+    all(&driver, &repo, commands).await;
+    // A project can be a folder of its repository.
+    let app = repo.join("app");
+    fs::create_dir(&app).unwrap();
+    for cwd in [repo, app] {
+        let pushed = push_of(&driver, &cwd, "mine", false).await;
+        assert_eq!(pushed.as_deref(), Ok("origin"), "{}", cwd.display());
+    }
 }
 
 /// Pull requests of the public repository, fetched to `refs/remotes/pr/`.
