@@ -1,0 +1,225 @@
+//! Recording a browser page: the button of the address row, and what becomes of the movie.
+//!
+//! Each watched tab's painter hands its pictures to a [`Tap`]. A recording goes on while its page
+//! is off the screen: the tab's socket is then kept open until a pane watches the tab again or the
+//! recording ends.
+
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use talia_native_client::browser_record::{Clock, Decode, Finishing, Tap};
+use talia_native_client::time::Millis;
+
+use super::notices::Notice;
+use super::{Action, App, Main};
+
+/// How often the time beside the button moves on, and a file being finished is asked after.
+const TICK: Millis = 500;
+/// The largest side of a picture that is recorded.
+const LARGEST: u32 = 4096;
+
+type Page = (String, String);
+
+#[derive(Default)]
+pub struct State {
+    taps: HashMap<Page, Tap>,
+    /// Sockets that stay open only for their recording.
+    kept: HashMap<Page, u64>,
+    running: HashSet<Page>,
+    /// Movies being finished, with their thread.
+    ending: Vec<(String, Finishing)>,
+    due: Option<Millis>,
+    now: Millis,
+}
+
+impl State {
+    pub(super) fn tap(&mut self, thread: &str, tab: &str) -> Tap {
+        let page = (thread.to_owned(), tab.to_owned());
+        self.taps.entry(page).or_default().clone()
+    }
+
+    /// The pane that watched the socket goes on to something else. `false` when nothing wants it.
+    pub(super) fn keeps(&mut self, thread: &str, tab: &str, number: u64) -> bool {
+        let page = (thread.to_owned(), tab.to_owned());
+        let wanted = self.running.contains(&page) && !self.kept.contains_key(&page);
+        if wanted {
+            self.kept.insert(page, number);
+        }
+        wanted
+    }
+}
+
+fn decode() -> Decode {
+    Arc::new(|file| {
+        let decoded = super::conversation::decode(file, LARGEST, LARGEST)?;
+        Some((decoded.rgba, decoded.size))
+    })
+}
+
+fn base36(mut number: u64) -> String {
+    let mut digits = Vec::new();
+    loop {
+        digits.push(char::from_digit((number % 36) as u32, 36).unwrap_or('0'));
+        number /= 36;
+        if number == 0 {
+            break;
+        }
+    }
+    digits.iter().rev().collect()
+}
+
+/// A name no file in `folder` has.
+fn file_in(folder: &Path, now: Millis) -> PathBuf {
+    let stem = format!("browser-recording-{}", base36(now.unsigned_abs()));
+    let mut path = folder.join(format!("{stem}.mp4"));
+    let mut n = 1;
+    while path.exists() {
+        n += 1;
+        path = folder.join(format!("{stem}-{n}.mp4"));
+    }
+    path
+}
+
+impl App {
+    /// Starts recording a tab of the open thread into the downloads folder, or ends it.
+    pub fn toggle_page_recording(&mut self, tab: &str) {
+        let (clock, folder) = (self.clock, self.downloads.clone());
+        let Some(main) = self.main_mut() else {
+            return;
+        };
+        let Some(thread) = main.thread_id().map(str::to_owned) else {
+            return;
+        };
+        if main.page_recorded_since(&thread, tab).is_some() {
+            main.stop_page_recording(&thread, tab);
+        } else if let Some(folder) = folder {
+            main.start_page_recording(&thread, tab, &folder, Arc::new(clock));
+        }
+    }
+}
+
+impl Main {
+    /// When the recording of a tab began, while one runs.
+    #[must_use]
+    pub fn page_recorded_since(&self, thread: &str, tab: &str) -> Option<Millis> {
+        let page = (thread.to_owned(), tab.to_owned());
+        let records = &self.browser.records;
+        records.taps.get(&page).and_then(Tap::since)
+    }
+
+    /// The minutes and seconds a tab of the open thread has been recorded.
+    #[must_use]
+    pub fn page_recording_time(&self, tab: &str) -> Option<String> {
+        let since = self.page_recorded_since(self.thread_id()?, tab)?;
+        let seconds = (self.browser.records.now - since).max(0) / 1_000;
+        Some(format!("{}:{:02}", seconds / 60, seconds % 60))
+    }
+
+    fn start_page_recording(&mut self, thread: &str, tab: &str, folder: &Path, clock: Clock) {
+        let now = clock();
+        let chosen = self.device().value("browserRecordingFrameRate");
+        let frame_rate = if chosen == 60 { 60 } else { 30 };
+        let tap = self.browser.records.tap(thread, tab);
+        match tap.start(&file_in(folder, now), decode(), frame_rate, clock) {
+            Ok(()) => {
+                let records = &mut self.browser.records;
+                records.running.insert((thread.to_owned(), tab.to_owned()));
+                records.now = now;
+                records.due = Some(now + TICK);
+            }
+            Err(error) => {
+                let notice = Notice::error("Unable to start recording").text(error.to_string());
+                self.notify(notice.in_thread(thread));
+            }
+        }
+    }
+
+    pub(crate) fn stop_float_recording(&mut self) {
+        let tab = self.floating_tab().map(str::to_owned);
+        if let (Some(thread), Some(tab)) = (self.thread_id().map(str::to_owned), tab) {
+            self.stop_page_recording(&thread, &tab);
+        }
+    }
+
+    pub fn stop_page_recording(&mut self, thread: &str, tab: &str) {
+        let page = (thread.to_owned(), tab.to_owned());
+        let records = &mut self.browser.records;
+        records.running.remove(&page);
+        if let Some(done) = records.taps.get(&page).and_then(Tap::stop) {
+            records.ending.push((page.0.clone(), done));
+            records.due = Some(records.now);
+        }
+        if let Some(number) = records.kept.remove(&page) {
+            self.act(Action::Unwatch { number });
+        }
+    }
+
+    /// After the panes have their sockets: a kept one goes when a pane watches its tab again, and
+    /// a tab that is gone ends its recording.
+    pub(super) fn settle_recordings(&mut self) {
+        if self.browser.records.running.is_empty() {
+            return;
+        }
+        let watched = self.of_all_panes(|main| {
+            let live = main.page.live.as_ref();
+            live.map(|live| (live.thread.clone(), live.tab.clone()))
+        });
+        let running: Vec<Page> = self.browser.records.running.iter().cloned().collect();
+        for page in running {
+            let tabs = self.browser.threads.get(&page.0);
+            if tabs.is_some_and(|tabs| tabs.listed && tabs.get(&page.1).is_none()) {
+                self.stop_page_recording(&page.0, &page.1);
+            } else if watched.iter().flatten().any(|one| *one == page)
+                && let Some(number) = self.browser.records.kept.remove(&page)
+            {
+                self.act(Action::Unwatch { number });
+            }
+        }
+    }
+
+    pub(crate) fn recordings_due(&self) -> Option<Millis> {
+        self.browser.records.due
+    }
+
+    /// Moves the shown time on and says where a finished movie is. `true` when something changed.
+    pub(crate) fn tick_recordings(&mut self, now: Millis) -> bool {
+        let records = &mut self.browser.records;
+        if records.due.is_none_or(|due| due > now) {
+            return false;
+        }
+        records.now = now;
+        let (done, ending): (Vec<_>, Vec<_>) = std::mem::take(&mut records.ending)
+            .into_iter()
+            .partition(|(_, finishing)| finishing.done());
+        records.ending = ending;
+        let busy = !records.running.is_empty() || !records.ending.is_empty();
+        records.due = busy.then_some(now + TICK);
+        for (thread, finishing) in done {
+            match finishing.take() {
+                Ok((path, _)) => self.say_recorded(&thread, path),
+                Err(why) => {
+                    let notice = Notice::error("Unable to stop recording").text(why);
+                    self.notify(notice.in_thread(thread));
+                }
+            }
+        }
+        true
+    }
+
+    fn say_recorded(&mut self, thread: &str, path: PathBuf) {
+        let shown = path.display().to_string();
+        let copied = shown.clone();
+        let of = thread.to_owned();
+        let notice = Notice::success("Recording saved")
+            .text(shown)
+            .other("Copy path", move |main| {
+                main.browser.copied = Some(copied);
+            })
+            .action("Add to chat", move |main| main.attach_path(&of, &path))
+            .in_thread(thread)
+            .no_copy()
+            .stays();
+        self.notify(notice);
+    }
+}
