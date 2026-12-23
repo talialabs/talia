@@ -8,6 +8,7 @@ use talia_native_client::html::{self, Page, Why};
 use crate::app::App;
 use crate::app::html::{Drawn, Place, Size, Spot, State};
 use crate::icons;
+use crate::live_html_view;
 use crate::look::{COLUMN, Look, SMALL};
 
 /// The widest a page is drawn enlarged, as in the web app.
@@ -38,14 +39,25 @@ fn measured(element: El, look: &Look, page: &Page, spot: Spot, dark: bool) -> El
 }
 
 /// Tells [`Main`](crate::app::Main) when a strip comes onto the screen, which is when its picture
-/// is asked for.
+/// is asked for, and when it leaves it or is not there any more. The slot stays while what is in
+/// it changes.
 fn seen(element: El, page: &Page, spot: Spot, strip: u32) -> El {
     let page = page.clone();
-    element.on_visible(move |app: &mut App, on: bool, _: &mut Tx| {
-        if let Some(main) = app.main_mut() {
-            main.page_seen(spot, &page, strip, on);
-        }
-    })
+    let attachment = page.attachment.clone();
+    col()
+        .key(format!("slot-{strip}"))
+        .w_full()
+        .child(element)
+        .on_visible(move |app: &mut App, on: bool, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.page_seen(spot, &page, strip, on);
+            }
+        })
+        .on_unmount(move |app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.page_gone(spot, &attachment, strip);
+            }
+        })
 }
 
 fn rgb(colour: Color) -> u32 {
@@ -79,7 +91,7 @@ fn drawn(page: &Page, strip: u32, picture: &Drawn) -> El {
 fn line(look: &Look, page: &Page, failed: Option<&Why>, spot: Spot, strip: u32) -> El {
     let title = &page.title;
     let words = match failed {
-        None => format!("Loading {title}\u{2026}"),
+        None | Some(Why::Ended) => format!("Loading {title}\u{2026}"),
         Some(Why::NoSuchRoute) => {
             format!("This server cannot draw pages, so {title} is not shown. Update it.")
         }
@@ -162,6 +174,7 @@ pub fn row(look: &Look, page: &Page, state: &State, spot: Spot, dark: bool) -> E
         .w_full();
     let mut frame =
         measured(frame, look, page, spot, dark).children(strips(look, page, spot, state, room));
+    frame = live_html_view::wire(frame, look, page, spot, state);
     let came = state
         .stack(spot, &page.attachment)
         .is_some_and(|stack| stack.strips.iter().any(|one| one.drawn.is_some()));
@@ -219,6 +232,7 @@ pub fn dialog(app: &App, main: &crate::app::Main, dark: bool, window: (f32, f32)
         &main.html,
         height.min(400.0),
     ));
+    let frame = live_html_view::wire(frame, look, page, spot, &main.html);
     let close = el()
         .key("close-page")
         .size(28.0, 28.0)
@@ -247,7 +261,7 @@ pub fn dialog(app: &App, main: &crate::app::Main, dark: bool, window: (f32, f32)
         )
         .child(close);
     let card = col()
-        .key("card")
+        .key(live_html_view::LARGE_SCROLL)
         .w(width + 32.0)
         .max_h(height)
         .padding(16.0)

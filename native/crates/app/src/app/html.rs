@@ -16,6 +16,7 @@ use talia_native_client::attached::{Decoded, File, Source};
 use talia_native_client::html::{self, Page, Why};
 
 use super::conversation::decode;
+use super::live_html;
 use super::{Main, PaneId};
 
 /// How many pictures are asked for at once. The server draws one at a time for readers and refuses
@@ -118,6 +119,8 @@ pub struct State {
     asking: usize,
     clock: u64,
     large: Option<(Page, PaneId, Option<String>)>,
+    /// The pages that run.
+    pub live: live_html::State,
     /// [`BUDGET`], which a test makes small.
     pub budget: usize,
     /// Another one whenever what a row shows has changed.
@@ -134,6 +137,7 @@ impl Default for State {
             asking: 0,
             clock: 0,
             large: None,
+            live: live_html::State::default(),
             budget: BUDGET,
             version: 0,
         }
@@ -170,6 +174,31 @@ impl State {
             strip,
         };
         self.pictures.get(&key).map(|kept| &kept.picture)
+    }
+
+    /// What it takes to run the page of a spot: its still picture is there, in the size wanted,
+    /// some of it is on the screen, and it is not too tall.
+    #[must_use]
+    pub(crate) fn runnable(&self, spot: Spot, attachment: &str) -> Option<(Page, Size, u32)> {
+        let view = self.views.get(&(spot, attachment.to_owned()))?;
+        let size = view.size?;
+        let height = self.height(attachment, size)?;
+        let drawn = matches!(self.picture(attachment, size, 0), Some(Picture::Here(_)));
+        (drawn && !view.visible.is_empty() && height <= html::LIVE_HEIGHT)
+            .then(|| (view.page.clone(), size, height))
+    }
+
+    /// Whether a spot still shows a page, on the screen and in this size.
+    pub(super) fn still_shows(&self, spot: Spot, attachment: &str, size: Size) -> bool {
+        let view = self.views.get(&(spot, attachment.to_owned()));
+        view.is_some_and(|view| view.size == Some(size) && !view.visible.is_empty())
+    }
+
+    /// How many strips of a page in a spot count as on the screen.
+    #[must_use]
+    pub fn seen_strips(&self, spot: Spot, attachment: &str) -> usize {
+        let view = self.views.get(&(spot, attachment.to_owned()));
+        view.map_or(0, |view| view.visible.len())
     }
 
     /// None before the spot has said anything of the page.
@@ -287,7 +316,9 @@ impl Main {
             self.html.forget(&page.attachment, old, false);
         }
         self.html.version += 1;
+        self.sync_live_pages();
         self.want_pages(&page.attachment);
+        self.run_page(spot, &page.attachment, false);
     }
 
     /// A strip of a page in a spot came onto the screen or left it.
@@ -295,6 +326,7 @@ impl Main {
         let view = self.page_view(spot, page);
         if !on {
             view.visible.remove(&strip);
+            self.sync_live_pages();
             return;
         }
         view.visible.insert(strip);
@@ -310,6 +342,7 @@ impl Main {
             }
         }
         self.want_pages(&page.attachment);
+        self.run_page(spot, &page.attachment, false);
     }
 
     fn page_view(&mut self, spot: Spot, page: &Page) -> &mut View {
@@ -351,6 +384,7 @@ impl Main {
                 self.html.forget(&key.1, size, true);
             }
         }
+        self.sync_live_pages();
     }
 
     /// Queues what the spots of a page want and nobody has.
@@ -421,6 +455,7 @@ impl Main {
     }
 
     fn page_arrived(&mut self, key: &Key, file: Result<File, Refusal>) {
+        let mut moves = false;
         let (picture, height) = match file {
             Ok(File {
                 bytes,
@@ -431,13 +466,21 @@ impl Main {
                     pixels: Pixels::from_rgba(width, height, decoded.rgba),
                     size: (width, height),
                 };
+                moves = html::moves(&bytes);
                 let whole = html::page_height(&bytes)
                     .unwrap_or(key.strip * html::STRIP + height / key.size.scale.max(1));
                 (Picture::Here(drawn), Some(whole))
             }
             // An answer that is no picture, such as a half one.
             Ok(_) => (Picture::Failed(Why::Failed), None),
-            Err(refusal) => (Picture::Failed(html::why(&refusal.text)), None),
+            Err(refusal) => match html::why(&refusal.text) {
+                // Not an error: the strips before this one are the whole page.
+                Why::Ended => {
+                    self.page_ended(key);
+                    return;
+                }
+                why => (Picture::Failed(why), None),
+            },
         };
         let Some(kept) = self.html.pictures.get_mut(key) else {
             return;
@@ -467,10 +510,47 @@ impl Main {
                 }
             }
         }
+        if key.strip == 0 && height.is_some() {
+            self.html.live.moves(&key.attachment, key.size, moves);
+            let spots: Vec<Spot> = self
+                .html
+                .views
+                .iter()
+                .filter(|(_, view)| view.page.attachment == key.attachment)
+                .map(|((spot, _), _)| *spot)
+                .collect();
+            for spot in spots {
+                self.run_page(spot, &key.attachment, false);
+            }
+        }
         // Another size was asked for while this one was on its way.
         self.html.forget(&key.attachment, key.size, false);
         self.want_pages(&key.attachment);
         self.html.evict(key);
+    }
+
+    /// The page came back shorter than it was, and ends where `key`'s strip would begin.
+    fn page_ended(&mut self, key: &Key) {
+        let end = key.strip * html::STRIP;
+        self.html.pictures.remove(key);
+        let of = (key.attachment.clone(), key.size);
+        let height = self.html.heights.entry(of).or_insert(end);
+        *height = (*height).min(end);
+        for view in self.html.views.values_mut() {
+            if view.page.attachment == key.attachment && view.size == Some(key.size) {
+                view.visible.retain(|strip| *strip < key.strip);
+            }
+        }
+        self.html.version += 1;
+        self.want_pages(&key.attachment);
+    }
+
+    /// The element of a strip is not there any more. Rune says nothing of visibility then.
+    pub fn page_gone(&mut self, spot: Spot, attachment: &str, strip: u32) {
+        if let Some(view) = self.html.views.get_mut(&(spot, attachment.to_owned())) {
+            view.visible.remove(&strip);
+        }
+        self.sync_live_pages();
     }
 
     /// The press of "Try again".
@@ -515,5 +595,6 @@ impl Main {
         for size in [view.size, view.shown].into_iter().flatten() {
             self.html.forget(&page.attachment, size, false);
         }
+        self.sync_live_pages();
     }
 }

@@ -40,6 +40,7 @@ mod keeping;
 pub mod keyboard;
 pub mod linking;
 pub mod links;
+pub mod live_html;
 pub mod machines;
 mod message;
 pub mod notices;
@@ -1051,6 +1052,21 @@ impl Main {
         }
     }
 
+    /// What the pages that run ask of the window.
+    fn apply_pages(&mut self, tx: &mut Tx) {
+        if let Some(copied) = self.take_page_copy() {
+            tx.copy(copied);
+        }
+        for (key, by) in self.take_page_scrolls() {
+            tx.scroll_by_f64(key, None, Some(by));
+        }
+        for url in self.open_page_links() {
+            if tx.open_url(&url).is_err() {
+                self.notify(notices::Notice::error("Unable to open link").text(url));
+            }
+        }
+    }
+
     fn take_news(&mut self, tx: &mut Tx) -> bool {
         let Server::Live(client) = &mut self.server else {
             return false;
@@ -1071,6 +1087,7 @@ impl Main {
         if let Some(copied) = self.take_browser_copy() {
             tx.copy(copied);
         }
+        self.apply_pages(tx);
         // Once a thread is open: opening the first one clears what was said.
         let back = self.selected.is_some() && self.hear_closing();
         if let Some(line) = self.take_jump() {
@@ -1221,7 +1238,9 @@ impl Main {
                 self.each_pane(|main| main.device_seen(number, &seen));
             }
             Event::Seen { number, seen } => {
-                self.each_pane(|main| main.browser_seen(number, &seen));
+                if !self.page_socket(number, &seen) {
+                    self.each_pane(|main| main.browser_seen(number, &seen));
+                }
             }
             Event::NotAnswered {
                 thread,

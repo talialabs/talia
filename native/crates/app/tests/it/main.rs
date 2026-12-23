@@ -44,6 +44,7 @@ mod keyboard;
 mod keychain;
 mod keys;
 mod links;
+mod live_html;
 mod machines;
 mod notices;
 mod offline;

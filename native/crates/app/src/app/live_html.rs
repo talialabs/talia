@@ -1,0 +1,477 @@
+//! A page an agent showed, run (the web app's frame, `HtmlRenderFrame`): the server runs it in a
+//! browser it throws away, and the socket of the preview browser's kind brings its pictures and
+//! takes the pointer and the keys. The still picture stays until the page is pointed at, or at once
+//! for one that moves, and comes back when the page leaves the screen.
+
+use std::collections::{HashMap, HashSet};
+
+use rune::{KeyEvent, Pixels};
+use talia_native_client::Action;
+use talia_native_client::browser::stream::{Seen, Watch};
+use talia_native_client::browser::{self, Act, Button, Input, Mouse, Said, SelectMenu};
+use talia_native_client::html::{self, Page, Told};
+
+use super::browser::{Pressed, page_key, painter};
+use super::html::{Place, Size, Spot};
+use super::notices::Notice;
+use super::{Main, links::Followed};
+
+/// How many pages run at once here; the server has a limit of its own.
+pub const MOST: usize = 2;
+
+/// One page that runs.
+pub struct Live {
+    pub spot: Spot,
+    pub page: Page,
+    /// The still picture it stands in place of.
+    pub size: Size,
+    /// Its height in CSS pixels.
+    pub height: u32,
+    pub number: u64,
+    /// Another for every socket, so that a late picture of the one before lands nowhere.
+    pub picture: Pixels,
+    /// A picture has come: until then the still one stays.
+    pub ready: bool,
+    pub connected: bool,
+    pub cursor: String,
+    pub select: Option<SelectMenu>,
+    /// How wide the element that takes the input is, in points.
+    width: f32,
+    held: u8,
+    at: (f64, f64),
+    keys: Vec<(String, String, u32)>,
+    used: u64,
+    /// A press went to the page and no link has been opened since.
+    armed: bool,
+}
+
+#[derive(Default)]
+pub struct State {
+    pages: Vec<Live>,
+    /// Why a page was not run or was closed, until the pointer leaves it.
+    refused: HashMap<(Spot, String), String>,
+    /// The pictures that moved when the server drew them.
+    moving: HashSet<(String, Size)>,
+    /// Links pressed, for the window to open.
+    links: Vec<(Spot, String, bool)>,
+    /// Scrolls nothing in a page took.
+    scrolls: Vec<(Spot, f64)>,
+    copied: Option<String>,
+    clock: u64,
+}
+
+impl State {
+    #[must_use]
+    pub fn all(&self) -> &[Live] {
+        &self.pages
+    }
+
+    #[must_use]
+    pub fn get(&self, spot: Spot, attachment: &str) -> Option<&Live> {
+        self.pages
+            .iter()
+            .find(|one| one.spot == spot && one.page.attachment == attachment)
+    }
+
+    #[must_use]
+    pub fn refused(&self, spot: Spot, attachment: &str) -> Option<&str> {
+        let key = (spot, attachment.to_owned());
+        self.refused.get(&key).map(String::as_str)
+    }
+
+    fn number(&mut self, number: u64) -> Option<&mut Live> {
+        self.pages.iter_mut().find(|one| one.number == number)
+    }
+
+    pub(super) fn moves(&mut self, attachment: &str, size: Size, moves: bool) {
+        let of = (attachment.to_owned(), size);
+        if moves {
+            self.moving.insert(of);
+        } else {
+            self.moving.remove(&of);
+        }
+    }
+
+    pub(super) fn is_moving(&self, attachment: &str, size: Size) -> bool {
+        self.moving.contains(&(attachment.to_owned(), size))
+    }
+}
+
+impl Main {
+    /// Runs the page a spot shows, if it can be. `by_hand` when the person pointed at it: then
+    /// the one looked at longest ago makes room.
+    pub fn run_page(&mut self, spot: Spot, attachment: &str, by_hand: bool) {
+        let Some((page, size, height)) = self.html.runnable(spot, attachment) else {
+            return;
+        };
+        self.html.live.clock += 1;
+        let used = self.html.live.clock;
+        if let Some(live) = self
+            .html
+            .live
+            .pages
+            .iter_mut()
+            .find(|one| one.spot == spot && one.page.attachment == attachment)
+        {
+            live.used = used;
+            return;
+        }
+        let key = (spot, attachment.to_owned());
+        if by_hand {
+            self.html.live.refused.remove(&key);
+        } else if self.html.live.pages.len() >= MOST
+            || self.html.live.refused.contains_key(&key)
+            || !self.html.live.is_moving(attachment, size)
+        {
+            return;
+        }
+        while self.html.live.pages.len() >= MOST {
+            let eldest = self.html.live.pages.iter().min_by_key(|one| one.used);
+            let Some(number) = eldest.map(|one| one.number) else {
+                break;
+            };
+            self.close_live(number);
+        }
+        let number = self.watch_number();
+        let picture = Pixels::new();
+        let watch = Watch {
+            path: html::live_path(
+                &page,
+                (size.width, height),
+                size.scale,
+                size.dark,
+                size.background,
+            ),
+            paint: painter(picture.clone()),
+        };
+        self.html.live.pages.push(Live {
+            spot,
+            page,
+            size,
+            height,
+            number,
+            picture,
+            ready: false,
+            connected: false,
+            cursor: String::new(),
+            select: None,
+            width: 0.0,
+            held: 0,
+            at: (0.0, 0.0),
+            keys: Vec::new(),
+            used,
+            armed: false,
+        });
+        self.html.version += 1;
+        self.act(Action::Watch { number, watch });
+    }
+
+    /// The pointer left a page: a refusal is not held against the next time.
+    pub fn left_page(&mut self, spot: Spot, attachment: &str) {
+        let key = (spot, attachment.to_owned());
+        if self.html.live.refused.remove(&key).is_some() {
+            self.html.version += 1;
+        }
+    }
+
+    fn close_live(&mut self, number: u64) {
+        let pages = &mut self.html.live.pages;
+        let Some(at) = pages.iter().position(|one| one.number == number) else {
+            return;
+        };
+        pages.remove(at);
+        self.html.version += 1;
+        self.act(Action::Unwatch { number });
+    }
+
+    /// Closes the pages that no spot shows any more, or shows in another size.
+    pub(super) fn sync_live_pages(&mut self) {
+        let gone: Vec<u64> = self
+            .html
+            .live
+            .pages
+            .iter()
+            .filter(|live| {
+                !self
+                    .html
+                    .still_shows(live.spot, &live.page.attachment, live.size)
+            })
+            .map(|live| live.number)
+            .collect();
+        for number in gone {
+            self.close_live(number);
+        }
+    }
+
+    /// Nothing runs on a server that is put aside or left.
+    pub(super) fn close_live_pages(&mut self) {
+        while let Some(number) = self.html.live.pages.first().map(|one| one.number) {
+            self.close_live(number);
+        }
+        self.html.live.links.clear();
+        self.html.live.scrolls.clear();
+    }
+
+    /// What a watched socket says, if it is a page's. False for another's.
+    pub fn page_socket(&mut self, number: u64, seen: &Seen) -> bool {
+        let Some(live) = self.html.live.number(number) else {
+            return false;
+        };
+        match seen {
+            Seen::Open => live.connected = true,
+            Seen::Size(..) => {
+                live.ready = true;
+                self.html.version += 1;
+            }
+            // What it had is gone with the connection: the still picture is shown again, and
+            // the next point at it runs it anew.
+            Seen::Lost => self.close_live(number),
+            Seen::Over { reason, .. } => {
+                let key = (live.spot, live.page.attachment.clone());
+                let why = if reason.is_empty() {
+                    "This page cannot be run.".to_owned()
+                } else {
+                    reason.clone()
+                };
+                self.close_live(number);
+                self.html.live.refused.insert(key, why);
+            }
+            Seen::Said(value) => match (html::told(value), browser::said(value)) {
+                (Some(Told::Link { url, held }), _) => {
+                    // Only what the person just pressed, and once.
+                    if std::mem::take(&mut live.armed) {
+                        let spot = live.spot;
+                        self.html.live.links.push((spot, url, held));
+                    }
+                }
+                (Some(Told::Chain(by)), _) => {
+                    let spot = live.spot;
+                    self.html.live.scrolls.push((spot, by));
+                }
+                (Some(Told::Cursor(cursor)), _) => {
+                    live.cursor = cursor;
+                    self.html.version += 1;
+                }
+                (None, Some(Said::Select(menu))) => {
+                    live.select = Some(menu);
+                    self.html.version += 1;
+                }
+                (None, Some(Said::SelectClosed)) => {
+                    live.select = None;
+                    self.html.version += 1;
+                }
+                (None, Some(Said::Clipboard(text))) => self.html.live.copied = Some(text),
+                _ => {}
+            },
+        }
+        true
+    }
+
+    fn tell_page(&mut self, number: u64, input: &Input) {
+        let connected = self
+            .html
+            .live
+            .number(number)
+            .is_some_and(|one| one.connected);
+        if connected {
+            self.act(Action::Tell {
+                number,
+                message: input.message().into(),
+            });
+        }
+    }
+
+    /// The element that takes a page's input was laid out this wide.
+    pub fn page_laid_out(&mut self, number: u64, width: f32) {
+        if let Some(live) = self.html.live.number(number) {
+            live.width = width;
+        }
+    }
+
+    /// A point of the element in the page's own points.
+    fn page_point(live: &Live, (x, y): (f32, f32)) -> (f64, f64) {
+        let scale = if live.width > 0.0 {
+            f64::from(live.size.width) / f64::from(live.width)
+        } else {
+            1.0
+        };
+        let within = |value: f32, most: u32| {
+            (f64::from(value) * scale).clamp(0.0, f64::from(most.saturating_sub(1)))
+        };
+        (within(x, live.size.width), within(y, live.height))
+    }
+
+    /// A mouse button went down or up, or the pointer moved.
+    pub fn page_mouse(
+        &mut self,
+        number: u64,
+        act: Act,
+        point: (f32, f32),
+        button: Button,
+        clicks: u32,
+        modifiers: u8,
+    ) {
+        self.html.live.clock += 1;
+        let used = self.html.live.clock;
+        let Some(live) = self.html.live.number(number) else {
+            return;
+        };
+        let at = Self::page_point(live, point);
+        match act {
+            Act::Down => {
+                live.held |= button.bit();
+                live.used = used;
+            }
+            Act::Up => {
+                live.held &= !button.bit();
+                live.armed = true;
+            }
+            Act::Move => {}
+        }
+        live.at = at;
+        let held = live.held;
+        let button = match act {
+            Act::Move if held & 1 != 0 => Button::Left,
+            Act::Move if held & 2 != 0 => Button::Right,
+            Act::Move if held & 4 != 0 => Button::Middle,
+            Act::Move => Button::None,
+            _ => button,
+        };
+        self.tell_page(
+            number,
+            &Input::Mouse(Mouse {
+                act,
+                at,
+                button,
+                held,
+                clicks,
+                modifiers,
+            }),
+        );
+    }
+
+    /// The wheel or two fingers moved over a page, down and right for positive numbers.
+    pub fn page_wheel(&mut self, number: u64, point: (f32, f32), by: (f32, f32), modifiers: u8) {
+        let Some(live) = self.html.live.number(number) else {
+            return;
+        };
+        let at = Self::page_point(live, point);
+        let by = (f64::from(by.0), f64::from(by.1));
+        self.tell_page(number, &Input::Wheel { at, by, modifiers });
+    }
+
+    /// A key on a page.
+    pub fn page_key(&mut self, number: u64, down: bool, event: &KeyEvent) -> Pressed {
+        let (input, (key, code, key_code)) = match page_key(down, event) {
+            Ok(sent) => sent,
+            Err(pressed) => return pressed,
+        };
+        let Some(live) = self.html.live.number(number) else {
+            return Pressed::No;
+        };
+        live.keys
+            .retain(|(name, at, _)| *name != key || *at != code);
+        if down {
+            live.keys.push((key, code, key_code));
+            // Return on a focused link presses it.
+            live.armed = true;
+        }
+        self.tell_page(number, &input);
+        Pressed::Done
+    }
+
+    pub fn page_type(&mut self, number: u64, text: String) {
+        if !text.is_empty() {
+            self.tell_page(number, &Input::Text(text));
+        }
+    }
+
+    /// A page lost the keyboard: what is still held down is let go.
+    pub fn leave_page(&mut self, number: u64) {
+        let Some(live) = self.html.live.number(number) else {
+            return;
+        };
+        let held = std::mem::take(&mut live.held);
+        let keys = std::mem::take(&mut live.keys);
+        let at = live.at;
+        for (key, code, key_code) in keys {
+            self.tell_page(
+                number,
+                &Input::Key {
+                    down: false,
+                    key,
+                    code,
+                    key_code,
+                    text: None,
+                    modifiers: 0,
+                },
+            );
+        }
+        for button in [Button::Left, Button::Right, Button::Middle] {
+            if held & button.bit() != 0 {
+                self.tell_page(
+                    number,
+                    &Input::Mouse(Mouse {
+                        act: Act::Up,
+                        at,
+                        button,
+                        held: 0,
+                        clicks: 1,
+                        modifiers: 0,
+                    }),
+                );
+            }
+        }
+    }
+
+    /// Chooses an entry of a page's list.
+    pub fn page_choose(&mut self, number: u64, index: usize) {
+        let Some(menu) = self
+            .html
+            .live
+            .number(number)
+            .and_then(|one| one.select.take())
+        else {
+            return;
+        };
+        self.html.version += 1;
+        self.tell_page(number, &Input::Select { id: menu.id, index });
+    }
+
+    /// The links a person pressed in a page, opened as a link of a message is. What is given back
+    /// is for the system's browser.
+    pub fn open_page_links(&mut self) -> Vec<String> {
+        let mut outside = Vec::new();
+        for (spot, url, held) in std::mem::take(&mut self.html.live.links) {
+            let followed = self.in_pane(spot.pane, |main| main.follow_link(&url, held));
+            match followed {
+                Some(Followed::Browser(url)) => outside.push(url),
+                Some(Followed::Nothing) => {
+                    self.notify(Notice::error("Unable to open link").text(url));
+                }
+                Some(Followed::Done) | None => {}
+            }
+        }
+        outside
+    }
+
+    /// The scrolls pages did not take, each with the key of what is to scroll.
+    pub fn take_page_scrolls(&mut self) -> Vec<(String, f64)> {
+        let scrolls = std::mem::take(&mut self.html.live.scrolls);
+        scrolls
+            .into_iter()
+            .filter_map(|(spot, by)| {
+                let key = match spot.place {
+                    Place::Conversation => self.with_pane(spot.pane, Self::scroll_key)?,
+                    Place::Dialog => crate::live_html_view::LARGE_SCROLL.to_owned(),
+                    Place::Side => return None,
+                };
+                Some((key, by))
+            })
+            .collect()
+    }
+
+    pub fn take_page_copy(&mut self) -> Option<String> {
+        self.html.live.copied.take()
+    }
+}

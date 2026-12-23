@@ -153,6 +153,7 @@ impl App {
         if let Some(main) = self.main_mut() {
             // A server put aside is not polled: its microphone would stay open, unseen.
             main.dictation_leaves();
+            main.close_live_pages();
             main.keep_unsent();
             main.drop_link_forms();
             main.write_all_files();
@@ -581,6 +582,7 @@ impl Main {
         old.hear_closing();
         let open = old.selected.clone();
         old.stop_writing();
+        old.close_live_pages();
         old.each_pane(|old| {
             // An answer in the field stays with its question; the message comes back.
             old.park();
