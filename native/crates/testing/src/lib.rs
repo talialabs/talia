@@ -28,6 +28,10 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
 /// Nothing in a test takes this long; one that waits longer has failed.
 pub const PATIENCE: Duration = Duration::from_secs(30);
 
+/// How long a server may take to print its way in. Where many tests share a disk one was still
+/// opening new data after [`PATIENCE`]; one that waits longer than this hangs.
+const START_PATIENCE: Duration = Duration::from_secs(120);
+
 pub const PROJECT: &str = "project-test";
 
 /// A home folder and what is in it. Removed when dropped.
@@ -263,7 +267,10 @@ impl Server {
             }
             None
         };
-        let printed = tokio::time::timeout(PATIENCE, printed).await.ok().flatten();
+        let printed = tokio::time::timeout(START_PATIENCE, printed)
+            .await
+            .ok()
+            .flatten();
         let Some(pairing_url) = printed else {
             let log = std::fs::read_to_string(errors).unwrap_or_default();
             panic!("the server did not get ready:\n{log}");

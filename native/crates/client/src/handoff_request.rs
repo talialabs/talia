@@ -42,6 +42,8 @@ pub struct Asked {
     /// The machine the agent suggests, and a project on it.
     pub machine: Option<String>,
     pub project: Option<String>,
+    /// The agent's message, which is sent there first (`continuationPrompt`).
+    pub message: Option<String>,
 }
 
 /// Nothing for a status that is newer than this app.
@@ -59,6 +61,9 @@ pub(crate) fn read(item: &TurnItem, local: bool) -> Option<Asked> {
         state,
         machine: item.environment_id.clone(),
         project: item.project_id.clone(),
+        message: { item.continuation_prompt.as_str() }
+            .filter(|words| !words.trim().is_empty())
+            .map(str::to_owned),
     })
 }
 

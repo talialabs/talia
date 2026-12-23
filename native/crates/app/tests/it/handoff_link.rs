@@ -1,0 +1,196 @@
+//! "Link and move" of the card of a move, with two made-up servers: the thread's, shown, and one
+//! this app is connected to and the thread's server is not linked with.
+
+use rune::Runtime;
+use serde_json::{Value, json};
+use talia_native::app::handoff_request::List;
+use talia_native::app::{App, Server};
+use talia_native::scenes;
+use talia_native_client::access::{Ask, Reply, Secret};
+use talia_native_client::client::Event;
+use talia_native_client::{Action, NOT_REACHED, Refusal};
+
+use crate::mcp_sign_in::{heard, on_screen, press, sent};
+use crate::{scene, settle};
+
+const LINK: &str = "peerLinks.link";
+const START: &str = "threadHandoff.start";
+const CANCEL: &str = "threadHandoff.cancel";
+
+/// The card on the thread's server, with the server "Far" connected beside it.
+fn two_servers() -> Runtime<App> {
+    let mut runtime = scene("handoff-card");
+    runtime.update(|app, _| {
+        app.put_aside_scripted("env-far");
+        let (_, fill) = { scenes::ALL.iter() }
+            .find(|(name, _)| *name == "handoff-card")
+            .expect("the scene");
+        fill(app);
+        app.main_mut()
+            .expect("the thread's server")
+            .handoff
+            .may_link = Some(true);
+        let far = app.scripted_aside("env-far").expect("Far");
+        far.environment = "Far".into();
+        far.origin = "https://far.example.test".into();
+        far.set_config(&json!({"environment": {"label": "Far", "capabilities":
+            {"peerLinks": true, "peerLinkPairingCodes": true}}, "settings": {}}));
+        far.handoff.may_link = Some(true);
+    });
+    settle(&mut runtime);
+    runtime
+}
+
+/// Puts the card on "Far" and picks a project there.
+fn choose_far(runtime: &mut Runtime<App>) -> String {
+    let project = runtime.state.scripted_aside("env-far").expect("Far");
+    let project = project.view.shell.projects[0].id.clone();
+    let chosen = project.clone();
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the screen");
+        main.choose_handoff("waits", List::Machine, "env-far");
+        main.choose_handoff("waits", List::Project, &chosen);
+    });
+    settle(runtime);
+    project
+}
+
+/// The code "Far" was asked for, and at what level.
+fn asked_code(runtime: &mut Runtime<App>) -> Option<(u64, Ask)> {
+    let far = runtime.state.scripted_aside("env-far").expect("Far");
+    let Server::Scripted(actions) = &far.server else {
+        panic!("a scripted server");
+    };
+    actions.iter().rev().find_map(|action| match action {
+        Action::Access { number, ask } => Some((*number, ask.clone())),
+        _ => None,
+    })
+}
+
+fn make_code(runtime: &mut Runtime<App>, answer: Result<Reply, Refusal>) {
+    let (number, _) = asked_code(runtime).expect("a code asked for");
+    runtime.update(|app, _| {
+        let far = app.scripted_aside("env-far").expect("Far");
+        far.heard(Event::Access { number, answer });
+    });
+    settle(runtime);
+}
+
+fn code() -> Result<Reply, Refusal> {
+    Ok(Reply::Code(Secret::new("SECRET-CODE")))
+}
+
+fn lost() -> Refusal {
+    Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: "socket closed".to_owned(),
+    }
+}
+
+#[test]
+fn a_machine_that_is_not_linked_is_linked_with_its_own_code_and_the_thread_moved() {
+    let mut runtime = two_servers();
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the screen");
+        main.toggle_handoff_list("waits", List::Machine);
+    });
+    settle(&mut runtime);
+    assert!(on_screen(&runtime, "Far (not linked yet)"));
+    let project = choose_far(&mut runtime);
+    assert!(on_screen(
+        &runtime,
+        "This machine is not linked to Far yet."
+    ));
+    assert_eq!(asked_code(&mut runtime), None, "nothing before the press");
+
+    press(&mut runtime, "Link and move");
+    let (_, ask) = asked_code(&mut runtime).expect("a code asked for");
+    let access = "approval-required".to_owned();
+    assert_eq!(ask, Ask::PeerCode { access });
+    assert_eq!(sent(&runtime, LINK).len(), 0);
+    // While it is on its way nothing else is sent.
+    press(&mut runtime, "Not now");
+    assert_eq!(sent(&runtime, CANCEL).len(), 0);
+
+    make_code(&mut runtime, code());
+    let calls = sent(&runtime, LINK);
+    assert_eq!(calls.len(), 1);
+    assert_eq!(
+        calls[0].1,
+        json!({"url": "https://far.example.test", "pairingCode": "SECRET-CODE",
+            "access": "approval-required", "expectedEnvironmentId": "env-far",
+            "expectedLabel": "Far"})
+    );
+    assert!(!on_screen(&runtime, "SECRET-CODE"));
+    assert_eq!(sent(&runtime, START).len(), 0, "not before the link");
+    heard(&mut runtime, LINK, Ok(Value::Null));
+    let calls = sent(&runtime, START);
+    assert_eq!(calls.len(), 1);
+    assert_eq!(
+        calls[0].1,
+        json!({"threadId": "t1", "turnItemId": "waits", "environmentId": "env-far",
+            "projectId": project})
+    );
+    assert_eq!(sent(&runtime, LINK).len(), 1);
+}
+
+#[test]
+fn a_link_that_was_not_confirmed_is_not_followed_by_a_move_nor_sent_again() {
+    let mut runtime = two_servers();
+    choose_far(&mut runtime);
+    press(&mut runtime, "Link and move");
+    make_code(&mut runtime, code());
+    heard(&mut runtime, LINK, Err(lost()));
+    assert!(on_screen(
+        &runtime,
+        "Could not answer the request. Try again."
+    ));
+    assert!(!on_screen(&runtime, "socket closed"));
+    assert_eq!(sent(&runtime, START).len(), 0);
+    assert_eq!(sent(&runtime, LINK).len(), 1);
+    // The linked machines are asked again, in case it was made.
+    assert!(!sent(&runtime, "peerLinks.list").is_empty());
+    // The card can be answered again.
+    press(&mut runtime, "Not now");
+    assert_eq!(sent(&runtime, CANCEL).len(), 1);
+}
+
+#[test]
+fn a_code_that_is_not_made_links_nothing() {
+    let mut runtime = two_servers();
+    choose_far(&mut runtime);
+    press(&mut runtime, "Link and move");
+    let refused = Refusal {
+        tag: "Refused".to_owned(),
+        text: talia_native_client::access::NOT_ALLOWED.to_owned(),
+    };
+    make_code(&mut runtime, Err(refused));
+    assert!(on_screen(&runtime, "cannot create pairing codes"));
+    assert_eq!(sent(&runtime, LINK).len(), 0);
+    assert_eq!(sent(&runtime, START).len(), 0);
+}
+
+#[test]
+fn a_move_that_arrives_is_taken_over_where_it_landed() {
+    let mut runtime = two_servers();
+    choose_far(&mut runtime);
+    press(&mut runtime, "Link and move");
+    make_code(&mut runtime, code());
+    heard(&mut runtime, LINK, Ok(Value::Null));
+    let departed = json!({"state": "departed", "environmentId": "env-far",
+        "threadId": "thread:import:t1"});
+    heard(&mut runtime, START, Ok(departed));
+    let far = runtime.state.scripted_aside("env-far").expect("Far");
+    let Server::Scripted(actions) = &far.server else {
+        panic!("a scripted server");
+    };
+    let taken: Vec<&Value> = (actions.iter())
+        .filter_map(|action| match action {
+            Action::Call { call, .. } if call.method == "threadHandoff.adopt" => {
+                Some(&call.payload)
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(taken, [&json!({"threadId": "thread:import:t1"})]);
+}

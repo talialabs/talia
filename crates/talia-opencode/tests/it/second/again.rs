@@ -25,6 +25,11 @@ impl Second {
         .await;
         self.runtime = runtime;
         self.events = events;
+        self.load().await;
+    }
+
+    /// Talia loads the thread.
+    pub(super) async fn load(&mut self) {
         let resumed = self.runtime.resume_thread(ResumeThread {
             provider_thread: self.thread.clone(),
             thread_id: None,

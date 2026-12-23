@@ -2,6 +2,7 @@
 //! "Add environment" and removing one.
 
 use rune::{El, Tx, col, el, icon, row, text};
+use rune_kit::{Button, ButtonVariant, ControlSize};
 use talia_native_client::Machine;
 use talia_native_client::connection::State as Connection;
 
@@ -111,11 +112,17 @@ fn said(app: &App, main: &Main, machine: &Machine) -> String {
         (false, Some(kept)) => Some(&kept.view.connection),
         (false, None) => None,
     };
+    let id = machine.environment_id.as_str();
+    let over = app.ssh.name(id);
+    let origin = over.unwrap_or_else(|| crate::ssh_view::address(&machine.origin).to_owned());
+    if app.ssh.connecting(id) {
+        return format!("Connecting… · {origin}");
+    }
     match state {
         Some(Connection::Waiting { .. } | Connection::Blocked { .. }) => {
-            format!("Not connected · {}", machine.origin)
+            format!("Not connected · {origin}")
         }
-        _ => machine.origin.clone(),
+        _ => origin,
     }
 }
 
@@ -171,10 +178,27 @@ fn entry(app: &App, main: &Main, look: &Look, machine: &Machine) -> El {
         .on_press(move |app: &mut App| app.ask_to_remove(Some(&ask)))
         .child(icon(&icons::CLOSE, 14.0).color(look.muted));
     let asked = (app.machines.removing.as_deref() == Some(id)).then(|| confirm(app, look, machine));
+    let connect = app.ssh.trouble(id).map(|why| {
+        let again = id.to_owned();
+        col()
+            .key(format!("ssh-again:{id}"))
+            .px(30.0)
+            .gap(4.0)
+            .child(text(why.to_owned()).font(TINY).color(look.failed).wrap())
+            .child(
+                Button::new("Connect")
+                    .variant(ButtonVariant::Ghost)
+                    .control_size(ControlSize::Small)
+                    .on_press(move |app: &mut App| app.ssh_connect_asked(&again))
+                    .build(&look.kit)
+                    .key(format!("ssh-connect:{id}")),
+            )
+    });
     col()
         .key(format!("environment-item:{id}"))
         .role("listitem")
         .child(row().items_center().gap(2.0).child(choice).child(remove))
+        .children(connect)
         .children(asked)
 }
 

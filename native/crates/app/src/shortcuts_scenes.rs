@@ -7,6 +7,8 @@ use crate::app::{App, Main};
 use crate::scenes::{self, Scene};
 
 pub(crate) const ALL: &[(&str, Scene)] = &[
+    ("shortcut-sheet", |app| sheet(app, false)),
+    ("shortcut-sheet-dark", |app| sheet(app, true)),
     ("keybindings", |app| keybindings(app, false)),
     ("keybindings-dark", |app| keybindings(app, true)),
     ("keybindings-recording", |app| recording(app, false)),
@@ -16,6 +18,12 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("keybindings-new", |app| new_one(app, false)),
     ("keybindings-new-dark", |app| new_one(app, true)),
 ];
+
+/// The sheet of every shortcut over a thread.
+fn sheet(app: &mut App, dark: bool) {
+    scenes::tools(app, dark);
+    app.sheet_for_picture();
+}
 
 fn rule(command: &str, key: &str, shift: bool, when: Option<Value>) -> Value {
     let mut rule = json!({"command": command, "shortcut": {"key": key, "metaKey": false,

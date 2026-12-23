@@ -201,3 +201,58 @@ async fn each_installation_is_updated_as_upstream_updates_it() {
         assert_eq!(said, expected[name], "{name}");
     }
 }
+
+/// Each package manager is given the package of the installed generation, and
+/// mise's `opencode`, which follows releases into 2.x, is left to mise.
+#[tokio::test]
+async fn opencode_is_installed_from_the_package_of_its_generation() {
+    let folder = tempfile::tempdir().unwrap();
+    let root = std::fs::canonicalize(folder.path()).unwrap();
+    for program in ["tools/bun", "tools/pnpm"] {
+        executable(&root.join(program), "#!/bin/sh\necho 10.4.0\n");
+    }
+    let maintenance = Maintenance::new(Arc::new(NoNetwork), Arc::new(ManualClock::at(0)));
+    for (way, program, updated) in [
+        ("bun", "home/.bun/bin/opencode", true),
+        ("pnpm", "home/.local/share/pnpm/opencode", true),
+        (
+            "yarn",
+            "home/.config/yarn/global/node_modules/.bin/opencode",
+            true,
+        ),
+        (
+            "mise",
+            "home/.local/share/mise/installs/opencode/1.0.0/bin/opencode",
+            false,
+        ),
+    ] {
+        executable(&root.join(program), "#!/bin/sh\n# made up\n");
+        let folder = root.join(program).parent().unwrap().to_owned();
+        let path = format!("{}:{}", folder.display(), root.join("tools").display());
+        let env: talia_claude_cli::options::Env = [
+            ("PATH".into(), path.into()),
+            ("HOME".into(), root.join("home").into()),
+        ]
+        .into_iter()
+        .collect();
+        for (version, package) in [("1.14.20", "opencode-ai"), ("2.0.20", "@opencode/cli")] {
+            let found = maintenance
+                .resolve(&Program {
+                    driver: "opencode".to_owned(),
+                    binary: "opencode".to_owned(),
+                    env: env.clone(),
+                    server: env.clone(),
+                    home: root.join("home"),
+                    version: Some(version.to_owned()),
+                    downloaded: false,
+                })
+                .await;
+            let args = found.and_then(|install| Some(install.update()?.args.clone()));
+            assert_eq!(args.is_some(), updated, "{way}");
+            if let Some(args) = args {
+                let package = format!("{package}@latest");
+                assert_eq!(args.last(), Some(&package), "{way}: {args:?}");
+            }
+        }
+    }
+}

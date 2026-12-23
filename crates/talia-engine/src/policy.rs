@@ -22,13 +22,17 @@ pub fn client(command: &Command) -> Option<&ClientCommand> {
 }
 
 /// The threads whose transcript a command needs (`existingThreadIdsForCommand`,
-/// `ThreadManagementService.ts:134-168`). Read state is kept without it.
+/// `ThreadManagementService.ts:134-168`). Read state is kept without it, and
+/// upstream's settlement sweep sends `thread.auto-settle` to the orchestrator,
+/// past that step. It matters: a transcript converted after a thread settled
+/// moves its `updatedAt` back to the old time, one converted before does not.
 pub fn spoken_in(command: &Command) -> Vec<&ThreadId> {
     let thread = command.thread_id();
     let other = match client(command) {
         Some(ClientCommand::ThreadCreate(_))
         | Some(ClientCommand::ThreadVisit(_))
-        | Some(ClientCommand::ThreadMarkUnread(_)) => return Vec::new(),
+        | Some(ClientCommand::ThreadMarkUnread(_))
+        | Some(ClientCommand::ThreadAutoSettle(_)) => return Vec::new(),
         Some(ClientCommand::ThreadFork(fork)) => return vec![&fork.source_thread_id],
         Some(ClientCommand::ThreadMergeBack(merge)) => Some(&merge.source_thread_id),
         Some(ClientCommand::ThreadCreatedRecord(record)) => Some(&record.target_thread_id),

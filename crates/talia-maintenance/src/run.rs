@@ -59,6 +59,8 @@ pub trait Instances: Send + Sync {
     async fn refresh(&self) -> Vec<Value>;
     /// Puts `state` on the instances as their `updateState`.
     fn show(&self, instances: &[String], state: Option<Value>);
+    /// Has the instance's driver do what follows an update of its program.
+    async fn after_update(&self, _instance: &str) {}
     /// Checks the instance again and returns its snapshot.
     async fn check(&self, instance: &str) -> Option<Value>;
     /// Whether an agent of any of these instances is working.
@@ -398,9 +400,15 @@ impl Runner {
         let same = |it: &(Program, Install)| {
             target(&run.driver, &it.1).is_some_and(|(lock, _)| lock == run.lock_key)
         };
-        let Some((_, install)) = fresh.filter(same) else {
+        let Some((program, install)) = fresh.filter(same) else {
             return self.state(run, "failed", CHANGED, None);
         };
+        // Which OpenCode is installed decides what it may be given. One whose
+        // version cannot be read is left as it is: it may be a 2, which the
+        // package of 1.x would replace.
+        if run.driver == "opencode" && program.version.is_none() {
+            return self.state(run, "failed", UNVERIFIED, None);
+        }
         if targeted {
             let why = "This version is no longer recommended or this installer cannot install a specific version. Refresh provider settings.";
             return self.state(run, "failed", why, None);
@@ -574,6 +582,7 @@ impl Runner {
     /// What the update left behind.
     async fn verify(&self, run: &Run, output: Option<String>) {
         self.state(run, "running", "Verifying the installed version", None);
+        self.instances.after_update(&run.instance).await;
         let snapshot = self.instances.check(&run.instance).await;
         let after = self.install(&run.instance).await;
         let latest = match &after {
