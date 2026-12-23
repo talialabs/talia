@@ -91,6 +91,16 @@ pub fn way_back(main: &Main, key: &str) -> String {
     format!("{key}:{}", main.pane_key())
 }
 
+/// `button`, under which a list can open: that names [`way_back`] of the same key as its anchor.
+///
+/// An anchor too is the first of its key in the window. What has the key with the pane lies over
+/// the button and is as large, so that the button keeps its own key and its size.
+#[must_use]
+pub fn opens(main: &Main, key: &str, button: El) -> El {
+    let mark = rune::el().key(way_back(main, key));
+    button.child(mark.absolute(0.0, 0.0).w_full().h_full())
+}
+
 /// A handler that runs in a pane.
 trait Owned {
     fn owned(self, pane: PaneId) -> Self;

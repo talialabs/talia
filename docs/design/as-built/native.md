@@ -1426,7 +1426,8 @@ samples, where the transcript goes, the microphone), `app/src/app/dictation.rs`,
   that is there records. "Test microphone" records ten seconds and plays them
   back, on this device only (`app/dictation/mic_test.rs`,
   `voice_mic_view.rs`); the microphone is closed when the page is left or
-  another one is preferred. Rows move with buttons, not by dragging. No real
+  another one is preferred. Rows move with their
+  buttons or by their handle (Escape puts a dragged one back). No real
   microphone or speaker was used by a test.
 - A provider's key is saved and removed from the same page
   (`dictation/keys.rs`, `app/dictation/key_form.rs`, `voice_keys_view.rs`). The
@@ -1668,6 +1669,12 @@ is `Main`'s, also what is kept by thread (`field`, `places`, `changes`, `termina
   with `.focus_return(pane_view::way_back(main, key))`, the key of a box round the field or the
   grid with the pane in it. `tests/it/focus.rs` refuses the forms without a pane; layers and
   pages of the window are in its list, each with the reason.
+- A list hangs on the first of its key too: `.anchored("issue-actions", …)` in the right pane
+  opened over the left one, or was cut away. Wrap the button in `pane_view::opens(main, key,
+  button)` and hang the list on `pane_view::way_back(main, key)`; a `Menu` gets its name the
+  same way. A list whose being open is kept for the whole server (`main.issues`,
+  `main.devices`) is drawn only where `main.is_front()`. A page that moves into a pane needs
+  this for its lists (`pulls_view`, `saved_views_view`, the submenus of `issues_view`).
 - An edit of a queued message is kept with the drafts (`Unsent::editing`) through a
   quit and a new pairing, and comes back once the thread's queue is here: into the
   message while it waits, else into the field. It is still lost when its pane
@@ -1785,7 +1792,7 @@ The web app's other toasts with a button, and why each is not here:
   prompts are not opened, row 69), "Attach to chat" and "Copy path" (the preview
   browser takes no screenshots or recordings), "Copy command" (no triage),
   "Voice settings" (no raw audio option), "Open app" (no "use in another app"),
-  "Open guide" (no pull request guide), the app's own update (it has none).
+  the app's own update (it has none).
 - Not needed: "Copy message" (a refused message is put back into its field),
   "Open thread" after a retried first send (the thread keeps its id and "Open
   draft" is offered), "Copy" and "Save" in the browser (the desktop writes the
@@ -3139,3 +3146,20 @@ Missing: app text and the app's icon, "Copy snapshot", Linux, bringing a picture
 
 Not verified: nothing here has taken a picture of a real screen, and the lookup script has not run
 against a real window list. A person has to try both, and the permission, on a Mac.
+
+## The review guide of a pull request
+
+The Guide tab of a pull request's page (`app/pull_guide.rs`, `pull_guide_view.rs`,
+`client/src/pull_guide.rs`), there only when the server's setting "Review guides" is on: asking
+for a guide, waiting for it (asked every five seconds, also with another page open), "Open
+guide" on the notice that says how the run ended, the tour with the code of its excerpts and
+the letters of its notes, "J" and "K", and "Finish review" back to the Summary.
+
+Missing, against the web:
+
+- "Write guide" and "Rewrite guide" in the menu of the page's header: the page has no such
+  menu. Both are on the Guide tab.
+- Commenting on an excerpt's lines and asking about them.
+- The questions of a stop are words, not buttons.
+- "Also in this stop" opens a file on the Code tab; the web app folds it out in place.
+- At most 200 lines of one excerpt are drawn.
