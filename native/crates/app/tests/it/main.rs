@@ -187,6 +187,7 @@ mod text_generators;
 mod thread_drop;
 mod thread_groups;
 mod thread_menu;
+mod thread_place;
 mod thread_pulls;
 mod threads;
 mod tidy;
