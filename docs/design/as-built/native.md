@@ -929,6 +929,20 @@ checked against upstream's answers from `tests/upstream/review.mjs`),
   on a comment's chip in the field opens the same card. As the web app, it does
   not go to the line in the diff.
 
+The Diff tab of a project with several repositories: `client/src/changes/repositories.rs`
+(which are reached, and a turn's patches per repository, checked against upstream's
+answers from `tests/upstream/diff-repositories.mjs`) and `app/src/app/changes/repositories.rs`.
+
+- The Git scopes read the thread's folder or one reached repository, picked in the
+  header; a folder that is none reads the first. Its status is followed, and its
+  commits and branches are listed in its folder. The pick is kept only while the
+  app runs.
+- A turn that changed repositories shows all their patches, each file named from
+  the thread's folder, or one repository's.
+- "Hide test files (N)" is in the panel's menu and is the pull requests' setting.
+- Not built: the web's lines and totals of a turn in the conversation and a file
+  link's "Open diff" still count the thread's folder only.
+
 ### How their answers are read
 
 - `client/src/lenient.rs`: the server may write `null` for a member it may also leave out, and a later server may add a
