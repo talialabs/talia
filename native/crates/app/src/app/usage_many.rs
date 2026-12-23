@@ -8,6 +8,7 @@
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 
+use serde_json::{Value, json};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::time::Millis;
 use talia_native_client::usage::{self, Answer, Ask, Usage, Window};
@@ -16,6 +17,25 @@ use super::pages::Page;
 use super::usage::Metric;
 use super::{App, Main};
 
+/// The pinned machines, as the web app keeps them among its connections (`pinnedEnvironmentIds`).
+pub(super) const PINNED: &str = "pinnedEnvironmentIds";
+
+/// `ids` as they are kept, with `id` among them or not.
+pub(super) fn pinned_with(kept: &Value, id: &str, pinned: bool) -> Value {
+    let mut ids: Vec<&str> = (kept.as_array().into_iter().flatten())
+        .filter_map(Value::as_str)
+        .filter(|one| *one != id)
+        .collect();
+    if pinned {
+        ids.push(id);
+    }
+    if ids.is_empty() {
+        Value::Null
+    } else {
+        json!(ids)
+    }
+}
+
 /// What the page keeps about the machines.
 #[derive(Debug, Default)]
 pub struct State {
@@ -23,6 +43,9 @@ pub struct State {
     left_out: BTreeSet<String>,
     /// The list of machines is open.
     open: bool,
+    /// The order of its rows, held while it is open so that a pin does not move a row
+    /// (`useOrderWhileOpen`).
+    order: Vec<String>,
     /// Of a screen that is not shown: the read it followed, as the shown screen and its number.
     followed: Option<(String, u64)>,
     /// And the read of the limits.
@@ -103,7 +126,9 @@ pub struct Totals {
 
 /// The chosen machines, and what the page can say of them.
 pub struct Together {
-    pub machines: Vec<(String, String, bool, Status)>,
+    /// Each with its id, its name, whether it is counted, where it stands and whether it is
+    /// pinned. In the list's order: pinned ones first.
+    pub machines: Vec<(String, String, bool, Status, bool)>,
     pub totals: Option<Totals>,
     /// Why some chosen machine is not in the sums, one line each.
     pub missing: Vec<String>,
@@ -254,7 +279,15 @@ impl App {
     }
 
     pub fn open_usage_machines(&mut self, open: bool) {
+        let order = if open {
+            (self.usage_together().machines.into_iter())
+                .map(|row| row.0)
+                .collect()
+        } else {
+            Vec::new()
+        };
         if let Some(main) = self.main_mut() {
+            main.usage.many.order = order;
             main.usage.many.open = open;
         }
     }
@@ -281,6 +314,13 @@ impl App {
                 left_out.insert(id.to_owned());
             }
             main.usage.hovered = None;
+        }
+    }
+
+    /// Pins a machine, or unpins it.
+    pub fn pin_usage_machine(&mut self, id: &str, pinned: bool) {
+        if let Some(main) = self.main_mut() {
+            main.change_preference(PINNED, |kept| pinned_with(&kept, id, pinned));
         }
     }
 
@@ -326,7 +366,14 @@ impl App {
             } else {
                 Status::Connecting
             };
-            listed.push((one.id.clone(), one.label.clone(), one.chosen, status));
+            let pinned = main.usage_machine_pinned(&one.id);
+            listed.push((
+                one.id.clone(),
+                one.label.clone(),
+                one.chosen,
+                status,
+                pinned,
+            ));
             if !one.chosen {
                 continue;
             }
@@ -401,6 +448,17 @@ impl App {
                 partial,
             }
         });
+        // Pinned first (`orderPinnedEnvironmentsFirst`), or as the open list has them.
+        listed.sort_by_key(|row| !row.4);
+        if main.usage.many.open {
+            let order = &main.usage.many.order;
+            listed.sort_by_key(|row| {
+                order
+                    .iter()
+                    .position(|id| *id == row.0)
+                    .unwrap_or(order.len())
+            });
+        }
         Together {
             machines: listed,
             totals,
@@ -507,6 +565,15 @@ impl App {
                 main.answer_usage_asks(allow, &instances, when);
             }
         }
+    }
+}
+
+impl Main {
+    #[must_use]
+    pub fn usage_machine_pinned(&self, id: &str) -> bool {
+        let kept = self.device().value(PINNED);
+        kept.as_array()
+            .is_some_and(|ids| ids.iter().any(|one| one == id))
     }
 }
 

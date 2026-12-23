@@ -15,7 +15,7 @@ use crate::app::thread_menu::{Choice, Submenu, TitleMenu};
 use crate::app::threads::menu::{Copied, Submenu as RowSubmenu};
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
-use crate::{composer, icons, navigate_view, row_menu, tabs_view, thread_groups_view};
+use crate::{composer, icons, navigate_view, pane_view, row_menu, tabs_view, thread_groups_view};
 
 /// The menu under the title.
 pub const KEY: &str = "title-menu";
@@ -135,7 +135,7 @@ pub fn menu(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         .label(format!("Thread actions for {}", thread.title))
         .gutter(4.0)
         .open(true)
-        .focus_return(composer::FIELD)
+        .focus_return(pane_view::way_back(main, composer::FIELD))
         .on_close_tx(|app: &mut App, tx: &mut Tx| {
             let clock = tx.clock();
             if let Some(main) = app.main_mut() {
@@ -273,7 +273,7 @@ fn header_item(
             Item::Find => {
                 navigate_view::find_in_thread(main, tx);
             }
-            Item::Rename => tx.focus_when_shown(RENAME, false),
+            Item::Rename => pane_view::focus(main, tx, RENAME),
             // Their dialog takes the keyboard itself.
             Item::Delete | Item::Move | Item::ContinueElsewhere | Item::ProjectSettings => {}
             _ => composer::focus(main, tx),
