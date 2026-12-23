@@ -45,10 +45,16 @@ async fn a_threads_family() -> Result<()> {
 
 #[tokio::test]
 async fn the_archive() -> Result<()> {
-    let (fixture, app, _filled) = server().await?;
+    let (fixture, app, filled) = server().await?;
     let ours = call(&app, "orchestration.getArchivedShellSnapshot", json!({})).await?;
     let theirs = &fixture["archived"];
-    same(&ours["threads"], &theirs["archivedThreads"], "archived");
+    // The redesign adds how many messages each thread has; the pin has none.
+    let mut listed = ours["threads"].clone();
+    for thread in listed.as_array_mut().context("threads")? {
+        let row = thread.as_object_mut().context("thread")?;
+        assert_eq!(row.remove("messageCount"), Some(json!(0)));
+    }
+    same(&listed, &theirs["archivedThreads"], "archived");
     same(
         &ours["snapshotSequence"],
         &theirs["snapshotSequence"],
@@ -60,6 +66,35 @@ async fn the_archive() -> Result<()> {
         "projects",
     );
     assert_eq!(ours["schemaVersion"], 2);
+
+    // Said by the user or the agent and no longer being written.
+    filled
+        .store
+        .write(|tx| {
+            let mut add = tx.prepare(
+                "INSERT INTO orchestration_v2_projection_messages
+                 (message_id, thread_id, role, streaming, created_at, updated_at, payload_json)
+                 VALUES (?1, 't-archived', ?2, ?3, ?4, ?4, '{}')",
+            )?;
+            let rows = [
+                ("user", 0),
+                ("assistant", 0),
+                ("assistant", 1),
+                ("system", 0),
+            ];
+            for (at, (role, streaming)) in rows.iter().enumerate() {
+                add.execute((
+                    format!("message-{at}"),
+                    role,
+                    streaming,
+                    "2026-01-01T00:00:00.000Z",
+                ))?;
+            }
+            Ok::<_, talia_store::Error>(())
+        })
+        .await?;
+    let ours = call(&app, "orchestration.getArchivedShellSnapshot", json!({})).await?;
+    assert_eq!(ours["threads"][0]["messageCount"], 2);
     Ok(())
 }
 

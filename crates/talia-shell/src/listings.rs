@@ -133,13 +133,43 @@ fn older_page(
     Ok(page)
 }
 
+/// `countArchivedThreadMessages`: the settled user and assistant messages of
+/// each archived thread that has any.
+fn message_counts(conn: &Connection) -> Result<HashMap<String, i64>, ReadError> {
+    let mut statement = conn.prepare_cached(
+        "SELECT message.thread_id, COUNT(*)
+         FROM orchestration_v2_projection_messages AS message
+         INNER JOIN orchestration_v2_projection_threads AS thread
+           ON thread.thread_id = message.thread_id
+         WHERE thread.archived_at IS NOT NULL
+           AND thread.deleted_at IS NULL
+           AND message.streaming = 0
+           AND message.role IN ('user', 'assistant')
+         GROUP BY message.thread_id",
+    )?;
+    let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    Ok(rows.collect::<talia_store::rusqlite::Result<_>>()?)
+}
+
 impl ShellReader {
     async fn archived_snapshot(&self, form: Form) -> Result<Value, ReadError> {
         let select = Select {
             location: Some(Location::Archive),
             ..Select::default()
         };
-        let (shells, sequence) = self.shells_at_head(select).await?;
+        let (shells, sequence) = self
+            .store
+            .read(move |conn| {
+                let mut shells = read::shells(conn, &select)?;
+                // The redesign's archive page shows how long each thread is.
+                let counts = message_counts(conn)?;
+                for shell in &mut shells {
+                    let count = counts.get(shell.id()).copied().unwrap_or(0);
+                    shell.0.insert("messageCount".to_owned(), count.into());
+                }
+                Ok::<_, ReadError>((shells, read::latest_sequence(conn)?))
+            })
+            .await?;
         let (projects, _) = self.projects().await?;
         Ok(form.snapshot(object([
             ("schemaVersion", SCHEMA_VERSION.into()),
