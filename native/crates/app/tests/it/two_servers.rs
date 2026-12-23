@@ -303,7 +303,7 @@ fn a_paste_that_comes_late_goes_to_the_field_it_was_asked_for() {
     // The machine's own clipboard is not looked at for a picture.
     two.runtime.state.clipboard = || None;
     let mac = cfg!(target_os = "macos");
-    let mut typed = String::new();
+    let (mut typed, mut pasted) = (String::new(), String::new());
     // As it is, and as plain text.
     for shift in [false, true] {
         two.click(A, "message");
@@ -335,14 +335,8 @@ fn a_paste_that_comes_late_goes_to_the_field_it_was_asked_for() {
         }
         two.runtime.frame(FRAME);
         assert_eq!(two.draft(B), typed);
-        let there = two.draft(A);
-        assert!(
-            ["", "late", "latelate"].contains(&there.as_str()),
-            "{there}"
-        );
-        if shift {
-            assert!(there.ends_with("late"), "{there}");
-        }
+        pasted.push_str("late");
+        assert_eq!(two.draft(A), pasted, "{shift}");
     }
     two.end();
 }
@@ -408,7 +402,7 @@ fn a_deleted_thread_is_that_of_its_own_server() {
     assert_eq!(two.front(), B);
     right_click(&mut two.runtime, "one");
     choose(&mut two.runtime, "Delete…");
-    // Another pane is pressed on between the question and the answer.
+    // The question is of the first server's thread, and the second one has the keyboard.
     wait_out_a_double_click(&mut two.runtime);
     two.runtime.click("delete-confirm");
     two.until("it is gone", |two| {
@@ -1047,5 +1041,156 @@ fn a_page_beside_the_same_page_of_another_server_is_its_own() {
     two.types("lamp");
     let search = |two: &Two, at: usize| two.of(at).expect("a server").pulls.search.text.clone();
     assert_eq!([&*search(&two, A), &*search(&two, B)], ["lamp", ""]);
+    two.end();
+}
+
+/// Presses the link of the answer in this pane, or the right button on it and then Escape. Neither
+/// gives anything there the caret.
+fn press_the_link(two: &mut Two, at: usize, secondly: bool) {
+    let link = "https://example.invalid/caret";
+    let path = two
+        .find(at, link)
+        .unwrap_or_else(|| panic!("{}", two.said()));
+    let (x, y) = two.runtime.find(&path).expect("its place");
+    two.runtime.pointer_move(x, y);
+    settle(&mut two.runtime);
+    if secondly {
+        secondary(two, at, link);
+        assert!(two.of(at).is_some_and(|main| main.link_menu().is_some()));
+        key(two, Key::Escape);
+        assert!(two.of(at).is_some_and(|main| main.link_menu().is_none()));
+    } else {
+        two.runtime.click(&path);
+        settle(&mut two.runtime);
+    }
+    assert_eq!(two.front(), at);
+}
+
+/// ⌘ or Ctrl with a key.
+fn held(two: &mut Two, key: Key, shift: bool) {
+    let mac = cfg!(target_os = "macos");
+    let mods = Mods {
+        cmd: true,
+        logo: mac,
+        ctrl: !mac,
+        shift,
+        ..Mods::default()
+    };
+    two.runtime.key(KeyEvent { key, mods });
+    settle(&mut two.runtime);
+}
+
+/// The caret is in the pane of one server, and something is pressed in the other's that takes no
+/// caret: no key does anything in the one while the person types in the other.
+#[test]
+fn a_press_beside_the_caret_lets_no_key_reach_the_other_server() {
+    let mut two = Two::side_by_side();
+    for at in [A, B] {
+        two.click(at, "message");
+        enter(
+            &mut two.runtime,
+            "See [the manual](https://example.invalid/caret)",
+        );
+        two.until("the link", |two| {
+            two.find(at, "https://example.invalid/caret").is_some()
+                && !two.of(at).is_some_and(Main::is_running)
+        });
+    }
+    let said = [two.talk(A), two.talk(B)];
+    for (at, other) in [(A, B), (B, A)] {
+        for secondly in [false, true] {
+            for one in [other, at] {
+                two.change(one, |main| main.draft = rune::TextEdit::new(""));
+                two.click(one, "message");
+                two.types("half");
+            }
+            press_the_link(&mut two, other, secondly);
+            // Sent by the first, put away by the second.
+            held(&mut two, Key::Enter, false);
+            held(&mut two, Key::Command('s'), false);
+            assert_eq!([two.draft(A), two.draft(B)], ["half", "half"]);
+            assert_eq!([two.talk(A), two.talk(B)], said);
+            two.types("x");
+            assert_eq!(two.draft(at), "half");
+        }
+    }
+
+    // The digit is not for the question of the pane that was pressed.
+    for at in [A, B] {
+        two.change(at, |main| main.draft = rune::TextEdit::new(""));
+    }
+    two.click(B, "message");
+    enter(&mut two.runtime, "wonder Which colour?");
+    two.until("the question", |two| two.find(B, "choice:1").is_some());
+    for secondly in [false, true] {
+        two.click(A, "message");
+        press_the_link(&mut two, B, secondly);
+        two.runtime.key(KeyEvent {
+            key: Key::Text("2".to_owned()),
+            mods: Mods {
+                alt: true,
+                ctrl: cfg!(target_os = "macos"),
+                ..Mods::default()
+            },
+        });
+        settle(&mut two.runtime);
+        let answer = two.of(B).and_then(Main::answer).expect("the question");
+        assert!(answer.selected.is_empty(), "{secondly}");
+    }
+    two.end();
+}
+
+/// The shell of the one has the caret, and a link of the other is pressed: what is typed is for
+/// neither shell, and ⌘W closes nothing of the first.
+#[test]
+fn a_press_beside_a_shell_of_another_server_takes_the_keys_from_it() {
+    for secondly in [false, true] {
+        let mut two = Two::side_by_side();
+        two.click(B, "message");
+        enter(
+            &mut two.runtime,
+            "See [the manual](https://example.invalid/caret)",
+        );
+        two.until("the link", |two| {
+            two.find(B, "https://example.invalid/caret").is_some()
+        });
+        two.change(A, |main| {
+            main.open_surface(Surface::Terminal("term-1".to_owned()));
+        });
+        two.until("the terminal", |two| {
+            let main = two.of(A).expect("a server");
+            { main.terminal("term-1") }.is_some_and(|term| term.screen.text().contains('$'))
+        });
+        two.click(A, "screen:term-1");
+        press_the_link(&mut two, B, secondly);
+        two.types("echo stray");
+        held(&mut two, Key::Command('w'), false);
+        let main = two.of(A).expect("the first stays on the window");
+        let shell = main.terminal("term-1").expect("its shell stays");
+        assert!(!shell.screen.text().contains("stray"));
+        assert!(two.find(A, "screen:term-1").is_some());
+        two.end();
+    }
+}
+
+/// Another server can get the keyboard without a press, such as from a notification.
+#[test]
+fn a_key_is_for_the_server_with_the_caret_when_another_got_the_keyboard() {
+    let mut two = Two::side_by_side();
+    two.click(B, "message");
+    two.types("of the second");
+    two.click(A, "message");
+    two.types("of the first");
+    // As a notification's press begins, before anything takes the caret.
+    let pane = two.of(B).expect("the second").keyboard_pane();
+    two.runtime.update(|app, tx| app.keyboard_in(pane, tx));
+    assert_eq!(two.front(), B);
+    held(&mut two, Key::Enter, false);
+    two.until("the first's answer", |two| {
+        two.has_said(A, "You said: of the first")
+    });
+    assert_eq!(two.front(), A);
+    assert_eq!(two.draft(B), "of the second");
+    assert_eq!(two.talk(B), Vec::<String>::new());
     two.end();
 }

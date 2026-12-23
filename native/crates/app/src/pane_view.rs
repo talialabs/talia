@@ -23,7 +23,8 @@ use rune::{
     BoolHandler, DragEndHandler, DragHandler, DropFilesHandler, EditLens, El, InputCopyHandler,
     InputPasteHandler, InputPressHandler, KeyHandler, LayoutHandler, LinkHandler, LinkHoverHandler,
     LinkSecondaryHandler, MagnifyHandler, PillPressHandler, PointerHandler, SelectionChangeHandler,
-    StateAccess, StepHandler, Tx, TxHandler, ValueHandler, VisibleRowsHandler, WheelHandler,
+    StateAccess, StepHandler, Tx, TxHandler, ValueHandler, VisibleRowsHandler, WakeKey,
+    WheelHandler,
 };
 
 use crate::app::pages::Page;
@@ -57,6 +58,7 @@ pub fn act_in<T: Default>(app: &mut App, pane: PaneId, act: impl FnOnce(&mut App
 }
 
 /// Where something was asked for whose answer comes later: the pane and what it showed.
+#[derive(Clone)]
 pub struct Asked(Option<(PaneId, Option<String>)>);
 
 impl Asked {
@@ -135,6 +137,79 @@ pub fn focus_now(main: &Main, tx: &mut Tx, key: &str, ring: bool) {
         tx.focus(key, ring);
     } else {
         tx.focus_in(main.pane_key(), key, ring);
+    }
+}
+
+/// The pane with the caret, or with whatever else has the focus. None when that is over the panes
+/// or beside them.
+pub(crate) fn with_caret(main: &Main, tx: &Tx) -> Option<PaneId> {
+    let holds = |main: &Main| tx.focus_within(&main.pane_key());
+    { main.panes().into_iter() }.find(|pane| main.with_pane(*pane, holds) == Some(true))
+}
+
+/// The caret of a pane beside which something was pressed: whether it goes away is only known when
+/// Rune has done what the press does.
+pub(crate) struct Left {
+    pane: PaneId,
+    frame: u64,
+}
+
+/// A press gave another pane the keyboard than the one with the caret. One in an open menu says
+/// nothing new: the menu gives the caret back.
+pub(crate) fn pressed_beside(app: &mut App, tx: &Tx) {
+    let Some(pane) = app.caret_pane(tx) else {
+        return;
+    };
+    let frame = tx.frame_id();
+    app.caret_left = (Some(pane) != front(app)).then_some(Left { pane, frame });
+}
+
+/// A press left the caret in this pane, and it is not settled yet.
+pub(crate) fn was_left(app: &App, pane: PaneId) -> bool {
+    app.caret_left
+        .as_ref()
+        .is_some_and(|left| left.pane == pane)
+}
+
+/// Takes the caret out of the pane that a press left. Rune leaves it there when a link is pressed
+/// or the right button, and gives it back after a menu; then the keys of the window would do
+/// something in one pane while the letters go to the other. A blur that is asked for in the press
+/// itself would come after the focus of a field that was pressed, and take it away.
+pub(crate) fn settle_caret(app: &mut App, tx: &mut Tx) -> bool {
+    let Some(left) = &app.caret_left else {
+        return false;
+    };
+    let now = app.caret_pane(tx);
+    let pressed_now = left.frame == tx.frame_id();
+    let stays = now == Some(left.pane) && now != front(app);
+    // It is nowhere while a menu is open, and nowhere at once when plain words were pressed.
+    if (stays && pressed_now) || (now.is_none() && !pressed_now) {
+        tx.wake_after_key(SETTLE, SETTLES);
+        return false;
+    }
+    app.caret_left = None;
+    if stays {
+        tx.blur();
+    }
+    stays
+}
+
+/// Until Rune has done the press, or the menu is closed.
+const SETTLE: WakeKey = WakeKey::new(187);
+const SETTLES: std::time::Duration = std::time::Duration::from_millis(50);
+
+/// The pane with the keyboard, of the server with the keyboard.
+fn front(app: &App) -> Option<PaneId> {
+    app.main().map(Main::keyboard_pane)
+}
+
+/// Before a key: the pane with the caret has the keyboard, and so has its server, however another
+/// one got it, such as from a notification while somebody was typing.
+pub(crate) fn follow_caret(app: &mut App, tx: &mut Tx) {
+    if let Some(pane) = app.caret_pane(tx)
+        && Some(pane) != front(app)
+    {
+        app.keyboard_in(pane, tx);
     }
 }
 

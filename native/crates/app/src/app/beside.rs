@@ -419,11 +419,19 @@ impl App {
             .is_some_and(|main| main.is_hovered(pane))
         {
             self.keyboard_in(pane, tx);
+            crate::pane_view::pressed_beside(self, tx);
         }
     }
 
+    /// The pane with the caret, of whichever server on the window.
+    pub(crate) fn caret_pane(&self, tx: &Tx) -> Option<PaneId> {
+        let parked = self.machines.parked_screens().filter(|main| !main.aside);
+        { self.main().into_iter().chain(parked) }
+            .find_map(|main| crate::pane_view::with_caret(main, tx))
+    }
+
     /// The keyboard is in this pane now.
-    pub(crate) fn keyboard_in(&mut self, pane: PaneId, tx: &mut Tx) {
+    pub fn keyboard_in(&mut self, pane: PaneId, tx: &mut Tx) {
         let Some((server, _)) = self.owner(pane) else {
             return;
         };
