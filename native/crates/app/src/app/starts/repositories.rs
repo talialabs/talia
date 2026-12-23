@@ -13,14 +13,19 @@ use crate::app::Main;
 const KEPT: &str = "worktreeRepositoryChoices";
 
 impl Main {
+    /// The project keeps repositories in folders of its own.
+    pub(in crate::app) fn tracks_folders(&self, project: &str) -> bool {
+        { self.view.shell.projects.iter() }
+            .any(|one| one.id == project && one.tracks_folders && !self.is_scratch(one))
+    }
+
     /// Asks for the folders of the project of a new thread, when it tracks several.
     pub(in crate::app) fn ask_repositories(&mut self, id: &str) {
         let Some(draft) = self.threads.draft_mut(id) else {
             return;
         };
         let (project, root) = (draft.row.project_id.clone(), draft.row.root.clone());
-        let tracked = { self.view.shell.projects.iter() }
-            .any(|one| one.id == project && one.tracks_folders && !self.is_scratch(one));
+        let tracked = self.tracks_folders(&project);
         // Until the server says otherwise, one of them is a repository.
         let known = self.starts.repositories.get(&project);
         let git = tracked && known.is_none_or(|folders| folders.git);
