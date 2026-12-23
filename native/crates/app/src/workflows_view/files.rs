@@ -12,6 +12,7 @@ use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::keys;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::opened::opened_in_pane;
 use crate::pane_view;
 use crate::sign_in_view::button;
 
@@ -361,6 +362,7 @@ fn naming(look: &Look, name: &TextEdit) -> El {
         })
         .build(&look.kit)
         .key("definition-name");
+    let field = opened_in_pane(field, "definition-name");
     row()
         .gap(6.0)
         .items_center()

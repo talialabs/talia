@@ -107,7 +107,7 @@ impl Main {
             Activity::Approval
         } else if question.is_some() || row.state == ThreadState::NeedsInput {
             Activity::Input
-        } else if row.state.is_running() {
+        } else if row.is_running() {
             Activity::Working
         } else {
             Activity::Idle

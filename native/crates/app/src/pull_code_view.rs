@@ -73,7 +73,7 @@ pub fn page(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     };
     let body = match tab {
         Tab::Summary => crate::git_actions::pull::view(app, look, main),
-        Tab::Guide => crate::pull_guide_view::tab(look, main, detail),
+        Tab::Guide => crate::pull_guide_view::tab(app, main, dark, detail),
         Tab::Timeline => crate::pull_timeline_view::tab(app, main, dark, detail),
         Tab::Code => code_tab(app, main, dark, wide, detail),
     };
@@ -844,7 +844,11 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32, marks: bool) -> El {
         let drawn = pane_view::later(app, pane, |main| {
             let tab = main.pull_code();
             let file = tab.and_then(|tab| Some((tab, tab.files().get(index)?)));
-            file.map_or_else(el, |(tab, file)| note(app.look(dark), tab, file))
+            file.map_or_else(el, |(tab, file)| {
+                let look = app.look(dark);
+                crate::pull_media_view::file(look, main, tab, file)
+                    .unwrap_or_else(|| note(look, tab, file))
+            })
         });
         broadcast_view::shown(app, drawn)
     })

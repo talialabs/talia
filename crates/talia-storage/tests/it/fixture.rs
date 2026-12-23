@@ -382,6 +382,10 @@ impl Server {
         for folder in [&root, &base, &home, &state] {
             std::fs::create_dir(folder)?;
         }
+        // No program runs but those that a test puts here.
+        let proc = top.join("proc");
+        std::fs::create_dir_all(proc.join("self"))?;
+        std::os::unix::fs::symlink("/", proc.join("self/cwd"))?;
         let config = home.join(".gitconfig");
         std::fs::write(
             &config,
@@ -426,7 +430,7 @@ impl Server {
             forge: Arc::default(),
             reactors: OnceLock::new(),
         };
-        let git = VcsFeature::new(environment.clone());
+        let git = VcsFeature::new(environment.clone()).with_processes(proc);
         let app = assemble(&[&around, &git, &StorageFeature { dry_run }])?;
         let reactors = around
             .reactors
