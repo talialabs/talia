@@ -57,6 +57,12 @@ struct Unkept {
 }
 
 impl State {
+    /// A scene's other server, which was never connected.
+    pub(crate) fn hold_screen(&mut self, environment_id: &str, mut main: Box<Main>) {
+        main.aside = true;
+        self.parked.push((environment_id.to_owned(), main));
+    }
+
     /// A server waits to be saved again.
     #[must_use]
     pub fn unsaved(&self) -> bool {

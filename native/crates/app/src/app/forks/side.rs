@@ -420,7 +420,7 @@ impl Main {
             return;
         };
         let link = aside::link(&row.title, side);
-        let words = self.own_words();
+        let words = self.own_draft_words();
         // One chip for a thread, however often it is added.
         if words.contains(&link) {
             return;
