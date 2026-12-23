@@ -40,8 +40,12 @@ impl Main {
             self.apply_word_wrap(wraps);
         }
         self.take_up_file_views(&store);
-        self.issues.views.take_up(&store, IssueViews::FILE, &self.issues.filter);
-        self.pulls.views.take_up(&store, PullViews::FILE, &self.pulls.filter);
+        self.issues
+            .views
+            .take_up(&store, IssueViews::FILE, &self.issues.filter);
+        self.pulls
+            .views
+            .take_up(&store, PullViews::FILE, &self.pulls.filter);
         self.take_up_issue_filter(store.issue_filter());
         self.take_up_pull_filter(store.pull_filter());
     }
@@ -63,9 +67,8 @@ impl Main {
     fn take_up_pull_filter(&mut self, mut filter: talia_native_client::pull_list::Filter) {
         // A project of another server would leave this one's list empty.
         let projects = &self.view.shell.projects;
-        if self.view.shell.loaded
-            && { filter.project_id.as_ref() }
-                .is_some_and(|id| !projects.iter().any(|project| project.id == *id))
+        if self.view.shell.loaded && { filter.project_id.as_ref() }
+            .is_some_and(|id| !projects.iter().any(|project| project.id == *id))
         {
             filter.project_id = None;
         }

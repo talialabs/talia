@@ -576,12 +576,16 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let (one, two) = (Store::in_home(home.path()), Store::in_home(home.path()));
         assert!(one.device().on("diffIgnoreWhitespace"));
-        one.change_device("diffIgnoreWhitespace", |_| json!(false)).unwrap();
+        one.change_device("diffIgnoreWhitespace", |_| json!(false))
+            .unwrap();
         two.change_device("diffLayout", |_| json!("split")).unwrap();
         assert!(!two.device().on("diffIgnoreWhitespace"));
         assert_eq!(one.device().value("diffLayout"), "split");
-        one.change_device("diffIgnoreWhitespace", |_| json!(true)).unwrap();
-        let left = one.change_device("diffLayout", |_| json!("stacked")).unwrap();
+        one.change_device("diffIgnoreWhitespace", |_| json!(true))
+            .unwrap();
+        let left = one
+            .change_device("diffLayout", |_| json!("stacked"))
+            .unwrap();
         assert_eq!(left, Device::default());
     }
 

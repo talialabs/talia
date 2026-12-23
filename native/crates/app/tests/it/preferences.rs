@@ -189,7 +189,10 @@ fn what_is_chosen_on_this_device_holds_on_every_server() {
     keep_view(&mut runtime, "Theirs");
     assert_eq!(store.device().value("sendShortcut"), "mod-enter");
     switch(&mut runtime, &a);
-    assert_eq!(main_of(&runtime).device().value("followUpBehavior"), "queue");
+    assert_eq!(
+        main_of(&runtime).device().value("followUpBehavior"),
+        "queue"
+    );
     assert_eq!(view_names(&runtime), ["Mine", "Theirs"]);
 
     // And there after a restart.
