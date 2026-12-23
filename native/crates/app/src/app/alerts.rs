@@ -273,7 +273,7 @@ pub fn clicked(app: &mut App, thread: &str, tx: &mut Tx) {
     rune_notify::bring_to_front();
     if let Some(main) = app.main_mut() {
         main.open_told(thread);
-        crate::composer::focus(tx);
+        crate::composer::focus(main, tx);
     }
 }
 

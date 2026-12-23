@@ -260,6 +260,84 @@ pub fn clock() -> Millis {
     })
 }
 
+/// The threads side by side, each with its tabs. `beside`: something of the one with the keyboard
+/// stands right of them.
+fn panes(app: &App, main: &Main, dark: bool, beside: bool) -> El {
+    let columns = main.pane_columns();
+    let (last, split) = (columns.len() - 1, main.panes().len() > 1);
+    let columns = columns.iter().enumerate().map(|(index, column)| {
+        let below = column.panes.len() - 1;
+        let panes = column
+            .panes
+            .iter()
+            .enumerate()
+            .filter_map(|(row, (id, height))| {
+                let (id, height) = (*id, *height);
+                main.with_pane(id, |main| {
+                    let shown = if main.on_new_tab() {
+                        tabs_view::new_tab(app, main, dark)
+                    } else if let Some(draft) = main.new_draft() {
+                        new_thread::view(app, main, draft, dark)
+                    } else {
+                        thread::view(app, main, dark, beside && main.is_front())
+                    };
+                    let pane = col()
+                        .key(main.pane_key())
+                        .grow(height)
+                        .flex_basis(0.0)
+                        .min_h(0.0)
+                        .w_full()
+                        .pt(if row > 0 { HALF_GAP } else { 0.0 })
+                        .pb(if row < below { HALF_GAP } else { 0.0 })
+                        .child(pane_view::own(id, shown.pr(0.0).pb(0.0)));
+                    if split { claims(pane, id) } else { pane }
+                })
+            });
+        col()
+            .key(column.key.clone())
+            .grow(column.width)
+            .flex_basis(0.0)
+            .min_w(0.0)
+            .h_full()
+            .pl(if index > 0 { HALF_GAP } else { 0.0 })
+            .pr(if index < last { HALF_GAP } else { 0.0 })
+            .children(panes.collect::<Vec<_>>())
+    });
+    row()
+        .key("panes")
+        .grow(1.0)
+        .min_w(0.0)
+        .h_full()
+        .pr(8.0)
+        .pb(8.0)
+        .children(columns.collect::<Vec<_>>())
+}
+
+/// Half of what is between two panes.
+const HALF_GAP: f32 = 4.0;
+
+/// A press in the pane gives it the keyboard, whatever the press does.
+fn claims(pane: El, id: app::PaneId) -> El {
+    let on = move |app: &mut App, act: fn(&mut Main, app::PaneId)| {
+        if let Some(main) = app.main_mut() {
+            act(main, id);
+        }
+    };
+    pane.on_hover_change(move |app: &mut App, over: bool, _: &mut Tx| {
+        on(
+            app,
+            if over {
+                |main, id| main.hover_pane(id, true)
+            } else {
+                |main, id| main.hover_pane(id, false)
+            },
+        );
+    })
+    .on_any_press(move |app: &mut App, _, _, _: &mut Tx| {
+        on(app, Main::pressed_pane);
+    })
+}
+
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let dark = app.dark.unwrap_or_else(|| cx.system_dark());
     let look = app.look(dark);
@@ -270,43 +348,15 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let width = cx.window_size().0;
     let new = main.new_draft();
     let page = pages_view::view(app, main, dark);
-    let listed = page.is_none() && new.is_none() && main.thread_row().is_some();
+    let listed = main.page().is_none() && new.is_none() && main.thread_row().is_some();
+    // Side by side, a thread shows what the card has at its message field.
+    let alone = main.panes().len() == 1;
     let open = listed && main.panel_tabs().is_some();
     // The panel takes the details card's place.
-    let offered = !open && width >= panel::FITS && listed;
+    let offered = alone && !open && width >= panel::FITS && listed;
     let details = offered && !main.details_hidden;
     let right = open.then(|| right_panel::width(main, width));
-    let shown = |main: &Main, beside: bool| match main.new_draft() {
-        Some(draft) => new_thread::view(app, main, draft, dark),
-        None => thread::view(app, main, dark, beside),
-    };
-    let thread = page.unwrap_or_else(|| match &main.panes()[..] {
-        [_] => pane_view::own(main.pane(), shown(main, details || open)),
-        panes => {
-            let drawn = panes.iter().filter_map(|pane| {
-                let drawn = main.with_pane(*pane, |main| {
-                    let beside = main.is_front() && (details || open);
-                    pane_view::own(*pane, shown(main, beside))
-                });
-                // Its key is the tabs' own, which stays over a restart.
-                let place = main.pane_ref(*pane)?.place();
-                Some(
-                    col()
-                        .key(format!("pane:{place}"))
-                        .grow(1.0)
-                        .flex_basis(0.0)
-                        .min_w(0.0)
-                        .h_full()
-                        .child(drawn?),
-                )
-            });
-            row()
-                .grow(1.0)
-                .min_w(0.0)
-                .h_full()
-                .children(drawn.collect::<Vec<_>>())
-        }
-    });
+    let thread = page.unwrap_or_else(|| panes(app, main, dark, details || open));
     let mut menus = Vec::new();
     row_menu::view(app, main, dark, &mut menus);
     tabs_view::menu(app, main, dark, &mut menus);

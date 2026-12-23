@@ -80,7 +80,7 @@ fn command(look: &Look, id: &str, tool: &Tool, whole: bool, detail: Option<&Deta
                 .font(TINY_MEDIUM)
                 .color(look.muted)
                 .on_press(move |app: &mut App, tx: &mut Tx| {
-                    tx.release_stick_bottom(crate::thread::SCROLL);
+                    tx.release_stick_bottom(&main.scroll_key());
                     if let Some(main) = app.main_mut() {
                         main.toggle(&key);
                     }

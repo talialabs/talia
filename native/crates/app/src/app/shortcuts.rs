@@ -19,6 +19,8 @@ use serde_json::Value;
 use talia_native_client::shortcuts::{self, Context, Rule, Stroke};
 
 use crate::app::browser::{ADDRESS, PAGE};
+use talia_native_client::tabs::Direction;
+
 use crate::app::pages::Page;
 use crate::app::right::Surface;
 use crate::app::{App, Main};
@@ -54,7 +56,7 @@ const DONE: &[(&str, Reach, Run)] = &[
     }),
     ("chat.new", Reach::List, |main, tx| {
         main.new_thread();
-        composer::focus(tx);
+        composer::focus(main, tx);
         true
     }),
     // There is no command palette here; its key goes to what searches threads.
@@ -107,6 +109,24 @@ const DONE: &[(&str, Reach, Run)] = &[
     ("sidebar.toggle", Reach::Everywhere, |main, _| {
         main.sidebar_hidden = !main.sidebar_hidden;
         true
+    }),
+    ("layout.focusDown", Reach::List, |main, tx| {
+        tabs_view::go(main, tx, Direction::Down)
+    }),
+    ("layout.focusLeft", Reach::List, |main, tx| {
+        tabs_view::go(main, tx, Direction::Left)
+    }),
+    ("layout.focusRight", Reach::List, |main, tx| {
+        tabs_view::go(main, tx, Direction::Right)
+    }),
+    ("layout.focusUp", Reach::List, |main, tx| {
+        tabs_view::go(main, tx, Direction::Up)
+    }),
+    ("layout.splitDown", Reach::List, |main, tx| {
+        tabs_view::split(main, tx, Direction::Down)
+    }),
+    ("layout.splitRight", Reach::List, |main, tx| {
+        tabs_view::split(main, tx, Direction::Right)
     }),
     ("tab.close", Reach::List, tabs_view::close),
     ("tab.new", Reach::List, tabs_view::new),
@@ -173,12 +193,8 @@ pub const WAITING: &[&str] = &[
     "layout.centerColumn",
     "layout.cycleColumnWidth",
     "layout.fill",
-    "layout.focusDown",
     "layout.focusFirstColumn",
     "layout.focusLastColumn",
-    "layout.focusLeft",
-    "layout.focusRight",
-    "layout.focusUp",
     "layout.focusWorkspaceDown",
     "layout.focusWorkspaceUp",
     "layout.moveDown",
@@ -193,8 +209,6 @@ pub const WAITING: &[&str] = &[
     "layout.pullLeft",
     "layout.pullRight",
     "layout.shortcutSheet",
-    "layout.splitDown",
-    "layout.splitRight",
     "modelPicker.jump",
     "modelPicker.nextProvider",
     "modelPicker.previousProvider",
@@ -239,7 +253,7 @@ const SEARCH: &str = "search";
 fn step(main: &mut Main, tx: &mut Tx, back: bool) -> bool {
     let went = main.step_thread(back);
     if went {
-        composer::focus(tx);
+        composer::focus(main, tx);
     }
     went
 }
@@ -360,7 +374,7 @@ impl Main {
             Some(number) if name == "thread.jump" => {
                 let went = self.jump_thread(number);
                 if went {
-                    composer::focus(tx);
+                    composer::focus(main, tx);
                 }
                 went
             }

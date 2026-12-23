@@ -180,7 +180,7 @@ fn chevron(look: &Look, open: bool) -> El {
 
 /// The row stays where it is; what it shows comes under it.
 pub fn toggle(app: &mut App, tx: &mut Tx, key: &str) {
-    tx.release_stick_bottom(crate::thread::SCROLL);
+    tx.release_stick_bottom(&main.scroll_key());
     if let Some(main) = app.main_mut() {
         main.toggle(key);
     }

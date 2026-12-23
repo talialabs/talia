@@ -101,7 +101,7 @@ pub fn line(item: &Item, agent: &Agent, shown: &Shown) -> El {
             .label(format!("Open {}", agent.title))
             .hover_fill(look.hover)
             .on_press(move |app: &mut App, tx: &mut Tx| {
-                tx.release_stick_bottom(crate::thread::SCROLL);
+                tx.release_stick_bottom(&main.scroll_key());
                 if let Some(main) = app.main_mut() {
                     main.open_thread(&thread);
                 }

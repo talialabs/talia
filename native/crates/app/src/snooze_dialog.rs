@@ -15,7 +15,7 @@ fn submit(app: &mut App, tx: &mut Tx) {
     if let Some(main) = app.main_mut()
         && main.submit_snooze_form(now)
     {
-        composer::focus(tx);
+        composer::focus(main, tx);
     }
 }
 
@@ -94,7 +94,7 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         .on_press(|app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.close_snooze_form();
-                composer::focus(tx);
+                composer::focus(main, tx);
             }
         })
         .build(&look.kit)

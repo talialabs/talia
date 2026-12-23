@@ -48,7 +48,7 @@ pub(crate) fn no_project(look: &Look, main: &Main) -> Option<El> {
         .on_press(|app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.start_without_project();
-                composer::focus(tx);
+                composer::focus(main, tx);
             }
         });
     Some(line)
@@ -169,7 +169,7 @@ pub(crate) fn modes(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.choose_mode(mode);
-                composer::focus(tx);
+                composer::focus(main, tx);
             }
         })
     };
@@ -193,7 +193,7 @@ pub(crate) fn modes(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
                     .on_press(|app: &mut App, tx: &mut Tx| {
                         if let Some(main) = app.main_mut() {
                             main.use_previous_worktree();
-                            composer::focus(tx);
+                            composer::focus(main, tx);
                         }
                     }),
             )
@@ -230,7 +230,7 @@ fn ref_line(look: &Look, main: &Main, draft: &Draft, one: &Ref, now: Millis) -> 
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.pick_ref(picked.clone());
-                composer::focus(tx);
+                composer::focus(main, tx);
             }
         })
 }
@@ -254,7 +254,7 @@ pub(crate) fn branches(app: &App, look: &Look, main: &Main, draft: &Draft) -> El
             let escape = event.key == Key::Escape;
             if escape && let Some(main) = app.main_mut() {
                 main.threads.menu = None;
-                composer::focus(tx);
+                composer::focus(main, tx);
             }
             escape
         });
@@ -284,7 +284,7 @@ pub(crate) fn branches(app: &App, look: &Look, main: &Main, draft: &Draft) -> El
                 .on_press(move |app: &mut App, tx: &mut Tx| {
                     if let Some(main) = app.main_mut() {
                         main.create_ref(&typed);
-                        composer::focus(tx);
+                        composer::focus(main, tx);
                     }
                 }),
         );

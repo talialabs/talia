@@ -17,9 +17,9 @@ const ENTRIES: &[Page] = &[Page::Pulls, Page::Issues, Page::Usage];
 pub fn view(app: &App, main: &Main, dark: bool) -> Option<El> {
     match main.page()? {
         Page::Issues => Some(issues_view::view(app, main, dark)),
-        Page::NewTab => Some(tabs_view::new_tab(app, main, dark)),
         Page::Pulls => Some(pulls_view::view(app, main, dark)),
-        Page::Usage => None,
+        // A new tab is drawn in its pane.
+        Page::NewTab | Page::Usage => None,
     }
 }
 

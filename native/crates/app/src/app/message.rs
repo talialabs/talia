@@ -67,7 +67,7 @@ impl Main {
         // Another `TextEdit` would lose the keyboard's focus.
         self.draft.replace_text("");
         self.notice = None;
-        tx.scroll_to_bottom(SCROLL);
+        tx.scroll_to_bottom(self.scroll_key());
         // A message while approvals wait declines them, as in the web app.
         let waiting: Vec<(String, Reply)> = self
             .approvals()

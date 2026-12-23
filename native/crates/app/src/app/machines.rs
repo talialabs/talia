@@ -110,7 +110,7 @@ impl App {
         // What came in meanwhile is at the end.
         tx.settle();
         tx.scroll_to_bottom_instant(SCROLL);
-        crate::composer::focus(tx);
+        crate::composer::focus(main, tx);
     }
 
     pub fn switch_machine(&mut self, environment_id: &str, tx: &mut Tx) {

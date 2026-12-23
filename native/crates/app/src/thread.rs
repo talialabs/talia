@@ -21,13 +21,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         .h_full()
         .pr(8.0)
         .pb(8.0)
-        .child(
-            row()
-                .h(44.0)
-                .items_end()
-                .window_drag()
-                .children(tabs_view::strip(app, main, dark)),
-        )
+        .child(tabs_view::top(app, main, dark))
         .child(
             col()
                 .key("panel")

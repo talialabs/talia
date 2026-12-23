@@ -18,8 +18,8 @@ pub const FIELD: &str = "message";
 
 /// Gives the message field the keyboard, as the web app does when a thread is opened
 /// (`useFocusComposerOnThreadOpen`).
-pub fn focus(tx: &mut Tx) {
-    tx.focus_when_shown(FIELD, false);
+pub fn focus(main: &Main, tx: &mut Tx) {
+    tx.focus_when_shown_in(main.keyboard_key(), FIELD, false);
 }
 
 pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {

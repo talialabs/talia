@@ -24,13 +24,7 @@ pub fn view(app: &App, main: &Main, draft: &Draft, dark: bool) -> El {
         .h_full()
         .pr(8.0)
         .pb(8.0)
-        .child(
-            row()
-                .h(44.0)
-                .items_end()
-                .window_drag()
-                .children(tabs_view::strip(app, main, dark)),
-        )
+        .child(tabs_view::top(app, main, dark))
         .child(
             col()
                 .key("panel")
@@ -137,7 +131,7 @@ fn projects(look: &Look, main: &Main, draft: &Draft) -> El {
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
                     main.choose_project(&id);
-                    composer::focus(tx);
+                    composer::focus(main, tx);
                 }
             })
     });

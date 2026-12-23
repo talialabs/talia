@@ -129,7 +129,7 @@ fn head(look: &Look, setup: &Setup, line: &Line, opened: bool, now: Millis) -> E
         .expanded(opened)
         .hover_fill(look.hover)
         .on_press(move |app: &mut App, tx: &mut Tx| {
-            tx.release_stick_bottom(crate::thread::SCROLL);
+            tx.release_stick_bottom(&main.scroll_key());
             if let Some(main) = app.main_mut() {
                 Main::toggle_setup(main, &id);
             }
