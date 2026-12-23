@@ -174,24 +174,25 @@ pub(crate) fn excerpt(
 /// The excerpt while its lines are not there.
 fn missing(look: &Look, main: &Main, excerpt: &Excerpt, button: String) -> El {
     let code = main.pull_code();
-    if let Some(code) = code {
-        if !code.loading() && !code.asking() {
-            let words = format!(
-                "{} lines {}-{} are not in the loaded diff.",
-                excerpt.path, excerpt.start, excerpt.end
-            );
-            let link = row()
-                .px(8.0)
-                .py(3.0)
-                .radius(6.0)
-                .hover_fill(look.hover)
-                .child(text("Open in Code").font(TINY_MEDIUM).color(look.title));
-            return row()
-                .gap(8.0)
-                .items_center()
-                .child(said(words, look.muted).grow(1.0).min_w(0.0))
-                .child(open(button, link, "Open in Code".to_owned(), &excerpt.path));
-        }
+    if let Some(code) = code
+        && !code.loading()
+        && !code.asking()
+    {
+        let words = format!(
+            "{} lines {}-{} are not in the loaded diff.",
+            excerpt.path, excerpt.start, excerpt.end
+        );
+        let link = row()
+            .px(8.0)
+            .py(3.0)
+            .radius(6.0)
+            .hover_fill(look.hover)
+            .child(text("Open in Code").font(TINY_MEDIUM).color(look.title));
+        return row()
+            .gap(8.0)
+            .items_center()
+            .child(said(words, look.muted).grow(1.0).min_w(0.0))
+            .child(open(button, link, "Open in Code".to_owned(), &excerpt.path));
     }
     said(format!("Loading {}...", excerpt.path), look.muted)
 }
