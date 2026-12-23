@@ -8,7 +8,6 @@
 
 mod desk;
 mod insert;
-mod microphone;
 mod pcm;
 mod upload;
 
@@ -17,7 +16,6 @@ use std::sync::Arc;
 
 pub(crate) use desk::{Desk, Wires};
 pub use insert::{Draft, commit};
-pub use microphone::{Hear, Recording, open as open_microphone};
 pub use pcm::{Capture, Heard as Captured, RATE, Resampler};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

@@ -3,24 +3,24 @@
 //! One recording at a time, for one thread. The microphone is open exactly while that recording is
 //! [`Phase::Recording`]: whatever ends the phase drops the [`Recording`].
 
-use std::any::Any;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use rune::{Tx, Waker};
 use serde_json::Value;
 use talia_native_client::dictation::{
-    Ask, Capabilities, Capture, Chosen, Draft, Hear, Heard, Offer, Options, Recording, Way, commit,
-    hints, project_words,
+    Ask, Capabilities, Capture, Chosen, Draft, Heard, Offer, Options, Way, commit, hints,
+    project_words,
 };
 use talia_native_client::time::Millis;
 use talia_native_client::{Action, Session, sign_in};
 
 use super::{App, Main};
+use crate::microphone::{Hear, Recording};
 
 /// Opens this machine's microphone. The app is given one; tests give their own, and nothing else
 /// records.
-pub type Microphone = Rc<dyn Fn(Hear) -> Result<Recording, String>>;
+pub type Microphone = Rc<dyn Fn(Hear, Option<Waker>) -> Result<Recording, String>>;
 
 /// How long "No speech heard" stays.
 const QUIET: Millis = 2_500;
@@ -63,18 +63,11 @@ struct Run {
 }
 
 struct Open {
-    sound: Arc<Mutex<Sound>>,
+    /// What the recording thread has heard and nobody has taken yet.
+    sound: Arc<Mutex<Vec<f32>>>,
     capture: Capture,
-    channels: u16,
-    /// Dropped with this.
-    _microphone: Box<dyn Any>,
-}
-
-/// What the recording thread has heard and nobody has taken yet.
-#[derive(Default)]
-struct Sound {
-    samples: Vec<f32>,
-    broke_off: bool,
+    /// The microphone is closed with this.
+    recording: Recording,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -294,20 +287,11 @@ impl Main {
         };
         self.cancel_dictation();
         let number = self.dictation.number();
-        let sound = Arc::new(Mutex::new(Sound::default()));
+        let sound = Arc::new(Mutex::new(Vec::new()));
         let heard = Arc::clone(&sound);
-        let waker = self.dictation.waker.clone();
         let hear: Hear = Box::new(move |more| {
-            {
-                let mut sound = heard.lock().unwrap_or_else(PoisonError::into_inner);
-                match more {
-                    Some(more) => sound.samples.extend_from_slice(more),
-                    None => sound.broke_off = true,
-                }
-            }
-            if let Some(waker) = &waker {
-                waker();
-            }
+            let mut sound = heard.lock().unwrap_or_else(PoisonError::into_inner);
+            sound.extend_from_slice(more);
         });
         let (anchor, focus) = (self.draft.anchor, self.draft.focus);
         let captured = Draft {
@@ -325,7 +309,7 @@ impl Main {
             levels: [0.0; 3],
             send: None,
         };
-        let recording = match source(hear) {
+        let recording = match source(hear, self.dictation.waker.clone()) {
             Ok(recording) => recording,
             Err(message) => {
                 run.phase = Phase::Failed {
@@ -339,8 +323,7 @@ impl Main {
         run.open = Some(Open {
             sound,
             capture: Capture::new(recording.rate),
-            channels: recording.channels,
-            _microphone: recording.open,
+            recording,
         });
         self.dictation.run = Some(run);
         let config = self.settings.config().value();
@@ -365,11 +348,11 @@ impl Main {
         let Some(open) = &mut run.open else {
             return false;
         };
-        let (samples, broke_off) = {
-            let mut sound = open.sound.lock().unwrap_or_else(PoisonError::into_inner);
-            (std::mem::take(&mut sound.samples), sound.broke_off)
-        };
-        let heard = open.capture.push(&samples, open.channels);
+        // Asked before the sound is taken, so that none that came before the end stays behind.
+        let broke_off = (open.recording.lost)();
+        let samples =
+            std::mem::take(&mut *open.sound.lock().unwrap_or_else(PoisonError::into_inner));
+        let heard = open.capture.push(&samples, 1);
         for level in &heard.levels {
             run.levels = [run.levels[1], run.levels[2], *level];
         }

@@ -9,8 +9,9 @@ use talia_native::app::App;
 use talia_native::app::dictation::Microphone;
 use talia_native::app::settings::Page;
 use talia_native::dictation_scenes::{self, asked, offered, told};
+use talia_native::microphone::Recording;
 use talia_native::{SIZE, host_with, scenes};
-use talia_native_client::dictation::{Ask, Chosen, Failure, Heard, Provider, Recording, Way};
+use talia_native_client::dictation::{Ask, Chosen, Failure, Heard, Provider, Way};
 use talia_native_client::{Action, Store};
 
 use crate::window::{actions, main_of};
@@ -21,6 +22,8 @@ use crate::{scene, settle};
 struct Mic {
     open: Rc<Cell<u32>>,
     opened: Rc<Cell<u32>>,
+    /// The input has gone away.
+    lost: Rc<Cell<bool>>,
 }
 
 struct Guard(Rc<Cell<u32>>);
@@ -33,15 +36,19 @@ impl Drop for Guard {
 
 impl Mic {
     fn microphone(&self) -> Microphone {
-        let (open, opened) = (Rc::clone(&self.open), Rc::clone(&self.opened));
-        Rc::new(move |mut hear| {
-            open.set(open.get() + 1);
-            opened.set(opened.get() + 1);
-            hear(Some(&dictation_scenes::voice()));
+        let mic = self.clone();
+        Rc::new(move |mut hear, _| {
+            mic.open.set(mic.open.get() + 1);
+            mic.opened.set(mic.opened.get() + 1);
+            hear(&dictation_scenes::voice());
+            let guard = Guard(Rc::clone(&mic.open));
+            let lost = Rc::clone(&mic.lost);
             Ok(Recording {
                 rate: 16_000,
-                channels: 1,
-                open: Box::new(Guard(Rc::clone(&open))),
+                lost: Box::new(move || {
+                    let _open = &guard;
+                    lost.get()
+                }),
             })
         })
     }
@@ -306,6 +313,18 @@ fn a_failure_while_recording_closes_the_microphone() {
     assert_eq!(button(&runtime).as_deref(), Some("Record again"));
     click(&mut runtime, "dictate");
     assert_eq!((mic.open.get(), mic.opened.get()), (1, 2));
+}
+
+#[test]
+fn a_microphone_that_goes_away_ends_the_recording() {
+    let (mut runtime, mic) = ready();
+    click(&mut runtime, "dictate");
+    mic.lost.set(true);
+    woken(&mut runtime);
+    assert_eq!(mic.open.get(), 0);
+    assert_eq!((finished(&runtime), cancelled(&runtime)), (0, 1));
+    let said = label(&runtime, "dictation-status");
+    assert_eq!(said.as_deref(), Some("Voice recording was interrupted."));
 }
 
 #[test]

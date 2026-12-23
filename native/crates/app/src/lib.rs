@@ -12,7 +12,6 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use rune::{App as Host, AppSpec, Cx, El, Titlebar, Tx, row};
 use talia_native_client::Store;
-use talia_native_client::dictation::open_microphone;
 use talia_native_client::time::Millis;
 
 pub mod actions;
@@ -53,6 +52,7 @@ pub mod look;
 mod media;
 pub mod mentions;
 pub mod menu;
+pub mod microphone;
 pub mod new_thread;
 pub mod pages_view;
 pub mod pairing;
@@ -131,7 +131,8 @@ fn host_in(
         let mut app = App::new(store, clock);
         app.downloads = downloads;
         // Only the app itself records: a picture or a test is given no microphone.
-        app.microphone = microphone.then(|| Rc::new(open_microphone) as app::dictation::Microphone);
+        app.microphone =
+            microphone.then(|| Rc::new(microphone::open) as app::dictation::Microphone);
         app
     })
     .on_key_capture(keyboard_view::capture)

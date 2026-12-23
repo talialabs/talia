@@ -123,8 +123,10 @@ samples, where the transcript goes, the microphone), `app/src/app/dictation.rs`,
 
 - The microphone is open exactly while the button says "Finish voice input".
   Stopping, sending, another thread, a settings page and a closed window close it.
-- macOS records through `cpal`. Linux runs `parecord` or `arecord`, so that the
-  build needs no sound libraries.
+- `app/src/microphone.rs` records through Rune's live input stream
+  (`AudioInputStream`; its `Recorder` only writes files). macOS: AudioQueue.
+  Linux: PulseAudio or ALSA, loaded when first used, so the build needs no sound
+  libraries.
 - The web app asks for consent once. Here too: the server's own engine on this
   machine needs none; a provider is chosen on Settings → Voice.
 - Only `host()` gives the app a microphone. Tests and pictures have made-up ones.
