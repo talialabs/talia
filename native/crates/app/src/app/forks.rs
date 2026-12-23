@@ -9,12 +9,15 @@ use talia_native_client::thread::Item;
 use super::*;
 
 mod lineage;
+mod side;
 
 pub use lineage::{Line, Merge, Section};
+pub use side::{Chat, SideLine};
 
 #[derive(Default)]
 pub struct State {
     lineage: lineage::State,
+    side: side::State,
     /// The answers whose fork the server is making.
     under_way: HashSet<String>,
     /// A fork the server has made: the thread it was asked for in, and the new one, which the list
@@ -81,12 +84,14 @@ impl Main {
         let Some((source, target)) = &self.forks.arriving else {
             return;
         };
-        if self.thread_id() != Some(source) {
+        let Some(pane) = self.pane_of(source) else {
             self.forks.arriving = None;
-        } else if self.view.shell.thread(target).is_some() {
+            return;
+        };
+        if self.view.shell.thread(target).is_some() {
             let target = target.clone();
             self.forks.arriving = None;
-            self.open_thread(&target);
+            self.hear_in(pane, |main| main.open_thread(&target));
         }
     }
 }

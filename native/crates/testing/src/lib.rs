@@ -54,7 +54,8 @@ impl Home {
     }
 
     /// Has the agent write the answer to a prompt `stream A | B | C` in pieces (`claude.py`), one
-    /// for each call of [`Home::release`].
+    /// for each call of [`Home::release`], and run a workflow of its own for the prompt
+    /// `workflow of your own`.
     #[must_use]
     pub fn streaming(self) -> Self {
         let gate = self.path().join("gate");
@@ -220,6 +221,24 @@ impl Server {
     pub fn port(&self) -> u16 {
         let port = self.origin.rsplit(':').next();
         port.and_then(|port| port.parse().ok()).expect("a port")
+    }
+
+    /// Stops it where it is, as a server that hangs: what it is sent waits, and nothing is
+    /// answered until [`Server::go_on`] or it is killed.
+    pub fn freeze(&self) {
+        self.signal("-STOP");
+    }
+
+    pub fn go_on(&self) {
+        self.signal("-CONT");
+    }
+
+    fn signal(&self, signal: &str) {
+        let process = self.child.id().expect("it runs").to_string();
+        let sent = std::process::Command::new("kill")
+            .args([signal, &process])
+            .status();
+        assert!(sent.is_ok_and(|status| status.success()), "kill {signal}");
     }
 
     /// Without a chance to put anything in order.

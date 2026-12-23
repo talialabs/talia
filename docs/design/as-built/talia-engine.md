@@ -43,6 +43,9 @@ Runs commands, the effects they ask for, and the reactors. Upstream:
 - `tests/it/with_log.rs` runs the engine over the real `talia-log`; everything
   else in its tests uses fakes.
 - The engine never calls `reconcile_after_process_loss`; recovery does.
+- `StopListener` (wanted): told of every `thread.stop` that was accepted and
+  not replayed, whoever sent it, while the thread's lock is still held. It must
+  not dispatch from there.
 - `EffectHandler`: end soon after `cancelled`. After 5 s, and at the server's
   stop, the call is dropped, so what must not leak needs a drop guard.
 - `EffectError.retry = false` is upstream's `cannotSettleRun`: no more attempts.
@@ -75,7 +78,7 @@ none, so each ended `failed` ("... is not available on this server yet"):
 
 | Effect | Planned by | Upstream | What a user notices | Who |
 | --- | --- | --- | --- | --- |
-| `attachment.cleanup` | thread delete, project delete, an edit of a queued message that drops a file, guest share (not in talia) | deletes the files | a deleted thread's screenshots and uploads stay on disk | built: `talia-web` |
+| `attachment.cleanup` | thread delete, project delete, an edit of a queued message that drops a file, closing or replacing a guest share | deletes the files | a deleted thread's screenshots and uploads stay on disk | built: `talia-web` |
 | `thread-content.purge` | thread delete, project delete | removes the thread's events, rows and effects; leaves a "Deleted thread" tombstone | deleted conversations stay readable in `state.sqlite`, which only grows | built: `talia-log` |
 | `preview.cleanup` | thread delete | closes the thread's browser previews | nothing: talia has no previews yet | built as a no-op: `talia-placeholders` |
 | `provider-runtime.continue` | recovery after a restart | takes the run up again | a run stopped by a restart stays stopped | T30b |

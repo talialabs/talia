@@ -261,9 +261,14 @@ impl GitDriver {
         for name in &exec.unset {
             env.remove(OsStr::new(name));
         }
+        let args: Vec<OsString> = self
+            .vcs
+            .overrides()
+            .chain(std::mem::take(&mut exec.args))
+            .collect();
         let spec = process::Spec {
             program: &self.vcs.settings.program,
-            args: &exec.args,
+            args: &args,
             env: &env,
             cwd: Some(cwd),
             stdin: exec.stdin,

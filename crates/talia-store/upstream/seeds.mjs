@@ -457,13 +457,225 @@ const liveWork = () => [
   }),
 ];
 
+// Migrations 50, 64 and 66 rewrite rows in JavaScript.
+
+/** Links as each host writes them, and ones that are read in another way. */
+const links = [
+  { repository: "Owner/Repo", number: 1, url: "https://github.com/Owner/Repo/pull/1" },
+  { repository: "Owner/Repo", number: 2, url: "https://GitHub.example.com/Owner/Repo/pull/2/files?x=1#y" },
+  { repository: "Group/Sub/Project", number: 3, url: "https://gitlab.com/Group/Sub/Project/-/merge_requests/3" },
+  { repository: "Team/Repo", number: 4, url: "https://codeberg.org:8443/Team/Repo/pulls/4" },
+  { repository: "Team/Repo", number: 5, url: "http://forge.example.com/Team/Repo/pulls/5" },
+  { repository: "Work/Repo", number: 6, url: "https://bitbucket.org/Work/Repo/pull-requests/6" },
+  { repository: "project/Repo", number: 7, url: "https://dev.azure.com/Org/project/_git/Repo/pullrequest/7" },
+  { repository: "project/Repo", number: 8, url: "https://Org.visualstudio.com/DefaultCollection/project/_git/Repo/pullrequest/8" },
+  { repository: "project/Repo", number: 9, url: "https://tfs.example.com:8080/tfs/_git/Repo/pullrequest/9" },
+  { repository: "Owner/Repo", number: 10, url: "https://git.cafe/Owner/Repo/pull/10" },
+  { repository: "Owner/Repo", number: 11, url: "https://staging.git.cafe/Owner/Repo/pulls/11" },
+  { repository: "Owner/Repo", number: 12, url: "https://user:word@github.com:443/Owner/Repo/pull/12" },
+  { repository: "Owner/Repo", number: 13, url: "https://example.com/Ünïcode Path/Repo/pulls/13" },
+  // The number of the link is another one.
+  { repository: "Other/Repo", number: 14, url: "https://codeberg.org/Team/Repo/pulls/99" },
+  { repository: "Other/Repo", number: 15, url: "not a url" },
+  { repository: "Other/Repo", number: 16, url: "mailto:someone@example.com" },
+  { repository: "  Spaced/Repo ", number: 17, url: "  https://github.com/Spaced/Repo/pull/17 " },
+  { repository: "Owner/Repo", number: 18, url: "ssh://git@github.com/Owner/Repo/pull/18" },
+  { repository: "Owner/Repo", number: 19, url: "https://[::1]:3000/Owner/Repo/pulls/19" },
+];
+
+const oldThread = (id, row = {}) =>
+  insert("projection_threads", {
+    thread_id: id,
+    project_id: "alpha",
+    title: `Thread ${id}`,
+    created_at: "2026-07-01T00:00:00.000Z",
+    updated_at: at(3),
+    model_selection_json: json({ instanceId: "codex", model: "gpt-5.4" }),
+    ...row,
+  });
+
+/** Threads of the first generation with a linked pull request (migration 50). */
+const linkedThreadsOfOld = () => [
+  ...links.map((link, index) =>
+    oldThread(`linked-${index}`, { linked_pull_request_json: json({ projectId: "alpha", ...link }) }),
+  ),
+  // None of these makes a row.
+  ...[
+    "not json",
+    "null",
+    "[]",
+    json({ repository: "a/b", number: 1.5, url: "https://github.com/a/b/pull/1" }),
+    json({ repository: "a/b", number: 0, url: "https://github.com/a/b/pull/0" }),
+    json({ repository: " ", number: 1, url: "https://github.com/a/b/pull/1" }),
+    json({ repository: "a/b", number: "1", url: "https://github.com/a/b/pull/1" }),
+    json({ repository: "a/b", number: 1 }),
+  ].map((value, index) => oldThread(`unlinked-${index}`, { linked_pull_request_json: value })),
+];
+
+/** Threads and events of the second generation with a linked pull request (migration 64). */
+const linkedThreads = () => {
+  const payload = (link) => ({ linkedPullRequest: { projectId: "alpha", ...link }, updatedAt: at(7) });
+  const event = (id, type, version, value) =>
+    insert("orchestration_events", {
+      event_id: id,
+      aggregate_kind: "thread",
+      stream_id: id,
+      stream_version: 0,
+      event_type: type,
+      occurred_at: at(7),
+      actor_kind: "server",
+      payload_json: json(value),
+      metadata_json: "{}",
+      application_event_version: version,
+    });
+  return [
+    ...links.map((link, index) => thread(`linked-${index}`, payload(link))),
+    ...links.map((link, index) => event(`linked-${index}`, "thread.metadata-updated", 2, payload(link))),
+    thread("has-links", { pullRequests: [], ...payload(links[0]) }),
+    thread("no-object", { linkedPullRequest: null }),
+    event("first-generation", "thread.meta-updated", 1, payload(links[0])),
+    event("not-a-thread-event", "run.updated", 2, payload(links[0])),
+  ];
+};
+
+/**
+ * Threads that one client settled all at once (migration 66), each with another
+ * history of what was last done in it, beside settlements that stay.
+ */
+const sweptThreads = () => {
+  const stamp = (time) => `2026-08-${time}.000Z`;
+  const rows = [];
+  let events = 0;
+  const event = (thread, type, when, payload, more = {}) => {
+    events += 1;
+    rows.push(
+      insert("orchestration_events", {
+        event_id: `swept-${events}`,
+        aggregate_kind: "thread",
+        stream_id: thread,
+        stream_version: events,
+        event_type: type,
+        occurred_at: when,
+        actor_kind: "server",
+        payload_json: json({ threadId: thread, ...payload }),
+        metadata_json: "{}",
+        application_event_version: 1,
+        ...more,
+      }),
+    );
+  };
+  const session = (thread, when, status, activeTurnId, updatedAt) =>
+    event(thread, "thread.session-set", stamp(when), { session: { status, activeTurnId, updatedAt } });
+  const said = (thread, when, turnId, streaming, updated, role = "assistant") =>
+    event(thread, "thread.message-sent", stamp(when), {
+      turnId,
+      role,
+      streaming,
+      createdAt: stamp(when),
+      updatedAt: stamp(updated ?? when),
+    });
+  const asked = (thread, when) =>
+    event(thread, "thread.turn-start-requested", stamp(when), { createdAt: stamp(when) });
+  const diff = (thread, when, turnId, checkpointTurnCount) =>
+    event(thread, "thread.turn-diff-completed", stamp(when), { turnId, checkpointTurnCount, completedAt: stamp(when) });
+  const message = (thread, when, role = "user") =>
+    rows.push(
+      insert("projection_thread_messages", {
+        message_id: `${thread}-${when}-${role}`,
+        thread_id: thread,
+        role,
+        text: "A question",
+        is_streaming: 0,
+        created_at: stamp(when),
+        updated_at: stamp(when),
+      }),
+    );
+  const histories = [
+    (id) => {
+      message(id, "01T09:00:00");
+      message(id, "02T09:00:00");
+      message(id, "03T09:00:00", "assistant");
+      message(id, "20T09:00:00");
+    },
+    (id) => {
+      asked(id, "02T10:00:00");
+      asked(id, "25T10:00:00");
+    },
+    (id) => {
+      session(id, "02T10:00:00", "running", "t1", stamp("02T10:00:00"));
+      session(id, "02T11:00:00", "idle", null, stamp("02T10:59:00"));
+    },
+    (id) => {
+      session(id, "02T10:00:00", "running", "t1", stamp("02T10:00:00"));
+      session(id, "02T11:00:00", "error", null, "soon");
+    },
+    (id) => {
+      said(id, "03T10:00:00", "t1", false, "03T10:05:00");
+      said(id, "03T11:00:00", "t1", false, "04T11:00:00");
+      said(id, "03T12:00:00", null, false);
+      said(id, "03T13:00:00", "t2", false, undefined, "user");
+    },
+    (id) => {
+      said(id, "02T10:00:00", "t1", true);
+      session(id, "05T10:00:00", "running", "t2", stamp("05T09:00:00"));
+    },
+    (id) => {
+      session(id, "02T10:00:00", "running", "t1", stamp("02T10:00:00"));
+      event(id, "thread.turn-interrupt-requested", stamp("02T10:30:00"), { turnId: "t1", createdAt: stamp("02T10:30:00") });
+      session(id, "02T11:00:00", "running", "t1", stamp("02T11:00:00"));
+      session(id, "02T12:00:00", "ready", null, stamp("02T12:00:00"));
+    },
+    (id) => {
+      session(id, "02T10:00:00", "running", "t1", stamp("02T10:00:00"));
+      diff(id, "02T10:30:00", "t1", 1);
+      diff(id, "02T10:40:00", "t2", 2);
+      diff(id, "02T10:45:00", "t3", null);
+      session(id, "02T10:50:00", "running", "t4", stamp("02T10:50:00"));
+      event(id, "thread.reverted", stamp("02T10:55:00"), { turnCount: 1 });
+      session(id, "06T10:00:00", "stopped", null, stamp("06T10:00:00"));
+    },
+    (id) => {
+      session(id, "02T10:00:00", "running", "t1", stamp("02T10:00:00"));
+      event(id, "thread.created", stamp("02T11:00:00"), {});
+      session(id, "07T10:00:00", "idle", null, stamp("07T10:00:00"));
+    },
+    // Nothing was done: the thread's own creation.
+    () => {},
+    (id) => session(id, "08T10:00:00", "stopped", null, stamp("08T10:00:00")),
+    (id) => {
+      message(id, "04T09:00:00");
+      asked(id, "03T10:00:00");
+    },
+  ];
+  // Who is settled when: a sweep of twelve, one client of another version in
+  // it, nine that are too few, and twelve after the fix.
+  const settle = (id, when, appVersion = "0.0.36", history = () => {}) => {
+    history(id);
+    event(id, "thread.settled", when, { settledAt: when }, { actor_kind: "client", metadata_json: json({ origin: { appVersion } }) });
+    rows.push(oldThread(id, { settled_override: "settled", settled_at: when }));
+    const settled = { settledOverride: "settled", settledAt: when };
+    rows.push(thread(id, { ...settled, createdAt: "2026-07-01T00:00:00.000Z" }));
+    event(id, "thread.settled", when, { ...settled, createdAt: "2026-07-02T00:00:00.000Z" }, { application_event_version: 2 });
+    event(id, "thread.metadata-updated", when, settled, { application_event_version: 2 });
+  };
+  const two = (number) => String(number).padStart(2, "0");
+  histories.forEach((history, index) => settle(`swept-${two(index)}`, stamp(`15T10:00:${two(index * 4)}`), "0.0.36", history));
+  settle("another-version", stamp("15T10:00:50"), "0.0.39");
+  for (let index = 0; index < 9; index++) settle(`few-${index}`, stamp(`15T12:00:${two(index)}`));
+  for (let index = 0; index < 12; index++) settle(`fixed-${two(index)}`, `2026-09-06T10:00:${two(index)}.000Z`);
+  return rows;
+};
+
 /** Each database to stop at, and the rows put in it there. */
 export const stops = [
   [0, null],
   [15, beforeModelSelections],
   [31, null],
+  [49, linkedThreadsOfOld],
   [54, legacyDatabase],
   [62, null],
+  [63, linkedThreads],
+  [65, sweptThreads],
   [67, citationMessages],
   [80, citationMessages],
   [129, citationMessages],

@@ -10,6 +10,7 @@ use axum::http::{HeaderMap, HeaderName, Method, StatusCode, header};
 use sha2::{Digest as _, Sha256};
 use talia_kernel::FaviconSource;
 use tokio::io::AsyncReadExt as _;
+use tokio::sync::Semaphore;
 
 use crate::Web;
 use crate::assets::{self, Claims, Signed, content_disposition};
@@ -34,6 +35,9 @@ const MAX_HASHED: u64 = 5 * 1024 * 1024;
 const MAX_PAGE: u64 = MAX_HASHED + 128 * 1024;
 /// A page larger than this goes out without the script that leaves fullscreen.
 const MAX_ESCAPED: u64 = 32 * 1024 * 1024;
+
+/// Files that are read whole at a time, before [`crate::packed`] counts them.
+static READING: Semaphore = Semaphore::const_new(2);
 
 /// `FILE_PREVIEW_SCROLL_SCRIPT` and `HTML_RENDER_ESCAPE_SCRIPT`, checked
 /// against upstream's by `upstream_cases`.
@@ -224,7 +228,9 @@ fn hashed(
         if reply.status == StatusCode::PARTIAL_CONTENT {
             let start = usize::try_from(start).unwrap_or(usize::MAX);
             let end = start.saturating_add(usize::try_from(len).unwrap_or(usize::MAX));
-            reply.body = Body::Bytes(body.slice(start.min(body.len())..end.min(body.len())));
+            // A copy: a slice would hold all of it.
+            let part = &body[start.min(body.len())..end.min(body.len())];
+            reply.body = Body::Bytes(Bytes::copy_from_slice(part));
         }
         return reply;
     }
@@ -239,6 +245,7 @@ async fn read_bounded(path: &Path, limit: u64) -> std::io::Result<Option<Vec<u8>
     if file.metadata().await?.len() > limit {
         return Ok(None);
     }
+    let _turn = READING.acquire().await;
     let mut bytes = Vec::new();
     file.take(limit + 1).read_to_end(&mut bytes).await?;
     Ok((bytes.len() as u64 <= limit).then_some(bytes))
@@ -390,6 +397,34 @@ async fn file_response(asset: Asset, method: &Method, request: &HeaderMap, escap
         },
     };
     reply
+}
+
+/// A page an agent made, sandboxed as behind a signed URL.
+pub(crate) async fn html_page(
+    path: PathBuf,
+    name: &str,
+    method: &Method,
+    request: &HeaderMap,
+) -> Reply {
+    let mut asset = Asset::plain(path);
+    asset.mime_type = Some("text/html".to_owned());
+    asset.file_name = Some(name.to_owned());
+    file_response(asset, method, request, false).await
+}
+
+/// A whole file with headers of the caller (`HttpServerResponse.file`).
+pub(crate) async fn plain_file(path: PathBuf) -> std::io::Result<Reply> {
+    let info = tokio::fs::metadata(&path).await?;
+    let (len, modified) = (info.len(), info.modified()?);
+    let mut reply = Reply::empty(StatusCode::OK);
+    reply.set(header::ETAG, &weak_etag(len, modified));
+    reply.set(header::LAST_MODIFIED, &http_date(modified));
+    reply.body = Body::File {
+        path,
+        offset: 0,
+        len,
+    };
+    Ok(reply)
 }
 
 /// Bytes made for this answer, as an image of a tool or of an icon.

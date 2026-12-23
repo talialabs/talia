@@ -8,19 +8,78 @@ use talia_native_client::catalog::{self, Catalog, MODES, chosen};
 use talia_native_client::settings::{self, Appearance, Provider, Tone};
 use talia_native_client::wire::ModelSelection;
 
+use crate::access_view;
 use crate::alerts_view;
 use crate::app::settings::{Choice, Page};
 use crate::app::{App, Main};
+use crate::archive_view;
 use crate::choose::access_sign;
+use crate::forges_view;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::preferences_view;
+use crate::project_setup_view;
+use crate::providers_view;
 use crate::schedule_form_view;
 use crate::scheduled_view;
+use crate::shortcuts_view;
 use crate::sign_in_view;
+use crate::tools_view;
+use crate::updates_view;
+use crate::upkeep_view;
 
 const NAV: f32 = 230.0;
 /// The widest the sections are.
 const CONTENT: f32 = 640.0;
+
+/// The pages in the web app's order, under its headings (`settingsSearch.ts`). Where the web app
+/// hides the heading it is empty here.
+const GROUPS: &[(&str, &[(Page, &Icon)])] = &[
+    (
+        "",
+        &[
+            (Page::General, &icons::SETTINGS),
+            (Page::Appearance, &icons::PALETTE),
+            (Page::Chat, &icons::THREADS),
+            (Page::Diffs, &icons::FILE_CHANGED),
+            (Page::Keybindings, &icons::KEYBOARD),
+        ],
+    ),
+    (
+        "Agents",
+        &[
+            (Page::Providers, &icons::AGENT),
+            (Page::Tools, &icons::PLUG),
+            (Page::Threads, &icons::THREADS),
+            (Page::Scheduled, &icons::TIMER),
+        ],
+    ),
+    (
+        "Code",
+        &[
+            (Page::Projects, &icons::FOLDER),
+            (Page::SourceControl, &icons::BRANCH),
+            (Page::Worktrees, &icons::FOLDER),
+        ],
+    ),
+    (
+        "Connections",
+        &[
+            (Page::Access, &icons::SHIELD),
+            (Page::Links, &icons::SERVER),
+            (Page::Secrets, &icons::KEY),
+        ],
+    ),
+    (
+        "",
+        &[
+            (Page::Maintenance, &icons::HAMMER),
+            (Page::Diagnostics, &icons::CHART),
+            (Page::About, &icons::INFO),
+            (Page::Archived, &icons::ARCHIVE),
+        ],
+    ),
+];
 
 /// The row of pages at the sidebar's bottom.
 pub fn footer(look: &Look) -> El {
@@ -56,10 +115,24 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
     let mut layer = Vec::new();
     let body = match page {
         Page::General => alerts_view::settings(look, app, main, &mut layer),
-        Page::Appearance => appearance(look, app),
-        Page::Providers => providers(look, main),
+        Page::Appearance => appearance(look, app, main),
+        Page::Providers => providers(look, main, &mut layer),
         Page::Threads => threads(look, main, &mut layer),
         Page::Scheduled => scheduled_view::page(look, main, &mut layer, app.now),
+        Page::Chat => preferences_view::chat(look, app, main, &mut layer),
+        Page::Diffs => preferences_view::diffs(look, app, main, &mut layer),
+        Page::Keybindings => shortcuts_view::page(look, app, main, &mut layer),
+        Page::Tools => tools_view::tools(look, app, main, &mut layer),
+        Page::Projects => project_setup_view::page(look, app, main, &mut layer),
+        Page::SourceControl => forges_view::page(look, app, main, &mut layer),
+        Page::Worktrees => upkeep_view::worktrees(look, app, main, &mut layer),
+        Page::Access => access_view::page(look, app, main, &mut layer),
+        Page::Secrets => tools_view::secrets(look, app, main, &mut layer),
+        Page::Maintenance => upkeep_view::maintenance(look, app, main, &mut layer),
+        Page::Diagnostics => upkeep_view::diagnostics(look, app, main, &mut layer),
+        Page::About => updates_view::page(look, app, main, &mut layer),
+        Page::Archived => archive_view::page(look, app, main, &mut layer),
+        Page::Links => crate::handoff_view::page(look, main, app.now),
     };
     let problem = main.settings_problem().map(|words| {
         text(words.to_owned())
@@ -83,7 +156,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
                 main.close_settings();
             }
         })
-        .child(nav(look, page))
+        .child(nav(look, main, page))
         .child(
             col()
                 .grow(1.0)
@@ -108,12 +181,16 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
                                 .pb(32.0)
                                 .gap(12.0)
                                 .children(problem)
-                                .child(body),
+                                // By key: a problem appears above it.
+                                .child(col().key("page-body").child(body)),
                         ),
                 ),
         );
     Some(
         col()
+            // By key: what appears beside the thread behind the page would else remake the page,
+            // and a press made at that moment would be lost.
+            .key("settings-overlay")
             .absolute(0.0, 0.0)
             .w_full()
             .h_full()
@@ -123,6 +200,7 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
             .hit()
             .child(sheet)
             .children(layer)
+            .children(providers_view::dialogs(look, main, window))
             .children(sign_in_view::dialogs(look, main, window))
             .children(scheduled_view::dialogs(look, main, window))
             .children(schedule_form_view::dialog(look, main, window, app.now)),
@@ -165,7 +243,7 @@ fn header(look: &Look, page: Page) -> El {
         )
 }
 
-fn nav(look: &Look, page: Page) -> El {
+fn nav(look: &Look, main: &Main, page: Page) -> El {
     let item = |one: Page, sign: &'static Icon| {
         let on = one == page;
         let entry = row()
@@ -196,6 +274,37 @@ fn nav(look: &Look, page: Page) -> El {
             entry.hover_fill(look.hover)
         }
     };
+    // An own key for each, so that a page that comes later moves nobody.
+    let groups = GROUPS
+        .iter()
+        .enumerate()
+        .filter_map(|(at, (heading, pages))| {
+            let offered = |one: Page| one != Page::Links || main.links_offered();
+            let mut shown = pages
+                .iter()
+                .filter(|(one, _)| one.built() && offered(*one))
+                .peekable();
+            shown.peek()?;
+            let above = (!heading.is_empty()).then(|| {
+                row()
+                    .h(32.0)
+                    .pt(8.0)
+                    .px(10.0)
+                    .items_center()
+                    .child(text(*heading).font(TINY_MEDIUM).color(look.faint))
+            });
+            let group = col().key(format!("nav-group-{at}")).gap(2.0);
+            let group = if above.is_none() && at > 0 {
+                group.pt(8.0)
+            } else {
+                group
+            };
+            Some(
+                group
+                    .children(above)
+                    .children(shown.map(|(one, sign)| item(*one, sign))),
+            )
+        });
     col()
         .key("settings-nav")
         .role("navigation")
@@ -206,19 +315,11 @@ fn nav(look: &Look, page: Page) -> El {
         .gap(2.0)
         .fill(look.panel)
         .border_sides([0.0, 1.0, 0.0, 0.0], look.line)
-        .child(item(Page::General, &icons::SETTINGS))
-        .child(item(Page::Appearance, &icons::PALETTE))
-        .child(
-            row()
-                .h(32.0)
-                .pt(8.0)
-                .px(10.0)
-                .items_center()
-                .child(text("Agents").font(TINY_MEDIUM).color(look.faint)),
-        )
-        .child(item(Page::Providers, &icons::AGENT))
-        .child(item(Page::Threads, &icons::THREADS))
-        .child(item(Page::Scheduled, &icons::TIMER))
+        .child(preferences_view::search_field(look, main))
+        .children(match preferences_view::results(look, main) {
+            Some(found) => vec![found],
+            None => groups.collect(),
+        })
 }
 
 pub(crate) fn heading(look: &Look, words: &str) -> El {
@@ -339,7 +440,7 @@ fn sketch(dark: bool, width: f32) -> El {
         )
 }
 
-fn appearance(look: &Look, app: &App) -> El {
+fn appearance(look: &Look, app: &App, main: &Main) -> El {
     let current = app.appearance();
     let width = (CONTENT - 2.0 * 16.0) / 3.0;
     let choice = |one: Appearance, name: &'static str| {
@@ -390,7 +491,7 @@ fn appearance(look: &Look, app: &App) -> El {
             .child(text(name).font(SMALL_MEDIUM).color(look.text))
             .on_press(move |app: &mut App| app.set_appearance(one))
     };
-    col()
+    let modes = col()
         .gap(10.0)
         .child(heading(look, "Appearance mode"))
         .child(
@@ -401,7 +502,38 @@ fn appearance(look: &Look, app: &App) -> El {
                 .child(choice(Appearance::System, "System"))
                 .child(choice(Appearance::Light, "Light"))
                 .child(choice(Appearance::Dark, "Dark")),
-        )
+        );
+    let modes = preferences_view::marked(look, main, "color-scheme", modes);
+    col()
+        .gap(10.0)
+        .child(modes)
+        .child(word_wrap(look, app.word_wrap()))
+}
+
+fn word_wrap(look: &Look, on: bool) -> El {
+    let words = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(2.0)
+        .child(text("Word wrap").font(SMALL_MEDIUM).color(look.text))
+        .child(
+            text("Wrap long lines in code blocks and diffs by default.")
+                .font(TINY)
+                .color(look.muted)
+                .wrap(),
+        );
+    let switch = switch(look, on)
+        .key("word-wrap")
+        .focusable(true)
+        .label("Wrap code and diffs by default")
+        .on_press(move |app: &mut App| app.set_word_wrap(!on));
+    row()
+        .mt(14.0)
+        .gap(16.0)
+        .items_center()
+        .justify_between()
+        .child(words)
+        .child(switch)
 }
 
 fn sign(driver: &str) -> &'static Icon {
@@ -430,7 +562,7 @@ fn status(look: &Look, one: &Provider) -> El {
 }
 
 /// The list of providers, each with its switch, and the chosen one's state.
-fn providers(look: &Look, main: &Main) -> El {
+fn providers(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     let all = settings::providers(main.server_config());
     let picked = main.picked_provider();
     let picked = picked.and_then(|id| all.iter().find(|one| one.instance == id));
@@ -470,13 +602,23 @@ fn providers(look: &Look, main: &Main) -> El {
             });
         let switch = switch(look, one.enabled)
             .key(format!("enable-{}", one.instance))
-            .label(format!("Enable {}", one.name))
-            .on_press(move |app: &mut App| {
+            .label(format!("Enable {}", one.name));
+        let switch = if main.removing_provider(&one.instance) {
+            switch.aria_disabled(true).opacity(0.5)
+        } else {
+            switch.on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.enable_provider(&instance, &driver, !enabled);
                 }
-            });
-        let line = row().px(10.0).gap(8.0).radius(8.0).items_center();
+            })
+        };
+        // Instances come and go; each row keeps its own switch.
+        let line = row()
+            .key(format!("provider-line-{}", one.instance))
+            .px(10.0)
+            .gap(8.0)
+            .radius(8.0)
+            .items_center();
         let line = if on { line.fill(look.hover) } else { line };
         line.child(entry).child(switch)
     });
@@ -498,9 +640,17 @@ fn providers(look: &Look, main: &Main) -> El {
         .font(SMALL)
         .color(look.muted)
     });
+    let title = row()
+        .items_center()
+        .child(heading(look, "Providers").grow(1.0))
+        .children(
+            main.server_config()
+                .loaded()
+                .then(|| providers_view::add_button(look)),
+        );
     col()
         .gap(10.0)
-        .child(heading(look, "Providers"))
+        .child(title)
         .children(empty)
         .children(picked.map(|picked| {
             row().gap(20.0).items_start().child(list).child(
@@ -509,7 +659,8 @@ fn providers(look: &Look, main: &Main) -> El {
                     .min_w(0.0)
                     .gap(12.0)
                     .children(sign_in_view::account(look, main, &picked.instance))
-                    .child(detail(look, picked)),
+                    .child(detail(look, main, picked))
+                    .children(providers_view::sections(look, main, layer, picked)),
             )
         }))
 }
@@ -533,9 +684,10 @@ pub(crate) fn switch(look: &Look, on: bool) -> El {
 }
 
 /// What the server says of one provider.
-fn detail(look: &Look, one: &Provider) -> El {
+fn detail(look: &Look, main: &Main, one: &Provider) -> El {
     let about = |title: &str, words: El| {
         col()
+            .key(format!("provider-row-{title}"))
             .px(16.0)
             .py(14.0)
             .gap(6.0)
@@ -554,6 +706,10 @@ fn detail(look: &Look, one: &Provider) -> El {
             text(version).font(SMALL).color(look.muted),
         ));
     }
+    rows.extend(providers_view::name_row(look, main, one));
+    let access =
+        crate::usage_view::access_setting(look, main, &one.instance, &one.driver, &one.name);
+    rows.extend(access.map(|row| row.key("provider-row-access")));
     col()
         .key("provider-detail")
         .gap(10.0)
@@ -563,7 +719,13 @@ fn detail(look: &Look, one: &Provider) -> El {
                 .gap(8.0)
                 .items_center()
                 .child(icon(sign(&one.driver), 16.0).color(look.muted))
-                .child(text(one.name.clone()).font(TITLE).color(look.text)),
+                .child(
+                    text(one.name.clone())
+                        .font(TITLE)
+                        .color(look.text)
+                        .grow(1.0),
+                )
+                .children(providers_view::actions(look, main, one)),
         )
         .child(card(look, rows))
 }
@@ -781,7 +943,12 @@ fn model_row(look: &Look, main: &Main, layer: &mut Vec<El>, catalog: &Catalog) -
     } else {
         controls.push(text("No providers available").font(SMALL).color(look.muted));
     }
-    setting(look, "Model", about, back, controls)
+    preferences_view::marked(
+        look,
+        main,
+        "default-model",
+        setting(look, "Model", about, back, controls),
+    )
 }
 
 fn fallback_row(look: &Look, main: &Main, layer: &mut Vec<El>, catalog: &Catalog) -> El {
@@ -841,13 +1008,14 @@ fn fallback_row(look: &Look, main: &Main, layer: &mut Vec<El>, catalog: &Catalog
             selection,
         ));
     }
-    setting(
+    let row = setting(
         look,
         "Fallback model",
         "Used for new threads when the default model's provider is out of usage.",
         back,
         controls,
-    )
+    );
+    preferences_view::marked(look, main, "fallback-model", row)
 }
 
 /// What new threads start with.
@@ -946,20 +1114,69 @@ fn threads(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
             vec![
                 model,
                 fallback,
-                setting(
+                preferences_view::marked(
                     look,
-                    "Permissions",
-                    "Default permissions for new threads. Projects can override them.",
-                    access_back,
-                    vec![permissions],
+                    main,
+                    "default-permissions",
+                    setting(
+                        look,
+                        "Permissions",
+                        "Default permissions for new threads. Projects can override them.",
+                        access_back,
+                        vec![permissions],
+                    ),
                 ),
-                setting(
+                preferences_view::marked(
                     look,
-                    "Workspace",
-                    "Where new threads start, unless overridden by the project or t3.json.",
-                    workspace_back,
-                    vec![workspace],
+                    main,
+                    // The web app's id of the workspace row.
+                    "new-threads",
+                    setting(
+                        look,
+                        "Workspace",
+                        "Where new threads start, unless overridden by the project or t3.json.",
+                        workspace_back,
+                        vec![workspace],
+                    ),
                 ),
+                start_from_remote_row(look, main),
             ],
         ))
+}
+
+/// Whether a new worktree starts from the remote. The web app has it on Worktrees, under
+/// "Creation" (`WorktreesSettings.tsx`); it can move there with that page.
+pub(crate) fn start_from_remote_row(look: &Look, main: &Main) -> El {
+    const KEY: &str = "newWorktreesStartFromOrigin";
+    let on = settings::defaults(main.server_config()).from_origin;
+    let back = (!on).then(|| {
+        reset(
+            look,
+            "reset-start-from-origin",
+            "Reset new worktrees start from remote to default",
+            |main| main.change_settings(settings::patch(KEY, json!(true))),
+        )
+    });
+    let control = switch(look, on)
+        .key("start-from-origin")
+        .label("Start new worktrees from remote by default")
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.change_settings(settings::patch(KEY, json!(!on)));
+            }
+        });
+    preferences_view::marked(
+        look,
+        main,
+        "start-from-origin",
+        setting(
+            look,
+            "Start from remote",
+            "Uses the latest commit of the base branch’s tracked remote branch, even if its name \
+             differs. Otherwise uses the same-named branch on origin. Uses your local branch if \
+             that remote branch is missing.",
+            back,
+            vec![control],
+        ),
+    )
 }

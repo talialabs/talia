@@ -15,8 +15,8 @@ use axum::routing::{MethodRouter, any};
 use serde_json::{Map, Value, json};
 use sha2::{Digest as _, Sha256};
 use subtle::ConstantTimeEq as _;
-use talia_app::Want;
-use talia_kernel::{HookRequest, TaskHooks};
+use talia_app::{BodyDeadline, Want};
+use talia_kernel::{HookAnswer, HookRequest, TaskHooks};
 use talia_prims::meter;
 use talia_store::rusqlite::params;
 use talia_store::{FromRow, Query as _};
@@ -28,7 +28,7 @@ use crate::service::Service;
 /// Every hook of a workflow starts with it; other hooks are scheduled tasks'.
 const PREFIX: &str = "wf-";
 pub(crate) const ROUTE: &str = "/api/hooks/{hook_id}/{token}";
-const MAX_BODY_BYTES: usize = 1024 * 1024;
+pub(crate) const MAX_BODY_BYTES: usize = 1024 * 1024;
 const OUTCOME: HeaderName = HeaderName::from_static("x-t3-hook-outcome");
 /// The relay's limit for one hook, kept here too: a hook's URL can be called
 /// without the relay.
@@ -161,14 +161,13 @@ impl<E: Into<RunError>> From<E> for Refused {
     }
 }
 
-/// Starts the run `request` asks for; none for a hook or a token that is not
-/// there, which read the same, so the URL does not say which hooks exist.
-pub(crate) async fn deliver(
+/// The hook this token opens; none for a hook or a token that is not there,
+/// which read the same, so the URL does not say which hooks exist.
+pub(crate) async fn opened(
     engine: &Arc<Engine>,
     hook_id: &str,
     token: &str,
-    request: Value,
-) -> Result<Option<String>, Refused> {
+) -> Result<Option<Hook>, Refused> {
     let Some(hook) = hooks(&engine.registered())
         .into_iter()
         .find(|hook| hook.id == hook_id)
@@ -182,9 +181,21 @@ pub(crate) async fn deliver(
             conn.first("SELECT token FROM workflow_hooks WHERE hook_id = ?1", [id])
         })
         .await?;
-    if !held.is_some_and(|held| matches(token, &held.0)) {
+    Ok(held
+        .is_some_and(|held| matches(token, &held.0))
+        .then_some(hook))
+}
+
+/// Starts the run `request` asks for; none when nothing is [`opened`].
+pub(crate) async fn deliver(
+    engine: &Arc<Engine>,
+    hook_id: &str,
+    token: &str,
+    request: Value,
+) -> Result<Option<String>, Refused> {
+    let Some(hook) = opened(engine, hook_id, token).await? else {
         return Ok(None);
-    }
+    };
     let read = engine
         .ask(
             &hook.definition,
@@ -293,6 +304,37 @@ fn received_headers(headers: &HeaderMap) -> Vec<(String, String)> {
         .collect()
 }
 
+fn told(answered: &HookAnswer) -> Response {
+    let status = StatusCode::from_u16(answered.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+    answer(status, &answered.body, answered.outcome)
+}
+
+fn failed(hook_id: &str, cause: &RunError) -> Response {
+    tracing::warn!(hook = hook_id, error = %cause, "a workflow hook delivery failed");
+    error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error", "error")
+}
+
+/// The answer to a request whose token opens no hook.
+async fn refused(
+    service: &Service,
+    tasks: Option<&Arc<dyn TaskHooks>>,
+    hook_id: &str,
+    token: &str,
+) -> Option<Response> {
+    let unknown = || error(StatusCode::NOT_FOUND, "hook_not_found", "not_found");
+    if !hook_id.starts_with(PREFIX) {
+        let Some(tasks) = tasks else {
+            return Some(unknown());
+        };
+        return tasks.refused(hook_id, token).await.as_ref().map(told);
+    }
+    match service.opens(hook_id, token).await {
+        Ok(true) => None,
+        Err(Refused::Failed(cause)) => Some(failed(hook_id, &cause)),
+        _ => Some(unknown()),
+    }
+}
+
 async fn received(
     service: Arc<Service>,
     tasks: Want<dyn TaskHooks>,
@@ -333,6 +375,12 @@ async fn received(
     if announced.is_some_and(|length| length > MAX_BODY_BYTES) {
         return error(too_large, "body_too_large", "body_too_large");
     }
+    // Upstream reads the body first. Here a stranger is told before, what
+    // upstream tells after, so that the body of nobody's hook is never held.
+    if let Some(refused) = refused(&service, tasks.get(), &hook_id, &token).await {
+        return refused;
+    }
+    BodyDeadline::vouch_for(&parts.extensions);
     // A chunked request says no length, so the reader itself is capped. The
     // server ends one that trickles in.
     let Ok(body) = axum::body::to_bytes(body, MAX_BODY_BYTES).await else {
@@ -347,18 +395,15 @@ async fn received(
         let Some(tasks) = tasks.get() else {
             return error(StatusCode::NOT_FOUND, "hook_not_found", "not_found");
         };
-        let told = tasks
-            .deliver(HookRequest {
-                hook_id,
-                token,
-                method: parts.method.to_string(),
-                query: parts.uri.query().unwrap_or_default().to_owned(),
-                headers: received_headers(&parts.headers),
-                body: body.to_vec(),
-            })
-            .await;
-        let status = StatusCode::from_u16(told.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-        return answer(status, &told.body, told.outcome);
+        let request = HookRequest {
+            hook_id,
+            token,
+            method: parts.method.to_string(),
+            query: parts.uri.query().unwrap_or_default().to_owned(),
+            headers: received_headers(&parts.headers),
+            body: body.to_vec(),
+        };
+        return told(&tasks.deliver(request).await);
     }
     let request = json!({
         "method": parts.method.as_str(),
@@ -388,10 +433,7 @@ async fn received(
                 .insert(header::RETRY_AFTER, header::HeaderValue::from_static("60"));
             busy
         }
-        Err(Refused::Failed(cause)) => {
-            tracing::warn!(hook = hook_id, error = %cause, "a workflow hook delivery failed");
-            error(StatusCode::INTERNAL_SERVER_ERROR, "internal_error", "error")
-        }
+        Err(Refused::Failed(cause)) => failed(&hook_id, &cause),
     }
 }
 

@@ -3,28 +3,85 @@
 use super::*;
 
 impl Main {
-    /// What the button beside the field does: the next question, or the message.
-    /// Puts a message that did not arrive back into its thread's field.
-    pub(super) fn put_back(&mut self, thread: &str, text: String) {
-        if self.thread_id() != Some(thread) {
-            self.drafts.insert(thread.to_owned(), text);
-        } else if self.draft.text.is_empty() {
-            self.set_draft_words(&text);
+    /// Says this of a thread where it is about that thread: over its field now if it is on the
+    /// screen, and otherwise when it is opened, for as long as the words it is about are there.
+    pub(super) fn say_of(&mut self, thread: &str, said: String) {
+        if let Some(pane) = self.pane_of(thread) {
+            self.in_pane(pane, |main| main.notice = Some(said));
         } else {
-            // What was typed since stays.
-            let both = format!("{text}\n\n{}", self.draft_words());
-            self.set_draft_words(&both);
+            self.doubts.insert(thread.to_owned(), said);
         }
     }
 
+    /// Says why a message is in its field again, and does not call it unsent when the server may
+    /// have it. Of a thread that is not on the screen it is said over the window too.
+    pub(super) fn say_not_sent(&mut self, thread: &str, reason: &str, maybe_arrived: bool) {
+        let said = if maybe_arrived {
+            self.doubt_message(thread, reason)
+        } else {
+            format!("Not sent. {reason}")
+        };
+        self.say_of(thread, said.clone());
+        if self.pane_of(thread).is_none() {
+            self.say_in(Some(thread), said);
+        }
+    }
+
+    /// The server may have a message whose words are in its field again: that is said for as long
+    /// as they are there.
+    pub(super) fn doubt_message(&mut self, thread: &str, reason: &str) -> String {
+        let said = format!(
+            "It is not known whether the message was sent. {reason} Look at the thread before you \
+             send it again."
+        );
+        self.doubts.insert(thread.to_owned(), said.clone());
+        said
+    }
+
+    /// Puts a message that did not arrive back into its thread's field.
+    pub(super) fn put_back(&mut self, thread: &str, text: String) {
+        if self.put_back_side(thread, &text) {
+            return;
+        }
+        // What was typed since stays.
+        let before = |since: &str| match since {
+            "" => text.clone(),
+            since => format!("{text}\n\n{since}"),
+        };
+        let Some(pane) = self.pane_of(thread) else {
+            let kept = self.drafts.entry(thread.to_owned()).or_default();
+            *kept = before(kept);
+            return;
+        };
+        self.in_pane(pane, |main| {
+            if let Some(kept) = main.kept_while_editing() {
+                // The field holds a queued message's words: it goes back with the thread's own.
+                *kept = before(kept);
+            } else {
+                let both = before(&main.draft_words());
+                main.set_draft_words(&both);
+            }
+        });
+    }
+
+    /// What the button beside the field does: the next question, or the message.
     pub fn send(&mut self, tx: &mut Tx) {
-        self.send_as(tx, false);
+        let queue = self.follow_up_queues(false);
+        self.send_as(tx, queue);
     }
 
     /// `queue` has the message wait for the running turn to end.
     pub fn send_as(&mut self, tx: &mut Tx, queue: bool) {
         if self.asking.is_some() {
             self.advance();
+            return;
+        }
+        // Nothing goes into a thread that is being rewound; the text stays.
+        if self.rewinding() {
+            return;
+        }
+        if self.editing_queued().is_some() {
+            self.save_queued_edit();
             return;
         }
         let text = self.draft_words().trim().to_owned();
@@ -36,25 +93,39 @@ impl Main {
         if text.is_empty() && !attached || !self.files_ready() {
             return;
         }
+        // A thread that moved away, or is moving, takes no messages here.
+        if self.handoff_closes_composer() {
+            return;
+        }
         // Nothing works in a folder whose repository is not there yet.
         if self.open_clone().is_some() {
             return;
         }
+        self.keep_shown_tab();
         if self.new_draft().is_some() {
             self.launch(tx);
             return;
         }
-        self.leave_quotes();
-        // Another `TextEdit` would lose the keyboard's focus.
-        self.draft.replace_text("");
-        self.notice = None;
-        tx.scroll_to_bottom(SCROLL);
         // A message while approvals wait declines them, as in the web app.
         let waiting: Vec<(String, Reply)> = self
             .approvals()
             .filter(|approval| approval.waiting.reply != Reply::Lost)
             .map(|approval| (approval.request.clone(), approval.waiting.reply))
             .collect();
+        // The words would be the reason of an answer that is already on its way: they stay.
+        if let Some((request, Reply::LiveFeedback)) = waiting.first()
+            && !attached
+            && self.cards.get(request).is_some_and(|card| card.responding)
+        {
+            self.notice = Some("The answer to the approval is still on its way.".into());
+            return;
+        }
+        self.leave_quotes();
+        // Another `TextEdit` would lose the keyboard's focus.
+        self.draft.replace_text("");
+        self.notice = None;
+        self.doubts.remove(&thread);
+        tx.scroll_to_bottom(SCROLL);
         if let Some((request, Reply::LiveFeedback)) = waiting.first()
             && !attached
         {
@@ -65,9 +136,12 @@ impl Main {
         for (request, _) in waiting {
             self.decide(&request, Decision::Decline);
         }
+        self.record_branch();
         let row = self.view.shell.thread(&thread).cloned();
         let (model, access) = self.take_changes(row.as_deref());
+        let context = self.review_context(&thread, &text);
         let message = Outgoing {
+            context,
             leave_plan: row.as_ref().is_some_and(|row| row.plan_mode),
             text,
             queue,
@@ -76,6 +150,8 @@ impl Main {
             model,
             access,
         };
+        self.message_sent_off(&thread);
+        self.sending(&thread, &message);
         self.act(Action::Send { thread, message });
     }
 

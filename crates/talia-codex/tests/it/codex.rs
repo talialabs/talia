@@ -5,6 +5,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
+use futures_util::FutureExt as _;
 use serde_json::{Value, json};
 use talia_codex::{CodexFactory, Host};
 use talia_codex_client::{Connection, Control, ExitStatus};
@@ -29,6 +30,9 @@ impl Control for Process {
     }
     async fn wait(&self) -> ExitStatus {
         std::future::pending().await
+    }
+    fn gone(&self) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send>> {
+        Box::pin(std::future::pending())
     }
     async fn stderr_tail(&self) -> String {
         String::new()
@@ -69,6 +73,11 @@ impl Codex {
                     .await;
                 continue;
             }
+            let is_usual = message["method"] == "thread/name/set" && method != "thread/name/set";
+            if is_usual || message["method"] == "thread/sample" {
+                self.say(json!({ "id": message["id"], "result": {} })).await;
+                continue;
+            }
             assert_eq!(message["method"], method);
             return message["id"].clone();
         }
@@ -88,7 +97,8 @@ impl Codex {
                 true => result.clone(),
                 false => {
                     let other = message["method"].as_str().unwrap();
-                    let is_usual = matches!(other, "config/read" | "thread/name/set");
+                    let is_usual =
+                        matches!(other, "config/read" | "thread/name/set" | "thread/sample");
                     assert!(is_usual, "{other} instead of {method}");
                     json!({ "config": {} })
                 }
@@ -109,6 +119,64 @@ impl Codex {
         self.say(json!({ "id": message["id"], "error": error }))
             .await;
         message["params"].clone()
+    }
+
+    /// Refuses a request with these words, whatever usual ones come before it.
+    pub async fn refuses_with(&mut self, method: &str, code: i64, message: &str) -> Value {
+        loop {
+            let asked = self.request().await;
+            let id = &asked["id"];
+            if asked["method"] == method {
+                let error = json!({ "code": code, "message": message });
+                self.say(json!({ "id": id, "error": error })).await;
+                return asked["params"].clone();
+            }
+            let other = asked["method"].as_str().unwrap();
+            let is_usual = matches!(other, "config/read" | "thread/name/set" | "thread/sample");
+            assert!(is_usual, "{other} instead of {method}");
+            let nothing = json!({ "id": id, "result": { "config": {} } });
+            self.say(nothing).await;
+        }
+    }
+
+    /// The answer to what Codex asked.
+    pub async fn answer(&mut self, id: &str) -> Value {
+        let message = self.request().await;
+        assert_eq!(message["id"], id, "{message}");
+        assert!(message["method"].is_null(), "{message}");
+        message["result"].clone()
+    }
+
+    /// Answers what was asked so far, and what is asked because of that. Gives
+    /// the methods and what they were asked with.
+    pub async fn serves(
+        &mut self,
+        mut answer: impl FnMut(&str, &Value) -> Result<Value, Value>,
+    ) -> Vec<(String, Value)> {
+        let mut served = Vec::new();
+        loop {
+            crate::play::settle().await;
+            let Some(asked) = self.request().now_or_never() else {
+                return served;
+            };
+            let method = asked["method"].as_str().unwrap().to_owned();
+            let params = asked["params"].clone();
+            let answer = match method.as_str() {
+                "config/read" => json!({ "id": asked["id"], "result": { "config": {} } }),
+                "thread/name/set" => json!({ "id": asked["id"], "result": {} }),
+                _ => match answer(&method, &params) {
+                    Ok(result) => json!({ "id": asked["id"], "result": result }),
+                    Err(error) => json!({ "id": asked["id"], "error": error }),
+                },
+            };
+            self.say(answer).await;
+            served.push((method, params));
+        }
+    }
+
+    /// Its process is gone.
+    pub fn exits(&mut self) {
+        self.out = split(duplex(1).0).1;
     }
 
     pub async fn closed(&mut self) {
@@ -214,6 +282,17 @@ pub async fn opened(
     config: &Value,
     codex: &mut Codex,
 ) -> OpenAdapterSession {
+    opened_as("Codex/0.177.0 (x)", factory, instance, config, codex).await
+}
+
+/// The same with a Codex of another version.
+pub async fn opened_as(
+    agent: &str,
+    factory: &CodexFactory,
+    instance: &str,
+    config: &Value,
+    codex: &mut Codex,
+) -> OpenAdapterSession {
     let adapter = factory.adapter(&from(json!(instance)), config).unwrap();
     let input = OpenSession {
         thread_id: from(json!("thread")),
@@ -228,7 +307,7 @@ pub async fn opened(
     };
     let (opened, ()) = tokio::join!(
         adapter.open_session(input),
-        codex.answers("initialize", json!({ "userAgent": "Codex/0.177.0 (x)" })),
+        codex.answers("initialize", json!({ "userAgent": agent })),
     );
     opened.unwrap()
 }

@@ -76,7 +76,7 @@ pub(crate) fn outcomes(tx: &WriteTx<'_>, events: &[std::sync::Arc<StoredEvent>])
         let EventBody::RunUpdated(run) = &stored.event.draft.body else {
             return None;
         };
-        let status = serde_json::to_value(&run.status).ok()?;
+        let status = serde_json::to_value(run.status).ok()?;
         let status = ["completed", "failed", "cancelled", "interrupted"]
             .into_iter()
             .find(|ended| status.as_str() == Some(ended))?;

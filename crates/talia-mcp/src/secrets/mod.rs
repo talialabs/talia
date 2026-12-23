@@ -19,13 +19,15 @@ use talia_app::{Need, RpcError, RpcRequest, ServerOptions, Want};
 use talia_contracts::{
     OrchestrationV2SecretRequestDelivery as Delivery, OrchestrationV2SecretRequestField as Field,
     OrchestrationV2SecretRequestStatus as SecretStatus,
-    OrchestrationV2TurnItemSecretRequest as SecretCard, TrimmedNonEmptyString,
+    OrchestrationV2TurnItemSecretRequest as SecretCard, SecretReference, TrimmedNonEmptyString,
 };
 use talia_contracts_rpc::{
     SecretRequestAnswerInput, SecretRequestAnswerInputAnswer as Given, SecretRequestError,
     SecretRequestFailureReason as Reason, SecretStorePastedInput,
 };
-use talia_kernel::{Dispatcher, Env, ReadError, Reads, RecordFilter, SecretRefs};
+use talia_kernel::{
+    Dispatcher, Env, ReadError, Reads, RecordFilter, SecretReader, SecretRefs, read_secret,
+};
 use talia_model::{
     Command, CommandId, InternalCommand, NodeId, ProjectId, RecordField, RunId, RunStatus,
     ThreadId, ThreadRecords, TurnItem, TurnItemId,
@@ -224,6 +226,7 @@ pub struct Secrets {
     pub(crate) options: Need<ServerOptions>,
     pub(crate) reads: Need<dyn Reads>,
     pub(crate) dispatcher: Want<dyn Dispatcher>,
+    pub(crate) reader: Want<dyn SecretReader>,
     pub(crate) random: Arc<dyn Random>,
     vault: OnceLock<Arc<Vault>>,
     /// One answer at a time: fields are stored one by one, so two racing
@@ -247,6 +250,7 @@ impl Secrets {
         options: Need<ServerOptions>,
         reads: Need<dyn Reads>,
         dispatcher: Want<dyn Dispatcher>,
+        reader: Want<dyn SecretReader>,
         random: Arc<dyn Random>,
     ) -> Self {
         Self {
@@ -254,6 +258,7 @@ impl Secrets {
             options,
             reads,
             dispatcher,
+            reader,
             random,
             vault: OnceLock::new(),
             answering: tokio::sync::Mutex::new(()),
@@ -340,12 +345,8 @@ impl Secrets {
 
         let values = match &answer {
             Given::Decline(_) => None,
-            // No secret provider is built, so a ref cannot be read.
             Given::Reference(given) if fields_of(card).is_none() => {
-                return Err(SecretError {
-                    reason: Reason::ReferenceUnreadable,
-                    provider: Some(given.reference.provider.to_string()),
-                });
+                Some(vec![(None, self.read_reference(&given.reference).await?)])
             }
             given => Some(answered(card, given).ok_or(Reason::FieldsMismatch)?),
         };
@@ -426,6 +427,26 @@ impl Secrets {
             return Err(Reason::AgentStopped.into());
         }
         Ok(())
+    }
+
+    /// `readReference`: the value a reference the user named holds. A failed
+    /// read is held for the server's life, so this asks again: the user may
+    /// have unlocked since.
+    pub(crate) async fn read_reference(
+        &self,
+        reference: &SecretReference,
+    ) -> Result<Secret, SecretError> {
+        let reader = self.reader.get().map(|reader| &**reader);
+        if let Some(reader) = reader {
+            reader
+                .invalidate(Some(std::slice::from_ref(reference)))
+                .await;
+        }
+        let read = read_secret(reader, reference).await;
+        read.map_err(|unread| SecretError {
+            reason: Reason::ReferenceUnreadable,
+            provider: Some(unread.provider),
+        })
     }
 
     /// Runs a command of this server's own. The error is its message.
@@ -570,22 +591,22 @@ pub(crate) async fn pasted_rpc(
 ) -> Result<Value, RpcError> {
     let invalid = || RpcError::Die("Invalid pasted secret.".to_owned());
     let input = serde_json::from_value::<SecretStorePastedInput>(request.payload);
-    let input = match input.map_err(|_| invalid())? {
-        SecretStorePastedInput::Variant0(input) => input,
+    let (thread, value) = match input.map_err(|_| invalid())? {
+        SecretStorePastedInput::Variant0(input) => {
+            if js::utf16_len(input.value.as_str()) > PASTED_LIMIT {
+                return Err(invalid());
+            }
+            (input.thread_id, Secret::new(input.value.to_string()))
+        }
+        // Read before anything is written: a locked provider can wait on an
+        // unlock prompt.
         SecretStorePastedInput::Variant1(input) => {
-            let error = SecretError {
-                reason: Reason::ReferenceUnreadable,
-                provider: Some(input.reference.provider.to_string()),
-            };
-            return Err(error.encoded());
+            let value = secrets.read_reference(&input.reference).await;
+            (input.thread_id, value.map_err(SecretError::encoded)?)
         }
     };
-    if js::utf16_len(input.value.as_str()) > PASTED_LIMIT {
-        return Err(invalid());
-    }
     let key = secrets.env.get().uuids.v4();
-    let value = Secret::new(input.value.to_string());
-    let thread = input.thread_id.to_string();
+    let thread = thread.to_string();
     let file = secrets.save_pasted(&thread, "composer", &key, value).await;
     let file = file.map_err(SecretError::encoded)?;
     Ok(serde_json::json!({ "file": file.to_string_lossy() }))

@@ -15,7 +15,7 @@ use http_body_util::{BodyExt as _, Full};
 use hyper::Request;
 use hyper_util::rt::TokioIo;
 use serde_json::Value;
-use talia_app::{App, ClientSession, Feature, Registry, RpcError, ServerOptions};
+use talia_app::{App, ClientSession, DevWeb, Feature, Registry, RpcError, ServerOptions};
 use talia_auth::{Connection, SessionCheck, TicketUse};
 use talia_kernel::Env;
 use talia_prims::{ManualClock, SeededRandom, Uuids};
@@ -29,6 +29,7 @@ pub const NOW: i64 = 1_800_000_000_000;
 struct Base {
     options: ServerOptions,
     clock: ManualClock,
+    dev: Option<DevWeb>,
 }
 
 impl Feature for Base {
@@ -37,6 +38,9 @@ impl Feature for Base {
     }
     fn register(&self, app: &mut Registry) {
         app.provides(Arc::new(self.options.clone()));
+        if let Some(dev) = &self.dev {
+            app.provides(Arc::new(dev.clone()));
+        }
         let clock = Arc::new(self.clock.clone());
         let uuids = Uuids::new(Arc::new(SeededRandom::from_text("web")), clock.clone());
         app.provides(Arc::new(Env {
@@ -142,14 +146,22 @@ impl Server {
         static_dir: Option<PathBuf>,
         others: &[&dyn Feature],
     ) -> Self {
-        Self::start_on(base_dir, static_dir, others, None).await
+        Self::start_on(base_dir, static_dir, others, None, None).await
+    }
+
+    /// As with `--dev-url`.
+    pub async fn start_dev(static_dir: Option<PathBuf>, dev: DevWeb) -> Self {
+        let home = tempfile::tempdir().expect("a temporary folder");
+        let mut server = Self::start_on(home.path(), static_dir, &[], None, Some(dev)).await;
+        server._home = Some(home);
+        server
     }
 
     /// On a machine with `free` bytes of disk.
     pub async fn start_with_disk(free: u64) -> Self {
         let home = tempfile::tempdir().expect("a temporary folder");
         let free: talia_web::FreeDisk = Arc::new(move |_| free);
-        let mut server = Self::start_on(home.path(), None, &[], Some(free)).await;
+        let mut server = Self::start_on(home.path(), None, &[], Some(free), None).await;
         server._home = Some(home);
         server
     }
@@ -159,6 +171,7 @@ impl Server {
         static_dir: Option<PathBuf>,
         others: &[&dyn Feature],
         free_disk: Option<talia_web::FreeDisk>,
+        dev: Option<DevWeb>,
     ) -> Self {
         let state_dir = base_dir.join("userdata");
         let clock = ManualClock::at(NOW);
@@ -174,6 +187,7 @@ impl Server {
                 auto_bootstrap_project_from_cwd: false,
             },
             clock: clock.clone(),
+            dev,
         };
         let mut web = WebFeature::with(Arc::new(SeededRandom::from_text("key")), facts());
         if let Some(free) = free_disk {
@@ -184,8 +198,11 @@ impl Server {
         let app = talia_app::assemble(&features).expect("the features fit");
         let listener = TcpListener::bind("127.0.0.1:0").await.expect("a port");
         let address = listener.local_addr().expect("an address");
-        let router =
-            Router::new().fallback_service(app.fallback.clone().expect("the web fallback"));
+        let mut fallback = app.fallback.clone().expect("the web fallback");
+        if let Some(dev) = &base.dev {
+            fallback = talia_web::dev_cors(fallback, dev);
+        }
+        let router = Router::new().fallback_service(fallback);
         let serving = tokio::spawn(async move {
             let router = router.into_make_service_with_connect_info::<SocketAddr>();
             axum::serve(listener, router).await.expect("serving");
@@ -214,10 +231,10 @@ impl Server {
             .await
             .expect("a connection");
         let connection = tokio::spawn(connection);
-        let mut request = Request::builder()
-            .method(method)
-            .uri(target)
-            .header("host", self.address.to_string());
+        let mut request = Request::builder().method(method).uri(target);
+        if !headers.iter().any(|(name, _)| name == "host") {
+            request = request.header("host", self.address.to_string());
+        }
         for (name, value) in headers {
             if name != "transfer-encoding" {
                 request = request.header(name, value);

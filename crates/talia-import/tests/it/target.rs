@@ -1,9 +1,10 @@
 //! Where the copy goes, and the files beside the database.
 
 use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+use std::sync::{Arc, Mutex};
 
 use serde_json::Value;
-use talia_import::Error;
+use talia_import::{Error, SignIn};
 use talia_store::{HEAD, OwnerLock, StateDir};
 
 use crate::home::{Home, contents};
@@ -18,6 +19,7 @@ async fn files_that_belong_to_threads_come_along() {
         ("keybindings.json", "[]"),
         ("usage-scan-cache-v21.json", "{}"),
         ("usage-scan-cache-v21.json.changes", "{}"),
+        ("usage-scan-cache-v18.json", "{}"),
         ("usage-antigravity-cache-v1.json", "{}"),
         ("usage-opencode-cache-v1.json", "{}"),
         ("usage-model-rates.json", "{}"),
@@ -66,6 +68,7 @@ async fn files_that_belong_to_threads_come_along() {
             "usage-antigravity-cache-v1.json",
             "usage-model-rates.json",
             "usage-opencode-cache-v1.json",
+            "usage-scan-cache-v18.json",
             "usage-scan-cache-v21.json",
             "usage-scan-cache-v21.json.changes",
         ]
@@ -86,6 +89,95 @@ async fn files_that_belong_to_threads_come_along() {
     let other = state.join("attachments/thread-1-a.png");
     let inode = |path| std::fs::metadata(path).unwrap().ino();
     assert_ne!(inode(one), inode(other));
+}
+
+/// The keys stay behind; what was set up with them does not, and the report
+/// says which sign-ins to repeat.
+#[tokio::test(flavor = "multi_thread")]
+async fn issue_tracker_accounts_are_kept_without_their_keys() {
+    let home = Home::at(HEAD).await;
+    let project = |id: &str, title: &str, deleted: &str| {
+        format!(
+            "INSERT INTO projection_projects
+               (project_id, title, workspace_root, scripts_json, created_at, updated_at,
+                deleted_at)
+             VALUES ('{id}', '{title}', '/nowhere/{title}', '[]', '2026-12-01', '2026-12-01',
+                     {deleted});"
+        )
+    };
+    let binding = |project: &str, tracker: &str, account: &str| {
+        format!(
+            "INSERT INTO issue_tracker_bindings
+               (project_id, tracker, account_id, scope, additional_scopes, updated_at)
+             VALUES ('{project}', '{tracker}', {account}, 'ENG', '[]', '2026-12-01');"
+        )
+    };
+    let account = |tracker: &str, id: &str, created: &str| {
+        format!(
+            "INSERT INTO issue_tracker_accounts (tracker, account_id, created_at)
+             VALUES ('{tracker}', '{id}', '{created}');"
+        )
+    };
+    let rows = [
+        project("p:app", "app", "NULL"),
+        project("p:web", "web", "NULL"),
+        project("p:api", "api", "NULL"),
+        project("p:old", "old", "'2026-12-02'"),
+        account("linear", "later", "2026-12-03"),
+        account("linear", "earlier", "2026-12-02"),
+        account("jira", "work", "2026-12-02"),
+        binding("p:web", "linear", "NULL"),
+        binding("p:app", "linear", "NULL"),
+        binding("p:api", "linear", "'later'"),
+        binding("p:old", "jira", "'work'"),
+    ];
+    home.database().execute_batch(&rows.concat()).unwrap();
+    // As upstream's server names them (`tests/home/secret-names.mjs`).
+    let files: Value =
+        serde_json::from_str(include_str!("../fixtures/issue-tracker-secrets.json")).unwrap();
+    let files: Vec<&str> = { files.as_array().unwrap().iter() }
+        .map(|each| each["file"].as_str().unwrap())
+        .collect();
+    for name in &files {
+        home.write(&format!("from/userdata/secrets/{name}"), "never");
+    }
+    let source = contents(&home.from());
+
+    let report = home.import().await.unwrap();
+    let sign_in = |tracker: &str, added, projects: &[&str]| SignIn {
+        tracker: tracker.to_owned(),
+        added,
+        projects: projects.iter().map(|title| (*title).to_owned()).collect(),
+    };
+    assert_eq!(
+        report.sign_ins,
+        [
+            sign_in("jira", None, &[]),
+            sign_in("jira", Some(1), &[]),
+            sign_in("linear", None, &["app", "web"]),
+            sign_in("linear", Some(1), &[]),
+            sign_in("linear", Some(2), &["api"]),
+        ]
+    );
+    let said = report.to_string();
+    assert!(said.contains("  Linear (read by app, web)\n"), "{said}");
+    assert!(
+        said.contains("  Linear, added account 2 (read by api)\n"),
+        "{said}"
+    );
+
+    let db = home.imported();
+    let count = |table: &str| -> i64 {
+        let sql = format!("SELECT COUNT(*) FROM {table}");
+        db.query_row(&sql, [], |row| row.get(0)).unwrap()
+    };
+    assert_eq!(count("issue_tracker_accounts"), 3);
+    assert_eq!(count("issue_tracker_bindings"), 4);
+    let secrets = home.to().join("userdata/secrets");
+    for name in files {
+        assert!(!secrets.join(name).exists(), "{name}");
+    }
+    assert_eq!(contents(&home.from()), source);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -120,29 +212,42 @@ async fn a_target_with_something_in_it_is_kept() {
     assert!(home.to().join("userdata/statev2.sqlite").exists());
 }
 
+/// A service that starts again meanwhile would go on in the backup.
+#[tokio::test(flavor = "multi_thread")]
+async fn nothing_starts_on_what_is_being_replaced() {
+    let home = Home::at(HEAD).await;
+    home.write("to/userdata/settings.json", "mine");
+    let state = StateDir::new(home.to().join("userdata"));
+    let started = Arc::new(Mutex::new(Vec::new()));
+    let progress = {
+        let (state, started) = (state.clone(), started.clone());
+        move |_: &str| {
+            let lock = OwnerLock::acquire(&state);
+            started.lock().unwrap().push(lock.is_ok());
+        }
+    };
+    home.run(true, Box::new(progress)).await.unwrap();
+    let started = started.lock().unwrap();
+    assert!(
+        !started.is_empty() && !started.contains(&true),
+        "{started:?}"
+    );
+    // On the new data it can.
+    OwnerLock::acquire(&state).unwrap();
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_failed_import_leaves_the_target_as_it_was() {
     let home = Home::at(HEAD).await;
     home.write("to/userdata/settings.json", "mine");
-    // Recovery cannot read this thread, nor could a server.
-    home.database()
-        .execute_batch(
-            "INSERT INTO orchestration_v2_projection_threads
-               (thread_id, project_id, title, default_provider, runtime_mode, interaction_mode,
-                created_at, updated_at, payload_json)
-             VALUES ('thread:broken', 'project:1', 'Broken', 'claudeAgent', 'full-access',
-                     'default', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z', '{}');
-             INSERT INTO orchestration_v2_projection_runs
-               (run_id, thread_id, ordinal, provider, status, requested_at, payload_json)
-             VALUES ('run:broken', 'thread:broken', 1, 'claudeAgent', 'running',
-                     '2026-12-01T00:00:00.000Z', '{}');",
-        )
-        .unwrap();
+    // A talia has been here.
+    drop(OwnerLock::acquire(&StateDir::new(home.to().join("userdata"))).unwrap());
+    // Not a file: the import fails when the database is done already.
+    home.write("from/userdata/settings.json/file", "");
     let before = contents(&home.to());
     let error = home.import_with(true).await.unwrap_err();
-    assert!(matches!(error, Error::Park(_)), "{error}");
+    assert!(matches!(error, Error::File { .. }), "{error}");
     assert!(contents(&home.to()) == before, "the target changed");
-    assert!(error.to_string().contains("thread:broken"), "{error}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

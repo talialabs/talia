@@ -10,7 +10,7 @@ use talia_contracts_rpc::TerminalSessionSnapshot;
 use talia_contracts_rpc::{TerminalAttachStreamEvent as Event, TerminalSessionStatus as Status};
 use talia_prims::meter;
 
-use super::session::{CLIENT_BUFFER_BYTES, Deltas, Key, Session};
+use super::session::{CLIENT_BUFFER_BYTES, Deltas, Key, Session, activity};
 use super::{DEFAULT_COLS, DEFAULT_ROWS, Inner, State, Terminals, detached, write};
 use crate::error::TerminalError;
 use crate::process::terminate;
@@ -208,6 +208,7 @@ impl Inner {
                     rows,
                     running_subprocess: false,
                     running_command: None,
+                    last_command_exit_code: None,
                     quiet: None,
                     written: None,
                     runtime_env: request.env,
@@ -289,6 +290,7 @@ impl Inner {
             session.exit_signal = None;
             session.running_subprocess = false;
             session.running_command = None;
+            session.last_command_exit_code = None;
             session.quiet = None;
             session.updated_at = now;
             ShellStart {
@@ -409,6 +411,7 @@ impl Inner {
         session.status = Status::Exited;
         session.running_subprocess = false;
         session.running_command = None;
+        session.last_command_exit_code = None;
         session.pending.clear();
         session.omitted.clear();
         session.updated_at = self.now();
@@ -435,20 +438,36 @@ impl Inner {
             return;
         }
         let mut omitted = Vec::new();
-        let visible = sanitize(&mut session.pending, &data, Some(&mut omitted));
+        let mut finished = None;
+        let visible = sanitize(
+            &mut session.pending,
+            &data,
+            Some(&mut omitted),
+            &mut finished,
+        );
         session.history.append(&visible);
-        let sequence = session.advance(now);
+        let sequence = session.advance(now.clone());
         if !omitted.is_empty() {
             session.record_omitted(sequence, omitted.concat());
         }
         let pending = !session.pending.is_empty();
         let kept = !visible.is_empty();
         session.deltas.record(sequence, visible, pending, limit);
+        let changed = finished.filter(|code| *code != session.last_command_exit_code);
+        let activity = changed.map(|code| {
+            session.last_command_exit_code = code;
+            let sequence = session.advance(now);
+            activity(key, sequence, session, None)
+        });
         if kept {
             self.persist(&mut state, key);
         }
         write::output_arrived(state.inputs.get(key));
         state.publish(key, &output(key, sequence, data));
+        if let Some(activity) = activity {
+            state.publish(key, &activity);
+            state.metadata_changed(key);
+        }
     }
 
     fn on_exit(self: &Arc<Self>, key: &Key, epoch: u64, code: i32, signal: i32) {
@@ -463,6 +482,7 @@ impl Inner {
         session.status = Status::Exited;
         session.running_subprocess = false;
         session.running_command = None;
+        session.last_command_exit_code = None;
         session.pending.clear();
         session.omitted.clear();
         session.exit_code = Some(code.into());

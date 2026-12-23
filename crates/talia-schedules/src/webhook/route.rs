@@ -60,4 +60,19 @@ impl TaskHooks for Schedules {
         );
         told
     }
+
+    async fn refused(&self, hook_id: &str, token: &str) -> Option<HookAnswer> {
+        match self.opened(hook_id, token).await {
+            Ok(Some(_)) => None,
+            Ok(None) => Some(answer(
+                404,
+                json!({ "error": "hook_not_found" }),
+                "not_found",
+            )),
+            Err(error) => {
+                tracing::warn!(hook = hook_id, %error, "a webhook delivery failed");
+                Some(answer(500, json!({ "error": "internal_error" }), "error"))
+            }
+        }
+    }
 }

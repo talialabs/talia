@@ -1,10 +1,11 @@
-//! The commands against a scripted `systemctl` and `loginctl`, in a temporary
-//! home. The real systemd is tried by hand (`docs/design/as-built/talia-service.md`).
+//! The commands against a scripted `systemctl`, `loginctl` and `launchctl`, in a
+//! temporary home. The real systemd is tried by hand (`docs/design/as-built/talia-service.md`).
 
 // Helpers are not `#[test]` functions, where clippy allows `unwrap`.
 #![allow(clippy::unwrap_used)]
 #![cfg(target_os = "linux")]
 
+mod mac;
 mod machine;
 mod up;
 mod update;
@@ -479,6 +480,12 @@ async fn variables_of_the_shell_that_the_service_lacks_are_named() {
     let said = machine.run(machine.install()).await.unwrap();
     assert!(
         said.contains("Note: this shell sets GH_TOKEN, and"),
+        "{said}"
+    );
+    machine.around.proxy_by_option = true;
+    let said = machine.run(machine.install()).await.unwrap();
+    assert!(
+        said.contains("GH_TOKEN, NODE_USE_ENV_PROXY=1, and"),
         "{said}"
     );
 }

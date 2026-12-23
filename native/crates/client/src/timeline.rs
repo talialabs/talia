@@ -7,7 +7,7 @@ use std::sync::Arc;
 use crate::changes;
 use crate::requests::Reply;
 use crate::thread::agent::{Agent, State};
-use crate::thread::{Item, Kind, Older, RunStatus, RunTimes, ThreadView, Tool};
+use crate::thread::{Item, Kind, Older, RunStatus, RunTimes, Status, ThreadView, Tool};
 use crate::time::{Millis, duration};
 use crate::turns::compact;
 use crate::work::{self, Sign};
@@ -461,11 +461,13 @@ fn segment_rows(
         let waits = match &segment[index].kind {
             Kind::Approval(approval) => approval.waiting.pending,
             Kind::Question(asked) => asked.waiting.pending,
+            Kind::Unshown => segment[index].status == Status::Running,
             _ => false,
         };
+        // What started the turn is its first line, folded or not.
         let stays = matches!(
             segment[index].kind,
-            Kind::Error(_) | Kind::Plan { .. } | Kind::Compaction { .. }
+            Kind::Error(_) | Kind::Plan { .. } | Kind::Compaction { .. } | Kind::Wake(_)
         );
         let work = !waits && !stays;
         let kept = in_sight.contains(segment[index].id.as_str());
@@ -477,13 +479,15 @@ fn segment_rows(
     let key = format!("fold:{}", segment[0].id);
     let is_open = open.contains(&key);
     let label = fold_label(segment, run, continued);
+    let woke = usize::from(matches!(segment[0].kind, Kind::Wake(_)));
+    rows.extend(segment[..woke].iter().cloned().map(Row::Item));
     rows.push(Row::Fold {
         key,
         label,
         open: is_open,
         diff,
     });
-    for (index, item) in segment.iter().enumerate() {
+    for (index, item) in segment.iter().enumerate().skip(woke) {
         if is_open || !hides(index) {
             rows.push(Row::Item(Arc::clone(item)));
         }
@@ -568,8 +572,11 @@ mod tests {
     fn thread(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> ThreadView {
         ThreadView {
             context: None,
+            workflows: Arc::default(),
             turns: Arc::default(),
+            work: Arc::default(),
             origins: Arc::default(),
+            stop: None,
             id: "t".into(),
             items: items.into(),
             runs: runs
@@ -585,6 +592,7 @@ mod tests {
             loaded: true,
             problem: None,
             queued: std::sync::Arc::default(),
+            rewind: Default::default(),
         }
     }
 
@@ -806,6 +814,23 @@ mod tests {
         assert_eq!(
             shown(&over, &[]),
             ["ask", "Worked for 1.6s", "new", "answer"]
+        );
+    }
+
+    #[test]
+    fn what_is_waited_for_and_cannot_be_shown_is_not_folded_away() {
+        let mut waits = Item::clone(&item("waits", "a", Kind::Unshown));
+        waits.status = Status::Running;
+        let items = vec![
+            user("ask", "a"),
+            item("over", "a", Kind::Unshown),
+            Arc::new(waits),
+            answer("answer", "a"),
+        ];
+        let over = thread(items, &[("a", RunStatus::Completed)]);
+        assert_eq!(
+            shown(&over, &[]),
+            ["ask", "Worked for 1.6s", "waits", "answer"]
         );
     }
 

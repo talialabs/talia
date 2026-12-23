@@ -19,6 +19,7 @@ use talia_prims::collate::locale_compare;
 use talia_prims::{Clock, js, timeout};
 use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader};
 use tokio::process::Command;
+use tokio::sync::watch;
 
 use crate::records::{Names, Provider, Record, Speed, Totals};
 
@@ -248,27 +249,47 @@ fn key_hash(command: &str, env: &BTreeMap<OsString, OsString>) -> Option<String>
     Some(crate::hex(&Sha256::digest(text)))
 }
 
+/// What was found out about one command and its variables.
+enum Asked {
+    Home(PathBuf),
+    /// It did not say, and is left alone until then.
+    Silent(i64),
+    /// It is being asked; what it says comes over the channel.
+    Asking(watch::Receiver<Option<Option<PathBuf>>>),
+}
+
 #[derive(Default)]
-struct Asked {
-    answers: HashMap<Command_, Result<PathBuf, i64>>,
+struct State {
+    answers: HashMap<Command_, Asked>,
     saved: Option<Saved>,
+}
+
+/// What is known of a Muse's home.
+pub(crate) enum Found {
+    Home(PathBuf),
+    /// Not installed, or it did not say.
+    Nothing,
+    /// It has not answered yet.
+    Asking,
 }
 
 /// Where each Muse said its home is.
 #[derive(Default)]
-pub(crate) struct Homes(tokio::sync::Mutex<Asked>);
+pub(crate) struct Homes(tokio::sync::Mutex<State>);
 
 impl Homes {
     /// The home of the Muse that `command` starts, asked once and saved in
-    /// `state_dir`; `None` when it is not installed or did not say.
+    /// `state_dir`. With `wait`, its answer is waited for; without, one that
+    /// has not said yet is `Asking`, and is found out about meanwhile.
     pub(crate) async fn home(
         self: &Arc<Self>,
         command: &str,
         env: &BTreeMap<OsString, OsString>,
         cwd: &Path,
-        clock: &dyn Clock,
+        clock: &Arc<dyn Clock>,
         state_dir: &Path,
-    ) -> Option<PathBuf> {
+        wait: bool,
+    ) -> Found {
         let env = environment(env);
         let now = clock.now_millis();
         let program = find(command, &env);
@@ -276,30 +297,74 @@ impl Homes {
             command.into(),
             env.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
         );
-        let mut asked = self.0.lock().await;
-        match asked.answers.get(&key) {
-            Some(Ok(home)) => return Some(home.clone()),
-            Some(Err(until)) if now < *until => return None,
-            _ => {}
+        let mut state = self.0.lock().await;
+        let mut answer = match state.answers.get(&key) {
+            Some(Asked::Home(home)) => return Found::Home(home.clone()),
+            Some(Asked::Silent(until)) if now < *until => return Found::Nothing,
+            // A lookup whose task is gone is started anew.
+            Some(Asked::Asking(answer)) if answer.has_changed().is_ok() => answer.clone(),
+            _ => {
+                let file = state_dir.join(SAVED);
+                if state.saved.is_none() {
+                    let text = tokio::fs::read(&file).await.unwrap_or_default();
+                    let saved = serde_json::from_slice::<Saved>(&text).ok();
+                    state.saved =
+                        Some(saved.filter(|saved| saved.version == 1).unwrap_or_default());
+                }
+                let hash = key_hash(command, &env);
+                let known = hash.as_ref().and_then(|hash| {
+                    let home = state.saved.as_ref()?.entries.get(hash)?;
+                    home.try_exists().unwrap_or(false).then(|| home.clone())
+                });
+                if let Some(home) = known {
+                    state.answers.insert(key, Asked::Home(home.clone()));
+                    return Found::Home(home);
+                }
+                let Some(program) = program else {
+                    return Found::Nothing;
+                };
+                let (said, answer) = watch::channel(None);
+                state
+                    .answers
+                    .insert(key.clone(), Asked::Asking(answer.clone()));
+                // On its own, so that a caller that leaves does not end it.
+                let homes = Arc::clone(self);
+                let (cwd, clock) = (cwd.to_owned(), Arc::clone(clock));
+                tokio::spawn(async move {
+                    let home = ask(&program, &env, &cwd, &*clock).await;
+                    homes.answered(key, home.clone(), hash, &*clock, file).await;
+                    let _ = said.send(Some(home));
+                });
+                answer
+            }
+        };
+        drop(state);
+        if !wait && answer.borrow().is_none() {
+            return Found::Asking;
         }
-        let file = state_dir.join(SAVED);
-        if asked.saved.is_none() {
-            let text = tokio::fs::read(&file).await.unwrap_or_default();
-            let saved = serde_json::from_slice::<Saved>(&text).ok();
-            asked.saved = Some(saved.filter(|saved| saved.version == 1).unwrap_or_default());
+        let said = answer.wait_for(Option::is_some).await;
+        match said.ok().and_then(|said| said.clone().flatten()) {
+            Some(home) => Found::Home(home),
+            None => Found::Nothing,
         }
-        let hash = key_hash(command, &env);
-        let known = hash.as_ref().and_then(|hash| {
-            let home = asked.saved.as_ref()?.entries.get(hash)?;
-            home.try_exists().unwrap_or(false).then(|| home.clone())
-        });
-        if let Some(home) = known {
-            asked.answers.insert(key, Ok(home.clone()));
-            return Some(home);
-        }
-        let home = ask(&program?, &env, cwd, clock).await;
-        asked.answers.insert(key, home.clone().ok_or(now + RETRY));
-        if let (Some(home), Some(hash), Some(saved)) = (&home, hash, &mut asked.saved)
+    }
+
+    /// Keeps what a Muse said, and saves it where it said something new.
+    async fn answered(
+        &self,
+        key: Command_,
+        home: Option<PathBuf>,
+        hash: Option<String>,
+        clock: &dyn Clock,
+        file: PathBuf,
+    ) {
+        let mut state = self.0.lock().await;
+        let asked = match &home {
+            Some(home) => Asked::Home(home.clone()),
+            None => Asked::Silent(clock.now_millis() + RETRY),
+        };
+        state.answers.insert(key, asked);
+        if let (Some(home), Some(hash), Some(saved)) = (&home, hash, &mut state.saved)
             && saved.entries.get(&hash) != Some(home)
         {
             saved.version = 1;
@@ -312,6 +377,5 @@ impl Homes {
                 }
             }
         }
-        home
     }
 }

@@ -103,7 +103,11 @@ pub(crate) struct Weighted {
     context: bool,
     /// Four or more letters may match inside a word here: titles only.
     mid_word: bool,
-    prepared: std::cell::OnceCell<SearchField>,
+    /// The lowest match that counts here; above none for a command's keywords.
+    floor: f64,
+    /// Keywords are matched as written.
+    typos: bool,
+    prepared: std::sync::OnceLock<SearchField>,
 }
 
 impl Weighted {
@@ -113,7 +117,9 @@ impl Weighted {
             weight,
             context: false,
             mid_word: false,
-            prepared: std::cell::OnceCell::new(),
+            floor: 0.0,
+            typos: true,
+            prepared: std::sync::OnceLock::new(),
         }
     }
 
@@ -124,6 +130,16 @@ impl Weighted {
 
     pub(crate) fn mid_word(mut self) -> Self {
         self.mid_word = true;
+        self
+    }
+
+    /// A hidden keyword of a command (`scoreSearchTerms`): no typos, and no
+    /// matches inside a word; whole words only for a short query. The server
+    /// ranks no commands; the native app's palette does.
+    #[allow(dead_code, reason = "used by the native app, which includes this file")]
+    pub(crate) fn keyword(mut self, whole_words: bool) -> Self {
+        self.floor = if whole_words { WHOLE_WORD } else { 0.7 };
+        self.typos = false;
         self
     }
 
@@ -733,8 +749,9 @@ pub(crate) fn match_fields(query: &Query, fields: &[Weighted], typos: bool) -> O
             // A field with the first one's text is the same prepared field
             // upstream.
             let primary = position == 0 || first.is_some_and(|first| first.value == weighted.value);
+            let typos = typos && weighted.typos;
             let score = match_token(weighted.field(), token, typos, primary, weighted.mid_word);
-            if score == 0.0 {
+            if score == 0.0 || score < weighted.floor {
                 continue;
             }
             in_first |= primary;
