@@ -459,6 +459,122 @@ fn a_machine_is_forgotten_only_after_the_question_was_read() {
     );
 }
 
+#[test]
+fn a_code_does_not_follow_an_address_that_was_shortened_ahead_of_the_caret() {
+    let mut runtime = scene("linked-machines");
+    press(&mut runtime, "link-add");
+    typed(&mut runtime, "link-address", "https://xbox.example.test");
+    typed(&mut runtime, "link-code", "XBOX-CODE");
+    runtime.click("link-address");
+    runtime.key(KeyEvent::from(Key::Home));
+    for _ in 0.."https://".len() {
+        runtime.key(KeyEvent::from(Key::Right));
+    }
+    assert_eq!(
+        code_in_the_field(&runtime),
+        "XBOX-CODE",
+        "only the caret moved"
+    );
+    runtime.key(KeyEvent::from(Key::Delete));
+    settle(&mut runtime);
+    assert_eq!(code_in_the_field(&runtime), "");
+    press(&mut runtime, "link-send");
+    assert!(calls(&runtime, "peerLinks.link").is_empty());
+    // However the address became another, the code is not sent there.
+    typed(&mut runtime, "link-code", "BOX-CODE");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the screen");
+        let form = main.handoff.link.form.as_mut().expect("the form");
+        form.address.replace_text("https://elsewhere.example.test");
+        main.send_link();
+    });
+    settle(&mut runtime);
+    assert!(calls(&runtime, "peerLinks.link").is_empty());
+    assert_eq!(code_in_the_field(&runtime), "");
+}
+
+#[test]
+fn a_link_under_way_takes_no_typing_and_leaving_drops_the_code() {
+    let mut runtime = scene("link-machine");
+    press(&mut runtime, "link-send");
+    typed(&mut runtime, "link-address", "x");
+    typed(&mut runtime, "link-code", "x");
+    let form = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("the screen");
+        let form = main.handoff.link.form.as_ref();
+        form.map(|form| (form.address.text.to_string(), form.code.text.to_string()))
+    };
+    assert_eq!(
+        form(&runtime),
+        Some(("https://anchor.example.test".into(), String::new()))
+    );
+    runtime.update(|app, _| app.main_mut().expect("the screen").close_settings());
+    settle(&mut runtime);
+    assert_eq!(form(&runtime), None);
+}
+
+#[test]
+fn links_are_touched_only_by_a_session_known_to_be_allowed() {
+    let mut runtime = scene("linked-machines");
+    assert!(runtime.find("link-add").is_some());
+    runtime.update(|app, _| {
+        app.main_mut().expect("the screen").handoff.may_link = None;
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("link-add").is_none());
+    assert!(runtime.find("link-forget:env-tower").is_none());
+    let mut runtime = scene("handoff");
+    let thread = open_thread(&runtime);
+    runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the screen");
+        main.handoff.may_link = None;
+        main.close_move_question();
+        main.ask_move(&thread);
+    });
+    settle(&mut runtime);
+    let number = newest(&runtime, "threadHandoff.options");
+    answer(&mut runtime, number, Ok(json!({"options": []})));
+    assert!(runtime.find("handoff-none").is_some());
+    assert!(runtime.find("handoff-link").is_none());
+}
+
+#[test]
+fn a_forget_with_no_answer_says_access_may_be_alive_until_put_away() {
+    let mut runtime = scene("forget-machine-dark");
+    runtime.update(|app, _| {
+        app.main_mut()
+            .expect("the screen")
+            .forget("env-tower", 1e9, 0.0);
+    });
+    settle(&mut runtime);
+    let number = newest(&runtime, "peerLinks.unlink");
+    answer(&mut runtime, number, refused(NOT_REACHED, "Broke."));
+    for _ in 0..600 {
+        runtime.frame(FRAME);
+    }
+    settle(&mut runtime);
+    let said = notices(&runtime);
+    assert!(
+        said.iter().any(|one| one.contains("may still be alive")
+            && one.contains("“T3 Code · Desk” in Tower's Sharing & access")),
+        "{said:?}"
+    );
+}
+
+#[test]
+fn a_new_connection_asks_for_the_links_again() {
+    let mut runtime = scene("linked-machines");
+    let before = calls(&runtime, "peerLinks.list").len();
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the screen");
+        let mut config = json!({"environment": {"capabilities": {"peerLinks": true}}});
+        config["providers"] = Value::Null;
+        main.set_config(&config);
+    });
+    settle(&mut runtime);
+    assert_eq!(calls(&runtime, "peerLinks.list").len(), before + 1);
+}
+
 /// A repository with one commit whose `origin` names the same project on both machines.
 fn repository(home: &Home) {
     let folder = home.path().join("project");

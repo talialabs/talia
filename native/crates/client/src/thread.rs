@@ -24,6 +24,7 @@ use crate::wire::{
     Attempt, ContextUsage, DeltaTarget, HistoryPage, ProviderThread, ProviderTurn, Run,
     RuntimeRequest, Sent, TextDelta, ThreadItem, ThreadSnapshot, TurnItem, VisibleItem,
 };
+use crate::workflows::tool::Workflow;
 
 /// A thread as it is now. Everything that did not change since the last one is the same `Arc`.
 #[derive(Clone, Debug)]
@@ -41,6 +42,8 @@ pub struct ThreadView {
     pub queued: Arc<[Queued]>,
     /// How full the agent's context is, once it has said.
     pub context: Option<ContextUsage>,
+    /// The workflows the agent runs itself, in the order they started.
+    pub workflows: Arc<[Arc<Workflow>]>,
     /// What the turns changed.
     pub turns: Arc<[changes::Turn]>,
     /// What editing an earlier message looks at.
@@ -625,6 +628,7 @@ pub struct ThreadFold {
     /// What a rewind looks at, until something of it changes.
     facts: OnceCell<Arc<Facts>>,
     requests: HashMap<String, RuntimeRequest>,
+    workflows: Vec<Arc<Workflow>>,
     subagents: HashMap<String, agent::Record>,
     /// The user's messages: their text and how many pictures, by id.
     /// The user's messages, without what tasks and watches send by themselves.
@@ -658,6 +662,7 @@ impl ThreadFold {
             scopes: Vec::new(),
             facts: OnceCell::new(),
             requests: HashMap::new(),
+            workflows: Vec::new(),
             subagents: HashMap::new(),
             cursor: None,
             older: Older::None,
@@ -785,11 +790,17 @@ impl ThreadFold {
         self.sessions = projection.provider_sessions;
         self.transfers = projection.context_transfers;
         self.turns = projection.provider_turns;
+        self.workflows = (projection.subagents.iter())
+            .filter_map(Workflow::read)
+            .map(Arc::new)
+            .collect();
         self.checkpoints = projection.checkpoints;
         self.record = projection.thread;
         self.scopes = projection.checkpoint_scopes;
         self.subagents.clear();
-        self.note(projection.subagents);
+        let records = (projection.subagents.iter())
+            .filter_map(|value| agent::Record::deserialize(value).ok());
+        self.note(records.collect());
         self.requests = projection
             .runtime_requests
             .into_iter()
@@ -941,9 +952,17 @@ impl ThreadFold {
                 Ok(true)
             }
             "subagent.updated" => {
+                // Read twice: a row's record, and the workflow where it is one.
+                let workflow = Workflow::read(&payload).map(Arc::new);
                 let record = read::<agent::Record>(payload)?;
                 self.note(vec![record]);
                 self.join();
+                if let Some(workflow) = workflow {
+                    match self.workflows.iter_mut().find(|old| old.id == workflow.id) {
+                        Some(old) => *old = workflow,
+                        None => self.workflows.push(workflow),
+                    }
+                }
                 Ok(true)
             }
             "runtime-request.updated" => {
@@ -1311,6 +1330,7 @@ impl ThreadFold {
             loaded: self.sequence.is_some() || !self.entries.is_empty(),
             problem: self.problem.clone(),
             context: self.context(),
+            workflows: self.workflows.clone().into(),
             turns: changes::turns(&self.checkpoints).into(),
             rewind: Arc::clone(self.facts.get_or_init(|| Arc::new(self.rewind_facts()))),
             work: Arc::new(self.work()),

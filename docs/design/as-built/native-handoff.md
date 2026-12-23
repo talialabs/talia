@@ -12,8 +12,11 @@ What exists (web: `ThreadHandoffDialog`, `ThreadHandoffBanner`, `LinkedEnvironme
 - Settings, "Linked machines": `peerLinks.list` with each link's state, access and addresses.
   "Link a machine" (address, the other machine's pairing code, what agents may do there) and
   "Forget" after a question (`peerLinks.link`, `.unlink`, sent once), where the session holds
-  `access:write`. The code is in the open dialog only: another address or sending takes it out of
-  the field, and a call's `Debug` hides it.
+  `access:write` (not shown until that is known). The code is in the open dialog only, masked:
+  another address, sending, leaving the page or putting the server aside takes it out of the
+  field, and a call's `Debug` hides it. A forget that may have left a session alive says so, with
+  the name it is listed under there, until put away. The question names a thread on its way
+  there, where the app knows of one. An open page asks for its list again on a new connection.
 
 - A request that was sent and not answered is not called a failure. Move waits until the branch
   and the changes are read (`localOnly`). The project the server found is sent with the start and

@@ -1,6 +1,7 @@
 //! Requests that the caller makes up itself: a call with one answer, and a stream that is followed.
 //! The worker knows only their numbers, so that a new request of the app needs nothing new here.
 
+use std::fmt;
 use std::time::Duration;
 
 use serde_json::value::RawValue;
@@ -37,25 +38,20 @@ pub struct Call {
     /// It changes something.
     pub(super) changes: bool,
     pub(super) timeout: Duration,
+    /// The payload carries a secret somebody typed, and `Debug` does not say it.
+    private: bool,
 }
 
-/// Fields of a payload that let their holder in, and so are never written out.
-const SECRET: [&str; 1] = ["pairingCode"];
-
-impl std::fmt::Debug for Call {
-    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let mut payload = self.payload.clone();
-        for field in SECRET {
-            if let Some(value) = payload.get_mut(field) {
-                *value = json!("<hidden>");
-            }
+impl fmt::Debug for Call {
+    fn fmt(&self, to: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut shown = to.debug_struct("Call");
+        shown.field("method", &self.method);
+        if self.private {
+            shown.field("payload", &"[private]");
+        } else {
+            shown.field("payload", &self.payload);
         }
-        out.debug_struct("Call")
-            .field("method", &self.method)
-            .field("payload", &payload)
-            .field("again", &self.again)
-            .field("timeout", &self.timeout)
-            .finish()
+        shown.field("again", &self.again).finish_non_exhaustive()
     }
 }
 
@@ -69,7 +65,15 @@ impl Call {
             again: true,
             changes: false,
             timeout: COMMAND_TIMEOUT,
+            private: false,
         }
+    }
+
+    /// Keeps the payload out of `Debug`: it has a secret in it.
+    #[must_use]
+    pub fn private(mut self) -> Self {
+        self.private = true;
+        self
     }
 
     /// Something that changes something: sent once, and never later by itself. If the connection

@@ -1,7 +1,6 @@
 //! One row of a thread. A row is built from its [`Row`] alone, so that `memo` can keep it: what else
 //! it depends on belongs into the version in `thread.rs`.
 
-use crate::app::notices::Notice;
 use std::rc::Rc;
 
 use std::collections::HashMap;
@@ -21,8 +20,8 @@ use crate::app::{App, Aside, Main};
 use crate::look::{BODY, Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::media;
 use crate::{
-    approval, ask, code_blocks_view, compaction, diff_comments, diff_stat, forks_view, icons, plan,
-    printed, quotes_view, subagent, tables,
+    approval, ask, code_blocks_view, compaction, diff_comments, diff_stat, forks_view, icons,
+    links_view, plan, printed, quotes_view, subagent, tables,
 };
 
 /// What a row needs besides itself.
@@ -39,6 +38,8 @@ pub struct Shown<'a> {
     pub pictures: &'a HashMap<String, Loaded>,
     /// Which code blocks do not wrap.
     pub code: &'a code_blocks::State,
+    /// What the links of answers are read against.
+    pub links: &'a Main,
 }
 
 pub fn view(row: &Row, shown: &Shown) -> El {
@@ -206,9 +207,11 @@ fn item_row(item: &Item, shown: &Shown) -> El {
             )
         }
         // As deep as under an answer with its copy button, which it becomes when the turn ends.
-        Kind::Assistant { text, streaming } => col()
-            .pb(10.0)
-            .child(said(look, &item.id, text, *streaming, shown.code)),
+        Kind::Assistant { text, streaming } => {
+            col()
+                .pb(10.0)
+                .child(said(look, &item.id, text, *streaming, shown.links))
+        }
         Kind::Plan { text, streaming } => plan::card(item, text, *streaming, shown),
         Kind::Reasoning { text, .. } => {
             let words = work::line(item, shown.root);
@@ -378,7 +381,9 @@ pub fn action_button(
 }
 
 /// What the agent said, with a button under each table that copies it, as in the web app.
-pub fn said(look: &Look, id: &str, words: &str, streaming: bool, code: &code_blocks::State) -> El {
+pub fn said(look: &Look, id: &str, words: &str, streaming: bool, main: &Main) -> El {
+    let words = &*main.relabelled(words);
+    let code = &main.code_blocks;
     let parts = tables::parts(words);
     let count = parts.len();
     let parts = parts.into_iter().enumerate().map(|(index, part)| {
@@ -387,7 +392,28 @@ pub fn said(look: &Look, id: &str, words: &str, streaming: bool, code: &code_blo
         } else {
             format!("text:{id}:{index}")
         };
-        let text = markdown(look, key, part.words, streaming && index + 1 == count, code);
+        let text = links_view::wire(
+            look,
+            main,
+            part.words,
+            markdown(
+                look,
+                key.clone(),
+                part.words,
+                streaming && index + 1 == count,
+            ),
+        );
+        let text = code_blocks_view::frames(
+            text,
+            look,
+            &key,
+            part.words,
+            streaming && index + 1 == count,
+            code,
+        )
+        .build(&look.kit)
+        // It makes itself a group, and a selection would end with the message.
+        .selection_group(false);
         let copy = part.table.map(|table| {
             let key = format!("table:{id}:{index}");
             let button = code_blocks_view::table_button(look, &key, table, code);
@@ -440,7 +466,7 @@ fn answer(item: &Item, shown: &Shown) -> El {
     col()
         .hover_group()
         .pb(16.0)
-        .child(said(look, &item.id, words, false, shown.code))
+        .child(said(look, &item.id, words, false, shown.links))
         .child(meta)
 }
 
@@ -458,32 +484,12 @@ pub fn copy_button(ink: Color, hover: Color, key: &str, label: &str, copies: &st
         .child(icon(&icons::COPY, 12.0).color(ink))
 }
 
-fn markdown(
-    look: &Look,
-    key: String,
-    words: &str,
-    streaming: bool,
-    code: &code_blocks::State,
-) -> El {
-    let markdown = Markdown::new(words)
-        .key(key.clone())
+fn markdown(look: &Look, key: String, words: &str, streaming: bool) -> Markdown {
+    Markdown::new(words)
+        .key(key)
         .style(look.markdown.clone())
         .streaming(streaming)
         .selectable(true)
-        .on_link_tx(|app: &mut App, url: &str, tx: &mut Tx| {
-            // Pages open in the browser, files of the folder in the panel.
-            let page = url.starts_with("http://") || url.starts_with("https://");
-            let opened = page && tx.open_url(url).is_ok();
-            if let (false, Some(main)) = (opened, app.main_mut())
-                && (page || !main.open_link(url))
-            {
-                main.notify(Notice::error("Unable to open link").text(url.to_string()));
-            }
-        });
-    code_blocks_view::frames(markdown, look, &key, words, streaming, code)
-        .build(&look.kit)
-        // It makes itself a group, and a selection would end with the message.
-        .selection_group(false)
 }
 
 /// Whether the row is one step among the agent's work.

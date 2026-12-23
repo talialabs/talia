@@ -200,7 +200,7 @@ pub fn dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
             .gap(8.0)
             .items_start()
             .child(said("This machine has no linked machines.", look.muted))
-            .child(
+            .children(main.may_link().then(|| {
                 Button::new("Link a machine")
                     .variant(ButtonVariant::Neutral)
                     .on_press(|app: &mut App| {
@@ -210,8 +210,8 @@ pub fn dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
                         });
                     })
                     .build(&look.kit)
-                    .key("handoff-link"),
-            ),
+                    .key("handoff-link")
+            })),
         Some(Ok(targets)) => col()
             .key("handoff-machines")
             .role("radiogroup")

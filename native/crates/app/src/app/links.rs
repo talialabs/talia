@@ -1,215 +1,548 @@
-//! Linking this server with another machine and forgetting one, from the settings. The pairing
-//! code lives in the open dialog only: it leaves the field when it is sent.
+//! What the links of an answer are and do: a thread, a change request or an issue opens in the app
+//! and shows a card under the pointer; the rest goes to the browser. The reading of an address is
+//! `talia_native_client::links`, the drawing [`crate::links_view`].
 
-use std::collections::HashSet;
+use std::borrow::Cow;
+use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
 
-use rune::TextEdit;
-use talia_native_client::commits::refusal_words;
-use talia_native_client::links;
-use talia_native_client::{NOT_REACHED, Refusal};
+use rune::WakeKey;
+use talia_native_client::issues::{self, Detail, Reference};
+use talia_native_client::links::{self, Preview, Project, Pull, ThreadLink};
+use talia_native_client::quotes::{self, Part, Selector};
+use talia_native_client::thread::Kind;
+use talia_native_client::thread_pulls::identity::Identity;
+use talia_native_client::time::Millis;
+use talia_native_client::{Call, NOT_REACHED};
 
 use super::Main;
-use super::notices::Notice;
-use super::settings::Page;
+use super::right::Surface;
+use talia_native_client::timeline::Row;
 
-/// An answer that comes sooner is the second press of a double click, which has not read the
-/// question.
-const DOUBLE_CLICK: f64 = 500.0;
+/// Wakes the window when a card opens or goes.
+pub const WAKE: WakeKey = WakeKey::new(85);
+/// The web app's `delay` and `closeDelay`, in milliseconds.
+const OPEN_AFTER: Millis = 350;
+const CLOSE_AFTER: Millis = 120;
 
-const NO_ANSWER: &str = "No answer came; it may have been done.";
+/// What was asked of the server for a card, or for a thread the list does not hold.
+#[derive(Clone, Debug)]
+pub enum Read<T> {
+    Asking,
+    Ready(T),
+    Failed,
+}
+
+/// What a link names, as far as its card goes.
+#[derive(Clone, Debug)]
+pub enum Named {
+    Thread(ThreadLink),
+    Pull(Pull),
+    Issue(Reference),
+    /// Only its address is shown.
+    Plain(String),
+}
+
+/// The link under the pointer.
+#[derive(Clone, Debug)]
+struct Pointed {
+    url: String,
+    /// Where it is, in the window.
+    rect: [f32; 4],
+    open: bool,
+    due: Option<Millis>,
+}
+
+/// A thread as the server says of it: its title and project. `None` when it has no such thread.
+type Metadata = Option<(String, Option<String>)>;
 
 #[derive(Default)]
 pub struct State {
-    pub form: Option<Form>,
-    pub question: Option<Question>,
-    /// Machines being forgotten.
-    pub forgetting: HashSet<String>,
-    number: u64,
+    pointed: Option<Pointed>,
+    pulls: HashMap<String, Read<Preview>>,
+    issues: HashMap<String, Read<Detail>>,
+    /// Threads the list does not hold, by id.
+    threads: HashMap<String, Read<Metadata>>,
+    /// The thread links of each row, by key, as of its version.
+    named: HashMap<String, (u64, Vec<ThreadLink>)>,
+    /// What the chips of each row with thread links say, hashed.
+    stamps: HashMap<String, u64>,
 }
 
-/// The dialog "Link another machine". No `Debug`: it holds the code.
-pub struct Form {
-    pub address: TextEdit,
-    pub code: TextEdit,
-    pub access: &'static str,
-    pub busy: bool,
-    /// The address the code was typed for.
-    typed_for: String,
-    number: u64,
-}
-
-impl Form {
+impl State {
+    /// Changes when a chip of the row says something else, so that this row alone is drawn again.
     #[must_use]
-    pub fn ready(&self) -> bool {
-        !self.busy && !self.address.text.trim().is_empty() && !self.code.text.trim().is_empty()
+    pub fn stamp(&self, row: &str) -> Option<u64> {
+        self.stamps.get(row).copied()
     }
 }
 
-/// "Forget …?"
-pub struct Question {
-    pub environment_id: String,
-    pub label: String,
-    /// When its card came up, by the window's clock.
-    shown: Option<f64>,
+/// What a press on a link does, besides what it did itself.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Followed {
+    Done,
+    /// The browser takes it.
+    Browser(String),
+    /// Nothing can open it.
+    Nothing,
 }
 
-fn words(refusal: &Refusal) -> String {
-    if refusal.tag == NOT_REACHED && !refusal.never_sent() {
-        NO_ANSWER.to_owned()
-    } else {
-        refusal_words(refusal)
-    }
+fn pull_key(pull: &Pull) -> String {
+    format!(
+        "{}/{}/{}#{}",
+        pull.project, pull.host, pull.repository, pull.number
+    )
+}
+
+fn web(url: &str) -> bool {
+    url.starts_with("http://") || url.starts_with("https://")
 }
 
 impl Main {
-    pub fn ask_link(&mut self) {
-        self.handoff.link.number += 1;
-        self.handoff.link.form = Some(Form {
-            address: TextEdit::default(),
-            code: TextEdit::default(),
-            access: links::DEFAULT_ACCESS,
-            busy: false,
-            typed_for: String::new(),
-            number: self.handoff.link.number,
-        });
+    /// The addresses that serve this app: a thread route on them is a link to a thread.
+    fn origins(&self) -> Vec<&str> {
+        let origin = Some(self.origin.as_str()).filter(|origin| !origin.is_empty());
+        origin.into_iter().collect()
     }
 
-    /// Not while the link is under way: its answer is waited for.
-    pub fn close_link(&mut self) {
-        if self
-            .handoff
-            .link
-            .form
-            .as_ref()
-            .is_some_and(|form| !form.busy)
-        {
-            self.handoff.link.form = None;
-        }
+    fn environment_id(&self) -> &str {
+        &self.quotes.environment
     }
 
-    /// A code is for one machine: another address takes it away.
-    pub fn link_address_changed(&mut self) {
-        if let Some(form) = &mut self.handoff.link.form
-            && form.typed_for != form.address.text.trim()
-        {
-            form.typed_for = form.address.text.trim().to_owned();
-            if !form.code.text.is_empty() {
-                form.code = TextEdit::default();
+    #[must_use]
+    pub fn thread_link(&self, url: &str) -> Option<ThreadLink> {
+        links::thread_link(url, &self.origins())
+    }
+
+    fn projects(&self) -> Vec<Project<'_>> {
+        let projects = self.view.shell.projects.iter();
+        projects
+            .map(|project| Project {
+                id: &project.id,
+                identity: project.repository_identity.as_ref(),
+            })
+            .collect()
+    }
+
+    fn current_project(&self) -> Option<&str> {
+        self.thread_row().map(|row| row.project_id.as_str())
+    }
+
+    fn reads_issues(&self) -> bool {
+        let config = self.server_config().value();
+        config["environment"]["capabilities"]["issues"].as_bool() == Some(true)
+    }
+
+    /// The id of the thread a link names, if there is one: of the list, or as the server said.
+    fn linked_thread(&self, link: &ThreadLink) -> Option<(String, String, Option<String>)> {
+        let own = self.environment_id();
+        for (environment, id) in link.candidates(own) {
+            if environment != own {
+                continue;
+            }
+            if let Some(row) = self
+                .view
+                .shell
+                .thread(&id)
+                .map(|row| &**row)
+                .or_else(|| self.threads.row(&id))
+            {
+                return Some((id, row.title.clone(), Some(row.project_id.clone())));
+            }
+            if let Some(Read::Ready(Some((title, project)))) = self.links.threads.get(&id) {
+                return Some((id, title.clone(), project.clone()));
             }
         }
+        None
     }
 
-    pub fn pick_link_access(&mut self, access: &'static str) {
-        if let Some(form) = &mut self.handoff.link.form {
-            form.access = access;
+    /// Whether the server has said that it has no such thread.
+    fn missing_thread(&self, link: &ThreadLink) -> bool {
+        let own = self.environment_id();
+        let candidates = link.candidates(own);
+        candidates.iter().all(|(environment, id)| {
+            environment != own
+                || matches!(
+                    self.links.threads.get(id),
+                    Some(Read::Ready(None) | Read::Failed)
+                )
+        })
+    }
+
+    /// What a thread link's chip says (`MarkdownThreadLink`): the thread's title, else what was
+    /// written, else what is known of it. `true` when there is no such thread.
+    #[must_use]
+    pub fn thread_chip(&self, link: &ThreadLink, written: Option<&str>) -> (String, bool) {
+        if let Some((_, title, _)) = self.linked_thread(link) {
+            let title = title.trim();
+            let label = if title.is_empty() {
+                written.unwrap_or("Thread")
+            } else {
+                title
+            };
+            return (label.to_owned(), false);
         }
-    }
-
-    pub fn send_link(&mut self) {
-        let Some(form) = &mut self.handoff.link.form else {
-            return;
+        let elsewhere = link
+            .environment
+            .as_deref()
+            .is_some_and(|environment| environment != self.environment_id());
+        if !elsewhere && !self.missing_thread(link) {
+            return (written.unwrap_or("Thread").to_owned(), false);
+        }
+        let unknown = if elsewhere {
+            "Thread on another machine"
+        } else {
+            "Thread no longer available"
         };
-        if !form.ready() {
-            return;
+        (written.unwrap_or(unknown).to_owned(), true)
+    }
+
+    /// The words of an answer with each thread link saying what the web app's chip says.
+    #[must_use]
+    pub fn relabelled<'a>(&self, words: &'a str) -> Cow<'a, str> {
+        links::relabel(words, &self.origins(), |link, written| {
+            self.thread_chip(link, written).0
+        })
+    }
+
+    /// The selector of `parts`, texts as they are on the screen, in the words as written: a chip
+    /// says a thread's title where the answer has other words, or an address.
+    pub(super) fn selector(&self, words: &str, parts: &[Part]) -> Option<Selector> {
+        let chips = links::chip_words(words, &self.origins(), |link, written| {
+            self.thread_chip(link, written).0
+        });
+        let texts: Vec<String> = { parts.iter() }
+            .map(|part| {
+                chips
+                    .iter()
+                    .fold(part.text.to_owned(), |text, (shown, written)| {
+                        text.replace(shown, written)
+                    })
+            })
+            .collect();
+        let written: Vec<Part> = { parts.iter().zip(&texts) }
+            .map(|(part, text)| Part {
+                text,
+                len: (part.len + text.len()).saturating_sub(part.text.len()),
+                ..*part
+            })
+            .collect();
+        quotes::selected(words, &written)
+            .or_else(|| quotes::selected(words, parts))
+            // Half a chip was selected: what is seen is all there is to quote.
+            .or_else(|| quotes::selected(&self.relabelled(words), parts))
+    }
+
+    /// What a link's card is of. `None` for a link that has none.
+    #[must_use]
+    pub fn link_names(&self, url: &str) -> Option<Named> {
+        if let Some(link) = self.thread_link(url) {
+            return Some(Named::Thread(link));
         }
-        let call = links::link(&form.address.text, &form.code.text, form.access);
-        form.code = TextEdit::default();
-        form.busy = true;
-        let number = form.number;
-        self.call(call, move |main, answer| {
-            let open = { main.handoff.link.form.as_mut() }.filter(|form| form.number == number);
-            match answer {
-                Ok(link) => {
-                    if open.is_some() {
-                        main.handoff.link.form = None;
+        if !web(url) {
+            return self.shows_address(url);
+        }
+        let projects = self.projects();
+        let current = self.current_project();
+        if let Some(pull) = links::preview_target(url, &projects, current) {
+            return Some(Named::Pull(pull));
+        }
+        let issue = self
+            .reads_issues()
+            .then(|| links::issue_target(url, &projects, current))
+            .flatten();
+        Some(issue.map_or_else(|| Named::Plain(url.to_owned()), Named::Issue))
+    }
+
+    /// The path of a link to a file of the folder.
+    fn shows_address(&self, url: &str) -> Option<Named> {
+        let cwd = self.thread_row().map(|row| row.cwd.clone())?;
+        let target = talia_native_client::file_link::target(url, &cwd)?;
+        Some(Named::Plain(target.path))
+    }
+
+    /// A press on a link of a message. `browser` is the key that asks for the browser.
+    pub fn follow_link(&mut self, url: &str, browser: bool) -> Followed {
+        if let Some(link) = self.thread_link(url) {
+            if let Some((id, ..)) = self.linked_thread(&link) {
+                self.close_link_card();
+                self.open_thread(&id);
+            }
+            return Followed::Done;
+        }
+        if !web(url) {
+            return if self.open_link(url) {
+                Followed::Done
+            } else {
+                Followed::Nothing
+            };
+        }
+        if browser {
+            return Followed::Browser(url.to_owned());
+        }
+        let current = self.current_project().map(str::to_owned);
+        let projects = self.projects();
+        let pull = links::pull_target(url, &projects, current.as_deref(), true);
+        let issue = pull
+            .is_none()
+            .then(|| links::issue_target(url, &projects, current.as_deref()))
+            .flatten()
+            .filter(|_| self.reads_issues());
+        if self.thread_id().is_none() {
+            return Followed::Browser(url.to_owned());
+        }
+        if let Some(pull) = pull {
+            self.close_link_card();
+            self.open_surface(Surface::PullRequest {
+                project: Some(pull.project),
+                host: Some(pull.host),
+                repository: pull.repository,
+                number: pull.number,
+            });
+            Followed::Done
+        } else if let Some(reference) = issue {
+            self.close_link_card();
+            self.open_issue_address(reference, url);
+            Followed::Done
+        } else {
+            Followed::Browser(url.to_owned())
+        }
+    }
+
+    /// For scenes, which set the server's address after the thread is shown.
+    pub(crate) fn follow_links_now(&mut self) {
+        self.links.named.clear();
+        self.follow_links();
+    }
+
+    /// Looks through the answers that are new or have changed for links to threads: asks the
+    /// server, once, for those the list does not hold, and notes what each row's chips say.
+    pub(super) fn follow_links(&mut self) {
+        let mut wanted = Vec::new();
+        let mut named = std::mem::take(&mut self.links.named);
+        let rows = std::mem::take(&mut self.rows);
+        for entry in &rows {
+            let (Row::Item(item) | Row::Answer(item)) = &entry.row else {
+                continue;
+            };
+            let Kind::Assistant { text: words, .. } = &item.kind else {
+                continue;
+            };
+            let key = entry.row.key();
+            if named
+                .get(key)
+                .is_none_or(|(version, _)| *version != entry.version)
+            {
+                let found = links::thread_links(words, &self.origins());
+                named.insert(key.to_owned(), (entry.version, found));
+            }
+            let Some((_, found)) = named.get(key).filter(|(_, found)| !found.is_empty()) else {
+                continue;
+            };
+            let own = self.environment_id();
+            let mut stamp = DefaultHasher::new();
+            for link in found {
+                for (environment, id) in link.candidates(own) {
+                    let listed = self.view.shell.thread(&id).is_some()
+                        || self.threads.row(&id).is_some()
+                        || self.links.threads.contains_key(&id);
+                    if environment == own && !listed && !wanted.contains(&id) {
+                        wanted.push(id);
                     }
-                    let label = link["label"].as_str().unwrap_or("the machine");
-                    main.notify(Notice::success(format!("Linked {label}")));
                 }
-                Err(refusal) => {
-                    if let Some(form) = open {
-                        form.busy = false;
-                    }
-                    main.notify(
-                        Notice::error("Could not link the environment").text(words(&refusal)),
-                    );
-                }
+                self.thread_chip(link, None).hash(&mut stamp);
             }
-            main.links_opened();
-        });
-    }
-
-    pub fn ask_forget(&mut self, environment_id: &str) {
-        let Some(Ok(listed)) = &self.handoff.links else {
-            return;
-        };
-        let Some(link) = listed
-            .iter()
-            .find(|one| one.environment_id == environment_id)
-        else {
-            return;
-        };
-        self.handoff.link.question = Some(Question {
-            environment_id: link.environment_id.clone(),
-            label: link.label.clone(),
-            shown: None,
-        });
-    }
-
-    pub fn keep_link(&mut self) {
-        self.handoff.link.question = None;
-    }
-
-    pub fn forget_shown(&mut self, clock: f64) {
-        if let Some(question) = &mut self.handoff.link.question {
-            question.shown = Some(clock);
+            self.links.stamps.insert(key.to_owned(), stamp.finish());
         }
-    }
-
-    /// The yes of the question about `environment_id`, once a double click would be over.
-    pub fn forget(&mut self, environment_id: &str, clock: f64, double_click: f64) {
-        let read = self.handoff.link.question.as_ref().is_some_and(|question| {
-            question.environment_id == environment_id && { question.shown }
-                .is_some_and(|shown| clock - shown >= double_click.max(DOUBLE_CLICK))
-        });
-        if !read {
+        self.links.named = named;
+        self.rows = rows;
+        if wanted.is_empty() {
             return;
         }
-        let Some(Question {
-            environment_id,
-            label,
-            ..
-        }) = self.handoff.link.question.take()
-        else {
-            return;
-        };
-        self.handoff.link.forgetting.insert(environment_id.clone());
-        let call = links::unlink(&environment_id);
+        for id in &wanted {
+            self.links.threads.insert(id.clone(), Read::Asking);
+        }
+        let call = Call::read(
+            "orchestration.getThreadLinkMetadata",
+            serde_json::json!({ "threadIds": wanted }),
+        );
         self.call(call, move |main, answer| {
-            main.handoff.link.forgetting.remove(&environment_id);
-            match answer {
-                Ok(answer) if links::left_there(&answer) => {
-                    main.notify(
-                        Notice::warning(format!("{label} did not answer")).text(format!(
-                            "Revoke the connection in {label}'s Sharing & access to end the \
-                             session there too."
-                        )),
-                    );
-                }
-                Ok(_) => {}
-                Err(refusal) => {
-                    main.notify(Notice::error("Could not forget the link").text(words(&refusal)));
+            for id in wanted {
+                match &answer {
+                    Ok(value) => {
+                        let found = value.get(&id).and_then(|one| {
+                            let title = one.get("title")?.as_str()?.to_owned();
+                            let project = one["projectId"].as_str().map(str::to_owned);
+                            Some((title, project))
+                        });
+                        main.links.threads.insert(id, Read::Ready(found));
+                    }
+                    Err(refusal) if refusal.tag == NOT_REACHED => {
+                        main.links.threads.remove(&id);
+                    }
+                    Err(_) => {
+                        main.links.threads.insert(id, Read::Failed);
+                    }
                 }
             }
-            main.links_opened();
+            // Not after a call that never left: that would only call again.
+            if !matches!(&answer, Err(refusal) if refusal.tag == NOT_REACHED) {
+                main.each_pane(Self::follow_links);
+            }
         });
     }
 
-    /// The settings page was left: what was typed there goes.
-    pub(super) fn links_left(&mut self) {
-        if self.settings_page() != Some(Page::Links) {
-            self.handoff.link.form = None;
-            self.handoff.link.question = None;
+    /// The pointer is on a link, or has left the links of the message. Returns when to look again.
+    pub fn point_link(&mut self, url: Option<(&str, [f32; 4])>, now: Millis) -> Option<Millis> {
+        let Some((url, rect)) = url else {
+            return self.leave_link_card(now);
+        };
+        if let Some(pointed) = &mut self.links.pointed
+            && pointed.url == url
+        {
+            pointed.rect = rect;
+            if pointed.open {
+                pointed.due = None;
+            } else {
+                pointed.due = pointed.due.or(Some(now + OPEN_AFTER));
+            }
+            return pointed.due;
         }
+        self.links.pointed = self.link_names(url).map(|_| Pointed {
+            url: url.to_owned(),
+            rect,
+            open: false,
+            due: Some(now + OPEN_AFTER),
+        });
+        self.links.pointed.as_ref().and_then(|pointed| pointed.due)
+    }
+
+    /// The pointer came into the card, which stays.
+    pub fn point_link_card(&mut self) {
+        if let Some(pointed) = &mut self.links.pointed
+            && pointed.open
+        {
+            pointed.due = None;
+        }
+    }
+
+    /// The pointer left the link or its card. Returns when to look again.
+    pub fn leave_link_card(&mut self, now: Millis) -> Option<Millis> {
+        let pointed = self.links.pointed.as_mut()?;
+        if !pointed.open {
+            self.links.pointed = None;
+            return None;
+        }
+        pointed.due = Some(now + CLOSE_AFTER);
+        pointed.due
+    }
+
+    pub fn close_link_card(&mut self) {
+        self.links.pointed = None;
+    }
+
+    /// Opens or closes the card whose wait is over. Returns whether it did, and when to look again.
+    pub fn link_card_tick(&mut self, now: Millis) -> (bool, Option<Millis>) {
+        let Some(pointed) = &mut self.links.pointed else {
+            return (false, None);
+        };
+        match pointed.due {
+            Some(due) if due > now => (false, Some(due)),
+            Some(_) if pointed.open => {
+                self.links.pointed = None;
+                (true, None)
+            }
+            Some(_) => {
+                pointed.open = true;
+                pointed.due = None;
+                let url = pointed.url.clone();
+                self.read_link_card(&url);
+                (true, None)
+            }
+            None => (false, None),
+        }
+    }
+
+    /// The open card: the link's address and place, and what it names.
+    #[must_use]
+    pub fn link_card(&self) -> Option<(&str, [f32; 4], Named)> {
+        let pointed = self.links.pointed.as_ref().filter(|pointed| pointed.open)?;
+        let named = self.link_names(&pointed.url)?;
+        Some((&pointed.url, pointed.rect, named))
+    }
+
+    #[must_use]
+    pub fn pull_preview(&self, pull: &Pull) -> Option<&Read<Preview>> {
+        self.links.pulls.get(&pull_key(pull))
+    }
+
+    #[must_use]
+    pub fn issue_preview(&self, reference: &Reference) -> Option<&Read<Detail>> {
+        self.links.issues.get(&format!("{reference:?}"))
+    }
+
+    /// The thread a link names: its id, title and project.
+    #[must_use]
+    pub fn card_thread(&self, link: &ThreadLink) -> Option<(String, String, Option<String>)> {
+        self.linked_thread(link)
+    }
+
+    /// Asks the server what the card shows, unless it is here or on its way.
+    fn read_link_card(&mut self, url: &str) {
+        match self.link_names(url) {
+            Some(Named::Pull(pull)) => {
+                let key = pull_key(&pull);
+                if matches!(
+                    self.links.pulls.get(&key),
+                    Some(Read::Asking | Read::Ready(_))
+                ) {
+                    return;
+                }
+                self.links.pulls.insert(key.clone(), Read::Asking);
+                let call = Call::read(
+                    "pullRequests.preview",
+                    serde_json::json!({
+                        "projectId": pull.project, "host": pull.host,
+                        "repository": pull.repository, "number": pull.number,
+                    }),
+                );
+                self.call(call, move |main, answer| {
+                    let read = answer
+                        .ok()
+                        .and_then(|value| serde_json::from_value(value).ok())
+                        .map_or(Read::Failed, Read::Ready);
+                    main.links.pulls.insert(key, read);
+                });
+            }
+            Some(Named::Issue(reference)) => {
+                let key = format!("{reference:?}");
+                if matches!(
+                    self.links.issues.get(&key),
+                    Some(Read::Asking | Read::Ready(_))
+                ) {
+                    return;
+                }
+                self.links.issues.insert(key.clone(), Read::Asking);
+                self.call(issues::detail(&reference, false), move |main, answer| {
+                    let read = answer
+                        .ok()
+                        .and_then(|value| Detail::read(value).ok())
+                        .map_or(Read::Failed, Read::Ready);
+                    main.links.issues.insert(key, read);
+                });
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Used by the scenes and tests: the identity of a project made up.
+#[must_use]
+pub fn identity(provider: &str, key: &str) -> Identity {
+    Identity {
+        canonical_key: key.to_owned(),
+        provider: Some(provider.to_owned()),
+        display_name: key.split_once('/').map(|(_, path)| path.to_owned()),
+        ..Identity::default()
     }
 }

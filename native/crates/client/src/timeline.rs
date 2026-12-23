@@ -576,6 +576,7 @@ mod tests {
     fn thread(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> ThreadView {
         ThreadView {
             context: None,
+            workflows: Arc::default(),
             turns: Arc::default(),
             work: Arc::default(),
             origins: Arc::default(),
