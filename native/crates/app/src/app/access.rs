@@ -608,12 +608,12 @@ impl Main {
         }
     }
 
-    /// Asks before a device loses its access.
-    pub fn ask_revoke(&mut self, session_id: &str) {
+    /// Asks before a device loses its access. `now` is that of the row that was pressed, so that
+    /// both say the same.
+    pub fn ask_revoke(&mut self, session_id: &str, now: Millis) {
         let device = { self.devices().into_iter().flatten() }
             .find(|one| one.session_id == session_id && !one.current);
         let Some(device) = device else { return };
-        let now = self.access.now;
         let facts = [device.last_seen(now), paired(device, now)];
         let facts = device.details.iter().cloned().chain(facts);
         self.access.confirm = Some(Confirm::Device {

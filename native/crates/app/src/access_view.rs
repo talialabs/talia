@@ -581,7 +581,7 @@ fn device_row(look: &Look, main: &Main, device: &Device, now: Millis) -> El {
             ButtonVariant::Danger,
             busy || main.connection_banner().is_some(),
             move |main| {
-                main.ask_revoke(&id);
+                main.ask_revoke(&id, now);
             },
         )
     });

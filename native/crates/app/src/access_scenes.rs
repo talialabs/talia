@@ -123,8 +123,9 @@ fn dialog(app: &mut App, dark: bool) {
 
 fn revoke(app: &mut App, dark: bool) {
     open(app, dark, "https://box.example.ts.net");
+    let now = app.now;
     if let Some(main) = app.main_mut() {
         main.access_event(&snapshot());
-        main.ask_revoke("phone");
+        main.ask_revoke("phone", now);
     }
 }
