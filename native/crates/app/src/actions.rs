@@ -1046,7 +1046,7 @@ pub(crate) fn form(look: &Look, typed: &Form, saving: bool) -> El {
             |form| form.stop_on_settle = !form.stop_on_settle,
         ))
         .children(typed.problem.as_ref().map(|words| {
-            row()
+            col()
                 .role("alert")
                 .label(words.as_str())
                 .child(text(words.as_str()).font(TINY).color(look.failed).wrap())
