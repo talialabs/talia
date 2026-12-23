@@ -195,6 +195,38 @@ async fn a_plan_that_is_cut_off_is_interrupted() {
     assert!(node["completedAt"].is_string(), "{node}");
 }
 
+// 1611
+#[tokio::test]
+async fn a_turn_of_an_earlier_run_is_no_new_one() {
+    for is_over_before in [true, false] {
+        let mut play = Play::new().await;
+        play.start("work", "reused").await;
+        let again = starts(&play, play.input("again"));
+        let id = soon(play.codex.asked("turn/start")).await;
+        if is_over_before {
+            play.ends("native", "reused", "completed", Value::Null)
+                .await;
+        }
+        let answer = json!({ "id": id, "result": answer("reused", json!(1)) });
+        play.codex.say(answer).await;
+        settle().await;
+        if !is_over_before {
+            play.ends("native", "reused", "completed", Value::Null)
+                .await;
+        }
+        let error = soon(again).await.unwrap().unwrap_err();
+        let AdapterError::TurnStart { cause, .. } = &error else {
+            panic!("{error:?}");
+        };
+        let cause = format!("{cause:?}");
+        assert!(cause.contains("belonging to an earlier run"), "{cause}");
+        assert_eq!(ends(&mut play).await, ["completed"]);
+        play.start("third", "other").await;
+        play.ends("native", "other", "completed", Value::Null).await;
+        assert_eq!(ends(&mut play).await, ["completed", "completed"]);
+    }
+}
+
 // 1885
 #[tokio::test]
 async fn a_queued_turn_is_interrupted_when_codex_begins_it() {

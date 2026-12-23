@@ -131,7 +131,7 @@ impl Shared {
             config.as_ref(),
             shares,
         );
-        {
+        let earlier = {
             let mut state = self.lock();
             let mode = turn.runtime_policy.runtime_mode;
             // What was allowed counts for the mode it was allowed in.
@@ -142,8 +142,8 @@ impl Shared {
                 Some(context) => state.context.insert(native.to_owned(), context.clone()),
                 None => state.context.remove(native),
             };
-            state.events.prepare_turn(native, turn);
-        }
+            state.events.prepare_turn(native, turn)
+        };
         // A turn can start, and the goal can end or change, at any time before
         // this one is sent.
         let mut told: Option<String> = None;
@@ -189,12 +189,18 @@ impl Shared {
         let answer = self.request("turn/start", Value::Object(params));
         let answer = self.answered(permit, answer).await?;
         let started = &answer["turn"];
-        if started["id"].as_str().is_none() {
+        let Some(id) = started["id"].as_str() else {
             return Err(protocol("Codex started a turn without an id").into());
         }
         self.update(|state, now| state.events.turn_accepted(native, started, now));
         Ok(())
     }
+        };
+        if self.lock().events.is_of_earlier_run(id, &earlier, turn) {
+            return Err(protocol(
+                "Codex returned a turn belonging to an earlier run. Stop the existing turn before retrying this message.",
+            )
+            .into());
 
     /// `steerTurn`.
     pub(super) async fn steer(self: &Arc<Self>, input: &SteerTurn) -> Result<(), Failed> {
