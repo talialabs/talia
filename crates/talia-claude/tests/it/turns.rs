@@ -292,10 +292,18 @@ async fn play(case: &Value) -> Result<(), String> {
         install(&dir, "1");
         config["binaryPath"] = json!(dir.join("claude"));
     }
+    let mut environment: std::collections::BTreeMap<String, String> =
+        serde_json::from_value(case.get("environment").cloned().unwrap_or(json!({}))).unwrap();
+    // The build of Claude for macOS does not look at `TMPDIR`, where the
+    // recorded scripts write what a command prints.
+    if cfg!(target_os = "macos")
+        && let Some(folder) = environment.get("TMPDIR").cloned()
+    {
+        environment.insert("CLAUDE_CODE_TMPDIR".to_owned(), folder);
+    }
     let setup = Setup {
         config,
-        environment: serde_json::from_value(case.get("environment").cloned().unwrap_or(json!({})))
-            .unwrap(),
+        environment: environment.into_iter().collect(),
         selection: case["selection"].clone(),
         policy: case["policy"].clone(),
         title: case["title"].as_str().unwrap().to_owned(),
@@ -679,6 +687,8 @@ fn compare(case: &Value, dir: &Path, scripts: &Scripts, outcome: &[Value]) -> Re
             .iter()
             .map(|(name, value)| (name.to_str().unwrap(), value.to_str().unwrap()))
             .filter(|(name, _)| *name != "PATH")
+            // Added for a Mac where a scenario is set up.
+            .filter(|(name, _)| !(cfg!(target_os = "macos") && *name == "CLAUDE_CODE_TMPDIR"))
             .collect();
         // In the order in which the oracle numbered the ids.
         let argv = stable.walk(&json!(command.args));
@@ -734,8 +744,6 @@ async fn turns_as_upstream() {
     assert!(found.is_empty(), "{}", found.join("\n"));
 }
 
-/// The default host, with real processes: a shell script answers as the CLI. A
-/// closed session has waited for its last words and leaves nothing running.
 /// A Mac has no `setsid` program; `perl` does what it does.
 const SETSID: &str = if cfg!(target_os = "macos") {
     "setsid() { exec /usr/bin/perl -MPOSIX -e 'setsid; exec @ARGV' \"$@\"; }\n"
@@ -743,6 +751,8 @@ const SETSID: &str = if cfg!(target_os = "macos") {
     ""
 };
 
+/// The default host, with real processes: a shell script answers as the CLI. A
+/// closed session has waited for its last words and leaves nothing running.
 #[tokio::test]
 async fn a_turn_with_a_real_process() {
     use std::os::unix::fs::PermissionsExt;
