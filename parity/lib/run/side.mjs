@@ -218,10 +218,6 @@ export async function runSide({ scenario, sandbox, command, upstream }) {
     get descriptor() {
       return descriptor;
     },
-    /** Where this server listens. */
-    get origin() {
-      return server.origin;
-    },
     /** The one-time credential this server printed when it started. */
     get pairingCredential() {
       return server.token;
