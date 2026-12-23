@@ -9,6 +9,8 @@ use talia_app::ServerOptions;
 
 use crate::front;
 
+const FILE: &str = "server-runtime.json";
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct RuntimeState<'a> {
@@ -65,12 +67,12 @@ impl Published {
             tailscale_serve_port,
             test_session,
         };
-        let path = options.state_dir.join("server-runtime.json");
-        // Readable by its owner alone, and never seen half written.
-        let mut file = tempfile::NamedTempFile::new_in(&options.state_dir)?;
+        let path = options.state_dir.join(FILE);
         let text = talia_json::to_string(&state).map_err(std::io::Error::other)?;
-        writeln!(file, "{text}")?;
-        file.persist(&path)?;
+        // Stays when this server has ended, for `talia service update`, which
+        // must know whether somebody can have used it.
+        write(&options.state_dir, "last-ready", &owner_id)?;
+        write(&options.state_dir, FILE, &text)?;
         Ok(Self { path, owner_id })
     }
 
@@ -81,6 +83,14 @@ impl Published {
             tracing::warn!(%error, "could not remove the runtime state");
         }
     }
+}
+
+/// Readable by its owner alone, and never seen half written.
+fn write(folder: &Path, name: &str, text: &str) -> std::io::Result<()> {
+    let mut file = tempfile::NamedTempFile::new_in(folder)?;
+    writeln!(file, "{text}")?;
+    file.persist(folder.join(name))?;
+    Ok(())
 }
 
 fn owner_of(path: &Path) -> Option<String> {

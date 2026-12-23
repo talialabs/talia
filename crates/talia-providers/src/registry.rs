@@ -74,14 +74,33 @@ struct Slot {
     /// The scans by folder. Each is held while it runs and counts how often it
     /// has, so that requests made meanwhile share it.
     scans: Mutex<HashMap<String, Arc<tokio::sync::Mutex<u64>>>>,
+    /// When a folder that was read again last offered something else
+    /// (`workspaceRescannedAt`).
+    rescanned: Mutex<Option<String>>,
+}
+
+/// Why a folder is read.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Why {
+    /// Somebody wants to know what it offers.
+    Asked,
+    /// They want the machine asked again too.
+    Fresh,
+    /// Something was written into it.
+    Rescan,
 }
 
 impl Slot {
     fn shown(&self) -> Value {
         let mut snapshot = lock(&self.snapshot).clone();
-        let added = snapshot
-            .as_object_mut()
-            .is_some_and(|snapshot| lock(&self.folders).add_to(snapshot));
+        let added = snapshot.as_object_mut().is_some_and(|snapshot| {
+            let folders = lock(&self.folders).add_to(snapshot);
+            let rescanned = lock(&self.rescanned).clone();
+            if let Some(at) = &rescanned {
+                snapshot.insert("workspaceRescannedAt".to_owned(), at.clone().into());
+            }
+            folders || rescanned.is_some()
+        });
         if added { encoded(snapshot) } else { snapshot }
     }
 }
@@ -512,6 +531,7 @@ impl Providers {
                     readings: AtomicU64::new(0),
                     folders: Mutex::default(),
                     scans: Mutex::default(),
+                    rescanned: Mutex::default(),
                 })
             })
             .collect();
@@ -807,12 +827,26 @@ impl Providers {
         if let Some(slot) = slot
             && slot.instance.enabled()
         {
-            self.scan(slot, cwd, fresh).await;
+            let why = if fresh { Why::Fresh } else { Why::Asked };
+            self.scan(slot, cwd, why).await;
         }
         self.current()
     }
 
-    async fn scan(&self, slot: &Arc<Slot>, cwd: &str, fresh: bool) {
+    /// Reads `cwd` again for every instance that has read it or is reading it
+    /// (`rescanWorkspace`). Where that changes what one offers, its entry says
+    /// when, so that a client that kept the old answer asks again.
+    pub async fn rescan_workspace(&self, cwd: &str) {
+        for slot in self.slots() {
+            let read = lock(&slot.folders).offers(cwd).is_some();
+            let reading = lock(&slot.scans).contains_key(cwd);
+            if slot.instance.enabled() && (read || reading) {
+                self.scan(&slot, cwd, Why::Rescan).await;
+            }
+        }
+    }
+
+    async fn scan(&self, slot: &Arc<Slot>, cwd: &str, why: Why) {
         let Answers::Status(status) = &slot.answers else {
             return;
         };
@@ -822,6 +856,8 @@ impl Providers {
         };
         let fallback = Some(directory.as_str()).filter(|directory| *directory != cwd);
         let scan = Arc::clone(lock(&slot.scans).entry(cwd.to_owned()).or_default());
+        // What clients saw before a running read, which may publish the change.
+        let held = lock(&slot.folders).offers(cwd);
         {
             let mut scans = match scan.try_lock() {
                 Ok(scans) => scans,
@@ -829,22 +865,27 @@ impl Providers {
                     let scans = scan.lock().await;
                     // The one that ran meanwhile serves this request too, if
                     // it came to an end.
-                    if !fresh && *scans > 0 {
+                    if why == Why::Asked && *scans > 0 {
                         return;
                     }
                     scans
                 }
             };
             let now = self.now();
-            if !fresh && lock(&slot.folders).is_current(cwd, fallback, now) {
+            if why == Why::Asked && lock(&slot.folders).is_current(cwd, fallback, now) {
                 return;
             }
-            if fresh {
+            if why == Why::Fresh {
                 self.check(slot, false).await;
             }
+            let held = held.or_else(|| lock(&slot.folders).offers(cwd));
             let machine = lock(&slot.snapshot).clone();
             if let Some(found) = status.folder(&directory, &machine).await {
-                lock(&slot.folders).insert(cwd, fallback, found, now);
+                let mut folders = lock(&slot.folders);
+                folders.insert(cwd, fallback, found, now);
+                if why == Why::Rescan && folders.offers(cwd) != held {
+                    *lock(&slot.rescanned) = Some(crate::iso(now));
+                }
             }
             *scans += 1;
         }

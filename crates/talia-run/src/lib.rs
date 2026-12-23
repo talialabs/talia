@@ -24,6 +24,7 @@ mod work;
 
 use std::sync::Arc;
 
+use talia_agent_scope::AgentScopes;
 use talia_app::{Feature, Registry};
 use talia_kernel::{
     CheckpointScopes, DelegateLaunches, Dispatcher, Env, EventSink, HubResets, MediaSizes,
@@ -54,6 +55,7 @@ impl Feature for RunFeature {
             reads: app.needs::<dyn Reads>(),
             dispatcher: app.needs::<dyn Dispatcher>(),
             env: app.needs::<Env>(),
+            scopes: app.wants::<AgentScopes>(),
             snapshots: app.wants::<dyn ProviderSnapshots>(),
             hub_resets: app.wants::<dyn HubResets>(),
             vcs: app.wants::<dyn VcsStatusRefresh>(),
