@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 
 use super::Main;
+use super::devices::DeviceTab;
 
 /// The share of the thread's column that the panel takes (the web app's
 /// `DEFAULT_LAYOUT_COMPANION_SIZES`).
@@ -22,6 +23,8 @@ pub enum Surface {
     PullRequest { repository: String, number: u64 },
     /// A tab of the thread's preview browser, by its id.
     Browser(String),
+    /// A phone, simulator or emulator. None: the list of them.
+    Device(Option<DeviceTab>),
 }
 
 impl Surface {
@@ -36,6 +39,10 @@ impl Surface {
                 format!("pull-request:{repository}#{number}")
             }
             Self::Browser(tab) => format!("browser:{tab}"),
+            Self::Device(None) => "device".to_owned(),
+            Self::Device(Some(tab)) => {
+                format!("device:{}:{}", tab.target.host, tab.target.device)
+            }
         }
     }
 
@@ -48,6 +55,8 @@ impl Surface {
             Self::File(path) => path.rsplit(['/', '\\']).next().unwrap_or(path).to_owned(),
             Self::PullRequest { number, .. } => format!("#{number}"),
             Self::Browser(_) => "Browser".to_owned(),
+            Self::Device(None) => "Device".to_owned(),
+            Self::Device(Some(tab)) => tab.name.clone(),
         }
     }
 }
@@ -160,6 +169,39 @@ impl Main {
         }
     }
 
+    /// Puts a tab into a thread's panel, in the place of `instead` if that is there, shows it and
+    /// opens the panel.
+    pub(crate) fn put_surface(&mut self, thread: &str, surface: Surface, instead: &Surface) {
+        let tabs = self.right.threads.entry(thread.to_owned()).or_default();
+        let (id, instead) = (surface.id(), instead.id());
+        let place = |surfaces: &[Surface], id: &str| surfaces.iter().position(|one| one.id() == id);
+        if let Some(index) = place(&tabs.surfaces, &instead) {
+            if place(&tabs.surfaces, &id).is_some() {
+                tabs.surfaces.remove(index);
+            } else {
+                tabs.surfaces[index] = surface;
+            }
+        } else if place(&tabs.surfaces, &id).is_none() {
+            tabs.surfaces.push(surface);
+        }
+        tabs.active = place(&tabs.surfaces, &id).unwrap_or(0);
+        tabs.open = true;
+        if self.thread_id() == Some(thread) {
+            self.shown_surface();
+        }
+    }
+
+    /// The tabs of all threads that `which` picks: the thread and the tab's id.
+    pub(super) fn surfaces_where(&self, which: impl Fn(&Surface) -> bool) -> Vec<(String, String)> {
+        let of = |(thread, tabs): (&String, &Tabs)| {
+            let picked = tabs.surfaces.iter().filter(|one| which(one));
+            picked
+                .map(|one| (thread.clone(), one.id()))
+                .collect::<Vec<_>>()
+        };
+        self.right.threads.iter().flat_map(of).collect()
+    }
+
     /// A thread's tabs.
     pub(super) fn surfaces_of(&self, thread: &str) -> &[Surface] {
         let tabs = self.right.threads.get(thread);
@@ -179,6 +221,7 @@ impl Main {
         self.follow_diff();
         self.load_shown_file();
         self.sync_browser();
+        self.sync_devices();
     }
 
     /// A tab has gone.
@@ -192,6 +235,7 @@ impl Main {
         if let Surface::Browser(tab) = surface {
             self.closed_browser(thread, tab);
         }
+        self.closed_device_tab(thread, surface);
     }
 
     /// Dragged to `share` of the two columns together.

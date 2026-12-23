@@ -5,6 +5,8 @@
     reason = "a test fails here with what the server said"
 )]
 
+mod devices;
+
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
@@ -156,10 +158,17 @@ impl Server {
             .append(true)
             .open(&errors)
             .expect("a log");
-        let mut child = Command::new(program("talia"))
-            // Nothing of the shell: it may belong to an agent of a live server.
-            .env_clear()
-            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+        let mut path = std::env::var_os("PATH").unwrap_or_default();
+        let mut command = Command::new(program("talia"));
+        // Nothing of the shell: it may belong to an agent of a live server.
+        command.env_clear();
+        if let Some((bin, sdk)) = devices::scripts(home) {
+            let found = std::iter::once(bin).chain(std::env::split_paths(&path));
+            path = std::env::join_paths(found).expect("a PATH");
+            command.env("ANDROID_HOME", sdk);
+        }
+        let mut child = command
+            .env("PATH", path)
             .env("HOME", home.path().join("home"))
             // Test machines forbid the browser's sandbox.
             .env("T3CODE_SERVER_BROWSER_SANDBOX", "0")

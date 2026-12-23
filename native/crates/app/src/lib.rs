@@ -24,6 +24,8 @@ mod browser_view;
 pub mod choose;
 pub mod clipboard;
 pub mod composer;
+pub mod devices_scenes;
+mod devices_view;
 mod diff_base;
 mod diff_panel;
 pub mod diff_scenes;

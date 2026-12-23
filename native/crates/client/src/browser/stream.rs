@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use futures_util::{SinkExt as _, StreamExt as _};
-use serde_json::Value;
+use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
@@ -61,12 +61,26 @@ pub const UNAVAILABLE: u16 = 4500;
 /// The server refused the session.
 pub const REFUSED: u16 = 4401;
 const SET_UP_THE_HOST: u16 = 4501;
+/// A device pool took the device back.
+pub const LEASE_ENDED: u16 = 4001;
 const POLICY: u16 = 1008;
 /// As the web app waits.
 const FIRST_WAIT: Duration = Duration::from_millis(500);
 const LONGEST_WAIT: Duration = Duration::from_secs(10);
 const OPEN_TIMEOUT: Duration = Duration::from_secs(30);
 const ACK: &str = r#"{"type":"ack"}"#;
+
+/// How the messages of a socket are framed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Framing {
+    /// The browser's: a binary message is a picture, answered with an acknowledgement.
+    Pictures,
+    /// Text both ways, as an emulator's input has it.
+    Text,
+    /// serve-sim's: binary both ways, a tag byte and JSON. What arrives is `Said` as
+    /// `{"tag", "value"}`.
+    Tagged,
+}
 
 /// The sockets that are being watched, by the caller's numbers.
 #[derive(Default)]
@@ -83,7 +97,13 @@ impl Watches {
     ) {
         let (outbox, inbox) = mpsc::unbounded_channel();
         self.0.insert(number, outbox);
-        tokio::spawn(run(session.clone(), trust.clone(), watch, inbox, tell));
+        let (session, trust) = (session.clone(), trust.clone());
+        tokio::spawn(run(session, trust, watch, Framing::Pictures, inbox, tell));
+    }
+
+    /// Something else that is watched and told by the same numbers, such as a device's screen.
+    pub(crate) fn add(&mut self, number: u64, outbox: mpsc::UnboundedSender<String>) {
+        self.0.insert(number, outbox);
     }
 
     pub(crate) fn send(&self, number: u64, message: String) {
@@ -110,18 +130,21 @@ enum End {
     },
 }
 
-async fn run(
+/// Runs until the sender of `inbox` is dropped, or the server refuses.
+pub(crate) async fn run(
     session: Session,
     trust: Trust,
     watch: Watch,
+    framing: Framing,
     mut inbox: mpsc::UnboundedReceiver<String>,
     tell: impl Fn(Seen),
 ) {
     let mut wait = FIRST_WAIT;
     let mut size = None;
     loop {
+        let watched = (&watch, framing);
         match connection(
-            &session, &trust, &watch, &mut inbox, &tell, &mut size, &mut wait,
+            &session, &trust, watched, &mut inbox, &tell, &mut size, &mut wait,
         )
         .await
         {
@@ -149,7 +172,7 @@ async fn run(
 async fn connection(
     session: &Session,
     trust: &Trust,
-    watch: &Watch,
+    (watch, framing): (&Watch, Framing),
     inbox: &mut mpsc::UnboundedReceiver<String>,
     tell: &impl Fn(Seen),
     size: &mut Option<(u32, u32)>,
@@ -193,12 +216,22 @@ async fn connection(
         }
     };
     tell(Seen::Open);
+    if framing == Framing::Text {
+        *wait = FIRST_WAIT;
+    }
     // Set once the server has said why its browser cannot start.
     let mut why = None;
     loop {
         tokio::select! {
             frame = socket.next() => match frame {
-                Some(Ok(Message::Binary(data))) => {
+                Some(Ok(Message::Binary(data))) if framing == Framing::Tagged => {
+                    if let Some((tag, rest)) = data.split_first() {
+                        *wait = FIRST_WAIT;
+                        let value: Value = serde_json::from_slice(rest).unwrap_or_default();
+                        tell(Seen::Said(json!({"tag": tag, "value": value})));
+                    }
+                }
+                Some(Ok(Message::Binary(data))) if framing == Framing::Pictures => {
                     // An empty one only times the link.
                     if !data.is_empty() {
                         *wait = FIRST_WAIT;
@@ -226,12 +259,14 @@ async fn connection(
                     let (code, reason) = frame.map_or((0, String::new()), |frame| {
                         (frame.code.into(), frame.reason.as_str().to_owned())
                     });
-                    return match code {
-                        GONE | UNAVAILABLE | REFUSED | SET_UP_THE_HOST | POLICY => End::Over {
-                            code,
-                            reason: why.unwrap_or(reason),
-                        },
-                        _ => End::Lost,
+                    let over = matches!(
+                        code,
+                        GONE | UNAVAILABLE | REFUSED | SET_UP_THE_HOST | POLICY
+                    ) || code == LEASE_ENDED && framing != Framing::Pictures;
+                    return if over {
+                        End::Over { code, reason: why.unwrap_or(reason) }
+                    } else {
+                        End::Lost
                     };
                 }
                 Some(Ok(_)) => {}
@@ -239,7 +274,12 @@ async fn connection(
             },
             message = inbox.recv() => match message {
                 Some(message) => {
-                    if socket.send(Message::text(message)).await.is_err() {
+                    let message = if framing == Framing::Tagged {
+                        Message::binary(message.into_bytes())
+                    } else {
+                        Message::text(message)
+                    };
+                    if socket.send(message).await.is_err() {
                         return End::Lost;
                     }
                 }

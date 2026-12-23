@@ -26,6 +26,7 @@ use crate::app::right::Surface;
 use crate::app::settings::Page;
 use crate::app::{App, Main, Pairing, Screen, Server};
 use crate::browser_scenes;
+use crate::devices_scenes;
 use crate::diff_scenes;
 use crate::field::Menu;
 use crate::scheduled_scenes;
@@ -115,6 +116,12 @@ pub const ALL: &[(&str, Scene)] = &[
     ("browser", |app| browser_scenes::page(app, false)),
     ("browser-dark", |app| browser_scenes::page(app, true)),
     ("browser-empty", |app| browser_scenes::empty(app, false)),
+    ("devices", |app| devices_scenes::list(app, false)),
+    ("devices-dark", |app| devices_scenes::list(app, true)),
+    ("devices-setup", |app| devices_scenes::setup(app, false)),
+    ("devices-none", |app| devices_scenes::none(app, false)),
+    ("device", |app| devices_scenes::screen(app, false)),
+    ("device-dark", |app| devices_scenes::screen(app, true)),
     ("diff", |app| diff(app, false, diff_scenes::opened)),
     ("diff-dark", |app| diff(app, true, diff_scenes::opened)),
     ("diff-split", |app| diff(app, false, diff_scenes::split)),

@@ -32,6 +32,7 @@ use crate::browser::stream::{Seen, Watch, Watches};
 use crate::catalog::{self, Branch, Catalog};
 use crate::commands;
 use crate::connection::{self, Effect, State, step};
+use crate::devices::screen::{self, Screen};
 use crate::http::{self, HttpError, PROTOCOL};
 use crate::output::Detail;
 use crate::requests::Decision;
@@ -158,6 +159,11 @@ pub enum Action {
     },
     Unwatch {
         number: u64,
+    },
+    /// Watches a device's screen. It is told and given up as a tab of the browser is.
+    Screen {
+        number: u64,
+        screen: Screen,
     },
 }
 
@@ -529,7 +535,8 @@ impl Worker {
                     Action::Details { item, open } => self.want(item, open),
                     action @ (Action::Watch { .. }
                     | Action::Tell { .. }
-                    | Action::Unwatch { .. }) => self.watching(action),
+                    | Action::Unwatch { .. }
+                    | Action::Screen { .. }) => self.watching(action),
                     action @ (Action::Decide { .. }
                     | Action::Answer { .. }
                     | Action::Dismiss { .. }) => self.refuse(action),
@@ -587,7 +594,8 @@ impl Worker {
                     Action::Details { item, open } => self.want(item, open),
                     action @ (Action::Watch { .. }
                     | Action::Tell { .. }
-                    | Action::Unwatch { .. }) => self.watching(action),
+                    | Action::Unwatch { .. }
+                    | Action::Screen { .. }) => self.watching(action),
                     action @ (Action::Decide { .. }
                     | Action::Answer { .. }
                     | Action::Dismiss { .. }) => self.refuse(action),
@@ -817,17 +825,28 @@ impl Worker {
     fn watching(&mut self, action: Action) {
         match action {
             Action::Watch { number, watch } => {
-                let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
-                let tell = move |seen| {
-                    // Nobody listens when the app is closing.
-                    let _ = events.send(Event::Seen { number, seen });
-                    wake();
-                };
+                let tell = self.seen(number);
                 (self.watches).start(number, &self.session, &self.trust, watch, tell);
+            }
+            Action::Screen { number, screen } => {
+                let tell = Arc::new(self.seen(number));
+                let (outbox, inbox) = tokio::sync::mpsc::unbounded_channel();
+                self.watches.add(number, outbox);
+                let (session, trust) = (self.session.clone(), self.trust.clone());
+                tokio::spawn(screen::run(session, trust, screen, inbox, tell));
             }
             Action::Tell { number, message } => self.watches.send(number, message),
             Action::Unwatch { number } => self.watches.stop(number),
             _ => {}
+        }
+    }
+
+    fn seen(&self, number: u64) -> impl Fn(Seen) + Send + Sync + 'static {
+        let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
+        move |seen| {
+            // Nobody listens when the app is closing.
+            let _ = events.send(Event::Seen { number, seen });
+            wake();
         }
     }
 

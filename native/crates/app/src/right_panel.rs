@@ -142,6 +142,7 @@ fn sign(surface: &Surface) -> &'static Icon {
         Surface::File(_) => &icons::FILE,
         Surface::PullRequest { .. } => &icons::BRANCH,
         Surface::Browser(_) => &icons::GLOBE,
+        Surface::Device(_) => &icons::PHONE,
     }
 }
 
@@ -214,6 +215,7 @@ fn body(app: &App, main: &Main, dark: bool, surface: &Surface, wide: f32) -> El 
         Surface::Terminal(terminal) => terminal_view::body(app, main, dark, terminal),
         Surface::File(path) => crate::file_view::view(look, app, path, dark),
         Surface::Browser(tab) => crate::browser_view::view(look, main, tab),
+        Surface::Device(tab) => crate::devices_view::view(look, main, tab.as_ref()),
         Surface::PullRequest { .. } => col()
             .grow(1.0)
             .center()
@@ -248,9 +250,14 @@ fn launcher(look: &Look, main: &Main) -> El {
         letter: "B",
         unavailable: None,
     });
+    let devices = Opens {
+        surface: Surface::Device(None),
+        letter: "M",
+        unavailable: None,
+    };
     let rows = (browser.into_iter())
         .chain(terminal)
-        .chain([diff])
+        .chain([diff, devices])
         .map(|one| {
             let title = one.surface.title();
             let line = row()
