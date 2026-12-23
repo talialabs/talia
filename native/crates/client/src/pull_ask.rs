@@ -92,7 +92,10 @@ pub fn selection(detail: &Detail, number: u64, path: &str, excerpt: &Excerpt) ->
         id: format!("pull-request:{number}"),
         title: format!("PR #{number} review ({})", request(&detail.url)),
     };
+    // A file's name and its lines are a stranger's: what shows as nothing in them does not go.
+    let path = &visible(path);
     let mut record = Record::new("selection", &section, path, excerpt, "");
+    record.diff = visible(&record.diff);
     record.context_id = pullwork::scoped_id(&format!(
         "pull-request-selection:{}:{path}:{}:{}",
         detail.url, excerpt.start_index, excerpt.end_index
@@ -147,7 +150,9 @@ pub fn guide_stop(
             };
             format!(
                 "- {} lines {}-{}{removed}",
-                excerpt.path, excerpt.start, excerpt.end
+                visible(&excerpt.path),
+                excerpt.start,
+                excerpt.end
             )
         }));
     }
@@ -215,7 +220,7 @@ fn line_comments(said: &Remark, talk: &Talk) -> Vec<String> {
             let before = if one.left { " (before)" } else { "" };
             let line =
                 { one.line }.map_or_else(String::new, |line| format!(" line {line}{before}"));
-            let (author, path) = (&one.author, &one.path);
+            let (author, path) = (visible(&one.author), visible(&one.path));
             Some(format!("{author} on `{path}`{line}: {body}"))
         })
         .collect();
@@ -279,6 +284,7 @@ fn whole_remark(
     path: Option<&str>,
 ) -> Option<Record> {
     let body = readable_body(body)?;
+    let (author, path) = (visible(author), path.map(visible));
     Some(Record {
         version: 1,
         context_id: pullwork::scoped_id(&format!("pr-comment:{}:comment:{id}", detail.url)),
@@ -286,10 +292,12 @@ fn whole_remark(
         label: format!("#{number}"),
         section_id: format!("pull-request:{number}"),
         section_title: format!("PR #{number} conversation"),
-        file_path: path.map_or_else(|| format!("@{author}"), str::to_owned),
+        file_path: path.clone().unwrap_or_else(|| format!("@{author}")),
         range_label: "comment".to_owned(),
         text: format!("{author}: {body}"),
-        fence_language: path.map_or_else(String::new, review::fence_language),
+        fence_language: path
+            .as_deref()
+            .map_or_else(String::new, review::fence_language),
         ..Record::default()
     })
 }
@@ -300,7 +308,7 @@ pub fn conversation(detail: &Detail, number: u64, thread: &Thread) -> Option<Rec
     let said: Vec<String> = { thread.comments.iter() }
         .filter_map(|one| {
             let body = readable_body(&one.body)?;
-            Some(format!("{}: {body}", one.author))
+            Some(format!("{}: {body}", visible(&one.author)))
         })
         .collect();
     if said.is_empty() {
@@ -313,6 +321,7 @@ pub fn conversation(detail: &Detail, number: u64, thread: &Thread) -> Option<Rec
     };
     let line = { thread.line }.map_or_else(|| "file".to_owned(), |line| format!("L{line}{before}"));
     let index = usize::try_from(thread.line.unwrap_or(1).saturating_sub(1)).unwrap_or(0);
+    let path = thread.path.as_deref().map(visible);
     Some(Record {
         version: 1,
         context_id: pullwork::scoped_id(&format!("pr-comment:{}:thread:{}", detail.url, thread.id)),
@@ -320,13 +329,12 @@ pub fn conversation(detail: &Detail, number: u64, thread: &Thread) -> Option<Rec
         label: format!("#{number}"),
         section_id: format!("pull-request:{number}"),
         section_title: format!("PR #{number} review"),
-        file_path: thread.path.clone().unwrap_or_default(),
+        file_path: path.clone().unwrap_or_default(),
         start_index: index,
         end_index: index,
         range_label: line,
         text: review::clamped(&said.join("\n"), review::TEXT_MAX),
-        fence_language: thread
-            .path
+        fence_language: path
             .as_deref()
             .map_or_else(String::new, review::fence_language),
         ..Record::default()
@@ -354,6 +362,45 @@ mod tests {
         // By words: the blank lines around a comment that is left out differ.
         assert_eq!(words(&record.text), words(text("text")), "{why}");
         assert_eq!(record.fence_language, text("fenceLanguage"), "{why}");
+    }
+
+    #[test]
+    fn names_of_authors_and_files_and_lines_of_code_keep_no_hidden_letters() {
+        const HIDDEN: char = '\u{E0052}';
+        let odd = format!("mi{HIDDEN}ra");
+        let detail = Detail::default();
+        let remark = remark(&detail, 1, "r", &odd, "Fine.", Some(&odd)).expect("a remark");
+        let on_general = super::remark(&detail, 1, "r", &odd, "Fine.", None).expect("a remark");
+        let thread = Thread {
+            id: "t".to_owned(),
+            path: Some(odd.clone()),
+            line: Some(3),
+            comments: vec![pull_talk::Remark {
+                author: odd.clone(),
+                body: "Fine.".to_owned(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let talk = conversation(&detail, 1, &thread).expect("a conversation");
+        let excerpt = Excerpt {
+            start_index: 0,
+            end_index: 0,
+            range_label: "+1".to_owned(),
+            diff: format!("+let a = 1; //{HIDDEN}"),
+            end: crate::review::Spot::New(1),
+        };
+        let lines = selection(&detail, 1, &odd, &excerpt);
+        let stop = serde_json::from_value(json!({
+            "title": "Lamp", "summary": "Look.",
+            "excerpts": [{"path": odd, "side": "new", "start": 1, "end": 2}],
+        }))
+        .expect("a stop");
+        let (_, [_, stop]) = guide_stop(&detail, 1, &stop, 0, "");
+        for record in [remark, on_general, talk, lines, stop] {
+            let all = serde_json::to_string(&record).expect("written");
+            assert!(!all.contains(HIDDEN), "{all}");
+        }
     }
 
     #[test]

@@ -342,11 +342,14 @@ pub fn lines_asked(
         Spot::Old(line) => format!("deletions:{line}"),
         Spot::New(line) => format!("additions:{line}"),
     };
+    // A file's name and its lines are a stranger's: what shows as nothing in them does not go.
+    let path = &crate::outside::link::visible(path);
     let section = Section {
         id: format!("pull-request-guide:{path}"),
         title: format!("Review guide ({})", pullwork::field(&detail.url)),
     };
     let mut record = Record::new("", &section, path, excerpt, "");
+    record.diff = crate::outside::link::visible(&record.diff);
     record.context_id = pullwork::scoped_id(&format!(
         "pull-request-selection:{}:pull-request-guide:{path}:{}:{}",
         detail.url,
