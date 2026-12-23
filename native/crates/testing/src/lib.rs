@@ -118,9 +118,12 @@ impl Home {
         let version = version.and_then(|(_, rest)| rest.split_once('"'));
         let (version, _) = version.expect("the version the server looks for");
         let folder = self.path().join("base/tools/chrome-headless-shell");
-        let folder = folder.join(platform).join(version);
+        let folder = folder.join(platform);
         std::fs::create_dir_all(&folder).expect("a folder");
-        std::os::unix::fs::symlink(found, folder.join("chrome-headless-shell")).expect("a link");
+        // The whole folder: on macOS the shell looks for its data beside the path it was started
+        // by, and dies where only the program is linked.
+        let whole = found.parent().expect("the shell's folder");
+        std::os::unix::fs::symlink(whole, folder.join(version)).expect("a link");
         true
     }
 

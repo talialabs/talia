@@ -3,7 +3,7 @@
 use rune::{El, Tx, col, row, text};
 use rune_kit::{Button, ButtonVariant, TextInput};
 use talia_native_client::dictation::vocabulary::{ALIASES, Word, added};
-use talia_native_client::dictation::{Provider, Way};
+use talia_native_client::dictation::{Provider, Shortcut, Way};
 
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
@@ -191,11 +191,45 @@ fn recognition(look: &Look, main: &Main) -> Option<El> {
     Some(card(look, rows).key("voice-recognition"))
 }
 
+/// What the dictation shortcut does (`voiceShortcutMode`).
+fn shortcut(look: &Look, main: &Main) -> El {
+    let now = main.voice_device().shortcut;
+    let (about, modes) = (
+        match now {
+            Shortcut::Auto => "Hold to talk, or tap to start and tap again to stop.",
+            Shortcut::Hold => "Records while you hold it.",
+            Shortcut::Toggle => "Press to start and again to stop.",
+        },
+        [
+            (Shortcut::Auto, "voice-shortcut-auto", "Auto"),
+            (Shortcut::Hold, "voice-shortcut-hold", "Hold"),
+            (Shortcut::Toggle, "voice-shortcut-toggle", "Toggle"),
+        ],
+    );
+    let buttons = modes.map(|(mode, key, name)| {
+        Button::new(name.to_owned())
+            .variant(if mode == now {
+                ButtonVariant::Neutral
+            } else {
+                ButtonVariant::Ghost
+            })
+            .build(&look.kit)
+            .key(key)
+            .checked(mode == now)
+            .on_press(move |app: &mut App| {
+                app.choose_voice_device(|device| device.shortcut = mode);
+            })
+    });
+    let row = setting(look, "Dictation shortcut", about, None, buttons.to_vec());
+    card(look, vec![row]).key("voice-shortcut")
+}
+
 pub fn section(look: &Look, main: &Main) -> Option<El> {
     main.has_microphone().then(|| {
         col()
             .key("voice-taking")
             .gap(12.0)
+            .child(shortcut(look, main))
             .child(dictionary(look, main))
             .children(recognition(look, main))
     })

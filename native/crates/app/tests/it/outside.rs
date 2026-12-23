@@ -15,12 +15,15 @@ use talia_native::app::{App, Phase, Screen};
 use talia_native::{SIZE, host_with};
 use talia_native_client::Store;
 use talia_native_client::outside::control::{self, Address};
+use talia_native_client::preferences;
+use talia_native_client::starts::pull;
 use talia_native_client::time::Millis;
-use talia_native_testing::{Home, PROJECT, Server};
+use talia_native_testing::{Home, PROJECT, Server, call};
 
 use crate::server::{now, until};
 use crate::{FRAME, enter, settle};
 
+mod checkout;
 mod real;
 mod review;
 
@@ -377,6 +380,225 @@ fn a_link_from_the_system_shows_and_asks() {
     drop((first, second));
 }
 
+/// The app paired with a server whose one project is a checkout of `acme/lantern` on GitHub,
+/// with a thread that shows its pull request 7 and another thread, which is open.
+fn lantern(tokio: &tokio::runtime::Runtime, home: &Home) -> (Server, Runtime<App>) {
+    let (server, runtime, _) = lantern_and_a_link(tokio, home);
+    (server, runtime)
+}
+
+/// [`lantern`], with one more link to pair with the same server.
+fn lantern_and_a_link(
+    tokio: &tokio::runtime::Runtime,
+    home: &Home,
+) -> (Server, Runtime<App>, String) {
+    let folder = home.path().join("project");
+    for args in [
+        &["init", "-q", "-b", "main"][..],
+        &["remote", "add", "origin", "git@github.com:acme/lantern.git"],
+    ] {
+        let done = std::process::Command::new("git")
+            .args(args)
+            .current_dir(&folder)
+            .env("HOME", home.path().join("home"))
+            .status();
+        assert!(done.expect("git").success());
+    }
+    let (server, link, again) = tokio.block_on(async {
+        let server = Server::start(home, 0).await;
+        let session = server.pair().await;
+        server.create_project(home, &session).await;
+        server.create_thread(&session, "thread-a", "The lamp").await;
+        server.create_thread(&session, "thread-b", "The wick").await;
+        let seven = "https://github.com/acme/lantern/pull/7";
+        let mut linked = pull::link("thread-a", seven).expect("a request");
+        linked["commandId"] = "command-link".into();
+        call(&session, "orchestration.dispatchCommand", &linked).await;
+        let link = server.new_pairing_url(&session).await;
+        let again = server.new_pairing_url(&session).await;
+        (server, link, again)
+    });
+    let host = host_with(Store::in_home(&home.path().join("home")), standing);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    let pairing = format!("talia://pair?pairingUrl={}", query(&link));
+    assert!(follow(&mut runtime, &pairing));
+    rest(&mut runtime);
+    runtime.click("connect");
+    until(&mut runtime, "the project and the link", |runtime| {
+        runtime.state.main().is_some_and(|main| {
+            let shell = &main.view.shell;
+            let known = { shell.projects.iter() }.any(|one| one.repository_identity.is_some());
+            known
+                && shell
+                    .thread("thread-a")
+                    .is_some_and(|row| !row.pulls.is_empty())
+        })
+    });
+    runtime.update(|app, _| app.main_mut().expect("a server").open_thread("thread-b"));
+    settle(&mut runtime);
+    (server, runtime, again)
+}
+
+fn open_thread(runtime: &Runtime<App>) -> Option<String> {
+    let main = runtime.state.main().expect("a server");
+    main.thread_id().map(str::to_owned)
+}
+
+#[test]
+fn a_pull_requests_web_address_opens_it_here() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (server, mut runtime) = lantern(&tokio, &home);
+    let seven = "https://github.com/acme/lantern/pull/7";
+
+    assert!(follow(&mut runtime, seven));
+    let main = runtime.state.main().expect("a server");
+    let chosen = main.pulls.chosen().map(|one| one.number);
+    assert_eq!(chosen, Some(7));
+
+    // Settings can say that these are pages like any other.
+    runtime.update(|app, _| {
+        let setting = preferences::setting("pullRequestLinksOpenInApp").expect("a setting");
+        app.set_setting(setting, false.into());
+        app.main_mut().expect("a server").open_thread("thread-b");
+    });
+    rest(&mut runtime);
+    follow(&mut runtime, seven);
+    assert_eq!(open_thread(&runtime).as_deref(), Some("thread-b"));
+    if home.browser() {
+        assert!(says(&runtime, "Open a page of github.com?"));
+    }
+    drop(server);
+}
+
+/// Presses the second button of the message that has two.
+fn press_other(runtime: &mut Runtime<App>) {
+    rest(runtime);
+    let all = runtime.elements();
+    let button = { all.iter() }
+        .find(|one| !one.exiting && one.path.ends_with("/content/words/actions/other"))
+        .map(|one| one.path.clone())
+        .expect("a second button");
+    drop(all);
+    runtime.click(&button);
+    settle(runtime);
+}
+
+#[test]
+fn a_link_to_a_pull_request_shows_the_thread_or_asks() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (server, mut runtime) = lantern(&tokio, &home);
+
+    // A thread that shows the request is opened, with the prompt.
+    assert!(follow(
+        &mut runtime,
+        "talia://new?pr=acme%2Flantern%237&prompt=Look"
+    ));
+    assert_eq!(open_thread(&runtime).as_deref(), Some("thread-a"));
+    assert_eq!(draft_words(&runtime), "Look");
+
+    // None shows this one: the checkout is asked, and nothing is made before the press.
+    assert!(follow(&mut runtime, "talia://new?pr=acme%2Flantern%238"));
+    until(&mut runtime, "the question", |runtime| {
+        says(runtime, "Check out acme/lantern#8?")
+    });
+    assert_eq!(open_thread(&runtime).as_deref(), Some("thread-a"));
+    let drafting = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("a server");
+        main.new_draft().is_some()
+    };
+    assert!(!drafting(&runtime));
+    answer(&mut runtime);
+    // The server under test has no `gh`.
+    until(&mut runtime, "the refused checkout", |runtime| {
+        says(runtime, "Could not prepare the pull request checkout")
+    });
+    assert!(drafting(&runtime));
+
+    // A repository that no project has: cloned or done without, on a press.
+    assert!(follow(
+        &mut runtime,
+        "talia://new?repo=acme%2Ftower&prompt=Oil"
+    ));
+    assert!(says(&runtime, "You don't have acme/tower"));
+    assert!(says(&runtime, "Clone acme/tower"));
+    // The question names what would be cloned and where to.
+    assert!(says(&runtime, "From https://github.com/acme/tower"));
+    assert!(says(&runtime, "Into "));
+    let projects = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("a server");
+        main.view.shell.projects.len()
+    };
+    assert_eq!(projects(&runtime), 1);
+    press_other(&mut runtime);
+    until(&mut runtime, "a thread without a project", |runtime| {
+        draft_words(runtime) == "Oil"
+    });
+    assert!(follow(&mut runtime, "talia://new?pr=acme%2Ftower%233"));
+    until(&mut runtime, "the offer", |runtime| {
+        says(runtime, "You don't have acme/tower")
+    });
+    press_other(&mut runtime);
+    until(&mut runtime, "the address in the field", |runtime| {
+        draft_words(runtime) == "https://github.com/acme/tower/pull/3"
+    });
+
+    // A project that was put away is not brought back by a link: the repository is not here.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("a server");
+        main.organize_project(PROJECT, "archived", true);
+    });
+    until(&mut runtime, "the project put away", |runtime| {
+        put_away(runtime, PROJECT)
+    });
+    assert!(follow(
+        &mut runtime,
+        "talia://new?repo=acme%2Flantern&prompt=Trim"
+    ));
+    assert!(says(&runtime, "You don't have acme/lantern"));
+    drop(server);
+}
+
+fn put_away(runtime: &Runtime<App>, project: &str) -> bool {
+    let main = runtime.state.main().expect("a server");
+    let mut projects = main.view.shell.projects.iter();
+    projects.any(|one| one.id == project && one.archived)
+}
+
+/// A question that is carried to the screen that takes its place has no button left: what they
+/// would act on is not there.
+#[test]
+fn a_question_that_outlives_its_screen_has_no_button_left() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (server, mut runtime, link) = lantern_and_a_link(&tokio, &home);
+    assert!(follow(
+        &mut runtime,
+        "talia://new?repo=acme%2Ftower&prompt=Oil"
+    ));
+    assert!(says(&runtime, "You don't have acme/tower"));
+    rest(&mut runtime);
+    runtime.click("environments");
+    runtime.click("add-environment");
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the server again", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.view.shell.loaded) && runtime.find("add-environment").is_none()
+    });
+    rest(&mut runtime);
+    assert!(says(&runtime, "You don't have acme/tower"));
+    let all = runtime.elements();
+    let left: Vec<_> = { all.iter() }
+        .filter(|one| !one.exiting && one.path.contains("/content/words/actions/"))
+        .map(|one| one.path.clone())
+        .collect();
+    assert!(left.is_empty(), "{left:?}");
+    drop(server);
+}
+
 /// What the command sends for a folder.
 fn command(root: &str, platform: &str, id: &str) -> String {
     let request = serde_json::json!({
@@ -475,6 +697,22 @@ fn the_command_opens_a_folder_and_is_told_the_ids() {
     assert_eq!(projects(&runtime), 2);
     let again = run(&mut runtime, command(&path, system, "three"));
     assert_eq!(ids(&again), ids(&added), "the thread not sent yet");
+
+    // The folder of a project that was put away brings it back.
+    let tower = ids(&added).0;
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("a server");
+        main.organize_project(&tower, "archived", true);
+    });
+    until(&mut runtime, "the project put away", |runtime| {
+        put_away(runtime, &tower)
+    });
+    let back = run(&mut runtime, command(&path, system, "back"));
+    assert_eq!(ids(&back).0, tower);
+    until(&mut runtime, "the project back", |runtime| {
+        !put_away(runtime, &tower)
+    });
+    assert_eq!(projects(&runtime), 2);
 
     let refused = |reply: &Value, code: &str| {
         assert_eq!(reply["ok"], false, "{reply}");

@@ -209,6 +209,9 @@ struct State {
     /// The threads of the native sessions that were opened for one.
     owners: HashMap<String, ThreadId>,
     elicitations: u64,
+    /// The command lines of the terminals that calls showed
+    /// (`embeddedTerminalCommands`), also those of subagents.
+    terminal_commands: IndexMap<String, Vec<String>>,
 }
 
 /// What a native session keeps in its history and need not hear again.

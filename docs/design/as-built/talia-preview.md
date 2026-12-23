@@ -282,3 +282,12 @@ Upstream has no such call: only its agents open tabs unrevealed. Such a tab:
 
 Not tested: that a watched one is kept (the tests have no way to watch a tab of the sweep's
 server).
+
+## What surprised us
+
+- A drawn page that asks for a loopback address at once can lose its tab: Chrome's
+  local network check runs while the browser has not yet noted the page's arrival,
+  and it kills the renderer ("bad IPC message, reason 262"), so the load never
+  ends. Seen under load in `render/tests.rs`, which switches the check off there.
+  Renders keep it on, as upstream's do; there such a page would run into the
+  time limit (not tried).

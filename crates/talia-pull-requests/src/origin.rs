@@ -35,7 +35,7 @@ const UNREAD_MS: i64 = 10_000;
 
 const UNAUTHENTICATED: &str =
     "Cursor Origin CLI is not signed in. Run `origin auth login` and retry.";
-const UNCLEAR: &str =
+pub(crate) const UNCLEAR: &str =
     "It may have been done all the same; look at the pull request before trying again.";
 
 static SIGNED_OUT: LazyLock<Option<Regex>> = LazyLock::new(|| {
