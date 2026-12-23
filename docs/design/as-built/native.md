@@ -753,7 +753,7 @@ the update check), "Copy Image" on a picture that waits in the message field.
 - In a headless test a typed letter is in the field only after the next frame
   (`settle`). `tests/it/file_tools.rs` has the editing on a real server.
 
-## Opening from outside (row 69, slices 1 and 2)
+## Opening from outside (row 69)
 
 - One app runs: who holds `running.lock` in the app's folder takes requests from
   `running.sock` beside it (0700 folder, 0600 socket, one line of JSON each way, 64 KiB
@@ -785,8 +785,23 @@ the update check), "Copy Image" on a picture that waits in the message field.
   Connect for half a second. It does not write over a link typed there.
 - Registration: `scripts/mac-app` (`talia`, `http`, `https`, `.html`);
   `scripts/release/talia-desktop.desktop` (`.html`) and `talia-desktop-url.desktop` (`talia`).
-- talia's server program has no `app` command yet. Upstream's `t3 app` sends
-  `open-workspace` and expects the new thread's id in the answer.
+- `talia app [folder]` (`client/src/outside/control.rs`, `control/unix.rs`, upstream's
+  `DesktopAppActivation.ts`): the app that runs listens at `<tmp>/talia-<uid>/<hash>.sock`,
+  hashed from `~/.talia/userdata`, one line each way, upstream's codes and sentences
+  (`client/tests/upstream/app-control.mjs`), 15 s. The folder goes through the function a
+  second start's folder goes through, and the answer names the project and the new thread.
+  It answers `platform-mismatch`, and `environment-unavailable` after 12 s without a server
+  of this computer. A request the command stopped waiting for is not begun.
+- That socket gives access and asks nobody: whoever can connect adds a project for any
+  folder. Only this user can: the folder is this user's, 0700 and no link, or the app does
+  not listen (another user who takes the name first only stops the command). What lies at
+  the address at start is replaced, a link as itself; later only an empty place is taken
+  again (looked at every second), and on quit only the own inode is removed. Another app
+  that starts takes the address over, as upstream's does. A caller has 5 s and 64 KiB,
+  eight are heard at once.
+- The command is not built here yet, so the two have not been tried against each other.
+  The real program was seen to bind the socket; answering it in a real window was not tried
+  (the build machine has no `libxkbcommon-x11`).
 - Missing: a `pr=` link; offering to clone the repository a link names; Linux as the
   web browser; folders as a document type; unarchiving the project of an opened folder;
   a Mac link that starts a program which is not the bundle. Not tried on a real desktop.
