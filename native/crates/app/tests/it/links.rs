@@ -336,11 +336,13 @@ fn a_right_press_on_a_link_and_on_a_file_link_lists_what_the_web_app_does() {
 #[test]
 fn an_entry_of_the_menu_does_what_it_says() {
     let mut runtime = menu_of(PAGE);
-    click(&mut runtime, "item-1");
+    runtime.click_by_role("menuitem", "Open in system browser");
+    settle(&mut runtime);
     assert_eq!(runtime.take_url_requests(), [PAGE]);
     assert!(main_of(&runtime).link_menu().is_none());
     let mut runtime = menu_of("src/lamp.rs:12");
-    click(&mut runtime, "item-0");
+    runtime.click_by_role("menuitem", "Open diff");
+    settle(&mut runtime);
     assert_eq!(main_of(&runtime).surface().cloned(), Some(Surface::Diff));
     assert_eq!(asked(&runtime, "orchestration.getTurnDiff").len(), 1);
 }
