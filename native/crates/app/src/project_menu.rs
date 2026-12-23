@@ -1,97 +1,12 @@
-//! The sidebar's menu of projects, and the dialog of one: its name and its removal (the web app's
-//! `SidebarProjectScopeMenu` and `ProjectSettingsPanel`).
+//! The dialog of a project: its name and its removal (the web app's `ProjectSettingsPanel`). The
+//! menu it is opened from is the sidebar's project filter (`find_view`).
 
-use rune::{Align, Color, El, Key, KeyEvent, ScrollSpec, Side, Tx, col, el, icon, row, text};
+use rune::{Color, El, Key, KeyEvent, Tx, col, row, text};
 use rune_kit::{Button, ButtonVariant, TextInput};
 
 use crate::app::{App, Main, Screen};
-use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::sidebar::badge;
-
-/// The key of the sidebar's button the menu hangs from.
-pub const BUTTON: &str = "project-list";
-
-pub fn menu(look: &Look, main: &Main) -> Option<El> {
-    if !main.places.menu {
-        return None;
-    }
-    let projects = main.view.shell.projects.iter().map(|project| {
-        let id = project.id.clone();
-        entry(look, format!("manage:{id}"), &project.title)
-            .child(badge(look, &project.title))
-            .child(
-                text(project.title.as_str())
-                    .font(SMALL)
-                    .color(look.text)
-                    .truncate(),
-            )
-            .child(el().grow(1.0))
-            .child(icon(&icons::SETTINGS, 14.0).color(look.muted))
-            .on_press(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.edit_project(&id);
-                }
-            })
-    });
-    let add = entry(look, "add-project".to_owned(), "Add project")
-        .child(icon(&icons::FOLDER_PLUS, 16.0).color(look.muted))
-        .child(text("Add project").font(SMALL).color(look.text))
-        .on_press(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.close_projects();
-                main.open_add_project();
-            }
-        });
-    let none = main.view.shell.projects.is_empty();
-    let list = (!none).then(|| {
-        col()
-            .key("project-list-rows")
-            .max_h(320.0)
-            .min_h(0.0)
-            .scroll(ScrollSpec {
-                stick_bottom: false,
-            })
-            .children(projects)
-    });
-    let line = (!none).then(|| el().h(1.0).my(4.0).fill(look.line));
-    let menu = col()
-        .key("project-list-menu")
-        .role("menu")
-        .label("Projects")
-        .anchored_fit(BUTTON, Side::Bottom, Align::Start, 4.0)
-        .w(264.0)
-        .px(4.0)
-        .py(4.0)
-        .radius(10.0)
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
-        .hit()
-        .modal(true, |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.close_projects();
-            }
-        })
-        .children(list)
-        .children(line)
-        .child(add);
-    Some(menu)
-}
-
-fn entry(look: &Look, key: String, name: &str) -> El {
-    row()
-        .key(key)
-        .role("menuitem")
-        .focusable(true)
-        .label(name)
-        .h(30.0)
-        .px(8.0)
-        .gap(8.0)
-        .items_center()
-        .radius(7.0)
-        .hover_fill(look.hover)
-}
 
 pub fn dialog(look: &Look, main: &Main) -> Option<El> {
     let (editing, project) = main.edited()?;
@@ -233,16 +148,27 @@ fn question(look: &Look, lines: &[String], busy: bool) -> El {
             line.font(SMALL).color(look.muted)
         }
     });
-    let cancel = Button::new("Cancel")
-        .disabled(busy)
-        .on_press(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.keep_project();
-            }
-        })
-        .build(&look.kit)
-        .key("keep-project")
-        .autofocus();
+    // What was sent cannot be called back, but the window need not wait for the answer.
+    let cancel = if busy {
+        Button::new("Hide")
+            .on_press(|app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.hide_project();
+                }
+            })
+            .build(&look.kit)
+            .key("hide-project")
+    } else {
+        Button::new("Cancel")
+            .on_press(|app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.keep_project();
+                }
+            })
+            .build(&look.kit)
+            .key("keep-project")
+            .autofocus()
+    };
     let words = if busy {
         "Removing…"
     } else {

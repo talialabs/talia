@@ -58,7 +58,7 @@ Also on Rune. Not usable as a dependency: its views are tied to its own HTTP cli
 
 `native/looks/looks` draws the redesigned web app and this one from the same server and invented threads, lists what differs and writes pages (see `native/looks/README.md`). `native/looks/numbers.json` holds, per scene, the share of differing pixels outside text and the number of texts more than 1 point off; a run that makes one worse fails. The web app is right wherever they differ. What still differs:
 
-- The sidebar has no folder or new-thread button and none of the pages at its bottom (settings, pull requests, usage). Its search looks in titles and project names, not in messages.
+- The sidebar has no folder or new-thread button and none of the pages at its bottom (settings, pull requests, usage). Its search also finds words in messages, but matches titles by whole words (the web matches loosely), keeps no list of recent searches and does not mark the words inside the opened thread; the row it leads to is tinted.
 - The details panel has no Limits and cannot compact the context. A project action can be added and run, not edited or removed; actions that come from the server's settings or a `t3.json` are not listed, and the terminal of a run shows its output under the row and takes no typing.
 - A code block has a copy button but no wrap switch (it always wraps) and no sign of its language. A table's button copies Markdown and offers no other form, and under an answer there are only copy and the time, without fork, reply and read aloud. A link has no sign of where it leads.
 - No "Run failed" strip. Tool calls are not grouped.
