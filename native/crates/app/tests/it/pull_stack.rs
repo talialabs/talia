@@ -436,6 +436,8 @@ fn a_whole_stack_is_merged_on_the_real_server_with_the_commits_that_were_named()
     until(&mut runtime, "the question", ready("stack-confirm"));
     assert!(says(&runtime, "Merge 2 pull requests?"));
     assert!(says(&runtime, "Not merged, above #7: #8 Use the thing."));
+    // The server's own default method.
+    assert!(says(&runtime, "into main using squash."));
     wait_out_a_double_click(&mut runtime);
     runtime.click("stack-confirm");
     until(&mut runtime, "what became of it", |runtime| {
@@ -446,7 +448,7 @@ fn a_whole_stack_is_merged_on_the_real_server_with_the_commits_that_were_named()
         .expect("merged on the host");
     assert_eq!(
         sent,
-        json!({"merge_method": "merge", "merge_action": "default", "sha": HEAD})
+        json!({"merge_method": "squash", "merge_action": "default", "sha": HEAD})
     );
 
     drop(runtime);
