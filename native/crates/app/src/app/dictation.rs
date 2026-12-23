@@ -9,12 +9,13 @@ use std::sync::{Arc, Mutex, PoisonError};
 use rune::{Tx, Waker};
 use serde_json::Value;
 use talia_native_client::dictation::{
-    Ask, Capabilities, Capture, Chosen, Draft, Heard, Offer, Options, Way, commit, hints,
+    Ask, Capabilities, Capture, Chosen, Draft, Heard, Offer, Options, Way, change, hints,
     project_words,
 };
 use talia_native_client::time::Millis;
 use talia_native_client::{Action, Session, sign_in};
 
+use super::quotes::written_before;
 use super::{App, Main};
 use crate::microphone::{Hear, Recording};
 
@@ -53,6 +54,8 @@ struct Run {
     thread: String,
     /// The field as it was when the recording began.
     captured: Draft,
+    /// The same with each chip as its link, which is what another thread's draft keeps.
+    captured_words: Draft,
     phase: Phase,
     open: Option<Open>,
     partial: Option<(String, String)>,
@@ -293,16 +296,22 @@ impl Main {
             let mut sound = heard.lock().unwrap_or_else(PoisonError::into_inner);
             sound.extend_from_slice(more);
         });
-        let (anchor, focus) = (self.draft.anchor, self.draft.focus);
+        let (start, end) = self.draft.range();
         let captured = Draft {
             text: self.draft.text.to_string(),
-            start: anchor.min(focus),
-            end: anchor.max(focus),
+            start,
+            end,
+        };
+        let captured_words = Draft {
+            text: self.draft_words(),
+            start: written_before(&self.draft, start).len(),
+            end: written_before(&self.draft, end).len(),
         };
         let mut run = Run {
             number,
             thread,
             captured,
+            captured_words,
             phase: Phase::Recording,
             open: None,
             partial: None,
@@ -486,20 +495,16 @@ impl Main {
             return;
         }
         let here = self.thread_id() == Some(run.thread.as_str());
-        // While a question is asked the field holds its answer.
-        let text = if here {
-            self.draft.text.to_string()
+        let (captured, current) = if here {
+            let (start, end) = self.draft.range();
+            let text = self.draft.text.to_string();
+            (&run.captured, Draft { text, start, end })
         } else {
-            self.drafts.get(&run.thread).cloned().unwrap_or_default()
+            let text = self.drafts.get(&run.thread).cloned().unwrap_or_default();
+            let (start, end) = (text.len(), text.len());
+            (&run.captured_words, Draft { text, start, end })
         };
-        let (start, end) = if here {
-            let (anchor, focus) = (self.draft.anchor, self.draft.focus);
-            (anchor.min(focus), anchor.max(focus))
-        } else {
-            (text.len(), text.len())
-        };
-        let current = Draft { text, start, end };
-        let Some(written) = commit(&run.captured, &current, transcript, "auto") else {
+        let Some(change) = change(captured, &current, transcript, "auto") else {
             run.send = None;
             run.phase = Phase::Failed {
                 message: "The draft changed while voice input was running. The transcript was \
@@ -511,11 +516,16 @@ impl Main {
             return;
         };
         if here {
-            self.draft.replace_text(written.text);
-            self.draft.set_selection(written.start, written.end);
+            // Only what was said goes in: the chips beside it stay.
+            self.draft
+                .set_selection(change.replaced.start, change.replaced.end);
+            self.draft.insert(&change.inserted);
+            self.draft.set_selection(change.start, change.end);
             self.dictation.send_now = run.send;
         } else {
-            self.drafts.insert(run.thread, written.text);
+            let mut words = current.text;
+            words.replace_range(change.replaced, &change.inserted);
+            self.drafts.insert(run.thread, words);
         }
     }
 

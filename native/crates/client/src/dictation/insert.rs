@@ -2,6 +2,7 @@
 //! web app's `resolveTranscriptCommit` (`voice-input/controller.ts`), compared with it case by
 //! case (`tests/upstream/dictation.mjs`). Positions are bytes, as the message field counts.
 
+use std::ops::Range;
 use std::sync::OnceLock;
 
 use regex::Regex;
@@ -20,10 +21,33 @@ const WORD_SPACELESS: &[&str] = &["ja", "zh", "cmn", "yue", "th", "lo", "km", "m
 const SCRIPTS: &str =
     r"\p{Latin}\p{Cyrillic}\p{Greek}\p{Hebrew}\p{Hangul}\p{Bengali}\p{Devanagari}\p{Arabic}";
 
+/// What a transcript does to the draft: the bytes it takes the place of, what goes there, and what
+/// is selected afterwards. A field that holds more than plain words changes only these.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Change {
+    pub replaced: Range<usize>,
+    pub inserted: String,
+    pub start: usize,
+    pub end: usize,
+}
+
 /// The draft with `transcript` in it, or nothing when the transcript says nothing. `captured` is
 /// the draft when the recording began, `current` as it is now.
 #[must_use]
 pub fn commit(captured: &Draft, current: &Draft, transcript: &str, locale: &str) -> Option<Draft> {
+    let change = change(captured, current, transcript, locale)?;
+    let mut text = current.text.clone();
+    text.replace_range(change.replaced, &change.inserted);
+    Some(Draft {
+        text,
+        start: change.start,
+        end: change.end,
+    })
+}
+
+/// The same as what changes in `current`.
+#[must_use]
+pub fn change(captured: &Draft, current: &Draft, transcript: &str, locale: &str) -> Option<Change> {
     let replacement = transcript.trim_matches(space);
     if replacement.is_empty() {
         return None;
@@ -62,7 +86,7 @@ pub fn commit(captured: &Draft, current: &Draft, transcript: &str, locale: &str)
             insertion.push(' ');
         }
     }
-    let written = format!("{}{insertion}{}", &text[..start], &text[end..]);
+    let replaced = start..end;
     let cursor = start + insertion.len();
     // A selection is never widened across the transcript: the next paste would erase the words.
     let after = |position: usize| cursor + position.saturating_sub(end);
@@ -73,8 +97,9 @@ pub fn commit(captured: &Draft, current: &Draft, transcript: &str, locale: &str)
     } else {
         (cursor, cursor)
     };
-    Some(Draft {
-        text: written,
+    Some(Change {
+        replaced,
+        inserted: insertion,
         start,
         end,
     })

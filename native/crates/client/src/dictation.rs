@@ -15,7 +15,7 @@ use std::io;
 use std::sync::Arc;
 
 pub(crate) use desk::{Desk, Wires};
-pub use insert::{Draft, commit};
+pub use insert::{Change, Draft, change, commit};
 pub use pcm::{Capture, Heard as Captured, RATE, Resampler};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

@@ -200,6 +200,41 @@ fn a_press_records_and_another_writes_the_words_into_the_field() {
 }
 
 #[test]
+fn a_quote_in_the_field_stays_a_chip() {
+    let (mut runtime, _) = ready();
+    let link = "[Assistant quote](t3-citation://v1/environment/t1/message-source?text=no)";
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.draft.insert("See ");
+    main.draft.insert_pill(link, "no");
+    main.draft.insert(" ");
+    click(&mut runtime, "dictate");
+    click(&mut runtime, "dictate");
+    written(&mut runtime, "and say why.");
+    let main = main_of(&runtime);
+    assert_eq!(main.draft_words(), format!("See {link} and say why."));
+    assert_eq!(main.draft.pills().count(), 1);
+
+    // The same while another thread is on screen by the time the words come.
+    let first = main.thread_id().expect("a thread").to_owned();
+    let second = main.view.shell.threads.iter().find(|one| one.id != first);
+    let second = second.expect("another").id.clone();
+    click(&mut runtime, "dictate");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_thread(&second);
+    settle(&mut runtime);
+    written(&mut runtime, "Today.");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_thread(&first);
+    settle(&mut runtime);
+    let main = main_of(&runtime);
+    assert_eq!(
+        main.draft_words(),
+        format!("See {link} and say why. Today.")
+    );
+    assert_eq!(main.draft.pills().count(), 1);
+}
+
+#[test]
 fn return_while_recording_stops_and_sends_the_words_with_the_message() {
     let (mut runtime, mic) = ready();
     runtime.click("message");
