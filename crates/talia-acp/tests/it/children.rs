@@ -354,3 +354,39 @@ async fn a_child_that_is_over_leaves_no_call_running() {
         "the call of a child that is over"
     );
 }
+
+/// A message that takes the turn's place cancels the parent's prompt, not its
+/// children: upstream leaves the card `running`, and the next turn shows what
+/// the child says and that it is over (`tests/oracle/fuzz.mjs`).
+#[tokio::test]
+async fn a_child_works_on_when_a_message_takes_the_place_of_its_turn() {
+    let agent = second_version();
+    let mut session = open(&agent).await;
+    announced(&agent, "running");
+    delegated(&agent, "d1", "Look at it.");
+    settle().await;
+    let replaced = session.replace();
+    agent.heard("session/cancel").await;
+    root(
+        &agent,
+        json!({"sessionUpdate": "state_update", "state": "idle", "stopReason": "cancelled"}),
+    );
+    let first = session.until(over).await;
+    replaced.await.unwrap().unwrap();
+
+    go_on(&agent, &mut session).await;
+    says(&agent, "It is fine.");
+    finished(&agent);
+    idle(&agent);
+    let second = session.until(over).await;
+    let heard = ("assistant_message".to_owned(), "It is fine.".to_owned());
+    assert!(
+        items(&second, true).contains(&heard),
+        "the child's thread: {:?}, its card: {:?}, then {:?}",
+        items(&second, true),
+        states(&first),
+        states(&second)
+    );
+    assert_eq!(states(&first), ["running"]);
+    assert_eq!(states(&second), ["running", "completed"]);
+}
