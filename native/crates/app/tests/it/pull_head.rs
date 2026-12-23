@@ -74,7 +74,7 @@ fn a_count_that_could_not_be_read_is_asked_for_again() {
     answered(
         &mut runtime,
         Err(Refusal {
-            tag: "PullRequestError".to_owned(),
+            tag: "PullRequestOperationError".to_owned(),
             text: "no".to_owned(),
         }),
     );
@@ -214,7 +214,7 @@ fn maintainer_edits_are_switched_once_and_go_back_when_refused() {
     reply(
         &mut runtime,
         "pullRequests.update",
-        Err(refusal("PullRequestError", "no")),
+        Err(refusal("PullRequestOperationError", "no")),
     );
     assert!(says(&runtime, "Could not save maintainer access"));
     press(&mut runtime, "pull-maintainer-edits");

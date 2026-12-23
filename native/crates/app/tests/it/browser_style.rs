@@ -276,7 +276,7 @@ fn in_a_low_window_the_looks_scroll_and_the_buttons_stay_in_sight() {
     press(&mut runtime, "browser-style-Gap");
     enter(&mut runtime, " 2px");
     settle(&mut runtime);
-    assert_eq!(sets(&runtime), pairs(&[("gap", "normal 2px")]));
+    assert_eq!(sets(&runtime), pairs(&[("gap", "0px 2px")]));
 }
 
 /// Serves a page of one card, and keeps what the card says of itself: its `style` attribute and

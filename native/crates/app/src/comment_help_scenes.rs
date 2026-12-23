@@ -2,10 +2,14 @@
 //! tests.
 
 use serde_json::{Value, json};
+use talia_native_client::dictation::Heard;
+use talia_native_client::tabs::Direction;
 
 use crate::app::comment_help::Field;
+use crate::app::pull_code::Tab;
+use crate::app::thread_pulls::Which;
 use crate::app::{App, Main};
-use crate::{issues_scenes, pull_code_scenes, pull_review_scenes, scenes};
+use crate::{dictation_scenes, issues_scenes, pull_code_scenes, pull_review_scenes, scenes};
 
 pub const ALL: &[(&str, scenes::Scene)] = &[
     ("pull-help", |app| page(app, false)),
@@ -13,6 +17,9 @@ pub const ALL: &[(&str, scenes::Scene)] = &[
     ("pull-mention-dark", |app| mention(app, true)),
     ("pull-reference", |app| reference(app, false)),
     ("pull-help-lines", |app| lines(app, false)),
+    ("pull-help-right", |app| right_of_two(app, false)),
+    ("pull-help-right-lines", |app| right_of_two(app, true)),
+    ("pull-dictation", |app| dictation(app, false)),
 ];
 
 /// A pull request on a host that completes logins and references.
@@ -20,7 +27,7 @@ pub const ALL: &[(&str, scenes::Scene)] = &[
 pub fn detail() -> Value {
     let mut detail = pull_review_scenes::edit_detail();
     detail["capabilities"]["mentions"] = true.into();
-    detail["capabilities"]["referenceSigils"] = json!(["#"]);
+    detail["capabilities"]["referenceSigils"] = json!(["#", "!"]);
     detail
 }
 
@@ -41,6 +48,19 @@ pub fn options() -> Value {
         {"reference": "#9", "kind": "issue", "number": 9,
             "title": "A log for the keeper", "state": "closed"},
     ]})
+}
+
+/// A comment on the page while it is dictated.
+fn dictation(app: &mut App, dark: bool) {
+    page(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    dictation_scenes::able(main, dictation_scenes::microphone());
+    main.press_field_dictation(Field::Draft);
+    let heard = Heard::Partial {
+        committed: "Once more after ".to_owned(),
+        tentative: "the storm".to_owned(),
+    };
+    dictation_scenes::told(main, heard);
 }
 
 /// The page with its fields, none of them focused.
@@ -67,11 +87,41 @@ fn typed(app: &mut App, words: &str) {
 pub fn lines(app: &mut App, dark: bool) {
     let mut detail = pull_code_scenes::lines_detail();
     detail["capabilities"]["mentions"] = true.into();
-    detail["capabilities"]["referenceSigils"] = json!(["#"]);
+    detail["capabilities"]["referenceSigils"] = json!(["#", "!"]);
     pull_code_scenes::commentable_as(app, dark, &detail);
     if let Some(main) = app.main_mut() {
         pull_code_scenes::comment_on(main, 4, 5, "");
     }
+}
+
+/// The same pull request in the right one of two panes, beside another thread's.
+fn right_of_two(app: &mut App, code: bool) {
+    scenes::tools(app, false);
+    let Some(main) = app.main_mut() else { return };
+    main.open_beside("t3", Direction::Right);
+    let Some(right) = main.pane_of("t3") else {
+        return;
+    };
+    let pull = Which {
+        host: "github.com".to_owned(),
+        repository: "Harbour/Lighthouse".to_owned(),
+        number: 44,
+    };
+    main.in_pane(right, |main| {
+        main.open_linked_pull(&pull);
+        if code {
+            let mut detail = pull_code_scenes::lines_detail();
+            detail["capabilities"]["mentions"] = true.into();
+            detail["capabilities"]["referenceSigils"] = json!(["#", "!"]);
+            main.keep_preference("diffFilesCollapsed", false.into());
+            scenes::answer_pull(main, &detail, &pull_code_scenes::lines_activity());
+            main.choose_pull_tab(Tab::Code);
+            pull_code_scenes::answer(main);
+            pull_code_scenes::comment_on(main, 4, 5, "");
+        } else {
+            scenes::answer_pull(main, &detail(), &pull_review_scenes::talk_activity());
+        }
+    });
 }
 
 fn mention(app: &mut App, dark: bool) {

@@ -104,10 +104,13 @@ pub mod project_setup;
 pub mod provider_models;
 pub mod providers;
 pub mod publish;
+pub mod pull_artifacts;
 pub mod pull_ask;
 pub mod pull_branch;
 pub mod pull_checks;
 pub mod pull_code;
+pub mod pull_comment;
+pub mod pull_description;
 pub mod pull_edit;
 pub mod pull_guide;
 pub mod pull_guide_lines;
@@ -118,6 +121,7 @@ pub mod pull_review;
 pub(crate) mod pull_sharing;
 pub mod pull_stack;
 pub mod pull_talk;
+pub mod pull_talk_list;
 pub mod pull_timeline;
 pub mod pulls;
 pub mod pullwork;
@@ -144,6 +148,7 @@ pub mod shortcuts;
 pub use shortcuts::MenuBar;
 pub mod group_icon;
 pub mod sign_in;
+pub mod small_menu;
 pub mod snapshot;
 pub(crate) mod snapshot_keys;
 pub mod snapshot_settings;
@@ -474,10 +479,12 @@ pub struct Main {
     pub pull_checks: pull_checks::State,
     pub pull_stack: pull_stack::State,
     pub pull_guide: pull_guide::State,
+    pub pull_artifacts: pull_artifacts::State,
     pub pull_edit: pull_edit::State,
     pub comment_help: comment_help::State,
     pub issue_links: issue_links::State,
     pub links: links::State,
+    pub(crate) small_menu: Option<small_menu::Open>,
     pub thread_pulls: thread_pulls::State,
     pub handoff: handoff::State,
     families: families::State,
@@ -755,7 +762,7 @@ impl App {
         let looks = match &self.theme_editor {
             Some(editor) => {
                 let (colors, only) = editor.preview();
-                Look::preview(device, colors, only)
+                Look::preview(device, colors, only, editor.syntax())
             }
             None => Look::both(device),
         };
@@ -1318,6 +1325,8 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.about_tick();
     changed |= app.files_tick_all(now, tx);
     changed |= alerts::tick(app, now, tx);
+    // Once, with the server that has the keyboard in front: never from one on the window to the next.
+    app.bring_notices();
     changed |= app.each_on_window(|app| notices::poll(app, now, tx));
     changed |= app.step_adding();
     changed |= app.step_sharing();
@@ -1564,10 +1573,12 @@ impl Main {
             pull_checks: pull_checks::State::default(),
             pull_stack: pull_stack::State::default(),
             pull_guide: pull_guide::State::default(),
+            pull_artifacts: pull_artifacts::State::default(),
             pull_edit: pull_edit::State::default(),
             comment_help: comment_help::State::default(),
             issue_links: issue_links::State::default(),
             links: links::State::default(),
+            small_menu: None,
             thread_pulls: thread_pulls::State::default(),
             handoff: handoff::State::default(),
             families: families::State::default(),

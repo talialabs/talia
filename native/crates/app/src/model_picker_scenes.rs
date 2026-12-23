@@ -24,7 +24,29 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("model-long-reason-dark", |app| long_reason(app, true)),
     ("model-search", |app| search(app, false)),
     ("model-search-dark", |app| search(app, true)),
+    ("model-provider-missing", |app| missing(app, false)),
+    ("model-provider-missing-dark", |app| missing(app, true)),
 ];
+
+/// The thread's provider is not installed: it keeps its list of models and their options.
+fn missing(app: &mut App, dark: bool) {
+    tools(app, dark);
+    let effort = json!({"id": "effort", "type": "select", "label": "Effort", "options": [
+        {"id": "low", "label": "Low"},
+        {"id": "medium", "label": "Medium", "isDefault": true},
+        {"id": "high", "label": "High"},
+    ]});
+    let mut config = config();
+    config["providers"][0] = json!({
+        "instanceId": "claudeAgent", "driver": "claudeAgent", "enabled": true, "installed": false,
+        "status": "error", "message": "Claude Agent CLI (`claude`) was not found on PATH.",
+        "models": [{"slug": "claude-opus-5-5", "name": "Claude Opus 5.5",
+                    "capabilities": {"optionDescriptors": [effort]}}],
+    });
+    if let Some(main) = app.main_mut() {
+        main.set_config(&config);
+    }
+}
 
 /// Four providers: two that answer, one whose backends differ and one that is not signed in.
 pub(crate) fn config() -> Value {

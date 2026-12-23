@@ -2,7 +2,10 @@
 
 use std::sync::Arc;
 
-use rune::{Color, El, Icon, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
+use rune::{
+    Color, El, Icon, Key, KeyEvent, PointerEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row,
+    text,
+};
 use rune_kit::TextInput;
 use talia_native_client::shortcuts::{self, Shortcut, rules};
 use talia_native_client::tabs::Direction;
@@ -21,7 +24,7 @@ use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::project_setup_view::icon;
 use crate::theme_previews;
 use crate::{
-    agent_sign, browse_view, composer, find_view, icons, navigate_view, surfaces, tabs_view,
+    agent_sign, browse_view, choose, composer, find_view, icons, navigate_view, surfaces, tabs_view,
 };
 
 pub(crate) const FIELD: &str = "palette-input";
@@ -205,7 +208,10 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
             }
         }
         Command::Project(project) => main.open_project(&project),
-        Command::ChooseWorkspace => main.open_draft_menu(Menu::Mode),
+        Command::ChooseWorkspace => {
+            main.open_draft_menu(Menu::Mode);
+            choose::focus_list(main, tx, true);
+        }
         Command::Beside(letter) => {
             surfaces::open_beside(main, letter, tx);
         }
@@ -596,10 +602,15 @@ fn line(look: &Look, main: &Main, entry: &Entry, query: &str, index: usize, lit:
     let (command, hovered) = (entry.command.clone(), entry.command.clone());
     let line = line
         .on_press(move |app: &mut App, tx: &mut Tx| run(app, tx, command.clone()))
-        .on_hover_change(move |app: &mut App, inside, _: &mut Tx| {
-            if inside && let Some(main) = app.main_mut() {
-                main.palette_point(index);
-                main.palette_hold(&hovered);
+        // Only a pointer that moves lights a row: one that rests where the list comes up, or where
+        // it changes with what is typed, would choose what Return runs.
+        .on_pointer_move_local(move |app: &mut App, _: PointerEvent, tx: &mut Tx| {
+            match app.main_mut().filter(|_| !lit) {
+                Some(main) => {
+                    main.palette_point(index);
+                    main.palette_hold(&hovered);
+                }
+                None => tx.live_only(),
             }
         });
     if lit { line.fill(look.hover) } else { line }

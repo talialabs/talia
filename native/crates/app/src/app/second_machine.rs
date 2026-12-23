@@ -20,6 +20,7 @@ use talia_native_client::{NOT_REACHED, Refusal};
 
 use super::handoff_request::Held;
 use super::notices::Notice;
+use super::pins;
 use super::{App, Main};
 
 /// Of a clone or a copy that was asked for and never answered.
@@ -183,6 +184,7 @@ pub fn targets(app: &App, main: &Main, project: &str) -> Vec<(String, String)> {
         .map(|one| (one.environment_id.clone(), one.label.clone()))
         .collect();
     found.sort_by(|one, other| (&one.1, &one.0).cmp(&(&other.1, &other.0)));
+    pins::pinned_first(&mut found, &main.pinned_machines(), |one| &one.0);
     found
 }
 

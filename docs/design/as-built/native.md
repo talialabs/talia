@@ -985,6 +985,11 @@ is said of a refusal; held against the web's code by
   web app.
 - Not built: comments on lines of the code from this page.
 
+Where it stands with its reviewers and the code under a remark: `client/src/pull_reviews.rs` (each
+person's newest verdict, held against the web's code by `tests/upstream/pull_reviews.mjs`), the
+folded reviews row under the checks (`app/src/pull_checks_view.rs`), and in the summary's conversation the thread's lines with "Unresolved". Scene
+`pull-standing`. Not built: the web app's "Fix in a thread" on a remark.
+
 Update branch and auto-merge (`pull-branch`): `client/src/pull_branch.rs` (held
 against the web's code by `tests/upstream/pull_branch.mjs`),
 `app/src/app/pull_branch.rs` and `pull_branch_view.rs`, in the page's merge card.
@@ -1837,6 +1842,15 @@ is the state, `tabs_view.rs` the strip, the new tab and the menu.
 - Not built: "Copy
   link" and the like in the menu, "No project" in the launcher, the parent's back link.
 
+- A tab's menu (`tabs_view::entries`) is the web app's for a tab of a pane
+  (`showLayoutTabMenu`): "Open in main view" of a side chat or subagent, "Keep open",
+  "Rename" of a device and "Copy path" of a file first, then what moves and closes
+  tabs; a thread's tab has these inside the thread's menu, with its "Copy link".
+  "Close to the right", "Close all" and "Duplicate" are not in it: the web app has
+  them only in its pop-out window and beside its pull request and issue pages.
+- Not built: "Mute tab" (the web app's needs Electron's audio; the server's browser
+  has no call for it), "No project" in the launcher, the parent's back link.
+
 Side by side. `lib.rs` `panes()` draws `Main::pane_columns()` (columns with their
 shares, panes with theirs) with a gap of 4 on each side of a border; `tabs_view::strip`
 is drawn for each pane, `top` says which of them has the window's corner.
@@ -1891,7 +1905,10 @@ draws this instead of the conversation: `Main::held()` and `surface()` say which
   What the user has hidden stays so when the thread is come back to (`PutAway::folded`).
 - When another thread takes the conversation's place, all of it goes away with it and comes
   back with it (`State::follow`, the web's `followLayoutCompanions`), also after a restart
-  (`PutAway` in `client/src/tabs/kept.rs`; `names` keeps what an id does not say).
+  (`PutAway` in `client/src/tabs/kept.rs`; `names` keeps what an id does not say). So too where
+  a page or a new tab was in front of the conversation (`Layout::arrivals`): the web app only
+  looks from conversation to conversation and leaves the first one's panel beside the second.
+  While the page is in front, what stands beside it is still its own thread's.
 - A terminal opens below its conversation, the next ones beside it. ⌘J puts them behind the
   conversation as tabs, and back below it. Only closing its tab asks, and ends the shell.
 - Closing the thread's tab leaves the others where they are, as in the web app. Settling,
@@ -3109,7 +3126,15 @@ the web app does it).
 - A file is bounded (256 KiB, 100 files and themes, names of 48, the nesting
   `serde_json` follows) and checked; only a plain file is read, and nothing it
   names is followed. `collection`, `css` and `syntax` are kept, and exported
-  again, but the last two are not yet used.
+  again; `css` is not yet used.
+- Code is coloured as the web app's two palettes have it
+  (`client/src/code_colours.rs`, recorded by `tests/upstream/code_colours.mjs`),
+  and a theme's `syntax` takes the whole palette's place, in code blocks, the
+  diffs, the file pane and the editors (`app/src/code_colours.rs` puts them on
+  the look). Rune tells 17 kinds of token apart, so a theme's finer names fall
+  to their kind; it has no italics, a Markdown code block no bold, and code no
+  kind names is the theme's `foreground` only in such a block. The theme editor's
+  preview shows the code colours of the theme that is edited.
 - The choice is per appearance (`themeLight`, `themeDark`), so a theme of one
   appearance takes that one only. `look.rs` maps the theme's roles to the look
   as the web app's sheet maps them to its variables.
@@ -3155,7 +3180,7 @@ has no surface style and animates no panel, so neither setting is shown, and no
 Missing against the web app: the icons of search results (a palette sign
 instead); `color()` of culori's own `--hsv`, `--lab-d65` and `--lch-d65`; a
 theme's style sheet; editing a theme's name into another installed one does not
-merge them; code colours (built beside this).
+merge them.
 
 ### The themes of a server
 
@@ -3360,6 +3385,11 @@ is `app/src/links_view.rs`, its state and requests `app/src/app/links.rs`.
 - A right press on a web link or a file link has the web app's entries in its
   order (`app/src/app/link_menu.rs`). "Open diff" takes the newest turn that
   changed the file (held against `findLatestTurnChangingFile`).
+- On a page a pull request link opens the Pull requests page and an issue link the
+  Issues page, whose filters stay; so does a pull request linked to an issue. Any
+  other link goes to the system's browser. The web app opens a pull request named
+  on its Issues page beside that list. A right press there offers the system's
+  browser and "Copy Link": no thread is there to link to.
 
 Differences from the web app in these two:
 
@@ -3456,7 +3486,6 @@ What is left, with the web files (`apps/web/src/components/settings/`, commit `6
 
 - Signing in with the GitHub app is not in this version, and the page has no button for it:
   `SourceControlAppSignInSettings.tsx`.
-- A project's own account on its page of defaults (`ProjectSourceControlAccountRow`).
 Math: `$…$`, `$$…$$`, `\(…\)`, `\[…\]` and ```` ```math ```` are typeset when the web app's setting "Render
 math" is on (off by default, kept on the device; Appearance). `Look::typeset` must wrap every `Markdown`:
 Rune typesets on its own since its `math` feature is on. The rows' memo keys on `rune_kit::math::version`.
@@ -3804,6 +3833,17 @@ worktrees name no base and the server decides, as in the web app (`planComposerT
 
 Tried with the scripted server only.
 
+## Menus of a right press on what had none
+
+- One small menu (`app/small_menu.rs`, `small_menu_view.rs`): a list of words and acts at the pointer, one of which may have a list beside it. The web app's words and order.
+- A picture or video of a message: its full and relative path or address, "Open in file viewer", "Save image" or "Save video", "Copy image". A sent video is only saved.
+- A pull request's number (the list, the page, its code): "Copy link", "Open on GitHub" (or the host's name). A right press on a row of the thread's "Pull requests" opens that row's menu at the pointer.
+- A branch's name (the details card, both lists of branches, the new thread's button): "Copy branch name".
+- A row that opens a subagent or side chat: "Open in side panel", "Open in main view".
+- The microphone while it works: "Finish voice input", "Cancel voice input".
+- A workflow file's title: "Copy path", and "Open", "Reveal in …" and "Open with" where the server can.
+- A thread that the sidebar's search found: the thread's menu, for that one alone and without "Rename".
+
 ## Calls of the server's own tools (213)
 
 A call of `mcp__t3-code__…`, in any spelling the web app knows, is one sentence in the thread, by
@@ -3833,6 +3873,8 @@ row has a tooltip and no hover card, and "Close right panel" closes the "Subagen
 Words in a `row()` keep one line and run out of the window; a `col()` wraps them. A line that only
 carries words is a column; where a button or an icon stands beside them, the words take
 `.wrap().grow(1.0).min_w(0.0)`. `tests/it/dialog_errors.rs` checks it on the checkout dialog.
+
+The pull request list's tools (218) are laid out as the web app's list column does it: the search on a line of its own under 512 points of list, else at least 224 beside the buttons; the buttons (Sort, Filters, Views, provider, refresh, the web's order) go under it and break among themselves. The issues list still has its own, older rule (150 points).
 
 ## A usage limit is said once
 

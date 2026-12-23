@@ -4,7 +4,10 @@
 
 use std::collections::HashSet;
 
-use rune::{Color, El, Icon, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
+use rune::{
+    Color, El, Icon, Key, KeyEvent, PointerPress, ScrollSpec, TextEdit, Tx, col, el, icon, row,
+    text,
+};
 use rune_kit::{Button, ButtonVariant, Menu, MenuItem, TextInput};
 use talia_native_client::issues;
 use talia_native_client::thread_pulls::input::Resolved;
@@ -358,6 +361,7 @@ fn line(look: &Look, main: &Main, line: &Line<'_>, several: bool) -> El {
     }
 
     let key = which.key();
+    let pressed = key.clone();
     let body = row()
         .key("open")
         .role("link")
@@ -382,6 +386,9 @@ fn line(look: &Look, main: &Main, line: &Line<'_>, several: bool) -> El {
         .key(format!("linked-pull:{key}"))
         .items_center()
         .gap(2.0)
+        .on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
+            act(app, |main| main.open_linked_menu_at(&pressed, at));
+        })
         .pl(14.0 * [0.0, 1.0, 2.0, 3.0][line.depth.min(3)])
         .child(body)
         .child(button)
@@ -566,7 +573,11 @@ pub fn menus(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     if let Some(open) = main.linked_menu() {
         let links = main.linked_pulls();
         if let Some(link) = links.iter().find(|link| Which::of(link).key() == open) {
-            row_menu(look, main, link).build_overlay(&look.kit, layer);
+            let mut menu = row_menu(look, main, link);
+            if let Some(at) = main.linked_menu_at() {
+                menu = menu.at(at.x, at.y);
+            }
+            menu.build_overlay(&look.kit, layer);
         }
     }
 }

@@ -263,7 +263,7 @@ fn talked(comments: &[String]) -> Vec<String> {
     let mut runtime = scene_in("pull-media-coming", (1400.0, 2400.0), || NOW);
     let comments: Vec<Value> = (comments.iter().enumerate())
         .map(|(number, body)| {
-            json!({"id": format!("c{number}"), "kind": "comment", "author": {"login": "bea"},
+            json!({"id": format!("c{number}"), "kind": "issue-comment", "author": {"login": "bea"},
                 "body": body, "createdAt": "2026-12-20T15:00:00.000Z"})
         })
         .collect();
@@ -333,4 +333,33 @@ fn comments_that_begin_alike_each_get_their_pictures() {
         let shots = of.iter().filter(|one| *one == number).count();
         assert_eq!(shots, 4, "of comment {number}: {asked:?}");
     }
+}
+
+/// Each turn of the window's work is done for every server on it, and lets go only of what no
+/// window shows: not of the other server's pictures.
+#[test]
+fn two_servers_beside_each_other_keep_their_pictures() {
+    let mut runtime = scene("pull-media-two-servers");
+    let here = |runtime: &Runtime<App>| {
+        let desk = main_of(runtime);
+        let tower = runtime.state.machines.parked("env-tower").expect("Tower");
+        [desk, tower].map(|main| main.pull_media.ready(&key(main, OPEN)).is_some())
+    };
+    let start = std::time::Instant::now();
+    while here(&runtime) != [true, true] {
+        assert!(start.elapsed().as_secs() < 30, "{:?}", here(&runtime));
+        std::thread::yield_now();
+        runtime.update(|app, tx| {
+            talia_native::app::poll(app, 0.0, tx);
+        });
+        settle(&mut runtime);
+    }
+    for _ in 0..3 {
+        runtime.update(|app, tx| {
+            talia_native::app::poll(app, 0.0, tx);
+        });
+        settle(&mut runtime);
+    }
+    assert_eq!(here(&runtime), [true, true]);
+    assert!(main_of(&runtime).pull_media.held() > 0);
 }

@@ -436,3 +436,14 @@ fn the_reason_a_provider_cannot_be_used_is_shown_whole() {
         assert!(parts.iter().any(|one| one[3] > 40.0), "{tab}: {parts:?}");
     }
 }
+
+#[test]
+fn a_provider_that_is_not_installed_still_names_the_model_and_offers_its_effort() {
+    let mut runtime = scene("model-provider-missing");
+    let says = |runtime: &Runtime<App>, key: &str| label(runtime, key);
+    assert_eq!(says(&runtime, "model").as_deref(), Some("Model: Opus 5.5"));
+    assert_eq!(says(&runtime, "effort").as_deref(), Some("Effort: Medium"));
+    press(&mut runtime, "effort");
+    press(&mut runtime, "option:effort:High");
+    assert_eq!(says(&runtime, "effort").as_deref(), Some("Effort: High"));
+}

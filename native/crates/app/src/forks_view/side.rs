@@ -87,6 +87,7 @@ fn entry(look: &Look, line: SideLine) -> El {
         .items_center()
         .radius(7.0)
         .hover_fill(look.hover)
+        .on_secondary_press(crate::small_menu_view::side(&thread))
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.open_related(&thread);
@@ -438,6 +439,7 @@ fn side_row(app: &App, main: &Main, of_row: &str, index: usize, revision: u64, d
         aside: &aside,
         root: main.view.shell.thread(of_row).map(|row| &*row.root),
         tight,
+        joined: (index.checked_sub(1).and_then(|at| chat.rows.get(at))).is_some_and(rows::is_own),
         pictures: main.sent_pictures(),
         seen: main.seen(),
         code: &main.code_blocks,
@@ -463,6 +465,7 @@ fn side_row(app: &App, main: &Main, of_row: &str, index: usize, revision: u64, d
         main.revision,
         main.pane(),
         around.clone(),
+        main.tall.get(line.key()).copied(),
     );
     let deps = (
         revision,
