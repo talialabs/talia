@@ -492,8 +492,12 @@ async fn agy_is_asked_again_after_five_minutes_a_new_account_or_a_person() {
 
 /// Running, not merely waiting to be reaped.
 fn runs(pid: &str) -> bool {
-    let stat = read(Path::new(&format!("/proc/{pid}/stat")));
-    stat.is_some_and(|stat| !stat.rsplit(')').next().unwrap().starts_with(" Z"))
+    let said = std::process::Command::new("ps")
+        .args(["-o", "stat=", "-p", pid.trim()])
+        .output()
+        .expect("ps");
+    let state = String::from_utf8_lossy(&said.stdout);
+    !state.trim().is_empty() && !state.trim().starts_with('Z')
 }
 
 fn signed_in() -> World {

@@ -308,6 +308,7 @@ mod tests {
         std::fs::create_dir(&folder).unwrap();
         let mut again = folders.watch(&folder).unwrap();
         std::fs::write(folder.join("index"), "x").unwrap();
-        assert!(matches!(next(&mut again).await, FolderEvent::File { .. }));
+        let heard = next(&mut again).await;
+        assert!(matches!(heard, FolderEvent::File { .. }), "{heard:?}");
     }
 }

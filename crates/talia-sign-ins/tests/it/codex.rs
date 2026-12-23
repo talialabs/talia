@@ -210,7 +210,13 @@ impl World {
     }
 
     fn runs(&self) -> bool {
-        Path::new("/proc").join(self.read("pid")).exists()
+        // As long as `ps` has it, ended or not.
+        std::process::Command::new("ps")
+            .args(["-o", "pid=", "-p", self.read("pid").trim()])
+            .output()
+            .expect("ps")
+            .status
+            .success()
     }
 }
 

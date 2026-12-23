@@ -736,6 +736,13 @@ async fn turns_as_upstream() {
 
 /// The default host, with real processes: a shell script answers as the CLI. A
 /// closed session has waited for its last words and leaves nothing running.
+/// A Mac has no `setsid` program; `perl` does what it does.
+const SETSID: &str = if cfg!(target_os = "macos") {
+    "setsid() { exec /usr/bin/perl -MPOSIX -e 'setsid; exec @ARGV' \"$@\"; }\n"
+} else {
+    ""
+};
+
 #[tokio::test]
 async fn a_turn_with_a_real_process() {
     use std::os::unix::fs::PermissionsExt;
@@ -759,6 +766,7 @@ while read -r line; do
 done
 echo bye > ../bye
 "#;
+    let text = text.replacen('\n', &format!("\n{SETSID}"), 1);
     std::fs::write(&binary, text).unwrap();
     std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).unwrap();
     let setup = Setup {
@@ -786,9 +794,14 @@ echo bye > ../bye
         left = std::fs::read_to_string(dir.join("left")).unwrap_or_default();
         tokio::task::yield_now().await;
     }
-    let environ = std::path::PathBuf::from(format!("/proc/{}/environ", left.trim()));
-    let runs = || std::fs::read(&environ).is_ok_and(|it| !it.is_empty());
-    // While the shell is turning into the sleep, its environment reads as empty.
+    let runs = || {
+        let said = std::process::Command::new("ps")
+            .args(["-o", "stat=", "-p", left.trim()])
+            .output()
+            .unwrap();
+        let state = String::from_utf8_lossy(&said.stdout);
+        !state.trim().is_empty() && !state.trim().starts_with('Z')
+    };
     let asked = std::time::Instant::now();
     while !runs() {
         assert!(asked.elapsed().as_secs() < 5, "not running: {left}");
