@@ -533,7 +533,6 @@ impl Discovery {
     }
 
     /// `fj` comes first; without a login in it, `gt` when that is there.
-    /// talia reads no `fj` credentials, so an `fj` login is not seen.
     async fn forgejo(&self) -> Item {
         let env = self.runner.env.iter().filter_map(|(name, value)| {
             Some((name.to_str()?.to_owned(), value.to_str()?.to_owned()))
@@ -582,8 +581,7 @@ impl Discovery {
         item(true, auth)
     }
 
-    /// Bitbucket has no tool. talia does not call it here, so a token is
-    /// reported as upstream reports one it could not check.
+    /// Bitbucket has no tool: its API says who the token is for.
     async fn bitbucket(&self) -> Item {
         let env: HashMap<String, String> = [
             "T3CODE_BITBUCKET_ACCESS_TOKEN",
