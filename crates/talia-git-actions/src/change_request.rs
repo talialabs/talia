@@ -171,11 +171,6 @@ impl Forge {
                 "No unknown source control provider is registered.".to_owned(),
                 None,
             ),
-            ("gitcafe", _) => (
-                None,
-                "This server cannot check out or open GitCafe pull requests yet.".to_owned(),
-                None,
-            ),
             _ => (
                 None,
                 "No login for this host is available on the server.".to_owned(),
@@ -308,6 +303,8 @@ impl<'a> ChangeRequests<'a> {
             "bitbucket" => "bitbucket",
             "azure-devops" => "azure-devops",
             "cursor-origin" => "cursor-origin",
+            "gitcafe" => "gitcafe",
+            "tanstack-source" => "tanstack-source",
             _ => return None,
         };
         let creation = self.creation?;

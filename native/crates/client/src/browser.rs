@@ -408,11 +408,17 @@ pub enum Said {
     SelectClosed,
     /// The page asks for files, which this app cannot give it yet.
     Files(bool),
-    /// The server has begun picking, as asked.
-    Picking,
-    /// An element was picked, as the page tells of it; none where picking cannot go on. talia's
-    /// own, not upstream's.
+    /// The server has begun picking, as asked; false for a server that picks one element only,
+    /// which this app does not speak to. These are talia's own, not upstream's.
+    Picking(bool),
+    /// What is selected now, as the page tells of it.
+    Selection(Value),
+    /// All of the selection, to go with a message; none where picking cannot go on.
     Picked(Option<Value>),
+    /// What a dragged box selected, or that it found no element.
+    Boxed(Value),
+    /// Whether a press of the eraser took an element away.
+    Erased(Value),
     /// The server's browser cannot start, and why.
     Unavailable(String),
 }
@@ -463,8 +469,11 @@ pub fn said(message: &Value) -> Option<Said> {
                 number("height")?,
             ],
         }),
-        "picking" => Said::Picking,
-        "picked" => Said::Picked(Some(message["element"].clone()).filter(Value::is_object)),
+        "picking" => Said::Picking(message["many"] == true),
+        "selection" => Said::Selection(message.clone()),
+        "picked" => Said::Picked(message["elements"].is_array().then(|| message.clone())),
+        "boxed" => Said::Boxed(message.clone()),
+        "erased" => Said::Erased(message.clone()),
         "selectMenuClosed" => Said::SelectClosed,
         "fileChooser" => Said::Files(true),
         "fileChooserClosed" => Said::Files(false),
@@ -526,6 +535,8 @@ pub struct Mouse {
     pub held: u8,
     pub clicks: u32,
     pub modifiers: u8,
+    /// Sent while an element is being picked: the server never hands it to the page.
+    pub picking: bool,
 }
 
 /// What goes to the socket.
@@ -576,12 +587,16 @@ impl Input {
     /// Whether it is taken while somebody else moves the page.
     #[must_use]
     pub fn without_control(&self) -> bool {
-        matches!(self, Self::TakeControl | Self::FrameCap(..))
+        // Ending one's own picking puts the page back, whoever holds it by then.
+        matches!(
+            self,
+            Self::TakeControl | Self::FrameCap(..) | Self::Pick(false)
+        )
     }
 
     #[must_use]
     pub fn message(&self) -> String {
-        let value = match self {
+        let mut value = match self {
             Self::Mouse(mouse) => json!({
                 "type": "mouse",
                 "action": match mouse.act { Act::Move => "move", Act::Down => "down", Act::Up => "up" },
@@ -640,6 +655,10 @@ impl Input {
                 json!({"type": "selectMenu", "id": id, "index": index})
             }
         };
+        // talia's own field, only where it says something.
+        if matches!(self, Self::Mouse(mouse) if mouse.picking) {
+            value["picking"] = true.into();
+        }
         value.to_string()
     }
 }
@@ -756,6 +775,7 @@ mod tests {
             held: 1,
             clicks: 2,
             modifiers: modifiers(false, true, false, true),
+            picking: false,
         });
         let written: Value = serde_json::from_str(&down.message()).expect("JSON");
         assert_eq!(
