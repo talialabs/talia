@@ -3261,6 +3261,8 @@ dependencies = [
  "futures-util",
  "indexmap",
  "notify",
+ "percent-encoding",
+ "pulldown-cmark",
  "regex",
  "serde",
  "serde_json",

@@ -251,6 +251,17 @@ Codex"; and `49-codex-agent-tools` for the tools of older models.
 Proof: parity scenario `44-codex-provider`, walk step "a shorter context in
 Codex".
 
+## Around it
+
+Installing and updating are not here: `talia-install` runs OpenAI's script and keeps
+the server's own download, `talia-maintenance` offers updates, and `talia-sign-ins`
+redeems a banked reset of the limits (`credits.rs`).
+
+A check's app-server that still runs git or ssh for plugin marketplaces is left to
+finish, for a minute at most, while the answer is shown (`Control::busy`, only where
+there is a `/proc`). The skills of folders are read by one Codex that stays for thirty
+seconds (`helper.rs`).
+
 ## A second try
 
 `events/again.rs` and `session/again.rs` (`retryTerminalFailure`). When Codex
@@ -285,7 +296,8 @@ the last one, with the settings of the turn before. So:
   Codex starts one as soon as the thread is loaded. That one is stopped too, but the
   goal stays active for the run that was cut off (`Load`), whose prompt names it.
   When that run ends without a turn, `end_restart_load` pauses the goal
-  (`talia-cmd-queue`).
+  (`talia-cmd-queue`), and so does a continuation that is not made again
+  (`talia-recovery`, `carry_on.rs`).
 
 Proof: `tests/it/goals.rs`, parity scenarios `50-codex-goals` and
 `51-codex-goal-restart`. A goal that waits for a delegated
@@ -304,18 +316,17 @@ reads them. Proof: parity scenario `52-codex-suggestion`.
 Every case of upstream's tests, with the test that shows it, is in
 [talia-codex-cases.md](talia-codex-cases.md).
 
-- A question of an MCP server that needs text from a person is cancelled, as
-  upstream does. `talia-mcp` asks for no approval of its own, so upstream's
-  branch that lets such a card answer the elicitation is left out.
-- Whether there is a newer Codex, installing and updating it (`canInstall` is
-  false). Redeeming a reset credit. A check stops Codex at once, even while it still fetches plugins.
-  The skills of folders are read by one Codex that stays for thirty seconds
-  (`helper.rs`).
-- Audio as audio. Embeds of generated images are simplified.
-- The plan that a turn's limits name (`usageAuthLabel`) is not kept over the next
-  check: that is the provider list's (`managedProvider.ts:371-460`).
-- A continuation that is not carried on (disabled, too often) leaves the goal of its
-  load active until the next message (`Orchestrator.ts:20494-20505`).
+- Audio as audio: the provider list says which models hear it (`supportsAudioInput`),
+  but a turn names an audio file only by its path. Upstream adds it as `localAudio`
+  when the file is what its name says and fits Codex's limits (`CodexAudio.ts`,
+  200 lines that read four containers).
+- The plan that a turn's limits name (`usageAuthLabel`) does not relabel the account:
+  `ProviderStatus::reported` carries the windows only (`managedProvider.ts:430-470`,
+  `talia-providers`).
+- A picture that a reply shows with an `<img>` tag is embedded once more.
+
+A question of an MCP server that needs text from a person is cancelled, as upstream
+does.
 
 ## Loading and archiving
 
