@@ -42,9 +42,7 @@ pub(crate) fn answer(name: &str, answer: Result<&Value, &Refusal>) {
 /// Faults that are being repaired: how the message begins or what it says, and where the value
 /// is made. Every line goes with its repair.
 #[cfg(feature = "contract-check")]
-const KNOWN: [(&str, &str); 4] = [
-    // app/src/app/terminal/links.rs:102, repaired by T140 (deab176f5): goes with that merge.
-    ("filesystem.getMetadata payload", "`$.threadId` is a field"),
+const KNOWN: [(&str, &str); 3] = [
     // tests/it/mcp_sign_in.rs: a link no server may send, to see that it is not offered.
     ("provider.mcpSignIn.start answer", "file:///etc/passwd"),
     // tests/it/trackers.rs: an answer that cannot be read, to see that it is not an empty list.

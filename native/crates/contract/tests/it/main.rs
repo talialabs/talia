@@ -169,3 +169,25 @@ fn what_the_redesign_adds_is_no_fault() {
     let item = json!({"type": "progress", "processedCount": 1});
     check_item("agentSessions.importWithProgress", &item, Missing::Fault).unwrap();
 }
+
+#[test]
+fn a_union_inside_a_union_is_taken_apart() {
+    // `item` is a turn item or `null`, and a turn item is one of many.
+    let item = json!({"item": {"type": "file_change", "fileName": "a", "added": 1}});
+    let said = refused(check_answer(
+        "orchestration.getTurnItem",
+        &item,
+        Missing::Allowed,
+    ));
+    assert!(said.contains("`$.item.added` is a field"), "{said}");
+}
+
+#[test]
+fn what_talia_adds_is_no_fault() {
+    let write = json!({"cwd": "/r", "relativePath": "a", "contents": "", "expected": "hash"});
+    check("projects.writeFile", &write).unwrap();
+    check_refusal("projects.writeFile", "ProjectFileChangedError").unwrap();
+    check_refusal("projects.writeFile", "ProjectWriteFileError").unwrap();
+    let step = json!({"type": "progress", "updateId": "u", "targetVersion": "1"});
+    check_item("server.updateServerWithProgress", &step, Missing::Allowed).unwrap();
+}

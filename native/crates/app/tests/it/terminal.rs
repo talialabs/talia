@@ -50,7 +50,7 @@ pub(crate) fn answer(runtime: &mut Runtime<App>) {
         };
         { actions.iter() }
             .filter_map(|action| match action {
-                Action::Call { number, call, .. } => Some((*number, nothing(&call.method))),
+                Action::Call { number, call, .. } => Some((*number, nothing(call.method))),
                 _ => None,
             })
             .collect()

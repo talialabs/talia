@@ -12,7 +12,7 @@ use serde_json::Value;
 use talia_native_client::{Action, Event, News, Refusal};
 
 /// Sent under a name the server does not have, and being repaired. Take each out with its repair.
-const KNOWN_WRONG: [&str; 2] = ["pullRequests.diff", "vcs.cancelWorktreeSetup"];
+const KNOWN_WRONG: [&str; 0] = [];
 
 /// A request the scripted server was sent. `name` is a method of the RPC, `payload` what goes
 /// with it.
@@ -46,7 +46,10 @@ fn has(name: &str) -> bool {
         assert!(!methods.is_empty(), "no methods in {path}");
         methods
     });
-    KNOWN_WRONG.contains(&name) || methods.iter().any(|one| one == name)
+    // A path is a route over HTTP and no method of the RPC.
+    name.starts_with('/')
+        || KNOWN_WRONG.contains(&name)
+        || methods.iter().any(|one| one == name)
 }
 
 /// What one screen's scripted server was asked, so that an answer is known by its request.
