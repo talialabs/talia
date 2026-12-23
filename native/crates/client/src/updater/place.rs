@@ -31,8 +31,15 @@ fn is_private(about: &std::fs::Metadata) -> bool {
 #[derive(Debug)]
 pub struct Folder {
     path: PathBuf,
-    /// Let go of when this is dropped.
-    _lock: File,
+    lock: File,
+}
+
+impl Drop for Folder {
+    /// Closing it is not enough: a program that another thread starts at this moment has a copy of
+    /// it for as long as it takes to start, and the folder would seem busy to whoever comes next.
+    fn drop(&mut self) {
+        let _ = self.lock.unlock();
+    }
 }
 
 impl Folder {
@@ -76,7 +83,7 @@ impl Folder {
             .open(path.join(LOCK))
             .map_err(|error| failed(&error))?;
         match lock.try_lock() {
-            Ok(()) => Ok(Self { path, _lock: lock }),
+            Ok(()) => Ok(Self { path, lock }),
             Err(TryLockError::WouldBlock) => Err(Failure::Busy),
             Err(TryLockError::Error(error)) => Err(failed(&error)),
         }
@@ -261,6 +268,17 @@ mod tests {
         let first = Folder::take(&app).unwrap();
         assert_eq!(first.path(), home.path().join(".talia-desktop.update"));
         assert_eq!(Folder::take(&app).unwrap_err(), Failure::Busy);
+        drop(first);
+        assert!(Folder::take(&app).is_ok());
+    }
+
+    #[test]
+    fn a_program_that_is_just_starting_does_not_keep_the_folder() {
+        let home = tempfile::tempdir().unwrap();
+        let app = home.path().join("talia-desktop");
+        let first = Folder::take(&app).unwrap();
+        // As a process has it between its start and the program it becomes.
+        let _copy = first.lock.try_clone().unwrap();
         drop(first);
         assert!(Folder::take(&app).is_ok());
     }
