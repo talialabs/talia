@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Makes the disk image that a person first installs the Mac app from: talia.app beside a link to
+# Applications, to be dragged there, as upstream's has it. Runs on a Mac.
+#
+#   mac-dmg <folder> <out.dmg>
+#
+# <folder> is what `assemble mac-app` made: talia.app, VERSION, README.md and the licences, which go
+# into a folder of their own. The updates of the app come from the .zip and not from this.
+set -euo pipefail
+[ $# = 2 ] || { sed -n 2,9p "$0" >&2; exit 2; }
+folder=$1 out=$2
+version=$(sed -n 's/^release //p' "$folder/VERSION")
+[ -d "$folder/talia.app" ] && [ -n "$version" ] || { echo "mac-dmg: no talia.app of a release in $folder" >&2; exit 1; }
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+mkdir "$work/image" "$work/image/README and licences"
+ditto "$folder/talia.app" "$work/image/talia.app"
+find "$folder" -mindepth 1 -maxdepth 1 -type f -exec cp {} "$work/image/README and licences/" \;
+ln -s /Applications "$work/image/Applications"
+rm -f "$out"
+# hdiutil says "Resource busy" now and then, when the system looks at the new disk by itself.
+for try in 1 2 3; do
+  hdiutil create -quiet -volname "talia $version" -srcfolder "$work/image" -fs HFS+ -format UDZO "$out" && break
+  rm -f "$out"
+  [ "$try" != 3 ] || { echo "mac-dmg: hdiutil made no image" >&2; exit 1; }
+  sleep 5
+done
+hdiutil verify -quiet "$out"
+
+# What is in it is the app that was given, byte for byte and with its signature.
+mkdir "$work/disk"
+hdiutil attach -quiet -nobrowse -readonly -mountpoint "$work/disk" "$out"
+trap 'hdiutil detach -quiet -force "$work/disk" || true; rm -rf "$work"' EXIT
+diff -r "$folder/talia.app" "$work/disk/talia.app"
+codesign --verify --strict "$work/disk/talia.app"
+[ "$(readlink "$work/disk/Applications")" = /Applications ]

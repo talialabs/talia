@@ -1,12 +1,12 @@
 //! The update of the app: its sign, its question, and that nothing but a yes to that and a real
 //! quit installs anything. The apps are scripts in a folder of the test.
 
-use rune::{Key, Runtime};
+use rune::Runtime;
 use talia_native::app::App;
 use talia_native::app::settings::Page;
 use talia_native_client::updater::states::Update;
 
-use crate::{enter, scene, settle};
+use crate::{scene, settle};
 
 fn says(runtime: &Runtime<App>, words: &str) -> bool {
     { runtime.elements().into_iter() }.any(|element| {
@@ -100,12 +100,13 @@ mod restart {
     use std::path::{Path, PathBuf};
     use std::time::{Duration, Instant};
 
-    use rune::Shell;
+    use rune::{Key, Shell};
     use talia_native::app::updater::Installed;
     use talia_native_client::updater::place::Folder;
     use talia_native_client::updater::{LINUX, Ready, unpack};
 
     use super::*;
+    use crate::enter;
     use crate::workflows::{editing, write_more};
 
     /// An app whose watcher writes down what it was told, and "gone" when the app let go of it.

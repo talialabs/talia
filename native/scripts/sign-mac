@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Signs the Mac app of a run of the Release workflow with a Developer ID, has Apple notarize it and
-# packs it again, into signed/talia-mac-app-arm64.zip in the folder it is called in:
+# packs it again, into signed/talia-mac-app-arm64.zip (for the app's updates) and .dmg (for the first
+# install) in the folder it is called in:
 #
 #   native/scripts/sign-mac <run id> <identity> [keychain profile]
 #
@@ -20,13 +21,14 @@
 set -euo pipefail
 repository=talialabs/talia
 fail() { echo "sign-mac: $*" >&2; exit 1; }
-[ $# = 2 ] || [ $# = 3 ] || { sed -n 2,19p "$0" >&2; exit 2; }
+[ $# = 2 ] || [ $# = 3 ] || { sed -n 2,20p "$0" >&2; exit 2; }
 [ "$(uname)" = Darwin ] || fail "this needs a Mac"
 run=$1
 identity=$2
 profile=${3:-talia}
 entitlements=$(cd "$(dirname "$0")" && pwd)/mac-app.entitlements
 [ -f "$entitlements" ] || fail "$entitlements is missing"
+tools=$(cd "$(dirname "$0")/../../scripts/release" && pwd)
 [[ $run =~ ^[0-9]+$ ]] || fail "$run is not a run id"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -66,12 +68,12 @@ codesign --force --options runtime --timestamp --entitlements "$entitlements" --
 codesign --verify --strict --verbose=2 "$app"
 codesign --display --verbose=2 "$app" 2>&1 | grep -E '^(Authority|Identifier|TeamIdentifier|Timestamp|CodeDirectory)'
 
-ditto -c -k --keepParent "$app" "$work/notarize.zip"
-echo "sign-mac: waiting for Apple's notary service (some minutes)"
 # Neither a failed command nor a good one says whether it was accepted: only what it prints does.
-xcrun notarytool submit "$work/notarize.zip" --keychain-profile "$profile" --wait 2>&1 |
-  tee "$work/notary.log" || true
-if ! grep -q 'status: Accepted' "$work/notary.log"; then
+notarize() {
+  echo "sign-mac: waiting for Apple's notary service (some minutes)"
+  xcrun notarytool submit "$1" --keychain-profile "$profile" --wait 2>&1 | tee "$work/notary.log" || true
+  grep -q 'status: Accepted' "$work/notary.log" && return
+  local id
   id=$(sed -n 's/^ *id: //p' "$work/notary.log" | head -1)
   if [ -n "$id" ]; then
     echo "sign-mac: why: xcrun notarytool log $id --keychain-profile $profile" >&2
@@ -79,7 +81,9 @@ if ! grep -q 'status: Accepted' "$work/notary.log"; then
     echo "sign-mac: is there a profile '$profile'? xcrun notarytool history --keychain-profile $profile" >&2
   fi
   fail "not accepted by the notary service"
-fi
+}
+ditto -c -k --keepParent "$app" "$work/notarize.zip"
+notarize "$work/notarize.zip"
 xcrun stapler staple "$app"
 xcrun stapler validate "$app"
 # What Gatekeeper says on the Mac of whoever downloads it.
@@ -89,13 +93,22 @@ mkdir -p signed
 out=$PWD/signed/talia-mac-app-arm64.zip
 rm -f "$out"
 ditto -c -k --keepParent "$folder" "$out"
-shasum -a 256 "$out"
+
+# The disk image holds the app with its ticket, and gets one of its own.
+image=$PWD/signed/talia-mac-app-arm64.dmg
+"$tools/mac-dmg" "$folder" "$image"
+codesign --force --timestamp --sign "$identity" "$image"
+notarize "$image"
+xcrun stapler staple "$image"
+xcrun stapler validate "$image"
+spctl -a -vv -t open --context context:primary-signature "$image"
+shasum -a 256 "$out" "$image"
 cat <<NEXT
-sign-mac: done: $out
+sign-mac: done: $out and $image
 
 To publish it as version $version (commit $commit):
   1. once: gh variable set APPLE_TEAM_ID -R $repository   (the Team ID of your Developer ID)
-  2. attach the file to a draft release v$version:
-     gh release create v$version -R $repository --draft --title "talia $version" --notes "" "$out"
+  2. attach both files to a draft release v$version:
+     gh release create v$version -R $repository --draft --title "talia $version" --notes "" "$out" "$image"
   3. gh workflow run release.yml -R $repository --ref main -f version=$version -f commit=$commit -f publish=true
 NEXT
