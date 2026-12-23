@@ -134,7 +134,7 @@ impl Main {
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return;
         };
-        let call = Call::change("vcs.cancelWorktreeSetup", start::cancel_setup(&thread));
+        let call = Call::change("worktreeSetup.cancel", start::cancel_setup(&thread));
         self.call(call, |main, answer| {
             if let Err(refusal) = answer {
                 main.notify(Notice::error(refusal.text));

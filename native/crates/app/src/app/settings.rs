@@ -118,6 +118,8 @@ impl Page {
 /// A list of the settings page that can be open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Choice {
+    /// The grouping rule of one of a project's checkouts, by its place in the page's list.
+    Checkout(usize),
     Notifications,
     Model,
     Effort,
@@ -381,8 +383,10 @@ impl Main {
                 Ok(settings) => main.settings_saved(settings),
                 Err(refusal) => main.settings.problem = Some(refusal.text),
             }
-            // A field whose value was refused shows again what holds.
+            // A field whose value was refused shows again what holds. Only now: before the answer's
+            // settings are in, a field would be filled with what held before the change.
             main.sync_fields();
+            main.fill_upkeep();
         });
     }
 
