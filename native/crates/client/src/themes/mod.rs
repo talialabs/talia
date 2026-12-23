@@ -99,15 +99,21 @@ fn shipped() -> &'static Shipped {
     static SHIPPED: OnceLock<Shipped> = OnceLock::new();
     SHIPPED.get_or_init(|| {
         // The file is this crate's own; a test reads all of it.
-        serde_json::from_str(include_str!("builtin.json")).unwrap_or_else(|_| Shipped {
-            roles: Vec::new(),
-            reserved: Vec::new(),
-            themes: Vec::new(),
-            stock: ShippedStock {
-                light: Vec::new(),
-                dark: Vec::new(),
-            },
-        })
+        let mut shipped: Shipped = serde_json::from_str(include_str!("builtin.json"))
+            .unwrap_or_else(|_| Shipped {
+                roles: Vec::new(),
+                reserved: Vec::new(),
+                themes: Vec::new(),
+                stock: ShippedStock {
+                    light: Vec::new(),
+                    dark: Vec::new(),
+                },
+            });
+        // The web app's name for itself is not said here.
+        for theme in &mut shipped.themes {
+            theme.label = theme.label.replace("T3 Code", "talia");
+        }
+        shipped
     })
 }
 

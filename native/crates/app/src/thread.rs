@@ -11,6 +11,7 @@ use crate::{
     browser_float_view, composer, find_view, navigate_view, pane_view, setup_card, subagent,
     tabs_view,
 };
+use talia_native_client::appearance;
 
 /// The key of the scrolled rows.
 pub const SCROLL: &str = "timeline";
@@ -208,13 +209,18 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
         // What a row asks for is named by its pane.
         main.pane(),
     );
+    let lane = preview_lane(main, &entry.row, shown.look.column);
     let written = talia_native_client::time::hour12();
     let deps = (
         entry.version,
         (dark, shown.look.math, written),
         now,
         tight,
-        (drawn, around.clone()),
+        (
+            drawn,
+            around.clone(),
+            lane.map(|(x, w)| (x.to_bits(), w.to_bits())),
+        ),
     );
     let card = (first_sent == Some(index))
         .then(|| main.setup_card())
@@ -251,10 +257,28 @@ fn row_at(app: &App, main: &Main, dark: bool, index: usize, first_sent: Option<u
             let card = card
                 .map(|(setup, watch)| setup_card::view(shown.look, setup, &watch.open, app.now));
             let row = col().child(row).children(card);
+            // A page may be wider than the messages, which stay where they are.
+            let row = match lane {
+                Some((offset, width)) => row.w(width).ml(offset),
+                None => row,
+            };
             // It is built when it is scrolled to, so the walk over the pane misses it.
             pane_view::own(main.pane(), row)
         })
     })
+}
+
+/// Where a row of an HTML preview lies when "HTML preview width" lets it be wider than the
+/// messages. A browser or device that floats over the conversation keeps it at their width.
+fn preview_lane(main: &Main, row: &Row, column: f32) -> Option<(f32, f32)> {
+    let page = matches!(row, Row::Item(item) if matches!(item.kind, Kind::Page(_)));
+    if !page || main.floating_tab().is_some() || main.floating_device().is_some() {
+        return None;
+    }
+    let widest = appearance::html_preview_width(main.device())?
+        .points()
+        .unwrap_or(f32::MAX);
+    appearance::preview_lane(main.navigate.size.0, column, widest, COLUMN_PAD)
 }
 
 /// The height of a row that was never drawn, so that the scroll bar does not jump much.

@@ -49,7 +49,9 @@ pub const BUILT: &[&str] = &[
     "color-scheme",
     "theme",
     "setting-appearance-contrast",
+    "shared-panel-width",
     "chat-width",
+    "html-preview-width",
     "interface-font",
     "prompt-font",
     "code-font",
@@ -57,8 +59,10 @@ pub const BUILT: &[&str] = &[
     "separate-fonts",
     #[cfg(target_os = "macos")]
     "font-smoothing",
+    "effort-display",
     "math-rendering",
     "surface-style",
+    "panel-animations",
     "word-wrap",
     // General
     "thread-notifications",
@@ -438,8 +442,32 @@ macro_rules! choices {
     };
 }
 
+const EFFORT_DISPLAY: &str = "effortDisplay";
+
+/// Whether the reasoning effort under the message field is drawn as bars.
+#[must_use]
+pub fn effort_bars(device: &Device) -> bool {
+    device.value(EFFORT_DISPLAY) == "bars"
+}
+
 /// The settings that draw themselves, in the order of their pages.
 pub const TABLE: &[Setting] = &[
+    Setting {
+        id: "effort-display",
+        page: "appearance",
+        section: "Interface",
+        key: EFFORT_DISPLAY,
+        held: Held::Device,
+        about: "Show reasoning effort in the composer as its name, such as High, or as bars.",
+        label: "Effort display",
+        reset: "Reset effort display to default",
+        control: Control::Select(choices![
+            Val::Text("label") => "Word",
+            Val::Text("bars") => "Bars",
+        ]),
+        default: Val::Text("label"),
+        with: None,
+    },
     Setting {
         id: "math-rendering",
         page: "appearance",

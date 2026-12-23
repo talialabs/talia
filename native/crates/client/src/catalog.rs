@@ -263,6 +263,39 @@ fn steps(descriptor: &Value, id: &str, choices: &[Choice]) -> Vec<Value> {
     if steps.len() < 2 { Vec::new() } else { steps }
 }
 
+/// Levels that keep their names beside bars: above the scale, or leaving the level to the agent
+/// (`NAMED_LEVELS` of `EffortGlyph.tsx`).
+const NAMED: &[&str] = &[
+    "ultracode",
+    "max",
+    "default",
+    "auto",
+    "t3:default",
+    "ultra",
+    "persistent",
+];
+
+/// How many bars a reasoning level is drawn as, and how many of them are filled
+/// (`resolveEffortGlyph`); none where its name is said instead.
+#[must_use]
+pub fn bars(one: &Trait, current: &Value) -> Option<(usize, usize)> {
+    let named = |value: &Value| value.as_str().is_some_and(|value| NAMED.contains(&value));
+    // `steps` already leaves out the levels put into the prompt.
+    let mut levels: Vec<&Value> = one.steps.iter().filter(|value| !named(value)).collect();
+    // More than seven no longer fit the height in whole pixels.
+    if !(2..=7).contains(&levels.len()) {
+        return None;
+    }
+    let off = |value: &Value| matches!(value.as_str(), Some("off" | "none"));
+    // An off level last says the list runs from high to low.
+    if levels.last().is_some_and(|value| off(value)) {
+        levels.reverse();
+    }
+    let none = usize::from(off(levels[0]));
+    let at = levels.iter().position(|value| *value == current)?;
+    Some((levels.len() - none, at + 1 - none))
+}
+
 /// The level above the chosen one, or below with `down`, going round (`getReasoningTraitStep`).
 #[must_use]
 pub fn step(selection: &ModelSelection, one: &Trait, down: bool) -> Option<Value> {
@@ -375,5 +408,26 @@ mod tests {
             json!({"instanceId": "claudeAgent", "model": "opus",
                    "options": [{"id": "effort", "value": "low"}]})
         );
+    }
+
+    #[test]
+    fn an_effort_is_drawn_as_the_web_app_draws_it() {
+        let cases: Value =
+            serde_json::from_str(include_str!("../tests/upstream/expected/effort_bars.json"))
+                .expect("the recorded answers");
+        for case in cases.as_array().expect("cases") {
+            let options: Vec<Value> = list(case, "ids")
+                .iter()
+                .map(|id| json!({"id": id, "label": id}))
+                .collect();
+            let read = model(
+                "codex",
+                &json!({"capabilities": {"optionDescriptors": [
+                    {"id": "effort", "label": "Effort", "type": "select", "options": options,
+                     "promptInjectedValues": case["injected"]}]}}),
+            );
+            let found = bars(&read.traits[0], &case["current"]).map(|(a, b)| json!([a, b]));
+            assert_eq!(found.unwrap_or(Value::Null), case["bars"], "{case}");
+        }
     }
 }

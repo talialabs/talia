@@ -330,6 +330,7 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     .focusable(true)
     .header_height(ROW)
     .code_font(app.look(dark).code_font)
+    .syntax_theme(app.look(dark).syntax_theme())
     .file_header(move |app: &App, index, _| {
         let look = app.look(dark);
         pane_view::later(app, pane, |main| {

@@ -823,7 +823,14 @@ fn a_drafts_card_is_drawn_as_the_row_layout_says() {
 
 fn editor() -> Runtime<App> {
     let mut runtime = scene_in("appearance", (1200.0, 2400.0), || scenes::NOW);
+    // Down to the editor, however much of the page stands above it.
+    let y = point(&runtime, "row-customize", 0.5)[1];
+    runtime.wheel(800.0, 450.0, 200.0 - y);
+    settle(&mut runtime);
     runtime.click("row-customize");
+    settle(&mut runtime);
+    let y = point(&runtime, "row-customize", 0.5)[1];
+    runtime.wheel(800.0, 450.0, 200.0 - y);
     settle(&mut runtime);
     runtime
 }

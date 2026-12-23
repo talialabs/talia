@@ -6,16 +6,19 @@ use rune::{El, col, el, icon, row, text};
 use rune_kit::{Select, SelectOption, Slider};
 use serde_json::{Value, json};
 use talia_native_client::appearance::{
-    self, CHAT_WIDTH, CONTRAST, CONTRAST_RANGE, CONTRAST_STEP, FONT_SMOOTHING, Face, SEPARATE,
+    self, CHAT_WIDTH, CONTRAST, CONTRAST_RANGE, CONTRAST_STEP, FONT_SMOOTHING, Face,
+    HTML_PREVIEW_WIDTH, PANEL_ANIMATION, PANEL_ANIMATION_RANGE, PANEL_ANIMATION_STEP, SEPARATE,
     Width,
 };
+use talia_native_client::layout_prefs::SHARED_WIDTH;
 use talia_native_client::preferences::Device;
 
 use crate::app::appearance::Open;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM, TINY};
-use crate::preferences_view::{appearance as table, marked};
+use crate::motion_preview;
+use crate::preferences_view::{marked, section};
 use crate::row_layout_view;
 use crate::settings_page::{card, heading, setting, switch};
 use crate::style_view;
@@ -23,21 +26,40 @@ use crate::themes_view;
 
 /// Under the choice of light and dark.
 pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
-    let interface = col()
-        .key("appearance-interface")
+    let rows = vec![
+        marked(
+            look,
+            main,
+            "setting-appearance-contrast",
+            contrast(look, main),
+        ),
+        marked(
+            look,
+            main,
+            "shared-panel-width",
+            shared_width(look, main.device()),
+        ),
+        marked(look, main, "chat-width", width(look, main, layer)),
+        marked(
+            look,
+            main,
+            "html-preview-width",
+            preview_width(look, main, layer),
+        ),
+    ];
+    let interface = section(look, main, layer, "appearance", "Interface", rows);
+    let motion = col()
+        .key("appearance-motion")
         .gap(10.0)
-        .child(heading(look, "Interface"))
+        .child(heading(look, "Motion"))
         .child(card(
             look,
-            vec![
-                marked(
-                    look,
-                    main,
-                    "setting-appearance-contrast",
-                    contrast(look, main),
-                ),
-                marked(look, main, "chat-width", width(look, main, layer)),
-            ],
+            vec![marked(
+                look,
+                main,
+                "panel-animations",
+                panel_animations(look, main),
+            )],
         ));
     // A search can lead to a font that only shows with fonts of their own.
     let apart = appearance::separate(main.device())
@@ -87,9 +109,9 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
             style_view::section(look, main),
         ))
         .child(interface)
+        .child(motion)
         .child(typography)
         .child(row_layout_view::settings(look, app, main))
-        .child(table(look, main, layer))
 }
 
 /// The arrow that takes a choice back.
@@ -143,6 +165,50 @@ fn contrast(look: &Look, main: &Main) -> El {
         "Adjust the contrast of colors and borders across the interface.",
         reset,
         vec![row().gap(8.0).items_center().child(slider).child(said)],
+    )
+}
+
+fn panel_animations(look: &Look, main: &Main) -> El {
+    let value = appearance::panel_animation(main.device());
+    let (low, high, normal) = PANEL_ANIMATION_RANGE;
+    let said = format!("{value} ms");
+    let reset = (value != normal).then(|| {
+        back(
+            look,
+            "panel-animations",
+            "Reset panel animations to default",
+            |app| app.set_look(PANEL_ANIMATION, Value::Null),
+        )
+    });
+    let slider = Slider::new("panel-animation-duration", f32::from(value))
+        .range(f32::from(low)..=f32::from(high))
+        .step(f32::from(PANEL_ANIMATION_STEP))
+        .label("Panel animation duration")
+        .hide_label()
+        .width(140.0)
+        .value_text(said.clone())
+        .on_change(|app: &mut App, value: f32, _| {
+            #[expect(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "the slider's range"
+            )]
+            app.set_look(PANEL_ANIMATION, json!(value.round() as u16));
+        })
+        .build(&look.kit);
+    let said = el().w(48.0).child(text(said).font(TINY).color(look.muted));
+    let control = row()
+        .gap(12.0)
+        .items_center()
+        .child(motion_preview::view(look, main))
+        .child(said)
+        .child(slider);
+    setting(
+        look,
+        "Panel animations",
+        "Set how fast panels open and close.",
+        reset,
+        vec![control],
     )
 }
 
@@ -223,6 +289,48 @@ fn width(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
         look,
         "Chat width",
         "Set how wide messages and the composer can grow on large screens.",
+        reset,
+        vec![control],
+    )
+}
+
+fn preview_width(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
+    let current = appearance::html_preview_width(main.device());
+    let (value, name) = match current {
+        Some(width) => (width.value(), width_name(width)),
+        None => ("chat", "Match chat"),
+    };
+    let options = vec![
+        SelectOption::new("chat", "Match chat (default)"),
+        SelectOption::new(Width::Wide.value(), width_name(Width::Wide)),
+        SelectOption::new(Width::Full.value(), width_name(Width::Full)),
+    ];
+    let reset = current.map(|_| {
+        back(
+            look,
+            "html-preview-width",
+            "Reset HTML preview width to default",
+            |app| {
+                app.set_look(HTML_PREVIEW_WIDTH, Value::Null);
+            },
+        )
+    });
+    let control = select(
+        look,
+        main,
+        layer,
+        (
+            Open::PreviewWidth,
+            "html-preview-width".to_owned(),
+            "HTML preview width",
+        ),
+        (options, value.to_owned(), Some(name.to_owned())),
+        |app, id| app.set_look(HTML_PREVIEW_WIDTH, id.into()),
+    );
+    setting(
+        look,
+        "HTML preview width",
+        "Let HTML previews in a chat grow wider than its messages, which stay centered.",
         reset,
         vec![control],
     )
@@ -434,6 +542,30 @@ fn advanced(look: &Look, unfolded: bool) -> El {
                 main.unfold_typography();
             }
         })
+}
+
+fn shared_width(look: &Look, device: &Device) -> El {
+    let on = device.on(SHARED_WIDTH);
+    let reset = on.then(|| {
+        back(
+            look,
+            "shared-panel-width",
+            "Reset shared panel width to default",
+            |app| app.set_look(SHARED_WIDTH, Value::Null),
+        )
+    });
+    let switch = switch(look, on)
+        .key("set-shared-panel-width")
+        .focusable(true)
+        .label("Use the same right panel width in every thread")
+        .on_press(move |app: &mut App| app.set_look(SHARED_WIDTH, (!on).into()));
+    setting(
+        look,
+        "Shared panel width",
+        "Use one right panel width in every thread. When off, each thread keeps its own width.",
+        reset,
+        vec![switch],
+    )
 }
 
 fn font_smoothing(look: &Look, device: &Device) -> El {

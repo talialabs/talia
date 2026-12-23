@@ -448,9 +448,10 @@ pub fn toggle(look: &Look, width: f32, shown: bool) -> El {
         .center()
         .expanded(shown)
         .hover_fill(look.hover)
-        .on_press(|app: &mut App| {
+        .on_press(|app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.toggle_card();
+                main.move_panels(tx);
             }
         })
         .child(icon(&icons::FILTER, 14.0).color(look.muted))
