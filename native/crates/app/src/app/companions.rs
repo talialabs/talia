@@ -616,8 +616,14 @@ impl Main {
             return true;
         };
         let mut done = true;
-        // What was in front of the tabs that are put away.
-        let mut put_away = None;
+        // A browser's page in front floats; set first, so that its socket goes on through the fold.
+        let put_away = self.layout().and_then(|layout| {
+            let shown = front(layout, &tabs_of(layout, &thread, KIND))?;
+            let chat = layout.chat_of(&thread, None)?;
+            (is_beside(shown, chat, KIND) && is_shown(layout, shown))
+                .then(|| surface_of(layout.tab_at(shown)).map(str::to_owned))?
+        });
+        self.float_on_close(&thread.thread, put_away.as_deref());
         self.arrange_companions(|companions, layout, ids| {
             let tabs = tabs_of(layout, &thread, KIND);
             let chat = layout.chat_of(&thread, None);
@@ -626,7 +632,6 @@ impl Main {
                 let Some(chat) = chat else { return };
                 if is_beside(shown, chat, KIND) && is_shown(layout, shown) {
                     let talk = layout.tab_at(chat).id.clone();
-                    put_away = surface_of(layout.tab_at(shown)).map(str::to_owned);
                     companions.fold(layout, &thread, ids);
                     layout.focus_tab(&talk, ids);
                 } else {
@@ -648,7 +653,6 @@ impl Main {
                 companions.show(layout, &thread, KIND, None, true, ids);
             }
         });
-        self.float_on_close(&thread.thread, put_away.as_deref());
         done
     }
 
@@ -661,7 +665,14 @@ impl Main {
         };
         let id = surface.id();
         let mut done = true;
-        let mut put_away = None;
+        let put_away = self.layout().and_then(|layout| {
+            let tab = &layout.tab_at(layout.find_content(&content(&thread, &id))?).id;
+            layout
+                .visible()
+                .any(|one| one.id == *tab)
+                .then(|| id.clone())
+        });
+        self.float_on_close(&thread.thread, put_away.as_deref());
         self.arrange_companions(|companions, layout, ids| {
             let Some(at) = layout.find_content(&content(&thread, &id)) else {
                 done = false;
@@ -674,13 +685,11 @@ impl Main {
             }
             let chat = layout.chat_of(&thread, None);
             let talk = chat.map(|at| layout.tab_at(at).id.clone());
-            put_away = Some(id.clone());
             companions.fold(layout, &thread, ids);
             if let Some(talk) = talk {
                 layout.focus_tab(&talk, ids);
             }
         });
-        self.float_on_close(&thread.thread, put_away.as_deref());
         done
     }
 

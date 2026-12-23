@@ -1,6 +1,6 @@
 //! The browser floating over the chat.
 
-use rune::Runtime;
+use rune::{Key, KeyEvent, Mods, Runtime};
 use talia_native::app::{App, Server};
 use talia_native_client::Action;
 
@@ -22,9 +22,17 @@ fn told(runtime: &Runtime<App>, kind: &str) -> usize {
     actions(runtime).iter().filter(of_kind).count()
 }
 
-fn watches(runtime: &Runtime<App>) -> usize {
-    let watch = |action: &&Action| matches!(action, Action::Watch { .. });
-    actions(runtime).iter().filter(watch).count()
+/// Sockets opened and not closed since.
+fn watched(runtime: &Runtime<App>) -> usize {
+    let count = |open: bool| {
+        let kind = |action: &&Action| match action {
+            Action::Watch { .. } => open,
+            Action::Unwatch { .. } => !open,
+            _ => false,
+        };
+        actions(runtime).iter().filter(kind).count()
+    };
+    count(true) - count(false)
 }
 
 /// The player's left, top, width and height.
@@ -42,16 +50,29 @@ fn drag(runtime: &mut Runtime<App>, key: &str, by: (f32, f32)) {
     settle(runtime);
 }
 
+/// ⌥⌘B, or Alt+Ctrl+B elsewhere: what stands beside the conversation goes or comes back.
+fn side_pane(runtime: &mut Runtime<App>) {
+    let mac = cfg!(target_os = "macos");
+    let mods = Mods {
+        cmd: true,
+        ctrl: !mac,
+        logo: mac,
+        alt: true,
+        ..Mods::default()
+    };
+    runtime.key(KeyEvent { key: Key::Command('b'), mods });
+}
+
 #[test]
 fn the_page_floats_over_the_chat_and_goes_back_into_the_panel() {
     let mut runtime = scene("browser");
     settle(&mut runtime);
-    let (sockets, sizes) = (watches(&runtime), told(&runtime, "resize"));
+    let sizes = told(&runtime, "resize");
     runtime.click("browser-float-button");
     settle(&mut runtime);
-    // The panel went; the same socket goes on, and the page keeps its size.
-    assert!(runtime.find("tab:browser:tab-1").is_none());
-    assert_eq!(watches(&runtime), sockets);
+    // The panel went; one socket is open, and the page keeps its size.
+    assert!(runtime.find("browser-address").is_none());
+    assert_eq!(watched(&runtime), 1);
     assert_eq!(told(&runtime, "resize"), sizes);
     let [x, y, width, height] = player(&runtime).expect("the player");
     assert_eq!((width, height), (320.0, 200.0));
@@ -80,7 +101,7 @@ fn the_page_floats_over_the_chat_and_goes_back_into_the_panel() {
     runtime.click("float-dock");
     settle(&mut runtime);
     assert!(player(&runtime).is_none());
-    assert!(runtime.find("tab:browser:tab-1").is_some());
+    assert!(runtime.find("browser-address").is_some());
     assert!(height > 0.0);
 }
 
@@ -88,22 +109,17 @@ fn the_page_floats_over_the_chat_and_goes_back_into_the_panel() {
 fn closing_the_panel_floats_the_page_and_closing_the_player_ends_it() {
     let mut runtime = scene("browser");
     settle(&mut runtime);
-    runtime.update(|app, _| app.main_mut().expect("the main screen").toggle_side_tabs());
+    side_pane(&mut runtime);
     settle(&mut runtime);
     assert!(player(&runtime).is_some());
     runtime.click("float-close");
     settle(&mut runtime);
     assert!(player(&runtime).is_none());
     // Its socket goes with it.
-    let last = actions(&runtime).iter().rev().find_map(|action| match action {
-        Action::Watch { .. } => Some(false),
-        Action::Unwatch { .. } => Some(true),
-        _ => None,
-    });
-    assert_eq!(last, Some(true));
+    assert_eq!(watched(&runtime), 0);
     // Opened again, the panel has the tab.
-    runtime.update(|app, _| app.main_mut().expect("the main screen").toggle_side_tabs());
+    side_pane(&mut runtime);
     settle(&mut runtime);
-    assert!(runtime.find("tab:browser:tab-1").is_some());
+    assert!(runtime.find("browser-address").is_some());
     assert!(player(&runtime).is_none());
 }
