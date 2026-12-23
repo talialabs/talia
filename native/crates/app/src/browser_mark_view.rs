@@ -352,6 +352,8 @@ fn said(look: &Look, main: &Main, thread: &str, tab: &str) -> Option<El> {
         col()
             .key("browser-mark-said")
             .gap(6.0)
+            // Rune shrinks nothing unless told: without it the panel's height holds nothing in.
+            .shrink()
             .min_h(0.0)
             .children(crate::browser_style_view::panel(look, main))
             .children(crate::browser_style_view::too_many(look, main))

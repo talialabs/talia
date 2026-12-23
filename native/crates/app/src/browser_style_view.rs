@@ -108,6 +108,7 @@ pub fn panel(look: &Look, main: &Main) -> Option<El> {
             .role("group")
             .label("Styles")
             .max_h(176.0)
+            .shrink()
             .min_h(0.0)
             .pr(12.0)
             .scroll(ScrollSpec {
