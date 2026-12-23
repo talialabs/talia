@@ -99,7 +99,7 @@ impl Main {
         if paths.is_empty() {
             return;
         }
-        let payload = json!({"paths": paths, "threadId": id.0});
+        let payload = json!({"paths": paths});
         let call = Call::read("filesystem.getMetadata", payload);
         self.call(call, move |main, answer| {
             let Some(hover) = &mut main.terminal.hover else {
