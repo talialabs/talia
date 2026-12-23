@@ -128,7 +128,9 @@ fn host_in(store: Store, clock: fn() -> Millis, downloads: Option<PathBuf>) -> H
     // Only a Mac has a menu bar of its own here.
     let host = if cfg!(target_os = "macos") {
         let standard = host.standard_menus();
-        menu::items().into_iter().fold(standard, Host::menu_item)
+        menu::items(false)
+            .into_iter()
+            .fold(standard, Host::menu_item)
     } else {
         host
     };
@@ -136,10 +138,18 @@ fn host_in(store: Store, clock: fn() -> Millis, downloads: Option<PathBuf>) -> H
     #[cfg(feature = "tooling")]
     let host = host.settle_ready(std::time::Duration::from_secs(20), loaded);
     let handle = host.handle();
+    let menus = handle.clone();
     // Reading the session and connecting wait until there is something to look at.
     host.on_ready(move |_| {
+        let menus = menus.clone();
         handle.update(|app, tx| {
             tx.instant();
+            if cfg!(target_os = "macos") {
+                app.menu_bar = Some(Box::new(move |paired| {
+                    // Where the menu bar cannot be changed it stays as it is.
+                    let _ = menus.set_menu(menu::items(paired));
+                }));
+            }
             app.resume();
         });
     })

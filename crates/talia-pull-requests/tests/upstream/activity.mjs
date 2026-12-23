@@ -106,6 +106,29 @@ const threadComment = (id, day, over = {}) => ({
   reactionGroups: [],
   ...over,
 });
+const HUNKS = {
+  T_1: "@@ -1,3 +1,4 @@ fn main() {\n let a = 1;\n-let b = 2;\n+let b = 3;\n+let c = 4;\n\\ No newline at end of file",
+  T_2: "@@ -7 +0,0 @@\n-gone\n",
+  context: "@@ -10,3 +20,3 @@\n one\n\n three\n four",
+  T_9: "+not a hunk",
+};
+
+const rollup = (state, total, runs, statuses = []) => ({
+  state,
+  contexts: {
+    totalCount: total,
+    checkRunCountsByState: runs.map(([state, count]) => ({ state, count })),
+    statusContextCountsByState: statuses.map(([state, count]) => ({ state, count })),
+  },
+});
+
+const asked = (day, requestedReviewer, actor = person("author-one")) => ({
+  __typename: "ReviewRequestedEvent",
+  createdAt: at(day),
+  actor,
+  requestedReviewer,
+});
+
 const thread = (id, comments, over = {}) => ({
   id,
   isResolved: false,
@@ -114,6 +137,8 @@ const thread = (id, comments, over = {}) => ({
   line: 4,
   diffSide: "RIGHT",
   comments: { totalCount: comments.length, pageInfo: page(), nodes: comments },
+  // The hunk the thread was written on, which GitHub cuts at the thread's line.
+  firstComment: { nodes: comments.slice(0, 1).map(() => ({ diffHunk: HUNKS[id] ?? HUNKS.context })) },
   ...over,
 });
 
@@ -173,10 +198,20 @@ const threads = (over = {}) => ({
         pageInfo: page(),
         nodes: [{ __typename: "ReviewDismissedEvent", dismissalMessage: "No longer true.", review: { id: "R_dismissed" } }],
       },
+      reviewRequestEvents: {
+        nodes: [
+          asked(4, { __typename: "User", login: "reviewer-three", name: "Reviewer Three", avatarUrl: "" }),
+          asked(2, { __typename: "Team", combinedSlug: "Acme/core", teamName: "Core", teamAvatarUrl: null }, null),
+          asked(3, { __typename: "Bot", login: "helper-bot", avatarUrl: "" }, person("reviewer-one", { avatarUrl: "" })),
+          asked(3, { __typename: "User", login: "reviewer-four", name: null, avatarUrl: "https://example.test/r4.png" }, robot),
+          asked(5, null),
+        ],
+      },
       commits: {
         nodes: [
           {
             commit: {
+              statusCheckRollup: rollup("FAILURE", 7, [["SUCCESS", 3], ["NEUTRAL", 1], ["FAILURE", 2]], [["SUCCESS", 1], ["PENDING", 1]]),
               oid: sha("1"),
               messageHeadline: "Commit 1",
               committedDate: at(1),
@@ -185,6 +220,7 @@ const threads = (over = {}) => ({
           },
           {
             commit: {
+              statusCheckRollup: rollup("SUCCESS", 0, []),
               oid: sha("2"),
               messageHeadline: "Commit 2",
               committedDate: at(1),
@@ -260,6 +296,24 @@ const cases = [
         }),
       },
     }),
+  ],
+  [
+    "the requested reviewers may not be read",
+    (request) =>
+      named(request.body) === "ReviewThreads" && request.body.variables.requestedReviewers > 0
+        ? {
+            body: {
+              data: null,
+              errors: [
+                {
+                  type: "FORBIDDEN",
+                  message: "Resource not accessible by integration",
+                  path: ["repository", "pullRequest", "reviewRequestEvents", "nodes", 0, "requestedReviewer"],
+                },
+              ],
+            },
+          }
+        : github()(request),
   ],
   ["the threads cannot be read", github({ replies: { ReviewThreads: refused, PullRequestCommitStats: refused } })],
   [

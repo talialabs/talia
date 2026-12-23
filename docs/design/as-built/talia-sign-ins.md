@@ -52,7 +52,7 @@ Nobody has signed in with the real `codex` or `agy` through talia, nor at the re
 - The other agents. Their instances answer `provider.auth.subscribe` with no methods, and every other call that they do not support it. With them come terminal forms and taking over credentials that exist.
 - Two servers with one state folder: upstream locks a kept login between processes, talia only within one. The counts of accounts that upstream sends to its analytics are left out.
 - `provider.install.*`.
-- Claude's banked resets: talia does not read them, so the app shows none and the call answers `noCredit`. Usage limit hubs (`usageLimitSources`): every one is "missing or disabled".
+- Claude's banked resets: talia does not read them, so the app shows none and the call answers `noCredit`. A usage limit hub's reset is redeemed by `talia-limit-sources`, which `provider.consumeResetCredit` with a `sourceId` goes to.
 - Upstream adds a `cause` to the error of a sign-out whose `claude` could not be started; talia leaves it out.
 
 A sign-in to an MCP server can use `flow.rs` as it is: implement `SignIn`.

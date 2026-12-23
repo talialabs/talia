@@ -48,8 +48,8 @@ impl Surface {
                 let host = host.unwrap_or_default();
                 format!("pull-request:{host}{repository}#{number}")
             }
-            Self::Browser(tab) => format!("browser:{tab}"),
             Self::Issue { id, .. } => format!("issue:{id}"),
+            Self::Browser(tab) => format!("browser:{tab}"),
         }
     }
 
@@ -61,8 +61,8 @@ impl Surface {
             Self::Terminal(_) => "Terminal".to_owned(),
             Self::File(path) => path.rsplit(['/', '\\']).next().unwrap_or(path).to_owned(),
             Self::PullRequest { number, .. } => format!("#{number}"),
-            Self::Browser(_) => "Browser".to_owned(),
             Self::Issue { key, .. } => key.clone(),
+            Self::Browser(_) => "Browser".to_owned(),
         }
     }
 }
@@ -193,8 +193,8 @@ impl Main {
     fn shown_surface(&mut self) {
         self.follow_diff();
         self.load_shown_file();
-        self.sync_browser();
         self.load_shown_pull();
+        self.sync_browser();
     }
 
     /// A tab has gone.
