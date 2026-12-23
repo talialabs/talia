@@ -1,0 +1,1733 @@
+[
+ {
+  "name": "open list, preparing",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "preparing",
+    "queueHeld": false,
+    "startedAt": "2026-01-01T00:00:01.000Z",
+    "completedAt": null,
+    "rootNodeId": "n1"
+   }
+  ],
+  "items": [
+   {
+    "planId": "a",
+    "runId": "r1",
+    "steps": [
+     {
+      "id": "s0",
+      "text": "Step 0",
+      "status": "completed"
+     },
+     {
+      "id": "s1",
+      "text": "Step 1",
+      "status": "running"
+     },
+     {
+      "id": "s2",
+      "text": "Step 2",
+      "status": "pending"
+     }
+    ]
+   }
+  ],
+  "limited": null,
+  "sending": false,
+  "shown": "a"
+ },
+ {
+  "name": "all done, preparing",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "preparing",
+    "queueHeld": false,
+    "startedAt": "2026-01-01T00:00:01.000Z",
+    "completedAt": null,
+    "rootNodeId": "n1"
+   }
+  ],
+  "items": [
+   {
+    "planId": "a",
+    "runId": "r1",
+    "steps": [
+     {
+      "id": "s0",
+      "text": "Step 0",
+      "status": "completed"
+     },
+     {
+      "id": "s1",
+      "text": "Step 1",
+      "status": "completed"
+     }
+    ]
+   }
+  ],
+  "limited": null,
+  "sending": false,
+  "shown": "a"
+ },
+ {
+  "name": "open list, starting",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "starting",
+    "queueHeld": false,
+    "startedAt": "2026-01-01T00:00:01.000Z",
+    "completedAt": null,
+    "rootNodeId": "n1"
+   }
+  ],
+  "items": [
+   {
+    "planId": "a",
+    "runId": "r1",
+    "steps": [
+     {
+      "id": "s0",
+      "text": "Step 0",
+      "status": "completed"
+     },
+     {
+      "id": "s1",
+      "text": "Step 1",
+      "status": "running"
+     },
+     {
+      "id": "s2",
+      "text": "Step 2",
+      "status": "pending"
+     }
+    ]
+   }
+  ],
+  "limited": null,
+  "sending": false,
+  "shown": "a"
+ },
+ {
+  "name": "all done, starting",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "starting",
+    "queueHeld": false,
+    "startedAt": "2026-01-01T00:00:01.000Z",
+    "completedAt": null,
+    "rootNodeId": "n1"
+   }
+  ],
+  "items": [
+   {
+    "planId": "a",
+    "runId": "r1",
+    "steps": [
+     {
+      "id": "s0",
+      "text": "Step 0",
+      "status": "completed"
+     },
+     {
+      "id": "s1",
+      "text": "Step 1",
+      "status": "completed"
+     }
+    ]
+   }
+  ],
+  "limited": null,
+  "sending": false,
+  "shown": "a"
+ },
+ {
+  "name": "open list, running",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "running",
+    "queueHeld": false,
+    "startedAt": "2026-01-01T00:00:01.000Z",
+    "completedAt": null,
+    "rootNodeId": "n1"
+   }
+  ],
+  "items": [
+   {
+    "planId": "a",
+    "runId": "r1",
+    "steps": [
+     {
+      "id": "s0",
+      "text": "Step 0",
+      "status": "completed"
+     },
+     {
+      "id": "s1",
+      "text": "Step 1",
+      "status": "running"
+     },
+     {
+      "id": "s2",
+      "text": "Step 2",
+      "status": "pending"
+     }
+    ]
+   }
+  ],
+  "limited": null,
+  "sending": false,
+  "shown": "a"
+ },
+ {
+  "name": "all done, running",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "running",
+    "queueHeld": false,
+    "startedAt": "2026-01-01T00:00:01.000Z",
+    "completedAt": null,
+    "rootNodeId": "n1"
+   }
+  ],
+  "items": [
+   {
+    "planId": "a",
+    "runId": "r1",
+    "steps": [
+     {
+      "id": "s0",
+      "text": "Step 0",
+      "status": "completed"
+     },
+     {
+      "id": "s1",
+      "text": "Step 1",
+      "status": "completed"
+     }
+    ]
+   }
+  ],
+  "limited": null,
+  "sending": false,
+  "shown": "a"
+ },
+ {
+  "name": "open list, waiting",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "waiting",
+    "queueHeld": false,
+    "startedAt": "2026-01-01T00:00:01.000Z",
+    "completedAt": null,
+    "rootNodeId": "n1"
+   }
+  ],
+  "items": [
+   {
+    "planId": "a",
+    "runId": "r1",
+    "steps": [
+     {
+      "id": "s0",
+      "text": "Step 0",
+      "status": "completed"
+     },
+     {
+      "id": "s1",
+      "text": "Step 1",
+      "status": "running"
+     },
+     {
+      "id": "s2",
+      "text": "Step 2",
+      "status": "pending"
+     }
+    ]
+   }
+  ],
+  "limited": null,
+  "sending": false,
+  "shown": "a"
+ },
+ {
+  "name": "all done, waiting",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "waiting",
+    "queueHeld": false,
+    "startedAt": "2026-01-01T00:00:01.000Z",
+    "completedAt": null,
+    "rootNodeId": "n1"
+   }
+  ],
+  "items": [
+   {
+    "planId": "a",
+    "runId": "r1",
+    "steps": [
+     {
+      "id": "s0",
+      "text": "Step 0",
+      "status": "completed"
+     },
+     {
+      "id": "s1",
+      "text": "Step 1",
+      "status": "completed"
+     }
+    ]
+   }
+  ],
+  "limited": null,
+  "sending": false,
+  "shown": "a"
+ },
+ {
+  "name": "open list, completed",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "completed",
+    "queueHeld": false,
+    "startedAt": "2026-01-01T00:00:01.000Z",
+    "completedAt": "2026-01-01T00:00:11.000Z",
+    "rootNodeId": "n1"
+   }
+  ],
+  "items": [
+   {
+    "planId": "a",
+    "runId": "r1",
+    "steps": [
+     {
+      "id": "s0",
+      "text": "Step 0",
+      "status": "completed"
+     },
+     {
+      "id": "s1",
+      "text": "Step 1",
+      "status": "running"
+     },
+     {
+      "id": "s2",
+      "text": "Step 2",
+      "status": "pending"
+     }
+    ]
+   }
+  ],
+  "limited": null,
+  "sending": false,
+  "shown": "a"
+ },
+ {
+  "name": "all done, completed",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "completed",
+    "queueHeld": false,
+    "startedAt": "2026-01-01T00:00:01.000Z",
+    "completedAt": "2026-01-01T00:00:11.000Z",
+    "rootNodeId": "n1"
+   }
+  ],
+  "items": [
+   {
+    "planId": "a",
+    "runId": "r1",
+    "steps": [
+     {
+      "id": "s0",
+      "text": "Step 0",
+      "status": "completed"
+     },
+     {
+      "id": "s1",
+      "text": "Step 1",
+      "status": "completed"
+     }
+    ]
+   }
+  ],
+  "limited": null,
+  "sending": false,
+  "shown": null
+ },
+ {
+  "name": "open list, failed",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "failed",
+    "queueHeld": false,
+    "startedAt": "2026-01-01T00:00:01.000Z",
+    "completedAt": "2026-01-01T00:00:11.000Z",
+    "rootNodeId": "n1"
+   }
+  ],
+  "items": [
+   {
+    "planId": "a",
+    "runId": "r1",
+    "steps": [
+     {
+      "id": "s0",
+      "text": "Step 0",
+      "status": "completed"
+     },
+     {
+      "id": "s1",
+      "text": "Step 1",
+      "status": "running"
+     },
+     {
+      "id": "s2",
+      "text": "Step 2",
+      "status": "pending"
+     }
+    ]
+   }
+  ],
+  "limited": null,
+  "sending": false,
+  "shown": "a"
+ },
+ {
+  "name": "all done, failed",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "failed",
+    "queueHeld": false,
+    "startedAt": "2026-01-01T00:00:01.000Z",
+    "completedAt": "2026-01-01T00:00:11.000Z",
+    "rootNodeId": "n1"
+   }
+  ],
+  "items": [
+   {
+    "planId": "a",
+    "runId": "r1",
+    "steps": [
+     {
+      "id": "s0",
+      "text": "Step 0",
+      "status": "completed"
+     },
+     {
+      "id": "s1",
+      "text": "Step 1",
+      "status": "completed"
+     }
+    ]
+   }
+  ],
+  "limited": null,
+  "sending": false,
+  "shown": null
+ },
+ {
+  "name": "open list, interrupted",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "interrupted",
+    "queueHeld": false,
+    "startedAt": "2026-01-01T00:00:01.000Z",
+    "completedAt": "2026-01-01T00:00:11.000Z",
+    "rootNodeId": "n1"
+   }
+  ],
+  "items": [
+   {
+    "planId": "a",
+    "runId": "r1",
+    "steps": [
+     {
+      "id": "s0",
+      "text": "Step 0",
+      "status": "completed"
+     },
+     {
+      "id": "s1",
+      "text": "Step 1",
+      "status": "running"
+     },
+     {
+      "id": "s2",
+      "text": "Step 2",
+      "status": "pending"
+     }
+    ]
+   }
+  ],
+  "limited": null,
+  "sending": false,
+  "shown": "a"
+ },
+ {
+  "name": "all done, interrupted",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "interrupted",
+    "queueHeld": false,
+    "startedAt": "2026-01-01T00:00:01.000Z",
+    "completedAt": "2026-01-01T00:00:11.000Z",
+    "rootNodeId": "n1"
+   }
+  ],
+  "items": [
+   {
+    "planId": "a",
+    "runId": "r1",
+    "steps": [
+     {
+      "id": "s0",
+      "text": "Step 0",
+      "status": "completed"
+     },
+     {
+      "id": "s1",
+      "text": "Step 1",
+      "status": "completed"
+     }
+    ]
+   }
+  ],
+  "limited": null,
+  "sending": false,
+  "shown": null
+ },
+ {
+  "name": "open list, cancelled",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "cancelled",
+    "queueHeld": false,
+    "startedAt": "2026-01-01T00:00:01.000Z",
+    "completedAt": "2026-01-01T00:00:11.000Z",
+    "rootNodeId": "n1"
+   }
+  ],
+  "items": [
+   {
+    "planId": "a",
+    "runId": "r1",
+    "steps": [
+     {
+      "id": "s0",
+      "text": "Step 0",
+      "status": "completed"
+     },
+     {
+      "id": "s1",
+      "text": "Step 1",
+      "status": "running"
+     },
+     {
+      "id": "s2",
+      "text": "Step 2",
+      "status": "pending"
+     }
+    ]
+   }
+  ],
+  "limited": null,
+  "sending": false,
+  "shown": "a"
+ },
+ {
+  "name": "all done, cancelled",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "cancelled",
+    "queueHeld": false,
+    "startedAt": "2026-01-01T00:00:01.000Z",
+    "completedAt": "2026-01-01T00:00:11.000Z",
+    "rootNodeId": "n1"
+   }
+  ],
+  "items": [
+   {
+    "planId": "a",
+    "runId": "r1",
+    "steps": [
+     {
+      "id": "s0",
+      "text": "Step 0",
+      "status": "completed"
+     },
+     {
+      "id": "s1",
+      "text": "Step 1",
+      "status": "completed"
+     }
+    ]
+   }
+  ],
+  "limited": null,
+  "sending": false,
+  "shown": null
+ },
+ {
+  "name": "open list, rolled_back",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "rolled_back",
+    "queueHeld": false,
+    "startedAt": "2026-01-01T00:00:01.000Z",
+    "completedAt": "2026-01-01T00:00:11.000Z",
+    "rootNodeId": "n1"
+   }
+  ],
+  "items": [
+   {
+    "planId": "a",
+    "runId": "r1",
+    "steps": [
+     {
+      "id": "s0",
+      "text": "Step 0",
+      "status": "completed"
+     },
+     {
+      "id": "s1",
+      "text": "Step 1",
+      "status": "running"
+     },
+     {
+      "id": "s2",
+      "text": "Step 2",
+      "status": "pending"
+     }
+    ]
+   }
+  ],
+  "limited": null,
+  "sending": false,
+  "shown": "a"
+ },
+ {
+  "name": "all done, rolled_back",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "rolled_back",
+    "queueHeld": false,
+    "startedAt": "2026-01-01T00:00:01.000Z",
+    "completedAt": "2026-01-01T00:00:11.000Z",
+    "rootNodeId": "n1"
+   }
+  ],
+  "items": [
+   {
+    "planId": "a",
+    "runId": "r1",
+    "steps": [
+     {
+      "id": "s0",
+      "text": "Step 0",
+      "status": "completed"
+     },
+     {
+      "id": "s1",
+      "text": "Step 1",
+      "status": "completed"
+     }
+    ]
+   }
+  ],
+  "limited": null,
+  "sending": false,
+  "shown": null
+ },
+ {
+  "name": "open list, queued",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "queued",
+    "queueHeld": false,
+    "startedAt": null,
+    "completedAt": null,
+    "rootNodeId": "n1"
+   }
+  ],
+  "items": [
+   {
+    "planId": "a",
+    "runId": "r1",
+    "steps": [
+     {
+      "id": "s0",
+      "text": "Step 0",
+      "status": "completed"
+     },
+     {
+      "id": "s1",
+      "text": "Step 1",
+      "status": "running"
+     },
+     {
+      "id": "s2",
+      "text": "Step 2",
+      "status": "pending"
+     }
+    ]
+   }
+  ],
+  "limited": null,
+  "sending": false,
+  "shown": "a"
+ },
+ {
+  "name": "all done, queued",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "queued",
+    "queueHeld": false,
+    "startedAt": null,
+    "completedAt": null,
+    "rootNodeId": "n1"
+   }
+  ],
+  "items": [
+   {
+    "planId": "a",
+    "runId": "r1",
+    "steps": [
+     {
+      "id": "s0",
+      "text": "Step 0",
+      "status": "completed"
+     },
+     {
+      "id": "s1",
+      "text": "Step 1",
+      "status": "completed"
+     }
+    ]
+   }
+  ],
+  "limited": null,
+  "sending": false,
+  "shown": "a"
+ },
+ {
+  "name": "no list",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "running",
+    "queueHeld": false,
+    "startedAt": "2026-01-01T00:00:01.000Z",
+    "completedAt": null,
+    "rootNodeId": "n1"
+   }
+  ],
+  "items": [],
+  "limited": null,
+  "sending": false,
+  "shown": null
+ },
+ {
+  "name": "an empty list at work",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "running",
+    "queueHeld": false,
+    "startedAt": "2026-01-01T00:00:01.000Z",
+    "completedAt": null,
+    "rootNodeId": "n1"
+   }
+  ],
+  "items": [
+   {
+    "planId": "a",
+    "runId": "r1",
+    "steps": []
+   }
+  ],
+  "limited": null,
+  "sending": false,
+  "shown": null
+ },
+ {
+  "name": "an empty list after",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "completed",
+    "queueHeld": false,
+    "startedAt": "2026-01-01T00:00:01.000Z",
+    "completedAt": "2026-01-01T00:00:11.000Z",
+    "rootNodeId": "n1"
+   }
+  ],
+  "items": [
+   {
+    "planId": "a",
+    "runId": "r1",
+    "steps": []
+   }
+  ],
+  "limited": null,
+  "sending": false,
+  "shown": null
+ },
+ {
+  "name": "no runs",
+  "runs": [],
+  "items": [
+   {
+    "planId": "a",
+    "runId": "r1",
+    "steps": [
+     {
+      "id": "s0",
+      "text": "Step 0",
+      "status": "completed"
+     },
+     {
+      "id": "s1",
+      "text": "Step 1",
+      "status": "running"
+     },
+     {
+      "id": "s2",
+      "text": "Step 2",
+      "status": "pending"
+     }
+    ]
+   }
+  ],
+  "limited": null,
+  "sending": false,
+  "shown": null
+ },
+ {
+  "name": "a newer turn without a list",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "completed",
+    "queueHeld": false,
+    "startedAt": "2026-01-01T00:00:01.000Z",
+    "completedAt": "2026-01-01T00:00:11.000Z",
+    "rootNodeId": "n1"
+   },
+   {
+    "id": "r2",
+    "ordinal": 2,
+    "status": "running",
+    "queueHeld": false,
+    "startedAt": "2026-01-01T00:00:02.000Z",
+    "completedAt": null,
+    "rootNodeId": "n2"
+   }
+  ],
+  "items": [
+   {
+    "planId": "a",
+    "runId": "r1",
+    "steps": [
+     {
+      "id": "s0",
+      "text": "Step 0",
+      "status": "completed"
+     },
+     {
+      "id": "s1",
+      "text": "Step 1",
+      "status": "running"
+     },
+     {
+      "id": "s2",
+      "text": "Step 2",
+      "status": "pending"
+     }
+    ]
+   }
+  ],
+  "limited": null,
+  "sending": false,
+  "shown": null
+ },
+ {
+  "name": "a newer turn, over, without a list",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "completed",
+    "queueHeld": false,
+    "startedAt": "2026-01-01T00:00:01.000Z",
+    "completedAt": "2026-01-01T00:00:11.000Z",
+    "rootNodeId": "n1"
+   },
+   {
+    "id": "r2",
+    "ordinal": 2,
+    "status": "completed",
+    "queueHeld": false,
+    "startedAt": "2026-01-01T00:00:02.000Z",
+    "completedAt": "2026-01-01T00:00:12.000Z",
+    "rootNodeId": "n2"
+   }
+  ],
+  "items": [
+   {
+    "planId": "a",
+    "runId": "r1",
+    "steps": [
+     {
+      "id": "s0",
+      "text": "Step 0",
+      "status": "completed"
+     },
+     {
+      "id": "s1",
+      "text": "Step 1",
+      "status": "running"
+     },
+     {
+      "id": "s2",
+      "text": "Step 2",
+      "status": "pending"
+     }
+    ]
+   }
+  ],
+  "limited": null,
+  "sending": false,
+  "shown": null
+ },
+ {
+  "name": "the newer turn's list",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "completed",
+    "queueHeld": false,
+    "startedAt": "2026-01-01T00:00:01.000Z",
+    "completedAt": "2026-01-01T00:00:11.000Z",
+    "rootNodeId": "n1"
+   },
+   {
+    "id": "r2",
+    "ordinal": 2,
+    "status": "running",
+    "queueHeld": false,
+    "startedAt": "2026-01-01T00:00:02.000Z",
+    "completedAt": null,
+    "rootNodeId": "n2"
+   }
+  ],
+  "items": [
+   {
+    "planId": "a",
+    "runId": "r1",
+    "steps": [
+     {
+      "id": "s0",
+      "text": "Step 0",
+      "status": "completed"
+     },
+     {
+      "id": "s1",
+      "text": "Step 1",
+      "status": "running"
+     },
+     {
+      "id": "s2",
+      "text": "Step 2",
+      "status": "pending"
+     }
+    ]
+   },
+   {
+    "planId": "b",
+    "runId": "r2",
+    "steps": [
+     {
+      "id": "s0",
+      "text": "Step 0",
+      "status": "completed"
+     },
+     {
+      "id": "s1",
+      "text": "Step 1",
+      "status": "completed"
+     }
+    ]
+   }
+  ],
+  "limited": null,
+  "sending": false,
+  "shown": "b"
+ },
+ {
+  "name": "the later of one turn's lists",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "running",
+    "queueHeld": false,
+    "startedAt": "2026-01-01T00:00:01.000Z",
+    "completedAt": null,
+    "rootNodeId": "n1"
+   }
+  ],
+  "items": [
+   {
+    "planId": "a",
+    "runId": "r1",
+    "steps": [
+     {
+      "id": "s0",
+      "text": "Step 0",
+      "status": "completed"
+     },
+     {
+      "id": "s1",
+      "text": "Step 1",
+      "status": "running"
+     },
+     {
+      "id": "s2",
+      "text": "Step 2",
+      "status": "pending"
+     }
+    ]
+   },
+   {
+    "planId": "b",
+    "runId": "r1",
+    "steps": [
+     {
+      "id": "s0",
+      "text": "Step 0",
+      "status": "completed"
+     },
+     {
+      "id": "s1",
+      "text": "Step 1",
+      "status": "completed"
+     }
+    ]
+   }
+  ],
+  "limited": null,
+  "sending": false,
+  "shown": "b"
+ },
+ {
+  "name": "a queued turn after one at work",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "running",
+    "queueHeld": false,
+    "startedAt": "2026-01-01T00:00:01.000Z",
+    "completedAt": null,
+    "rootNodeId": "n1"
+   },
+   {
+    "id": "r2",
+    "ordinal": 2,
+    "status": "queued",
+    "queueHeld": false,
+    "startedAt": null,
+    "completedAt": null,
+    "rootNodeId": "n2"
+   }
+  ],
+  "items": [
+   {
+    "planId": "a",
+    "runId": "r1",
+    "steps": [
+     {
+      "id": "s0",
+      "text": "Step 0",
+      "status": "completed"
+     },
+     {
+      "id": "s1",
+      "text": "Step 1",
+      "status": "running"
+     },
+     {
+      "id": "s2",
+      "text": "Step 2",
+      "status": "pending"
+     }
+    ]
+   }
+  ],
+  "limited": null,
+  "sending": false,
+  "shown": "a"
+ },
+ {
+  "name": "a queued turn after one that is over",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "completed",
+    "queueHeld": false,
+    "startedAt": "2026-01-01T00:00:01.000Z",
+    "completedAt": "2026-01-01T00:00:11.000Z",
+    "rootNodeId": "n1"
+   },
+   {
+    "id": "r2",
+    "ordinal": 2,
+    "status": "queued",
+    "queueHeld": false,
+    "startedAt": null,
+    "completedAt": null,
+    "rootNodeId": "n2"
+   }
+  ],
+  "items": [
+   {
+    "planId": "a",
+    "runId": "r1",
+    "steps": [
+     {
+      "id": "s0",
+      "text": "Step 0",
+      "status": "completed"
+     },
+     {
+      "id": "s1",
+      "text": "Step 1",
+      "status": "running"
+     },
+     {
+      "id": "s2",
+      "text": "Step 2",
+      "status": "pending"
+     }
+    ]
+   }
+  ],
+  "limited": null,
+  "sending": false,
+  "shown": null
+ },
+ {
+  "name": "a held turn after one that is over",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "completed",
+    "queueHeld": false,
+    "startedAt": "2026-01-01T00:00:01.000Z",
+    "completedAt": "2026-01-01T00:00:11.000Z",
+    "rootNodeId": "n1"
+   },
+   {
+    "id": "r2",
+    "ordinal": 2,
+    "status": "queued",
+    "queueHeld": true,
+    "startedAt": null,
+    "completedAt": null,
+    "rootNodeId": "n2"
+   }
+  ],
+  "items": [
+   {
+    "planId": "a",
+    "runId": "r1",
+    "steps": [
+     {
+      "id": "s0",
+      "text": "Step 0",
+      "status": "completed"
+     },
+     {
+      "id": "s1",
+      "text": "Step 1",
+      "status": "running"
+     },
+     {
+      "id": "s2",
+      "text": "Step 2",
+      "status": "pending"
+     }
+    ]
+   }
+  ],
+  "limited": null,
+  "sending": false,
+  "shown": "a"
+ },
+ {
+  "name": "steered into the turn at work",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "running",
+    "queueHeld": false,
+    "startedAt": "2026-01-01T00:00:01.000Z",
+    "completedAt": null,
+    "rootNodeId": "n1"
+   },
+   {
+    "id": "r2",
+    "ordinal": 2,
+    "status": "cancelled",
+    "queueHeld": false,
+    "startedAt": null,
+    "completedAt": "2026-01-01T00:00:12.000Z",
+    "rootNodeId": "n2"
+   }
+  ],
+  "items": [
+   {
+    "planId": "a",
+    "runId": "r1",
+    "steps": [
+     {
+      "id": "s0",
+      "text": "Step 0",
+      "status": "completed"
+     },
+     {
+      "id": "s1",
+      "text": "Step 1",
+      "status": "running"
+     },
+     {
+      "id": "s2",
+      "text": "Step 2",
+      "status": "pending"
+     }
+    ]
+   }
+  ],
+  "limited": null,
+  "sending": false,
+  "shown": "a"
+ },
+ {
+  "name": "steered into a turn that ended later",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "completed",
+    "queueHeld": false,
+    "startedAt": "2026-01-01T00:00:01.000Z",
+    "completedAt": "2026-01-01T00:00:30.000Z",
+    "rootNodeId": "n1"
+   },
+   {
+    "id": "r2",
+    "ordinal": 2,
+    "status": "cancelled",
+    "queueHeld": false,
+    "startedAt": null,
+    "completedAt": "2026-01-01T00:00:20.000Z",
+    "rootNodeId": "n2"
+   }
+  ],
+  "items": [
+   {
+    "planId": "a",
+    "runId": "r1",
+    "steps": [
+     {
+      "id": "s0",
+      "text": "Step 0",
+      "status": "completed"
+     },
+     {
+      "id": "s1",
+      "text": "Step 1",
+      "status": "running"
+     },
+     {
+      "id": "s2",
+      "text": "Step 2",
+      "status": "pending"
+     }
+    ]
+   }
+  ],
+  "limited": null,
+  "sending": false,
+  "shown": "a"
+ },
+ {
+  "name": "cancelled after the turn before it ended",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "completed",
+    "queueHeld": false,
+    "startedAt": "2026-01-01T00:00:01.000Z",
+    "completedAt": "2026-01-01T00:00:10.000Z",
+    "rootNodeId": "n1"
+   },
+   {
+    "id": "r2",
+    "ordinal": 2,
+    "status": "cancelled",
+    "queueHeld": false,
+    "startedAt": null,
+    "completedAt": "2026-01-01T00:00:20.000Z",
+    "rootNodeId": "n2"
+   }
+  ],
+  "items": [
+   {
+    "planId": "a",
+    "runId": "r1",
+    "steps": [
+     {
+      "id": "s0",
+      "text": "Step 0",
+      "status": "completed"
+     },
+     {
+      "id": "s1",
+      "text": "Step 1",
+      "status": "running"
+     },
+     {
+      "id": "s2",
+      "text": "Step 2",
+      "status": "pending"
+     }
+    ]
+   }
+  ],
+  "limited": null,
+  "sending": false,
+  "shown": null
+ },
+ {
+  "name": "limited, and the next never started",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "failed",
+    "queueHeld": false,
+    "startedAt": "2026-01-01T00:00:01.000Z",
+    "completedAt": "2026-01-01T00:00:11.000Z",
+    "rootNodeId": "n1"
+   },
+   {
+    "id": "r2",
+    "ordinal": 2,
+    "status": "cancelled",
+    "queueHeld": false,
+    "startedAt": null,
+    "completedAt": "2026-01-01T00:00:12.000Z",
+    "rootNodeId": "n2"
+   }
+  ],
+  "items": [
+   {
+    "planId": "a",
+    "runId": "r1",
+    "steps": [
+     {
+      "id": "s0",
+      "text": "Step 0",
+      "status": "completed"
+     },
+     {
+      "id": "s1",
+      "text": "Step 1",
+      "status": "running"
+     },
+     {
+      "id": "s2",
+      "text": "Step 2",
+      "status": "pending"
+     }
+    ]
+   }
+  ],
+  "limited": "r1",
+  "sending": false,
+  "shown": "a"
+ },
+ {
+  "name": "limited, and the next one waits",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "failed",
+    "queueHeld": false,
+    "startedAt": "2026-01-01T00:00:01.000Z",
+    "completedAt": "2026-01-01T00:00:11.000Z",
+    "rootNodeId": "n1"
+   },
+   {
+    "id": "r2",
+    "ordinal": 2,
+    "status": "queued",
+    "queueHeld": false,
+    "startedAt": null,
+    "completedAt": null,
+    "rootNodeId": "n2"
+   }
+  ],
+  "items": [
+   {
+    "planId": "a",
+    "runId": "r1",
+    "steps": [
+     {
+      "id": "s0",
+      "text": "Step 0",
+      "status": "completed"
+     },
+     {
+      "id": "s1",
+      "text": "Step 1",
+      "status": "running"
+     },
+     {
+      "id": "s2",
+      "text": "Step 2",
+      "status": "pending"
+     }
+    ]
+   }
+  ],
+  "limited": "r1",
+  "sending": false,
+  "shown": "a"
+ },
+ {
+  "name": "limited, and nothing after it",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "failed",
+    "queueHeld": false,
+    "startedAt": "2026-01-01T00:00:01.000Z",
+    "completedAt": "2026-01-01T00:00:11.000Z",
+    "rootNodeId": "n1"
+   }
+  ],
+  "items": [
+   {
+    "planId": "a",
+    "runId": "r1",
+    "steps": [
+     {
+      "id": "s0",
+      "text": "Step 0",
+      "status": "completed"
+     },
+     {
+      "id": "s1",
+      "text": "Step 1",
+      "status": "running"
+     },
+     {
+      "id": "s2",
+      "text": "Step 2",
+      "status": "pending"
+     }
+    ]
+   }
+  ],
+  "limited": "r1",
+  "sending": false,
+  "shown": "a"
+ },
+ {
+  "name": "failed otherwise, and the next never started",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "failed",
+    "queueHeld": false,
+    "startedAt": "2026-01-01T00:00:01.000Z",
+    "completedAt": "2026-01-01T00:00:11.000Z",
+    "rootNodeId": "n1"
+   },
+   {
+    "id": "r2",
+    "ordinal": 2,
+    "status": "cancelled",
+    "queueHeld": false,
+    "startedAt": null,
+    "completedAt": "2026-01-01T00:00:40.000Z",
+    "rootNodeId": "n2"
+   }
+  ],
+  "items": [
+   {
+    "planId": "a",
+    "runId": "r1",
+    "steps": [
+     {
+      "id": "s0",
+      "text": "Step 0",
+      "status": "completed"
+     },
+     {
+      "id": "s1",
+      "text": "Step 1",
+      "status": "running"
+     },
+     {
+      "id": "s2",
+      "text": "Step 2",
+      "status": "pending"
+     }
+    ]
+   }
+  ],
+  "limited": null,
+  "sending": false,
+  "shown": null
+ },
+ {
+  "name": "an older turn still at work",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "waiting",
+    "queueHeld": false,
+    "startedAt": "2026-01-01T00:00:01.000Z",
+    "completedAt": null,
+    "rootNodeId": "n1"
+   },
+   {
+    "id": "r2",
+    "ordinal": 2,
+    "status": "completed",
+    "queueHeld": false,
+    "startedAt": "2026-01-01T00:00:02.000Z",
+    "completedAt": "2026-01-01T00:00:12.000Z",
+    "rootNodeId": "n2"
+   }
+  ],
+  "items": [
+   {
+    "planId": "a",
+    "runId": "r1",
+    "steps": [
+     {
+      "id": "s0",
+      "text": "Step 0",
+      "status": "completed"
+     },
+     {
+      "id": "s1",
+      "text": "Step 1",
+      "status": "running"
+     },
+     {
+      "id": "s2",
+      "text": "Step 2",
+      "status": "pending"
+     }
+    ]
+   },
+   {
+    "planId": "b",
+    "runId": "r2",
+    "steps": [
+     {
+      "id": "s0",
+      "text": "Step 0",
+      "status": "completed"
+     },
+     {
+      "id": "s1",
+      "text": "Step 1",
+      "status": "running"
+     },
+     {
+      "id": "s2",
+      "text": "Step 2",
+      "status": "pending"
+     }
+    ]
+   }
+  ],
+  "limited": null,
+  "sending": false,
+  "shown": "a"
+ },
+ {
+  "name": "sending, the turn over",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "completed",
+    "queueHeld": false,
+    "startedAt": "2026-01-01T00:00:01.000Z",
+    "completedAt": "2026-01-01T00:00:11.000Z",
+    "rootNodeId": "n1"
+   }
+  ],
+  "items": [
+   {
+    "planId": "a",
+    "runId": "r1",
+    "steps": [
+     {
+      "id": "s0",
+      "text": "Step 0",
+      "status": "completed"
+     },
+     {
+      "id": "s1",
+      "text": "Step 1",
+      "status": "running"
+     },
+     {
+      "id": "s2",
+      "text": "Step 2",
+      "status": "pending"
+     }
+    ]
+   }
+  ],
+  "limited": null,
+  "sending": true,
+  "shown": null
+ },
+ {
+  "name": "sending, the turn at work",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "running",
+    "queueHeld": false,
+    "startedAt": "2026-01-01T00:00:01.000Z",
+    "completedAt": null,
+    "rootNodeId": "n1"
+   }
+  ],
+  "items": [
+   {
+    "planId": "a",
+    "runId": "r1",
+    "steps": [
+     {
+      "id": "s0",
+      "text": "Step 0",
+      "status": "completed"
+     },
+     {
+      "id": "s1",
+      "text": "Step 1",
+      "status": "running"
+     },
+     {
+      "id": "s2",
+      "text": "Step 2",
+      "status": "pending"
+     }
+    ]
+   }
+  ],
+  "limited": null,
+  "sending": true,
+  "shown": "a"
+ },
+ {
+  "name": "sending, all done at work",
+  "runs": [
+   {
+    "id": "r1",
+    "ordinal": 1,
+    "status": "running",
+    "queueHeld": false,
+    "startedAt": "2026-01-01T00:00:01.000Z",
+    "completedAt": null,
+    "rootNodeId": "n1"
+   }
+  ],
+  "items": [
+   {
+    "planId": "a",
+    "runId": "r1",
+    "steps": [
+     {
+      "id": "s0",
+      "text": "Step 0",
+      "status": "completed"
+     },
+     {
+      "id": "s1",
+      "text": "Step 1",
+      "status": "completed"
+     }
+    ]
+   }
+  ],
+  "limited": null,
+  "sending": true,
+  "shown": "a"
+ }
+]

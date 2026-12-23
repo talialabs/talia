@@ -905,6 +905,7 @@ mod tests {
             origins: Arc::default(),
             stop: None,
             tasks: None,
+            task_line: None,
             resume: Default::default(),
             id: "t".into(),
             items: items.into(),

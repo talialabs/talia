@@ -133,6 +133,7 @@ mod still;
 mod subagent;
 mod tab_strip;
 mod tabs;
+mod task_line;
 mod terminal;
 mod text;
 mod text_generators;

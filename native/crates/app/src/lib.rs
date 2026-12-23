@@ -260,6 +260,8 @@ pub mod surfaces;
 mod tables;
 mod tabs_scenes;
 mod tabs_view;
+pub mod task_line_scenes;
+mod task_line_view;
 pub mod terminal_scenes;
 pub mod terminal_view;
 mod text_generators_view;

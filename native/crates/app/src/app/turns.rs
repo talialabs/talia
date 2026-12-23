@@ -10,6 +10,7 @@ use talia_native_client::Call;
 use talia_native_client::browse::write_new;
 use talia_native_client::commands::{self, Delivery};
 use talia_native_client::connection::State as Connection;
+use talia_native_client::thread::task_line::TaskLine;
 use talia_native_client::thread::{Kind, RunStatus};
 use talia_native_client::timeline::Row;
 use talia_native_client::turns::compact::{self, Asking};
@@ -40,6 +41,8 @@ pub struct State {
     /// The queued message being dragged, and the place it would be dropped at.
     queue_drag: Option<(String, usize)>,
     pub banners: super::banners::State,
+    /// The task list that stands open over the message field, by its plan.
+    pub(super) task_line_open: Option<String>,
 }
 
 /// A queued message being written anew.
@@ -446,6 +449,25 @@ impl Main {
         let id = self.new_id("command");
         let command = queue::reorder(&id, &thread, run, before.as_deref());
         self.queue_command(command, "Could not move the queued message");
+    }
+
+    /// The line of the agent's task list over the message field. A turn that is over loses it
+    /// while the next message is on its way.
+    #[must_use]
+    pub fn task_line(&self) -> Option<&TaskLine> {
+        let thread = self.thread()?;
+        let line = thread.task_line.as_ref()?;
+        (!line.settled || self.sending_words(&thread.id).next().is_none()).then_some(line)
+    }
+
+    /// Whether the line's list stands open.
+    #[must_use]
+    pub fn task_line_is_open(&self, plan: &str) -> bool {
+        self.turns.task_line_open.as_deref() == Some(plan)
+    }
+
+    pub fn toggle_task_line(&mut self, plan: &str) {
+        self.turns.task_line_open = (!self.task_line_is_open(plan)).then(|| plan.to_owned());
     }
 
     /// The queued message being dragged and the place it would be dropped at.

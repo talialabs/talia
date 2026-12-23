@@ -220,6 +220,8 @@ impl Main {
         }
         self.notice = self.doubts.get(id).cloned();
         self.selected = Some(id.to_owned());
+        // Another thread's list starts closed.
+        self.turns.task_line_open = None;
         self.swap_queued_edit();
         self.settle_requests();
         self.refold();

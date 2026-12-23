@@ -3,6 +3,7 @@
 pub mod agent;
 pub mod agent_model;
 pub mod panel;
+pub mod task_line;
 
 use std::cell::OnceCell;
 use std::collections::HashMap;
@@ -67,6 +68,8 @@ pub struct ThreadView {
     pub stop: Option<RunStop>,
     /// The steps of the agent's latest task list, where it wrote one.
     pub tasks: Option<Arc<[tasks::Step]>>,
+    /// The line of the task list over the message field, when it has one.
+    pub task_line: Option<task_line::TaskLine>,
     /// What deciding whether to offer a compaction looks at.
     pub resume: resume::Facts,
 }
@@ -605,6 +608,10 @@ struct Entry {
     app: Option<Arc<Item>>,
     /// Of an item that can go on after its turn.
     piece: Option<Arc<Piece>>,
+    /// Of a task list.
+    list: Option<Arc<task_line::List>>,
+    /// It says that a usage limit stopped its turn.
+    limit: bool,
 }
 
 /// An item that says the preparation of a run's workspace stopped, and how.
@@ -723,6 +730,8 @@ impl Entry {
         let (idle, compacted) = (resume::reason(&item), compacted(&item));
         let piece = Piece::of(&item).map(Arc::new);
         let app = shown_app(&item);
+        let list = task_list(&item);
+        let limit = item.kind == "error" && item.failure["class"] == "usage_limit";
         let kind = kind(&mut item, local);
         let message = item.message_id.take();
         let interrupt = item.kind == "run_interrupt_request";
@@ -778,8 +787,31 @@ impl Entry {
             }),
             wire,
             piece,
+            list,
+            limit,
         }
     }
+}
+
+/// The steps of a `todo_list` item as the line over the message field reads them.
+fn task_list(item: &TurnItem) -> Option<Arc<task_line::List>> {
+    if item.kind != "todo_list" {
+        return None;
+    }
+    let steps = item.steps.iter().flatten().map(|step| tasks::Step {
+        id: step.id.clone(),
+        text: step.text.clone(),
+        status: match step.status.as_str() {
+            "running" => tasks::Progress::Running,
+            "completed" => tasks::Progress::Completed,
+            _ => tasks::Progress::Pending,
+        },
+        duration_ms: step.duration_ms,
+    });
+    Some(Arc::new(task_line::List {
+        plan: item.plan_id.clone().unwrap_or_else(|| item.id.clone()),
+        steps: steps.collect(),
+    }))
 }
 
 /// What an open row can ask the server for.
@@ -1570,6 +1602,7 @@ impl ThreadFold {
             origins: Arc::new(self.origins()),
             stop: self.run_stop(),
             tasks: self.tasks(),
+            task_line: self.task_line(),
             resume: self.resume(),
         }
     }
@@ -1630,6 +1663,28 @@ impl ThreadFold {
             status: &run.status,
         });
         tasks::latest(&self.plans, &runs.collect::<Vec<_>>()).map(Into::into)
+    }
+
+    fn task_line(&self) -> Option<task_line::TaskLine> {
+        let of_run = |entry: &&Entry, run: &str| entry.wire.run.as_deref() == Some(run);
+        task_line::of(
+            &self.runs,
+            |run| {
+                let error = self.entries.iter().rfind(|entry| {
+                    entry.wire.kind == "error"
+                        && entry.wire.status == "failed"
+                        && of_run(entry, &run.id)
+                        && entry.wire.node == run.root_node_id
+                });
+                error.is_some_and(|entry| entry.limit)
+            },
+            |run| {
+                let mut entries = self.entries.iter().rev();
+                entries
+                    .find(|entry| entry.list.is_some() && of_run(entry, run))
+                    .and_then(|entry| entry.list.as_deref())
+            },
+        )
     }
 
     /// `workspacePreparationRetryRunIds`: the run prepares a workspace, stopped before the agent
