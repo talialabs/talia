@@ -140,6 +140,7 @@ pub mod unsent;
 pub mod updates;
 pub mod upkeep;
 pub mod usage;
+pub mod usage_many;
 pub mod usage_rest;
 pub mod viewer;
 mod waking;
@@ -1102,6 +1103,8 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= crate::sign_in_view::open_waiting(app, tx);
     changed |= crate::media::open_checked(app, tx);
     changed |= app.spread_tick(tx);
+    let now = app.time();
+    changed |= app.usage_tick(now);
     changed |= app.ssh_tick(tx);
     let now = (app.clock)();
     changed |= app.follow_pull_timeline(now);

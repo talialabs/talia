@@ -269,6 +269,8 @@ mod upkeep_scenes;
 mod upkeep_view;
 mod usage_chart;
 mod usage_limits_view;
+pub mod usage_many_scenes;
+mod usage_many_view;
 mod usage_model_view;
 pub mod usage_rest_scenes;
 mod usage_rest_view;
