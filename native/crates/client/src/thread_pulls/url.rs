@@ -157,7 +157,7 @@ fn two(segments: &[&str], routes: &[&str]) -> Option<(String, u64)> {
     }
 }
 
-pub(super) fn positive(digits: &str) -> Option<u64> {
+pub(crate) fn positive(digits: &str) -> Option<u64> {
     if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
@@ -194,7 +194,7 @@ pub fn key(host: &str, repository: &str, number: u64, url: Option<&str>) -> Key 
 }
 
 /// The key a forge gives a repository it knows by more than one spelling.
-fn forge_key(key: &str) -> Option<String> {
+pub(crate) fn forge_key(key: &str) -> Option<String> {
     let segments: Vec<&str> = key.split('/').collect();
     let filled = segments.iter().all(|segment| !segment.is_empty());
     let (host, path) = key.split_once('/')?;
