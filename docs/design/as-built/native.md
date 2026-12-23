@@ -747,6 +747,23 @@ What the review of this settled:
 
 The Mac bundle carries `talia` (`native.yml`, `release.yml`).
 
+## The welcome
+
+Where the server on this computer has no projects and no threads, the window says so once
+(`welcomed` in the app's folder; a server that already has something sets it silently).
+`client/src/first_run/welcome.rs` has the web app's rules (what an agent is, which folders are
+picked, groups, the words), `app/src/first_run_view.rs` draws.
+
+- Agents: Ready, Sign in (the app's dialog, else the command for a terminal), Turn on, Check again.
+  An agent that is not there gets words and its vendor's command; `install` in the view is the one
+  place for the button of row 72.
+- Projects, once an agent is ready: "Find my projects" (`agentSessions.scan`, with usage access as
+  asked by the box), the list, then a project and `agentSessions.import` for each picked folder,
+  one after another, and a new thread in the first that got history.
+- Left out: the web app's phone section (T3 Connect) and telemetry notice (talia sends nothing).
+- Missing: install from the welcome (row 72). A screen paired anew during an import (the server
+  came back at another port) starts the welcome over.
+
 ## Going back to a message
 
 "Edit from here" under a sent message (the row shows on hover) takes the thread
