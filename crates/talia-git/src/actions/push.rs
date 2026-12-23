@@ -517,10 +517,10 @@ impl GitDriver {
             }));
         };
         let published = publish_name(branch, remote);
-        let spec = format!("refs/heads/{branch}:refs/heads/{published}");
         let source = format!("refs/heads/{branch}");
-        self.refuse_private_commits(cwd, &source, Some(branch), Some(remote))
-            .await?;
+        let looked = self.refuse_private_commits(cwd, &source, Some(branch), Some(remote));
+        let source = looked.await?.unwrap_or(source);
+        let spec = format!("{source}:refs/heads/{published}");
         let operation = "GitVcsDriver.pushCurrentBranch.pushWithRequestedRemote";
         self.run_push(operation, cwd, &["push", "--", remote, &spec])
             .await?;
@@ -603,8 +603,11 @@ impl GitDriver {
         }
 
         let target = destination.as_ref().map(|to| to.remote.as_str());
-        self.refuse_private_commits(cwd, &source, Some(branch), target)
-            .await?;
+        let looked = self.refuse_private_commits(cwd, &source, Some(branch), target);
+        // The branch can have moved since: what was looked at goes.
+        let looked = looked.await?;
+        let resolved = looked.is_none() || destination.is_some();
+        let source = looked.unwrap_or(source);
 
         if let Some(destination) = destination.as_ref().filter(|d| d.publishes) {
             let (remote, published) = (&destination.remote, &destination.branch);
@@ -646,7 +649,7 @@ impl GitDriver {
             });
         }
 
-        if let Some(expected) = expected_branch {
+        if let Some(expected) = expected_branch.or((!resolved).then_some(branch)) {
             // A plain push sends whatever is checked out by now.
             return Err(refuse(format!(
                 "Could not resolve where to push {expected}. Nothing was pushed."
